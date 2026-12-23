@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Messages;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Registry;
 using Ntlike.Core.Catalog;
@@ -373,7 +374,7 @@ public class TweaksViewModelTests
     // ----- État dans l'image -----
 
     [Fact]
-    public async Task TheStateInTheImageIsShown()
+    public void TheStateInTheImageIsShown() => UiThread.Run(async () =>
     {
         var inventory = new FakeImageInventory().AddKey(TelemetryKey, new OfflineRegistryValue("AllowTelemetry", RegistryValueType.DWord, "1"));
         using var host = CreateHost(inventory);
@@ -406,10 +407,10 @@ public class TweaksViewModelTests
         Assert.False(page.HasImageState);
         Assert.Equal(TweakImageState.Unknown, Row(page, Telemetry).ImageState);
         Assert.False(host.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task AnUnreadableRegistryIsReportedAndThePageStaysUsable()
+    public void AnUnreadableRegistryIsReportedAndThePageStaysUsable() => UiThread.Run(async () =>
     {
         var inventory = new FakeImageInventory { FailNext = new IOException("Ruche verrouillée.") };
         using var host = CreateHost(inventory);
@@ -425,10 +426,10 @@ public class TweaksViewModelTests
 
         await page.OnActivatedAsync();
         Assert.Null(page.Error);
-    }
+    });
 
     [Fact]
-    public async Task LeavingThePageStopsTheReading()
+    public void LeavingThePageStopsTheReading() => UiThread.Run(async () =>
     {
         var inventory = new FakeImageInventory { Delay = TimeSpan.FromMinutes(5) };
         using var host = CreateHost(inventory);
@@ -442,7 +443,7 @@ public class TweaksViewModelTests
         Assert.False(page.IsBusy);
         Assert.Single(inventory.Calls);
         Assert.Null(page.Error);
-    }
+    });
 
     // ----- Recherche -----
 

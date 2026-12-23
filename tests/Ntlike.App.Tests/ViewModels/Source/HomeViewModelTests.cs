@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 
 namespace Ntlike.App.Tests.ViewModels.Source;
@@ -45,7 +46,7 @@ public sealed class HomeViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task RecentFilesAreOpenedOrForgotten()
+    public void RecentFilesAreOpenedOrForgotten() => UiThread.Run(async () =>
     {
         var settings = _bench.Session.Settings;
         settings.AddRecentSource(Iso);
@@ -66,7 +67,7 @@ public sealed class HomeViewModelTests : IDisposable
         Assert.Empty(_home.RecentPresets);
         Assert.Empty(_bench.Host.Get<IAppSettingsStore>().Load().RecentPresets);
         Assert.Same(source, Assert.Single(_home.RecentSources));
-    }
+    });
 
     [Fact]
     public void PresetsAreCreatedFromHere()

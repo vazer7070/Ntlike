@@ -1,6 +1,7 @@
 using System.Text;
 using Ntlike.App.Services.Desktop;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
@@ -20,7 +21,7 @@ public class NetworkViewModelTests
     private static void Click(AdditionListViewModel list, int action = 0) => list.Actions[action].Command.Execute(null);
 
     [Fact]
-    public async Task Le_sujet_l_expiration_et_le_magasin_viennent_du_certificat()
+    public void Le_sujet_l_expiration_et_le_magasin_viennent_du_certificat() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs
@@ -49,10 +50,10 @@ public class NetworkViewModelTests
         await page.Inspection;
         Assert.Null(expired.Attention);
         Assert.False(bench.Preset.Additions.Certificates[1].Enabled);
-    }
+    });
 
     [Fact]
-    public async Task Le_mot_de_passe_d_un_pfx_est_chiffre_et_essaye()
+    public void Le_mot_de_passe_d_un_pfx_est_chiffre_et_essaye() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddBytes(Folder + "poste.pfx", DesktopSamples.Certificate("poste.contoso.com", "secret"));
@@ -77,10 +78,10 @@ public class NetworkViewModelTests
         var password = bench.Preset.Additions.Certificates[0].Password!;
         Assert.Equal((SecretStorage.Protected, "test"), (password.Storage, password.Protector));
         Assert.DoesNotContain("\"secret\"", NtlikeJson.Serialize(bench.Preset), StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task Un_secret_ne_devient_clair_que_par_choix()
+    public void Un_secret_ne_devient_clair_que_par_choix() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench(canProtect: false);
         var page = await bench.OpenAsync<NetworkViewModel>();
@@ -100,10 +101,10 @@ public class NetworkViewModelTests
         Assert.Equal(SecretStorage.Plain, bench.Preset.Additions.WifiProfiles[0].Key?.Storage);
         key.Keeping = SecretKeeping.None;
         Assert.Null(bench.Preset.Additions.WifiProfiles[0].Key);
-    }
+    });
 
     [Fact]
-    public async Task Un_secret_enregistre_n_est_pas_montre()
+    public void Un_secret_enregistre_n_est_pas_montre() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench(new Preset { Additions = { WifiProfiles = { new WifiProfileAddition { Ssid = "A", Key = SecretValue.FromProtected("test", "eérte"), } } } });
         var page = await bench.OpenAsync<NetworkViewModel>();
@@ -112,10 +113,10 @@ public class NetworkViewModelTests
         Assert.Empty(key.Text);
         Assert.Equal(SecretKeeping.Protected, key.Keeping);
         Assert.False(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Un_reseau_se_saisit_ou_vient_d_un_fichier()
+    public void Un_reseau_se_saisit_ou_vient_d_un_fichier() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddText(Folder + "invites.xml", DesktopSamples.WifiProfile);
@@ -157,10 +158,10 @@ public class NetworkViewModelTests
         row.UseForm = true;
         Assert.Null(item.ProfileFile);
         Assert.True(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Tous_les_champs_d_une_regle_s_ecrivent()
+    public void Tous_les_champs_d_une_regle_s_ecrivent() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         var page = await bench.OpenAsync<NetworkViewModel>();
@@ -198,10 +199,10 @@ public class NetworkViewModelTests
         row.LocalPorts.Text = string.Empty;
         Assert.False(row.LocalPorts.IsVisible);
         Assert.True(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Chaque_regle_courante_est_valable()
+    public void Chaque_regle_courante_est_valable() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         var page = await bench.OpenAsync<NetworkViewModel>();
@@ -215,10 +216,10 @@ public class NetworkViewModelTests
 
         // La dernière attend son programme : le moteur prévient qu'elle bloquerait tout.
         Assert.All(page.Firewall.Rows.SkipLast(1), r => Assert.Null(r.Attention));
-    }
+    });
 
     [Fact]
-    public async Task Hosts_se_saisit_et_s_importe()
+    public void Hosts_se_saisit_et_s_importe() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddText(Folder + "hosts", "# commentaire\r\n127.0.0.1 localhost # local\r\nfd00::5\tsrv srv.contoso.com\r\nligne sans adresse\r\n");
@@ -240,10 +241,10 @@ public class NetworkViewModelTests
         await page.ImportingHosts;
         Assert.Equal(2, bench.Host.Dialogs.Messages.Count(m => m.Kind == "error"));
         Assert.Equal(2, bench.Preset.Additions.Hosts.Count);
-    }
+    });
 
     [Fact]
-    public async Task Une_variable_se_definit_se_complete_ou_se_supprime()
+    public void Une_variable_se_definit_se_complete_ou_se_supprime() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         var page = await bench.OpenAsync<NetworkViewModel>();
@@ -259,10 +260,10 @@ public class NetworkViewModelTests
         row.Mode = EnvironmentVariableMode.Remove;
         Assert.False(row.Value.IsVisible);
         Assert.Empty(row.Extra);
-    }
+    });
 
     [Fact]
-    public async Task Le_pilote_d_une_imprimante_est_lu_dans_son_inf()
+    public void Le_pilote_d_une_imprimante_est_lu_dans_son_inf() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddText(Folder + "laser.inf", DesktopSamples.PrinterInf);
@@ -289,10 +290,10 @@ public class NetworkViewModelTests
         Assert.Null(row.Attention);
         Assert.True(row.IsShared);
         Assert.False(row.Host.IsVisible || row.DriverName.IsVisible || row.DriverInf.IsVisible || row.HasDrivers);
-    }
+    });
 
     [Fact]
-    public async Task Le_seul_pilote_d_un_inf_est_choisi()
+    public void Le_seul_pilote_d_un_inf_est_choisi() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddText(Folder + "un.inf", DesktopSamples.PrinterInf.Replace("\"Contoso Laser 4000 PS\"=INSTALL,USBPRINT\\Contoso4000PS", string.Empty, StringComparison.Ordinal));
@@ -300,10 +301,10 @@ public class NetworkViewModelTests
         page.Printers.AddPaths!([Folder + "un.inf"]);
         await page.Inspection;
         Assert.Equal("Contoso Laser 4000 PCL6", bench.Preset.Additions.Printers[0].DriverName);
-    }
+    });
 
     [Fact]
-    public async Task Le_contenu_d_une_strategie_est_lu_sans_montrer_les_secrets()
+    public void Le_contenu_d_une_strategie_est_lu_sans_montrer_les_secrets() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddBytes(Folder + "Registry.pol", DesktopSamples.Policy((@"Software\Policies\Contoso", "Actif", 4, 1), (@"Software\Policies\Contoso", "Password", 1, "azerty")));
@@ -321,10 +322,10 @@ public class NetworkViewModelTests
         Assert.Equal(GroupPolicyScope.User, bench.Preset.Additions.Policies[0].Scope);
         Assert.StartsWith("HKCU", row.Content.Values[0].Key, StringComparison.Ordinal);
         Assert.Null(row.Attention);
-    }
+    });
 
     [Fact]
-    public async Task Une_sauvegarde_de_gpo_montre_son_nom_et_ses_deux_parties()
+    public void Une_sauvegarde_de_gpo_montre_son_nom_et_ses_deux_parties() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         const string backup = Folder + @"gpo\{6A1D2F5E-3C14-4F0B-9C3B-2B7A6E3C9D11}";
@@ -340,10 +341,10 @@ public class NetworkViewModelTests
         Assert.Equal(("Postes", "Dossier", "2 valeurs"), (row.Name, row.Kind, row.Extra));
         Assert.False(row.IsFile);
         Assert.Equal(@"{preset}\gpo\{6A1D2F5E-3C14-4F0B-9C3B-2B7A6E3C9D11}", bench.Preset.Additions.Policies[0].Path);
-    }
+    });
 
     [Fact]
-    public async Task Chaque_liste_accepte_un_element_libre_et_compte_les_siens()
+    public void Chaque_liste_accepte_un_element_libre_et_compte_les_siens() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         var page = await bench.OpenAsync<NetworkViewModel>();
@@ -360,10 +361,10 @@ public class NetworkViewModelTests
         Assert.All(lists, l => Assert.NotNull(l.Selected?.Attention));
         Selected<CertificateViewModel>(page.Certificates).File.Text = @"\\serveur\pki\racine.cer";
         Assert.Equal(@"\\serveur\pki\racine.cer", bench.Preset.Additions.Certificates[0].Path);
-    }
+    });
 
     [Fact]
-    public async Task Annuler_un_choix_n_ajoute_rien()
+    public void Annuler_un_choix_n_ajoute_rien() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         var page = await bench.OpenAsync<NetworkViewModel>();
@@ -374,10 +375,10 @@ public class NetworkViewModelTests
 
         Assert.Equal(0, page.Certificates.Count + page.Wifi.Count + page.Hosts.Count + page.Printers.Count + page.Policies.Count);
         Assert.False(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Un_autre_preset_remplace_les_listes()
+    public void Un_autre_preset_remplace_les_listes() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench(new Preset { Additions = { Hosts = { new HostsEntry { Address = "10.0.0.1", Names = { "a" } } } } });
         var page = await bench.OpenAsync<NetworkViewModel>();
@@ -388,7 +389,7 @@ public class NetworkViewModelTests
         Assert.Equal("Imprimantes (1)", page.Printers.Header);
         Assert.False(bench.TakeDirty());
         Assert.NotSame(old, page.Hosts.Selected);
-    }
+    });
 
     [Fact]
     public void Le_fichier_hosts_garde_les_lignes_valables() =>

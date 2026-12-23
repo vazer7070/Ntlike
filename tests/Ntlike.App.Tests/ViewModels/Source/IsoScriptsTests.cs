@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Utilities;
 
@@ -25,7 +26,7 @@ public sealed class IsoScriptsTests : IDisposable
         """;
 
     [Fact]
-    public async Task MountsAnIsoWhoseNameNeedsEscaping()
+    public void MountsAnIsoWhoseNameNeedsEscaping() => UiThread.Run(async () =>
     {
         var iso = CreateIso("Win11 l'été d’ici & 100% $x.iso");
 
@@ -44,10 +45,10 @@ public sealed class IsoScriptsTests : IDisposable
         Assert.False(result.AlreadyAttached);
         Assert.Contains("MOUNT ", output);
         Assert.DoesNotContain("DISMOUNT", output);
-    }
+    });
 
     [Fact]
-    public async Task ReusesAnAttachedIso()
+    public void ReusesAnAttachedIso() => UiThread.Run(async () =>
     {
         var output = await RunAsync(Stubs + "$script:stubAttached = $true\n" + IsoScripts.Mount(CreateIso("a.iso")));
 
@@ -58,10 +59,10 @@ public sealed class IsoScriptsTests : IDisposable
 
         Assert.True(IsoMountService.ParseResult(output)?.AlreadyAttached);
         Assert.DoesNotContain("MOUNT ", output);
-    }
+    });
 
     [Fact]
-    public async Task ReportsAMissingFile()
+    public void ReportsAMissingFile() => UiThread.Run(async () =>
     {
         var output = await RunAsync(Stubs + IsoScripts.Mount(Path.Combine(_directory.FullName, "absent.iso")));
 
@@ -73,10 +74,10 @@ public sealed class IsoScriptsTests : IDisposable
         var result = IsoMountService.ParseResult(output);
         Assert.False(result?.IsSuccess);
         Assert.Equal(IsoScripts.NotFound, result?.Message);
-    }
+    });
 
     [Fact]
-    public async Task ReportsTheWindowsErrorOfTheMount()
+    public void ReportsTheWindowsErrorOfTheMount() => UiThread.Run(async () =>
     {
         const string Failure = "function Mount-DiskImage { param([string]$ImagePath, [switch]$PassThru) Write-Error -Message 'Accès refusé.' -ErrorId 'HRESULT 0x80070005' -ErrorAction Stop }\n";
 
@@ -92,10 +93,10 @@ public sealed class IsoScriptsTests : IDisposable
         Assert.Contains("Accès refusé.", result?.Message);
         Assert.Contains("HRESULT 0x80070005", result?.ErrorId);
         Assert.DoesNotContain("DISMOUNT", output);
-    }
+    });
 
     [Fact]
-    public async Task EjectsTheIsoWhenItsVolumeNeverAppears()
+    public void EjectsTheIsoWhenItsVolumeNeverAppears() => UiThread.Run(async () =>
     {
         const string NoVolume = "function Get-Volume { param([Parameter(ValueFromPipeline = $true)]$InputObject) process { } }\n";
 
@@ -108,10 +109,10 @@ public sealed class IsoScriptsTests : IDisposable
 
         Assert.Equal(IsoScripts.NoVolume, IsoMountService.ParseResult(output)?.Message);
         Assert.Contains("DISMOUNT", output);
-    }
+    });
 
     [Fact]
-    public async Task AssignsALetterWhenWindowsGivesNone()
+    public void AssignsALetterWhenWindowsGivesNone() => UiThread.Run(async () =>
     {
         // Le script appelle %SystemRoot%\System32\mountvol.exe : remplacé ici par un script shell, donc hors Windows seulement.
         if (OperatingSystem.IsWindows())
@@ -137,12 +138,12 @@ public sealed class IsoScriptsTests : IDisposable
         Assert.Matches("^[A-Z]$", result!.AssignedLetter);
         Assert.Equal(result.AssignedLetter + @":\", result.Root);
         Assert.Equal(result.AssignedLetter + @": \\?\Volume{0}\", File.ReadAllText(Path.Combine(_directory.FullName, "calls.txt")).Trim());
-    }
+    });
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task DismountEjectsOnlyOnRequest(bool eject)
+    public void DismountEjectsOnlyOnRequest(bool eject) => UiThread.Run(async () =>
     {
         var output = await RunAsync(Stubs + "$script:stubAttached = $true\n" + IsoScripts.Dismount(CreateIso("e.iso"), null, eject));
 
@@ -153,7 +154,7 @@ public sealed class IsoScriptsTests : IDisposable
 
         Assert.True(IsoMountService.ParseResult(output)?.IsSuccess);
         Assert.Equal(eject, output.Contains("DISMOUNT", StringComparison.Ordinal));
-    }
+    });
 
     [Fact]
     public void ArgumentsAreASingleQuotedCommand()

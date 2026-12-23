@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Unattend;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Unattend;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -8,7 +9,7 @@ namespace Ntlike.App.Tests.ViewModels.Unattend;
 public class DomainViewModelTests
 {
     [Fact]
-    public async Task Chaque_reglage_ecrit_le_preset()
+    public void Chaque_reglage_ecrit_le_preset() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         var page = await host.OpenDomainAsync();
@@ -39,7 +40,7 @@ public class DomainViewModelTests
         Assert.Equal(["CORP\\Support"], options.LocalAdministrators);
         Assert.Equal(("ATELIER", true, SecretStorage.Prompt), (options.Workgroup, options.UnsecureJoin, options.MachinePassword?.Storage));
         Assert.Equal((@"{preset}\pc.txt", OfflineBlobMethod.RequestOdj), (options.OfflineBlobFile, options.BlobMethod));
-    }
+    });
 
     [Theory]
     [InlineData(DomainJoinMode.None, false, false, false, false)]
@@ -48,16 +49,16 @@ public class DomainViewModelTests
     [InlineData(DomainJoinMode.PostSetup, true, true, false, false)]
     [InlineData(DomainJoinMode.OfflineBlob, true, false, true, false)]
     [InlineData(DomainJoinMode.FogClient, false, false, false, false)]
-    public async Task Seuls_les_reglages_du_mode_sont_affiches(DomainJoinMode mode, bool domain, bool credentials, bool offline, bool workgroup)
+    public void Seuls_les_reglages_du_mode_sont_affiches(DomainJoinMode mode, bool domain, bool credentials, bool offline, bool workgroup) => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         var page = await host.OpenDomainAsync();
         page.Join.Mode = mode;
         Assert.Equal((domain, credentials, offline, workgroup), (page.Join.HasDomain, page.Join.HasCredentials, page.Join.IsOffline, page.Join.Workgroup.IsVisible));
-    }
+    });
 
     [Fact]
-    public async Task Un_autre_preset_recharge_la_page()
+    public void Un_autre_preset_recharge_la_page() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         var page = await host.OpenDomainAsync();
@@ -76,10 +77,10 @@ public class DomainViewModelTests
         Assert.Single(page.Join.Administrators.Items);
         Assert.Equal("PC-7", page.Offline.Machine.Text);
         Assert.False(host.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task Le_fichier_de_reponses_necessaire_s_active_d_un_clic()
+    public void Le_fichier_de_reponses_necessaire_s_active_d_un_clic() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         host.Domain.Mode = DomainJoinMode.Unattend;
@@ -94,10 +95,10 @@ public class DomainViewModelTests
         Assert.True(host.Unattend.Enabled);
         Assert.False(page.Join.NeedsAnswerFile);
         Assert.Null(page.Join.ModeIssue.Issue);
-    }
+    });
 
     [Fact]
-    public async Task Les_remarques_sont_sous_leur_champ()
+    public void Les_remarques_sont_sous_leur_champ() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         host.Domain.Mode = DomainJoinMode.PostSetup;
@@ -110,10 +111,10 @@ public class DomainViewModelTests
         Assert.Equal("Compte à indiquer.", page.Join.Username.Issue?.Message);
         Assert.Equal("Mot de passe à indiquer.", page.Join.Password.Issue?.Message);
         Assert.NotNull(page.Join.AdministratorsIssue.Issue);
-    }
+    });
 
     [Fact]
-    public async Task L_essai_du_controleur_tient_en_une_ligne()
+    public void L_essai_du_controleur_tient_en_une_ligne() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         host.Domain.Mode = DomainJoinMode.PostSetup;
@@ -145,10 +146,10 @@ public class DomainViewModelTests
         // Le résultat ne vaut que pour ce domaine.
         page.Join.DomainName.Text = "autre.local";
         Assert.Null(page.TestOutcome);
-    }
+    });
 
     [Fact]
-    public async Task L_essai_s_arrete()
+    public void L_essai_s_arrete() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         host.Domain.Mode = DomainJoinMode.PostSetup;
@@ -163,10 +164,10 @@ public class DomainViewModelTests
 
         Assert.Equal("Tester", page.TestText);
         Assert.Null(page.TestOutcome);
-    }
+    });
 
     [Fact]
-    public async Task Creer_le_fichier_de_jonction_remplit_le_preset()
+    public void Creer_le_fichier_de_jonction_remplit_le_preset() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         host.Domain.Mode = DomainJoinMode.OfflineBlob;
@@ -191,14 +192,14 @@ public class DomainViewModelTests
         Assert.Equal("Compte PC-0001 créé", offline.Success);
         Assert.True(host.Session.IsDirty);
         Assert.False(offline.IsRunning);
-    }
+    });
 
     [Theory]
     [InlineData("Computer provisioning failed: 0x8b0.", "Ce compte ordinateur existe déjà : cochez « Reprendre le compte existant ».")]
     [InlineData("failed: 0x54b.", "Domaine introuvable depuis cet ordinateur.")]
     [InlineData("failed: 0x5.", "Accès refusé : droits insuffisants dans l'annuaire.")]
     [InlineData("failed: 0x57.", "Échec de djoin (0x57).")]
-    public async Task Un_echec_de_djoin_ne_change_pas_le_preset(string output, string message)
+    public void Un_echec_de_djoin_ne_change_pas_le_preset(string output, string message) => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         host.Domain.Mode = DomainJoinMode.OfflineBlob;
@@ -212,10 +213,10 @@ public class DomainViewModelTests
         Assert.Equal((message, output), (page.Offline.Result?.Message, page.Offline.Result?.Detail));
         Assert.Null(host.Domain.OfflineBlobFile);
         Assert.Null(page.Offline.Success);
-    }
+    });
 
     [Fact]
-    public async Task Sans_Windows_la_commande_reste_copiable()
+    public void Sans_Windows_la_commande_reste_copiable() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost(isWindows: false);
         host.Domain.Mode = DomainJoinMode.OfflineBlob;
@@ -226,10 +227,10 @@ public class DomainViewModelTests
         Assert.False(page.Offline.CreateCommand.CanExecute(null));
         Assert.Equal("Windows nécessaire", page.Offline.CreateToolTip);
         Assert.True(page.Offline.CopyCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Le_fichier_de_jonction_se_choisit()
+    public void Le_fichier_de_jonction_se_choisit() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         host.Domain.Mode = DomainJoinMode.OfflineBlob;
@@ -242,5 +243,5 @@ public class DomainViewModelTests
 
         Assert.Equal(@"{preset}\pc.txt", host.Domain.OfflineBlobFile);
         Assert.Equal(@"E:\Blobs\pc.txt", page.Offline.File.Text);
-    }
+    });
 }

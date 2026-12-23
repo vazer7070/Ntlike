@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -107,7 +108,7 @@ public class ExecutionPreconditionsTests
     }
 
     [Fact]
-    public async Task LeftoverMounts_IgnoreOtherFoldersAndTheBrowsedImage()
+    public void LeftoverMounts_IgnoreOtherFoldersAndTheBrowsedImage() => UiThread.Run(async () =>
     {
         using var host = new FinishHost();
         var layout = new WorkspaceLayout(@"C:\NTLike");
@@ -131,7 +132,7 @@ public class ExecutionPreconditionsTests
 
         host.Session.Mounted = new MountedImageState(@"C:\NTLike\Media\sources\install.wim", 1, @"C:\NTLike\Mount\Browse", ReadOnly: true, host.Session.Editions[0]);
         Assert.DoesNotContain(await checks.FindLeftoverMountsAsync(layout), m => m.MountDir.EndsWith("Browse", StringComparison.Ordinal));
-    }
+    });
 
     [Theory]
     [InlineData("")]

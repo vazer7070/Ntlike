@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Desktop;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
@@ -12,7 +13,7 @@ public class DesktopViewModelTests
     private const string Fonts = DesktopBench.Folder + @"\polices\";
 
     [Fact]
-    public async Task Les_images_ont_une_miniature_et_leurs_dimensions()
+    public void Les_images_ont_une_miniature_et_leurs_dimensions() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench(new Preset { Settings = { Appearance = { Wallpaper = @"{preset}\fond.bmp", LockScreen = @"{preset}\absent.jpg" } } });
         bench.Inputs.AddBytes(DesktopBench.Folder + @"\fond.bmp", DesktopSamples.Picture(64, 36));
@@ -27,10 +28,10 @@ public class DesktopViewModelTests
         Assert.False(page.Pictures[2].IsChosen);
         Assert.False(page.Pictures[2].ClearCommand.CanExecute(null));
         Assert.False(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Une_image_se_choisit_se_saisit_et_se_retablit()
+    public void Une_image_se_choisit_se_saisit_et_se_retablit() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddBytes(DesktopBench.Folder + @"\compte.bmp", DesktopSamples.Picture(8, 8));
@@ -57,10 +58,10 @@ public class DesktopViewModelTests
         page.Enforce = true;
         Assert.True(bench.Preset.Settings.Appearance.Enforce);
         Assert.True(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Sans_choix_l_image_montee_montre_la_sienne()
+    public void Sans_choix_l_image_montee_montre_la_sienne() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddBytes(DesktopBench.Mount + @"\Windows\Web\Wallpaper\Windows\img0.jpg", DesktopSamples.Picture(10, 10));
@@ -72,10 +73,10 @@ public class DesktopViewModelTests
         Assert.True(page.Pictures[0].HasPreview);
         Assert.Equal("Image actuelle", page.Pictures[0].Caption);
         Assert.False(page.Pictures[1].HasPreview);
-    }
+    });
 
     [Fact]
-    public async Task Tous_les_champs_d_un_raccourci_s_ecrivent()
+    public void Tous_les_champs_d_un_raccourci_s_ecrivent() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         var page = await bench.OpenAsync<DesktopViewModel>();
@@ -99,10 +100,10 @@ public class DesktopViewModelTests
         row.Arguments.Text = string.Empty;
         Assert.Null(item.Arguments);
         Assert.True(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Une_icone_locale_est_copiee_dans_l_image_puis_oubliee()
+    public void Une_icone_locale_est_copiee_dans_l_image_puis_oubliee() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench(new Preset
         {
@@ -132,10 +133,10 @@ public class DesktopViewModelTests
         page.Shortcuts.RemoveCommand.Execute(null);
         page.OnDeactivated();
         Assert.Equal([@"D:\autre.txt"], bench.Preset.Settings.Files.Select(f => f.Source));
-    }
+    });
 
     [Fact]
-    public async Task La_cible_se_choisit_dans_l_image_montee()
+    public void La_cible_se_choisit_dans_l_image_montee() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench(new Preset { Additions = { Shortcuts = { new ShortcutAddition() } } });
         var page = await bench.OpenAsync<DesktopViewModel>();
@@ -156,10 +157,10 @@ public class DesktopViewModelTests
         // Annuler ne change rien.
         row.PickIconCommand.Execute(null);
         Assert.Equal(@"C:\Windows\System32\imageres.dll", row.Icon.Text);
-    }
+    });
 
     [Fact]
-    public async Task Les_noms_des_polices_viennent_des_fichiers()
+    public void Les_noms_des_polices_viennent_des_fichiers() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench();
         bench.Inputs.AddBytes(Fonts + "a.ttf", DesktopSamples.Font("Contoso Sans")).AddBytes(Fonts + "b.ttf", DesktopSamples.Font("Contoso Serif"));
@@ -185,10 +186,10 @@ public class DesktopViewModelTests
         ((FontViewModel)page.Fonts.Rows[2]).Source.Text = @"D:\autre.otf";
         Assert.Equal(@"D:\autre.otf", bench.Preset.Additions.Fonts[2]);
         Assert.True(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Ordre_copie_retrait_et_recherche()
+    public void Ordre_copie_retrait_et_recherche() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench(new Preset
         {
@@ -222,10 +223,10 @@ public class DesktopViewModelTests
         Assert.Null(list.Selected);
         Assert.False(list.RemoveCommand.CanExecute(null));
         Assert.True(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Un_autre_preset_remplace_tout()
+    public void Un_autre_preset_remplace_tout() => UiThread.Run(async () =>
     {
         using var bench = new DesktopBench(new Preset { Settings = { Appearance = { Wallpaper = "a.jpg", Enforce = true } }, Additions = { Shortcuts = { new ShortcutAddition { Name = "A" } } } });
         var page = await bench.OpenAsync<DesktopViewModel>();
@@ -236,7 +237,7 @@ public class DesktopViewModelTests
         Assert.Empty(page.Shortcuts.Rows);
         Assert.Equal("b.ttf", Assert.Single(page.Fonts.Rows).Name);
         Assert.False(bench.TakeDirty());
-    }
+    });
 
     [Theory]
     [InlineData("8 × 8", 8, 8)]

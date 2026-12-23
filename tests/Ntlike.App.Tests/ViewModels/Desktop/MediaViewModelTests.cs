@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Remove;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
@@ -45,7 +46,7 @@ public class MediaViewModelTests
     private static void Select(MediaViewModel page, params string[] paths) => page.Explorer.Selection = paths.Select(p => Row(page, p)).ToList();
 
     [Fact]
-    public async Task Sans_support_ouvert_les_ajouts_et_les_retraits_restent_libres()
+    public void Sans_support_ouvert_les_ajouts_et_les_retraits_restent_libres() => UiThread.Run(async () =>
     {
         using var bench = CreateBench(open: false);
         var page = await OpenAsync(bench);
@@ -61,10 +62,10 @@ public class MediaViewModelTests
         Assert.Equal([@"sources\*.txt"], bench.Preset.Media.RemovePaths);
         Assert.Equal("Retraits (1)", page.RemovalsHeader);
         Assert.True(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Une_image_seule_est_signalee_sans_rien_bloquer()
+    public void Une_image_seule_est_signalee_sans_rien_bloquer() => UiThread.Run(async () =>
     {
         using var bench = CreateBench(open: false);
         var page = await OpenAsync(bench);
@@ -72,10 +73,10 @@ public class MediaViewModelTests
         Assert.Equal(IssueSeverity.Warning, page.SourceIssue?.Severity);
         bench.Session.SourcePath = @"D:\windows.iso";
         Assert.Null(page.SourceIssue);
-    }
+    });
 
     [Fact]
-    public async Task Le_support_se_parcourt_et_la_case_ecrit_les_retraits()
+    public void Le_support_se_parcourt_et_la_case_ecrit_les_retraits() => UiThread.Run(async () =>
     {
         using var bench = CreateBench();
         var page = await OpenAsync(bench, "boot", @"boot\fonts");
@@ -102,10 +103,10 @@ public class MediaViewModelTests
         Assert.Null(Row(page, "boot").IsRemoved);
         Assert.False(Row(page, @"boot\fonts\a.ttf").IsRemoved);
         Assert.True(Row(page, @"boot\fonts\b.ttf").IsRemoved);
-    }
+    });
 
     [Fact]
-    public async Task Un_motif_retabli_en_partie_garde_ses_autres_retraits()
+    public void Un_motif_retabli_en_partie_garde_ses_autres_retraits() => UiThread.Run(async () =>
     {
         using var bench = CreateBench(new Preset { Media = { RemovePaths = { @"boot\fonts\*.ttf", "autorun.inf" } } });
         var page = await OpenAsync(bench, "boot", @"boot\fonts");
@@ -115,11 +116,11 @@ public class MediaViewModelTests
         page.Explorer.RestoreCommand.Execute(null);
         Assert.Equal([@"boot\fonts\*.ttf", @"!boot\fonts\a.ttf"], bench.Preset.Media.RemovePaths);
         Assert.True(Row(page, @"boot\fonts\b.ttf").IsRemoved);
-    }
+    });
 
     /// <summary>Un motif <c>!</c> du preset se voit dans l'explorateur et la liste, et survit aux autres choix.</summary>
     [Fact]
-    public async Task Un_motif_a_conserver_se_voit_et_reste()
+    public void Un_motif_a_conserver_se_voit_et_reste() => UiThread.Run(async () =>
     {
         using var bench = CreateBench(new Preset { Media = { RemovePaths = { "boot", @"!boot\etfsboot.com" } } });
         var page = await OpenAsync(bench, "boot", @"boot\fonts");
@@ -135,10 +136,10 @@ public class MediaViewModelTests
         Row(page, @"boot\etfsboot.com").IsRemoved = true;
         Assert.Equal(["boot", @"!boot\fonts\a.ttf", "autorun.inf"], bench.Preset.Media.RemovePaths);
         Assert.True(Row(page, @"boot\etfsboot.com").IsRemoved);
-    }
+    });
 
     [Fact]
-    public async Task Les_ajouts_apparaissent_a_leur_place()
+    public void Les_ajouts_apparaissent_a_leur_place() => UiThread.Run(async () =>
     {
         using var bench = CreateBench();
         var page = await OpenAsync(bench, "boot");
@@ -166,10 +167,10 @@ public class MediaViewModelTests
         page.Explorer.RestoreCommand.Execute(null);
         Assert.Equal(2, bench.Preset.Media.Files.Count);
         Assert.Null(Row(page, "setup.exe").Choice);
-    }
+    });
 
     [Fact]
-    public async Task Les_dossiers_crees_par_une_copie_sont_montres()
+    public void Les_dossiers_crees_par_une_copie_sont_montres() => UiThread.Run(async () =>
     {
         using var bench = CreateBench(new Preset
         {
@@ -189,10 +190,10 @@ public class MediaViewModelTests
         Assert.Equal("Remplacé", Row(page, @"boot\boot.sdi").Choice);
         Assert.Equal(["Ajouté", "Ajouté", "Ajouté", "Ajouté"], new[] { @"sources\$OEM$", @"sources\$OEM$\$1", @"sources\$OEM$\$1\Outils", "autounattend.xml" }.Select(p => Row(page, p).Choice));
         Assert.False(Row(page, @"sources\$OEM$").IsRemoved);
-    }
+    });
 
     [Fact]
-    public async Task Remplacer_ne_concerne_qu_un_fichier_du_support()
+    public void Remplacer_ne_concerne_qu_un_fichier_du_support() => UiThread.Run(async () =>
     {
         using var bench = CreateBench();
         var page = await OpenAsync(bench);
@@ -203,10 +204,10 @@ public class MediaViewModelTests
         Assert.True(page.Explorer.RemoveCommand.CanExecute(null));
         Select(page, "setup.exe");
         Assert.True(page.Explorer.ReplaceCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Une_lecture_impossible_est_dite_et_se_recommence()
+    public void Une_lecture_impossible_est_dite_et_se_recommence() => UiThread.Run(async () =>
     {
         using var bench = CreateBench();
         var page = await OpenAsync(bench);
@@ -221,10 +222,10 @@ public class MediaViewModelTests
         await page.Explorer.Loading;
         Assert.Null(page.Explorer.Error);
         Assert.Contains(page.Explorer.Rows, r => r.Path == @"boot\boot.sdi");
-    }
+    });
 
     [Fact]
-    public async Task Quitter_la_page_annule_la_lecture()
+    public void Quitter_la_page_annule_la_lecture() => UiThread.Run(async () =>
     {
         using var bench = CreateBench();
         var page = await OpenAsync(bench);
@@ -236,10 +237,10 @@ public class MediaViewModelTests
         Assert.False(page.Explorer.IsBusy);
         Assert.False(Row(page, "boot").IsExpanded);
         Assert.Null(page.Explorer.Error);
-    }
+    });
 
     [Fact]
-    public async Task Changer_de_support_relit_le_contenu()
+    public void Changer_de_support_relit_le_contenu() => UiThread.Run(async () =>
     {
         using var bench = CreateBench();
         var page = await OpenAsync(bench);
@@ -250,10 +251,10 @@ public class MediaViewModelTests
         bench.Session.MediaRoot = null;
         Assert.Empty(page.Explorer.Rows);
         Assert.False(page.Explorer.HasMedia);
-    }
+    });
 
     [Fact]
-    public async Task Un_fichier_ajoute_se_modifie_et_se_verifie()
+    public void Un_fichier_ajoute_se_modifie_et_se_verifie() => UiThread.Run(async () =>
     {
         using var bench = CreateBench(new Preset { Media = { Files = { new MediaFile { Source = @"{preset}\absent.txt", Destination = @"..\dehors" } } } });
         var page = await OpenAsync(bench);
@@ -276,10 +277,10 @@ public class MediaViewModelTests
         await page.Inspection;
         Assert.Null(file.Attention);
         Assert.False(bench.Preset.Media.Files[0].Enabled);
-    }
+    });
 
     [Fact]
-    public async Task Ei_cfg_reprend_celui_du_support()
+    public void Ei_cfg_reprend_celui_du_support() => UiThread.Run(async () =>
     {
         using var bench = CreateBench();
         bench.Inputs.AddText(DesktopBench.MediaRoot + @"\sources\ei.cfg", "[EditionID]\r\nProfessional\r\n[Channel]\r\n_Default\r\n[VL]\r\n1\r\n");
@@ -302,10 +303,10 @@ public class MediaViewModelTests
 
         setup.WritesEdition = false;
         Assert.Null(bench.Preset.Media.EditionConfig);
-    }
+    });
 
     [Fact]
-    public async Task La_cle_est_libre_verifiee_et_se_choisit_dans_les_cles_publiques()
+    public void La_cle_est_libre_verifiee_et_se_choisit_dans_les_cles_publiques() => UiThread.Run(async () =>
     {
         using var bench = CreateBench();
         var page = await OpenAsync(bench);
@@ -324,10 +325,10 @@ public class MediaViewModelTests
         page.Setup.ProductKey.Text = string.Empty;
         Assert.Null(bench.Preset.Media.SetupProductKey);
         Assert.Null(page.Setup.GenericKey);
-    }
+    });
 
     [Fact]
-    public async Task Un_autre_preset_remplace_tout()
+    public void Un_autre_preset_remplace_tout() => UiThread.Run(async () =>
     {
         using var bench = CreateBench(new Preset { Media = { Files = { new MediaFile { Source = "a", Destination = "a" } }, RemovePaths = { "autorun.inf" }, SetupProductKey = "AAAAA" } });
         var page = await OpenAsync(bench);
@@ -340,7 +341,7 @@ public class MediaViewModelTests
         Assert.Equal(string.Empty, page.Setup.ProductKey.Text);
         Assert.Equal("Core", page.Setup.EditionId);
         Assert.False(bench.TakeDirty());
-    }
+    });
 
     [Theory]
     [InlineData("sources", @"sources\install.wim", true)]

@@ -1,6 +1,7 @@
 using System.Text;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Validation;
@@ -19,7 +20,7 @@ public class RegFileInspectorTests
     }
 
     [Fact]
-    public async Task EveryKeyIsTranslatedToItsDestination()
+    public void EveryKeyIsTranslatedToItsDestination() => UiThread.Run(async () =>
     {
         var inputs = new InMemoryPlanInputs().AddText(@"C:\Presets\x.reg", Header + """
             [HKEY_LOCAL_MACHINE\SOFTWARE\Contoso]
@@ -49,10 +50,10 @@ public class RegFileInspectorTests
         Assert.Equal(IssueSeverity.Error, result.Severity);
         Assert.Contains("S-1-5-21-1-2-3-1001", result.Messages[0].Text);
         Assert.Contains(result.Messages, m => m.Text.Contains("« Convertir »"));
-    }
+    });
 
     [Fact]
-    public async Task SyntaxErrorsGiveTheirLineAndHideTheContent()
+    public void SyntaxErrorsGiveTheirLineAndHideTheContent() => UiThread.Run(async () =>
     {
         var inputs = new InMemoryPlanInputs().AddText(@"C:\Presets\x.reg", Header + """
             [HKEY_LOCAL_MACHINE\SOFTWARE\Contoso]
@@ -66,10 +67,10 @@ public class RegFileInspectorTests
         Assert.Empty(result.Operations);
         Assert.StartsWith("Ligne 4 : ", result.Messages[0].Text);
         Assert.Equal(IssueSeverity.Error, result.Messages[0].Severity);
-    }
+    });
 
     [Fact]
-    public async Task AnAnsiFileIsReadLikeRegeditDoes()
+    public void AnAnsiFileIsReadLikeRegeditDoes() => UiThread.Run(async () =>
     {
         var bytes = Encoding.Latin1.GetBytes("REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\r\n\"Site\"=\"Orléans\"\r\n");
         var result = await Inspect(new InMemoryPlanInputs().AddBytes(@"C:\Presets\x.reg", bytes));
@@ -77,10 +78,10 @@ public class RegFileInspectorTests
         Assert.Equal("REG_SZ = Orléans", Assert.Single(result.Operations).Effect);
         Assert.Contains(result.Messages, m => m.Severity == IssueSeverity.Info && m.Text.Contains("Windows-1252"));
         Assert.Equal(IssueSeverity.Info, result.Severity);
-    }
+    });
 
     [Fact]
-    public async Task MissingAndEmptyFilesAreExplained()
+    public void MissingAndEmptyFilesAreExplained() => UiThread.Run(async () =>
     {
         var missing = await Inspect(new InMemoryPlanInputs());
         Assert.False(missing.WasRead);
@@ -90,10 +91,10 @@ public class RegFileInspectorTests
         Assert.True(empty.WasRead);
         Assert.Contains("Aucune opération", Assert.Single(empty.Messages).Text);
         Assert.Equal(IssueSeverity.Warning, empty.Severity);
-    }
+    });
 
     [Fact]
-    public async Task PathsAreResolvedLikeThePlannerDoes()
+    public void PathsAreResolvedLikeThePlannerDoes() => UiThread.Run(async () =>
     {
         var inputs = new InMemoryPlanInputs().AddText(@"D:\Presets\regles\x.reg", Header + "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\r\n");
 
@@ -108,7 +109,7 @@ public class RegFileInspectorTests
         var media = await Inspect(inputs, @"{media}\sources\x.reg");
         Assert.False(media.WasRead);
         Assert.Equal(IssueSeverity.Warning, media.Severity);
-    }
+    });
 
     [Fact]
     public void PortablePathsStartWithThePresetToken()

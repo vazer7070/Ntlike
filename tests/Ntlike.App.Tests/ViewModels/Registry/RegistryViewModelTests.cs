@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -36,7 +37,7 @@ public class RegistryViewModelTests
     // ----- Fichiers .reg -----
 
     [Fact]
-    public async Task AddedFilesAreCheckedWhileThePageIsShown()
+    public void AddedFilesAreCheckedWhileThePageIsShown() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs()
             .AddText(@"C:\Regles\bon.reg", ValidReg, Encoding.Unicode)
@@ -60,10 +61,10 @@ public class RegistryViewModelTests
         Assert.Same(page.Files[2], page.SelectedFile);
         Assert.False(page.IsBusy);
         Assert.Empty(host.Dialogs.Messages);
-    }
+    });
 
     [Fact]
-    public async Task FilesAreReadOnlyWhenThePageIsShown()
+    public void FilesAreReadOnlyWhenThePageIsShown() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs().AddText(@"C:\Regles\bon.reg", ValidReg));
         var page = host.Get<RegistryViewModel>();
@@ -77,10 +78,10 @@ public class RegistryViewModelTests
         await page.OnActivatedAsync();
         Assert.Equal(LogLevel.Success, page.Files[0].Status);
         Assert.False(host.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task FilesAreReadAgainOnRequest()
+    public void FilesAreReadAgainOnRequest() => UiThread.Run(async () =>
     {
         var inputs = new InMemoryPlanInputs();
         using var host = CreateHost(inputs);
@@ -93,10 +94,10 @@ public class RegistryViewModelTests
         page.RefreshFilesCommand.Execute(null);
         await page.FilesCheck;
         Assert.Equal(LogLevel.Success, page.Files[0].Status);
-    }
+    });
 
     [Fact]
-    public async Task FilesNextToThePresetUseThePresetToken()
+    public void FilesNextToThePresetUseThePresetToken() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs().AddText(@"D:\Presets\regles\bon.reg", ValidReg));
         host.Session.LoadPreset(new Preset(), @"D:\Presets\poste.ntlike.json");
@@ -109,10 +110,10 @@ public class RegistryViewModelTests
 
         Assert.Equal([@"{preset}\regles\bon.reg"], Files(host));
         Assert.Equal(LogLevel.Success, page.Files[0].Status);
-    }
+    });
 
     [Fact]
-    public async Task FilesCanBeTypedMovedAndRemoved()
+    public void FilesCanBeTypedMovedAndRemoved() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         var page = host.Get<RegistryViewModel>();
@@ -142,10 +143,10 @@ public class RegistryViewModelTests
         Assert.Empty(Files(host));
         Assert.False(page.HasFiles);
         Assert.Null(page.SelectedFile);
-    }
+    });
 
     [Fact]
-    public async Task AFileIsConvertedWithoutItsRefusedKeys()
+    public void AFileIsConvertedWithoutItsRefusedKeys() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs().AddText(@"C:\Regles\x.reg", Header + """
             [HKEY_LOCAL_MACHINE\SYSTEM\ControlSet001\Services\Contoso]
@@ -184,10 +185,10 @@ public class RegistryViewModelTests
         Assert.Same(page.Operations[0], page.SelectedOperation);
         Assert.DoesNotContain(host.Dialogs.Messages, m => m.Kind == "error");
         Assert.DoesNotContain(host.Dialogs.Messages, m => m.Message.Contains("qui le suivent", StringComparison.Ordinal));
-    }
+    });
 
     [Fact]
-    public async Task AFileWhoseOperationsAreAllKeptIsConvertedWithoutAsking()
+    public void AFileWhoseOperationsAreAllKeptIsConvertedWithoutAsking() => UiThread.Run(async () =>
     {
         var content = Header + """
             [HKEY_LOCAL_MACHINE\SOFTWARE\Contoso]
@@ -204,7 +205,7 @@ public class RegistryViewModelTests
         Assert.Empty(host.Dialogs.Messages);
         Assert.Equal([@"C:\b.reg"], Files(host));
         Assert.Single(Operations(host));
-    }
+    });
 
     // ----- Opérations personnalisées -----
 
@@ -457,7 +458,7 @@ public class RegistryViewModelTests
     // ----- Import et export -----
 
     [Fact]
-    public async Task ExportThenImportGivesTheSameOperations()
+    public void ExportThenImportGivesTheSameOperations() => UiThread.Run(async () =>
     {
         var folder = Directory.CreateTempSubdirectory("ntlike-reg-");
         try
@@ -507,10 +508,10 @@ public class RegistryViewModelTests
         }
 
         static string Describe(RegistryOperation o) => $"{o.Kind} {RegistryOperationPreview.Create(o).Key} {o.Name} {RegistryOperationPreview.Create(o).Effect}";
-    }
+    });
 
     [Fact]
-    public async Task APartialImportListsWhatWasLeftOut()
+    public void APartialImportListsWhatWasLeftOut() => UiThread.Run(async () =>
     {
         using var host = CreateHost(new InMemoryPlanInputs().AddText(@"C:\x.reg", Header + """
             [HKEY_LOCAL_MACHINE\SOFTWARE\Contoso]
@@ -529,13 +530,13 @@ public class RegistryViewModelTests
         Assert.Equal("warning", message.Kind);
         Assert.Contains("Non reprises (1)", message.Message);
         Assert.Contains("Ligne 5", message.Message);
-    }
+    });
 
     [Theory]
     [InlineData("n'importe quoi", "Ligne 1")]
     [InlineData(Header + "[HKEY_LOCAL_MACHINE\\HARDWARE\\X]\r\n\"A\"=\"b\"\r\n", "aucune opération à reprendre")]
     [InlineData(null, "introuvable")]
-    public async Task AnImpossibleImportIsExplained(string? content, string message)
+    public void AnImpossibleImportIsExplained(string? content, string message) => UiThread.Run(async () =>
     {
         var inputs = new InMemoryPlanInputs();
         if (content is not null)
@@ -553,10 +554,10 @@ public class RegistryViewModelTests
         var error = Assert.Single(host.Dialogs.Messages);
         Assert.Equal("error", error.Kind);
         Assert.Contains(message, error.Message);
-    }
+    });
 
     [Fact]
-    public async Task CancelledDialogsChangeNothing()
+    public void CancelledDialogsChangeNothing() => UiThread.Run(async () =>
     {
         using var host = CreateHost();
         Operations(host).Add(RegistryOperation.SetDword(@"HKLM\SOFTWARE\Contoso", "Actif", 1));
@@ -569,10 +570,10 @@ public class RegistryViewModelTests
         Assert.Empty(Files(host));
         Assert.False(host.Session.IsDirty);
         Assert.Empty(host.Dialogs.Messages);
-    }
+    });
 
     [Fact]
-    public async Task ExportWarnsAboutWhatTheFormatCannotExpress()
+    public void ExportWarnsAboutWhatTheFormatCannotExpress() => UiThread.Run(async () =>
     {
         var files = new FakeFileSystem();
         using var host = CreateHost(files: files);
@@ -590,10 +591,10 @@ public class RegistryViewModelTests
         var warning = Assert.Single(host.Dialogs.Messages, m => m.Kind == "warning");
         Assert.Contains("en erreur : 1", warning.Message);
         Assert.Contains("si la clé existe", warning.Message);
-    }
+    });
 
     [Fact]
-    public async Task ExportSaysWhenASensitiveValueIsWrittenInClear()
+    public void ExportSaysWhenASensitiveValueIsWrittenInClear() => UiThread.Run(async () =>
     {
         var files = new FakeFileSystem();
         using var host = CreateHost(files: files);
@@ -606,10 +607,10 @@ public class RegistryViewModelTests
         Assert.Contains("en clair : 1", warning.Message);
         Assert.DoesNotContain("AB-12", warning.Message);
         Assert.DoesNotContain(host.Get<ActivityLog>().Entries, e => e.Message.Contains("AB-12", StringComparison.Ordinal));
-    }
+    });
 
     [Fact]
-    public async Task AFailedExportIsReported()
+    public void AFailedExportIsReported() => UiThread.Run(async () =>
     {
         using var host = CreateHost(files: new ReadOnlyFileSystem());
         Operations(host).Add(RegistryOperation.SetDword(@"HKLM\SOFTWARE\Contoso", "Actif", 1));
@@ -621,5 +622,5 @@ public class RegistryViewModelTests
         Assert.Contains(host.Get<ActivityLog>().Entries, e => e.Level == LogLevel.Error && e.Message.Contains("Accès refusé"));
         Assert.False(page.IsBusy);
         Assert.Null(page.StatusMessage);
-    }
+    });
 }

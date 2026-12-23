@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
@@ -41,7 +42,7 @@ public class FogServerTests
     }
 
     [Fact]
-    public async Task Connection_ShowsTheServer_AndFillsTheLists()
+    public void Connection_ShowsTheServer_AndFillsTheLists() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Site.AddImage("Windows 11 Accueil");
@@ -58,10 +59,10 @@ public class FogServerTests
         Assert.Equal([FakeFogSite.Url], page.Server.KnownServers);
         Assert.DoesNotContain(FakeFogSite.Token, host.Log, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeFogSite.WebPassword, host.Log, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task RefusedCredentials_AreOneFrenchLine_WithTheDetailApart()
+    public void RefusedCredentials_AreOneFrenchLine_WithTheDetailApart() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Fog.ServerUrl = FakeFogSite.Url;
@@ -72,10 +73,10 @@ public class FogServerTests
         Assert.Equal("FOG refuse ces identifiants.", host.Connection.Error);
         Assert.Contains("auth.invalid", host.Connection.Detail, StringComparison.Ordinal);
         Assert.False(host.Connection.IsCertificateRefused);
-    }
+    });
 
     [Fact]
-    public async Task WrongWebAccount_LeavesTheApiUsable()
+    public void WrongWebAccount_LeavesTheApiUsable() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Fog.ServerUrl = FakeFogSite.Url;
@@ -87,10 +88,10 @@ public class FogServerTests
         Assert.True(host.Connection.IsConnected);
         Assert.NotNull(host.Connection.AccountError);
         Assert.Null(host.Connection.WebSession);
-    }
+    });
 
     [Fact]
-    public async Task ChangedAddressOrPreset_ClosesTheConnection()
+    public void ChangedAddressOrPreset_ClosesTheConnection() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01");
@@ -107,10 +108,10 @@ public class FogServerTests
         await host.Connection.ConnectAsync();
         host.Host.Session.LoadPreset(new Preset(), null);
         Assert.False(host.Connection.IsConnected);
-    }
+    });
 
     [Fact]
-    public async Task Connection_CanBeAbandoned()
+    public void Connection_CanBeAbandoned() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Fog.ServerUrl = FakeFogSite.Url;
@@ -125,10 +126,10 @@ public class FogServerTests
 
         Assert.Equal(FogConnectionState.Disconnected, host.Connection.State);
         Assert.Null(host.Connection.Error);
-    }
+    });
 
     [Fact]
-    public async Task RefusedCertificate_IsAcceptedInOneClick_ThenTheConnectionResumes()
+    public void RefusedCertificate_IsAcceptedInOneClick_ThenTheConnectionResumes() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Fog.ServerUrl = FakeFogSite.Url;
@@ -142,12 +143,12 @@ public class FogServerTests
         Assert.Equal(FakeFogAccess.Fingerprint, host.Fog.CaFingerprint);
         Assert.True(host.Connection.IsConnected);
         Assert.StartsWith("FOG Server CA", host.Page.Server.Operation.Result, StringComparison.Ordinal);
-    }
+    });
 
     // ----- Publication -----
 
     [Fact]
-    public async Task Publication_IsPreviewedThenSent_AndASecondPreviewIsIdentical()
+    public void Publication_IsPreviewedThenSent_AndASecondPreviewIsIdentical() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Site.AddGroup("Salles");
@@ -191,10 +192,10 @@ public class FogServerTests
         publish.ActiveDirectoryDefaults = true;
         await publish.PreviewCommand.ExecuteAsync(null);
         Assert.True(publish.SendCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task CancelledPublication_KeepsWhatIsDone_AndCanStartAgain()
+    public void CancelledPublication_KeepsWhatIsDone_AndCanStartAgain() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         var page = await host.ConnectAsync();
@@ -217,10 +218,10 @@ public class FogServerTests
         Assert.Contains(publish.Lines, l => l.State == "Créé");
         Assert.Null(publish.Operation.Error);
         Assert.True(publish.PreviewCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Preview_ConnectsByItself_AndStopsOnAnError()
+    public void Preview_ConnectsByItself_AndStopsOnAnError() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Fog.ServerUrl = FakeFogSite.Url;
@@ -231,12 +232,12 @@ public class FogServerTests
         host.Fog.ApiToken = SecretValue.FromPlain(FakeFogSite.Token);
         await host.Page.Image.PublishNow.PreviewCommand.ExecuteAsync(null);
         Assert.True(host.Connection.IsConnected);
-    }
+    });
 
     // ----- Menu PXE -----
 
     [Fact]
-    public async Task MenuEntries_AreReadCreatedChangedAndDeleted()
+    public void MenuEntries_AreReadCreatedChangedAndDeleted() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         var page = await host.ConnectAsync();
@@ -282,12 +283,12 @@ public class FogServerTests
         await page.Menu.DeleteCommand.ExecuteAsync(null);
         Assert.Single(page.Menu.Entries);
         Assert.False(page.Menu.EditCommand.CanExecute(null));
-    }
+    });
 
     // ----- Pilotes -----
 
     [Fact]
-    public async Task Models_ComeFromThisComputerAndFromTheServer()
+    public void Models_ComeFromThisComputerAndFromTheServer() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", "Latitude 5450");
@@ -317,10 +318,10 @@ public class FogServerTests
         host.Access.Model = null;
         await page.Drivers.AddThisComputerCommand.ExecuteAsync(null);
         Assert.Equal("Modèle de cet ordinateur introuvable.", page.Drivers.Operation.Error);
-    }
+    });
 
     [Fact]
-    public async Task Pack_IsChosenInTheDialog_AndReplacesTheFolder()
+    public void Pack_IsChosenInTheDialog_AndReplacesTheFolder() => UiThread.Run(async () =>
     {
         var picker = new Picker { Answer = new DriverPackReference { Manufacturer = "Dell", Model = "Latitude 5450", OsVersion = "11 24H2" } };
         using var host = new FogHost(configure: services => services.AddSingleton<IDriverPackPicker>(picker));
@@ -345,10 +346,10 @@ public class FogServerTests
         var empty = drivers.AddModel(string.Empty);
         await drivers.PickPackCommand.ExecuteAsync(empty);
         Assert.Equal("EliteBook 840", empty.Model);
-    }
+    });
 
     [Fact]
-    public async Task DriverSending_FetchesThePacksFirst()
+    public void DriverSending_FetchesThePacksFirst() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Fog.Enabled = true;
@@ -359,7 +360,7 @@ public class FogServerTests
         await drivers.SendCommand.ExecuteAsync(null);
         Assert.Contains("Absent 9000", drivers.Operation.Error);
         Assert.Equal([DriverPackRead.Normal], host.Host.DriverPacks.Reads);
-    }
+    });
 
     private sealed class Picker : IDriverPackPicker
     {
@@ -377,7 +378,7 @@ public class FogServerTests
     }
 
     [Fact]
-    public async Task ServerKey_IsAcceptedInOneClick()
+    public void ServerKey_IsAcceptedInOneClick() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         host.Page.Server.ServerUrl = FakeFogSite.Url;
@@ -389,20 +390,20 @@ public class FogServerTests
         await host.Page.Drivers.AcceptKeyCommand.ExecuteAsync(null);
         Assert.NotNull(host.Page.Drivers.Operation.Error);
         Assert.Equal(FakeFogAccess.SshKey, host.Fog.Ssh.HostKeyFingerprint);
-    }
+    });
 
     [Fact]
-    public async Task DriverSending_SaysWhatIsMissing()
+    public void DriverSending_SaysWhatIsMissing() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
         await host.Page.Drivers.SendCommand.ExecuteAsync(null);
 
         Assert.NotNull(host.Page.Drivers.Operation.Error);
         Assert.True(host.Page.Drivers.SendCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Drivers_AreSentWithoutABuild_AndTheResultIsShown()
+    public void Drivers_AreSentWithoutABuild_AndTheResultIsShown() => UiThread.Run(async () =>
     {
         var shell = new FakeSshServer();
         using var host = SendingHost(shell);
@@ -432,10 +433,10 @@ public class FogServerTests
         {
             folder.Delete(recursive: true);
         }
-    }
+    });
 
     [Fact]
-    public async Task DriverSending_CanBeCancelled()
+    public void DriverSending_CanBeCancelled() => UiThread.Run(async () =>
     {
         var shell = new FakeSshServer { Wait = true };
         using var host = SendingHost(shell);
@@ -455,7 +456,7 @@ public class FogServerTests
         {
             folder.Delete(recursive: true);
         }
-    }
+    });
 
     private static FogHost SendingHost(FakeSshServer shell) => new(configure: services =>
     {

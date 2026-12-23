@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Registry;
 using Ntlike.Core.Catalog;
@@ -391,7 +392,7 @@ public class ServicesViewModelTests
     }
 
     [Fact]
-    public async Task UnEnsembleNeChoisitQueLesServicesDeLImage()
+    public void UnEnsembleNeChoisitQueLesServicesDeLImage() => UiThread.Run(async () =>
     {
         using var host = CreateHost(
             new ImageServiceInfo("DiagTrack") { StartMode = ServiceStartMode.Automatic },
@@ -403,12 +404,12 @@ public class ServicesViewModelTests
         Assert.Equal("DiagTrack", Assert.Single(page.Rows).Name);
         Assert.Equal("1 affichés, 0 modifiés, 1 supprimés", page.Summary);
         Assert.Contains("ContosoAgent", page.Rows[0].Warning);
-    }
+    });
 
     // ----- Services de l'image -----
 
     [Fact]
-    public async Task TheServicesOfTheImageAreShownWithTheirMode()
+    public void TheServicesOfTheImageAreShownWithTheirMode() => UiThread.Run(async () =>
     {
         using var host = CreateHost(
             new ImageServiceInfo("DiagTrack") { DisplayName = "Télémétrie", StartMode = ServiceStartMode.Manual, ImagePath = @"%SystemRoot%\System32\svchost.exe -k utcsvc" },
@@ -435,10 +436,10 @@ public class ServicesViewModelTests
         host.Session.Mounted = null;
         Assert.DoesNotContain(page.AllRows, r => r.Name == "ContosoAgent");
         Assert.False(host.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task ServicesThatWillNoLongerStartAreNamed()
+    public void ServicesThatWillNoLongerStartAreNamed() => UiThread.Run(async () =>
     {
         using var host = CreateHost(
             new ImageServiceInfo("ContosoBase") { StartMode = ServiceStartMode.Automatic },
@@ -456,10 +457,10 @@ public class ServicesViewModelTests
 
         Choose(Row(page, "ContosoAgent"), ServiceStartMode.Disabled);
         Assert.Null(row.Warning);
-    }
+    });
 
     [Fact]
-    public async Task SuggestionsIgnoreWhatTheImageDoesNotNeed()
+    public void SuggestionsIgnoreWhatTheImageDoesNotNeed() => UiThread.Run(async () =>
     {
         using var host = CreateHost(
             new ImageServiceInfo("DiagTrack") { StartMode = ServiceStartMode.Automatic },
@@ -470,10 +471,10 @@ public class ServicesViewModelTests
 
         // MapsBroker est déjà désactivé dans l'image ; les autres services du catalogue n'y sont pas.
         Assert.Equal([("DiagTrack", ServiceStartMode.Disabled)], Changes(host));
-    }
+    });
 
     [Fact]
-    public async Task UnreadableServicesAreReportedAndTheCatalogStaysUsable()
+    public void UnreadableServicesAreReportedAndTheCatalogStaysUsable() => UiThread.Run(async () =>
     {
         var inventory = new FakeImageInventory { FailNext = new IOException("Ruche verrouillée.") };
         using var host = new TestHost(s => s.AddSingleton<IImageInventory>(inventory));
@@ -483,7 +484,7 @@ public class ServicesViewModelTests
         Assert.False(page.IsBusy);
         Assert.Contains(Row(page, "DiagTrack"), page.Rows);
         Assert.Empty(host.Dialogs.Messages);
-    }
+    });
 
     // ----- Création -----
 

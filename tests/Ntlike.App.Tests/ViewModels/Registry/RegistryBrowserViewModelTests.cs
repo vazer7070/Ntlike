@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Registry;
 using Ntlike.Core.Inventory;
@@ -49,7 +50,7 @@ public class RegistryBrowserViewModelTests
         browser.Selection = browser.Values.Where(v => names.Contains(v.Value.Name ?? string.Empty)).ToList();
 
     [Fact]
-    public async Task TheTreeIsReadOnDemand()
+    public void TheTreeIsReadOnDemand() => UiThread.Run(async () =>
     {
         var inventory = SampleImage();
         using var host = CreateHost(inventory);
@@ -76,10 +77,10 @@ public class RegistryBrowserViewModelTests
         Assert.Equal("31 (0x1f)", browser.Values[1].Data);
         Assert.False(browser.IsBusy);
         Assert.False(host.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task TheAddressBarOpensAKey()
+    public void TheAddressBarOpensAKey() => UiThread.Run(async () =>
     {
         using var host = CreateHost(SampleImage());
         var browser = (await ShowAsync(host, @"Ordinateur\HKEY_LOCAL_MACHINE\SOFTWARE\Contoso\")).Browser;
@@ -101,10 +102,10 @@ public class RegistryBrowserViewModelTests
         await browser.GoCommand.ExecuteAsync(null);
         Assert.Null(browser.Error);
         Assert.Empty(browser.Values);
-    }
+    });
 
     [Fact]
-    public async Task AMissingKeyIsLookedForAgainWhenTheImageIsReadAgain()
+    public void AMissingKeyIsLookedForAgainWhenTheImageIsReadAgain() => UiThread.Run(async () =>
     {
         const string added = @"HKLM\SOFTWARE\Fabrikam";
         var inventory = SampleImage();
@@ -122,10 +123,10 @@ public class RegistryBrowserViewModelTests
         Assert.Null(browser.Error);
         Assert.Equal(added, browser.KeyPath);
         Assert.Equal("Fabrikam", browser.SelectedNode?.Name);
-    }
+    });
 
     [Fact]
-    public async Task AValueOfTheImageIsChangedThroughAnOperation()
+    public void AValueOfTheImageIsChangedThroughAnOperation() => UiThread.Run(async () =>
     {
         using var host = CreateHost(SampleImage());
         var page = await ShowAsync(host, Contoso);
@@ -153,10 +154,10 @@ public class RegistryBrowserViewModelTests
         Assert.Empty(Operations(host));
         Assert.Empty(browser.Values.Single(v => v.Name == "Actif").Change);
         Assert.False(browser.DiscardCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task ASecretOfTheImageIsNeitherShownNorCopied()
+    public void ASecretOfTheImageIsNeitherShownNorCopied() => UiThread.Run(async () =>
     {
         using var host = CreateHost(SampleImage());
         var browser = (await ShowAsync(host, Contoso)).Browser;
@@ -169,10 +170,10 @@ public class RegistryBrowserViewModelTests
         var operation = Assert.Single(Operations(host));
         Assert.True(operation.Sensitive);
         Assert.Null(operation.Data);
-    }
+    });
 
     [Fact]
-    public async Task SeveralValuesAreDeletedAtOnce()
+    public void SeveralValuesAreDeletedAtOnce() => UiThread.Run(async () =>
     {
         using var host = CreateHost(SampleImage());
         var page = await ShowAsync(host, Contoso);
@@ -183,10 +184,10 @@ public class RegistryBrowserViewModelTests
         Assert.All(Operations(host), o => Assert.Equal((RegistryOperationKind.DeleteValue, Contoso), (o.Kind, o.Key)));
         Assert.Equal(["Actif", "Site", null], Operations(host).Select(o => o.Name).OrderByDescending(n => n is not null).ThenBy(n => n, StringComparer.Ordinal));
         Assert.Equal(RegistryViewModel.ImageTab, page.SelectedTab);
-    }
+    });
 
     [Fact]
-    public async Task KeysAndValuesAreCreatedAndDeleted()
+    public void KeysAndValuesAreCreatedAndDeleted() => UiThread.Run(async () =>
     {
         using var host = CreateHost(SampleImage());
         var page = await ShowAsync(host, Contoso);
@@ -206,10 +207,10 @@ public class RegistryBrowserViewModelTests
         Assert.True(browser.IsKeyDeleted);
         await browser.ShowAsync(@"HKLM\SOFTWARE");
         Assert.False(browser.IsKeyDeleted);
-    }
+    });
 
     [Fact]
-    public async Task TheActiveControlSetIsWrittenInAPortableForm()
+    public void TheActiveControlSetIsWrittenInAPortableForm() => UiThread.Run(async () =>
     {
         using var host = CreateHost(SampleImage());
         var browser = (await ShowAsync(host, @"HKLM\SYSTEM\ControlSet001\Services\Contoso")).Browser;
@@ -219,10 +220,10 @@ public class RegistryBrowserViewModelTests
 
         Assert.Equal(@"HKLM\SYSTEM\CurrentControlSet\Services\Contoso", Assert.Single(Operations(host)).Key);
         Assert.Equal("Supprimée", browser.Values[0].Change);
-    }
+    });
 
     [Fact]
-    public async Task AKeyThatThePresetCannotNameIsExplained()
+    public void AKeyThatThePresetCannotNameIsExplained() => UiThread.Run(async () =>
     {
         const string key = @"HKLM\SOFTWARE\Classes\MIME\application/x-contoso";
         using var host = CreateHost(SampleImage().AddKey(key));
@@ -233,10 +234,10 @@ public class RegistryBrowserViewModelTests
 
         Assert.Empty(Operations(host));
         Assert.Contains(".reg", Assert.Single(host.Dialogs.Messages).Message);
-    }
+    });
 
     [Fact]
-    public async Task TheTreeFollowsTheMountedImage()
+    public void TheTreeFollowsTheMountedImage() => UiThread.Run(async () =>
     {
         using var host = CreateHost(SampleImage(), mounted: false);
         var browser = (await ShowAsync(host)).Browser;
@@ -251,10 +252,10 @@ public class RegistryBrowserViewModelTests
         Assert.Empty(browser.Nodes);
         Assert.Empty(browser.Values);
         Assert.Null(browser.KeyPath);
-    }
+    });
 
     [Fact]
-    public async Task AnUnreadableHiveIsReported()
+    public void AnUnreadableHiveIsReported() => UiThread.Run(async () =>
     {
         var inventory = SampleImage();
         inventory.FailNext = new IOException("Ruche verrouillée.");
@@ -268,5 +269,5 @@ public class RegistryBrowserViewModelTests
         await browser.RefreshCommand.ExecuteAsync(null);
         Assert.Null(browser.Error);
         Assert.Equal(2, browser.Nodes[0].Children.Count);
-    }
+    });
 }

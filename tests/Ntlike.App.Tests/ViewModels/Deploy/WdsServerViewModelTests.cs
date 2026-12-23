@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Deploy;
 
 namespace Ntlike.App.Tests.ViewModels.Deploy;
@@ -8,7 +9,7 @@ namespace Ntlike.App.Tests.ViewModels.Deploy;
 public sealed class WdsServerViewModelTests
 {
     [Fact]
-    public async Task TheStatusIsReadOnlyOnDemand()
+    public void TheStatusIsReadOnlyOnDemand() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         await host.WdsPage.OnActivatedAsync();
@@ -28,23 +29,23 @@ public sealed class WdsServerViewModelTests
         Assert.Empty(server.InstallImages);
         await server.ReadCommand.ExecuteAsync(null);
         Assert.Equal("srv2", host.Server.Reads[^1]);
-    }
+    });
 
     [Theory]
     [InlineData(false, null, null, "Rôle absent")]
     [InlineData(true, "Stopped", null, "Non initialisé")]
     [InlineData(true, "Stopped", @"D:\RemoteInstall", "Arrêté")]
-    public async Task AnIncompleteServerIsNamed(bool installed, string? service, string? folder, string expected)
+    public void AnIncompleteServerIsNamed(bool installed, string? service, string? folder, string expected) => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         host.Server.Status = new WdsServerStatus { Installed = installed, Service = service, RootFolder = folder };
         var server = host.WdsPage.Server;
         await server.ReadCommand.ExecuteAsync(null);
         Assert.Equal((WdsServerState.Incomplete, expected), (server.State, server.StateText));
-    }
+    });
 
     [Fact]
-    public async Task AFailedReadShowsItsReasonWithoutADialog()
+    public void AFailedReadShowsItsReasonWithoutADialog() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         host.Server.Failure = new SourceOperationException("Aucune réponse.", "WinRM");
@@ -56,10 +57,10 @@ public sealed class WdsServerViewModelTests
         host.Server.Failure = null;
         await server.ReadCommand.ExecuteAsync(null);
         Assert.Null(server.Error);
-    }
+    });
 
     [Fact]
-    public async Task ChangingTheServerCancelsTheReading()
+    public void ChangingTheServerCancelsTheReading() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         host.Server.Gate = new TaskCompletionSource();
@@ -71,10 +72,10 @@ public sealed class WdsServerViewModelTests
         await server.Completion;
         Assert.Equal(WdsServerState.Unknown, server.State);
         Assert.Null(server.Status);
-    }
+    });
 
     [Fact]
-    public async Task ImageCommandsRunWdsutilThenRefresh()
+    public void ImageCommandsRunWdsutilThenRefresh() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var server = host.WdsPage.Server;
@@ -97,10 +98,10 @@ public sealed class WdsServerViewModelTests
         Assert.Equal(4, host.Server.Reads.Count);
         Assert.NotNull(server.SelectedInstall);
         Assert.Equal("Terminé.", server.Output);
-    }
+    });
 
     [Fact]
-    public async Task DestructiveCommandsAskFirst()
+    public void DestructiveCommandsAskFirst() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         host.Dialogs.ConfirmAnswer = false;
@@ -120,10 +121,10 @@ public sealed class WdsServerViewModelTests
 
         Assert.Empty(host.Server.Commands);
         Assert.Equal(8, host.Dialogs.Messages.Count(m => m.Kind == "confirm"));
-    }
+    });
 
     [Fact]
-    public async Task AFailedCommandShowsTheOutputOfWdsutil()
+    public void AFailedCommandShowsTheOutputOfWdsutil() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         host.Server.Failure = new SourceOperationException("wdsutil a échoué (code 5).", "Accès refusé.");
@@ -132,10 +133,10 @@ public sealed class WdsServerViewModelTests
         Assert.Equal("Accès refusé.", server.Output);
         Assert.Contains(host.Dialogs.Messages, m => m.Kind == "error");
         Assert.True(server.StartServiceCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task ACommandCanBeCancelled()
+    public void ACommandCanBeCancelled() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         host.Server.Gate = new TaskCompletionSource();
@@ -148,10 +149,10 @@ public sealed class WdsServerViewModelTests
         Assert.Empty(host.Server.Commands);
         Assert.DoesNotContain(host.Dialogs.Messages, m => m.Kind == "error");
         Assert.True(page.Server.StopServiceCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task PreparationCommandsUseTheAnswers()
+    public void PreparationCommandsUseTheAnswers() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var server = host.WdsPage.Server;
@@ -165,11 +166,11 @@ public sealed class WdsServerViewModelTests
         Assert.Contains("Redémarrage", server.Output, StringComparison.Ordinal);
         Assert.Equal([@"/Initialize-Server ""/RemInst:D:\Remote Install""", "/Add-ImageGroup \"/ImageGroup:Postes neufs\"", "rôle"], host.Server.Commands);
         Assert.Equal(string.Empty, server.NewGroup);
-    }
+    });
 
     /// <summary>WDS et DHCP sur le même ordinateur : le conflit est montré et corrigé ; une initialisation l'évite.</summary>
     [Fact]
-    public async Task ADhcpServerOnTheSameComputerKeepsItsPort()
+    public void ADhcpServerOnTheSameComputerKeepsItsPort() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var server = host.WdsPage.Server;
@@ -187,10 +188,10 @@ public sealed class WdsServerViewModelTests
         host.Dialogs.TextAnswers.Enqueue(@"D:\RemoteInstall");
         await server.InitializeCommand.ExecuteAsync(null);
         Assert.Equal(["port DHCP", @"/Initialize-Server /RemInst:D:\RemoteInstall", "port DHCP"], host.Server.Commands);
-    }
+    });
 
     [Fact]
-    public async Task PxeAnswerOnlySendsWhatChanges()
+    public void PxeAnswerOnlySendsWhatChanges() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var server = host.WdsPage.Server;
@@ -201,10 +202,10 @@ public sealed class WdsServerViewModelTests
         server.OtherPrompt = WdsPxePrompt.NoPrompt;
         await server.ApplyPxeCommand.ExecuteAsync(null);
         Assert.Equal(["/Set-Server /AnswerClients:Known", "/Set-Server /PxePromptPolicy /New:NoPrompt"], host.Server.Commands);
-    }
+    });
 
     [Fact]
-    public async Task MulticastTransmissionsAreCreatedStartedAndRemoved()
+    public void MulticastTransmissionsAreCreatedStartedAndRemoved() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var server = host.WdsPage.Server;
@@ -235,10 +236,10 @@ public sealed class WdsServerViewModelTests
             ],
             host.Server.Commands);
         Assert.Equal("Salle 4 : 3 clients", server.Output);
-    }
+    });
 
     [Fact]
-    public async Task AFreeCommandAcceptsTheProgramName()
+    public void AFreeCommandAcceptsTheProgramName() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var server = host.WdsPage.Server;
@@ -248,5 +249,5 @@ public sealed class WdsServerViewModelTests
         Assert.Equal(["/Get-Server /Show:All"], host.Server.Commands);
         server.CloseOutputCommand.Execute(null);
         Assert.Null(server.Output);
-    }
+    });
 }

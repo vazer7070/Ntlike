@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Deploy;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
@@ -11,7 +12,7 @@ public sealed class WdsScriptsViewModelTests
     private const string Folder = @"C:\NTLike\Output\WDS";
 
     [Fact]
-    public async Task TheFilesFollowTheSettingsAndHideThePassword()
+    public void TheFilesFollowTheSettingsAndHideThePassword() => UiThread.Run(async () =>
     {
         using var host = new WdsHost(ClientPreset(SecretValue.FromPlain("Secret-Visible-1")));
         var page = host.WdsPage;
@@ -29,10 +30,10 @@ public sealed class WdsScriptsViewModelTests
 
         page.Scripts.Preview.CopyCommand.Execute(null);
         Assert.Equal(page.Scripts.Preview.Content, host.Host.Clipboard.Text);
-    }
+    });
 
     [Fact]
-    public async Task AnInvalidSettingReplacesTheFilesByItsReason()
+    public void AnInvalidSettingReplacesTheFilesByItsReason() => UiThread.Run(async () =>
     {
         var preset = new Preset();
         preset.Deployment.Wds.ImageGroup = "a/b";
@@ -41,10 +42,10 @@ public sealed class WdsScriptsViewModelTests
         await preview.RefreshAsync();
         Assert.Empty(preview.Files);
         Assert.NotNull(preview.Error);
-    }
+    });
 
     [Fact]
-    public async Task ExportWritesTheScriptsWithTheirNewPaths()
+    public void ExportWritesTheScriptsWithTheirNewPaths() => UiThread.Run(async () =>
     {
         using var host = new WdsHost(ClientPreset(SecretValue.PromptAtBuild()), isWindows: false);
         host.Dialogs.FoldersToOpen.Enqueue(@"E:\L'export");
@@ -56,19 +57,19 @@ public sealed class WdsScriptsViewModelTests
         Assert.Contains(host.Files.Files, f => f.Key.StartsWith(@"E:\L'export\", StringComparison.Ordinal) && f.Value.Contains("<Password>Secret-Saisi-1</Password>", StringComparison.Ordinal));
         Assert.DoesNotContain(host.Files.Files.Keys, f => f.StartsWith(Folder, StringComparison.OrdinalIgnoreCase));
         Assert.Contains("fichiers écrits", host.WdsPage.Scripts.Result, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task RefusingThePasswordCancelsWithoutAnyFile()
+    public void RefusingThePasswordCancelsWithoutAnyFile() => UiThread.Run(async () =>
     {
         using var host = new WdsHost(ClientPreset(SecretValue.PromptAtBuild()));
         await host.WdsPage.Scripts.GenerateCommand.ExecuteAsync(null);
         Assert.DoesNotContain(host.Files.Files.Keys, f => f.StartsWith(Folder, StringComparison.OrdinalIgnoreCase));
         Assert.Null(host.WdsPage.Scripts.Result);
-    }
+    });
 
     [Fact]
-    public async Task ImportingRunsTheScriptsOnTheChosenImage()
+    public void ImportingRunsTheScriptsOnTheChosenImage() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         var runs = RecordScripts(host);
@@ -81,10 +82,10 @@ public sealed class WdsScriptsViewModelTests
         Assert.Contains(@"-ImagePath 'D:\Images\poste.wim' -SourceIndex 3", run, StringComparison.Ordinal);
         Assert.DoesNotContain("-Force", run, StringComparison.Ordinal);
         Assert.StartsWith("Import terminé.", scripts.Result, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task ImportingNeedsAnImageAndAConfirmation()
+    public void ImportingNeedsAnImageAndAConfirmation() => UiThread.Run(async () =>
     {
         using var host = new WdsHost();
         await host.WdsPage.Scripts.ImportCommand.ExecuteAsync(null);
@@ -94,19 +95,19 @@ public sealed class WdsScriptsViewModelTests
         host.Dialogs.ConfirmAnswer = false;
         await host.WdsPage.Scripts.ImportCommand.ExecuteAsync(null);
         Assert.Empty(host.Processes.Requests);
-    }
+    });
 
     [Fact]
-    public async Task WindowsIsNeededToRunButNotToExport()
+    public void WindowsIsNeededToRunButNotToExport() => UiThread.Run(async () =>
     {
         using var host = new WdsHost(isWindows: false);
         await host.WdsPage.Scripts.GenerateCommand.ExecuteAsync(null);
         Assert.Contains(host.Dialogs.Messages, m => m.Kind == "error" && m.Message.Contains("Windows", StringComparison.Ordinal));
         Assert.True(host.WdsPage.Scripts.ExportCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task TheHandsFreeOverrideIsOnlyInTheCopiedCommand()
+    public void TheHandsFreeOverrideIsOnlyInTheCopiedCommand() => UiThread.Run(async () =>
     {
         var preset = ClientPreset(SecretValue.FromPlain("x"));
         using var host = new WdsHost(preset);
@@ -124,7 +125,7 @@ public sealed class WdsScriptsViewModelTests
         scripts.Preview.Selected = scripts.Preview.Files.First(f => !f.Name.EndsWith(".ps1", StringComparison.Ordinal));
         Assert.False(scripts.RunSelectedCommand.CanExecute(null));
         Assert.False(scripts.CopyCommandCommand.CanExecute(null));
-    }
+    });
 
     /// <summary>Scripts temporaires lancés : leur texte est lu pendant l'exécution, avant leur suppression.</summary>
     private static List<string> RecordScripts(WdsHost host)

@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Remove;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.Core.Inventory;
@@ -34,7 +35,7 @@ public class TasksViewModelTests
     private static TaskRow Row(TasksViewModel page, string path) => page.AllRows.Single(r => r.Path == path);
 
     [Fact]
-    public async Task Les_taches_de_l_image_forment_une_arborescence()
+    public void Les_taches_de_l_image_forment_une_arborescence() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -48,7 +49,7 @@ public class TasksViewModelTests
             page.Rows.Select(r => r.Name));
         Assert.Equal([0, 1, 2, 3, 3, 2, 3, 1, 2, 0], page.Rows.Select(r => r.Level));
         Assert.Equal("Désactivée", Row(page, @"\Microsoft\Windows\Maps\MapsUpdateTask").Status);
-    }
+    });
 
     [Fact]
     public void Un_dossier_qui_n_en_contient_qu_un_autre_est_reuni_avec_lui()
@@ -60,7 +61,7 @@ public class TasksViewModelTests
     }
 
     [Fact]
-    public async Task Retirer_un_dossier_puis_garder_une_tache()
+    public void Retirer_un_dossier_puis_garder_une_tache() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -85,10 +86,10 @@ public class TasksViewModelTests
         page.Selection = [folder, task];
         page.RestoreCommand.Execute(null);
         Assert.Empty(components.RemoveTasks);
-    }
+    });
 
     [Fact]
-    public async Task Desactiver_et_conserver_ecrivent_dans_leurs_listes()
+    public void Desactiver_et_conserver_ecrivent_dans_leurs_listes() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -112,10 +113,10 @@ public class TasksViewModelTests
 
         page.RestoreCommand.Execute(null);
         Assert.Empty(components.RemoveTasks);
-    }
+    });
 
     [Fact]
-    public async Task Un_ensemble_retire_ses_taches()
+    public void Un_ensemble_retire_ses_taches() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         image.Session.Preset.Components.RemoveBundles.Add("xbox");
@@ -125,10 +126,10 @@ public class TasksViewModelTests
         page.Selection = [row];
         page.ToggleSelectionCommand.Execute(null);
         Assert.Equal(["!" + row.Path], image.Session.Preset.Components.RemoveTasks);
-    }
+    });
 
     [Fact]
-    public async Task La_recherche_et_les_filtres_gardent_les_dossiers_utiles()
+    public void La_recherche_et_les_filtres_gardent_les_dossiers_utiles() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -141,10 +142,10 @@ public class TasksViewModelTests
         Assert.DoesNotContain(page.Rows, r => r.Name is "MapsUpdateTask" or "Maps");
         page.Filter = TaskFilter.Removed;
         Assert.Empty(page.Rows);
-    }
+    });
 
     [Fact]
-    public async Task Les_motifs_libres_sont_comptes()
+    public void Les_motifs_libres_sont_comptes() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -156,10 +157,10 @@ public class TasksViewModelTests
         Assert.Equal([@"\Microsoft\*"], image.Session.Preset.Components.DisableTasks);
         Assert.Equal(4, Assert.Single(page.Patterns.Rows).Count);
         Assert.True(Row(page, @"\Microsoft").IsDisabled);
-    }
+    });
 
     [Fact]
-    public async Task Une_lecture_impossible_est_signalee_sur_la_page()
+    public void Une_lecture_impossible_est_signalee_sur_la_page() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         image.Inventory.FailNext = new IOException("Accès refusé.");
@@ -170,10 +171,10 @@ public class TasksViewModelTests
         await page.ReloadCommand.ExecuteAsync(null);
         Assert.Null(page.Error);
         Assert.Contains(page.AllRows, r => r.Path == @"\Contoso");
-    }
+    });
 
     [Fact]
-    public async Task Quitter_la_page_annule_la_lecture()
+    public void Quitter_la_page_annule_la_lecture() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         image.Inventory.Delay = TimeSpan.FromMinutes(5);
@@ -186,7 +187,7 @@ public class TasksViewModelTests
         image.Inventory.Delay = TimeSpan.Zero;
         await page.OnActivatedAsync();
         Assert.Contains(page.AllRows, r => r.Path == @"\Contoso");
-    }
+    });
 
     [Fact]
     public void Les_taches_a_creer_sont_ecrites_dans_le_preset()
@@ -250,7 +251,7 @@ public class TasksViewModelTests
     }
 
     [Fact]
-    public async Task Un_nouveau_preset_remplace_les_choix()
+    public void Un_nouveau_preset_remplace_les_choix() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
         var page = await OpenAsync(image);
@@ -261,5 +262,5 @@ public class TasksViewModelTests
         Assert.True(Row(page, @"\Contoso").IsDisabled);
         Assert.Equal("A", Assert.Single(page.Additions).Name);
         Assert.False(image.Session.IsDirty);
-    }
+    });
 }
