@@ -1038,6 +1038,7 @@
     {
       "id": "proxmox-ve",
       "name": "Proxmox VE",
+      "architecture": "amd64",
       "page": "https://www.proxmox.com/en/downloads",
       "editions": [
         { "match": "\\.iso$", "name": "Installation" }
@@ -1107,6 +1108,7 @@
     {
       "id": "manjaro",
       "name": "Manjaro",
+      "architecture": "amd64",
       "page": "https://manjaro.org/products/download/x86",
       "versions": [
         { "version": "current", "name": "Actuelle" }

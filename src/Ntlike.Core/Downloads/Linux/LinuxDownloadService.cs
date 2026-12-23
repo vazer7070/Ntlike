@@ -443,7 +443,7 @@ public sealed class LinuxDownloadService
             Version = version.Version,
             VersionName = version.Name,
             Edition = source.Editions.Find(e => LinuxDownloadSources.IsMatch(e.Match, path))?.Name ?? (string.IsNullOrWhiteSpace(file.Edition) ? OtherEdition : file.Edition),
-            Architecture = file.Architecture ?? LinuxFileNames.ArchitectureIn(file.Name) ?? LinuxFileNames.ArchitectureIn(path),
+            Architecture = file.Architecture ?? LinuxFileNames.ArchitectureIn(file.Name) ?? LinuxFileNames.ArchitectureIn(path) ?? source.Architecture,
             FileName = file.Name,
             Address = file.Address.AbsoluteUri,
             Page = source.Page,

@@ -16,7 +16,7 @@ public sealed class LibraryRowViewModel
         CanCreateIso = isMedia;
         Details = string.Join(" · ", new[]
         {
-            DownloadLabels.Details(item.Entry?.Image) ?? (isMedia ? "Dossier de support" : null),
+            DownloadLabels.Details(item.Entry) ?? (isMedia ? "Dossier de support" : null),
             DownloadText.Size(item.Size),
             item.Date.ToLocalTime().ToString("d", French),
         }.Where(t => t is not null));
@@ -41,6 +41,6 @@ public sealed class LibraryRowViewModel
     /// <summary>L'image est un dossier de support : elle peut devenir une ISO.</summary>
     public bool CanCreateIso { get; }
 
-    /// <summary>Dossier de support ou ISO : l'image peut être mise sur une clé USB.</summary>
-    public bool CanCreateUsbKey => IsReady && (CanCreateIso || Path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase));
+    /// <summary>Dossier de support ou ISO de Windows : l'image peut être mise sur une clé USB.</summary>
+    public bool CanCreateUsbKey => IsReady && Item.Entry?.Linux is null && (CanCreateIso || Path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase));
 }

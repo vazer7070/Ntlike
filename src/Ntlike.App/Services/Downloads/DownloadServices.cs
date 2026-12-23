@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ntlike.App.Services.Source;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -23,6 +24,8 @@ public static class DownloadServices
             DownloadCatalogService.DefaultCacheFolder,
             tools: sp.GetService<IToolLocator>(),
             direct: sp.GetRequiredService<DownloadConnection>().Direct)));
+        services.AddSingleton<ILinuxCatalogs>(sp => new PublisherCatalogs(new LinuxDownloadService(
+            sp.GetRequiredService<DownloadConnection>().Client, LinuxDownloadService.DefaultCacheFolder)));
         services.AddSingleton(sp => new ImageDownloader(
             new FileDownloader(sp.GetRequiredService<DownloadConnection>().Client),
             new MediaPreparer(sp.GetRequiredService<IDismService>())));

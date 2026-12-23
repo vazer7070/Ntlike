@@ -143,6 +143,9 @@ public sealed class LinuxSystemSource
     /// <summary>Éditions affichées d'abord ; les autres suivent dans l'ordre de <see cref="Editions"/>.</summary>
     public List<string> Order { get; set; } = new();
 
+    /// <summary>Architecture des fichiers dont le nom n'en dit rien.</summary>
+    public string? Architecture { get; set; }
+
     /// <summary>Fichiers proposés d'abord, par ordre de préférence.</summary>
     public List<string> Prefer { get; set; } = new();
 

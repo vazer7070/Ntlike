@@ -10,18 +10,25 @@ using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels.Downloads;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Linux;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
 
-/// <summary>Téléchargement des images Windows et bibliothèque des images présentes.</summary>
+/// <summary>Téléchargement des images Windows et Linux et bibliothèque des images présentes.</summary>
 public sealed partial class DownloadViewModel : PageViewModel
 {
     private const string CatalogFilter = "Catalogues (*.xml;*.cab)|*.xml;*.cab|Tous les fichiers (*.*)|*.*";
     private const string IsoFilter = "Images ISO (*.iso)|*.iso";
+
+    /// <summary>Propriétés de la page qui reflètent les listes affichées.</summary>
+    private static readonly string[] SharedProperties =
+        [nameof(Notice), nameof(ActionText), nameof(ShowsPageLink), nameof(SizeText), nameof(DateText), nameof(IsLoadingVersions)];
 
     private readonly DownloadQueue _queue;
     private readonly IDownloadCatalogs _catalogs;
@@ -34,6 +41,7 @@ public sealed partial class DownloadViewModel : PageViewModel
     private readonly IMessenger _messenger;
     private readonly IAppSettingsStore _settingsStore;
     private readonly IUsbKeyDialog _usbKey;
+    private Choice<DownloadSystem> _system;
     private int _reading;
     private int _activations;
 
@@ -42,7 +50,7 @@ public sealed partial class DownloadViewModel : PageViewModel
     [NotifyCanExecuteChangedFor(nameof(AddAddressCommand))]
     private string _address = string.Empty;
 
-    /// <summary>Empreinte SHA-256 attendue, facultative.</summary>
+    /// <summary>Empreinte attendue, facultative : SHA-256, SHA-512, SHA-1 ou MD5.</summary>
     [ObservableProperty]
     private string _sha256 = string.Empty;
 
@@ -59,7 +67,8 @@ public sealed partial class DownloadViewModel : PageViewModel
         IShellService shell,
         IMessenger messenger,
         IAppSettingsStore settingsStore,
-        IUsbKeyDialog? usbKey = null)
+        IUsbKeyDialog? usbKey = null,
+        ILinuxCatalogs? linux = null)
         : base(session)
     {
         _queue = queue;
@@ -76,6 +85,15 @@ public sealed partial class DownloadViewModel : PageViewModel
         _usbKey = usbKey ?? new NoUsbKeyDialog();
         Choice = new DownloadChoiceViewModel(catalogs, queue);
         Choice.PropertyChanged += OnChoiceChanged;
+        LinuxChoice = new LinuxDownloadChoiceViewModel(linux ?? new NoLinuxCatalogs());
+        LinuxChoice.PropertyChanged += OnChoiceChanged;
+        SystemChoices =
+        [
+            .. Choice.Families.Select(f => new Choice<DownloadSystem>(new DownloadSystem(f.Value, null), f.Label)),
+            .. LinuxChoice.Systems.Select(s => new Choice<DownloadSystem>(new DownloadSystem(null, s), s.Name)),
+        ];
+        _system = SystemChoices[0];
+        queue.ImageReady += (_, item) => OpenWhenReady(item);
         queue.LibraryChanged += (_, _) => _ = RefreshLibraryAsync();
         operation.IdleChanged += (_, _) => NotifyCommands();
     }
@@ -93,8 +111,63 @@ public sealed partial class DownloadViewModel : PageViewModel
     /// <summary>Ouverture d'une image, suppression : opérations de la page (les téléchargements suivent leur propre file).</summary>
     public PageOperation Operation { get; }
 
-    /// <summary>Listes déroulantes.</summary>
+    /// <summary>Systèmes Windows, puis Linux.</summary>
+    public IReadOnlyList<Choice<DownloadSystem>> SystemChoices { get; }
+
+    /// <summary>Système dont les listes sont affichées.</summary>
+    public Choice<DownloadSystem>? SelectedSystem
+    {
+        get => _system;
+        set
+        {
+            if (value is null || value == _system)
+            {
+                return;
+            }
+
+            _system = value;
+            if (value.Value.Windows is { } family)
+            {
+                if (Choice.SelectedFamily?.Value == family)
+                {
+                    _ = Choice.EnsureLoadedAsync();
+                }
+                else
+                {
+                    Choice.SelectedFamily = Choice.Families.First(f => f.Value == family);
+                }
+            }
+
+            LinuxChoice.System = value.Value.Linux;
+            OnPropertyChanged(string.Empty);
+            NotifyCommands();
+            UpdateBusy();
+        }
+    }
+
+    /// <summary>Listes déroulantes de Windows.</summary>
     public DownloadChoiceViewModel Choice { get; }
+
+    /// <summary>Listes déroulantes de Linux.</summary>
+    public LinuxDownloadChoiceViewModel LinuxChoice { get; }
+
+    public bool IsLinux => _system.Value.Linux is not null;
+
+    /// <summary>Ce qui demande une action, en une phrase ; null si tout va bien.</summary>
+    public string? Notice => IsLinux ? LinuxChoice.Notice : Choice.Notice;
+
+    public string ActionText => IsLinux ? LinuxChoice.ActionText : Choice.ActionText;
+
+    public string PageText => IsLinux ? "Page officielle" : "Page Microsoft";
+
+    public bool ShowsPageLink => IsLinux ? LinuxChoice.ShowsPageLink : Choice.ShowsPageLink;
+
+    public string? SizeText => IsLinux ? LinuxChoice.SizeText : Choice.SizeText;
+
+    public string? DateText => IsLinux ? LinuxChoice.DateText : Choice.DateText;
+
+    /// <summary>Lecture des versions en cours.</summary>
+    public bool IsLoadingVersions => IsLinux ? LinuxChoice.IsLoading : Choice.IsLoadingVersions;
 
     /// <summary>Téléchargements en cours, en attente ou en pause.</summary>
     public ObservableCollection<DownloadItem> Downloads => _queue.Items;
@@ -122,9 +195,24 @@ public sealed partial class DownloadViewModel : PageViewModel
         }
     }
 
+    /// <summary>Ouvre comme source une image dont le téléchargement se termine.</summary>
+    public bool OpenWhenDone
+    {
+        get => Session.Settings.OpenDownloadedImage;
+        set
+        {
+            if (value != Session.Settings.OpenDownloadedImage)
+            {
+                Session.Settings.OpenDownloadedImage = value;
+                OnPropertyChanged();
+                SaveSettings();
+            }
+        }
+    }
+
     private bool IsIdle => Operation.IsIdle;
 
-    private bool CanStart => Choice.CanStart;
+    private bool CanStart => IsLinux ? LinuxChoice.CanStart : Choice.CanStart;
 
     private bool CanAddAddress => !string.IsNullOrWhiteSpace(Address);
 
@@ -136,7 +224,7 @@ public sealed partial class DownloadViewModel : PageViewModel
         UpdateBusy();
         try
         {
-            await Task.WhenAll(ReadFolderAsync(), Choice.EnsureLoadedAsync()).ConfigureAwait(true);
+            await Task.WhenAll(ReadFolderAsync(), IsLinux ? LinuxChoice.EnsureLoadedAsync() : Choice.EnsureLoadedAsync()).ConfigureAwait(true);
         }
         finally
         {
@@ -147,10 +235,16 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     // ----- Nouveau téléchargement -----
 
-    /// <summary>Télécharge l'image choisie, ou ouvre la page Microsoft si son adresse n'est pas connue.</summary>
+    /// <summary>Télécharge l'image choisie, ou ouvre la page de l'éditeur si son adresse n'est pas connue.</summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
-    private void Start()
+    private async Task StartAsync()
     {
+        if (IsLinux)
+        {
+            await StartLinuxAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (Choice is not { CanDownload: true, Image: { } image })
         {
             OpenPage();
@@ -166,14 +260,52 @@ public sealed partial class DownloadViewModel : PageViewModel
         Guard("Télécharger", () => _queue.Add(image));
     }
 
+    private async Task StartLinuxAsync()
+    {
+        if (LinuxChoice.File is not { } file)
+        {
+            OpenPage();
+            return;
+        }
+
+        if (Images.Any(r => r.IsReady && r.Item.Entry?.Linux?.Address == file.Address))
+        {
+            _dialogs.ShowInfo("Télécharger", "Cette image est déjà dans la liste.");
+            return;
+        }
+
+        _activations++;
+        UpdateBusy();
+        try
+        {
+            file = await LinuxChoice.ResolveAsync(file).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is DownloadException || SourceErrors.IsExpected(ex))
+        {
+            _dialogs.ShowWarning("Télécharger", ex.Message);
+            return;
+        }
+        finally
+        {
+            _activations--;
+            UpdateBusy();
+        }
+
+        Guard("Télécharger", () => _queue.Add(file));
+    }
+
     [RelayCommand]
     private void OpenPage()
     {
-        if (Choice.PageAddress is { } page)
+        if ((IsLinux ? LinuxChoice.PageAddress : Choice.PageAddress) is { } page)
         {
-            Guard("Page Microsoft", () => _shell.OpenUrl(page));
+            Guard(PageText, () => _shell.OpenUrl(page));
         }
     }
+
+    /// <summary>Relit les listes chez l'éditeur.</summary>
+    [RelayCommand]
+    private Task RefreshAsync() => (IsLinux ? LinuxChoice.RefreshCommand : Choice.RefreshCommand).ExecuteAsync(null);
 
     /// <summary>Télécharge l'adresse saisie ; un catalogue <c>products.xml</c> ou <c>.cab</c> complète les listes.</summary>
     [RelayCommand(CanExecute = nameof(CanAddAddress))]
@@ -188,7 +320,7 @@ public sealed partial class DownloadViewModel : PageViewModel
 
         var hash = string.IsNullOrWhiteSpace(Sha256) ? null : Sha256.Trim();
         var isInsecure = hash is null && address.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
-        if (isInsecure && !_dialogs.Confirm("Adresse http", "Sans empreinte SHA-256, le fichier peut être modifié en route. Télécharger ?"))
+        if (isInsecure && !_dialogs.Confirm("Adresse http", "Sans empreinte, le fichier peut être modifié en route. Télécharger ?"))
         {
             return;
         }
@@ -425,7 +557,23 @@ public sealed partial class DownloadViewModel : PageViewModel
         {
             Address = string.Empty;
             _log.Success($"Catalogue ajouté : {images[0].Name}.");
+            var family = SystemChoices.First(s => s.Value.Windows == images[0].Family);
+            if (family != _system)
+            {
+                _system = family;
+                LinuxChoice.System = null;
+                OnPropertyChanged(string.Empty);
+            }
+
             await Choice.ShowAsync(images[0]).ConfigureAwait(true);
+        }
+    }
+
+    private void OpenWhenReady(LibraryItem item)
+    {
+        if (OpenWhenDone)
+        {
+            _messenger.Send(new OpenSourceRequest(item.Path));
         }
     }
 
@@ -471,17 +619,35 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     private void OnChoiceChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DownloadChoiceViewModel.CanStart))
+        if (sender == (IsLinux ? Choice : LinuxChoice))
+        {
+            return;
+        }
+
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DownloadChoiceViewModel.CanStart))
         {
             StartCommand.NotifyCanExecuteChanged();
         }
-        else if (e.PropertyName == nameof(DownloadChoiceViewModel.IsLoading))
+
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(DownloadChoiceViewModel.IsLoading))
         {
             UpdateBusy();
         }
+
+        // Le choix fait par programme dans les listes de Windows se voit aussi dans celle des systèmes.
+        if (!IsLinux && _system.Value.Windows != Choice.SelectedFamily?.Value)
+        {
+            _system = SystemChoices.First(s => s.Value.Windows == Choice.SelectedFamily?.Value);
+            OnPropertyChanged(nameof(SelectedSystem));
+        }
+
+        foreach (var name in SharedProperties.Where(n => string.IsNullOrEmpty(e.PropertyName) || n == e.PropertyName))
+        {
+            OnPropertyChanged(name);
+        }
     }
 
-    private void UpdateBusy() => IsBusy = _activations > 0 || Choice.IsLoading;
+    private void UpdateBusy() => IsBusy = _activations > 0 || (IsLinux ? LinuxChoice.IsLoading : Choice.IsLoading);
 
     private void NotifyCommands()
     {
@@ -489,4 +655,19 @@ public sealed partial class DownloadViewModel : PageViewModel
         CreateIsoCommand.NotifyCanExecuteChanged();
         StartCommand.NotifyCanExecuteChanged();
     }
+}
+
+/// <summary>Système à télécharger : une famille de Windows ou une distribution Linux.</summary>
+public sealed record DownloadSystem(WindowsFamily? Windows, LinuxDownloadSystem? Linux);
+
+/// <summary>Aucune distribution proposée.</summary>
+internal sealed class NoLinuxCatalogs : ILinuxCatalogs
+{
+    public IReadOnlyList<LinuxDownloadSystem> Systems => [];
+
+    public Task<LinuxVersionList> GetVersionsAsync(string system, bool refresh, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<LinuxFileList> GetFilesAsync(string system, string version, bool refresh, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<LinuxDownload> ResolveAsync(LinuxDownload file, CancellationToken cancellationToken) => throw new NotSupportedException();
 }
