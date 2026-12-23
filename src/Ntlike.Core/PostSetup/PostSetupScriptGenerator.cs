@@ -197,11 +197,8 @@ internal static partial class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine).Append(NewLine);
 
         var inner = new StringBuilder();
-        if (model.CanRestart(PostSetupPhase.SetupComplete))
-        {
-            AppendComment(inner, "Attente de la phase SetupComplete, si un redémarrage l'a interrompue", Indent + Indent);
-            AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup", repeat: true, level: Indent + Indent);
-        }
+        AppendComment(inner, "Attente de la phase SetupComplete, si un redémarrage l'a interrompue ou la termine", Indent + Indent);
+        AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup", repeat: true, level: Indent + Indent);
 
         var networkSoftware = software.Where(s => s.NeedsNetwork).ToList();
         if (model.WaitForNetwork && networkSoftware.Count > 0)

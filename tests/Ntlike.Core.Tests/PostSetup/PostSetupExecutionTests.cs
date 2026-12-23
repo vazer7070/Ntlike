@@ -1,4 +1,5 @@
 using System.Text;
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
@@ -619,6 +620,51 @@ public class PostSetupExecutionTests
         Assert.False(sandbox.ResumeRegistered("FirstLogon"));
         Assert.Single(Directory.EnumerateFiles(sandbox.Root, "*FirstLogon.done", SearchOption.AllDirectories));
         Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
+    /// <summary>La première session s'ouvre pendant les 30 secondes du redémarrage final : rien n'y est commencé, tout est repris ensuite.</summary>
+    [Theory]
+    [InlineData(10)]
+    [InlineData(0)]
+    public void FirstLogon_LetsTheFinalRestartOfPostSetupHappenFirst(int maximumRestarts)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var maintenance = EmbeddedTemplates.ReadText("PostSetup/Maintenance.ps1");
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.MaximumRestarts = maximumRestarts;
+                p.PostSetup.Software.Add(Installer("Machine"));
+                p.PostSetup.Software.Add(With(Installer("Session"), i => i.Phase = PostSetupPhase.FirstLogon));
+            },
+            [("machine", Record + "exit 3010"), ("session", Record)],
+            maintenance[maintenance.IndexOf("function Invoke-NtlikeRestart", StringComparison.Ordinal)..]
+                + """
+
+                function Test-NtlikeElevated { return $true }
+                function Start-Sleep { param($Seconds, $Milliseconds) if ($script:NtlikeScriptName -eq 'FirstLogon') { [Environment]::Exit(9) } }
+                """);
+        sandbox.Run();
+        Assert.Equal(1, sandbox.Restarts);
+        Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.resume.json")));
+
+        // L'ordinateur s'arrête pendant l'attente.
+        var interrupted = sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+        Assert.True(interrupted.ExitCode == 9, interrupted.StandardOutput + interrupted.StandardError);
+        Assert.True(sandbox.ResumeRegistered("FirstLogon"));
+        Assert.Equal(["machine.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+
+        File.SetLastWriteTimeUtc(sandbox.Payload("State", "PostSetup.restart"), DateTime.UtcNow.AddMinutes(-3));
+        var resumed = sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true);
+
+        Assert.True(resumed.ExitCode == 0, resumed.StandardOutput + resumed.StandardError);
+        Assert.Equal(["machine.ps1", "session.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.All(sandbox.Steps("FirstLogon"), s => Assert.Equal("Succeeded", s.Status));
+        Assert.False(sandbox.ResumeRegistered("FirstLogon"));
     }
 
     private static PostSetupSandbox Create(Action<Preset> configure, IReadOnlyList<(string Slug, string Code)> installers, string doubles = "")
