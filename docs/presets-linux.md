@@ -85,10 +85,11 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `install` | Paquets de noyaux à ajouter (`linux-generic-hwe-24.04`). |
-| `remove` | Noyaux à retirer : version ou motif. |
-| `parameters` | Paramètres du noyau du système installé. |
-| `removeParameters` | Paramètres retirés de ceux de la distribution (`splash`). |
+| `install` | Noyaux à ajouter : paquets des dépôts (`linux-generic-hwe-24.04`) ou fichiers de l'ordinateur (`.deb`, `.rpm`…). |
+| `remove` | Noyaux à retirer : version, paquet ou motif (`*-generic`). Ceux que `install` ajoute restent. |
+| `headers` | Ajoute les en-têtes de chaque noyau, pour construire des modules sur le poste. |
+| `parameters` | Paramètres du noyau du système installé ; « clé=valeur » remplace la même clé. |
+| `removeParameters` | Paramètres retirés de ceux de la distribution (`splash`) ; `*` accepté. |
 | `loadModules` | Modules chargés au démarrage. |
 | `blockModules` | Modules jamais chargés. |
 | `moduleOptions` | Options des modules. |
@@ -96,9 +97,14 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `moduleOptions[].options` | Options, séparées par des espaces (`power_save=0`). |
 | `drivers` | Pilotes ajoutés : paquets, sources DKMS, modules compilés. |
 | `drivers[].path` | Fichier ou dossier de l'ordinateur : `.deb`, `.rpm`, `.ko`, archive ou dossier de sources DKMS. |
+| `drivers[].package` | Paquet des dépôts (`nvidia-driver-580`) ; ignoré si `path` est renseigné. |
 | `drivers[].inInitramfs` | Charge le module dès l'initramfs (contrôleur de disque, réseau d'un démarrage PXE). |
-| `firmware` | Microprogrammes ajoutés : fichiers ou dossiers de l'ordinateur. |
+| `initramfsModules` | Modules chargés dès l'initramfs. |
+| `firmware` | Microprogrammes ajoutés : fichiers de l'ordinateur, ou dossiers dont le contenu rejoint `/usr/lib/firmware`. |
 | `recommendedDrivers` | Installe au premier démarrage les pilotes que la distribution recommande pour le matériel. |
+| `signing.keyFile` | Clé privée au format PEM : fichier de l'ordinateur. Elle ne reste ni dans l'image ni sur le support. |
+| `signing.certificateFile` | Certificat de cette clé, DER ou PEM : fichier de l'ordinateur. |
+| `signing.enrollmentPassword` | Mot de passe à saisir sur le poste, au redémarrage qui suit le premier démarrage, pour y inscrire le certificat ; null = certificat non inscrit. |
 
 #### `linux.identity` : nom, langue, clavier, heure, comptes
 
@@ -420,6 +426,21 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LFIC-110` | Erreur | Destination de lien absente, ou lien vers lui-même. |
 | `NTL-LFIC-111` | Avertissement | Ni droits ni propriétaire à changer. |
 | `NTL-LFIC-112` | Avertissement | Même chemin ajouté plusieurs fois. |
+| `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
+| `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |
+| `NTL-LKRN-103` | Erreur | Paramètre du noyau vide, sur plusieurs lignes ou avec un guillemet non fermé. |
+| `NTL-LKRN-104` | Avertissement | Paramètre du noyau ajouté et retiré. |
+| `NTL-LKRN-105` | Erreur | Nom de module impossible. |
+| `NTL-LKRN-106` | Avertissement | Module chargé et bloqué. |
+| `NTL-LKRN-107` | Erreur | Options d'un module vides ou sur plusieurs lignes. |
+| `NTL-LKRN-108` | Erreur | Pilote sans fichier ni paquet, ou paquet impossible. |
+| `NTL-LKRN-109` | Avertissement | Paquet d'une autre famille de distributions. |
+| `NTL-LKRN-110` | Avertissement | Pilotes recommandés demandés hors d'Ubuntu et de ses dérivées. |
+| `NTL-LKRN-111` | Erreur | Clé ou mot de passe d'inscription sans certificat. |
+| `NTL-LKRN-112` | Erreur | Microprogramme non indiqué. |
+| `NTL-LKRN-113` | Avertissement | Programme d'installation ou pilote Windows donné comme pilote. |
+| `NTL-LKRN-114` | Avertissement | Clé de signature et image sans système racine : les pilotes ne sont pas signés. |
+| `NTL-LKRN-115` | Information | Clé de signature sans pilote à signer. |
 | `NTL-LSCR-101` | Erreur | Script sans contenu ni fichier. |
 | `NTL-LSCR-102` | Erreur | Guillemet ou apostrophe non fermé dans les arguments d'un script. |
 | `NTL-LSCR-103` | Erreur | Arguments secrets d'un script de première session : chaque utilisateur du poste pourrait les lire. |

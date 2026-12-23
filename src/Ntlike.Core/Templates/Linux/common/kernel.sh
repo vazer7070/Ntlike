@@ -71,7 +71,7 @@ ntl_kernel_owned() {
                     *-"$version" | *-"$version"-common) NTL_FOUND+=("$name") ;;
                     *-"${base:-?}" | *-"${base:-?}"-common) NTL_FOUND+=("$name") ;;
                 esac
-            done < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'linux-*' | sed -nE 's/^installed (linux-(image|modules|main-modules|headers|tools|cloud-tools|buildinfo|kbuild)-.*)$/\1/p')
+            done < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'linux-*' 2>/dev/null | sed -nE 's/^installed (linux-(image|modules|main-modules|headers|tools|cloud-tools|buildinfo|kbuild)-.*)$/\1/p')
             ;;
         redhat | suse)
             while IFS= read -r name; do NTL_FOUND+=("$name"); done < <(
@@ -82,6 +82,27 @@ ntl_kernel_owned() {
             ;;
         arch) while IFS= read -r name; do NTL_FOUND+=("$name"); done < <(pacman -Qoq "/usr/lib/modules/$version/vmlinuz" "/usr/lib/modules/$version/build" 2>/dev/null | sort -u) ;;
     esac
+}
+
+# Métapaquets « linux-* » qui exigent un paquet de NTL_FOUND, ajoutés à NTL_FOUND : laissés là, apt les satisferait par un noyau plus récent.
+ntl_kernel_dependents() {
+    local name depends item found=1
+    [ ${#NTL_FOUND[@]} -gt 0 ] || return 0
+    while [ -n "$found" ]; do
+        found=''
+        while IFS=$'\t' read -r name depends; do
+            case " ${NTL_FOUND[*]} " in *" $name "*) continue ;; esac
+            depends=" ${depends//,/ } "
+            for item in "${NTL_FOUND[@]}"; do
+                case $depends in
+                    *" $item "* | *" $item:any "*)
+                        NTL_FOUND+=("$name") found=1
+                        break
+                        ;;
+                esac
+            done
+        done < <(dpkg-query -W -f '${db:Status-Status}\t${Package}\t${Pre-Depends}, ${Depends}\n' 'linux-*' 2>/dev/null | sed -n 's/^installed\t//p')
+    done
 }
 
 # ntl_kernel_remove MOTIF… : versions ou paquets ; « * » et « ? » acceptés. Un noyau ajouté par le preset n'est jamais visé.
@@ -115,6 +136,7 @@ ntl_kernel_remove() {
 ntl_kernel_remove_one() {
     local version=$1 name
     ntl_kernel_owned "$version"
+    if [ "$NTL_FAMILY" = debian ]; then ntl_kernel_dependents; fi
     printf 'Noyau retiré : %s\n' "$version"
     if [ ${#NTL_FOUND[@]} -gt 0 ]; then
         case $NTL_FAMILY in
@@ -126,7 +148,7 @@ ntl_kernel_remove_one() {
     fi
     # Modules construits ou copiés pour cette version, initramfs.
     if [ -d "/usr/lib/modules/${version:?}" ]; then rm -rf --one-file-system -- "/usr/lib/modules/${version:?}"; fi
-    for name in "/boot/initrd.img-$version" "/boot/initramfs-$version.img" "/boot/initrd-$version"; do if [ -f "$name" ]; then unlink "$name"; fi; done
+    for name in "/boot/initrd.img-$version" "/boot/initramfs-$version.img" "/boot/initrd-$version" /boot/{vmlinuz,config,System.map}-"$version"; do if [ -f "$name" ]; then unlink "$name"; fi; done
 }
 
 # ntl_kernel_args AJOUTS RETRAITS TEXTE : paramètres de TEXTE, sans les retraits ni ce que les ajouts remplacent, puis les ajouts. Une ligne
@@ -310,9 +332,27 @@ ntl_kernel_initramfs() {
         touch /etc/initramfs-tools/modules
         for name in "$@"; do grep -qxF -- "$name" /etc/initramfs-tools/modules || printf '%s\n' "$name" >>/etc/initramfs-tools/modules; done
     fi
-    if [ -d /etc/dracut.conf.d ] || command -v dracut >/dev/null; then printf 'add_drivers+=" %s "\n' "$*" | ntl_kernel_file /etc/dracut.conf.d/90-ntlike.conf; fi
-    if [ -f /etc/mkinitcpio.conf ]; then printf 'MODULES+=(%s)\n' "$*" | ntl_kernel_file /etc/mkinitcpio.conf.d/ntlike.conf; fi
+    if [ -d /etc/dracut.conf.d ] || command -v dracut >/dev/null; then ntl_kernel_line /etc/dracut.conf.d/90-ntlike.conf "add_drivers+=\" $* \""; fi
+    if [ -f /etc/mkinitcpio.conf ]; then ntl_kernel_line /etc/mkinitcpio.conf.d/ntlike.conf "MODULES+=($*)"; fi
 }
+
+# ntl_kernel_line FICHIER LIGNE : ajoutée si elle n'y est pas.
+ntl_kernel_line() {
+    mkdir -p -- "${1%/*}"
+    if ! grep -qsxF -- "$2" "$1"; then printf '%s\n' "$2" >>"$1"; fi
+}
+
+# Demande le redémarrage qui suit les étapes du premier démarrage.
+ntl_kernel_restart() { if declare -F ntl_restart >/dev/null; then ntl_restart; fi; }
+
+# Nom, version et modules d'un dkms.conf, un par ligne.
+ntl_kernel_dkms_read() (
+    set +eu
+    export kernelver=x arch=x86_64
+    # shellcheck disable=SC1090
+    . "$1" >/dev/null 2>&1
+    printf '%s\n' "$PACKAGE_NAME" "$PACKAGE_VERSION" "${BUILT_MODULE_NAME[@]:-$PACKAGE_NAME}"
+)
 
 # Noms des modules hors du noyau d'origine, un par ligne.
 ntl_kernel_extra_modules() {
@@ -323,50 +363,79 @@ ntl_kernel_extra_modules() {
         file=${file##*/}
         printf '%s\n' "${file%%.ko*}"
     done
-    for file in /usr/src/*/dkms.conf; do
-        # shellcheck disable=SC1090
-        (
-            set +eu
-            export kernelver=x arch=x86_64
-            . "$file" >/dev/null 2>&1
-            for name in "${BUILT_MODULE_NAME[@]:-$PACKAGE_NAME}"; do printf '%s\n' "$name"; done
-        )
-    done
+    for file in /usr/src/*/dkms.conf; do ntl_kernel_dkms_read "$file" | sed 1,2d; done
     eval "$shell"
 }
 
-# ntl_kernel_drivers : pilotes de l'ordinateur, une ligne « ENTRÉE<tabulation>initramfs|- » chacun sur l'entrée standard. Les paquets
+# ntl_kernel_drivers [PILOTE initramfs|-]… : PILOTE est une entrée de l'ordinateur, ou « paquet:NOM » pour un paquet des dépôts. Les paquets
 # s'installent ensemble : ils peuvent dépendre les uns des autres.
 ntl_kernel_drivers() {
-    local input early path known packages=() early_packages='' modules=()
-    while IFS=$'\t' read -r input early; do
-        [ -n "$input" ] || continue
-        path=$NTL_DIR/inputs/$input
-        case $input in
-            *.deb | *.rpm | *.pkg.tar.*)
-                packages+=("$path")
-                if [ "$early" = initramfs ]; then early_packages=1; fi
-                ;;
-            *)
-                known=" $(ntl_kernel_extra_modules | tr '\n' ' ')"
-                ntl_kernel_driver "$path"
-                if [ "$early" = initramfs ]; then modules+=("${NTL_FOUND[@]}"); fi
-                ;;
+    local known unsigned name early='' modules=()
+    NTL_KERNEL_PACKAGES=()
+    unsigned=" $(ntl_kernel_unsigned | tr '\n' ' ')"
+    ntl_kernel_dkms_key
+    while [ $# -ge 2 ]; do
+        name=${#NTL_KERNEL_PACKAGES[@]}
+        NTL_FOUND=()
+        case $1 in
+            paquet:*) NTL_KERNEL_PACKAGES+=("${1#paquet:}") ;;
+            *.deb | *.rpm | *.pkg.tar.*) NTL_KERNEL_PACKAGES+=("$NTL_DIR/inputs/$1") ;;
+            *) ntl_kernel_driver "$NTL_DIR/inputs/$1" ;;
         esac
+        if [ "$2" = initramfs ]; then
+            modules+=("${NTL_FOUND[@]}")
+            if [ "$name" != ${#NTL_KERNEL_PACKAGES[@]} ]; then early=1; fi
+        fi
+        shift 2
     done
-    if [ ${#packages[@]} -gt 0 ]; then
+    if [ ${#NTL_KERNEL_PACKAGES[@]} -gt 0 ]; then
         known=" $(ntl_kernel_extra_modules | tr '\n' ' ')"
-        ntl_kernel_packages "${packages[@]}"
-        if [ -n "$early_packages" ]; then
-            while IFS= read -r input; do case $known in *" $input "*) ;; *) modules+=("$input") ;; esac; done < <(ntl_kernel_extra_modules | sort -u)
+        ntl_kernel_packages "${NTL_KERNEL_PACKAGES[@]}"
+        if [ -n "$early" ]; then
+            while IFS= read -r name; do case $known in *" $name "*) ;; *) modules+=("$name") ;; esac; done < <(ntl_kernel_extra_modules | sort -u)
         fi
     fi
+    ntl_kernel_dkms_forget
+    while IFS= read -r name; do
+        case $unsigned in *" $name "*) ;; *) ntl_warn "Module non signé, refusé si Secure Boot est actif : ${name##*/}" ;; esac
+    done < <(ntl_kernel_unsigned)
     ntl_kernel_initramfs "${modules[@]}"
 }
+NTL_KERNEL_PACKAGES=()
 
-# ntl_kernel_driver CHEMIN : module compilé, dossier ou archive de sources ou de modules ; NTL_FOUND reçoit les noms des modules.
+# Modules sans signature, hors de ceux du noyau d'origine, un chemin par ligne.
+ntl_kernel_unsigned() {
+    local file
+    while IFS= read -r -d '' file; do ntl_kernel_is_signed "$file" || printf '%s\n' "$file"; done < <(
+        find /usr/lib/modules/*/updates /usr/lib/modules/*/extra /usr/lib/modules/*/kernel/drivers/extra -type f -name '*.ko*' -print0 2>/dev/null)
+}
+
+# DKMS signe avec la clé du preset, le temps de l'étape : elle ne reste pas sur le poste.
+ntl_kernel_dkms_key() {
+    NTL_KERNEL_KEY=''
+    if [ -f /var/lib/dkms/mok.key ]; then NTL_KERNEL_KEY=1; fi
+    if [ -f "$NTL_DIR/inputs/kernel-key" ]; then
+        NTL_KERNEL_CERTIFICATE=$(mktemp)
+        ntl_kernel_der "$NTL_KERNEL_CERTIFICATE"
+        mkdir -p /etc/dkms/framework.conf.d
+        printf 'mok_signing_key="%s"\nmok_certificate="%s"\n' "$NTL_DIR/inputs/kernel-key" "$NTL_KERNEL_CERTIFICATE" >/etc/dkms/framework.conf.d/ntlike.conf
+    fi
+}
+
+ntl_kernel_dkms_forget() {
+    if [ -f /etc/dkms/framework.conf.d/ntlike.conf ]; then
+        unlink /etc/dkms/framework.conf.d/ntlike.conf
+        unlink "$NTL_KERNEL_CERTIFICATE"
+        rmdir --ignore-fail-on-non-empty /etc/dkms/framework.conf.d /etc/dkms
+    fi
+    # Clé que DKMS vient de créer : commune à tous les postes, elle permettrait de signer pour chacun d'eux.
+    if [ -z "$NTL_KERNEL_KEY" ] && [ "$NTL_MOMENT" = image ]; then rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub; fi
+}
+
+# ntl_kernel_driver CHEMIN : module compilé, dossier ou archive de sources, de modules ou de paquets ; NTL_FOUND reçoit les noms des
+# modules, NTL_KERNEL_PACKAGES les paquets.
 ntl_kernel_driver() {
-    local path=$1 work file shell found=() names=()
+    local path=$1 work file shell sources=() compiled=() packages=() names=()
     work=$(mktemp -d)
     if [ -d "$path" ]; then
         cp -R -- "$path/." "$work/"
@@ -379,18 +448,36 @@ ntl_kernel_driver() {
     fi
     shell=$(shopt -p globstar nullglob || true)
     shopt -s globstar nullglob
-    for file in "$work"/**/dkms.conf; do found+=("$file"); done
-    if [ ${#found[@]} -gt 0 ]; then
-        eval "$shell"
-        for file in "${found[@]}"; do ntl_kernel_dkms "${file%/dkms.conf}"; names+=("${NTL_FOUND[@]}"); done
+    sources=("$work"/**/dkms.conf)
+    compiled=("$work"/**/*.ko "$work"/**/*.ko.xz "$work"/**/*.ko.zst "$work"/**/*.ko.gz)
+    case $NTL_FAMILY in debian) packages=("$work"/**/*.deb) ;; arch) packages=("$work"/**/*.pkg.tar.*) ;; *) packages=("$work"/**/*.rpm) ;; esac
+    eval "$shell"
+    if [ ${#sources[@]} -gt 0 ]; then
+        for file in "${sources[@]}"; do ntl_kernel_dkms "${file%/dkms.conf}"; names+=("${NTL_FOUND[@]}"); done
+    elif [ ${#compiled[@]} -gt 0 ]; then
+        for file in "${compiled[@]}"; do ntl_kernel_module "$file"; names+=("${NTL_FOUND[@]}"); done
+    elif [ ${#packages[@]} -gt 0 ]; then
+        # Lisibles jusqu'à leur installation, avec les autres.
+        NTL_KERNEL_PACKAGES+=("${packages[@]}")
+        NTL_FOUND=()
+        return
     else
-        for file in "$work"/**/*.ko "$work"/**/*.ko.xz "$work"/**/*.ko.zst "$work"/**/*.ko.gz; do found+=("$file"); done
-        eval "$shell"
-        [ ${#found[@]} -gt 0 ] || ntl_fail "Ni module .ko, ni sources DKMS (dkms.conf) : ${path##*/}"
-        for file in "${found[@]}"; do ntl_kernel_module "$file"; names+=("${NTL_FOUND[@]}"); done
+        ntl_fail "Ni module .ko, ni sources DKMS (dkms.conf), ni paquet : ${path##*/}"
     fi
     rm -rf --one-file-system -- "${work:?}"
     NTL_FOUND=("${names[@]}")
+}
+
+# ntl_kernel_firmware ENTRÉE NOM : fichier, ou dossier dont le contenu rejoint celui des microprogrammes.
+ntl_kernel_firmware() {
+    local folder=/usr/lib/firmware
+    if [ ! -L /lib ] && [ -d /lib/firmware ]; then folder=/lib/firmware; fi
+    if [ -d "$NTL_DIR/inputs/$1" ]; then ntl_file_copy "$1" "$folder" 0644 root:root; else ntl_file_copy "$1" "$folder/$2" 0644 root:root; fi
+}
+
+# sign-file vient avec les en-têtes ; sans eux, le module n'est pas signé.
+ntl_kernel_headers_for_sign() {
+    if [ -f "$NTL_DIR/inputs/kernel-key" ] && [ -d "/usr/lib/modules/$1" ] && ! command -v kmodsign >/dev/null; then ntl_kernel_headers "$1" || true; fi
 }
 
 # Texte d'un module, compressé ou non.
@@ -403,6 +490,7 @@ ntl_kernel_module() {
     local file=$1 name=${1##*/} version folder
     version=$(ntl_kernel_module_text "$file" | tr '\0' '\n' | sed -n 's/^vermagic=\([^ ]*\).*/\1/p' | head -n 1) || true
     [ -n "$version" ] || ntl_fail "Pas un module du noyau : $name"
+    ntl_kernel_headers_for_sign "$version"
     folder=/usr/lib/modules/$version
     if [ ! -d "$folder" ]; then ntl_warn "$name est fait pour le noyau $version, absent de ce système"; fi
     mkdir -p -- "$folder/updates/ntlike"
@@ -412,17 +500,29 @@ ntl_kernel_module() {
     NTL_FOUND=("${name%%.ko*}")
 }
 
-# ntl_kernel_sign VERSION MODULE : avec la clé du preset (NTL_DIR/inputs/kernel-key et kernel-certificate), sinon signale son absence.
+# ntl_kernel_der FICHIER : certificat du preset au format DER, que tous les outils lisent.
+ntl_kernel_der() {
+    if grep -aq 'BEGIN CERTIFICATE' "$NTL_DIR/inputs/kernel-certificate"; then
+        sed -n '/BEGIN CERTIFICATE/,/END CERTIFICATE/p' "$NTL_DIR/inputs/kernel-certificate" | sed '/-----/d' | tr -d '\r\n' | base64 -d >"$1"
+    else
+        cat -- "$NTL_DIR/inputs/kernel-certificate" >"$1"
+    fi
+}
+
+ntl_kernel_is_signed() { ntl_kernel_module_text "$1" | tail -c 28 | grep -aq 'Module signature appended'; }
+
+# ntl_kernel_sign VERSION MODULE : avec la clé du preset (NTL_DIR/inputs/kernel-key et kernel-certificate), s'il en a une.
 ntl_kernel_sign() {
-    local tool file=$2
+    local tool certificate file=$2
     if [ -f "$NTL_DIR/inputs/kernel-key" ]; then
         case $file in *.xz | *.zst | *.gz) ntl_kernel_module_text "$file" >"${file%.*}"; unlink "$file"; file=${file%.*} ;; esac
+        certificate=$(mktemp)
+        ntl_kernel_der "$certificate"
         for tool in "/usr/src/linux-headers-$1/scripts/sign-file" "/usr/lib/modules/$1/build/scripts/sign-file" "$(command -v kmodsign || true)"; do
-            if [ -x "$tool" ]; then "$tool" sha512 "$NTL_DIR/inputs/kernel-key" "$NTL_DIR/inputs/kernel-certificate" "$file"; return; fi
+            if [ -x "$tool" ]; then "$tool" sha512 "$NTL_DIR/inputs/kernel-key" "$certificate" "$file"; break; fi
         done
-        ntl_warn "Module non signé : l'outil sign-file du noyau $1 manque (paquet d'en-têtes)"
-    elif ! ntl_kernel_module_text "$file" | tail -c 28 | grep -aq 'Module signature appended'; then
-        ntl_warn "Module non signé, refusé si Secure Boot est actif : ${file##*/}"
+        unlink "$certificate"
+        if ! ntl_kernel_is_signed "$file"; then printf "L'outil sign-file du noyau %s manque (paquet d'en-têtes).\n" "$1"; fi
     fi
 }
 
@@ -437,24 +537,20 @@ ntl_kernel_headers() {
     esac
 }
 
+# En-têtes de chaque noyau présent.
+ntl_kernel_headers_all() {
+    local version
+    ntl_kernel_versions
+    if [ ${#NTL_KERNELS[@]} -eq 0 ]; then ntl_warn "Aucun noyau dans ce système : en-têtes non ajoutés"; fi
+    for version in "${NTL_KERNELS[@]}"; do ntl_kernel_headers "$version"; done
+}
+
 # ntl_kernel_dkms DOSSIER : sources ajoutées à DKMS et construites pour chaque noyau ; un noyau posé plus tard les reconstruit.
 ntl_kernel_dkms() {
-    local name release version modules=() key=''
-    if [ -f /var/lib/dkms/mok.key ]; then key=1; fi
+    local name release version modules=()
     command -v dkms >/dev/null || ntl_kernel_packages dkms
-    # shellcheck disable=SC1091
-    { read -r name && read -r release && mapfile -t modules; } < <(
-        set +eu
-        export kernelver=x arch=x86_64
-        . "$1/dkms.conf" >/dev/null 2>&1
-        printf '%s\n%s\n' "$PACKAGE_NAME" "$PACKAGE_VERSION"
-        printf '%s\n' "${BUILT_MODULE_NAME[@]:-$PACKAGE_NAME}")
+    { read -r name && read -r release && mapfile -t modules; } < <(ntl_kernel_dkms_read "$1/dkms.conf")
     if [ -z "$name" ] || [ -z "$release" ]; then ntl_fail "dkms.conf sans PACKAGE_NAME ou PACKAGE_VERSION"; fi
-    if [ -f "$NTL_DIR/inputs/kernel-key" ]; then
-        # La clé ne sert que pendant la construction : elle ne reste pas sur le poste.
-        mkdir -p /etc/dkms/framework.conf.d
-        printf 'mok_signing_key="%s"\nmok_certificate="%s"\n' "$NTL_DIR/inputs/kernel-key" "$NTL_DIR/inputs/kernel-certificate" >/etc/dkms/framework.conf.d/ntlike.conf
-    fi
     mkdir -p -- "/usr/src/${name:?}-${release:?}"
     cp -R -- "$1/." "/usr/src/$name-$release/"
     dkms status -m "$name" -v "$release" 2>/dev/null | grep -q . || dkms add -m "$name" -v "$release"
@@ -467,48 +563,42 @@ ntl_kernel_dkms() {
             ntl_fail "Pilote $name $release non construit pour le noyau $version"
         fi
     done
-    if [ -f /etc/dkms/framework.conf.d/ntlike.conf ]; then
-        unlink /etc/dkms/framework.conf.d/ntlike.conf
-    elif [ -z "$key" ] && [ -f /var/lib/dkms/mok.key ] && [ "$NTL_MOMENT" = image ]; then
-        # Clé que DKMS vient de créer : commune à tous les postes, elle permettrait de signer pour chacun d'eux.
-        rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub
-        ntl_warn "Module non signé, refusé si Secure Boot est actif : $name"
-    fi
     NTL_FOUND=("${modules[@]}")
 }
 
-# ntl_kernel_certificate : certificat du preset, demandé au prochain démarrage par MokManager avec le mot de passe MOK_PASSWORD.
-ntl_kernel_certificate() {
-    local certificate=/usr/local/share/ntlike/mok.der hash
-    if [ "${1:-}" = store ]; then
-        mkdir -p -- "${certificate%/*}"
-        if grep -aq 'BEGIN CERTIFICATE' "$NTL_DIR/inputs/kernel-certificate"; then
-            openssl x509 -in "$NTL_DIR/inputs/kernel-certificate" -outform DER -out "$certificate"
-        else
-            cat -- "$NTL_DIR/inputs/kernel-certificate" >"$certificate"
-        fi
-        chmod 0644 "$certificate"
-        return
-    fi
+# ntl_kernel_certificate_store : certificat du preset gardé sur le poste, au format DER, avec l'outil qui l'inscrira.
+ntl_kernel_certificate_store() {
+    local certificate=/usr/local/share/ntlike/mok.der
+    mkdir -p -- "${certificate%/*}"
+    ntl_kernel_der "$certificate"
+    chmod 0644 "$certificate"
     command -v mokutil >/dev/null || ntl_kernel_packages mokutil
+}
+
+# ntl_kernel_certificate_enroll : demande l'inscription au micrologiciel ; MokManager la propose au redémarrage, avec MOK_PASSWORD.
+ntl_kernel_certificate_enroll() {
+    local certificate=/usr/local/share/ntlike/mok.der code=0
     if ! mokutil --sb-state >/dev/null 2>&1; then
         printf 'Pas de Secure Boot sur ce poste.\n'
         return
     fi
     if mokutil --test-key "$certificate" 2>/dev/null | grep -q 'already enrolled'; then return; fi
-    hash=$(mktemp)
-    printf '%s' "$MOK_PASSWORD" | openssl passwd -6 -stdin >"$hash"
-    mokutil --import "$certificate" --hash-file "$hash"
-    unlink "$hash"
+    printf '%s\n%s\n' "$MOK_PASSWORD" "$MOK_PASSWORD" | mokutil --import "$certificate" || code=$?
+    [ "$code" = 0 ] || ntl_fail 'Certificat non inscrit'
+    ntl_kernel_restart
 }
 
 # ntl_kernel_recommended : pilotes que la distribution propose pour le matériel du poste.
 ntl_kernel_recommended() {
     local before
-    before=$(dpkg-query -W 2>/dev/null | wc -l)
-    command -v ubuntu-drivers >/dev/null || ntl_kernel_packages ubuntu-drivers-common
+    if [ "$NTL_FAMILY" = debian ] && ! command -v ubuntu-drivers >/dev/null; then ntl_kernel_packages ubuntu-drivers-common || true; fi
+    if ! command -v ubuntu-drivers >/dev/null; then
+        ntl_warn 'Cette distribution ne recommande pas de pilotes'
+        return
+    fi
+    before=$(dpkg-query -W | wc -l)
     ubuntu-drivers install || ntl_warn 'Pilotes recommandés non installés'
-    if [ "$(dpkg-query -W | wc -l)" != "$before" ] && declare -F ntl_restart >/dev/null; then ntl_restart; fi
+    if [ "$(dpkg-query -W | wc -l)" != "$before" ]; then ntl_kernel_restart; fi
 }
 
 # ntl_kernel_finish : dépendances des modules, puis initramfs de chaque noyau, une seule fois. Une image que l'installeur copie n'en a pas :

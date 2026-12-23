@@ -3876,6 +3876,10 @@
                 "type": "string"
               }
             },
+            "headers": {
+              "type": "boolean",
+              "default": false
+            },
             "parameters": {
               "type": "array",
               "items": {
@@ -3923,12 +3927,24 @@
                   "path": {
                     "type": "string"
                   },
+                  "package": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "inInitramfs": {
                     "type": "boolean",
                     "default": false
                   }
                 },
                 "additionalProperties": false
+              }
+            },
+            "initramfsModules": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
             },
             "firmware": {
@@ -3940,6 +3956,54 @@
             "recommendedDrivers": {
               "type": "boolean",
               "default": false
+            },
+            "signing": {
+              "type": "object",
+              "properties": {
+                "keyFile": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "certificateFile": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "enrollmentPassword": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "storage": {
+                      "enum": [
+                        "plain",
+                        "protected",
+                        "environment",
+                        "prompt"
+                      ],
+                      "default": "plain"
+                    },
+                    "data": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "protector": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -4858,6 +4922,12 @@
                     "type": "string"
                   },
                   "mode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "folderMode": {
                     "type": [
                       "string",
                       "null"
