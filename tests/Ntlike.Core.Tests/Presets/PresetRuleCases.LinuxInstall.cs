@@ -43,6 +43,8 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-132 chargeur"] = LinuxRuleCase.Of("NTL-LINS-132", Warning, "install.bootloader", l => Enable(l).Bootloader = "none", LinuxSamples.UbuntuServer()),
         ["LINS-133 cloud-init"] = LinuxRuleCase.Of(
             "NTL-LINS-133", Warning, "install.extra", l => { Enable(l).Extra = "snaps: [{name: code}]"; l.Packages.Remove.Add("cloud-init"); }, LinuxSamples.UbuntuServer()),
+        ["LINS-134 RAID chiffré"] = LinuxRuleCase.Of(
+            "NTL-LINS-134", Error, "install.raid", l => { Enable(l).Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); l.Install.DiskPassphrase = Secret(); }, LinuxSamples.DebianInstaller()),
     };
 
     private static LinuxInstallOptions Enable(LinuxOptions options)

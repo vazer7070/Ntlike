@@ -414,7 +414,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `removableBootloader` | Copie le chargeur au chemin de secours de l'UEFI (`EFI/BOOT/BOOTX64.EFI`) : le disque démarre sur un autre poste. |
 | `fileSystem` | Système de fichiers de la racine : `ext4`, `xfs`, `btrfs`, `zfs` ; par défaut `ext4`. |
 | `swapMegabytes` | Taille de l'espace d'échange en Mo ; 0 = aucun, null = choix de l'installeur. |
-| `diskPassphrase` | Phrase de passe du chiffrement du disque ; null = non chiffré. |
+| `diskPassphrase` | Phrase de passe du chiffrement de tous les disques choisis ; null = non chiffrés. Avec plusieurs disques, un poste installé par l'installeur Debian la demande pour chacun. |
 | `recoveryPassphrase` | Seconde phrase de passe du disque, gardée par l'administrateur. |
 | `tpm` | Le TPM du poste ouvre le disque chiffré ; la phrase de passe reste valable. |
 | `eraseDisk` | Remplit d'abord le disque chiffré de données aléatoires : des heures sur un grand disque. |
@@ -560,6 +560,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
 | `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
 | `NTL-LINS-133` | Avertissement | `cloud-init` est retiré : certaines clés d'autoinstall n'auront aucun effet. |
+| `NTL-LINS-134` | Erreur | L'installeur Debian ne sait pas chiffrer un RAID. |
 | `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
 | `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |
 | `NTL-LKRN-103` | Erreur | Paramètre du noyau vide, sur plusieurs lignes ou avec un guillemet non fermé. |

@@ -80,6 +80,11 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-121", "linux.install.partitions", "L'installeur Debian ne partitionne que le premier disque.", "Les partitions des autres disques sont ignorées ; un RAID ou LVM emploie tous les disques.");
         }
 
+        if (storage is { IsEncrypted: true } && storage.Raid != LinuxRaid.None)
+        {
+            context.Error("NTL-LINS-134", "linux.install.raid", "L'installeur Debian ne sait pas chiffrer un RAID.", "Sans RAID, tous les disques sont chiffrés et réunis par LVM.");
+        }
+
         if (install.FileSystem?.Trim() == "zfs" || install.Partitions.Any(p => p.FileSystem?.Trim() == "zfs"))
         {
             context.Error("NTL-LINS-122", "linux.install.fileSystem", "L'installeur Debian ne sait pas créer de volume ZFS.");
@@ -324,6 +329,11 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         if (!asks && PreseedStorage.Command(storage, string.IsNullOrWhiteSpace(install.Bootloader), raid.Arrays) is { Length: > 0 } choose)
         {
             before.Add(choose);
+        }
+
+        if (!asks && storage is { IsEncrypted: true, Raid: LinuxRaid.None, Disks.Count: > 1 })
+        {
+            before.Add(PreseedStorage.EncryptEveryDisk);
         }
 
         if (before.Count > 0)

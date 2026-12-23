@@ -91,7 +91,7 @@ internal static class PreseedStorage
 
         if (storage.HasGroup)
         {
-            Add("2500 1000000 -1", (storage.IsEncrypted ? "crypto" : "lvm") + " -", level);
+            Add("2500 1000000 -1", "lvm -", level);
             parts.AddRange(storage.Volumes.Where(v => v.IsLogical).Select(v => Part(v)));
         }
 
@@ -112,6 +112,15 @@ internal static class PreseedStorage
     /// <param name="storage">Disques demandés.</param>
     /// <param name="setsBootloader">Donne aussi le premier disque au chargeur de démarrage.</param>
     /// <param name="raid">Recette de RAID dont les disques sont à nommer, ou null.</param>
+    /// <summary>
+    /// L'installeur ne chiffre que le premier disque de <c>partman-auto/disk</c> : ses programmes, en mémoire, reçoivent ici tous les disques.
+    /// La phrase de passe reste connue jusqu'au dernier, puis elle est effacée.
+    /// </summary>
+    internal const string EncryptEveryDisk =
+        """sed -i 's/autopartition-crypto "$id"/autopartition-crypto "$(echo $(for x in $disks; do echo $(dev_to_partman $x); done))"/' /lib/partman/display.d/10initial_auto; """
+        + """sed -i -e 's/auto_lvm_prepare $dev /auto_lvm_prepare "$dev" /' -e '/found = yes \] && break/d' -e 's/^crypto_setup no.*/&; db_set partman-crypto\/passphrase ""; db_set partman-crypto\/passphrase-again ""/' /bin/autopartition-crypto; """
+        + """sed -i -e '/^.\{0,1\}db_set partman-crypto/d' -e '/db_set $templ false/,/seen false/d' /bin/blockdev-keygen""";
+
     public static string Command(LinuxStorage storage, bool setsBootloader, string? raid)
     {
         if (raid is null && storage.Disks.All(d => d.Choice == LinuxDiskChoice.Path && !d.Value.Contains('*', StringComparison.Ordinal)))

@@ -77,6 +77,15 @@ public sealed class PreseedWriterTests
         Assert.Contains("d-i apt-setup/use_mirror boolean true\n", text);
     }
 
+    /// <summary>L'installeur seul ne chiffrerait que le premier disque.</summary>
+    [Fact]
+    public void Every_chosen_disk_is_encrypted()
+    {
+        var both = Of(LinuxSamples.DebianInstaller(), o => { Account(o); o.Install.DiskPassphrase = Plain("phrase"); o.Install.Disk = "/dev/sda"; o.Install.MoreDisks.Add("/dev/sdb"); });
+        Assert.Contains("d-i partman/early_command string " + PreseedStorage.EncryptEveryDisk + "; true\n", both);
+        Assert.DoesNotContain("early_command", Of(LinuxSamples.DebianInstaller(), o => { Account(o); o.Install.DiskPassphrase = Plain("phrase"); o.Install.Disk = "/dev/sda"; }));
+    }
+
     [Fact]
     public void Named_disks_need_no_command()
     {

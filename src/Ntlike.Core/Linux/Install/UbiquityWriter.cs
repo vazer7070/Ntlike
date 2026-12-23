@@ -48,7 +48,6 @@ public sealed class UbiquityWriter : LinuxAnswerWriter
         if (answers.Passphrase() is { } passphrase)
         {
             text.Line("ubiquity/crypto_key", "password", passphrase, "ubiquity");
-            text.Line("ubiquity/crypto_key_again", "password", passphrase, "ubiquity");
         }
 
         text.Title("Contenu");
