@@ -1,4 +1,5 @@
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -12,8 +13,8 @@ public sealed record InstallImageLocation(string Path, SourceKind Kind);
 /// <summary>Reconnaissance d'une source (ISO, dossier de support, WIM, ESD, SWM) et de ses fichiers.</summary>
 public static class SourceClassifier
 {
-    /// <summary>Filtre de la boîte « Ouvrir » pour une image Windows.</summary>
-    public const string FileFilter = "Images Windows (*.iso;*.wim;*.esd;*.swm)|*.iso;*.wim;*.esd;*.swm|Tous les fichiers (*.*)|*.*";
+    /// <summary>Filtre de la boîte « Ouvrir » pour une image Windows ou Linux.</summary>
+    public static string FileFilter { get; } = CreateFilter();
 
     /// <summary>Noms des images d'installation d'un support, dans l'ordre de préférence du moteur.</summary>
     private static readonly string[] InstallImageNames = ["install.wim", "install.esd", "install.swm"];
@@ -76,7 +77,7 @@ public static class SourceClassifier
         {
             throw new SourceOperationException(
                 $"Type de fichier non pris en charge : {WinPath.GetFileName(path)}",
-                "Formats acceptés : ISO, dossier, WIM, ESD, SWM.");
+                "Formats acceptés : ISO, dossier, WIM, ESD, SWM ; disque, SquashFS, archive tar et .wsl pour Linux.");
         }
 
         return kind;
@@ -197,6 +198,15 @@ public static class SourceClassifier
         return WinPath.GetDirectoryName(sources) is { Length: > 0 } root && fileSystem.FileExists(WinPath.Combine(sources, "boot.wim"))
             ? root
             : null;
+    }
+
+    private static string CreateFilter()
+    {
+        string[] windows = [".iso", ".wim", ".esd", ".swm"];
+        var linux = LinuxImageProbe.Extensions;
+        return $"Images|{Patterns(windows.Union(linux))}|Images Windows|{Patterns(windows)}|Images Linux|{Patterns(linux)}|Tous les fichiers|*.*";
+
+        static string Patterns(IEnumerable<string> extensions) => string.Join(';', extensions.Select(e => "*" + e));
     }
 
     private static SourceKind KindOf(string imageFile) => new BuildRequest { SourcePath = imageFile }.ResolveSourceKind();

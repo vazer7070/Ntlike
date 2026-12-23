@@ -31,8 +31,12 @@ public sealed class LinuxImageModule : LinuxModule
         }
 
         var options = context.Options.Image;
-        CheckNames(options.Variants, "variants", "NTL-LIMG-101", "Variante", image.Variants.Select(v => v.Id));
-        CheckNames(options.Languages, "languages", "NTL-LIMG-102", "Langue", image.Variants.SelectMany(v => v.Languages.Keys).Distinct(StringComparer.Ordinal));
+        if (!options.Variants.Contains(LinuxTargets.None, StringComparer.OrdinalIgnoreCase) || image.Variants.Count == 0)
+        {
+            CheckNames(options.Variants, "variants", "NTL-LIMG-101", "Variante", image.Variants.Select(v => v.Id), name => image.Variants.Any(v => LinuxTargets.IsNamed(v, name)));
+        }
+
+        CheckNames(options.Languages, "languages", "NTL-LIMG-102", "Langue", image.Variants.SelectMany(v => v.Languages.Keys).Distinct(StringComparer.Ordinal), null);
         if (options.ModifyLive && image.LiveLayers.Count == 0)
         {
             context.Warn("NTL-LIMG-103", "linux.image.modifyLive", "Cette image n'a pas de session live.");
@@ -73,12 +77,12 @@ public sealed class LinuxImageModule : LinuxModule
             context.Info("NTL-LIMG-107", "linux.image.removeOthers", $"La session live garde la couche {string.Join(", ", needed.Select(n => $"« {n} »"))}.");
         }
 
-        void CheckNames(List<string> names, string property, string code, string label, IEnumerable<string> known)
+        void CheckNames(List<string> names, string property, string code, string label, IEnumerable<string> known, Func<string, bool>? isKnown)
         {
             var list = known.ToList();
             for (var i = 0; i < names.Count; i++)
             {
-                if (!list.Contains(names[i], StringComparer.OrdinalIgnoreCase))
+                if (!(isKnown?.Invoke(names[i]) ?? list.Contains(names[i], StringComparer.OrdinalIgnoreCase)))
                 {
                     context.Warn(code, PresetPath.Index("linux.image." + property, i), $"{label} absente de l'image : {names[i]}.", list.Count > 0 ? "Dans l'image : " + string.Join(", ", list) + "." : null);
                 }

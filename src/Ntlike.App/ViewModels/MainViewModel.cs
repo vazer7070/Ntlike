@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Utilities;
@@ -55,6 +56,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ImageBrowseService _browse;
     private readonly IHostEnvironment _host;
     private readonly IClipboardService _clipboard;
+    private readonly LinuxContents _linux;
 
     /// <summary>Vérification dont l'utilisateur a fermé l'avis : il ne revient que si le résultat change.</summary>
     private PresetHealth? _dismissedHealth;
@@ -69,7 +71,8 @@ public sealed partial class MainViewModel : ObservableObject
         IHostEnvironment host,
         IClipboardService clipboard,
         IMessenger messenger,
-        IEnumerable<IBackgroundActivity> activities)
+        IEnumerable<IBackgroundActivity> activities,
+        LinuxContents linux)
     {
         Session = session;
         Log = log;
@@ -78,6 +81,7 @@ public sealed partial class MainViewModel : ObservableObject
         _browse = browse;
         _host = host;
         _clipboard = clipboard;
+        _linux = linux;
         Activities = activities.ToList();
 
         var ordered = pages.OrderBy(p => p.Group).ThenBy(p => p.Order).ThenBy(p => p.Title, StringComparer.CurrentCulture).ToList();
@@ -90,6 +94,13 @@ public sealed partial class MainViewModel : ObservableObject
         Session.PropertyChanged += OnSessionPropertyChanged;
         Session.Editions.CollectionChanged += (_, _) => RefreshSource();
         Session.SelectedIndexes.CollectionChanged += (_, _) => RefreshSource();
+        _linux.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LinuxContents.Targets))
+            {
+                RefreshSource();
+            }
+        };
         _presets.PropertiesChanged += (_, _) => RefreshPreset();
         _presets.HealthChanged += (_, _) => ShowHealth();
         _browse.LeftoversChanged += (_, _) => ShowLeftovers();
@@ -183,7 +194,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 0 => name,
                 1 => $"{name} — {editions[0]}",
-                _ => $"{name} — {editions.Count} éditions",
+                _ => $"{name} — {editions.Count} {(Session.LinuxImage is null ? "éditions" : "systèmes")}",
             };
         }
     }
@@ -366,6 +377,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Noms des éditions qui seront traitées : celles cochées, sinon celle sélectionnée.</summary>
     private List<string> EditionsToProcess()
     {
+        if (Session.LinuxImage is { Variants.Count: > 0 })
+        {
+            return _linux.Targets.Select(t => t.Name).ToList();
+        }
+
         if (Session.SelectedIndexes.Count > 0)
         {
             return Session.SelectedIndexes

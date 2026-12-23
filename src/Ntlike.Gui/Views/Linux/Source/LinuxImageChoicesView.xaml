@@ -1,0 +1,76 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Source.LinuxImageChoicesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisibility}}">
+  <Border Style="{StaticResource CardBorder}">
+    <StackPanel>
+      <TextBlock Text="Systèmes à modifier" Style="{StaticResource SectionTitleText}" />
+
+      <!-- Sans image : saisie libre. -->
+      <Grid Visibility="{Binding IsFree, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,10">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="160" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="8" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="Variantes" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1" Text="{Binding VariantsText, UpdateSourceTrigger=LostFocus}" infra:Placeholder.Text="Toutes" AutomationProperties.Name="Variantes" />
+        <TextBlock Grid.Row="2" Text="Langues" VerticalAlignment="Center" />
+        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding LanguagesText, UpdateSourceTrigger=LostFocus}" infra:Placeholder.Text="Toutes" AutomationProperties.Name="Langues" />
+      </Grid>
+
+      <ItemsControl ItemsSource="{Binding Variants}" Focusable="False" Visibility="{Binding Variants.Count, Converter={StaticResource CountToVisibility}}" Margin="0,0,0,10">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid Margin="0,3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="80" />
+              </Grid.ColumnDefinitions>
+              <CheckBox IsChecked="{Binding IsChecked}" ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Name}">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </CheckBox>
+              <TextBlock Grid.Column="1" Text="{Binding Id}" Style="{StaticResource MonoText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" Margin="12,0" ToolTip="{Binding Id}" />
+              <TextBlock Grid.Column="2" Text="{Binding Size}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <StackPanel Visibility="{Binding Languages.Count, Converter={StaticResource CountToVisibility}}" Margin="0,0,0,10">
+        <TextBlock Text="Langues" Style="{StaticResource LabelText}" />
+        <ItemsControl ItemsSource="{Binding Languages}" Focusable="False">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <CheckBox IsChecked="{Binding IsChecked}" Width="200" Margin="0,3,12,3" ToolTip="{Binding Description}" AutomationProperties.Name="{Binding Name}">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding Name}" />
+                  <TextBlock Text="{Binding Size}" Foreground="{StaticResource TextSecondaryBrush}" Margin="8,0,0,0" />
+                </StackPanel>
+              </CheckBox>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <WrapPanel>
+        <CheckBox Content="{Binding RemoveOthersText}" IsChecked="{Binding RemoveOthers}" Margin="0,3,24,3" />
+        <CheckBox Content="Modifier aussi la session live" IsChecked="{Binding ModifyLive}" Margin="0,3" />
+      </WrapPanel>
+
+      <ContentControl Content="{Binding Targets}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,8,0,0" />
+    </StackPanel>
+  </Border>
+</UserControl>

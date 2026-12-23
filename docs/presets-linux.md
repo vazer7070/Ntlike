@@ -21,7 +21,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `variants` | Variantes modifiées, par identifiant ; vide = toutes. |
+| `variants` | Variantes modifiées, par identifiant ou nom ; vide = toutes, `none` = aucune. |
 | `languages` | Langues gardées quand l'image les livre en couches séparées ; vide = toutes, dans un seul système. |
 | `removeOthers` | Retire de l'image les variantes et les langues non choisies. |
 | `modifyLive` | Applique aussi les modifications à la session live. |

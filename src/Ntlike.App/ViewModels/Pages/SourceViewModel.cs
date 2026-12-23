@@ -9,9 +9,12 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Source;
+using Ntlike.App.ViewModels.Linux.Source;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Pages;
@@ -146,9 +149,11 @@ public sealed partial class SourceViewModel : PageViewModel
         IMessenger messenger,
         IAppSettingsStore settingsStore,
         IToolStatusProvider toolStatus,
-        LinuxSource linux)
+        LinuxSource linux,
+        LinuxImageChoicesViewModel linuxImage)
         : base(session)
     {
+        Linux = linuxImage;
         _linux = linux;
         _inspector = inspector;
         _browse = browse;
@@ -173,6 +178,7 @@ public sealed partial class SourceViewModel : PageViewModel
         session.SelectedIndexes.CollectionChanged += OnSelectedIndexesChanged;
         session.PropertyChanged += OnSessionPropertyChanged;
         inspector.CurrentChanged += (_, _) => RefreshSource();
+        session.PresetReplaced += (_, _) => OnPropertyChanged(nameof(HostBanner));
         operation.IdleChanged += (_, _) => OnIdleChanged();
     }
 
@@ -199,7 +205,13 @@ public sealed partial class SourceViewModel : PageViewModel
     /// <summary>Vrai si NTLike manque seulement des droits d'administrateur et peut se relancer avec.</summary>
     public bool CanRestartElevated => _host is { IsWindows: true, IsElevated: false } && _toolStatus.GetElevation().CanRestartElevated;
 
+    /// <summary><see cref="HostWarning"/>, sauf avec un preset Linux : ces images se lisent sans Windows et sans droits.</summary>
+    public string? HostBanner => Session.Preset.System == PresetSystem.Linux ? null : HostWarning;
+
     // ----- Résumé -----
+
+    /// <summary>Image Linux : renseignements et systèmes à modifier.</summary>
+    public LinuxImageChoicesViewModel Linux { get; }
 
     public bool HasSource => !string.IsNullOrEmpty(Session.SourcePath);
 
@@ -232,7 +244,7 @@ public sealed partial class SourceViewModel : PageViewModel
             Inspection is { SplitFileCount: > 1 } split ? $" ({split.SplitFileCount} fichiers)" : string.Empty,
             Inspection?.InstallImageBytes is { } bytes ? $" — {SizeText.Format(bytes)}" : string.Empty);
 
-    public string TotalSizeText => Inspection?.IsoBytes is { } iso ? $"{KindText} — {SizeText.Format(iso)}" : KindText;
+    public string TotalSizeText => Session.LinuxImage is not null ? Linux.KindText : Inspection?.IsoBytes is { } iso ? $"{KindText} — {SizeText.Format(iso)}" : KindText;
 
     /// <summary>Problèmes de la source, des plus graves aux moins graves.</summary>
     public ObservableCollection<SourceNotice> Notices { get; } = new();
@@ -362,6 +374,7 @@ public sealed partial class SourceViewModel : PageViewModel
         }
 
         OnPropertyChanged(nameof(HostWarning));
+        OnPropertyChanged(nameof(HostBanner));
         OnPropertyChanged(nameof(CanRestartElevated));
         RefreshMount();
         NotifyCommands();
@@ -390,12 +403,12 @@ public sealed partial class SourceViewModel : PageViewModel
     /// <summary>Fichier ISO, WIM, ESD ou SWM.</summary>
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private async Task ChooseFileAsync() =>
-        await OpenPathAsync(_dialogs.OpenFile("Ouvrir une image Windows", SourceClassifier.FileFilter, LastDirectory)).ConfigureAwait(true);
+        await OpenPathAsync(_dialogs.OpenFile("Ouvrir une image", SourceClassifier.FileFilter, LastDirectory)).ConfigureAwait(true);
 
     /// <summary>Dossier d'un support déjà extrait.</summary>
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private async Task ChooseFolderAsync() =>
-        await OpenPathAsync(_dialogs.OpenFolder("Ouvrir un support Windows", LastDirectory)).ConfigureAwait(true);
+        await OpenPathAsync(_dialogs.OpenFolder("Ouvrir un dossier", LastDirectory)).ConfigureAwait(true);
 
     /// <summary>Charge l'image demandée par une autre page (<see cref="OpenSourceRequest"/>).</summary>
     [RelayCommand]
@@ -438,6 +451,7 @@ public sealed partial class SourceViewModel : PageViewModel
         await Operation.RunAsync("Fermeture de la source…", "Fermer la source", async (_, token) =>
         {
             await _inspector.CloseAsync(token).ConfigureAwait(true);
+            _linux.Close();
             PathInput = string.Empty;
             _log.Info("Source fermée.");
         }).ConfigureAwait(true);
@@ -451,7 +465,7 @@ public sealed partial class SourceViewModel : PageViewModel
         {
             _shell.OpenFolder(root);
         }
-        else if (Session.InstallImagePath is { Length: > 0 } image)
+        else if ((Session.InstallImagePath ?? Session.SourcePath) is { Length: > 0 } image)
         {
             _shell.ShowInFolder(image);
         }
@@ -549,12 +563,21 @@ public sealed partial class SourceViewModel : PageViewModel
         // Une image Linux se lit sans Windows, sans montage et sans droits d'administrateur.
         if (LinuxSource.CanRead(source))
         {
-            bool? opened = null;
-            await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", async (_, token) => opened = await _linux.TryOpenAsync(source, token).ConfigureAwait(true))
+            LinuxImageInfo? image = null;
+            var isRead = await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", async (progress, token) => image = await _linux.ReadAsync(source, progress, token).ConfigureAwait(true))
                 .ConfigureAwait(true);
-            if (opened != false)
+            if (!isRead)
             {
-                // Ouverte, ou annulée.
+                return;
+            }
+
+            if (image is not null)
+            {
+                if (await ReleaseMountedImageAsync().ConfigureAwait(true))
+                {
+                    await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", (_, token) => _linux.OpenAsync(source, image, token)).ConfigureAwait(true);
+                }
+
                 SyncRecentSources();
                 return;
             }
@@ -678,6 +701,9 @@ public sealed partial class SourceViewModel : PageViewModel
     {
         switch (e.PropertyName)
         {
+            case nameof(ProjectSession.LinuxImage):
+                RefreshSource();
+                break;
             case nameof(ProjectSession.SourcePath):
                 PathInput = Session.SourcePath ?? PathInput;
                 RefreshSource();

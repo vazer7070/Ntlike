@@ -90,11 +90,11 @@ public sealed partial class HomeViewModel : PageViewModel
 
     [RelayCommand]
     private void OpenSourceFile() =>
-        Open(_dialogs.OpenFile("Ouvrir une image Windows", SourceClassifier.FileFilter, SourceClassifier.LastDirectory(Session.Settings)));
+        Open(_dialogs.OpenFile("Ouvrir une image", SourceClassifier.FileFilter, SourceClassifier.LastDirectory(Session.Settings)));
 
     [RelayCommand]
     private void OpenSourceFolder() =>
-        Open(_dialogs.OpenFolder("Ouvrir un support Windows", SourceClassifier.LastDirectory(Session.Settings)));
+        Open(_dialogs.OpenFolder("Ouvrir un dossier", SourceClassifier.LastDirectory(Session.Settings)));
 
     [RelayCommand]
     private void Download() => _messenger.Send(new NavigateToPageNamedRequest("DownloadViewModel"));

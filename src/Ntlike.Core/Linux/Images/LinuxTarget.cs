@@ -36,6 +36,9 @@ public sealed record LinuxTarget
 /// <summary>Cibles d'une image d'après les choix du preset (<c>linux.image</c>) : une seule règle pour le plan et l'interface.</summary>
 public static class LinuxTargets
 {
+    /// <summary>Choix d'aucune variante : seule la session live est modifiée.</summary>
+    public const string None = "none";
+
     /// <summary>Cibles, dans l'ordre de l'image ; la session live vient en dernier.</summary>
     public static IReadOnlyList<LinuxTarget> Of(LinuxImageInfo image, LinuxImageOptions options)
     {
@@ -71,7 +74,7 @@ public static class LinuxTargets
             targets.Add(new LinuxTarget { Id = "system", Name = image.Name ?? image.Label ?? "Système", Layers = image.Layers });
         }
 
-        if (options.ModifyLive && image.LiveLayers.Count > 0)
+        if (options.ModifyLive && HasLive(image))
         {
             targets.Add(new LinuxTarget { Id = "live", Name = "Session live", Kind = LinuxTargetKind.Live, Layers = Stack(image.LiveLayers) });
         }
@@ -86,7 +89,21 @@ public static class LinuxTargets
     {
         ArgumentNullException.ThrowIfNull(variant);
         ArgumentNullException.ThrowIfNull(options);
-        return options.Variants.Count == 0 || options.Variants.Contains(variant.Id, StringComparer.OrdinalIgnoreCase);
+        return options.Variants.Count == 0 || options.Variants.Any(name => IsNamed(variant, name));
+    }
+
+    /// <summary>Vrai si ce nom, saisi ou lu dans un preset, désigne la variante.</summary>
+    public static bool IsNamed(LinuxVariant variant, string name)
+    {
+        ArgumentNullException.ThrowIfNull(variant);
+        return string.Equals(variant.Id, name, StringComparison.OrdinalIgnoreCase) || string.Equals(variant.Name, name, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Vrai si la session live est un système à part ; sur beaucoup d'images, c'est celui qui est installé.</summary>
+    public static bool HasLive(LinuxImageInfo image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return image.LiveLayers.Count > 0 && (image.Variants.Count > 0 || !image.Layers.Select(l => l.Name).SequenceEqual(image.LiveLayers, StringComparer.Ordinal));
     }
 
     /// <summary>Couches qu'aucun système gardé n'emploie, à retirer de l'image ; vide sans <see cref="LinuxImageOptions.RemoveOthers"/>.</summary>
