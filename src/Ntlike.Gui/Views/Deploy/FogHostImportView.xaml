@@ -22,6 +22,8 @@
   <DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="Importer des postes" Style="{StaticResource SectionTitleText}" />
     <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <TextBlock Text="{Binding Ignored}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                 Visibility="{Binding Ignored, Converter={StaticResource NullToVisibility}}" />
       <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
       <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
         <Button Content="Vérifier" Command="{Binding CheckCommand}" Margin="0,0,8,0" />

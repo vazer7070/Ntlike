@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Ntlike.Core.Deployment.Fog;
 
@@ -50,6 +52,24 @@ public sealed class FogHostCsv
         [FogHostField.OrganizationalUnit] = ["adou", "ou", "unitedorganisation", "organizationalunit"],
     };
 
+    /// <summary>
+    /// Colonnes d'un export de FOG envoyées telles quelles. Le numéro d'une architecture et le nom d'un modèle sont cherchés sur le
+    /// serveur (<see cref="FogHostImporter"/>).
+    /// </summary>
+    private static readonly string[] FogColumns =
+    [
+        "ip", "building", "ADUser", "printerLevel", "kernelArgs", "kernel", "kernelDevice", "init", "archID", "sbenrolled", "sbenrollcert",
+        "sbenrollvia", "biosexit", "efiexit", "enforce", "agentDesiredVersion", "agentUpdateRing", "softwareLevel", "hardwareModelID",
+        "hardwareModelManual", "pending", "createdTime", "createdBy", "deployed",
+    ];
+
+    /// <summary>Colonnes d'un export de FOG que le serveur remplit lui-même : le nouveau serveur aura les siennes.</summary>
+    private static readonly string[] ObservedColumns =
+    [
+        "id", "pingstatus", "pingmethod", "lastping", "lastcheckin", "sbstate", "sbstatetime", "tokenlock", "tokenlocktime", "agentFingerprint",
+        "agentNotAfter", "agentVersion", "agentCheckin", "agentUpdateState", "authFailSince", "authFailCode", "authFailCount", "authFailIP",
+    ];
+
     private FogHostCsv(IReadOnlyList<string> headers, IReadOnlyList<(int Line, IReadOnlyList<string> Cells)> rows, char separator, bool hasHeader)
     {
         Headers = headers;
@@ -73,6 +93,20 @@ public sealed class FogHostCsv
 
     /// <summary>Colonne <c>useAD</c> d'un export de FOG ; −1 si elle manque.</summary>
     internal int JoinsDomainColumn => FindTitle("useAD");
+
+    /// <summary>Colonnes des réglages propres à FOG, sous leur nom dans son API ; celles de <paramref name="mapping"/> n'en sont pas.</summary>
+    internal IReadOnlyDictionary<string, int> FogSettingColumns(IReadOnlyDictionary<FogHostField, int> mapping) =>
+        FogColumns.Select(c => (Name: c, Column: FindTitle(c))).Where(c => c.Column >= 0 && !mapping.Values.Contains(c.Column)).ToDictionary(c => c.Name, c => c.Column);
+
+    /// <summary>Colonnes dont l'import ne fait rien.</summary>
+    internal IReadOnlyList<int> UnusedColumns(IReadOnlyDictionary<FogHostField, int> mapping)
+    {
+        var used = mapping.Values
+            .Concat(FogColumns.Concat(ObservedColumns).Select(FindTitle))
+            .Concat([AssociationsColumn, JoinsDomainColumn])
+            .ToHashSet();
+        return Enumerable.Range(0, Headers.Count).Where(i => !used.Contains(i)).ToList();
+    }
 
     /// <summary>Lit un texte CSV (guillemets acceptés, séparateur <c>;</c>, <c>,</c>, tabulation ou <c>|</c>).</summary>
     public static FogHostCsv Parse(string text)
@@ -376,6 +410,17 @@ public sealed class FogHostImportRow
 
     public IReadOnlyList<int> SnapinIds { get; init; } = [];
 
+    public IReadOnlyList<int> PrinterIds { get; init; } = [];
+
+    /// <summary>Modules du client FOG.</summary>
+    public IReadOnlyList<int> ModuleIds { get; init; } = [];
+
+    /// <summary>Autres réglages d'un export de FOG, sous leur nom dans son API.</summary>
+    public IReadOnlyDictionary<string, string> OtherFields { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Ce que l'import ne reprend pas : titre de colonne, ou nom d'un objet que le serveur n'a pas.</summary>
+    public IReadOnlyList<string> Ignored { get; init; } = [];
+
     public string? Domain { get; init; }
 
     /// <summary>Le client FOG joint le poste au domaine ; null si la ligne ne donne pas de domaine.</summary>
@@ -396,6 +441,19 @@ public sealed record FogHostImportResult(FogHostImportRow Row, int? HostId, stri
 /// <summary>Import d'hôtes : contrôle de toutes les lignes, puis envoi. Relancer l'import après une coupure reprend où il en était.</summary>
 public static class FogHostImporter
 {
+    /// <summary>Champs qui décrivent l'inscription d'origine : un hôte déjà inscrit garde les siens.</summary>
+    private static readonly string[] RegistrationFields = ["pending", "createdTime", "createdBy", "deployed"];
+
+    private static readonly string[] DateFields = ["createdTime", "deployed", "sbenrolled"];
+
+    /// <summary>Avertissement sur ce que l'import ne reprend pas ; null si tout est repris.</summary>
+    public static string? DescribeIgnored(IEnumerable<FogHostImportRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var ignored = rows.SelectMany(r => r.Ignored).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return ignored.Count == 0 ? null : "Non repris : " + string.Join(", ", ignored) + ".";
+    }
+
     /// <summary>Contrôle chaque ligne contre le serveur, sans rien écrire.</summary>
     public static async Task<IReadOnlyList<FogHostImportRow>> CheckAsync(
         FogApiClient client,
@@ -414,6 +472,19 @@ public static class FogHostImporter
             ? await client.ListAllAsync<FogSnapin>(FogClasses.Snapin, page, cancellationToken).ConfigureAwait(false)
             : [];
 
+        var settingColumns = csv.FogSettingColumns(options.Mapping);
+        var unusedColumns = csv.UnusedColumns(options.Mapping);
+        var associated = csv.AssociationsColumn < 0
+            ? []
+            : csv.Rows.Where(r => csv.AssociationsColumn < r.Cells.Count).SelectMany(r => FogHostCsv.ReadAssociations(r.Cells[csv.AssociationsColumn]).Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var printers = await NamesAsync(FogClasses.Printer, associated.Contains("printers")).ConfigureAwait(false);
+        var modules = await NamesAsync(FogClasses.Module, associated.Contains("modules")).ConfigureAwait(false);
+        var references = new Dictionary<string, IReadOnlyList<FogNamedRow>>
+        {
+            ["archID"] = await NamesAsync(FogClasses.Architecture, IsFilled("archID")).ConfigureAwait(false),
+            ["hardwareModelID"] = await NamesAsync(FogClasses.HardwareModel, IsFilled("hardwareModelID")).ConfigureAwait(false),
+        };
+
         var hostByMac = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in macs)
         {
@@ -428,6 +499,11 @@ public static class FogHostImporter
         var snapinByName = ByName(snapins, s => s.Name);
         var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         return csv.Rows.Select(r => Check(r.Line, r.Cells)).ToList();
+
+        bool IsFilled(string name) => settingColumns.TryGetValue(name, out var column) && csv.Rows.Any(r => column < r.Cells.Count && r.Cells[column] is not ("" or "0"));
+
+        async Task<IReadOnlyList<FogNamedRow>> NamesAsync(string fogClass, bool needed) =>
+            needed ? await client.ListAllAsync<FogNamedRow>(fogClass, page, cancellationToken).ConfigureAwait(false) : [];
 
         FogHostImportRow Check(int line, IReadOnlyList<string> cells)
         {
@@ -524,6 +600,15 @@ public static class FogHostImporter
 
             var existing = owners.Count == 1 ? owners[0] : sameName;
             var domain = Cell(FogHostField.Domain);
+            var ignored = unusedColumns.Where(i => At(i) is not null).Select(i => csv.Headers[i]).ToList();
+            var printerIds = Associated("printers", printers);
+            var moduleIds = Associated("modules", modules);
+            ignored.AddRange(associations.Where(a => a.Value.Count > 0 && a.Key.ToUpperInvariant() is not ("GROUPS" or "SNAPINS" or "PRINTERS" or "MODULES")).Select(a => a.Key));
+            if (domain is null && At(csv.JoinsDomainColumn) is { } joins && joins != "0")
+            {
+                ignored.Add(csv.Headers[csv.JoinsDomainColumn]);
+            }
+
             return new FogHostImportRow
             {
                 Line = line,
@@ -534,12 +619,84 @@ public static class FogHostImporter
                 ImageId = imageId,
                 Groups = groups,
                 SnapinIds = snapinIds,
+                PrinterIds = printerIds,
+                ModuleIds = moduleIds,
+                OtherFields = OtherFields(existing is null),
+                Ignored = ignored,
                 Domain = domain,
                 JoinsDomain = domain is null ? null : At(csv.JoinsDomainColumn) != "0",
                 OrganizationalUnit = Cell(FogHostField.OrganizationalUnit),
                 ExistingId = existing,
                 Action = existing is null ? FogHostImportAction.Create : options.UpdateExisting ? FogHostImportAction.Update : FogHostImportAction.Skip,
             };
+
+            // Comme FOG : l'hôte est importé sans l'imprimante ou le modèle que ce serveur n'a pas.
+            List<int> Associated(string label, IReadOnlyList<FogNamedRow> items)
+            {
+                var ids = new List<int>();
+                foreach (var item in associations.GetValueOrDefault(label) ?? [])
+                {
+                    if (Find(items, ByName(items, i => i.Name), item) is { } id)
+                    {
+                        ids.Add(id);
+                    }
+                    else
+                    {
+                        ignored.Add($"{label} « {item} »");
+                    }
+                }
+
+                return ids;
+            }
+
+            Dictionary<string, string> OtherFields(bool isNew)
+            {
+                var fields = new Dictionary<string, string>();
+                foreach (var (field, column) in settingColumns)
+                {
+                    if (At(column) is not { } value || (!isNew && RegistrationFields.Contains(field)))
+                    {
+                        continue;
+                    }
+
+                    if (references.TryGetValue(field, out var items))
+                    {
+                        if (value == "0")
+                        {
+                            continue;
+                        }
+
+                        if (Find(items, ByName(items, i => i.Name), value) is not { } id)
+                        {
+                            ignored.Add($"{field} « {value} »");
+                            continue;
+                        }
+
+                        value = id.ToString(CultureInfo.InvariantCulture);
+                    }
+                    else if (DateFields.Contains(field))
+                    {
+                        // L'API veut un fuseau ; FOG garde ses dates en UTC.
+                        if (!DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date))
+                        {
+                            ignored.Add($"{field} « {value} »");
+                            continue;
+                        }
+
+                        value = date.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+                    }
+
+                    fields[field] = value;
+                }
+
+                // Sans son modèle, un hôte marqué « modèle choisi à la main » n'en recevrait plus jamais.
+                if (!fields.ContainsKey("hardwareModelID"))
+                {
+                    fields.Remove("hardwareModelManual");
+                }
+
+                return fields;
+            }
         }
     }
 
@@ -616,6 +773,9 @@ public static class FogHostImporter
                     UseAd = row.JoinsDomain,
                     Groups = groupIds.Count == 0 ? null : groupIds,
                     Snapins = row.SnapinIds.Count == 0 ? null : row.SnapinIds,
+                    Printers = row.PrinterIds.Count == 0 ? null : row.PrinterIds,
+                    Modules = row.ModuleIds.Count == 0 ? null : row.ModuleIds,
+                    OtherFields = row.OtherFields,
                 },
                 cancellationToken).ConfigureAwait(false);
             return created.Id;
@@ -631,6 +791,7 @@ public static class FogHostImporter
                 AdDomain = row.Domain,
                 AdOu = row.OrganizationalUnit,
                 UseAd = row.JoinsDomain,
+                OtherFields = row.OtherFields,
             },
             cancellationToken).ConfigureAwait(false);
         var known = (host.Macs ?? []).Select(m => FogMacAddress.TryNormalize(m, out var mac) ? mac : m).ToList();
@@ -647,6 +808,14 @@ public static class FogHostImporter
         if (row.SnapinIds.Count > 0)
         {
             await client.AddSnapinsToHostsAsync([id], row.SnapinIds, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (row.PrinterIds.Count > 0 || row.ModuleIds.Count > 0)
+        {
+            var links = new JsonObject();
+            FogRequestJson.AddIds(links, "printers", row.PrinterIds.Count == 0 ? null : row.PrinterIds);
+            FogRequestJson.AddIds(links, "modules", row.ModuleIds.Count == 0 ? null : row.ModuleIds);
+            await client.JoinAsync(FogClasses.Host, [id], links, cancellationToken).ConfigureAwait(false);
         }
 
         return id;
@@ -674,4 +843,11 @@ public static class FogHostImporter
 
         return result;
     }
+}
+
+/// <summary>Objet de FOG réduit à son nom (imprimante, module, architecture, modèle).</summary>
+internal sealed class FogNamedRow : FogEntity
+{
+    [JsonPropertyName("name")]
+    public string? Name { get; set; }
 }

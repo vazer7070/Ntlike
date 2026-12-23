@@ -351,9 +351,15 @@ celui qui n'est pas un objet.
 | Suivi | `ListActiveTasksAsync`, `ListMulticastSessionsAsync`, `ListTaskHistoryAsync`, `ListHistoryAsync` |
 | Groupes | `CreateGroupAsync`, `UpdateGroupAsync`, `DeleteGroupAsync`, `ListGroupHostIdsAsync`, `AddHostsToGroupAsync`, `RemoveHostsFromGroupAsync`, `AddSnapinsToGroupAsync` |
 | Snapins et réglages | `UpdateSnapinAsync`, `UploadSnapinFileAsync`, `DeleteSnapinAsync`, `ListSettingsAsync`, `UpdateSettingAsync` |
-| Import d'hôtes | `FogHostCsv.Parse`, `SuggestMapping`, `FogHostImporter.CheckAsync` puis `ApplyAsync` |
+| Import d'hôtes | `FogHostCsv.Parse`, `SuggestMapping`, `FogHostImporter.CheckAsync` puis `ApplyAsync` ; `DescribeIgnored` : ce qui n'est pas repris |
 | État du serveur | `FogServerState.ReadAsync` : version, services, nœuds et leur place, autorité |
 | Toute autre classe | `GetAsync`, `ListAllAsync`, `SearchAsync`, `CreateAsync`, `UpdateAsync`, `DeleteAsync`, `SendAsync(méthode, classe, id, json)` avec `FogClasses` (`software`, `bundle`, `hardwaremodel`…) |
+
+**Export d'hôtes de FOG** : toutes les colonnes que l'API accepte sont envoyées, imprimantes et modules compris (modèle, architecture,
+imprimantes et modules par leur nom). Un objet que le serveur n'a pas est laissé de côté avec un avertissement, comme le site et la
+portée réseau, que l'API ne permet pas de donner par leur nom. Les états que le serveur relève lui-même (dernier contact, version de
+l'agent, Secure Boot observé) sont ignorés sans avertissement. Un hôte mis à jour garde sa date et son auteur d'inscription. FOG
+n'exporte ni mot de passe de jonction ni clé de produit.
 
 ## 4. Windows Deployment Services (`{output}\WDS`)
 

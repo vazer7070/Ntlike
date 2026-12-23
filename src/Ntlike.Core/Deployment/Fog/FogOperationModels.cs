@@ -5,6 +5,7 @@ namespace Ntlike.Core.Deployment.Fog;
 /// <summary>Classes d'objets de l'API FOG (<c>/{classe}</c>), pour les accès génériques de <see cref="FogApiClient"/>.</summary>
 public static class FogClasses
 {
+    public const string Architecture = "architecture";
     public const string Bundle = "bundle";
     public const string BundleItem = "bundleitem";
     public const string Group = "group";
@@ -17,8 +18,10 @@ public static class FogClasses
     public const string Image = "image";
     public const string ImageAssociation = "imageassociation";
     public const string Inventory = "inventory";
+    public const string Module = "module";
     public const string MulticastSession = "multicastsession";
     public const string PowerManagement = "powermanagement";
+    public const string Printer = "printer";
     public const string PxeMenu = "pxemenuoptions";
     public const string RegistrationProfile = "regprofile";
     public const string ScheduledTask = "scheduledtask";

@@ -415,6 +415,11 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
             new FogHostImportOptions { Mapping = Mapping(csv, settings.Columns), UpdateExisting = settings.Update, DefaultImageId = image?.Id, Groups = settings.Groups },
             cancellationToken).ConfigureAwait(false);
         var changes = rows.Count(r => r.Action is FogHostImportAction.Create or FogHostImportAction.Update);
+        if (FogHostImporter.DescribeIgnored(rows) is { } ignored)
+        {
+            Errors.WriteWarning(ignored);
+        }
+
         var results = new List<FogHostImportResult>();
         if (!settings.WhatIf && changes > 0)
         {

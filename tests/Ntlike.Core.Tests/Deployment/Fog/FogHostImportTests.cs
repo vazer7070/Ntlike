@@ -90,6 +90,70 @@ public sealed class FogHostImportTests : IDisposable
         Assert.Equal([5], rows[2].SnapinIds);
     }
 
+    /// <summary>Colonnes de l'export d'hôtes de FOG 1.8.1, dans l'ordre.</summary>
+    private const string ExportHeader =
+        "primac,name,description,ip,imageID,building,createdTime,deployed,createdBy,useAD,ADDomain,ADOU,ADUser,printerLevel,kernelArgs,kernel,kernelDevice,init,"
+        + "pending,pingstatus,pingmethod,lastping,lastcheckin,archID,sbstate,sbstatetime,sbenrolled,sbenrollcert,sbenrollvia,biosexit,efiexit,enforce,tokenlock,"
+        + "tokenlocktime,agentFingerprint,agentNotAfter,agentVersion,agentDesiredVersion,agentUpdateRing,agentCheckin,agentUpdateState,authFailSince,authFailCode,"
+        + "authFailCount,authFailIP,softwareLevel,hardwareModelID,hardwareModelManual,siteScopeID,associations\n";
+
+    private const string ExportedHost =
+        "02:00:00:00:00:01,PC-1,,10.0.0.9,,3,2024-01-02 03:04:05,,ancien,1,corp.example,,CORP\\joindre,1,nomodeset,bzImage,/dev/sda,init.xz,"
+        + "0,111,icmp,2026-01-01 00:00:00,2026-01-01 00:00:00,1,enabled,2026-01-01 00:00:00,2024-05-06 07:08:09,ab12,manual,grub,exit,1,,"
+        + "0,cd34,2027-01-01 00:00:00,1.2,1.3,0,2026-01-01 00:00:00,idle,,,0,,exclusive,OptiPlex 7010,1,,printers:HP;modules:Snapins|Task Reboot\n";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExportOfFog_KeepsEverySettingOfTheHost(bool update)
+    {
+        _server.Add("printer", new JsonObject { ["name"] = "HP" }, id: 4);
+        _server.Add("module", new JsonObject { ["name"] = "Snapins" }, id: 6);
+        _server.Add("module", new JsonObject { ["name"] = "Task Reboot" }, id: 11);
+        _server.Add("architecture", new JsonObject { ["name"] = "i386" }, id: 1);
+        _server.Add("hardwaremodel", new JsonObject { ["name"] = "OptiPlex 7010" }, id: 21);
+        if (update)
+        {
+            _server.Add("host", new JsonObject { ["name"] = "PC-1", ["createdBy"] = "nouveau" });
+        }
+
+        var rows = await CheckAsync(ExportHeader + ExportedHost, update);
+        var result = Assert.Single(await FogHostImporter.ApplyAsync(_client, rows));
+
+        Assert.Null(result.Error);
+        Assert.Null(FogHostImporter.DescribeIgnored(rows));
+        var host = Assert.Single(_server.All("host"));
+        foreach (var (name, value) in new Dictionary<string, string>
+        {
+            ["ip"] = "10.0.0.9", ["building"] = "3", ["useAD"] = "1", ["ADDomain"] = "corp.example", ["ADUser"] = "CORP\\joindre", ["printerLevel"] = "1", ["kernelArgs"] = "nomodeset",
+            ["kernel"] = "bzImage", ["kernelDevice"] = "/dev/sda", ["init"] = "init.xz", ["archID"] = "1", ["sbenrolled"] = "2024-05-06T07:08:09Z", ["sbenrollcert"] = "ab12",
+            ["sbenrollvia"] = "manual", ["biosexit"] = "grub", ["efiexit"] = "exit", ["enforce"] = "1", ["agentDesiredVersion"] = "1.3", ["agentUpdateRing"] = "0", ["softwareLevel"] = "exclusive",
+            ["hardwareModelID"] = "21", ["hardwareModelManual"] = "1", ["printers"] = "[4]", ["modules"] = "[6,11]", ["createdBy"] = update ? "nouveau" : "ancien",
+        })
+        {
+            Assert.Equal((name, value), (name, host[name] is JsonArray list ? list.ToJsonString() : host[name]?.ToString()));
+        }
+
+        Assert.Equal(update ? null : "2024-01-02T03:04:05Z", host["createdTime"]?.ToString());
+        Assert.All(new[] { "lastping", "agentFingerprint", "agentVersion", "sbstate", "deployed" }, n => Assert.False(host.ContainsKey(n), n));
+    }
+
+    [Fact]
+    public async Task Import_NamesWhatItDoesNotKeep()
+    {
+        var rows = await CheckAsync(
+            "primac,name,useAD,hardwareModelID,hardwareModelManual,siteScopeID,inconnue,vide,deployed,associations\n"
+            + "02:00:00:00:00:01,PC-1,1,OptiPlex 7010,1,Siège,x,,0000-00-00 00:00:00,site:Paris;printers:HP\n"
+            + "02:00:00:00:00:02,PC-2,0,,0,Siège,y,,,site:Lyon\n");
+
+        Assert.All(rows, r => Assert.Equal(FogHostImportAction.Create, r.Action));
+        Assert.Equal(
+            "Non repris : siteScopeID, inconnue, printers « HP », site, useAD, hardwareModelID « OptiPlex 7010 », deployed « 0000-00-00 00:00:00 ».",
+            FogHostImporter.DescribeIgnored(rows));
+        Assert.All(await FogHostImporter.ApplyAsync(_client, rows), r => Assert.Null(r.Error));
+        Assert.All(_server.All("host"), h => Assert.NotEqual("1", h["hardwareModelManual"]?.ToString()));
+    }
+
     [Fact]
     public void Csv_KeepsQuotedSeparatorsAndLineNumbers()
     {
