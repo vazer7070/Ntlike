@@ -46,7 +46,7 @@ internal static class PresetSummary
             Section("deployment.fog", "Intégration FOG", DescribeFog(preset, preset.Deployment.Fog)),
             Section("deployment.wds", "Intégration WDS", DescribeWds(preset.Deployment.Wds)),
             Section("deployment.network", "Kit de déploiement réseau", DescribeNetwork(preset.Deployment.Network)),
-            Section("deployment.pxe", "Démarrage réseau", DescribePxe(preset, preset.Deployment.Pxe)),
+            Section("deployment.pxe", "Démarrage réseau", DescribePxe(preset.Deployment.Pxe)),
         ];
         return sections.Where(s => s.Groups.Count > 0).ToList();
     }
@@ -279,6 +279,7 @@ internal static class PresetSummary
             yield return Statement(true, "Publication sur le serveur à la fin de la construction" + (items.Count == 0 ? string.Empty : " : " + string.Join(", ", items)));
         }
 
+        yield return Statement(preset.System == PresetSystem.Linux && options.LinuxHostName, "Nom du poste donné par FOG au système Linux");
         yield return Statement(options.Capture.Enabled, FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "Image FOG faite et envoyée à la fin de la construction" : "Capture automatique par une machine virtuelle");
         yield return Statement(options.Registration.Enabled, $"Inscription des postes inconnus : {options.Registration.NameMask}{(options.Registration.DeployImmediately ? ", déploiement immédiat" : string.Empty)}");
         yield return Statement(options.Menu.Enabled, "Menu PXE réglé");
@@ -318,9 +319,9 @@ internal static class PresetSummary
         yield return Statement(options.PublishToShare, "Kit publié sur le partage à la fin de la construction");
     }
 
-    private static IEnumerable<PresetSummaryGroup?> DescribePxe(Preset preset, PxeOptions options)
+    private static IEnumerable<PresetSummaryGroup?> DescribePxe(PxeOptions options)
     {
-        yield return Statement(preset.System == PresetSystem.Linux && options.Linux.Enabled, "Installation par le réseau");
+        yield return Statement(options.Linux.Enabled, "Installation par le réseau");
         yield return Statement(options.Enabled, $"Configurations DHCP produites : {options.DhcpServers}");
     }
 

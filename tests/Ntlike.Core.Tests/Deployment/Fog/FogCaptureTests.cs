@@ -60,6 +60,7 @@ public sealed class FogCaptureTests
             p.Deployment.Fog.Capture.Method = FogCaptureMethod.Direct;
             p.Deployment.Fog.ImageCompression = 12;
             p.Output.VirtualDisk.Enabled = produced;
+            (p.Deployment.Fog.Ssh.Enabled, p.Deployment.Fog.Ssh.UserName, p.Deployment.Fog.Ssh.Password) = (true, "fog", SecretValue.FromPlain("mot-secret"));
         });
         var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(1));
 

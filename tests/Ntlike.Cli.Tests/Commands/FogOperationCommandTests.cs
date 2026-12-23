@@ -276,7 +276,9 @@ public sealed class FogOperationCommandTests : IDisposable
     public void Capture_WindowsImageWithoutAMachine()
     {
         var preset = FogPreset();
-        preset.Deployment.Fog.Capture.Method = FogCaptureMethod.Direct;
+        var fog = preset.Deployment.Fog;
+        fog.Capture.Method = FogCaptureMethod.Direct;
+        (fog.Ssh.UserName, fog.Ssh.Password) = ("fog", SecretValue.FromPlain("motdepasse-ssh"));
         var file = _directory.Save(preset, "direct.ntlike.json");
 
         Assert.Contains("(2/2)", Run().Output);
