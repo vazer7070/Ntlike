@@ -1,23 +1,27 @@
 ﻿# =============================================================================
 # Bibliothèque NTLike de post-installation : redémarrages intermédiaires (Windows PowerShell 5.1).
 #
-# Seul mécanisme de reprise de NTLike. Un élément de la phase SetupComplete ou FirstLogon peut demander un redémarrage avant
-# les étapes suivantes (Invoke-NtlikeStep -RestartAfter). L'avancement est alors écrit dans <Script>.resume.json :
+# Seul mécanisme de reprise de NTLike, armé au début des phases SetupComplete et FirstLogon : une coupure de courant ou un
+# redémarrage imprévu n'arrête donc pas la phase, et un élément peut demander un redémarrage avant les étapes suivantes
+# (Invoke-NtlikeStep -RestartAfter). L'avancement est écrit dans <Script>.resume.json avant et après chaque étape :
 # étapes terminées avec leur résultat, étape en cours, nombre de redémarrages, heure de début. Le même script,
 # relancé avec -Resume, saute les étapes terminées et continue dans le même journal ; le nettoyage et le redémarrage
 # final n'ont lieu qu'au dernier passage.
 #   PostSetup.ps1 : tâche planifiée \NTLike\PostSetupResume (SYSTEM, au démarrage). Le redémarrage est différé de 30 s
 #   pour que SetupComplete.cmd se termine : Windows ne permet pas de redémarrer pendant son exécution.
 #   FirstLogon.ps1 : tâche planifiée \NTLike\FirstLogonResume (ouverture de session du même utilisateur, élevée), ou
-#   valeur RunOnce de cet utilisateur s'il n'est pas administrateur.
-# L'avancement est enregistré avant chaque étape dès que la reprise est armée : si un installateur redémarre
-# lui-même le poste, son étape n'est pas rejouée (résultat lu par sa détection, sinon supposé acquis si un
-# redémarrage était prévu, sinon échec).
+#   valeur Run de cet utilisateur s'il n'est pas administrateur (RunOnce n'est pas toujours lu pour lui, et ne sert
+#   qu'une fois).
+# Une étape de NTLike, ou coupée par un arrêt brutal, recommence une fois. Un installateur qui a redémarré lui-même le
+# poste n'est pas rejoué : son résultat vient de sa détection, sinon il est supposé acquis si un redémarrage était
+# prévu, sinon c'est un échec.
 # =============================================================================
 
 $script:NtlikeStepNumber = 0
 $script:NtlikeDoneSteps = @{}
 $script:NtlikeInterruptedStep = 0
+$script:NtlikeInterruptedTries = 0
+$script:NtlikePowerLost = $false
 $script:NtlikeRestartCount = 0
 $script:NtlikeRestartPending = $false
 $script:NtlikeResumeArmed = $false
@@ -45,8 +49,8 @@ function Test-NtlikeResumePending {
 }
 
 function Save-NtlikeProgress {
-    # Enregistre l'avancement ; $Running = numéro de l'étape qui commence (0 = aucune).
-    param([int]$Running = 0)
+    # Enregistre l'avancement ; $Running = numéro de l'étape qui commence (0 = aucune), $Tries = nombre de fois qu'elle a commencé.
+    param([int]$Running = 0, [int]$Tries = 1)
 
     $path = Get-NtlikeProgressPath
     $directory = Split-Path -Parent $path
@@ -63,7 +67,9 @@ function Save-NtlikeProgress {
         Started = $script:NtlikeStartTime.ToUniversalTime().Ticks
         Restarts = $script:NtlikeRestartCount
         NetworkMissing = $script:NtlikeNetworkMissing
+        Restarting = $script:NtlikeRestartPending
         Running = $Running
+        Tries = $Tries
         Steps = $steps
     }
     $temporary = $path + '.new'
@@ -71,11 +77,23 @@ function Save-NtlikeProgress {
     Move-Item -LiteralPath $temporary -Destination $path -Force
 }
 
+function Test-NtlikePowerLost {
+    # Vrai si Windows a constaté au démarrage un arrêt brutal (coupure, plantage) depuis cette date.
+    param([Parameter(Mandatory = $true)][datetime]$Since)
+    try {
+        $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $Since }
+        return (@(Get-WinEvent -FilterHashtable $filter -MaxEvents 1 -ErrorAction Stop).Count -gt 0)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Restore-NtlikeProgress {
     <#
     .SYNOPSIS
-        Reprend l'avancement laissé par un redémarrage intermédiaire. Renvoie $false s'il n'y a rien à reprendre alors
-        que le script a été lancé par la reprise (-Resume).
+        Reprend l'avancement laissé par un redémarrage. Renvoie $false s'il n'y a rien à faire : script lancé par la reprise
+        (-Resume) sans avancement enregistré, ou lancé une seconde fois juste avant un redémarrage intermédiaire.
     #>
     param([switch]$Resume)
 
@@ -90,6 +108,12 @@ function Restore-NtlikeProgress {
     try {
         $json = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
         if ([string]$json.Build -ne $script:NtlikeBuildStamp) { throw 'il vient d''une autre image' }
+        $saved = (Get-Item -LiteralPath $path -Force).LastWriteTime
+        if ($json.Restarting -and (-not $Resume) -and (((Get-Date) - $saved).TotalMinutes -lt 2)) {
+            Write-NtlikeLog -Message 'Redémarrage en cours : la suite l''attend.'
+            return $false
+        }
+
         $steps = @{}
         foreach ($entry in @($json.Steps)) {
             if ($null -eq $entry) { continue }
@@ -104,6 +128,7 @@ function Restore-NtlikeProgress {
 
         $script:NtlikeDoneSteps = $steps
         $script:NtlikeInterruptedStep = [int]$json.Running
+        $script:NtlikeInterruptedTries = [int]$json.Tries
         $script:NtlikeRestartCount = [int]$json.Restarts
         $script:NtlikeNetworkMissing = [bool]$json.NetworkMissing
         $script:NtlikeStartTime = (New-Object System.DateTime(([long]$json.Started), ([System.DateTimeKind]::Utc))).ToLocalTime()
@@ -117,6 +142,7 @@ function Restore-NtlikeProgress {
     # Un redémarrage que NTLike n'a pas lancé compte aussi.
     if ($script:NtlikeInterruptedStep -gt 0) {
         $script:NtlikeRestartCount++
+        $script:NtlikePowerLost = Test-NtlikePowerLost -Since $saved
         # Sortie d'un processus aux arguments masqués, laissée par l'arrêt brutal.
         Remove-Item -Path (Join-Path $env:TEMP ('ntlike-{0}-*.txt' -f $script:NtlikeScriptName)) -Force -ErrorAction SilentlyContinue
     }
@@ -134,7 +160,7 @@ function Register-NtlikeResume {
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Resume' -f $scriptPath
     if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) {
-        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
         if (-not (Test-Path -LiteralPath $key)) { $null = New-Item -Path $key -Force }
         $null = New-ItemProperty -LiteralPath $key -Name 'NTLikeFirstLogonResume' -Value ('"{0}" {1}' -f $powershell, $arguments) -PropertyType String -Force
         return
@@ -157,7 +183,7 @@ function Register-NtlikeResume {
 
 function Unregister-NtlikeResume {
     if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) {
-        Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'NTLikeFirstLogonResume' -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'NTLikeFirstLogonResume' -ErrorAction SilentlyContinue
         return
     }
 
@@ -170,8 +196,8 @@ function Unregister-NtlikeResume {
 }
 
 function Enable-NtlikeResume {
-    # Arme la reprise avant une étape qui peut redémarrer ; renvoie $false si aucun redémarrage n'est possible. -Certain :
-    # le redémarrage aura lieu quoi qu'il arrive, le nombre maximal ne compte pas.
+    # Arme la reprise ; renvoie $false si aucun redémarrage n'est possible. -Certain : au début de la phase, le nombre
+    # maximal ne compte pas.
     param([switch]$Certain)
     if ((-not $Certain) -and ($script:NtlikeRestartCount -ge $script:NtlikeMaximumRestarts)) {
         if (-not $script:NtlikeResumeRefused) {
@@ -212,8 +238,8 @@ function Suspend-NtlikePhase {
     param([string]$Reason)
 
     $script:NtlikeRestartCount++
-    Save-NtlikeProgress
     $script:NtlikeRestartPending = $true
+    Save-NtlikeProgress
     $script:NtlikeRebootRequested = $false
     $script:NtlikeRebootReasons.Clear()
     Write-NtlikeLog -Message ('Redémarrage intermédiaire {0} sur {1} après « {2} ».' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $Reason)
@@ -233,16 +259,23 @@ function Test-NtlikeFinalRestartPending {
 }
 
 function Wait-NtlikePostSetup {
-    # La première ouverture de session peut avoir lieu entre deux redémarrages de la phase SetupComplete, ou pendant le délai
-    # du dernier : attend sa fin, ou l'arrêt de Windows ; la phase reprend à l'ouverture de session suivante.
+    # La première ouverture de session peut avoir lieu pendant la phase SetupComplete, ou pendant le délai de son dernier
+    # redémarrage : attend sa fin, ou l'arrêt de Windows ; la phase reprend à l'ouverture de session suivante.
     param([int]$TimeoutMinutes = 240)
 
     $pending = Test-NtlikeResumePending -Name 'PostSetup'
     if ((-not $pending) -and (-not (Test-NtlikeFinalRestartPending))) { return }
-    $null = Enable-NtlikeResume -Certain
     if ($pending) { Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.' }
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    $idle = 0
     while (Test-NtlikeResumePending -Name 'PostSetup') {
+        # Arrêtée sans redémarrage, elle ne reprend qu'au prochain démarrage.
+        if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { $idle = 0 } else { $idle++ }
+        if ($idle -gt 90) {
+            Write-NtlikeLog -Message 'La phase SetupComplete est arrêtée ; elle reprendra au prochain démarrage. La suite commence.' -Level Warning
+            return
+        }
+
         if ((Get-Date) -ge $deadline) {
             Write-NtlikeLog -Message ('La phase SetupComplete n''est toujours pas terminée après {0} min : la suite commence.' -f $TimeoutMinutes) -Level Warning
             return

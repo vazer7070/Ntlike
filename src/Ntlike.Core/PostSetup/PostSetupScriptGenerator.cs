@@ -19,6 +19,12 @@ internal static partial class PostSetupScriptGenerator
     private const string Indent = "    ";
     private const string WingetSourceHost = "cdn.winget.microsoft.com";
 
+    /// <summary>Verrou tenu par PostSetup.ps1 pendant toute son exécution (<c>Templates/PostSetup/Restart.ps1</c>, <c>Wait-NtlikePostSetup</c>).</summary>
+    private const string PostSetupMutex = "NTLike-PostSetup";
+
+    /// <summary>Reprise armée au début de la phase : une coupure de courant ne l'arrête pas.</summary>
+    private const string ArmResume = "$null = Enable-NtlikeResume -Certain";
+
     private static readonly Lazy<string> Library = new(LoadLibrary);
 
     private static readonly Lazy<string> GeneratedHeader = new(() =>
@@ -110,8 +116,16 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("# ----- Exécution -----").Append(NewLine);
         sb.Append("$script:NtlikeExitCode = 3").Append(NewLine);
         sb.Append("Start-NtlikeSession -Name 'PostSetup' -FallbackLogDirectories @((Join-Path $env:SystemRoot 'Logs\\NTLike'), (Join-Path $env:TEMP 'NTLike'))").Append(NewLine);
+        sb.Append("$mutex = $null").Append(NewLine);
+        sb.Append("$owner = $false").Append(NewLine);
         sb.Append("try {").Append(NewLine);
+        AppendComment(sb, "Après un arrêt brutal, Windows peut relancer SetupComplete.cmd alors que la reprise travaille déjà");
+        sb.Append(Indent).Append("if (Test-NtlikeMutexInUse -Name ").Append(PowerShellLiteral.Quote(PostSetupMutex)).Append(") {").Append(NewLine);
+        AppendLeave(sb, "PostSetup.ps1 est déjà en cours : rien à faire.");
+        sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name ").Append(PowerShellLiteral.Quote(PostSetupMutex)).Append(" -TimeoutMinutes 1").Append(NewLine);
+        sb.Append(Indent).Append("$owner = $true").Append(NewLine);
         AppendResume(sb);
+        sb.Append(Indent).Append(ArmResume).Append(NewLine).Append(NewLine);
 
         AppendHookStage(sb, model.SystemHooks, PostSetupHookStage.Early, "1. Extraits « début »", removeSecretFiles: true);
 
@@ -150,6 +164,7 @@ internal static partial class PostSetupScriptGenerator
                     .Append(Indent).Append(Indent).Append('}').Append(NewLine);
             }
 
+            cleanupBody.Append(Indent).Append(Indent).Append("Clear-NtlikeProgress").Append(NewLine);
             cleanupBody.Append(Indent).Append(Indent).Append("Remove-NtlikePayloadFiles -Paths ").Append(PowerShellLiteral.StringArray(paths)).Append(NewLine);
         }
 
@@ -164,7 +179,8 @@ internal static partial class PostSetupScriptGenerator
         AppendFatalHandler(sb);
         sb.Append("finally {").Append(NewLine);
         AppendComment(sb, "Un redémarrage intermédiaire garde les secrets des étapes restantes");
-        sb.Append(Indent).Append("if (-not $script:NtlikeRestartPending) { Remove-NtlikeSecrets }").Append(NewLine);
+        sb.Append(Indent).Append("if ($owner -and (-not $script:NtlikeRestartPending)) { Remove-NtlikeSecrets }").Append(NewLine);
+        sb.Append(Indent).Append("Exit-NtlikeMutex -Mutex $mutex").Append(NewLine);
         sb.Append('}').Append(NewLine).Append(NewLine);
         sb.Append("exit $script:NtlikeExitCode").Append(NewLine);
         return sb.ToString();
@@ -197,7 +213,8 @@ internal static partial class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine).Append(NewLine);
 
         var inner = new StringBuilder();
-        AppendComment(inner, "Attente de la phase SetupComplete, si un redémarrage l'a interrompue ou la termine", Indent + Indent);
+        inner.Append(Indent).Append(Indent).Append(ArmResume).Append(NewLine);
+        AppendComment(inner, "Attente de la phase SetupComplete, si elle n'est pas terminée", Indent + Indent);
         AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup", repeat: true, level: Indent + Indent);
 
         var networkSoftware = software.Where(s => s.NeedsNetwork).ToList();
@@ -220,6 +237,7 @@ internal static partial class PostSetupScriptGenerator
                 body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikeSoftwarePayload -Keys ").Append(PowerShellLiteral.StringArray(keys)).Append(NewLine);
             }
 
+            body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Clear-NtlikeProgress").Append(NewLine);
             body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikePayloadFiles -Paths ").Append(PowerShellLiteral.StringArray(paths)).Append(NewLine);
             body.Append(Indent).Append(Indent).Append(Indent).Append('}').Append(NewLine);
             body.Append(Indent).Append(Indent).Append(Indent).Append("else {").Append(NewLine);
@@ -318,11 +336,9 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
         sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name 'NTLike-Deferred' -TimeoutMinutes 5").Append(NewLine);
-        sb.Append(Indent).Append("if (Test-NtlikeResumePending -Name 'PostSetup') {").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'La phase SetupComplete reprend après un redémarrage : les éléments reportés attendent la prochaine exécution.'").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("Suspend-NtlikeTranscript").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("return").Append(NewLine);
-        sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
+        sb.Append(Indent).Append("if ((Test-NtlikeMutexInUse -Name ").Append(PowerShellLiteral.Quote(PostSetupMutex))
+            .Append(") -or (Test-NtlikeResumePending -Name 'PostSetup') -or (Test-NtlikeFinalRestartPending)) {").Append(NewLine);
+        AppendLeave(sb, "La phase SetupComplete n'est pas terminée : les éléments reportés attendent la prochaine exécution.");
         sb.Append(Indent).Append("$script:NtlikeDeferredState = Get-NtlikeDeferredState").Append(NewLine);
         sb.Append(Indent).Append("$script:NtlikeDeferredState.Attempts = [int]$script:NtlikeDeferredState.Attempts + 1").Append(NewLine);
         sb.Append(Indent).Append("$script:NtlikeDeferredLastAttempt = ($script:NtlikeDeferredState.Attempts -ge $script:NtlikeDeferredMaxAttempts)").Append(NewLine);
@@ -691,7 +707,7 @@ internal static partial class PostSetupScriptGenerator
         foreach (var hook in selected)
         {
             sb.Append(level).Append("Invoke-NtlikeStep -Name ").Append(PowerShellLiteral.Quote(hook.DisplayName))
-                .Append(" -ContinueOnError ").Append(PowerShellLiteral.Bool(hook.Hook.ContinueOnError));
+                .Append(" -ContinueOnError ").Append(PowerShellLiteral.Bool(hook.Hook.ContinueOnError)).Append(" -Replay");
             if (hook.RelativeFile is not null)
             {
                 sb.Append(" -Sensitive");
@@ -745,6 +761,17 @@ internal static partial class PostSetupScriptGenerator
     private static void AppendResume(StringBuilder sb)
     {
         sb.Append(Indent).Append("if (-not (Restore-NtlikeProgress -Resume:$Resume)) {").Append(NewLine);
+        AppendLeave(sb);
+    }
+
+    /// <summary>Corps et fin d'un bloc <c>if</c> qui quitte le script sans rien faire.</summary>
+    private static void AppendLeave(StringBuilder sb, string? message = null)
+    {
+        if (message is not null)
+        {
+            sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message ").Append(PowerShellLiteral.Quote(message)).Append(NewLine);
+        }
+
         sb.Append(Indent).Append(Indent).Append("Suspend-NtlikeTranscript").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("return").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);

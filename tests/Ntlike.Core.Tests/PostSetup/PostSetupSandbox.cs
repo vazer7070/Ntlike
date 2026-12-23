@@ -174,6 +174,10 @@ internal sealed class PostSetupSandbox : IDisposable
         }
 
         Replace(lines, "$NtlikeLogDir = ", "$NtlikeLogDir = " + PowerShellLiteral.Quote(logs));
+
+        // Un verrou par poste simulé : d'autres essais tournent sur la même machine.
+        var machine = Path.GetFileName(testRoot);
+        Replace(lines, "$script:NtlikeMutexPrefixes = ", $@"$script:NtlikeMutexPrefixes = @('Global\{machine}-', 'Local\{machine}-')");
         if (!OperatingSystem.IsWindows())
         {
             // Un code de sortie Unix tient sur un octet : 3010 devient 194 et 1641 devient 105.

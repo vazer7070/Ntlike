@@ -19,6 +19,11 @@ public class PostSetupExecutionTests
     /// <summary>Faux installateur : ajoute son nom et ses arguments à calls.txt, puis renvoie un code.</summary>
     private const string Record = "[System.IO.File]::AppendAllText((Join-Path $env:ProgramData 'calls.txt'), ('{0}|{1}|{2}' -f (Split-Path -Leaf $PSCommandPath), ($args -join ' '), (Split-Path -Leaf (Get-Location).Path)) + \"`n\")\r\n";
 
+    /// <summary>Arrêt brutal du poste, vu d'un installateur : le processus de PostSetup.ps1 (<see cref="CrashTarget"/>) est arrêté.</summary>
+    private const string Crash = "Stop-Process -Id ([int][System.IO.File]::ReadAllText((Join-Path $env:ProgramData 'pid.txt'))) -Force\r\nStart-Sleep -Milliseconds 200";
+
+    private const string CrashTarget = "$null = New-Item -ItemType Directory -Path $env:ProgramData -Force\n[System.IO.File]::WriteAllText((Join-Path $env:ProgramData 'pid.txt'), [string]$PID)";
+
     /// <summary>Ordinateur simulé : portable Lenovo sous Windows 11 Professionnel ; valeurs de registre dans $TestValues.</summary>
     private const string Computer = """
         $TestValues = @{
@@ -532,8 +537,7 @@ public class PostSetupExecutionTests
             return;
         }
 
-        // L'arrêt brutal du poste : le processus de PostSetup.ps1 est arrêté pendant l'installation.
-        const string crash = Record + "[System.IO.File]::WriteAllText((Join-Path $env:ProgramData 'brutal.txt'), 'x')\r\nStop-Process -Id ([int][System.IO.File]::ReadAllText((Join-Path $env:ProgramData 'pid.txt'))) -Force\r\nStart-Sleep -Milliseconds 200";
+        const string crash = Record + "[System.IO.File]::WriteAllText((Join-Path $env:ProgramData 'brutal.txt'), 'x')\r\n" + Crash;
         var item = Installer("Brutal");
         item.RestartAfter = scenario == "inattendu" ? RestartBehavior.AtEnd : RestartBehavior.WhenRequested;
         if (scenario is "detecte" or "non-detecte")
@@ -544,12 +548,12 @@ public class PostSetupExecutionTests
         using var sandbox = Create(
             p =>
             {
-                p.PostSetup.Software.Add(With(Installer("Premier"), i => i.RestartAfter = RestartBehavior.WhenRequested));
+                p.PostSetup.Software.Add(Installer("Premier"));
                 p.PostSetup.Software.Add(item);
                 p.PostSetup.Software.Add(Installer("Suivant"));
             },
             [("premier", Record), ("brutal", crash), ("suivant", Record)],
-            "$null = New-Item -ItemType Directory -Path $env:ProgramData -Force\n[System.IO.File]::WriteAllText((Join-Path $env:ProgramData 'pid.txt'), [string]$PID)");
+            CrashTarget);
         sandbox.Run();
         Assert.False(File.Exists(Path.Combine(sandbox.Logs, "PostSetup.result.json")));
         Assert.True(sandbox.ResumeRegistered());
@@ -562,6 +566,143 @@ public class PostSetupExecutionTests
         Assert.Equal(1, sandbox.Result().GetProperty("restarts").GetInt32());
         Assert.False(sandbox.ResumeRegistered());
         Assert.True(run.ExitCode == (expected == "Failed" ? 1 : 0), run.StandardOutput + run.StandardError);
+    }
+
+    /// <summary>Une coupure de courant pendant un installateur ordinaire : il recommence une fois, et rien de la suite n'est perdu.</summary>
+    [Theory]
+    [InlineData(1, "Succeeded")]
+    [InlineData(2, "Failed")]
+    public void PowerCut_StartsTheStepAgainOnceAndFinishesThePhase(int cuts, string expected)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var cut = Record + "if (@([System.IO.File]::ReadAllLines((Join-Path $env:ProgramData 'calls.txt')) -like 'coupe.ps1*').Count -le " + cuts + ") {\r\n" + Crash + "\r\n}";
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.MaximumRestarts = 0;
+                p.PostSetup.Software.Add(Installer("Premier"));
+                p.PostSetup.Software.Add(Installer("Coupe"));
+                p.PostSetup.Software.Add(With(Installer("Secret"), i => i.SecretArguments = SecretValue.FromPlain(Secret)));
+            },
+            [("premier", Record), ("coupe", cut), ("secret", "if ($args.Count -ne 1) { exit 6 }")],
+            CrashTarget + "\nfunction Test-NtlikePowerLost { param([datetime]$Since) return $true }");
+        for (var i = 0; i < cuts; i++)
+        {
+            sandbox.Run(resume: i > 0);
+            Assert.True(sandbox.ResumeRegistered());
+            Assert.Single(sandbox.FilesContaining(Secret));
+        }
+
+        var last = sandbox.Run(resume: true);
+
+        Assert.Equal(["Succeeded", expected, "Succeeded"], sandbox.Steps().Take(3).Select(s => s.Status));
+        Assert.Equal(["premier.ps1", "coupe.ps1", "coupe.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.True(last.ExitCode == (expected == "Failed" ? 1 : 0), last.StandardOutput + last.StandardError);
+        Assert.False(sandbox.ResumeRegistered());
+        Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.resume.json")));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
+    /// <summary>Une étape de NTLike coupée par un redémarrage recommence, même sans arrêt brutal constaté par Windows.</summary>
+    [Fact]
+    public void InterruptedHook_StartsAgain()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var context = Context(NewPreset(p =>
+        {
+            p.PostSetup.WaitForNetwork = false;
+            p.PostSetup.CleanupAnswerFiles = false;
+            p.PostSetup.RebootWhenDone = false;
+            p.PostSetup.Software.Add(Installer("Suivant"));
+        }));
+        context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
+        {
+            Label = "Jonction au domaine",
+            Stage = PostSetupHookStage.Early,
+            ContainsSecret = true,
+            PowerShell = "$jeton = '" + Secret + "'\n$trace = Join-Path $env:ProgramData 'jonction.txt'\n$premier = -not (Test-Path -LiteralPath $trace)\n[System.IO.File]::AppendAllText($trace, \"essai`n\")\nif ($premier) { [Environment]::Exit(9) }",
+        });
+        using var sandbox = new PostSetupSandbox(context, CrashTarget);
+        sandbox.Write(@"Software\01-suivant\suivant.ps1", Record, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+        Assert.Equal(9, sandbox.Run().ExitCode);
+        Assert.True(sandbox.ResumeRegistered());
+        var last = sandbox.Run(resume: true);
+
+        Assert.True(last.ExitCode == 0, last.StandardOutput + last.StandardError);
+        Assert.Equal(2, File.ReadAllLines(Path.Combine(sandbox.Root, "programdata", "jonction.txt")).Length);
+        Assert.Equal(["Succeeded", "Succeeded"], sandbox.Steps().Take(2).Select(s => s.Status));
+        Assert.Contains("Jonction au domaine » : l'étape recommence.", sandbox.Log());
+        Assert.Single(Calls(sandbox));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
+    /// <summary>Tant que PostSetup.ps1 travaille, la tâche de report ne touche ni aux secrets, ni à elle-même.</summary>
+    [Theory]
+    [InlineData("reprise")]
+    [InlineData("verrou")]
+    [InlineData("redemarrage")]
+    public void DeferredTask_LeavesUntilPostSetupIsFinished(string sign)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(Winget("App", "Contoso.App"));
+                p.PostSetup.Software.Add(With(Installer("Agent"), i => i.SecretArguments = SecretValue.FromPlain(Secret)));
+            },
+            [("agent", Record)],
+            sign == "verrou"
+                ? "function Test-NtlikeMutexInUse { param([string]$Name) return ($Name -eq 'NTLike-PostSetup') }\nfunction Unregister-NtlikeDeferredTask { Write-NtlikeLog -Message 'TACHE SUPPRIMEE' }"
+                : "function Unregister-NtlikeDeferredTask { Write-NtlikeLog -Message 'TACHE SUPPRIMEE' }");
+        Directory.CreateDirectory(sandbox.Payload("State"));
+        if (sign != "verrou")
+        {
+            File.WriteAllText(sandbox.Payload("State", sign == "reprise" ? "PostSetup.resume.json" : "PostSetup.restart"), "{}");
+        }
+
+        var run = sandbox.Run(PostSetupPaths.DeferredScriptName);
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Contains("La phase SetupComplete n'est pas terminée", sandbox.Log("Deferred"));
+        Assert.DoesNotContain("TACHE SUPPRIMEE", sandbox.Log("Deferred"));
+        Assert.Single(sandbox.FilesContaining(Secret));
+        Assert.False(File.Exists(sandbox.Payload("State", "Deferred.json")));
+    }
+
+    /// <summary>Un second PostSetup.ps1 lancé à côté du premier n'installe rien et ne supprime pas ses secrets.</summary>
+    [Fact]
+    public void SecondPostSetup_LeavesTheFirstAlone()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p => p.PostSetup.Software.Add(With(Installer("Agent"), i => i.SecretArguments = SecretValue.FromPlain(Secret))),
+            [("agent", Record)],
+            "function Test-NtlikeMutexInUse { param([string]$Name) return ($Name -eq 'NTLike-PostSetup') }");
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Contains("PostSetup.ps1 est déjà en cours", sandbox.Log());
+        Assert.Empty(Calls(sandbox));
+        Assert.Single(sandbox.FilesContaining(Secret));
+        Assert.False(File.Exists(Path.Combine(sandbox.Logs, "PostSetup.result.json")));
     }
 
     [Fact]
@@ -665,6 +806,61 @@ public class PostSetupExecutionTests
         Assert.Equal(["machine.ps1", "session.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
         Assert.All(sandbox.Steps("FirstLogon"), s => Assert.Equal("Succeeded", s.Status));
         Assert.False(sandbox.ResumeRegistered("FirstLogon"));
+    }
+
+    /// <summary>Un second lancement de FirstLogon.ps1 (autre valeur de démarrage) dans les 30 secondes avant un redémarrage n'entame pas la suite.</summary>
+    [Fact]
+    public void FirstLogon_StartedAgainBeforeTheRestart_DoesNothing()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Installer("Un"), i => (i.Phase, i.RestartAfter) = (PostSetupPhase.FirstLogon, RestartBehavior.Always)));
+                p.PostSetup.Software.Add(With(Installer("Deux"), i => i.Phase = PostSetupPhase.FirstLogon));
+            },
+            [("un", Record), ("deux", Record)],
+            "function Test-NtlikeElevated { return $true }");
+        sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+        Assert.Equal(1, sandbox.Restarts);
+
+        sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+
+        Assert.Equal(["un.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.Contains("Redémarrage en cours", sandbox.Log("FirstLogon"));
+        Assert.True(sandbox.ResumeRegistered("FirstLogon"));
+
+        sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true);
+
+        Assert.Equal(["un.ps1", "deux.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.False(sandbox.ResumeRegistered("FirstLogon"));
+    }
+
+    /// <summary>La phase SetupComplete, arrêtée sans redémarrage, ne reprend qu'au prochain démarrage : la première session ne l'attend pas des heures.</summary>
+    [Fact]
+    public void FirstLogon_DoesNotWaitForHoursWhenPostSetupIsStopped()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p => p.PostSetup.Software.Add(With(Installer("Session"), i => i.Phase = PostSetupPhase.FirstLogon)),
+            [("session", Record)],
+            "function Test-NtlikeElevated { return $true }\nfunction Start-Sleep { param($Seconds, $Milliseconds) }");
+        Directory.CreateDirectory(sandbox.Payload("State"));
+        File.WriteAllText(sandbox.Payload("State", "PostSetup.resume.json"), "{}");
+
+        var run = sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Contains("La phase SetupComplete est arrêtée", sandbox.Log("FirstLogon"));
+        Assert.Single(Calls(sandbox));
     }
 
     private static PostSetupSandbox Create(Action<Preset> configure, IReadOnlyList<(string Slug, string Code)> installers, string doubles = "")

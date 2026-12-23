@@ -634,6 +634,15 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.AnswerFileCleanupDeferred, "Avec AutoLogon ou FirstLogonCommands, le fichier de réponses est supprimé après la première ouverture de session.", "postSetup.cleanupAnswerFiles", $"La tâche planifiée {PostSetupPaths.DeferredTaskFullName} supprime ses copies une fois FirstLogon.ps1 terminé, au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures après l'ouverture de session.");
         }
 
+        if (model.NeedsPostSetup
+            && (model.RebootWhenDone || model.SoftwareFor(PostSetupPhase.SetupComplete).Any())
+            && unattend.Enabled
+            && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+            && unattend.FirstLogonCommands.Any(c => c.Enabled))
+        {
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.FirstLogonCommandsCut, "Un redémarrage de la post-installation peut couper les commandes de première session.", "unattend.firstLogonCommands", "Placez-les plutôt dans la post-installation, à la première ouverture de session : cette phase attend la fin de l'installation et reprend après un redémarrage.");
+        }
+
         if (model.NeedsFirstLogon)
         {
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.FirstLogonContext, "La phase FirstLogon a les droits du premier utilisateur qui ouvre une session.", "postSetup", "Une installation pour la machine exige un compte administrateur ; FirstLogon.ps1 note l'absence d'élévation dans son journal.");

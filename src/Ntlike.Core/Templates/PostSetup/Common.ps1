@@ -266,6 +266,8 @@ function Invoke-NtlikeStep {
 
         [switch]$Repeat,
 
+        [switch]$Replay,
+
         [ValidateSet('AtEnd', 'WhenRequested', 'Always')]
         [string]$RestartAfter = 'AtEnd',
 
@@ -276,6 +278,7 @@ function Invoke-NtlikeStep {
 
     # Seules les étapes du script sont numérotées, pas celles qu'un extrait lancerait lui-même.
     $number = 0
+    $tries = 1
     $interrupted = $false
     if ($null -eq $script:NtlikeCurrentStep) {
         $script:NtlikeStepNumber++
@@ -286,6 +289,11 @@ function Invoke-NtlikeStep {
         }
 
         $interrupted = ($number -eq $script:NtlikeInterruptedStep) -and (-not $Repeat) -and (-not $Always)
+        if ($interrupted -and ($Replay -or $script:NtlikePowerLost) -and ($script:NtlikeInterruptedTries -lt 2)) {
+            Write-NtlikeLog -Message ('L''ordinateur s''est arrêté pendant « {0} » : l''étape recommence.' -f $Name) -Level Warning
+            $tries = $script:NtlikeInterruptedTries + 1
+            $interrupted = $false
+        }
     }
 
     $step = New-Object psobject -Property ([ordered]@{
@@ -311,7 +319,7 @@ function Invoke-NtlikeStep {
     $canRestart = $false
     if ($number -gt 0) {
         if (($RestartAfter -ne 'AtEnd') -and (-not $interrupted)) { $canRestart = Enable-NtlikeResume }
-        if ($script:NtlikeResumeArmed) { Save-NtlikeProgress -Running $(if ($Repeat) { 0 } else { $number }) }
+        if ($script:NtlikeResumeArmed) { Save-NtlikeProgress -Running $(if ($Repeat) { 0 } else { $number }) -Tries $tries }
     }
 
     Write-NtlikeLog -Message ('>>> {0}' -f $Name)
@@ -785,6 +793,8 @@ function Remove-NtlikeEmptyDirectory {
     }
 }
 
+$script:NtlikeMutexPrefixes = @('Global\', 'Local\')
+
 function Enter-NtlikeMutex {
     # Exclusion mutuelle entre instances (ex. FirstLogonCommands et RunOnce lancés pendant la même ouverture de session).
     param(
@@ -795,7 +805,7 @@ function Enter-NtlikeMutex {
     )
 
     $mutex = $null
-    foreach ($prefix in @('Global\', 'Local\')) {
+    foreach ($prefix in $script:NtlikeMutexPrefixes) {
         try {
             $mutex = New-Object System.Threading.Mutex($false, ($prefix + $Name))
             break
@@ -830,7 +840,7 @@ function Test-NtlikeMutexInUse {
     # Vrai si une instance a ouvert le verrou nommé (ex. FirstLogon.ps1 en cours d'exécution).
     param([Parameter(Mandatory = $true)][string]$Name)
 
-    foreach ($prefix in @('Global\', 'Local\')) {
+    foreach ($prefix in $script:NtlikeMutexPrefixes) {
         $existing = $null
         try {
             if ([System.Threading.Mutex]::TryOpenExisting(($prefix + $Name), [ref]$existing)) {

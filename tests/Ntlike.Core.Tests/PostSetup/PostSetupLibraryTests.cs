@@ -22,6 +22,7 @@ public class PostSetupLibraryTests
         function Get-NtlikeAnswerFiles { return $answer }
         function Get-NtlikeUserProfile { return $script:TestProfiles }
         function Test-NtlikeMutexInUse { param([string]$Name) return $script:TestMutex }
+        $script:TestDeferredTask = ${function:Register-NtlikeDeferredTask}
         function Register-NtlikeDeferredTask { $script:TestRegistered = $true }
         function New-TestProfile { param([string]$LocalPath, $LastUseTime) return [pscustomobject]@{ LocalPath = $LocalPath; LastUseTime = $LastUseTime } }
         $now = [DateTime]::UtcNow
@@ -105,6 +106,88 @@ public class PostSetupLibraryTests
         Assert.Contains("une version de Contoso.X est déjà installée, mais la version 1.2.3 demandée n'est pas confirmée", pinned);
         Assert.Contains("INSTALL_ALREADY_INSTALLED", pinned);
         Assert.EndsWith(" --version \"1.2.3\"", result.GetProperty("Arguments").GetString());
+    }
+
+    /// <summary>Commandes du planificateur de tâches : les noms enregistrés vont dans <c>$script:TestRegistered</c>.</summary>
+    private const string TaskDoubles = """
+        $script:TestRegistered = @()
+        function New-ScheduledTaskAction { param($Execute, $Argument) return 'x' }
+        function New-ScheduledTaskTrigger { param([switch]$AtStartup, [switch]$AtLogOn, [switch]$Once, $At, $User, $RepetitionInterval, $RepetitionDuration) return [pscustomobject]@{ Delay = '' } }
+        function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return 'x' }
+        function New-ScheduledTaskSettingsSet { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [switch]$StartWhenAvailable, $MultipleInstances, $ExecutionTimeLimit) return 'x' }
+        function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Principal, $Settings, [switch]$Force) $script:TestRegistered += $TaskName }
+
+        """;
+
+    /// <summary>La tâche de report s'est supprimée pendant la phase : un élément reporté ensuite l'enregistre de nouveau.</summary>
+    [Fact]
+    public void DeferredTask_IsRegisteredAgainWhenItIsGone()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary(TaskDoubles + """
+            $script:TestTask = $null
+            ${function:Register-NtlikeDeferredTask} = $script:TestDeferredTask
+            function Get-ScheduledTask { [CmdletBinding()] param($TaskName, $TaskPath) return $script:TestTask }
+            $env:SystemRoot = $TestRoot
+            function Test-Path { param($LiteralPath, $PathType) return $true }
+            Register-NtlikeDeferredTask
+            $script:TestTask = 'x'
+            Register-NtlikeDeferredTask
+            $script:Results.Kept = $script:TestRegistered.Count
+            $script:TestTask = $null
+            Register-NtlikeDeferredTask
+            $script:Results.Again = $script:TestRegistered.Count
+            """);
+
+        Assert.Equal(1, result.GetProperty("Kept").GetInt32());
+        Assert.Equal(2, result.GetProperty("Again").GetInt32());
+    }
+
+    /// <summary>
+    /// Reprise de la première session : une tâche élevée pour un administrateur ; pour un utilisateur standard, une valeur
+    /// <c>Run</c>, que Windows garde d'un redémarrage à l'autre, et non <c>RunOnce</c> (KB 2021405).
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FirstLogonResume_SurvivesSeveralRestarts(bool elevated)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary(TaskDoubles + $$"""
+            $env:SystemRoot = $TestRoot
+            $script:NtlikeContext = 'FirstLogon'
+            $script:NtlikeScriptName = 'FirstLogon'
+            function Test-NtlikeElevated { return ${{(elevated ? "true" : "false")}} }
+            function Get-NtlikeCurrentUser { return 'PC\Visiteur' }
+            function Test-Path { param($LiteralPath, $PathType) return $true }
+            function New-ItemProperty { param($LiteralPath, $Name, $Value, $PropertyType, [switch]$Force) $script:Results.Key = $LiteralPath; $script:Results.Value = $Value }
+            function Remove-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name) $script:Results.Removed = $LiteralPath }
+            function Unregister-ScheduledTask { [CmdletBinding()] param($TaskName, $TaskPath, [switch]$Confirm) $script:Results.Removed = $TaskPath + $TaskName }
+            Register-NtlikeResume
+            Unregister-NtlikeResume
+            $script:Results.Tasks = @($script:TestRegistered)
+            """);
+
+        if (elevated)
+        {
+            Assert.Equal(["FirstLogonResume"], result.GetProperty("Tasks").EnumerateArray().Select(t => t.GetString()));
+            Assert.Equal(@"\NTLike\FirstLogonResume", result.GetProperty("Removed").GetString());
+            Assert.False(result.TryGetProperty("Key", out _));
+            return;
+        }
+
+        Assert.Equal(0, result.GetProperty("Tasks").GetArrayLength());
+        Assert.Equal(@"HKCU:\Software\Microsoft\Windows\CurrentVersion\Run", result.GetProperty("Key").GetString());
+        Assert.Equal(result.GetProperty("Key").GetString(), result.GetProperty("Removed").GetString());
+        Assert.EndsWith("FirstLogon.ps1\" -Resume", result.GetProperty("Value").GetString(), StringComparison.Ordinal);
     }
 
     /// <summary>Un programme écrit dans la page de codes de la console, en UTF-8 ou en UTF-16 : le journal reste lisible.</summary>
