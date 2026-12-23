@@ -28,7 +28,7 @@ internal static class PreseedStorage
         }
 
         var volumes = storage.Volumes.Where(v => v.Disk == 1 || v.IsLogical).ToList();
-        var parts = volumes.Select(v => Part(v, storage)).ToList();
+        var parts = volumes.Select(v => Part(v)).ToList();
         if (swapMegabytes is null && !hasSwapFile && volumes.All(v => v.Kind != LinuxVolumeKind.Swap) && volumes.All(v => v.Partition is null))
         {
             parts.Insert(parts.Count - 1, "512 1024 1024 linux-swap " + (storage.HasGroup ? "$lvmok{ } " : string.Empty) + "$reusemethod{ } method{ swap } format{ } .");
@@ -37,7 +37,7 @@ internal static class PreseedStorage
         return "ntlike :: " + string.Join(' ', parts);
     }
 
-    private static string Part(LinuxVolume volume, LinuxStorage storage)
+    private static string Part(LinuxVolume volume)
     {
         List<string> words = volume.Kind switch
         {
@@ -57,11 +57,9 @@ internal static class PreseedStorage
         if (volume.IsLogical)
         {
             words.Add("$lvmok{ }");
+
+            // Sans in_vg{ } : partman exigerait alors un volume physique nommé ; il n'y a qu'un groupe, celui de new_vg_name.
             words.Add($"lv_name{{ {volume.Name} }}");
-            if (storage.Group is { } group)
-            {
-                words.Add($"in_vg{{ {group} }}");
-            }
         }
 
         return string.Join(' ', words) + " .";
@@ -84,7 +82,7 @@ internal static class PreseedStorage
     public static (string Disks, string Arrays) Raid(LinuxStorage storage)
     {
         var level = storage.Raid switch { LinuxRaid.Raid0 => "0", LinuxRaid.Raid5 => "5", LinuxRaid.Raid6 => "6", LinuxRaid.Raid10 => "10", _ => "1" };
-        var parts = storage.Volumes.Where(v => v.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi).Select(v => Part(v, storage)).ToList();
+        var parts = storage.Volumes.Where(v => v.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi).Select(v => Part(v)).ToList();
         var arrays = new List<string>();
         foreach (var volume in storage.Volumes.Where(v => !v.IsLogical && v.Kind is not (LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi)).OrderBy(v => v.Megabytes is null))
         {
@@ -94,7 +92,7 @@ internal static class PreseedStorage
         if (storage.HasGroup)
         {
             Add("2500 1000000 -1", (storage.IsEncrypted ? "crypto" : "lvm") + " -", level);
-            parts.AddRange(storage.Volumes.Where(v => v.IsLogical).Select(v => Part(v, storage)));
+            parts.AddRange(storage.Volumes.Where(v => v.IsLogical).Select(v => Part(v)));
         }
 
         return ("ntlike :: " + string.Join(' ', parts), string.Join(' ', arrays));

@@ -61,16 +61,45 @@ ntl_installer_pool() {
     rm -rf -- "${work:?}"
 }
 
-# ntl_installer_keyring ISO DOSSIER : clés de la distribution, prises sur le support, sinon sur ce système.
+# ntl_installer_keyring ISO TRAVAIL DOSSIER : clés de la distribution, prises sur le support, sinon sur ce système.
 ntl_installer_keyring() {
-    local path work=$2.work
-    mkdir -p -- "$2" "$work"
-    path=$(grep -E '^/pool/.*/(ubuntu-keyring|debian-archive-keyring)_[^/]*\.deb$' "$work/../files" | head -n 1) || path=''
+    local path work=$2/keyring
+    mkdir -p -- "$3" "$work"
+    path=$(grep -E '^/pool/.*/(ubuntu-keyring|debian-archive-keyring)_[^/]*\.deb$' "$2/files" | head -n 1) || path=''
     if [ -n "$path" ] && ntl_media_extract "$1" "$path" "$work/keyring.deb" && dpkg-deb -x "$work/keyring.deb" "$work/root"; then
-        find "$work/root/usr/share/keyrings" "$work/root/etc/apt/trusted.gpg.d" -name '*-keyring*.gpg' ! -name '*removed*' -exec cp -Lf -t "$2" -- {} + 2>/dev/null || true
+        find "$work/root/usr/share/keyrings" "$work/root/etc/apt/trusted.gpg.d" -name '*-keyring*.gpg' ! -name '*removed*' -exec cp -Lf -t "$3" -- {} + 2>/dev/null || true
     fi
-    if [ -z "$(ls -A -- "$2")" ]; then cp -L -t "$2" -- /usr/share/keyrings/{ubuntu,debian}-archive-keyring.gpg 2>/dev/null || true; fi
+    if [ -z "$(ls -A -- "$3")" ]; then cp -L -t "$3" -- /usr/share/keyrings/{ubuntu,debian}-archive-keyring.gpg 2>/dev/null || true; fi
     rm -rf -- "${work:?}"
+}
+
+# ntl_installer_base ISO TRAVAIL : système de base livré en squashfs, dont les paquets ne sont pas dans le dépôt du support ; pour apt, ils sont
+# déjà installés.
+ntl_installer_base() {
+    if ! grep -qx /install/filesystem.manifest "$2/files"; then return 0; fi
+    ntl_media_extract "$1" /install/filesystem.manifest "$2/manifest" || return 0
+    python3 -I - "$2/manifest" "$2/apt/var/lib/apt/lists" "$2/apt/var/lib/dpkg/status" <<'PY'
+import os, sys
+
+installed = {}
+with open(sys.argv[1], encoding="utf-8") as file:
+    for line in file:
+        if len(words := line.split()) >= 2:
+            installed[words[0].split(":")[0], words[1]] = None
+for name in sorted(os.listdir(sys.argv[2])):
+    if name.endswith("_Packages"):
+        with open(os.path.join(sys.argv[2], name), encoding="utf-8") as file:
+            for block in file.read().split("\n\n"):
+                fields = dict(line.split(": ", 1) for line in block.split("\n") if ": " in line and line[0] != " ")
+                key = fields.get("Package"), fields.get("Version")
+                if key in installed and not installed[key]:
+                    installed[key] = fields
+with open(sys.argv[3], "w", encoding="utf-8") as file:
+    for (package, version), fields in installed.items():
+        kept = {k: v for k, v in (fields or {}).items() if k in ("Architecture", "Multi-Arch", "Provides", "Essential", "Section", "Priority")}
+        kept.setdefault("Architecture", "all")
+        file.write("".join(f"{k}: {v}\n" for k, v in {"Package": package, "Status": "install ok installed", "Version": version, "Maintainer": "x", "Description": "x", **kept}.items()) + "\n")
+PY
 }
 
 # ntl_installer_download ISO ARCHITECTURE DOSSIER NOMBRE SOURCE… PAQUET… : dans DOSSIER/new, les paquets et ce qui manque au support pour les
@@ -81,7 +110,7 @@ ntl_installer_download() {
     local sources=("${@:1:count}") packages=("${@:count+1}")
     mkdir -p -- "$apt"/etc/apt/{apt.conf.d,preferences.d,sources.list.d} "$apt"/var/lib/apt/lists/partial "$apt"/var/cache/apt/archives/partial "$apt/var/lib/dpkg"
     : >"$apt/var/lib/dpkg/status"
-    ntl_installer_keyring "$iso" "$apt/etc/apt/trusted.gpg.d"
+    ntl_installer_keyring "$iso" "$work" "$apt/etc/apt/trusted.gpg.d"
     for suite in "$work"/media/dists/*/Release; do
         suite=${suite%/Release}
         if [ -L "$suite" ]; then continue; fi
@@ -107,6 +136,7 @@ Acquire::GzipIndexes "false";
 Acquire::Retries "3";
 CONF
     APT_CONFIG=$apt/apt.conf apt-get -q update || return 1
+    ntl_installer_base "$iso" "$work"
     APT_CONFIG=$apt/apt.conf apt-cache pkgnames >"$work/known"
     APT_CONFIG=$apt/apt.conf apt-cache dumpavail | sed -nE 's/^Provides: *//p' | tr ',' '\n' | sed -E 's/^ *//; s/[ (].*//' | sort -u >>"$work/known"
     for name in "${packages[@]}"; do
@@ -303,7 +333,9 @@ with open(os.path.join(root, "Release"), encoding="utf-8") as file:
             if algorithm:
                 add_missing()
             section, algorithm = [], algorithms.get(line.split()[0]) if line and line[0] != " " else None
-            result.append(line)
+            # Les index refaits ne sont pas rangés par empreinte.
+            if not line.startswith("Acquire-By-Hash:"):
+                result.append(line)
 if algorithm:
     add_missing()
 with open(os.path.join(media, "dists", suite, "Release"), "w", encoding="utf-8") as file:

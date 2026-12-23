@@ -1,0 +1,115 @@
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Scripts;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Tests.Shared;
+using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
+
+namespace Ntlike.Core.Tests.Linux.Install;
+
+public sealed class LinuxInstallModuleTests
+{
+    [Fact]
+    public void Disk_secrets_never_reach_a_command()
+    {
+        var steps = LinuxPlans.Steps(new LinuxInstallModule(), o =>
+        {
+            o.Install.Enabled = true;
+            o.Install.DiskPassphrase = Plain("phrase");
+            o.Install.RecoveryPassphrase = Plain("secours");
+            o.Install.Tpm = true;
+            o.Install.RemovableBootloader = true;
+        });
+        Assert.Equal(["disk-recovery", "boot-removable", "disk-tpm"], steps.OrderBy(s => s.Moment).ThenBy(s => s.Stage).Select(s => s.Name));
+        Assert.All(steps, s => Assert.DoesNotContain("phrase", s.Body + string.Join(' ', s.Lines), StringComparison.Ordinal));
+        Assert.Equal("secours", steps.Single(s => s.Name == "disk-recovery").Secrets["RECOVERY"]);
+    }
+
+    [Fact]
+    public void Nothing_is_planned_when_disabled() =>
+        Assert.Empty(LinuxPlans.Steps(new LinuxInstallModule(), o => { o.Install.DiskPassphrase = Plain("phrase"); o.Install.Tpm = true; o.Install.RemovableBootloader = true; }));
+
+    /// <summary>Étapes de fin d'installation : dans l'installeur si NTLike écrit les réponses, au premier démarrage sinon.</summary>
+    [Theory]
+    [InlineData(false, true, false, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, true, true)]
+    public void Install_steps_are_never_lost(bool enabled, bool keepManual, bool inInstaller, bool atFirstBoot)
+    {
+        var work = Collect(LinuxSamples.UbuntuServer(), o => { Script(o); o.Install.Enabled = enabled; o.Install.KeepManual = keepManual; });
+        Assert.Equal(inInstaller, work.Install.Any(s => s.Name.StartsWith("script", StringComparison.Ordinal)));
+        var first = work.Targets.SelectMany(t => t.Steps).FirstOrDefault(s => s.Name == "first-boot");
+        Assert.Equal(atFirstBoot, first is not null);
+    }
+
+    [Fact]
+    public void Installers_without_root_always_run_the_steps()
+    {
+        var work = Collect(LinuxSamples.UbuntuLegacy(), Script);
+        Assert.Contains(work.Install, s => s.Name.StartsWith("script", StringComparison.Ordinal));
+        Assert.DoesNotContain(work.Targets[0].Steps, s => s.Name == "first-boot");
+    }
+
+    [Fact]
+    public void Debian_installer_media_is_rebuilt()
+    {
+        var plan = Plan(LinuxSamples.UbuntuLegacy(), o =>
+        {
+            Account(o);
+            o.Install.Enabled = true;
+            o.Install.RemoveFromMedia.Add("samba*");
+            o.Packages.Install.Add("jq");
+            o.Files.Write.Add(new() { Path = "/etc/motd", Content = "x\n" });
+        });
+        Assert.Equal(["linux-open", "linux-media", "linux-initrd", "linux-pool", "linux-iso", "linux-close"], plan.Steps.Select(s => s.Id.Split(':')[1]));
+        var scripts = plan.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Select(a => a.Script).ToList();
+        Assert.Contains(" '/install/initrd.gz'", scripts[1].Body);
+        Assert.Contains("ntl_initrd_answers", scripts[1].Body);
+        Assert.Contains("'source' 'http://archive.ubuntu.com/ubuntu focal main restricted universe multiverse'", scripts[2].Body);
+        Assert.Contains("'package' 'jq' 'remove' 'samba*'", scripts[2].Body);
+        Assert.Contains("ntl_write '/ntlike/install.sh' 0755", scripts[0].Body);
+        Assert.Contains("ntl_write '/ntlike/auto.cfg' 0644 \"$SECRET_", scripts[0].Body);
+    }
+
+    [Fact]
+    public void Untouched_pool_is_left_alone()
+    {
+        var plan = Plan(LinuxSamples.UbuntuLegacy(), o => o.Files.Write.Add(new() { Path = "/etc/motd", Content = "x\n" }));
+        Assert.DoesNotContain(plan.Steps, s => s.Id.Contains("linux-pool", StringComparison.Ordinal));
+        Assert.Contains(plan.Steps, s => s.Id.Contains("linux-initrd", StringComparison.Ordinal));
+        plan = Plan(LinuxSamples.UbuntuLegacy(), o => { o.Packages.Install.Add("jq"); o.Media.EmbedPackages = false; });
+        Assert.DoesNotContain(plan.Steps, s => s.Id.Contains("linux-pool", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Requested_iso_path_wins()
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        preset.Linux.Output.Iso.Path = "/sortie/preset.iso";
+        var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = LinuxSamples.UbuntuLegacy(), IsoOutputPath = "/sortie/demande.iso" });
+        var iso = plan.Steps.Single(s => s.Id.Contains("linux-iso", StringComparison.Ordinal)).Actions.OfType<LinuxScriptAction>().Single().Script;
+        Assert.Equal("/sortie/demande.iso", iso.HostPaths["OUTPUT"]);
+    }
+
+    private static void Script(LinuxOptions options) => options.Scripts.Items.Add(new() { Name = "fin", Moment = LinuxScriptMoment.Install, Content = "echo fin" });
+
+    private static BuildPlan Plan(LinuxImageInfo image, Action<LinuxOptions> change)
+    {
+        var plan = LinuxStepTrial.Plan(change, image);
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
+        return plan;
+    }
+
+    private static LinuxWork Collect(LinuxImageInfo image, Action<LinuxOptions> change)
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        change(preset.Linux);
+        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image };
+        var common = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), new DefaultToolLocator(), new NoPlanInputs());
+        return LinuxPlanBuilder.Collect(new LinuxPlanContext(common, image), LinuxModules.All);
+    }
+}

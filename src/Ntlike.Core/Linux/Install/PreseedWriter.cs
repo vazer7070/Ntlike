@@ -138,7 +138,9 @@ public sealed class PreseedWriter : LinuxAnswerWriter
 
         text.Line("time/zone", isUbuntu ? "select" : "string", string.IsNullOrWhiteSpace(identity.TimeZone) ? "Etc/UTC" : identity.TimeZone.Trim());
         text.Line("clock-setup/utc", true);
-        text.Line("clock-setup/ntp", true);
+
+        // Sans réseau, l'installeur attendrait des minutes un serveur de temps.
+        text.Line("clock-setup/ntp", answers.Install.Offline != true);
         if (identity.TimeServers.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)) is { } server)
         {
             text.Line("clock-setup/ntp-server", "string", server.Trim());
