@@ -26,7 +26,8 @@ internal sealed class GuideLinuxScenarios : IGuiScenarioSource
         typeof(LinuxPackagesViewModel), typeof(LinuxFilesViewModel),
         typeof(LinuxRepositoriesViewModel), typeof(LinuxKernelViewModel), typeof(LinuxSoftwareViewModel),
         typeof(LinuxSystemViewModel), typeof(LinuxSettingsViewModel), typeof(LinuxServicesViewModel), typeof(LinuxDesktopViewModel),
-        typeof(LinuxNetworkViewModel), typeof(LinuxDomainViewModel), typeof(LinuxScriptsViewModel),
+        typeof(LinuxNetworkViewModel), typeof(LinuxInstallViewModel), typeof(LinuxDomainViewModel), typeof(LinuxScriptsViewModel),
+        typeof(FogViewModel), typeof(PxeViewModel),
         typeof(LinuxMediaViewModel),
     ];
 
@@ -141,8 +142,24 @@ internal sealed class GuideLinuxScenarios : IGuiScenarioSource
             new() { Name = "Numéro de l'image", Content = "date +%Y.%m.%d > /etc/contoso-image\n" },
             new() { Name = "Inscription à l'inventaire", Moment = LinuxScriptMoment.FirstBoot, NeedsNetwork = true, Content = "/opt/contoso/inventaire --inscrire\n" },
         ]);
+        linux.Install.Enabled = true;
+        linux.Install.Profiles.Add(new() { Name = "Salle de cours", HostName = "salle-{SERIAL:6}", Disk = "ssd" });
         linux.Media.MenuTimeout = 5;
         linux.Output.Iso.Path = @"{output}\Postes-Ubuntu.iso";
+
+        var fog = preset.Deployment.Fog;
+        fog.Enabled = true;
+        fog.ServerUrl = "https://fog.contoso.com/fog";
+        fog.Capture.Enabled = true;
+        fog.Publish.Enabled = true;
+        fog.Ssh.Enabled = true;
+        fog.Ssh.UserName = "deploiement";
+        fog.Ssh.Password = SecretValue.PromptAtBuild();
+        var pxe = preset.Deployment.Pxe;
+        pxe.Enabled = true;
+        pxe.ServerAddress = "10.0.0.20";
+        pxe.Linux.Enabled = true;
+        pxe.Linux.Machines.AddRange([new() { Mac = "a4:bb:6d:10:20:31", Name = "accueil-01" }, new() { Mac = "a4:bb:6d:10:20:32", Name = "accueil-02" }]);
         return preset;
     }
 
