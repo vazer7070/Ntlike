@@ -560,50 +560,59 @@ public sealed partial class SourceViewModel : PageViewModel
         var source = SourceClassifier.CleanPath(path);
         PathInput = source;
 
-        // Une image Linux se lit sans Windows, sans montage et sans droits d'administrateur.
+        // Un fichier absent est signalé comme tel, avec ou sans droits.
+        var missing = _fileSystem.FileExists(source) || _fileSystem.DirectoryExists(source) ? HostWarning : null;
+        LinuxImageInfo? image = null;
         if (LinuxSource.CanRead(source))
         {
-            LinuxImageInfo? image = null;
-            var isRead = await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", async (progress, token) => image = await _linux.ReadAsync(source, progress, token).ConfigureAwait(true))
-                .ConfigureAwait(true);
-            if (!isRead)
+            // Une image Linux se lit sans Windows, sans montage et sans droits d'administrateur. L'ouverture suit dans la même opération :
+            // une annulation reçue entre les deux n'est pas perdue. Seul un démontage, qui a sa propre opération, les sépare.
+            var isOpened = false;
+            var isDone = await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", async (progress, token) =>
             {
-                return;
-            }
-
-            if (image is not null)
-            {
-                if (await ReleaseMountedImageAsync().ConfigureAwait(true))
+                image = await _linux.ReadAsync(source, progress, token).ConfigureAwait(true);
+                token.ThrowIfCancellationRequested();
+                if (image is not null ? Session.Mounted is null : missing is null && (Session.Mounted is null || WinPath.EqualsPath(source, Session.SourcePath)))
                 {
-                    await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", (_, token) => _linux.OpenAsync(source, image, token)).ConfigureAwait(true);
+                    await OpenAsync(progress, token).ConfigureAwait(true);
+                    isOpened = true;
                 }
-
+            }, error => OfferToForget(source, error)).ConfigureAwait(true);
+            if (!isDone || isOpened)
+            {
                 SyncRecentSources();
                 return;
             }
         }
 
-        // Un fichier absent est signalé comme tel, avec ou sans droits.
-        if (HostWarning is { } missing && (_fileSystem.FileExists(source) || _fileSystem.DirectoryExists(source)))
+        if (image is null && missing is not null)
         {
             _dialogs.ShowWarning("Ouvrir une image", missing);
             return;
         }
 
-        if (!WinPath.EqualsPath(source, Session.SourcePath) && !await ReleaseMountedImageAsync().ConfigureAwait(true))
+        if ((image is not null || !WinPath.EqualsPath(source, Session.SourcePath)) && !await ReleaseMountedImageAsync().ConfigureAwait(true))
         {
             return;
         }
 
-        await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", async (progress, token) =>
+        await Operation.RunAsync("Ouverture de l'image…", "Ouvrir une image", OpenAsync, error => OfferToForget(source, error)).ConfigureAwait(true);
+        SyncRecentSources();
+
+        async Task OpenAsync(IProgress<SourceProgress> progress, CancellationToken token)
         {
+            if (image is not null)
+            {
+                await _linux.OpenAsync(source, image, token).ConfigureAwait(true);
+                return;
+            }
+
             var inspection = await _inspector.LoadAsync(source, progress, token).ConfigureAwait(true);
             PathInput = inspection.Path;
             _linux.Leave();
             var count = Session.Editions.Count;
             _log.Success($"Image ouverte : {inspection.Path} ({(count == 1 ? "1 édition" : $"{count} éditions")}).");
-        }, error => OfferToForget(source, error)).ConfigureAwait(true);
-        SyncRecentSources();
+        }
     }
 
     /// <summary>Une source récente disparue peut être retirée de la liste.</summary>

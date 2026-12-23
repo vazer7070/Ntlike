@@ -164,7 +164,7 @@ public sealed class LinuxImageChoicesViewModel : ObservableObject
                 Variants.Add(new LinuxChoiceRow(name, name, "Absente de l'image", "—", false, true, SetVariant));
             }
 
-            foreach (var languages in image.Variants.SelectMany(v => v.Languages).GroupBy(l => l.Key, StringComparer.OrdinalIgnoreCase).OrderBy(l => Same(l.Key, OtherLanguages)).ThenBy(l => LanguageName(l.Key), StringComparer.CurrentCulture))
+            foreach (var languages in image.Variants.SelectMany(v => v.Languages).GroupBy(l => l.Key, StringComparer.OrdinalIgnoreCase).OrderBy(l => Same(l.Key, OtherLanguages)).ThenBy(l => LanguageName(l.Key), StringComparer.Create(FrenchFormat.Culture, ignoreCase: true)))
             {
                 var layers = languages.Select(l => l.Value).ToHashSet(StringComparer.Ordinal);
                 Languages.Add(new LinuxChoiceRow(languages.Key, LanguageName(languages.Key), languages.Key, SizeText.Format(image.Layers.Where(l => layers.Contains(l.Name)).Sum(l => l.Size)), true, true, SetLanguage));
@@ -274,7 +274,7 @@ public sealed class LinuxImageChoicesViewModel : ObservableObject
         try
         {
             var name = CultureInfo.GetCultureInfo(code.Replace('_', '-'), predefinedOnly: true).DisplayName;
-            return name.Length > 0 ? char.ToUpper(name[0], CultureInfo.CurrentCulture) + name[1..] : code;
+            return name.Length > 0 ? char.ToUpper(name[0], FrenchFormat.Culture) + name[1..] : code;
         }
         catch (CultureNotFoundException)
         {

@@ -69,6 +69,24 @@ public sealed class LinuxSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cancellation_received_as_the_reading_ends_stops_the_opening()
+    {
+        var page = _host.Get<SourceViewModel>();
+        _read = _ =>
+        {
+            page.Operation.CancelCommand.Execute(null);
+            return LinuxSamples.UbuntuServer();
+        };
+
+        await page.OpenPathCommand.ExecuteAsync(Iso);
+
+        Assert.Null(_host.Session.LinuxImage);
+        Assert.Null(_host.Session.SourcePath);
+        Assert.Empty(_host.Dialogs.Messages);
+        Assert.False(page.Operation.IsRunning);
+    }
+
+    [Fact]
     public async Task Windows_images_are_not_probed()
     {
         _read = _ => throw new InvalidOperationException();
