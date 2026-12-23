@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
@@ -23,6 +24,9 @@ internal sealed record GuiScenario(string Name, Action<TestHost, FakeDismService
 
     /// <summary>Pages que ce scénario change ; vide = toutes.</summary>
     public IReadOnlyList<Type> Pages { get; init; } = [];
+
+    /// <summary>Remplace des services, par exemple <c>ILinuxRootReader</c> par un système en mémoire.</summary>
+    public Action<IServiceCollection>? Services { get; init; }
 
     /// <summary>Preset vierge, image montée, journal ouvert, un scénario par modèle livré avec NTLike, puis ceux des <see cref="IGuiScenarioSource"/>.</summary>
     public static IReadOnlyList<GuiScenario> All { get; } =

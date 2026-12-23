@@ -1,6 +1,7 @@
 using Ntlike.App.Services.Integrate;
 using Ntlike.Core.Additions;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -53,7 +54,9 @@ public sealed class AdditionInspector
         ArgumentNullException.ThrowIfNull(query);
         var edition = _session.Mounted?.Info ?? _session.SelectedEdition;
         var request = AnalysisRequest.FromSession(_session, query.Sections) with { Edition = edition };
-        return await Task.Run(() => Inspect(query, request, cancellationToken), cancellationToken).WaitAsync(cancellationToken);
+        var linux = _session.LinuxImage;
+        return await Task.Run(() => request.Preset.System == PresetSystem.Linux ? InspectLinux(query, request.Preset, linux) : Inspect(query, request, cancellationToken), cancellationToken)
+            .WaitAsync(cancellationToken);
     }
 
     /// <summary>Lit un fichier de l'ordinateur ; null s'il est absent, illisible ou plus gros que la limite.</summary>
@@ -71,6 +74,10 @@ public sealed class AdditionInspector
             }
         }, cancellationToken).WaitAsync(cancellationToken);
     }
+
+    /// <summary>Les modules Linux contrôlent tout sans rien lire.</summary>
+    private static AdditionReport InspectLinux(AdditionQuery query, Preset preset, LinuxImageInfo? image) => new(
+        PresetValidator.Validate(preset, new PresetValidationContext { LinuxImage = image }).Select(i => Locate(i, query.ItemPath)).OfType<AdditionIssue>().ToList(), null);
 
     private AdditionReport Inspect(AdditionQuery query, AnalysisRequest request, CancellationToken cancellationToken)
     {

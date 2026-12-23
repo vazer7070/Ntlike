@@ -51,6 +51,7 @@ internal sealed class GuiSession : IDisposable
             services.AddSingleton<IImageInventory>(SampleInventory.Create());
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
             services.AddSingleton<IHostEnvironment>(new HostEnvironment(() => true));
+            scenario.Services?.Invoke(services);
         });
         Host.Main.Log.EntryAdded += (_, entry) =>
         {

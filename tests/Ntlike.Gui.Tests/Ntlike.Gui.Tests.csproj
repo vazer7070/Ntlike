@@ -24,6 +24,7 @@
   <ItemGroup>
     <!-- Conteneur et doublures partagés avec Ntlike.App.Tests. -->
     <Compile Include="..\Ntlike.App.Tests\Infrastructure\*.cs" Exclude="..\Ntlike.App.Tests\Infrastructure\*Tests.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
     <!-- Liste des thèmes fusionnés par l'application (App.xaml n'est pas chargeable seul). -->
     <EmbeddedResource Include="..\..\src\Ntlike.Gui\App.xaml" LogicalName="App.xaml" />
   </ItemGroup>
