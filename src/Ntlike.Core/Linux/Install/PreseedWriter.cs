@@ -248,22 +248,22 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             text.Line($"mirror/{url.Scheme}/hostname", "string", url.Authority);
             text.Line($"mirror/{url.Scheme}/directory", "string", url.AbsolutePath);
             text.Line($"mirror/{url.Scheme}/proxy", "string", answers.Proxy);
-            var suites = options.Suites.Select(s => s.Trim()).ToList();
+            var hasBackports = options.Suites.Any(s => s.Trim().EndsWith("backports", StringComparison.Ordinal));
             var components = options.Components.Select(c => c.Trim()).ToList();
             foreach (var component in isUbuntu ? new[] { "universe", "restricted", "multiverse" } : ["contrib", "non-free"])
             {
-                // Sans choix : les composants habituels d'Ubuntu ; chez Debian, le libre seulement.
-                text.Line("apt-setup/" + component, components.Count > 0 ? components.Contains(component) : isUbuntu || answers.Install.ThirdParty);
+                // Sections habituelles d'Ubuntu ; chez Debian, le libre seulement. Le preset en ajoute.
+                text.Line("apt-setup/" + component, isUbuntu || answers.Install.ThirdParty || components.Contains(component));
             }
 
             if (!isUbuntu && version >= 12)
             {
-                text.Line("apt-setup/non-free-firmware", components.Count == 0 || components.Contains("non-free-firmware"));
+                text.Line("apt-setup/non-free-firmware", true);
             }
 
             if (isUbuntu)
             {
-                text.Line("apt-setup/backports", suites.Any(s => s.EndsWith("-backports", StringComparison.Ordinal)));
+                text.Line("apt-setup/backports", hasBackports);
             }
 
             // Un miroir d'Ubuntu porte aussi la suite de sécurité ; celle de Debian est une autre archive.
@@ -274,7 +274,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
                 text.Line("apt-setup/security_path", "string", security.AbsolutePath.TrimEnd('/'));
             }
 
-            services = ["security", .. suites.Count == 0 || suites.Any(s => s.EndsWith("-updates", StringComparison.Ordinal)) ? ["updates"] : Array.Empty<string>(), .. suites.Any(s => s.EndsWith("-backports", StringComparison.Ordinal)) ? ["backports"] : Array.Empty<string>()];
+            services = ["security", "updates", .. hasBackports ? ["backports"] : Array.Empty<string>()];
             text.Line("apt-setup/disable-cdrom-entries", true);
         }
         else

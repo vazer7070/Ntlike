@@ -38,6 +38,29 @@ public sealed class LinuxInstallModuleTests
         Assert.Contains("grub-installer/force-efi-extra-removable boolean false\n", Of(LinuxSamples.UbuntuLegacy(), o => o.Install.RemovableBootloader = true));
     }
 
+    /// <summary>Sans miroir, l'installeur Debian ne laisse que son support : le poste reçoit les dépôts de sa distribution.</summary>
+    [Fact]
+    public void Installed_computer_has_the_repositories_of_its_distribution()
+    {
+        static LinuxStep Step(LinuxImageInfo image) => LinuxPlans.Steps(new LinuxInstallModule(), o =>
+        {
+            o.Install.Enabled = true;
+            o.Repositories.Suites.AddRange(["backports", "updates"]);
+            o.Repositories.Components.Add("contrib");
+        }, image).Single(s => s.Name == "installed-repositories");
+
+        Assert.Equal(
+            [
+                "http://archive.ubuntu.com/ubuntu focal main restricted universe multiverse contrib",
+                "http://archive.ubuntu.com/ubuntu focal-updates main restricted universe multiverse contrib",
+                "http://security.ubuntu.com/ubuntu focal-security main restricted universe multiverse contrib",
+                "http://archive.ubuntu.com/ubuntu focal-backports main restricted universe multiverse contrib",
+            ],
+            Step(LinuxSamples.UbuntuLegacy()).Arguments);
+        Assert.Equal("http://deb.debian.org/debian trixie main non-free-firmware contrib", Step(LinuxSamples.DebianInstaller()).Arguments[0]);
+        Assert.DoesNotContain(LinuxPlans.Steps(new LinuxInstallModule(), o => o.Install.Enabled = true, LinuxSamples.UbuntuServer()), s => s.Name == "installed-repositories");
+    }
+
     [Fact]
     public void Nothing_is_planned_when_disabled() =>
         Assert.Empty(LinuxPlans.Steps(new LinuxInstallModule(), o => { o.Install.DiskPassphrase = Plain("phrase"); o.Install.Tpm = true; o.Install.RemovableBootloader = true; }));

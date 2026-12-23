@@ -114,6 +114,30 @@ public sealed class PreseedWriterTests
         Assert.Equal($"partman-auto/disk={expected}\ngrub-installer/bootdev={expected}\n", Choose(new() { Disk = rule }));
     }
 
+    /// <summary>Suites et sections du preset s'ajoutent à celles de la distribution.</summary>
+    [Fact]
+    public void Suites_and_components_are_added_to_the_usual_ones()
+    {
+        var text = Of(LinuxSamples.UbuntuLegacy(), o =>
+        {
+            o.Install.Mirror = "http://miroir/ubuntu";
+            o.Repositories.Suites.Add("backports");
+            o.Repositories.Components.Add("universe");
+        });
+        Assert.Contains("d-i apt-setup/backports boolean true\n", text);
+        Assert.Contains("d-i apt-setup/multiverse boolean true\n", text);
+        text = Of(LinuxSamples.DebianInstaller(), o =>
+        {
+            o.Install.Mirror = "http://miroir/debian";
+            o.Repositories.Suites.Add("backports");
+            o.Repositories.Components.Add("contrib");
+        });
+        Assert.Contains("apt-setup/services-select multiselect security, updates, backports\n", text);
+        Assert.Contains("d-i apt-setup/contrib boolean true\n", text);
+        Assert.Contains("d-i apt-setup/non-free boolean false\n", text);
+        Assert.Contains("d-i apt-setup/non-free-firmware boolean true\n", text);
+    }
+
     [Fact]
     public void Raid_names_the_partitions_of_every_disk()
     {

@@ -259,6 +259,21 @@ public sealed partial class LinuxInstallModule : LinuxModule
             }
         }
 
+        if (context.Image.Installer == LinuxInstaller.DebianInstaller && LinuxInstallSources.Installed(context.Image, context.Options) is { Count: > 0 } sources)
+        {
+            yield return new LinuxStep
+            {
+                Name = "installed-repositories",
+                Title = "Dépôts de la distribution",
+                Moment = LinuxMoment.Install,
+
+                // Après l'ajout de paquets, qui se sert du support.
+                Stage = LinuxStage.Finish,
+                Body = "ntl_installed_repositories \"$@\"",
+                Arguments = sources,
+            };
+        }
+
         if (install.RemovableBootloader)
         {
             yield return new LinuxStep

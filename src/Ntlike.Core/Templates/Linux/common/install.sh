@@ -1,4 +1,4 @@
-# Fin d'une installation : disque chiffré, chargeur de démarrage.
+# Fin d'une installation : disque chiffré, chargeur de démarrage, dépôts.
 
 # Partitions LUKS du poste.
 ntl_disk_encrypted() { blkid -t TYPE=crypto_LUKS -o device | sort; }
@@ -69,4 +69,12 @@ ntl_boot_removable() {
         return 0
     done
     ntl_warn "Chargeur de démarrage introuvable sur la partition EFI."
+}
+
+# ntl_installed_repositories LIGNE… : dépôts « adresse suite composants » d'un poste que l'installeur Debian laisse avec son seul support.
+ntl_installed_repositories() {
+    local file=/etc/apt/sources.list
+    if [ -e "$file" ] && grep -qE '^deb[[:space:]]+(\[[^]]*\][[:space:]]+)?(https?|ftp|file|mirror[a-z+]*):' "$file"; then return 0; fi
+    if [ -e "$file" ]; then sed -i -E 's/^deb[[:space:]]+cdrom:/# &/' "$file"; fi
+    printf 'deb %s\n' "$@" >>"$file"
 }
