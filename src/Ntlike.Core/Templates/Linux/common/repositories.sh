@@ -378,7 +378,12 @@ function expression(glob, whole,    r, i, c) {
     }
     return whole ? "^" r "$" : r
 }
-function named(text,    i) { for (i = 1; i <= count; i++) if (text ~ expression(patterns[i], 1)) return 1; return 0 }
+# « openSUSE:repo-oss » répond aussi à « repo-oss ».
+function named(text,    i, short) {
+    short = text; sub(/^.*:/, "", short)
+    for (i = 1; i <= count; i++) if (text ~ expression(patterns[i], 1) || short ~ expression(patterns[i], 1)) return 1
+    return 0
+}
 function addressed(text,    i) { for (i = 1; i <= count; i++) if (length(patterns[i]) > 3 && patterns[i] ~ /[.\/:*]/ && text ~ expression(patterns[i], 0)) return 1; return 0 }
 BEGIN { count = split(ENVIRON["NTL_PATTERNS"], patterns, "\n") }'
 

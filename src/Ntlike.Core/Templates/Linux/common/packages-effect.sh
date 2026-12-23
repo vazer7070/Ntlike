@@ -228,9 +228,9 @@ END {
 # « idle » pour ce que plus rien ne retient avant tout retrait.
 ntl_packages_effect() {
     # shellcheck disable=SC2016
-    ntl_awk -F '\t' '
+    ntl_awk -F '\t' -v base="${NTL_BASE_PACKAGES//$'\n'/ }" '
 # Langues à trois lettres : même liste que LinuxPackagePattern.LongLanguages.
-BEGIN { any = "[a-z][a-z]|ast|ber|bho|ckb|crh|csb|dsb|fil|fur|gez|haw|hne|hsb|kab|kmr|kok|lij|lzh|mag|mai|mni|nan|nds|nso|sat|sco|szl|tig|trv|wae|wal|yue|zgh"; kept = "en"; clean = 1 }
+BEGIN { any = "[a-z][a-z]|ast|ber|bho|ckb|crh|csb|dsb|fil|fur|gez|haw|hne|hsb|kab|kmr|kok|lij|lzh|mag|mai|mni|nan|nds|nso|sat|sco|szl|tig|trv|wae|wal|yue|zgh"; kept = "en"; clean = 1; n = split(base, items, " "); for (i = 1; i <= n; i++) isBase[items[i]] = 1 }
 function expression(text, languages,   i, c, j, out) {
     out = "^"
     for (i = 1; i <= length(text); i++) {
@@ -289,7 +289,7 @@ NF >= 2 { kind[++requests] = $1; wanted[requests] = $2 }
 END {
     for (i = 1; i <= total; i++) {
         p = name[i]
-        isRoot = flags[p] !~ /a/ || flags[p] ~ /[erh]/ || p ~ /^(firmware-linux.*|linux-firmware|linux-image-[a-z0-9]*|linux-image-[a-z0-9]*-[a-z0-9]*)$/
+        isRoot = flags[p] !~ /a/ || p in isBase || flags[p] ~ /[erh]/ || p ~ /^(firmware-linux.*|linux-firmware|linux-image-[a-z0-9]*|linux-image-[a-z0-9]*-[a-z0-9]*)$/
         for (k = 1; !isRoot && k <= kernels; k++) if (length(p) > length(kernel[k]) && substr(p, length(p) - length(kernel[k]) + 1) == kernel[k]) {
             start = substr(p, 1, length(p) - length(kernel[k])); isRoot = start ~ /^linux-/ || start ~ /-(modules|kernel)$/
         }

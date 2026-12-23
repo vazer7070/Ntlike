@@ -2,7 +2,7 @@
 
 # Programmes dont les étapes ont besoin : leur retrait attend la fin.
 NTL_BASE_PACKAGES='bash bash-sh dash coreutils coreutils-from-uutils rust-coreutils coreutils-single coreutils-systemd grep sed gawk mawk findutils util-linux tar gzip xz
-    dpkg apt debconf perl-base dnf dnf5 yum rpm zypper libzypp pacman systemd passwd login shadow shadow-utils sudo ca-certificates locales glibc libc6 filesystem base-files'
+    dpkg apt debconf perl-base dnf dnf5 yum rpm zypper libzypp pacman systemd passwd login shadow shadow-utils sudo ca-certificates locales glibc libc6 libc-bin filesystem base-files'
 
 # Vrai si tous les programmes existent.
 ntl_has() { while [ $# -gt 0 ]; do command -v "$1" >/dev/null || return 1; shift; done; }
@@ -105,7 +105,9 @@ ntl_apply_effect() {
     ntl_packages_effect "$work/table" </dev/null >"$work/after"
     mapfile -t idle < <(ntl_values idle "$work/after" | LC_ALL=C sort | LC_ALL=C comm -13 "$work/before" -)
     if [ "${#idle[@]}" -gt 0 ]; then ntl_packages_wanted "${idle[@]}"; fi
-    ntl_awk -F '\t' '$1 != "idle" && $1 != "absent" { n++; size += $3 } END { printf "%d paquets retirés, %.1f Mo\n", n, size / 1e6 }' "$work/effect"
+    # Ce que le gestionnaire a refusé de retirer ne compte pas.
+    ntl_awk -F '\t' 'NR == FNR { here[$1] = 1; next } $1 == "alone" || ($1 != "idle" && $1 != "absent" && !($2 in here)) { n++; size += $3 }
+        END { printf "%d paquets retirés, %.1f Mo\n", n, size / 1e6 }' "$work/table" "$work/effect"
 }
 
 ntl_backend() { case $NTL_FAMILY in redhat | suse) printf rpm ;; *) printf '%s' "$NTL_FAMILY" ;; esac; }
@@ -128,13 +130,13 @@ ntl_packages_wanted() {
 }
 
 # ntl_dpkg OPTIONS… : sudo refuse de partir sans mot de passe root, sauf demande expresse.
-ntl_dpkg() { SUDO_FORCE_REMOVE=yes dpkg --force-remove-essential --force-remove-protected --force-remove-reinstreq --force-hold "$@"; }
+ntl_dpkg() { SUDO_FORCE_REMOVE=yes dpkg --force-bad-path --force-remove-essential --force-remove-protected --force-remove-reinstreq --force-hold "$@"; }
 
 # Ceux de la liste qui sont encore là, entiers ou à moitié.
 ntl_dpkg_left() { dpkg-query -W -f '${db:Status-Status}|${binary:Package}\n' "$@" 2>/dev/null | sed -nE '/^(not-installed|config-files)\|/!s/^[^|]*\|//p' || true; }
 
 ntl_remove_debian() {
-    local names=() left=() name script action=--purge
+    local names=() first=() left=() name script action=--purge
     [ "${NTL_KEEP_CONFIGURATION:-}" != keep ] || action=--remove
     # Un nom présent dans deux architectures doit être précisé.
     if [ -n "$(dpkg --print-foreign-architectures)" ]; then
@@ -144,7 +146,14 @@ ntl_remove_debian() {
     else
         names=("$@")
     fi
-    ntl_dpkg "$action" "${names[@]}" 2>&1 | ntl_count_progress "$#" '^Removing ' || true
+    # Les scripts des autres paquets se servent des paquets de base, qui partent donc après eux.
+    # shellcheck disable=SC2086
+    mapfile -t first < <(for name in "${names[@]}"; do ntl_named "${name%%:*}" $NTL_BASE_PACKAGES || printf '%s\n' "$name"; done)
+    if [ "${#first[@]}" -gt 0 ]; then ntl_dpkg "$action" "${first[@]}" 2>&1 | ntl_count_progress "$#" '^Removing ' || true; fi
+    if [ "${#first[@]}" -lt "${#names[@]}" ]; then
+        mapfile -t left < <(ntl_dpkg_left "${names[@]}")
+        ntl_dpkg "$action" "${left[@]}" 2>&1 || true
+    fi
     ntl_has sed dpkg-query || return 0
     mapfile -t left < <(ntl_dpkg_left "${names[@]}")
     if [ "${#left[@]}" -gt 0 ]; then

@@ -17,7 +17,7 @@ public sealed record LinuxRemovalRequest
     [
         "bash", "bash-sh", "dash", "coreutils", "coreutils-from-uutils", "rust-coreutils", "coreutils-single", "coreutils-systemd", "grep", "sed", "gawk", "mawk",
         "findutils", "util-linux", "tar", "gzip", "xz", "dpkg", "apt", "debconf", "perl-base", "dnf", "dnf5", "yum", "rpm", "zypper", "libzypp", "pacman", "systemd",
-        "passwd", "login", "shadow", "shadow-utils", "sudo", "ca-certificates", "locales", "glibc", "libc6", "filesystem", "base-files",
+        "passwd", "login", "shadow", "shadow-utils", "sudo", "ca-certificates", "locales", "glibc", "libc6", "libc-bin", "filesystem", "base-files",
     ];
 
     /// <summary>Groupes retirés qui ont un sens pour l'image.</summary>
