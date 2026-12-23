@@ -31,7 +31,6 @@
     "settings": {
       "apply": [
         "ads.motd-news",
-        "ads.ubuntu-pro-terminal",
         "privacy.disable-crash-reports",
         "logs.maximum-size=500M",
         "security.kernel-hardening",
