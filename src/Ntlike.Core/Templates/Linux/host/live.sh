@@ -78,8 +78,15 @@ ntl_live_kernel() {
             case $module in *dmsquash-live | *kiwi-live | *livenet | *dmsquash-live-ntfs | *pollcdrom) modules+=("${module##*/[0-9][0-9]}") ;; esac
         done
         case " ${modules[*]} " in *live*) ;; *) ntl_warn "Noyau du support inchangé : dracut-live absent du système."; return 0 ;; esac
-        chroot "$NTL_ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 dracut --force --quiet --no-hostonly --no-hostonly-cmdline \
-            --add "${modules[*]}" --kver "$version" /run/ntlike/outputs/initrd
+        # Un module demandé dont il manque un programme (ntfs-3g, curl) arrête dracut : il est laissé de côté, comme dans l'image d'origine.
+        until chroot "$NTL_ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 dracut --force --quiet --no-hostonly --no-hostonly-cmdline \
+            --add "${modules[*]}" --kver "$version" /run/ntlike/outputs/initrd >"$NTL_SESSION/tmp/dracut" 2>&1; do
+            module=$(sed -nE "s/.*[Mm]odule '([^']+)' cannot be .*/\1/p" "$NTL_SESSION/tmp/dracut" | sed -n 1p)
+            case " ${modules[*]} " in *" ${module:-?} "*) ;; *) module='' ;; esac
+            case $module in '' | dmsquash-live | kiwi-live) cat -- "$NTL_SESSION/tmp/dracut" >&2; ntl_fail "Initrd du support refusé par dracut." ;; esac
+            for changed in "${!modules[@]}"; do if [ "${modules[changed]}" = "$module" ]; then unset "modules[changed]"; fi; done
+        done
+        cat -- "$NTL_SESSION/tmp/dracut"
     elif [ -f "$NTL_ROOT/etc/mkinitcpio.conf" ]; then
         if [ -f "$NTL_ROOT/etc/mkinitcpio.conf.d/archiso.conf" ]; then options=(-c /etc/mkinitcpio.conf.d/archiso.conf); fi
         chroot "$NTL_ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 mkinitcpio "${options[@]}" -k "$version" -g /run/ntlike/outputs/initrd ||
