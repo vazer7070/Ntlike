@@ -439,6 +439,7 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Equal(menu.Replace("vmlinuz  ---", "vmlinuz persistent ---", StringComparison.Ordinal), written);
         Assert.Equal(File.ReadAllText(PathOf("source", "boot", "grub", "loopback.cfg")), File.ReadAllText(Path.Combine(key, "boot", "grub", "loopback.cfg")));
         Assert.Contains("  append file=/cdrom/x initrd=/casper/initrd quiet persistent ---", File.ReadAllText(Path.Combine(key, "isolinux", "txt.cfg")));
+        Assert.Contains("  kernel /casper/vmlinuz\n", File.ReadAllText(Path.Combine(key, "isolinux", "txt.cfg")));
         var sum = Convert.ToHexStringLower(MD5.HashData(File.ReadAllBytes(Path.Combine(key, "boot", "grub", "grub.cfg"))));
         Assert.Equal($"{sum}  ./boot/grub/grub.cfg\n11111111111111111111111111111111  ./casper/filesystem.squashfs\n", File.ReadAllText(Path.Combine(key, "md5sum.txt")));
 

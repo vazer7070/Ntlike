@@ -4,7 +4,7 @@
 function Add-NtlikeUsbPersistence([string]$Text) {
     # Les lignes du noyau de casper reçoivent « persistent », avant « --- » : ce qui le suit va au système installé.
     $lines = foreach ($line in $Text.Split("`n")) {
-        if ($line -match '^\s*(linux\w*|append|kernel)\s' -and $line -match '/casper/' -and $line -notmatch '\spersistent(\s|$)') {
+        if ($line -match '^\s*(linux\w*|append)\s' -and $line -match '/casper/' -and $line -notmatch '\spersistent(\s|$)') {
             if ($line -match '\s---(\s|$)') { $line = $line -replace '\s+---(?=\s|$)', ' persistent ---' } else { $line = ($line.TrimEnd() + ' persistent') }
         }
         $line
