@@ -36,7 +36,7 @@ internal sealed class LinuxShellSession : ILinuxSession
         _output = new StreamReader(transport.Output, Utf8, detectEncodingFromByteOrderMarks: false, 64 * 1024);
         _mark = $"##ntlike:{token} ";
         Id = id;
-        Directory = $"{host.WorkDirectory.TrimEnd('/')}/session-{id}";
+        Directory = $"{host.WorkDirectory}/session-{id}";
         _prologue = "set -euo pipefail\n. \"$NTLIKE_FILES/common.sh\"\n. \"$NTLIKE_FILES/host.sh\"\n"
             + host.Proxy.Export()
             + $"ntl_dirs \"$NTLIKE_WORK/session-{id}\" \"$NTLIKE_FILES\"\n";

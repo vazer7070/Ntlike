@@ -187,7 +187,7 @@ internal sealed class LinuxRemoveCommand(LinuxCommandContext linux) : AsyncComma
         await linux.TrustAsync(cancellationToken).ConfigureAwait(false);
         var question = linux.Hosts.Kind == LinuxHostKind.Wsl
             ? "Retirer la distribution NTLike et son disque ?"
-            : $"{linux.Hosts.Name} : retirer {linux.Hosts.Settings.WorkDirectory} ?";
+            : $"{linux.Hosts.Name} : retirer {LinuxHostSettings.WorkFolder(linux.Hosts.Settings.WorkDirectory)} ?";
         if (!await linux.ConfirmAsync(question, settings.Yes, cancellationToken).ConfigureAwait(false))
         {
             linux.Errors.Console.WriteWarning("rien n'a été retiré.");
@@ -287,7 +287,7 @@ internal sealed class LinuxSetCommand(LinuxCommandContext linux, LinuxHostChoice
         if (settings.HasChange)
         {
             kept.Ssh.Password = settings.PasswordVariable is null ? kept.Ssh.Password : Optional(settings.PasswordVariable) is { } name ? SecretValue.FromEnvironment(name) : null;
-            kept.WorkDirectory = settings.WorkDirectory?.Trim() ?? kept.WorkDirectory;
+            kept.WorkDirectory = LinuxHostSettings.WorkFolder(settings.WorkDirectory ?? kept.WorkDirectory);
             kept.CacheLimit = settings.CacheLimit ?? kept.CacheLimit;
             kept.WslDirectory = settings.WslDirectory is null ? kept.WslDirectory : Optional(settings.WslDirectory);
             kept.Mirror = settings.Mirror is null ? kept.Mirror : Optional(settings.Mirror);
@@ -321,7 +321,7 @@ internal sealed class LinuxSetCommand(LinuxCommandContext linux, LinuxHostChoice
             table.AddTextRow("Empreinte", kept.Ssh.HostKeyFingerprint ?? "à accepter");
         }
 
-        table.AddTextRow("Dossier de travail", kept.WorkDirectory);
+        table.AddTextRow("Dossier de travail", LinuxHostSettings.WorkFolder(kept.WorkDirectory));
         table.AddTextRow("Cache", kept.CacheLimit > 0 ? kept.CacheLimit.ToString(CultureInfo.InvariantCulture) + " Go au plus" : "sans limite");
         if (OperatingSystem.IsWindows() || kept.WslDirectory is not null)
         {

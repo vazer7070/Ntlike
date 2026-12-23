@@ -87,7 +87,7 @@ internal sealed class PrivateSshServer : IDisposable
     /// <summary>Dossier que le serveur ne voit pas.</summary>
     public string Local => Directory + "/local";
 
-    public string Work => Directory + "/remote/work";
+    public string Work => Directory + "/remote/ntlike";
 
     public int Port => ((IPEndPoint)_relay.LocalEndpoint).Port;
 

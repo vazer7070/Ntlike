@@ -6,7 +6,7 @@
 #   --secrets DOSSIER           un fichier par secret demandé, nommé comme lui ; sans cette option, ils sont demandés
 #   --map 'ANCIEN=NOUVEAU'      remplace un dossier de l'ordinateur d'origine (ex. 'D:\ISO=/srv/iso') ; répétable
 #   --workspace DOSSIER         espace de travail et résultats ; par défaut @@WORKSPACE_HELP@@
-#   --work DOSSIER              dossier temporaire et cache ; par défaut /var/tmp/ntlike
+#   --work DOSSIER              dossier temporaire et cache ; par défaut /var/tmp/ntlike ; un dossier « ntlike » y est créé s'il a un autre nom
 #   --preset FICHIER            preset donné aux commandes de ntlike
 #   --ntlike PROGRAMME          programme ntlike, s'il n'est pas dans le PATH
 # shellcheck disable=SC2317 # fonctions qu'une construction n'emploie pas
@@ -170,13 +170,16 @@ if [ -n "$NTL_WORKSPACE" ]; then NTL_MAPS+=("$workspace=$(realpath -m -- "$NTL_W
 if [ -n "$inner" ]; then ntl_main "$inner"; fi
 [ "$(id -u)" = 0 ] || { echo 'Droits administrateur (root) nécessaires.' >&2; exit 77; }
 if [ -n "${SUDO_UID:-}" ]; then export NTLIKE_OWNER="$SUDO_UID:${SUDO_GID:-$SUDO_UID}"; fi
+# Le dossier de NTLike se nomme toujours « ntlike » : ce qui y est vidé n'est qu'à lui.
+NTL_WORK=$(realpath -m -- "$NTL_WORK") || exit 1
+[ "${NTL_WORK##*/}" = ntlike ] || NTL_WORK=${NTL_WORK%/}/ntlike
 directory=$NTL_WORK/export.$$
 mkdir -p -- "$NTL_WORK" && exec 4<"$NTL_WORK" || exit 1
 if ! flock -n 4; then
     printf 'Une autre construction se sert de %s : attente de sa fin.\n' "$NTL_WORK"
     flock 4 || exit 1
 fi
-find "$NTL_WORK" -mindepth 1 -maxdepth 1 -type d \( -name 'session-*' -o -name 'export.*' \) -exec rm -rf --one-file-system -- {} +
+find "$NTL_WORK" -regextype posix-extended -mindepth 1 -maxdepth 1 -type d -regex '.*/(session-n[0-9a-f]{12}|export\.[0-9]+)' -exec rm -rf --one-file-system -- {} +
 mkdir -m 0700 -- "$directory" || exit 1
 # Hors de l'espace privé : le dossier est effacé quand tous les montages ont disparu.
 trap 'rm -rf --one-file-system -- "$directory"' EXIT

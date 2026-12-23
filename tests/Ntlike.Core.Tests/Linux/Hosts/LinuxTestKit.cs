@@ -21,6 +21,24 @@ internal static class LinuxMachine
         return directory;
     }
 
+    /// <summary>Contenu du leurre posé sur <c>/etc/resolv.conf</c> : un essai ne peut pas changer celui de cette machine.</summary>
+    public const string Names = "nameserver 192.0.2.53\n";
+
+    public static string DecoyOf(string directory)
+    {
+        var decoy = directory + "/resolv.conf";
+        if (!File.Exists(decoy))
+        {
+            File.WriteAllText(decoy, Names);
+        }
+
+        return decoy;
+    }
+
+    /// <summary>Commande qui lance ce script bash dans un espace de montage privé, avec le leurre.</summary>
+    public static string Isolated(string directory, string script) =>
+        $"unshare --mount --propagation private -- /bin/bash -c 'mount --bind {DecoyOf(directory)} /etc/resolv.conf && exec bash \"$@\"' - {script}";
+
     public static (int Code, string Text) Run(string command, string? input = null)
     {
         using var process = Process.Start(new ProcessStartInfo("/bin/bash", ["-c", command + " 2>&1"]) { RedirectStandardOutput = true, RedirectStandardInput = true })!;
@@ -50,7 +68,8 @@ internal sealed class PrivateLinuxHost(string directory) : LinuxShellHost("Essai
     protected override Task<ILinuxTransport> ConnectAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(directory + "/run");
-        const string isolate = "mkdir -p /run/ntlike; mount --bind \"$0\" /run/ntlike; exec /bin/bash \"$@\"";
+        LinuxMachine.DecoyOf(directory);
+        const string isolate = "mkdir -p /run/ntlike; mount --bind \"$0\" /run/ntlike; mount --bind \"$0/../resolv.conf\" /etc/resolv.conf || exit 70; exec /bin/bash \"$@\"";
         string[] line = Instead is null
             ? ["--mount", "--propagation", "private", "--", "/bin/bash", "-c", isolate, directory + "/run", .. arguments]
             : ["--mount", "--", "/bin/bash", "-c", Instead];

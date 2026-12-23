@@ -24,6 +24,7 @@ ntl_steps() {
 
 # shellcheck source=/dev/null
 . "$NTL_DIR/common.sh"
+if [ "$NTL_MOMENT" = firstboot ] && ntl_live_session; then exit 0; fi   # les étapes attendent le poste installé
 logs=${1:-/var/log/ntlike} counting=1 total=0 number=0 failed=0 restart_now='' network_absent=''
 mkdir -p -- "$logs"
 if [ "$NTL_MOMENT" = firstboot ]; then
