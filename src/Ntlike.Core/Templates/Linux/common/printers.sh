@@ -7,7 +7,7 @@
 NTL_CUPS='' NTL_CUPS_LOGINS=() NTL_CUPS_UNITS=()
 NTL_CUPS_LATER=/var/lib/ntlike-printers
 
-# ntl_printers_packages [smb] [kerberos] [mdns] [usb] [package=NOM…] : ce qui manque, rien si tout est là.
+# ntl_printers_packages [smb] [kerberos] [mdns] [package=NOM…] : ce qui manque, rien si tout est là.
 ntl_printers_packages() {
     local item needed=() useful=() request=()
     case $NTL_FAMILY in
@@ -21,7 +21,6 @@ ntl_printers_packages() {
             smb) case $NTL_FAMILY in debian | arch) needed+=(smbclient) ;; *) needed+=(samba-client) ;; esac ;;
             kerberos) case $NTL_FAMILY in redhat | suse) useful+=(samba-krb5-printing) ;; esac ;;
             mdns) case $NTL_FAMILY in debian) useful+=(avahi-daemon libnss-mdns) ;; *) useful+=(avahi nss-mdns) ;; esac ;;
-            usb) useful+=(ipp-usb) ;;
             package=*) needed+=("${item#*=}") ;;
         esac
     done
@@ -164,12 +163,30 @@ ntl_printer() {
     else arguments+=(-u allow:all); fi
     arguments+=(-o "auth-info-required=${auth:-none}")
     ntl_lpadmin "${arguments[@]}" -E || return 1
+    # Une imprimante du même nom, laissée en attente par une construction précédente, la remplacerait au démarrage.
+    [ -z "$NTL_CUPS" ] || ntl_printer_forget "$name"
+    case $uri in usb://*) ntl_printer_usb "$uri" ;; esac
     ntl_printer_defaults "$name" "$paper" "$sides" "$color"
     [ "${#options[@]}" -eq 0 ] || ntl_lpadmin -p "$name" "${options[@]}" || ntl_warn "Options refusées par $name."
     [ -z "$default" ] || ntl_lpadmin -d "$name"
     case $auth:$uri in negotiate:smb:*) ntl_printer_kerberos ;; esac
     if [ -n "$secret" ]; then NTL_CUPS_LOGINS+=("$name=$secret=$account"); fi
     ntl_printer_filters "$name"
+}
+
+# ipp-usb prend les imprimantes USB qui savent s'en servir, et la file du pilote classique ne les trouverait plus : il laisse ce modèle.
+ntl_printer_usb() {
+    local model=${1#usb://} file=/etc/ipp-usb/quirks/ntlike.conf
+    [ -x /usr/sbin/ipp-usb ] || [ -x /usr/bin/ipp-usb ] || return 0
+    model=${model%%\?*}
+    case $model in Unknown/* | */) return 0 ;; */*) model=${model#*/} ;; *) return 0 ;; esac
+    printf -v model '%b' "${model//%/\\x}"
+    # La marque n'a pas la même écriture des deux côtés (« HP », « HP Inc. »).
+    model="[*$(sed 's/[\\*?]/\\&/g' <<<"$model")]"
+    if [ -e "$file" ] && grep -qxF -- "$model" "$file"; then return 0; fi
+    install -d -m 0755 /etc/ipp-usb/quirks
+    printf '%s\n  blacklist = true\n' "$model" >>"$file"
+    if ntl_live; then systemctl try-restart ipp-usb.service || true; fi
 }
 
 # Envoi à un serveur Windows avec le ticket de l'utilisateur : le programme de Samba qui prend son identité, exécuté par root seul. Fedora,
@@ -188,9 +205,10 @@ ntl_printer_kerberos() {
     ntl_warn "Impression avec le ticket de l'utilisateur impossible : smbspool_krb5_wrapper absent."
 }
 
-# Liste « nom,nom » de lpadmin : la barre oblique inverse et l'espace y ont un sens.
+# Liste « nom,nom » de lpadmin : la barre oblique inverse et l'espace y ont un sens. Un nom seul n'est pas une liste, et y reste tel quel.
 ntl_printer_names() {
     local name text=''
+    [ $# -ne 1 ] || { printf '%s' "$1"; return 0; }
     for name in "$@"; do
         name=${name//\\/\\\\}
         text+=,${name// /\\ }
@@ -245,12 +263,14 @@ ntl_printer_choice() {
 
 # Programmes que le pilote demande et que le système n'a pas : la file existerait sans rien imprimer.
 ntl_printer_filters() {
-    local file=/etc/cups/ppd/$1.ppd filter
-    [ -r "$file" ] || return 0
+    local file filter found=''
+    # CUPS garde l'écriture du nom d'une file qui existait déjà.
+    for file in /etc/cups/ppd/*.ppd; do [ "${file,,}" != "/etc/cups/ppd/${1,,}.ppd" ] || found=$file; done
+    [ -r "$found" ] || return 0
     while IFS= read -r filter; do
         case $filter in '' | -) continue ;; /*) ;; *) filter=/usr/lib/cups/filter/$filter ;; esac
         [ -x "$filter" ] || ntl_warn "$1 : le pilote demande ${filter##*/}, absent de l'image."
-    done < <(sed -nE 's/^\*cupsFilter2?: *"([^"]*)".*/\1/p' "$file" | awk '{ print $NF }' | sort -u)
+    done < <(sed -nE 's/^\*cupsFilter2?: *"([^"]*)".*/\1/p' "$found" | awk '{ print $NF }' | sort -u)
 }
 
 # Compte et mot de passe rejoignent l'adresse dans printers.conf, lisible par root seul ; CUPS les cache dans tout ce qu'il montre.
@@ -259,11 +279,13 @@ ntl_printers_logins() {
     for item in "${NTL_CUPS_LOGINS[@]}"; do
         name=${item%%=*} item=${item#*=} variable=${item%%=*} account=${item#*=}
         account=$(ntl_url_encode "$account"):$(ntl_url_encode "${!variable}")@
-        (umask 077; NTL_LOGIN=$account awk -v name="$name" '
-            /^<(Default)?Printer / { inside = $2 == name ">" }
-            inside && /^DeviceURI / { at = index($2, "://"); rest = substr($2, at + 3); sub(/^[^\/]*@/, "", rest); print "DeviceURI " substr($2, 1, at + 2) ENVIRON["NTL_LOGIN"] rest; next }
-            { print }' /etc/cups/printers.conf >"/etc/cups/.printers.ntlike.$$")
-        cat -- "/etc/cups/.printers.ntlike.$$" >/etc/cups/printers.conf
+        # CUPS ne distingue pas les majuscules, et garde l'écriture du nom d'une file qui existait déjà.
+        (umask 077; NTL_LOGIN=$account LC_ALL=C awk -v name="$name" '
+            /^<(Default)?Printer / { inside = tolower($2) == tolower(name) ">" }
+            inside && /^DeviceURI / { done = 1; at = index($2, "://"); rest = substr($2, at + 3); sub(/^[^\/]*@/, "", rest); print "DeviceURI " substr($2, 1, at + 2) ENVIRON["NTL_LOGIN"] rest; next }
+            { print }
+            END { exit !done }' /etc/cups/printers.conf >"/etc/cups/.printers.ntlike.$$") || ntl_warn "$name : compte non enregistré."
+        [ ! -s "/etc/cups/.printers.ntlike.$$" ] || cat -- "/etc/cups/.printers.ntlike.$$" >/etc/cups/printers.conf
         rm -f -- "/etc/cups/.printers.ntlike.$$"
     done
     NTL_CUPS_LOGINS=()
@@ -298,14 +320,27 @@ ntl_printers_share() {
 }
 
 # ntl_printers_later : dépose l'unité qui interroge les imprimantes automatiques, puis disparaît ; le démarrage ne l'attend pas.
-# ntl_printer_later NUMÉRO CLÉ=VALEUR… [secret=VARIABLE] : imprimante à interroger.
+# ntl_printer_later CLÉ=VALEUR… [secret=VARIABLE] : imprimante à interroger. Celles d'une construction précédente restent, sauf la même.
 ntl_printer_later() {
-    local file=$NTL_CUPS_LATER/$1.printer pair variable='' arguments=()
-    shift
+    local file='' pair variable='' arguments=()
+    for pair in "$@"; do case $pair in name=*) file=${pair#*=} ;; esac; done
+    ntl_printer_forget "$file"
+    file=$(LC_ALL=C; ntl_url_encode "${file,,}")
+    # Un nom de fichier a 255 octets au plus.
+    [ ${#file} -le 240 ] || file=$(sha256sum <<<"$file" | cut -d' ' -f1)
+    file=$NTL_CUPS_LATER/$file.printer
     for pair in "$@"; do case $pair in secret=*) variable=${pair#*=}; arguments+=(secret=PASSWORD) ;; *) arguments+=("${pair//$'\n'/ }") ;; esac; done
     install -d -m 0700 -- "$NTL_CUPS_LATER"
     ntl_write "$file" 0600 "$(printf '%s\n' "${arguments[@]}")"$'\n'
     [ -z "$variable" ] || ntl_write_secrets "${file%.printer}.secret" 0600 "PASSWORD=$variable"
+}
+
+# ntl_printer_forget NOM : n'interroge plus cette imprimante.
+ntl_printer_forget() {
+    local file
+    for file in "$NTL_CUPS_LATER"/*.printer; do
+        if [ -e "$file" ] && LC_ALL=C grep -qixF -- "name=$1" "$file"; then rm -f -- "$file" "${file%.printer}.secret"; fi
+    done
 }
 
 ntl_printers_later() {
@@ -315,7 +350,7 @@ set -uo pipefail
 '
     command -v systemctl >/dev/null || ntl_fail 'Imprimante automatique impossible : ce système démarre sans systemd.'
     for name in ntl_warn ntl_fail ntl_secrets ntl_lpadmin ntl_printer ntl_printer_model ntl_printer_names ntl_printer_defaults ntl_printer_choice \
-        ntl_printer_filters ntl_printer_kerberos ntl_printers_logins ntl_url_encode ntl_printers_answer; do
+        ntl_printer_filters ntl_printer_kerberos ntl_printer_usb ntl_printers_logins ntl_url_encode ntl_printers_answer; do
         text+=$(declare -f "$name")$'\n'
     done
     text+="NTL_FAMILY=$NTL_FAMILY NTL_CUPS='' NTL_CUPS_LOGINS=()"$'\n'"NTL_CUPS_LATER=$NTL_CUPS_LATER"$'\n''ntl_printers_answer'$'\n'

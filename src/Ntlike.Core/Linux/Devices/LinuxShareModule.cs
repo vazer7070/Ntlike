@@ -47,9 +47,14 @@ public sealed partial class LinuxShareModule : LinuxModule
             if (LinuxShareSource.Parse(share.Source) is not { } source || (source.Kind == LinuxShareKind.Other && share.Opening == LinuxShareOpening.Folder))
             {
                 context.Error(
-                    "NTL-LDEV-121", path + ".source", string.IsNullOrWhiteSpace(share.Source) ? "Adresse du partage manquante." : $"Partage impossible : {ShortText.Cut(share.Source.Trim(), 60)}",
+                    "NTL-LDEV-121", path + ".source", string.IsNullOrWhiteSpace(share.Source) ? "Adresse du partage manquante." : $"Partage impossible : {ShortText.Cut(LinuxShareSource.Shown(share.Source), 60)}",
                     "Formes attendues : //serveur/partage (SMB), serveur:/chemin (NFS).");
                 continue;
+            }
+
+            if (source.HasPassword)
+            {
+                context.Error("NTL-LDEV-132", path + ".source", "Mot de passe écrit dans l'adresse : il serait visible.", "Le compte et son mot de passe ont leurs champs.");
             }
 
             if (share.Opening == LinuxShareOpening.Bookmark)
@@ -68,10 +73,21 @@ public sealed partial class LinuxShareModule : LinuxModule
             {
                 context.Error("NTL-LDEV-126", path + ".options", "Options de montage sur plusieurs lignes.");
             }
-
-            if (share.Group?.Trim() is { Length: > 0 } group && group.Any(c => char.IsControl(c) || c is ',' or ':'))
+            else if (LinuxShareMount.Split(share.Options).Any(o => o.Split('=') is ["pass" or "password" or "password2", _, ..]))
             {
-                context.Error("NTL-LDEV-127", path + ".group", $"Nom de groupe impossible : « {ShortText.Cut(group, 40)} »");
+                context.Warn("NTL-LDEV-135", path + ".options", "Mot de passe lisible par tous dans /etc/fstab.");
+            }
+
+            if (share.Group?.Trim() is { Length: > 0 } group)
+            {
+                if (group.Any(c => char.IsControl(c) || c is ',' or ':'))
+                {
+                    context.Error("NTL-LDEV-127", path + ".group", $"Nom de groupe impossible : « {ShortText.Cut(group, 40)} »");
+                }
+                else if (!LinuxShareMount.HasGroup(share, source))
+                {
+                    context.Warn("NTL-LDEV-134", path + ".group", "Groupe sans effet : le serveur décide des accès.");
+                }
             }
 
             if (share.Version?.Trim() is { Length: > 0 } version && !Version().IsMatch(version))
@@ -109,7 +125,7 @@ public sealed partial class LinuxShareModule : LinuxModule
             .Select(s => (s.Share, s.Index, Source: s.Source!, Folder: LinuxShareMount.Folder(s.Share, s.Source!))).ToList();
         var body = new List<string>();
         var secrets = new Dictionary<string, string>();
-        foreach (var (share, index, source, folder) in mounts.Where(m => m.Source.Kind == LinuxShareKind.Smb && m.Share.SignIn == LinuxShareSignIn.Account))
+        foreach (var (share, index, source, folder) in mounts.Where(m => m.Source.Kind == LinuxShareKind.Smb && LinuxShareMount.SignIn(m.Share, m.Source) == LinuxShareSignIn.Account))
         {
             var variable = FormattableString.Invariant($"SHARE_{index + 1}");
             var password = context.Secret(share.Password, Purpose(share), PresetPath.Index(Root, index) + ".password") ?? string.Empty;
@@ -120,7 +136,7 @@ public sealed partial class LinuxShareModule : LinuxModule
             }
 
             secrets[variable] = password;
-            var (user, domain) = Account(share.Account);
+            var (user, domain) = Account(LinuxShareMount.Account(share, source));
             body.Add($"ntl_share_account {LinuxShell.Quote(LinuxShareMount.AccountFile(folder))} {LinuxShell.Quote(user)} {LinuxShell.Quote(domain)} {variable}");
         }
 
@@ -183,13 +199,14 @@ public sealed partial class LinuxShareModule : LinuxModule
 
     private static string Label(LinuxShareOptions share, LinuxShareSource source) => share.Name?.Trim() is { Length: > 0 } name ? name.ReplaceLineEndings(" ") : source.Name;
 
-    private static string Purpose(LinuxShareOptions share) => $"Mot de passe de « {share.Account?.Trim()} » pour {share.Source.Trim()}";
+    private static string Purpose(LinuxShareOptions share) =>
+        $"Mot de passe de « {(LinuxShareSource.Parse(share.Source) is { } source ? LinuxShareMount.Account(share, source) : share.Account?.Trim())} » pour {LinuxShareSource.Shown(share.Source)}";
 
     private static IEnumerable<string> Packages(LinuxShareOptions share, LinuxShareSource source)
     {
         if (share.Opening == LinuxShareOpening.Bookmark)
         {
-            yield return "files";
+            yield return source.Kind switch { LinuxShareKind.Smb => "files-smb", LinuxShareKind.Nfs => "files-nfs", _ => source.Address.StartsWith("smb:", StringComparison.Ordinal) ? "files-smb" : "files" };
         }
         else if (source.Kind != LinuxShareKind.Other)
         {
@@ -227,13 +244,25 @@ public sealed partial class LinuxShareModule : LinuxModule
 
     private static void CheckSignIn(LinuxCheckContext context, LinuxShareOptions share, LinuxShareSource source, string path)
     {
-        if (share.SignIn == LinuxShareSignIn.Account)
+        if (source.User is not null)
+        {
+            if (source.Kind == LinuxShareKind.Nfs || share.SignIn == LinuxShareSignIn.Kerberos)
+            {
+                context.Warn("NTL-LDEV-125", path + ".source", "Compte de l'adresse sans effet pour ce partage.");
+            }
+            else if (LinuxShareMount.Account(share, source) != source.User)
+            {
+                context.Error("NTL-LDEV-133", path + ".source", "Un autre compte est écrit dans l'adresse.");
+            }
+        }
+
+        if (LinuxShareMount.SignIn(share, source) == LinuxShareSignIn.Account)
         {
             if (source.Kind == LinuxShareKind.Nfs)
             {
                 context.Warn("NTL-LDEV-125", path + ".signIn", "Compte sans effet : NFS ne connaît que l'adresse du poste ou un ticket Kerberos.");
             }
-            else if (string.IsNullOrWhiteSpace(share.Account) || share.Account.Any(char.IsControl))
+            else if (LinuxShareMount.Account(share, source) is not { Length: > 0 } account || account.Any(char.IsControl))
             {
                 context.Error("NTL-LDEV-130", path + ".account", "Compte du partage manquant.");
             }

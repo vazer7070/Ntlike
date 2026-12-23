@@ -1,7 +1,7 @@
 # Partages réseau (linux.shares) : lignes de fstab, comptes dans un fichier lisible par root seul, signets du gestionnaire de fichiers.
 
-# ntl_shares_packages [smb] [nfs] [kerberos] [files] : ce qui manque, rien si tout est là. « files » : ouverture dans le gestionnaire de
-# fichiers, pour les bureaux présents.
+# ntl_shares_packages [smb] [nfs] [kerberos] [files-smb] [files-nfs] [files] : ce qui manque, rien si tout est là. « files… » : ouverture de
+# ces adresses dans le gestionnaire de fichiers, pour les bureaux présents.
 ntl_shares_packages() {
     local item needed=() useful=() request=()
     for item in "$@"; do
@@ -13,9 +13,16 @@ ntl_shares_packages() {
             debian:kerberos) useful+=(krb5-user) ;;
             redhat:kerberos) useful+=(krb5-workstation) ;;
             suse:kerberos) useful+=(krb5-client) ;;
-            *:files)
+            *:files*)
                 if command -v nautilus nemo caja thunar pcmanfm >/dev/null; then
-                    case $NTL_FAMILY in debian) useful+=(gvfs-backends) ;; suse) useful+=(gvfs-backends gvfs-backend-samba) ;; *) useful+=(gvfs-smb) ;; esac
+                    case $NTL_FAMILY:$item in
+                        debian:*) useful+=(gvfs-backends) ;;
+                        suse:files-smb) useful+=(gvfs-backends gvfs-backend-samba) ;;
+                        suse:*) useful+=(gvfs-backends) ;;
+                        *:files-smb) useful+=(gvfs-smb) ;;
+                        *:files-nfs) useful+=(gvfs-nfs) ;;
+                        *) useful+=(gvfs) ;;
+                    esac
                 fi
                 if command -v dolphin >/dev/null; then useful+=(kio-extras); fi ;;
         esac
@@ -32,16 +39,21 @@ ntl_fstab_field() {
     printf '%s' "$text"
 }
 
-# ntl_share TYPE SOURCE DOSSIER OPTIONS : monte le partage à chaque démarrage. La ligne du même dossier est remplacée.
+# ntl_share TYPE SOURCE DOSSIER OPTIONS : monte le partage à chaque démarrage. La ligne du même dossier est remplacée, avec son compte.
 ntl_share() {
-    local type=$1 source=$2 folder=$3 options=$4 field text=''
-    if [ -d "$folder" ] && [ -n "$(ls -A -- "$folder")" ] && ! mountpoint -q "$folder"; then ntl_warn "$folder contient déjà des fichiers : le partage les cachera."; fi
+    local type=$1 source=$2 folder=$3 options=$4 field text='' login=''
+    # Sur un poste en marche, lire le dossier attendrait le serveur : un montage à la demande y est déjà prêt.
+    if [ "$NTL_MOMENT" = image ] && [ -d "$folder" ] && ! mountpoint -q "$folder" && [ -n "$(ls -A -- "$folder")" ]; then ntl_warn "$folder contient déjà des fichiers : le partage les cachera."; fi
     [ -d "$folder" ] || mkdir -p -- "$folder"
     field=$(ntl_fstab_field "$folder")
-    if [ -e /etc/fstab ]; then text=$(NTL_FIELD=$field awk '/^[[:space:]]*#/ || $2 != ENVIRON["NTL_FIELD"]' /etc/fstab; printf x); text=${text%x}; fi
+    if [ -e /etc/fstab ]; then
+        login=$(NTL_FIELD=$field awk '!/^[[:space:]]*#/ && $2 == ENVIRON["NTL_FIELD"] && match($4, /credentials=[^,]+/) { file = substr($4, RSTART + 12, RLENGTH - 12) } END { print file }' /etc/fstab)
+        text=$(NTL_FIELD=$field awk '/^[[:space:]]*#/ || $2 != ENVIRON["NTL_FIELD"]' /etc/fstab; printf x); text=${text%x}
+    fi
     [ -z "$text" ] || [ "${text: -1}" = $'\n' ] || text+=$'\n'
     printf '%s%s %s %s %s 0 0\n' "$text" "$(ntl_fstab_field "$source")" "$field" "$type" "$(ntl_fstab_field "$options")" >/etc/fstab
     chmod 0644 /etc/fstab
+    case $login in *..*) ;; /etc/ntlike-shares/*) NTL_FIELD=$login awk '!/^[[:space:]]*#/ && index("," $4 ",", ",credentials=" ENVIRON["NTL_FIELD"] ",") { used = 1 } END { exit !used }' /etc/fstab || rm -f -- "$login" ;; esac
     NTL_SHARES+=("$folder")
 }
 

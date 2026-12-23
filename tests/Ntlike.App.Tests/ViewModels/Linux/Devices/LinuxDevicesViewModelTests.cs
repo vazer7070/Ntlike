@@ -169,6 +169,31 @@ public sealed class LinuxDevicesViewModelTests
     });
 
     [Fact]
+    public void The_address_of_a_share_may_name_the_account() => UiThread.Run(async () =>
+    {
+        using var bench = new LinuxBench();
+        bench.Linux.Domain.Enabled = true;
+        var page = await bench.OpenAsync<LinuxNetworkViewModel>();
+        var row = Add<LinuxShareViewModel>(page.Shares);
+        row.Source.Text = "smb://alice@srv:4450/commun";
+        Assert.Equal((true, true, "alice"), (row.Account.IsVisible, row.Password.IsVisible, row.Account.Placeholder));
+        await page.Inspection;
+        Assert.Null(row.Attention);
+
+        row.Source.Text = "smb://alice:tres-secret@srv/commun";
+        await page.Inspection;
+        Assert.Equal(IssueSeverity.Error, row.Source.Issue?.Severity);
+
+        // Avec un ticket, le serveur décide : le groupe n'a pas d'objet.
+        row.Source.Text = "//srv/commun";
+        Assert.True(row.HasGroup);
+        row.SignIn = LinuxShareSignIn.Kerberos;
+        Assert.False(row.HasGroup);
+        bench.Linux.Shares[0].Group = "compta";
+        Assert.True(row.HasGroup);
+    });
+
+    [Fact]
     public void Templates_wait_for_the_address() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
