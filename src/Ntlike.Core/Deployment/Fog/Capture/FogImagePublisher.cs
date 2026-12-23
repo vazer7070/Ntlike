@@ -14,8 +14,6 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
 {
     private readonly FogServerAdministrator _administrator = new(shell, sudoPassword);
 
-    private static readonly TimeSpan DatePrecision = TimeSpan.FromSeconds(2);
-
     /// <summary>Racine des images d'un serveur FOG.</summary>
     public const string DefaultRoot = "/images";
 
@@ -24,11 +22,13 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
         ? directory.GetFiles("d1*").OrderBy(f => f.Name, StringComparer.Ordinal).ToList()
         : [];
 
-    /// <summary>Contrôle les droits et, si la taille de l'image est connue, la place.</summary>
-    /// <param name="bytes">Taille de l'image ; 0 = pas encore faite.</param>
+    /// <summary>Contrôle les droits et la place pour ce que <see cref="PublishAsync"/> enverrait.</summary>
+    /// <param name="folder">Dossier de l'image sur l'ordinateur ; vide si elle n'est pas encore faite.</param>
+    /// <param name="path">Dossier de l'image sous la racine du serveur.</param>
+    /// <param name="isRebuilt">Vrai si l'image sera refaite avant l'envoi : rien de ce qui est arrivé ne servira.</param>
     /// <param name="fail">Reçoit chaque problème.</param>
     /// <param name="cancellationToken">Annulation.</param>
-    public async Task CheckAsync(long bytes, Action<string> fail, CancellationToken cancellationToken = default)
+    public async Task CheckAsync(string folder, string path, bool isRebuilt, Action<string> fail, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fail);
         var images = Quote(Root);
@@ -48,9 +48,16 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
             fail($"{Root} n'est pas inscriptible sur le serveur et sudo est refusé.");
         }
 
-        if (lines.Length > 1 && long.TryParse(lines[1], out var free) && free * 1024 < bytes)
+        var files = Files(folder);
+        if (lines.Length > 1 && long.TryParse(lines[1], out var free) && free * 1024 < files.Sum(f => f.Length))
         {
-            fail($"Espace libre dans {Root} : {FrenchFormat.Size(free * 1024.0)}, {FrenchFormat.Size(bytes)} à envoyer.");
+            var known = await FogServerUpload.ReadAsync(shell, Staging(path), cancellationToken).ConfigureAwait(false);
+            var bytes = files.Where(f => isRebuilt || !FogServerUpload.Has(known, f.Name, f.Length, f.LastWriteTimeUtc)).Sum(f => f.Length);
+            var freed = known.Values.Where(k => files.All(f => f.Name != k.RelativePath)).Sum(k => k.Length);
+            if ((free * 1024) + freed < bytes)
+            {
+                fail($"Espace libre dans {Root} : {FrenchFormat.Size(free * 1024.0)}, {FrenchFormat.Size(bytes)} à envoyer.");
+            }
         }
     }
 
@@ -71,11 +78,11 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
         }
 
         var target = $"{Root}/{path.Trim('/')}";
-        var staging = $"{Root}/dev/ntlike-{FogImageDefinition.SuggestPath(path)}";
+        var staging = Staging(path);
         await _administrator.RunAsync($"mkdir -p {Quote(staging)} && chmod 775 {Quote(staging)} && chown \"$OWNER\" {Quote(staging)}", "Dossier de travail", cancellationToken).ConfigureAwait(false);
 
-        var known = (await shell.ListAsync(staging, cancellationToken).ConfigureAwait(false)).ToDictionary(f => f.RelativePath, StringComparer.Ordinal);
-        var pending = files.Where(f => !(known.TryGetValue(f.Name, out var there) && there.Length == f.Length && (there.ModifiedUtc - f.LastWriteTimeUtc).Duration() <= DatePrecision)).ToList();
+        var known = await FogServerUpload.ReadAsync(shell, staging, cancellationToken).ConfigureAwait(false);
+        var pending = files.Where(f => !FogServerUpload.Has(known, f.Name, f.Length, f.LastWriteTimeUtc)).ToList();
         foreach (var name in known.Keys.Except(files.Select(f => f.Name)).ToList())
         {
             await shell.DeleteAsync($"{staging}/{name}", cancellationToken).ConfigureAwait(false);
@@ -109,6 +116,9 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
     }
 
     private string Root { get; } = "/" + (string.IsNullOrWhiteSpace(root) ? DefaultRoot : root).Trim().Trim('/');
+
+    /// <summary>Dossier d'attente, gardé par un envoi interrompu.</summary>
+    private string Staging(string path) => $"{Root}/dev/ntlike-{FogImageDefinition.SuggestPath(path)}";
 
     private static string Quote(string value) => FogDriverKit.ShellQuote(value);
 }

@@ -47,11 +47,26 @@ public sealed record FogSshSettings(string Host, int Port, string UserName)
     /// <summary>Empreinte attendue (<c>SHA256:…</c>) ; sans elle, aucune connexion.</summary>
     public string? HostKeyFingerprint { get; init; }
 
+    /// <summary>Libellé du mot de passe, pour une saisie.</summary>
+    public string Purpose { get; init; } = "Mot de passe SSH du serveur FOG";
+
     /// <summary>Paramètres du preset ; l'hôte vient de l'adresse de FOG s'il n'est pas donné. Null s'il manque un hôte ou un compte.</summary>
     public static FogSshSettings? FromPreset(FogOptions fog)
     {
         ArgumentNullException.ThrowIfNull(fog);
-        var ssh = fog.Ssh;
+        return From(fog, fog.Ssh);
+    }
+
+    /// <summary>Accès qui reçoit les images : celui du nœud de stockage s'il est donné, sinon celui du serveur. Null si aucun n'est activé.</summary>
+    public static FogSshSettings? ForImages(FogOptions fog)
+    {
+        ArgumentNullException.ThrowIfNull(fog);
+        return fog.Capture.Ssh is { Enabled: true } own ? From(fog, own) is { } node ? node with { Purpose = "Mot de passe SSH du nœud de stockage FOG" } : null
+            : fog.Ssh.Enabled ? FromPreset(fog) : null;
+    }
+
+    private static FogSshSettings? From(FogOptions fog, FogSshOptions ssh)
+    {
         var host = !string.IsNullOrWhiteSpace(ssh.Host) ? ssh.Host.Trim() : FogServerAddress.TryParse(fog.ServerUrl, out var server) ? server.Host : null;
         return host is null || string.IsNullOrWhiteSpace(ssh.UserName)
             ? null
@@ -142,7 +157,7 @@ public sealed class FogServerShell : IFogServerShell
             throw new FogServerShellException($"Clé SSH de {settings.Host} à vérifier puis à enregistrer : {presented}");
         }
 
-        var password = secrets.Resolve(settings.Password, "Mot de passe SSH du serveur FOG") ?? string.Empty;
+        var password = secrets.Resolve(settings.Password, settings.Purpose) ?? string.Empty;
         var methods = new List<AuthenticationMethod>();
         PrivateKeyFile? key = null;
         KeyboardInteractiveAuthenticationMethod? interactive = null;

@@ -505,6 +505,8 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.capture.timeoutMinutes`, `fog.capture.removeWhenDone` | `120`, `true` | Machine : délai maximal ; suppression de la machine et de l'hôte à la fin. |
 | `fog.capture.variant` | — | Linux : variante mise dans l'image, par son nom ou son identifiant (absent : la première). |
 | `fog.capture.fileSystem`, `fog.capture.swapMb` | `ext4`, `0` | Linux : système de fichiers de la racine (`ext4`, `xfs`, `btrfs`) ; partition d'échange, en Mo. La racine prend toute la place du disque déployé. |
+| `fog.capture.ssh.enabled`, `fog.capture.ssh.host`, `fog.capture.ssh.port` | `false`, —, `22` | Méthode directe : accès SSH au nœud de stockage qui garde l'image, quand ce n'est pas le serveur FOG (sinon : `fog.ssh`). Sans `host`, l'adresse du nœud dans FOG. |
+| `fog.capture.ssh.userName`, `fog.capture.ssh.password`, `fog.capture.ssh.keyFile`, `fog.capture.ssh.hostKeyFingerprint` | — | Comme dans `fog.ssh`, pour ce nœud. |
 | `fog.linuxHostName` | `true` | Linux : le nom du poste dans FOG est écrit dans le système à chaque déploiement, par un script de FOS installé sur le serveur avec l'accès SSH (sinon à lancer : `{output}\FOG\HostName\install.sh`). Sans effet si FOG_CHANGE_HOSTNAME_EARLY est coupé. |
 | `fog.modelDrivers.enabled`, `fog.modelDrivers.serverDirectory` | `false`, `/images/drivers` | Pilotes copiés par FOG au déploiement d'après le modèle du poste ; dossier sur le serveur. |
 | `fog.modelDrivers.models` | `[]` | Modèles : `model` (nom annoncé par le poste), `match` (`exact`, `prefix`, `contains`), `path` (dossier des .inf), `pack` (pack du constructeur, utilisé quand `path` est vide : `manufacturer`, `model`, `identifiers`, `osVersion`, `address`, `sha256`, `latest`, `enabled`, comme dans [`drivers.packs`](#driverspacks--packs-des-constructeurs) ; `targets` y est sans effet), `enabled`. |
@@ -708,6 +710,7 @@ Propriétés qui contiennent un secret :
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
 | `deployment.fog.publish.password` | Mot de passe du compte de l'interface web de FOG. |
 | `deployment.fog.ssh.password` | Mot de passe SSH du serveur FOG, ou phrase secrète de la clé privée. |
+| `deployment.fog.capture.ssh.password` | Mot de passe SSH du nœud de stockage, ou phrase secrète de la clé privée. |
 | `deployment.wds.clientPassword` | Mot de passe du client WDS (écrit dans le fichier de réponses du client seulement avec `allowHandsFreeOverride`). |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
@@ -1487,7 +1490,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-PXE-128` | Avertissement | Image sans installeur : rien à servir. |
 | `NTL-PXE-129` | Avertissement | Cette image ne se lit pas par NFS : elle passe par HTTP. |
 | `NTL-PXE-130` | Erreur | Durée du menu négative. |
-| `NTL-PXE-131` | Avertissement | L'image servie contient des mots de passe chiffrés ou le jeton de l'agent FOG : tout poste du réseau peut les lire. |
+| `NTL-PXE-131` | Avertissement | L'image servie contient des secrets du preset, listés avec l'avertissement : tout poste du réseau peut les lire. Les mots de passe des comptes n'y sont qu'en empreintes ; les clés Wi-Fi, les mots de passe des partages, les jetons et les phrases de passe y sont en clair. |
 
 ### WDS
 

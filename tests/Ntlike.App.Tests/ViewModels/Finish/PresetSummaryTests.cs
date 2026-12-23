@@ -96,6 +96,7 @@ public class PresetSummaryTests
         ["Deployment.Fog.Registration.Groups"] = "inscription automatique",
         ["Deployment.Fog.ModelDrivers.Models"] = "pilotes par modèle",
         ["Deployment.Fog.Ssh.Enabled"] = "accès au serveur",
+        ["Deployment.Fog.Capture.Ssh.Enabled"] = "image FOG",
         ["Deployment.Pxe.DnsServers"] = "configuration DHCP",
         ["Deployment.Network.WinPEOptionalComponents"] = "kit de déploiement réseau",
     };

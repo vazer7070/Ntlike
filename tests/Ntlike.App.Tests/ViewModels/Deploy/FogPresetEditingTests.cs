@@ -74,6 +74,13 @@ public class FogPresetEditingTests
         ["Capture.Variant"] = p => p.Capture.Variant.Text = "Ubuntu Server (minimized)",
         ["Capture.FileSystem"] = p => p.Capture.FileSystem = "btrfs",
         ["Capture.SwapMb"] = p => p.Capture.SwapMb = 2048,
+        ["Capture.Ssh.Enabled"] = p => p.Capture.NodeSsh.Enabled = true,
+        ["Capture.Ssh.Host"] = p => p.Capture.NodeSsh.Host = "nas-b",
+        ["Capture.Ssh.Port"] = p => p.Capture.NodeSsh.Port = 2022,
+        ["Capture.Ssh.UserName"] = p => p.Capture.NodeSsh.UserName = "stockage",
+        ["Capture.Ssh.Password"] = p => p.Capture.NodeSsh.Password.Input = "mot-de-passe-du-noeud",
+        ["Capture.Ssh.KeyFile"] = p => p.Capture.NodeSsh.KeyFile = @"D:\Clés\nas",
+        ["Capture.Ssh.HostKeyFingerprint"] = p => p.Capture.NodeSsh.Fingerprint = FakeFogAccess.SshKey,
         ["LinuxHostName"] = p => p.Image.LinuxHostName = false,
         ["ModelDrivers.Enabled"] = p => p.Drivers.Enabled = true,
         ["ModelDrivers.ServerDirectory"] = p => p.Drivers.ServerDirectory = "/srv/pilotes",
@@ -83,13 +90,13 @@ public class FogPresetEditingTests
             var row = p.Drivers.Models[0];
             (row.Model, row.Match, row.Path, row.Enabled) = ("Latitude 5450", FogModelMatch.Prefix, @"D:\Pilotes\Latitude 5450", false);
         },
-        ["Ssh.Enabled"] = p => p.Drivers.SshEnabled = true,
-        ["Ssh.Host"] = p => p.Drivers.SshHost = "fog.exemple.fr",
-        ["Ssh.Port"] = p => p.Drivers.SshPort = 2222,
-        ["Ssh.UserName"] = p => p.Drivers.SshUserName = "deploiement",
-        ["Ssh.Password"] = p => p.Drivers.SshPassword.Input = "mot-de-passe-ssh",
-        ["Ssh.KeyFile"] = p => p.Drivers.SshKeyFile = @"D:\Clés\fog",
-        ["Ssh.HostKeyFingerprint"] = p => p.Drivers.SshFingerprint = FakeFogAccess.SshKey,
+        ["Ssh.Enabled"] = p => p.Drivers.Ssh.Enabled = true,
+        ["Ssh.Host"] = p => p.Drivers.Ssh.Host = "fog.exemple.fr",
+        ["Ssh.Port"] = p => p.Drivers.Ssh.Port = 2222,
+        ["Ssh.UserName"] = p => p.Drivers.Ssh.UserName = "deploiement",
+        ["Ssh.Password"] = p => p.Drivers.Ssh.Password.Input = "mot-de-passe-ssh",
+        ["Ssh.KeyFile"] = p => p.Drivers.Ssh.KeyFile = @"D:\Clés\fog",
+        ["Ssh.HostKeyFingerprint"] = p => p.Drivers.Ssh.Fingerprint = FakeFogAccess.SshKey,
         ["InstallClient"] = p => p.Client.InstallClient = false,
         ["ClientKind"] = p => p.Client.Kind = FogClientKind.Legacy,
         ["ClientMsiPath"] = p => p.Client.MsiPath = @"D:\Logiciels\fog agent.msi",
@@ -374,7 +381,7 @@ public class FogPresetEditingTests
             }
 
             var value = property.GetValue(model);
-            if (value is FogIdFieldViewModel or FogTextFieldViewModel or FogNamesFieldViewModel or FogSecretFieldViewModel or FogPublishViewModel)
+            if (value is FogIdFieldViewModel or FogTextFieldViewModel or FogNamesFieldViewModel or FogSecretFieldViewModel or FogSshAccessViewModel or FogPublishViewModel)
             {
                 foreach (var (name, text) in Shown(value, prefix + property.Name + "."))
                 {

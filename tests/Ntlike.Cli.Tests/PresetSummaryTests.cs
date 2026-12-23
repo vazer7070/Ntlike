@@ -33,6 +33,7 @@ public sealed class PresetSummaryTests
         .. In("deployment.fog.registration", "slug name nextNumber addMenuEntry defaultForUnknownHosts groups useFirmwareProductKey productKey"),
         .. In("deployment.fog.menu", "timeoutSeconds hidden hiddenTimeoutSeconds noMenu biosExitType efiExitType defaultEntry"),
         .. In("deployment.fog.capture", "virtualSwitch hostName memoryMb diskSizeGb editionIndex timeoutMinutes removeWhenDone variant fileSystem swapMb"),
+        .. In("deployment.fog.capture.ssh", "enabled host port userName password keyFile hostKeyFingerprint"),
         .. In("deployment.fog.modelDrivers", "serverDirectory"),
         .. In("deployment.fog", "linuxHostName"),
         .. In("deployment.fog.ssh", "enabled host port userName password keyFile hostKeyFingerprint"),

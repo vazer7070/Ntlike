@@ -128,6 +128,7 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
         if (FogDirectImagePlanner.Method(prepared.Preset) == FogCaptureMethod.Direct)
         {
             fog.Ssh.Enabled = !settings.NoSend;
+            fog.Capture.Ssh.Enabled &= !settings.NoSend;
             UseBuiltVersion(prepared);
             return;
         }

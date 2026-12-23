@@ -227,6 +227,10 @@ Chaque constat vient avec son remède.
 
 ## Plusieurs nœuds de stockage
 
+Une image faite sans machine va sur le nœud maître du **Groupe de stockage** choisi. Si ce nœud n'est pas le serveur FOG, donner son accès
+SSH dans **Capture**, **Nœud de stockage sur une autre machine**. Le groupe choisi devient le groupe principal d'une image déjà connue : les
+postes la lisent là, et FOG la recopie dans ses autres groupes.
+
 FOG recopie les images et les snapins sur les nœuds du groupe. Il ne recopie pas `/images/drivers` : sur les autres nœuds, le poste affiche
 « dossier absent » et continue sans pilotes. Copier ce dossier sur chaque nœud, par exemple avec `rsync`.
 
