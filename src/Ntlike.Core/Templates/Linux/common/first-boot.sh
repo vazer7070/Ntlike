@@ -37,7 +37,7 @@ KillMode=mixed
 [Install]
 WantedBy=multi-user.target
 "
-    systemctl --root="${NTL_TARGET:-/}" enable ntlike-first-boot.service
+    ntl_service enable ntlike-first-boot.service
 }
 
 # Demande le redémarrage du poste après l'étape, ou à la fin, selon son réglage. Sans effet pendant la construction.
