@@ -22,7 +22,8 @@ Onglet **Actions** > **Essai complet** > **Run workflow**. L'essai n'est jamais 
 heures, et les minutes Windows comptent double dans le quota d'un dépôt privé. Avec « Joindre le poste installé à un domaine
 d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d'organisation, le canal sécurisé, les
 administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
-Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO.
+Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
+**leger** modifie peu l'image et ne vérifie que l'installation : environ trois quarts d'heure.
 
 ## Sur une machine de test
 

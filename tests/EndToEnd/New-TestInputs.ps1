@@ -8,7 +8,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Directory,
-    [ValidateSet('complet', 'extreme')] [string] $Variant = 'complet',
+    [ValidateSet('complet', 'extreme', 'leger')] [string] $Variant = 'complet',
     [string] $SevenZipVersion = '25.01'
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -166,6 +166,15 @@ if ($Variant -eq 'extreme') {
     $preset.postSetup.software = @($preset.postSetup.software | Where-Object kind -notin 'winget', 'chocolatey')
     $preset.output.virtualDisk.enabled = $false
     $preset.deployment.wds.enabled = $false
+}
+if ($Variant -eq 'leger') {
+    # Construite en une dizaine de minutes : ni retraits, ni pilotes, ni images de démarrage, ni étapes libres.
+    $preset.components = [pscustomobject]@{ disableFeatures = @('WorkFolders-Client') }
+    $preset.PSObject.Properties.Remove('drivers')
+    $preset.commands = @()
+    $preset.bootImage.enabled = $false
+    $preset.output.rebuildImage = $false
+    foreach ($part in $preset.output.virtualDisk, $preset.deployment.fog, $preset.deployment.wds, $preset.deployment.network) { $part.enabled = $false }
 }
 [IO.File]::WriteAllText((Join-Path $Directory 'essai-complet.ntlike.json'), ($preset | ConvertTo-Json -Depth 20), $utf8)
 '{0} réglages retenus ; écartés : {1}' -f $chosen.Count, ($refused -join ', ') | Write-Host

@@ -24,9 +24,9 @@ on:
         type: string
         default: ""
       variante:
-        description: "complet : le plus de fonctions possible ; extreme : tout ce qui peut être retiré"
+        description: "complet : le plus de fonctions possible ; extreme : tout ce qui peut être retiré ; leger : image peu modifiée, pour ne vérifier que l'installation"
         type: choice
-        options: [complet, extreme]
+        options: [complet, extreme, leger]
         default: complet
       script:
         description: "Construire avec le script exporté au lieu de NTLike"
