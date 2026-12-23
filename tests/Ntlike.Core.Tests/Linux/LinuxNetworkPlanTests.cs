@@ -17,6 +17,7 @@ using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Tests.Shared;
 using Xunit.Abstractions;
+using LinuxProxy = Ntlike.Core.Linux.Network.LinuxProxy;
 
 namespace Ntlike.Core.Tests.Linux;
 
