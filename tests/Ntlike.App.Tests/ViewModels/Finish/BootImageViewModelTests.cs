@@ -159,6 +159,57 @@ public class BootImageViewModelTests
         Assert.True(host.Session.IsDirty);
     }
 
+    [Fact]
+    public async Task PacksAndOnlineUpdates_AreShownOnTheImagesTheyReach()
+    {
+        using var host = new TestHost();
+        var page = host.Get<BootImageViewModel>();
+        var preset = host.Session.Preset;
+        preset.Drivers.Packs.Add(new DriverPackReference { Model = "Latitude 5550", Targets = ImageTargets.All });
+        preset.Drivers.Packs.Add(new DriverPackReference { Model = "Latitude 5440", Targets = ImageTargets.All, Enabled = false });
+        preset.Updates.Online.Enabled = true;
+        await page.OnActivatedAsync();
+
+        // Une image non traitée ne reçoit ni le pack, ignoré, ni les mises à jour en ligne, qui ne la visent pas.
+        Assert.All(page.Targets, t => Assert.Equal(("1 pack", "Aucune mise à jour", true), (t.DriversText, t.UpdatesText, t.IsIgnored)));
+
+        foreach (var target in page.Targets)
+        {
+            target.IsProcessed = true;
+        }
+
+        Assert.All(page.Targets, t => Assert.Equal(("1 pack", "Mises à jour en ligne", false), (t.DriversText, t.UpdatesText, t.IsIgnored)));
+
+        preset.Updates.Online.Kinds = [UpdateKind.SafeOS];
+        preset.Updates.Packages.Add(new UpdatePackage { Path = "a.msu", Targets = ImageTargets.WinRE });
+        preset.Drivers.Sources.Add(new DriverSource { Path = @"D:\Pilotes", Targets = ImageTargets.WinRE });
+        await page.OnActivatedAsync();
+        Assert.Equal(["Aucune mise à jour", "Aucune mise à jour", "1 mise à jour, en ligne"], page.Targets.Select(t => t.UpdatesText));
+        Assert.Equal("1 source, 1 pack", page.Targets[2].DriversText);
+    }
+
+    /// <summary>Toute liste du preset dont les éléments visent des images se voit sur la page.</summary>
+    [Fact]
+    public async Task EveryListWithTargets_IsShown()
+    {
+        var lists = new[] { typeof(DriverOptions), typeof(UpdateOptions) }
+            .SelectMany(o => o.GetProperties().Where(p => p.PropertyType.IsGenericType && p.PropertyType.GetGenericArguments()[0].GetProperty("Targets") is not null))
+            .ToList();
+        Assert.True(lists.Count >= 3);
+        foreach (var list in lists)
+        {
+            using var host = new TestHost();
+            var page = host.Get<BootImageViewModel>();
+            var item = Activator.CreateInstance(list.PropertyType.GetGenericArguments()[0])!;
+            item.GetType().GetProperty("Targets")!.SetValue(item, ImageTargets.All);
+            var preset = host.Session.Preset;
+            object options = list.DeclaringType == typeof(DriverOptions) ? preset.Drivers : preset.Updates;
+            ((System.Collections.IList)list.GetValue(options)!).Add(item);
+            await page.OnActivatedAsync();
+            Assert.All(page.Targets, t => Assert.True(t.IsIgnored, list.Name + " n'apparaît pas."));
+        }
+    }
+
     [Theory]
     [InlineData(@"D:\ISO\Win11.iso", false)]
     [InlineData(@"D:\Support\Win11", false)]
