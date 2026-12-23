@@ -39,6 +39,7 @@ public sealed class TestHost : IDisposable
 
         // Aucun accès au réseau pendant les tests.
         services.AddSingleton<IDownloadCatalogs, FakeDownloadCatalogs>();
+        services.AddSingleton<ILinuxCatalogs, FakeLinuxCatalogs>();
         services.AddSingleton<IUpdateCatalog>(UpdateCatalog);
         services.AddSingleton(new FileDownloader(new HttpClient(UpdateCatalog, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
         services.AddSingleton<IDriverPackCatalog>(DriverPacks);

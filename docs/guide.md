@@ -35,7 +35,7 @@ Ouvrir une image, un preset, ou un des cinq [modèles](presets.md#modèles-fourn
 
 ![Télécharger](images/telecharger.png)
 
-Images de Windows 10, 11 et Server depuis Microsoft : [telechargement.md](telechargement.md).
+Images de Windows depuis Microsoft, et de Linux depuis chaque distribution : [telechargement.md](telechargement.md).
 
 ### Espace de travail
 

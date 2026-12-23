@@ -124,7 +124,7 @@ public static class DownloadHttp
             throw new DownloadException(DownloadErrorKind.Network, "Le serveur ne répond pas.", ex);
         }
 
-        static DownloadException TooLarge() => new(DownloadErrorKind.InvalidCatalog, "Fichier trop volumineux pour un catalogue Microsoft.");
+        static DownloadException TooLarge() => new(DownloadErrorKind.InvalidCatalog, "Fichier trop volumineux pour une liste.");
     }
 
     /// <summary>Erreur de connexion, par opposition à une erreur de disque ou de programme.</summary>

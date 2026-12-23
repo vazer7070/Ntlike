@@ -246,6 +246,9 @@ internal sealed class MirrorHandler(string server, bool followRedirects) : Deleg
 
             var response = await base.SendAsync(copy, cancellationToken);
             response.RequestMessage = new HttpRequestMessage(request.Method, address);
+
+            // Le vrai client écrit lui aussi dans la demande l'adresse qui a répondu.
+            request.RequestUri = address;
             if (!followRedirects || response.Headers.Location is not { } location || hop == 10)
             {
                 return response;

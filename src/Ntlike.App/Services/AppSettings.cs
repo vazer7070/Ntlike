@@ -60,6 +60,9 @@ public sealed class AppSettings
     /// <summary>Garde le fichier <c>.esd</c> téléchargé après la préparation du support.</summary>
     public bool KeepDownloadedEsd { get; set; }
 
+    /// <summary>Ouvre comme source une image dont le téléchargement se termine.</summary>
+    public bool OpenDownloadedImage { get; set; }
+
     /// <summary>Système Linux des constructions, commun avec la ligne de commande.</summary>
     public LinuxHostSettings Linux { get; set; } = new();
 }

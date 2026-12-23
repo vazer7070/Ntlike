@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.App.Services.Source;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Execution;
 
 namespace Ntlike.App.Services.Downloads;
@@ -82,6 +83,9 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     /// <summary>L'image d'un téléchargement est prête, ou la bibliothèque a changé.</summary>
     public event EventHandler? LibraryChanged;
 
+    /// <summary>Une image vient d'être téléchargée et peut servir de source.</summary>
+    public event EventHandler<LibraryItem>? ImageReady;
+
     /// <summary>Téléchargements en cours, en attente, en pause ou en échec.</summary>
     public ObservableCollection<DownloadItem> Items { get; } = new();
 
@@ -100,6 +104,10 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     /// <summary>Télécharge une image du catalogue.</summary>
     /// <exception cref="DownloadException">Image inutilisable ou dossier inaccessible.</exception>
     public DownloadItem Add(DownloadableImage image) => Enqueue(Library, library => library.Add(image));
+
+    /// <summary>Télécharge un fichier d'une distribution Linux.</summary>
+    /// <exception cref="DownloadException">Fichier inutilisable ou dossier inaccessible.</exception>
+    public DownloadItem Add(LinuxDownload file) => Enqueue(Library, library => library.Add(file));
 
     /// <summary>Télécharge ou copie une adresse personnelle.</summary>
     /// <exception cref="DownloadException">Adresse refusée ou dossier inaccessible.</exception>
@@ -334,6 +342,11 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
         if (item.Job is null)
         {
             LibraryChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        if (error is null && result is { State: LibraryState.Ready })
+        {
+            ImageReady?.Invoke(this, result);
         }
 
         Pump();

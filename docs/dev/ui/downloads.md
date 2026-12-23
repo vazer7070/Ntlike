@@ -24,11 +24,24 @@
 - **Empreinte absente** : signalée dans le journal seulement.
 - **Réglages** : `AppSettings.ImagesFolder` (null = `Images` dans l'espace de travail), `AppSettings.KeepDownloadedEsd`.
 
+## Linux
+
+- **Une seule liste « Système »** (`SystemChoices`) : Windows, puis les distributions (`ILinuxCatalogs`). `IsLinux` échange les listes ; les choix faits de
+  l'autre côté restent.
+- **Choix** (`LinuxDownloadChoiceViewModel`) : version, architecture, édition, fichier. L'architecture et l'édition voulues reviennent dès qu'une version les a.
+  La liste d'une version est lue quand elle est choisie ; une réponse en retard ne remplace jamais le choix en cours.
+- **Éditeur sans liste** (`HasLists` faux) : les listes disparaissent, le bouton ouvre la page officielle.
+- **Fichier choisi** : taille exacte et empreinte lues au moment de « Télécharger » (`ResolveAsync`), pas avant.
+- **« Ouvrir après le téléchargement »** (`AppSettings.OpenDownloadedImage`) vaut pour toutes les images, adresse personnelle comprise ;
+  `DownloadQueue.ImageReady` déclenche `OpenSourceRequest`.
+- **Clé USB et ISO** : pas proposés pour une image Linux.
+
 ## Tests
 
 - `UiLoop` reproduit le fil de l'interface WPF ; `DownloadBench` simule le serveur et DISM, avec une vraie bibliothèque dans un dossier temporaire.
-- `TestHost` enregistre `FakeDownloadCatalogs` : aucun test n'accède au réseau.
-- Scénarios d'affichage : `telechargements`, `images-presentes`, `telechargement-indisponible`, `version-ancienne-absente`, `evaluations`.
+- `TestHost` enregistre `FakeDownloadCatalogs` et `FakeLinuxCatalogs` : aucun test n'accède au réseau.
+- Scénarios d'affichage : `telechargements`, `images-presentes`, `telechargement-indisponible`, `version-ancienne-absente`, `evaluations`,
+  `telechargement-linux`, `telechargement-linux-sans-empreinte`, `telechargement-linux-page`.
 
 ## Limites
 

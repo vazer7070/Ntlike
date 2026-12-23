@@ -42,7 +42,7 @@ public enum DownloadErrorKind
     /// <summary>Fichier chiffré par Microsoft.</summary>
     Encrypted,
 
-    /// <summary>Le fichier reçu n'est pas une image Windows.</summary>
+    /// <summary>Le fichier reçu n'est pas une image.</summary>
     NotAnImage,
 
     /// <summary>Catalogue illisible.</summary>

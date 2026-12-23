@@ -259,6 +259,7 @@ internal sealed class DownloadBench : IDisposable
             services.AddSingleton<IUiDispatcher>(loop);
             services.AddSingleton<ISleepBlocker>(Sleep);
             services.AddSingleton<IDownloadCatalogs>(Catalogs);
+            services.AddSingleton<ILinuxCatalogs>(Linux);
             services.AddSingleton(new ImageDownloader(
                 new FileDownloader(_client, new FileDownloaderOptions { RetryDelays = [], ProgressInterval = TimeSpan.Zero, FreeSpace = static _ => null }),
                 new MediaPreparer(dism)));
@@ -274,6 +275,8 @@ internal sealed class DownloadBench : IDisposable
     public FakeFileServer Server { get; } = new();
 
     public FakeDownloadCatalogs Catalogs { get; } = new();
+
+    public FakeLinuxCatalogs Linux { get; } = new();
 
     public FakeSleepBlocker Sleep { get; } = new();
 

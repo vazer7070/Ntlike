@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -46,17 +48,17 @@ internal sealed record DownloadImageJson(
         image.IsEncrypted);
 }
 
-/// <summary>Liste les images Windows 10, 11 et Server proposées par Microsoft.</summary>
+/// <summary>Liste les images Windows et Linux proposées par leurs éditeurs.</summary>
 internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole errors, DownloadService downloads) : AsyncCommand<DownloadListCommand.Settings>
 {
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "[famille]")]
-        [Description("windows11, windows10 ou server.")]
+        [Description("windows11, windows10, server, ubuntu, debian… (--families).")]
         public string? Family { get; set; }
 
         [CommandOption("--release <VERSION>")]
-        [Description("Version (25H2, 22H2, 2022…).")]
+        [Description("Version (25H2, 2022, 24.04, noble…).")]
         public string? Release { get; set; }
 
         [CommandOption("--language <LANGUE>")]
@@ -64,11 +66,11 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
         public string? Language { get; set; }
 
         [CommandOption("--architecture <ARCHITECTURE>")]
-        [Description("x64, arm64 ou x86.")]
+        [Description("x64, arm64 ou x86 ; pour Linux, aussi riscv64, ppc64el, s390x…")]
         public string? Architecture { get; set; }
 
         [CommandOption("--edition <EDITION>")]
-        [Description("Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition.")]
+        [Description("Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition (serveur, bureau, cloud…).")]
         public string? Edition { get; set; }
 
         [CommandOption("--evaluation")]
@@ -79,12 +81,16 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
         [Description("Noms des versions, anciennes comprises.")]
         public bool Versions { get; set; }
 
+        [CommandOption("--families")]
+        [Description("Noms des familles Windows et des distributions Linux.")]
+        public bool Families { get; set; }
+
         [CommandOption("--catalog <ADRESSE>")]
         [Description("Ajoute un catalogue de Microsoft (products.xml ou .cab ; adresse https ou fichier).")]
         public string? Catalog { get; set; }
 
         [CommandOption("--refresh")]
-        [Description("Relit les catalogues de Microsoft.")]
+        [Description("Relit les listes chez l'éditeur.")]
         public bool Refresh { get; set; }
 
         [CommandOption("--json")]
@@ -92,13 +98,37 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
         public bool Json { get; set; }
 
         public override ValidationResult Validate() =>
-            Family is not null && DownloadService.ParseFamily(Family) is null ? ValidationResult.Error($"Famille inconnue : « {Family} ». Valeurs : windows11, windows10, server.")
-            : Architecture is not null && ImageArchitectures.Parse(Architecture) is null ? ValidationResult.Error($"Architecture inconnue : « {Architecture} ». Valeurs : x64, arm64, x86.")
-            : ValidationResult.Success();
+            Architecture is not null && ImageArchitectures.Parse(Architecture) is null && LinuxFileNames.ArchitectureIn(Architecture) is null
+                ? ValidationResult.Error($"Architecture inconnue : « {Architecture} ». Valeurs : x64, arm64, x86.")
+                : ValidationResult.Success();
     }
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        if (settings.Families)
+        {
+            return ListFamilies(settings);
+        }
+
+        if (settings.Family is not null && DownloadService.ParseFamily(settings.Family) is null)
+        {
+            var system = downloads.FindLinux(settings.Family)
+                ?? throw new CliException(ExitCodes.InvalidArguments, $"Famille inconnue : « {settings.Family} ».", "Familles : ntlike download list --families");
+            return settings switch
+            {
+                { Language: not null } => throw WindowsOnly("--language"),
+                { Catalog: not null } => throw WindowsOnly("--catalog"),
+                { Evaluation: true } => throw WindowsOnly("--evaluation"),
+                { Versions: true } => await ListVersionsAsync(system, settings, cancellationToken).ConfigureAwait(false),
+                _ => await ListFilesAsync(system, settings, cancellationToken).ConfigureAwait(false),
+            };
+        }
+
+        if (settings.Architecture is not null && ImageArchitectures.Parse(settings.Architecture) is null)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, $"Architecture absente de Windows : {settings.Architecture}.");
+        }
+
         if (settings.Catalog is not null)
         {
             var imported = await downloads.ImportAsync(settings.Catalog, cancellationToken).ConfigureAwait(false);
@@ -174,6 +204,83 @@ internal sealed class DownloadListCommand(IAnsiConsole console, ErrorConsole err
         return ExitCodes.Success;
     }
 
+    private int ListFamilies(Settings settings)
+    {
+        var families = downloads.ListFamilies();
+        if (settings.Json)
+        {
+            console.WriteJson(families);
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("Identifiant", "Famille", "Page");
+        foreach (var family in families)
+        {
+            table.AddTextRow(family.Id, family.Name, family.PageAddress ?? string.Empty);
+        }
+
+        console.WriteFull(table);
+        return ExitCodes.Success;
+    }
+
+    private async Task<int> ListVersionsAsync(LinuxDownloadSystem system, Settings settings, CancellationToken cancellationToken)
+    {
+        var list = await downloads.ListLinuxVersionsAsync(system, settings.Refresh, cancellationToken).ConfigureAwait(false);
+        Warn(list.Errors);
+        if (settings.Json)
+        {
+            console.WriteJson(list.Versions.Select(v => new LinuxVersionJson(system.Id, v.Version, v.Name, v.Codename, v.Date, v.EndOfSupport, v.IsLongTerm)).ToList());
+            return ExitCodes.Success;
+        }
+
+        if (list.Versions.Count == 0)
+        {
+            errors.Console.WriteWarning($"aucune version ; page : {system.Page}");
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("Famille", "Version", "Nom de code", "Sortie", "Fin de la maintenance");
+        foreach (var version in list.Versions)
+        {
+            table.AddTextRow(system.Name, version.Name, version.Codename ?? string.Empty, Date(version.Date), Date(version.EndOfSupport));
+        }
+
+        console.WriteFull(table);
+        return ExitCodes.Success;
+    }
+
+    private async Task<int> ListFilesAsync(LinuxDownloadSystem system, Settings settings, CancellationToken cancellationToken)
+    {
+        var list = await downloads.ListLinuxFilesAsync(system, settings.Release, settings.Refresh, cancellationToken).ConfigureAwait(false);
+        Warn(list.Errors);
+        var architecture = settings.Architecture is null ? null : LinuxFileNames.ArchitectureIn(settings.Architecture);
+        var files = list.Files.Where(f => (architecture is null || f.Architecture == architecture) && (settings.Edition is null || f.Matches(settings.Edition))).ToList();
+        if (settings.Json)
+        {
+            console.WriteJson(files.Select(LinuxFileJson.Of).ToList());
+            return ExitCodes.Success;
+        }
+
+        if (files.Count == 0)
+        {
+            errors.Console.WriteWarning("aucune image.");
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("Identifiant", "Architecture", "Édition", "Date", "Taille");
+        foreach (var file in files)
+        {
+            table.AddTextRow(file.Id, file.Architecture ?? string.Empty, file.Edition, Date(file.Date), file.ShownSize is { } size ? DownloadText.Size(size) : string.Empty);
+        }
+
+        console.WriteFull(table);
+        return ExitCodes.Success;
+    }
+
+    private static string Date(DateOnly? date) => date?.ToString("d", FrenchFormat.Culture) ?? string.Empty;
+
+    private static CliException WindowsOnly(string option) => new(ExitCodes.InvalidArguments, $"{option} ne vaut que pour Windows.");
+
     private void Warn(IReadOnlyList<string> problems)
     {
         foreach (var problem in problems)
@@ -194,7 +301,7 @@ internal sealed class DownloadPageCommand(IAnsiConsole console, DownloadService 
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<image>")]
-        [Description("windows11, windows10, server, ou identifiant d'une image.")]
+        [Description("Famille (windows11, server, ubuntu…) ou identifiant d'une image.")]
         public string Image { get; set; } = string.Empty;
     }
 

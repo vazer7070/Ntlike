@@ -1,6 +1,7 @@
-# Module L : téléchargement des images Windows
+# Module L : téléchargement des images
 
-Obtenir une image de Windows 10, 11 ou Server chez Microsoft, la vérifier, la préparer et la ranger. Le code est dans
+Obtenir une image de Windows chez Microsoft, ou de Linux chez l'éditeur de la distribution (voir [Linux](#linux)), la vérifier, la préparer et la
+ranger. Le code est dans
 `src/Ntlike.Core/Downloads/` (sans interface, multiplateforme), les adresses dans `src/Ntlike.Core/Catalog/Data/downloads.json`,
 les tests dans `tests/Ntlike.Core.Tests/Downloads/`. La page est décrite dans `docs/dev/ui/downloads.md`.
 
@@ -114,6 +115,60 @@ var item = await downloader.RunAsync(library, library.Add(images[0]), options: n
 - `LoadOlderAsync` échoue si l'index est illisible et n'a jamais été lu. Les autres lectures ne lèvent pas : la raison est dans `Catalogs` ou `Evaluations`.
 - Une image sans `Address` s'obtient sur `PageAddress`, puis par `Add(adresse)`.
 - `progress` reçoit au plus cinq rapports par seconde, depuis un autre fil.
+
+## Linux
+
+`src/Ntlike.Core/Downloads/Linux/` lit les listes des distributions ; transfert, bibliothèque et reprise sont ceux de Windows.
+
+```csharp
+var linux = new LinuxDownloadService(http, LinuxDownloadService.DefaultCacheFolder);
+var versions = await linux.GetVersionsAsync("ubuntu", refresh: false, cancellationToken);   // pages d'index seulement
+var files = await linux.GetFilesAsync("ubuntu", "24.04", refresh: false, cancellationToken); // dossiers de cette version
+var file = await linux.FindAsync("ubuntu/24.04/serveur-arm64", cancellationToken);          // système[/version[/fichier]]
+var entry = library.Add(await linux.ResolveAsync(file!, cancellationToken));                 // taille exacte, empreinte
+```
+
+### Catalogue (`Catalog/Linux/downloads.json`)
+
+Aucun fichier n'y est décrit un par un : il dit où l'éditeur les liste.
+
+| Champ | Rôle |
+|---|---|
+| `systems[]` | `id`, `name`, `page` officielle, `versions` connues (nom de code, dates, LTS), `editions` (expression → nom, la première qui convient), `order` (éditions montrées d'abord), `prefer` (fichier proposé), `sites` |
+| `sites[].index`, `match` | Page qui liste les versions ; groupe `version` ou `codename` |
+| `sites[].folders`, `into` | Dossiers d'une version ; `into` : sous-dossiers à suivre |
+| `sites[].kind` | `folders`, `files`, ou une liste propre à un éditeur : `fedora`, `arch`, `manjaro`, `popOs`, `nixOs` (`PublisherLists`) |
+| `sites[].unreleased` | Images quotidiennes : une version pas encore sortie est proposée aussi |
+| `sites[].archive` | Contenu figé : cache d'un mois au lieu d'un jour |
+| `sites[].source` | D'où vient l'adresse, et si le site a été lu (« Lu et vérifié le… ») ou non (« site non lu ») |
+| `shared` | Sites communs aux variantes d'Ubuntu |
+
+### Règles
+
+- **Lecture** (`PageReader`) : une page par adresse, gardée sur le disque ; une copie sert si le site est muet, et `Errors` nomme le site. Un site muet n'empêche pas les autres.
+- **Pages de dossier** (`FolderListing`) : tableaux d'Apache, nginx et lighttpd. Seules les lignes datées comptent quand il y en a.
+- **Empreintes** (`ChecksumList`) : `SHA256SUMS`, `SHA512SUMS`, `SHA1SUMS`, `MD5SUMS`, `CHECKSUM` (forme BSD), fichier voisin (`.sha256`…). SHA-256 est lue d'abord, MD5 en dernier.
+  `FileChecksum` déduit l'algorithme de la longueur.
+- **Miroirs** (`FileDownloader.IsMirrored`) : `If-Range` n'est pas envoyé quand l'empreinte est connue, car chaque miroir a son `ETag`.
+- **Ordre** : éditions de `order`, version préliminaire après la finale, numéro le plus récent, format, architecture.
+- **Signatures** : non vérifiées. .NET ne lit pas OpenPGP et une bibliothèque serait nécessaire ; l'empreinte vient du site de l'éditeur, en https. Exceptions :
+  Linux Mint et LMDE sont listés sur le miroir `mirrors.kernel.org`, celui que cite linuxmint.com.
+
+### Essais réels (23 décembre 2026)
+
+- Ubuntu : 46 versions, Ubuntu Core : 6, douze variantes : toutes les listes lues, sans erreur, taille et architecture connues.
+- Reçus : `cdimage` (base 18.04.5 armhf), `old-releases` (netboot 24.10), `cloud-images` (26.04 minimal ; 16.04 powerpc interrompu à 76 Mo puis repris),
+  `releases` (netboot 24.04.3 interrompu à 64 Mo puis repris). SHA-256 exact quand il est publié.
+- NixOS : listes lues le 22 décembre 2026.
+- Autres distributions : aucun site lu. Les formats viennent d'osinfo-db 20260710, de quickemu 4.9.9 et de la documentation ; les tests les vérifient sur des
+  extraits écrits d'après eux.
+
+| Type | Rôle |
+|---|---|
+| `LinuxDownloadService` | `Systems`, `FindSystem`, `GetVersionsAsync`, `GetFilesAsync`, `FindAsync`, `ResolveAsync`, `IsNamed` |
+| `LinuxDownload` | Fichier : `Id`, `Version`, `Edition`, `Architecture`, `FileName`, `Address`, `Checksum`, `ShownSize`, `EndOfSupport`, `Matches(texte)` |
+| `LinuxVersionList`, `LinuxFileList` | Résultat, `Default`, `Date` de lecture, `Errors` |
+| `ImageLibrary.Add(LinuxDownload)` | Entrée de la bibliothèque ; `LibraryEntry.Linux` dit d'où elle vient |
 
 ## Limites
 

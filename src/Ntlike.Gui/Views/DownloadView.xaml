@@ -158,26 +158,30 @@
                 </Grid.RowDefinitions>
                 <StackPanel>
                   <TextBlock Text="Système" Style="{StaticResource LabelText}" />
-                  <ComboBox ItemsSource="{Binding Choice.Families}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedFamily}" AutomationProperties.Name="Système" />
+                  <ComboBox ItemsSource="{Binding SystemChoices}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedSystem}" AutomationProperties.Name="Système" />
                 </StackPanel>
-                <StackPanel Grid.Column="2">
+                <StackPanel Grid.Column="2" Visibility="{Binding HasLists, Converter={StaticResource BoolToVisibility}}">
                   <DockPanel>
                     <TextBlock Text="Version" Style="{StaticResource LabelText}" />
                     <ProgressBar Style="{StaticResource ReadingBar}" AutomationProperties.Name="Lecture des versions"
-                                 Visibility="{Binding Choice.IsLoadingVersions, Converter={StaticResource BoolToVisibility}}" />
+                                 Visibility="{Binding IsLoadingVersions, Converter={StaticResource BoolToVisibility}}" />
                   </DockPanel>
-                  <ComboBox ItemsSource="{Binding Choice.Versions}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedVersion}"
+                  <ComboBox Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}"
+                            ItemsSource="{Binding Choice.Versions}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedVersion}"
                             IsDropDownOpen="{Binding Choice.IsVersionListOpen, Mode=TwoWay}" AutomationProperties.Name="Version" />
+                  <ComboBox Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}" ItemsSource="{Binding LinuxChoice.Versions}"
+                            DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedVersion}" AutomationProperties.Name="Version" />
                 </StackPanel>
-                <StackPanel Grid.Column="4">
+                <StackPanel Grid.Column="4" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
                   <TextBlock Text="Langue" Style="{StaticResource LabelText}" />
                   <ComboBox ItemsSource="{Binding Choice.Languages}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedLanguage}" AutomationProperties.Name="Langue" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Margin="0,12,0,0">
+                <StackPanel Grid.Row="1" Margin="0,12,0,0" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
                   <TextBlock Text="Architecture" Style="{StaticResource LabelText}" />
                   <ComboBox ItemsSource="{Binding Choice.Architectures}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedArchitecture}" AutomationProperties.Name="Architecture" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,12,0,0">
+                <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,12,0,0"
+                            Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
                   <DockPanel>
                     <TextBlock Text="Éditions" Style="{StaticResource LabelText}" />
                     <ProgressBar Style="{StaticResource ReadingBar}" AutomationProperties.Name="Lecture des évaluations"
@@ -185,18 +189,35 @@
                   </DockPanel>
                   <ComboBox ItemsSource="{Binding Choice.Editions}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedEdition}" AutomationProperties.Name="Éditions" />
                 </StackPanel>
+
+                <!-- Linux : architecture, édition, fichier. -->
+                <StackPanel Grid.Column="4" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
+                  <TextBlock Text="Architecture" Style="{StaticResource LabelText}" />
+                  <ComboBox ItemsSource="{Binding LinuxChoice.Architectures}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedArchitecture}" AutomationProperties.Name="Architecture" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Margin="0,12,0,0" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
+                  <TextBlock Text="Édition" Style="{StaticResource LabelText}" />
+                  <ComboBox ItemsSource="{Binding LinuxChoice.Editions}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedEdition}" AutomationProperties.Name="Édition" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,12,0,0" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
+                  <TextBlock Text="Fichier" Style="{StaticResource LabelText}" />
+                  <ComboBox ItemsSource="{Binding LinuxChoice.Files}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedFile}" AutomationProperties.Name="Fichier" />
+                </StackPanel>
               </Grid>
 
-              <TextBlock Text="{Binding Choice.Notice}" Style="{StaticResource WarningText}" Margin="0,12,0,0" Visibility="{Binding Choice.Notice, Converter={StaticResource NullToVisibility}}" />
+              <TextBlock Text="{Binding Notice}" Style="{StaticResource WarningText}" Margin="0,12,0,0" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}" />
               <DockPanel Margin="0,14,0,0">
-                <Button DockPanel.Dock="Right" Content="{Binding Choice.ActionText}" Style="{StaticResource PrimaryButton}" MinWidth="140" VerticalAlignment="Center" Command="{Binding StartCommand}" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding Choice.SizeText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
-                <WrapPanel VerticalAlignment="Center">
-                  <Button Content="Page Microsoft" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding OpenPageCommand}"
-                          Visibility="{Binding Choice.ShowsPageLink, Converter={StaticResource BoolToVisibility}}" />
-                  <Button Content="Actualiser" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding Choice.RefreshCommand}" ToolTip="Relire les catalogues chez Microsoft" />
-                  <Button Content="Importer un catalogue…" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding ImportCatalogCommand}" ToolTip="Fichier products.xml ou products.cab de Microsoft" />
-                  <TextBlock Text="{Binding Choice.DateText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Style="{StaticResource PrimaryButton}" MinWidth="140" VerticalAlignment="Center" Command="{Binding StartCommand}" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <CheckBox DockPanel.Dock="Right" Content="Ouvrir après le téléchargement" IsChecked="{Binding OpenWhenDone}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                <WrapPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                  <Button Content="{Binding PageText}" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding OpenPageCommand}"
+                          Visibility="{Binding ShowsPageLink, Converter={StaticResource BoolToVisibility}}" />
+                  <Button Content="Actualiser" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding RefreshCommand}" ToolTip="Relire les listes chez l'éditeur"
+                          Visibility="{Binding HasLists, Converter={StaticResource BoolToVisibility}}" />
+                  <Button Content="Importer un catalogue…" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding ImportCatalogCommand}" ToolTip="Fichier products.xml ou products.cab de Microsoft"
+                          Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                  <TextBlock Text="{Binding DateText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
                 </WrapPanel>
               </DockPanel>
 
@@ -212,7 +233,7 @@
                       <KeyBinding Key="Enter" Command="{Binding AddAddressCommand}" />
                     </TextBox.InputBindings>
                   </TextBox>
-                  <TextBox Grid.Column="1" Margin="8,0" Text="{Binding Sha256, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="SHA-256 (facultatif)" AutomationProperties.Name="Empreinte SHA-256" />
+                  <TextBox Grid.Column="1" Margin="8,0" Text="{Binding Sha256, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Empreinte (facultative)" AutomationProperties.Name="Empreinte" />
                   <Button Grid.Column="2" Content="Télécharger" MinWidth="140" Command="{Binding AddAddressCommand}" AutomationProperties.Name="Télécharger l'adresse" />
                 </Grid>
               </Border>

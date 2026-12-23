@@ -6,6 +6,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Downloads;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Imaging;
 using Ntlike.Gui.Tests.Infrastructure;
 
@@ -47,7 +48,46 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
             ((FakeDownloadCatalogs)host.Get<IDownloadCatalogs>()).UnreadEvaluations.Add("2025");
             Choose(host, choice => choice.SelectedFamily = choice.Families[2]);
         }),
+
+        // Ubuntu choisi, une image Linux en cours, une autre déjà là à côté d'une image Windows.
+        new("telechargement-linux", static (host, _) =>
+        {
+            var library = OpenLibrary(host);
+            FillLinux(host.Get<DownloadQueue>(), library);
+            ChooseLinux(host, FakeLinuxCatalogs.Ubuntu.Id);
+        }),
+
+        // Fichier sans empreinte publiée, et un site muet.
+        new("telechargement-linux-sans-empreinte", static (host, _) =>
+        {
+            var catalogs = (FakeLinuxCatalogs)host.Get<ILinuxCatalogs>();
+            catalogs.Files.RemoveAll(f => f.Checksum is not null && f.Version == "26.04");
+            catalogs.Errors.Add("cdimage.ubuntu.com : Le serveur ne répond pas.");
+            ChooseLinux(host, FakeLinuxCatalogs.Ubuntu.Id);
+        }),
+
+        // Éditeur sans liste publique : sa page officielle.
+        new("telechargement-linux-page", static (host, _) => ChooseLinux(host, FakeLinuxCatalogs.RedHat.Id)),
     ];
+
+    private static void ChooseLinux(TestHost host, string id)
+    {
+        var page = host.Get<DownloadViewModel>();
+        page.Choice.PreferredLanguage = "fr-FR";
+        page.SelectedSystem = page.SystemChoices.Single(s => s.Label == host.Get<ILinuxCatalogs>().Systems.Single(l => l.Id == id).Name);
+    }
+
+    private static void FillLinux(DownloadQueue queue, ImageLibrary library)
+    {
+        var server = FakeLinuxCatalogs.File("24.04", "24.04 LTS", "Serveur", "amd64", "ubuntu-24.04.4-live-server-amd64.iso", 3_350_000_000);
+        var item = new DownloadItem(library, library.Describe(library.Add(server)), DownloadItemState.Waiting);
+        queue.Items.Add(item);
+        item.Report(new DownloadProgress(DownloadStage.Download, 1_340_000_000, 3_350_000_000, 48_000_000, TimeSpan.FromSeconds(42)));
+
+        var cloud = FakeLinuxCatalogs.File("26.04", "26.04 LTS", "Serveur préinstallé", "arm64", "ubuntu-26.04-preinstalled-server-arm64+raspi.img.xz", 1_200_000_000);
+        Write(library.FilePath(library.Add(cloud)), 3);
+        Write(Path.Combine(library.Folder, "Win10_22H2_French_x64v1.iso"), 5);
+    }
 
     /// <summary>Fait un choix une fois les listes lues, et attend celles qui en dépendent.</summary>
     private static void Choose(TestHost host, Action<DownloadChoiceViewModel> choose)

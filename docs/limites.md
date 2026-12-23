@@ -27,6 +27,9 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 | Point | État |
 |---|---|
 | Listes de Windows 10 et 11, versions plus anciennes, évaluations de Windows 11 Entreprise et de Windows Server 2012 R2 à 2025 | lues sur les serveurs de Microsoft le 23 décembre 2026 |
+| Listes d'Ubuntu, d'Ubuntu Core et des variantes d'Ubuntu | lues en entier sur les serveurs d'Ubuntu le 23 décembre 2026 ; quatre fichiers reçus, dont deux après une coupure |
+| Listes de NixOS | lues le 22 décembre 2026, aucun fichier reçu |
+| Listes des autres distributions Linux | jamais lues chez l'éditeur : écrites d'après la documentation et des outils qui les lisent |
 | Préparation d'un `.esd` avec le vrai DISM | non essayée |
 | Mises à jour en ligne | non essayées avec une vraie construction |
 | Packs de pilotes Dell, HP et Lenovo | non essayés avec de vrais fichiers |

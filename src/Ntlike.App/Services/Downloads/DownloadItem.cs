@@ -48,8 +48,8 @@ public sealed partial class DownloadItem : ObservableObject
         ArgumentNullException.ThrowIfNull(item);
         Library = library ?? throw new ArgumentNullException(nameof(library));
         Entry = item.Entry ?? throw new ArgumentException("Image sans description.", nameof(item));
-        Title = item.Entry.Image is null ? item.Entry.Name + item.Entry.Extension : item.Title;
-        Details = DownloadLabels.Details(item.Entry.Image);
+        Title = item.Entry is { Image: null, Linux: null } ? item.Entry.Name + item.Entry.Extension : item.Title;
+        Details = DownloadLabels.Details(item.Entry);
         _state = state;
         if (item is { State: LibraryState.Incomplete, Size: > 0 })
         {
@@ -144,8 +144,13 @@ public sealed partial class DownloadItem : ObservableObject
 /// <summary>Textes communs aux téléchargements et à la bibliothèque.</summary>
 internal static class DownloadLabels
 {
+    /// <summary>Ce qui distingue une image, sur une ligne ; null pour une adresse personnelle ou un fichier copié à la main.</summary>
+    public static string? Details(LibraryEntry? entry) => entry?.Linux is { } file
+        ? string.Join(" · ", new[] { file.Edition, file.Architecture, file.FileName }.Where(t => !string.IsNullOrEmpty(t)))
+        : Details(entry?.Image);
+
     /// <summary>Éditions, langue, architecture et build sur une ligne ; null pour une adresse personnelle.</summary>
-    public static string? Details(DownloadableImage? image) => image is null
+    private static string? Details(DownloadableImage? image) => image is null
         ? null
         : string.Join(" · ", new[] { image.EditionText, Language(image.Language), SourceDiagnostics.ArchitectureText(image.Architecture), image.Build }.Where(t => !string.IsNullOrEmpty(t)));
 
