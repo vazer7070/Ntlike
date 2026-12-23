@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Serialization;
@@ -30,10 +32,13 @@ public sealed record LibraryEntry
     /// <summary>Image d'origine ; null pour une adresse personnelle.</summary>
     public DownloadableImage? Image { get; init; }
 
+    /// <summary>Fichier d'une distribution Linux ; null pour une image Windows ou une adresse personnelle.</summary>
+    public LinuxDownload? Linux { get; init; }
+
     /// <summary>Adresse ou chemin d'origine.</summary>
     public string Address { get; init; } = string.Empty;
 
-    /// <summary>Extension du fichier téléchargé (<c>.iso</c>, <c>.esd</c>, <c>.wim</c>).</summary>
+    /// <summary>Extension du fichier téléchargé (<c>.iso</c>, <c>.esd</c>, <c>.img.xz</c>…).</summary>
     public string Extension { get; init; } = ".iso";
 
     /// <summary>Taille publiée ; null si elle est inconnue.</summary>
@@ -44,6 +49,13 @@ public sealed record LibraryEntry
 
     /// <summary>Empreinte publiée, utilisée seulement sans <see cref="Sha256"/>.</summary>
     public string? Sha1 { get; init; }
+
+    /// <summary>Empreinte publiée ou fournie d'un autre algorithme (<see cref="FileChecksum"/>), utilisée seulement sans les deux autres.</summary>
+    public string? Checksum { get; init; }
+
+    /// <summary>Empreinte attendue ; null si aucune n'est connue.</summary>
+    [JsonIgnore]
+    public string? Expected => Sha256 ?? Sha1 ?? Checksum;
 
     /// <summary>Taille du fichier reçu ; null tant qu'il n'est pas complet.</summary>
     public long? ReceivedSize { get; init; }
@@ -86,15 +98,15 @@ public sealed record LibraryEntry
 public sealed record LibraryItem(string Name, string Path, LibraryState State, long Size, DateTimeOffset Date, LibraryEntry? Entry)
 {
     /// <summary>Nom affiché (ex. « Windows 11 25H2 », ou nom du fichier).</summary>
-    public string Title => Entry?.Image?.Name ?? System.IO.Path.GetFileName(Path);
+    public string Title => Entry?.Image?.Name ?? Entry?.Linux?.Name ?? System.IO.Path.GetFileName(Path);
 
     /// <summary>Langue en français, si connue.</summary>
     public string? Language => Entry?.Image is { } image ? LocaleCatalog.Find(image.Language)?.Name ?? image.Language : null;
 
     /// <summary>Éditions, si connues.</summary>
-    public string? Edition => Entry?.Image?.EditionText;
+    public string? Edition => Entry?.Image?.EditionText ?? Entry?.Linux?.Edition;
 
-    /// <summary>Architecture, si connue.</summary>
+    /// <summary>Architecture d'une image Windows, si connue.</summary>
     public ImageArchitecture? Architecture => Entry?.Image?.Architecture;
 }
 
@@ -111,6 +123,9 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
 
     /// <summary>Extensions acceptées dans une adresse ; un disque virtuel copié à la main n'est pas listé.</summary>
     private static readonly string[] FileExtensions = [.. ImageExtensions, ".vhdx", ".vhd"];
+
+    /// <summary>Images Linux listées quand elles sont copiées à la main ; une archive quelconque ne l'est pas.</summary>
+    private static readonly string[] LinuxExtensions = [".img", ".img.xz", ".img.gz", ".img.zst", ".raw.xz", ".qcow2", ".wsl", ".squashfs"];
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -146,8 +161,8 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
             }
 
             items.AddRange(new DirectoryInfo(Folder).EnumerateFiles()
-                .Where(f => ImageExtensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase) && !known.Contains(f.FullName) && !known.Contains(Path.Combine(Folder, f.Name)))
-                .Select(f => new LibraryItem(Path.GetFileNameWithoutExtension(f.Name), f.FullName, LibraryState.Ready, f.Length, f.LastWriteTimeUtc, null)));
+                .Where(f => (ImageExtensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase) || LinuxExtensions.Contains(LinuxFileNames.ExtensionOf(f.Name))) && !known.Contains(f.FullName) && !known.Contains(Path.Combine(Folder, f.Name)))
+                .Select(f => new LibraryItem(WithoutExtension(f.Name), f.FullName, LibraryState.Ready, f.Length, f.LastWriteTimeUtc, null)));
             items.AddRange(new DirectoryInfo(Folder).EnumerateDirectories()
                 .Where(d => !d.Name.EndsWith(MediaPreparer.WorkExtension, StringComparison.OrdinalIgnoreCase) && !known.Contains(Path.Combine(Folder, d.Name)) && IsMedia(d.FullName))
                 .Select(d => new LibraryItem(d.Name, d.FullName, LibraryState.Ready, FolderSize(d.FullName), d.LastWriteTimeUtc, null)));
@@ -187,16 +202,31 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
         });
     }
 
+    /// <summary>Enregistre un fichier d'une distribution Linux ; rend l'entrée existante s'il est déjà dans le dossier.</summary>
+    /// <param name="file">Fichier, complété par <see cref="LinuxDownloadService.ResolveAsync"/>.</param>
+    public LibraryEntry Add(LinuxDownload file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var extension = LinuxFileNames.ExtensionOf(file.FileName);
+        if (!IsKnownExtension(extension))
+        {
+            throw new DownloadException(DownloadErrorKind.InvalidAddress, "Ce fichier n'est pas une image.");
+        }
+
+        return Add(WithChecksum(
+            new LibraryEntry { Name = WithoutExtension(file.FileName), Linux = file, Address = file.Address, Extension = extension, Size = file.Size }, file.Checksum));
+    }
+
     /// <summary>Enregistre une adresse personnelle (https, http, chemin réseau ou local).</summary>
     /// <param name="address">Adresse.</param>
-    /// <param name="sha256">Empreinte attendue, facultative.</param>
+    /// <param name="sha256">Empreinte attendue, facultative : SHA-256, SHA-512, SHA-1 ou MD5, d'après sa longueur.</param>
     /// <param name="allowInsecure">Accepte une adresse http sans empreinte.</param>
     public LibraryEntry Add(string address, string? sha256 = null, bool allowInsecure = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(address);
         var hash = string.IsNullOrWhiteSpace(sha256) ? null : sha256.Trim().ToLowerInvariant();
         var source = address.Trim().Trim('"');
-        var refusal = FileDownloader.Check(new DownloadRequest { Address = source, Destination = string.Empty, Sha256 = hash, AllowInsecure = allowInsecure });
+        var refusal = FileDownloader.Check(new DownloadRequest { Address = source, Destination = string.Empty, Checksum = hash, AllowInsecure = allowInsecure });
         if (refusal is not null)
         {
             throw new DownloadException(DownloadErrorKind.InvalidAddress, refusal);
@@ -205,18 +235,19 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
         var fileName = DownloadHttp.ParseAddress(source) is { } uri
             ? Uri.UnescapeDataString(uri.Segments[^1])
             : source[(source.LastIndexOfAny(['\\', '/']) + 1)..];
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        var extension = LinuxFileNames.ExtensionOf(fileName);
 
         // Extension inconnue : le contenu reçu décidera.
-        var isKnown = FileExtensions.Contains(extension);
-        return Add(new LibraryEntry
-        {
-            Name = SafeFileName.From(isKnown ? Path.GetFileNameWithoutExtension(fileName) : fileName, "image"),
-            Address = source,
-            Extension = isKnown ? extension : ".iso",
-            Sha256 = hash,
-            AllowInsecure = allowInsecure,
-        });
+        var isKnown = IsKnownExtension(extension);
+        return Add(WithChecksum(
+            new LibraryEntry
+            {
+                Name = SafeFileName.From(isKnown ? WithoutExtension(fileName) : fileName, "image"),
+                Address = source,
+                Extension = isKnown ? extension : ".iso",
+                AllowInsecure = allowInsecure,
+            },
+            hash));
     }
 
     /// <summary>Entrée enregistrée sous ce nom, ou null.</summary>
@@ -256,8 +287,8 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
     /// <summary>Extension d'une image nommée par une adresse ; null si elle n'en nomme aucune.</summary>
     public static string? ExtensionIn(string address)
     {
-        var extension = Path.GetExtension(DownloadHttp.ParseAddress(address)?.AbsolutePath ?? address?.Trim().Trim('"') ?? string.Empty).ToLowerInvariant();
-        return FileExtensions.Contains(extension) ? extension : null;
+        var extension = LinuxFileNames.ExtensionOf(DownloadHttp.ParseAddress(address)?.AbsolutePath ?? address?.Trim().Trim('"') ?? string.Empty);
+        return IsKnownExtension(extension) ? extension : null;
     }
 
     /// <summary>Même entrée avec une autre extension, sous un autre nom si le fichier existe déjà.</summary>
@@ -291,7 +322,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
         try
         {
             return Directory.EnumerateFiles(Folder, "*" + EntryExtension).Select(ReadEntry).OfType<LibraryEntry>()
-                .Where(e => e.Image is null && e.Address != address && e.Sha256 == sha256 && !File.Exists(FilePath(e))
+                .Where(e => e is { Image: null, Linux: null } && e.Address != address && e.Expected == sha256 && !File.Exists(FilePath(e))
                     && DownloadHttp.ParseAddress(e.Address) is { } known && known.GetLeftPart(UriPartial.Path) == wanted.GetLeftPart(UriPartial.Path))
                 .ToList();
         }
@@ -369,7 +400,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
             {
                 // L'extension peut différer : elle suit le contenu reçu.
                 var isSame = existing.Address == entry.Address
-                    && ((entry.Sha256 ?? entry.Sha1) is null || (existing.Sha256 ?? existing.Sha1 ?? existing.ReceivedSha256) == (entry.Sha256 ?? entry.Sha1));
+                    && (entry.Expected is null || (existing.Expected ?? existing.ReceivedSha256) == entry.Expected);
                 if (!isSame)
                 {
                     n++;
@@ -377,7 +408,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
                 }
 
                 var updated = existing with { AllowInsecure = entry.AllowInsecure };
-                if (existing.Sha256 is null && existing.Sha1 is null && entry.Sha256 is not null)
+                if (existing.Expected is null && entry.Sha256 is not null)
                 {
                     // L'empreinte fournie après coup est celle du fichier reçu.
                     updated = updated with { Sha256 = entry.Sha256, IsVerified = true };
@@ -421,6 +452,20 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
         }
     }
 
+    /// <summary>Extension d'une image Windows ou Linux, et rien d'autre : elle vient aussi de descriptions modifiables à la main.</summary>
+    private static bool IsKnownExtension(string extension) =>
+        FileExtensions.Contains(extension) || (LinuxFileNames.IsImage("image" + extension) && LinuxFileNames.ExtensionOf("image" + extension) == extension);
+
+    private static string WithoutExtension(string fileName) => fileName[..^LinuxFileNames.ExtensionOf(fileName).Length];
+
+    private static LibraryEntry WithChecksum(LibraryEntry entry, string? checksum) => FileChecksum.AlgorithmOf(checksum)?.Name switch
+    {
+        null => entry,
+        "SHA256" => entry with { Sha256 = checksum },
+        "SHA1" => entry with { Sha1 = checksum },
+        _ => entry with { Checksum = checksum },
+    };
+
     private static DownloadException WriteError(Exception ex) => new(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex);
 
     private static byte[] ToJson(LibraryEntry entry) => Encoding.UTF8.GetBytes(NtlikeJson.Serialize(entry));
@@ -438,7 +483,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
 
             // Le nom vient du fichier : une description modifiée ne peut pas désigner un autre dossier.
             var name = Path.GetFileName(path)[..^EntryExtension.Length];
-            return NtlikeJson.Deserialize<LibraryEntry>(File.ReadAllText(path)) is { } entry && FileExtensions.Contains(entry.Extension.ToLowerInvariant())
+            return NtlikeJson.Deserialize<LibraryEntry>(File.ReadAllText(path)) is { } entry && IsKnownExtension(entry.Extension.ToLowerInvariant())
                 ? Upgrade(entry with { Name = name })
                 : null;
         }
@@ -450,7 +495,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
 
     /// <summary>Anciennes descriptions : la taille et l'empreinte calculées y prenaient la place de celles attendues.</summary>
     private static LibraryEntry Upgrade(LibraryEntry entry) =>
-        entry is { Image: null, Size: { } size }
+        entry is { Image: null, Linux: null, Size: { } size }
             ? entry with { Size = null, ReceivedSize = size, ReceivedSha256 = entry.Sha256, Sha256 = entry.IsVerified ? entry.Sha256 : null }
             : entry.Image is { Sha256: null, Sha1: null } image && entry.Sha256 is not null
                 ? entry with { Size = image.Size, ReceivedSize = entry.Size, ReceivedSha256 = entry.Sha256, Sha256 = null }

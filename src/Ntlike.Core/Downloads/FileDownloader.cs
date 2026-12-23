@@ -24,8 +24,14 @@ public sealed record DownloadRequest
     /// <summary>Utilisée seulement sans <see cref="Sha256"/>.</summary>
     public string? Sha1 { get; init; }
 
+    /// <summary>Empreinte d'un autre algorithme (<see cref="FileChecksum"/>), utilisée seulement sans les deux autres.</summary>
+    public string? Checksum { get; init; }
+
     /// <summary>Langue attendue dans le nom du fichier servi (lien permanent) ; null pour ne pas vérifier.</summary>
     public string? Language { get; init; }
+
+    /// <summary>Empreinte à contrôler ; null si aucune n'est connue.</summary>
+    internal string? Expected => (Sha256 ?? Sha1 ?? Checksum)?.Trim().ToLowerInvariant();
 
     /// <summary>Accepte une adresse http sans empreinte.</summary>
     public bool AllowInsecure { get; init; }
@@ -124,9 +130,14 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             return "L'empreinte SHA-256 doit compter 64 caractères hexadécimaux.";
         }
 
+        if (request.Checksum is not null && FileChecksum.AlgorithmOf(request.Checksum) is null)
+        {
+            return "Empreinte illisible : SHA-256, SHA-512, SHA-1 ou MD5 attendue.";
+        }
+
         if (DownloadHttp.ParseAddress(request.Address) is { } uri)
         {
-            return uri.Scheme == Uri.UriSchemeHttp && request.Sha256 is null && request.Sha1 is null && !request.AllowInsecure
+            return uri.Scheme == Uri.UriSchemeHttp && request.Expected is null && !request.AllowInsecure
                 ? "Adresse http sans empreinte : le fichier peut être modifié en route."
                 : null;
         }
@@ -268,8 +279,8 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             _origin = origin;
             _progress = progress;
             _rate = new TransferRate(_options.Time);
-            _checksum = (request.Sha256 ?? request.Sha1)?.Trim().ToLowerInvariant();
-            _algorithm = request.Sha256 is null && request.Sha1 is not null ? HashAlgorithmName.SHA1 : HashAlgorithmName.SHA256;
+            _checksum = request.Expected;
+            _algorithm = FileChecksum.AlgorithmOf(_checksum) ?? HashAlgorithmName.SHA256;
             _hash = IncrementalHash.CreateHash(_algorithm);
             _total = request.Size;
         }
@@ -424,7 +435,10 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
         private async Task<bool> ReceiveAsync(CancellationToken cancellationToken)
         {
             using var stall = new StallGuard(_options, cancellationToken);
-            await using var content = await stall.RunAsync(token => _origin.OpenAsync(_position, _validator, token)).ConfigureAwait(false);
+
+            // Un redirecteur peut changer de miroir, donc de marque de version : une empreinte connue garantit mieux le contenu.
+            var validator = _checksum is null ? _validator : null;
+            await using var content = await stall.RunAsync(token => _origin.OpenAsync(_position, validator, token)).ConfigureAwait(false);
             Accept(content);
             if (content.Offset == _position && content.Total == _position)
             {

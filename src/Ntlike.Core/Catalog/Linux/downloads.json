@@ -1,0 +1,1209 @@
+{
+  "shared": {
+    "ubuntu": [
+      {
+        "index": "https://cdimage.ubuntu.com/{id}/releases/",
+        "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+        "folders": [
+          "{name}/release/"
+        ],
+        "source": "Lu et vérifié le 2026-12-22."
+      },
+      {
+        "index": "https://old-releases.ubuntu.com/releases/{id}/",
+        "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+        "folders": [
+          "{name}/"
+        ],
+        "archive": true,
+        "source": "Lu et vérifié le 2026-12-22."
+      },
+      {
+        "index": "https://old-releases.ubuntu.com/releases/{id}/releases/",
+        "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+        "folders": [
+          "{name}/release/",
+          "{name}/"
+        ],
+        "archive": true,
+        "source": "Lu et vérifié le 2026-12-22."
+      }
+    ]
+  },
+  "systems": [
+    {
+      "id": "ubuntu",
+      "name": "Ubuntu",
+      "page": "https://ubuntu.com/download",
+      "source": "Versions et dates : distro-info-data 2026.10.12.",
+      "versions": [
+        { "version": "27.04", "codename": "tenacious", "date": "2027-04-22", "end": "2028-01-20" },
+        { "version": "26.10", "codename": "stonking", "date": "2026-10-15", "end": "2027-07-15" },
+        { "version": "26.04", "name": "26.04 LTS", "lts": true, "codename": "resolute", "date": "2026-04-23", "end": "2031-05-29" },
+        { "version": "25.10", "codename": "questing", "date": "2025-10-09", "end": "2026-07-09" },
+        { "version": "25.04", "codename": "plucky", "date": "2025-04-17", "end": "2026-01-15" },
+        { "version": "24.10", "codename": "oracular", "date": "2024-10-10", "end": "2025-07-10" },
+        { "version": "24.04", "name": "24.04 LTS", "lts": true, "codename": "noble", "date": "2024-04-25", "end": "2029-05-31" },
+        { "version": "23.10", "codename": "mantic", "date": "2023-10-12", "end": "2024-07-11" },
+        { "version": "23.04", "codename": "lunar", "date": "2023-04-20", "end": "2024-01-25" },
+        { "version": "22.10", "codename": "kinetic", "date": "2022-10-20", "end": "2023-07-20" },
+        { "version": "22.04", "name": "22.04 LTS", "lts": true, "codename": "jammy", "date": "2022-04-21", "end": "2027-06-01" },
+        { "version": "21.10", "codename": "impish", "date": "2021-10-14", "end": "2022-07-14" },
+        { "version": "21.04", "codename": "hirsute", "date": "2021-04-22", "end": "2022-01-20" },
+        { "version": "20.10", "codename": "groovy", "date": "2020-10-22", "end": "2021-07-22" },
+        { "version": "20.04", "name": "20.04 LTS", "lts": true, "codename": "focal", "date": "2020-04-23", "end": "2025-05-29" },
+        { "version": "19.10", "codename": "eoan", "date": "2019-10-17", "end": "2020-07-17" },
+        { "version": "19.04", "codename": "disco", "date": "2019-04-18", "end": "2020-01-23" },
+        { "version": "18.10", "codename": "cosmic", "date": "2018-10-18", "end": "2019-07-18" },
+        { "version": "18.04", "name": "18.04 LTS", "lts": true, "codename": "bionic", "date": "2018-04-26", "end": "2023-05-31" },
+        { "version": "17.10", "codename": "artful", "date": "2017-10-19", "end": "2018-07-19" },
+        { "version": "17.04", "codename": "zesty", "date": "2017-04-13", "end": "2018-01-13" },
+        { "version": "16.10", "codename": "yakkety", "date": "2016-10-13", "end": "2017-07-20" },
+        { "version": "16.04", "name": "16.04 LTS", "lts": true, "codename": "xenial", "date": "2016-04-21", "end": "2021-04-30" },
+        { "version": "15.10", "codename": "wily", "date": "2015-10-22", "end": "2016-07-28" },
+        { "version": "15.04", "codename": "vivid", "date": "2015-04-23", "end": "2016-02-04" },
+        { "version": "14.10", "codename": "utopic", "date": "2014-10-23", "end": "2015-07-23" },
+        { "version": "14.04", "name": "14.04 LTS", "lts": true, "codename": "trusty", "date": "2014-04-17", "end": "2019-04-25" },
+        { "version": "13.10", "codename": "saucy", "date": "2013-10-17", "end": "2014-07-17" },
+        { "version": "13.04", "codename": "raring", "date": "2013-04-25", "end": "2014-01-27" },
+        { "version": "12.10", "codename": "quantal", "date": "2012-10-18", "end": "2014-05-16" },
+        { "version": "12.04", "name": "12.04 LTS", "lts": true, "codename": "precise", "date": "2012-04-26", "end": "2017-04-28" },
+        { "version": "11.10", "codename": "oneiric", "date": "2011-10-13", "end": "2013-05-09" },
+        { "version": "11.04", "codename": "natty", "date": "2011-04-28", "end": "2012-10-28" },
+        { "version": "10.10", "codename": "maverick", "date": "2010-10-10", "end": "2012-04-10" },
+        { "version": "10.04", "name": "10.04 LTS", "lts": true, "codename": "lucid", "date": "2010-04-29", "end": "2013-05-09" },
+        { "version": "9.10", "codename": "karmic", "date": "2009-10-29", "end": "2011-04-30" },
+        { "version": "9.04", "codename": "jaunty", "date": "2009-04-23", "end": "2010-10-23" },
+        { "version": "8.10", "codename": "intrepid", "date": "2008-10-30", "end": "2010-04-30" },
+        { "version": "8.04", "name": "8.04 LTS", "lts": true, "codename": "hardy", "date": "2008-04-24", "end": "2011-05-12" },
+        { "version": "7.10", "codename": "gutsy", "date": "2007-10-18", "end": "2009-04-18" },
+        { "version": "7.04", "codename": "feisty", "date": "2007-04-19", "end": "2008-10-19" },
+        { "version": "6.10", "codename": "edgy", "date": "2006-10-26", "end": "2008-04-25" },
+        { "version": "6.06", "name": "6.06 LTS", "lts": true, "codename": "dapper", "date": "2006-06-01", "end": "2009-07-14" },
+        { "version": "5.10", "codename": "breezy", "date": "2005-10-12", "end": "2007-04-13" },
+        { "version": "5.04", "codename": "hoary", "date": "2005-04-08", "end": "2006-10-31" },
+        { "version": "4.10", "codename": "warty", "date": "2004-10-20", "end": "2006-04-30" }
+      ],
+      "editions": [
+        {
+          "match": "-(?:beta|rc|alpha)[-.\\d]",
+          "name": "Version d'essai"
+        },
+        { "match": "netboot", "name": "Démarrage réseau" },
+        { "match": "mini-iso", "name": "Mini" },
+        { "match": "\\.wsl$|-wsl-|wsl\\.rootfs", "name": "WSL" },
+        { "match": "-cloudimg-|/cloud-images|-uec-|disk1", "name": "Cloud" },
+        { "match": "ubuntu-base-|-core-(?:amd64|arm64|armhf|i386|powerpc|ppc64el)\\.tar", "name": "Base" },
+        { "match": "preinstalled-server", "name": "Serveur préinstallé" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "preinstalled", "name": "Préinstallée" },
+        { "match": "live-server", "name": "Serveur" },
+        { "match": "-server", "name": "Serveur" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-install-", "name": "Installeur texte" },
+        { "match": "-live-", "name": "Session live" },
+        { "match": "-dvd", "name": "DVD" },
+        { "match": "-netbook|-mobile|-mid-", "name": "Mobile" },
+        { "match": "-wubi-", "name": "Wubi" },
+        { "match": "-snappy-", "name": "Snappy" }
+      ],
+      "order": ["Bureau", "Serveur", "WSL", "Cloud", "Mini", "Démarrage réseau", "Base", "Installeur texte", "Session live", "DVD", "Mobile", "Bureau préinstallé", "Serveur préinstallé"],
+      "prefer": ["-desktop-amd64\\.iso$", "-live-server-amd64\\.iso$", "-(?:live|install)-i386\\.iso$"],
+      "sites": [
+        {
+          "index": "https://releases.ubuntu.com/",
+          "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+          "folders": [
+            "{name}/"
+          ],
+          "source": "Lu et vérifié le 2026-12-22."
+        },
+        {
+          "index": "https://cdimage.ubuntu.com/ubuntu/releases/",
+          "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+          "folders": [
+            "{name}/release/"
+          ],
+          "source": "Lu et vérifié le 2026-12-22."
+        },
+        {
+          "index": "https://old-releases.ubuntu.com/releases/",
+          "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+          "folders": [
+            "{name}/"
+          ],
+          "archive": true,
+          "source": "Lu et vérifié le 2026-12-22."
+        },
+        {
+          "index": "https://cloud-images.ubuntu.com/releases/",
+          "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+          "folders": [
+            "{name}/release/"
+          ],
+          "exclude": "-lxd\\.tar\\.xz$",
+          "source": "Lu et vérifié le 2026-12-22."
+        },
+        {
+          "index": "https://cdimage.ubuntu.com/ubuntu-base/releases/",
+          "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+          "folders": [
+            "{name}/release/"
+          ],
+          "source": "Lu et vérifié le 2026-12-22."
+        },
+        {
+          "index": "https://cdimage.ubuntu.com/ubuntu-mini-iso/releases/",
+          "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+          "folders": [
+            "{name}/release/"
+          ],
+          "source": "Lu et vérifié le 2026-12-22."
+        },
+        {
+          "index": "https://cdimage.ubuntu.com/ubuntu-legacy-server/releases/",
+          "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+          "folders": [
+            "{name}/release/"
+          ],
+          "archive": true,
+          "source": "Lu et vérifié le 2026-12-22."
+        }
+      ]
+    },
+    {
+      "id": "kubuntu",
+      "name": "Kubuntu",
+      "page": "https://kubuntu.org/getkubuntu/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "xubuntu",
+      "name": "Xubuntu",
+      "page": "https://xubuntu.org/download/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "lubuntu",
+      "name": "Lubuntu",
+      "page": "https://lubuntu.me/downloads/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "ubuntu-mate",
+      "name": "Ubuntu MATE",
+      "page": "https://ubuntu-mate.org/download/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "ubuntu-budgie",
+      "name": "Ubuntu Budgie",
+      "page": "https://ubuntubudgie.org/downloads/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "ubuntustudio",
+      "name": "Ubuntu Studio",
+      "page": "https://ubuntustudio.org/download/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "ubuntu-unity",
+      "name": "Ubuntu Unity",
+      "page": "https://ubuntuunity.org/download/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "ubuntucinnamon",
+      "name": "Ubuntu Cinnamon",
+      "page": "https://ubuntucinnamon.org/download/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "ubuntukylin",
+      "name": "Ubuntu Kylin",
+      "page": "https://www.ubuntukylin.com/downloads/download-en.html",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "edubuntu",
+      "name": "Edubuntu",
+      "page": "https://www.edubuntu.org/download/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "ubuntu-gnome",
+      "name": "Ubuntu GNOME",
+      "page": "https://cdimage.ubuntu.com/ubuntu-gnome/releases/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "mythbuntu",
+      "name": "Mythbuntu",
+      "page": "https://cdimage.ubuntu.com/mythbuntu/releases/",
+      "versionsOf": "ubuntu",
+      "use": "ubuntu",
+      "editions": [
+        { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
+        { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
+        { "match": "-desktop", "name": "Bureau" },
+        { "match": "-dvd", "name": "Bureau" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-alternate", "name": "Installeur texte" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-install|-server", "name": "Installeur texte" },
+        { "match": "-netbook|-mobile|-active", "name": "Mobile" },
+        { "match": "-addon-", "name": "Complément" }
+      ],
+      "order": ["Bureau", "Minimale"],
+      "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
+    },
+    {
+      "id": "debian",
+      "name": "Debian",
+      "page": "https://www.debian.org/distrib/",
+      "source": "Séries et dates : distro-info-data 2026.10.12.",
+      "versions": [
+        { "version": "testing", "name": "Essai (hebdomadaire)", "order": -1 },
+        { "version": "13", "codename": "trixie", "date": "2025-08-09", "end": "2030-06-30", "isSeries": true },
+        { "version": "12", "codename": "bookworm", "date": "2023-06-10", "end": "2028-06-30", "isSeries": true },
+        { "version": "11", "codename": "bullseye", "date": "2021-08-14", "end": "2026-08-31", "isSeries": true },
+        { "version": "10", "codename": "buster", "date": "2019-07-06", "end": "2024-06-30", "isSeries": true },
+        { "version": "9", "codename": "stretch", "date": "2017-06-17", "end": "2022-06-30", "isSeries": true },
+        { "version": "8", "codename": "jessie", "date": "2015-04-26", "end": "2020-06-30", "isSeries": true },
+        { "version": "7", "codename": "wheezy", "date": "2013-05-04", "end": "2018-05-31", "isSeries": true },
+        { "version": "6.0", "codename": "squeeze", "date": "2011-02-06", "end": "2016-02-29", "isSeries": true },
+        { "version": "5.0", "codename": "lenny", "date": "2009-02-14", "end": "2012-02-06", "isSeries": true },
+        { "version": "4.0", "codename": "etch", "date": "2007-04-08", "end": "2010-02-15", "isSeries": true },
+        { "version": "3.1", "codename": "sarge", "date": "2005-06-06", "end": "2008-03-31", "isSeries": true },
+        { "version": "3.0", "codename": "woody", "date": "2002-07-19", "end": "2006-06-30", "isSeries": true },
+        { "version": "2.2", "codename": "potato", "date": "2000-08-15", "end": "2003-06-30", "isSeries": true },
+        { "version": "2.1", "codename": "slink", "date": "1999-03-09", "end": "2000-10-30", "isSeries": true },
+        { "version": "2.0", "codename": "hamm", "date": "1998-07-24", "end": "2000-03-09", "isSeries": true },
+        { "version": "1.3", "codename": "bo", "date": "1997-06-05", "end": "1999-03-09", "isSeries": true },
+        { "version": "1.2", "codename": "rex", "date": "1996-12-12", "end": "1998-06-05", "isSeries": true },
+        { "version": "1.1", "codename": "buzz", "date": "1996-06-17", "end": "1997-06-05", "isSeries": true }
+      ],
+      "order": ["Installation réseau", "DVD", "CD", "Session live", "Cloud"],
+      "editions": [
+        { "match": "/cloud/.*nocloud", "name": "Cloud, sans cloud-init" },
+        { "match": "/cloud/", "name": "Cloud" },
+        { "match": "-live-.*|/live", "name": "Session live" },
+        { "match": "-netinst", "name": "Installation réseau" },
+        { "match": "-businesscard", "name": "Installation réseau, minimale" },
+        { "match": "-DVD-", "name": "DVD" },
+        { "match": "-BD-|-DLBD-", "name": "Blu-ray" },
+        { "match": "-CD-|-xfce-|-kde-|-lxde-|-light|-update-", "name": "CD" },
+        { "match": "-STICK", "name": "Clé USB" }
+      ],
+      "prefer": [
+        "^debian-\\d[\\d.]*-amd64-netinst\\.iso$",
+        "-amd64-netinst\\.iso$",
+        "-amd64-.*-?1\\.iso$",
+        "-i386-netinst\\.iso$"
+      ],
+      "sites": [
+        {
+          "index": "https://cdimage.debian.org/debian-cd/",
+          "match": "^(?<version>\\d+\\.\\d+(?:\\.\\d+)?)$",
+          "folders": [
+            "{name}/"
+          ],
+          "into": "^(?:amd64|arm64|armhf|armel|i386|ppc64el|ppc64|powerpc|riscv64|s390x|s390|mips|mipsel|mips64el|ia64|sparc|hppa|alpha|multi-arch|iso-cd|iso-dvd)$",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "index": "https://cdimage.debian.org/debian-cd/",
+          "match": "^(?<version>\\d+\\.\\d+(?:\\.\\d+)?)-live$",
+          "folders": [
+            "{name}/"
+          ],
+          "into": "^(?:amd64|arm64|armhf|armel|i386|ppc64el|ppc64|powerpc|riscv64|s390x|s390|mips|mipsel|mips64el|ia64|sparc|hppa|alpha|multi-arch|iso-hybrid)$",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "index": "https://cdimage.debian.org/cdimage/archive/",
+          "match": "^(?<version>\\d+\\.\\d+(?:\\.\\d+|_r\\d+)?)$",
+          "folders": [
+            "{name}/"
+          ],
+          "into": "^(?:amd64|arm64|armhf|armel|i386|ppc64el|ppc64|powerpc|riscv64|s390x|s390|mips|mipsel|mips64el|ia64|sparc|hppa|alpha|multi-arch|iso-cd|iso-dvd)$",
+          "archive": true,
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "index": "https://cdimage.debian.org/cdimage/archive/",
+          "match": "^(?<version>\\d+\\.\\d+(?:\\.\\d+)?)-live$",
+          "folders": [
+            "{name}/"
+          ],
+          "into": "^(?:amd64|arm64|armhf|armel|i386|ppc64el|ppc64|powerpc|riscv64|s390x|s390|mips|mipsel|mips64el|ia64|sparc|hppa|alpha|multi-arch|iso-hybrid)$",
+          "archive": true,
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "newest": true,
+          "only": "^\\d",
+          "folders": [
+            "https://cloud.debian.org/images/cloud/{codename}/latest/"
+          ],
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "only": "^testing$",
+          "folders": ["https://cdimage.debian.org/cdimage/weekly-builds/"],
+          "into": "^(?:amd64|arm64|armhf|armel|i386|ppc64el|ppc64|powerpc|riscv64|s390x|s390|mips|mipsel|mips64el|ia64|sparc|hppa|alpha|multi-arch|iso-cd|iso-dvd)$",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "fedora",
+      "name": "Fedora",
+      "page": "https://fedoraproject.org/",
+      "source": "Dates : osinfo-db 20260710.",
+      "versions": [
+        { "version": "44", "date": "2026-04-26", "end": "2027-06-02" },
+        { "version": "43", "date": "2025-10-28", "end": "2026-12-09" },
+        { "version": "42", "date": "2025-04-15", "end": "2026-05-13" },
+        { "version": "41", "date": "2024-10-29", "end": "2025-11-19" },
+        { "version": "40", "date": "2024-04-23", "end": "2025-05-13" },
+        { "version": "39", "date": "2023-11-07", "end": "2024-11-26" },
+        { "version": "38", "date": "2023-04-18", "end": "2024-05-14" },
+        { "version": "37", "date": "2022-11-15", "end": "2023-12-05" },
+        { "version": "36", "date": "2022-05-10", "end": "2023-05-16" },
+        { "version": "35", "date": "2021-11-02", "end": "2022-12-13" },
+        { "version": "34", "date": "2021-04-27", "end": "2022-06-07" },
+        { "version": "33", "date": "2020-10-27", "end": "2021-11-30" },
+        { "version": "32", "date": "2020-04-28", "end": "2021-05-25" },
+        { "version": "31", "date": "2019-10-29", "end": "2020-11-24" },
+        { "version": "30", "date": "2019-04-30", "end": "2020-05-26" },
+        { "version": "29", "date": "2018-10-30", "end": "2019-11-26" },
+        { "version": "28", "date": "2018-05-01", "end": "2019-05-29" },
+        { "version": "27", "date": "2017-11-14", "end": "2018-11-30" },
+        { "version": "26", "date": "2017-07-11", "end": "2018-05-29" },
+        { "version": "25", "date": "2016-11-22", "end": "2017-12-12" },
+        { "version": "24", "date": "2016-06-21", "end": "2017-08-08" },
+        { "version": "23", "date": "2015-11-03", "end": "2016-12-20" },
+        { "version": "22", "date": "2015-05-26", "end": "2016-07-19" },
+        { "version": "21", "date": "2014-12-09", "end": "2015-12-01" },
+        { "version": "20", "date": "2013-12-17", "end": "2015-06-23" },
+        { "version": "19", "date": "2013-07-02", "end": "2015-01-06" },
+        { "version": "18", "date": "2013-01-15", "end": "2014-01-14" },
+        { "version": "17", "date": "2012-05-29", "end": "2013-07-30" },
+        { "version": "16", "date": "2011-11-08", "end": "2013-02-12" },
+        { "version": "15", "date": "2011-05-24", "end": "2012-06-26" },
+        { "version": "14", "date": "2010-11-02", "end": "2011-12-09" },
+        { "version": "13", "date": "2010-05-25", "end": "2011-06-04" },
+        { "version": "12", "date": "2009-11-17", "end": "2010-12-02" },
+        { "version": "11", "date": "2009-06-09", "end": "2010-06-25" },
+        { "version": "10", "date": "2008-11-25", "end": "2009-12-17" },
+        { "version": "9", "date": "2008-05-13", "end": "2009-07-10" },
+        { "version": "8", "date": "2007-11-08", "end": "2009-01-07" },
+        { "version": "7", "date": "2007-05-31", "end": "2008-06-13" },
+        { "version": "6", "date": "2006-10-24", "end": "2007-12-07" },
+        { "version": "5", "date": "2006-03-20", "end": "2007-07-02" },
+        { "version": "4", "date": "2005-06-13", "end": "2006-08-07" },
+        { "version": "3", "date": "2004-11-08", "end": "2006-01-16" },
+        { "version": "2", "date": "2004-05-18", "end": "2005-04-11" },
+        { "version": "1", "date": "2003-11-05", "end": "2004-09-20" }
+      ],
+      "order": ["Workstation", "KDE", "Server", "Installation réseau"],
+      "editions": [
+        { "match": "/Cloud/", "name": "Cloud" },
+        { "match": "Fedora-Workstation", "name": "Workstation" },
+        { "match": "Fedora-KDE", "name": "KDE" },
+        { "match": "Fedora-Server", "name": "Server" },
+        { "match": "Fedora-Silverblue", "name": "Silverblue" },
+        { "match": "Fedora-Kinoite", "name": "Kinoite" },
+        { "match": "Fedora-Everything|netinst", "name": "Installation réseau" },
+        { "match": "/Labs/", "name": "Labs" },
+        { "match": "/Spins/|-Live-", "name": "Spins" },
+        { "match": "Fedora-.*DVD", "name": "DVD" }
+      ],
+      "prefer": ["^Fedora-Workstation-.*x86_64.*\\.iso$", "^Fedora-.*DVD.*\\.iso$"],
+      "sites": [
+        {
+          "kind": "fedora",
+          "index": "https://fedoraproject.org/releases.json",
+          "source": "Liste de Fedora Media Writer ; champs lus dans quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "index": "https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/",
+          "match": "^(?<version>\\d+)$",
+          "folders": [
+            "{name}/"
+          ],
+          "into": "^(?:Workstation|KDE|Server|Everything|Fedora|Live|Spins|Labs|Silverblue|Kinoite|Cloud|iso|images|x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64)$",
+          "archive": true,
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "centos-stream",
+      "name": "CentOS Stream",
+      "page": "https://www.centos.org/centos-stream/",
+      "versions": [
+        { "version": "10" },
+        { "version": "9" },
+        { "version": "8", "date": "2019-09-24", "end": "2024-05-31" }
+      ],
+      "editions": [
+        { "match": "dvd", "name": "DVD" },
+        { "match": "boot", "name": "Installation réseau" },
+        { "match": "GenericCloud|/images/", "name": "Cloud" }
+      ],
+      "prefer": ["latest-x86_64-dvd1\\.iso$", "-dvd1?\\.iso$"],
+      "sites": [
+        {
+          "index": "https://mirror.stream.centos.org/",
+          "match": "^(?<version>\\d+)-stream$",
+          "folders": [
+            "{name}/BaseOS/"
+          ],
+          "into": "^(?:iso|x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64)$",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "only": "^(?:9|10)$",
+          "folders": [
+            "https://cloud.centos.org/centos/{version}-stream/"
+          ],
+          "into": "^(?:images|x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64)$",
+          "include": "latest",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "only": "^8$",
+          "folders": ["https://vault.centos.org/8-stream/isos/"],
+          "into": "^(?:x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64)$",
+          "archive": true,
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "centos",
+      "name": "CentOS Linux",
+      "page": "https://www.centos.org/centos-linux/",
+      "versions": [
+        { "version": "8", "date": "2019-09-24", "end": "2021-12-31", "isSeries": true },
+        { "version": "7", "date": "2014-07-07", "end": "2024-06-30", "isSeries": true },
+        { "version": "6", "date": "2011-07-10", "end": "2020-11-30", "isSeries": true },
+        { "version": "5", "date": "2007-04-12", "end": "2017-03-31", "isSeries": true }
+      ],
+      "editions": [
+        { "match": "Everything", "name": "Complète" },
+        { "match": "Minimal", "name": "Minimale" },
+        { "match": "dvd|DVD", "name": "DVD" },
+        { "match": "NetInstall|netinstall|boot", "name": "Installation réseau" },
+        { "match": "Live", "name": "Session live" }
+      ],
+      "prefer": ["x86_64.*dvd1?.*\\.iso$"],
+      "sites": [
+        {
+          "index": "https://vault.centos.org/",
+          "match": "^(?<version>\\d+\\.\\d+(?:\\.\\d{4})?)$",
+          "folders": [
+            "{name}/isos/"
+          ],
+          "into": "^(?:x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64)$",
+          "archive": true,
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "almalinux",
+      "name": "AlmaLinux",
+      "page": "https://almalinux.org/get-almalinux/",
+      "versions": [
+        { "version": "10", "date": "2025-05-27", "isSeries": true },
+        { "version": "9", "date": "2022-05-26", "isSeries": true },
+        { "version": "8", "date": "2021-03-30", "isSeries": true }
+      ],
+      "editions": [
+        { "match": "-dvd", "name": "DVD" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-boot", "name": "Installation réseau" },
+        { "match": "-live|/live/", "name": "Session live" },
+        { "match": "/cloud/", "name": "Cloud" }
+      ],
+      "prefer": ["x86_64-dvd\\.iso$"],
+      "sites": [
+        {
+          "index": "https://repo.almalinux.org/almalinux/",
+          "match": "^(?<version>\\d+\\.\\d+)$",
+          "folders": [
+            "{name}/isos/",
+            "{name}/live/"
+          ],
+          "into": "^(?:x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64|x86_64_v2)$",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "index": "https://vault.almalinux.org/",
+          "match": "^(?<version>\\d+\\.\\d+)$",
+          "folders": [
+            "{name}/isos/",
+            "{name}/live/"
+          ],
+          "into": "^(?:x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64|x86_64_v2)$",
+          "archive": true,
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "newest": true,
+          "folders": [
+            "https://repo.almalinux.org/almalinux/{major}/cloud/"
+          ],
+          "into": "^(?:images|x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64|x86_64_v2)$",
+          "include": "latest",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "rocky",
+      "name": "Rocky Linux",
+      "page": "https://rockylinux.org/download",
+      "versions": [
+        { "version": "10", "date": "2025-06-11", "end": "2035-05-31", "isSeries": true },
+        { "version": "9", "date": "2022-07-14", "end": "2032-05-31", "isSeries": true },
+        { "version": "8", "date": "2021-06-21", "end": "2029-05-31", "isSeries": true }
+      ],
+      "order": ["DVD"],
+      "editions": [
+        { "match": "/live/", "name": "Session live" },
+        { "match": "-dvd", "name": "DVD" },
+        { "match": "-minimal", "name": "Minimale" },
+        { "match": "-boot", "name": "Installation réseau" },
+        { "match": "/images/", "name": "Cloud" }
+      ],
+      "prefer": ["x86_64-dvd1?\\.iso$"],
+      "sites": [
+        {
+          "index": "https://dl.rockylinux.org/pub/rocky/",
+          "match": "^(?<version>\\d+\\.\\d+)$",
+          "folders": [
+            "{name}/isos/",
+            "{name}/live/",
+            "{name}/images/"
+          ],
+          "into": "^(?:x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64)$",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "index": "https://dl.rockylinux.org/vault/rocky/",
+          "match": "^(?<version>\\d+\\.\\d+)$",
+          "folders": [
+            "{name}/isos/",
+            "{name}/live/",
+            "{name}/images/"
+          ],
+          "into": "^(?:x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64)$",
+          "archive": true,
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "oraclelinux",
+      "name": "Oracle Linux",
+      "page": "https://yum.oracle.com/oracle-linux-isos.html",
+      "versions": [
+        { "version": "10.1" },
+        { "version": "10.0" },
+        { "version": "9.7" },
+        { "version": "9.6" },
+        { "version": "9.5" },
+        { "version": "9.4" },
+        { "version": "9.3", "date": "2023-11-14" },
+        { "version": "9.2", "date": "2023-05-15" },
+        { "version": "9.1", "date": "2022-11-22" },
+        { "version": "9.0", "date": "2022-06-30" },
+        { "version": "8.10" },
+        { "version": "8.9", "date": "2023-11-21" },
+        { "version": "8.8", "date": "2023-05-23" },
+        { "version": "8.7", "date": "2022-11-15" },
+        { "version": "8.6", "date": "2022-05-16" },
+        { "version": "8.5", "date": "2021-11-16" },
+        { "version": "8.4", "date": "2021-05-26" },
+        { "version": "8.3", "date": "2020-11-13" },
+        { "version": "8.2", "date": "2020-05-06" },
+        { "version": "8.1", "date": "2019-11-15" },
+        { "version": "8.0", "date": "2019-07-18" },
+        { "version": "7.9", "date": "2020-10-07" },
+        { "version": "7.8", "date": "2020-04-08" },
+        { "version": "7.7", "date": "2019-08-15" }
+      ],
+      "editions": [
+        { "match": "-boot-uek|uek-boot", "name": "Installation réseau (UEK)" },
+        { "match": "-boot", "name": "Installation réseau" },
+        { "match": "-dvd", "name": "DVD" }
+      ],
+      "prefer": ["-x86_64-dvd\\.iso$"],
+      "sites": [
+        {
+          "kind": "files",
+          "index": "https://yum.oracle.com/oracle-linux-isos.html",
+          "match": "^OracleLinux-R(?<version>\\d+)-U(?<minor>\\d+)-",
+          "source": "Page officielle trouvée par recherche ; site non lu.",
+          "exclude": "-src-|source"
+        },
+        {
+          "files": [
+            {
+              "only": "^(?:8\\.\\d+|9\\.\\d|10\\.\\d)$",
+              "address": "https://yum.oracle.com/ISOS/OracleLinux/OL{major}/u{minor}/x86_64/OracleLinux-R{major}-U{minor}-x86_64-dvd.iso",
+              "checksum": "https://linux.oracle.com/security/gpg/checksum/OracleLinux-R{major}-U{minor}-Server-x86_64.checksum"
+            },
+            {
+              "only": "^7\\.[789]$",
+              "address": "https://yum.oracle.com/ISOS/OracleLinux/OL{major}/u{minor}/x86_64/OracleLinux-R{major}-U{minor}-Server-x86_64-dvd.iso",
+              "checksum": "https://linux.oracle.com/security/gpg/checksum/OracleLinux-R{major}-U{minor}-Server-x86_64.checksum"
+            }
+          ],
+          "source": "Noms : osinfo-db 20260710 et quickemu 4.9.9 ; empreintes : docs.oracle.com ; sites non lus."
+        }
+      ]
+    },
+    {
+      "id": "rhel",
+      "name": "Red Hat Enterprise Linux",
+      "page": "https://access.redhat.com/downloads/content/rhel",
+      "source": "Compte Red Hat demandé."
+    },
+    {
+      "id": "opensuse-leap",
+      "name": "openSUSE Leap",
+      "page": "https://get.opensuse.org/leap/",
+      "source": "Dates : osinfo-db 20260710.",
+      "versions": [
+        { "version": "16.0", "date": "2025-10-01" },
+        { "version": "15.6", "date": "2024-06-12" },
+        { "version": "15.5", "date": "2023-06-07" },
+        { "version": "15.4", "date": "2022-06-08", "end": "2023-12-31" },
+        { "version": "15.3", "date": "2021-06-02", "end": "2022-12-31" },
+        { "version": "15.2", "date": "2020-07-02", "end": "2022-01-04" },
+        { "version": "15.1", "date": "2019-05-22", "end": "2021-02-02" },
+        { "version": "15.0", "date": "2018-05-25", "end": "2019-12-03" },
+        { "version": "42.3", "date": "2017-07-26", "end": "2019-07-01", "order": -1 },
+        { "version": "42.2", "date": "2016-11-16", "end": "2018-01-26", "order": -1 },
+        { "version": "42.1", "date": "2015-11-04", "end": "2017-05-17", "order": -1 }
+      ],
+      "editions": [
+        { "match": "offline-installer|-DVD-", "name": "Complète" },
+        { "match": "online-installer|-NET-", "name": "Installation réseau" },
+        { "match": "/live/|-Live-|Rescue", "name": "Session live" },
+        { "match": "/appliances/|-VM|Cloud", "name": "Cloud" }
+      ],
+      "prefer": ["offline-installer-x86_64.*\\.iso$", "-DVD-x86_64.*\\.iso$"],
+      "sites": [
+        {
+          "index": "https://download.opensuse.org/distribution/leap/",
+          "match": "^(?<version>\\d+\\.\\d+)$",
+          "folders": [
+            "{name}/"
+          ],
+          "into": "^(?:iso|offline|installer|live|appliances|x86_64|aarch64|ppc64le|s390x|i386|i686|riscv64)$",
+          "files": [
+            {
+              "only": "^16\\.",
+              "address": "https://download.opensuse.org/distribution/leap/{version}/offline/Leap-{version}-offline-installer-x86_64.install.iso",
+              "checksum": ".sha512"
+            },
+            {
+              "only": "^16\\.",
+              "address": "https://download.opensuse.org/distribution/leap/{version}/offline/Leap-{version}-online-installer-x86_64.install.iso",
+              "checksum": ".sha512"
+            },
+            {
+              "only": "^15\\.[3-6]$",
+              "address": "https://download.opensuse.org/distribution/leap/{version}/iso/openSUSE-Leap-{version}-DVD-x86_64-Current.iso",
+              "checksum": ".sha256"
+            },
+            {
+              "only": "^15\\.[3-6]$",
+              "address": "https://download.opensuse.org/distribution/leap/{version}/iso/openSUSE-Leap-{version}-NET-x86_64-Current.iso",
+              "checksum": ".sha256"
+            },
+            {
+              "only": "^(?:15\\.[0-2]|42\\.)",
+              "address": "https://download.opensuse.org/distribution/leap/{version}/iso/openSUSE-Leap-{version}-DVD-x86_64.iso",
+              "checksum": ".sha256"
+            }
+          ],
+          "source": "Noms : osinfo-db 20260710 ; .sha512 depuis 16.0 : forum openSUSE ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "opensuse-tumbleweed",
+      "name": "openSUSE Tumbleweed",
+      "page": "https://get.opensuse.org/tumbleweed/",
+      "versions": [
+        { "version": "current", "name": "Actuelle" }
+      ],
+      "order": ["Complète"],
+      "editions": [
+        { "match": "MicroOS", "name": "MicroOS" },
+        { "match": "-DVD-", "name": "Complète" },
+        { "match": "-NET-", "name": "Installation réseau" },
+        { "match": "Live|Rescue", "name": "Session live" }
+      ],
+      "prefer": ["Tumbleweed-DVD-x86_64.*\\.iso$"],
+      "sites": [
+        {
+          "folders": ["https://download.opensuse.org/tumbleweed/iso/"],
+          "files": [
+            { "address": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Current.iso", "checksum": ".sha256" },
+            { "address": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-NET-x86_64-Current.iso", "checksum": ".sha256" },
+            { "address": "https://download.opensuse.org/tumbleweed/iso/openSUSE-MicroOS-DVD-x86_64-Current.iso", "checksum": ".sha256" }
+          ],
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "sles",
+      "name": "SUSE Linux Enterprise",
+      "page": "https://www.suse.com/download/sles/",
+      "source": "Compte SUSE demandé."
+    },
+    {
+      "id": "arch",
+      "name": "Arch Linux",
+      "page": "https://archlinux.org/download/",
+      "versions": [
+        { "version": "images", "name": "Disques virtuels", "order": -1 }
+      ],
+      "order": ["Installation"],
+      "editions": [
+        { "match": "cloudimg", "name": "Cloud" },
+        { "match": "\\.qcow2$", "name": "Disque virtuel" },
+        { "match": "\\.iso$", "name": "Installation" }
+      ],
+      "prefer": ["^archlinux-.*x86_64\\.iso$", "-basic\\.qcow2$"],
+      "sites": [
+        {
+          "kind": "arch",
+          "index": "https://archlinux.org/releng/releases/json/",
+          "folders": ["https://geo.mirror.pkgbuild.com/"],
+          "source": "Champs lus dans quickemu 4.9.9 ; site non lu."
+        },
+        {
+          "only": "^images$",
+          "folders": ["https://geo.mirror.pkgbuild.com/images/latest/"],
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "linuxmint",
+      "name": "Linux Mint",
+      "page": "https://linuxmint.com/download.php",
+      "editions": [
+        { "match": "cinnamon", "name": "Cinnamon" },
+        { "match": "xfce", "name": "Xfce" },
+        { "match": "mate", "name": "MATE" },
+        { "match": "kde", "name": "KDE" }
+      ],
+      "prefer": ["-cinnamon-64bit\\.iso$"],
+      "sites": [
+        {
+          "index": "https://mirrors.kernel.org/linuxmint/stable/",
+          "match": "^(?<version>\\d+(?:\\.\\d+)?)$",
+          "folders": [
+            "{name}/"
+          ],
+          "source": "Miroir cité par les pages de téléchargement de linuxmint.com et par quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "lmde",
+      "name": "Linux Mint Debian Edition",
+      "page": "https://linuxmint.com/download_lmde.php",
+      "editions": [
+        { "match": "cinnamon", "name": "Cinnamon" },
+        { "match": "mate", "name": "MATE" }
+      ],
+      "prefer": ["-cinnamon-64bit\\.iso$"],
+      "sites": [
+        {
+          "kind": "files",
+          "index": "https://mirrors.kernel.org/linuxmint/debian/",
+          "match": "^lmde-(?<version>\\d+)-",
+          "source": "Miroir cité par linuxmint.com ; dossier lu dans quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "kali",
+      "name": "Kali Linux",
+      "page": "https://www.kali.org/get-kali/",
+      "versions": [
+        { "version": "current", "name": "Actuelle", "order": 1 },
+        { "version": "weekly", "name": "Hebdomadaire", "order": -1 }
+      ],
+      "order": ["Installation", "Session live"],
+      "editions": [
+        { "match": "-installer-netinst|netinst", "name": "Installation réseau" },
+        { "match": "-installer-everything", "name": "Complète" },
+        { "match": "-installer-purple", "name": "Purple" },
+        { "match": "-installer", "name": "Installation" },
+        { "match": "-live", "name": "Session live" },
+        { "match": "-(?:qemu|vmware|virtualbox|hyperv|cloud|generic-cloud)", "name": "Disque virtuel" }
+      ],
+      "prefer": ["-installer-amd64\\.iso$"],
+      "sites": [
+        {
+          "index": "https://cdimage.kali.org/",
+          "match": "^(?:kali-)?(?<version>\\d{4}\\.\\d+[a-z]?|current|weekly)$",
+          "folders": [
+            "{name}/"
+          ],
+          "source": "Dossiers current et kali-weekly : quickemu 4.9.9 et osinfo-db ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "proxmox-ve",
+      "name": "Proxmox VE",
+      "page": "https://www.proxmox.com/en/downloads",
+      "editions": [
+        { "match": "\\.iso$", "name": "Installation" }
+      ],
+      "prefer": ["\\.iso$"],
+      "sites": [
+        {
+          "kind": "files",
+          "index": "https://enterprise.proxmox.com/iso/",
+          "match": "^proxmox-ve_(?<version>\\d+\\.\\d+)-",
+          "source": "quickemu 4.9.9 et page de Proxmox trouvée par recherche ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "alpine",
+      "name": "Alpine Linux",
+      "page": "https://alpinelinux.org/downloads/",
+      "source": "Dates : osinfo-db 20260710.",
+      "versions": [
+        { "version": "3.24", "date": "2026-06-09", "end": "2028-06-01" },
+        { "version": "3.23", "date": "2025-12-03", "end": "2027-11-01" },
+        { "version": "3.22", "date": "2025-05-30", "end": "2027-05-01" },
+        { "version": "3.21", "date": "2024-12-05", "end": "2026-11-01" },
+        { "version": "3.20", "date": "2024-05-22", "end": "2026-04-01" },
+        { "version": "3.19", "date": "2023-12-07", "end": "2025-11-01" },
+        { "version": "3.18", "date": "2023-05-09", "end": "2025-05-09" },
+        { "version": "3.17", "date": "2022-11-22", "end": "2024-11-22" },
+        { "version": "3.16", "date": "2022-05-23", "end": "2024-05-23" },
+        { "version": "3.15", "date": "2021-12-01", "end": "2023-11-01" },
+        { "version": "3.14", "date": "2021-06-15", "end": "2023-05-01" },
+        { "version": "3.13", "date": "2021-01-14", "end": "2022-11-01" },
+        { "version": "3.12", "date": "2020-05-29", "end": "2022-05-01" },
+        { "version": "3.11", "date": "2019-12-29", "end": "2021-11-01" },
+        { "version": "3.10", "date": "2019-06-19", "end": "2021-05-01" },
+        { "version": "3.9", "date": "2019-01-29", "end": "2020-11-01" },
+        { "version": "3.8", "date": "2018-06-26", "end": "2020-05-01" },
+        { "version": "3.7", "date": "2017-11-30", "end": "2019-11-01" },
+        { "version": "3.6", "date": "2017-05-24", "end": "2019-05-01" },
+        { "version": "3.5", "date": "2016-12-22", "end": "2018-11-01" }
+      ],
+      "editions": [
+        { "match": "-standard-", "name": "Standard" },
+        { "match": "-extended-", "name": "Étendue" },
+        { "match": "-virt-", "name": "Machine virtuelle" },
+        { "match": "-xen-", "name": "Xen" },
+        { "match": "-netboot-", "name": "Démarrage réseau" },
+        { "match": "-minirootfs-", "name": "Système racine" },
+        { "match": "-rpi-|-uboot-", "name": "Carte ARM" },
+        { "match": "^/alpine/.*/alpine-\\d", "name": "Standard" }
+      ],
+      "prefer": [
+        "^alpine-standard-[\\d.]+-x86_64\\.iso$"
+      ],
+      "sites": [
+        {
+          "index": "https://dl-cdn.alpinelinux.org/alpine/",
+          "match": "^v(?<version>\\d+\\.\\d+)$",
+          "folders": [
+            "{name}/releases/"
+          ],
+          "into": "^(?:x86_64|x86|aarch64|armhf|armv7|ppc64le|s390x|riscv64|loongarch64)$",
+          "source": "osinfo-db 20260710 et quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "manjaro",
+      "name": "Manjaro",
+      "page": "https://manjaro.org/products/download/x86",
+      "versions": [
+        { "version": "current", "name": "Actuelle" }
+      ],
+      "editions": [],
+      "prefer": ["plasma-(?!.*minimal)", "xfce-(?!.*minimal)"],
+      "sites": [
+        {
+          "kind": "manjaro",
+          "folders": ["https://gitlab.manjaro.org/web/iso-info/-/raw/master/file-info.json"],
+          "source": "Adresse et forme lues dans quickemu 4.9.9 ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "popos",
+      "name": "Pop!_OS",
+      "page": "https://system76.com/pop/download",
+      "versions": [
+        { "version": "26.04", "name": "26.04 LTS", "lts": true },
+        { "version": "24.04", "name": "24.04 LTS", "lts": true },
+        { "version": "22.04", "name": "22.04 LTS", "lts": true },
+        { "version": "20.04", "name": "20.04 LTS", "lts": true, "date": "2020-04-30" }
+      ],
+      "editions": [
+        { "match": "_nvidia_|nvidia", "name": "NVIDIA" },
+        { "match": "_intel_|intel|generic", "name": "Standard" }
+      ],
+      "prefer": ["intel|generic"],
+      "sites": [
+        {
+          "kind": "popOs",
+          "folders": [
+            "https://api.pop-os.org/builds/{version}/intel",
+            "https://api.pop-os.org/builds/{version}/nvidia"
+          ],
+          "source": "Adresse et champs lus dans quickemu 4.9.9 ; aucune documentation officielle ; site non lu."
+        }
+      ]
+    },
+    {
+      "id": "zorin",
+      "name": "Zorin OS",
+      "page": "https://zorin.com/os/download/",
+      "source": "Aucune liste officielle."
+    },
+    {
+      "id": "elementary",
+      "name": "elementary OS",
+      "page": "https://elementary.io/",
+      "source": "Aucune liste officielle ; adresses à durée limitée."
+    },
+    {
+      "id": "nixos",
+      "name": "NixOS",
+      "page": "https://nixos.org/download/",
+      "versions": [
+        { "version": "26.11" },
+        { "version": "26.05" },
+        { "version": "25.11", "date": "2025-11-30", "end": "2026-06-30" },
+        { "version": "25.05", "date": "2025-05-23", "end": "2025-12-31" },
+        { "version": "24.11", "date": "2024-11-30", "end": "2025-06-30" },
+        { "version": "24.05", "date": "2024-05-31", "end": "2024-12-31" },
+        { "version": "23.11", "date": "2023-11-29", "end": "2024-06-30" },
+        { "version": "23.05", "date": "2023-05-31", "end": "2023-12-31" },
+        { "version": "22.11", "date": "2022-11-30", "end": "2023-06-30" },
+        { "version": "22.05", "date": "2022-05-30", "end": "2022-12-31" },
+        { "version": "21.11", "date": "2021-11-30", "end": "2022-06-30" },
+        { "version": "21.05", "date": "2021-05-31", "end": "2021-12-31" },
+        { "version": "20.09", "date": "2020-10-27", "end": "2021-06-30" },
+        { "version": "20.03", "date": "2020-04-20", "end": "2020-10-31" },
+        { "version": "19.09" },
+        { "version": "19.03" },
+        { "version": "unstable", "name": "Instable", "order": -1 }
+      ],
+      "editions": [
+        { "match": "-graphical-", "name": "Graphique" },
+        { "match": "-gnome-", "name": "GNOME" },
+        {
+          "match": "-plasma[56]-",
+          "name": "Plasma"
+        },
+        { "match": "-minimal-", "name": "Minimale" },
+        { "match": "\\.ova$", "name": "Disque virtuel" }
+      ],
+      "prefer": ["^nixos-graphical-.*x86_64", "^nixos-(?:gnome|plasma5)-.*x86_64"],
+      "sites": [
+        {
+          "kind": "nixOs",
+          "folders": [
+            "https://channels.nixos.org/nixos-{version}"
+          ],
+          "include": "nixos-",
+          "exclude": "nixexprs",
+          "source": "Lu et vérifié le 2026-12-22."
+        }
+      ]
+    }
+  ]
+}

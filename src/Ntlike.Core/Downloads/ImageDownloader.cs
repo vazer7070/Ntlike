@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Ntlike.Core.Downloads.Linux;
 
 namespace Ntlike.Core.Downloads;
 
@@ -94,7 +95,7 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
                 continue;
             }
 
-            var request = new DownloadRequest { Address = source, Destination = library.FilePath(entry), Sha256 = hash, AllowInsecure = allowInsecure };
+            var request = new DownloadRequest { Address = source, Destination = library.FilePath(entry), Checksum = hash, AllowInsecure = allowInsecure };
             if (await downloader.CanContinueAsync(request, cancellationToken).ConfigureAwait(false))
             {
                 library.Save(entry with { Address = source, AllowInsecure = allowInsecure });
@@ -107,7 +108,7 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
     public static async Task<LibraryEntry?> CheckAsync(string path, LibraryEntry entry, IProgress<DownloadProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if ((entry.Sha256 ?? entry.Sha1) is not { } expected)
+        if (entry.Expected is not { } expected)
         {
             return null;
         }
@@ -121,7 +122,7 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
                 return null;
             }
 
-            using var hash = IncrementalHash.CreateHash(entry.Sha256 is null ? HashAlgorithmName.SHA1 : HashAlgorithmName.SHA256);
+            using var hash = IncrementalHash.CreateHash(FileChecksum.AlgorithmOf(expected) ?? HashAlgorithmName.SHA256);
             var buffer = new byte[1024 * 1024];
             var done = 0L;
             var shown = 0L;
@@ -164,6 +165,7 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
                 Size = entry.Size,
                 Sha256 = entry.Sha256,
                 Sha1 = entry.Sha1,
+                Checksum = entry.Checksum,
                 AllowInsecure = entry.AllowInsecure,
                 Language = entry.Image?.Language,
                 ExtraSpace = entry.NeedsPreparation && canPrepare ? MediaPreparer.EstimateSpace(entry.Size ?? 0) : 0,
@@ -204,14 +206,15 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
             throw new DownloadException(DownloadErrorKind.Encrypted, "Fichier chiffré par Microsoft : NTLike ne peut pas l'utiliser.");
         }
 
-        if (kind == WindowsImageFileKind.Unknown && !received.IsVerified)
+        var linux = kind == WindowsImageFileKind.Unknown ? ReadLinuxExtension(partial) : null;
+        if (kind == WindowsImageFileKind.Unknown && linux is null && !received.IsVerified)
         {
-            throw new DownloadException(DownloadErrorKind.NotAnImage, "Le fichier reçu n'est pas une image Windows.");
+            throw new DownloadException(DownloadErrorKind.NotAnImage, "Le fichier reçu n'est pas une image.");
         }
 
         try
         {
-            if (entry.Image is null && !keepExtension && WindowsImageFile.ExtensionOf(partial, entry.Extension, received.FileName) is var extension && extension != entry.Extension)
+            if (entry is { Image: null, Linux: null } && !keepExtension && ExtensionOf(partial, entry.Extension, received.FileName, linux) is var extension && extension != entry.Extension)
             {
                 entry = library.Retype(entry, extension);
             }
@@ -227,6 +230,25 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex);
+        }
+    }
+
+    /// <summary>L'extension déclarée reste si le contenu lui convient ; sinon celle du nom donné par le serveur, puis celle du contenu.</summary>
+    private static string ExtensionOf(string partial, string declared, string serverName, string? linux) =>
+        linux is null ? WindowsImageFile.ExtensionOf(partial, declared, serverName)
+        : declared != ".iso" && LinuxFileNames.IsImage("image" + declared) ? declared
+        : LinuxFileNames.IsImage(serverName) && LinuxFileNames.ExtensionOf(serverName) is not ".iso" and var named ? named
+        : linux;
+
+    private static string? ReadLinuxExtension(string path)
+    {
+        try
+        {
+            return LinuxFileNames.ExtensionOfContent(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DownloadException(DownloadErrorKind.Disk, "Lecture impossible du fichier reçu.", ex);
         }
     }
 
