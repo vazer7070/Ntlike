@@ -60,6 +60,22 @@ public class UpdatesViewModelTests
     });
 
     [Fact]
+    public void AnEnablementPackageIsNamedAndSortedAfterTheCumulativeUpdate() => UiThread.Run(async () =>
+    {
+        const string enablement = @"D:\MAJ\windows11.0-kb5099999-x64.msu";
+        using var host = new IntegrateHost().WithFiles(Cumulative);
+        host.Inputs.AddFile(enablement, 170_000);
+        var page = Open(host, new UpdatePackage { Path = enablement }, new UpdatePackage { Path = Cumulative });
+        await page.OnActivatedAsync();
+
+        Assert.Equal("Paquet d'activation", page.Packages[0].KindText);
+        Assert.Equal("Reconnu à la taille du fichier", page.Packages[0].Detection);
+        page.SortRecommendedCommand.Execute(null);
+
+        Assert.Equal([Cumulative, enablement], PresetPaths(host));
+    });
+
+    [Fact]
     public void AddFilesWritesThePresetAndSkipsDuplicates() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost().WithFiles(Checkpoint, Cumulative);
@@ -328,7 +344,7 @@ public class UpdatesViewModelTests
         item.Enabled = false;
         Assert.False(model.Enabled);
         Assert.True(host.Session.IsDirty);
-        Assert.Equal(11, item.KindChoices.Count);
+        Assert.Equal(12, item.KindChoices.Count);
         Assert.Equal("Automatique", item.KindChoices[0].Label);
     });
 

@@ -20,6 +20,7 @@ public class UpdateClassifierTests
     [InlineData(@"D:\U\safeos.cab", UpdateKind.SafeOS, UpdateKindSource.FileName)]
     [InlineData(@"D:\U\setupdu.cab", UpdateKind.SetupDynamicUpdate, UpdateKindSource.FileName)]
     [InlineData(@"D:\U\kb5043080-checkpoint.msu", UpdateKind.Checkpoint, UpdateKindSource.FileName)]
+    [InlineData(@"D:\U\windows10.0-kb5015684-x64_d2721bd1.msu", UpdateKind.Enablement, UpdateKindSource.FileName)]
     [InlineData(@"D:\U\contoso-hotfix.cab", UpdateKind.Other, UpdateKindSource.Default)]
     [InlineData(@"D:\U\windows11.0-kb5050575-x64_aaaa.cab", UpdateKind.Other, UpdateKindSource.Default)]
     public void Classify_UsesFileNameMarkers(string path, UpdateKind kind, UpdateKindSource source)
@@ -113,6 +114,7 @@ public class UpdateClassifierTests
     [InlineData(UpdateKind.ServicingStack, ImageTargets.All)]
     [InlineData(UpdateKind.Cumulative, ImageTargets.All)]
     [InlineData(UpdateKind.Checkpoint, ImageTargets.Install | ImageTargets.Boot)]
+    [InlineData(UpdateKind.Enablement, ImageTargets.Install)]
     [InlineData(UpdateKind.DotNet, ImageTargets.Install)]
     [InlineData(UpdateKind.LanguagePack, ImageTargets.Install)]
     [InlineData(UpdateKind.FeatureOnDemand, ImageTargets.Install)]

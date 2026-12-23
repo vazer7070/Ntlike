@@ -217,6 +217,12 @@ signalé. Un dossier source introuvable sur l'ordinateur de construction donne `
 4. à défaut : un .msu avec un numéro KB est une mise à jour cumulative, le reste est « autre » (avertissement
    `NTL-UPD-007`).
 
+Paquet d'activation (`Enablement`, ex. KB5054156, 24H2 vers 25H2) : il dépend de la mise à jour cumulative et DISM
+l'ignorerait à côté d'elle. Il est reconnu à son numéro KB s'il est connu, sinon à sa taille : un .msu de moins de 5 Mo que
+rien d'autre que son dossier ne désigne ne peut pas être une mise à jour cumulative ni un point de contrôle (plus de 100 Mo).
+Entre les deux, à partir de la build 26100, un .msu supposé cumulatif à côté d'une vraie mise à jour cumulative est traité
+comme « autre » (`NTL-UPD-007`).
+
 Le numéro KB, l'architecture (`x64`/`amd64`, `x86`, `arm64` dans le nom ou nom de dossier exact) et la langue
 (`fr-fr`…) sont extraits du nom. `WSUSSCAN.cab` est ignoré.
 
@@ -224,7 +230,7 @@ Le numéro KB, l'architecture (`x64`/`amd64`, `x86`, `arm64` dans le nom ou nom 
 
 | Image | Types intégrés |
 |---|---|
-| install.wim | pile de maintenance, cumulative, point de contrôle, .NET, module linguistique, fonctionnalité à la demande, autre |
+| install.wim | pile de maintenance, cumulative, point de contrôle, paquet d'activation, .NET, module linguistique, fonctionnalité à la demande, autre |
 | WinRE | pile de maintenance, cumulative (pour sa pile de maintenance), composant Windows PE, Safe OS, autre |
 | boot.wim, WinPE du kit | pile de maintenance, cumulative, point de contrôle, composant Windows PE, autre |
 
@@ -241,7 +247,7 @@ choisir. Un paquet d'une autre architecture que l'image, quand les deux sont con
    cumulative (`updates-cu-ssu`), pour sa pile de maintenance ;
 3. modules linguistiques (`updates-lp`), fonctionnalités à la demande (`updates-fod`), capacités (`capabilities-add`) ;
 4. mise à jour cumulative (`updates-cu`, seconde passe le cas échéant) ;
-5. autres paquets (`updates-other`) ;
+5. paquet d'activation (`updates-enablement`), puis autres paquets (`updates-other`) ;
 6. .NET (`updates-dotnet`) ; si NetFx3 est activé, la mise à jour cumulative est appliquée de nouveau après
    l'activation (`updates-cu-netfx3`, `NTL-UPD-018`) et les mises à jour .NET la suivent (`NTL-UPD-013`) : la charge
    utile de NetFx3 provient du support d'origine ;
@@ -442,7 +448,7 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 |---|---|---|
 | `UpdatePackage.Kind` (`UpdateKind`) | `Auto` | Type du paquet quand le nom ne suffit pas (Safe OS, Setup DU, pile de maintenance autonome…). |
 | `UpdatePackage.Recurse` | `true` | Parcours des sous-dossiers d'un dossier inspecté. |
-| `UpdateKind` (énumération) | — | `Auto`, `ServicingStack`, `Cumulative`, `Checkpoint`, `DotNet`, `SafeOS`, `SetupDynamicUpdate`, `LanguagePack`, `FeatureOnDemand`, `WinPEComponent`, `Other`. |
+| `UpdateKind` (énumération) | — | `Auto`, `ServicingStack`, `Cumulative`, `Checkpoint`, `Enablement`, `DotNet`, `SafeOS`, `SetupDynamicUpdate`, `LanguagePack`, `FeatureOnDemand`, `WinPEComponent`, `Other`. |
 | `DriverOptions.RemoveDriverTargets` (`ImageTargets`) | `Install` | Images où `removeDrivers` s'applique. |
 
 ## Sécurité
