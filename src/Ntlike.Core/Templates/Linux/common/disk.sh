@@ -227,8 +227,11 @@ ntl_disk_loaders() {
         cp -L -- "/usr/lib/shim/shim$short.efi.signed" "$out/efi/EFI/BOOT/BOOT${short^^}.EFI"
         cp -L -- "/usr/lib/shim/shim$short.efi.signed" "$out/efi/EFI/$brand/shim$short.efi"
         # Sans ce fichier ni ces réponses, une mise à jour de GRUB ou de shim n'atteindrait jamais le disque.
-        mkdir -p -- "$folder/$machine-efi"
-        : >"$folder/$machine-efi/core.efi"
+        path=$folder/${machine/aarch64/arm64}-efi
+        mkdir -p -- "$path"
+        : >"$path/core.efi"
+        # Le menu charge quelques modules, comme après grub-install.
+        find "/usr/lib/grub/${path##*/}" -maxdepth 1 \( -name '*.mod' -o -name '*.lst' \) -exec cp -t "$path" -- {} + 2>/dev/null || true
         printf 'grub-pc grub-%s/cloud_style_installation boolean true\n' pc efi | debconf-set-selections 2>/dev/null || true
     elif [ -f "/usr/share/efi/$machine/shim.efi" ] && [ -f "/usr/share/efi/$machine/grub.efi" ]; then
         brand=$NTL_ID
