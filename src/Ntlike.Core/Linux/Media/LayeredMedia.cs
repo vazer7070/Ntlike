@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
@@ -22,10 +23,11 @@ public abstract class LayeredMedia : LinuxMedia
         foreach (var part in work.Targets)
         {
             var target = part.Target;
+            var id = LinuxShell.Quote(target.Id);
             var ranges = string.Join(' ', target.Layers.Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.Offset}:{l.Size}")));
             yield return Host(
                 context, target, "mount", "Ouverture de l'image", PlanPhase.Mount,
-                context.HostScript($"mount-{target.Id}", $"ntl_open_layers {target.Id} \"$SOURCE\" {ranges}", new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath }),
+                context.HostScript($"mount-{target.Id}", $"ntl_open_layers {id} \"$SOURCE\" {ranges}", new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath }),
                 [.. target.Layers.Select(l => $"{l.Name}, {FrenchFormat.Size(l.Size)}")]);
             foreach (var step in Edit(context, part))
             {
@@ -39,7 +41,7 @@ public abstract class LayeredMedia : LinuxMedia
 
             yield return Host(
                 context, target, "pack", "Système de fichiers", PlanPhase.Export,
-                context.HostScript($"pack-{target.Id}", $"ntl_close_layers {target.Id}\nntl_pack_layer {target.Id} {Compression(context.Options.Output.Compression)}"),
+                context.HostScript($"pack-{target.Id}", $"ntl_close_layers {id}\nntl_pack_layer {id} {Compression(context.Options.Output.Compression)}"),
                 "Couche des modifications");
         }
 

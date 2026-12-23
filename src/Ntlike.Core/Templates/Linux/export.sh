@@ -18,10 +18,12 @@ ntl_list() {
 @@LIST@@
 }
 
-# Secret demandé au lancement, ou lu dans le dossier de --secrets ; transmis aux étapes par leur entrée standard.
+# ntl_ask NOM [fichier] : secret demandé au lancement, ou lu dans le dossier de --secrets ; transmis aux étapes par leur entrée standard.
+# « fichier » : il a plusieurs lignes, le chemin d'un fichier qui le contient est demandé.
 ntl_ask() {
-    local value
-    if [ -n "$NTL_SECRETS" ]; then value=$(cat -- "$NTL_SECRETS/$1") || return 1; else read -rs -p "$1 : " value </dev/tty; echo >/dev/tty; fi
+    local value path=$NTL_SECRETS/$1
+    if [ -z "$NTL_SECRETS" ] && [ -n "${2:-}" ]; then IFS= read -r -p "Fichier de $1 : " path </dev/tty || return 1; fi
+    if [ -n "$NTL_SECRETS${2:-}" ]; then value=$(cat -- "$path") || return 1; else IFS= read -rs -p "$1 : " value </dev/tty || return 1; echo >/dev/tty; fi
     printf -v "secret_$1" '%s' "$(printf '%s' "$value" | base64 -w0)"
 }
 
@@ -35,9 +37,18 @@ ntl_send() {
 declare -A NTL_SECRET_FILES
 ntl_ask_file() {
     local path
-    if [ -n "$NTL_SECRETS" ]; then path=$NTL_SECRETS/$1; else read -r -p "Fichier à écrire dans $2 ($1) : " path </dev/tty; fi
+    if [ -n "$NTL_SECRETS" ]; then path=$NTL_SECRETS/$1; else IFS= read -r -p "Fichier à écrire dans $2 ($1) : " path </dev/tty; fi
     [ -r "$path" ] || { printf 'Fichier illisible : %s\n' "$path" >&2; return 1; }
     NTL_SECRET_FILES[$1]=$path
+}
+
+# ntl_write_secrets CHEMIN VARIABLE:SECRET… : fichier des secrets d'une étape jointe à un support.
+ntl_write_secrets() {
+    local path=$1
+    shift
+    mkdir -p -- "$(dirname -- "$path")"
+    (umask 077; { echo '@@SECRETS_HEADER@@'; ntl_send "$@"; } >"$path")
+    ntl_give "$path"
 }
 
 # ntl_write_secret NOM CHEMIN
@@ -85,7 +96,8 @@ ntl_step() {
     local line code=1 end="##ntlike end $RANDOM$RANDOM$RANDOM" shown='' i
     printf '[%s/@@COUNT@@] %s\n' "$1" "$2"
     # Lu jusqu'à la marque de fin, pas jusqu'à la fin du tube : un démon laissé par l'étape la tiendrait ouverte.
-    exec 6< <("step_$1" </dev/null 2>&1; printf '\n%s %s\n' "$end" "$?")
+    # Une commande qui échoue arrête l'étape, comme dans une construction.
+    exec 6< <( (set -e; "step_$1") </dev/null 2>&1; printf '\n%s %s\n' "$end" "$?")
     while IFS= read -r line <&6; do
         case $line in
             "$end "*) code=${line##* }; break ;;
@@ -113,11 +125,13 @@ ntl_main() {
     local pair
     NTL_FAILED=0 NTL_MISSING=''
     trap 'exit 130' INT TERM HUP
+    set -e
     ntl_dirs "$1" "$1/share"
     mkdir -p -- "$NTL_SHARE"
     for pair in "${NTL_MAPS[@]}"; do printf '%s\t%s\n' "${pair%%=*}" "${pair#*=}"; done >"$NTL_SHARE/maps"
-    ntl_open || exit 1
+    ntl_open
     ntl_files
+    set +e
 @@CHECK@@
     [ -z "$NTL_MISSING" ] || exit 1
 @@RUN@@

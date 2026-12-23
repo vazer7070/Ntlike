@@ -92,16 +92,15 @@ internal sealed class LinuxShellSession : ILinuxSession
                 call.Append(CultureInfo.InvariantCulture, $"ntl_input {LinuxShell.Quote(input.Name)} {LinuxShell.Quote(input.HostPath)}\n");
             }
 
-            var place = script.Place == LinuxPlace.Host ? "host" : "root";
             if (script.Secrets.Count > 0)
             {
                 // Lus par l'étape sur son entrée standard : jamais dans un fichier que voit l'image.
                 await SendFileAsync("secret", script.Name, LinuxShell.Secrets(script.Secrets)).ConfigureAwait(false);
-                call.Append(CultureInfo.InvariantCulture, $"exec 5<\"$NTLIKE_SECRETS/{script.Name}\"\nrm -f -- \"$NTLIKE_SECRETS/{script.Name}\"\nntl_run {place} {script.Name} <&5 5<&-\n");
+                call.Append(CultureInfo.InvariantCulture, $"exec 5<\"$NTLIKE_SECRETS/{script.Name}\"\nrm -f -- \"$NTLIKE_SECRETS/{script.Name}\"\n{script.Call} <&5 5<&-\n");
             }
             else
             {
-                call.Append(CultureInfo.InvariantCulture, $"ntl_run {place} {script.Name}\n");
+                call.Append(script.Call).Append('\n');
             }
 
             // Résultats rendus à l'utilisateur qui a lancé NTLike par sudo.

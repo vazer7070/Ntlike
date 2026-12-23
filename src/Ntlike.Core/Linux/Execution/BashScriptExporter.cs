@@ -49,9 +49,12 @@ public sealed partial class BashScriptExporter
             }
         }
 
-        foreach (var (file, name) in SecretFiles(plan))
+        foreach (var file in Files(plan))
         {
-            found[name] = file.Content;
+            foreach (var (_, name, content) in file.Questions)
+            {
+                found[name] = content;
+            }
         }
 
         return found;
@@ -88,28 +91,60 @@ public sealed partial class BashScriptExporter
 
     private static IEnumerable<PlanAction> Actions(BuildPlan plan) => plan.Steps.SelectMany(s => s.Actions.Concat(s.Finally));
 
-    /// <summary>Nom de chaque secret : sa variable, suivie du nom de l'étape si plusieurs l'emploient, peut-être avec d'autres valeurs.</summary>
+    /// <summary>Nom de chaque secret : sa variable, suivie du nom de l'étape si plusieurs l'emploient avec des valeurs différentes.</summary>
     private static Dictionary<(LinuxScript Script, string Name), string> Names(BuildPlan plan) => Actions(plan).OfType<LinuxScriptAction>()
         .SelectMany(a => a.Script.Secrets.Keys.Select(name => (a.Script, Name: name)))
         .Distinct()
         .GroupBy(s => s.Name, StringComparer.Ordinal)
-        .SelectMany(g => g.Select(s => (Key: s, Name: g.Count() == 1 ? s.Name : s.Name + "_" + UnsafeVariable().Replace(s.Script.Name, "_"))))
+        .SelectMany(g =>
+        {
+            var isShared = g.Select(s => s.Script.Secrets[s.Name]).Distinct(StringComparer.Ordinal).Count() == 1;
+            return g.Select(s => (Key: s, Name: isShared ? s.Name : s.Name + "_" + UnsafeVariable().Replace(s.Script.Name, "_")));
+        })
         .ToDictionary(s => s.Key, s => s.Name);
 
-    /// <summary>Fichiers au contenu secret, et leur nom dans le dossier de <c>--secrets</c>.</summary>
-    private static Dictionary<WriteTextFileAction, string> SecretFiles(BuildPlan plan)
+    /// <summary>
+    /// Fichiers au contenu secret : une question par secret pour ceux d'une étape jointe à un support (<see cref="LinuxSecretFile"/>), une
+    /// seule, sans variable, pour le contenu des autres.
+    /// </summary>
+    private static List<(WriteTextFileAction File, List<(string? Variable, string Question, string Content)> Questions)> Files(BuildPlan plan)
     {
-        var names = new Dictionary<WriteTextFileAction, string>(ReferenceEqualityComparer.Instance);
-        foreach (var file in Actions(plan).OfType<WriteTextFileAction>().Where(f => f.Sensitive))
+        var taken = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var ((script, variable), name) in Names(plan))
         {
-            names[file] = (names.Count + 1).ToString(CultureInfo.InvariantCulture) + "-" + UnsafeName().Replace(WinPath.GetFileName(file.Path), "_");
+            taken[name] = script.Secrets[variable];
         }
 
-        return names;
+        var files = new List<(WriteTextFileAction, List<(string?, string, string)>)>();
+        foreach (var file in Actions(plan).OfType<WriteTextFileAction>().Where(f => f.Sensitive).Distinct<WriteTextFileAction>(ReferenceEqualityComparer.Instance))
+        {
+            var name = WinPath.GetFileName(file.Path);
+            files.Add((file, LinuxSecretFile.Read(file.Content) is { } secrets
+                ? secrets.Select((string?, string, string) (s) => (s.Key, Take(LinuxSecretFile.Question(s.Key, name), s.Value), s.Value)).ToList()
+                : [(null, (files.Count + 1).ToString(CultureInfo.InvariantCulture) + "-" + UnsafeName().Replace(name, "_"), file.Content)]));
+        }
+
+        return files;
+
+        string Take(string name, string value)
+        {
+            var found = name;
+            for (var n = 2; taken.TryGetValue(found, out var known) && known != value; n++)
+            {
+                found = string.Create(CultureInfo.InvariantCulture, $"{name}_{n}");
+            }
+
+            taken[found] = value;
+            return found;
+        }
     }
 
     [GeneratedRegex(@"[^A-Za-z0-9._-]")]
     private static partial Regex UnsafeName();
+
+    /// <summary>Marque du modèle <c>export.sh</c>.</summary>
+    [GeneratedRegex("@@([A-Z_]+)@@")]
+    private static partial Regex Mark();
 
     [GeneratedRegex("[^A-Za-z0-9_]")]
     private static partial Regex UnsafeVariable();
@@ -122,9 +157,12 @@ public sealed partial class BashScriptExporter
     {
         private readonly StringBuilder _steps = new();
         private readonly List<string> _checks = [];
-        private readonly List<string> _asked = [];
+
+        /// <summary>Secrets demandés ; vrai : sur plusieurs lignes, donc dans un fichier.</summary>
+        private readonly Dictionary<string, bool> _asked = new(StringComparer.Ordinal);
         private readonly Dictionary<(LinuxScript Script, string Name), string> _names = Names(plan);
-        private readonly Dictionary<WriteTextFileAction, string> _files = SecretFiles(plan);
+        private readonly Dictionary<WriteTextFileAction, List<(string? Variable, string Question, string Content)>> _files =
+            Files(plan).ToDictionary<(WriteTextFileAction File, List<(string?, string, string)> Questions), WriteTextFileAction, List<(string?, string, string)>>(f => f.File, f => f.Questions, ReferenceEqualityComparer.Instance);
 
         /// <summary>Chemins que le plan écrit lui-même : à ne pas chercher au lancement.</summary>
         private readonly HashSet<string> _produced = new(StringComparer.OrdinalIgnoreCase);
@@ -147,25 +185,38 @@ public sealed partial class BashScriptExporter
             }
 
             // Tous les secrets sont demandés avant la première étape, une fois le reste contrôlé.
-            var secrets = _asked.Distinct(StringComparer.Ordinal).Select(name => $"    ntl_ask {name} || exit 1\n")
-                .Concat(_files.Select(f => $"    ntl_ask_file {f.Value} {LinuxShell.Quote(f.Key.Path)} || exit 1\n"));
+            foreach (var (_, question, content) in _files.Values.SelectMany(q => q).Where(q => q.Variable is not null))
+            {
+                Ask(question, content);
+            }
+
+            var secrets = _asked.Select(a => $"    ntl_ask {a.Key}{(a.Value ? " fichier" : string.Empty)} || exit 1\n")
+                .Concat(_files.SelectMany(f => f.Value.Where(q => q.Variable is null).Select(q => $"    ntl_ask_file {q.Question} {LinuxShell.Quote(f.Key.Path)} || exit 1\n")));
             run.Insert(0, string.Concat(secrets));
             var checks = string.Concat(_checks.Distinct(StringComparer.Ordinal).Select(c => $"    {c}\n"));
             var root = plan.Layout.Root;
-            return LinuxShell.Template("export.sh")
-                .Replace("@@TITLE@@", plan.Title.ReplaceLineEndings(" "), StringComparison.Ordinal)
-                .Replace("@@HEADER@@", ScriptText.GeneratedHeader(), StringComparison.Ordinal)
-                .Replace("@@FILE@@", fileName, StringComparison.Ordinal)
-                .Replace("@@WORKSPACE_HELP@@", root is [_, ':', ..] ? "NTLike, dans le dossier courant" : root.Replace('\\', '/'), StringComparison.Ordinal)
-                .Replace("@@WORKSPACE@@", LinuxShell.Quote(root), StringComparison.Ordinal)
-                .Replace("@@PRESET@@", LinuxShell.Quote(plan.PresetFile), StringComparison.Ordinal)
-                .Replace("@@COUNT@@", plan.Steps.Count.ToString("D3", CultureInfo.InvariantCulture), StringComparison.Ordinal)
-                .Replace("@@HOST@@", LinuxShell.Host(), StringComparison.Ordinal)
-                .Replace("@@CHECK@@", checks.TrimEnd('\n'), StringComparison.Ordinal)
-                .Replace("@@LIST@@", list.ToString().TrimEnd('\n'), StringComparison.Ordinal)
-                .Replace("@@RUN@@", run.ToString().TrimEnd('\n'), StringComparison.Ordinal)
-                .Replace("@@STEPS@@", _steps.ToString().TrimEnd('\n'), StringComparison.Ordinal);
+            var values = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["TITLE"] = plan.Title.ReplaceLineEndings(" "),
+                ["HEADER"] = ScriptText.GeneratedHeader(),
+                ["FILE"] = fileName.ReplaceLineEndings(" "),
+                ["WORKSPACE_HELP"] = root is [_, ':', ..] ? "NTLike, dans le dossier courant" : root.Replace('\\', '/').ReplaceLineEndings(" "),
+                ["WORKSPACE"] = LinuxShell.Quote(root),
+                ["PRESET"] = LinuxShell.Quote(plan.PresetFile),
+                ["COUNT"] = plan.Steps.Count.ToString("D3", CultureInfo.InvariantCulture),
+                ["HOST"] = LinuxShell.Host(),
+                ["SECRETS_HEADER"] = LinuxSecretFile.Header,
+                ["CHECK"] = checks.TrimEnd('\n'),
+                ["LIST"] = list.ToString().TrimEnd('\n'),
+                ["RUN"] = run.ToString().TrimEnd('\n'),
+                ["STEPS"] = _steps.ToString().TrimEnd('\n'),
+            };
+
+            // En une passe : une marque écrite dans un titre reste du texte.
+            return Mark().Replace(LinuxShell.Template("export.sh"), m => values[m.Groups[1].Value]);
         }
+
+        private void Ask(string question, string content) => _asked[question] = content.TrimEnd('\n').Contains('\n', StringComparison.Ordinal);
 
         private static void Line(StringBuilder text, string line) => text.Append("    ").Append(line).Append('\n');
 
@@ -174,18 +225,29 @@ public sealed partial class BashScriptExporter
         private void AppendStep(PlanStep step, string number)
         {
             _steps.Append(CultureInfo.InvariantCulture, $"step_{number}() {{\n");
-            var start = _steps.Length;
             if (step.Finally.Count > 0)
             {
-                // Le rangement a lieu même après un échec, dont le code est gardé.
-                Line($"actions_{number}; local code=$?");
-                AppendAll(step.Finally, " || true");
+                // Le rangement a lieu même après un échec, dont le code est gardé ; son propre échec compte aussi.
+                Line("local code");
+                Line("set +e");
+                Line($"(set -e; actions_{number}); code=$?");
+                foreach (var action in step.Finally)
+                {
+                    Line("(set -e");
+                    Append(action);
+                    Line("); [ \"$?\" = 0 ] || code=$((code ? code : 1))");
+                }
+
                 Line("return \"$code\"");
                 _steps.Append(CultureInfo.InvariantCulture, $"}}\n\nactions_{number}() {{\n");
-                start = _steps.Length;
             }
 
-            AppendAll(step.Actions, " || return 1");
+            var start = _steps.Length;
+            foreach (var action in step.Actions)
+            {
+                Append(action);
+            }
+
             if (_steps.Length == start)
             {
                 Line(":");
@@ -194,15 +256,7 @@ public sealed partial class BashScriptExporter
             _steps.Append("}\n\n");
         }
 
-        private void AppendAll(IEnumerable<PlanAction> actions, string orElse)
-        {
-            foreach (var action in actions)
-            {
-                Append(action, orElse);
-            }
-        }
-
-        private void Append(PlanAction action, string orElse)
+        private void Append(PlanAction action)
         {
             switch (action)
             {
@@ -215,16 +269,16 @@ public sealed partial class BashScriptExporter
                     break;
 
                 case LinuxScriptAction { Script: var script }:
-                    Append(script, orElse);
+                    Append(script);
                     break;
 
                 case CreateDirectoryAction directory:
                     _produced.Add(directory.Path);
-                    Line($"mkdir -p -- {LinuxShell.HostPath(directory.Path)}{orElse}");
+                    Line($"mkdir -p -- {LinuxShell.HostPath(directory.Path)}");
                     break;
 
                 case WriteTextFileAction file:
-                    Append(file, orElse);
+                    Append(file);
                     break;
 
                 case CopyAction copy:
@@ -232,16 +286,16 @@ public sealed partial class BashScriptExporter
                     _produced.Add(copy.Destination);
                     // Un dossier : son contenu, comme pendant une construction.
                     Line($"source={LinuxShell.HostPath(copy.Source)} target={LinuxShell.HostPath(copy.Destination)}");
-                    Line($"if [ -d \"$source\" ]; then mkdir -p -- \"$target\" && cp -R -- \"$source/.\" \"$target\"; else mkdir -p -- \"$(dirname -- \"$target\")\" && cp -- \"$source\" \"$target\"; fi{orElse}");
+                    Line($"if [ -d \"$source\" ]; then mkdir -p -- \"$target\"; cp -R -- \"$source/.\" \"$target\"; else mkdir -p -- \"$(dirname -- \"$target\")\"; cp -- \"$source\" \"$target\"; fi");
                     break;
 
                 case LinuxDownloadAction download:
                     _produced.Add(download.Path);
-                    Line(download.Bash + orElse);
+                    Line(download.Bash);
                     break;
 
                 case DeletePathAction delete:
-                    Line($"rm -rf -- {LinuxShell.HostPath(delete.Path)}{orElse}");
+                    Line($"rm -rf -- {LinuxShell.HostPath(delete.Path)}");
                     break;
 
                 case MessageAction message:
@@ -249,7 +303,7 @@ public sealed partial class BashScriptExporter
                     break;
 
                 case PowerShellAction command when !command.Script.Contains("'cmd.exe'", StringComparison.Ordinal):
-                    Append(command, orElse);
+                    Append(command);
                     break;
 
                 case PowerShellAction:
@@ -258,7 +312,7 @@ public sealed partial class BashScriptExporter
                 case HostedAction { Command: { } command } hosted:
                     _checks.Add("ntl_need_ntlike");
                     var words = CommandLine.Split(hosted.CommandOptions is { } options ? command + " " + options : command);
-                    Line($"ntl_ntlike {string.Join(' ', words.Select(LinuxShell.Quote))}{orElse}");
+                    Line($"ntl_ntlike {string.Join(' ', words.Select(LinuxShell.Quote))}");
                     break;
 
                 default:
@@ -266,12 +320,12 @@ public sealed partial class BashScriptExporter
             }
         }
 
-        private void Append(LinuxScript script, string orElse)
+        private void Append(LinuxScript script)
         {
             foreach (var input in script.Inputs)
             {
                 NeedPath(input.HostPath);
-                Line($"ntl_input {input.Name} {LinuxShell.Quote(input.HostPath)}{orElse}");
+                Line($"ntl_input {LinuxShell.Quote(input.Name)} {LinuxShell.Quote(input.HostPath)}");
             }
 
             foreach (var (name, path) in script.HostPaths)
@@ -287,63 +341,69 @@ public sealed partial class BashScriptExporter
             }
 
             AppendFile($"$NTL_SHARE/{script.Name}.sh", script.Text());
-            _asked.AddRange(script.Secrets.Keys.Select(name => _names[(script, name)]));
+            foreach (var (name, content) in script.Secrets)
+            {
+                Ask(_names[(script, name)], content);
+            }
+
             var secrets = script.Secrets.Count == 0 ? string.Empty : $" < <(ntl_send {string.Join(' ', script.Secrets.Keys.Select(name => $"{name}:{_names[(script, name)]}"))})";
-            Line($"ntl_run {(script.Place == LinuxPlace.Host ? "host" : "root")} {script.Name}{secrets}{orElse}");
+            Line($"{script.Call}{secrets}");
             foreach (var name in script.HostPaths.Keys.Where(LinuxScript.IsOutput))
             {
                 Line($"ntl_give {LinuxShell.HostPath(script.HostPaths[name])}");
             }
         }
 
-        private void Append(WriteTextFileAction file, string orElse)
+        private void Append(WriteTextFileAction file)
         {
             _produced.Add(file.Path);
             var target = LinuxShell.HostPath(file.Path);
-            if (_files.TryGetValue(file, out var name))
+            if (_files.TryGetValue(file, out var questions))
             {
-                Line($"ntl_write_secret {name} {target}{orElse}");
+                Line(questions is [(null, var question, _)]
+                    ? $"ntl_write_secret {question} {target}"
+                    : $"ntl_write_secrets {target} {string.Join(' ', questions.Select(q => $"{q.Variable}:{q.Question}"))}");
                 return;
             }
 
-            Line($"mkdir -p -- \"$(dirname -- {target})\"{orElse}");
+            Line($"mkdir -p -- \"$(dirname -- {target})\"");
             var text = "printf '%s' " + LinuxShell.Quote(file.Content);
             Line(file.Encoding switch
             {
-                TextFileEncoding.Utf8Bom => $"{{ printf '\\xEF\\xBB\\xBF'; {text}; }} >{target}{orElse}",
-                TextFileEncoding.Utf16LeBom => $"{{ printf '\\xFF\\xFE'; {text} | iconv -f UTF-8 -t UTF-16LE; }} >{target}{orElse}",
-                _ => $"{text} >{target}{orElse}",
+                TextFileEncoding.Utf8Bom => $"{{ printf '\\xEF\\xBB\\xBF'; {text}; }} >{target}",
+                TextFileEncoding.Utf16LeBom => $"{{ printf '\\xFF\\xFE'; {text} | iconv -f UTF-8 -t UTF-16LE; }} >{target}",
+                _ => $"{text} >{target}",
             });
 
             // Texte d'une commande libre, jetons déjà remplacés par les dossiers de l'ordinateur d'origine.
             if (WinPath.IsUnder(file.Path, plan.Layout.TempDirectory))
             {
                 var inside = new Regex(Regex.Escape(plan.Layout.Root) + """(?:\\[^'"\s;,|<>()]*)?""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                Translate(target, inside.Matches(file.Content), orElse);
+                Translate(target, inside.Matches(file.Content));
             }
 
             Line($"ntl_give {target}");
         }
 
         /// <summary>Commande libre : PowerShell 7 remplace Windows PowerShell.</summary>
-        private void Append(PowerShellAction command, string orElse)
+        private void Append(PowerShellAction command)
         {
             _checks.Add("ntl_need pwsh");
             var script = command.Script.ReplaceLineEndings("\n").Replace("'powershell.exe'", "'pwsh'", StringComparison.Ordinal);
             AppendFile("$NTL_SESSION/command.ps1", "$ErrorActionPreference = 'Stop'\n" + script);
-            Translate("\"$NTL_SESSION/command.ps1\"", QuotedPath().Matches(script), orElse);
+            Translate("\"$NTL_SESSION/command.ps1\"", QuotedPath().Matches(script));
             var limit = command.TimeoutSeconds is > 0 and var seconds ? $"timeout {seconds.ToString(CultureInfo.InvariantCulture)} " : string.Empty;
-            var failed = command.AllowFailure ? $" || printf '##ntlike warning %s\\n' {LinuxShell.Quote("Échec ignoré : " + ActionText.Title(command))}" : orElse;
+            var failed = command.AllowFailure ? $" || printf '##ntlike warning %s\\n' {LinuxShell.Quote("Échec ignoré : " + ActionText.Title(command))}" : string.Empty;
             Line($"{limit}pwsh -NoProfile -NonInteractive -File \"$NTL_SESSION/command.ps1\"{failed}");
         }
 
-        private void Translate(string file, MatchCollection paths, string orElse)
+        private void Translate(string file, MatchCollection paths)
         {
             // Les plus longs d'abord : l'un peut être le début d'un autre.
             var found = paths.Select(m => m.Value).Distinct(StringComparer.Ordinal).OrderByDescending(p => p.Length).ToList();
             if (found.Count > 0)
             {
-                Line($"ntl_translate {file} {string.Join(' ', found.Select(LinuxShell.Quote))}{orElse}");
+                Line($"ntl_translate {file} {string.Join(' ', found.Select(LinuxShell.Quote))}");
             }
         }
 
@@ -364,7 +424,7 @@ public sealed partial class BashScriptExporter
                 end += "_";
             }
 
-            Line($"cat >\"{path}\" <<'{end}' || return 1");
+            Line($"cat >\"{path}\" <<'{end}'");
             _steps.Append(content).Append(content.EndsWith('\n') ? string.Empty : "\n").Append(end).Append('\n');
         }
     }
