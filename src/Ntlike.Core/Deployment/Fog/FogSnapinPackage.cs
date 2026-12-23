@@ -6,6 +6,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Deployment.Fog;
@@ -19,45 +20,33 @@ internal sealed class FogSnapinFile(string name, byte[] content)
 }
 
 /// <summary>
-/// Snapin d'un logiciel de la post-installation. Le paquet contient l'installateur et un script qui l'exécute avec le même
-/// moteur que l'image : conditions, détection, arguments secrets, redémarrage, tous les types de logiciels. Il est installé
-/// une fois pour l'ordinateur, par le compte SYSTEM. Nom, contenu et champs sont les mêmes pour les fichiers produits
-/// (<c>{output}\FOG\Snapins</c>) et pour la publication sur le serveur.
+/// Snapin d'un logiciel du preset. Le paquet contient l'installateur et un script qui l'exécute avec le même moteur que l'image :
+/// conditions, détection, arguments secrets, redémarrage, tous les types de logiciels. Il est installé une fois pour l'ordinateur, par
+/// le compte SYSTEM ou root. Nom, contenu et champs sont les mêmes pour les fichiers produits (<c>{output}\FOG\Snapins</c>) et pour la
+/// publication sur le serveur.
 /// </summary>
-internal sealed partial class FogSnapinPackage
+internal abstract partial class FogSnapinPackage
 {
-    /// <summary>Programme du paquet lancé par le client FOG.</summary>
-    public const string WrapperFileName = "ntlike-install.cmd";
-
-    public const string ScriptFileName = "ntlike-install.ps1";
-
     /// <summary>
     /// Longueur maximale du nom : le client historique extrait le paquet dans un dossier qui le porte, et un chemin y est limité à
     /// 260 caractères.
     /// </summary>
     private const int MaximumNameLength = 100;
 
-    private readonly PostSetupModel _model;
-    private readonly Lazy<string> _script;
-
-    private FogSnapinPackage(SoftwareItem software, int index, string name, string packageName, PostSetupModel model, string? source, IReadOnlyList<ValidationIssue> issues)
+    protected FogSnapinPackage(int index, string name, string packageName, string? source, IReadOnlyList<ValidationIssue> issues)
     {
-        Software = software;
         Index = index;
         Name = name;
         PackageName = packageName;
-        _model = model;
-        _script = new Lazy<string>(() => PostSetupScriptGenerator.StandaloneScript(_model));
-        Planned = model.Software[0];
         Source = source;
         Issues = issues;
     }
 
-    /// <summary>Logiciel du preset.</summary>
-    public SoftwareItem Software { get; }
-
-    /// <summary>Position dans <see cref="PostSetupOptions.Software"/>.</summary>
+    /// <summary>Position dans la liste des logiciels du preset.</summary>
     public int Index { get; }
+
+    /// <summary>Chemin du logiciel dans le preset.</summary>
+    public abstract string Path { get; }
 
     /// <summary>Nom du snapin, unique ; c'est aussi celui d'un dossier sur le poste.</summary>
     public string Name { get; }
@@ -68,14 +57,29 @@ internal sealed partial class FogSnapinPackage
     /// <summary>Fichier du paquet dans <c>{output}\FOG\Snapins</c>.</summary>
     public string ZipFileName => PackageName + ".zip";
 
-    /// <summary>Installation prévue dans le paquet.</summary>
-    public PlannedSoftware Planned { get; }
+    /// <summary>Fichier d'installation local, ou null (adresse, paquet d'un dépôt ou commande seule).</summary>
+    public virtual string? Source { get; }
 
-    /// <summary>Fichier d'installation local, ou null (adresse, paquet winget ou Chocolatey, commande seule).</summary>
-    public string? Source { get; }
+    /// <summary>Chemin de ce fichier tel que le preset l'écrit.</summary>
+    public abstract string? SourceText { get; }
+
+    /// <summary>Le dossier du fichier local part avec lui.</summary>
+    public abstract bool CopyFolder { get; }
 
     /// <summary>Installateur récupéré pendant la construction, ou null.</summary>
-    public SoftwareDownload? Download => Planned.Download;
+    public abstract SoftwareDownload? Download { get; }
+
+    /// <summary>Ce que le poste télécharge lui-même, ou null.</summary>
+    public abstract string? RemoteSource { get; }
+
+    /// <summary>Début, dans le paquet, du nom des fichiers de l'installateur.</summary>
+    public abstract string FilesPrefix { get; }
+
+    /// <summary>Nom, après <see cref="FilesPrefix"/>, du fichier local pris seul.</summary>
+    public abstract string FileName { get; }
+
+    /// <summary>Le dossier de téléchargement part entier, sinon le seul fichier, sous <see cref="FileName"/>.</summary>
+    public abstract bool CopiesDownloadFolder { get; }
 
     /// <summary>Réserves de l'analyse.</summary>
     public IReadOnlyList<ValidationIssue> Issues { get; }
@@ -84,61 +88,39 @@ internal sealed partial class FogSnapinPackage
     /// Durée maximale côté FOG, en secondes (0 = aucune). Le moteur arrête lui-même l'installateur au bout du délai demandé :
     /// celle-ci laisse en plus le temps des téléchargements et des nouvelles tentatives.
     /// </summary>
-    public int TimeoutSeconds => Software.TimeoutMinutes <= 0 ? 0 : (int)Math.Min((Software.TimeoutMinutes + 60L) * 60, int.MaxValue);
+    public int TimeoutSeconds => TimeoutMinutes <= 0 ? 0 : (int)Math.Min((TimeoutMinutes + 60L) * 60, int.MaxValue);
 
     /// <summary>Le poste redémarre après l'installation, quel que soit le client FOG (l'ancien ignore les codes de retour).</summary>
-    public bool RestartsComputer => Planned.Execution.RestartAfter == RestartBehavior.Always;
+    public abstract bool RestartsComputer { get; }
+
+    /// <summary>L'installation se fait dans l'image à un moment que le snapin ne connaît pas.</summary>
+    public virtual bool IgnoresPhase => false;
 
     /// <summary>Libellé des arguments secrets, pour les demander ; null si le logiciel n'en a pas.</summary>
-    public string? SecretPurpose => Planned.Execution.SecretFile is null ? null : PostSetupAnalyzer.SecretPurpose(Planned.DisplayName);
+    public abstract string? SecretPurpose { get; }
+
+    /// <summary>Arguments secrets du preset.</summary>
+    public abstract SecretValue? SecretArguments { get; }
+
+    /// <summary>Arguments secrets en clair, lus pendant la planification.</summary>
+    public abstract string? SecretText { get; }
 
     /// <summary>
     /// Repère de l'installateur : les fichiers d'un paquet déjà fait ne resservent que pour le même. Le chemin local n'y figure que
     /// tel que le preset l'écrit.
     /// </summary>
-    public string Origin
-    {
-        get
-        {
-            var identity = string.Join('\n', Software.Kind, Software.Source?.Trim(), Software.CopyWholeFolder, Software.PackageId?.Trim(), Software.Version?.Trim(), Software.Sha256?.Trim(), Software.Embed);
-            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..16];
-        }
-    }
+    public string Origin => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Identity)))[..16];
+
+    protected abstract int TimeoutMinutes { get; }
+
+    protected abstract string Identity { get; }
 
     /// <summary>Champs du formulaire de création.</summary>
-    public FogSnapinUpload ToUpload(string? description = null, int? storageGroupId = null) => new()
-    {
-        Name = Name,
-        Description = description,
-        IsPack = true,
-        RunWith = "cmd.exe",
-
-        // « /s » : cmd retire seulement les guillemets extérieurs, même si le chemin contient des parenthèses ou « & ».
-        RunWithArgs = "/d /s /c \"\"[FOG_SNAPIN_PATH]\\" + WrapperFileName + "\"\"",
-        TimeoutSeconds = TimeoutSeconds,
-        StorageGroupId = storageGroupId,
-        Action = RestartsComputer ? FogSnapinActions.Reboot : null,
-        ReturnCodes = FogSnapinReturnCodes.FromSuccessCodes([0, 3010]),
-    };
+    public abstract FogSnapinUpload ToUpload(string? description = null, int? storageGroupId = null);
 
     /// <summary>Fichiers écrits par NTLike ; leur contenu ne dépend que du preset.</summary>
     /// <param name="secretArguments">Arguments secrets en clair ; exigés si <see cref="SecretPurpose"/> n'est pas null.</param>
-    public IReadOnlyList<FogSnapinFile> GeneratedFiles(string? secretArguments)
-    {
-        var bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
-        var files = new List<FogSnapinFile>
-        {
-            new(WrapperFileName, Encoding.ASCII.GetBytes(Wrapper())),
-            new(ScriptFileName, [.. bom.GetPreamble(), .. bom.GetBytes(_script.Value)]),
-        };
-        if (Planned.Execution.SecretFile is { } secretFile)
-        {
-            ArgumentNullException.ThrowIfNull(secretArguments);
-            files.Add(new(secretFile.Replace('\\', '/'), [.. bom.GetPreamble(), .. bom.GetBytes(secretArguments)]));
-        }
-
-        return files;
-    }
+    public abstract IReadOnlyList<FogSnapinFile> GeneratedFiles(string? secretArguments);
 
     /// <summary>
     /// Snapins des logiciels actifs du preset, dans leur ordre. Un logiciel inutilisable est donné à <paramref name="refused"/>
@@ -146,40 +128,15 @@ internal sealed partial class FogSnapinPackage
     /// </summary>
     /// <param name="context">Contexte d'une étape globale.</param>
     /// <param name="locate">Chemin d'un fichier du preset sur cet ordinateur ; null = celui de l'espace de travail et du preset.</param>
-    /// <param name="refused">Reçoit les logiciels inutilisables.</param>
-    public static IReadOnlyList<FogSnapinPackage> List(PlanContext context, Func<string, string>? locate = null, Action<SoftwareItem, IReadOnlyList<ValidationIssue>>? refused = null)
+    /// <param name="refused">Reçoit le nom des logiciels inutilisables et leurs problèmes.</param>
+    public static IReadOnlyList<FogSnapinPackage> List(PlanContext context, Func<string, string>? locate = null, Action<string, IReadOnlyList<ValidationIssue>>? refused = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var packages = new List<FogSnapinPackage>();
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var packageNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (item, index) in Candidates(context.Preset))
-        {
-            var packageName = Unique(FileBaseName(item.Name), packageNames, static (name, i) => $"{name}-{ScriptText.Int(i)}");
-            var issues = new List<ValidationIssue>();
-            var model = PostSetupAnalyzer.AnalyzeStandalone(context, item, index, packageName.ToLowerInvariant(), issues);
-            if (model is null)
-            {
-                refused?.Invoke(item, issues);
-                continue;
-            }
-
-            var software = model.Software[0];
-            packages.Add(new FogSnapinPackage(
-                item,
-                index,
-                Unique(SnapinName(software.DisplayName), names, static (name, i) => $"{name} ({ScriptText.Int(i)})"),
-                packageName,
-                model,
-                software.LocalSource is null ? null : locate?.Invoke(item.Source!) ?? software.LocalSource,
-                issues));
-        }
-
-        return packages;
+        return context.Preset.System == PresetSystem.Linux ? FogLinuxSnapin.List(context, locate) : FogWindowsSnapin.List(context, locate, refused);
     }
 
     /// <summary>Le preset a au moins un logiciel à proposer en snapin.</summary>
-    public static bool Any(Preset preset) => Candidates(preset).Any();
+    public static bool Any(Preset preset) => preset.System == PresetSystem.Linux ? FogLinuxSnapin.Candidates(preset).Any() : FogWindowsSnapin.Candidates(preset).Any();
 
     /// <summary>
     /// Nom utilisable pour un dossier de Windows et sur une ligne de commande : le client historique de FOG extrait le paquet dans
@@ -215,12 +172,7 @@ internal sealed partial class FogSnapinPackage
     /// <summary>Nom de fichier accepté par FOG, qui refuse un nom contenant « ssl ».</summary>
     internal static string FileBaseName(string name) => Ssl().Replace(ScriptText.SafeFileName(name, "snapin"), "$1-$2");
 
-    private static IEnumerable<(SoftwareItem Item, int Index)> Candidates(Preset preset) => (preset.PostSetup?.Software ?? [])
-        .Select((item, index) => (Item: item, Index: index))
-        .Where(s => s.Item is { Enabled: true } and not { Snapin: SoftwareSnapin.Never })
-        .OrderBy(s => s.Item.Order);
-
-    private static string Unique(string name, HashSet<string> used, Func<string, int, string> number)
+    protected static string Unique(string name, HashSet<string> used, Func<string, int, string> number)
     {
         var unique = name;
         for (var i = 2; !used.Add(unique); i++)
@@ -230,20 +182,6 @@ internal sealed partial class FogSnapinPackage
 
         return unique;
     }
-
-    /// <summary>Lance le script avec le PowerShell 64 bits (ASCII, CRLF).</summary>
-    private string Wrapper() => string.Join(
-        "\r\n",
-        "@echo off",
-        "rem " + SetupCompleteCmdGenerator.CommentText(ScriptText.GeneratedHeader()),
-        "rem Snapin FOG : " + SetupCompleteCmdGenerator.CommentText(Name),
-        "setlocal EnableExtensions DisableDelayedExpansion",
-        "rem Le client historique de FOG est un programme 32 bits : Sysnative lui donne le PowerShell 64 bits.",
-        "set \"NTL_PS=%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"",
-        "if exist \"%SystemRoot%\\Sysnative\\WindowsPowerShell\\v1.0\\powershell.exe\" set \"NTL_PS=%SystemRoot%\\Sysnative\\WindowsPowerShell\\v1.0\\powershell.exe\"",
-        "\"%NTL_PS%\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0" + ScriptFileName + "\"",
-        "exit /b %ERRORLEVEL%",
-        string.Empty);
 
     [GeneratedRegex(" {2,}")]
     private static partial Regex Spaces();

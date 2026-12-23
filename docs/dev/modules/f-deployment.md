@@ -177,6 +177,9 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
   commande, est d'abord écrit dans `Scripts\Secrets` (réservé à SYSTEM et aux Administrateurs) ; seule sa copie sans le
   jeton arrive dans le dossier des journaux (`fog-client-install.log`), même après un échec. Une étape sensible masque aussi
   le message de l'exception : l'extrait en écrit lui-même la cause, sans le jeton.
+- **Linux** (`LinuxFogClientModule`, `Templates/Linux/common/fog-client.sh`) : l'agent est un seul programme, posé dans l'image avec son
+  autorité et son jeton dans `/var/lib/fog-agent` (0700) et une unité qui attend la fin du premier démarrage. Le client historique demande
+  Mono et le serveur : il s'installe au premier démarrage.
 - **Jonction au domaine déléguée** (`Domain.Mode = FogClient`) : `NTL-FOG-027` (informations à renseigner dans FOG) ou
   `NTL-FOG-026` si le client n'est pas installé.
 
@@ -275,6 +278,9 @@ compose, pour les fichiers comme pour la publication :
 Un snapin s'installe une fois par ordinateur, sous le compte SYSTEM, sans session ouverte, quelle que soit la phase du logiciel
 (`NTL-FOG-035`). Codes rendus à FOG : 0 (installé, déjà présent ou non concerné), 3010 (redémarrage attendu), 1618 (FOG relance
 plus tard), sinon le code de l'installateur.
+
+Pour une image Linux, chaque logiciel du preset devient aussi un paquet : `ntlike-install.sh` (`rw` = `/bin/bash`, `os` = `linux`), avec les
+mêmes fonctions, conditions et codes de retour que dans l'image.
 
 Contraintes de FOG 1.8.1 et de ses deux clients :
 
@@ -523,6 +529,8 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-NET-001` à `NTL-NET-027` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027). |
 | `NTL-FOG-030`, `NTL-FOG-031` | Pilotes par modèle : dossier introuvable, aucun pilote pour l'architecture. |
 | `NTL-FOG-032` à `NTL-FOG-034` | Capture automatique : édition restée montée, index de l'édition, fichier de réponses. |
+| `NTL-FOG-146` à `NTL-FOG-151` | Image FOG faite sans machine : système de fichiers, échange, type d'image, aucun compte, nom fixé par le preset, envoi non activé. |
+| `NTL-PXE-121` à `NTL-PXE-131` | Installation d'un Linux par le réseau ([presets.md](../../presets.md)). |
 | `NTL-VHD-001` à `NTL-VHD-004` | Disque virtuel : édition restée montée, chemin, index de l'édition, fichier de réponses. |
 | `NTL-SECRET-001` | Secret impossible à résoudre (émis une seule fois). |
 

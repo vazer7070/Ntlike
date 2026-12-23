@@ -221,6 +221,12 @@ public sealed class FogImageDefinition
     /// <summary>Groupes de stockage (remplace la liste existante en mise à jour).</summary>
     public IReadOnlyList<int>? StorageGroups { get; init; }
 
+    /// <summary>Octets occupés par chaque partition, tels que FOS les annonce (<c>1048576:7340032:</c>) : taille montrée par FOG.</summary>
+    public string? Size { get; init; }
+
+    /// <summary>Taille logique des secteurs du disque d'origine, en octets.</summary>
+    public int? SectorSize { get; init; }
+
     /// <summary>Messages d'erreur (vide si la définition est valide pour une création).</summary>
     public IReadOnlyList<string> ValidateForCreate()
     {
@@ -363,6 +369,8 @@ public sealed class FogImageDefinition
         FogRequestJson.Add(json, "isEnabled", IsEnabled);
         FogRequestJson.Add(json, "toReplicate", ToReplicate);
         FogRequestJson.Add(json, "protected", Protected);
+        FogRequestJson.Add(json, "size", Size);
+        FogRequestJson.Add(json, "sectorsize", SectorSize);
         FogRequestJson.AddIds(json, "storagegroups", StorageGroups);
         return json;
     }

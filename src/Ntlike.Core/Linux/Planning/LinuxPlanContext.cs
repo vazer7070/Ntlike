@@ -31,6 +31,9 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
     /// <summary>Le système en cours est le premier du plan : moment de faire ce qui ne doit l'être qu'une fois.</summary>
     public bool IsFirstTarget => _target is not null && ReferenceEquals(_target, Targets[0]);
 
+    /// <summary>Étapes de la fin de l'installation, pour les résultats qui sont un système installé (disque, image FOG).</summary>
+    public IReadOnlyList<LinuxStep> InstallSteps { get; internal set; } = [];
+
     /// <summary>Fichiers https téléchargés avant l'ouverture de l'image.</summary>
     public LinuxDownloads Downloads { get; } = new(common);
 

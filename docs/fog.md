@@ -52,12 +52,19 @@ ntlike fog publish poste.ntlike.json --yes
 
 ### Sans sysprep
 
-**Capture**, **Capturer l'image à la fin de la construction**. NTLike applique l'image sur un disque virtuel, crée une machine Hyper-V, l'inscrit
+**Capture**, **Faire l'image FOG à la fin de la construction**. NTLike applique l'image sur un disque virtuel, crée une machine Hyper-V, l'inscrit
 dans FOG et lance la capture. Windows n'a jamais démarré : sysprep est inutile, chaque poste fait sa première installation. La machine et son
 hôte sont supprimés ensuite.
 
 Il faut Hyper-V sur l'ordinateur de construction et un commutateur externe relié au réseau de FOG. Valeurs par défaut : 4096 Mo, disque de
 40 Go, 120 minutes au plus. `ntlike fog capture` relance la capture seule.
+
+### Sans machine
+
+**Capture**, **Méthode**, **Directe**. NTLike écrit lui-même les fichiers de l'image, les envoie dans `/images` par SSH et crée sa définition.
+C'est la méthode des images Linux. Pour Windows, il faut un système Linux (**Espace de travail**, **Linux**), mais ni Hyper-V ni commutateur.
+
+Un disque Linux a sa racine en dernier : FOG l'agrandit à la taille du disque du poste. Il démarre en BIOS et en UEFI.
 
 ### Avec une machine de référence
 
@@ -147,8 +154,10 @@ administrateurs du serveur FOG.
 
 ## Client FOG
 
-**Client** installe l'agent dans Windows. Fournir le `.msi` téléchargé depuis le serveur FOG, ou son adresse. Le client sert au nom, au domaine,
-aux snapins et aux redémarrages.
+**Client** installe l'agent dans l'image. Fournir le fichier téléchargé depuis le serveur FOG, ou son adresse : `.msi` pour Windows,
+programme de l'agent pour Linux. Le client sert au nom, au domaine, aux snapins et aux redémarrages.
+
+Sans client, un poste Linux prend quand même son nom dans FOG : **Image**, **Donner au système le nom du poste**.
 
 ## Menu PXE
 
@@ -187,6 +196,17 @@ une fois sa clé sur chaque poste, par l'entrée Secure Boot du menu de FOG, ou 
 
 Le démarrage HTTP des postes UEFI demande une adresse web qui publie le dossier TFTP. L'installation de FOG n'en crée pas.
 
+### Installer Linux par le réseau
+
+Page **PXE**, **Installation**. La construction, ou **Préparer maintenant** avec une ISO déjà faite, copie l'image sur le serveur et écrit `boot.ipxe`, que le menu
+de FOG, un serveur DHCP ou une clé iPXE enchaîne. Un tableau donne à chaque poste, par son adresse MAC, un nom, une entrée et des paramètres.
+
+Ubuntu et Mint chargent l'ISO entière en mémoire par le web : prévoir sa taille plus 2 Go. Par NFS, 2 Go suffisent.
+
+```powershell
+ntlike pxe linux serveur.ntlike.json --iso C:\NTLike\Output\serveur.iso
+```
+
 ### Diagnostic
 
 **Diagnostic**, **Tester le démarrage réseau** se présente au réseau comme un poste de chaque type, montre les serveurs qui répondent et lit les
@@ -222,6 +242,9 @@ Serveur FOG 1.8.1 et machines virtuelles QEMU :
 | ISC dhcpd, Kea, dnsmasq en proxyDHCP | BIOS, UEFI x64, UEFI HTTP |
 | Secure Boot, clés de Microsoft | jusqu'au menu de FOG |
 | Capture puis déploiement | en BIOS, par NFS |
+| Image FOG d'un Ubuntu Server 26.04 faite par NTLike | déployée par FOS sur un disque plus grand, en UEFI et en BIOS ; démarre avec le nom de l'hôte |
+| Image FOG d'un disque Windows virtuel | déployée par FOS sur un disque plus grand (GPT, UEFI) ; NTFS agrandi, fichiers identiques. Windows de remplacement, jamais démarré |
+| Agent FOG sous Linux | inscrit seul, snapin installé avec ses arguments, code de retour reçu par FOG |
 | Pilotes par modèle | modèle reconnu, fichiers copiés |
 
 Le reste est dans [limites.md](limites.md#fog-et-démarrage-réseau).

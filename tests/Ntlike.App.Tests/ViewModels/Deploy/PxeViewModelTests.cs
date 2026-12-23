@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.Sockets;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Presets;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Deploy;
 
@@ -28,6 +30,25 @@ public class PxeViewModelTests
         ["UefiX86BootFile"] = p => p.BootFiles[2].IsOffered = true,
         ["UefiArm64BootFile"] = p => p.BootFiles[3].IsOffered = false,
         ["IpxeBootFile"] = p => p.BootFiles[4].File = "http://192.168.1.20/fog/service/ipxe/boot.php",
+        ["Linux.Enabled"] = p => p.Linux.Enabled = true,
+        ["Linux.Source"] = p => p.Linux.Source = LinuxNetworkSource.Nfs,
+        ["Linux.Url"] = p => p.Linux.Url = "http://192.168.1.20/ubuntu",
+        ["Linux.NfsPath"] = p => p.Linux.NfsPath = "192.168.1.20:/srv/ubuntu",
+        ["Linux.Publish"] = p => p.Linux.Publish = false,
+        ["Linux.ServerFolder"] = p => p.Linux.ServerFolder = "/var/www/html/ubuntu",
+        ["Linux.Folder"] = p => p.Linux.Folder = @"\\serveur\web",
+        ["Linux.Entry"] = p => p.Linux.Entry.Text = "Try or Install Ubuntu Server",
+        ["Linux.MenuSeconds"] = p => p.Linux.HasMenu = true,
+        ["Linux.KernelParameters"] = p => p.Linux.KernelParameters = "console=ttyS0  debug",
+        ["Linux.RemoveKernelParameters"] = p => p.Linux.RemoveKernelParameters = "quiet",
+        ["Linux.BootFiles"] = p => p.Linux.BootFiles = "http://192.168.1.20/netboot",
+        ["Linux.FogHostName"] = p => p.Linux.FogHostName = false,
+        ["Linux.Machines"] = p =>
+        {
+            p.Linux.AddMachineCommand.Execute(null);
+            var row = p.Linux.Machines[0];
+            (row.Mac, row.Name, row.Entry, row.KernelParameters) = ("52:54:00:00:00:01", "srv-01", "Réinstaller", "nomodeset");
+        },
         ["HttpBootUrl"] = p => p.HttpBootUrl = "http://192.168.1.20/fog/",
     };
 
@@ -66,6 +87,56 @@ public class PxeViewModelTests
         Assert.Single(page.GeneratedFiles);
         Assert.False(host.Host.Session.IsDirty);
     }
+
+    /// <summary>Installation d'une image Linux : les fichiers viennent de l'ISO choisie quand rien n'est encore construit.</summary>
+    [Fact]
+    public void ALinuxImage_IsServedFromTheChosenIso() => UiThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-pxe-").FullName;
+        try
+        {
+            using var host = new FogHost();
+            var page = host.Pxe;
+            Assert.False(page.IsLinux);
+            page.SelectedTab = 1;
+            host.Host.Session.LoadPreset(new Preset(), null);
+            Assert.Equal(0, page.SelectedTab);
+
+            host.Host.Session.LoadPreset(new Preset { Name = "Serveurs", System = PresetSystem.Linux }, null);
+            host.Host.Session.LinuxImage = LinuxSamples.UbuntuServer();
+            Assert.True(page.IsLinux);
+            await page.Linux.SendCommand.ExecuteAsync(null);
+            Assert.Equal("Indiquez le serveur, ou l'adresse web.", page.Linux.Operation.Error);
+
+            page.ServerAddress = "192.168.1.20";
+            await page.OnActivatedAsync();
+            Assert.Equal(("http://192.168.1.20/ntlike/Serveurs", "192.168.1.20:/images/ntlike/Serveurs"), (page.Linux.UrlPlaceholder, page.Linux.NfsPlaceholder));
+            page.Linux.Folder = Path.Combine(folder, "web");
+            page.Linux.Enabled = true;
+            page.Linux.AddMachineCommand.Execute(null);
+            page.Linux.Machines[0].Mac = "non";
+            Assert.Contains(page.Linux.MachineIssues, i => i.Code == "NTL-PXE-124");
+            Assert.DoesNotContain(page.Issues, i => i.Code == "NTL-PXE-124");
+            page.Linux.RemoveMachineCommand.Execute(page.Linux.Machines[0]);
+            Assert.Empty(host.Host.Session.Preset.Deployment.Pxe.Linux.Machines);
+
+            await page.Linux.SendCommand.ExecuteAsync(null);
+            Assert.False(Directory.Exists(page.Linux.Folder));
+            host.Dialogs.FilesToOpen.Enqueue(new TestIso("Ubuntu-Server 26.04")
+                .File(".disk/info", "Ubuntu-Server 26.04.1 LTS \"Resolute Raccoon\" - Release amd64 (20260826)")
+                .File("casper/vmlinuz", "noyau").File("casper/initrd", "initrd")
+                .File("casper/filesystem.squashfs", TestSquashFs.Write(new FakeLinuxRoot().File("/etc/os-release", "ID=ubuntu\nVERSION_ID=\"26.04\"\n")))
+                .File("boot/grub/grub.cfg", "menuentry 'Installer' {\n linux /casper/vmlinuz ---\n initrd /casper/initrd\n}\n")
+                .Save(Path.Combine(folder, "a.iso")));
+            await page.Linux.SendCommand.ExecuteAsync(null);
+            Assert.Null(page.Linux.Operation.Error);
+            Assert.Contains("set ntl-url http://192.168.1.20/ntlike/Serveurs\n", File.ReadAllText(Path.Combine(page.Linux.Folder, "boot.ipxe")), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    });
 
     // ----- Configurations -----
 

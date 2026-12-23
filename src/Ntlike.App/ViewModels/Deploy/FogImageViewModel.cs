@@ -14,6 +14,7 @@ public sealed class FogImageViewModel : FogSectionViewModel
         new(FogOperatingSystems.Windows10, "Windows 10"),
         new(FogOperatingSystems.WindowsServer, "Windows Server"),
         new(FogOperatingSystems.WindowsOther, "Windows (autre)"),
+        new(FogOperatingSystems.Linux, "Linux"),
     ];
 
     private static readonly IReadOnlyList<FogNamed> KnownTypes =
@@ -44,7 +45,7 @@ public sealed class FogImageViewModel : FogSectionViewModel
     }
 
     public override IReadOnlyList<string> IssuePaths =>
-        ["enabled", "imageName", "imagePath", "osId", "imageTypeId", "partitionTypeId", "storageGroupId", "imageCompression", "publish"];
+        ["enabled", "imageName", "imagePath", "osId", "imageTypeId", "partitionTypeId", "storageGroupId", "imageCompression", "linuxHostName", "publish"];
 
     /// <summary>Prépare et publie pour FOG pendant la construction.</summary>
     public bool Enabled
@@ -82,6 +83,13 @@ public sealed class FogImageViewModel : FogSectionViewModel
     {
         get => Fog.ImageCompression;
         set => Change(Fog.ImageCompression, value, v => Fog.ImageCompression = v, nameof(Compression));
+    }
+
+    /// <summary>Un script de FOS écrit le nom du poste dans le système Linux déployé.</summary>
+    public bool LinuxHostName
+    {
+        get => Fog.LinuxHostName;
+        set => Change(Fog.LinuxHostName, value, v => Fog.LinuxHostName = v, nameof(LinuxHostName));
     }
 
     public FogPublishViewModel PublishNow { get; }

@@ -1,4 +1,5 @@
 using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 
@@ -83,7 +84,14 @@ public static class FogPublishPlanner
             lines.Add("Réglages Active Directory : " + preset.Domain.Domain?.Trim());
         }
 
-        if (publish.UploadWinPE)
+        if (preset.System == PresetSystem.Linux)
+        {
+            if (fog.GenerateIpxeMenu)
+            {
+                lines.Add($"Entrée de menu « {LinuxNetworkSettings.FogEntry(preset).Name} »");
+            }
+        }
+        else if (publish.UploadWinPE)
         {
             lines.Add($"WinPE et entrée de menu « {fog.IpxeMenuEntryName?.Trim()} »");
         }

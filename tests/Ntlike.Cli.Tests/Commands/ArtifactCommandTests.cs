@@ -94,6 +94,28 @@ public sealed class ArtifactCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, Run("fog", "artifacts", preset).ExitCode);
     }
 
+    /// <summary>Un preset Linux donne ses snapins sans image ni machine Linux.</summary>
+    [Fact]
+    public void Fog_WritesTheSnapinsOfALinuxPreset()
+    {
+        var preset = FogPreset(captureKit: false);
+        preset.System = PresetSystem.Linux;
+        preset.Linux.Software.Items.Add(new() { Name = "Premier", Source = _directory.Write("premier.deb", "1") });
+        preset.Linux.Software.Items.Add(new() { Name = "Second", Source = _directory.Write("second.sh", "exit 0") });
+
+        var none = Run("fog", "artifacts", preset);
+        var second = Run("fog", "artifacts", preset, "--item", "2");
+        var absent = Run("fog", "artifacts", preset, "--item", "3");
+
+        Assert.Equal(ExitCodes.InvalidArguments, none.ExitCode);
+        Assert.Contains("aucun snapin", none.Errors);
+        Assert.True(second.ExitCode == ExitCodes.Success, second.All);
+        using var package = ZipFile.OpenRead(Assert.Single(Files(), f => f.EndsWith(".zip", StringComparison.Ordinal)));
+        Assert.Contains(package.Entries, e => e.Name == "ntlike-install.sh");
+        Assert.Contains(package.Entries, e => e.FullName == "files/001-software-second/logiciel");
+        Assert.Equal(ExitCodes.InvalidArguments, absent.ExitCode);
+    }
+
     [Fact]
     public void Fog_MissingSnapinFile_IsAnError()
     {

@@ -226,8 +226,11 @@ public static class Program
                 .WithExample("fog", "publish", "poste.ntlike.json", "--what-if")
                 .WithExample("fog", "publish", "poste.ntlike.json", "--output", @"C:\NTLike\Output", "--yes");
             fog.AddCommand<FogCaptureCommand>("capture")
-                .WithDescription("Capture par FOG l'image déjà construite (Hyper-V, administrateur).")
+                .WithDescription("Capture par FOG l'image déjà construite (Hyper-V, administrateur), ou envoie l'image faite sans machine (SSH).")
                 .WithExample("fog", "capture", "poste.ntlike.json", "--yes");
+            fog.AddCommand<FogHostNameCommand>("hostname")
+                .WithDescription("Installe sur le serveur FOG le script qui nomme les postes Linux au déploiement (SSH).")
+                .WithExample("fog", "hostname", "postes-linux.ntlike.json", "--yes");
             fog.AddCommand<FogDriversCommand>("drivers")
                 .WithDescription("Envoie les pilotes par modèle au serveur FOG (SSH).")
                 .WithExample("fog", "drivers", "poste.ntlike.json", "--what-if")
@@ -358,11 +361,15 @@ public static class Program
 
         config.AddBranch("pxe", pxe =>
         {
-            pxe.SetDescription("Démarrage réseau : configuration du DHCP et diagnostic.");
+            pxe.SetDescription("Démarrage réseau : configuration du DHCP, installation de Linux et diagnostic.");
             pxe.AddCommand<PxeConfigCommand>("config")
                 .WithDescription("Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq).")
                 .WithExample("pxe", "config", "poste.ntlike.json", "-o", "pxe")
                 .WithExample("pxe", "config", "poste.ntlike.json", "-o", "pxe", "--dhcp", "dnsmasq", "--tftp", "192.168.1.10");
+            pxe.AddCommand<PxeLinuxCommand>("linux")
+                .WithDescription("Prépare l'installation par le réseau d'une ISO Linux (HTTP ou NFS, script iPXE).")
+                .WithExample("pxe", "linux", "serveur.ntlike.json")
+                .WithExample("pxe", "linux", "serveur.ntlike.json", "--iso", "serveur.iso", "-o", "pxe", "--url", "http://192.168.1.10/serveur");
             pxe.AddCommand<PxeTestCommand>("test")
                 .WithDescription("Joue le démarrage réseau de chaque type de poste ; code de sortie 1 en cas de problème.")
                 .WithExample("pxe", "test", "poste.ntlike.json")

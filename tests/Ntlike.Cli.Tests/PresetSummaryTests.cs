@@ -32,12 +32,14 @@ public sealed class PresetSummaryTests
         .. In("deployment.fog.publish", "groupKernelArguments groupActiveDirectory userName password"),
         .. In("deployment.fog.registration", "slug name nextNumber addMenuEntry defaultForUnknownHosts groups useFirmwareProductKey productKey"),
         .. In("deployment.fog.menu", "timeoutSeconds hidden hiddenTimeoutSeconds noMenu biosExitType efiExitType defaultEntry"),
-        .. In("deployment.fog.capture", "virtualSwitch hostName memoryMb diskSizeGb editionIndex timeoutMinutes removeWhenDone"),
+        .. In("deployment.fog.capture", "virtualSwitch hostName memoryMb diskSizeGb editionIndex timeoutMinutes removeWhenDone variant fileSystem swapMb"),
         .. In("deployment.fog.modelDrivers", "serverDirectory"),
+        .. In("deployment.fog", "linuxHostName"),
         .. In("deployment.fog.ssh", "enabled host port userName password keyFile hostKeyFingerprint"),
         .. In("deployment.wds", "useRemoting installImageName installImageDescription installImageIndex bootImageName allowHandsFreeOverride clientDomain clientUsername clientPassword stagingPath bootImagePath includeBiosClients"),
         .. In("deployment.network", "shareUser sharePassword driversByModel autoReboot imageFileName imageIndex embedSharePassword autoDetectFirmware useBootEx keyboardLayout winPEOptionalComponents kitImageSource stageImage networkTimeoutSeconds"),
         .. In("deployment.pxe", "serverAddress subnet subnetMask rangeStart rangeEnd gateway dnsServers biosBootFile uefiX64BootFile uefiX86BootFile uefiArm64BootFile ipxeBootFile httpBootUrl"),
+        .. In("deployment.pxe.linux", "source url nfsPath publish serverFolder folder entry menuSeconds kernelParameters removeKernelParameters bootFiles fogHostName machines"),
     ];
 
     [Fact]

@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Linux.Deployment.Network;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -28,15 +30,20 @@ public sealed partial class FogFilesViewModel(FogContext context) : FogSectionVi
 
     public string EntryName
     {
-        get => Typed.Show(Fog.IpxeMenuEntryName);
+        get => IsAutomatic(o => o.IpxeMenuEntryName) ? string.Empty : Typed.Show(Fog.IpxeMenuEntryName);
         set => Change(Fog.IpxeMenuEntryName, Typed.Keep(value, (value ?? string.Empty).Trim()), v => Fog.IpxeMenuEntryName = v, nameof(EntryName));
     }
 
     public string EntryDescription
     {
-        get => Fog.IpxeMenuDescription;
+        get => IsAutomatic(o => o.IpxeMenuDescription) ? string.Empty : Fog.IpxeMenuDescription;
         set => Change(Fog.IpxeMenuDescription, value ?? string.Empty, v => Fog.IpxeMenuDescription = v, nameof(EntryDescription));
     }
+
+    /// <summary>Image Linux : nom et texte tirés de celui du preset.</summary>
+    public string EntryNamePlaceholder => IsLinux ? LinuxNetworkSettings.FogEntry(Session.Preset).Name : string.Empty;
+
+    public string EntryDescriptionPlaceholder => IsLinux ? LinuxNetworkSettings.FogEntry(Session.Preset).Description : string.Empty;
 
     public string? FilesBaseUrl
     {
@@ -48,6 +55,16 @@ public sealed partial class FogFilesViewModel(FogContext context) : FogSectionVi
 
     /// <summary>Dossier des fichiers FOG de la dernière construction.</summary>
     public string Folder => Core.Utilities.WinPath.Combine(Context.Build.Layout.OutputDirectory, "FOG");
+
+    public override void OnVisibleChanged(bool isVisible)
+    {
+        // Le nom du preset a pu changer.
+        OnPropertyChanged(nameof(EntryNamePlaceholder));
+        OnPropertyChanged(nameof(EntryDescriptionPlaceholder));
+    }
+
+    /// <summary>La valeur de départ annonce WinPE : une image Linux prend le nom du preset.</summary>
+    private bool IsAutomatic(Func<FogOptions, string> read) => IsLinux && read(Fog) == read(new FogOptions());
 
     [RelayCommand]
     private async Task OpenFolderAsync() => await Operation.RunAsync("Dossier FOG", (_, _) =>

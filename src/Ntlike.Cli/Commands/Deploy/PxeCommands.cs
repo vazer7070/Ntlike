@@ -3,6 +3,8 @@ using System.Net;
 using System.Text;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Deployment.Pxe;
+using Ntlike.Core.Linux.Deployment.Network;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -49,13 +51,14 @@ internal sealed class PxeConfigCommand(IAnsiConsole console, IPxeProbeNetwork ne
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var deployment = PresetFiles.Load(settings.PresetPath).Preset.Deployment;
+        var preset = PresetFiles.Load(settings.PresetPath).Preset;
+        var deployment = preset.Deployment;
         if (settings.Tftp is not null)
         {
             deployment.Pxe.ServerAddress = settings.Tftp;
         }
 
-        var pxe = PxeSettings.FromPreset(deployment.Pxe, deployment.Fog)
+        var pxe = PxeSettings.FromPreset(preset)
             ?? throw new CliException(ExitCodes.InvalidArguments, "Ce preset n'indique ni serveur PXE ni serveur FOG.", "Ajoutez --tftp <ADRESSE>.");
         var kinds = settings.Dhcp.Length == 0 ? deployment.Pxe.DhcpServers : settings.Dhcp.Aggregate(DhcpServerKinds.None, (all, d) => all | DhcpNames.Parse(d)!.Value);
         var files = PxePlanner.Files(pxe, kinds);
@@ -80,6 +83,78 @@ internal sealed class PxeConfigCommand(IAnsiConsole console, IPxeProbeNetwork ne
         }
 
         return ExitCodes.Success;
+    }
+}
+
+/// <summary>Prépare l'installation par le réseau d'une ISO Linux : fichiers à servir et script iPXE, dans un dossier ou sur le serveur.</summary>
+internal sealed class PxeLinuxCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, PlanRunner runner, FogSsh ssh)
+    : PresetOperationCommand<PxeLinuxCommand.Settings>(console, errors, preparer, runner)
+{
+    internal sealed class Settings : PresetOperationSettings
+    {
+        [CommandOption("--iso <FICHIER>")]
+        [Description("ISO à servir ; par défaut celle que le preset a produite.")]
+        public string? Iso { get; set; }
+
+        [CommandOption("-o|--output <DOSSIER>")]
+        [Description("Écrit les fichiers dans ce dossier, au lieu de les envoyer.")]
+        public string? Output { get; set; }
+
+        [CommandOption("--url <URL>")]
+        [Description("Adresse web du dossier servi ; remplace celle du preset.")]
+        public string? Url { get; set; }
+
+        [CommandOption("--nfs <PARTAGE>")]
+        [Description("Lit le système sur ce partage NFS (serveur:/dossier).")]
+        public string? Nfs { get; set; }
+
+        [CommandOption("--host-key <EMPREINTE>")]
+        [Description("Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset.")]
+        public string? HostKey { get; set; }
+
+        public override ValidationResult Validate() => FogSsh.ValidateHostKey(HostKey) ?? base.Validate();
+    }
+
+    protected override string NothingToDo => "Ce preset n'indique pas de serveur (deployment.pxe.serverAddress ou deployment.pxe.linux.url).";
+
+    protected override string Question(IReadOnlyList<PlanStep> steps) => $"{((HostedAction)steps[^1].Actions[0]).Summary} ?";
+
+    protected override void Configure(PreparedContext prepared, Settings settings)
+    {
+        if (prepared.Preset.System != PresetSystem.Linux)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, "Ce preset ne concerne pas une image Linux.");
+        }
+
+        var options = prepared.Preset.Deployment.Pxe.Linux;
+        options.Enabled = true;
+        options.Url = settings.Url ?? options.Url;
+        if (settings.Output is not null)
+        {
+            (options.Folder, options.Publish) = (HostPaths.ToAbsolute(settings.Output), false);
+        }
+
+        if (settings.Nfs is not null)
+        {
+            (options.Source, options.NfsPath) = (LinuxNetworkSource.Nfs, settings.Nfs);
+        }
+    }
+
+    protected override List<PlanStep> CreateSteps(PlanContext context, Settings settings) =>
+        [.. LinuxNetworkModule.CreateSteps(context, settings.Iso is null ? null : HostPaths.ToAbsolute(settings.Iso))];
+
+    protected override async Task<List<PlanStep>> CompleteAsync(List<PlanStep> steps, Settings settings, CancellationToken cancellationToken)
+    {
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (steps[i].Actions[0] is PublishLinuxNetworkAction action)
+            {
+                var trusted = await ssh.TrustAsync(action.Settings.Ssh!, settings.HostKey, Prompts, cancellationToken).ConfigureAwait(false);
+                steps[i] = Step(steps[i].Id, action with { Settings = action.Settings with { Ssh = trusted } });
+            }
+        }
+
+        return steps;
     }
 }
 

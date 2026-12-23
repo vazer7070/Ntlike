@@ -224,6 +224,12 @@ internal sealed class FogServerModel : HttpMessageHandler
         {
             foreach (var (name, value) in JsonNode.Parse(body)!.AsObject())
             {
+                // Seule une capture change ce numéro (Route::$serverOwnedFields).
+                if ((fogClass, name) == ("image", "generation") && value?.ToString() != item[name]?.ToString())
+                {
+                    return FakeFogServer.Problem(HttpStatusCode.UnprocessableEntity, "validation.invalid", "generation is maintained by the server and cannot be set");
+                }
+
                 item[name] = value?.DeepClone();
             }
 

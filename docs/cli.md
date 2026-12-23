@@ -89,7 +89,8 @@ ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --yes
 | [`fog test`](#ntlike-fog-test) | Teste la connexion au serveur FOG et le jeton. | tous |
 | [`fog status`](#ntlike-fog-status) | Affiche la version, les services et le stockage du serveur FOG. | tous |
 | [`fog publish`](#ntlike-fog-publish) | Publie un preset sur le serveur FOG : image, snapins, groupes, WinPE, inscription, menu. | tous |
-| [`fog capture`](#ntlike-fog-capture) | Capture par FOG l'image déjà construite (Hyper-V, administrateur). | Windows, administrateur |
+| [`fog capture`](#ntlike-fog-capture) | Capture par FOG l'image déjà construite (Hyper-V, administrateur), ou envoie l'image faite sans machine (SSH). | Windows, administrateur ; tous sans machine |
+| [`fog hostname`](#ntlike-fog-hostname) | Installe sur le serveur FOG le script qui nomme les postes Linux au déploiement (SSH). | tous |
 | [`fog drivers`](#ntlike-fog-drivers) | Envoie les pilotes par modèle au serveur FOG (SSH). | tous |
 | [`fog ssh-key`](#ntlike-fog-ssh-key) | Affiche l'empreinte de la clé SSH du serveur. | tous |
 | [`fog images`](#ntlike-fog-images) | Liste les images du serveur FOG. | tous |
@@ -119,6 +120,7 @@ ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --yes
 | [`fog api`](#ntlike-fog-api) | Envoie une requête à l'API de FOG et affiche la réponse JSON. | tous |
 | [`fog artifacts`](#ntlike-fog-artifacts) | Génère le kit de capture, l'entrée de menu iPXE et les snapins d'un preset. | tous |
 | [`pxe config`](#ntlike-pxe-config) | Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq). | tous |
+| [`pxe linux`](#ntlike-pxe-linux) | Prépare l'installation par le réseau d'une ISO Linux (HTTP ou NFS, script iPXE). | tous |
 | [`pxe test`](#ntlike-pxe-test) | Joue le démarrage réseau de chaque type de poste ; code de sortie 1 en cas de problème. | tous |
 | [`wds status`](#ntlike-wds-status) | Affiche l'état et les images d'un serveur WDS. | Windows |
 | [`wds scripts`](#ntlike-wds-scripts) | Génère les scripts et fichiers de réponses WDS d'un preset. | tous |
@@ -1106,18 +1108,38 @@ ntlike fog publish poste.ntlike.json --server https://fog.contoso.local/fog --to
 ### `ntlike fog capture`
 
 Capture par FOG l'image déjà construite : disque virtuel, machine Hyper-V, tâche de capture et attente. Windows,
-administrateur, Hyper-V. Relancée, la commande reprend avec la machine déjà prête. Avec les
+administrateur, Hyper-V. Relancée, la commande reprend avec la machine déjà prête. Avec la méthode directe (`fog.capture.method`, celle de
+Linux), l'image faite par la construction est envoyée par SSH puis déclarée au serveur, depuis tout système ; celle de Windows est d'abord
+faite, si elle manque, à partir du disque virtuel. Avec les
 [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
-| `--recreate` | Refait le disque et la machine virtuelle, même s'ils sont prêts. |
+| `--recreate` | Refait le disque et la machine virtuelle, ou l'image directe de Windows, même s'ils sont prêts. |
+| `--no-send` | Méthode directe, Windows : fait l'image sans l'envoyer. |
+| `--host-key <EMPREINTE>` | Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset. |
 | `--what-if` | Simule : aucune action n'est exécutée. |
 | `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
 ntlike fog capture poste.ntlike.json --what-if
 ntlike fog capture poste.ntlike.json --yes
+```
+
+### `ntlike fog hostname`
+
+Installe par SSH, dans les scripts de FOS du serveur, celui qui écrit le nom du poste dans FOG dans chaque système Linux déployé
+(FOS ne le fait que pour Windows). Une fois suffit pour toutes les images. Avec les
+[options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--host-key <EMPREINTE>` | Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset. |
+| `--what-if` | Simule : aucune action n'est exécutée. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog hostname postes-linux.ntlike.json --yes
 ```
 
 ### `ntlike fog drivers`
@@ -1558,7 +1580,7 @@ ntlike fog api delete host 12 --preset poste.ntlike.json
 ### `ntlike fog artifacts`
 
 Écrit les fichiers d'intégration à FOG, sans rien envoyer : `capture-kit` (préparation d'une machine de référence), `ipxe`
-(entrée de menu du WinPE), `snapins`. En plus des [options communes](#preset-source-et-espace-de-travail) :
+(entrée de menu du WinPE), `snapins`. D'un preset Linux, seulement les snapins. En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
@@ -1589,6 +1611,26 @@ ntlike fog artifacts poste.ntlike.json -o fog --item 2
 ```powershell
 ntlike pxe config poste.ntlike.json -o pxe
 ntlike pxe config poste.ntlike.json -o pxe --dhcp dnsmasq --tftp 192.168.1.10
+```
+
+### `ntlike pxe linux`
+
+Met une ISO Linux à disposition des postes : noyau, système et script `boot.ipxe`, envoyés au serveur par SSH (`fog.ssh`) ou écrits dans un
+dossier. L'entrée du menu de FOG se crée avec `ntlike fog publish`. Avec les [options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--iso <FICHIER>` | ISO à servir ; par défaut celle que le preset a produite. |
+| `-o`, `--output <DOSSIER>` | Écrit les fichiers dans ce dossier, au lieu de les envoyer. |
+| `--url <URL>` | Adresse web du dossier servi ; remplace celle du preset. |
+| `--nfs <PARTAGE>` | Lit le système sur ce partage NFS (`serveur:/dossier`). |
+| `--host-key <EMPREINTE>` | Empreinte acceptée de la clé SSH du serveur ; remplace celle du preset. |
+| `-y`, `--yes` | Sans confirmation. |
+| `--what-if` | Simule sans rien envoyer. |
+
+```powershell
+ntlike pxe linux serveur.ntlike.json --yes
+ntlike pxe linux serveur.ntlike.json --iso serveur.iso -o pxe --url http://192.168.1.10/serveur
 ```
 
 ### `ntlike pxe test`

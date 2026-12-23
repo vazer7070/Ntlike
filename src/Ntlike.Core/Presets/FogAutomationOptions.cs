@@ -107,14 +107,36 @@ public sealed class FogMenuOptions
     public string? DefaultEntry { get; set; }
 }
 
+/// <summary>Façon de faire l'image FOG.</summary>
+public enum FogCaptureMethod
+{
+    /// <summary>Une machine Hyper-V jetable démarre par le réseau et FOG capture son disque.</summary>
+    Machine,
+
+    /// <summary>Le système Linux qui construit écrit lui-même l'image FOG, envoyée au serveur par SSH.</summary>
+    Direct,
+}
+
 /// <summary>
-/// Capture automatique : l'image personnalisée est appliquée sur un disque virtuel, une machine Hyper-V jetable démarre par le
-/// réseau et FOG capture le disque. Windows n'a jamais démarré : sysprep est inutile.
+/// Image FOG faite à la fin de la construction : l'image personnalisée est mise sur un disque virtuel, capturé par FOG ou converti
+/// directement. Le système n'a jamais démarré : ni sysprep, ni préparation à la main.
 /// </summary>
 public sealed class FogCaptureOptions
 {
-    /// <summary>Capture à la fin de la construction.</summary>
+    /// <summary>Fait l'image FOG à la fin de la construction.</summary>
     public bool Enabled { get; set; }
+
+    /// <summary>Façon de faire ; null = <see cref="FogCaptureMethod.Machine"/> pour Windows, <see cref="FogCaptureMethod.Direct"/> pour Linux.</summary>
+    public FogCaptureMethod? Method { get; set; }
+
+    /// <summary>Linux : variante de l'image à employer (<c>ubuntu-server</c>) ; null = la première modifiée.</summary>
+    public string? Variant { get; set; }
+
+    /// <summary>Linux : système de fichiers de la racine (<c>ext4</c>, <c>xfs</c>, <c>btrfs</c>). FOG ne réduit que <c>ext4</c>.</summary>
+    public string FileSystem { get; set; } = "ext4";
+
+    /// <summary>Linux : partition d'échange, en Mo ; 0 = aucune.</summary>
+    public int SwapMb { get; set; }
 
     /// <summary>Commutateur virtuel relié au réseau de FOG ; null = premier commutateur externe.</summary>
     public string? VirtualSwitch { get; set; }
@@ -124,7 +146,7 @@ public sealed class FogCaptureOptions
 
     public int MemoryMb { get; set; } = 4096;
 
-    /// <summary>Taille du disque virtuel, en Go ; l'image FOG est redimensionnable.</summary>
+    /// <summary>Taille du disque virtuel de Windows ou de la machine, en Go ; l'image FOG est redimensionnable.</summary>
     public int DiskSizeGb { get; set; } = 40;
 
     /// <summary>Index de l'édition capturée dans l'image produite ; null = première édition.</summary>

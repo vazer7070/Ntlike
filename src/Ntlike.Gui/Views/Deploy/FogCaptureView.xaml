@@ -15,38 +15,52 @@
         <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
       <StackPanel>
-        <CheckBox IsChecked="{Binding Enabled}" Content="Capturer l'image à la fin de la construction" HorizontalAlignment="Left" Margin="0,0,0,12" />
+        <CheckBox IsChecked="{Binding Enabled}" Content="Faire l'image FOG à la fin de la construction" HorizontalAlignment="Left" Margin="0,0,0,12" />
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
-            <TextBlock Text="Machine Hyper-V" Style="{StaticResource SectionTitleText}" />
-            <deploy:FogField Header="Commutateur virtuel">
-              <ContentControl Content="{Binding VirtualSwitch}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <deploy:FogField Header="Méthode">
+              <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Methods}" SelectedValue="{Binding Method}" />
             </deploy:FogField>
-            <deploy:FogField Header="Édition">
+            <deploy:FogField Header="Édition" Visibility="{Binding HasEdition, Converter={StaticResource BoolToVisibility}}">
               <ContentControl Content="{Binding Edition}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             </deploy:FogField>
-            <deploy:FogField Header="Nom du poste dans FOG">
-              <TextBox Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged}" />
+            <deploy:FogField Header="Variante" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}">
+              <ContentControl Content="{Binding Variant}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             </deploy:FogField>
-            <deploy:FogField Header="Mémoire">
+            <deploy:FogField Header="Système de fichiers" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}">
+              <ComboBox IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding FileSystems}" Text="{Binding FileSystem, UpdateSourceTrigger=PropertyChanged}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Échange" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}">
               <StackPanel Orientation="Horizontal">
-                <TextBox Text="{Binding MemoryMb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Mo" />
+                <TextBox Text="{Binding SwapMb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Mo" />
                 <TextBlock Text="Mo" Style="{StaticResource UnitText}" />
               </StackPanel>
             </deploy:FogField>
-            <deploy:FogField Header="Disque">
+            <deploy:FogField Header="Disque" Visibility="{Binding HasDiskSize, Converter={StaticResource BoolToVisibility}}">
               <StackPanel Orientation="Horizontal">
                 <TextBox Text="{Binding DiskSizeGb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Go" />
                 <TextBlock Text="Go" Style="{StaticResource UnitText}" />
               </StackPanel>
             </deploy:FogField>
-            <deploy:FogField Header="Durée maximale">
+            <deploy:FogField Header="Commutateur virtuel" Visibility="{Binding IsMachine, Converter={StaticResource BoolToVisibility}}">
+              <ContentControl Content="{Binding VirtualSwitch}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            </deploy:FogField>
+            <deploy:FogField Header="Nom du poste dans FOG" Visibility="{Binding IsMachine, Converter={StaticResource BoolToVisibility}}">
+              <TextBox Text="{Binding HostName, UpdateSourceTrigger=PropertyChanged}" />
+            </deploy:FogField>
+            <deploy:FogField Header="Mémoire" Visibility="{Binding IsMachine, Converter={StaticResource BoolToVisibility}}">
+              <StackPanel Orientation="Horizontal">
+                <TextBox Text="{Binding MemoryMb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Mo" />
+                <TextBlock Text="Mo" Style="{StaticResource UnitText}" />
+              </StackPanel>
+            </deploy:FogField>
+            <deploy:FogField Header="Durée maximale" Visibility="{Binding IsMachine, Converter={StaticResource BoolToVisibility}}">
               <StackPanel Orientation="Horizontal">
                 <TextBox Text="{Binding TimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="min" />
                 <TextBlock Text="min" Style="{StaticResource UnitText}" />
               </StackPanel>
             </deploy:FogField>
-            <StackPanel Margin="190,0,0,0">
+            <StackPanel Margin="190,0,0,0" Visibility="{Binding IsMachine, Converter={StaticResource BoolToVisibility}}">
               <CheckBox IsChecked="{Binding RemoveWhenDone}" Content="Supprimer la machine et le poste ensuite" HorizontalAlignment="Left" />
             </StackPanel>
             <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />

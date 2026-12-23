@@ -1,4 +1,3 @@
-using System.Text;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Deployment.Fog.ModelDrivers;
@@ -68,7 +67,7 @@ public sealed class FogDriverPublisher(FogDriverKit kit, IFogServerShell shell, 
         var writable = await shell.RunAsync($"mkdir -p {FogDriverKit.ShellQuote(target)} 2>/dev/null; test -w {FogDriverKit.ShellQuote(target)}", null, cancellationToken).ConfigureAwait(false);
         if (writable.ExitCode != 0 && await AsRootAsync("--prepare \"$(id -un)\"", cancellationToken).ConfigureAwait(false) is { ExitCode: not 0 } refused)
         {
-            throw new FogServerShellException($"{target} n'est pas inscriptible et sudo est refusé. {LastLine(refused.Output)}".TrimEnd());
+            throw new FogServerShellException($"{target} n'est pas inscriptible et sudo est refusé. {FogServerScripts.LastLine(refused.Output)}".TrimEnd());
         }
 
         var pending = new List<(string Local, string Remote, long Length, DateTime Modified)>();
@@ -123,7 +122,7 @@ public sealed class FogDriverPublisher(FogDriverKit kit, IFogServerShell shell, 
         var install = await AsRootAsync(string.Empty, cancellationToken).ConfigureAwait(false);
         if (install.ExitCode != 0)
         {
-            report?.Invoke(LastLine(install.Output));
+            report?.Invoke(FogServerScripts.LastLine(install.Output));
         }
 
         progress?.Invoke(100);
@@ -145,25 +144,10 @@ public sealed class FogDriverPublisher(FogDriverKit kit, IFogServerShell shell, 
             .ToDictionary(f => Path.GetRelativePath(root.FullName, f.FullName).Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal);
     }
 
-    private async Task SendTextAsync(string name, string content, CancellationToken cancellationToken)
-    {
-        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
-        await shell.UploadAsync(stream, $"{HomeFolder}/{name}", null, null, cancellationToken).ConfigureAwait(false);
-    }
+    private Task SendTextAsync(string name, string content, CancellationToken cancellationToken) =>
+        FogServerScripts.SendAsync(shell, $"{HomeFolder}/{name}", content, cancellationToken);
 
-    /// <summary>Lance <c>install.sh</c> en root : directement, par sudo sans mot de passe, sinon avec celui du compte sur l'entrée standard.</summary>
-    private async Task<FogServerCommandResult> AsRootAsync(string arguments, CancellationToken cancellationToken)
-    {
-        var script = $"sh {FogDriverKit.ShellQuote(HomeFolder + "/" + FogDriverKit.InstallFileName)} {arguments}".TrimEnd();
-        var probe = await shell.RunAsync("if [ \"$(id -u)\" = 0 ]; then echo root; elif sudo -n true 2>/dev/null; then echo sudo; else echo password; fi", null, cancellationToken).ConfigureAwait(false);
-        return probe.Output switch
-        {
-            "root" => await shell.RunAsync(script, null, cancellationToken).ConfigureAwait(false),
-            "sudo" => await shell.RunAsync("sudo -n " + script, null, cancellationToken).ConfigureAwait(false),
-            _ when !string.IsNullOrEmpty(sudoPassword) => await shell.RunAsync("sudo -S -p '' " + script, sudoPassword, cancellationToken).ConfigureAwait(false),
-            _ => new FogServerCommandResult(1, "sudo demande un mot de passe."),
-        };
-    }
-
-    private static string LastLine(string output) => output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? string.Empty;
+    /// <summary>Lance <c>install.sh</c> en root.</summary>
+    private Task<FogServerCommandResult> AsRootAsync(string arguments, CancellationToken cancellationToken) =>
+        FogServerScripts.RunAsRootAsync(shell, $"{HomeFolder}/{FogDriverKit.InstallFileName}", arguments, sudoPassword, cancellationToken);
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -73,7 +74,7 @@ public sealed partial class FogPublisher : IDisposable
     internal static bool UsesProfile(FogRegistrationOptions registration) => registration.NameMask.Contains('*', StringComparison.Ordinal);
 
     private string? SecretArguments(FogSnapinPackage package) =>
-        package.SecretPurpose is { } purpose ? _secrets.Resolve(package.Software.SecretArguments, purpose) ?? string.Empty : null;
+        package.SecretPurpose is { } purpose ? _secrets.Resolve(package.SecretArguments, purpose) ?? string.Empty : null;
 
     private FogSnapinSources Sources(FogSnapinPackage package) => new(
         package.Source,
@@ -165,7 +166,7 @@ public sealed partial class FogPublisher : IDisposable
         {
             var refused = new List<(string Name, string Reason)>();
             var packages = Fog.Publish.UploadSnapins
-                ? FogSnapinPackage.List(owner._inputs.CreateContext(Preset), owner._inputs.Expand, (item, issues) => refused.Add((item.Name, Reason(issues))))
+                ? FogSnapinPackage.List(owner._inputs.CreateContext(Preset), owner._inputs.Expand, (name, issues) => refused.Add((name, Reason(issues))))
                 : [];
             var managedGroups = Names(Fog.Publish.Groups);
             var otherGroups = Fog.Registration.Enabled
@@ -192,7 +193,11 @@ public sealed partial class FogPublisher : IDisposable
                 work.Add((FogPublishKind.ActiveDirectory, string.Empty, ActiveDirectoryAsync));
             }
 
-            if (Fog.Publish.UploadWinPE)
+            if (LinuxNetworkEntry() is { } entry)
+            {
+                work.Add((FogPublishKind.MenuEntry, entry.Name, async d => await EntryAsync(d, entry).ConfigureAwait(false)));
+            }
+            else if (Fog.Publish.UploadWinPE && Preset.System == PresetSystem.Windows)
             {
                 AddWinPE(work);
             }
@@ -320,11 +325,12 @@ public sealed partial class FogPublisher : IDisposable
 
             // Une valeur laissée au choix de NTLike ne sert qu'à la création : le serveur garde ses propres réglages.
             var groups = Fog.StorageGroupId is { } group && !await HasStorageGroupAsync(id, group).ConfigureAwait(false) ? new[] { group } : null;
+            var isDirect = FogDirectImagePlanner.IsRequested(Preset) && FogDirectImagePlanner.Method(Preset) == FogCaptureMethod.Direct;
             var changes = new FogImageDefinition
             {
                 OsId = owner._inputs.KnowsOs(Preset) && existing.OsId != definition.OsId ? definition.OsId : null,
-                ImageTypeId = Fog.ImageTypeId is { } type && existing.ImageTypeId != type ? type : null,
-                ImagePartitionTypeId = Fog.PartitionTypeId is { } partition && existing.ImagePartitionTypeId != partition ? partition : null,
+                ImageTypeId = !isDirect && Fog.ImageTypeId is { } type && existing.ImageTypeId != type ? type : null,
+                ImagePartitionTypeId = !isDirect && Fog.PartitionTypeId is { } partition && existing.ImagePartitionTypeId != partition ? partition : null,
                 Compress = Fog.ImageCompression is { } compression && existing.Compress != compression ? compression : null,
                 Path = !string.IsNullOrWhiteSpace(Fog.ImagePath) && existing.Path != definition.Path ? definition.Path : null,
             };
@@ -393,6 +399,7 @@ public sealed partial class FogPublisher : IDisposable
             FogOperatingSystems.Windows10 => "Windows 10",
             FogOperatingSystems.Windows11 => "Windows 11",
             FogOperatingSystems.WindowsServer => "Windows Server",
+            FogOperatingSystems.Linux => "Linux",
             null => string.Empty,
             _ => "n° " + osId.Value.ToString(CultureInfo.InvariantCulture),
         };

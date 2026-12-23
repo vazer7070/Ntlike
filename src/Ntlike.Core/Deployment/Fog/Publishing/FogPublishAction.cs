@@ -113,7 +113,7 @@ internal sealed class FogResolvedSecrets : ISecretResolver
 
         foreach (var package in snapins.Where(p => p.SecretPurpose is not null))
         {
-            result._values[Key(package.Software.SecretArguments!)] = package.Planned.Execution.SecretText;
+            result._values[Key(package.SecretArguments!)] = package.SecretText;
         }
 
         return result;

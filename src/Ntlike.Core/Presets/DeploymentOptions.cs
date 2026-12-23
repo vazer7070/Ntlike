@@ -75,6 +75,12 @@ public sealed class FogOptions
     /// </summary>
     public string? CaCertificatePath { get; set; }
 
+    /// <summary>
+    /// Écrit au déploiement le nom du poste dans FOG dans le système Linux, par un script de FOS installé sur le serveur ; FOS le fait
+    /// déjà pour Windows.
+    /// </summary>
+    public bool LinuxHostName { get; set; } = true;
+
     // ----- Client FOG -----
 
     /// <summary>Installe le client FOG (agent FOG ou client historique FOGService, voir <see cref="ClientKind"/>) dans l'image déployée.</summary>

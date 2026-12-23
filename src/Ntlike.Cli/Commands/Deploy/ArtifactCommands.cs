@@ -51,8 +51,8 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
 
     protected override bool Concerns(Settings settings, ValidationIssue issue) =>
         settings.Item is not { } item
-        || issue.Path?.StartsWith("postSetup.software[", StringComparison.Ordinal) != true
-        || issue.Path.StartsWith(string.Create(CultureInfo.InvariantCulture, $"postSetup.software[{item - 1}]"), StringComparison.Ordinal);
+        || new[] { "postSetup.software", "linux.software.items" }.FirstOrDefault(l => issue.Path?.StartsWith(l + "[", StringComparison.Ordinal) == true) is not { } list
+        || issue.Path!.StartsWith(string.Create(CultureInfo.InvariantCulture, $"{list}[{item - 1}]"), StringComparison.Ordinal);
 
     protected override void Configure(Settings settings, Preset preset, ICollection<string> notes)
     {
@@ -60,7 +60,7 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
         fog.Enabled = true;
         if (settings.Item is { } item)
         {
-            var count = preset.PostSetup.Software.Count;
+            var count = preset.System == PresetSystem.Linux ? preset.Linux.Software.Items.Count : preset.PostSetup.Software.Count;
             if (item > count)
             {
                 throw new CliException(ExitCodes.InvalidArguments, $"Logiciel {item} introuvable : ce preset en a {count}.");
@@ -75,6 +75,14 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
             fog.GenerateCaptureKit = only.Contains(CaptureKit);
             fog.GenerateIpxeMenu = only.Contains(Ipxe);
             fog.GenerateSnapins = only.Contains(Snapins);
+        }
+
+        if (preset.System == PresetSystem.Linux && !fog.GenerateSnapins)
+        {
+            throw new CliException(
+                ExitCodes.InvalidArguments,
+                "Ce preset Linux ne demande aucun snapin.",
+                "Snapins : --only snapins. Menu et fichiers d'installation : ntlike pxe linux.");
         }
 
         if (!fog.GenerateCaptureKit && !fog.GenerateIpxeMenu && !fog.GenerateSnapins)

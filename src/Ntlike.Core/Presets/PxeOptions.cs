@@ -74,4 +74,7 @@ public sealed class PxeOptions
     /// <c>HTTPClient</c>) ; null = non proposé.
     /// </summary>
     public string? HttpBootUrl { get; set; }
+
+    /// <summary>Installation par le réseau de l'image Linux produite.</summary>
+    public LinuxNetworkOptions Linux { get; set; } = new();
 }

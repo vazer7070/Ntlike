@@ -474,7 +474,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.allowInsecureHttp`, `fog.ignoreCertificateErrors` | `false` | Envoi des identifiants en http, erreurs de certificat ignorées (déconseillés). |
 | `fog.caFingerprint`, `fog.caCertificatePath` | — | Autorité de certification de FOG : empreinte SHA-256, qui épingle le certificat du serveur (NTLike et agent), et fichier du certificat copié dans l'image pour l'agent. |
 | `fog.installClient`, `fog.clientKind` | `true`, `agent` | Client FOG installé dans l'image : agent FOG (`agent`, recommandé par FOG 1.8) ou client historique FOGService (`legacy`). |
-| `fog.clientMsiPath`, `fog.clientDownloadUrl`, `fog.clientMsiSha256` | — | Paquet du client, **à fournir** : fichier .msi copié dans l'image, ou adresse https d'où le poste le télécharge pendant la post-installation ; empreinte SHA-256 vérifiée avant l'installation (obligatoire avec une adresse http). |
+| `fog.clientMsiPath`, `fog.clientDownloadUrl`, `fog.clientMsiSha256` | — | Paquet du client, **à fournir** : fichier .msi copié dans l'image, ou adresse https d'où le poste le télécharge pendant la post-installation ; empreinte SHA-256 vérifiée avant l'installation (obligatoire avec une adresse http). Linux : programme `fog-agent-linux-…` des versions publiées de l'agent, téléchargé pendant la construction, ou `SmartInstaller.exe` du serveur (`…/client/download.php?smartinstaller`) pour le client historique, installé avec Mono au premier démarrage. |
 | `fog.agentEnrollmentToken` | — | Jeton d'inscription de l'agent (secret) : approuve automatiquement les postes dans FOG. |
 | `fog.clientServerAddress`, `fog.clientHttps`, `fog.clientTray` | —, `false`, `false` | Nom ou adresse IP du serveur pour le client (absent : celui de `serverUrl`), https même si `serverUrl` est en http, icône de notification (client historique). |
 | `fog.delayClientUntilSetupComplete` | `true` | Installe le client en dernier ; avec le kit de capture, désactive son service avant sysprep et le réactive au premier démarrage de chaque poste (évite un renommage ou une jonction prématurés). |
@@ -499,9 +499,13 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.menu.enabled`, `fog.menu.timeoutSeconds`, `fog.menu.defaultEntry` | `false`, —, — | Applique les réglages du menu PXE : durée d'affichage et entrée par défaut. |
 | `fog.menu.hidden`, `fog.menu.hiddenTimeoutSeconds`, `fog.menu.noMenu` | — | Menu masqué et attente de la touche qui l'affiche ; aucun menu : un poste sans tâche démarre sur son disque. |
 | `fog.menu.biosExitType`, `fog.menu.efiExitType` | — | Méthode de démarrage sur le disque en BIOS et en UEFI (`sanboot`, `grub`, `grub_first_hdd`, `grub_first_cdrom`, `grub_first_found_windows`, `refind_efi`, `exit`). |
-| `fog.capture.enabled`, `fog.capture.hostName`, `fog.capture.virtualSwitch` | `false`, `NTLIKE-CAPTURE`, — | Capture automatique dans une machine Hyper-V jetable, sans sysprep ; commutateur relié au réseau de FOG (absent : premier commutateur externe). |
-| `fog.capture.memoryMb`, `fog.capture.diskSizeGb`, `fog.capture.editionIndex` | `4096`, `40`, — | Mémoire et disque de la machine ; édition capturée dans l'image produite. |
-| `fog.capture.timeoutMinutes`, `fog.capture.removeWhenDone` | `120`, `true` | Délai maximal ; suppression de la machine et de l'hôte à la fin. |
+| `fog.capture.enabled`, `fog.capture.method` | `false`, — | Image FOG faite par la construction. `machine` : FOS capture une machine Hyper-V jetable, sans sysprep (Windows par défaut). `direct` : l'ordinateur qui construit écrit les fichiers de l'image et les envoie par SSH, sans machine ni FOS (Linux par défaut ; Windows : à partir du disque virtuel, avec le système Linux de NTLike). |
+| `fog.capture.hostName`, `fog.capture.virtualSwitch` | `NTLIKE-CAPTURE`, — | Machine : hôte FOG ; commutateur relié au réseau de FOG (absent : premier commutateur externe). |
+| `fog.capture.memoryMb`, `fog.capture.diskSizeGb`, `fog.capture.editionIndex` | `4096`, `40`, — | Mémoire de la machine, taille du disque ; édition de Windows mise dans l'image. |
+| `fog.capture.timeoutMinutes`, `fog.capture.removeWhenDone` | `120`, `true` | Machine : délai maximal ; suppression de la machine et de l'hôte à la fin. |
+| `fog.capture.variant` | — | Linux : variante mise dans l'image, par son nom ou son identifiant (absent : la première). |
+| `fog.capture.fileSystem`, `fog.capture.swapMb` | `ext4`, `0` | Linux : système de fichiers de la racine (`ext4`, `xfs`, `btrfs`) ; partition d'échange, en Mo. La racine prend toute la place du disque déployé. |
+| `fog.linuxHostName` | `true` | Linux : le nom du poste dans FOG est écrit dans le système à chaque déploiement, par un script de FOS installé sur le serveur avec l'accès SSH (sinon à lancer : `{output}\FOG\HostName\install.sh`). Sans effet si FOG_CHANGE_HOSTNAME_EARLY est coupé. |
 | `fog.modelDrivers.enabled`, `fog.modelDrivers.serverDirectory` | `false`, `/images/drivers` | Pilotes copiés par FOG au déploiement d'après le modèle du poste ; dossier sur le serveur. |
 | `fog.modelDrivers.models` | `[]` | Modèles : `model` (nom annoncé par le poste), `match` (`exact`, `prefix`, `contains`), `path` (dossier des .inf), `pack` (pack du constructeur, utilisé quand `path` est vide : `manufacturer`, `model`, `identifiers`, `osVersion`, `address`, `sha256`, `latest`, `enabled`, comme dans [`drivers.packs`](#driverspacks--packs-des-constructeurs) ; `targets` y est sans effet), `enabled`. |
 | `fog.ssh.enabled`, `fog.ssh.host`, `fog.ssh.port` | `false`, —, `22` | Accès SSH au serveur FOG, pour les fichiers que son API n'accepte pas. |
@@ -512,6 +516,14 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `pxe.rangeStart`, `pxe.rangeEnd`, `pxe.gateway`, `pxe.dnsServers` | —, —, —, `[]` | Plage distribuée, passerelle et DNS : avec `subnet`, ISC dhcpd et Kea reçoivent une configuration complète au lieu d'un extrait. |
 | `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG) ; un texte vide retire ce type. |
 | `pxe.ipxeBootFile`, `pxe.httpBootUrl` | `default.ipxe`, — | Script donné à iPXE une fois chargé ; adresse web des mêmes fichiers pour le démarrage HTTP des postes UEFI. |
+| `pxe.linux.enabled`, `pxe.linux.source` | `false`, `http` | Linux : prépare l'installation par le réseau de l'ISO produite, script `boot.ipxe` compris. Système lu par `http` (une image Ubuntu entière tient alors dans la mémoire du poste) ou `nfs`. Implicite avec `fog.generateIpxeMenu`, dont l'entrée charge ce script. |
+| `pxe.linux.url`, `pxe.linux.nfsPath` | — | Adresse web du dossier servi (absente : `http://SERVEUR/ntlike/NOM`) ; partage NFS (absent : `SERVEUR:/images/ntlike/NOM`). |
+| `pxe.linux.publish`, `pxe.linux.serverFolder`, `pxe.linux.folder` | `true`, —, — | Envoi au serveur par `fog.ssh` ; dossier du serveur (absent : `ntlike/NOM` sous la racine web de FOG) ; dossier de l'ordinateur ou partage (sans envoi : `{output}\PXE\NOM`). |
+| `pxe.linux.entry`, `pxe.linux.menuSeconds` | — | Entrée du menu de l'image à démarrer, par son titre (`*` et `?` admis) ; durée d'un menu de toutes ses entrées (`0` : sans fin, absent : aucun menu). |
+| `pxe.linux.kernelParameters`, `pxe.linux.removeKernelParameters` | `[]` | Paramètres du noyau ajoutés et retirés (`*` et `?` admis). |
+| `pxe.linux.bootFiles` | — | Installeur Debian : dossier ou adresse de `linux` et `initrd.gz` prévus pour le réseau (absent : ceux de l'image, sinon ceux de la distribution). |
+| `pxe.linux.fogHostName` | `true` | Le système installé prend le nom de son hôte dans FOG. |
+| `pxe.linux.machines` | `[]` | Postes reconnus à leur adresse : `mac`, `name` (nom donné au système), `entry`, `kernelParameters`. |
 | `wds.enabled`, `wds.server`, `wds.useRemoting` | `false`, —, `false` | Intégration WDS, serveur (vide : serveur local), exécution à distance. |
 | `wds.imageGroup`, `wds.installImageName`, `wds.installImageDescription` | `NTLike`, —, — | Groupe d'images et nom de l'image d'installation dans WDS. |
 | `wds.importInstallImage`, `wds.installImageIndex` | `true`, — | Importe l'image d'installation produite ; index dans l'image **produite** (absent : première édition traitée). |
@@ -1403,7 +1415,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-122` | Avertissement | Système FOG 99 (« Other ») : aucun nom d'ordinateur écrit sur le disque déployé, images redimensionnables refusées. |
 | `NTL-FOG-123` | Avertissement | Jonction après l'installation avec le kit de capture : seule la machine de référence est jointe, pas les postes déployés à partir de son image. |
 | `NTL-FOG-124` | Avertissement | Modèle de nom avec le kit de capture : seule la machine de référence reçoit ce nom. |
-| `NTL-FOG-125` | Erreur | Client FOG à installer sans paquet : indiquez `clientMsiPath` ou `clientDownloadUrl`. |
+| `NTL-FOG-125` | Erreur | Client FOG à installer sans paquet, ou sans programme pour Linux : indiquez `clientMsiPath` ou `clientDownloadUrl`. |
 | `NTL-FOG-126` | Erreur | Adresse de téléchargement du client FOG invalide, ou en http sans empreinte `clientMsiSha256`. |
 | `NTL-FOG-127` | Erreur | Empreinte SHA-256 du client FOG ou de l'autorité de FOG invalide. |
 | `NTL-FOG-128` | Erreur | Menu iPXE : adresse des fichiers du kit ou nom de l'entrée invalide. |
@@ -1423,6 +1435,12 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-143` | Avertissement | Compte SSH absent, ou sans mot de passe ni clé. |
 | `NTL-FOG-144` | Avertissement | Empreinte SSH du serveur FOG absente : rien n'est envoyé avant son enregistrement. |
 | `NTL-FOG-145` | Erreur | Empreinte SSH non valide (`SHA256:` et 43 caractères attendus). |
+| `NTL-FOG-146` | Erreur | Image FOG Linux : système de fichiers autre que `ext4`, `xfs` ou `btrfs`. |
+| `NTL-FOG-147` | Erreur | Image FOG Linux : partition d'échange hors limites (0 à 1 048 576 Mo). |
+| `NTL-FOG-148` | Avertissement | `imageTypeId` autre que 1 : l'image faite sans FOS est toujours à un disque redimensionnable. |
+| `NTL-FOG-149` | Avertissement | Image FOG Linux sans compte : aucune ouverture de session possible sur les postes. |
+| `NTL-FOG-150` | Information | Nom d'ordinateur du preset Linux, qui remplacera celui de FOG au premier démarrage. |
+| `NTL-FOG-151` | Avertissement | Image faite sans machine et accès SSH non activé : ses fichiers restent dans `{output}\FOG\Images`. |
 | `NTL-FOG-201` | Erreur | Compression de l'image FOG hors de 0 à 22. |
 | `NTL-FOG-202` | Avertissement | Inscription des postes ou menu PXE sans `fog.publish.enabled` : ils ne sont appliqués qu'à la publication. |
 | `NTL-FOG-203` | Avertissement | Publication FOG sans jeton d'API ni client OAuth. |
@@ -1459,6 +1477,17 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-PXE-107` | Erreur | Fichier de démarrage non représentable : 1 à 255 caractères, sans guillemet double. |
 | `NTL-PXE-108` | Erreur | Adresse du démarrage HTTP : http ou https attendu, sans paramètre. |
 | `NTL-PXE-109` | Avertissement | Plage d'adresses incomplète : ignorée. |
+| `NTL-PXE-121` | Avertissement | Installation de Linux : serveur inconnu, rien n'est préparé. |
+| `NTL-PXE-122` | Erreur | Adresse du dossier servi : http ou https attendu, sans paramètre. |
+| `NTL-PXE-123` | Erreur | Partage NFS : `serveur:/dossier` attendu. |
+| `NTL-PXE-124` | Erreur | Adresse MAC non valide. |
+| `NTL-PXE-125` | Erreur | Nom de poste non valide. |
+| `NTL-PXE-126` | Avertissement | Adresse MAC en double : seul le premier poste compte. |
+| `NTL-PXE-127` | Avertissement | ISO non produite : le réseau installera l'image d'origine. |
+| `NTL-PXE-128` | Avertissement | Image sans installeur : rien à servir. |
+| `NTL-PXE-129` | Avertissement | Cette image ne se lit pas par NFS : elle passe par HTTP. |
+| `NTL-PXE-130` | Erreur | Durée du menu négative. |
+| `NTL-PXE-131` | Avertissement | L'image servie contient des mots de passe chiffrés ou le jeton de l'agent FOG : tout poste du réseau peut les lire. |
 
 ### WDS
 

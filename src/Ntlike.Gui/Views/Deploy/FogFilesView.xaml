@@ -18,16 +18,16 @@
       <StackPanel>
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
-            <CheckBox IsChecked="{Binding GenerateCaptureKit}" Content="Kit de capture" HorizontalAlignment="Left" />
+            <CheckBox IsChecked="{Binding GenerateCaptureKit}" Content="Kit de capture" HorizontalAlignment="Left" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}" />
             <CheckBox IsChecked="{Binding GenerateSnapins}" Content="Snapins" HorizontalAlignment="Left" />
             <CheckBox IsChecked="{Binding GenerateIpxeMenu}" Content="Menu iPXE" HorizontalAlignment="Left" />
             <deploy:FogField Header="Nom de l'entrée">
-              <TextBox Text="{Binding EntryName, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBox Text="{Binding EntryName, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding EntryNamePlaceholder}" />
             </deploy:FogField>
             <deploy:FogField Header="Texte de l'entrée">
-              <TextBox Text="{Binding EntryDescription, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBox Text="{Binding EntryDescription, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding EntryDescriptionPlaceholder}" />
             </deploy:FogField>
-            <deploy:FogField Header="Adresse des fichiers iPXE">
+            <deploy:FogField Header="Adresse des fichiers iPXE" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}">
               <TextBox Text="{Binding FilesBaseUrl, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding BaseUrlPlaceholder}" />
             </deploy:FogField>
             <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />

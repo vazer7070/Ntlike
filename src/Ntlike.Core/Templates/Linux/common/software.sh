@@ -77,6 +77,10 @@ ntl_software() {
         esac
     done
     [ "${#codes[@]}" -gt 0 ] || codes=(0)
+    # Les gestionnaires de paquets reconnaissent un fichier à son extension.
+    if [ "$kind" = package ] && [ -n "$file" ] && [[ $file != *.@(deb|rpm|pkg.tar.*) ]] && [ ! -d "$NTL_DIR/inputs/${input:-/}" ]; then
+        case $NTL_FAMILY in debian) file+=.deb ;; redhat | suse) file+=.rpm ;; esac
+    fi
     id=$(printf '%s' "${name,,}" | tr -cs 'a-z0-9.+-' '-' | sed 's/^[-.]*//; s/-*$//')
     [ -n "$id" ] || id=logiciel
     if [ -n "$detection" ] && bash -c "$detection" >/dev/null 2>&1; then printf 'Déjà présent : %s\n' "$name"; return 0; fi

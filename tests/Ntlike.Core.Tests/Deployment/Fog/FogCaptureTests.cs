@@ -2,6 +2,7 @@ using System.Text.Json;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -47,6 +48,40 @@ public sealed class FogCaptureTests
     {
         var plan = new PlanBuilder().Build(Preset(), TestContexts.IsoRequest(1));
         Assert.Equal(["fog-capture-check", "fog-capture-disk", "fog-capture"], FogCapturePlanner.CaptureOnly(plan).Steps.Names());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Direct_image_comes_from_the_virtual_disk(bool produced)
+    {
+        var preset = Preset(p =>
+        {
+            p.Deployment.Fog.Capture.Method = FogCaptureMethod.Direct;
+            p.Deployment.Fog.ImageCompression = 12;
+            p.Output.VirtualDisk.Enabled = produced;
+            (p.Deployment.Fog.Ssh.Enabled, p.Deployment.Fog.Ssh.UserName, p.Deployment.Fog.Ssh.Password) = (true, "fog", SecretValue.FromPlain("mot-secret"));
+        });
+        var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(1));
+
+        // Le disque que le preset produit déjà sert tel quel ; sinon, un disque provisoire.
+        Assert.Equal(produced ? ["fog-image-save", "fog-image-publish"] : ["fog-image-disk", "fog-image-save", "fog-image-publish"], FogCapturePlanner.CaptureOnly(plan).Steps.Names());
+        var save = plan.Steps.SelectMany(s => s.Actions).OfType<SaveFogWindowsImageAction>().Single();
+        Assert.Equal((!produced, 12), (save.Disk == @"C:\NTLike\Capture\NTLIKE-CAPTURE.vhdx", save.Level));
+        var disks = plan.Steps.SelectMany(s => s.Actions).OfType<PowerShellAction>().Where(a => a.Script.Contains("NtlDiskPath", StringComparison.Ordinal)).ToList();
+        Assert.Contains($"'{save.Disk}'", Assert.Single(disks).Script);
+        var step = plan.Steps.Single(s => s.Actions.Contains(save));
+        Assert.Equal(produced ? [] : [@"C:\NTLike\Capture"], step.Finally.Cast<DeletePathAction>().Select(a => a.Path));
+
+        var script = save.Script();
+        Assert.Contains("qemu-img convert -f vhdx", script.Body);
+        Assert.Contains("ntl_fog_image \"$raw\" \"$OUTPUT\" 12", script.Body);
+        Assert.Equal((save.Disk, save.Folder), (script.HostPaths["DISK"], script.HostPaths["OUTPUT"]));
+        Assert.All(SaveFogWindowsImageAction.Tools, t => Assert.Contains(t, LinuxTools.Programs));
+
+        var send = plan.Steps.SelectMany(s => s.Actions).OfType<PublishFogImageAction>().Single();
+        Assert.Equal((save.Folder, 1, "5"), (send.Folder, send.Image.ImageTypeId, send.Image.Format));
+        Assert.Contains("fog capture --no-send", new PowerShellScriptExporter().Export(plan));
     }
 
     [Theory]

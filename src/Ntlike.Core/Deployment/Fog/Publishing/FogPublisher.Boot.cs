@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
@@ -11,6 +12,18 @@ public sealed partial class FogPublisher
     {
         private int? _winpeId;
         private bool _winpeFailed;
+
+        /// <summary>Entrée qui enchaîne le script iPXE de l'image Linux ; null si le preset n'en demande pas.</summary>
+        private FogPxeMenuEntryDefinition? LinuxNetworkEntry()
+        {
+            if (Preset.System != PresetSystem.Linux || !Fog.GenerateIpxeMenu || LinuxNetworkSettings.FromPreset(Preset, string.Empty, p => p) is not { } settings)
+            {
+                return null;
+            }
+
+            var (name, description) = LinuxNetworkSettings.FogEntry(Preset);
+            return new FogPxeMenuEntryDefinition { Name = name, Description = description, Params = LinuxNetworkScript.FogEntry(settings.Url) };
+        }
 
         // ----- WinPE -----
 

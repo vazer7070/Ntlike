@@ -42,13 +42,7 @@ public sealed record PublishFogDriversAction(FogDriverKit Kit, FogSshSettings Ss
         }
     }
 
-    private async Task<IFogServerShell> ConnectAsync(IHostedActionContext context, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.GetService<IFogServerShellFactory>() is { } factory
-            ? await factory.ConnectAsync(Ssh, Secrets, cancellationToken).ConfigureAwait(false)
-            : await FogServerShell.ConnectAsync(Ssh, Secrets, cancellationToken).ConfigureAwait(false);
-    }
+    private Task<IFogServerShell> ConnectAsync(IHostedActionContext context, CancellationToken cancellationToken) => FogServerShell.OpenAsync(context, Ssh, Secrets, cancellationToken);
 
     private string? SudoPassword() => Ssh.KeyFile is null ? Secrets.Resolve(Ssh.Password, "Mot de passe SSH du serveur FOG") : null;
 }

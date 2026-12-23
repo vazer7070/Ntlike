@@ -5,6 +5,7 @@ using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Linux.Software;
@@ -46,14 +47,22 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
         ArgumentNullException.ThrowIfNull(context);
         for (var i = 0; i < context.Options.Software.Items.Count; i++)
         {
-            if (context.Options.Software.Items[i] is { Enabled: true } item)
+            if (context.Options.Software.Items[i] is { Enabled: true } and not { Snapin: SoftwareSnapin.Only })
             {
-                yield return Step(context, item, i);
+                yield return Step(context, context.Options.Software.Items[i], Secret(context, context.Options.Software.Items[i], i));
             }
         }
     }
 
-    private static LinuxStep Step(LinuxPlanContext context, LinuxSoftwareItem item, int index)
+    /// <summary>Arguments secrets en clair ; null s'il n'y en a pas.</summary>
+    internal static string? Secret(LinuxPlanContext context, LinuxSoftwareItem item, int index) =>
+        item.SecretArguments is null ? null : context.Secret(item.SecretArguments, SecretPurpose(item), $"linux.software.items[{index}].secretArguments");
+
+    /// <summary>Libellé de la saisie des arguments secrets.</summary>
+    internal static string SecretPurpose(LinuxSoftwareItem item) => $"arguments secrets de « {Name(item)} »";
+
+    /// <summary>Installation d'un logiciel, dans l'image ou par un snapin.</summary>
+    internal static LinuxStep Step(LinuxPlanContext context, LinuxSoftwareItem item, string? secret)
     {
         var name = Name(item);
         var source = item.Source.Trim();
@@ -98,7 +107,7 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
         }
 
         arguments.AddRange(item.SuccessExitCodes.Distinct().Select(c => "code=" + c.ToString(CultureInfo.InvariantCulture)));
-        if (item.SecretArguments is not null && context.Secret(item.SecretArguments, $"arguments secrets de « {name} »", $"linux.software.items[{index}].secretArguments") is { } secret)
+        if (secret is not null)
         {
             secrets["SECRET"] = secret;
         }
@@ -193,6 +202,11 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
             context.Warn("NTL-LSOF-111", path + ".conditions", $"« {name} » : conditions sans effet pendant la construction.", "Elles s'évaluent sur le poste : à la fin de l'installation ou au premier démarrage.");
         }
 
+        if (item.Snapin == SoftwareSnapin.Only && context.Preset.Deployment.Fog is not { Enabled: true, GenerateSnapins: true } and not { Enabled: true, Publish: { Enabled: true, UploadSnapins: true } })
+        {
+            context.Warn("NTL-LSOF-114", path + ".snapin", $"« {name} » : snapin seulement, mais aucun snapin n'est demandé.", "Le logiciel ne serait installé nulle part : demandez les snapins dans l'intégration FOG.");
+        }
+
         LinuxConditions.Check(context, item.Conditions, path, "NTL-LSOF-112");
         if (item.SecretArguments is not null && item.Kind is LinuxSoftwareKind.AppImage or LinuxSoftwareKind.Archive)
         {
@@ -221,7 +235,7 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
     private static string WithExtension(string file, LinuxSoftwareItem item, LinuxFamily family) =>
         item.Kind == LinuxSoftwareKind.Package && Extensions(family) is { } extension && WinPath.GetExtension(file).ToLowerInvariant() is not (".deb" or ".rpm") ? file + extension : file;
 
-    private static string Name(LinuxSoftwareItem item) =>
+    internal static string Name(LinuxSoftwareItem item) =>
         item.Name.Trim() is { Length: > 0 } name ? name.ReplaceLineEndings(" ") : WinPath.GetFileNameWithoutExtension(item.Source.Trim().Split('?')[0]) is { Length: > 0 } file ? file : "logiciel";
 
     private static string Slug(string name) => NotSlug().Replace(name.ToLowerInvariant(), "-").Trim('-') is { Length: > 0 } slug ? slug : "logiciel";

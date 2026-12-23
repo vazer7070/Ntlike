@@ -130,7 +130,9 @@ public static partial class PresetValidator
                 CheckCommands();
                 CheckFog();
                 CheckFogAutomation();
+                CheckFogCapture();
                 CheckPxe();
+                CheckLinuxPxe();
                 return;
             }
 

@@ -11,6 +11,9 @@ public sealed class LocalPathFileSystem(IFileSystem inner) : IFileSystem
     /// <summary>Système de fichiers de cet ordinateur.</summary>
     public static IFileSystem ForThisComputer() => OperatingSystem.IsWindows() ? new PhysicalFileSystem() : new LocalPathFileSystem(new PhysicalFileSystem());
 
+    /// <summary>Chemin d'un plan sous la forme de cet ordinateur.</summary>
+    public static string PathForThisComputer(string path) => OperatingSystem.IsWindows() ? path : Local(path);
+
     public bool FileExists(string path) => inner.FileExists(Local(path));
 
     public bool DirectoryExists(string path) => inner.DirectoryExists(Local(path));

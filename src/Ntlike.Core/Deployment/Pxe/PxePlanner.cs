@@ -13,7 +13,7 @@ public static class PxePlanner
     {
         ArgumentNullException.ThrowIfNull(context);
         var options = context.Preset.Deployment.Pxe;
-        if (!options.Enabled || PxeSettings.FromPreset(options, context.Preset.Deployment.Fog) is not { } settings)
+        if (!options.Enabled || PxeSettings.FromPreset(context.Preset) is not { } settings)
         {
             return [];
         }

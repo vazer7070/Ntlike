@@ -45,15 +45,19 @@ Ce qui a été essayé est dans [fog.md](fog.md#ce-qui-a-été-essayé). Restent
 - le vrai WinPE signé par Microsoft avec Secure Boot, et en BIOS ;
 - le script du DHCP de Windows Server ;
 - la capture dans une machine Hyper-V ;
-- la capture et le déploiement d'un disque GPT, et jusqu'au bout en UEFI ;
+- la capture par FOS d'un disque GPT ;
+- le démarrage d'un vrai Windows déployé depuis une image faite sans machine ;
+- l'installation d'une autre distribution qu'Ubuntu par le réseau, et la mémoire annoncée pour elle ;
+- Secure Boot jusqu'au noyau d'une distribution ;
 - l'installation, par Windows, des pilotes copiés par FOG ;
-- l'agent FOG : jonction au domaine et snapins ;
+- l'agent FOG : jonction au domaine ;
+- le client FOG historique (Mono) sous Linux ;
 - plusieurs nœuds de stockage ;
 - FOG en HTTPS de bout en bout.
 
 ### WDS et kit réseau
 
-Seul l'import dans WDS a été essayé. Le démarrage d'un poste par WDS, le kit réseau et la gestion du serveur depuis la page **WDS** ne l'ont pas
+Seul l'import dans WDS a été essayé. Le démarrage d'iPXE par WDS pour installer Linux, le démarrage d'un poste par WDS, le kit réseau et la gestion du serveur depuis la page **WDS** ne l'ont pas
 été.
 
 ## Ce que NTLike ne fait pas

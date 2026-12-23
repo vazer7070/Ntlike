@@ -21,8 +21,7 @@ public abstract class LiveMedia : LayeredMedia
         var arrangement = new Arrangement();
         if (!context.Options.Output.Iso.Enabled)
         {
-            // Les systèmes ne sont ouverts que pour les autres sorties.
-            arrangement.Jobs.AddRange(work.Targets.Where(t => LinuxRootOutputs.Plan(context, t.Target).Any()).Select(t => new LayerJob(t, ":")));
+            AddOutputs(context, work, arrangement);
             return arrangement;
         }
 
@@ -30,8 +29,13 @@ public abstract class LiveMedia : LayeredMedia
         Start(context, work, arrangement);
         Systems(context, work, arrangement, HasRepositoryWork(context, work));
         Repository(context, work, arrangement);
+        AddOutputs(context, work, arrangement);
         return arrangement;
     }
+
+    /// <summary>Ouvre aussi les systèmes que l'ISO garde tels quels et dont une autre sortie a besoin (disque, archive, image FOG).</summary>
+    private static void AddOutputs(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) =>
+        arrangement.Jobs.AddRange(work.Targets.Where(t => arrangement.Jobs.All(j => j.Work != t) && LinuxRootOutputs.Plan(context, t.Target).Any()).Select(t => new LayerJob(t, ":")).ToList());
 
     /// <summary>Systèmes à ouvrir et changements du support qu'ils entraînent.</summary>
     /// <param name="isRepositoryChanged">Chaque système installé doit être ouvert, même sans modification : il reçoit la clé du nouveau dépôt.</param>

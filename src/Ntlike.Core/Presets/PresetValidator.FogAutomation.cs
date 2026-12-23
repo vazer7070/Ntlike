@@ -62,7 +62,7 @@ public static partial class PresetValidator
         }
 
         /// <summary>Au moins un logiciel activé peut devenir un snapin.</summary>
-        private bool HasSnapin => Items(P.PostSetup?.Software).Any(s => s.Item is { Enabled: true } and not { Snapin: SoftwareSnapin.Never });
+        private bool HasSnapin => FogSnapinPackage.Any(P);
 
         /// <summary>Le preset demande des snapins : fichiers ou envoi sur le serveur.</summary>
         private bool MakesSnapins => P.Deployment?.Fog is { Enabled: true } fog && (fog.GenerateSnapins || fog.Publish is { Enabled: true, UploadSnapins: true });
@@ -79,7 +79,7 @@ public static partial class PresetValidator
                 FogWarning("NTL-FOG-204", "deployment.fog.publish.uploadSnapins", "Envoi de snapins : aucun logiciel à proposer.");
             }
 
-            if (publish.UploadWinPE)
+            if (publish.UploadWinPE && P.System == PresetSystem.Windows)
             {
                 if (!NetworkEnabled)
                 {
@@ -243,7 +243,7 @@ public static partial class PresetValidator
                 }
             }
 
-            if (menu.NoMenu == true && (registration is not null || Has(menu.DefaultEntry) || f.Publish?.UploadWinPE == true))
+            if (menu.NoMenu == true && (registration is not null || Has(menu.DefaultEntry) || (P.System == PresetSystem.Linux ? f.GenerateIpxeMenu : f.Publish?.UploadWinPE == true)))
             {
                 FogWarning(
                     "NTL-FOG-222",

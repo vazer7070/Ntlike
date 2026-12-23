@@ -2,6 +2,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -26,6 +27,11 @@ public static class FogCapturePlanner
             return [];
         }
 
+        if (FogDirectImagePlanner.Method(context.Preset) == FogCaptureMethod.Direct)
+        {
+            return FogDirectImagePlanner.Windows(context);
+        }
+
         var final = ImagePlanner.DescribeFinalInstallImage(context);
         if (final.Skipped)
         {
@@ -40,9 +46,22 @@ public static class FogCapturePlanner
 
         var index = options.EditionIndex ?? VirtualDiskPlanner.DefaultIndex(context, final);
         DeploymentSupport.CheckProducedIndex(context, final, index, "NTL-FOG-033", Property + ".editionIndex");
+        return Machine(context, VirtualDiskPlanner.CreateDisk(context, new VirtualDiskRequest(DiskPath(context), options.DiskSizeGb, index)
+        {
+            StepName = StepPrefix + "-disk",
+            Phase = PlanPhase.Publish,
+            AnswerFileIssueCode = "NTL-FOG-034",
+        }));
+    }
+
+    /// <summary>Capture d'un disque virtuel déjà fait (<see cref="DiskPath"/>) : celui d'une image Linux.</summary>
+    public static IEnumerable<PlanStep> CaptureDisk(PlanContext context) =>
+        FogServerAddress.TryParse(context.Preset.Deployment.Fog.ServerUrl, out _) ? Machine(context, null) : [];
+
+    private static List<PlanStep> Machine(PlanContext context, PlanStep? disk)
+    {
         var action = CreateAction(context);
         var folder = Folder(context);
-
         var check = new PlanStep
         {
             Id = context.StepId(StepPrefix + "-check"),
@@ -55,12 +74,6 @@ public static class FogCapturePlanner
                 Machine(context, action, "Check", "Hyper-V, commutateur et restes d'une capture interrompue"),
             ],
         };
-        var disk = VirtualDiskPlanner.CreateDisk(context, new VirtualDiskRequest(DiskPath(context), options.DiskSizeGb, index)
-        {
-            StepName = StepPrefix + "-disk",
-            Phase = PlanPhase.Publish,
-            AnswerFileIssueCode = "NTL-FOG-034",
-        });
         var capture = new PlanStep
         {
             Id = context.StepId(StepPrefix),
@@ -68,11 +81,11 @@ public static class FogCapturePlanner
             Phase = PlanPhase.Publish,
             IsLongRunning = true,
             Actions = [Machine(context, action, "Create", "Machine virtuelle, démarrage par le réseau"), action],
-            Finally = options.RemoveWhenDone
+            Finally = context.Preset.Deployment.Fog.Capture.RemoveWhenDone
                 ? [Machine(context, action, "Remove", "Suppression de la machine virtuelle"), new DeletePathAction(folder) { Description = "Suppression du disque de capture" }]
                 : [],
         };
-        return [check, disk, capture];
+        return disk is null ? [check, capture] : [check, disk, capture];
     }
 
     /// <summary>Suivi de la capture dans FOG, la machine virtuelle étant créée (<c>ntlike fog capture</c>).</summary>
@@ -80,7 +93,9 @@ public static class FogCapturePlanner
     {
         ArgumentNullException.ThrowIfNull(context);
         var fog = context.Preset.Deployment.Fog;
-        var definition = FogImageDefinition.FromOptions(fog, context.Preset.Name, DeploymentSupport.Build(context), DeploymentSupport.IsServer(context));
+        var definition = context.Preset.System == PresetSystem.Linux
+            ? FogImageDefinition.FromOptions(fog, context.Preset.Name, knownOsId: FogOperatingSystems.Linux)
+            : FogImageDefinition.FromOptions(fog, context.Preset.Name, DeploymentSupport.Build(context), DeploymentSupport.IsServer(context));
         return new FogCaptureAction(fog, definition, context.Secrets)
         {
             ScriptPath = WinPath.Combine(Folder(context), "machine.ps1"),
@@ -99,7 +114,7 @@ public static class FogCapturePlanner
             PresetFile = plan.PresetFile,
             CreatedAt = plan.CreatedAt,
             Layout = plan.Layout,
-            Steps = plan.Steps.Where(s => s.Phase == PlanPhase.Publish && s.Id.Contains(':' + StepPrefix, StringComparison.Ordinal)).ToList(),
+            Steps = plan.Steps.Where(s => s.Phase == PlanPhase.Publish && (s.Id.Contains(':' + StepPrefix, StringComparison.Ordinal) || s.Id.Contains(':' + FogDirectImagePlanner.StepPrefix, StringComparison.Ordinal))).ToList(),
             Issues = plan.Issues,
         };
     }
@@ -130,6 +145,6 @@ public static class FogCapturePlanner
 
     private static string Folder(PlanContext context) => WinPath.Combine(context.Layout.Root, "Capture");
 
-    private static string DiskPath(PlanContext context) =>
+    internal static string DiskPath(PlanContext context) =>
         WinPath.Combine(Folder(context), HostName(context.Preset.Deployment.Fog.Capture.HostName) + ".vhdx");
 }

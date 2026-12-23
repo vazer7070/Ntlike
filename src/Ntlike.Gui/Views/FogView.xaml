@@ -74,7 +74,7 @@
       <TabItem Header="Capture">
         <ContentControl Content="{Binding Capture}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
-      <TabItem Header="Pilotes">
+      <TabItem Header="{Binding Drivers.Title}">
         <ContentControl Content="{Binding Drivers}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
       <TabItem Header="Client">

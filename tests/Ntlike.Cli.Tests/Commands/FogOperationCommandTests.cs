@@ -253,6 +253,64 @@ public sealed class FogOperationCommandTests : IDisposable
         Assert.Equal(ExitCodes.WindowsRequired, result.ExitCode);
     }
 
+    [Fact]
+    public void Capture_LinuxImageIsSentWithoutAMachine()
+    {
+        var folder = _directory.Path;
+        _directory.Write(Path.Combine("Output", "FOG", "Images", "Postes-Linux", "d1.partitions"), "label: gpt");
+        _directory.Write(Path.Combine("Output", "FOG", "Images", "Postes-Linux", "ntlike.size"), "5:7:");
+        _server
+            .On("GET system/info", """{"version":"1.8.1"}""").On("GET whoami", """{"name":"ntlike"}""")
+            .On("GET image", """{"data":[]}""").On("POST image", """{"id":7,"name":"Postes Linux"}""", HttpStatusCode.Created).On("PUT image/7", """{"id":7,"name":"Postes Linux"}""")
+            .On("GET storagenode", """{"data":[{"id":1,"name":"DefaultMember","path":"/images","isMaster":"1","isEnabled":"1"}]}""");
+
+        var result = _host.Run("fog", "capture", LinuxPreset(), "--yes", "--workspace", folder, "--host-key", FakeFogShells.HostKey);
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Contains(_shells.Files, f => f.EndsWith("/d1.partitions", StringComparison.Ordinal));
+        Assert.Contains("POST image", _server.Calls);
+        Assert.DoesNotContain("motdepasse-ssh", result.All);
+    }
+
+    [Fact]
+    public void Capture_WindowsImageWithoutAMachine()
+    {
+        var preset = FogPreset();
+        var fog = preset.Deployment.Fog;
+        fog.Capture.Method = FogCaptureMethod.Direct;
+        (fog.Ssh.UserName, fog.Ssh.Password) = ("fog", SecretValue.FromPlain("motdepasse-ssh"));
+        var file = _directory.Save(preset, "direct.ntlike.json");
+
+        Assert.Contains("(2/2)", Run().Output);
+        Assert.Contains("(1/1) Image FOG de NTLIKE-CAPTURE.vhdx", Run("--no-send").Output);
+
+        // Image déjà faite, plus récente que son disque : il ne reste que l'envoi.
+        _directory.Write(Path.Combine("Output", "FOG", "Images", "Poste-avec-secrets", "d1.mbr"), "mbr");
+        Assert.Contains("(1/1)", Run().Output);
+        Assert.Contains("(2/2)", Run("--recreate").Output);
+
+        CliResult Run(params string[] more) => _host.Run(["fog", "capture", file, "--what-if", "--workspace", _directory.Path, "--host-key", FakeFogShells.HostKey, .. more]);
+    }
+
+    [Fact]
+    public void HostName_InstallsTheScript()
+    {
+        var result = _host.Run("fog", "hostname", LinuxPreset(), "--yes", "--workspace", _directory.Path, "--host-key", FakeFogShells.HostKey);
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Contains(".ntlike-fog/hostname/ntlike.hostname", _shells.Files);
+    }
+
+    private string LinuxPreset()
+    {
+        var preset = new Preset { Name = "Postes Linux", System = PresetSystem.Linux };
+        var fog = preset.Deployment.Fog;
+        (fog.Enabled, fog.ServerUrl, fog.ApiToken) = (true, "https://fog.exemple.local/fog", SecretValue.FromPlain("jeton-du-preset"));
+        fog.InstallClient = false;
+        (fog.Ssh.UserName, fog.Ssh.Password) = ("fogadmin", SecretValue.FromPlain("motdepasse-ssh"));
+        return _directory.Save(preset, "linux.ntlike.json");
+    }
+
     private void Register(CliTestHost host)
     {
         host.Services.AddSingleton<IFogClientFactory>(_server);

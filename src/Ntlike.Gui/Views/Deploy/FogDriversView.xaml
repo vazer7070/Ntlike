@@ -16,8 +16,8 @@
         <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
       <StackPanel>
-        <CheckBox IsChecked="{Binding Enabled}" Content="Installer les pilotes du modèle au déploiement" HorizontalAlignment="Left" Margin="0,0,0,12" />
-        <Border Style="{StaticResource CardBorder}">
+        <CheckBox IsChecked="{Binding Enabled}" Content="Installer les pilotes du modèle au déploiement" HorizontalAlignment="Left" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,12" />
+        <Border Style="{StaticResource CardBorder}" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}">
           <StackPanel>
             <TextBlock Text="Modèles" Style="{StaticResource SectionTitleText}" />
             <ItemsControl ItemsSource="{Binding Models}" Focusable="False" Grid.IsSharedSizeScope="True">
@@ -68,7 +68,7 @@
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
             <TextBlock Text="Accès SSH" Style="{StaticResource SectionTitleText}" />
-            <CheckBox IsChecked="{Binding SshEnabled}" Content="Envoyer les pilotes par SSH" HorizontalAlignment="Left" />
+            <CheckBox IsChecked="{Binding SshEnabled}" Content="{Binding SshText}" HorizontalAlignment="Left" />
             <deploy:FogField Header="Serveur">
               <TextBox Text="{Binding SshHost, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding SshHostPlaceholder}" />
             </deploy:FogField>
@@ -94,7 +94,7 @@
               </DockPanel>
             </deploy:FogField>
             <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
-            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}">
               <Button Content="Envoyer maintenant" Command="{Binding SendCommand}" Style="{StaticResource PrimaryButton}" />
             </StackPanel>
             <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />

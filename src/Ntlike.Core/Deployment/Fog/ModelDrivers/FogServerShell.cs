@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Text;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Renci.SshNet;
@@ -117,6 +118,15 @@ public sealed class FogServerShell : IFogServerShell
         }
 
         return fingerprint ?? throw new FogServerShellException($"{host} n'a pas présenté de clé SSH.");
+    }
+
+    /// <summary>Ouvre la connexion d'une action du plan, par le service de l'application s'il existe.</summary>
+    internal static async Task<IFogServerShell> OpenAsync(IHostedActionContext context, FogSshSettings settings, ISecretResolver secrets, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.GetService<IFogServerShellFactory>() is { } factory
+            ? await factory.ConnectAsync(settings, secrets, cancellationToken).ConfigureAwait(false)
+            : await ConnectAsync(settings, secrets, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Ouvre la connexion.</summary>

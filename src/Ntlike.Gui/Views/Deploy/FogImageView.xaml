@@ -44,6 +44,9 @@
                 <TextBlock Text="0 à 22" Style="{StaticResource UnitText}" />
               </StackPanel>
             </deploy:FogField>
+            <StackPanel Margin="190,0,0,0" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}">
+              <CheckBox IsChecked="{Binding LinuxHostName}" Content="Donner au système le nom du poste" HorizontalAlignment="Left" ToolTip="Script de FOS, installé par l'accès SSH" />
+            </StackPanel>
             <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
           </StackPanel>
         </Border>

@@ -257,13 +257,19 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
     /// <summary>Étapes du plan complet qui n'écrivent que dans <paramref name="root"/>.</summary>
     private static List<PlanStep> PlanSteps(PreparedContext prepared, ISecretResolver secrets, string root, ArtifactKind kind, Func<PlanStep, bool>? keeps)
     {
-        var plan = new PlanBuilder(prepared.Tools, prepared.PlanInputs).Build(prepared.Preset, prepared.Request, secrets, PresetValidationContexts.FromCatalogs(prepared.Request));
-        return plan.Steps
+        // Une image Linux n'est pas nécessaire : les snapins n'en dépendent pas.
+        var steps = prepared.Preset.System == PresetSystem.Linux
+            ? DeploymentPlanner.CreateArtifacts(prepared.CreatePlanContext(secrets))
+            : new PlanBuilder(prepared.Tools, prepared.PlanInputs).Build(prepared.Preset, prepared.Request, secrets, PresetValidationContexts.FromCatalogs(prepared.Request)).Steps;
+        return steps
             .Where(s => s.Phase == PlanPhase.Artifacts && s.Actions.Count > 0
                 && s.Actions.All(a => IsInside(a, root) || IsExport(a, root) || (kind == ArtifactKind.Fog && a is DownloadSoftwareAction))
                 && keeps?.Invoke(s) != false)
             .ToList();
     }
+
+    private static PlanContext CreateContext(PreparedContext prepared, Preset preset, ISecretResolver secrets) =>
+        new(preset, prepared.Request, new WorkspaceLayout(prepared.Request.WorkspaceRoot), secrets, prepared.Tools, prepared.PlanInputs);
 
     private static bool IsInside(PlanAction action, string root) => action switch
     {
@@ -305,7 +311,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         var preset = PresetSerializer.Load(PresetSerializer.Save(prepared.Preset)).Preset;
         preset.Deployment.Fog.Enabled &= kind == ArtifactKind.Fog;
         preset.Deployment.Wds.Enabled &= kind == ArtifactKind.Wds;
-        var context = new PlanContext(preset, prepared.Request, new WorkspaceLayout(prepared.Request.WorkspaceRoot), secrets, prepared.Tools, prepared.PlanInputs);
+        var context = CreateContext(prepared, preset, secrets);
         _ = DeploymentPlanner.CreateArtifacts(context).ToList();
 
         // Le kit réseau reste activé (FOG et WDS en dépendent), mais ses problèmes ne concernent que sa propre commande.
