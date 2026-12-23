@@ -5,7 +5,7 @@ namespace Ntlike.Core.Linux.Identity;
 /// <summary>Nom, langue, clavier, heure et comptes (<c>linux.identity</c>). Sert aussi aux réponses de l'installeur.</summary>
 public sealed class LinuxIdentityOptions
 {
-    /// <summary>Nom de l'ordinateur ; les jetons (<c>{SERIAL:8}</c>, <c>{MAC:6}</c>, <c>{RAND:4}</c>) sont calculés sur chaque poste.</summary>
+    /// <summary>Nom de l'ordinateur ; les jetons (<c>{SERIAL:8}</c>, <c>{MAC:6}</c>, <c>{RAND:4}</c>, <c>{ASSET}</c>) sont calculés sur chaque poste.</summary>
     public string? HostName { get; set; }
 
     /// <summary>Langue du système (<c>fr_FR.UTF-8</c>).</summary>
@@ -14,11 +14,17 @@ public sealed class LinuxIdentityOptions
     /// <summary>Langues disponibles en plus.</summary>
     public List<string> Locales { get; set; } = new();
 
+    /// <summary>Ajoute depuis les dépôts les traductions de ces langues.</summary>
+    public bool LanguagePacks { get; set; } = true;
+
     /// <summary>Clavier (<c>fr</c>).</summary>
     public string? KeyboardLayout { get; set; }
 
     /// <summary>Variante du clavier (<c>oss</c>, <c>bepo</c>).</summary>
     public string? KeyboardVariant { get; set; }
+
+    /// <summary>Options du clavier (<c>ctrl:nocaps,grp:alt_shift_toggle</c>).</summary>
+    public string? KeyboardOptions { get; set; }
 
     /// <summary>Fuseau horaire (<c>Europe/Paris</c>).</summary>
     public string? TimeZone { get; set; }
@@ -35,7 +41,10 @@ public sealed class LinuxIdentityOptions
     /// <summary>Groupes créés.</summary>
     public List<LinuxGroup> Groups { get; set; } = new();
 
-    /// <summary>Mot de passe de root ; null = inchangé.</summary>
+    /// <summary>Groupes retirés.</summary>
+    public List<string> RemoveGroups { get; set; } = new();
+
+    /// <summary>Mot de passe de root, ou son empreinte ; null = inchangé.</summary>
     public SecretValue? RootPassword { get; set; }
 
     /// <summary>Verrouille (<c>true</c>) ou ouvre (<c>false</c>) le compte root ; null = inchangé.</summary>
@@ -56,7 +65,7 @@ public sealed class LinuxAccount
     /// <summary>Nom affiché.</summary>
     public string? FullName { get; set; }
 
-    /// <summary>Mot de passe ; null = aucun, connexion par clé seulement.</summary>
+    /// <summary>Mot de passe, ou son empreinte (<c>$6$…</c>, <c>$y$…</c>) ; null = aucun, connexion par clé seulement.</summary>
     public SecretValue? Password { get; set; }
 
     /// <summary>Peut administrer le poste (sudo).</summary>

@@ -1,0 +1,1449 @@
+{
+  "schemaVersion": "1",
+  "services": [
+    {
+      "id": "abrt",
+      "name": "Rapports d'erreurs (ABRT)",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["abrtd.service", "abrt-oops.service", "abrt-journal-core.service", "abrt-xorg.service", "abrt-vmcore.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Plus de rapport après un plantage.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "accounts-daemon",
+      "name": "Liste des comptes",
+      "category": "Bureau",
+      "risk": "risky",
+      "units": ["accounts-daemon.service"],
+      "advice": "keep",
+      "notes": "Écran de connexion et réglages des comptes en panne.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "anacron",
+      "name": "Tâches manquées (anacron)",
+      "category": "Système",
+      "risk": "caution",
+      "units": ["anacron.service", "anacron.timer"],
+      "advice": "keep",
+      "notes": "Sur un poste souvent éteint, les tâches du jour sont perdues.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "apparmor",
+      "name": "AppArmor",
+      "category": "Sécurité",
+      "risk": "risky",
+      "units": ["apparmor.service"],
+      "advice": "keep",
+      "notes": "Les programmes ne sont plus cloisonnés.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "apport",
+      "name": "Rapports d'erreurs (Apport)",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["apport.service", "apport-autoreport.path", "apport-autoreport.timer", "apport-forward.socket"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Plus de rapport après un plantage.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "apt-daily",
+      "name": "Mises à jour automatiques (apt)",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "units": ["apt-daily.timer", "apt-daily-upgrade.timer"],
+      "advice": "keep",
+      "notes": "Les correctifs de sécurité ne s'installent plus seuls.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "at",
+      "name": "Tâches différées (at)",
+      "category": "Système",
+      "risk": "safe",
+      "units": ["atd.service"],
+      "advice": "optional",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "auditd",
+      "name": "Journal d'audit",
+      "category": "Journaux",
+      "risk": "caution",
+      "units": ["auditd.service"],
+      "advice": "optional",
+      "notes": "Les refus de SELinux vont dans le journal système.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "avahi",
+      "name": "Découverte du réseau local (mDNS)",
+      "category": "Réseau",
+      "risk": "caution",
+      "units": ["avahi-daemon.service", "avahi-daemon.socket"],
+      "advice": "optional",
+      "notes": "Imprimantes et partages ne sont plus trouvés seuls, ni les noms en .local.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "bluetooth",
+      "name": "Bluetooth",
+      "category": "Périphériques",
+      "risk": "caution",
+      "units": ["bluetooth.service"],
+      "advice": "optional",
+      "notes": "Plus de clavier, souris ou casque Bluetooth.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "bolt",
+      "name": "Autorisation des appareils Thunderbolt",
+      "category": "Périphériques",
+      "risk": "caution",
+      "units": ["bolt.service"],
+      "advice": "optional",
+      "notes": "Une station Thunderbolt neuve n'est plus acceptée.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "brltty",
+      "name": "Plage braille",
+      "category": "Accessibilité",
+      "risk": "safe",
+      "units": ["brltty.service"],
+      "advice": "optional",
+      "notes": "Plus de plage braille.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "btrfs",
+      "name": "Entretien de Btrfs",
+      "category": "Stockage",
+      "risk": "caution",
+      "units": ["btrfs-scrub@-.timer", "btrfs-balance.timer", "btrfs-scrub.timer"],
+      "advice": "keep",
+      "notes": "Une erreur du disque est trouvée plus tard.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "chrony",
+      "name": "Mise à l'heure (chrony)",
+      "category": "Système",
+      "risk": "risky",
+      "units": ["chrony.service", "chronyd.service"],
+      "advice": "keep",
+      "notes": "L'horloge dérive : certificats et domaine en erreur.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "clamav",
+      "name": "Antivirus ClamAV",
+      "category": "Sécurité",
+      "risk": "caution",
+      "units": ["clamav-freshclam.service", "clamav-daemon.service"],
+      "advice": "optional",
+      "notes": "Signatures d'un antivirus figées.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "cloud-init",
+      "name": "cloud-init",
+      "category": "Virtualisation",
+      "risk": "caution",
+      "units": ["cloud-init-local.service", "cloud-init-main.service", "cloud-init-network.service", "cloud-init.service", "cloud-config.service", "cloud-final.service", "cloud-init-hotplugd.socket"],
+      "advice": "optional",
+      "notes": "Nom, réseau et clés donnés par un hébergeur ne sont plus appliqués ; démarrage plus court.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "cockpit",
+      "name": "Cockpit",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "units": ["cockpit.socket"],
+      "advice": "optional",
+      "notes": "Plus d'administration par le navigateur (port 9090).",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "colord",
+      "name": "Profils de couleurs",
+      "category": "Périphériques",
+      "risk": "safe",
+      "units": ["colord.service"],
+      "advice": "optional",
+      "notes": "Écrans et imprimantes sans étalonnage.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "cron",
+      "name": "Tâches planifiées (cron)",
+      "category": "Système",
+      "risk": "risky",
+      "units": ["cron.service", "crond.service", "cronie.service"],
+      "advice": "keep",
+      "notes": "Les tâches de /etc/cron.* ne sont plus lancées.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "cups",
+      "name": "Impression",
+      "category": "Périphériques",
+      "risk": "caution",
+      "units": ["cups.service", "cups.socket", "cups.path"],
+      "advice": "optional",
+      "notes": "Plus d'impression.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "cups-browsed",
+      "name": "Imprimantes du réseau ajoutées seules",
+      "category": "Périphériques",
+      "risk": "safe",
+      "units": ["cups-browsed.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Une imprimante du réseau s'ajoute à la main.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "debug-shell",
+      "name": "Console de root sans mot de passe (tty9)",
+      "category": "Démarrage",
+      "risk": "safe",
+      "units": ["debug-shell.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "À n'activer que pour un dépannage : aucun mot de passe.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "dmesg",
+      "name": "Copie des messages du démarrage",
+      "category": "Journaux",
+      "risk": "safe",
+      "units": ["dmesg.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "/var/log/dmesg n'est plus écrit ; journalctl -k reste.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "dnf-automatic",
+      "name": "Mises à jour automatiques (dnf)",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "units": ["dnf-automatic.timer", "dnf5-automatic.timer", "dnf-automatic-install.timer"],
+      "advice": "optional",
+      "notes": "Les correctifs ne s'installent plus seuls.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "dnf-makecache",
+      "name": "Liste des paquets tenue à jour (dnf)",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "units": ["dnf-makecache.timer"],
+      "advice": "optional",
+      "notes": "La première commande dnf du jour est plus lente.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "docker",
+      "name": "Docker",
+      "category": "Virtualisation",
+      "risk": "caution",
+      "units": ["docker.service", "docker.socket", "containerd.service"],
+      "advice": "optional",
+      "notes": "Les conteneurs ne démarrent plus.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "dpkg-backup",
+      "name": "Copie de la liste des paquets",
+      "category": "Système",
+      "risk": "safe",
+      "units": ["dpkg-db-backup.timer"],
+      "advice": "keep",
+      "notes": "Pas de copie si /var/lib/dpkg est abîmé.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "ext4-check",
+      "name": "Vérification des disques ext4 (LVM)",
+      "category": "Stockage",
+      "risk": "safe",
+      "units": ["e2scrub_all.timer", "e2scrub_reap.service"],
+      "advice": "optional",
+      "notes": "Seuls les volumes LVM sont concernés.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "fail2ban",
+      "name": "Fail2ban",
+      "category": "Sécurité",
+      "risk": "caution",
+      "units": ["fail2ban.service"],
+      "advice": "optional",
+      "notes": "Les essais de mot de passe ne sont plus bloqués.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "file-indexing",
+      "name": "Indexation des fichiers",
+      "category": "Bureau",
+      "risk": "safe",
+      "units": ["user/tracker-miner-fs-3.service", "user/localsearch-3.service"],
+      "advice": "optional",
+      "notes": "La recherche dans le contenu des fichiers ne marche plus.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "finalrd",
+      "name": "Démontage propre à l'arrêt",
+      "category": "Démarrage",
+      "risk": "caution",
+      "units": ["finalrd.service"],
+      "advice": "keep",
+      "notes": "Volumes complexes (RAID, iSCSI) mal fermés.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "firewalld",
+      "name": "Pare-feu firewalld",
+      "category": "Sécurité",
+      "risk": "risky",
+      "units": ["firewalld.service"],
+      "advice": "keep",
+      "notes": "Plus de pare-feu.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "firmware-refresh",
+      "name": "Recherche de micrologiciels",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "units": ["fwupd-refresh.timer"],
+      "advice": "optional",
+      "notes": "Les micrologiciels se cherchent à la main.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "fprintd",
+      "name": "Lecteur d'empreintes",
+      "category": "Périphériques",
+      "risk": "safe",
+      "units": ["fprintd.service"],
+      "advice": "optional",
+      "notes": "Plus de connexion par empreinte.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "fstrim",
+      "name": "Nettoyage hebdomadaire des SSD",
+      "category": "Stockage",
+      "risk": "caution",
+      "units": ["fstrim.timer"],
+      "advice": "keep",
+      "notes": "Un SSD ralentit avec le temps.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "gamemode",
+      "name": "Mode jeu",
+      "category": "Bureau",
+      "risk": "safe",
+      "units": ["user/gamemoded.service"],
+      "advice": "optional",
+      "notes": "Les jeux ne demandent plus de priorité.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "gdm",
+      "name": "Écran de connexion GNOME",
+      "category": "Bureau",
+      "risk": "dangerous",
+      "units": ["gdm.service", "gdm3.service"],
+      "advice": "keep",
+      "notes": "La machine démarre en mode texte.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "gnome-keyring",
+      "name": "Trousseau de mots de passe",
+      "category": "Bureau",
+      "risk": "caution",
+      "units": ["user/gnome-keyring-daemon.service", "user/gnome-keyring-daemon.socket"],
+      "advice": "keep",
+      "notes": "Les applications redemandent les mots de passe.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "gnome-remote-desktop",
+      "name": "Bureau à distance de GNOME",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "units": ["gnome-remote-desktop.service"],
+      "advice": "optional",
+      "notes": "Plus de connexion RDP au poste.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "gnome-remote-desktop-user",
+      "name": "Partage de la session GNOME",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "units": ["user/gnome-remote-desktop.service", "user/gnome-remote-desktop-headless.service", "user/gnome-remote-desktop-handover.service"],
+      "advice": "optional",
+      "notes": "Plus de partage de l'écran ouvert.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "gpu-manager",
+      "name": "Détection des cartes graphiques (Ubuntu)",
+      "category": "Énergie",
+      "risk": "caution",
+      "units": ["gpu-manager.service"],
+      "advice": "optional",
+      "notes": "Un changement de carte graphique n'est plus pris en compte seul.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "grub-fallback",
+      "name": "Suivi des démarrages ratés (GRUB)",
+      "category": "Démarrage",
+      "risk": "caution",
+      "units": ["grub-common.service", "grub2-common.service", "grub-initrd-fallback.service"],
+      "advice": "keep",
+      "notes": "Le menu ne s'ouvre plus après un échec.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "homed",
+      "name": "Dossiers personnels portables (systemd-homed)",
+      "category": "Système",
+      "risk": "caution",
+      "units": ["systemd-homed.service", "systemd-homed-activate.service"],
+      "advice": "optional",
+      "notes": "Les comptes créés avec homectl ne s'ouvrent plus.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "hyperv-guest",
+      "name": "Services Hyper-V",
+      "category": "Virtualisation",
+      "risk": "safe",
+      "units": ["hv-kvp-daemon.service", "hv-vss-daemon.service", "hypervkvpd.service", "hypervvssd.service"],
+      "advice": "optional",
+      "notes": "Sans Hyper-V, ne sert à rien.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "insights",
+      "name": "Red Hat Insights",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["insights-client.timer", "insights-client-boot.service", "rhcd.service"],
+      "advice": "optional",
+      "notes": "La console Red Hat ne voit plus la machine.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "ipp-usb",
+      "name": "Imprimantes USB sans pilote",
+      "category": "Périphériques",
+      "risk": "caution",
+      "units": ["ipp-usb.service"],
+      "advice": "optional",
+      "notes": "Les imprimantes USB récentes ne sont plus reconnues.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "iptables",
+      "name": "Règles iptables",
+      "category": "Sécurité",
+      "risk": "caution",
+      "units": ["iptables.service", "ip6tables.service"],
+      "advice": "optional",
+      "notes": "Les règles enregistrées ne sont plus chargées au démarrage.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "irqbalance",
+      "name": "Répartition des interruptions",
+      "category": "Système",
+      "risk": "safe",
+      "units": ["irqbalance.service"],
+      "advice": "optional",
+      "notes": "Peu d'effet sur un poste récent.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "iscsi",
+      "name": "Disques réseau iSCSI",
+      "category": "Stockage",
+      "risk": "caution",
+      "units": ["open-iscsi.service", "iscsid.socket", "iscsid.service", "iscsi.service"],
+      "advice": "optional",
+      "notes": "Plus de disque iSCSI.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "iwd",
+      "name": "Wi-Fi (iwd)",
+      "category": "Réseau",
+      "risk": "caution",
+      "units": ["iwd.service"],
+      "advice": "optional",
+      "notes": "Plus de Wi-Fi si NetworkManager s'en sert.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "kdump",
+      "name": "Analyse des pannes du noyau",
+      "category": "Journaux",
+      "risk": "safe",
+      "units": ["kdump-tools.service", "kdump.service"],
+      "advice": "optional",
+      "notes": "Pas d'image mémoire après une panne ; retirer aussi crashkernel pour rendre la mémoire.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "kerneloops",
+      "name": "Envoi des erreurs du noyau",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["kerneloops.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Plus rien n'est envoyé.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "keyboard-console",
+      "name": "Clavier et police de la console",
+      "category": "Démarrage",
+      "risk": "caution",
+      "units": ["keyboard-setup.service", "console-setup.service", "setvtrgb.service"],
+      "advice": "keep",
+      "notes": "Console en clavier américain.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "landscape",
+      "name": "Landscape",
+      "category": "Administration",
+      "risk": "safe",
+      "units": ["landscape-client.service"],
+      "advice": "optional",
+      "notes": "La console Landscape ne voit plus la machine.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "libvirt",
+      "name": "Machines virtuelles (libvirt)",
+      "category": "Virtualisation",
+      "risk": "caution",
+      "units": ["libvirtd.service", "libvirtd.socket", "virtqemud.socket", "virtlogd.socket", "virtlockd.socket"],
+      "advice": "optional",
+      "notes": "Les machines virtuelles ne démarrent plus.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "libvirt-guests",
+      "name": "Arrêt propre des machines virtuelles",
+      "category": "Virtualisation",
+      "risk": "caution",
+      "units": ["libvirt-guests.service"],
+      "advice": "optional",
+      "notes": "Les machines virtuelles sont coupées à l'arrêt.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "lightdm",
+      "name": "Écran de connexion LightDM",
+      "category": "Bureau",
+      "risk": "dangerous",
+      "units": ["lightdm.service"],
+      "advice": "keep",
+      "notes": "La machine démarre en mode texte.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "logrotate",
+      "name": "Rotation des journaux",
+      "category": "Journaux",
+      "risk": "risky",
+      "units": ["logrotate.timer"],
+      "advice": "keep",
+      "notes": "Les journaux finissent par remplir le disque.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "lvm-monitor",
+      "name": "Surveillance de LVM",
+      "category": "Stockage",
+      "risk": "caution",
+      "units": ["lvm2-monitor.service", "lvm2-lvmpolld.socket", "dm-event.socket", "blk-availability.service"],
+      "advice": "keep",
+      "notes": "Un instantané plein ou un miroir cassé n'est plus vu.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "lxd-installer",
+      "name": "Installation de LXD à la demande",
+      "category": "Virtualisation",
+      "risk": "safe",
+      "units": ["lxd-installer.socket"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "La commande lxc n'installe plus LXD.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "man-db",
+      "name": "Index des pages de manuel",
+      "category": "Système",
+      "risk": "safe",
+      "units": ["man-db.timer", "man-db-cache-update.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "La recherche apropos vieillit.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "modem-manager",
+      "name": "Modems 3G, 4G et 5G",
+      "category": "Réseau",
+      "risk": "safe",
+      "units": ["ModemManager.service"],
+      "advice": "optional",
+      "notes": "Plus de clé ou de carte 4G.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "motd-news",
+      "name": "Nouvelles d'Ubuntu dans le terminal",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["motd-news.timer"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Plus de nouvelles à la connexion.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "multipath",
+      "name": "Chemins multiples (SAN)",
+      "category": "Stockage",
+      "risk": "caution",
+      "units": ["multipathd.service", "multipathd.socket"],
+      "advice": "optional",
+      "notes": "Un disque de SAN apparaît plusieurs fois.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "mysql",
+      "name": "MySQL et MariaDB",
+      "category": "Serveurs",
+      "risk": "caution",
+      "units": ["mysql.service", "mysqld.service", "mariadb.service"],
+      "advice": "optional",
+      "notes": "Les bases ne répondent plus.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "network-manager",
+      "name": "NetworkManager",
+      "category": "Réseau",
+      "risk": "dangerous",
+      "units": ["NetworkManager.service", "NetworkManager-dispatcher.service"],
+      "advice": "keep",
+      "notes": "Plus de réseau sur un poste de bureau.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "network-manager-wait",
+      "name": "Attente du réseau au démarrage (NetworkManager)",
+      "category": "Réseau",
+      "risk": "caution",
+      "units": ["NetworkManager-wait-online.service"],
+      "advice": "optional",
+      "notes": "Démarrage plus court ; un partage réseau monté au démarrage peut manquer.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "networkd",
+      "name": "systemd-networkd",
+      "category": "Réseau",
+      "risk": "dangerous",
+      "units": ["systemd-networkd.service", "systemd-networkd.socket", "systemd-networkd-varlink.socket", "systemd-networkd-resolve-hook.socket", "netplan-configure.service"],
+      "advice": "keep",
+      "notes": "Plus de réseau sur un serveur Ubuntu.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "networkd-dispatcher",
+      "name": "Scripts lancés aux changements de réseau",
+      "category": "Réseau",
+      "risk": "safe",
+      "units": ["networkd-dispatcher.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Les scripts de /etc/networkd-dispatcher ne sont plus lancés.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "networkd-wait",
+      "name": "Attente du réseau au démarrage (networkd)",
+      "category": "Réseau",
+      "risk": "caution",
+      "units": ["systemd-networkd-wait-online.service"],
+      "advice": "optional",
+      "notes": "Démarrage plus court, jusqu'à 2 minutes si un câble manque.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "nfs-client",
+      "name": "Montages NFS",
+      "category": "Partage de fichiers",
+      "risk": "caution",
+      "units": ["nfs-client.target", "rpcbind.service", "rpcbind.socket", "rpc-statd.service"],
+      "advice": "optional",
+      "notes": "Plus de montage NFS.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "nfs-server",
+      "name": "Partages NFS",
+      "category": "Partage de fichiers",
+      "risk": "caution",
+      "units": ["nfs-server.service", "nfs-kernel-server.service"],
+      "advice": "optional",
+      "notes": "Les dossiers partagés en NFS disparaissent.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "nftables",
+      "name": "Règles nftables",
+      "category": "Sécurité",
+      "risk": "caution",
+      "units": ["nftables.service"],
+      "advice": "optional",
+      "notes": "/etc/nftables.conf n'est plus chargé.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "nvidia-persistence",
+      "name": "Carte NVIDIA gardée prête",
+      "category": "Énergie",
+      "risk": "safe",
+      "units": ["nvidia-persistenced.service"],
+      "advice": "optional",
+      "notes": "Premier calcul plus lent.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "obex",
+      "name": "Envoi de fichiers par Bluetooth",
+      "category": "Périphériques",
+      "risk": "safe",
+      "units": ["user/obex.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Plus d'échange de fichiers en Bluetooth.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "openvpn",
+      "name": "OpenVPN",
+      "category": "Réseau",
+      "risk": "safe",
+      "units": ["openvpn.service"],
+      "advice": "optional",
+      "notes": "Les tunnels de /etc/openvpn ne sont plus ouverts au démarrage.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "out-of-memory",
+      "name": "Fermeture des applications quand la mémoire manque",
+      "category": "Système",
+      "risk": "caution",
+      "units": ["systemd-oomd.service", "systemd-oomd.socket"],
+      "advice": "optional",
+      "notes": "Le poste peut se figer avant que le noyau n'agisse.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "packagekit",
+      "name": "Mises à jour depuis le bureau (PackageKit)",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "units": ["packagekit.service", "packagekit-offline-update.service"],
+      "advice": "optional",
+      "notes": "La logithèque ne gère plus les paquets.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "pcscd",
+      "name": "Lecteur de cartes à puce",
+      "category": "Périphériques",
+      "risk": "safe",
+      "units": ["pcscd.service", "pcscd.socket"],
+      "advice": "optional",
+      "notes": "Plus de carte à puce.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "pipewire",
+      "name": "Son et partage d'écran",
+      "category": "Bureau",
+      "risk": "risky",
+      "units": ["user/pipewire.service", "user/pipewire.socket", "user/pipewire-pulse.service", "user/pipewire-pulse.socket", "user/wireplumber.service"],
+      "advice": "keep",
+      "notes": "Plus de son ni de partage d'écran.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "plymouth",
+      "name": "Image de démarrage",
+      "category": "Démarrage",
+      "risk": "safe",
+      "units": ["plymouth-start.service", "plymouth-quit-wait.service"],
+      "advice": "optional",
+      "notes": "Messages à la place de l'image.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "podman",
+      "name": "Podman",
+      "category": "Virtualisation",
+      "risk": "safe",
+      "units": ["podman.socket", "podman-auto-update.timer"],
+      "advice": "optional",
+      "notes": "Plus d'accès par l'API ; la commande reste.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "polkit",
+      "name": "Autorisations d'administration",
+      "category": "Bureau",
+      "risk": "dangerous",
+      "units": ["polkit.service", "polkit-agent-helper.socket"],
+      "advice": "keep",
+      "notes": "Plus aucune action d'administration depuis le bureau.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "postfix",
+      "name": "Envoi du courrier de la machine",
+      "category": "Serveurs",
+      "risk": "caution",
+      "units": ["postfix.service", "exim4.service"],
+      "advice": "optional",
+      "notes": "Les alertes par courrier ne partent plus.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "postgresql",
+      "name": "PostgreSQL",
+      "category": "Serveurs",
+      "risk": "caution",
+      "units": ["postgresql.service"],
+      "advice": "optional",
+      "notes": "Les bases ne répondent plus.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "power-profiles",
+      "name": "Modes d'énergie",
+      "category": "Énergie",
+      "risk": "safe",
+      "units": ["power-profiles-daemon.service"],
+      "advice": "optional",
+      "notes": "Plus de choix entre performances et économie.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "pstore",
+      "name": "Traces d'une panne gardées par le micrologiciel",
+      "category": "Journaux",
+      "risk": "safe",
+      "units": ["systemd-pstore.service"],
+      "advice": "keep",
+      "notes": "La mémoire du micrologiciel peut se remplir.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "qemu-agent",
+      "name": "Agent QEMU",
+      "category": "Virtualisation",
+      "risk": "safe",
+      "units": ["qemu-guest-agent.service"],
+      "advice": "optional",
+      "notes": "Sans QEMU ni Proxmox, ne sert à rien.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "raid",
+      "name": "Vérification du RAID logiciel",
+      "category": "Stockage",
+      "risk": "caution",
+      "units": ["mdcheck_start.timer", "mdcheck_continue.timer", "mdmonitor-oneshot.timer", "mdmonitor.service"],
+      "advice": "keep",
+      "notes": "Un disque en panne n'est plus signalé.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "release-upgrade",
+      "name": "Fin d'une montée de version",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "units": ["update-notifier-release.path"],
+      "advice": "optional",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "resolved",
+      "name": "Résolution des noms (DNS)",
+      "category": "Réseau",
+      "risk": "dangerous",
+      "units": ["systemd-resolved.service", "systemd-resolved-varlink.socket", "systemd-resolved-monitor.socket"],
+      "advice": "keep",
+      "notes": "/etc/resolv.conf ne mène plus nulle part.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "rsync",
+      "name": "Serveur rsync",
+      "category": "Partage de fichiers",
+      "risk": "safe",
+      "units": ["rsync.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Les partages rsync de cette machine disparaissent ; la commande reste.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "rsyslog",
+      "name": "Journaux en texte (/var/log)",
+      "category": "Journaux",
+      "risk": "caution",
+      "units": ["rsyslog.service", "syslog.socket"],
+      "advice": "optional",
+      "notes": "/var/log/syslog et auth.log ne sont plus remplis ; journalctl reste.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "rtkit",
+      "name": "Priorité du son",
+      "category": "Bureau",
+      "risk": "safe",
+      "units": ["rtkit-daemon.service"],
+      "advice": "keep",
+      "notes": "Coupures possibles du son.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "rygel",
+      "name": "Partage de médias (DLNA)",
+      "category": "Partage de fichiers",
+      "risk": "safe",
+      "units": ["user/rygel.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "La télévision ne voit plus les médias du poste.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "samba",
+      "name": "Partages Windows (Samba)",
+      "category": "Partage de fichiers",
+      "risk": "caution",
+      "units": ["smbd.service", "nmbd.service", "smb.service", "nmb.service"],
+      "advice": "optional",
+      "notes": "Les dossiers partagés disparaissent.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "saned",
+      "name": "Partage du scanner",
+      "category": "Périphériques",
+      "risk": "safe",
+      "units": ["saned.socket"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Les autres postes ne voient plus ce scanner.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "screen-cleanup",
+      "name": "Nettoyage de screen",
+      "category": "Système",
+      "risk": "safe",
+      "units": ["screen-cleanup.service"],
+      "advice": "optional",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "sddm",
+      "name": "Écran de connexion KDE",
+      "category": "Bureau",
+      "risk": "dangerous",
+      "units": ["sddm.service", "plasmalogin.service"],
+      "advice": "keep",
+      "notes": "La machine démarre en mode texte.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "secure-boot-db",
+      "name": "Liste noire de Secure Boot",
+      "category": "Sécurité",
+      "risk": "caution",
+      "units": ["secureboot-db.service"],
+      "advice": "keep",
+      "notes": "Les chargeurs révoqués restent acceptés.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "selinux-relabel",
+      "name": "Étiquetage SELinux au retour",
+      "category": "Sécurité",
+      "risk": "caution",
+      "units": ["selinux-autorelabel-mark.service"],
+      "advice": "keep",
+      "notes": "Après une période sans SELinux, les fichiers gardent des étiquettes fausses.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "serial-console",
+      "name": "Connexion par le port série",
+      "category": "Démarrage",
+      "risk": "safe",
+      "units": ["serial-getty@.service"],
+      "advice": "optional",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "smartd",
+      "name": "Santé des disques (SMART)",
+      "category": "Stockage",
+      "risk": "safe",
+      "units": ["smartd.service", "smartmontools.service"],
+      "advice": "keep",
+      "notes": "Une panne n'est plus annoncée.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "snap-repair",
+      "name": "Réparations de snap à distance",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "units": ["snapd.snap-repair.timer"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Seul Ubuntu Core s'en sert.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "snapd",
+      "name": "Snap",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "units": ["snapd.service", "snapd.socket", "snapd.seeded.service", "snapd.apparmor.service", "snapd.autoimport.service", "snapd.core-fixup.service", "snapd.recovery-chooser-trigger.service", "snapd.snap-repair.timer", "snapd.system-shutdown.service", "user/snapd.session-agent.socket"],
+      "advice": "optional",
+      "notes": "Aucun snap ne s'installe ni ne se met à jour ; Firefox d'Ubuntu ne démarre plus.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "snapper",
+      "name": "Instantanés (Snapper)",
+      "category": "Stockage",
+      "risk": "caution",
+      "units": ["snapper-timeline.timer", "snapper-cleanup.timer", "snapper-boot.timer"],
+      "advice": "optional",
+      "notes": "Plus de retour en arrière récent.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "snmp",
+      "name": "Supervision SNMP",
+      "category": "Serveurs",
+      "risk": "safe",
+      "units": ["snmpd.service"],
+      "advice": "optional",
+      "notes": "La supervision ne voit plus la machine.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "speech-dispatcher",
+      "name": "Synthèse vocale",
+      "category": "Accessibilité",
+      "risk": "safe",
+      "units": ["speech-dispatcherd.service", "user/speech-dispatcher.socket"],
+      "advice": "optional",
+      "notes": "Le lecteur d'écran ne parle plus.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "spice-agent",
+      "name": "Agent SPICE",
+      "category": "Virtualisation",
+      "risk": "safe",
+      "units": ["spice-vdagentd.service", "spice-vdagentd.socket"],
+      "advice": "optional",
+      "notes": "Plus de presse-papiers partagé dans une machine virtuelle.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "ssh",
+      "name": "Serveur SSH",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "units": ["ssh.service", "ssh.socket", "sshd.service", "sshd.socket"],
+      "advice": "optional",
+      "notes": "Plus d'accès à distance en SSH.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "sshd-keygen",
+      "name": "Clés du serveur SSH",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "units": ["sshd-keygen.service", "sshd-keygen.target"],
+      "advice": "keep",
+      "notes": "sshd ne démarre pas tant que ses clés n'existent pas.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "sssd",
+      "name": "Comptes de domaine (SSSD)",
+      "category": "Domaine",
+      "risk": "caution",
+      "units": ["sssd.service", "sssd-nss.socket", "sssd-pam.socket", "sssd-pam-priv.socket", "sssd-pac.socket", "sssd-ssh.socket", "sssd-sudo.socket", "sssd-autofs.socket"],
+      "advice": "optional",
+      "notes": "Sans domaine, sert à rien ; avec un domaine, plus aucune connexion.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "switcheroo",
+      "name": "Choix de la carte graphique",
+      "category": "Énergie",
+      "risk": "safe",
+      "units": ["switcheroo-control.service"],
+      "advice": "optional",
+      "notes": "Plus de « lancer avec la carte dédiée ».",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "sysext",
+      "name": "Extensions du système (sysext, confext)",
+      "category": "Système",
+      "risk": "safe",
+      "units": ["systemd-sysext.service", "systemd-sysext.socket", "systemd-confext.service"],
+      "advice": "optional",
+      "notes": "Les extensions de /var/lib/extensions et /var/lib/confexts ne sont plus ajoutées au démarrage.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "sysstat",
+      "name": "Relevé d'activité (sysstat)",
+      "category": "Journaux",
+      "risk": "safe",
+      "units": ["sysstat.service", "sysstat-collect.timer", "sysstat-rotate.timer", "sysstat-summary.timer"],
+      "advice": "optional",
+      "notes": "La commande sar n'a plus d'historique.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "sysupdate",
+      "name": "Mises à jour par image (systemd-sysupdate)",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "units": ["systemd-sysupdate.timer", "systemd-sysupdate.service", "systemd-sysupdate-reboot.timer", "systemd-sysupdate-reboot.service"],
+      "advice": "optional",
+      "notes": "Ne sert que si /etc/sysupdate.d est rempli.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "thermald",
+      "name": "Contrôle de la température (Intel)",
+      "category": "Énergie",
+      "risk": "caution",
+      "units": ["thermald.service"],
+      "advice": "keep",
+      "notes": "Le processeur se bride plus tôt ou plus brutalement.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "time-sync",
+      "name": "Mise à l'heure (timesyncd)",
+      "category": "Système",
+      "risk": "risky",
+      "units": ["systemd-timesyncd.service"],
+      "advice": "keep",
+      "notes": "L'horloge dérive : certificats et domaine en erreur.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "tlp",
+      "name": "Économie d'énergie TLP",
+      "category": "Énergie",
+      "risk": "safe",
+      "units": ["tlp.service"],
+      "advice": "optional",
+      "notes": "Autonomie plus courte.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "tpm",
+      "name": "Puce TPM",
+      "category": "Sécurité",
+      "risk": "caution",
+      "units": ["tpm-udev.path", "systemd-pcrextend.socket"],
+      "advice": "keep",
+      "notes": "Le déverrouillage du disque par le TPM peut échouer.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "transactional-update",
+      "name": "Mises à jour automatiques (openSUSE)",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "units": ["transactional-update.timer"],
+      "advice": "optional",
+      "notes": "Les correctifs ne s'installent plus seuls.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "tuned",
+      "name": "Profils de performances (tuned)",
+      "category": "Énergie",
+      "risk": "safe",
+      "units": ["tuned.service", "tuned-ppd.service"],
+      "advice": "optional",
+      "notes": "Réglages de performance par défaut du noyau.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "ubuntu-pro",
+      "name": "Ubuntu Pro",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["ubuntu-advantage.service", "ua-timer.timer", "ua-reboot-cmds.service", "esm-cache.service", "apt-news.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Un abonnement Ubuntu Pro n'est plus rattaché seul.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "ubuntu-report",
+      "name": "Description du matériel envoyée à Ubuntu",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["user/ubuntu-report.path", "user/ubuntu-report.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Plus rien n'est envoyé.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "udisks",
+      "name": "Disques et clés USB",
+      "category": "Bureau",
+      "risk": "caution",
+      "units": ["udisks2.service"],
+      "advice": "keep",
+      "notes": "Les clés USB ne s'ouvrent plus depuis le bureau.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "ufw",
+      "name": "Pare-feu ufw",
+      "category": "Sécurité",
+      "risk": "risky",
+      "units": ["ufw.service"],
+      "advice": "optional",
+      "notes": "Plus de pare-feu s'il était activé.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "unattended-upgrades",
+      "name": "Fin des mises à jour avant l'arrêt",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "units": ["unattended-upgrades.service"],
+      "advice": "keep",
+      "notes": "Un arrêt peut couper une mise à jour en cours.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "update-notifier-download",
+      "name": "Fichiers à télécharger après coup",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "units": ["update-notifier-download.timer"],
+      "advice": "optional",
+      "notes": "Les polices Microsoft ratées ne sont plus retentées.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "update-notifier-motd",
+      "name": "Annonce des nouvelles versions d'Ubuntu",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["update-notifier-motd.timer"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "La nouvelle version n'est plus annoncée dans le terminal.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "upower",
+      "name": "État de la batterie",
+      "category": "Énergie",
+      "risk": "caution",
+      "units": ["upower.service"],
+      "advice": "keep",
+      "notes": "Plus d'indicateur de batterie.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "usbguard",
+      "name": "Filtrage USB (USBGuard)",
+      "category": "Sécurité",
+      "risk": "caution",
+      "units": ["usbguard.service"],
+      "advice": "optional",
+      "notes": "Tout périphérique USB est accepté.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "userdbd",
+      "name": "Base des comptes de systemd",
+      "category": "Système",
+      "risk": "caution",
+      "units": ["systemd-userdbd.service", "systemd-userdbd.socket"],
+      "advice": "optional",
+      "notes": "Les comptes de systemd-homed et des conteneurs ne sont plus trouvés.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "uuidd",
+      "name": "Générateur d'identifiants",
+      "category": "Système",
+      "risk": "safe",
+      "units": ["uuidd.socket"],
+      "advice": "optional",
+      "notes": "Seules quelques bases de données s'en servent.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "virtualbox-guest",
+      "name": "Additions invité VirtualBox",
+      "category": "Virtualisation",
+      "risk": "safe",
+      "units": ["vboxadd.service", "vboxservice.service", "virtualbox-guest-utils.service"],
+      "advice": "optional",
+      "notes": "Sans VirtualBox, ne sert à rien.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "vmware-tools",
+      "name": "Outils VMware",
+      "category": "Virtualisation",
+      "risk": "safe",
+      "units": ["open-vm-tools.service", "vgauth.service", "vmtoolsd.service", "vgauthd.service"],
+      "advice": "optional",
+      "notes": "Sans VMware, ne sert à rien.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "web-apache",
+      "name": "Serveur Web Apache",
+      "category": "Serveurs",
+      "risk": "caution",
+      "units": ["apache2.service", "httpd.service"],
+      "advice": "optional",
+      "notes": "Les sites ne répondent plus.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "web-nginx",
+      "name": "Serveur Web nginx",
+      "category": "Serveurs",
+      "risk": "caution",
+      "units": ["nginx.service"],
+      "advice": "optional",
+      "notes": "Les sites ne répondent plus.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "whoopsie",
+      "name": "Envoi des rapports d'erreurs à Ubuntu",
+      "category": "Publicité et télémétrie",
+      "risk": "safe",
+      "units": ["whoopsie.path", "whoopsie.service"],
+      "advice": "disable",
+      "mask": true,
+      "notes": "Plus rien n'est envoyé.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "winbind",
+      "name": "Comptes de domaine (Winbind)",
+      "category": "Domaine",
+      "risk": "risky",
+      "units": ["winbind.service"],
+      "advice": "keep",
+      "notes": "Les comptes du domaine ne se connectent plus.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "wpa-supplicant",
+      "name": "Wi-Fi (wpa_supplicant)",
+      "category": "Réseau",
+      "risk": "caution",
+      "units": ["wpa_supplicant.service"],
+      "advice": "optional",
+      "notes": "Plus de Wi-Fi ni de réseau filaire 802.1X.",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "xfs-check",
+      "name": "Vérification des disques XFS",
+      "category": "Stockage",
+      "risk": "safe",
+      "units": ["xfs_scrub_all.timer"],
+      "advice": "optional",
+      "source": "inventaire des deux images"
+    },
+    {
+      "id": "xrdp",
+      "name": "Bureau à distance xrdp",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "units": ["xrdp.service", "xrdp-sesman.service"],
+      "advice": "optional",
+      "notes": "Plus de connexion RDP.",
+      "source": "documentation du paquet"
+    },
+    {
+      "id": "zfs",
+      "name": "ZFS",
+      "category": "Stockage",
+      "risk": "dangerous",
+      "units": ["zfs-import-cache.service", "zfs-mount.service", "zfs-zed.service", "zfs.target"],
+      "advice": "optional",
+      "notes": "Les volumes ZFS ne sont plus montés.",
+      "source": "documentation du paquet"
+    }
+  ]
+}
