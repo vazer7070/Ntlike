@@ -120,8 +120,8 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
   (`ControlSetResolver`). Ne jamais coder `ControlSet001` en dur.
 - `RegistryOperation.OnlyIfKeyExists` : n'écrit que si la clé existe (ex. service absent de l'édition). Respecté par
   `IRegistryEditor` ; un .reg ne sait pas l'exprimer (le script exporté teste la clé avant l'import).
-- `/` est un caractère ordinaire d'un nom de clé (`…\Content Type\text/xml`) : seul le traducteur l'accepte comme séparateur,
-  dans les clés saisies par l'utilisateur.
+- `/` est un caractère ordinaire d'un nom de clé (`…\Content Type\text/xml`) : le traducteur ne l'accepte comme
+  séparateur que dans une clé saisie sans aucun `\` (`HKLM/SOFTWARE/…`).
 - Écritures : `ApplyRegistryAction` (natif). `RegFileWriter.Write(operations)` produit un .reg (UTF‑16 LE BOM) pour
   l'export PowerShell, les fichiers de la charge utile et `reg import` lorsque c'est indispensable.
 - `HKCU\Software\Classes` n'est pas dans NTUSER.DAT (UsrClass.dat, créé à la première connexion) : passer par

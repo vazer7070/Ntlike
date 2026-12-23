@@ -132,8 +132,8 @@ public static partial class OfflineRegistryTranslator
 
     /// <summary>
     /// Traduit une clé. <paramref name="scope"/> distingue les ruches d'une autre image (ex. <c>PE</c> pour boot.wim :
-    /// <c>HKLM\NTLIKE_PE_SYSTEM</c>). Si <paramref name="forwardSlashIsSeparator"/> est vrai, <c>/</c> est un séparateur
-    /// (saisie dans un preset) ; sinon c'est un caractère du nom de clé (fichiers .reg, ex. <c>…\Content Type\text/xml</c>).
+    /// <c>HKLM\NTLIKE_PE_SYSTEM</c>). Si <paramref name="forwardSlashIsSeparator"/> est vrai (saisie), <c>/</c>
+    /// sépare une clé écrite sans aucun <c>\</c> ; sinon c'est un caractère du nom (<c>…\Ciphers\RC4 128/128</c>).
     /// </summary>
     public static RegistryKeyTranslation TranslateKey(string key, string? scope = null, bool forwardSlashIsSeparator = true)
     {
@@ -452,7 +452,7 @@ public static partial class OfflineRegistryTranslator
         root = string.Empty;
         segments = [];
         var text = key.Trim();
-        if (forwardSlashIsSeparator)
+        if (forwardSlashIsSeparator && !text.Contains('\\', StringComparison.Ordinal))
         {
             text = text.Replace('/', '\\');
         }
