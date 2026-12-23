@@ -41,7 +41,7 @@ public static partial class LinuxNetworkBoot
     public const string Url = "${ntl-url}";
 
     /// <summary>« hd:LABEL=…:/ntlike/auto.ks », « device://dev/disk/…/auto.xml » : fichier du support.</summary>
-    [GeneratedRegex(@"^(?:hd:[^/]*:|cdrom:|cd:|label:[^/]*/?|usb:|device:|file:)(?://)?(?:/run/(?:install/repo|initramfs/live)|/mnt/install/repo|/cdrom|/run/archiso/bootmnt)?(/.+)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:(?:hd:[^/]*:|cdrom:|cd:|usb:|file:)(?://)?|(?:device|label):(?://)?[^/]*)(?:/run/(?:install/repo|initramfs/live)|/mnt/install/repo|/cdrom|/run/archiso/bootmnt)?(/.+)$", RegexOptions.CultureInvariant)]
     private static partial Regex OnMedia();
 
     /// <summary>Vrai si cette image s'installe ou démarre par le réseau.</summary>
