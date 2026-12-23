@@ -102,7 +102,7 @@ public sealed class LinuxDeviceTests
             "rw,credentials=/etc/ntlike-shares/mnt-docs,file_mode=0777,dir_mode=0777,nosuid,nodev,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=30,x-gvfs-show,x-gvfs-name=Mes%20documents",
             Options("//srv/docs", s => { s.SignIn = LinuxShareSignIn.Account; s.Name = "Mes documents"; }));
         Assert.Equal(
-            "ro,guest,gid=compta,file_mode=0750,dir_mode=0750,vers=2.1,nosuid,nodev,nofail,_netdev,x-systemd.mount-timeout=30,x-gvfs-show",
+            "ro,guest,gid=compta,file_mode=0750,dir_mode=0750,vers=2.1,nosuid,nodev,nofail,_netdev,x-systemd.mount-timeout=90,x-gvfs-show",
             Options("//srv/docs", s => { s.ReadOnly = true; s.Group = "compta"; s.Version = "2.1"; s.OnDemand = false; }));
         Assert.Equal(
             "rw,sec=krb5,multiuser,credentials=/etc/ntlike-shares/computer,nosuid,nodev,nofail,_netdev,x-systemd.automount,x-systemd.mount-timeout=30,x-gvfs-show",

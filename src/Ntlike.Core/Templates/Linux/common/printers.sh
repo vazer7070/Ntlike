@@ -108,11 +108,21 @@ ntl_lpadmin() {
     return "$code"
 }
 
+# Modèles du système. « lpinfo » renonce après une minute de silence : sur un poste lent, le catalogue est d'abord établi sans lui.
+ntl_printer_models() {
+    local text
+    if ! text=$(LC_ALL=C.UTF-8 lpinfo -m 2>/dev/null); then
+        [ -z "$NTL_CUPS" ] || CUPS_CACHEDIR=$NTL_CUPS/cache CUPS_SERVERROOT=/etc/cups /usr/lib/cups/daemon/cups-driverd list 1 0 '' >/dev/null 2>&1 || true
+        text=$(LC_ALL=C.UTF-8 lpinfo -m) || ntl_warn 'Liste des pilotes illisible.'
+    fi
+    printf '%s\n' "$text"
+}
+
 # ntl_printer_model TEXTE : identifiant de « lpinfo -m » ; un nom de modèle en désigne un, de préférence celui qui est recommandé.
 ntl_printer_model() {
     local found
     case $1 in raw | everywhere | *:/* | *.ppd | *.ppd.gz) printf '%s\n' "$1"; return 0 ;; esac
-    found=$(LC_ALL=C.UTF-8 lpinfo -m 2>/dev/null | NTL_MODEL=$1 awk '
+    found=$(ntl_printer_models | NTL_MODEL=$1 awk '
         function rank(name) { return name == wanted ? 1 : index(name, wanted " ") == 1 || index(name, wanted ",") == 1 ? 2 : index(name, wanted) ? 3 : 9 }
         BEGIN { wanted = tolower(ENVIRON["NTL_MODEL"]); best = 9 }
         {

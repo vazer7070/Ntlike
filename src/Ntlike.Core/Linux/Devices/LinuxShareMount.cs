@@ -61,7 +61,8 @@ public static class LinuxShareMount
             options.Add("x-systemd.automount");
         }
 
-        options.AddRange(["x-systemd.mount-timeout=30", "x-gvfs-show"]);
+        // Quelqu'un attend devant un dossier ouvert à la demande ; personne n'attend un montage du démarrage, qui n'est essayé qu'une fois.
+        options.AddRange([share.OnDemand ? "x-systemd.mount-timeout=30" : "x-systemd.mount-timeout=90", "x-gvfs-show"]);
         if (share.Name?.Trim() is { Length: > 0 } name)
         {
             options.Add("x-gvfs-name=" + Uri.EscapeDataString(name));
