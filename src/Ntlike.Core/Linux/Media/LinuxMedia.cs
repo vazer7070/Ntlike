@@ -37,6 +37,10 @@ public abstract class LinuxMedia
         ? context.HostPath(path)
         : WinPath.Combine(context.Common.Layout.OutputDirectory, SafeFileName.From(context.Preset.Name, "image") + extension);
 
+    /// <summary>ISO produite : chemin demandé pour cette construction, sinon celui du preset, sinon son nom.</summary>
+    protected internal static string IsoPath(LinuxPlanContext context) =>
+        OutputPath(context, context.Common.Request.IsoOutputPath is { Length: > 0 } path ? path : context.Options.Output.Iso.Path, ".iso");
+
     /// <summary>Ouvre la session, puis exécute les scripts d'ouverture ; un échec ou une annulation plus loin referme tout.</summary>
     protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, params IReadOnlyList<LinuxScriptAction> scripts) => new()
     {
@@ -101,7 +105,7 @@ public abstract class LinuxMedia
             [.. list.Select(f => "/" + f.Path), .. remove.Select(r => "retrait de /" + r.TrimStart('/'))]);
 
         var iso = context.Options.Output.Iso;
-        var path = OutputPath(context, iso.Path, ".iso");
+        var path = IsoPath(context);
         yield return Host(
             context, null, "iso", "Création de l'ISO", PlanPhase.Iso,
             context.HostScript(

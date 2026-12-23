@@ -30,7 +30,9 @@ public sealed class LinuxWorkTests
         Assert.Equal(["retrait", "ajout", "first-boot", "fin"], work.Targets[0].Steps.Select(s => s.Name));
         Assert.Equal(["retrait", "ajout", "first-boot", "fin"], work.Targets[1].Steps.Select(s => s.Name));
         Assert.Equal(["retrait", "ajout", "fin"], work.Targets[2].Steps.Select(s => s.Name));
-        Assert.Equal(["installation"], work.Install.Select(s => s.Name));
+
+        // Sans réponses de NTLike, « installation » se fait au premier démarrage.
+        Assert.Empty(work.Install);
         Assert.Equal(["console=ttyS0"], work.Content.KernelParameters);
     }
 

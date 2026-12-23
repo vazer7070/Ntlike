@@ -67,7 +67,7 @@ public sealed class DebianInstallerMedia : InstallerMedia
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [("ISO", OutputPath(context, context.Options.Output.Iso.Path, ".iso"))];
+        return [("ISO", IsoPath(context))];
     }
 
     private static Dictionary<string, string> Source(LinuxPlanContext context) => new() { ["SOURCE"] = context.Common.Request.SourcePath };

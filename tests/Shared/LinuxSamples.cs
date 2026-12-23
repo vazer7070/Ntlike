@@ -139,6 +139,42 @@ internal static class LinuxSamples
         Texts = new Dictionary<string, string> { [".disk/info"] = "Debian GNU/Linux 13.7.0 \"Trixie\" - Official amd64 NETINST" },
     };
 
+    /// <summary>Ubuntu Server 20.04 « legacy » : installeur Debian, dépôt sur le support, menus BIOS et UEFI.</summary>
+    public static LinuxImageInfo UbuntuLegacy() => new()
+    {
+        Kind = LinuxImageKind.DebianInstaller,
+        Family = LinuxFamily.Debian,
+        Distribution = "ubuntu",
+        Name = "Ubuntu-Server 20.04.1 LTS",
+        Version = "20.04.1",
+        Codename = "focal",
+        Edition = "legacy-server",
+        Architecture = "amd64",
+        Installer = LinuxInstaller.DebianInstaller,
+        Label = "Ubuntu-Server 20.04.1 LTS amd64",
+        Texts = new Dictionary<string, string>
+        {
+            ["boot/grub/grub.cfg"] = "menuentry \"Install Ubuntu Server\" {\n\tset gfxpayload=keep\n\tlinux\t/install/vmlinuz  file=/cdrom/preseed/ubuntu-server.seed quiet ---\n\tinitrd\t/install/initrd.gz\n}\n",
+            ["isolinux/txt.cfg"] = "default install\nlabel install\n  menu label ^Install Ubuntu Server\n  kernel /install/vmlinuz\n  append  file=/cdrom/preseed/ubuntu-server.seed vga=788 initrd=/install/initrd.gz quiet ---\n",
+        },
+    };
+
+    /// <summary>Linux Mint 22 : image live, installée par ubiquity.</summary>
+    public static LinuxImageInfo Mint() => new()
+    {
+        Kind = LinuxImageKind.Casper,
+        Family = LinuxFamily.Debian,
+        Distribution = "linuxmint",
+        Name = "Linux Mint 22 Cinnamon",
+        Version = "22",
+        Codename = "wilma",
+        Edition = "cinnamon",
+        Architecture = "amd64",
+        Installer = LinuxInstaller.Ubiquity,
+        Label = "Linux Mint 22 Cinnamon 64-bit",
+        Layers = [Layer("filesystem", 40_960, 2_500_000_000)],
+    };
+
     /// <summary>Installeur Anaconda : aucun système racine.</summary>
     public static LinuxImageInfo AlmaLinux() => new()
     {
