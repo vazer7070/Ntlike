@@ -46,7 +46,7 @@ public abstract class LiveRootMedia : LayeredMedia
 
         if (LiveMedia.Initrd(context, work) is { } initrd)
         {
-            arrangement.First.Add(initrd);
+            arrangement.Last.Add(initrd);
         }
 
         var part = hasOutputs ? whole : whole with { Steps = LiveSteps(context, whole) };

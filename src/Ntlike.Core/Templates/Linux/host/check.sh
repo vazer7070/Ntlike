@@ -2,6 +2,7 @@
 
 # ntl_deliver_iso IMAGE SORTIE [--unchecked] : contrôle SORTIE.partial, refaite à partir d'IMAGE, puis lui donne son nom.
 ntl_deliver_iso() {
+    ntl_keep_source "$1" "$2"
     ntl_partial "$2.partial"
     if [ "${3:-}" != --unchecked ]; then ntl_check_iso "$2.partial" "$1"; fi
     mv -f -- "$2.partial" "$2"

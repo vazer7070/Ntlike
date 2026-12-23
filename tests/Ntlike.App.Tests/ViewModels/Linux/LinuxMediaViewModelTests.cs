@@ -4,6 +4,8 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Media;
+using Ntlike.App.ViewModels.Linux.Rows;
+using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Output;
@@ -162,6 +164,38 @@ public sealed class LinuxMediaViewModelTests
     });
 
     [Fact]
+    public void A_file_copied_to_the_name_of_a_folder_is_shown_inside() => UiThread.Run(async () =>
+    {
+        using var bench = new Bench();
+        bench.Media.Copy.AddRange([new LinuxMediaCopy { Source = @"{preset}\notice.pdf", Path = "/casper" }, new LinuxMediaCopy { Source = @"C:\Presets\paquets", Path = "/pool" }]);
+        var explorer = (await bench.OpenAsync()).Explorer;
+        Assert.Equal(((string?)null, "Remplacé"), (Row(explorer, "/casper").Choice, Row(explorer, "/pool").Choice));
+        Row(explorer, "/casper").IsExpanded = true;
+        Assert.Equal("Ajouté", Row(explorer, "/casper/notice.pdf").Choice);
+
+        explorer.Selection = [Row(explorer, "/casper/notice.pdf")];
+        explorer.RestoreCommand.Execute(null);
+        Assert.Equal("/pool", Assert.Single(bench.Media.Copy).Path);
+    });
+
+    [Fact]
+    public void Missing_files_are_shown_beside_their_field() => UiThread.Run(async () =>
+    {
+        using var bench = new Bench();
+        bench.Session.LinuxImage = LinuxSamples.UbuntuDesktop();
+        bench.Media.Copy.AddRange([new LinuxMediaCopy { Source = @"C:\Presets\notice.pdf", Path = "/" }, new LinuxMediaCopy { Source = @"C:\Presets\absent.pdf", Path = "/" }]);
+        bench.Media.InitrdFiles.Add(new LinuxMediaCopy { Source = @"C:\Presets\absent.bin", Path = "/etc/" });
+        bench.Media.Whitelabel = @"{preset}\absent.yaml";
+        var page = await bench.OpenAsync();
+
+        Assert.Equal(new[] { null, "Fichier introuvable." }, page.Copies.Items.Select(i => Problem(i)));
+        Assert.Equal(["Fichier introuvable."], page.InitrdFiles.Items.Select(i => Problem(i)));
+        Assert.Equal("Fichier introuvable.", page.Whitelabel.Issue?.Message);
+
+        static string? Problem(object row) => ((LinuxRowViewModel)row).Fields.OfType<TextFieldViewModel>().First().Issue?.Message;
+    });
+
+    [Fact]
     public void A_search_crosses_the_folders() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
@@ -217,7 +251,7 @@ public sealed class LinuxMediaViewModelTests
         {
             Host = new TestHost(s =>
             {
-                s.AddSingleton<IPlanInputs>(new InMemoryPlanInputs());
+                s.AddSingleton<IPlanInputs>(new InMemoryPlanInputs().AddText(@"C:\Presets\notice.pdf", "x").AddText(@"C:\Presets\paquets\a.deb", "x"));
                 s.AddSingleton<LinuxMediaRead>((_, _) => Failure is null ? Entries : throw Failure);
             });
             Session.LoadPreset(new Preset { Name = "Postes", System = PresetSystem.Linux }, @"C:\Presets\postes.ntlike.json");

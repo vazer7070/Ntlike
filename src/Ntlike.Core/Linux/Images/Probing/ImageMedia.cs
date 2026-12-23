@@ -6,6 +6,9 @@ namespace Ntlike.Core.Linux.Images.Probing;
 /// <summary>Élément d'un support : chemin sans « / » au début, position dans le fichier de l'image.</summary>
 internal sealed record MediaItem(string Path, bool IsDirectory, long Size, long Offset)
 {
+    /// <summary>Lien, dans une image extraite.</summary>
+    public bool IsLink { get; init; }
+
     public string Name => Path[(Path.LastIndexOf('/') + 1)..];
 }
 
@@ -41,6 +44,20 @@ internal abstract class ImageMedia : IDisposable
         var name = path[(slash + 1)..];
         var items = List(slash < 0 ? string.Empty : path[..slash]);
         return items.FirstOrDefault(i => i.Name == name) ?? items.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Tous les dossiers, chacun avant son contenu ; un lien peut mener à un dossier qui le contient (<c>ubuntu</c> vers « . »).</summary>
+    public IReadOnlyList<string> ListFolders()
+    {
+        var folders = List(string.Empty).Where(IsFolder).Select(i => i.Path).ToList();
+        for (var i = 0; i < folders.Count; i++)
+        {
+            folders.AddRange(List(folders[i]).Where(IsFolder).Select(item => item.Path));
+        }
+
+        return folders;
+
+        static bool IsFolder(MediaItem item) => item is { IsDirectory: true, IsLink: false };
     }
 
     public bool HasFile(string path) => Find(path) is { IsDirectory: false };
@@ -131,7 +148,7 @@ internal sealed class FolderMedia(string root) : ImageMedia
         foreach (var info in new DirectoryInfo(Path.Combine(root, directory)).EnumerateFileSystemInfos())
         {
             var path = directory.Length == 0 ? info.Name : directory + "/" + info.Name;
-            yield return new MediaItem(path, info is DirectoryInfo, info is FileInfo file ? file.Length : 0, 0);
+            yield return new MediaItem(path, info is DirectoryInfo, info is FileInfo file ? file.Length : 0, 0) { IsLink = info.LinkTarget is not null };
         }
     }
 }

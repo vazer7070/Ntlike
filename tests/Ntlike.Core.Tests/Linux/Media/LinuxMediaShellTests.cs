@@ -1,0 +1,158 @@
+using System.Text;
+using Ntlike.Core.Linux.Hosts;
+
+namespace Ntlike.Core.Tests.Linux.Media;
+
+/// <summary>Fonctions de <c>Templates/Linux/host</c> qui refont un support, exécutées pour de vrai dans un dossier temporaire.</summary>
+public sealed class LinuxMediaShellTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("ntlike-support-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void Added_files_follow_the_links_of_the_initramfs()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        Assert.Equal(
+            ["etc/a.conf", "etc/hosts", "usr/lib/firmware/e/fw.bin", "usr/lib/liba.so", "usr/lib64/b", "usr/sbin/outil"],
+            Place("""
+                printf a >"$inputs/un"; mkdir -p "$inputs/deux/lib64" "$inputs/deux/sbin"; touch "$inputs/deux/lib64/b" "$inputs/deux/sbin/outil"
+                """, "un fw.bin /lib/firmware/e/fw.bin", "un liba.so.1 /lib/liba.so", "un a.conf /etc", "un hosts /etc/hosts", "deux racine /."));
+    }
+
+    [Fact]
+    public void Added_scripts_are_registered_after_those_of_the_image()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Prepare = """
+            printf '#!/bin/sh\n' >"$inputs/un"; chmod 0644 "$inputs/un"
+            """;
+        Assert.Equal(
+            ["scripts/init-top/99e", "scripts/init-top/ORDER", "scripts/local-top/ORDER", "scripts/local-top/x"],
+            Place(Prepare, "un 99e /scripts/init-top/99e", "un x /scripts/local-top/x"));
+        const string Again = "\n[ -e /conf/param.conf ] && . /conf/param.conf\n";
+        Assert.Equal($"/scripts/init-top/00a \"$@\"{Again}/scripts/init-top/99e \"$@\"{Again}", Read("scripts/init-top/ORDER"));
+        Assert.Equal($"/scripts/local-top/x \"$@\"{Again}", Read("scripts/local-top/ORDER"));
+        Assert.Equal("755", LinuxStepTrial.Bash($"stat -c %a '{_folder}/files/scripts/init-top/99e'").Text.Trim());
+
+        // Un script remplacé garde sa place ; un ORDER donné par l'utilisateur reste tel quel.
+        Assert.Equal(["scripts/init-top/00a"], Place(Prepare, "un 00a /scripts/init-top/00a"));
+        Place(Prepare, "un 99e /scripts/init-top/99e", "un ORDER /scripts/init-top/ORDER");
+        Assert.Equal("#!/bin/sh\n", Read("scripts/init-top/ORDER"));
+    }
+
+    [Fact]
+    public void An_unreadable_initramfs_keeps_the_files_as_given()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        Assert.Equal(["lib/a"], Place("printf a >\"$inputs/un\"; printf xxxxxxxx >\"$folder/original\"", "un a /lib/a"));
+    }
+
+    [Fact]
+    public void The_source_is_never_replaced()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        foreach (var command in new[] { "ntl_build_iso \"$folder/source.iso\" \"$folder/lien.iso\"", "ntl_deliver_iso \"$folder/source.iso\" \"$folder/lien.iso\" --unchecked", "ntl_deliver_layers \"$folder/source.iso\" \"$folder/out\"" })
+        {
+            var (code, text) = Run($"""
+                printf source >"$folder/source.iso"; ln -sf source.iso "$folder/lien.iso"; printf autre >"$folder/lien.iso.partial"
+                mkdir -p "$folder/session/layers" "$folder/out"; printf couche >"$folder/session/layers/sys.squashfs"; ln -sf ../source.iso "$folder/out/sys.squashfs"
+                {command}
+                """);
+            Assert.Equal(1, code);
+            Assert.EndsWith("Le résultat remplacerait l'image source : choisissez un autre nom.\n", text);
+            Assert.Equal("source", File.ReadAllText(Path.Combine(_folder, "source.iso")));
+        }
+    }
+
+    [Fact]
+    public void The_key_of_the_repository_is_made_whatever_the_length_of_the_work_folder()
+    {
+        if (!LinuxStepTrial.IsAvailable || !File.Exists("/usr/bin/gpg"))
+        {
+            return;
+        }
+
+        // Le montage en mémoire demande l'administrateur : ces trois fonctions sont remplacées, et le dossier est effacé ici.
+        var (code, text) = Run("""
+            mount() { :; }
+            umount() { echo "umount $3"; }
+            rmdir() { echo "rmdir $2"; }
+            NTL_SESSION=$folder/$(printf 'x%.0s' $(seq 120)); mkdir -p "$NTL_SESSION"
+            ntl_pool_key
+            cat "$NTL_SESSION/pool/home"; echo
+            head -n 1 "$NTL_SESSION/pool/key.asc"
+            ntl_pool_forget; ntl_pool_forget
+            """);
+        Assert.True(code == 0, text);
+        var home = text.Split('\n')[0];
+        Assert.Matches(@"^/tmp/ntl\.[A-Za-z0-9]{6}$", home);
+        Directory.Delete(home, recursive: true);
+        Assert.Equal($"{home}\n-----BEGIN PGP PUBLIC KEY BLOCK-----\numount {home}\nrmdir {home}\n", text);
+    }
+
+    [Fact]
+    public void A_file_never_takes_the_place_of_a_folder_of_the_media()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var (code, text) = Run("""
+            mkdir -p "$folder/iso/casper" "$folder/media" "$folder/work"; touch "$folder/media/casper"
+            ntl_iso_table "$folder/iso" >"$folder/work/table"
+            ntl_iso_plan "$folder/iso" "$folder/media" "$folder/work"
+            """);
+        Assert.Equal(1, code);
+        Assert.Equal("« /casper » est un dossier du support : terminez la destination par « / » pour y copier le fichier.\n", text);
+    }
+
+    /// <summary>Range des entrées dans un initramfs d'exemple, dont /lib, /lib64 et /sbin sont des liens ; rend les fichiers posés.</summary>
+    /// <param name="prepare">Instructions qui créent les entrées dans <c>$inputs</c>.</param>
+    /// <param name="files">« ENTRÉE NOM CHEMIN ».</param>
+    private List<string> Place(string prepare, params string[] files)
+    {
+        var (code, text) = Run($"""
+            rm -rf "$folder/files" "$folder/racine" "$folder/share"
+            inputs=$folder/share/inputs; mkdir -p "$inputs" "$folder/files" "$folder/early/kernel" "$folder/racine/usr/lib/firmware" "$folder/racine/usr/lib64" "$folder/racine/usr/sbin" "$folder/racine/etc" "$folder/racine/scripts/init-top"
+            for name in lib lib64 sbin; do ln -s "usr/$name" "$folder/racine/$name"; done
+            touch "$folder/racine/scripts/functions" "$folder/racine/scripts/init-top/00a"
+            printf '/scripts/init-top/00a "$@"\n[ -e /conf/param.conf ] && . /conf/param.conf\n' >"$folder/racine/scripts/init-top/ORDER"
+            {"{ (cd \"$folder/early\" && find . | cpio --quiet -o -H newc); (cd \"$folder/racine\" && find . | cpio --quiet -o -H newc | gzip); } >\"$folder/original\""}
+            {prepare}
+            ntl_initrd_place "$folder/original" "$folder/files" {string.Join(' ', files)}
+            """);
+        Assert.True(code == 0, text);
+        var root = Path.Combine(_folder, "files");
+        return Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(root, f)).Order(StringComparer.Ordinal).ToList();
+    }
+
+    private string Read(string path) => File.ReadAllText(Path.Combine(_folder, "files", path));
+
+    private (int Code, string Text) Run(string commands)
+    {
+        var script = Path.Combine(_folder, "essai.sh");
+        var text = new StringBuilder("set -euo pipefail\n").AppendLine(LinuxShell.Common()).AppendLine(LinuxShell.Host())
+            .AppendLine($"folder='{_folder}' NTL_SESSION='{_folder}/session' NTL_SHARE='{_folder}/share' NTL_OUT='{_folder}/outputs'\nmkdir -p \"$NTL_SESSION\"").AppendLine(commands);
+        File.WriteAllText(script, text.ToString().ReplaceLineEndings("\n"));
+        return LinuxStepTrial.Bash($"bash '{script}'");
+    }
+}

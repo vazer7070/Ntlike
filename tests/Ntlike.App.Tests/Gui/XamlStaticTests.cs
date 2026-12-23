@@ -104,6 +104,19 @@ public class XamlStaticTests
     }
 
     [Fact]
+    public void EveryComboBoxLetsTheWheelScrollThePage()
+    {
+        var styles = Files.SelectMany(f => XamlInspector.Load(f).Descendants()
+            .Where(e => e.Name.LocalName == "Style" && (string?)e.Attribute("TargetType") is "ComboBox" or "{x:Type ComboBox}")
+            .Select(e => (File: Relative(f), Style: e))).ToList();
+        var theme = Assert.Single(styles, s => s.File.StartsWith("Themes", StringComparison.Ordinal) && s.Style.Attribute(XamlInspector.XamlNs + "Key") is null);
+        Assert.Contains(theme.Style.Elements(), e => (string?)e.Attribute("Property") == "infra:ComboBoxWheel.PassThrough" && (string?)e.Attribute("Value") == "True");
+
+        // Un style qui ne reprend pas celui du thème perdrait la protection.
+        Assert.All(styles.Where(s => s.Style != theme.Style), s => Assert.True(s.Style.Attribute("BasedOn") is not null, $"{s.File} : style de liste déroulante sans BasedOn"));
+    }
+
+    [Fact]
     public void BindingPathParser()
     {
         Assert.True(XamlInspector.TryParseBindingPath("{Binding Session.Preset.Name}", out var p1));

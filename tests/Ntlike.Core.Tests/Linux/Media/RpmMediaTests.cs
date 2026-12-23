@@ -78,20 +78,20 @@ public sealed class RpmMediaTests
     {
         var plan = Plan(LinuxSamples.Leap16(), l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }));
         Assert.Contains("inst.script=file:///run/initramfs/live/ntlike/manual.sh", Script(plan, "linux-media"));
-        Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-LMED-006");
+        Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-LMED-007");
     }
 
     [Fact]
     public void Yast_receives_the_steps_from_its_profile_only()
     {
         void Motd(LinuxOptions l) => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" });
-        Assert.Contains(Plan(LinuxSamples.Leap15(), Motd).Issues, i => i.Code == "NTL-LMED-006");
+        Assert.Contains(Plan(LinuxSamples.Leap15(), Motd).Issues, i => i.Code == "NTL-LMED-007");
         var plan = Plan(LinuxSamples.Leap15(), l =>
         {
             Motd(l);
             l.Install.Enabled = true;
         });
-        Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-LMED-006");
+        Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-LMED-007");
         Assert.Contains("autoyast=relurl://ntlike/auto.xml", Script(plan, "linux-media"));
     }
 

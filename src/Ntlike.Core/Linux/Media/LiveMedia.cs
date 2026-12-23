@@ -25,14 +25,14 @@ public abstract class LiveMedia : LayeredMedia
             return arrangement;
         }
 
-        if (Initrd(context, work) is { } initrd)
-        {
-            arrangement.First.Add(initrd);
-        }
-
         Start(context, work, arrangement);
         Systems(context, work, arrangement, HasRepositoryWork(context, work));
         Repository(context, work, arrangement);
+        if (Initrd(context, work) is { } initrd)
+        {
+            arrangement.Last.Add(initrd);
+        }
+
         AddOutputs(context, work, arrangement);
         return arrangement;
     }
@@ -58,7 +58,7 @@ public abstract class LiveMedia : LayeredMedia
         }
 
         // Une étape d'allègement refait une couche existante.
-        var compacted = arrangement.Last.Count == 0 ? 0 : context.Image.Layers.Sum(l => l.Size);
+        var compacted = arrangement.Last.Any(s => s.Phase == PlanPhase.Export) ? context.Image.Layers.Sum(l => l.Size) : 0;
         return arrangement.Jobs.Count == 0 && arrangement.First.Count == 0 ? Gigabyte / 4 : Gigabyte + compacted + arrangement.Jobs.Sum(j => Gigabyte + (j.IsWhole ? j.Layers.Sum(l => l.Size) : 0));
     }
 
@@ -102,6 +102,7 @@ public abstract class LiveMedia : LayeredMedia
     internal static Dictionary<string, string> Source(LinuxPlanContext context) => new() { ["SOURCE"] = context.Common.Request.SourcePath };
 
     /// <summary>Fichiers à ajouter à l'initramfs du support, ou null.</summary>
+    /// <remarks>Après les systèmes : leurs étapes ont pu refaire l'initrd du support, où l'archive ajoutée doit trouver sa place.</remarks>
     internal static PlanStep? Initrd(LinuxPlanContext context, LinuxWork work)
     {
         var files = context.Options.Media.InitrdFiles.Where(f => !string.IsNullOrWhiteSpace(f.Source)).ToList();
@@ -112,10 +113,14 @@ public abstract class LiveMedia : LayeredMedia
 
         var inputs = files.Select((f, i) => new LinuxInput($"initrd-{i + 1}", context.HostPath(f.Source.Trim()))).ToList();
         var paths = files.Select(LinuxMediaModule.Target).ToList();
+        var original = LinuxBootMenus.Main(context.Image)?.Initrds.FirstOrDefault() ?? string.Empty;
         work.Content.Initrds.Add(AddedInitrd);
         return Host(
             context, null, "initrd-files", "Initramfs du support", PlanPhase.Media,
-            context.HostScript("initrd-files", "ntl_initrd_files " + string.Join(' ', inputs.Select((n, i) => $"{n.Name} {LinuxShell.Quote("/" + paths[i])}")), inputs: inputs),
+            context.HostScript(
+                "initrd-files",
+                $"ntl_initrd_files \"$SOURCE\" {LinuxShell.Quote(original)} " + string.Join(' ', inputs.Select((n, i) => $"{n.Name} {LinuxShell.Quote(LinuxMediaModule.Name(files[i]))} {LinuxShell.Quote("/" + paths[i])}")),
+                Source(context), inputs),
             [.. paths.Select(p => "/" + p)]);
     }
 
@@ -138,7 +143,7 @@ public abstract class LiveMedia : LayeredMedia
     /// <summary>Le dépôt du support change : paquets ajoutés, ou retraits et copies qui touchent ses dossiers.</summary>
     private static bool HasRepositoryWork(LinuxPlanContext context, LinuxWork work) => Packages(context).Count > 0
         || work.Content.Remove.Any(r => LinuxMediaModule.CanRemove(r, "pool") || LinuxMediaModule.CanRemove(r, "dists"))
-        || work.Content.Files.Any(f => f.Path.StartsWith("pool/", StringComparison.Ordinal));
+        || work.Content.Files.Any(f => (f.Path.TrimEnd('/') + "/").StartsWith("pool/", StringComparison.Ordinal));
 
     private static List<string> Packages(LinuxPlanContext context) => context.Options.Media.Packages.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList();
 

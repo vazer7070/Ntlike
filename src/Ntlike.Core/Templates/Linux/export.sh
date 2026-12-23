@@ -184,7 +184,7 @@ fi
 find "$NTL_WORK" -regextype posix-extended -mindepth 1 -maxdepth 1 -type d -regex '.*/(session-n[0-9a-f]{12}|export\.[0-9]+)' -exec rm -rf --one-file-system -- {} +
 mkdir -m 0700 -- "$directory" || exit 1
 # Hors de l'espace privé : le dossier est effacé quand tous les montages ont disparu.
-trap 'rm -rf --one-file-system -- "$directory"' EXIT
+trap 'if [ -f "$directory/pool/home" ]; then rmdir -- "$(<"$directory/pool/home")"; fi; rm -rf --one-file-system -- "$directory"' EXIT
 trap : INT TERM HUP
 unshare --mount --pid --fork --kill-child --mount-proc --propagation private -- bash "$0" --inner "$directory" "${options[@]}"
 code=$?

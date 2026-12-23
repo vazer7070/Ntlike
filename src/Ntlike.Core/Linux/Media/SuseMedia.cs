@@ -39,7 +39,7 @@ public sealed class SuseMedia : InstallerMedia
         else if (steps.Count > 0 && !context.Options.Install.Enabled)
         {
             context.Common.Warn(
-                "NTL-LMED-006", "YaST ne fait les modifications que pendant une installation préparée.", "linux.install.enabled",
+                "NTL-LMED-007", "YaST ne fait les modifications que pendant une installation préparée.", "linux.install.enabled",
                 "Activez linux.install ; avec « unattended : false », l'installeur montre ses choix et attend votre accord.");
         }
 
