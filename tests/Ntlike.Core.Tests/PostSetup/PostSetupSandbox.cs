@@ -98,7 +98,21 @@ internal sealed class PostSetupSandbox : IDisposable
     public bool ResumeRegistered(string script = "PostSetup") => File.Exists(Path.Combine(Root, script + ".resume"));
 
     /// <summary>Démarrages de la tâche de report demandés par FirstLogon.ps1 ; vrai si son verrou était encore tenu.</summary>
-    public IReadOnlyList<bool> DeferredStarts => File.Exists(Path.Combine(Root, "deferred.txt")) ? [.. File.ReadAllLines(Path.Combine(Root, "deferred.txt")).Select(bool.Parse)] : [];
+    public IReadOnlyList<bool> DeferredStarts
+    {
+        get
+        {
+            var path = Path.Combine(Root, "deferred.txt");
+            if (!File.Exists(path))
+            {
+                return [];
+            }
+
+            // Le script peut être en train de l'écrire.
+            using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            return [.. reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(bool.Parse)];
+        }
+    }
 
     /// <summary>Exécute le script, puis le reprend après chaque redémarrage intermédiaire ; renvoie toutes les exécutions.</summary>
     public IReadOnlyList<PowerShellRun> RunWithRestarts(string script = PostSetupPaths.PostSetupScriptName)
