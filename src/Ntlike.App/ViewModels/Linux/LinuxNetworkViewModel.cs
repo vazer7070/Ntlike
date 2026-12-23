@@ -27,6 +27,7 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
         Interfaces = new AdditionListViewModel(
             "Cartes", "Adresse automatique", AdditionSource.Of(() => Network.Interfaces, i => new LinuxInterfaceViewModel(i, services)), OnChanged)
         {
+            CanDisable = false,
             NameHeader = "Carte",
             KindHeader = "Adresse",
             Actions = [new("Ajouter", new RelayCommand(() => Interfaces!.Add([new LinuxInterface { Match = Interfaces.Count == 0 ? "en*" : string.Empty }])))],
@@ -34,6 +35,7 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
         Wifi = new AdditionListViewModel(
             "Wi-Fi", "Aucun réseau Wi-Fi", AdditionSource.Of(() => Network.Wifi, i => new LinuxWifiViewModel(i, services)), OnChanged)
         {
+            CanDisable = false,
             NameHeader = "Réseau",
             KindHeader = "Sécurité",
             Actions = [new("Ajouter", new RelayCommand(() => Wifi!.Add([new LinuxWifi()])))],
@@ -41,9 +43,10 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
         Firewall = new AdditionListViewModel(
             "Pare-feu", "Aucune règle", AdditionSource.Of(() => Security.Firewall.Rules, i => new LinuxFirewallRuleViewModel(i, services)), OnChanged)
         {
+            CanDisable = false,
             NameHeader = "Port",
             KindHeader = "Règle",
-            ExtraHeader = "Origine",
+            ExtraHeader = "Protocole",
             Actions = [new("Ajouter", new RelayCommand(() => Firewall!.Add([new LinuxFirewallRule()])))],
             Templates = LinuxFirewallRuleViewModel.Templates,
             TemplatesText = "Règle courante…",
@@ -71,7 +74,7 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
         HostsIssue = _check.Slot("linux.network.hosts");
         ConnectionsIssue = _check.Slot("linux.network.connections");
         ExceptionsIssue = _check.Slot("linux.network.proxy.exceptions");
-        RulesIssue = _check.Slot("linux.security.firewall.rules");
+        RulesIssue = _check.Slot("linux.security.firewall.rules", items: false);
         AllowIssue = _check.Slot("linux.security.ssh.allow");
         PasswordsIssue = _check.Slot("linux.security.ssh.passwordAuthentication");
         AuthoritiesIssue = _check.Slot("linux.security.authorities");
