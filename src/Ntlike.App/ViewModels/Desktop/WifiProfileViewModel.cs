@@ -115,7 +115,6 @@ public sealed partial class WifiProfileViewModel : AdditionRowViewModel
         Profile = facts as WifiFact;
         FactIssue = !IsEnabled ? null
             : UseFile && string.IsNullOrWhiteSpace(_item.ProfileFile) ? new FieldIssue(IssueSeverity.Warning, DesktopText.Missing)
-            : Profile is { HasPlainKey: true } ? new FieldIssue(IssueSeverity.Warning, "La clé est lisible dans le fichier XML.")
             : null;
     }
 

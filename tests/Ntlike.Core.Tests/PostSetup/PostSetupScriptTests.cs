@@ -196,7 +196,8 @@ public class PostSetupScriptTests
     {
         var script = Preview(NewPreset(p => p.PostSetup.Software.Add(Winget("Paquet", "7zip.7zip")))).FileContent("PostSetup.ps1");
 
-        Assert.Contains("install --id {0} --exact --source winget --scope {1} --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", script);
+        Assert.Contains("install --id {0} --exact --source winget{1} --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", script);
+        Assert.Contains("$scope = ' --scope machine'", script);
         Assert.Contains("Microsoft.DesktopAppInstaller_*_{0}__8wekyb3d8bbwe", script);
         Assert.Contains("/l*v \"{0}\"", script);
         Assert.Contains("PackageId = '7zip.7zip'", script);

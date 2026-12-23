@@ -146,7 +146,13 @@ public class NetworkViewModelTests
         await page.Inspection;
         Assert.Equal(@"{preset}\invites.xml", item.ProfileFile);
         Assert.Equal(("Contoso-Invités", "WPA2 personnel"), (row.Name, row.Kind));
-        Assert.Contains("clé", row.Attention?.Message, StringComparison.Ordinal);
+        Assert.Null(row.Attention);
+
+        bench.Inputs.AddText(Folder + "chiffre.xml", DesktopSamples.WifiProfile.Replace("<protected>false", "<protected>true", StringComparison.Ordinal));
+        bench.Files.Enqueue(Folder + "chiffre.xml");
+        row.File.ActionCommand!.Execute(null);
+        await page.Inspection;
+        Assert.Equal("Clé illisible sur un autre poste.", row.Attention?.Message);
 
         row.UseForm = true;
         Assert.Null(item.ProfileFile);

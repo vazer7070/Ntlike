@@ -414,7 +414,7 @@ public sealed class UnattendGeneratorTests
     // ----- Commandes -----
 
     [Fact]
-    public void Hardware_bypass_writes_the_three_labconfig_values_first()
+    public void Hardware_bypass_writes_the_labconfig_values_first()
     {
         var options = UnattendTestData.Minimal();
         options.BypassHardwareRequirements = true;
@@ -432,11 +432,13 @@ public sealed class UnattendGeneratorTests
                 "reg.exe add \"HKLM\\SYSTEM\\Setup\\LabConfig\" /v BypassTPMCheck /t REG_DWORD /d 1 /f",
                 "reg.exe add \"HKLM\\SYSTEM\\Setup\\LabConfig\" /v BypassSecureBootCheck /t REG_DWORD /d 1 /f",
                 "reg.exe add \"HKLM\\SYSTEM\\Setup\\LabConfig\" /v BypassRAMCheck /t REG_DWORD /d 1 /f",
+                "reg.exe add \"HKLM\\SYSTEM\\Setup\\LabConfig\" /v BypassStorageCheck /t REG_DWORD /d 1 /f",
+                "reg.exe add \"HKLM\\SYSTEM\\Setup\\LabConfig\" /v BypassCPUCheck /t REG_DWORD /d 1 /f",
                 "cmd.exe /c echo preset",
                 "cmd.exe /c echo module",
             ],
             document.Commands("windowsPE"));
-        Assert.Equal(["1", "2", "3", "4", "5"], orders);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], orders);
     }
 
     [Fact]

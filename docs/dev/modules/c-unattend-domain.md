@@ -121,9 +121,9 @@ les passes effectivement écrites.
 - `Setup` : commandes (`RunSynchronous`), disque (`DiskConfiguration`, § 3.5), édition (`ImageInstall/OSImage/InstallFrom`
   avec `/IMAGE/INDEX` ou `/IMAGE/NAME`, `InstallTo`), `UserData` (`AcceptEula`, propriétaire, organisation, clé),
   `DynamicUpdate` si désactivé, et pour le client WDS `WindowsDeploymentServices` (identifiants, `ImageSelection`).
-- Contournement des vérifications matérielles de Windows 11 (`BypassHardwareRequirements`) : trois commandes
-  `reg.exe add HKLM\SYSTEM\Setup\LabConfig` (`BypassTPMCheck`, `BypassSecureBootCheck`, `BypassRAMCheck`, les valeurs
-  relevées dans les sources de `docs/dev/research/unattend.md`) en tête de liste.
+- Contournement des vérifications matérielles de Windows 11 (`BypassHardwareRequirements`) : cinq commandes
+  `reg.exe add HKLM\SYSTEM\Setup\LabConfig` en tête de liste (`RegistryPlanner.LabConfigValues`, les mêmes valeurs que dans
+  boot.wim : TPM, démarrage sécurisé, mémoire vive, stockage, processeur).
 
 **offlineServicing** (`MediaInstall`) : `LUA-Settings/EnableLUA = false` si `DisableUac` (NTL-UNATT-082).
 
@@ -262,12 +262,16 @@ fois au plan).
 Comptes de jonction : un UPN (`nom@domaine`) est utilisé tel quel ; sinon `CredentialDomain\nom` (domaine du compte,
 NetBIOS ou DNS, par défaut le domaine joint). Administrateurs locaux (`LocalAdministrators`) : `DOMAINE\Nom`,
 `nom@domaine` ou `Nom` (complété par le domaine joint) ; ajoutés au groupe `S-1-5-32-544` (nom localisé) par
-`Add-LocalGroupMember`, un membre déjà présent n'étant pas une erreur.
+`Add-LocalGroupMember`, un membre déjà présent n'étant pas une erreur. Juste après la jonction, avant le redémarrage, Windows
+peut ne pas encore résoudre ces noms : ceux qui manquent sont confiés à la tâche SYSTEM `\NTLike\LocalAdministrators`
+(`Scripts\LocalAdministrators.ps1`, sans secret, au démarrage pendant sept jours au plus), qui réessaie pendant dix minutes, note le
+résultat dans `LocalAdministrators.log` et se supprime une fois tous les membres ajoutés.
 
 ### 4.5 Extraits de post-installation
 
 Tous en Windows PowerShell 5.1, exécutés en SYSTEM dans le script principal du module Post-installation ; des
-fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork` et `Request-NtlikeReboot`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
+fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork`, `Request-NtlikeReboot` et
+`Register-NtlikeAdministratorRetry`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
 insérés dans le script principal) et préfixent leurs variables par `$ntl`.
 
 | Libellé (constante de `DomainPlanner`) | Étape | Ordre | Secret | Redémarrage |
@@ -319,20 +323,23 @@ donc pas.
 Le fichier de réponses impose `*` (nom aléatoire) pendant l'installation (NTL-UNATT-012) ; le nom est calculé après
 l'installation par `Get-NtlikeComputerNameFromPattern` (`ComputerNamePatternScript.Definition`) :
 
-- jetons `{SERIAL[:n]}` (numéro de série du BIOS, `Win32_BIOS`), `{MAC[:n]}` (adresse MAC de la première carte réseau
-  IP active), `{RANDOM[:n]}` (n caractères parmi `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, 6 par défaut) ; `:n` garde les n
-  derniers caractères (1 à 15) ; jetons insensibles à la casse ;
+- jetons `{SERIAL[:n]}` (numéro de série du BIOS, `Win32_BIOS`), `{MAC[:n]}` (adresse MAC d'une carte physique du poste,
+  `Win32_NetworkAdapter`, avec ou sans câble : ni carte virtuelle ni Bluetooth, une carte connectée d'abord, un adaptateur USB,
+  souvent partagé entre les postes, en dernier), `{RANDOM[:n]}` (n caractères parmi `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, 6 par
+  défaut) ; `:n` garde les n derniers caractères (1 à 15) ; sans `:n`, un identifiant garde ceux qui tiennent dans le nom ;
+  jetons insensibles à la casse ;
+- numéro de série absent ou générique (`PlaceholderSerials`, caractère répété) : l'adresse MAC le remplace, et inversement ;
+  sans aucun des deux, des caractères aléatoires. Chaque remplacement est un avertissement du journal ;
 - résultat en majuscules, réduit à `[A-Z0-9-]`, tronqué à 15 caractères, tirets de début et de fin retirés ; un nom
   vide ou uniquement numérique est préfixé par `PC` ; un nom d'un seul caractère ou réservé est préfixé par `PC-` (`BA`
-  donne `PC-BA`) : le nom calculé respecte toujours les règles du § 5 ; une valeur matérielle illisible donne une chaîne
-  vide.
+  donne `PC-BA`) : le nom calculé respecte toujours les règles du § 5.
 
 Qui renomme :
 
 | Jonction | Renommage |
 |---|---|
 | `None`, `Workgroup` | extrait `Early` « Nom de l'ordinateur » : `Rename-Computer -NewName … -Force` puis redémarrage ; un renommage déjà en attente est conservé ; un membre d'un domaine n'est pas renommé |
-| `PostSetup` | l'extrait de jonction (`Rename-Computer` avant la jonction, § 4.5), le renommage en attente éventuel étant prioritaire |
+| `PostSetup` | le même extrait `Early`, sans redémarrage : les conditions `computerNames` des logiciels et scripts portent ainsi sur le nom définitif ; l'extrait de jonction reprend ce nom, et renomme lui-même le poste si ce premier essai a échoué (§ 4.5) |
 | `Unattend`, `OfflineBlob`, `FogClient` | aucun (NTL-DOM-020 : renommer un membre du domaine exige des identifiants ; NTL-DOM-011 : nom du blob ; NTL-DOM-027 : FOG impose le nom) |
 
 Un modèle invalide est une erreur (NTL-UNATT-010) et aucun extrait n'est ajouté ; un fichier personnalisé ou
@@ -543,9 +550,6 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Partition de récupération en tête (exemple Microsoft) : les mises à jour de WinRE ne peuvent pas l'agrandir ; ses
   attributs GPT sont posés par une commande specialize non testée sur Windows.
 - `BypassNRO` est peu fiable sur Windows 11 25H2 ; un compte local défini dans le fichier reste la méthode sûre.
-- `BypassHardwareRequirements` n'écrit que les trois valeurs LabConfig relevées dans les sources (TPM, démarrage
-  sécurisé, mémoire vive) ; la description de l'option cite aussi le processeur et le stockage, pour lesquels aucune
-  valeur n'est écrite.
 - Le fichier du support reçoit les contributions de la dernière édition d'install.wim traitée : avec plusieurs éditions
   aux contributions différentes, seules celles de la dernière sont dans `autounattend.xml` (les fichiers intégrés à
   chaque édition restent exacts).
@@ -554,8 +558,8 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Administrateurs locaux donnés sans domaine (`Nom`) : complétés par le nom **DNS** du domaine
   (`corp.contoso.local\Nom`), forme non vérifiée avec `Add-LocalGroupMember` et `DomainAccounts` ; préférer
   `DOMAINE\Nom` ou `nom@domaine`.
-- Modèle de nom : pas de renommage pour une jonction pendant l'installation (identifiants requis) ; la valeur `{SERIAL}`
-  d'une machine virtuelle ou d'un BIOS mal renseigné peut être générique (même nom sur plusieurs postes).
+- Modèle de nom : pas de renommage pour une jonction pendant l'installation (identifiants requis) ; un numéro de série
+  générique absent de `ComputerNamePatternScript.PlaceholderSerials` est pris pour un vrai (même nom sur plusieurs postes).
 - Paramètres du client WDS sans effet sur Windows 11 (limite de Microsoft).
 - Noms de fichiers : aucune règle de nom par passe n'est supposée. Le fichier s'appelle `autounattend.xml` à la racine du
   support, `unattend.xml` dans `Windows\Panther` ; celui de sysprep est désigné par son chemin complet (`/unattend:`).

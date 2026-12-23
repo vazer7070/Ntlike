@@ -87,6 +87,7 @@ public partial class PostSetupIntegrationTests
         {
             Assert.Equal(
                 [
+                    "Extrait (début) : Nom de l'ordinateur",
                     "Extrait (début) : Réglage remote.enable-rdp (partie en ligne)",
                     "Extrait (début) : Réglage system.disable-hibernation (partie en ligne)",
                     "Attente du réseau",

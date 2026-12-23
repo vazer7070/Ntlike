@@ -107,6 +107,9 @@ une seule instance, exécution rattrapée si une échéance a été manquée. El
 
 Elle se supprime elle-même quand il ne reste rien à faire, puis supprime Deferred.ps1 (si `DeletePayloadWhenDone`).
 
+La tâche `\NTLike\LocalAdministrators` (`Register-NtlikeAdministratorRetry`) ajoute après le redémarrage les administrateurs locaux
+que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modules/c-unattend-domain.md, § 4.4).
+
 ## 3. Déroulement de PostSetup.ps1
 
 1. Extraits « début » (`PostSetupHookStage.Early`) ;
@@ -166,7 +169,7 @@ tenir compte de la casse.
 | `manufacturers` | `Win32_ComputerSystem.Manufacturer` |
 | `models` | `Model`, `SystemFamily`, `SystemSKUNumber`, `Win32_ComputerSystemProduct` `Version` (nom commercial Lenovo) et `Name` |
 | `computerKinds` | fabricant et modèles connus des machines virtuelles, puis `Win32_SystemEnclosure.ChassisTypes` |
-| `computerNames` | nom de l'ordinateur au moment de l'exécution |
+| `computerNames` | nom que l'ordinateur aura après son redémarrage (`Control\ComputerName\ComputerName`) : un renommage en attente compte déjà |
 
 `detection` d'un logiciel est évalué avant l'installation (présent = `Skipped`) et après (absent = échec) :
 
@@ -226,7 +229,9 @@ stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSof
   `winget.exe` du dossier `Program Files\WindowsApps\Microsoft.DesktopAppInstaller_*_<arch>__8wekyb3d8bbwe` de version la
   plus élevée (recherché à chaque appel), lancé depuis ce dossier avec `install --id … --exact --source winget --scope
   machine --silent --accept-package-agreements --accept-source-agreements --disable-interactivity` (`--scope user` dans le
-  contexte de l'utilisateur, par l'alias d'exécution). Avec `WingetUseClientModule`, le module est essayé d'abord
+  contexte de l'utilisateur, par l'alias d'exécution). Une portée donnée dans les arguments la remplace ; sans installateur
+  pour cette portée (0x8A150010, manifeste qui ne la précise pas), la commande est relancée sans `--scope`. Avec
+  `WingetUseClientModule`, le module est essayé d'abord
   (installé depuis PSGallery avec le fournisseur NuGet s'il manque, puis `Install-WinGetPackage`, sans les arguments
   supplémentaires), avec repli sur `winget.exe` ; ses paramètres `-AcceptPackageAgreements`/`-AcceptSourceAgreements`,
   absents des versions publiées jusqu'à la 1.30.320, ne sont passés que s'ils existent.

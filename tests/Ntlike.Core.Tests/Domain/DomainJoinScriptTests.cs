@@ -1,3 +1,4 @@
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -77,17 +78,67 @@ public sealed class DomainJoinScriptTests
         [@"CORP\Support"],
         Reboot: true);
 
-    private static IReadOnlyList<string> Run(PostSetupJoinSettings settings, string failures, string setup = "", IReadOnlyDictionary<string, string>? environment = null)
+    private static IReadOnlyList<string> Run(PostSetupJoinSettings settings, string failures, string setup = "", IReadOnlyDictionary<string, string>? environment = null, string afterJoin = "")
     {
         var script = Mocks
             + "$failures = @(" + failures + ")\r\n" + setup + "\r\n"
-            + "try {\r\n" + DomainJoinScripts.PostSetupJoin(settings) + "Write-Output 'FIN'\r\n}\r\n"
+            + "try {\r\n" + DomainJoinScripts.PostSetupJoin(settings) + afterJoin + "Write-Output 'FIN'\r\n}\r\n"
             + "catch { Write-Output \"THROW|$($_.Exception.Message)\" }\r\n"
             + "finally { Remove-Item -LiteralPath $env:SystemRoot -Recurse -Force }\r\n";
         var run = PowerShellRunner.Run(script, environment);
         Assert.True(run.ExitCode == 0, run.StandardError + run.StandardOutput);
         Assert.DoesNotContain(Password, run.StandardOutput, StringComparison.Ordinal);
         return run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    /// <summary>Juste après la jonction, Windows ne résout pas toujours les noms du domaine : une tâche réessaie après le redémarrage.</summary>
+    [Fact]
+    public void Administrators_that_the_domain_does_not_resolve_yet_are_added_after_the_restart()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        const string Setup = """
+            $NtlikeRoot = Join-Path $env:SystemRoot 'NTLike'
+            $NtlikeLogDir = Join-Path $env:SystemRoot 'logs'
+            $null = New-Item -ItemType Directory -Path (Join-Path $NtlikeRoot 'Scripts'), $NtlikeLogDir -Force
+            function Get-NtlikeSystemAccountName { return 'SYSTEM' }
+            function New-ScheduledTaskAction { param($Execute, $Argument) return $Argument }
+            function New-ScheduledTaskTrigger { param([switch]$AtStartup) return [pscustomobject]@{ EndBoundary = '' } }
+            function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return $UserId }
+            function New-ScheduledTaskSettingsSet { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, $MultipleInstances, $DeleteExpiredTaskAfter) }
+            function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Principal, $Settings, [switch]$Force) [Console]::Out.WriteLine("TASK|$TaskPath$TaskName|$Principal|$($Trigger.EndBoundary -ne '')") }
+            function Unregister-ScheduledTask { param($TaskName, $TaskPath, [switch]$Confirm) Write-Output "END|$TaskPath$TaskName" }
+            $script:NtlikeUtf8Bom = New-Object System.Text.UTF8Encoding($true)
+            $script:resolved = $false
+            function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction)
+                if (-not $script:resolved) { throw "$Member introuvable" }
+                [Console]::Out.WriteLine("ADMIN|$SID|$Member") }
+            """;
+        const string AfterRestart = """
+            $retry = Join-Path $NtlikeRoot 'Scripts/LocalAdministrators.ps1'
+            if (-not (Test-Path -LiteralPath $retry)) { $retry = Join-Path $NtlikeRoot 'Scripts\LocalAdministrators.ps1' }
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($retry, [ref]$null, [ref]$errors)
+            Write-Output "SYNTAX|$($errors.Count)"
+            function Start-Sleep { param([int]$Seconds) $script:resolved = $true }
+            $log = Join-Path $NtlikeLogDir 'admins.log'
+            . $retry -LogPath $log
+            Write-Output "LEFT|$(Test-Path -LiteralPath $retry)"
+            Get-Content -LiteralPath $log | ForEach-Object { Write-Output "LOGFILE|$($_.Substring(20))" }
+
+            """;
+
+        var library = EmbeddedTemplates.ReadText("PostSetup/Maintenance.ps1").TrimStart('\uFEFF');
+        library = library[library.IndexOf("function Register-NtlikeAdministratorRetry", StringComparison.Ordinal)..library.IndexOf("function Unregister-NtlikeDeferredTask", StringComparison.Ordinal)];
+        var output = Run(Settings(), "0", library + Setup, afterJoin: AfterRestart);
+
+        Assert.Contains(@"LOG|Warning|Impossible d'ajouter CORP\Support aux administrateurs locaux : CORP\Support introuvable", output);
+        Assert.Equal(
+            [@"TASK|\NTLike\LocalAdministrators|SYSTEM|True", "SYNTAX|0", @"ADMIN|S-1-5-32-544|CORP\Support", @"END|\NTLike\LocalAdministrators", "LEFT|False", @"LOGFILE|CORP\Support ajouté aux administrateurs locaux."],
+            output.Where(l => l.Split('|')[0] is "TASK" or "SYNTAX" or "ADMIN" or "END" or "LEFT" or "LOGFILE"));
     }
 
     private static IEnumerable<string> Joins(IEnumerable<string> output) => output.Where(l => l.StartsWith("JOIN|", StringComparison.Ordinal));

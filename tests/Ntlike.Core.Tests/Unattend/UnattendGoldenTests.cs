@@ -86,6 +86,16 @@ public sealed class UnattendGoldenTests
         					<Path>reg.exe add "HKLM\SYSTEM\Setup\LabConfig" /v BypassRAMCheck /t REG_DWORD /d 1 /f</Path>
         					<Description>Contournement de la v&#xE9;rification de la m&#xE9;moire vive (LabConfig)</Description>
         				</RunSynchronousCommand>
+        				<RunSynchronousCommand wcm:action="add">
+        					<Order>4</Order>
+        					<Path>reg.exe add "HKLM\SYSTEM\Setup\LabConfig" /v BypassStorageCheck /t REG_DWORD /d 1 /f</Path>
+        					<Description>Contournement de la v&#xE9;rification du stockage (LabConfig)</Description>
+        				</RunSynchronousCommand>
+        				<RunSynchronousCommand wcm:action="add">
+        					<Order>5</Order>
+        					<Path>reg.exe add "HKLM\SYSTEM\Setup\LabConfig" /v BypassCPUCheck /t REG_DWORD /d 1 /f</Path>
+        					<Description>Contournement de la v&#xE9;rification du processeur (LabConfig)</Description>
+        				</RunSynchronousCommand>
         			</RunSynchronous>
         			<DiskConfiguration>
         				<WillShowUI>OnError</WillShowUI>

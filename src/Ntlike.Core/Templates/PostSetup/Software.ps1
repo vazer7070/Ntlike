@@ -302,17 +302,23 @@ function Install-NtlikeWingetPackage {
     }
 
     Write-NtlikeLog -Message ('winget : {0}' -f $winget)
-    $scope = 'machine'
-    if ($script:NtlikeContext -eq 'User') { $scope = 'user' }
-    $arguments = 'install --id {0} --exact --source winget --scope {1} --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Item.PackageId, $scope
+    $arguments = ''
     if ($Item.Version) { $arguments += (' --version "{0}"' -f $Item.Version) }
     $extra = Get-NtlikeItemArguments -Item $Item
     if ($extra) { $arguments += (' ' + $extra) }
 
+    # Une portée donnée dans les arguments l'emporte.
+    $scope = ''
+    if ($extra -notmatch '(^|\s)--scope([\s=]|$)') {
+        $scope = ' --scope machine'
+        if ($script:NtlikeContext -eq 'User') { $scope = ' --scope user' }
+    }
+
     $delays = @(30, 60, 120)
     $attempt = 0
     while ($true) {
-        $code = Invoke-NtlikeProcess -FilePath $winget -ArgumentList $arguments -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $Item -Default (Split-Path -Parent $winget)) -SuccessExitCodes @() -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes -NoThrow -SensitiveArguments:([bool]$Item.SecretFile)
+        $command = 'install --id {0} --exact --source winget{1} --silent --accept-package-agreements --accept-source-agreements --disable-interactivity' -f $Item.PackageId, $scope
+        $code = Invoke-NtlikeProcess -FilePath $winget -ArgumentList ($command + $arguments) -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $Item -Default (Split-Path -Parent $winget)) -SuccessExitCodes @() -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes -NoThrow -SensitiveArguments:([bool]$Item.SecretFile)
         $result = Get-NtlikeWingetResult -ExitCode $code -SuccessExitCodes $Item.SuccessExitCodes -VersionPinned:([bool]$Item.Version)
         $text = Get-NtlikeWingetCodeText -ExitCode $code
         if ($result -eq 'Success') {
@@ -344,6 +350,12 @@ function Install-NtlikeWingetPackage {
             Write-NtlikeLog -Message ('winget : erreur temporaire {0} ; nouvelle tentative dans {1} s.' -f $text, $delays[$attempt]) -Level Warning
             Start-Sleep -Seconds $delays[$attempt]
             $attempt++
+            continue
+        }
+
+        if (($code -eq -1978335216) -and $scope) {
+            Write-NtlikeLog -Message ('winget : aucun installateur avec{0} (portée souvent absente du manifeste) ; nouvel essai sans cette option.' -f $scope)
+            $scope = ''
             continue
         }
 

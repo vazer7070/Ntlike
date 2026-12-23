@@ -17,4 +17,10 @@ public static class AdditionIssues
 
     /// <summary>Dossier sans élément à ajouter (avertissement).</summary>
     public const string NothingFound = "NTL-ADD-005";
+
+    /// <summary>Clé d'un profil Wi-Fi chiffrée par le poste d'origine, illisible sur un autre (avertissement).</summary>
+    public const string WifiKeyUnreadable = "NTL-ADD-006";
+
+    /// <summary>Éléments d'une GPO que la stratégie locale ne prend pas en charge, comme les Préférences (avertissement).</summary>
+    public const string PolicyPartlyImported = "NTL-ADD-007";
 }
