@@ -142,7 +142,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Error("NTL-LINS-150", "linux.install.fileSystem", $"L'installeur d'openSUSE et de SUSE ne sait pas créer de volume {name}.");
         }
 
-        if (install.Offline == true && context.Image is { Edition: "online" or "netinst" })
+        if (install.Offline == true && context.Image is { } media && IsOnline(media))
         {
             context.Warn("NTL-LINS-151", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
         }
@@ -150,6 +150,11 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         if (install.Updates == true && context.Image?.Distribution is "sles" or "sled" or "sles_sap" && !IsSupplied(context.Options))
         {
             context.Warn("NTL-LINS-154", "linux.install.updates", "SUSE Linux Enterprise ne reçoit de mises à jour qu'une fois enregistré.");
+        }
+
+        if (install.Firmware != LinuxFirmware.Automatic)
+        {
+            context.Warn("NTL-LINS-155", "linux.install.firmware", "Partitions de démarrage : l'installeur suit toujours le micrologiciel du poste.");
         }
 
         if (install.ThirdParty)
@@ -166,6 +171,8 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-119", "linux.install.bootloader", "Chargeur de démarrage sur une partition : son disque sera employé.");
         }
     }
+
+    private static bool IsOnline(LinuxImageInfo image) => image.Edition is "online" or "netinst";
 
     /// <summary>Le poste aura des dépôts : un miroir, des dépôts ajoutés ou un enregistrement.</summary>
     private static bool IsSupplied(LinuxOptions options) =>
@@ -263,10 +270,10 @@ public sealed class AgamaWriter : LinuxAnswerWriter
     internal static List<string> Packages(LinuxAnswers answers) =>
         [.. new[] { answers.Content.InstalledKernel, answers.Install.Oem ? "jeos-firstboot" : null }.OfType<string>().Where(p => p.Length > 0)];
 
-    /// <summary>Dépôts du miroir demandé, à la place de ceux de l'installeur.</summary>
+    /// <summary>Dépôts du miroir demandé, à la place de ceux de l'installeur ; ceux de la distribution pour un support qui se passerait du réseau.</summary>
     internal static List<string> Mirrors(LinuxAnswers answers) =>
-        answers.Mirror is not null
-            ? RpmMediaPool.Repositories(answers.Image, answers.Options)
+        answers.Mirror is not null || (answers.Install.Offline == false && !IsOnline(answers.Image))
+            ? RpmMediaPool.Repositories(answers.Image, answers.Mirror is null ? new LinuxOptions() : answers.Options)
                 .Where(r => string.IsNullOrWhiteSpace(answers.Install.Mirror) || r.Name == "install")
                 .Select(r => r.Address.Replace("$releasever", answers.Image.Version ?? string.Empty, StringComparison.Ordinal).Replace("$basearch", RpmMediaPool.Architecture(answers.Image), StringComparison.Ordinal))
                 .ToList()

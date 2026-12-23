@@ -217,13 +217,20 @@ public sealed class KickstartWriter : LinuxAnswerWriter
         }
         else if (answers.Mirror is not null)
         {
-            // Racine d'un miroir de la distribution : les mêmes dossiers que chez elle. L'installeur lit cette adresse avant de connaître les variables de dnf.
-            var (arch, major) = (RpmMediaPool.Architecture(image), PreseedWriter.Major(image).ToString(CultureInfo.InvariantCulture));
+            // Racine d'un miroir de la distribution : les mêmes dossiers que chez elle.
             text.Title("Paquets");
-            foreach (var (name, address) in RpmMediaPool.Repositories(image, answers.Options).Where(r => r.Kind == "baseurl").Select(r => (r.Name, r.Address)))
+            foreach (var (name, url) in RpmMediaPool.Repositories(image, answers.Options).Where(r => r.Kind == "baseurl").Select(r => (r.Name, Address(r.Address))))
             {
-                var url = address.Replace("$releasever", major, StringComparison.Ordinal).Replace("$basearch", arch, StringComparison.Ordinal);
                 text.Line(name is "fedora" or "BaseOS" ? "url" : $"repo --name=ntlike-{name}", KickstartText.Option(name is "fedora" or "BaseOS" ? "url" : "baseurl", url), proxy);
+            }
+        }
+        else if (install.Offline == false && HasRepository(image) && RpmMediaPool.Repositories(image, new LinuxOptions()).ToList() is { Count: > 0 } known)
+        {
+            // Les dépôts publics de la distribution s'ajoutent à celui du support.
+            text.Title("Paquets");
+            foreach (var (name, kind, address) in known)
+            {
+                text.Line($"repo --name=ntlike-{name}", KickstartText.Option(kind, Address(address)), proxy);
             }
         }
         else if (install.Updates == true && image.Distribution == "fedora")
@@ -231,6 +238,10 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             text.Title("Paquets");
             text.Line("repo --name=updates", proxy);
         }
+
+        // L'installeur lit cette adresse avant de connaître les variables de dnf.
+        string Address(string address) => address.Replace("$releasever", PreseedWriter.Major(image).ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("$basearch", RpmMediaPool.Architecture(image), StringComparison.Ordinal);
     }
 
     private static void Packages(KickstartText text, LinuxAnswers answers)

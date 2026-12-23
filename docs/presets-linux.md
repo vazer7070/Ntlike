@@ -714,10 +714,12 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-152` | Erreur | `extra` n'est pas un objet JSON (Agama) ou des sections XML (AutoYaST). |
 | `NTL-LINS-153` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur d'openSUSE ou de SUSE. |
 | `NTL-LINS-154` | Avertissement | Mises à jour demandées à SUSE Linux Enterprise sans dépôt ni enregistrement. |
+| `NTL-LINS-155` | Avertissement | Micrologiciel choisi pour un installeur qui suit toujours celui du poste (AutoYaST, Agama). |
 | `NTL-LINS-160` | Erreur | Volume ZFS demandé pour Arch, qui ne l'a pas dans ses dépôts. |
 | `NTL-LINS-161` | Avertissement | Installation d'Arch sans réseau : l'image ne porte aucun paquet. |
 | `NTL-LINS-162` | Erreur | `extra` n'est pas un objet JSON (archinstall). |
 | `NTL-LINS-163` | Avertissement | Bureau que l'archinstall de l'image ne connaît pas. |
+| `NTL-LINS-164` | Avertissement | Pilotes propriétaires demandés à archinstall, qui n'en ajoute pas. |
 | `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
 | `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |
 | `NTL-LKRN-103` | Erreur | Paramètre du noyau vide, sur plusieurs lignes ou avec un guillemet non fermé. |

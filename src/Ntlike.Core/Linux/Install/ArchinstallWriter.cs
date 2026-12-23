@@ -147,6 +147,11 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-131", "linux.install.oem", "Compte au premier démarrage : l'installeur d'Arch n'a pas d'assistant.", "Créez un compte dans le preset.");
         }
 
+        if (install.ThirdParty)
+        {
+            context.Warn("NTL-LINS-164", "linux.install.thirdParty", "L'installeur d'Arch n'ajoute pas de pilotes propriétaires.", "Ajoutez les paquets voulus dans le preset (nvidia-open…).");
+        }
+
         if (Profile(install.Variant) is ("Desktop", var desktops) && desktops.FirstOrDefault(d => !Knows(context.Image, d)) is { } desktop)
         {
             context.Warn("NTL-LINS-163", "linux.install.variant", $"Bureau « {ShortText.Cut(desktop, 40)} » inconnu de l'installeur de cette image.", "archinstall l'ignore et installe le reste.");

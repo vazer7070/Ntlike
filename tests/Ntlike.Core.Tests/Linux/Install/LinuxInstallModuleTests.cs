@@ -213,6 +213,17 @@ public sealed class LinuxInstallModuleTests
         Assert.Equal(["linux-open", "linux-pool", "linux-iso", "linux-check", "linux-close"], plan.Steps.Select(s => s.Id.Split(':')[1]));
     }
 
+    /// <summary>Un support qui porte ses paquets en prend aussi sur le réseau quand c'est demandé.</summary>
+    [Fact]
+    public void Network_packages_join_those_of_the_media()
+    {
+        static void Change(LinuxOptions o) { Account(o); o.Install.Offline = false; }
+        var alma = Of(LinuxSamples.AlmaLinux(), Change);
+        Assert.Contains("repo --name=ntlike-baseos --mirrorlist=https://mirrors.almalinux.org/mirrorlist/10/baseos\n", alma, StringComparison.Ordinal);
+        Assert.Contains("https://download.opensuse.org/update/leap/15.6/sle/", Of(LinuxSamples.Leap15(), Change), StringComparison.Ordinal);
+        Assert.Contains(Content(LinuxSamples.Leap16(), Change).Entries.SelectMany(e => e.Parameters), p => p.StartsWith("inst.install_url=https://download.opensuse.org/distribution/leap/16.1/", StringComparison.Ordinal));
+    }
+
     /// <summary>Un miroir de construction n'est ni dans les réponses, ni au démarrage, ni dans une étape faite sur le poste.</summary>
     [Fact]
     public void Build_mirror_never_reaches_the_computer()
