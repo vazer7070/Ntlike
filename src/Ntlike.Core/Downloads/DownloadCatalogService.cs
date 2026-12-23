@@ -52,7 +52,7 @@ public sealed class DownloadCatalog(
     public WindowsFamily Family { get; } = family;
 
     /// <summary>Images, de la plus récente à la plus ancienne.</summary>
-    public IReadOnlyList<DownloadableImage> Images { get; } = images;
+    public IReadOnlyList<DownloadableImage> Images { get; } = images.OrderByDescending(i => ReleaseOrder(family, i.Version)).ToList();
 
     /// <summary>État de chaque catalogue.</summary>
     public IReadOnlyList<MediaCatalogState> Catalogs { get; } = catalogs;
@@ -113,7 +113,8 @@ public sealed class DownloadCatalog(
 
     private static bool Same(string? left, string? right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
-    private static int ReleaseOrder(WindowsFamily family, string version)
+    /// <summary>Rang d'une version : la plus récente a le plus grand.</summary>
+    internal static int ReleaseOrder(WindowsFamily family, string version)
     {
         var releases = WindowsReleases.All;
         for (var i = 0; i < releases.Count; i++)
@@ -507,7 +508,9 @@ public sealed class DownloadCatalogService
         var announced = state.Announced?.Where(v => !state.Missing.ContainsKey(v)).ToList();
         var evaluated = sources.SelectMany(s => s.Versions.Select(v => (Version: v, s.Page))).ToList();
         var versions = images.Select(i => i.Version).Concat(catalogs.Select(c => c.Version).OfType<string>()).Concat(evaluated.Select(e => e.Version))
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(v => DownloadCatalog.ReleaseOrder(family, v))
+            .ToList();
         var unread = versions
             .Where(v => EvaluationsOf(family, v).Any(s => !state.Evaluations.ContainsKey(s.Id) && !IsFresh(ReadEvaluation(s))))
             .ToList();

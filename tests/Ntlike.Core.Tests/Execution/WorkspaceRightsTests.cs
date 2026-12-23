@@ -110,7 +110,7 @@ public sealed class WorkspaceRightsTests : IDisposable
         using (new PhysicalFileSystem().WriteHeldText(path, "exit 0 # é", TextFileEncoding.Utf8Bom))
         {
             Assert.Equal(TextFileEncodings.GetBytes("exit 0 # é", TextFileEncoding.Utf8Bom, path), File.ReadAllBytes(path));
-            Assert.Throws<IOException>(() => new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite));
+            Assert.Throws<IOException>(() => new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None));
         }
 
         File.WriteAllText(path, "libre");

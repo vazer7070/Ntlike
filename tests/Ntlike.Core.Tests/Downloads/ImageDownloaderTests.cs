@@ -266,7 +266,7 @@ public sealed class ImageDownloaderTests : IAsyncLifetime
 
         // La même adresse retrouve cette image.
         Assert.Equal((item.Entry!.Name, extension), (library.Add(address, allowInsecure: true).Name, library.Find("dl")!.Extension));
-        Assert.Equal(["dl" + extension, "dl.image.json"], FileNames());
+        Assert.Equal(new[] { "dl" + extension, "dl.image.json" }.Order(StringComparer.Ordinal), FileNames());
     }
 
     [Fact]
