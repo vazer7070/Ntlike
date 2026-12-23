@@ -449,15 +449,24 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `copy[].path` | Chemin sur le support, depuis sa racine. |
 | `remove` | Chemins retirés du support ; `*` accepté, et `!` devant un chemin à garder. |
 | `embedPackages` | Joint au support les paquets que les modifications téléchargeraient : l'installation se passe du réseau ; par défaut `true`. |
+| `packages` | Paquets ajoutés au dépôt du support avec ce qui leur manque, pour une installation sans réseau : noms, fichiers `.deb` ou dossiers de l'ordinateur. |
+| `installedKernel` | Le support démarre aussi avec le noyau ajouté au système (`linux.kernel.install`), quand sa session live est à part. |
+| `initrdFiles` | Fichiers ajoutés à l'initramfs du support. |
+| `initrdFiles[].source` | Fichier ou dossier de l'ordinateur. |
+| `initrdFiles[].path` | Chemin depuis la racine de l'initramfs. |
+| `startCommands` | Commandes exécutées en root au démarrage de la session live, une par ligne. |
+| `whitelabel` | Présentation du programme d'installation d'Ubuntu Desktop : fichier `whitelabel.yaml`, ou dossier copié dans `/usr/share/desktop-provision`. |
 
 #### `linux.output` : ISO, disques et archives produits
 
 | Propriété | Rôle |
 |---|---|
 | `compression` | Compression du système de fichiers racine : `same` (celle de la source) (par défaut), `zstd`, `xz`, `gzip`. |
+| `compact` | Retire aussi des couches partagées ce que tous les systèmes gardés ont perdu : image plus petite, construction plus longue. |
 | `iso.enabled` | Refait l'ISO ; sans effet si la source n'en est pas une ; par défaut `true`. |
 | `iso.path` | Fichier produit ; null = nom du preset dans `{output}`. |
 | `iso.label` | Étiquette ; null = celle de la source, que les chargeurs de démarrage recherchent. |
+| `iso.check` | Contrôle l'ISO avant de la livrer (démarrage, sommes, systèmes, menus, dépôt) ; un défaut arrête la construction ; par défaut `true`. |
 | `disk.enabled` | Pris en compte. |
 | `disk.format` | Format d'un disque : `qcow2` (par défaut), `vhdx`, `vmdk`, `vdi`, `raw`. |
 | `disk.boot` | Démarrage d'un disque : `uefi` (par défaut), `bios`, `both`. |
@@ -554,6 +563,25 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LKRN-113` | Avertissement | Programme d'installation ou pilote Windows donné comme pilote. |
 | `NTL-LKRN-114` | Avertissement | Clé de signature et image sans système racine : les pilotes ne sont pas signés. |
 | `NTL-LKRN-115` | Information | Clé de signature sans pilote à signer. |
+| `NTL-LMED-101` | Erreur | Attente du menu impossible. |
+| `NTL-LMED-102` | Erreur | Fichier à copier non indiqué. |
+| `NTL-LMED-103` | Erreur | Chemin de destination impossible. |
+| `NTL-LMED-104` | Erreur | Chemin à retirer impossible. |
+| `NTL-LMED-105` | Avertissement | Le retrait d'un dossier empêche le support de démarrer ou d'installer. |
+| `NTL-LMED-106` | Erreur | Paramètre du noyau vide, sur plusieurs lignes, avec un guillemet non fermé, ou « --- ». |
+| `NTL-LMED-107` | Erreur | Entrée du menu non indiquée. |
+| `NTL-LMED-108` | Erreur | Commande au démarrage vide. |
+| `NTL-LMED-109` | Avertissement | Entrée par défaut absente du menu de l'image. |
+| `NTL-LMED-110` | Avertissement | Entrée à retirer absente du menu de l'image. |
+| `NTL-LMED-111` | Avertissement | Toutes les entrées qui démarrent l'image sont retirées. |
+| `NTL-LMED-112` | Erreur | Étiquette de l'ISO de plus de 32 caractères, ou avec un accent. |
+| `NTL-LMED-113` | Avertissement | Étiquette changée sur une image qui cherche son support par elle. |
+| `NTL-LMED-114` | Erreur | Paquet à joindre au support impossible. |
+| `NTL-LMED-115` | Avertissement | Noyau ajouté demandé pour le support, sans noyau ajouté. |
+| `NTL-LMED-116` | Avertissement | Ni ISO, ni disque, ni archive. |
+| `NTL-LMED-117` | Avertissement | Commandes au démarrage sur une image qui n'est pas live, de Debian ou d'Ubuntu. |
+| `NTL-LMED-118` | Avertissement | Présentation de l'installeur hors d'Ubuntu Desktop depuis 23.04. |
+| `NTL-LMED-119` | Avertissement | Paquets joints à un support qui n'est ni de Debian, ni d'Ubuntu. |
 | `NTL-LNET-101` | Erreur | Carte réseau sans nom. |
 | `NTL-LNET-102` | Erreur | Nom de carte impossible. |
 | `NTL-LNET-103` | Avertissement | Carte réglée deux fois. |

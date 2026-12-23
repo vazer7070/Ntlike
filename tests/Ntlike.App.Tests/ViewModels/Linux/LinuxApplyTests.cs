@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Tests.ViewModels.Finish;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Execution;
@@ -14,7 +15,7 @@ namespace Ntlike.App.Tests.ViewModels.Linux;
 public sealed class LinuxApplyTests
 {
     [Fact]
-    public async Task The_plan_is_shown_run_and_exported_without_windows()
+    public void The_plan_is_shown_run_and_exported_without_windows() => UiThread.Run(async () =>
     {
         var linux = new FakeLinuxHost();
         using var host = Open(linux);
@@ -28,24 +29,24 @@ public sealed class LinuxApplyTests
             page.PreconditionRows.Take(2).Select(r => (r.Status, r.Text)));
         Assert.Equal([("Paquets", "1 paquet retiré")], page.Summary.Select(l => (l.Page.Title, l.Text)));
         Assert.Equal(
-            ["Ouverture du système Linux", "Ouverture de l'image", "Retrait d'un paquet", "Système de fichiers", "Résultat", "Fermeture du système Linux"],
+            ["Ouverture du système Linux", "Ouverture de l'image", "Retrait d'un paquet", "Système de fichiers", "Contenu du support", "Création de l'ISO", "Contrôle de l'ISO", "Fermeture du système Linux"],
             page.Plan!.Steps.Select(s => s.Title));
         Assert.DoesNotContain(page.IssueGroups, g => g.Severity == Ntlike.Core.Validation.IssueSeverity.Error);
 
         await page.ApplyCommand.ExecuteAsync(null);
 
         Assert.True(page.Run!.Result!.Success, string.Join('\n', host.Dialogs.Messages));
-        Assert.Equal(["tools", "001-mount-system", "002-packages-remove", "003-pack-system", "004-collect"], linux.Scripts);
+        Assert.Equal(["tools", "001-mount-sys-system", "002-packages-remove", "003-pack-sys-system", "004-media", "005-iso", "006-check"], linux.Scripts);
         Assert.Equal(linux.Opened, linux.Closed);
 
         host.Dialogs.FilesToSave.Enqueue(Path.Combine(host.Workspace, "construction.sh"));
         await page.ExportScriptCommand.ExecuteAsync(null);
         Assert.StartsWith("#!/bin/bash", await File.ReadAllTextAsync(page.ExportedScript!.Path));
         Assert.StartsWith("essai ", page.ExportedScript.LaunchCommand);
-    }
+    });
 
     [Fact]
-    public async Task A_missing_host_and_a_wrong_name_open_their_pages()
+    public void A_missing_host_and_a_wrong_name_open_their_pages() => UiThread.Run(async () =>
     {
         using var host = Open(new FakeLinuxHost { Problem = "WSL 2 n'est pas installé" });
         host.Session.Preset.Linux.Packages.Remove.Add("paquet interdit");
@@ -57,7 +58,7 @@ public sealed class LinuxApplyTests
         Assert.True(page.SimulateCommand.CanExecute(null));
         var issue = page.IssueGroups.SelectMany(g => g.Issues).Single(i => i.Code == "NTL-LPKG-101");
         Assert.Equal(nameof(LinuxPackagesViewModel), issue.Page!.PageTypeName);
-    }
+    });
 
     private static FinishHost Open(ILinuxHost linux)
     {

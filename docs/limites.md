@@ -14,10 +14,12 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Construction : retraits, registre, pilotes, WinRE, `boot.wim`, ISO, disque virtuel | réussie, 53 min avec l'import dans WDS |
 | Import dans WDS | réussi, 21 min |
 | Installation : nom, fuseau, comptes, pilotes, pare-feu, service, imprimante, tâches, 7-Zip, redémarrages | réussis |
-| Installation : première session sans réseau | échec ; corrigé depuis, correction non essayée |
-| Jonction au domaine sur un poste installé (unité d'organisation, administrateurs) | jamais confirmée : le poste d'essai n'avait pas de réseau |
-| winget et Chocolatey pendant l'installation | échec faute de réseau, non réessayé |
-| Suppression du fichier de réponses en fin d'installation | non confirmée : elle attend la première session |
+| Installation sans réseau et sans personne, session rouverte après chaque redémarrage | réussie, 21 min jusqu'à la fin de la première session |
+| Jonction au domaine (contrôleur Samba) : nom, unité d'organisation, session d'un compte du domaine | réussie |
+| winget pendant l'installation, ou récupéré à la construction | réussi |
+| Chocolatey pendant l'installation | coupé par un redémarrage de Windows ; corrigé depuis, correction non essayée |
+| Commandes de première session du fichier de réponses | perdues ; corrigé depuis, correction non essayée |
+| Suppression du fichier de réponses en fin d'installation | jusqu'à une heure après la première session ; immédiate depuis, non essayé |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
 construire d'abord une image, et l'installer dans une machine virtuelle.

@@ -19,7 +19,8 @@ internal sealed class PostSetupSandbox : IDisposable
 
     /// <summary>
     /// Doublures communes : les processus « Windows PowerShell » sont lancés avec <c>pwsh</c>, le redémarrage intermédiaire ajoute
-    /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume, la clé Winlogon est le dossier winlogon.
+    /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume (enregistrée, jamais démarrée), la tâche de
+    /// report démarrée à la fin de la première session est le fichier deferred.txt, la clé Winlogon est le dossier winlogon.
     /// </summary>
     private const string CommonDoubles = """
         function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }
@@ -46,6 +47,8 @@ internal sealed class PostSetupSandbox : IDisposable
         }
         function Register-NtlikeResume { [System.IO.File]::WriteAllText((Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')), 'x') }
         function Unregister-NtlikeResume { Remove-Item -LiteralPath (Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')) -ErrorAction SilentlyContinue }
+        function Start-NtlikeResumeTask { return $false }
+        function Start-NtlikeDeferredTask { [System.IO.File]::AppendAllText((Join-Path $TestRoot 'deferred.txt'), [string](Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon') + "`n") }
         """;
 
     private static readonly string[] Patched = [PostSetupPaths.PostSetupScriptName, PostSetupPaths.FirstLogonScriptName, PostSetupPaths.DeferredScriptName];
@@ -93,6 +96,9 @@ internal sealed class PostSetupSandbox : IDisposable
 
     /// <summary>Vrai si la reprise du script est enregistrée (tâche planifiée simulée).</summary>
     public bool ResumeRegistered(string script = "PostSetup") => File.Exists(Path.Combine(Root, script + ".resume"));
+
+    /// <summary>Démarrages de la tâche de report demandés par FirstLogon.ps1 ; vrai si son verrou était encore tenu.</summary>
+    public IReadOnlyList<bool> DeferredStarts => File.Exists(Path.Combine(Root, "deferred.txt")) ? [.. File.ReadAllLines(Path.Combine(Root, "deferred.txt")).Select(bool.Parse)] : [];
 
     /// <summary>Exécute le script, puis le reprend après chaque redémarrage intermédiaire ; renvoie toutes les exécutions.</summary>
     public IReadOnlyList<PowerShellRun> RunWithRestarts(string script = PostSetupPaths.PostSetupScriptName)

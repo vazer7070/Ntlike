@@ -38,13 +38,16 @@ public abstract class LinuxMedia
         : WinPath.Combine(context.Common.Layout.OutputDirectory, SafeFileName.From(context.Preset.Name, "image") + extension);
 
     /// <summary>Ouvre la session, puis exécute les scripts d'ouverture ; un échec ou une annulation plus loin referme tout.</summary>
-    protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, params IReadOnlyList<LinuxScriptAction> scripts) => new()
+    protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, params IReadOnlyList<LinuxScriptAction> scripts) => Open(context, tools, null, scripts);
+
+    /// <param name="space">Place nécessaire sur le système qui construit, en octets ; null = environ trois fois la source.</param>
+    protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, long? space, params IReadOnlyList<LinuxScriptAction> scripts) => new()
     {
         Id = context.Common.StepId("linux-open"),
         Title = "Ouverture du système Linux",
         Phase = PlanPhase.Prepare,
         OpensScope = new ScopeOpen(ScopeId, [new CloseLinuxSessionAction()]),
-        Actions = [new OpenLinuxSessionAction { Tools = tools, Source = context.Common.Request.SourcePath }, .. scripts],
+        Actions = [new OpenLinuxSessionAction { Tools = tools, Source = context.Common.Request.SourcePath, Space = space }, .. scripts],
     };
 
     protected static PlanStep Close(LinuxPlanContext context) => new()
@@ -86,28 +89,47 @@ public abstract class LinuxMedia
         .ToList();
 
     /// <summary>
-    /// Refait l'ISO de la source : <paramref name="files"/>, calculés au moment du plan, puis ce que les étapes ont laissé sous
-    /// <c>$NTL_OUT/media</c> et <c>$NTL_SESSION/media</c>, sans <paramref name="remove"/> (chemins ou motifs depuis la racine du support).
+    /// Refait l'ISO de la source : <paramref name="files"/>, calculés au moment du plan, et ce que les étapes ont laissé sous
+    /// <c>$NTL_OUT/media</c> et <c>$NTL_SESSION/media</c>, sans <paramref name="remove"/> (chemins ou motifs depuis la racine du support ;
+    /// « ! » devant ceux à garder). La nouvelle image est contrôlée, puis prend son nom.
     /// </summary>
-    protected static IEnumerable<PlanStep> RebuildIso(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove)
+    /// <param name="script">Instructions exécutées une fois les fichiers en place, avant l'ISO.</param>
+    protected static IEnumerable<PlanStep> RebuildIso(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove, string? script = null)
     {
         var list = files.ToList();
-        var content = LinuxFileScript.For(list, string.Empty, "media");
-        var removed = string.Concat(remove.Select(r => "/" + r.TrimStart('/') + "\n"));
-        var body = "NTL_TARGET=$NTL_SESSION/media\nmkdir -p -- \"$NTL_TARGET\"\n" + content.Body + (removed.Length > 0 ? "\nntl_write /.remove 0644 " + LinuxShell.Quote(removed) : string.Empty);
-        yield return Host(
-            context, null, "media", "Contenu du support", PlanPhase.Media,
-            context.HostScript("media", body, inputs: content.Inputs, secrets: content.Secrets),
-            [.. list.Select(f => "/" + f.Path), .. remove.Select(r => "retrait de /" + r.TrimStart('/'))]);
+        var removed = remove.Where(r => r.Trim().Length > 0).Select(r => r.Trim() is ['!', .. var kept] ? "!/" + kept.TrimStart('/') : "/" + r.Trim().TrimStart('/')).Distinct(StringComparer.Ordinal).ToList();
+        var source = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath };
+        if (list.Count + removed.Count > 0 || script is not null)
+        {
+            var content = LinuxFileScript.For(list, string.Empty, "media");
+            var body = new List<string> { "NTL_TARGET=$NTL_SESSION/media\nmkdir -p -- \"$NTL_TARGET\"" };
+            body.AddRange(new[] { content.Body, removed.Count > 0 ? "ntl_write /.remove 0644 " + LinuxShell.Quote(string.Join('\n', removed) + "\n") : string.Empty, script ?? string.Empty }.Where(b => b.Length > 0));
+            yield return Host(
+                context, null, "media", "Contenu du support", PlanPhase.Media,
+                context.HostScript("media", string.Join('\n', body), source, content.Inputs, content.Secrets),
+                [.. list.Select(f => "/" + f.Path), .. removed.Select(r => r[0] == '!' ? "gardé : " + r[1..] : "retrait de " + r)]);
+        }
 
         var iso = context.Options.Output.Iso;
         var path = OutputPath(context, iso.Path, ".iso");
-        yield return Host(
+        var paths = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath, ["OUTPUT"] = path };
+        var step = Host(
             context, null, "iso", "Création de l'ISO", PlanPhase.Iso,
-            context.HostScript(
-                "iso", $"ntl_build_iso \"$SOURCE\" \"$OUTPUT\" {LinuxShell.Quote(iso.Label)}",
-                new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath, ["OUTPUT"] = path }),
+            context.HostScript("iso", $"ntl_build_iso \"$SOURCE\" \"$OUTPUT\" {LinuxShell.Quote(iso.Label)}", paths),
             path);
+        yield return new PlanStep
+        {
+            Id = step.Id,
+            Title = step.Title,
+            Phase = step.Phase,
+            IsLongRunning = true,
+            Actions = step.Actions,
+            DiskSpace = context.Image.Layers.Sum(l => l.Size) is > 0 and var size ? [new DiskSpaceNeed(path, size)] : [],
+        };
+        yield return Host(
+            context, null, "check", "Contrôle de l'ISO", PlanPhase.Iso,
+            context.HostScript("check", $"ntl_deliver_iso \"$SOURCE\" \"$OUTPUT\"{(iso.Check ? string.Empty : " --unchecked")}", paths),
+            iso.Check ? ["Démarrage, sommes, systèmes, menus, dépôt"] : ["Sans contrôle"]);
     }
 
     /// <summary>Écrit des fichiers dans un dossier de l'ordinateur.</summary>

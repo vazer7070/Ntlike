@@ -87,6 +87,14 @@ internal sealed class BootMenuChanges(LinuxImageInfo image, LinuxMediaContent co
 
     public IReadOnlyList<string> Parameters { get; } = [.. content.KernelParameters, .. options.KernelParameters];
 
+    /// <summary>Noyau principal du support, et les paramètres de ses seules entrées.</summary>
+    public string? MainKernel { get; } = content.MainKernelParameters.Count > 0 ? LinuxBootMenus.Main(image)?.Kernel : null;
+
+    public IReadOnlyList<string> MainParameters { get; } = content.MainKernelParameters;
+
+    /// <summary>initrd chargés après celui de l'image.</summary>
+    public IReadOnlyList<string> Initrds { get; } = content.Initrds;
+
     public IReadOnlyList<string> RemovedParameters { get; } = options.RemoveKernelParameters;
 
     /// <summary>L'installeur de ces images donne au système installé ce qui suit « --- » ; les autres l'ignorent.</summary>
@@ -104,7 +112,7 @@ internal sealed class BootMenuChanges(LinuxImageInfo image, LinuxMediaContent co
     /// <summary>Titre ou numéro, à partir de 1.</summary>
     public string? Default { get; } = string.IsNullOrWhiteSpace(options.MenuDefault) ? null : options.MenuDefault.Trim();
 
-    public bool IsEmpty => Entries.Count == 0 && Parameters.Count == 0 && RemovedParameters.Count == 0 && RemovedEntries.Count == 0 && Timeout is null && Default is null
+    public bool IsEmpty => Entries.Count == 0 && MainParameters.Count == 0 && Initrds.Count == 0 && Parameters.Count == 0 && RemovedParameters.Count == 0 && RemovedEntries.Count == 0 && Timeout is null && Default is null
         && (!KeepsInstalled || (Installed.Count == 0 && RemovedInstalled.Count == 0));
 
     /// <summary>Attente à écrire, ou null si celle du menu convient.</summary>
@@ -170,11 +178,18 @@ internal sealed class KernelLine
 
     public List<KernelWord> Installed { get; } = [];
 
-    public KernelLine Change(BootMenuChanges changes)
+    /// <param name="changes">Changements demandés.</param>
+    /// <param name="kernel">Noyau de la ligne.</param>
+    public KernelLine Change(BootMenuChanges changes, string? kernel)
     {
         // Un paramètre écrit après « --- » agit aussi pendant le démarrage du support.
         Remove(changes.RemovedParameters);
         Add(Media, changes.Parameters);
+        if (kernel is not null && kernel == changes.MainKernel)
+        {
+            Add(Media, changes.MainParameters);
+        }
+
         if (changes.KeepsInstalled)
         {
             Remove(Installed, changes.RemovedInstalled);

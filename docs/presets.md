@@ -267,7 +267,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `defaultAppAssociations` | Fichier .xml exporté par `dism /Export-DefaultAppAssociations`. |
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
 | `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
-| `appearance` | Apparence : `wallpaper` (fond d'écran), `lockScreen` (écran de verrouillage), `userPicture` (image de compte), `enforce` (l'utilisateur ne peut pas les changer). |
+| `appearance` | Apparence : `wallpaper` (fond d'écran), `lockScreen` (écran de verrouillage), `userPicture` (image de compte), `enforce` (l'utilisateur ne peut pas les changer ; sans lui, une mise à jour de Windows peut remettre sa propre image). |
 | `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image ; un dossier se termine par `\`), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `overwrite` (faux : un fichier déjà présent est gardé), `enabled`. |
 | `oemFolder` | Dossier `$OEM$` à fusionner (`$$` : dossier Windows, `$1` : racine du lecteur système). |
 
@@ -404,7 +404,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `snapin` | `withImage` | Avec les snapins FOG (`deployment.fog`) : `withImage` (dans l'image et en snapin), `only` (en snapin seulement, absent de l'image), `never` (dans l'image seulement). Un snapin s'installe une fois par ordinateur, sous le compte SYSTEM, quelle que soit la phase, avec les mêmes conditions, détection, arguments secrets et redémarrages que dans l'image. |
 | `sha256` | — | Empreinte SHA-256 attendue du fichier copié ou téléchargé, vérifiée sur le poste avant l'exécution. |
 | `packageId`, `version` | — | Identifiant et version du paquet winget ou Chocolatey. |
-| `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session, par le fichier de réponses ; sans lui, première ouverture de session d'un administrateur) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
+| `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session d'un administrateur, reprise après chaque redémarrage) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
 | `successExitCodes` | `[0, 3010, 1641]` | Codes de sortie considérés comme une réussite. |
 | `timeoutMinutes`, `continueOnError`, `order`, `enabled` | `30`, `true`, `0`, `true` | Délai maximal (`0` : illimité), poursuite en cas d'échec, ordre, activation. |
 | `catalogId` | — | Entrée du catalogue de logiciels dont vient l'élément (information : tout ce qui est exécuté est décrit par les autres propriétés). |

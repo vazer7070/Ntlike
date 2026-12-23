@@ -22,7 +22,8 @@ Onglet **Actions** > **Essai complet** > **Run workflow**. L'essai n'est jamais 
 heures, et les minutes Windows comptent double dans le quota d'un dépôt privé. Avec « Joindre le poste installé à un domaine
 d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d'organisation, le canal sécurisé, les
 administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
-Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO.
+Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
+**leger** modifie peu l'image et ne vérifie que l'installation : environ trois quarts d'heure.
 
 ## Sur une machine de test
 
@@ -44,7 +45,7 @@ options, seul le dossier de travail est modifié.
 Une ligne par contrôle ; le code de sortie est le nombre d'échecs, ou 3010 si Windows doit redémarrer pour finir d'installer WSL : relancez alors le
 script. Sans `-Image`, l'image est téléchargée (3 Go). La distribution « NTLike » de l'ordinateur n'est refaite qu'avec `-Force`.
 
-Dans GitHub Actions, c'est le mode **linux** de l'essai complet.
+Dans GitHub Actions, c'est le mode **linux** de l'essai complet ; la variante **leger** correspond à `-Quick`.
 
 ## Serveur FOG jetable
 

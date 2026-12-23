@@ -58,6 +58,9 @@ public sealed class LinuxOutputOptions
     /// <summary>Compression du système de fichiers racine.</summary>
     public LinuxCompression Compression { get; set; } = LinuxCompression.Same;
 
+    /// <summary>Retire aussi des couches partagées ce que tous les systèmes gardés ont perdu : image plus petite, construction plus longue.</summary>
+    public bool Compact { get; set; }
+
     public LinuxIsoOutput Iso { get; set; } = new();
 
     public LinuxDiskOutput Disk { get; set; } = new();
@@ -76,6 +79,9 @@ public sealed class LinuxIsoOutput
 
     /// <summary>Étiquette ; null = celle de la source, que les chargeurs de démarrage recherchent.</summary>
     public string? Label { get; set; }
+
+    /// <summary>Contrôle l'ISO avant de la livrer (démarrage, sommes, systèmes, menus, dépôt) ; un défaut arrête la construction.</summary>
+    public bool Check { get; set; } = true;
 }
 
 /// <summary>Disque prêt à démarrer.</summary>

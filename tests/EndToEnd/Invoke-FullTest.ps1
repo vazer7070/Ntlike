@@ -3,6 +3,7 @@
   Essai complet de NTLike sur une image Windows réelle : préparation, construction, contrôle de l'image, installation.
 .DESCRIPTION
   -Variant extreme retire tous les ensembles du catalogue, toutes les applications et réduit le magasin de composants.
+  -Variant leger modifie peu l'image, sans la contrôler : seules l'installation et la première session sont vérifiées.
   -ExportedScript construit l'image avec le script exporté (Windows PowerShell 5.1) au lieu de NTLike.
   -DownloadWithProgram télécharge l'adresse de -Image avec NTLike (« ntlike download url ») au lieu de curl.
   À lancer en administrateur sur une machine d'essai (Windows 11 ou Windows Server 2022 et ultérieur, 60 Go libres, Hyper-V pour -Install).
@@ -18,7 +19,7 @@ param(
     [Parameter(Mandatory)] [string] $Image,
     [switch] $DownloadWithProgram,
     [int] $Index = 1,
-    [ValidateSet('complet', 'extreme')] [string] $Variant = 'complet',
+    [ValidateSet('complet', 'extreme', 'leger')] [string] $Variant = 'complet',
     [switch] $ExportedScript,
     # Sans disque virtuel, kit réseau ni snapins : l'ISO est construite, contrôlée et installée.
     [switch] $Quick,
@@ -110,8 +111,10 @@ $failures += Save-Checks $report 'commandes'
 
 if (Test-Path -LiteralPath $iso) {
     $arguments = @{ Iso = $iso; Preset = $preset; ReportDirectory = $report }
-    & (Join-Path $PSScriptRoot 'Test-Image.ps1') @arguments -WorkDirectory (Join-Path $WorkDirectory 'controle')
-    $failures += $LASTEXITCODE
+    if ($Variant -ne 'leger') {
+        & (Join-Path $PSScriptRoot 'Test-Image.ps1') @arguments -WorkDirectory (Join-Path $WorkDirectory 'controle')
+        $failures += $LASTEXITCODE
+    }
     if ($Wds) {
         & (Join-Path $PSScriptRoot 'Test-Wds.ps1') -Check -Preset $preset -ReportDirectory $report
         $failures += $LASTEXITCODE

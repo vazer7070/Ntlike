@@ -1,7 +1,256 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Kernel;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
+
 namespace Ntlike.Core.Linux.Media;
 
 /// <summary>Contenu du support et menu de démarrage (<c>linux.media</c>).</summary>
-public sealed class LinuxMediaModule : LinuxModule
+/// <remarks>Les menus sont changés par <see cref="LinuxBootMenus.Apply"/>, d'après les mêmes options.</remarks>
+public sealed partial class LinuxMediaModule : LinuxModule
 {
+    private const string Prefix = "linux.media.";
+
+    /// <summary>Ce sans quoi aucun support ne démarre ni n'installe.</summary>
+    private static readonly string[] Essential = ["casper", "live", "EFI", "boot", "isolinux", ".disk/info", "images", "LiveOS", "install.amd", "arch"];
+
     public override string Section => "media";
+
+    public override IEnumerable<string> Describe(LinuxOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var media = options.Media;
+        if (media.KernelParameters.Count + media.RemoveKernelParameters.Count + media.RemoveEntries.Count > 0 || media.MenuTimeout is not null || media.MenuDefault is { Length: > 0 })
+        {
+            yield return "menu de démarrage";
+        }
+
+        foreach (var text in new[]
+        {
+            Count(media.Copy.Count, "élément copié sur le support", "éléments copiés sur le support"),
+            Count(media.Remove.Count(r => !r.TrimStart().StartsWith('!')), "retrait du support", "retraits du support"),
+            Count(media.Packages.Count, "paquet joint", "paquets joints"),
+            Count(media.StartCommands.Count, "commande au démarrage", "commandes au démarrage"),
+            Count(media.InitrdFiles.Count, "fichier dans l'initramfs du support", "fichiers dans l'initramfs du support"),
+        }.OfType<string>())
+        {
+            yield return text;
+        }
+
+        static string? Count(int count, string one, string many) => count == 0 ? null : $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? one : many)}";
+    }
+
+    public override void Check(LinuxCheckContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var media = context.Options.Media;
+        if (media.MenuTimeout < -1)
+        {
+            context.Error("NTL-LMED-101", Prefix + "menuTimeout", "Attente du menu impossible.", "-1 attend un choix, 0 démarre aussitôt.");
+        }
+
+        for (var i = 0; i < media.Copy.Count; i++)
+        {
+            CheckCopy(context, media.Copy[i], PresetPath.Index(Prefix + "copy", i), needsPath: false);
+        }
+
+        for (var i = 0; i < media.InitrdFiles.Count; i++)
+        {
+            CheckCopy(context, media.InitrdFiles[i], PresetPath.Index(Prefix + "initrdFiles", i), needsPath: true);
+        }
+
+        for (var i = 0; i < media.Remove.Count; i++)
+        {
+            var path = PresetPath.Index(Prefix + "remove", i);
+            var pattern = media.Remove[i].Trim();
+            if (pattern.TrimStart('!').Trim('/', ' ').Length == 0 || pattern.AsSpan().ContainsAny('\n', '\r'))
+            {
+                context.Error("NTL-LMED-104", path, "Chemin à retirer impossible.");
+            }
+            else if (Essential.FirstOrDefault(e => Covers(pattern, e) && !media.Remove.Any(r => r.Trim() is ['!', .. var kept] && CanRemove(kept, e))) is { } essential)
+            {
+                context.Warn("NTL-LMED-105", path, $"Sans « /{essential} », le support ne démarre pas ou n'installe rien.");
+            }
+        }
+
+        CheckParameters(context, media.KernelParameters, "kernelParameters");
+        CheckParameters(context, media.RemoveKernelParameters, "removeKernelParameters");
+        CheckMenu(context, media);
+        CheckLive(context, media);
+        for (var i = 0; i < media.Packages.Count; i++)
+        {
+            var package = media.Packages[i].Trim();
+            if (!IsFile(package) && !PackageName().IsMatch(package))
+            {
+                context.Error("NTL-LMED-114", PresetPath.Index(Prefix + "packages", i), package.Length == 0 ? "Paquet non indiqué." : $"Paquet impossible : {package}.");
+            }
+        }
+
+        if (media.Packages.Count > 0 && context.Image is { Kind: not (LinuxImageKind.Casper or LinuxImageKind.DebianLive or LinuxImageKind.DebianInstaller) })
+        {
+            context.Warn("NTL-LMED-119", Prefix + "packages", "Paquets joints au support : images Debian et Ubuntu seulement.");
+        }
+
+        CheckIso(context);
+    }
+
+    public override void PlanMedia(LinuxMediaContent content, LinuxPlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(context);
+        var options = context.Options.Media;
+        content.Files.AddRange(options.Copy
+            .Where(c => !string.IsNullOrWhiteSpace(c.Source))
+            .Select(c => new LinuxFile { Path = Target(c), Source = context.HostPath(c.Source.Trim()) }));
+        content.Remove.AddRange(options.Remove.Where(r => !string.IsNullOrWhiteSpace(r)));
+    }
+
+    /// <summary>Chemin sur le support ; vide ou terminé par « / » : un dossier qui reçoit la source.</summary>
+    internal static string Target(LinuxMediaCopy copy)
+    {
+        var path = copy.Path.Trim().Replace('\\', '/').TrimStart('/');
+        var name = copy.Source.Trim().TrimEnd('/', '\\');
+        return path.Length == 0 || path.EndsWith('/') ? path + name[(name.LastIndexOfAny(['/', '\\']) + 1)..] : path;
+    }
+
+    /// <summary>Chemin de la copie sur le support, qui commence par « / ».</summary>
+    public static string Destination(LinuxMediaCopy copy)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        return Target(copy).TrimEnd('/') is { Length: > 0 } path ? "/" + path : string.Empty;
+    }
+
+    /// <summary>Paquet pris sur l'ordinateur, fichier ou dossier, et non dans les dépôts.</summary>
+    public static bool IsFile(string package) => package is not null && (package.EndsWith(".deb", StringComparison.OrdinalIgnoreCase) || package.IndexOfAny(['\\', '{']) >= 0
+        || package.StartsWith('/') || (package.Length > 1 && package[1] == ':'));
+
+    /// <summary>Vrai si ce motif de retrait peut toucher au contenu d'un dossier du support.</summary>
+    internal static bool CanRemove(string pattern, string folder)
+    {
+        var path = pattern.Trim();
+        if (path.StartsWith('!'))
+        {
+            return false;
+        }
+
+        path = path.TrimStart('/');
+        var wildcard = path.IndexOfAny(['*', '?']);
+        var start = wildcard < 0 ? path : path[..wildcard];
+        return start.TrimEnd('/') == folder || start.StartsWith(folder + "/", StringComparison.Ordinal) || (wildcard >= 0 && (folder + "/").StartsWith(start, StringComparison.Ordinal));
+    }
+
+    /// <summary>Vrai si ce motif retire ce chemin tout entier.</summary>
+    private static bool Covers(string pattern, string path)
+    {
+        var name = pattern.Trim('/', ' ');
+        return pattern[0] != '!' && (path == name || path.StartsWith(name + "/", StringComparison.Ordinal) || (Wildcard.HasWildcards(name) && Regex.IsMatch(path, "^" + Regex.Escape(name).Replace("\\*", ".*", StringComparison.Ordinal).Replace("\\?", ".", StringComparison.Ordinal) + "$", RegexOptions.CultureInvariant)));
+    }
+
+    private static void CheckCopy(LinuxCheckContext context, LinuxMediaCopy copy, string path, bool needsPath)
+    {
+        if (string.IsNullOrWhiteSpace(copy.Source))
+        {
+            context.Error("NTL-LMED-102", path + ".source", "Fichier à copier non indiqué.");
+        }
+
+        if (copy.Path.Split('/', '\\').Contains("..") || copy.Path.AsSpan().ContainsAny('\n', '\r') || (needsPath && string.IsNullOrWhiteSpace(copy.Path)))
+        {
+            context.Error("NTL-LMED-103", path + ".path", "Chemin de destination impossible.");
+        }
+    }
+
+    private static void CheckParameters(LinuxCheckContext context, List<string> parameters, string property)
+    {
+        for (var i = 0; i < parameters.Count; i++)
+        {
+            var text = parameters[i];
+            if (string.IsNullOrWhiteSpace(text) || text.AsSpan().ContainsAny('\n', '\r') || text.Count(c => c == '"') % 2 != 0 || LinuxKernelModule.Words([text]).Any(w => w is "---" or "--"))
+            {
+                context.Error("NTL-LMED-106", PresetPath.Index(Prefix + property, i), "Paramètre du noyau impossible.", "Vide, sur plusieurs lignes, avec un guillemet non fermé, ou « --- ».");
+            }
+        }
+    }
+
+    private static void CheckMenu(LinuxCheckContext context, LinuxMediaOptions media)
+    {
+        var entries = context.Image is { } image ? LinuxBootMenus.Read(image) : [];
+        for (var i = 0; i < media.RemoveEntries.Count; i++)
+        {
+            var path = PresetPath.Index(Prefix + "removeEntries", i);
+            if (string.IsNullOrWhiteSpace(media.RemoveEntries[i]))
+            {
+                context.Error("NTL-LMED-107", path, "Entrée du menu non indiquée.");
+            }
+            else if (entries.Count > 0 && !entries.Any(e => Wildcard.IsMatch(e.Title, media.RemoveEntries[i])))
+            {
+                context.Warn("NTL-LMED-110", path, $"Entrée absente du menu : {media.RemoveEntries[i]}.");
+            }
+        }
+
+        var starting = entries.Where(e => e.StartsImage).ToList();
+        if (starting.Count > 0 && starting.All(e => Wildcard.IsMatchAny(e.Title, media.RemoveEntries)) && !context.Options.Install.Enabled)
+        {
+            context.Warn("NTL-LMED-111", Prefix + "removeEntries", "Aucune entrée du menu ne démarre plus l'image.");
+        }
+
+        // Les entrées ajoutées ne sont connues que du plan : le menu d'une image avec installation automatique n'est pas contrôlé.
+        if (media.MenuDefault?.Trim() is { Length: > 0 } wanted && entries.Count > 0 && !context.Options.Install.Enabled
+            && (int.TryParse(wanted, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number < 1 || number > entries.Count : !entries.Any(e => Wildcard.IsMatch(e.Title, wanted))))
+        {
+            context.Warn("NTL-LMED-109", Prefix + "menuDefault", $"Entrée absente du menu : {wanted}.");
+        }
+    }
+
+    private static void CheckLive(LinuxCheckContext context, LinuxMediaOptions media)
+    {
+        for (var i = 0; i < media.StartCommands.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(media.StartCommands[i]))
+            {
+                context.Error("NTL-LMED-108", PresetPath.Index(Prefix + "startCommands", i), "Commande vide.");
+            }
+        }
+
+        if (media.StartCommands.Count > 0 && context.Image is { Kind: not (LinuxImageKind.Casper or LinuxImageKind.DebianLive) })
+        {
+            context.Warn("NTL-LMED-117", Prefix + "startCommands", "Commandes au démarrage : images live de Debian et d'Ubuntu seulement.");
+        }
+
+        if (media.InstalledKernel && context.Options.Kernel.Install.Count == 0)
+        {
+            context.Warn("NTL-LMED-115", Prefix + "installedKernel", "Aucun noyau ajouté : le support garde le sien.");
+        }
+
+        if (media.Whitelabel is { Length: > 0 } && context.Image is { Installer: not LinuxInstaller.DesktopProvision })
+        {
+            context.Warn("NTL-LMED-118", Prefix + "whitelabel", "Présentation de l'installeur : Ubuntu Desktop depuis 23.04 seulement.");
+        }
+    }
+
+    private static void CheckIso(LinuxCheckContext context)
+    {
+        var output = context.Options.Output;
+        if (output.Iso is { Enabled: true, Label: { Length: > 0 } label })
+        {
+            if (label.Length > 32 || label.Any(c => c is < ' ' or > '~'))
+            {
+                context.Error("NTL-LMED-112", "linux.output.iso.label", "Étiquette impossible.", "32 caractères au plus, sans accent.");
+            }
+            else if (context.Image is { Kind: LinuxImageKind.Anaconda or LinuxImageKind.LiveOs or LinuxImageKind.SuseInstaller or LinuxImageKind.Archiso } image && image.Label != label)
+            {
+                context.Warn("NTL-LMED-113", "linux.output.iso.label", "Cette image cherche son support par son étiquette.");
+            }
+        }
+
+        if (output is { Iso.Enabled: false, Disk.Enabled: false, Archive.Enabled: false } && context.Image is not { Kind: LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
+        {
+            context.Warn("NTL-LMED-116", "linux.output.iso.enabled", "Aucun résultat : ni ISO, ni disque, ni archive.");
+        }
+    }
+
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9+.-]*(:[a-z0-9]+)?([=/][^\s]+)?\^?$", RegexOptions.CultureInvariant)]
+    private static partial Regex PackageName();
 }

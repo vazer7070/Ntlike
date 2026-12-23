@@ -269,7 +269,8 @@ public sealed partial class LinuxKernelModule : LinuxModule
         return words;
     }
 
-    private static LinuxStep? Kernels(LinuxPlanContext context, LinuxKernelOptions options)
+    /// <summary>Noyaux ajoutés et retirés ; le support d'installation peut les recevoir aussi.</summary>
+    internal static LinuxStep? Kernels(LinuxPlanContext context, LinuxKernelOptions options)
     {
         if (options.Install.Count + options.Remove.Count == 0 && !options.Headers)
         {

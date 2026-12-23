@@ -25,6 +25,8 @@ internal static partial class PostSetupScriptGenerator
     /// <summary>Reprise armée au début de la phase : une coupure de courant ne l'arrête pas.</summary>
     private const string ArmResume = "$null = Enable-NtlikeResume -Certain";
 
+    private const string FirstLogonMutex = "'NTLike-FirstLogon'";
+
     /// <summary>Un redémarrage de la phase ne consomme pas d'ouverture de session automatique.</summary>
     private const string KeepAutoLogon = "Protect-NtlikeAutoLogon";
 
@@ -204,7 +206,7 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("Start-NtlikeSession -Name 'FirstLogon' -FallbackLogDirectories @((Join-Path $env:LOCALAPPDATA 'NTLike'), (Join-Path $env:TEMP 'NTLike'))").Append(NewLine);
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
-        AppendLock(sb, "'NTLike-FirstLogon'", PostSetupPaths.FirstLogonScriptName);
+        AppendLock(sb, FirstLogonMutex, PostSetupPaths.FirstLogonScriptName);
         AppendResume(sb);
         sb.Append(Indent).Append("if (Test-Path -LiteralPath $script:NtlikeRunMarker -PathType Leaf) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Phase FirstLogon déjà exécutée sur ce poste : rien à faire.'").Append(NewLine);
@@ -216,6 +218,7 @@ internal static partial class PostSetupScriptGenerator
 
         var inner = new StringBuilder();
         inner.Append(Indent).Append(Indent).Append(ArmResume).Append(NewLine);
+        AppendHandOver(inner);
         inner.Append(Indent).Append(Indent).Append(KeepAutoLogon).Append(NewLine);
         AppendComment(inner, "Attente de la phase SetupComplete, si elle n'est pas terminée", Indent + Indent);
         AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup", repeat: true, level: Indent + Indent);
@@ -251,9 +254,7 @@ internal static partial class PostSetupScriptGenerator
         }
 
         sb.Append(inner);
-        var retry = (model.FirstLogonCarrier & FirstLogonCarrier.RunOnce) != 0
-            ? "Échecs sans élévation : témoin non écrit, la valeur RunOnce relancera la phase à l'ouverture de session d'un administrateur."
-            : "Échecs sans élévation : témoin non écrit ; relancez FirstLogon.ps1 depuis une session d'administrateur pour terminer la phase.";
+        const string retry = "Échecs sans élévation : témoin non écrit, la valeur RunOnce relancera la phase à l'ouverture de session d'un administrateur.";
         sb.Append(Indent).Append(Indent).Append("if ($script:NtlikeRestartPending) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'La phase FirstLogon reprendra après le redémarrage.'").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append('}').Append(NewLine);
@@ -267,6 +268,7 @@ internal static partial class PostSetupScriptGenerator
         AppendFatalHandler(sb);
         sb.Append("finally {").Append(NewLine);
         sb.Append(Indent).Append("Exit-NtlikeMutex -Mutex $mutex").Append(NewLine);
+        sb.Append(Indent).Append("if ($script:NtlikeFirstLogonDone) { Start-NtlikeDeferredTask }").Append(NewLine);
         sb.Append('}').Append(NewLine).Append(NewLine);
         sb.Append("exit $script:NtlikeExitCode").Append(NewLine);
         return sb.ToString();
@@ -774,24 +776,41 @@ internal static partial class PostSetupScriptGenerator
     }
 
     /// <summary>Prend le verrou du script. Une autre instance le tient : elle fait déjà le travail, celle-ci quitte sans rien toucher.</summary>
-    private static void AppendLock(StringBuilder sb, string nameExpression, string script)
+    private static void AppendLock(StringBuilder sb, string nameExpression, string script, string level = Indent)
     {
-        sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name ").Append(nameExpression).Append(NewLine);
-        sb.Append(Indent).Append("if ($mutex -is [bool]) {").Append(NewLine);
-        AppendLeave(sb, $"{script} est déjà en cours : rien à faire.");
+        sb.Append(level).Append("$mutex = Enter-NtlikeMutex -Name ").Append(nameExpression).Append(NewLine);
+        sb.Append(level).Append("if ($mutex -is [bool]) {").Append(NewLine);
+        AppendLeave(sb, $"{script} est déjà en cours : rien à faire.", level);
     }
 
     /// <summary>Corps et fin d'un bloc <c>if</c> qui quitte le script sans rien faire.</summary>
-    private static void AppendLeave(StringBuilder sb, string? message = null)
+    private static void AppendLeave(StringBuilder sb, string? message = null, string level = Indent)
     {
         if (message is not null)
         {
-            sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message ").Append(PowerShellLiteral.Quote(message)).Append(NewLine);
+            sb.Append(level).Append(Indent).Append("Write-NtlikeLog -Message ").Append(PowerShellLiteral.Quote(message)).Append(NewLine);
         }
 
-        sb.Append(Indent).Append(Indent).Append("Suspend-NtlikeTranscript").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("return").Append(NewLine);
-        sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
+        sb.Append(level).Append(Indent).Append("Suspend-NtlikeTranscript").Append(NewLine);
+        sb.Append(level).Append(Indent).Append("return").Append(NewLine);
+        sb.Append(level).Append('}').Append(NewLine).Append(NewLine);
+    }
+
+    /// <summary>
+    /// Premier passage de FirstLogon.ps1 : la phase est confiée à sa tâche de reprise, et Windows peut lancer aussitôt les autres
+    /// commandes de la première session. Sans tâche (utilisateur standard, tâche refusée), la phase continue dans ce script.
+    /// </summary>
+    private static void AppendHandOver(StringBuilder sb)
+    {
+        const string level = Indent + Indent;
+        const string inner = level + Indent;
+        sb.Append(level).Append("if ((-not $Resume) -and $mutex -and $script:NtlikeResumeArmed -and (Test-NtlikeElevated)) {").Append(NewLine);
+        sb.Append(inner).Append("Exit-NtlikeMutex -Mutex $mutex").Append(NewLine);
+        sb.Append(inner).Append("$mutex = $null").Append(NewLine);
+        sb.Append(inner).Append("if (Start-NtlikeResumeTask) {").Append(NewLine);
+        AppendLeave(sb, "La tâche planifiée exécute la suite.", inner);
+        AppendLock(sb, FirstLogonMutex, PostSetupPaths.FirstLogonScriptName, inner);
+        sb.Append(level).Append('}').Append(NewLine).Append(NewLine);
     }
 
     private static void AppendStep(

@@ -543,16 +543,15 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 
 ## 10. Limites connues
 
-- Les fichiers produits sont validés par des tests de structure et de contenu, pas par le programme d'installation de
-  Windows (aucun Windows dans l'environnement de test) ; la syntaxe des extraits PowerShell est vérifiée (AST de `pwsh`,
-  constructions PowerShell 7 refusées), la jonction et le nom par modèle sont exécutés par `pwsh` avec des commandes simulées,
-  jamais sur un vrai domaine.
+- Essayé pour de vrai (23 décembre 2026, Windows 11 Entreprise 25H2, sans réseau puis raccordé) : partitions automatiques avec
+  récupération en tête, comptes locaux, page Réseau masquée, ouverture de session automatique, nom par modèle, jonction après
+  l'installation à un contrôleur Samba (unité d'organisation, administrateurs locaux). Le reste n'est validé que par des tests de
+  structure et de contenu, et par des commandes simulées ; rien n'a été essayé avec un domaine de Microsoft.
 - Administrateurs locaux non résolus juste après la jonction : la tâche `LocalAdministrators` (§ 4.4) ne réessaie qu'aux
   démarrages des sept jours suivants ; un nom inexistant n'est signalé que dans son journal.
 - Windows 11 24H2 et suivants : des échecs de `DiskConfiguration`/`InstallTo` sont signalés par la communauté
-  (NTL-UNATT-045) ; non reproduits ici.
-- Partition de récupération en tête (exemple Microsoft) : les mises à jour de WinRE ne peuvent pas l'agrandir ; ses
-  attributs GPT sont posés par une commande specialize non testée sur Windows.
+  (NTL-UNATT-045) ; non reproduits avec 25H2 dans une machine virtuelle.
+- Partition de récupération en tête (exemple Microsoft) : les mises à jour de WinRE ne peuvent pas l'agrandir.
 - `BypassNRO` est peu fiable sur Windows 11 25H2 ; un compte local défini dans le fichier reste la méthode sûre.
 - Le fichier du support reçoit les contributions de la dernière édition d'install.wim traitée : avec plusieurs éditions
   aux contributions différentes, seules celles de la dernière sont dans `autounattend.xml` (les fichiers intégrés à
@@ -570,11 +569,8 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Jonction hors ligne : `djoin /requestodj` sur une image montée (sans `/localos`) et `Provisioning/AccountData` dans la passe
   specialize suivent la documentation, sans essai réel. Le fichier contient `Provisioning` ou `Credentials`, jamais les deux :
   leur priorité, non établie, n'intervient donc pas. `TimeoutPeriodInMinutes` n'est pas écrit (délai par défaut de Windows).
-- Extrait de jonction : les propriétés des enregistrements renvoyés par `Resolve-DnsName` (`Type`, `Priority`, `NameTarget`)
-  n'ont pas été vérifiées sur Windows. Si elles manquaient, l'extrait ne trouverait aucun contrôleur, le signalerait et
-  tenterait quand même la jonction.
-- `AutoLogon` et `FirstLogonCommands` : noms et comportement de la documentation, non vérifiés sur 24H2 et 25H2 (exécution
-  successive des commandes, élévation).
+- `FirstLogonCommands` : Windows ne garantit ni leur ordre par rapport aux valeurs RunOnce, ni leur exécution si l'ordinateur
+  redémarre pendant l'une d'elles (docs/dev/modules/g-postsetup.md, § 2).
 
 ## 11. Tronc commun
 

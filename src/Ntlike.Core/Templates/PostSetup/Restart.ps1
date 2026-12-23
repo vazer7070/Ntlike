@@ -11,10 +11,11 @@
 #   pour que SetupComplete.cmd se termine : Windows ne permet pas de redémarrer pendant son exécution.
 #   FirstLogon.ps1 : tâche planifiée \NTLike\FirstLogonResume (ouverture de session du même utilisateur, élevée), ou
 #   valeur Run de cet utilisateur s'il n'est pas administrateur (RunOnce n'est pas toujours lu pour lui, et ne sert
-#   qu'une fois).
-# Une étape de NTLike, ou coupée par un arrêt brutal, recommence une fois. Un installateur qui a redémarré lui-même le
-# poste n'est pas rejoué : son résultat vient de sa détection, sinon il est supposé acquis si un redémarrage était
-# prévu, sinon c'est un échec.
+#   qu'une fois). Cette tâche exécute aussi le premier passage (Start-NtlikeResumeTask).
+# Une étape recommence une fois si c'est une étape de NTLike, ou si elle a été coupée par un arrêt brutal ou par un
+# redémarrage venu d'ailleurs (mise à jour de Windows, client FOG). Un installateur qui a redémarré lui-même le poste n'est
+# pas rejoué : son résultat vient de sa détection, sinon il est supposé acquis si un redémarrage était prévu, sinon c'est
+# un échec.
 #
 # L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon, quels que soient les redémarrages :
 # personne n'a à ouvrir la session pour que la suite s'exécute (Protect-NtlikeAutoLogon). Les redémarrages de NTLike ne
@@ -25,7 +26,7 @@ $script:NtlikeStepNumber = 0
 $script:NtlikeDoneSteps = @{}
 $script:NtlikeInterruptedStep = 0
 $script:NtlikeInterruptedTries = 0
-$script:NtlikePowerLost = $false
+$script:NtlikeStepCut = $false
 $script:NtlikeRestartCount = 0
 $script:NtlikeRestartPending = $false
 $script:NtlikeResumeArmed = $false
@@ -99,6 +100,37 @@ function Test-NtlikePowerLost {
     }
 }
 
+function Test-NtlikeOtherRestart {
+    <#
+    .SYNOPSIS
+        Vrai si l'ordinateur a été redémarré, depuis cette date, par Windows (mise à jour installée pendant l'OOBE), par une
+        personne ou par le client FOG, et non par l'étape en cours.
+    .DESCRIPTION
+        L'événement 1074 contient le programme qui a demandé le redémarrage, puis son commentaire. Un programme de Windows
+        qu'un installateur ou un script utilise pour redémarrer ne prouve rien : l'étape est alors tenue pour responsable.
+    #>
+    param([Parameter(Mandatory = $true)][datetime]$Since)
+    try {
+        $filter = @{ LogName = 'System'; Id = 1074; StartTime = $Since }
+        $request = Get-WinEvent -FilterHashtable $filter -Oldest -ErrorAction Stop | Where-Object { $_.ProviderName -like '*User32' } | Select-Object -First 1
+        if ($null -eq $request) { return $false }
+        $values = @($request.Properties | ForEach-Object { [string]$_.Value })
+        # « C:\Windows\System32\CloudExperienceHostBroker.exe (PC-01) »
+        if ($values[0] -notmatch '^(.+\\([^\\]+?)\.exe)(\s|$)') { return $false }
+        $program = $Matches[1]
+        $name = $Matches[2]
+        Write-NtlikeLog -Message ('Redémarrage demandé par {0}.' -f $program)
+        if (@($values -match '^FOG(: | PowerManagement)| needs to rename your computer$|Active Directory, restart|^Snapin requested |^TaskReboot$').Count -gt 0) { return $true }
+        if (@('shutdown', 'msiexec', 'powershell', 'cmd', 'wmiprvse', 'wscript', 'cscript', 'mshta', 'rundll32', 'regsvr32', 'dllhost', 'wusa', 'dism', 'dismhost', 'pnputil', 'schtasks') -contains $name) { return $false }
+        $root = $env:SystemRoot.TrimEnd('\') + '\'
+        if (-not $program.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+        return (@('Temp', 'SystemTemp', 'Installer', 'Setup', 'ccmcache') -notcontains ($program.Substring($root.Length) -split '\\')[0])
+    }
+    catch {
+        return $false
+    }
+}
+
 function Test-NtlikeRestarting {
     # Vrai entre la programmation d'un redémarrage intermédiaire et l'arrêt de Windows : sans redémarrage, l'horloge et la
     # durée de fonctionnement ont avancé autant l'une que l'autre depuis l'enregistrement.
@@ -163,13 +195,16 @@ function Restore-NtlikeProgress {
     # Un redémarrage que NTLike n'a pas lancé compte aussi.
     if ($script:NtlikeInterruptedStep -gt 0) {
         $script:NtlikeRestartCount++
-        $script:NtlikePowerLost = Test-NtlikePowerLost -Since $saved
+        $script:NtlikeStepCut = (Test-NtlikePowerLost -Since $saved) -or (Test-NtlikeOtherRestart -Since $saved)
         # Sortie d'un processus aux arguments masqués, laissée par l'arrêt brutal.
         Remove-Item -Path (Join-Path $env:TEMP ('ntlike-{0}-*.txt' -f $script:NtlikeScriptName)) -Force -ErrorAction SilentlyContinue
     }
 
     $script:NtlikeResumeArmed = $true
-    Write-NtlikeLog -Message ('Reprise après redémarrage ({0} sur {1}) : {2} étape(s) déjà terminée(s).' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $script:NtlikeDoneSteps.Count)
+    if (($script:NtlikeRestartCount -gt 0) -or ($script:NtlikeDoneSteps.Count -gt 0)) {
+        Write-NtlikeLog -Message ('Reprise après redémarrage ({0} sur {1}) : {2} étape(s) déjà terminée(s).' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $script:NtlikeDoneSteps.Count)
+    }
+
     return $true
 }
 
@@ -200,6 +235,33 @@ function Register-NtlikeResume {
 
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
     $null = Register-ScheduledTask -TaskName (Get-NtlikeResumeTaskName) -TaskPath '\NTLike\' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force
+}
+
+function Start-NtlikeResumeTask {
+    <#
+    .SYNOPSIS
+        Fait exécuter la phase par sa tâche de reprise. Renvoie $false si la tâche n'a pas pris le relais.
+    .DESCRIPTION
+        Windows lance l'une après l'autre les commandes RunOnce de l'ordinateur, celles du fichier de réponses comprises
+        (FirstLogonCommands) : une phase exécutée dans l'une d'elles retiendrait les suivantes, que son redémarrage ferait
+        perdre. Le verrou de la phase doit être libre.
+    #>
+    try {
+        for ($try = 1; $try -le 3; $try++) {
+            Start-ScheduledTask -TaskName (Get-NtlikeResumeTaskName) -TaskPath '\NTLike\' -ErrorAction Stop
+            for ($i = 0; $i -lt 60; $i++) {
+                if (Test-NtlikeMutexInUse -Name ('NTLike-' + $script:NtlikeScriptName)) { return $true }
+                Start-Sleep -Milliseconds 250
+            }
+        }
+
+        Write-NtlikeLog -Message 'La tâche planifiée n''a pas démarré : la phase continue ici.' -Level Warning
+    }
+    catch {
+        Write-NtlikeLog -Message ('Tâche planifiée non démarrée ({0}) : la phase continue ici.' -f $_.Exception.Message) -Level Warning
+    }
+
+    return $false
 }
 
 function Unregister-NtlikeResume {

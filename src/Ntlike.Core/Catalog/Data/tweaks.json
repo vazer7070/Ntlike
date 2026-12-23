@@ -2198,14 +2198,6 @@
           "data": "0"
         }
       ],
-      "revert": [
-        {
-          "key": "HKCU\\Control Panel\\Desktop\\WindowMetrics",
-          "name": "MinAnimate",
-          "type": "string",
-          "data": "1"
-        }
-      ],
       "source": "WinUtil, Winhance, Virtual Desktop Optimization Tool"
     },
     {
@@ -2845,13 +2837,6 @@
           "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\ReserveManager",
           "name": "ShippedWithReserves",
           "data": "0"
-        }
-      ],
-      "revert": [
-        {
-          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\ReserveManager",
-          "name": "ShippedWithReserves",
-          "data": "1"
         }
       ],
       "source": "docs/dev/research/catalogs.md, R89"
