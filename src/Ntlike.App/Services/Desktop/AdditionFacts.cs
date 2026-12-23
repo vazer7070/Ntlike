@@ -19,7 +19,7 @@ public sealed record PolicyValueFact(string Key, string Name, string Data);
 
 /// <summary>Contenu d'une stratégie de groupe.</summary>
 /// <param name="Name">Nom de la GPO sauvegardée, ou null.</param>
-/// <param name="Files">Fichiers de sécurité et d'audit appliqués à la post-installation.</param>
+/// <param name="Files">Fichiers de sécurité et d'audit, scripts.</param>
 public sealed record PolicyFact(string? Name, IReadOnlyList<PolicyValueFact> Values, IReadOnlyList<string> Files);
 
 /// <summary>Ce que les fichiers des ajouts contiennent. Chaque lecture porte sur le premier élément de sa liste.</summary>

@@ -252,14 +252,15 @@ Deux étapes au plus, « fichiers » puis « registre », et des extraits `Setup
 | Raccourcis | .lnk ([MS-SHLLINK], bloc 0xBEEF0004 de version 3) et .url | — |
 | Polices | copie et valeur `Fonts`, nom lu dans la table `name` | — |
 | Imprimantes | dossier du pilote dans la charge utile | `pnputil`, `Add-Printer*`, `printui /ga` |
-| Stratégies | `Registry.pol` traduit en opérations, puis gardé avec `gpt.ini` ; `**delvals.` reste au traitement de Windows | `secedit`, `auditpol` |
+| Stratégies | `Registry.pol` traduit en opérations, puis gardé avec `gpt.ini` ; `**delvals.` reste au traitement de Windows ; `Scripts` copié, `scripts.ini` et `psscripts.ini` ajoutés à ceux de l'image | `secedit`, `auditpol` |
 | Alimentation | — | `powercfg` |
 | Apparence | images de Windows remplacées à leur taille (`Appearance.ps1`), profil par défaut, stratégies si `enforce` | — |
 
 `AdditionChecks` contrôle chaque élément pour `PresetValidator` et le planificateur (`NTL-ADD-1xx`, `NTL-ADD-2xx`) ; un élément
 en erreur n'est pas planifié. Codes propres à la planification : `NTL-ADD-001` (fichier introuvable), `002` (format), `003`
 (clé ou mot de passe refusé), `004` (fichier non lu), `005` (dossier sans élément), `006` (clé d'un
-profil Wi-Fi chiffrée par le poste qui l'a exporté, faute de `key=clear` : illisible ailleurs).
+profil Wi-Fi chiffrée par le poste qui l'a exporté, faute de `key=clear` : illisible ailleurs), `007` (éléments
+d'une GPO non repris : Préférences, installation de logiciels, script de même nom dans deux stratégies).
 
 ### Écriture native (`Ntlike.Platform.Windows.Registry.NativeRegistryEditor`)
 

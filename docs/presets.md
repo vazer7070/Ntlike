@@ -287,7 +287,9 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `policies` | Stratégies locales : `path` (`Registry.pol`, dossier `GroupPolicy` ou sauvegarde d'une GPO), `scope` (`computer`, `user`), `enabled`. |
 | `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. |
 
-Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices et stratégies `Registry.pol` sont écrits dans l'image.
+Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices, stratégies `Registry.pol` et scripts de stratégie
+(démarrage, arrêt, ouverture et fermeture de session) sont écrits dans l'image. Les Préférences d'une GPO, que la stratégie
+locale ne prend pas en charge, ne sont pas reprises : un avertissement les nomme.
 Fichiers .pfx, Wi-Fi, tâches, imprimantes, alimentation et stratégies de sécurité (`GptTmpl.inf`, `audit.csv`) sont appliqués
 pendant la post-installation, avant les logiciels ; les fichiers qui contiennent un secret sont ensuite supprimés du poste.
 
