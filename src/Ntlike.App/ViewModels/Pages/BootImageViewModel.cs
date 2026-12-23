@@ -5,6 +5,7 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -43,6 +44,11 @@ public sealed partial class BootImageTargetRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(DriversText))]
     private int _driverSources;
 
+    /// <summary>Packs de pilotes activés qui visent cette image.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DriversText))]
+    private int _driverPacks;
+
     /// <summary>Motifs de pilotes à retirer de cette image.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DriversText))]
@@ -53,29 +59,38 @@ public sealed partial class BootImageTargetRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(UpdatesText))]
     private int _updates;
 
+    /// <summary>Les dernières mises à jour en ligne s'appliquent à cette image ; elles ne vont que dans une image traitée.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdatesText))]
+    private bool _hasOnlineUpdates;
+
     /// <summary>Des éléments du preset visent cette image alors qu'elle n'est pas traitée : ils seront ignorés.</summary>
-    public bool IsIgnored => !IsProcessed && DriverSources + DriverRemovals + Updates > 0;
+    public bool IsIgnored => !IsProcessed && DriverSources + DriverPacks + DriverRemovals + Updates > 0;
 
-    public string DriversText => (DriverSources, DriverRemovals) switch
-    {
-        (0, 0) => "Aucun pilote",
-        (_, 0) => FinishText.Count(DriverSources, "source"),
-        (0, _) => FinishText.Count(DriverRemovals, "retrait"),
-        _ => $"{FinishText.Count(DriverSources, "source")}, {FinishText.Count(DriverRemovals, "retrait")}",
-    };
+    public string DriversText => List(
+        "Aucun pilote",
+        DriverSources > 0 ? FinishText.Count(DriverSources, "source") : null,
+        DriverPacks > 0 ? FinishText.Count(DriverPacks, "pack") : null,
+        DriverRemovals > 0 ? FinishText.Count(DriverRemovals, "retrait") : null);
 
-    public string UpdatesText => Updates == 0 ? "Aucune mise à jour" : FinishText.Count(Updates, "mise à jour", "mises à jour");
+    public string UpdatesText => HasOnlineUpdates && Updates == 0
+        ? "Mises à jour en ligne"
+        : List("Aucune mise à jour", Updates > 0 ? FinishText.Count(Updates, "mise à jour", "mises à jour") : null, HasOnlineUpdates ? "en ligne" : null);
 
     internal void Refresh(Preset preset)
     {
         DriverSources = preset.Drivers.Sources.Count(s => s is { Enabled: true } && s.Targets.HasFlag(Target));
+        DriverPacks = preset.Drivers.Packs.Count(p => p is { Enabled: true } && p.Targets.HasFlag(Target));
         DriverRemovals = preset.Drivers.RemoveDriverTargets.HasFlag(Target)
             ? preset.Drivers.RemoveDrivers.Count(p => !string.IsNullOrWhiteSpace(p))
             : 0;
         Updates = preset.Updates.Packages.Count(u => u is { Enabled: true } && u.Targets.HasFlag(Target));
+        HasOnlineUpdates = preset.Updates.Online is { Enabled: true } online && online.Kinds.Any(k => UpdateAdvisor.Targets(k, preset.BootImage).HasFlag(Target));
         OnPropertyChanged(nameof(IsProcessed));
         OnPropertyChanged(nameof(IsIgnored));
     }
+
+    private static string List(string none, params string?[] parts) => string.Join(", ", parts.OfType<string>()) is { Length: > 0 } text ? text : none;
 }
 
 /// <summary>

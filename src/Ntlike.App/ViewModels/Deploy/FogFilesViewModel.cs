@@ -28,8 +28,8 @@ public sealed partial class FogFilesViewModel(FogContext context) : FogSectionVi
 
     public string EntryName
     {
-        get => Fog.IpxeMenuEntryName;
-        set => Change(Fog.IpxeMenuEntryName, (value ?? string.Empty).Trim(), v => Fog.IpxeMenuEntryName = v, nameof(EntryName));
+        get => Typed.Show(Fog.IpxeMenuEntryName);
+        set => Change(Fog.IpxeMenuEntryName, Typed.Keep(value, (value ?? string.Empty).Trim()), v => Fog.IpxeMenuEntryName = v, nameof(EntryName));
     }
 
     public string EntryDescription
@@ -40,8 +40,8 @@ public sealed partial class FogFilesViewModel(FogContext context) : FogSectionVi
 
     public string? FilesBaseUrl
     {
-        get => Fog.IpxeFilesBaseUrl;
-        set => Change(Fog.IpxeFilesBaseUrl, Optional(value), v => Fog.IpxeFilesBaseUrl = v, nameof(FilesBaseUrl));
+        get => Typed.Show(Fog.IpxeFilesBaseUrl);
+        set => Change(Fog.IpxeFilesBaseUrl, Typed.Keep(value, Optional(value)), v => Fog.IpxeFilesBaseUrl = v, nameof(FilesBaseUrl));
     }
 
     public string BaseUrlPlaceholder => FogIpxe.DefaultFilesBaseUrl;

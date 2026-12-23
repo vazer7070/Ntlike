@@ -6,6 +6,7 @@ using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.ViewModels.Deploy;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -34,6 +35,7 @@ public sealed partial class PxeViewModel : PageViewModel
     private readonly ActivityLog _log;
     private readonly IUiDispatcher _dispatcher;
     private readonly IReadOnlyList<PxeBootFileViewModel> _bootFiles;
+    private readonly TypedTexts _typed = new();
 
     [ObservableProperty]
     private PxeFile? _selectedFile;
@@ -158,8 +160,8 @@ public sealed partial class PxeViewModel : PageViewModel
 
     public string? ServerAddress
     {
-        get => Pxe.ServerAddress;
-        set => Change(Pxe.ServerAddress, Optional(value), v => Pxe.ServerAddress = v, nameof(ServerAddress));
+        get => _typed.Show(Pxe.ServerAddress);
+        set => Change(Pxe.ServerAddress, _typed.Keep(value, Optional(value)), v => Pxe.ServerAddress = v, nameof(ServerAddress));
     }
 
     /// <summary>Serveur retenu sans saisie : celui de FOG.</summary>
@@ -167,41 +169,42 @@ public sealed partial class PxeViewModel : PageViewModel
 
     public string? Subnet
     {
-        get => Pxe.Subnet;
-        set => Change(Pxe.Subnet, Optional(value), v => Pxe.Subnet = v, nameof(Subnet));
+        get => _typed.Show(Pxe.Subnet);
+        set => Change(Pxe.Subnet, _typed.Keep(value, Optional(value)), v => Pxe.Subnet = v, nameof(Subnet));
     }
 
     public string SubnetMask
     {
-        get => Pxe.SubnetMask;
-        set => Change(Pxe.SubnetMask, (value ?? string.Empty).Trim(), v => Pxe.SubnetMask = v, nameof(SubnetMask));
+        get => _typed.Show(Pxe.SubnetMask);
+        set => Change(Pxe.SubnetMask, _typed.Keep(value, (value ?? string.Empty).Trim()), v => Pxe.SubnetMask = v, nameof(SubnetMask));
     }
 
     public string? RangeStart
     {
-        get => Pxe.RangeStart;
-        set => Change(Pxe.RangeStart, Optional(value), v => Pxe.RangeStart = v, nameof(RangeStart));
+        get => _typed.Show(Pxe.RangeStart);
+        set => Change(Pxe.RangeStart, _typed.Keep(value, Optional(value)), v => Pxe.RangeStart = v, nameof(RangeStart));
     }
 
     public string? RangeEnd
     {
-        get => Pxe.RangeEnd;
-        set => Change(Pxe.RangeEnd, Optional(value), v => Pxe.RangeEnd = v, nameof(RangeEnd));
+        get => _typed.Show(Pxe.RangeEnd);
+        set => Change(Pxe.RangeEnd, _typed.Keep(value, Optional(value)), v => Pxe.RangeEnd = v, nameof(RangeEnd));
     }
 
     public string? Gateway
     {
-        get => Pxe.Gateway;
-        set => Change(Pxe.Gateway, Optional(value), v => Pxe.Gateway = v, nameof(Gateway));
+        get => _typed.Show(Pxe.Gateway);
+        set => Change(Pxe.Gateway, _typed.Keep(value, Optional(value)), v => Pxe.Gateway = v, nameof(Gateway));
     }
 
     /// <summary>Adresses séparées par une virgule, un point-virgule ou une espace.</summary>
     public string DnsServers
     {
-        get => string.Join("; ", Pxe.DnsServers);
+        get => _typed.Show(string.Join("; ", Pxe.DnsServers));
         set
         {
             var servers = (value ?? string.Empty).Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            _typed.Keep(value, string.Join("; ", servers));
             if (!servers.SequenceEqual(Pxe.DnsServers, StringComparer.Ordinal))
             {
                 Pxe.DnsServers = servers;
@@ -214,8 +217,8 @@ public sealed partial class PxeViewModel : PageViewModel
 
     public string? HttpBootUrl
     {
-        get => Pxe.HttpBootUrl;
-        set => Change(Pxe.HttpBootUrl, Optional(value), v => Pxe.HttpBootUrl = v, nameof(HttpBootUrl));
+        get => _typed.Show(Pxe.HttpBootUrl);
+        set => Change(Pxe.HttpBootUrl, _typed.Keep(value, Optional(value)), v => Pxe.HttpBootUrl = v, nameof(HttpBootUrl));
     }
 
     // ----- Fichiers -----

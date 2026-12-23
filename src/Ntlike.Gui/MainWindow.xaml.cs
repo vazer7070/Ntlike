@@ -1,5 +1,9 @@
 using System.Collections.Specialized;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
 using Ntlike.App.Services;
 using Ntlike.App.ViewModels;
 using Ntlike.Gui.Infrastructure;
@@ -23,9 +27,40 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         Closing += OnClosing;
+
+        // Le clic est annoncé avant l'exécution de la commande du bouton.
+        AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, _) => CommitFocusedField()), handledEventsToo: true);
     }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
+
+    /// <summary>
+    /// Écrit la saisie du champ actif, comme à sa sortie : un raccourci, un bouton qui ne prend pas le focus ou la fermeture de la
+    /// fenêtre laissent le focus dans le champ.
+    /// </summary>
+    private void CommitFocusedField()
+    {
+        if (FocusManager.GetFocusedElement(this) is not TextBox box)
+        {
+            return;
+        }
+
+        BindingOperations.GetBindingExpression(box, TextBox.TextProperty)?.UpdateSource();
+        if (box.TemplatedParent is ComboBox list)
+        {
+            BindingOperations.GetBindingExpression(list, ComboBox.TextProperty)?.UpdateSource();
+        }
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (InputBindings.OfType<InputBinding>().Any(b => b.Gesture.Matches(this, e)))
+        {
+            CommitFocusedField();
+        }
+
+        base.OnPreviewKeyDown(e);
+    }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -59,6 +94,7 @@ public partial class MainWindow : Window
 
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        CommitFocusedField();
         var vm = ViewModel;
         if (vm is null || _shutdownCompleted)
         {

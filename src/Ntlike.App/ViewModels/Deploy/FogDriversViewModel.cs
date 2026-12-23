@@ -125,8 +125,8 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
 
     public string ServerDirectory
     {
-        get => Options.ServerDirectory;
-        set => Change(Options.ServerDirectory, (value ?? string.Empty).Trim(), v => Options.ServerDirectory = v, nameof(ServerDirectory));
+        get => Typed.Show(Options.ServerDirectory);
+        set => Change(Options.ServerDirectory, Typed.Keep(value, (value ?? string.Empty).Trim()), v => Options.ServerDirectory = v, nameof(ServerDirectory));
     }
 
     public ObservableCollection<FogDriverModelRow> Models { get; } = [];
@@ -245,8 +245,8 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
 
     public string? SshHost
     {
-        get => Ssh.Host;
-        set => Change(Ssh.Host, Optional(value), v => Ssh.Host = v, nameof(SshHost));
+        get => Typed.Show(Ssh.Host);
+        set => Change(Ssh.Host, Typed.Keep(value, Optional(value)), v => Ssh.Host = v, nameof(SshHost));
     }
 
     public string? SshHostPlaceholder => FogServerAddress.TryParse(Fog.ServerUrl, out var server) ? server.Host : null;
@@ -274,8 +274,8 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
 
     public string? SshFingerprint
     {
-        get => Ssh.HostKeyFingerprint;
-        set => Change(Ssh.HostKeyFingerprint, Optional(value), v => Ssh.HostKeyFingerprint = v, nameof(SshFingerprint));
+        get => Typed.Show(Ssh.HostKeyFingerprint);
+        set => Change(Ssh.HostKeyFingerprint, Typed.Keep(value, Optional(value)), v => Ssh.HostKeyFingerprint = v, nameof(SshFingerprint));
     }
 
     [RelayCommand]
@@ -294,7 +294,7 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
         string? fingerprint = null;
         var done = await Operation.RunAsync("Clé du serveur", async (_, token) =>
         {
-            var host = SshHost ?? SshHostPlaceholder ?? throw new InvalidOperationException("Indiquez l'adresse du serveur.");
+            var host = Ssh.Host ?? SshHostPlaceholder ?? throw new InvalidOperationException("Indiquez l'adresse du serveur.");
             fingerprint = await Context.Access.ReadSshKeyAsync(host, SshPort, token);
         });
         if (done)

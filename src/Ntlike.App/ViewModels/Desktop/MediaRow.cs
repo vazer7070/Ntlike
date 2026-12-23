@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.App.Services.Remove;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Media;
 
@@ -16,7 +17,7 @@ internal interface IMediaRowOwner
 public sealed partial class MediaRow : ObservableObject
 {
     private readonly IMediaRowOwner _owner;
-    private bool? _isRemoved = false;
+    private RemovalState _state;
 
     internal MediaRow(IMediaRowOwner owner, string path, int level)
     {
@@ -63,7 +64,12 @@ public sealed partial class MediaRow : ObservableObject
     /// <summary>Case « Retirer » (null : une partie du contenu est retirée) ; une écriture inverse le choix.</summary>
     public bool? IsRemoved
     {
-        get => _isRemoved;
+        get => _state switch
+        {
+            RemovalState.Removed => true,
+            RemovalState.Partial => null,
+            _ => false,
+        };
         set
         {
             _owner.Toggle(this);
@@ -71,17 +77,18 @@ public sealed partial class MediaRow : ObservableObject
         }
     }
 
-    /// <summary>« Ajouté » ou « Remplacé ».</summary>
-    public string? Choice => Info is null ? "Ajouté" : Copy is not null ? "Remplacé" : null;
+    /// <summary>« Ajouté », « Remplacé » ou « Conservé » (motif <c>!</c>).</summary>
+    public string? Choice => Info is null ? "Ajouté" : Copy is not null ? "Remplacé" : _state == RemovalState.Kept ? "Conservé" : null;
 
     /// <summary>Danger du retrait demandé, ou null ; il n'est jamais empêché.</summary>
-    public string? Warning => _isRemoved == true && Copy is null && MediaPaths.CriticalFile(Path) is { } critical ? $"Nécessaire au support : {critical}" : null;
+    public string? Warning => _state == RemovalState.Removed && Copy is null && MediaPaths.CriticalFile(Path) is { } critical ? $"Nécessaire au support : {critical}" : null;
 
-    internal void SetRemoved(bool? value)
+    internal void SetState(RemovalState value)
     {
-        if (_isRemoved != value)
+        if (_state != value)
         {
-            _isRemoved = value;
+            _state = value;
+            OnPropertyChanged(nameof(Choice));
             OnPropertyChanged(nameof(IsRemoved));
             OnPropertyChanged(nameof(Warning));
         }

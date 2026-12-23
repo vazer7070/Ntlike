@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Pxe;
 
 namespace Ntlike.App.ViewModels.Deploy;
@@ -10,6 +11,7 @@ public sealed class PxeBootFileViewModel : ObservableObject
     private readonly Action<string?> _write;
     private readonly string? _disabled;
     private readonly Action _changed;
+    private readonly TypedTexts _typed = new();
 
     /// <param name="label">Type de poste.</param>
     /// <param name="defaultFile">Fichier que FOG publie, repris quand le type est proposé à nouveau.</param>
@@ -38,7 +40,7 @@ public sealed class PxeBootFileViewModel : ObservableObject
     /// <summary>Le type de poste reçoit un fichier de démarrage.</summary>
     public bool IsOffered
     {
-        get => File.Length > 0;
+        get => StoredFile.Length > 0;
         set
         {
             if (value != IsOffered)
@@ -50,16 +52,18 @@ public sealed class PxeBootFileViewModel : ObservableObject
 
     public string File
     {
-        get => _read()?.Trim() ?? (_disabled is null ? string.Empty : DefaultFile);
+        get => _typed.Show(StoredFile);
         set
         {
-            var text = (value ?? string.Empty).Trim();
-            if (text != File)
+            var text = _typed.Keep(value, (value ?? string.Empty).Trim());
+            if (text != StoredFile)
             {
                 Write(text.Length == 0 ? _disabled : text);
             }
         }
     }
+
+    private string StoredFile => _read()?.Trim() ?? (_disabled is null ? string.Empty : DefaultFile);
 
     public void Reload()
     {

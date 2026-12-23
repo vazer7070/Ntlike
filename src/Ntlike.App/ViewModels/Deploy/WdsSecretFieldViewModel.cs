@@ -34,6 +34,7 @@ public sealed class WdsSecretFieldViewModel : ObservableObject
     private readonly Action _changed;
     private WdsSecretKind _kind;
     private string _input = string.Empty;
+    private readonly TypedTexts _typed = new();
 
     public WdsSecretFieldViewModel(string label, IEnumerable<ISecretProtector> protectors, Func<SecretValue?> read, Action<SecretValue?> write, Action changed)
     {
@@ -80,6 +81,10 @@ public sealed class WdsSecretFieldViewModel : ObservableObject
             {
                 WriteInput();
             }
+            else if (value == WdsSecretKind.Protected && _read() is { Storage: SecretStorage.Plain, Data: { Length: > 0 } plain } && Protect(plain) is { } secret)
+            {
+                Write(secret);
+            }
 
             Refresh();
         }
@@ -111,11 +116,11 @@ public sealed class WdsSecretFieldViewModel : ObservableObject
     /// <summary>Nom de la variable d'environnement.</summary>
     public string Variable
     {
-        get => _read() is { Storage: SecretStorage.Environment } secret ? secret.Data ?? string.Empty : string.Empty;
+        get => _typed.Show(StoredVariable);
         set
         {
-            var name = (value ?? string.Empty).Trim();
-            if (name != Variable)
+            var name = _typed.Keep(value, (value ?? string.Empty).Trim());
+            if (name != StoredVariable)
             {
                 Write(name.Length == 0 ? null : SecretValue.FromEnvironment(name));
                 OnPropertyChanged();
@@ -123,13 +128,15 @@ public sealed class WdsSecretFieldViewModel : ObservableObject
         }
     }
 
+    private string StoredVariable => _read() is { Storage: SecretStorage.Environment } secret ? secret.Data ?? string.Empty : string.Empty;
+
     /// <summary>Champ de saisie. Sans chiffrement possible, il n'apparaît qu'après le choix de « En clair ».</summary>
     public bool IsTyped => _kind == WdsSecretKind.Plain || (_kind is WdsSecretKind.Protected or WdsSecretKind.None && _protector is not null);
 
     public bool IsVariable => _kind == WdsSecretKind.Environment;
 
     /// <summary>Un secret est enregistré et rien n'est saisi.</summary>
-    public bool IsStored => _input.Length == 0 && _read() is { IsEmpty: false, Storage: SecretStorage.Plain or SecretStorage.Protected };
+    public bool IsStored => _kind is WdsSecretKind.Protected or WdsSecretKind.Plain && _input.Length == 0 && KindOf(_read()) == _kind;
 
     /// <summary>Relit le preset et oublie la saisie.</summary>
     public void Reload()

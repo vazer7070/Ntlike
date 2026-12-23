@@ -1,4 +1,4 @@
-using Ntlike.App.Services.Desktop;
+using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
@@ -97,7 +97,9 @@ public class MediaViewModelTests
 
         // Garder un seul fichier : tout le reste du dossier reste retiré.
         Row(page, @"boot\fonts\a.ttf").IsRemoved = false;
-        Assert.Equal([@"boot\boot.sdi", @"boot\etfsboot.com", @"boot\fonts\b.ttf"], bench.Preset.Media.RemovePaths.Order());
+        Assert.Equal(["boot", @"!boot\fonts\a.ttf"], bench.Preset.Media.RemovePaths);
+        Assert.Equal("Conservé", Row(page, @"boot\fonts\a.ttf").Choice);
+        Assert.Null(Row(page, "boot").IsRemoved);
         Assert.False(Row(page, @"boot\fonts\a.ttf").IsRemoved);
         Assert.True(Row(page, @"boot\fonts\b.ttf").IsRemoved);
     }
@@ -111,7 +113,28 @@ public class MediaViewModelTests
 
         Select(page, @"boot\fonts\a.ttf", "autorun.inf");
         page.Explorer.RestoreCommand.Execute(null);
-        Assert.Equal([@"boot\fonts\b.ttf"], bench.Preset.Media.RemovePaths);
+        Assert.Equal([@"boot\fonts\*.ttf", @"!boot\fonts\a.ttf"], bench.Preset.Media.RemovePaths);
+        Assert.True(Row(page, @"boot\fonts\b.ttf").IsRemoved);
+    }
+
+    /// <summary>Un motif <c>!</c> du preset se voit dans l'explorateur et la liste, et survit aux autres choix.</summary>
+    [Fact]
+    public async Task Un_motif_a_conserver_se_voit_et_reste()
+    {
+        using var bench = CreateBench(new Preset { Media = { RemovePaths = { "boot", @"!boot\etfsboot.com" } } });
+        var page = await OpenAsync(bench, "boot", @"boot\fonts");
+        Assert.Equal(("Conservé", false), (Row(page, @"boot\etfsboot.com").Choice, Row(page, @"boot\etfsboot.com").IsRemoved));
+        Assert.True(Row(page, @"boot\boot.sdi").IsRemoved);
+        page.SelectedTab = 2;
+        Assert.Equal(["boot", @"!boot\etfsboot.com"], page.Removals.Rows.Select(r => r.Pattern));
+
+        Row(page, @"boot\fonts\a.ttf").IsRemoved = false;
+        Row(page, "autorun.inf").IsRemoved = true;
+        Assert.Equal(["boot", @"!boot\etfsboot.com", @"!boot\fonts\a.ttf", "autorun.inf"], bench.Preset.Media.RemovePaths);
+
+        Row(page, @"boot\etfsboot.com").IsRemoved = true;
+        Assert.Equal(["boot", @"!boot\fonts\a.ttf", "autorun.inf"], bench.Preset.Media.RemovePaths);
+        Assert.True(Row(page, @"boot\etfsboot.com").IsRemoved);
     }
 
     [Fact]
@@ -326,5 +349,5 @@ public class MediaViewModelTests
     [InlineData("setup.exe", @"sources\setup.exe", false)]
     [InlineData(@"..\dehors", "dehors", false)]
     public void Un_motif_designe_un_element_ou_son_dossier(string pattern, string path, bool expected) =>
-        Assert.Equal(expected, MediaRemovals.IsRemoved([pattern], path));
+        Assert.Equal(expected, PathRemovals.Evaluate(path, new RemovalRules([pattern], [])).State == RemovalState.Removed);
 }

@@ -74,7 +74,17 @@
                   </Grid>
                   <TextBlock DockPanel.Dock="Left" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"
                              Foreground="{StaticResource TextSecondaryBrush}" Text="{Binding Icon}" />
-                  <TextBlock Text="{Binding Name}" Style="{StaticResource TrimmedCell}" />
+                  <TextBlock Text="{Binding Name}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
                 </DockPanel>
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>

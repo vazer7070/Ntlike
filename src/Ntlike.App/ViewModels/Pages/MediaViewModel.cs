@@ -44,7 +44,7 @@ public sealed partial class MediaViewModel : AdditionPageViewModel
         [
             new PatternSource("Support", "media.removePaths", () => Session.Preset.Media.RemovePaths, @"sources\fr-fr\*.txt", CountAsync)
             {
-                Normalize = path => MediaRemovals.Normalize(path, Session.MediaRoot),
+                Normalize = path => PathRemovals.Normalize(path, Session.MediaRoot),
             },
         ], validator, OnRemovalsChanged)
         {

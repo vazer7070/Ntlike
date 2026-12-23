@@ -98,11 +98,10 @@ public sealed partial class MediaExplorerViewModel : ObservableObject, IMediaRow
     public void Refresh()
     {
         Rows.ReplaceAll(HasMedia ? Visible(string.Empty, 0) : []);
+        var rules = new RemovalRules(RemovePaths, []);
         foreach (var row in Rows)
         {
-            row.SetRemoved(row.Info is null ? false
-                : MediaRemovals.IsRemoved(RemovePaths, row.Path) ? true
-                : MediaRemovals.IsPartlyRemoved(RemovePaths, row.Path) ? null : false);
+            row.SetState(row.Info is null ? RemovalState.None : PathRemovals.Evaluate(row.Path, rules).State);
         }
 
         AddFilesCommand.NotifyCanExecuteChanged();
@@ -206,7 +205,7 @@ public sealed partial class MediaExplorerViewModel : ObservableObject, IMediaRow
         var changed = false;
         foreach (var path in paths)
         {
-            changed |= remove ? MediaRemovals.Remove(RemovePaths, path) : MediaRemovals.Restore(RemovePaths, path, Children);
+            changed |= remove ? PathRemovals.Remove(RemovePaths, path, [], Siblings) : PathRemovals.Restore(RemovePaths, path, []);
         }
 
         // Une copie vers l'élément retiré, ou rétabli, n'a plus lieu d'être.
@@ -226,7 +225,8 @@ public sealed partial class MediaExplorerViewModel : ObservableObject, IMediaRow
         }
     }
 
-    private IReadOnlyList<string> Children(string folder) => _folders.GetValueOrDefault(folder)?.Select(f => f.RelativePath).ToList() ?? [];
+    private IReadOnlyList<string> Siblings(string path) =>
+        _folders.GetValueOrDefault(ImagePathMatcher.ParentOf(path))?.Select(f => f.RelativePath).ToList() ?? [];
 
     /// <summary>Dossier qui reçoit les ajouts : celui de la première ligne sélectionnée, sinon la racine.</summary>
     private string TargetFolder() => Selection switch

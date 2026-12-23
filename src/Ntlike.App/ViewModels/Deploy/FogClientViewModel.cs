@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.Input;
+using Ntlike.App.Services.Registry;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -47,20 +49,20 @@ public sealed partial class FogClientViewModel : FogSectionViewModel
 
     public string? DownloadUrl
     {
-        get => Fog.ClientDownloadUrl;
-        set => Change(Fog.ClientDownloadUrl, Optional(value), v => Fog.ClientDownloadUrl = v, nameof(DownloadUrl));
+        get => Typed.Show(Fog.ClientDownloadUrl);
+        set => Change(Fog.ClientDownloadUrl, Typed.Keep(value, Optional(value)), v => Fog.ClientDownloadUrl = v, nameof(DownloadUrl));
     }
 
     public string? Sha256
     {
-        get => Fog.ClientMsiSha256;
-        set => Change(Fog.ClientMsiSha256, Optional(value), v => Fog.ClientMsiSha256 = v, nameof(Sha256));
+        get => Typed.Show(Fog.ClientMsiSha256);
+        set => Change(Fog.ClientMsiSha256, Typed.Keep(value, Optional(value)), v => Fog.ClientMsiSha256 = v, nameof(Sha256));
     }
 
     public string? ServerAddress
     {
-        get => Fog.ClientServerAddress;
-        set => Change(Fog.ClientServerAddress, Optional(value), v => Fog.ClientServerAddress = v, nameof(ServerAddress));
+        get => Typed.Show(Fog.ClientServerAddress);
+        set => Change(Fog.ClientServerAddress, Typed.Keep(value, Optional(value)), v => Fog.ClientServerAddress = v, nameof(ServerAddress));
     }
 
     /// <summary>Adresse retenue sans saisie : celle du serveur FOG.</summary>
@@ -99,19 +101,33 @@ public sealed partial class FogClientViewModel : FogSectionViewModel
     [RelayCommand]
     private async Task ComputeHashAsync()
     {
-        var path = MsiPath;
         string? hash = null;
         var done = await Operation.RunAsync("Empreinte du fichier", async (_, token) =>
         {
-            if (path is null)
+            if (string.IsNullOrWhiteSpace(MsiPath))
             {
                 throw new InvalidOperationException("Choisissez d'abord le fichier MSI.");
+            }
+
+            // Mêmes jetons que la planification ; un chemin relatif reste refusé, comme par elle.
+            var path = new PresetPathResolver(Session).CreateContext(Session.Preset).ExpandTokens(MsiPath.Trim());
+
+            if (!WinPath.IsRooted(path))
+            {
+                throw new InvalidOperationException($"Chemin complet attendu : {path}");
+            }
+
+            // Comme le système de fichiers du moteur, qui écrit ses chemins au format Windows.
+            var file = OperatingSystem.IsWindows() ? path : path.Replace('\\', '/');
+            if (!File.Exists(file))
+            {
+                throw new InvalidOperationException($"Fichier introuvable : {path}");
             }
 
             hash = await Task.Run(
                 async () =>
                 {
-                    await using var stream = File.OpenRead(path);
+                    await using var stream = File.OpenRead(file);
                     return Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token).ConfigureAwait(false));
                 },
                 token);

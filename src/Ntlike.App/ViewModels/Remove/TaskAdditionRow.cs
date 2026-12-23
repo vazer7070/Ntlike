@@ -16,6 +16,7 @@ public sealed partial class TaskAdditionRow : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly PresetPathResolver _paths;
     private readonly Action _changed;
+    private readonly TypedTexts _typed = new();
     private bool _usesXml;
     private string? _lastXmlFile;
 
@@ -59,8 +60,8 @@ public sealed partial class TaskAdditionRow : ObservableObject
     /// <summary>Chemin et nom (<c>\Contoso\Inventaire</c>).</summary>
     public string Name
     {
-        get => Task.Name;
-        set => Set(Task.Name, value ?? string.Empty, v => Task.Name = v.Trim(), nameof(Name));
+        get => _typed.Show(Task.Name);
+        set => Set(Task.Name, _typed.Keep(value, (value ?? string.Empty).Trim()), v => Task.Name = v, nameof(Name));
     }
 
     /// <summary>La tâche vient d'un fichier XML ; sinon elle est décrite ici.</summary>
@@ -85,14 +86,14 @@ public sealed partial class TaskAdditionRow : ObservableObject
 
     public string? XmlFile
     {
-        get => Task.XmlFile;
-        set => Set(Task.XmlFile, value, v => Task.XmlFile = PresetPathResolver.Clean(v) ?? string.Empty, nameof(XmlFile));
+        get => _typed.Show(Task.XmlFile);
+        set => Set(Task.XmlFile, _typed.Keep(value, PresetPathResolver.Clean(value) ?? string.Empty), v => Task.XmlFile = v, nameof(XmlFile));
     }
 
     public string? Program
     {
-        get => Task.Program;
-        set => Set(Task.Program, value, v => Task.Program = PresetPathResolver.Clean(v), nameof(Program));
+        get => _typed.Show(Task.Program);
+        set => Set(Task.Program, _typed.Keep(value, PresetPathResolver.Clean(value)), v => Task.Program = v, nameof(Program));
     }
 
     public string? Arguments
@@ -111,8 +112,8 @@ public sealed partial class TaskAdditionRow : ObservableObject
 
     public string Time
     {
-        get => Task.Time;
-        set => Set(Task.Time, value ?? string.Empty, v => Task.Time = v.Trim(), nameof(Time));
+        get => _typed.Show(Task.Time);
+        set => Set(Task.Time, _typed.Keep(value, (value ?? string.Empty).Trim()), v => Task.Time = v, nameof(Time));
     }
 
     public TaskPrincipalKind RunAs
@@ -129,9 +130,9 @@ public sealed partial class TaskAdditionRow : ObservableObject
 
     /// <summary>« Tous les jours à 12:00 », ou « Fichier XML ».</summary>
     public string When => UsesXml ? "Fichier XML"
-        : TriggerChoices.First(c => c.Value == Trigger).Label + (HasTime ? " à " + Time : string.Empty);
+        : TriggerChoices.First(c => c.Value == Trigger).Label + (HasTime ? " à " + Task.Time : string.Empty);
 
-    public string? Command => UsesXml ? XmlFile : string.Join(' ', new[] { Program, Arguments }.Where(t => !string.IsNullOrWhiteSpace(t)));
+    public string? Command => UsesXml ? Task.XmlFile : string.Join(' ', new[] { Task.Program, Arguments }.Where(t => !string.IsNullOrWhiteSpace(t)));
 
     /// <summary>Problème affiché sur la ligne et sous la fiche.</summary>
     [ObservableProperty]
@@ -140,7 +141,7 @@ public sealed partial class TaskAdditionRow : ObservableObject
     [RelayCommand]
     private void BrowseXml()
     {
-        var current = _paths.TryResolve(XmlFile) is { } path ? WinPath.GetDirectoryName(path) : _paths.PresetDirectory;
+        var current = _paths.TryResolve(Task.XmlFile) is { } path ? WinPath.GetDirectoryName(path) : _paths.PresetDirectory;
         if (_dialogs.OpenFile("Tâche exportée", XmlFilter, current) is { } file)
         {
             XmlFile = _paths.ToPortablePath(file);
@@ -152,12 +153,12 @@ public sealed partial class TaskAdditionRow : ObservableObject
     {
         if (UsesXml)
         {
-            return string.IsNullOrWhiteSpace(XmlFile) ? "Fichier XML manquant" : null;
+            return string.IsNullOrWhiteSpace(Task.XmlFile) ? "Fichier XML manquant" : null;
         }
 
-        return string.IsNullOrWhiteSpace(Name.Trim('\\')) ? "Nom manquant"
-            : string.IsNullOrWhiteSpace(Program) ? "Programme manquant"
-            : HasTime && !TimeOnly.TryParseExact(Time, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
+        return string.IsNullOrWhiteSpace(Task.Name.Trim('\\')) ? "Nom manquant"
+            : string.IsNullOrWhiteSpace(Task.Program) ? "Programme manquant"
+            : HasTime && !TimeOnly.TryParseExact(Task.Time, "HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
                 ? "Heure attendue : HH:mm"
                 : null;
     }
