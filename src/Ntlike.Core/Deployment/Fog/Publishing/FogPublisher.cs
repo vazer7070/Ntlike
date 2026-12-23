@@ -894,22 +894,6 @@ public sealed partial class FogPublisher : IDisposable
         }
     }
 
-    /// <summary>Association d'une image ou d'un snapin à un groupe de stockage.</summary>
-    private sealed class FogStorageAssociation : FogEntity
-    {
-        [System.Text.Json.Serialization.JsonPropertyName("imageID")]
-        public int? ImageId { get; set; }
-
-        [System.Text.Json.Serialization.JsonPropertyName("snapinID")]
-        public int? SnapinId { get; set; }
-
-        [System.Text.Json.Serialization.JsonPropertyName("storagegroupID")]
-        public int? StorageGroupId { get; set; }
-
-        [System.Text.Json.Serialization.JsonPropertyName("primary")]
-        public bool? Primary { get; set; }
-    }
-
     private static async Task<string> Sha256Async(string path, CancellationToken cancellationToken)
     {
         var stream = File.OpenRead(path);

@@ -201,7 +201,7 @@ public static class FogDirectImagePlanner
                 Phase = PlanPhase.Publish,
                 IsLongRunning = true,
                 OnFailure = FailurePolicy.Continue,
-                Actions = [action],
+                Actions = [action with { IsRebuilt = true }],
             },
         ];
     }
@@ -211,7 +211,7 @@ public static class FogDirectImagePlanner
     {
         ArgumentNullException.ThrowIfNull(context);
         var fog = context.Preset.Deployment.Fog;
-        return fog.Ssh.Enabled && FogSshSettings.FromPreset(fog) is { } ssh
+        return FogSshSettings.ForImages(fog) is { } ssh
             ? new PublishFogImageAction(fog, Definition(context), ssh, context.Secrets) { Folder = Folder(context) }
             : null;
     }

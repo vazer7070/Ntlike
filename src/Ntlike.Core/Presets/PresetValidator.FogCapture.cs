@@ -92,7 +92,11 @@ public static partial class PresetValidator
                 Warning("NTL-FOG-148", "deployment.fog.imageTypeId", $"Type d'image FOG {Number(type)} remplacé par 1 (disque redimensionnable), celui de l'image faite par NTLike.");
             }
 
-            if (P.Deployment.Fog.Ssh is not { Enabled: true })
+            if (capture.Ssh is { Enabled: true } node)
+            {
+                CheckFogSsh(node, root + ".ssh");
+            }
+            else if (P.Deployment.Fog.Ssh is not { Enabled: true })
             {
                 Warning("NTL-FOG-151", root + ".method", "L'image FOG restera sur cet ordinateur : l'envoi par SSH n'est pas activé.");
             }

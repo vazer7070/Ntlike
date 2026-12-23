@@ -26,7 +26,7 @@ public sealed class UbiquityWriter : LinuxAnswerWriter
         text.Line("netcfg/get_hostname", "string", answers.HostName ?? "ubuntu");
         if (answers.Mirror is { } mirror)
         {
-            PreseedWriter.MirrorAddress(text, mirror, isUbuntu: true);
+            PreseedWriter.MirrorAddress(text, LinuxInstallSources.Mirror(answers.Image, mirror), isUbuntu: true);
         }
 
         if (answers.Proxy is { } proxy)

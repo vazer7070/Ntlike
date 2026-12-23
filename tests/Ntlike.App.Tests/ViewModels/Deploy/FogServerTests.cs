@@ -382,12 +382,12 @@ public class FogServerTests
     {
         using var host = new FogHost();
         host.Page.Server.ServerUrl = FakeFogSite.Url;
-        await host.Page.Drivers.AcceptKeyCommand.ExecuteAsync(null);
+        await host.Page.Drivers.Ssh.AcceptKeyCommand.ExecuteAsync(null);
         Assert.Equal(FakeFogAccess.SshKey, host.Fog.Ssh.HostKeyFingerprint);
-        Assert.Equal("fog.exemple.fr", host.Page.Drivers.SshHostPlaceholder);
+        Assert.Equal("fog.exemple.fr", host.Page.Drivers.Ssh.HostPlaceholder);
 
         host.Access.Failure = new System.Net.Sockets.SocketException(10061);
-        await host.Page.Drivers.AcceptKeyCommand.ExecuteAsync(null);
+        await host.Page.Drivers.Ssh.AcceptKeyCommand.ExecuteAsync(null);
         Assert.NotNull(host.Page.Drivers.Operation.Error);
         Assert.Equal(FakeFogAccess.SshKey, host.Fog.Ssh.HostKeyFingerprint);
     });
@@ -469,10 +469,10 @@ public class FogServerTests
         var page = host.Page;
         page.Server.ServerUrl = FakeFogSite.Url;
         page.Drivers.AddModel("Latitude 5450", folder);
-        page.Drivers.SshEnabled = true;
-        page.Drivers.SshUserName = "deploiement";
-        page.Drivers.SshPassword.Input = "mot-de-passe-ssh";
-        page.Drivers.SshFingerprint = FakeFogAccess.SshKey;
+        page.Drivers.Ssh.Enabled = true;
+        page.Drivers.Ssh.UserName = "deploiement";
+        page.Drivers.Ssh.Password.Input = "mot-de-passe-ssh";
+        page.Drivers.Ssh.Fingerprint = FakeFogAccess.SshKey;
         return page.Drivers;
     }
 

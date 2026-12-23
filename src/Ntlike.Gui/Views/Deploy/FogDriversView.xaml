@@ -68,31 +68,7 @@
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
             <TextBlock Text="Accès SSH" Style="{StaticResource SectionTitleText}" />
-            <CheckBox IsChecked="{Binding SshEnabled}" Content="{Binding SshText}" HorizontalAlignment="Left" />
-            <deploy:FogField Header="Serveur">
-              <TextBox Text="{Binding SshHost, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding SshHostPlaceholder}" />
-            </deploy:FogField>
-            <deploy:FogField Header="Port">
-              <TextBox Text="{Binding SshPort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
-            </deploy:FogField>
-            <deploy:FogField Header="Compte">
-              <TextBox Text="{Binding SshUserName, UpdateSourceTrigger=PropertyChanged}" />
-            </deploy:FogField>
-            <deploy:FogField Header="Mot de passe" ToolTip="Du compte, ou de la clé privée">
-              <ContentControl Content="{Binding SshPassword}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            </deploy:FogField>
-            <deploy:FogField Header="Clé privée">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Parcourir…" Command="{Binding BrowseKeyCommand}" />
-                <TextBox Text="{Binding SshKeyFile, UpdateSourceTrigger=PropertyChanged}" />
-              </DockPanel>
-            </deploy:FogField>
-            <deploy:FogField Header="Empreinte du serveur">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Lire et accepter" Command="{Binding AcceptKeyCommand}" />
-                <TextBox Text="{Binding SshFingerprint, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="SHA256:…" />
-              </DockPanel>
-            </deploy:FogField>
+            <ContentControl Content="{Binding Ssh}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}">
               <Button Content="Envoyer maintenant" Command="{Binding SendCommand}" Style="{StaticResource PrimaryButton}" />

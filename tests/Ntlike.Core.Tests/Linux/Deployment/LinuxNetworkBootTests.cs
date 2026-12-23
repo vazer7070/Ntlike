@@ -9,12 +9,16 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Deployment.Fog;
 using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Linux.Deployment;
@@ -31,6 +35,8 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
     [InlineData(LinuxImageKind.Casper, LinuxInstaller.Subiquity, "autoinstall ds=nocloud\\;s=/cdrom/ntlike/auto/", LinuxNetworkSource.Http, "autoinstall ds=nocloud;s=/cdrom/ntlike/auto/ ip=dhcp url=${ntl-url}/image.iso cloud-config-url=/dev/null")]
     [InlineData(LinuxImageKind.Casper, LinuxInstaller.Subiquity, "autoinstall ip=eth0:dhcp", LinuxNetworkSource.Nfs, "autoinstall ip=dhcp netboot=nfs nfsroot=" + Nfs)]
     [InlineData(LinuxImageKind.DebianLive, LinuxInstaller.Calamares, "boot=live components", LinuxNetworkSource.Http, "boot=live components ip=dhcp fetch=${ntl-url}/live/a.squashfs")]
+    [InlineData(LinuxImageKind.DebianLive, LinuxInstaller.Calamares, "boot=live hooks=medium", LinuxNetworkSource.Http, "boot=live hooks=${ntl-url}/live/config-hooks/0900-ntlike ip=dhcp fetch=${ntl-url}/live/a.squashfs")]
+    [InlineData(LinuxImageKind.DebianLive, LinuxInstaller.Calamares, "boot=live hooks=medium", LinuxNetworkSource.Nfs, "boot=live hooks=medium ip=dhcp netboot=nfs nfsroot=" + Nfs)]
     [InlineData(LinuxImageKind.Anaconda, LinuxInstaller.Anaconda, "inst.stage2=hd:LABEL=ALMA inst.ks=hd:LABEL=ALMA:/ntlike/auto.ks quiet", LinuxNetworkSource.Http, "inst.ks=${ntl-url}/ntlike/auto.ks quiet ip=dhcp inst.stage2=${ntl-url}")]
     [InlineData(LinuxImageKind.Anaconda, LinuxInstaller.Anaconda, "inst.stage2=hd:LABEL=ALMA", LinuxNetworkSource.Nfs, "ip=dhcp inst.stage2=${ntl-url}")]
     [InlineData(LinuxImageKind.LiveOs, LinuxInstaller.Anaconda, "root=live:CDLABEL=F rd.live.image", LinuxNetworkSource.Http, "root=live:${ntl-url}/live/a.squashfs rd.live.image ip=dhcp")]
@@ -62,6 +68,39 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
             ("https://deb.debian.org/debian/dists/trixie/main/installer-amd64/current/images/netboot/debian-installer/amd64", "netboot/debian-installer/amd64"),
             (LinuxNetworkBootFiles.Published(image)!.Value.Folder, LinuxNetworkBootFiles.Published(image)!.Value.Prefix));
         Assert.Equal(new string('a', 64), LinuxNetworkBootFiles.ReadSums(new string('a', 64) + "  ./netboot/x/linux\n" + new string('b', 64) + "  ./cdrom/linux\n")["netboot/x/linux"]);
+    }
+
+    /// <summary>Les paramètres du noyau l'emportent sur les réponses : ils nomment le même miroir et le même proxy.</summary>
+    [Theory]
+    [InlineData("ubuntu", "amd64", null, null, "mirror/http/hostname=archive.ubuntu.com mirror/http/directory=/ubuntu mirror/http/proxy=")]
+    [InlineData("ubuntu", "arm64", null, null, "mirror/http/hostname=ports.ubuntu.com mirror/http/directory=/ubuntu-ports mirror/http/proxy=")]
+    [InlineData("debian", "arm64", null, null, "mirror/http/hostname=deb.debian.org mirror/http/directory=/debian mirror/http/proxy=")]
+    [InlineData("ubuntu", "amd64", "http://miroir.exemple.lan/ubuntu", "proxy.exemple.lan:3128", "mirror/protocol=http mirror/http/hostname=miroir.exemple.lan mirror/http/directory=/ubuntu mirror/http/proxy=http://proxy.exemple.lan:3128")]
+    [InlineData("debian", "amd64", "https://miroir.exemple.lan:8443/d", null, "mirror/protocol=https mirror/https/hostname=miroir.exemple.lan:8443 mirror/https/directory=/d mirror/https/proxy=")]
+    [InlineData("debian", "amd64", null, "http://poste:p%40ss@proxy:3128", "mirror/http/hostname=deb.debian.org mirror/http/directory=/debian")]
+    public void The_debian_installer_keeps_the_mirror_of_the_preset(string distribution, string architecture, string? mirror, string? proxy, string expected)
+    {
+        var image = (distribution == "ubuntu" ? LinuxSamples.UbuntuLegacy() : LinuxSamples.DebianInstaller()) with { Architecture = architecture, Edition = "netinst" };
+        var preset = Preset(p => p.Deployment.Pxe.ServerAddress = "10.0.0.1");
+        (preset.Linux.Repositories.Mirror, preset.Linux.Network.Proxy.Url) = (mirror, proxy);
+        preset.Linux.Install.Enabled = true;
+        var settings = LinuxNetworkSettings.FromPreset(preset, "/pxe", p => p)!;
+        var entry = LinuxNetworkBoot.Entries(image, settings.Options, null, settings.Mirror)[0];
+        var words = entry.Arguments.Where(a => a.StartsWith("mirror/", StringComparison.Ordinal)).ToList();
+        Assert.Equal("mirror/country=manual " + expected, string.Join(' ', words));
+
+        // Avec les réponses jointes, chaque question du miroir a la même valeur des deux côtés.
+        foreach (var offline in new[] { false, true })
+        {
+            preset.Linux.Install.Offline = offline;
+            var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image };
+            var context = new LinuxPlanContext(new PlanContext(preset, request, new WorkspaceLayout("/travail"), new SecretResolver(), DefaultToolLocator.Instance, new NoPlanInputs()), image);
+            var answers = new PreseedWriter().Write(LinuxAnswers.All(context, new LinuxMediaContent())[0]).Split('\n')
+                .Select(l => l.Split(' ', 4)).Where(l => l.Length > 2 && l[1].StartsWith("mirror/", StringComparison.Ordinal)).ToDictionary(l => l[1], l => l.ElementAtOrDefault(3) ?? string.Empty, StringComparer.Ordinal);
+            Assert.Equal(!offline || proxy is not null, answers.Count > 0);
+            Assert.All(answers, a => Assert.Equal(a.Value, words.FirstOrDefault(w => w.StartsWith(a.Key + "=", StringComparison.Ordinal))?[(a.Key.Length + 1)..] ?? (a.Key.EndsWith("proxy", StringComparison.Ordinal) ? proxy : a.Key == "mirror/protocol" ? "http" : null)));
+            Assert.True(proxy is null || answers.Values.Any(a => a.EndsWith(proxy, StringComparison.Ordinal)));
+        }
     }
 
     [Fact]
@@ -110,6 +149,29 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
         Assert.Contains("set ntl-url http://10.0.0.1/ntlike/Salle-12\n", File.ReadAllText(_temp.Combine("web", "boot.ipxe")), StringComparison.Ordinal);
         Assert.Equal(File.ReadAllBytes(iso), File.ReadAllBytes(_temp.Combine("web", "image.iso")));
 
+        // L'image suivante, dans le même dossier : les fichiers de celle-ci partent, ceux de l'utilisateur restent.
+        folder = folder with { Settings = folder.Settings with { Options = new() { Source = LinuxNetworkSource.Nfs }, Nfs = Nfs } };
+        File.WriteAllText(_temp.Combine("web", "casper", "à moi"), "x");
+        File.WriteAllText(_temp.Combine("dehors"), "x");
+        File.AppendAllLines(_temp.Combine("web", ".ntlike-files"), ["../dehors", "vieux/a/b"]);
+        Directory.CreateDirectory(_temp.Combine("web", "vieux", "a"));
+        File.WriteAllText(_temp.Combine("web", "vieux", "a", "b"), "x");
+        await folder.RunAsync(hosted, CancellationToken.None);
+        Assert.Equal([".ntlike-files", "EFI", "boot.ipxe", "casper", "nfs"], Directory.EnumerateFileSystemEntries(_temp.Combine("web")).Select(p => Path.GetFileName(p)!).Order(StringComparer.Ordinal));
+        Assert.True(File.Exists(_temp.Combine("web", "casper", "à moi")) && File.Exists(_temp.Combine("dehors")));
+        Assert.True(File.Exists(_temp.Combine("web", "nfs", "casper", "filesystem.squashfs")));
+        if (!OperatingSystem.IsWindows())
+        {
+            // Un dossier devenu un lien n'est pas suivi.
+            Directory.Move(_temp.Combine("web", "nfs"), _temp.Combine("ailleurs"));
+            File.CreateSymbolicLink(_temp.Combine("web", "nfs"), _temp.Combine("ailleurs"));
+        }
+
+        await (folder with { Settings = folder.Settings with { Options = new() } }).RunAsync(hosted, CancellationToken.None);
+        Assert.Equal(!OperatingSystem.IsWindows(), File.Exists(_temp.Combine("ailleurs", "casper", "filesystem.squashfs")));
+        Assert.False(OperatingSystem.IsWindows() && Directory.Exists(_temp.Combine("web", "nfs")));
+        Assert.DoesNotContain("nfs", File.ReadAllText(_temp.Combine("web", ".ntlike-files")), StringComparison.Ordinal);
+
         context = Context(p =>
         {
             p.Deployment.Fog.ServerUrl = "https://fog.exemple.fr/fog";
@@ -130,6 +192,43 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
         Assert.Contains(shell.Commands, c => c.Contains("mv '\\''/srv/x.ntlike-new'\\'' '\\''/srv/x'\\''", StringComparison.Ordinal));
     }
 
+    /// <summary>Seul ce que l'envoi ferait partir compte pour la place du serveur.</summary>
+    [Fact]
+    public async Task Room_is_only_needed_for_what_is_sent()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var date = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        LinuxNetworkFile Item(string path, int length) => new(path, length, date, () => new MemoryStream(new byte[length]));
+        var folder = new LinuxNetworkFolder([Item("a.squashfs", 5_000_000), Item("boot.ipxe", 10)], []);
+        var target = _temp.Combine("srv", "image");
+        var publisher = new LinuxNetworkPublisher(new FogDirectImageTests.LocalShell { Programs = FogDirectImageTests.LocalShell.FakeFree(_temp.Combine(), 100) });
+        async Task<int> Problems(bool isRebuilt)
+        {
+            var problems = new List<string>();
+            await publisher.CheckAsync(target, folder, isRebuilt, problems.Add);
+            return problems.Count;
+        }
+
+        Assert.Equal(1, await Problems(false));
+        await publisher.PublishAsync(folder, target);
+        Assert.Equal((0, 1), (await Problems(false), await Problems(true)));
+
+        // Fichier refait, de même nom et de même taille : sa date le renvoie.
+        folder = folder with { Files = [Item("a.squashfs", 5_000_000) with { ModifiedUtc = date.AddMinutes(1) }] };
+        Assert.Equal(1, await Problems(false));
+        Assert.Equal(5_000_000, await publisher.PublishAsync(folder, target));
+
+        // Restes d'un envoi coupé.
+        File.WriteAllText(_temp.Combine("srv", "image") + "/z", "z");
+        Directory.CreateDirectory(target + ".ntlike-new");
+        File.WriteAllText(target + ".ntlike-new/a.squashfs.ntlike-part", new string('x', 5_000_000));
+        Assert.Equal((0, 0), (await Problems(false), await Problems(true)));
+    }
+
     /// <summary>L'ISO servie est celle de cette construction, même quand son chemin ne vient pas du preset.</summary>
     [Fact]
     public void The_iso_asked_for_the_build_is_the_one_served()
@@ -140,6 +239,33 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
         var context = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), DefaultToolLocator.Instance, new NoPlanInputs());
 
         Assert.Equal("/sortie/demande.iso", Assert.IsType<WriteLinuxNetworkAction>(Assert.Single(LinuxNetworkModule.CreateSteps(context, null)).Actions[0]).Iso);
+    }
+
+    /// <summary>Un secret qui ne sert qu'à la construction ne quitte pas l'ordinateur ; les autres sont nommés, jamais montrés.</summary>
+    [Fact]
+    public void Only_the_secrets_of_the_served_image_are_named()
+    {
+        var secret = SecretValue.FromPlain("mot-secret");
+        var preset = Preset(p =>
+        {
+            p.Deployment.Pxe.ServerAddress = "10.0.0.1";
+            p.Linux.Image.Passphrase = secret;
+            p.Linux.Domain.Password = secret;
+            p.Linux.Install.DiskPassphrase = secret;
+            p.Linux.Scripts.Items.Add(new() { Name = "a", Moment = LinuxScriptMoment.Image, SecretArguments = secret });
+            p.Linux.Scripts.Items.Add(new() { Name = "b", Moment = LinuxScriptMoment.FirstBoot, SecretArguments = secret, Enabled = false });
+            p.Linux.Software.Items.Add(new() { Name = "c", SecretArguments = secret });
+        });
+        ValidationIssue? Issue(LinuxImageInfo image) => PresetValidator.Validate(preset, new PresetValidationContext { LinuxImage = image }).SingleOrDefault(i => i.Code == "NTL-PXE-131");
+        Assert.Null(Issue(LinuxSamples.UbuntuServer()));
+
+        // Cet installeur n'a pas de système à modifier : les mêmes étapes partent avec l'image.
+        Assert.Equal(["Arguments secrets de « c »", "Arguments secrets du script « a »"], Issue(LinuxSamples.AlmaLinux())!.Detail!.Split(Environment.NewLine).Order(StringComparer.Ordinal));
+
+        preset.Linux.Network.Wifi.Add(new() { Ssid = "Atelier", Key = secret });
+        Assert.Equal("Clé du réseau Wi-Fi « Atelier »", Issue(LinuxSamples.UbuntuServer())!.Detail);
+        preset.Linux.Output.Iso.Enabled = false;
+        Assert.Null(Issue(LinuxSamples.UbuntuServer()));
     }
 
     [Fact]

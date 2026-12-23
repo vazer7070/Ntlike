@@ -129,6 +129,12 @@ public sealed class FogCaptureOptions
     /// <summary>Façon de faire ; null = <see cref="FogCaptureMethod.Machine"/> pour Windows, <see cref="FogCaptureMethod.Direct"/> pour Linux.</summary>
     public FogCaptureMethod? Method { get; set; }
 
+    /// <summary>
+    /// Méthode directe : accès SSH au nœud de stockage qui garde l'image, quand ce n'est pas le serveur FOG. Sans hôte, l'adresse du nœud
+    /// dans FOG. Non activé, l'image passe par <see cref="FogOptions.Ssh"/>.
+    /// </summary>
+    public FogSshOptions Ssh { get; set; } = new();
+
     /// <summary>Linux : variante de l'image à employer (<c>ubuntu-server</c>) ; null = la première modifiée.</summary>
     public string? Variant { get; set; }
 

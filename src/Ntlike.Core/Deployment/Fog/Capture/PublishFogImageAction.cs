@@ -14,33 +14,55 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
     /// <summary>Dossier de l'image sur l'ordinateur.</summary>
     public required string Folder { get; init; }
 
+    /// <summary>Vrai si le plan refait l'image avant de l'envoyer.</summary>
+    public bool IsRebuilt { get; init; }
+
     public override string Summary => $"Image FOG {Image.Name} vers {Ssh.Host}";
 
     public override IReadOnlyList<string> Details => [Folder, $"{Ssh.UserName}@{Ssh.Host}:{FogImagePublisher.DefaultRoot}/{Image.Path}"];
 
     public override string Command => "fog capture";
 
-    /// <summary>Compte SSH, droits sur <c>/images</c>, puis compte et droits de l'API.</summary>
+    /// <summary>Compte et droits de l'API, nœud de stockage, puis compte SSH, droits et place.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         using var client = await ConnectApiAsync(context, cancellationToken).ConfigureAwait(false);
-        var root = FogImagePublisher.DefaultRoot;
+        FogImage? existing = null;
+        FogImageDestination? destination = null;
         if (client is not null)
         {
             await client.TestConnectionAsync(cancellationToken).ConfigureAwait(false);
-            var existing = await client.FindImageByNameAsync(Image.Name!, cancellationToken).ConfigureAwait(false);
+            existing = await client.FindImageByNameAsync(Image.Name!, cancellationToken).ConfigureAwait(false);
             if (existing?.Protected == true)
             {
                 context.Fail(ProtectedImage);
             }
 
             await FogPublisher.CheckRightsAsync(client, [(FogClasses.Image, existing is null ? FogRight.Create : FogRight.Edit)], context.Fail, cancellationToken).ConfigureAwait(false);
-            root = await RootAsync(client, cancellationToken).ConfigureAwait(false);
+            destination = await FogImageDestination.FindAsync(client, Fog.StorageGroupId, existing?.Id, cancellationToken).ConfigureAwait(false);
         }
 
-        using var shell = await ConnectShellAsync(context, cancellationToken).ConfigureAwait(false);
-        await new FogImagePublisher(shell, root, SudoPassword()).CheckAsync(FogImagePublisher.Files(LocalFolder).Sum(f => f.Length), context.Fail, cancellationToken).ConfigureAwait(false);
+        if (destination?.Problem is { } problem)
+        {
+            context.Warn(problem);
+        }
+
+        var ssh = Access(destination);
+        using var shell = await FogServerShell.OpenAsync(context, ssh, Secrets, cancellationToken).ConfigureAwait(false);
+        if (destination is not null && await destination.IsReachedByAsync(shell, ssh.Host, cancellationToken).ConfigureAwait(false) == false)
+        {
+            if (!HasNodeAccess)
+            {
+                context.Fail(NeedsNodeAccess(destination));
+                return;
+            }
+
+            context.Warn($"Les postes liront l'image sur le nœud {destination.Label}, et non sur {ssh.Host}.");
+        }
+
+        await new FogImagePublisher(shell, destination?.Root ?? FogImagePublisher.DefaultRoot, SudoPassword())
+            .CheckAsync(LocalFolder, PathOf(existing), IsRebuilt, context.Fail, cancellationToken).ConfigureAwait(false);
     }
 
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
@@ -53,34 +75,66 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
             throw new InvalidOperationException(ProtectedImage);
         }
 
-        // Sans dossier demandé, une image connue garde le sien.
-        var path = string.IsNullOrWhiteSpace(Fog.ImagePath) && existing?.Path is { Length: > 0 } known ? known : Image.Path!;
-        var root = client is null ? FogImagePublisher.DefaultRoot : await RootAsync(client, cancellationToken).ConfigureAwait(false);
-        using (var shell = await ConnectShellAsync(context, cancellationToken).ConfigureAwait(false))
+        var path = PathOf(existing);
+        var destination = client is null ? null : await FogImageDestination.FindAsync(client, Fog.StorageGroupId, existing?.Id, cancellationToken).ConfigureAwait(false);
+        var root = destination?.Root ?? FogImagePublisher.DefaultRoot;
+        var ssh = Access(destination);
+        bool? isThere = null;
+        using (var shell = await FogServerShell.OpenAsync(context, ssh, Secrets, cancellationToken).ConfigureAwait(false))
         {
+            isThere = destination is null ? null : await destination.IsReachedByAsync(shell, ssh.Host, cancellationToken).ConfigureAwait(false);
+            if (isThere == false && !HasNodeAccess)
+            {
+                throw new InvalidOperationException(NeedsNodeAccess(destination!));
+            }
+
             var sent = await new FogImagePublisher(shell, root, SudoPassword()).PublishAsync(LocalFolder, path, context.ReportProgress, cancellationToken).ConfigureAwait(false);
-            context.Report($"{FrenchFormat.Size(sent)} envoyés dans {root}/{path}");
+            context.Report($"{FrenchFormat.Size(sent)} envoyés dans {ssh.Host}:{root}/{path}");
         }
 
         if (client is not null)
         {
-            await RegisterAsync(client, existing, path, cancellationToken).ConfigureAwait(false);
+            var id = await RegisterAsync(client, existing, path, cancellationToken).ConfigureAwait(false);
+            if (existing is not null && Fog.StorageGroupId is { } group)
+            {
+                await FogImageDestination.AttachAsync(client, id, group, cancellationToken).ConfigureAwait(false);
+            }
+
             if (existing?.Extra?.TryGetValue("generation", out var generation) == true && generation.ToString() is not ("0" or ""))
             {
                 // Seule une capture par FOS change ce numéro, auquel FOG rattache ses empreintes.
                 context.Warn("Cette image remplace une capture de FOS : le contrôle d'intégrité de FOG la dira différente.");
             }
 
-            context.Report($"Image « {Image.Name} » prête à déployer.");
+            if (isThere == false || destination?.Problem is not null)
+            {
+                context.Warn(destination!.Problem ?? $"Image « {Image.Name} » inscrite, mais les postes la liront sur le nœud {destination.Label}.");
+            }
+            else
+            {
+                context.Report($"Image « {Image.Name} » prête à déployer.");
+            }
         }
     }
 
+    /// <summary>Le preset donne l'accès du nœud de stockage.</summary>
+    private bool HasNodeAccess => Fog.Capture.Ssh is { Enabled: true };
+
+    /// <summary>Accès qui reçoit l'image : sans hôte dans le preset, celui du nœud est à l'adresse que FOG lui connaît.</summary>
+    private FogSshSettings Access(FogImageDestination? destination) =>
+        HasNodeAccess && string.IsNullOrWhiteSpace(Fog.Capture.Ssh!.Host) && destination?.Node?.Ip?.Trim() is { Length: > 0 } address ? Ssh with { Host = address } : Ssh;
+
+    private static string NeedsNodeAccess(FogImageDestination destination) => $"Image à envoyer au nœud de stockage {destination.Label} : indiquez son accès SSH.";
+
     private string ProtectedImage => $"L'image FOG « {Image.Name} » est protégée contre l'écrasement.";
+
+    /// <summary>Sans dossier demandé, une image connue garde le sien.</summary>
+    private string PathOf(FogImage? existing) => string.IsNullOrWhiteSpace(Fog.ImagePath) && existing?.Path is { Length: > 0 } known ? known : Image.Path!;
 
     private string LocalFolder => LocalPathFileSystem.PathForThisComputer(Folder);
 
     /// <summary>Définition conforme aux fichiers : leur type et leur format ne dépendent pas des réglages d'une image déjà connue.</summary>
-    private async Task RegisterAsync(FogApiClient client, FogImage? existing, string path, CancellationToken cancellationToken)
+    private async Task<int> RegisterAsync(FogApiClient client, FogImage? existing, string path, CancellationToken cancellationToken)
     {
         var size = Path.Combine(LocalFolder, "ntlike.size");
         var content = new FogImageDefinition
@@ -98,14 +152,7 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
         var id = existing?.Id ?? (await client.CreateImageAsync(Image, cancellationToken).ConfigureAwait(false)).Id
             ?? throw new InvalidOperationException("FOG n'a pas donné l'identifiant de l'image créée.");
         await client.UpdateImageAsync(id, content, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Racine des images du nœud maître, celui où FOG range une capture.</summary>
-    private async Task<string> RootAsync(FogApiClient client, CancellationToken cancellationToken)
-    {
-        var nodes = (await client.ListStorageNodesAsync(cancellationToken).ConfigureAwait(false)).Data.Where(n => n.IsEnabled != false && !string.IsNullOrWhiteSpace(n.Path)).ToList();
-        var node = nodes.FirstOrDefault(n => n.IsMaster == true && (Fog.StorageGroupId is null || n.StorageGroupId == Fog.StorageGroupId));
-        return (node ?? nodes.FirstOrDefault())?.Path ?? FogImagePublisher.DefaultRoot;
+        return id;
     }
 
     /// <summary>API du serveur ; null sans adresse : seuls les fichiers sont alors envoyés.</summary>
@@ -122,7 +169,5 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
             : await FogApiClient.CreateAsync(options, cancellationToken).ConfigureAwait(false);
     }
 
-    private Task<IFogServerShell> ConnectShellAsync(IHostedActionContext context, CancellationToken cancellationToken) => FogServerShell.OpenAsync(context, Ssh, Secrets, cancellationToken);
-
-    private string? SudoPassword() => Ssh.KeyFile is null ? Secrets.Resolve(Ssh.Password, "Mot de passe SSH du serveur FOG") : null;
+    private string? SudoPassword() => Ssh.KeyFile is null ? Secrets.Resolve(Ssh.Password, Ssh.Purpose) : null;
 }

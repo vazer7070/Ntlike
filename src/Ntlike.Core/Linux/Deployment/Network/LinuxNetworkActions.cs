@@ -1,5 +1,6 @@
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
@@ -14,6 +15,9 @@ public abstract record LinuxNetworkAction(string Iso, LinuxNetworkSettings Setti
     /// <summary>Dossier de travail.</summary>
     public required string Work { get; init; }
 
+    /// <summary>Vrai si le plan fait l'ISO avant cette opération.</summary>
+    public bool IsRebuilt { get; init; }
+
     public override string Command => "pxe linux";
 
     public override string CommandOptions => "--iso " + CommandLine.QuoteAlways(Iso);
@@ -26,7 +30,7 @@ public abstract record LinuxNetworkAction(string Iso, LinuxNetworkSettings Setti
         try
         {
             var boot = await LinuxNetworkBootFiles.GetAsync(media, Settings.Options.BootFiles, LocalPathFileSystem.PathForThisComputer(Work), context, cancellationToken).ConfigureAwait(false);
-            return (media.WebFolder(Settings.Url, Settings.Options, Settings.Nfs, boot), media.NfsFolder(Settings.Options), media);
+            return (media.WebFolder(Settings.Url, Settings.Options, Settings.Nfs, boot, Settings.Mirror), media.NfsFolder(Settings.Options), media);
         }
         catch
         {
@@ -65,6 +69,9 @@ public sealed record WriteLinuxNetworkAction(string Iso, LinuxNetworkSettings Se
             var root = LocalPathFileSystem.PathForThisComputer(Settings.Folder!);
             var total = Math.Max(1, web.Length + nfs.Length);
             long done = 0;
+            var paths = Paths(web, string.Empty).Concat(Paths(nfs, NfsFolderName + "/")).ToList();
+            var list = new LinuxNetworkFolderList(root);
+            list.Begin(paths);
             foreach (var (folder, files) in new[] { (root, web), (Path.Combine(root, NfsFolderName), nfs) })
             {
                 foreach (var file in files.Files)
@@ -85,6 +92,11 @@ public sealed record WriteLinuxNetworkAction(string Iso, LinuxNetworkSettings Se
                 }
             }
 
+            if (list.End(paths) is > 0 and var removed)
+            {
+                context.Report($"Fichiers de l'image précédente retirés : {removed}");
+            }
+
             context.Report($"{FrenchFormat.Size(web.Length + nfs.Length)} dans {root}");
             Announce(context, media);
             if (nfs.Files.Count > 0)
@@ -94,6 +106,8 @@ public sealed record WriteLinuxNetworkAction(string Iso, LinuxNetworkSettings Se
         }
     }
 
+    private static IEnumerable<string> Paths(LinuxNetworkFolder folder, string prefix) => folder.Files.Select(f => f.Path).Concat(folder.Links.Select(l => l.Path)).Select(p => prefix + p);
+
     private static async Task WriteAsync(LinuxNetworkFile file, string path, Action<long> progress, CancellationToken cancellationToken)
     {
         if (new FileInfo(path) is { Exists: true } there && there.Length == file.Length && (there.LastWriteTimeUtc - file.ModifiedUtc).Duration() <= TimeSpan.FromSeconds(2))
@@ -102,7 +116,7 @@ public sealed record WriteLinuxNetworkAction(string Iso, LinuxNetworkSettings Se
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + ".ntlike-new";
+        var temporary = path + LinuxNetworkFolderList.Temporary;
         await using (var source = file.Open())
         await using (var target = File.Create(temporary))
         {
@@ -138,8 +152,30 @@ public sealed record PublishLinuxNetworkAction(string Iso, LinuxNetworkSettings 
         using var shell = await FogServerShell.OpenAsync(context, Ssh, Secrets, cancellationToken).ConfigureAwait(false);
         var publisher = new LinuxNetworkPublisher(shell, SudoPassword());
         var target = await TargetAsync(publisher, cancellationToken).ConfigureAwait(false);
-        var iso = new FileInfo(LocalPathFileSystem.PathForThisComputer(Iso));
-        await publisher.CheckAsync(Settings.NfsFolder ?? target, iso.Exists ? iso.Length : 0, context.Fail, cancellationToken).ConfigureAwait(false);
+        await publisher.CheckAsync(Settings.NfsFolder ?? target, Expected(), IsRebuilt, context.Fail, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Fichiers volumineux à envoyer ; vide si l'ISO n'est pas faite, ou pour l'installeur Debian, dont le noyau et l'initrd ne sont peut-être pas téléchargés.</summary>
+    private LinuxNetworkFolder Expected()
+    {
+        var iso = LocalPathFileSystem.PathForThisComputer(Iso);
+        if (!File.Exists(iso))
+        {
+            return LinuxNetworkFolder.Empty;
+        }
+
+        try
+        {
+            using var media = LinuxNetworkMedia.Open(iso);
+            return Settings.NfsFolder is not null && media.NfsFolder(Settings.Options) is { Files.Count: > 0 } nfs ? nfs
+                : media.Image.Kind == LinuxImageKind.DebianInstaller ? LinuxNetworkFolder.Empty
+                : media.WebFolder(Settings.Url, Settings.Options, Settings.Nfs, null, Settings.Mirror);
+        }
+        catch (Exception ex) when (IsRebuilt && ex is InvalidDataException or IOException)
+        {
+            // Reste d'une construction interrompue : elle est refaite.
+            return LinuxNetworkFolder.Empty;
+        }
     }
 
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)

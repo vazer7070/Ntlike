@@ -59,6 +59,9 @@ Windows n'a jamais démarré : sysprep est inutile. `FogCapturePlanner.CaptureOn
   `d1.original.swapuuids` et `d1pN.img`. Un volume BitLocker ou à moitié éteint est refusé.
 - `FogImagePublisher` envoie dans `/images/dev`, compare les tailles, puis remplace le dossier : un envoi interrompu ne touche pas l'image en
   place, et reprend.
+- `FogImageDestination` choisit le nœud maître du groupe de stockage : celui du preset, sinon le groupe principal de l'image connue, sinon le
+  premier. La machine jointe en SSH dit si l'adresse de ce nœud est la sienne ; sinon il faut `capture.ssh`. Le groupe demandé devient le
+  groupe principal de l'image : c'est là que les postes la lisent, et de là que FOG la recopie.
 - FOG garde pour lui le champ `generation` (`Route::$serverOwnedFields`). Une image qui en remplace une capturée par FOS échoue donc à son
   contrôle d'intégrité, sans effet sur le déploiement tant que `IMAGEVERIFYDEPLOYPOLICY` n'est pas `require`.
 
@@ -82,13 +85,18 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 | Famille | Par le web | Par NFS |
 |---|---|---|
 | Casper (Ubuntu, Mint) | `url=…/image.iso`, l'ISO entière en mémoire | `netboot=nfs nfsroot=` |
-| Debian live | `fetch=…/filesystem.squashfs` | `netboot=nfs nfsroot=` |
-| Installeur Debian | noyau et initrd du réseau, réponses jointes à l'initrd, paquets d'un miroir | — |
+| Debian live | `fetch=…/filesystem.squashfs`, commandes au démarrage par `hooks=ADRESSE` | `netboot=nfs nfsroot=` |
+| Installeur Debian | noyau et initrd du réseau ; réponses, étapes et crochet `finish-install` joints à l'initrd ; paquets d'un miroir | — |
 | Anaconda | `inst.repo=` ou `inst.stage2=` | — |
 | Fedora live | `root=live:…` | — |
 | AutoYaST | `install=` | — |
 | Agama | `root=live:…`, `inst.install_url=` | — |
 | Archiso | `archiso_http_srv=` | `archiso_nfs_srv=` |
+
+- Installeur Debian : les paramètres du noyau l'emportent sur le preseed. `LinuxInstallSources.Mirror` donne donc le miroir des deux ; un proxy avec
+  mot de passe n'est que dans le preseed.
+- Dossier de l'ordinateur : `.ntlike-files` garde les noms écrits ; la préparation suivante retire ceux qui n'en font plus partie, et eux seuls.
+- `CheckAsync` ne demande que la place de ce que `PublishAsync` enverrait ; quand le plan refait l'image (`IsRebuilt`), tout repart.
 
 ## 5. Tests
 

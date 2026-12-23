@@ -10,8 +10,6 @@ namespace Ntlike.Core.Linux.Deployment.Network;
 /// <param name="sudoPassword">Mot de passe de <c>sudo</c> ; null = sans mot de passe.</param>
 public sealed class LinuxNetworkPublisher(IFogServerShell shell, string? sudoPassword = null)
 {
-    private static readonly TimeSpan DatePrecision = TimeSpan.FromSeconds(2);
-
     private readonly FogServerAdministrator _administrator = new(shell, sudoPassword);
 
     /// <summary>Racine web du serveur : celle de l'installation de FOG, sinon la première qui existe.</summary>
@@ -35,14 +33,17 @@ public sealed class LinuxNetworkPublisher(IFogServerShell shell, string? sudoPas
             ?? throw new FogServerShellException("Racine web du serveur introuvable : indiquez deployment.pxe.linux.serverFolder.");
     }
 
-    /// <summary>Contrôle les droits et la place d'un dossier à venir.</summary>
+    /// <summary>Contrôle les droits et la place pour ce que <see cref="PublishAsync"/> enverrait.</summary>
     /// <param name="target">Dossier du serveur.</param>
-    /// <param name="bytes">Taille à envoyer ; 0 = inconnue.</param>
+    /// <param name="folder">Fichiers à envoyer ; vide s'ils ne sont pas encore connus.</param>
+    /// <param name="isRebuilt">Vrai si l'image sera refaite avant l'envoi : rien de ce qui est en place ne servira.</param>
     /// <param name="fail">Reçoit chaque problème.</param>
     /// <param name="cancellationToken">Annulation.</param>
-    public async Task CheckAsync(string target, long bytes, Action<string> fail, CancellationToken cancellationToken = default)
+    public async Task CheckAsync(string target, LinuxNetworkFolder folder, bool isRebuilt, Action<string> fail, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(fail);
+        target = Clean(target);
         if (!await _administrator.IsAllowedAsync(cancellationToken).ConfigureAwait(false))
         {
             fail($"{target} : sudo est refusé au compte SSH.");
@@ -51,7 +52,19 @@ public sealed class LinuxNetworkPublisher(IFogServerShell shell, string? sudoPas
 
         var output = await _administrator.RunAsync(
             $"d={Quote(target)}; while [ ! -d \"$d\" ]; do d=$(dirname \"$d\"); done; df -Pk \"$d\" | awk 'NR==2 {{print $4}}'", target, cancellationToken).ConfigureAwait(false);
-        if (long.TryParse(output.Trim(), out var free) && free * 1024 < bytes)
+        if (!long.TryParse(output.Trim(), out var free) || free * 1024 >= folder.Length)
+        {
+            return;
+        }
+
+        // Un envoi interrompu garde son dossier d'attente ; sinon, l'envoi part de la version en place, par des liens.
+        var present = await FogServerUpload.ReadAsync(shell, target, cancellationToken).ConfigureAwait(false);
+        var waiting = await FogServerUpload.ReadAsync(shell, Staging(target), cancellationToken).ConfigureAwait(false);
+        var known = waiting.Count > 0 ? waiting : present;
+        var bytes = folder.Files.Where(f => isRebuilt || !FogServerUpload.Has(known, f.Path, f.Length, f.ModifiedUtc)).Sum(f => f.Length);
+        var wanted = folder.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+        var freed = waiting.Values.Where(w => !wanted.Contains(w.RelativePath) && !FogServerUpload.Has(present, w.RelativePath, w.Length, w.ModifiedUtc)).Sum(w => w.Length);
+        if ((free * 1024) + freed < bytes)
         {
             fail($"Espace libre sous {target} : {FrenchFormat.Size(free * 1024.0)}, {FrenchFormat.Size(bytes)} à envoyer.");
         }
@@ -64,8 +77,8 @@ public sealed class LinuxNetworkPublisher(IFogServerShell shell, string? sudoPas
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentException.ThrowIfNullOrWhiteSpace(target);
-        target = "/" + target.Trim().Trim('/');
-        var staging = target + ".ntlike-new";
+        target = Clean(target);
+        var staging = Staging(target);
 
         // Copie par liens de la version en place : un envoi interrompu, puis repris, garde ce qui est arrivé.
         await _administrator.RunAsync(
@@ -74,8 +87,8 @@ public sealed class LinuxNetworkPublisher(IFogServerShell shell, string? sudoPas
             target,
             cancellationToken).ConfigureAwait(false);
 
-        var known = (await shell.ListAsync(staging, cancellationToken).ConfigureAwait(false)).ToDictionary(f => f.RelativePath, StringComparer.Ordinal);
-        var pending = folder.Files.Where(f => !(known.TryGetValue(f.Path, out var there) && there.Length == f.Length && (there.ModifiedUtc - f.ModifiedUtc).Duration() <= DatePrecision)).ToList();
+        var known = await FogServerUpload.ReadAsync(shell, staging, cancellationToken).ConfigureAwait(false);
+        var pending = folder.Files.Where(f => !FogServerUpload.Has(known, f.Path, f.Length, f.ModifiedUtc)).ToList();
         var wanted = folder.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
         foreach (var path in known.Keys.Where(k => !wanted.Contains(k)))
         {
@@ -109,6 +122,11 @@ public sealed class LinuxNetworkPublisher(IFogServerShell shell, string? sudoPas
         progress?.Invoke(100);
         return done;
     }
+
+    private static string Clean(string target) => "/" + target.Trim().Trim('/');
+
+    /// <summary>Dossier d'attente, gardé par un envoi interrompu.</summary>
+    private static string Staging(string target) => target + ".ntlike-new";
 
     private static string Parent(string path) => path[..path.LastIndexOf('/')];
 

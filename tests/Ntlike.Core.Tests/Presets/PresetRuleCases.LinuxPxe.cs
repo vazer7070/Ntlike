@@ -1,4 +1,5 @@
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Tests.Shared;
@@ -22,6 +23,11 @@ internal sealed class LinuxPxeRuleCases : IRuleCaseSource
         ["PXE-129 NFS"] = Case("NTL-PXE-129", Warning, "source", (_, o) => o.Source = LinuxNetworkSource.Nfs, LinuxSamples.AlmaLinux()),
         ["PXE-130 durée"] = Case("NTL-PXE-130", Error, "menuSeconds", (_, o) => o.MenuSeconds = -1),
         ["PXE-131 secrets servis"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Identity.Accounts.Add(new() { Name = "marie", Password = SecretValue.PromptAtBuild() })),
+        ["PXE-131 Wi-Fi"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Network.Wifi.Add(new() { Ssid = "Atelier", Key = SecretValue.FromPlain("cle-du-wifi") })),
+        ["PXE-131 partage"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Shares.Add(new() { Password = SecretValue.PromptAtBuild() })),
+        ["PXE-131 script"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Scripts.Items.Add(new() { Moment = LinuxScriptMoment.FirstBoot, SecretArguments = SecretValue.PromptAtBuild() })),
+        ["PXE-131 logiciel de l'installeur"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Software.Items.Add(new() { SecretArguments = SecretValue.PromptAtBuild() }), LinuxSamples.AlmaLinux()),
+        ["PXE-131 proxy"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Network.Proxy.Url = "compte:secret@proxy:3128"),
     };
 
     private static RuleCase Case(string code, Core.Validation.IssueSeverity severity, string? path, Action<Preset, LinuxNetworkOptions> change, LinuxImageInfo? image = null) => new(

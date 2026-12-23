@@ -3,6 +3,9 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Deployment.Wds;
 using Ntlike.Core.Linux.Deployment.Network;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Scripts;
+using Ntlike.Core.Linux.Software;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Presets;
@@ -60,12 +63,9 @@ public static partial class PresetValidator
                 Error("NTL-PXE-130", root + ".menuSeconds", "Durée négative.");
             }
 
-            var identity = P.Linux?.Identity;
-            if (DeploymentSupport.HasSecret(identity?.RootPassword) || Items(identity?.Accounts).Any(a => DeploymentSupport.HasSecret(a.Item.Password))
-                || DeploymentSupport.HasSecret(P.Linux?.Install?.DiskPassphrase) || DeploymentSupport.HasSecret(P.Linux?.Domain?.Password)
-                || (Fog is { Enabled: true, InstallClient: true } && DeploymentSupport.HasSecret(Fog.AgentEnrollmentToken)))
+            if (P.Linux?.Output?.Iso is { Enabled: true } && ServedSecrets().Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } secrets)
             {
-                Warning("NTL-PXE-131", root, "Tout le réseau pourra lire l'image, ses mots de passe chiffrés et ses jetons.");
+                Warning("NTL-PXE-131", root, "Tout le réseau pourra lire l'image et ses secrets.", string.Join(Environment.NewLine, secrets));
             }
 
             if (Fog is { Enabled: true, GenerateIpxeMenu: true })
@@ -98,6 +98,47 @@ public static partial class PresetValidator
                 Warning("NTL-PXE-129", root + ".source", "Cet installeur ne lit pas de partage NFS : les fichiers passent par le web.");
             }
         }
+
+        /// <summary>Libellés des secrets du preset qui restent dans l'image, en clair ou en empreinte.</summary>
+        private IEnumerable<string> ServedSecrets()
+        {
+            const string software = "linux.software.items", scripts = "linux.scripts.items";
+            var linux = P.Linux!;
+
+            // Ce qui ne sert qu'à la construction, ou à rien.
+            var unused = new List<string> { "linux.image." };
+            unused.AddRange(Items(linux.Software?.Items)
+                .Where(s => !s.Item.Enabled || (s.Item is { Moment: LinuxMoment.Image, Kind: not LinuxSoftwareKind.Snap } && Context.LinuxImage?.HasRoot != false)).Select(s => Index(software, s.Index) + "."));
+            unused.AddRange(Items(linux.Scripts?.Items)
+                .Where(s => !s.Item.Enabled || s.Item.Moment == LinuxScriptMoment.Build || (s.Item.Moment == LinuxScriptMoment.Image && Context.LinuxImage?.HasRoot != false)).Select(s => Index(scripts, s.Index) + "."));
+            if (linux.Install is not { Enabled: true })
+            {
+                unused.Add("linux.install.");
+            }
+
+            if (linux.Domain is not { Enabled: true })
+            {
+                unused.Add("linux.domain.");
+            }
+
+            var hasAgent = Fog is { Enabled: true, InstallClient: true };
+            foreach (var secret in PresetSecrets.Find(P).Where(s => DeploymentSupport.HasSecret(s.Secret)))
+            {
+                if (secret.Path.StartsWith("linux.", StringComparison.Ordinal) ? !unused.Any(u => secret.Path.StartsWith(u, StringComparison.Ordinal)) : hasAgent && secret.Path == "deployment.fog.agentEnrollmentToken")
+                {
+                    yield return secret.Purpose;
+                }
+            }
+
+            if (HasCredentials(linux.Network?.Proxy?.Url) || (linux.Install is { Enabled: true } install && HasCredentials(install.Proxy)))
+            {
+                yield return "Mot de passe du proxy";
+            }
+        }
+
+        /// <summary>Vrai si une adresse contient un compte (<c>http://compte:motdepasse@proxy:3128</c>).</summary>
+        private static bool HasCredentials(string? address) =>
+            Has(address) && Uri.TryCreate(address.Contains("://", StringComparison.Ordinal) ? address.Trim() : "http://" + address.Trim(), UriKind.Absolute, out var uri) && uri.UserInfo.Length > 0;
 
         private static bool IsNfsPath(string value) =>
             value.IndexOf(":/", StringComparison.Ordinal) is > 0 and var at && value.All(c => c is > ' ' and <= '~') && WdsPlanner.HostName().IsMatch(value[..at]);

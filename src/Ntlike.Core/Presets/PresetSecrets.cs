@@ -26,6 +26,7 @@ public static partial class PresetSecrets
         ["deployment.fog.agentEnrollmentToken"] = "Jeton d'inscription de l'agent FOG",
         ["deployment.fog.publish.password"] = "Mot de passe du compte FOG",
         ["deployment.fog.ssh.password"] = "Mot de passe SSH du serveur FOG",
+        ["deployment.fog.capture.ssh.password"] = "Mot de passe SSH du nœud de stockage FOG",
         ["deployment.wds.clientPassword"] = "Mot de passe du fichier de réponses client WDS",
         ["deployment.network.sharePassword"] = "Mot de passe du partage du kit de déploiement réseau",
     };

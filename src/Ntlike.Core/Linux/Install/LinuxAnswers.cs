@@ -74,10 +74,15 @@ public sealed class LinuxAnswers
     public IReadOnlyList<string> Questions { get; }
 
     /// <summary>Adresse du miroir, ou null.</summary>
-    public string? Mirror => First(Install.Mirror, Options.Repositories.MirrorBuildOnly ? null : Options.Repositories.Mirror);
+    public string? Mirror => MirrorOf(Options);
 
     /// <summary>Adresse complète du proxy, ou null.</summary>
-    public string? Proxy => First(Install.Proxy, Options.Network.Proxy.Url) is { } url ? (url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url) : null;
+    public string? Proxy => ProxyOf(Options);
+
+    internal static string? MirrorOf(LinuxOptions options) => First(options.Install.Mirror, options.Repositories.MirrorBuildOnly ? null : options.Repositories.Mirror);
+
+    internal static string? ProxyOf(LinuxOptions options) =>
+        First(options.Install.Proxy, options.Network.Proxy.Url) is { } url ? (url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url) : null;
 
     /// <summary>Empreinte du mot de passe du compte ; null sans mot de passe.</summary>
     public string? AccountHash() => Account is null ? null : LinuxAccounts.PasswordHash(

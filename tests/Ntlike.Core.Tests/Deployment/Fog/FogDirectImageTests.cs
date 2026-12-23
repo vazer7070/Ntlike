@@ -165,6 +165,129 @@ public sealed class FogDirectImageTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => Action(Local("c")).RunAsync(context, default));
     }
 
+    /// <summary>L'image va où les postes la liront : le nœud maître de son groupe, par son propre accès si c'est une autre machine.</summary>
+    [Fact]
+    public async Task Image_goes_to_the_node_of_its_storage_group()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var server = new FogServerModel();
+        server.Add("storagegroup", new() { ["name"] = "site B" }, id: 2);
+        server.Add("storagenode", new() { ["name"] = "nas-b", ["isMaster"] = "1", ["isEnabled"] = "1", ["storagegroupID"] = 2, ["ip"] = "203.0.113.7" }, id: 2);
+        server.Add("image", new() { ["name"] = "Postes Linux", ["path"] = "salle12" }, id: 7);
+        server.Add("imageassociation", new() { ["imageID"] = 7, ["storagegroupID"] = 1, ["primary"] = "1" }, id: 70);
+        var local = Local("n");
+        var action = Action(local);
+
+        // Sans accès au nœud, rien ne part ailleurs, et rien n'est dit prêt.
+        action.Fog.StorageGroupId = 2;
+        var context = new Context(server, Images());
+        await action.CheckAsync(context, default);
+        Assert.Equal(["Image à envoyer au nœud de stockage « nas-b » (203.0.113.7) : indiquez son accès SSH."], context.Problems);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => action.RunAsync(context, default));
+        Assert.Empty(server.Writes);
+        Assert.False(Directory.Exists(Images() + "/salle12"));
+
+        var plan = Plan(p =>
+        {
+            p.Deployment.Fog.StorageGroupId = 2;
+            p.Deployment.Fog.Capture.Ssh = new() { Enabled = true, Port = 2222, UserName = "stockage", Password = SecretValue.FromPlain("mot-du-noeud") };
+        });
+        action = plan.Steps.SelectMany(s => s.Actions).OfType<PublishFogImageAction>().Single() with { Folder = local };
+        context = new Context(server, Images());
+        await action.CheckAsync(context, default);
+        await action.RunAsync(context, default);
+        Assert.Empty(context.Problems);
+        Assert.All(context.Connections, c => Assert.Equal(("203.0.113.7", 2222, "stockage", "Mot de passe SSH du nœud de stockage FOG"), (c.Host, c.Port, c.UserName, c.Purpose)));
+        Assert.True(File.Exists(Images() + "/salle12/d1p4.img"));
+        Assert.Contains("Image « Postes Linux » prête à déployer.", context.Messages);
+        Assert.Equal(["1:0", "2:1"], server.All("imageassociation").Select(a => a["storagegroupID"] + ":" + a["primary"]).Order(StringComparer.Ordinal));
+
+        // Sans groupe dans le preset, une image connue reste où elle est.
+        action.Fog.StorageGroupId = null;
+        context = new Context(server, Images());
+        await action.RunAsync(context, default);
+        Assert.Equal("203.0.113.7", context.Connections[^1].Host);
+
+        // Un autre hôte que le nœud, choisi par l'utilisateur, est employé ; l'image n'est pas dite prête.
+        action.Fog.Capture.Ssh.Host = "192.0.2.9";
+        context = new Context(server, Images());
+        action = action with { Ssh = FogSshSettings.ForImages(action.Fog)! };
+        await action.CheckAsync(context, default);
+        await action.RunAsync(context, default);
+        Assert.Empty(context.Problems);
+        Assert.Contains("Les postes liront l'image sur le nœud « nas-b » (203.0.113.7), et non sur 192.0.2.9.", context.Messages);
+        Assert.DoesNotContain(context.Messages, m => m.Contains("prête", StringComparison.Ordinal));
+    }
+
+    /// <summary>FOG connaît son propre nœud par une autre adresse que celle de l'accès SSH : c'est la même machine.</summary>
+    [Fact]
+    public async Task Server_is_known_by_any_of_its_addresses()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        foreach (var address in new[] { "127.0.0.1", System.Net.Dns.GetHostName(), FakeFogServer.ServerUrl.Split('/')[2] })
+        {
+            var server = new FogServerModel();
+            server.Named("storagenode", "principal")["ip"] = address;
+            var context = new Context(server, Images());
+            await Action(Local("s")).CheckAsync(context, default);
+            Assert.True(context.Problems.Count == 0, address + " : " + string.Join('\n', context.Problems));
+        }
+    }
+
+    [Fact]
+    public async Task Group_without_a_node_is_said()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var server = new FogServerModel();
+        server.Add("storagegroup", new() { ["name"] = "site B" }, id: 2);
+        var context = new Context(server, Images());
+        var action = Action(Local("g"));
+        action.Fog.StorageGroupId = 2;
+        await action.CheckAsync(context, default);
+        Assert.Contains("Aucun nœud de stockage actif dans le groupe n° 2 : les postes ne trouveront pas l'image.", context.Messages);
+    }
+
+    /// <summary>Seul ce qui manque compte pour la place : un envoi coupé reprend, une image à refaire repart entière.</summary>
+    [Theory]
+    [InlineData(false, 1, 0)]
+    [InlineData(true, 1, 1)]
+    [InlineData(false, 0, 1)]
+    public async Task Resumed_sending_only_needs_room_for_the_rest(bool isRebuilt, int freeKb, int problems)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var local = Local("e");
+        File.WriteAllText(local + "/d1p4.img", new string('x', 5_000_000));
+        var staging = Directory.CreateDirectory(Images() + "/dev/ntlike-Postes-Linux").FullName;
+        File.Copy(local + "/d1p4.img", staging + "/d1p4.img");
+        File.SetLastWriteTimeUtc(staging + "/d1p4.img", File.GetLastWriteTimeUtc(local + "/d1p4.img"));
+        var context = new Context(new FogServerModel(), Images()) { Programs = LocalShell.FakeFree(_directory, freeKb) };
+
+        await (Action(local) with { IsRebuilt = isRebuilt }).CheckAsync(context, default);
+        Assert.Equal(problems, context.Problems.Count);
+
+        // Un reste d'envoi, effacé avant la suite, rend sa place.
+        File.WriteAllText(staging + "/d1p4.img.ntlike-part", new string('x', 6_000_000));
+        context.Problems.Clear();
+        await (Action(local) with { IsRebuilt = isRebuilt }).CheckAsync(context, default);
+        Assert.Empty(context.Problems);
+    }
+
     [Fact]
     public async Task Check_says_when_the_folder_is_missing()
     {
@@ -219,6 +342,11 @@ public sealed class FogDirectImageTests : IDisposable
     {
         public LocalShell? Shell { get; private set; }
 
+        public List<FogSshSettings> Connections { get; } = [];
+
+        /// <summary>Dossier de programmes du serveur, avant ceux du système.</summary>
+        public string? Programs { get; init; }
+
         public List<string> Messages { get; } = [];
 
         public List<string> Problems { get; } = [];
@@ -252,12 +380,31 @@ public sealed class FogDirectImageTests : IDisposable
             return Task.FromResult(server.Client());
         }
 
-        public Task<IFogServerShell> ConnectAsync(FogSshSettings settings, ISecretResolver secrets, CancellationToken cancellationToken) => Task.FromResult<IFogServerShell>(Shell = new LocalShell());
+        public Task<IFogServerShell> ConnectAsync(FogSshSettings settings, ISecretResolver secrets, CancellationToken cancellationToken)
+        {
+            Connections.Add(settings);
+            return Task.FromResult<IFogServerShell>(Shell = new LocalShell { Programs = Programs });
+        }
     }
 
     internal sealed class LocalShell : IFogServerShell
     {
         public List<string> Uploaded { get; } = [];
+
+        public string? Programs { get; init; }
+
+        /// <summary>Dossier d'un <c>df</c> qui annonce cette place.</summary>
+        public static string FakeFree(string directory, long kb)
+        {
+            var tools = Directory.CreateDirectory(Path.Combine(directory, "tools")).FullName;
+            File.WriteAllText(tools + "/df", $"#!/bin/sh\necho titre\necho 'disque 9 9 {kb} 9 /'\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(tools + "/df", (UnixFileMode)0x1ED);
+            }
+
+            return tools;
+        }
 
         public void Dispose()
         {
@@ -290,7 +437,13 @@ public sealed class FogDirectImageTests : IDisposable
 
         public async Task<FogServerCommandResult> RunAsync(string command, string? input, CancellationToken cancellationToken)
         {
-            using var process = Process.Start(new ProcessStartInfo("sh", ["-c", command]) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true })!;
+            var start = new ProcessStartInfo("sh", ["-c", command]) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
+            if (Programs is not null)
+            {
+                start.Environment["PATH"] = Programs + ":" + start.Environment["PATH"];
+            }
+
+            using var process = Process.Start(start)!;
             await process.StandardInput.WriteAsync(input);
             process.StandardInput.Close();
             var output = await process.StandardOutput.ReadToEndAsync(cancellationToken) + await process.StandardError.ReadToEndAsync(cancellationToken);

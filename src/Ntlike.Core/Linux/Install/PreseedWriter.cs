@@ -255,7 +255,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         List<string> services = [];
         if (usesMirror)
         {
-            var scheme = MirrorAddress(text, answers.Mirror ?? (isUbuntu ? "http://archive.ubuntu.com/ubuntu" : "http://deb.debian.org/debian"), isUbuntu);
+            var scheme = MirrorAddress(text, LinuxInstallSources.Mirror(answers.Image, answers.Mirror), isUbuntu);
             text.Line($"mirror/{scheme}/proxy", "string", answers.Proxy);
             var hasBackports = options.Suites.Any(s => s.Trim().EndsWith("backports", StringComparison.Ordinal));
             var components = options.Components.Select(c => c.Trim()).ToList();
@@ -289,6 +289,11 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         else
         {
             text.Line("apt-setup/no_mirror", true);
+            if (answers.Proxy is { } proxy)
+            {
+                // Démarré par le réseau, l'installeur prend quand même un miroir (LinuxNetworkBoot).
+                text.Line($"mirror/{LinuxInstallSources.Mirror(answers.Image, answers.Mirror).Scheme}/proxy", "string", proxy);
+            }
         }
 
         // Vide sans miroir : l'installeur chercherait le serveur de sécurité et s'arrêterait sur son absence.
@@ -298,9 +303,8 @@ public sealed class PreseedWriter : LinuxAnswerWriter
     }
 
     /// <summary>Adresse d'un miroir ; ubiquity la lit aussi. Rend le protocole.</summary>
-    internal static string MirrorAddress(PreseedText text, string mirror, bool isUbuntu)
+    internal static string MirrorAddress(PreseedText text, Uri url, bool isUbuntu)
     {
-        var url = Uri.TryCreate(mirror, UriKind.Absolute, out var parsed) ? parsed : new Uri("http://deb.debian.org/debian");
         text.Line("mirror/country", "string", "manual");
         text.Line("mirror/protocol", isUbuntu ? "select" : "string", url.Scheme);
         text.Line($"mirror/{url.Scheme}/hostname", "string", url.Authority);

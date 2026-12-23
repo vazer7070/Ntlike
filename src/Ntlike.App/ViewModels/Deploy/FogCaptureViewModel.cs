@@ -18,6 +18,10 @@ public sealed partial class FogCaptureViewModel : FogSectionViewModel
         VirtualSwitch = new FogTextFieldViewModel("Premier commutateur externe", () => Options.VirtualSwitch, v => Options.VirtualSwitch = v, FieldChanged);
         Edition = new FogIdFieldViewModel("Première édition", () => Options.EditionIndex, v => Options.EditionIndex = v, FieldChanged);
         Variant = new FogTextFieldViewModel("Première variante", () => Options.Variant, v => Options.Variant = v, FieldChanged);
+        NodeSsh = new FogSshAccessViewModel("Nœud de stockage sur une autre machine", context, Operation, () => Options.Ssh, () => null, FieldChanged)
+        {
+            IsCompact = true,
+        };
         Session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ProjectSession.LinuxImage))
@@ -49,10 +53,15 @@ public sealed partial class FogCaptureViewModel : FogSectionViewModel
     public FogCaptureMethod Method
     {
         get => FogDirectImagePlanner.Method(Session.Preset);
-        set => Change(Method, value, v => Options.Method = v, nameof(Method), nameof(IsMachine), nameof(HasEdition), nameof(HasDiskSize));
+        set => Change(Method, value, v => Options.Method = v, nameof(Method), nameof(IsMachine), nameof(IsDirect), nameof(HasEdition), nameof(HasDiskSize));
     }
 
     public bool IsMachine => Method == FogCaptureMethod.Machine;
+
+    public bool IsDirect => !IsMachine;
+
+    /// <summary>Accès SSH au nœud qui garde l'image, quand ce n'est pas le serveur FOG.</summary>
+    public FogSshAccessViewModel NodeSsh { get; }
 
     public bool HasEdition => IsWindows;
 
@@ -133,6 +142,7 @@ public sealed partial class FogCaptureViewModel : FogSectionViewModel
     public override void Reload()
     {
         Variant.Reload();
+        NodeSsh.Reload();
         VirtualSwitch.Reload();
         Edition.Reload();
         base.Reload();

@@ -56,13 +56,12 @@ public static partial class PresetValidator
 
             if (fog.Ssh is { Enabled: true } ssh)
             {
-                CheckFogSsh(ssh);
+                CheckFogSsh(ssh, "deployment.fog.ssh");
             }
         }
 
-        private void CheckFogSsh(FogSshOptions ssh)
+        private void CheckFogSsh(FogSshOptions ssh, string root)
         {
-            const string root = "deployment.fog.ssh";
             if (Has(ssh.Host) && !WdsPlanner.HostName().IsMatch(ssh.Host.Trim()) && !System.Net.IPAddress.TryParse(ssh.Host.Trim(), out _))
             {
                 Error("NTL-FOG-141", root + ".host", $"Serveur SSH {Show(ssh.Host)} : nom ou adresse IP attendu.");

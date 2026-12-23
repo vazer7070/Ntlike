@@ -34,9 +34,9 @@ public static class LinuxInstallSources
         }
 
         var isUbuntu = image.Distribution == "ubuntu";
-        var isMain = !isUbuntu || image.Architecture is "amd64" or "i386" or null;
+        var isMain = IsMain(image);
         var own = First(options.Install.Mirror, options.Repositories.Mirror);
-        var mirror = own ?? (isUbuntu ? isMain ? "http://archive.ubuntu.com/ubuntu" : "http://ports.ubuntu.com/ubuntu-ports" : "http://deb.debian.org/debian");
+        var mirror = own ?? Publisher(image);
 
         // Un miroir d'Ubuntu porte aussi la suite de sécurité ; celle de Debian est une autre archive.
         var security = First(options.Repositories.SecurityMirror) ?? (!isUbuntu ? "http://security.debian.org/debian-security" : own is null && isMain ? "http://security.ubuntu.com/ubuntu" : mirror);
@@ -50,6 +50,16 @@ public static class LinuxInstallSources
             .. suites.Select(s => s.StartsWith(name, StringComparison.Ordinal) ? s : $"{name}-{s}").Except([name, name + "-updates", name + "-security"]).Select(s => $"{mirror} {s} {components}"),
         ];
     }
+
+    /// <summary>Archive de la distribution, sans miroir choisi.</summary>
+    internal static string Publisher(LinuxImageInfo image) => image.Distribution != "ubuntu" ? "http://deb.debian.org/debian"
+        : IsMain(image) ? "http://archive.ubuntu.com/ubuntu" : "http://ports.ubuntu.com/ubuntu-ports";
+
+    /// <summary>Miroir que demande l'installeur Debian : celui du preset, sinon l'archive de la distribution.</summary>
+    internal static Uri Mirror(LinuxImageInfo image, string? mirror) => Uri.TryCreate(mirror, UriKind.Absolute, out var own) ? own : new Uri(Publisher(image));
+
+    /// <summary>Architecture de l'archive principale d'Ubuntu ; les autres sont dans la sienne.</summary>
+    private static bool IsMain(LinuxImageInfo image) => image.Distribution != "ubuntu" || image.Architecture is "amd64" or "i386" or null;
 
     private static string? First(params string?[] values) => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim().TrimEnd('/');
 }

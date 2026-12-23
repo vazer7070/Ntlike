@@ -357,6 +357,22 @@ public sealed class FogStorageGroup : FogEntity
     public string? TrustedCidrs { get; set; }
 }
 
+/// <summary>Association d'une image ou d'un snapin à un groupe de stockage.</summary>
+internal sealed class FogStorageAssociation : FogEntity
+{
+    [JsonPropertyName("imageID")]
+    public int? ImageId { get; set; }
+
+    [JsonPropertyName("snapinID")]
+    public int? SnapinId { get; set; }
+
+    [JsonPropertyName("storagegroupID")]
+    public int? StorageGroupId { get; set; }
+
+    [JsonPropertyName("primary")]
+    public bool? Primary { get; set; }
+}
+
 /// <summary>Nœud de stockage (<c>/storagenode</c>). Le mot de passe et la clé ne sont jamais renvoyés.</summary>
 public sealed class FogStorageNode : FogEntity
 {

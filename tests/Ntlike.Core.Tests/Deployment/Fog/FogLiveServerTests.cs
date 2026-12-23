@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 
@@ -381,6 +383,49 @@ public class FogLiveServerTests
         }
 
         await client.DeleteImageAsync(image.Id!.Value);
+    }
+
+    /// <summary>Une image faite sans machine va au nœud de son groupe, et y devient l'image que FOG donne aux postes.</summary>
+    [LiveFogFact]
+    public async Task Image_MovesToTheStorageGroupOfThePreset()
+    {
+        using var client = await ConnectAsync();
+        var image = (await client.CreateImageAsync(Image(Unique("fx-image")))).Id!.Value;
+        var first = await FogImageDestination.FindAsync(client, null, image, default);
+        Assert.NotNull(first.Node);
+
+        var group = await CreateAsync(client, FogClasses.StorageGroup, new() { ["name"] = Unique("fx-groupe") });
+        Assert.NotNull((await FogImageDestination.FindAsync(client, group, image, default)).Problem);
+        var node = await CreateAsync(client, FogClasses.StorageNode, new()
+        {
+            ["name"] = Unique("fx-noeud"), ["storagegroupID"] = group, ["isMaster"] = 1, ["isEnabled"] = 1, ["ip"] = "203.0.113.7", ["path"] = "/images-b", ["ftppath"] = "/images-b", ["user"] = "essai", ["pass"] = "essai", ["maxClients"] = 1,
+        });
+        try
+        {
+            var asked = await FogImageDestination.FindAsync(client, group, image, default);
+            Assert.Equal((group, node, "203.0.113.7", "/images-b"), (asked.GroupId, asked.Node?.Id, asked.Node?.Ip, asked.Root));
+
+            for (var i = 0; i < 2; i++)
+            {
+                await FogImageDestination.AttachAsync(client, image, group, default);
+                var rows = (await client.ListAllAsync<FogStorageAssociation>(FogClasses.ImageAssociation)).Where(a => a.ImageId == image).ToList();
+                Assert.Equal([(first.GroupId, false), (group, true)], rows.Select(r => (r.StorageGroupId, r.Primary == true)).OrderBy(r => r.StorageGroupId));
+            }
+
+            Assert.Equal(node, (await FogImageDestination.FindAsync(client, null, image, default)).Node?.Id);
+        }
+        finally
+        {
+            await client.DeleteImageAsync(image);
+            await client.DeleteAsync(FogClasses.StorageNode, node);
+            await client.DeleteAsync(FogClasses.StorageGroup, group);
+        }
+    }
+
+    private static async Task<int> CreateAsync(FogApiClient client, string fogClass, JsonObject content)
+    {
+        var id = (await client.SendAsync(HttpMethod.Post, fogClass, body: content))!.Value.GetProperty("id");
+        return id.ValueKind == JsonValueKind.Number ? id.GetInt32() : int.Parse(id.GetString()!, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>NTLike ne crée pas de groupe : appel direct à l'API pour préparer le test.</summary>

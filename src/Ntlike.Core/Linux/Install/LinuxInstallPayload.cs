@@ -16,6 +16,9 @@ public static class LinuxInstallPayload
     /// <summary>Lanceur, dans le dossier <see cref="LinuxMedia.PayloadFolder"/> du support.</summary>
     public const string Launcher = "install.sh";
 
+    /// <summary>Programme de l'initrd que l'installeur Debian lance à la fin (<c>install/hook.sh</c>) ; <c>ntl_installer_hook</c> le pose au même endroit.</summary>
+    internal const string DebianHook = "usr/lib/finish-install.d/06zntlike";
+
     /// <summary>Fichier que le lanceur laisse au premier démarrage : les étapes de fin d'installation sont faites. Effacé avec le dossier.</summary>
     internal const string Mark = LinuxFirstBoot.Folder + "/installed";
 

@@ -107,15 +107,14 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
     public FogDriversViewModel(FogContext context)
         : base(context)
     {
-        SshPassword = Secret("Mot de passe", () => Ssh.Password, v => Ssh.Password = v);
+        Ssh = new FogSshAccessViewModel(
+            "Envoyer les fichiers par SSH", context, Operation, () => Fog.Ssh, () => FogServerAddress.TryParse(Fog.ServerUrl, out var server) ? server.Host : null, FieldChanged);
         LoadModels();
     }
 
     public override IReadOnlyList<string> IssuePaths => ["modelDrivers", "ssh"];
 
     private FogModelDriverOptions Options => Fog.ModelDrivers;
-
-    private FogSshOptions Ssh => Fog.Ssh;
 
     public bool Enabled
     {
@@ -235,73 +234,8 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
         return row;
     }
 
-    // ----- SSH -----
-
-    public bool SshEnabled
-    {
-        get => Ssh.Enabled;
-        set => Change(Ssh.Enabled, value, v => Ssh.Enabled = v, nameof(SshEnabled));
-    }
-
-    public string? SshHost
-    {
-        get => Typed.Show(Ssh.Host);
-        set => Change(Ssh.Host, Typed.Keep(value, Optional(value)), v => Ssh.Host = v, nameof(SshHost));
-    }
-
-    public string? SshHostPlaceholder => FogServerAddress.TryParse(Fog.ServerUrl, out var server) ? server.Host : null;
-
-    public int SshPort
-    {
-        get => Ssh.Port;
-        set => Change(Ssh.Port, value, v => Ssh.Port = v, nameof(SshPort));
-    }
-
-    public string? SshUserName
-    {
-        get => Ssh.UserName;
-        set => Change(Ssh.UserName, Verbatim(value), v => Ssh.UserName = v, nameof(SshUserName));
-    }
-
-    /// <summary>Mot de passe du compte, ou de la clé privée.</summary>
-    public FogSecretFieldViewModel SshPassword { get; }
-
-    public string? SshKeyFile
-    {
-        get => Ssh.KeyFile;
-        set => Change(Ssh.KeyFile, Verbatim(value), v => Ssh.KeyFile = v, nameof(SshKeyFile));
-    }
-
-    public string? SshFingerprint
-    {
-        get => Typed.Show(Ssh.HostKeyFingerprint);
-        set => Change(Ssh.HostKeyFingerprint, Typed.Keep(value, Optional(value)), v => Ssh.HostKeyFingerprint = v, nameof(SshFingerprint));
-    }
-
-    [RelayCommand]
-    private void BrowseKey()
-    {
-        if (Context.Dialogs.OpenFile("Clé privée", "Tous les fichiers (*.*)|*.*") is { } path)
-        {
-            SshKeyFile = path;
-        }
-    }
-
-    /// <summary>Lit la clé du serveur et retient son empreinte.</summary>
-    [RelayCommand]
-    private async Task AcceptKeyAsync()
-    {
-        string? fingerprint = null;
-        var done = await Operation.RunAsync("Clé du serveur", async (_, token) =>
-        {
-            var host = Ssh.Host ?? SshHostPlaceholder ?? throw new InvalidOperationException("Indiquez l'adresse du serveur.");
-            fingerprint = await Context.Access.ReadSshKeyAsync(host, SshPort, token);
-        });
-        if (done)
-        {
-            SshFingerprint = fingerprint;
-        }
-    }
+    /// <summary>Accès SSH au serveur.</summary>
+    public FogSshAccessViewModel Ssh { get; }
 
     // ----- Envoi -----
 
@@ -364,7 +298,7 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
 
     public override void OnVisibleChanged(bool isVisible)
     {
-        OnPropertyChanged(nameof(SshHostPlaceholder));
+        Ssh.RefreshPlaceholder();
         if (isVisible && _serverModels.Count == 0)
         {
             _ = ReadServerModelsAsync();
@@ -374,15 +308,13 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
     public override void Reload()
     {
         LoadModels();
-        SshPassword.Reload();
+        Ssh.Reload();
         Operation.Clear();
         base.Reload();
     }
 
     /// <summary>Titre de l'onglet : une image Linux n'y règle que l'accès SSH.</summary>
     public string Title => IsLinux ? "SSH" : "Pilotes";
-
-    public string SshText => "Envoyer les fichiers par SSH";
 
     protected override void RefreshCommands() => SendCommand.NotifyCanExecuteChanged();
 
