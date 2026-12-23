@@ -172,6 +172,43 @@ public sealed partial class LinuxStepRunTests(ITestOutputHelper output) : IDispo
         Assert.Equal(["001", "002", "004"], Regex.Matches(text, @"\[(\d+)\] ÉCHEC").Select(m => m.Groups[1].Value));
     }
 
+    /// <summary>Le programme et un script exporté se servent du même dossier de travail : le second attend, sans rien effacer.</summary>
+    [Fact]
+    public async Task A_build_and_an_exported_script_take_turns()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var host = new PrivateLinuxHost(_directory);
+        await using (var session = await host.OpenAsync())
+        {
+            Assert.Equal(0, await session.RunAsync(Host("avant", "echo gardé >\"$NTL_SESSION/x\""), _ => { }));
+            var (_, waiting) = Export(Plan([Host("a", "echo passé")]), $"--work {_directory}/work", limit: 3);
+            Assert.Contains("attente de sa fin", waiting, StringComparison.Ordinal);
+            Assert.DoesNotContain("passé", waiting, StringComparison.Ordinal);
+            Assert.Equal(0, await session.RunAsync(Host("apres", "grep -q gardé \"$NTL_SESSION/x\""), _ => { }));
+        }
+
+        Assert.Contains("  passé\n", Export(Plan([Host("a", "echo passé")]), $"--work {_directory}/work").Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_full_disk_is_named()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var (code, text) = Export(Plan([Host("a", "mkdir \"$NTL_SESSION/m\"; mount -t tmpfs -o size=1m essai \"$NTL_SESSION/m\"; head -c 2M /dev/zero >\"$NTL_SESSION/m/x\"")]));
+
+        output.WriteLine(text);
+        Assert.Equal(2, code);
+        Assert.Contains("ÉCHEC : disque plein", text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -298,11 +335,12 @@ public sealed partial class LinuxStepRunTests(ITestOutputHelper output) : IDispo
 
     /// <param name="plan">Plan exporté puis exécuté.</param>
     /// <param name="options">Options du script.</param>
+    /// <param name="limit">Secondes laissées au script ; 0 : autant qu'il faut.</param>
     /// <param name="input">Ce qui est saisi au clavier, dans un terminal ; null : aucun terminal.</param>
-    private (int Code, string Text) Export(BuildPlan plan, string options = "", string? input = null)
+    private (int Code, string Text) Export(BuildPlan plan, string options = "", string? input = null, int limit = 0)
     {
         File.WriteAllText(_directory + "/x.sh", new BashScriptExporter().Export(plan, "x.sh"));
-        var command = LinuxMachine.Isolated(_directory, $"{_directory}/x.sh --work {_directory}/travail {options}");
+        var command = (limit > 0 ? $"timeout {limit} " : string.Empty) + LinuxMachine.Isolated(_directory, $"{_directory}/x.sh --work {_directory}/travail {options}");
         return LinuxMachine.Run(input is null ? command : $"script -qefc \"{command.Replace("\"", "\\\"", StringComparison.Ordinal).Replace("$", "\\$", StringComparison.Ordinal)}\" /dev/null", input);
     }
 }

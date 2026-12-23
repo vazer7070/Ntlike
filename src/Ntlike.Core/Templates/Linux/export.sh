@@ -93,7 +93,7 @@ ntl_others() {
 
 # ntl_step NUMÉRO TITRE continuer|arreter
 ntl_step() {
-    local line code=1 end="##ntlike end $RANDOM$RANDOM$RANDOM" shown='' i
+    local line code=1 end="##ntlike end $RANDOM$RANDOM$RANDOM" shown='' full='' i
     printf '[%s/@@COUNT@@] %s\n' "$1" "$2"
     # Lu jusqu'à la marque de fin, pas jusqu'à la fin du tube : un démon laissé par l'étape la tiendrait ouverte.
     # Une commande qui échoue arrête l'étape, comme dans une construction.
@@ -106,7 +106,9 @@ ntl_step() {
                 if [ -t 1 ] && [ "$line" != "$shown" ]; then printf '\r  %3s %%\r' "${line%%.*}"; shown=$line; fi
                 continue ;;
             '##ntlike warning '*) printf 'AVERTISSEMENT : %s\n' "${line#\#\#ntlike warning }" >&2 ;;
-            *) if [ -n "$line" ]; then printf '  %s\n' "$line"; fi ;;
+            *)
+                if [ -n "$line" ]; then printf '  %s\n' "$line"; fi
+                [[ $line != *'No space left on device'* ]] || full=' : disque plein' ;;
         esac
     done
     exec 6<&-
@@ -116,7 +118,7 @@ ntl_step() {
         kill -KILL -1 2>/dev/null
     fi
     if [ "$code" -ne 0 ]; then
-        printf '[%s] ÉCHEC\n' "$1" >&2
+        printf '[%s] ÉCHEC%s\n' "$1" "$full" >&2
         if [ "$3" = continuer ]; then NTL_FAILED=1; else exit 1; fi
     fi
 }

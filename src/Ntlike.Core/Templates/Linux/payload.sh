@@ -152,6 +152,7 @@ run_step() {
         [ ! -f "$NTL_DIR/secrets/$name" ] || secrets=$NTL_DIR/secrets/$name
         if [ -n "$network" ] && [ -z "$network_absent" ] && ! ntl_network_wait; then
             network_absent=1
+            export NTL_NETWORK_TIMEOUT=0   # déjà attendu : les étapes n'attendent pas à leur tour, l'écran de connexion non plus
             say '    réseau absent'
         fi
         : >"$log"
