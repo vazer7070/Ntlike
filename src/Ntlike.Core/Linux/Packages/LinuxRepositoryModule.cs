@@ -21,7 +21,8 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
     [GeneratedRegex(@"^ppa:[a-z0-9][a-z0-9+.-]*(/[a-z0-9][a-z0-9+.-]*)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Ppa();
 
-    [GeneratedRegex(@"^([0-9A-Fa-f]{40}|[0-9A-Fa-f]{64})$", RegexOptions.CultureInvariant)]
+    /// <summary>Une empreinte, ou plusieurs séparées par « , » ou « ; ».</summary>
+    [GeneratedRegex(@"^([0-9A-Fa-f]{40}|[0-9A-Fa-f]{64})([,;]([0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}))*$", RegexOptions.CultureInvariant)]
     private static partial Regex Fingerprint();
 
     /// <summary>Suite ou section : un mot, avec « / » pour une suite qui est un chemin.</summary>
@@ -163,7 +164,7 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
         LinuxArguments.Add(arguments, "build", IsBuildOnly(repository) ? "yes" : null);
 
         // Les paquets de certains éditeurs ajoutent eux-mêmes leur dépôt une seconde fois.
-        if (LinuxPackageCatalog.Default.Repositories.FirstOrDefault(r => r.Id == repository.Name)?.For(context.Image.Family) is { } vendor)
+        if (LinuxPackageCatalog.Default.Repository(repository.Name)?.For(context.Image.Family) is { } vendor)
         {
             LinuxArguments.Add(arguments, "emptyfile", vendor.EmptyFile);
             LinuxArguments.Add(arguments, "debconf", vendor.Debconf);
@@ -243,6 +244,10 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
             if (!isPpa && !bringsKey && !(LinuxArguments.IsHostPath(url) || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase)))
             {
                 context.Warn("NTL-LREP-108", path + ".key", $"Dépôt « {repository.Name} » sans clé : ses paquets ne sont pas vérifiés.");
+            }
+            else if (bringsKey && fingerprint.Length == 0 && !LinuxArguments.IsHostPath(url))
+            {
+                context.Warn("NTL-LREP-109", path + ".fingerprint", $"Dépôt « {repository.Name} » : clé acceptée sans empreinte attendue.");
             }
         }
         else if (fingerprint.Length == 0)

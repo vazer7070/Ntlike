@@ -111,7 +111,7 @@ ntl_input() {
 # ntl_run host|root ÉTAPE : exécute ÉTAPE.sh du partage ; l'entrée standard porte ses secrets.
 ntl_run() {
     if [ "$1" = root ]; then
-        env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 TERM=dumb \
+        env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/run/ntlike/bin HOME=/root LANG=C.UTF-8 TERM=dumb \
             NTL_MOMENT=image NTL_DIR=/run/ntlike NTL_OUT=/run/ntlike/outputs NTL_TARGET= \
             DEBIAN_FRONTEND=noninteractive DEBCONF_NONINTERACTIVE_SEEN=true DPKG_FORCE=unsafe-io,confdef,confold \
             INITRD=No NEEDRESTART_SUSPEND=1 SYSTEMD_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 \

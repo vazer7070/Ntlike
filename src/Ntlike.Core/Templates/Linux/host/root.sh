@@ -30,6 +30,7 @@ ntl_enter_root() {
     # Une entrée ajoutée plus tard au partage y apparaît ; démonter cette copie ne démonte pas le partage.
     mount --make-rslave -- "$root/run/ntlike"
     ntl_enter_names
+    ntl_enter_awk
     if [ -x "$root/usr/bin/dpkg" ]; then ntl_enter_debian; fi
 }
 
@@ -43,6 +44,21 @@ ntl_enter_names() {
     elif [ -e "$root/etc/resolv.conf" ] && [ -e /etc/resolv.conf ]; then
         mount --bind /etc/resolv.conf "$root/etc/resolv.conf"
     fi
+}
+
+# Certaines images n'ont pas awk, qu'emploient les étapes : celui de cette machine leur est prêté, avec ses bibliothèques.
+ntl_enter_awk() {
+    local file program bin=$NTL_SHARE/bin
+    # shellcheck disable=SC2016
+    if [ -d "$bin" ] || chroot "$NTL_ROOT" /bin/sh -c 'command -v awk' >/dev/null 2>&1; then return 0; fi
+    program=$(readlink -f -- "$(command -v awk)")
+    mkdir -p -- "$bin/lib"
+    cp -L -- "$program" "$bin/lib/awk"
+    while IFS= read -r file; do
+        cp -L -- "$file" "$bin/lib/"
+        case ${file##*/} in ld-* | ld[0-9]*) printf '#!/bin/sh\nexec /run/ntlike/bin/lib/%s --library-path /run/ntlike/bin/lib /run/ntlike/bin/lib/awk "$@"\n' "${file##*/}" >"$bin/awk" ;; esac
+    done < <(ldd "$program" | sed -nE 's|^[^/]*(/[^ ]+) \(0x.*|\1|p')
+    if [ -f "$bin/awk" ]; then chmod 0755 "$bin/awk"; fi
 }
 
 # Debian et Ubuntu : listes et paquets téléchargés hors de l'image, communs aux constructions de la même version ; aucun service démarré.

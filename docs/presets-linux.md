@@ -37,7 +37,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `add[].components` | Sections d'un dépôt deb (`main`). |
 | `add[].architectures` | Architectures d'un dépôt deb (`amd64`) ; vide = celles de l'image. |
 | `add[].key` | Clé publique : fichier de l'ordinateur ou adresse https ; null = dépôt non signé, ou clé d'un PPA demandée à Launchpad. |
-| `add[].fingerprint` | Empreinte attendue de la clé (40 ou 64 chiffres hexadécimaux) ; une autre clé arrête la construction. Null = la clé reçue est acceptée telle quelle. |
+| `add[].fingerprint` | Empreinte attendue de la clé (40 ou 64 chiffres hexadécimaux), ou plusieurs séparées par une virgule ; les autres clés du fichier sont écartées, et la construction s'arrête si aucune ne convient. Null = la clé reçue est acceptée telle quelle. |
 | `add[].signature` | Contrôle des signatures : `automatic` (par défaut : contrôle si une clé est donnée), `required` (paquets et listes), `packages` (paquets seulement), `none`. |
 | `add[].priority` | Priorité ; null = celle de la distribution. Le plus grand nombre l'emporte pour apt (500 d'ordinaire), le plus petit pour dnf et zypper (99 d'ordinaire) ; pour pacman, tout nombre place le dépôt avant les autres. |
 | `add[].buildOnly` | Le dépôt ne sert qu'à la construction et ne reste pas dans l'image. |

@@ -1,3 +1,4 @@
+using Ntlike.Core.Catalog.Linux;
 using System.Diagnostics;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Hosts;
@@ -216,9 +217,9 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
     }
 
     [Theory]
-    [InlineData("ubuntu", LinuxFamily.Debian, "24.04.5", "noble", "microsoft.asc", "https://packages.microsoft.com/ubuntu/24.04/prod")]
-    [InlineData("ubuntu", LinuxFamily.Debian, "26.04.1", "resolute", "microsoft-2025.asc", "https://packages.microsoft.com/ubuntu/26.04/prod")]
-    [InlineData("almalinux", LinuxFamily.RedHat, "10.0", null, "microsoft-2025.asc", "https://packages.microsoft.com/rhel/10/prod/")]
+    [InlineData("ubuntu", LinuxFamily.Debian, "24.04.5", "noble", "microsoft.asc", "https://packages.microsoft.com/{id}/{version}/prod")]
+    [InlineData("ubuntu", LinuxFamily.Debian, "26.04.1", "resolute", "microsoft-2025.asc", "https://packages.microsoft.com/{id}/{version}/prod")]
+    [InlineData("almalinux", LinuxFamily.RedHat, "10.0", null, "microsoft-2025.asc", "https://packages.microsoft.com/{id}/{version}/prod/")]
     public void Catalogue_entries_fill_the_repositories(string distribution, LinuxFamily family, string version, string? codename, string key, string url)
     {
         var image = Image(distribution, family, version, codename);
@@ -234,12 +235,20 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
         Assert.True(LinuxSoftwareCatalog.IsChosen(options, entry, image));
     }
 
+    [Theory]
+    [InlineData("powershell", "opensuse-leap", LinuxFamily.Suse, "16.0", false)]
+    [InlineData("powershell", "rocky", LinuxFamily.RedHat, "9.6", true)]
+    [InlineData("powershell", "ubuntu", LinuxFamily.Debian, "25.10", false)]
+    [InlineData("dotnet", "opensuse-leap", LinuxFamily.Suse, "16.0", true)]
+    public void Publisher_is_offered_where_its_packages_exist(string id, string distribution, LinuxFamily family, string version, bool expected) =>
+        Assert.Equal(expected, LinuxSoftwareCatalog.Methods(LinuxSoftwareCatalog.Find(id)!, Image(distribution, family, version)).Contains(LinuxSoftwareMethod.Publisher));
+
     [Fact]
     public void Catalogue_entries_are_complete_and_installable()
     {
         Assert.Equal(75, LinuxSoftwareCatalog.Entries.Count);
         Assert.Equal(LinuxSoftwareCatalog.Entries.Count, LinuxSoftwareCatalog.Entries.Select(e => e.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        var repositories = LinuxSoftwareCatalog.Repositories.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        var repositories = LinuxPackageCatalog.Default.Repositories.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
         LinuxImageInfo?[] images = [null, Image("debian", LinuxFamily.Debian, "13"), Image("fedora", LinuxFamily.RedHat, "44"), Image("opensuse-leap", LinuxFamily.Suse, "16.0"), Image("arch", LinuxFamily.Arch, "")];
         Assert.All(LinuxSoftwareCatalog.Entries, entry =>
         {
