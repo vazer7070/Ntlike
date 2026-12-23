@@ -3,14 +3,11 @@
 # Variables : $NtlShared (Winre.wim traité), $NtlWinRe (Winre.wim de l'édition montée), $NtlServicedEdition (édition
 # avec laquelle il a été traité), $NtlLastUse ($true : plus aucune édition n'en a besoin ensuite).
 $fingerprint = $NtlShared + '.sha256'
-foreach ($path in @($NtlShared, $fingerprint)) {
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        throw ('Winre.wim traité avec l''édition ' + $NtlServicedEdition + ' introuvable : ' + $path)
-    }
-}
-
 if (-not (Test-Path -LiteralPath $NtlWinRe -PathType Leaf)) {
     Write-Warning ('Winre.wim absent de cette édition (' + $NtlWinRe + ') : rien à remplacer.')
+}
+elseif (-not (Test-Path -LiteralPath $NtlShared -PathType Leaf) -or -not (Test-Path -LiteralPath $fingerprint -PathType Leaf)) {
+    Write-Warning ('Winre.wim de l''édition ' + $NtlServicedEdition + ' non traité ou introuvable (' + $NtlShared + ') : celui de cette édition est conservé tel quel, sans les pilotes ni les mises à jour demandés pour WinRE.')
 }
 elseif ((Get-NtlikeFileHash -Path $NtlWinRe) -ne [System.IO.File]::ReadAllText($fingerprint).Trim()) {
     Write-Warning ('Winre.wim de cette édition est différent de celui de l''édition ' + $NtlServicedEdition + ' : il est conservé tel quel, sans les pilotes ni les mises à jour demandés pour WinRE. Pour le traiter aussi, construisez cette édition séparément ou demandez le traitement de WinRE pour chaque édition.')

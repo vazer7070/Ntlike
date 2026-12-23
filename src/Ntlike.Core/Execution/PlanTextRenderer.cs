@@ -168,7 +168,8 @@ public static class PlanTextRenderer
         sb.AppendLine(masker.Apply(indent + string.Join(" — ", facts)));
         if (step.OpensScope is { } opened)
         {
-            sb.AppendLine($"{indent}>> Ouvre la portée « {opened.ScopeId} »");
+            sb.AppendLine($"{indent}>> Ouvre la portée « {opened.ScopeId} »"
+                          + (opened.RequiredFile is null ? string.Empty : masker.Apply($", ignorée si {opened.RequiredFile} est absent")));
             if (opened.Rollback.Count > 0)
             {
                 sb.AppendLine($"{indent}   Retour arrière si le plan s'arrête avant sa fermeture :");

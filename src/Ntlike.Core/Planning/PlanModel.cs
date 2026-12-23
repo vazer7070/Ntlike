@@ -49,7 +49,14 @@ public enum FailurePolicy
 /// interrompu avant la fermeture de la portée, y compris au milieu de l'étape d'ouverture : elles doivent supporter un état
 /// partiel (image non montée, montage incomplet).
 /// </summary>
-public sealed record ScopeOpen(string ScopeId, IReadOnlyList<PlanAction> Rollback);
+public sealed record ScopeOpen(string ScopeId, IReadOnlyList<PlanAction> Rollback)
+{
+    /// <summary>
+    /// Fichier sans lequel la portée n'a pas d'objet : s'il est absent à l'exécution, aucune de ses étapes n'est exécutée et un
+    /// avertissement le dit (ex. Winre.wim d'une image dont il a été retiré).
+    /// </summary>
+    public string? RequiredFile { get; init; }
+}
 
 /// <summary>Fermeture normale d'une portée.</summary>
 public sealed record ScopeClose(string ScopeId);

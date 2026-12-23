@@ -309,6 +309,18 @@ public sealed partial class PlanExecutor
                     break;
                 }
 
+                if (step.OpensScope?.RequiredFile is { } required && !WhatIf && !Files.FileExists(required))
+                {
+                    var last = PlanScopes.LastStepOf(steps, i);
+                    MarkNotExecuted(step, StepOutcome.NotRun, $"{step.TargetLabel ?? step.Title} ignoré, fichier absent : {required}");
+                    while (i < last)
+                    {
+                        MarkNotExecuted(steps[++i], StepOutcome.NotRun);
+                    }
+
+                    continue;
+                }
+
                 var result = await ExecuteStepAsync(step, i).ConfigureAwait(false);
                 if (result.Outcome == StepOutcome.Cancelled)
                 {
@@ -553,10 +565,18 @@ public sealed partial class PlanExecutor
             }
         }
 
-        private void MarkNotExecuted(PlanStep step, StepOutcome outcome)
+        private void MarkNotExecuted(PlanStep step, StepOutcome outcome, string? warning = null)
         {
             var result = new StepResult { StepId = step.Id, Title = step.Title, Outcome = outcome };
             _result.Steps.Add(result);
+            if (warning is not null)
+            {
+                warning = _masker.Apply(warning);
+                result.Warnings.Add(warning);
+                _observer.Warning(warning);
+                Log(ExecutionLogLevel.Warning, warning);
+            }
+
             Log(ExecutionLogLevel.Info, $"Étape {step.Id} {OutcomeText(outcome)}.");
             _observer.StepCompleted(step, result);
         }
