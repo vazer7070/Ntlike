@@ -93,7 +93,7 @@ public enum WifiSecurity
 
 public sealed class WifiProfileAddition
 {
-    /// <summary>Profil exporté par <c>netsh wlan export profile</c> ; remplace les propriétés suivantes (802.1X, etc.).</summary>
+    /// <summary>Profil exporté par <c>netsh wlan export profile key=clear</c> ; remplace les propriétés suivantes (802.1X, etc.).</summary>
     public string? ProfileFile { get; set; }
 
     public string Ssid { get; set; } = string.Empty;

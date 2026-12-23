@@ -203,6 +203,15 @@ public static class AdditionsPlanner
                         continue;
                     }
 
+                    if (text is not null && WifiProfiles.HasUnreadableKey(text))
+                    {
+                        context.AddOnce(new ValidationIssue(IssueSeverity.Warning, AdditionIssues.WifiKeyUnreadable, $"Clé Wi-Fi illisible sur un autre poste : {ShortText.Path(label, 60)}")
+                        {
+                            Path = path + ".profileFile",
+                            Detail = "Le poste d'origine a chiffré la clé. Exportez le profil avec « netsh wlan export profile key=clear ».",
+                        });
+                    }
+
                     var secret = text is null || WifiProfiles.ContainsKey(text);
                     _files.Add(new CopyAction(source, context.InImage(file.InImage)) { Description = "Profil Wi-Fi " + label, Sensitive = secret });
                     Restrict("Wifi", secret);

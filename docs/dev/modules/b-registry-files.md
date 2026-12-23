@@ -258,7 +258,8 @@ Deux étapes au plus, « fichiers » puis « registre », et des extraits `Setup
 
 `AdditionChecks` contrôle chaque élément pour `PresetValidator` et le planificateur (`NTL-ADD-1xx`, `NTL-ADD-2xx`) ; un élément
 en erreur n'est pas planifié. Codes propres à la planification : `NTL-ADD-001` (fichier introuvable), `002` (format), `003`
-(clé ou mot de passe refusé), `004` (fichier non lu), `005` (dossier sans élément).
+(clé ou mot de passe refusé), `004` (fichier non lu), `005` (dossier sans élément), `006` (clé d'un
+profil Wi-Fi chiffrée par le poste qui l'a exporté, faute de `key=clear` : illisible ailleurs).
 
 ### Écriture native (`Ntlike.Platform.Windows.Registry.NativeRegistryEditor`)
 

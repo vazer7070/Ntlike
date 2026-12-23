@@ -12,8 +12,7 @@ namespace Ntlike.App.Services.Desktop;
 
 /// <summary>Profil Wi-Fi exporté par Windows.</summary>
 /// <param name="Security">Authentification du profil (ex. « WPA2 entreprise »).</param>
-/// <param name="HasPlainKey">La clé du réseau est lisible dans le fichier.</param>
-public sealed record WifiFact(string Ssid, string Security, bool HasPlainKey);
+public sealed record WifiFact(string Ssid, string Security);
 
 /// <summary>Valeur de registre d'une stratégie.</summary>
 public sealed record PolicyValueFact(string Key, string Name, string Data);
@@ -44,7 +43,7 @@ internal static class AdditionFacts
 
         string? Value(string name) => profile.Descendants().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim();
         var ssid = profile.Descendants().FirstOrDefault(e => e.Name.LocalName == "SSID")?.Elements().FirstOrDefault(e => e.Name.LocalName == "name")?.Value;
-        return new WifiFact(ssid ?? Value("name") ?? string.Empty, WifiSecurityName(Value("authentication")), Value("keyMaterial") is { Length: > 0 } && Value("protected") == "false");
+        return new WifiFact(ssid ?? Value("name") ?? string.Empty, WifiSecurityName(Value("authentication")));
     }
 
     /// <summary>Noms de pilote annoncés par le .inf d'une imprimante.</summary>

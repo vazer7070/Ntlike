@@ -34,7 +34,7 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
         {
             NameHeader = "Réseau",
             KindHeader = "Sécurité",
-            Actions = [new("Ajouter", new RelayCommand(() => Wifi!.Add([new WifiProfileAddition()]))), new("Fichiers XML…", AddWifiFilesCommand, "Profils de « netsh wlan export profile »")],
+            Actions = [new("Ajouter", new RelayCommand(() => Wifi!.Add([new WifiProfileAddition()]))), new("Fichiers XML…", AddWifiFilesCommand, "Profils de « netsh wlan export profile key=clear »")],
             AddPaths = AddWifiProfiles,
         };
         Firewall = new AdditionListViewModel(

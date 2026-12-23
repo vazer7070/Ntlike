@@ -177,6 +177,23 @@ public class AdditionsPlannerTests
         Assert.DoesNotContain("motdepasse", hook.PowerShell);
     }
 
+    /// <summary>Clé chiffrée par le poste d'origine (export sans <c>key=clear</c>) : illisible ailleurs, le profil est ajouté quand même.</summary>
+    [Theory]
+    [InlineData("<sharedKey><keyType>passPhrase</keyType><protected>true</protected><keyMaterial>01000000D08C9DDF</keyMaterial></sharedKey>", true)]
+    [InlineData("<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>motdepasse</keyMaterial></sharedKey>", false)]
+    [InlineData("", false)]
+    public void Wifi_key_that_only_the_source_computer_can_read_is_reported(string key, bool reported)
+    {
+        var inputs = new InMemoryPlanInputs().AddText(@"D:\wifi.xml", $"<WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>Atelier</name><MSM><security>{key}</security></MSM></WLANProfile>");
+        var context = Context(a => a.WifiProfiles.Add(new WifiProfileAddition { ProfileFile = @"D:\wifi.xml" }), inputs: inputs);
+
+        var (_, actions) = Plan(context);
+
+        Assert.Single(actions.OfType<CopyAction>());
+        Assert.Equal(reported ? ["Warning NTL-ADD-006 additions.wifiProfiles[0].profileFile"] : [], context.Issues.Select(i => $"{i.Severity} {i.Code} {i.Path}"));
+        Assert.All(context.Issues, i => Assert.Contains("key=clear", i.Detail));
+    }
+
     [Fact]
     public void Firewall_variables_and_services_are_registry_operations()
     {

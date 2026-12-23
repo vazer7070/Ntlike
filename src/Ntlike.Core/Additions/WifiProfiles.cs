@@ -32,6 +32,10 @@ internal static class WifiProfiles
     /// <summary>Vrai si le profil contient une clé en clair ou protégée.</summary>
     public static bool ContainsKey(string text) => text.Contains("keyMaterial", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Vrai si une clé du profil est chiffrée par le poste qui l'a exporté (sans <c>key=clear</c>) : aucun autre poste ne peut la lire.</summary>
+    public static bool HasUnreadableKey(string text) => XDocument.Parse(text).Descendants(Ns + "sharedKey").Any(k =>
+        k.Element(Ns + "protected")?.Value.Trim() is "true" or "1" && !string.IsNullOrWhiteSpace(k.Element(Ns + "keyMaterial")?.Value));
+
     public static string BuildXml(WifiProfileAddition profile, string? key)
     {
         var (authentication, encryption) = profile.Security switch
