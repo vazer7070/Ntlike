@@ -8,14 +8,12 @@ namespace Ntlike.Core.Linux.Images.Probing;
 /// <summary>Reconnaît un support d'installation d'après ses fichiers, famille par famille.</summary>
 internal static partial class MediaProbe
 {
-    private const string NoLanguage = "no-languages";
-
     /// <summary>Image reconnue, ou null.</summary>
     public static LinuxImageInfo? Read(ImageMedia media)
     {
         var info = ReadCasper(media) ?? ReadDebianLive(media) ?? ReadProxmox(media) ?? ReadDebianInstaller(media) ?? ReadArch(media)
             ?? ReadSuse(media) ?? ReadLiveOs(media) ?? ReadAnaconda(media);
-        return info is null ? null : info with { Label = media.Label, Texts = BootTexts.Read(media), BootFiles = BootTexts.ListBootFiles(media) };
+        return info is null ? null : info with { Label = media.Label, Texts = BootTexts.Read(media), BootFiles = BootTexts.ListBootFiles(media), Folders = media.ListFolders() };
     }
 
     // ----- Ubuntu et dérivées ----------------------------------------------------------------------------------------------------------
@@ -147,7 +145,7 @@ internal static partial class MediaProbe
             var layer = path[(path.LastIndexOf('/') + 1)..];
             layer = names.Contains(layer) ? layer : Path.GetFileNameWithoutExtension(layer);
             var languages = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var language in source["preinstalled_langs"].Items.Select(l => l.Text is { Length: > 0 } code ? code : NoLanguage))
+            foreach (var language in source["preinstalled_langs"].Items.Select(l => l.Text is { Length: > 0 } code ? code : LinuxImageModule.NoLanguage))
             {
                 if (names.Contains($"{layer}.{language}"))
                 {

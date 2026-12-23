@@ -136,7 +136,7 @@ public abstract class LayeredMedia : LinuxMedia
     [
         Host(
             context, null, "collect", "Résultat", PlanPhase.Export,
-            context.HostScript("collect", "mkdir -p -- \"$OUTPUT\"\ncp -- \"$NTL_SESSION\"/layers/*.squashfs \"$OUTPUT\"/", new Dictionary<string, string> { ["OUTPUT"] = context.Common.Layout.OutputDirectory }),
+            context.HostScript("collect", "ntl_deliver_layers \"$SOURCE\" \"$OUTPUT\"", new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath, ["OUTPUT"] = context.Common.Layout.OutputDirectory }),
             context.Common.Layout.OutputDirectory),
     ];
 

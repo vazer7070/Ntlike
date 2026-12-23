@@ -95,8 +95,7 @@ public static class UsbKeyPlanner
         else if (request.Persistent && isRaw && !IsPersistent(request.Linux))
         {
             yield return new ValidationIssue(
-                IssueSeverity.Warning, UsbIssues.NoPersistence, "La copie brute garde le menu de l'image, sans « persistent ».",
-                "Ajoutez ce paramètre du noyau à l'image, ou choisissez une partition FAT32.");
+                IssueSeverity.Warning, UsbIssues.NoPersistence, "La copie brute garde le menu de l'image, sans « persistent ».") { Detail = "Ajoutez ce paramètre du noyau à l'image, ou choisissez une partition FAT32." };
         }
 
         if (!isRaw && !string.IsNullOrWhiteSpace(request.Label) && UsbVolumeLabel.Validate(request.Label) is { } problem)

@@ -68,6 +68,7 @@ if [[ ${2:-} != --inside ]]; then
       flock -n 9 && detach_loops "$work"
       exec 9<&-
       # Hors de l'espace privé : plus aucun montage n'y est visible. Un dossier par session : la suivante a déjà pu commencer.
+      [[ ! -f $work/session-${1##*/}/pool/home ]] || rmdir -- "$(<"$work/session-${1##*/}/pool/home")"   # clé du dépôt, en mémoire : ntl_pool_key
       [[ ! -d $work/session-${1##*/} ]] || rm -rf --one-file-system -- "$work/session-${1##*/}"
     fi
     rm -rf --one-file-system -- "$1"

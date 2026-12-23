@@ -10,7 +10,8 @@ public sealed class LinuxImageModule : LinuxModule
 
     internal const string PassphrasePath = "linux.image.passphrase";
 
-    private const string NoLanguage = "no-languages";
+    /// <summary>Langue de la couche qui sert à toutes les langues absentes du catalogue, où elle est notée « '' ».</summary>
+    internal const string NoLanguage = "no-languages";
 
     public override string Section => "image";
 

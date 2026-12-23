@@ -42,11 +42,17 @@ ntl_iso_extract() {
 # ntl_build_iso IMAGE SORTIE [VOLUME] : refait l'image avec ce que les étapes ont laissé dans $NTL_SESSION/media et $NTL_OUT/media, dossiers
 # qui reproduisent la racine du support. SORTIE n'existe qu'une fois ntl_deliver_iso passé : jusque-là, SORTIE.partial.
 ntl_build_iso() {
+    ntl_keep_source "$1" "$2"
     mkdir -p -- "$NTL_SESSION/media"
     if [ -d "$NTL_OUT/media" ]; then cp -alf -- "$NTL_OUT/media/." "$NTL_SESSION/media/"; fi
     ntl_partial "$2.partial"
     ntl_rebuild_iso "$1" "$NTL_SESSION/media" "$2.partial" "${3:-}"
     ntl_partial ''
+}
+
+# ntl_keep_source IMAGE SORTIE : s'arrête si SORTIE, ou son nom provisoire, est l'image source : même fichier par un lien ou un autre montage.
+ntl_keep_source() {
+    if [ "$1" -ef "$2" ] || [ "$1" -ef "$2.partial" ]; then ntl_fail "Le résultat remplacerait l'image source : choisissez un autre nom."; fi
 }
 
 # ntl_partial FICHIER : l'efface si l'étape échoue ou s'arrête avant « ntl_partial '' ».
@@ -106,6 +112,8 @@ for root, folders, files in os.walk(folder):
     if here and not folders and not files and here not in kinds: empty.append(here)
     added += [here + '/' + n for n in files if here or n not in ('.remove', 'md5sum.txt')]
 added.sort()
+for name in added:
+    if kinds.get(name) == 'd': sys.exit(f"« {name} » est un dossier du support : terminez la destination par « / » pour y copier le fichier.")
 def pattern(p): return re.compile(''.join('.*' if c == '*' else '.' if c == '?' else re.escape(c) for c in p.rstrip('/')) + '(/.*)?', re.S)
 wanted = [p for p in lines(folder + '/.remove') if p]
 kept = [pattern('/' + p[1:].lstrip('/')) for p in wanted if p.startswith('!')]

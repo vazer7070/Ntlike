@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Kernel;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Linux.Media;
 
@@ -102,18 +104,69 @@ public sealed partial class LinuxMediaModule : LinuxModule
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(context);
         var options = context.Options.Media;
-        content.Files.AddRange(options.Copy
-            .Where(c => !string.IsNullOrWhiteSpace(c.Source))
-            .Select(c => new LinuxFile { Path = Target(c), Source = context.HostPath(c.Source.Trim()) }));
+        CheckFiles(context);
+        var copies = options.Copy.Where(c => !string.IsNullOrWhiteSpace(c.Source)).ToList();
+        var targets = Targets(copies, context.Image.Folders, c => context.HostPath(c.Source.Trim()) is var source && HostInputs.IsCheckable(context.Common, source) && context.Common.Inputs.FileExists(source));
+        content.Files.AddRange(copies.Select((c, i) => new LinuxFile { Path = targets[i], Source = context.HostPath(c.Source.Trim()) }));
         content.Remove.AddRange(options.Remove.Where(r => !string.IsNullOrWhiteSpace(r)));
+    }
+
+    /// <summary>Un fichier absent est signalé avant la construction, et non une fois les systèmes modifiés.</summary>
+    private static void CheckFiles(LinuxPlanContext context)
+    {
+        var options = context.Options.Media;
+        if (context.Options.Output is { Iso.Enabled: false, Content.Enabled: false } || context.Image.Kind is LinuxImageKind.RootFileSystem or LinuxImageKind.Disk)
+        {
+            return;
+        }
+
+        var files = options.Copy.Select((c, i) => (Path: PresetPath.Index(Prefix + "copy", i) + ".source", File: c.Source ?? string.Empty))
+            .Concat(options.InitrdFiles.Select((c, i) => (PresetPath.Index(Prefix + "initrdFiles", i) + ".source", c.Source)))
+            .Concat(options.Packages.Select((p, i) => (PresetPath.Index(Prefix + "packages", i), IsFile(p.Trim()) ? p : string.Empty)))
+            .Append((Prefix + "whitelabel", (context.Image.Kind == LinuxImageKind.Casper ? options.Whitelabel : null) ?? string.Empty));
+        foreach (var (path, file) in files.Where(f => f.Item2.Trim().Length > 0))
+        {
+            if (context.HostPath(file.Trim()) is var source && HostInputs.IsMissing(context.Common, source))
+            {
+                context.Common.AddIssue(IssueSeverity.Error, "NTL-LMED-006", $"Introuvable : {source}", path);
+            }
+        }
+    }
+
+    /// <summary>Chemins des copies sur le support ; comme avec <c>cp</c>, un fichier copié au nom d'un dossier va dans ce dossier.</summary>
+    /// <param name="copies">Copies.</param>
+    /// <param name="folders">Dossiers du support.</param>
+    /// <param name="isFile">Vrai si la source est un fichier.</param>
+    internal static IReadOnlyList<string> Targets(IReadOnlyList<LinuxMediaCopy> copies, IEnumerable<string> folders, Func<LinuxMediaCopy, bool> isFile)
+    {
+        var known = folders.ToHashSet(StringComparer.Ordinal);
+        var paths = copies.Select(Target).ToList();
+        foreach (var path in paths)
+        {
+            for (var end = path.IndexOf('/', StringComparison.Ordinal); end > 0; end = path.IndexOf('/', end + 1))
+            {
+                known.Add(path[..end]);
+            }
+        }
+
+        // Un fichier et un dossier copiés au même endroit : seuls ceux-là demandent de regarder la source.
+        known.UnionWith(paths.Zip(copies).GroupBy(c => c.First, StringComparer.Ordinal).Where(g => g.Count() > 1 && g.Any(c => !isFile(c.Second))).Select(g => g.Key).ToList());
+        return paths.Select((p, i) => known.Contains(p) && isFile(copies[i]) ? $"{p}/{Name(copies[i])}" : p).ToList();
     }
 
     /// <summary>Chemin sur le support ; vide ou terminé par « / » : un dossier qui reçoit la source.</summary>
     internal static string Target(LinuxMediaCopy copy)
     {
-        var path = copy.Path.Trim().Replace('\\', '/').TrimStart('/');
+        var path = copy.Path.Trim().Replace('\\', '/');
+        var folder = string.Join('/', path.Split('/').Where(p => p.Length > 0 && p != "."));
+        return folder.Length > 0 && !path.EndsWith('/') ? folder : $"{folder}/{Name(copy)}".TrimStart('/');
+    }
+
+    /// <summary>Nom de la source.</summary>
+    internal static string Name(LinuxMediaCopy copy)
+    {
         var name = copy.Source.Trim().TrimEnd('/', '\\');
-        return path.Length == 0 || path.EndsWith('/') ? path + name[(name.LastIndexOfAny(['/', '\\']) + 1)..] : path;
+        return name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
     }
 
     /// <summary>Chemin de la copie sur le support, qui commence par « / ».</summary>
@@ -121,6 +174,16 @@ public sealed partial class LinuxMediaModule : LinuxModule
     {
         ArgumentNullException.ThrowIfNull(copy);
         return Target(copy).TrimEnd('/') is { Length: > 0 } path ? "/" + path : string.Empty;
+    }
+
+    /// <summary>Chemins des copies une fois sur le support, qui commencent par « / » ; vide si la copie n'en a pas.</summary>
+    /// <param name="copies">Copies.</param>
+    /// <param name="folders">Dossiers du support, qui commencent par « / ».</param>
+    /// <param name="isFile">Vrai si la source est un fichier ; demandé pour les seules copies au nom d'un dossier.</param>
+    public static IReadOnlyList<string> Destinations(IReadOnlyList<LinuxMediaCopy> copies, IEnumerable<string> folders, Func<LinuxMediaCopy, bool> isFile)
+    {
+        ArgumentNullException.ThrowIfNull(copies);
+        return Targets(copies, folders.Select(f => f.TrimStart('/')), isFile).Select(p => p.TrimEnd('/') is { Length: > 0 } path ? "/" + path : string.Empty).ToList();
     }
 
     /// <summary>Paquet pris sur l'ordinateur, fichier ou dossier, et non dans les dépôts.</summary>

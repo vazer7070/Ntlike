@@ -10,9 +10,11 @@ using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Linux.Media;
+using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Linux.Planning;
@@ -52,6 +54,7 @@ public static class LinuxPlanBuilder
             var context = new LinuxPlanContext(common, image);
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.BeforeBuild));
             var steps = media.Plan(context, Collect(context, [.. LinuxModules.All, new LinuxFogClientModule(), new LinuxNetworkModule()])).ToList();
+            CheckOutputs(context, media);
             plan.Steps.AddRange(context.Downloads.Steps());
             plan.Steps.AddRange(steps);
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
@@ -67,6 +70,32 @@ public static class LinuxPlanBuilder
         plan.Issues.AddRange(ValidationIssues.Merge(issues, common.Issues));
         PlanBuilder.EnsureUniqueIds(plan);
         return plan;
+    }
+
+    /// <summary>Un résultat ne prend jamais la place de l'image ouverte.</summary>
+    private static void CheckOutputs(LinuxPlanContext context, LinuxMedia media)
+    {
+        var output = context.Options.Output;
+        foreach (var (label, path) in media.Outputs(context).Where(o => IsSameFile(o.Path, context.Common.Request.SourcePath)))
+        {
+            var isIso = label == "ISO";
+            context.Common.AddIssue(
+                IssueSeverity.Error, MediaIssues.OutputIsSource,
+                isIso ? "L'ISO créé remplacerait l'ISO source : choisissez un autre nom." : "Le résultat remplacerait l'image source : choisissez un autre nom.",
+                isIso ? "linux.output.iso.path" : Named(output.Disk.Path, "disk") ?? Named(output.Archive.Path, "archive"),
+                detail: $"Fichier : {path}.");
+
+            string? Named(string? chosen, string section) => chosen is { Length: > 0 } && IsSameFile(context.HostPath(chosen), path) ? $"linux.output.{section}.path" : null;
+        }
+    }
+
+    /// <summary>Même fichier de l'ordinateur ; la casse ne compte pas sous Windows, elle compte sous Linux.</summary>
+    private static bool IsSameFile(string first, string second)
+    {
+        var (a, b) = (WinPath.TrimTrailingSeparator(WinPath.Normalize(first.Trim())), WinPath.TrimTrailingSeparator(WinPath.Normalize(second.Trim())));
+        return string.Equals(a, b, IsLinux(a) && IsLinux(b) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+        static bool IsLinux(string path) => path.StartsWith(WinPath.Separator) && !WinPath.IsUnc(path);
     }
 
     /// <summary>

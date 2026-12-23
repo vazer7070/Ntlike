@@ -103,7 +103,7 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
             AddPaths = paths => InitrdFiles!.Add(paths.Select(p => NewCopy(services.Paths.ToPortablePath(p)))),
         };
         Lists = [Copies, InitrdFiles];
-        Explorer = new LinuxMediaExplorerViewModel(services, read, Copies, OnRemovalsChanged);
+        Explorer = new LinuxMediaExplorerViewModel(services, read, Copies, path => inputs.IsAvailable && inputs.FileExists(path), OnRemovalsChanged);
         contents.Invalidated += (_, _) => ShowSource();
         Load();
     }
