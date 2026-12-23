@@ -38,13 +38,16 @@ public abstract class LinuxMedia
         : WinPath.Combine(context.Common.Layout.OutputDirectory, SafeFileName.From(context.Preset.Name, "image") + extension);
 
     /// <summary>Ouvre la session, puis exécute les scripts d'ouverture ; un échec ou une annulation plus loin referme tout.</summary>
-    protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, params IReadOnlyList<LinuxScriptAction> scripts) => new()
+    protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, params IReadOnlyList<LinuxScriptAction> scripts) => Open(context, tools, null, scripts);
+
+    /// <param name="space">Place nécessaire sur le système qui construit, en octets ; null = environ trois fois la source.</param>
+    protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, long? space, params IReadOnlyList<LinuxScriptAction> scripts) => new()
     {
         Id = context.Common.StepId("linux-open"),
         Title = "Ouverture du système Linux",
         Phase = PlanPhase.Prepare,
         OpensScope = new ScopeOpen(ScopeId, [new CloseLinuxSessionAction()]),
-        Actions = [new OpenLinuxSessionAction { Tools = tools, Source = context.Common.Request.SourcePath }, .. scripts],
+        Actions = [new OpenLinuxSessionAction { Tools = tools, Source = context.Common.Request.SourcePath, Space = space }, .. scripts],
     };
 
     protected static PlanStep Close(LinuxPlanContext context) => new()

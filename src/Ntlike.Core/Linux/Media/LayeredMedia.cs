@@ -17,10 +17,13 @@ public abstract class LayeredMedia : LinuxMedia
     /// <summary>Programmes nécessaires sur le système qui construit, en plus de ceux des sorties.</summary>
     protected virtual IReadOnlyList<string> Tools => ["mksquashfs"];
 
+    /// <summary>Place que prend la construction en plus de l'ISO ; null = environ trois fois la source.</summary>
+    protected virtual long? Space(LinuxPlanContext context, Arrangement arrangement) => null;
+
     public override IEnumerable<PlanStep> Plan(LinuxPlanContext context, LinuxWork work)
     {
-        yield return Open(context, [.. Tools.Concat(LinuxRootOutputs.Tools(context.Options.Output)).Distinct()]);
         var arrangement = Arrange(context, work);
+        yield return Open(context, [.. Tools.Concat(LinuxRootOutputs.Tools(context.Options.Output)).Distinct()], Space(context, arrangement));
         foreach (var step in arrangement.First)
         {
             yield return step;
@@ -79,6 +82,9 @@ public abstract class LayeredMedia : LinuxMedia
 
         /// <summary>La dernière couche est refaite, au lieu d'en recevoir une autre au-dessus d'elle.</summary>
         public bool IsReplaced { get; init; }
+
+        /// <summary>Tout le système est paqueté, et non ses seules modifications.</summary>
+        public bool IsWhole { get; init; }
 
         /// <summary>Couches déjà refaites par le plan, par chemin sur le support : ce système emploie les nouvelles.</summary>
         public IReadOnlyCollection<string> Rebuilt { get; init; } = [];

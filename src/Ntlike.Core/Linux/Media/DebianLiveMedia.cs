@@ -26,6 +26,7 @@ public sealed class DebianLiveMedia : LiveMedia
         var job = new LayerJob(part, $"ntl_pack_root {id} {Compression(context.Options.Output.Compression)}\nntl_casper_place {id} \"$SOURCE\" {name} {name} --full")
         {
             Layers = [layer],
+            IsWhole = true,
             Lines = [$"/{path}.squashfs"],
         };
         Kernel(context, job);

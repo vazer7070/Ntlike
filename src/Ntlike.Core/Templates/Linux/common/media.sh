@@ -38,3 +38,22 @@ ntl_media_seed() {
         ntl_warn "Session live sans programme d'installation."
     fi
 }
+
+# ntl_media_start : la session live exécute /cdrom/ntlike/live-start.sh une fois démarrée ; un système installé n'a pas ce fichier.
+ntl_media_start() {
+    ntl_write /etc/systemd/system/ntlike-live.service 0644 '[Unit]
+Description=Commandes du support
+ConditionPathExists=/cdrom/ntlike/live-start.sh
+After=basic.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /cdrom/ntlike/live-start.sh
+
+[Install]
+WantedBy=multi-user.target
+'
+    mkdir -p /etc/systemd/system/multi-user.target.wants
+    ln -sf ../ntlike-live.service /etc/systemd/system/multi-user.target.wants/ntlike-live.service
+}

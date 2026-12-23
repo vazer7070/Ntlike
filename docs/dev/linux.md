@@ -118,7 +118,9 @@ protocole (mots et marques en anglais) est décrit au début du fichier ; les é
   dans un cache hors de l'image (`NTL_CACHE`).
 - Couches (`ntl_open_layers`) : lues dans l'ISO à leur position, sans extraction ; un overlay reçoit les changements ; à la fermeture, les traces du travail sont
   effacées **dans la couche** et non dans la racine, où elles deviendraient des retraits.
-- ISO (`ntl_rebuild_iso`) : refaite par xorriso à partir de l'original, avec les seuls fichiers changés ; démarrage repris à l'identique.
+- ISO (`ntl_build_iso`) : refaite par xorriso à partir de l'original (fichier ou dossier extrait), avec les seuls fichiers changés ; démarrage repris à
+  l'identique. Elle porte un nom provisoire jusqu'à `ntl_deliver_iso`, qui la contrôle (démarrage, sommes, systèmes, menus, dépôt) puis lui donne le sien.
+- Place : `LayeredMedia.Space` l'estime d'après le plan ; `OpenLinuxSessionAction` la compare à celle qui reste. Rien n'est extrait en entier.
 - Sous Windows : l'ISO source et les résultats restent sur les disques de Windows (`/mnt/c`), tout le reste vit dans la distribution.
 
 Trois systèmes derrière `ILinuxHost` : `WslLinuxHost` (distribution « NTLike »), `LocalLinuxHost`, `SshLinuxHost`. `LinuxHostSelector` rend celui que désignent les
@@ -145,6 +147,21 @@ modifications, puis `Rebuild` refait l'image. `InstallerMedia` place la charge e
 | `RootMedia`, `DiskMedia` | archive, squashfs seul, distribution WSL ; disque | sur place |
 | `DebianInstallerMedia`, `AnacondaMedia`, `SuseMedia` | installeurs | charge à la fin de l'installation |
 
+**Supports live.** `LiveMedia` réunit ce que Casper et Debian live ont en commun : dépôt du support, initramfs, commandes au démarrage, noyau, ISO. Un
+`Arrangement` dit quels systèmes ouvrir (`Jobs`), les étapes avant (`First`) et après (`Last`), les fichiers à écrire, les chemins sans objet et le script final.
+- Catalogue d'Ubuntu (`casper/install-sources.yaml`) : `InstallSources` le lit et ne change que les lignes concernées. Les tailles, connues une fois les
+  couches faites, y sont mises par `ntl_casper_sizes` (`ntl-size:SYSTÈME`).
+- Une couche ajoutée porte le nom de sa couche du dessous suivi de `.ntlike` : casper déduit l'empilement de ces noms. Celle de la session live est choisie par
+  le paramètre `layerfs-path` des menus.
+- Noyau et initramfs du support changent sur place : les chemins qu'un serveur PXE ou FOG emploie restent valables.
+- Dépôt du support (`pool.sh`) : l'image modifiée a une autre clé que celle d'Ubuntu. Les index sont signés d'une clé faite pour la construction, dont seule la
+  partie publique rejoint les systèmes ; la clé privée disparaît avec la session.
+- Commandes au démarrage : `preseed/early_command` de casper, ou les hooks de live-config, lancent une unité systemd qui lit `/ntlike/live-start.sh`.
+- `linux.output.compact` : les fichiers qu'une couche ajoutée cache à tous les systèmes gardés sortent des couches du dessous, refaites.
+
+**Page « Support ».** `LinuxMediaContents` lit la table de l'ISO ; `LinuxMediaRules` applique `linux.media.remove` comme `ntl_iso_plan` : une ligne vise un
+chemin et ce qu'il contient, « * » traverse les dossiers, « ! » l'emporte toujours. Changer l'un change l'autre.
+
 **Menus de démarrage.** `LinuxBootMenus` lit et change les menus d'après `LinuxImageInfo.Texts` : GRUB (`grub.cfg`, `loopback.cfg`) et isolinux ou syslinux avec
 leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes changements, et le texte qui ne change pas reste au caractère près.
 `Read` donne les entrées, `Main` celle que suit un démarrage par le réseau, `Apply` les fichiers changés d'après `LinuxMediaContent` et `linux.media`.
@@ -153,7 +170,7 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - Un paramètre du support s'écrit avant « --- », un paramètre du système installé après (images Casper et installeur Debian seulement) ; « clé=valeur » remplace la
   même clé, sauf `console`, `ip` et les autres clés qui se répètent.
 - Une entrée par défaut dans un menu qui attendait sans fin démarre après 10 secondes.
-- Restent aux classes des supports : `md5sum.txt`, la copie d'un `grub.cfg` dans une image FAT (`images/efiboot.img`), les entrées de systemd-boot.
+- `md5sum.txt` est remis à jour par `ntl_build_iso`. Restent aux classes des supports : la copie d'un `grub.cfg` dans une image FAT (`images/efiboot.img`), les entrées de systemd-boot.
 
 `LinuxRootOutputs` ajoute à une cible ouverte les autres sorties : disque (VHDX, qcow2…), archive, distribution WSL, image FOG.
 

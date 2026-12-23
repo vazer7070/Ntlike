@@ -42,6 +42,24 @@ public sealed class LiveMediaTests
     }
 
     [Fact]
+    public void The_space_asked_follows_the_work()
+    {
+        Assert.Equal(1L << 28, Space(_ => { }));
+        Assert.Equal(2L << 30, Space(l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }), "ubuntu-server"));
+        Assert.Null(Space(l => l.Output.Archive.Enabled = true));
+
+        static long? Space(Action<LinuxOptions> edit, string? variant = null) => Plan(LinuxSamples.UbuntuServer(), l =>
+        {
+            if (variant is not null)
+            {
+                l.Image.Variants.Add(variant);
+            }
+
+            edit(l);
+        }).Steps[0].Actions.OfType<OpenLinuxSessionAction>().Single().Space;
+    }
+
+    [Fact]
     public void Other_systems_leave_with_their_layers()
     {
         var plan = Plan(LinuxSamples.UbuntuServer(), l =>
@@ -161,7 +179,8 @@ public sealed class LiveMediaTests
         Assert.Contains("ntl_initrd_files initrd-1 '/etc/essai.conf'", Script(plan, "linux-initrd-files"));
         var media = Script(plan, "linux-media");
         Assert.Contains("initrd\t/casper/initrd /ntlike/initrd.img", media);
-        Assert.Contains("preseed/file=/cdrom/ntlike/live.seed", media);
+        Assert.Contains("layerfs-path=ubuntu-server-minimal.ubuntu-server.installer.generic.ntlike.squashfs", media);
+        Assert.Contains("ntl_media_start", Script(plan, "live-start"));
         Assert.Contains("touch /run/essai", media);
         Assert.Contains("'/doc/notice.pdf'", media);
         Assert.Contains("!/doc/a\n", media);

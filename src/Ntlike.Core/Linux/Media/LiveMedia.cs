@@ -40,6 +40,20 @@ public abstract class LiveMedia : LayeredMedia
     /// <summary>Exécute ces commandes au démarrage de la session live.</summary>
     private protected abstract void Start(LinuxWork work, Arrangement arrangement, string commands);
 
+    /// <remarks>Rien n'est extrait : la place va aux modifications, aux couches refaites et à celles qui sont allégées.</remarks>
+    protected override long? Space(LinuxPlanContext context, Arrangement arrangement)
+    {
+        const long Gigabyte = 1L << 30;
+        if (!context.Options.Output.Iso.Enabled || context.Options.Output.Disk.Enabled || context.Options.Output.Archive.Enabled)
+        {
+            return null;
+        }
+
+        // Une étape d'allègement refait une couche existante.
+        var compacted = arrangement.Last.Count == 0 ? 0 : context.Image.Layers.Sum(l => l.Size);
+        return arrangement.Jobs.Count == 0 && arrangement.First.Count == 0 ? Gigabyte / 4 : Gigabyte + compacted + arrangement.Jobs.Sum(j => Gigabyte + (j.IsWhole ? j.Layers.Sum(l => l.Size) : 0));
+    }
+
     protected override IEnumerable<PlanStep> Rebuild(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) => context.Options.Output.Iso.Enabled
         ? RebuildIso(
             context,
@@ -96,12 +110,14 @@ public abstract class LiveMedia : LayeredMedia
             [.. paths.Select(p => "/" + p)]));
     }
 
+    /// <summary>Des commandes sont à lancer au démarrage de la session live.</summary>
+    private protected static bool HasStart(LinuxPlanContext context) => context.Options.Media.StartCommands.Any(c => !string.IsNullOrWhiteSpace(c));
+
     private void Start(LinuxPlanContext context, LinuxWork work, Arrangement arrangement)
     {
-        var commands = context.Options.Media.StartCommands.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
-        if (commands.Count > 0)
+        if (HasStart(context))
         {
-            Start(work, arrangement, "#!/bin/bash\n" + string.Join('\n', commands).ReplaceLineEndings("\n") + "\n");
+            Start(work, arrangement, "#!/bin/bash\n" + string.Join('\n', context.Options.Media.StartCommands.Where(c => !string.IsNullOrWhiteSpace(c))).ReplaceLineEndings("\n") + "\n");
         }
     }
 

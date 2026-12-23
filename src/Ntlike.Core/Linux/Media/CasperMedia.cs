@@ -31,23 +31,10 @@ public sealed class CasperMedia : LiveMedia
         }
     }
 
-    /// <summary>casper exécute cette commande dans l'initramfs, la session live montée sous <c>/root</c> ; une unité lance le reste une fois le système démarré.</summary>
-    private protected override void Start(LinuxWork work, Arrangement arrangement, string commands)
-    {
+    /// <summary>Le fichier reste sur le support, modifiable après coup ; une unité posée dans la session live le lance.</summary>
+    /// <remarks>Le « preseed/early_command » de casper ne sert pas : debconf n'y répond plus dans les versions récentes.</remarks>
+    private protected override void Start(LinuxWork work, Arrangement arrangement, string commands) =>
         arrangement.Files.Add(new LinuxFile { Path = "ntlike/live-start.sh", Content = commands, Mode = "0755" });
-        arrangement.Files.Add(new LinuxFile
-        {
-            Path = "ntlike/live.service",
-            Content = "[Unit]\nDescription=Commandes du support\nAfter=basic.target\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/bash /cdrom/ntlike/live-start.sh\n",
-        });
-        arrangement.Files.Add(new LinuxFile
-        {
-            Path = "ntlike/live.seed",
-            Content = "d-i preseed/early_command string cp /root/cdrom/ntlike/live.service /root/etc/systemd/system/ntlike-live.service && "
-                + "mkdir -p /root/etc/systemd/system/sysinit.target.wants && ln -sf ../ntlike-live.service /root/etc/systemd/system/sysinit.target.wants/ntlike-live.service\n",
-        });
-        work.Content.KernelParameters.Add("preseed/file=/cdrom/ntlike/live.seed");
-    }
 
     /// <summary>Calcul du nouveau contenu du support.</summary>
     private sealed class Builder(LinuxPlanContext context, LinuxWork work, Arrangement arrangement, bool isRepositoryChanged)
@@ -80,7 +67,7 @@ public sealed class CasperMedia : LiveMedia
                 return;
             }
 
-            foreach (var part in installed.Where(HasWork))
+            foreach (var part in installed.Where(p => HasWork(p) || (HasStart(context) && !LinuxTargets.HasLive(_image))))
             {
                 Repack(part);
             }
@@ -224,9 +211,10 @@ public sealed class CasperMedia : LiveMedia
 
             _rebuilt.UnionWith(names.Select(n => PathOf(n) + ".squashfs"));
             arrangement.Remove.AddRange(names.Select(n => PathOf(n) + ".squashfs.gpg"));
-            var job = new LayerJob(part, string.Join('\n', body)) { IsReplaced = layers.Count > 1, Lines = [.. names.Select(n => $"/{PathOf(n)}.squashfs")] };
+            var job = new LayerJob(part, string.Join('\n', body)) { IsReplaced = layers.Count > 1, IsWhole = true, Lines = [.. names.Select(n => $"/{PathOf(n)}.squashfs")] };
             if (!LinuxTargets.HasLive(_image))
             {
+                AddStart(job);
                 Kernel(context, job);
             }
 
@@ -244,7 +232,7 @@ public sealed class CasperMedia : LiveMedia
             }
 
             var kernel = LiveKernel(context);
-            if (part.Steps.Count == 0 && kernel is null && whitelabel is null)
+            if (part.Steps.Count == 0 && kernel is null && whitelabel is null && !HasStart(context))
             {
                 return;
             }
@@ -284,6 +272,7 @@ public sealed class CasperMedia : LiveMedia
                 }));
             }
 
+            AddStart(job);
             if (part.Steps.Count > 0)
             {
                 job.Extra.Add(Inside(context, part.Target, new LinuxStep { Name = "live-seed", Title = "Snaps de la session live", Phase = PlanPhase.Cleanup, Body = "ntl_media_seed" }));
@@ -291,6 +280,15 @@ public sealed class CasperMedia : LiveMedia
 
             Kernel(context, job, isForced: kernel is not null);
             arrangement.Jobs.Add(job);
+        }
+
+        /// <summary>Unité qui lance les commandes du support ; sans effet une fois le système installé.</summary>
+        private void AddStart(LayerJob job)
+        {
+            if (HasStart(context))
+            {
+                job.Extra.Add(Inside(context, job.Work.Target, new LinuxStep { Name = "live-start", Title = "Commandes au démarrage", Phase = PlanPhase.Media, Body = "ntl_media_start" }));
+            }
         }
 
         /// <summary>Refait les couches partagées sans ce que tous les systèmes qui les emploient ont retiré.</summary>
