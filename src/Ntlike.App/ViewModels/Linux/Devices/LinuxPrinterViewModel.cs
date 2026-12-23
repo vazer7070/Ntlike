@@ -24,7 +24,7 @@ public sealed class LinuxPrinterViewModel : LinuxRowViewModel<LinuxPrinterOption
         Address = Field("address", "Adresse", () => Item.Address, v => Item.Address = v ?? string.Empty, "192.168.1.20", toolTip: @"192.168.1.20, ipp://, socket://, lpd://, smb://, usb:// ou \\serveur\imprimante");
         Driver = new RowSuggestion(Field("model", "Pilote", () => Item.Model, v => Item.Model = v, "Automatique (IPP Everywhere)", toolTip: "Nom du modèle, identifiant de « lpinfo -m » ou raw"));
         PpdFile = PathField("ppdFile", "Fichier du pilote (.ppd)", () => Item.PpdFile, v => Item.PpdFile = v, Browse, @"{preset}\imprimante.ppd");
-        Packages = new RowNames("Paquets du pilote", () => Item.Packages, OnEdited) { Placeholder = "hplip", Choices = DriverPackages(services.Session.LinuxImage?.Family) };
+        Packages = new RowNames("Paquets du pilote", () => Item.Packages, OnEdited) { Placeholder = "hplip" };
         Location = Field("location", "Emplacement", () => Item.Location, v => Item.Location = v, "Hall, étage 2");
         Description = Field("description", "Nom affiché", () => Item.Description, v => Item.Description = v);
         PaperSize = new RowSuggestion(Field("paperSize", "Papier", () => Item.PaperSize, v => Item.PaperSize = v, "Celui du pilote")) { Choices = Papers };
@@ -168,6 +168,17 @@ public sealed class LinuxPrinterViewModel : LinuxRowViewModel<LinuxPrinterOption
         OnPropertyChanged(nameof(Color));
         OnPropertyChanged(nameof(SignIn));
         base.OnEdited();
+    }
+
+    /// <summary>L'image a pu changer depuis une autre page.</summary>
+    protected override void Refresh()
+    {
+        if (DriverPackages(Services.Session.LinuxImage?.Family) is var packages && !packages.SequenceEqual(Packages.Choices))
+        {
+            Packages.Choices = packages;
+        }
+
+        base.Refresh();
     }
 
     private TextFieldViewModel Several(string property, string label, Func<List<string>> list, string placeholder, params char[] separators) => Field(

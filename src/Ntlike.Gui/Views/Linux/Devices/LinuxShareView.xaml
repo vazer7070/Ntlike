@@ -15,7 +15,6 @@
   </UserControl.Resources>
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
-    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
     <post:TextFieldView DataContext="{Binding Source}" />
     <StackPanel>
       <TextBlock Text="Ouverture" Style="{StaticResource LabelText}" />

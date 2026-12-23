@@ -171,7 +171,8 @@ public sealed partial class LinuxPrinterModule : LinuxModule
 
     private static string? NameProblem(string name) =>
         name.Length == 0 ? "nom vide"
-        : name.FirstOrDefault(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '/' or '#' or '?' or '\'' or '"' or '\\') is not '\0' and var bad ? $"« {bad} » interdit"
+        : name.Any(char.IsWhiteSpace) ? "espace interdit"
+        : name.FirstOrDefault(c => char.IsControl(c) || c is '/' or '#' or '?' or '\'' or '"' or '\\') is not '\0' and var bad ? $"« {bad} » interdit"
         : name[0] is '-' or '@' ? $"« {name[0]} » interdit au début"
         : Encoding.UTF8.GetByteCount(name) > 127 ? "127 caractères au plus"
         : null;

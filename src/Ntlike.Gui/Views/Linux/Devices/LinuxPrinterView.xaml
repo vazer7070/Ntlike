@@ -16,7 +16,6 @@
   </UserControl.Resources>
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
-    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
@@ -29,6 +28,7 @@
     <post:TextFieldView DataContext="{Binding Address}" />
     <rows:RowSuggestionBox DataContext="{Binding Driver}" />
     <post:TextFieldView DataContext="{Binding PpdFile}" />
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
     <rows:RowNamesBox DataContext="{Binding Packages}" />
     <Grid>
       <Grid.ColumnDefinitions>

@@ -22,10 +22,7 @@ public sealed class LinuxShareViewModel : LinuxRowViewModel<LinuxShareOptions>
         Account = Field("account", "Compte", () => Item.Account, v => Item.Account = v, @"EXEMPLE\partages");
         Password = Secret("password", "Mot de passe", () => Item.Password, v => Item.Password = v);
         Version = new RowSuggestion(Field("version", "Version du protocole", () => Item.Version, v => Item.Version = v, "La plus récente"));
-        Group = new RowSuggestion(Field("group", "Groupe qui a accès au dossier", () => Item.Group, v => Item.Group = v, "Tous les utilisateurs"))
-        {
-            Choices = services.Session.Preset.Linux.Identity.Groups.Select(g => g.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).Select(n => new Choice<string>(n, n)).ToList(),
-        };
+        Group = new RowSuggestion(Field("group", "Groupe qui a accès au dossier", () => Item.Group, v => Item.Group = v, "Tous les utilisateurs"));
         Options = Field("options", "Autres options de montage", () => Item.Options, v => Item.Options = v, "soft,timeo=100");
         OpeningIssue = Slot("opening");
         SignInIssue = Slot("signIn");
@@ -149,6 +146,18 @@ public sealed class LinuxShareViewModel : LinuxRowViewModel<LinuxShareOptions>
         }
 
         base.OnEdited();
+    }
+
+    /// <summary>Les groupes du preset ont pu changer depuis une autre page.</summary>
+    protected override void Refresh()
+    {
+        var groups = Services.Session.Preset.Linux.Identity.Groups.Select(g => g.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).Select(n => new Choice<string>(n, n)).ToList();
+        if (!groups.SequenceEqual(Group.Choices))
+        {
+            Group.Choices = groups;
+        }
+
+        base.Refresh();
     }
 
     private void Update()
