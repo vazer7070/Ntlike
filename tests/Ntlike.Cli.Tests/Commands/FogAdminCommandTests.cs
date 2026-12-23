@@ -160,7 +160,7 @@ public sealed class FogAdminCommandTests : IDisposable
             .On("GET host", """{"data":[{"id":12,"name":"PC-001"}]}""").On("GET macaddressassociation", """{"data":[{"id":1,"hostID":12,"mac":"aa:bb:cc:dd:ee:01"}]}""")
             .On("GET image", """{"data":[{"id":2,"name":"Win11"}]}""").On("GET group", """{"data":[{"id":3,"name":"Salle 12"}]}""")
             .On("POST host", """{"id":13,"name":"PC-002"}""", HttpStatusCode.Created);
-        var csv = _directory.Write("postes.csv", "Nom;MAC;Image\nPC-001;aa:bb:cc:dd:ee:01;Win11\nPC-002;aa:bb:cc:dd:ee:02;Win11\nPC-003;pas-une-mac;Win11\n");
+        var csv = _directory.Write("postes.csv", "Nom;MAC;Image;kernelArgs;Étage\nPC-001;aa:bb:cc:dd:ee:01;Win11;;\nPC-002;aa:bb:cc:dd:ee:02;Win11;nomodeset;2\nPC-003;pas-une-mac;Win11;;\n");
 
         var preview = Run("fog", "hosts", "import", csv, "--what-if");
         var sent = _server.Calls.Any(c => c.StartsWith("POST", StringComparison.Ordinal));
@@ -171,14 +171,17 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.Contains("à créer", preview.Output);
         Assert.Contains("déjà enregistré", preview.Output);
         Assert.Contains("adresse MAC invalide", preview.Output);
+        Assert.Contains("Non repris : Étage.", preview.Errors);
         Assert.False(sent);
         Assert.Equal(ExitCodes.ValidationFailed, done.ExitCode);
+        using var body = Body("POST host");
+        Assert.Equal("nomodeset", body.RootElement.GetProperty("kernelArgs").GetString());
         Assert.Single(_server.Calls, c => c == "POST host");
         using var document = JsonDocument.Parse(done.Output);
         Assert.Equal(["skip", "create", "invalid"], document.RootElement.EnumerateArray().Select(r => r.GetProperty("action").GetString()!));
         Assert.Equal(13, document.RootElement[1].GetProperty("id").GetInt32());
         Assert.Equal(ExitCodes.InvalidArguments, column.ExitCode);
-        Assert.Contains("Colonnes : Nom, MAC, Image", column.Errors);
+        Assert.Contains("Colonnes : Nom, MAC, Image, kernelArgs, Étage", column.Errors);
     }
 
     // ----- Tâches -----

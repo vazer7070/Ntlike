@@ -117,12 +117,12 @@ public static partial class UpdateAnalyzer
 
         if (inputs.FileExists(path))
         {
-            return new UpdatePackageAnalysis(path, UpdatePathState.File, [UpdateClassifier.Classify(path, package.Kind)], issues);
+            return new UpdatePackageAnalysis(path, UpdatePathState.File, [UpdateClassifier.Classify(path, package.Kind, size: inputs.GetFileSize(path))], issues);
         }
 
         if (inputs.DirectoryExists(path))
         {
-            var files = EnumeratePackages(inputs, path, package.Recurse).Select(f => UpdateClassifier.Classify(f, package.Kind, path)).ToList();
+            var files = EnumeratePackages(inputs, path, package.Recurse).Select(f => UpdateClassifier.Classify(f, package.Kind, path, inputs.GetFileSize(f))).ToList();
             return new UpdatePackageAnalysis(path, UpdatePathState.Folder, files, issues);
         }
 

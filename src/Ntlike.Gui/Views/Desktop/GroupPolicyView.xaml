@@ -21,7 +21,7 @@
       <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Scopes}" SelectedValue="{Binding Scope}" AutomationProperties.Name="Partie" />
     </StackPanel>
     <StackPanel Visibility="{Binding FilesText, Converter={StaticResource NullToVisibility}}">
-      <TextBlock Text="Sécurité et audit" Style="{StaticResource LabelText}" />
+      <TextBlock Text="Sécurité, audit et scripts" Style="{StaticResource LabelText}" />
       <TextBlock Text="{Binding FilesText}" Style="{StaticResource CaptionText}" />
     </StackPanel>
     <Expander Header="{Binding Extra}" Margin="0,12,0,0" Visibility="{Binding Content, Converter={StaticResource NullToVisibility}}">

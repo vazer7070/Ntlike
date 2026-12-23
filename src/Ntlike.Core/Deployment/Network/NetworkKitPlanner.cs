@@ -208,9 +208,9 @@ internal static partial class NetworkKitPlanner
                 {
                     Warning("NTL-NET-003", "Le mot de passe du partage est vide : il sera demandé.", "Deployment.Network.SharePassword");
                 }
-                else if (!ScriptText.IsBatchSafe(resolved))
+                else if (!resolved.All(c => c is >= ' ' and <= '~'))
                 {
-                    Error("NTL-NET-006", "Le mot de passe du partage contient un caractère que startnet.cmd ne peut pas porter.", "Deployment.Network.SharePassword", "Caractères ASCII imprimables, sans guillemet double.");
+                    Error("NTL-NET-006", "Le mot de passe du partage contient un caractère que startnet.cmd ne peut pas porter.", "Deployment.Network.SharePassword", "Caractères ASCII imprimables.");
                 }
                 else
                 {

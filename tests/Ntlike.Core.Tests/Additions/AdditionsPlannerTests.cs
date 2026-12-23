@@ -177,6 +177,23 @@ public class AdditionsPlannerTests
         Assert.DoesNotContain("motdepasse", hook.PowerShell);
     }
 
+    /// <summary>Clé chiffrée par le poste d'origine (export sans <c>key=clear</c>) : illisible ailleurs, le profil est ajouté quand même.</summary>
+    [Theory]
+    [InlineData("<sharedKey><keyType>passPhrase</keyType><protected>true</protected><keyMaterial>01000000D08C9DDF</keyMaterial></sharedKey>", true)]
+    [InlineData("<sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>motdepasse</keyMaterial></sharedKey>", false)]
+    [InlineData("", false)]
+    public void Wifi_key_that_only_the_source_computer_can_read_is_reported(string key, bool reported)
+    {
+        var inputs = new InMemoryPlanInputs().AddText(@"D:\wifi.xml", $"<WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>Atelier</name><MSM><security>{key}</security></MSM></WLANProfile>");
+        var context = Context(a => a.WifiProfiles.Add(new WifiProfileAddition { ProfileFile = @"D:\wifi.xml" }), inputs: inputs);
+
+        var (_, actions) = Plan(context);
+
+        Assert.Single(actions.OfType<CopyAction>());
+        Assert.Equal(reported ? ["Warning NTL-ADD-006 additions.wifiProfiles[0].profileFile"] : [], context.Issues.Select(i => $"{i.Severity} {i.Code} {i.Path}"));
+        Assert.All(context.Issues, i => Assert.Contains("key=clear", i.Detail));
+    }
+
     [Fact]
     public void Firewall_variables_and_services_are_registry_operations()
     {
@@ -389,6 +406,105 @@ public class AdditionsPlannerTests
             Assert.Equal(
                 "[General]\r\ngPCMachineExtensionNames=[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F72-3407-48AE-BA88-E8213C6761F1}]\r\nVersion=65538\r\n",
                 File.ReadAllText(Path.Combine(policies, "gpt.ini")));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Policy_scripts_are_copied_and_the_ignored_elements_are_named()
+    {
+        const string Policies = @"\Windows\System32\GroupPolicy\";
+        var inputs = new InMemoryPlanInputs()
+            .AddText(@"D:\A\Machine\Scripts\scripts.ini", "[Startup]\r\n0CmdLine=poste.cmd\r\n0Parameters=mot-secret\r\n")
+            .AddText(@"D:\A\Machine\Scripts\Startup\poste.cmd", "x")
+            .AddText(@"D:\A\User\Preferences\Drives\Drives.xml", "x")
+            .AddText(@"D:\A\User\Preferences\Printers\Printers.xml", "x")
+            .AddText(@"D:\A\Machine\comment.cmtx", "x")
+            .AddText(@"D:\A\Machine\Applications\outil.aas", "x")
+            .AddText(@"D:\B\{11111111-2222-3333-4444-555555555555}\DomainSysvol\GPO\User\Scripts\psscripts.ini", "[Logon]\r\n0CmdLine=session.ps1\r\n0Parameters=\r\n")
+            .AddText(@"D:\B\{11111111-2222-3333-4444-555555555555}\DomainSysvol\GPO\User\Scripts\Logon\session.ps1", "x")
+            .AddText(@"D:\C\Machine\Scripts\Startup\Poste.cmd", "y");
+        var context = Context(
+            a =>
+            {
+                foreach (var folder in new[] { "A", "B", "C" })
+                {
+                    a.Policies.Add(new GroupPolicyAddition { Path = @"D:\" + folder });
+                }
+            },
+            inputs: inputs);
+
+        var (_, actions) = Plan(context);
+
+        Assert.All(context.Issues, i => Assert.Equal((IssueSeverity.Warning, "NTL-ADD-007"), (i.Severity, i.Code)));
+        Assert.Equal(["additions.policies[0].path", "additions.policies[2].path"], context.Issues.Select(i => i.Path));
+        Assert.Equal(@"Non repris de la stratégie : Machine\Applications\outil.aas, Préférences Drives, Préférences Printers", context.Issues[0].Message);
+        Assert.Contains("Poste.cmd", context.Issues[1].Message, StringComparison.Ordinal);
+        Assert.Equal(
+            [(@"D:\B\{11111111-2222-3333-4444-555555555555}\DomainSysvol\GPO\User\Scripts\Logon\session.ps1", Mount + Policies + @"User\Scripts\Logon\session.ps1"), (@"D:\C\Machine\Scripts\Startup\Poste.cmd", Mount + Policies + @"Machine\Scripts\Startup\Poste.cmd")],
+            actions.OfType<CopyAction>().Select(c => (c.Source, c.Destination)));
+        Assert.DoesNotContain("mot-secret", Assert.Single(actions.OfType<PowerShellAction>()).Script, StringComparison.Ordinal);
+    }
+
+    [PowerShellFact]
+    public void Policy_scripts_are_added_to_those_of_the_image()
+    {
+        var root = Directory.CreateTempSubdirectory("ntlike-scripts-");
+        try
+        {
+            string InImage(params string[] parts) => Path.Combine([root.FullName, "Windows", "System32", "GroupPolicy", .. parts]);
+            var sources = new Dictionary<string, string>
+            {
+                [@"D:\A\Machine\Scripts\scripts.ini"] = "\r\n[Startup]\r\n0CmdLine=été.cmd\r\n0Parameters=/a b=c\r\n1CmdLine=ancien.cmd\r\n1Parameters=\r\n[Shutdown]\r\n0CmdLine=fin.cmd\r\n0Parameters=\r\n",
+                [@"D:\A\User\Scripts\psscripts.ini"] = "[ScriptsConfig]\r\nStartExecutePSFirst=true\r\n[Logon]\r\n0CmdLine=session.ps1\r\n0Parameters=\r\n",
+                [@"D:\B\Machine\Scripts\scripts.ini"] = "[Startup]\r\n0CmdLine=b.cmd\r\n0Parameters=\r\n",
+            };
+            var inputs = new InMemoryPlanInputs().AddBytes(@"D:\A\Machine\Registry.pol", Policy(@"Software\Policies\Contoso", "Nouveau"));
+            foreach (var (path, text) in sources)
+            {
+                inputs.AddText(path, text);
+            }
+
+            var context = Context(
+                a =>
+                {
+                    a.Policies.Add(new GroupPolicyAddition { Path = @"D:\A" });
+                    a.Policies.Add(new GroupPolicyAddition { Path = @"D:\B" });
+                },
+                inputs: inputs);
+            var script = Assert.Single(Plan(context).Item2.OfType<PowerShellAction>()).Script;
+            ScriptChecks.AssertPowerShell51(script);
+            var index = 0;
+            foreach (var (path, text) in sources)
+            {
+                var file = Path.Combine(root.FullName, $"source{index++}.ini");
+                File.WriteAllText(file, text, Encoding.Unicode);
+                script = script.Replace("'" + path + "'", "'" + file + "'", StringComparison.Ordinal);
+            }
+
+            Directory.CreateDirectory(InImage("Machine", "Scripts"));
+            File.WriteAllText(InImage("Machine", "Scripts", "scripts.ini"), "[Startup]\r\n0CmdLine=ancien.cmd\r\n0Parameters=\r\n");
+            File.WriteAllText(InImage("gpt.ini"), "[General]\r\ngPCMachineExtensionNames=[{827D319E-6EAC-11D2-A4EA-00C04F79F83A}{803E14A0-B4FB-11D0-A0D0-00A0C90F574B}]\r\nVersion=1\r\n");
+
+            // Deux passages : le second ne change rien.
+            for (var i = 0; i < 2; i++)
+            {
+                var result = PwshRunner.Run(script.Replace(Mount, root.FullName, StringComparison.Ordinal));
+                Assert.True(result.Succeeded, result.Output);
+            }
+
+            Assert.Equal(
+                "[Startup]\r\n0CmdLine=ancien.cmd\r\n0Parameters=\r\n1CmdLine=été.cmd\r\n1Parameters=/a b=c\r\n2CmdLine=b.cmd\r\n2Parameters=\r\n[Shutdown]\r\n0CmdLine=fin.cmd\r\n0Parameters=\r\n",
+                File.ReadAllText(InImage("Machine", "Scripts", "scripts.ini")));
+            Assert.Equal(new byte[] { 0xFF, 0xFE }, File.ReadAllBytes(InImage("Machine", "Scripts", "scripts.ini"))[..2]);
+            Assert.Equal("[ScriptsConfig]\r\nStartExecutePSFirst=true\r\n[Logon]\r\n0CmdLine=session.ps1\r\n0Parameters=\r\n", File.ReadAllText(InImage("User", "Scripts", "psscripts.ini")));
+            Assert.Equal(
+                "[General]\r\ngPCMachineExtensionNames=[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F72-3407-48AE-BA88-E8213C6761F1}][{42B5FAAE-6536-11D2-AE5A-0000F87571E3}{40B6664F-4972-11D1-A7CA-0000F87571E3}][{827D319E-6EAC-11D2-A4EA-00C04F79F83A}{803E14A0-B4FB-11D0-A0D0-00A0C90F574B}]\r\n"
+                + "gPCUserExtensionNames=[{42B5FAAE-6536-11D2-AE5A-0000F87571E3}{40B66650-4972-11D1-A7CA-0000F87571E3}]\r\nVersion=65540\r\n",
+                File.ReadAllText(InImage("gpt.ini")));
         }
         finally
         {

@@ -37,6 +37,7 @@ public class OfflineRegistryTranslatorTests
     [InlineData(@"\HKLM\SOFTWARE\X\")]
     [InlineData(@"HKLM\\SOFTWARE\\X")]
     [InlineData(@"HKLM/SOFTWARE/X")]
+    [InlineData(@"Computer/HKEY_LOCAL_MACHINE/SOFTWARE/X/")]
     [InlineData(@"  HKLM\SOFTWARE\X  ")]
     [InlineData(@"Computer\HKEY_LOCAL_MACHINE\SOFTWARE\X")]
     [InlineData(@"Ordinateur\HKEY_LOCAL_MACHINE\SOFTWARE\X")]
@@ -50,14 +51,21 @@ public class OfflineRegistryTranslatorTests
         Assert.Equal(@"HKLM\SOFTWARE\X", translation.NormalizedKey);
     }
 
-    [Fact]
-    public void Forward_slash_is_part_of_the_name_for_reg_files()
+    [Theory]
+    [InlineData(@"HKCR\MIME\Database\Content Type\text/xml", @"HKLM\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text/xml")]
+    [InlineData(
+        @"HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL\Ciphers\RC4 128/128",
+        @"HKLM\NTLIKE_SYSTEM\{ControlSet}\Control\SecurityProviders\SCHANNEL\Ciphers\RC4 128/128")]
+    public void Forward_slash_is_part_of_the_name_as_soon_as_a_backslash_separates(string key, string expected)
     {
-        const string key = @"HKCR\MIME\Database\Content Type\text/xml";
-
-        Assert.Equal(@"HKLM\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text/xml", OfflineRegistryTranslator.TranslateKey(key, forwardSlashIsSeparator: false).OfflineKey);
-        Assert.Equal(@"HKLM\NTLIKE_SOFTWARE\Classes\MIME\Database\Content Type\text\xml", OfflineRegistryTranslator.TranslateKey(key).OfflineKey);
+        Assert.Equal(expected, OfflineRegistryTranslator.TranslateKey(key, forwardSlashIsSeparator: false).OfflineKey);
+        Assert.Equal(expected, OfflineRegistryTranslator.TranslateKey(key).OfflineKey);
+        Assert.EndsWith(key[(key.LastIndexOf('\\') + 1)..], OfflineRegistryTranslator.NormalizeKey(key), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_reg_file_never_separates_on_a_forward_slash() =>
+        Assert.False(OfflineRegistryTranslator.TranslateKey("HKLM/SOFTWARE/X", forwardSlashIsSeparator: false).IsSupported);
 
     [Theory]
     [InlineData(@"HKLM\SOFTWARE\X", @"HKLM\NTLIKE_PE_SOFTWARE\X")]

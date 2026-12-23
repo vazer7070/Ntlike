@@ -496,6 +496,7 @@ public class WdsPlannerTests
         var scripts = runs.ActionsOf<PowerShellAction>().Select(a => a.Script).ToList();
         Assert.Equal("$ErrorActionPreference = 'Stop'\r\n& 'C:\\NTLike\\Output\\WDS\\Import-NtlikeInstallImage.ps1' -Replace\r\n", scripts[0]);
         Assert.Equal("$ErrorActionPreference = 'Stop'\r\n& 'C:\\NTLike\\Output\\WDS\\Import-NtlikeBootImage.ps1' -Replace\r\n", scripts[1]);
+        Assert.Contains("1. `.\\Import-NtlikeBootImage.ps1` ; avec `-SetAsDefault`,", steps.OutputFile(@"WDS\README.md").Content, StringComparison.Ordinal);
         Assert.Equal("$ErrorActionPreference = 'Stop'\r\n& 'C:\\NTLike\\Output\\WDS\\Set-NtlikeWdsClientUnattend.ps1'\r\n", scripts[2]);
 
         var names = steps.Names().ToList();

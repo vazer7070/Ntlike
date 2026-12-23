@@ -61,8 +61,16 @@ public sealed class NoPlanInputs : IPlanInputs
 public sealed class InMemoryPlanInputs : IPlanInputs
 {
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _sizes = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsAvailable => true;
+
+    /// <summary>Ajoute un fichier vide dont seule la taille compte.</summary>
+    public InMemoryPlanInputs AddFile(string path, long size)
+    {
+        _sizes[WinPath.Normalize(path)] = size;
+        return AddBytes(path, []);
+    }
 
     /// <summary>Ajoute un fichier texte (UTF-8 sans BOM, ou l'encodage indiqué, BOM compris).</summary>
     public InMemoryPlanInputs AddText(string path, string content, Encoding? encoding = null)
@@ -96,7 +104,8 @@ public sealed class InMemoryPlanInputs : IPlanInputs
         _files.TryGetValue(WinPath.Normalize(path), out var bytes) ? (byte[])bytes.Clone() : null;
 
     public long? GetFileSize(string path) =>
-        _files.TryGetValue(WinPath.Normalize(path), out var bytes) ? bytes.LongLength : null;
+        _sizes.TryGetValue(WinPath.Normalize(path), out var size) ? size
+        : _files.TryGetValue(WinPath.Normalize(path), out var bytes) ? bytes.LongLength : null;
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {

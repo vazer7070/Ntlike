@@ -117,6 +117,9 @@ public sealed partial class FogHostImportViewModel : ObservableObject
             (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Invalid), Text: "invalides"),
         }.Where(p => p.Count > 0).Select(p => $"{p.Count} {p.Text}"));
 
+    /// <summary>Colonnes et objets que l'import ne reprend pas.</summary>
+    public string? Ignored => FogHostImporter.DescribeIgnored(Rows.Select(r => r.Row));
+
     [RelayCommand]
     private async Task BrowseAsync()
     {
@@ -244,6 +247,7 @@ public sealed partial class FogHostImportViewModel : ObservableObject
     private void OnRowsChanged()
     {
         OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(Ignored));
         RefreshCommands();
     }
 

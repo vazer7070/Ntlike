@@ -128,7 +128,7 @@ public sealed partial class PlanExecutor
             {
                 token.ThrowIfCancellationRequested();
                 Note(commandLine);
-                var tracker = new OutputTracker(this, action.OutputKind);
+                var tracker = new OutputTracker(this, action.OutputKind, action.FileName == _owner._tools.PowerShellPath);
                 ProcessResult? result = null;
                 try
                 {
@@ -220,7 +220,7 @@ public sealed partial class PlanExecutor
                 Files.CreateDirectory(directory);
             }
 
-            Files.WriteAllText(path, action.Script, TextFileEncoding.Utf8Bom);
+            Files.WriteAllText(path, ScriptWarnings.Wrap(action.Script), TextFileEncoding.Utf8Bom);
             var process = new RunProcessAction(_owner._tools.PowerShellPath, ActionText.PowerShellArguments + " " + CommandLine.QuoteAlways(path))
             {
                 Description = ActionText.Title(action),
@@ -716,12 +716,14 @@ public sealed partial class PlanExecutor
         {
             private readonly Run _run;
             private readonly ProcessOutputKind _kind;
+            private readonly bool _powerShell;
             private readonly Queue<string> _lastLines = new();
 
-            public OutputTracker(Run run, ProcessOutputKind kind)
+            public OutputTracker(Run run, ProcessOutputKind kind, bool powerShell)
             {
                 _run = run;
                 _kind = kind;
+                _powerShell = powerShell;
             }
 
             public string? DismErrorCode { get; private set; }
@@ -756,6 +758,12 @@ public sealed partial class PlanExecutor
                 if (text.StartsWith(PowerShellAction.WarningPrefix, StringComparison.Ordinal))
                 {
                     Warnings.Enqueue(text[PowerShellAction.WarningPrefix.Length..]);
+                    return;
+                }
+
+                if (_powerShell && text.StartsWith(ScriptWarnings.EnglishPrefix, StringComparison.Ordinal))
+                {
+                    Warnings.Enqueue(text[ScriptWarnings.EnglishPrefix.Length..]);
                     return;
                 }
 

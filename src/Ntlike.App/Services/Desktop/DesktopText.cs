@@ -17,6 +17,7 @@ internal static partial class DesktopText
         [AdditionIssues.FileNotFound] = "Fichier introuvable.",
         [AdditionIssues.FileNotRead] = "Lecture impossible.",
         [AdditionIssues.NothingFound] = "Rien à ajouter dans ce dossier.",
+        [AdditionIssues.WifiKeyUnreadable] = "Clé illisible sur un autre poste.",
         [MediaIssues.ContentSourceNotFound] = "Fichier introuvable.",
         ["NTL-PRESET-024"] = "En clair dans le preset.",
     };

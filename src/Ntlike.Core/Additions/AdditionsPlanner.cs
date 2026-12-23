@@ -203,6 +203,15 @@ public static class AdditionsPlanner
                         continue;
                     }
 
+                    if (text is not null && WifiProfiles.HasUnreadableKey(text))
+                    {
+                        context.AddOnce(new ValidationIssue(IssueSeverity.Warning, AdditionIssues.WifiKeyUnreadable, $"Clé Wi-Fi illisible sur un autre poste : {ShortText.Path(label, 60)}")
+                        {
+                            Path = path + ".profileFile",
+                            Detail = "Le poste d'origine a chiffré la clé. Exportez le profil avec « netsh wlan export profile key=clear ».",
+                        });
+                    }
+
                     var secret = text is null || WifiProfiles.ContainsKey(text);
                     _files.Add(new CopyAction(source, context.InImage(file.InImage)) { Description = "Profil Wi-Fi " + label, Sensitive = secret });
                     Restrict("Wifi", secret);
@@ -464,6 +473,7 @@ public static class AdditionsPlanner
         {
             var records = new Dictionary<GroupPolicyScope, List<PolicyRecord>> { [GroupPolicyScope.Computer] = [], [GroupPolicyScope.User] = [] };
             var deferred = new List<object?>();
+            var scripts = new List<(string Source, string Relative)>();
             foreach (var (item, path) in Valid(items, "policies", p => p.Enabled, AdditionChecks.Policy))
             {
                 if (Source(item.Path, path + ".path") is not { } source)
@@ -506,6 +516,28 @@ public static class AdditionsPlanner
                         }
                     }
 
+                    var (copied, ignored) = OtherPolicyFiles(source);
+                    foreach (var script in copied)
+                    {
+                        found = true;
+                        var isList = IsScriptList(script.Relative);
+                        if (!isList && scripts.RemoveAll(s => s.Relative.Equals(script.Relative, StringComparison.OrdinalIgnoreCase) && !s.Source.Equals(script.Source, StringComparison.OrdinalIgnoreCase)) > 0)
+                        {
+                            Report(IssueSeverity.Warning, AdditionIssues.PolicyPartlyImported, $"Script de même nom dans deux stratégies, le dernier est gardé : {ShortText.Path(script.Relative, 50)}", path + ".path");
+                        }
+
+                        scripts.Add(script);
+                    }
+
+                    if (ignored.Count > 0)
+                    {
+                        context.AddOnce(new ValidationIssue(IssueSeverity.Warning, AdditionIssues.PolicyPartlyImported, ShortText.Cut("Non repris de la stratégie : " + string.Join(", ", ignored), 110))
+                        {
+                            Path = path + ".path",
+                            Detail = $"La stratégie locale ne prend pas en charge ces éléments de {source} : {string.Join(", ", ignored)}.",
+                        });
+                    }
+
                     if (!found)
                     {
                         Report(IssueSeverity.Warning, AdditionIssues.NothingFound, $"Aucune stratégie dans {ShortText.Path(source, 80)}", path + ".path");
@@ -513,8 +545,18 @@ public static class AdditionsPlanner
                 }
             }
 
+            foreach (var (file, relative) in scripts.Where(s => !IsScriptList(s.Relative)))
+            {
+                _files.Add(new CopyAction(file, context.InImage(@"Windows\System32\GroupPolicy\" + relative)) { Description = "Script de stratégie " + WinPath.GetFileName(file) });
+            }
+
             var written = new List<object?>();
-            foreach (var (scope, folder, tool) in new[] { (GroupPolicyScope.Computer, "Machine", "{D02B1F72-3407-48AE-BA88-E8213C6761F1}"), (GroupPolicyScope.User, "User", "{D02B1F73-3407-48AE-BA88-E8213C6761F1}") })
+            var scriptLists = new List<object?>();
+            foreach (var (scope, folder, tool, scriptTool) in new[]
+            {
+                (GroupPolicyScope.Computer, "Machine", "{D02B1F72-3407-48AE-BA88-E8213C6761F1}", "{40B6664F-4972-11D1-A7CA-0000F87571E3}"),
+                (GroupPolicyScope.User, "User", "{D02B1F73-3407-48AE-BA88-E8213C6761F1}", "{40B66650-4972-11D1-A7CA-0000F87571E3}"),
+            })
             {
                 if (records[scope].Count > 0)
                 {
@@ -523,11 +565,21 @@ public static class AdditionsPlanner
                         ("Extension", "[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}" + tool + "]"),
                         ("Records", Convert.ToBase64String(PolicyFile.Write(records[scope])[8..]))));
                 }
+
+                // Lues à la construction : leurs paramètres peuvent contenir un mot de passe.
+                foreach (var (file, relative) in scripts.Where(s => IsScriptList(s.Relative) && s.Relative.StartsWith(folder + @"\", StringComparison.OrdinalIgnoreCase)))
+                {
+                    scriptLists.Add(new PsObject(
+                        ("Scope", folder),
+                        ("Extension", "[{42B5FAAE-6536-11D2-AE5A-0000F87571E3}" + scriptTool + "]"),
+                        ("Name", WinPath.GetFileName(relative).ToLowerInvariant()),
+                        ("Source", file)));
+                }
             }
 
-            if (written.Count > 0)
+            if (written.Count + scriptLists.Count > 0)
             {
-                _files.Add(ImageScripts.Create("Écrire la stratégie locale", "Additions/LocalPolicy.ps1", ("NtlMount", target.MountDirectory), ("NtlPolicies", written)));
+                _files.Add(ImageScripts.Create("Écrire la stratégie locale", "Additions/LocalPolicy.ps1", ("NtlMount", target.MountDirectory), ("NtlPolicies", written), ("NtlScripts", scriptLists)));
             }
 
             Hook("Stratégies de sécurité", "Policies", order: 30, secret: false, ("ntlFiles", deferred));
@@ -544,6 +596,47 @@ public static class AdditionsPlanner
             return PolicyRoots(source)
                 .SelectMany(root => new[] { (File: WinPath.Combine(root, "Machine", "Registry.pol"), Scope: GroupPolicyScope.Computer), (File: WinPath.Combine(root, "User", "Registry.pol"), Scope: GroupPolicyScope.User) })
                 .Where(f => context.Inputs.FileExists(f.File));
+        }
+
+        /// <summary>Listes des scripts d'une stratégie : celles de plusieurs sources s'ajoutent.</summary>
+        private static bool IsScriptList(string relative) =>
+            relative.Count(c => c == '\\') == 2 && WinPath.GetFileName(relative).ToLowerInvariant() is "scripts.ini" or "psscripts.ini";
+
+        /// <summary>
+        /// Fichiers d'une stratégie autres que ceux de <see cref="PolicyFiles"/>, de la sécurité et de l'audit : ceux des scripts, à
+        /// copier, et les noms des éléments que la stratégie locale ne prend pas en charge.
+        /// </summary>
+        private (List<(string Source, string Relative)> Scripts, IReadOnlyCollection<string> Ignored) OtherPolicyFiles(string source)
+        {
+            var scripts = new List<(string, string)>();
+            var ignored = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in PolicyRoots(source))
+            {
+                foreach (var folder in new[] { "Machine", "User" })
+                {
+                    var start = WinPath.Combine(root, folder);
+                    foreach (var file in context.Inputs.EnumerateFiles(start, "*", recurse: true))
+                    {
+                        var parts = file[start.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+                        var name = string.Join('\\', parts);
+                        if (parts.Length > 1 && parts[0].Equals("Scripts", StringComparison.OrdinalIgnoreCase))
+                        {
+                            scripts.Add((file, folder + @"\" + name));
+                        }
+                        else if (parts.Length > 1 && parts[0].Equals("Preferences", StringComparison.OrdinalIgnoreCase))
+                        {
+                            ignored.Add($"Préférences {parts[1]}");
+                        }
+                        else if (name.ToUpperInvariant() is not ("REGISTRY.POL" or "COMMENT.CMTX")
+                            && !(folder == "Machine" && name.ToUpperInvariant() is @"MICROSOFT\WINDOWS NT\SECEDIT\GPTTMPL.INF" or @"MICROSOFT\WINDOWS NT\AUDIT\AUDIT.CSV"))
+                        {
+                            ignored.Add(folder + @"\" + name);
+                        }
+                    }
+                }
+            }
+
+            return (scripts, ignored);
         }
 
         /// <summary>Dossiers contenant <c>Machine</c> et <c>User</c> : la source, la sauvegarde qu'elle désigne ou celles qu'elle contient.</summary>

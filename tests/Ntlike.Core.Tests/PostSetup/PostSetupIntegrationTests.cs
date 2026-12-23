@@ -87,6 +87,7 @@ public partial class PostSetupIntegrationTests
         {
             Assert.Equal(
                 [
+                    "Extrait (début) : Nom de l'ordinateur",
                     "Extrait (début) : Réglage remote.enable-rdp (partie en ligne)",
                     "Extrait (début) : Réglage system.disable-hibernation (partie en ligne)",
                     "Attente du réseau",
@@ -234,23 +235,19 @@ public partial class PostSetupIntegrationTests
             {
                 p.PostSetup.Software.Add(Exe("Outil téléchargé", "https://download.example.test/outil.exe"));
                 p.Deployment.Fog.ClientMsiPath = null;
-                p.Deployment.Fog.ClientDownloadUrl = "https://fog.example.test/fog/client/fog-agent.msi";
+                p.Deployment.Fog.ClientDownloadUrl = "https://download.example.test/fog-agent.msi";
                 p.Deployment.Fog.ClientMsiSha256 = new string('b', 64);
             }),
             TestContexts.IsoRequest(6));
 
         var calls = plan.Steps.ActionsOf<WriteTextFileAction>()
             .Where(a => a.Path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
-            .SelectMany(a => a.Content.Split('\n').Select(l => l.Trim()).Where(l => WebRequest().IsMatch(l)).Select(l => (a.Path, a.Content, Line: l)))
+            .SelectMany(a => a.Content.Split('\n').Select(l => l.Trim()).Where(l => WebRequest().IsMatch(l)).Select(l => (a.Path, Line: l)))
             .ToList();
 
         Assert.Contains(calls, c => c.Path == Scripts + @"\PostSetup.ps1");
         Assert.Contains(calls, c => c.Path.StartsWith(Scripts + @"\Secrets\Hook-", StringComparison.Ordinal));
-        Assert.Contains(calls, c => c.Path.EndsWith(@"\" + DeploymentLayout.CaptureScriptFileName, StringComparison.Ordinal));
-        Assert.All(calls, c => Assert.True(
-            c.Line.Contains(" -UseBasicParsing", StringComparison.Ordinal)
-                || (c.Line.EndsWith(" @parameters", StringComparison.Ordinal) && c.Content.Contains("; UseBasicParsing = $true }", StringComparison.Ordinal)),
-            $"{c.Path} : {c.Line}"));
+        Assert.All(calls, c => Assert.True(c.Line.Contains(" -UseBasicParsing", StringComparison.Ordinal), $"{c.Path} : {c.Line}"));
     }
 
     /// <summary>Recherche un secret en clair ou encodé en Base64 (UTF-16, avec ou sans suffixe d'un fichier de réponses).</summary>

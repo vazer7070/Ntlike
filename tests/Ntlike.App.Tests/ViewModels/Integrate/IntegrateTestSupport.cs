@@ -116,7 +116,7 @@ internal sealed class IntegrateHost : IDisposable
     {
         foreach (var path in paths)
         {
-            Inputs.AddBytes(path, [0]);
+            Inputs.AddFile(path, 500L << 20);
         }
 
         return this;

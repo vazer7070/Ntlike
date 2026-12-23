@@ -585,11 +585,12 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             await GroupSnapinsAsync(draft, id, existing).ConfigureAwait(false);
-            await GroupHostsAsync(draft, id).ConfigureAwait(false);
             if (draft.Changes.Count > 0)
             {
                 Needs(FogClasses.Group, FogRight.Edit);
             }
+
+            await GroupHostsAsync(draft, id).ConfigureAwait(false);
         }
 
         private List<int> SnapinIds() => _snapins.Select(s => s.Id).OfType<int>().ToList();
@@ -670,6 +671,7 @@ public sealed partial class FogPublisher : IDisposable
             if (hasImage && others > 0)
             {
                 draft.Changes.Add(new FogPublishChange("image", null, $"« {_imageName} » pour {Count(others)}"));
+                Needs(FogClasses.Group, FogRight.Edit);
                 if (apply && _imageId is { } image)
                 {
                     await Client.UpdateGroupAsync(groupId, new FogGroupDefinition { ImageId = image }, cancellationToken).ConfigureAwait(false);
@@ -689,32 +691,52 @@ public sealed partial class FogPublisher : IDisposable
             var name = RequireDomain();
             var unit = domain.OrganizationalUnit?.Trim() ?? string.Empty;
             var user = JoinUser(domain) ?? string.Empty;
+            var known = new List<int>();
             var outdated = new List<int>();
             for (var i = 0; i < ids.Count; i++)
             {
                 // Une liste d'hôtes ne donne pas leurs réglages Active Directory.
                 Report((double)i / ids.Count);
                 var host = await Client.GetHostAsync(ids[i], cancellationToken).ConfigureAwait(false);
-                if (host is not null && (host.UseAd != "1" || !Same(host.AdDomain, name) || !Same(host.AdOu, unit) || !Same(host.AdUser, user)))
+                if (host is null)
+                {
+                    continue;
+                }
+
+                known.Add(ids[i]);
+                if (host.UseAd != "1" || !Same(host.AdDomain, name) || !Same(host.AdOu, unit) || !Same(host.AdUser, user))
                 {
                     outdated.Add(ids[i]);
                 }
             }
 
-            if (outdated.Count == 0)
+            if (outdated.Count > 0)
+            {
+                draft.Changes.Add(new FogPublishChange("domaine", null, $"« {name} » pour {Count(outdated.Count)}"));
+            }
+
+            var targets = domain.Password is { IsEmpty: false } ? known : outdated;
+            if (targets.Count == 0)
             {
                 return;
             }
 
-            draft.Changes.Add(new FogPublishChange("domaine", null, $"« {name} » pour {Count(outdated.Count)}"));
+            if (domain.Password is { IsEmpty: false })
+            {
+                draft.Changes.Add(PasswordChange);
+            }
+
             Needs(FogClasses.Host, FogRight.Edit);
             if (apply)
             {
                 var json = new JsonObject();
                 FogRequestJson.AddAd(json, true, name, unit, user, domain.Password, owner._secrets);
-                await Client.JoinAsync(FogClasses.Host, outdated, json, cancellationToken).ConfigureAwait(false);
+                await Client.JoinAsync(FogClasses.Host, targets, json, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        /// <summary>Mot de passe de jonction : FOG ne le restitue pas, il ne peut pas être comparé et part donc à chaque fois.</summary>
+        private static FogPublishChange PasswordChange { get; } = new("mot de passe envoyé");
 
         private static string Count(int hosts) => hosts == 1 ? "1 hôte" : hosts.ToString(CultureInfo.InvariantCulture) + " hôtes";
 
@@ -772,11 +794,15 @@ public sealed partial class FogPublisher : IDisposable
                 return;
             }
 
-            // FOG ne restitue pas le mot de passe : il ne peut pas être comparé.
+            if (!(await SettingsAsync().ConfigureAwait(false)).TryGetValue("FOG_AD_DEFAULT_PASSWORD", out var setting) || setting.Id is not { } id)
+            {
+                draft.Warnings.Add("Ce serveur FOG n'a pas le réglage FOG_AD_DEFAULT_PASSWORD.");
+                return;
+            }
+
+            draft.Changes.Add(PasswordChange);
             Needs(FogClasses.Setting, FogRight.Edit);
-            draft.Notes.Add(apply ? "mot de passe envoyé" : "mot de passe envoyé à chaque publication");
-            if (apply && (await SettingsAsync().ConfigureAwait(false)).TryGetValue("FOG_AD_DEFAULT_PASSWORD", out var setting) && setting.Id is { } id
-                && owner._secrets.Resolve(password, "Mot de passe de jonction au domaine") is { Length: > 0 } secret)
+            if (apply && owner._secrets.Resolve(password, "Mot de passe de jonction au domaine") is { Length: > 0 } secret)
             {
                 // Base64 : FOG déforme un mot de passe brut qui contient « | » ou qui se lit déjà en base64.
                 await Client.UpdateSettingAsync(id, FogRequestJson.EncodeAdPassword(secret), cancellationToken).ConfigureAwait(false);

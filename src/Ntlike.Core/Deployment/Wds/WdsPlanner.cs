@@ -579,7 +579,7 @@ internal static partial class WdsPlanner
         var step = 1;
         if (boot is not null)
         {
-            s.Append(ScriptText.Int(step++)).Append(". `.\\").Append(DeploymentLayout.WdsBootImageScriptFileName).Append(" -SetAsDefault` : le démarrage PXE lance cette image.\n");
+            s.Append(ScriptText.Int(step++)).Append(". `.\\").Append(DeploymentLayout.WdsBootImageScriptFileName).Append("` ; avec `-SetAsDefault`, le démarrage PXE lance cette image.\n");
         }
 
         if (importsInstall)

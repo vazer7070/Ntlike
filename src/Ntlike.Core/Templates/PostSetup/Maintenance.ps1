@@ -99,6 +99,58 @@ function Register-NtlikeDeferredTask {
     Write-NtlikeLog -Message ('Tâche planifiée {0}{1} enregistrée (SYSTEM).' -f $script:NtlikeDeferredTaskPath, $script:NtlikeDeferredTaskName)
 }
 
+function Register-NtlikeAdministratorRetry {
+    <#
+    .SYNOPSIS
+        Ajoute des comptes du domaine aux administrateurs locaux au prochain démarrage : avant le redémarrage qui suit la
+        jonction, Windows ne résout pas toujours leurs noms. La tâche SYSTEM attend le domaine jusqu'à dix minutes et se supprime
+        une fois tous les comptes ajoutés, ou au bout de sept jours.
+    #>
+    param([Parameter(Mandatory = $true)][string[]]$Members)
+
+    $text = @'
+param([string]$LogPath)
+for ($try = 1; ($remaining.Count -gt 0) -and ($try -le 20); $try++) {
+    if ($try -gt 1) { Start-Sleep -Seconds 30 }
+    $remaining = @(foreach ($member in $remaining) {
+        $text = "$member ajouté aux administrateurs locaux."
+        try { $null = Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $member -ErrorAction Stop }
+        catch {
+            if ($_.FullyQualifiedErrorId -like 'MemberExists*') { $text = "$member est déjà administrateur local." }
+            else {
+                $member
+                $text = ''
+                if ($try -eq 20) { $text = "Impossible d'ajouter $member aux administrateurs locaux : $($_.Exception.Message)" }
+            }
+        }
+        if ($text) { try { [System.IO.File]::AppendAllText($LogPath, ('{0:yyyy-MM-dd HH:mm:ss} {1}{2}' -f (Get-Date), $text, "`r`n"), [System.Text.Encoding]::UTF8) } catch { } }
+    })
+}
+if ($remaining.Count -eq 0) {
+    Unregister-ScheduledTask -TaskName 'LocalAdministrators' -TaskPath '\NTLike\' -Confirm:$false
+    Remove-Item -LiteralPath $PSCommandPath -Force
+}
+'@
+    try {
+        $quoted = @($Members | ForEach-Object { "'" + [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_) + "'" })
+        $text = $text.Replace('param([string]$LogPath)', ('param([string]$LogPath)' + "`r`n" + '$remaining = @(' + ($quoted -join ', ') + ')'))
+        $scriptPath = Join-Path $NtlikeRoot 'Scripts\LocalAdministrators.ps1'
+        [System.IO.File]::WriteAllText($scriptPath, $text, $script:NtlikeUtf8Bom)
+        $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -LogPath "{1}"' -f $scriptPath, (Join-Path $NtlikeLogDir 'LocalAdministrators.log')
+        $action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments
+        $trigger = New-ScheduledTaskTrigger -AtStartup
+        $trigger.EndBoundary = (Get-Date).AddDays(7).ToString('s')
+        $principal = New-ScheduledTaskPrincipal -UserId (Get-NtlikeSystemAccountName) -LogonType ServiceAccount -RunLevel Highest
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -DeleteExpiredTaskAfter (New-TimeSpan -Hours 1)
+        $null = Register-ScheduledTask -TaskName 'LocalAdministrators' -TaskPath '\NTLike\' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force
+        Write-NtlikeLog -Message ('Administrateurs locaux : nouvel essai après le redémarrage pour {0}.' -f ($Members -join ', '))
+    }
+    catch {
+        Write-NtlikeLog -Message ('Administrateurs locaux : nouvel essai impossible à préparer ({0}).' -f $_.Exception.Message) -Level Warning
+    }
+}
+
 function Unregister-NtlikeDeferredTask {
     try {
         Unregister-ScheduledTask -TaskName $script:NtlikeDeferredTaskName -TaskPath $script:NtlikeDeferredTaskPath -Confirm:$false -ErrorAction Stop

@@ -237,7 +237,7 @@ public class FogHostsTests
         var file = Path.GetTempFileName();
         try
         {
-            await File.WriteAllBytesAsync(file, Encoding.Latin1.GetBytes("Machine;Adresse;Salle\nPC-01;0A1B2C000001;\nPC-02;0A:1B:2C:00:00:02;Équipe\nPC-03;0A:1B;\n"));
+            await File.WriteAllBytesAsync(file, Encoding.Latin1.GetBytes("Machine;Adresse;Salle;Étage\nPC-01;0A1B2C000001;;\nPC-02;0A:1B:2C:00:00:02;Équipe;2\nPC-03;0A:1B;;\n"));
             page.Hosts.ImportCommand.Execute(null);
             var import = Assert.IsType<FogHostImportViewModel>(page.Hosts.Panel);
             Assert.False(import.ImportCommand.CanExecute(null));
@@ -255,6 +255,7 @@ public class FogHostsTests
             Assert.Equal(["Déjà inscrit", "À créer"], import.Rows.Take(2).Select(r => r.State));
             Assert.True(import.Rows[2].IsProblem);
             Assert.Equal("1 à créer, 1 déjà inscrits, 1 invalides", import.Summary);
+            Assert.Equal("Non repris : Étage.", import.Ignored);
             Assert.Empty(host.Site.Writes);
 
             await import.ImportCommand.ExecuteAsync(null);

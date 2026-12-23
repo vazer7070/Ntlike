@@ -32,10 +32,60 @@ public class UpdatePlannerTests
         var inputs = new InMemoryPlanInputs();
         foreach (var path in paths)
         {
-            inputs.AddText(path, "x");
+            inputs.AddFile(path, 500L << 20);
         }
 
         return inputs;
+    }
+
+    [Theory]
+    [InlineData("windows11.0-kb5054156-x64_b.msu", null)]
+    [InlineData("windows11.0-kb5054156-x64_b.msu", 170_000L)]
+    [InlineData("windows11.0-kb5099999-x64_b.msu", 170_000L)]
+    public void Enablement_package_is_added_on_its_own_after_the_cumulative_update(string name, long? size)
+    {
+        const string folder = @"D:\Updates\LCU\";
+        var inputs = size is { } bytes ? Files(folder + Checkpoint, folder + Target).AddFile(folder + name, bytes) : null;
+        var preset = inputs is null
+            ? Updates(new UpdatePackage { Path = folder + name }, new UpdatePackage { Path = folder + Checkpoint }, new UpdatePackage { Path = folder + Target })
+            : Updates(new UpdatePackage { Path = folder });
+        var context = Context(preset, inputs);
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+
+        var target = @"C:\NTLike\Temp\Updates\CU-KB5048667-x64\" + Target;
+        Assert.Equal([AddPackage(target), AddPackage(folder + name)], steps.DismArguments());
+        Assert.Contains("avec 1 point de contrôle", steps[0].Title);
+        Assert.StartsWith("Paquet d'activation : KB", steps[^1].Title);
+        Assert.DoesNotContain(name, steps[0].Actions.OfType<PowerShellAction>().Single().Script);
+        Assert.DoesNotContain(context.Issues, i => i.Severity >= IssueSeverity.Warning);
+    }
+
+    [Fact]
+    public void Msu_too_small_to_be_a_checkpoint_is_added_on_its_own_with_a_warning()
+    {
+        const string small = @"D:\Updates\windows11.0-kb5099999-x64_c.msu";
+        var context = Context(Updates(new UpdatePackage { Path = @"D:\Updates" }), Files(@"D:\Updates\" + Target).AddFile(small, 20L << 20));
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+
+        Assert.EndsWith(small + "\"", steps.DismArguments().Last());
+        Assert.Equal(2, steps.DismArguments().Count());
+        Assert.Single(context.Issues, i => i.Code == UpdateIssueCodes.UnknownKind && i.Severity == IssueSeverity.Warning && i.Message.Contains("kb5099999"));
+    }
+
+    [Theory]
+    [InlineData(22631)]
+    [InlineData(26100)]
+    public void Small_msu_alone_stays_a_cumulative_update(int build)
+    {
+        var context = Context(Updates(new UpdatePackage { Path = @"D:\Updates" }), new InMemoryPlanInputs().AddFile(@"D:\Updates\" + Target, 20L << 20), build: build);
+
+        var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+
+        Assert.Single(steps.DismArguments());
+        Assert.StartsWith("Mise à jour cumulative", steps[0].Title);
+        Assert.DoesNotContain(context.Issues, i => i.Severity >= IssueSeverity.Warning);
     }
 
     /// <summary>

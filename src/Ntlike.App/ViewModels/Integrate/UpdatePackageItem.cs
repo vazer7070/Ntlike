@@ -151,6 +151,9 @@ public sealed partial class UpdatePackageItem : IntegrationItem
         OnPropertyChanged(nameof(Order));
     }
 
+    /// <summary>Fichier affiché, avec le type retenu par l'analyse ; null pour le contenu d'un dossier.</summary>
+    internal UpdateFileInfo? SingleFile { get; private set; }
+
     /// <summary>
     /// Affiche le résultat de l'analyse. Sans analyse (null), le type est déduit du seul nom : rien n'est lu sur le disque.
     /// </summary>
@@ -182,6 +185,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
             ArchitectureText = null;
             Detection = null;
             Files = [];
+            SingleFile = null;
         }
 
         Issues.Set(analysis is null ? [] : [.. StateIssues(analysis), .. analysis.Issues.Where(i => !PathCodes.Contains(i.Code)).Select(IssueLine.From)]);
@@ -209,14 +213,17 @@ public sealed partial class UpdatePackageItem : IntegrationItem
         {
             { KindSource: UpdateKindSource.Explicit } or { IsFolder: true, KindSource: UpdateKindSource.Default } => null,
             { KindSource: UpdateKindSource.FileName } => "Reconnu au nom du fichier",
+            { KindSource: UpdateKindSource.Size } => "Reconnu à la taille du fichier",
             { KindSource: UpdateKindSource.Folder } => "Reconnu au nom du dossier",
             _ => "Type supposé",
         };
         Files = [];
+        SingleFile = file;
     }
 
     private void ShowFolder(IReadOnlyList<UpdateFileInfo> files)
     {
+        SingleFile = null;
         var kinds = files.GroupBy(f => f.Kind).OrderBy(g => g.Key).ToList();
         KindText = kinds is [var single]
             ? $"{IntegrationText.Capitalize(UpdateClassifier.KindLabel(single.Key))}{(files.Count > 1 ? $" ({files.Count})" : string.Empty)}"

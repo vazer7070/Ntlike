@@ -41,6 +41,16 @@ public static class RegistryPlanner
     /// <summary>Clé lue par le programme d'installation de Windows 11 pour ignorer les vérifications matérielles.</summary>
     public const string LabConfigKey = @"HKLM\SYSTEM\Setup\LabConfig";
 
+    /// <summary>Valeurs LabConfig à 1 qui contournent les vérifications matérielles (boot.wim et fichier de réponses), avec ce qu'elles vérifient.</summary>
+    internal static IReadOnlyList<(string Name, string Check)> LabConfigValues { get; } =
+    [
+        ("BypassTPMCheck", "du TPM"),
+        ("BypassSecureBootCheck", "du démarrage sécurisé"),
+        ("BypassRAMCheck", "de la mémoire vive"),
+        ("BypassStorageCheck", "du stockage"),
+        ("BypassCPUCheck", "du processeur"),
+    ];
+
     /// <summary>Clé « en ligne » des paquets CBS.</summary>
     public const string CbsPackagesKey = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
 
@@ -319,24 +329,16 @@ public static class RegistryPlanner
     /// </summary>
     public static IReadOnlyList<RegistryOperation> BuildHardwareBypassOperations()
     {
-        const string labConfig = "Contournement des vérifications matérielles (LabConfig)";
-        return
-        [
-            Dword(LabConfigKey, "BypassTPMCheck", labConfig),
-            Dword(LabConfigKey, "BypassSecureBootCheck", labConfig),
-            Dword(LabConfigKey, "BypassRAMCheck", labConfig),
-            Dword(LabConfigKey, "BypassStorageCheck", labConfig),
-            Dword(LabConfigKey, "BypassCPUCheck", labConfig),
-        ];
-
-        static RegistryOperation Dword(string key, string name, string comment) => new()
-        {
-            Key = key,
-            Name = name,
-            Type = RegistryValueType.DWord,
-            Data = "1",
-            Comment = comment,
-        };
+        return LabConfigValues
+            .Select(v => new RegistryOperation
+            {
+                Key = LabConfigKey,
+                Name = v.Name,
+                Type = RegistryValueType.DWord,
+                Data = "1",
+                Comment = "Contournement des vérifications matérielles (LabConfig)",
+            })
+            .ToList();
     }
 
     /// <summary>Script PowerShell 5.1 de démasquage des paquets CBS sous <c>HKLM\</c><paramref name="packagesSubKey"/> (ruche déjà chargée).</summary>

@@ -5,6 +5,7 @@ namespace Ntlike.Core.Deployment.Fog;
 /// <summary>Classes d'objets de l'API FOG (<c>/{classe}</c>), pour les accès génériques de <see cref="FogApiClient"/>.</summary>
 public static class FogClasses
 {
+    public const string Architecture = "architecture";
     public const string Bundle = "bundle";
     public const string BundleItem = "bundleitem";
     public const string Group = "group";
@@ -17,8 +18,10 @@ public static class FogClasses
     public const string Image = "image";
     public const string ImageAssociation = "imageassociation";
     public const string Inventory = "inventory";
+    public const string Module = "module";
     public const string MulticastSession = "multicastsession";
     public const string PowerManagement = "powermanagement";
+    public const string Printer = "printer";
     public const string PxeMenu = "pxemenuoptions";
     public const string RegistrationProfile = "regprofile";
     public const string ScheduledTask = "scheduledtask";
@@ -381,6 +384,9 @@ public sealed class FogHardwareManufacturer : FogEntity
 /// <summary>Groupe à créer ou à modifier (<c>/group</c>) : seuls les champs renseignés sont envoyés.</summary>
 public sealed class FogGroupDefinition
 {
+    /// <summary>Longueur maximale du nom d'un groupe FOG.</summary>
+    public const int MaxNameLength = 50;
+
     /// <summary>Nom, unique ; obligatoire à la création.</summary>
     public string? Name { get; init; }
 

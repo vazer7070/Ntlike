@@ -107,6 +107,42 @@ public class PostSetupLibraryTests
         Assert.EndsWith(" --version \"1.2.3\"", result.GetProperty("Arguments").GetString());
     }
 
+    /// <summary>Beaucoup de manifestes ne précisent pas la portée : nouvelle tentative sans elle, sauf portée choisie dans les arguments.</summary>
+    [Theory]
+    [InlineData("System", null, -1978335216, "machine|", true)]
+    [InlineData("User", null, -1978335216, "user|", true)]
+    [InlineData("System", "--scope user", 0, "user", true)]
+    [InlineData("System", "--scope=user", -1978335216, "user", false)]
+    [InlineData("System", "--custom /scopeless", 0, "machine", true)]
+    public void WingetExe_RetriesWithoutTheScopeThatTheManifestDoesNotDeclare(string context, string? arguments, int scopedCode, string scopes, bool installed)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary($$"""
+            $script:NtlikeContext = '{{context}}'
+            $script:NtlikeWingetUseClientModule = $false
+            $script:TestScopes = @()
+            function Get-NtlikeWingetPath { return (Join-Path $TestRoot 'winget.exe') }
+            function Invoke-NtlikeProcess {
+                param($FilePath, $ArgumentList, $WorkingDirectory, $SuccessExitCodes, $RetryExitCodes, $TimeoutMinutes, [switch]$NoThrow, [switch]$SensitiveArguments)
+                $found = @([regex]::Matches($ArgumentList, '--scope[ =](\w+)') | ForEach-Object { $_.Groups[1].Value })
+                $script:TestScopes += ($found -join '+')
+                if ($found.Count -gt 0) { return {{scopedCode}} }
+                return 0
+            }
+            $item = @{ Key = '01-x'; Name = 'X'; PackageId = 'Contoso.X'; Version = $null; Arguments = {{(arguments is null ? "$null" : "'" + arguments + "'")}}; TimeoutMinutes = 5; SuccessExitCodes = @(0) }
+            $script:Results.Installed = $true
+            try { Install-NtlikeWingetPackage -Item $item } catch { $script:Results.Installed = $false }
+            $script:Results.Scopes = $script:TestScopes -join '|'
+            """);
+
+        Assert.Equal(scopes, result.GetProperty("Scopes").GetString());
+        Assert.Equal(installed, result.GetProperty("Installed").GetBoolean());
+    }
+
     [Fact]
     public void WingetModule_PassesAgreementSwitchesOnlyWhenTheModuleHasThem()
     {

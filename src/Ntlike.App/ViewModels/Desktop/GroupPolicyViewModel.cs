@@ -53,7 +53,7 @@ public sealed partial class GroupPolicyViewModel : AdditionRowViewModel
         set => Set(_item.Scope, value, v => _item.Scope = v);
     }
 
-    /// <summary>Fichiers appliqués à la post-installation.</summary>
+    /// <summary>Fichiers de sécurité et d'audit, scripts.</summary>
     public string? FilesText => Content is { Files.Count: > 0 } content ? string.Join(", ", content.Files) : null;
 
     protected override string? NameText => Content?.Name ?? WinPath.GetFileName(_item.Path.TrimEnd('\\', '/'));

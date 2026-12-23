@@ -69,12 +69,18 @@ internal static class FogArtifactsPlanner
         }
 
         var imageName = definition.Name ?? context.Preset.Name;
+        _ = FogCertificatePinning.TryNormalizeFingerprint(fog.CaFingerprint, out var fingerprint);
+        var authority = AuthorityFile(context, fog, fingerprint is not null);
         var script = ScriptText.Render("Fog-PrepareCapture.ps1", new Dictionary<string, string>
         {
             ["HEADER"] = ScriptText.GeneratedHeader(),
             ["FOG_SERVER"] = ScriptText.PsQuote(server?.ServerUrl ?? fog.ServerUrl),
             ["FOG_IMAGE"] = ScriptText.PsQuote(imageName),
             ["ALLOW_HTTP"] = ScriptText.PsBool(fog.AllowInsecureHttp),
+            ["CA_FINGERPRINT"] = ScriptText.PsQuote(fingerprint),
+            ["CA_FILE"] = ScriptText.PsQuote(authority is null ? null : DeploymentLayout.FogAuthorityFileName),
+            ["IGNORE_CERTIFICATE"] = ScriptText.PsBool(fog.IgnoreCertificateErrors),
+            ["SERVER_CERTIFICATE"] = ServerCertificateFunctions(),
             ["PRESET_NAME"] = ScriptText.PsQuote(context.Preset.Name),
             ["DELAY_CLIENT"] = ScriptText.PsBool(fog.DelayClientUntilSetupComplete),
             ["ANSWER_SENSITIVE"] = ScriptText.PsBool(answer.MayContainSecrets),
@@ -87,6 +93,9 @@ internal static class FogArtifactsPlanner
             DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-021", $"Le fichier de réponses du kit de capture {answer.SecretsClause} : protégez ce kit.", "Unattend");
         }
 
+        PlanAction[] authorityCopy = authority is null
+            ? []
+            : [new CopyAction(authority, WinPath.Combine(directory, DeploymentLayout.FogAuthorityFileName)) { Recurse = false, Description = "Certificat de l'autorité de FOG" }];
         return new PlanStep
         {
             Id = context.StepId("fog-capture-kit"),
@@ -105,6 +114,7 @@ internal static class FogArtifactsPlanner
                 {
                     Description = "Définition de l'image FOG (POST /fog/api/v1/image)",
                 },
+                .. authorityCopy,
                 new WriteTextFileAction(WinPath.Combine(directory, DeploymentLayout.ReadmeFileName), CaptureReadme(context, fog, imageName, definition.OsId, answer))
                 {
                     Encoding = TextFileEncoding.Utf8Bom,
@@ -112,6 +122,32 @@ internal static class FogArtifactsPlanner
                 },
             ],
         };
+    }
+
+    /// <summary>Fonctions PowerShell qui contrôlent le serveur FOG d'après son autorité.</summary>
+    internal static string ServerCertificateFunctions() => ScriptText.Render("Fog-ServerCertificate.ps1", new Dictionary<string, string>()).TrimEnd();
+
+    /// <summary>Certificat de l'autorité donné par le preset ; null s'il n'y en a pas ou s'il manque.</summary>
+    private static string? AuthorityFile(PlanContext context, FogOptions fog, bool hasFingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(fog.CaCertificatePath))
+        {
+            return null;
+        }
+
+        var path = WinPath.Normalize(context.ExpandTokens(fog.CaCertificatePath.Trim()));
+        if (!context.Inputs.IsAvailable || context.Inputs.FileExists(path))
+        {
+            return path;
+        }
+
+        // Avec l'empreinte, le script lit l'autorité publiée par le serveur.
+        if (!hasFingerprint && !context.Issues.Any(i => i.Code == "NTL-FOG-009"))
+        {
+            DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-009", $"Certificat de l'autorité de FOG introuvable : {path}.", "Deployment.Fog.CaCertificatePath");
+        }
+
+        return null;
     }
 
     private static string CaptureReadme(PlanContext context, FogOptions fog, string imageName, int? osId, AnswerFile answer)

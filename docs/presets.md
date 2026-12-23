@@ -157,7 +157,7 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 |---|---|---|
 | `updates.packages` | `[]` | Mises à jour : `path` (fichier .msu ou .cab, ou dossier), `recurse` (`true` : sous-dossiers compris), `targets` (`install`), `kind` (`auto` : type déduit du nom du fichier et de ses dossiers), `order` (ordre imposé), `enabled` (`true`). |
 | `updates.online` | désactivé | Dernières mises à jour du catalogue Microsoft, cherchées avant chaque construction (voir [ci-dessous](#updatesonline--mises-à-jour-en-ligne)). |
-| `updates.autoOrder` | `true` | Ordonne les mises à jour : pile de maintenance, cumulatives de point de contrôle, cumulative, .NET, autres. |
+| `updates.autoOrder` | `true` | Ordonne les mises à jour : pile de maintenance, cumulatives de point de contrôle, cumulative, paquet d'activation, autres, .NET. |
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
 | `drivers.sources` | `[]` | Pilotes : `path` (dossier ou fichier .inf), `recurse` (`true`), `targets` (`install`), `enabled`, `label` (libellé libre). |
@@ -169,8 +169,9 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `drivers.removeInboxDrivers` | `[]` | Pilotes fournis avec Windows à supprimer : motif sur le nom du .inf (`prn*.inf`). |
 
 `kind` n'est à préciser que si NTLike ne reconnaît pas le paquet : `servicingStack` (pile de maintenance), `cumulative`,
-`checkpoint` (point de contrôle, Windows 11 24H2 et suivants), `dotNet`, `safeOS` (récupération), `setupDynamicUpdate`
-(programme d'installation du support), `languagePack`, `featureOnDemand`, `winPEComponent` ou `other`.
+`checkpoint` (point de contrôle, Windows 11 24H2 et suivants), `enablement` (paquet d'activation, ex. 24H2 vers 25H2),
+`dotNet`, `safeOS` (récupération), `setupDynamicUpdate` (programme d'installation du support), `languagePack`,
+`featureOnDemand`, `winPEComponent` ou `other`.
 
 #### `updates.online` : mises à jour en ligne
 
@@ -275,7 +276,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | Propriété | Contenu |
 |---|---|
 | `certificates` | Certificats : `path` (.cer, .crt, .pem, .p7b ou .pfx), `store` (`root`, `intermediateAuthority`, `trustedPublisher`, `trustedPeople`, `disallowed`, `personal`), `password` (secret, .pfx), `enabled`. |
-| `wifiProfiles` | Réseaux Wi-Fi : `ssid`, `security` (`open`, `wpa2Personal`, `wpa3Personal`), `key` (secret), `hidden`, `autoConnect`, ou `profileFile` (profil exporté par `netsh wlan export profile`), `enabled`. |
+| `wifiProfiles` | Réseaux Wi-Fi : `ssid`, `security` (`open`, `wpa2Personal`, `wpa3Personal`), `key` (secret), `hidden`, `autoConnect`, ou `profileFile` (profil exporté par `netsh wlan export profile key=clear`), `enabled`. |
 | `hosts` | Lignes du fichier `hosts` : `address`, `names`, `enabled`. |
 | `firewallRules` | Règles du pare-feu : `name`, `direction` (`inbound`, `outbound`), `action` (`allow`, `block`), `protocol` (`any`, `tcp`, `udp`, `icmpV4`, `icmpV6`), `localPorts`, `remotePorts`, `remoteAddresses`, `program`, `service`, `profiles` (`domain`, `private`, `public`, `all`), `enabled`. |
 | `environmentVariables` | Variables de l'ordinateur : `name`, `value`, `mode` (`set`, `append` pour `Path`, `remove`), `enabled`. |
@@ -287,7 +288,9 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `policies` | Stratégies locales : `path` (`Registry.pol`, dossier `GroupPolicy` ou sauvegarde d'une GPO), `scope` (`computer`, `user`), `enabled`. |
 | `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. |
 
-Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices et stratégies `Registry.pol` sont écrits dans l'image.
+Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices, stratégies `Registry.pol` et scripts de stratégie
+(démarrage, arrêt, ouverture et fermeture de session) sont écrits dans l'image. Les Préférences d'une GPO, que la stratégie
+locale ne prend pas en charge, ne sont pas reprises : un avertissement les nomme.
 Fichiers .pfx, Wi-Fi, tâches, imprimantes, alimentation et stratégies de sécurité (`GptTmpl.inf`, `audit.csv`) sont appliqués
 pendant la post-installation, avant les logiciels ; les fichiers qui contiennent un secret sont ensuite supprimés du poste.
 
@@ -417,7 +420,7 @@ sans tenir compte de la casse.
 | `manufacturers` | Fabricant du microprogramme (DMI) : `Dell*`, `LENOVO`… |
 | `models` | Modèle, famille, référence et nom du produit du microprogramme : `Latitude 5*`, `ThinkPad X1*`… |
 | `computerKinds` | `laptop`, `desktop` ou `virtualMachine`, d'après le châssis et le modèle. |
-| `computerNames` | Nom de l'ordinateur : `COMPTA-*`. |
+| `computerNames` | Nom de l'ordinateur, un renommage en attente compris : `COMPTA-*`. |
 
 Détection (`detection`) :
 
@@ -721,7 +724,9 @@ n'affiche jamais la valeur d'un secret dans ses journaux ni dans les messages de
 | `pattern` | `PC-{SERIAL:8}` | Nom calculé sur le poste après l'installation à partir de jetons. |
 
 Jetons d'un modèle : `{SERIAL:n}` (numéro de série), `{MAC:n}` (adresse MAC), `{RANDOM:n}` (caractères aléatoires), où
-`n` est le nombre de caractères retenus, de 1 à 15, par exemple `LAB-{MAC:6}` ou `WS-{RANDOM:5}`.
+`n` est le nombre de caractères retenus, de 1 à 15, par exemple `LAB-{MAC:6}` ou `WS-{RANDOM:5}`. Un numéro de série absent ou
+générique (« Default string ») est remplacé par l'adresse MAC, et inversement ; sans aucun des deux, le nom reçoit des
+caractères aléatoires.
 
 Règles vérifiées (celles de Microsoft pour les noms NetBIOS et DNS, communes au preset, au fichier de réponses et à la
 jonction au domaine) :
