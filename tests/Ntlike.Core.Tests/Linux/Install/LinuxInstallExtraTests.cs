@@ -148,7 +148,7 @@ public sealed class LinuxInstallExtraTests
     [Fact]
     public void Every_format_is_correct_for_a_full_preset()
     {
-        foreach (var image in Images())
+        foreach (var image in EveryImage())
         {
             var issues = Issues(image, o =>
             {

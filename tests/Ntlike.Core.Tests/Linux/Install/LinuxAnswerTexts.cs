@@ -16,7 +16,7 @@ namespace Ntlike.Core.Tests.Linux.Install;
 internal static class LinuxAnswerTexts
 {
     /// <summary>Une image de chaque installeur que NTLike sait préparer.</summary>
-    public static IEnumerable<LinuxImageInfo> Images() => new[]
+    public static IEnumerable<LinuxImageInfo> EveryImage() => new[]
     {
         LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuDesktop(), LinuxSamples.DebianInstaller(), LinuxSamples.UbuntuLegacy(), LinuxSamples.Mint(),
         LinuxSamples.AlmaLinux(), LinuxSamples.Arch(), LinuxSamples.FedoraLive(), LinuxSamples.Leap15(), LinuxSamples.Leap16(),

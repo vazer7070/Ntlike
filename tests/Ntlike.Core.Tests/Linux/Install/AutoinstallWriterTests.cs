@@ -199,6 +199,9 @@ public sealed class AutoinstallWriterTests
         var desktop = Yaml(LinuxSamples.UbuntuDesktop(), o => o.Install.Oem = true);
         Assert.Null(desktop["identity"]);
         Assert.Null(desktop["user-data"]);
+
+        // Écran du compte gardé : la liste vide retirerait à cloud-init celui qui y est saisi.
+        Assert.All(["identity", "*"], q => Assert.Null(Yaml(LinuxSamples.UbuntuServer(), o => o.Install.Questions.Add(q))["user-data"]));
     }
 
     [Fact]

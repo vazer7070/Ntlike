@@ -280,7 +280,7 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             };
             root["identity"] = user;
         }
-        else if (answers.Image.Installer == LinuxInstaller.Subiquity && !answers.Questions.Contains("identity"))
+        else if (answers.Image.Installer == LinuxInstaller.Subiquity && !answers.Questions.Any(q => q is "identity" or "*"))
         {
             // Subiquity exige un compte ou « user-data » ; sans cette liste vide, cloud-init créerait « ubuntu ». Sur un bureau, l'assistant
             // du premier démarrage crée le compte.

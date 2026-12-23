@@ -63,7 +63,7 @@ public sealed class LinuxInstallPayloadTests
     [Fact]
     public void Every_format_carries_the_name_of_the_profile()
     {
-        foreach (var image in Images())
+        foreach (var image in EveryImage())
         {
             var texts = Content(image, o =>
             {

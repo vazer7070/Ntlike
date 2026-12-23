@@ -184,15 +184,15 @@ internal static class PreseedStorage
                 continue;
             }
 
-            var mount = Regex.Replace(volume.Kind == LinuxVolumeKind.Swap ? "none" : volume.Mount, @"[][\\.*^$+?(){}|#]", @"\$0", RegexOptions.CultureInvariant);
-            var text = Regex.Replace(options, @"[\\&#]", @"\$0", RegexOptions.CultureInvariant);
-            var line = $"s#^([^[:space:]#][^[:space:]]*[[:space:]]+{mount}[[:space:]]+[^[:space:]]+[[:space:]]+)[^[:space:]]*";
+            var mount = Regex.Replace(volume.Kind == LinuxVolumeKind.Swap ? "none" : volume.Mount, @"[][\\.*^$+?(){}|~]", @"\$0", RegexOptions.CultureInvariant);
+            var text = Regex.Replace(options, @"[\\&~]", @"\$0", RegexOptions.CultureInvariant);
+            var line = $"s~^([^[:space:]#][^[:space:]]*[[:space:]]+{mount}[[:space:]]+[^[:space:]]+[[:space:]]+)[^[:space:]]*";
             if (!options.Contains("subvol", StringComparison.Ordinal))
             {
-                script.AddRange([$"{line}(subvol=[^,[:space:]]*)[^[:space:]]*#\\1{text},\\2#", "t"]);
+                script.AddRange([$"{line}(subvol=[^,[:space:]]*)[^[:space:]]*~\\1{text},\\2~", "t"]);
             }
 
-            script.Add($"{line}#\\1{text}#");
+            script.Add($"{line}~\\1{text}~");
         }
 
         return script.Count == 0 ? [] : [$"sed -r -i {string.Join(' ', script.Select(s => "-e " + (s == "t" ? s : LinuxShell.Quote(s))))} /target/etc/fstab"];

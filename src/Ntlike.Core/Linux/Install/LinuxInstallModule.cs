@@ -79,7 +79,8 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var storage = LinuxStorage.Of(install);
-        if (storage.IsEncrypted && string.IsNullOrEmpty(install.AnswerFile))
+        var written = install.Profiles.Select(p => LinuxAnswers.Merge(install, p)).Prepend(install).Where(i => string.IsNullOrEmpty(i.AnswerFile)).ToList();
+        if (written.Any(i => LinuxStorage.Of(i).IsEncrypted))
         {
             context.Warn("NTL-LINS-110", Root + ".diskPassphrase", "Phrase de passe du disque lisible sur le support.", "Quiconque tient le support ou lit le dossier PXE peut la lire. Changez-la après l'installation, ou gardez l'écran « storage ».");
         }
@@ -95,7 +96,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var identity = context.Options.Identity;
-        if (install is { Unattended: true, Oem: false } && string.IsNullOrEmpty(install.AnswerFile) && !identity.Accounts.Any(LinuxAccounts.IsOrdinary)
+        if (install is { Unattended: true, Oem: false } && written.Count > 0 && !identity.Accounts.Any(LinuxAccounts.IsOrdinary)
             && identity.RootPassword is null or { IsEmpty: true } && identity.RootSshKeys.Count == 0 && !install.Questions.Any(q => q.Trim() is "identity" or "*"))
         {
             context.Warn("NTL-LINS-113", Root + ".enabled", "Aucun compte : personne ne pourra ouvrir de session.");

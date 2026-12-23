@@ -24,6 +24,8 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-108 deux fois"] = LinuxRuleCase.Of("NTL-LINS-108", Error, "install.partitions[1].mount", l => { Partition(l, "/"); Partition(l, "/").Megabytes = 1000; }),
         ["LINS-109 partition à garder"] = LinuxRuleCase.Of("NTL-LINS-109", Error, "install.partitions[1].device", l => { Partition(l, "/"); Partition(l, "/home").Keep = true; }),
         ["LINS-110 phrase lisible"] = LinuxRuleCase.Of("NTL-LINS-110", Warning, "install.diskPassphrase", l => Enable(l).DiskPassphrase = Secret()),
+        ["LINS-110 phrase lisible par un profil"] = LinuxRuleCase.Of(
+            "NTL-LINS-110", Warning, "install.diskPassphrase", l => { Enable(l).DiskPassphrase = Secret(); l.Install.AnswerFile = "a.yaml"; l.Install.Profiles.Add(new() { Name = "Salle" }); }),
         ["LINS-111 sans chiffrement"] = LinuxRuleCase.Of("NTL-LINS-111", Warning, "install.eraseDisk", l => Enable(l).EraseDisk = true),
         ["LINS-112 TPM seul"] = LinuxRuleCase.Of("NTL-LINS-112", Warning, "install.tpm", l => Enable(l).Tpm = true, LinuxSamples.UbuntuServer()),
         ["LINS-113 aucun compte"] = LinuxRuleCase.Of("NTL-LINS-113", Warning, "install.enabled", l => Enable(l)),
