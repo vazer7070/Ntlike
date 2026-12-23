@@ -1,5 +1,6 @@
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Validation.IssueSeverity;
 
@@ -20,6 +21,7 @@ internal sealed class LinuxPxeRuleCases : IRuleCaseSource
         ["PXE-128 disque"] = Case("NTL-PXE-128", Warning, "", (_, _) => { }, new LinuxImageInfo { Kind = LinuxImageKind.Disk }),
         ["PXE-129 NFS"] = Case("NTL-PXE-129", Warning, "source", (_, o) => o.Source = LinuxNetworkSource.Nfs, LinuxSamples.AlmaLinux()),
         ["PXE-130 durée"] = Case("NTL-PXE-130", Error, "menuSeconds", (_, o) => o.MenuSeconds = -1),
+        ["PXE-131 secrets servis"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Identity.Accounts.Add(new() { Name = "marie", Password = SecretValue.PromptAtBuild() })),
     };
 
     private static RuleCase Case(string code, Core.Validation.IssueSeverity severity, string? path, Action<Preset, LinuxNetworkOptions> change, LinuxImageInfo? image = null) => new(

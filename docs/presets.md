@@ -1487,6 +1487,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-PXE-128` | Avertissement | Image sans installeur : rien à servir. |
 | `NTL-PXE-129` | Avertissement | Cette image ne se lit pas par NFS : elle passe par HTTP. |
 | `NTL-PXE-130` | Erreur | Durée du menu négative. |
+| `NTL-PXE-131` | Avertissement | L'image servie contient des mots de passe chiffrés ou le jeton de l'agent FOG : tout poste du réseau peut les lire. |
 
 ### WDS
 

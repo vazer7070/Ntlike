@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Deployment.Wds;
@@ -57,6 +58,14 @@ public static partial class PresetValidator
             if (options.MenuSeconds is < 0)
             {
                 Error("NTL-PXE-130", root + ".menuSeconds", "Durée négative.");
+            }
+
+            var identity = P.Linux?.Identity;
+            if (DeploymentSupport.HasSecret(identity?.RootPassword) || Items(identity?.Accounts).Any(a => DeploymentSupport.HasSecret(a.Item.Password))
+                || DeploymentSupport.HasSecret(P.Linux?.Install?.DiskPassphrase) || DeploymentSupport.HasSecret(P.Linux?.Domain?.Password)
+                || (Fog is { Enabled: true, InstallClient: true } && DeploymentSupport.HasSecret(Fog.AgentEnrollmentToken)))
+            {
+                Warning("NTL-PXE-131", root, "Tout le réseau pourra lire l'image, ses mots de passe chiffrés et ses jetons.");
             }
 
             if (Fog is { Enabled: true, GenerateIpxeMenu: true })
