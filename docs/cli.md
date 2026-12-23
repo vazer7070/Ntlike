@@ -837,32 +837,41 @@ quel ; `-o` est alors obligatoire.
 
 ## Téléchargement
 
-Images de Windows 10, 11 et Server, depuis les serveurs de Microsoft. Les catalogues sont gardés dans l'espace utilisateur ;
-`--refresh` les relit.
+Images de Windows et de Linux, depuis les serveurs de Microsoft et des distributions. Les listes sont gardées un jour, un mois pour les anciennes
+versions de Linux ; `--refresh` les relit.
 
 ### `ntlike download list`
 
-La famille facultative est `windows10`, `windows11` ou `server`.
+La famille est `windows10`, `windows11`, `server` ou une distribution : `ubuntu`, `kubuntu`, `debian`, `fedora`… `--families` les affiche
+toutes. Par défaut : Windows. Sans `--release`, une distribution montre sa dernière version maintenue longtemps, sinon la plus récente.
 
 | Option | Description |
 |---|---|
-| `--architecture <ARCHITECTURE>` | x64, arm64 ou x86. |
+| `--architecture <ARCHITECTURE>` | x64, arm64 ou x86 ; pour Linux, aussi riscv64, ppc64el, s390x… |
 | `--catalog <ADRESSE>` | Ajoute un catalogue de Microsoft (products.xml ou .cab ; adresse https ou fichier). |
-| `--edition <EDITION>` | Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition. |
+| `--edition <EDITION>` | Famille (consumer, business, enterprise, ltsc, iotLtsc, server…) ou édition (serveur, bureau, cloud…). |
 | `--evaluation` | Versions d'évaluation seulement. |
+| `--families` | Noms des familles Windows et des distributions Linux. |
 | `--language <LANGUE>` | Langue (fr-FR). |
-| `--refresh` | Relit les catalogues de Microsoft. |
-| `--release <VERSION>` | Version (25H2, 22H2, 2022…). |
+| `--refresh` | Relit les listes chez l'éditeur. |
+| `--release <VERSION>` | Version (25H2, 2022, 24.04, noble…). |
 | `--versions` | Noms des versions, anciennes comprises. |
 | `--json` | Sortie JSON. |
 
+`--language`, `--catalog` et `--evaluation` ne concernent que Windows.
+
 ```powershell
 ntlike download list
+ntlike download list --families
 ntlike download list windows11 --language fr-FR --architecture x64
 ntlike download list windows10 --versions
 ntlike download list windows10 --release 1809 --language fr-FR
 ntlike download list server --release 2025 --evaluation --json
+ntlike download list ubuntu --versions
+ntlike download list ubuntu --release 24.04 --edition serveur
 ```
+
+Pour Windows :
 
 | Propriété JSON | Contenu |
 |---|---|
@@ -875,13 +884,39 @@ ntlike download list server --release 2025 --evaluation --json
 | `address`, `pageAddress` | Adresse du fichier ; page officielle, sinon. |
 | `encrypted` | Fichier chiffré par Microsoft : non téléchargeable. |
 
-Avec `--versions` :
+Pour une distribution :
+
+| Propriété JSON | Contenu |
+|---|---|
+| `id`, `name`, `version`, `architecture`, `edition` | Identifiant (pour `download get`) et image. |
+| `fileName`, `size`, `date`, `endOfSupport` | Fichier ; taille en octets, arrondie si l'éditeur l'arrondit ; date du fichier ; fin de maintenance. |
+| `checksum`, `checksumAddress` | Empreinte publiée (SHA-256, SHA-512, SHA-1 ou MD5) ; adresse où elle se lit. |
+| `address`, `pageAddress` | Adresse du fichier ; page officielle. |
+
+Avec `--families` :
+
+| Propriété JSON | Contenu |
+|---|---|
+| `id`, `name` | Nom à donner à la commande ; nom affiché. |
+| `linux` | Distribution Linux. |
+| `listed` | L'éditeur publie une liste ; sinon, seule sa page est donnée. |
+| `pageAddress` | Page officielle. |
+
+Avec `--versions`, pour Windows :
 
 | Propriété JSON | Contenu |
 |---|---|
 | `family`, `version` | `windows10`, `windows11` ou `server` ; nom de la version. |
 | `available` | Des fichiers sont publiés. |
 | `pageAddress` | Page officielle, sinon. |
+
+Avec `--versions`, pour une distribution :
+
+| Propriété JSON | Contenu |
+|---|---|
+| `family`, `version`, `name`, `codename` | Distribution ; version, nom affiché, nom de code. |
+| `date`, `endOfSupport` | Sortie ; fin de maintenance. |
+| `longTerm` | Version maintenue longtemps (LTS). |
 
 ### `ntlike download get`
 
@@ -891,6 +926,10 @@ Un téléchargement interrompu reprend. Le code 0 signifie : fichier complet et 
 L'identifiant est celui de `download list`, ou une partie : `windows11-consumer`, `windows11-25h2-business`, `server-2025`. Entre
 plusieurs images, x64 passe d'abord, puis la version et le build les plus récents ; s'il en reste plusieurs, la commande les
 affiche (code 2).
+
+Pour Linux, l'identifiant s'écrit `distribution/version/fichier`. Le dernier morceau peut être une partie du nom, l'édition ou
+l'architecture (`ubuntu/24.04/serveur-arm64`) ; sans lui, la commande prend l'image de bureau amd64 la plus récente, sinon la première de
+la liste. Le nom de code vaut la version : `ubuntu/noble`.
 
 | Option | Description |
 |---|---|
@@ -905,6 +944,8 @@ affiche (code 2).
 ntlike download get windows11-consumer --language fr-FR
 ntlike download get windows11-enterprise --language fr-FR -o D:\ISO\Win11.iso
 ntlike download get server-2025 --language en-US --yes --json
+ntlike download get ubuntu/24.04/serveur
+ntlike download get ubuntu/24.04/ubuntu-24.04-server-cloudimg-amd64.img -o D:\Images
 ```
 
 | Propriété JSON | Contenu |
@@ -916,7 +957,7 @@ ntlike download get server-2025 --language en-US --yes --json
 
 ### `ntlike download url`
 
-Télécharge un ISO ou un ESD à partir d'une adresse, par exemple celle que donne la page officielle.
+Télécharge une image Windows ou Linux à partir d'une adresse, par exemple celle que donne la page officielle.
 
 | Option | Description |
 |---|---|
@@ -924,7 +965,7 @@ Télécharge un ISO ou un ESD à partir d'une adresse, par exemple celle que don
 | `--force` | Télécharge à nouveau une image déjà présente. |
 | `--no-prepare` | Garde le fichier .esd, sans préparer le support d'installation. |
 | `-o`, `--output <CHEMIN>` | Dossier ou fichier. Par défaut : Images de l'espace de travail (`C:\NTLike`). |
-| `--sha256 <EMPREINTE>` | Empreinte SHA-256 attendue. |
+| `--sha256 <EMPREINTE>` | Empreinte attendue ; SHA-512, SHA-1 et MD5 aussi, d'après leur longueur. |
 | `-y`, `--yes` | Sans confirmation. |
 | `--json` | Sortie JSON. |
 
@@ -934,11 +975,12 @@ ntlike download url https://serveur.exemple.local/Win11.iso -o D:\ISO\Win11.iso
 
 ### `ntlike download page`
 
-Affiche l'adresse de la page officielle d'une image (identifiant ou partie, comme `download get`), ou d'une famille.
+Affiche l'adresse de la page officielle d'une image (identifiant ou partie, comme `download get`), d'une famille ou d'une distribution.
 
 ```powershell
 ntlike download page windows11
 ntlike download page windows11-enterprise
+ntlike download page rhel
 ```
 
 ### `ntlike software download`

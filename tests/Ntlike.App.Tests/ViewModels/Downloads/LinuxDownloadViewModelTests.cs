@@ -108,6 +108,7 @@ public sealed class LinuxDownloadViewModelTests
         using var bench = new DownloadBench(loop);
         await ChooseAsync(bench, "Red Hat Enterprise Linux");
         Assert.Equal(("Ouvrir la page officielle", false, null), (bench.Page.ActionText, bench.Page.ShowsPageLink, bench.Page.Notice));
+        Assert.Equal((true, false, false), (bench.Page.IsLinux, bench.Page.HasLists, bench.Page.HasLinuxLists));
         await bench.Page.StartCommand.ExecuteAsync(null);
         Assert.Equal(["adresse " + FakeLinuxCatalogs.RedHat.Page], bench.Source.Shell.Calls);
         Assert.Empty(bench.Linux.Reads);

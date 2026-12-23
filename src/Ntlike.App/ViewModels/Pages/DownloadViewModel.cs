@@ -153,6 +153,12 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     public bool IsLinux => _system.Value.Linux is not null;
 
+    /// <summary>L'éditeur publie une liste : sinon, seule sa page est proposée.</summary>
+    public bool HasLists => _system.Value.Linux is not { IsListed: false };
+
+    /// <summary>Listes propres aux distributions.</summary>
+    public bool HasLinuxLists => IsLinux && HasLists;
+
     /// <summary>Ce qui demande une action, en une phrase ; null si tout va bien.</summary>
     public string? Notice => IsLinux ? LinuxChoice.Notice : Choice.Notice;
 
