@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using static Ntlike.Core.Unattend.UnattendXml;
 
 namespace Ntlike.Core.Unattend;
@@ -9,14 +10,6 @@ namespace Ntlike.Core.Unattend;
 /// <summary>Passes windowsPE (installation depuis un support, client WDS), offlineServicing et generalize.</summary>
 public sealed partial class UnattendGenerator
 {
-    /// <summary>Valeurs LabConfig écrites par le contournement des vérifications matérielles (source : docs/dev/research/unattend.md).</summary>
-    private static readonly (string Value, string Label)[] LabConfigValues =
-    [
-        ("BypassTPMCheck", "du TPM"),
-        ("BypassSecureBootCheck", "du démarrage sécurisé"),
-        ("BypassRAMCheck", "de la mémoire vive"),
-    ];
-
     private static void AddWindowsPE(GenerationState s)
     {
         var options = s.Options;
@@ -27,10 +20,10 @@ public sealed partial class UnattendGenerator
         var generated = new List<UnattendCommand>();
         if (options.BypassHardwareRequirements)
         {
-            generated.AddRange(LabConfigValues.Select(v => new UnattendCommand
+            generated.AddRange(RegistryPlanner.LabConfigValues.Select(v => new UnattendCommand
             {
-                CommandLine = $"reg.exe add \"HKLM\\SYSTEM\\Setup\\LabConfig\" /v {v.Value} /t REG_DWORD /d 1 /f",
-                Description = $"Contournement de la vérification {v.Label} (LabConfig)",
+                CommandLine = $"reg.exe add \"{RegistryPlanner.LabConfigKey}\" /v {v.Name} /t REG_DWORD /d 1 /f",
+                Description = $"Contournement de la vérification {v.Check} (LabConfig)",
             }));
         }
 
