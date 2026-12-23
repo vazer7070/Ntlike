@@ -5,6 +5,10 @@ namespace Ntlike.Core.Tests.Linux.Packages;
 /// <summary>Fonctions bash des paquets et des dépôts, avec de faux gestionnaires : ce qu'elles leur demandent, et ce qu'elles disent.</summary>
 public class LinuxPackageShellTests
 {
+    /// <summary>Une fonction qui n'est pas remplacée ne doit jamais atteindre le gestionnaire de paquets de la machine des essais.</summary>
+    private static string Run(string tools, string commands) => LinuxStepTrial.Functions(
+        string.Concat(new[] { "apt-get", "dnf", "dnf5", "zypper", "pacman", "snap", "flatpak" }.Select(m => $"{m}() {{ echo 'gestionnaire réel : {m}' >&2; kill $$; }}\n")) + tools, commands);
+
     /// <summary>Gestionnaires qui écrivent ce qu'on leur demande.</summary>
     private const string Managers = """
         ntl_packages_refresh() { :; }
@@ -26,7 +30,7 @@ public class LinuxPackageShellTests
     {
         if (LinuxStepTrial.IsAvailable)
         {
-            Assert.Equal(expected, LinuxStepTrial.Functions(Managers + $"NTL_FAMILY={family} NTL_ID={distribution}", "ntl_packages_upgrade " + choice).Trim());
+            Assert.Equal(expected, Run(Managers + $"NTL_FAMILY={family} NTL_ID={distribution}", "ntl_packages_upgrade " + choice).Trim());
         }
     }
 
@@ -37,7 +41,7 @@ public class LinuxPackageShellTests
     {
         if (LinuxStepTrial.IsAvailable)
         {
-            var text = LinuxStepTrial.Functions(Managers + $"NTL_FAMILY=suse NTL_ID={distribution}", "ntl_updates_automatic security");
+            var text = Run(Managers + $"NTL_FAMILY=suse NTL_ID={distribution}", "ntl_updates_automatic security");
 
             Assert.Contains($"ExecStart=/usr/bin/zypper --non-interactive {command}\n", text, StringComparison.Ordinal);
             Assert.Equal(isWarned, text.Contains("##ntlike warning", StringComparison.Ordinal));
@@ -59,7 +63,7 @@ public class LinuxPackageShellTests
             """;
         if (LinuxStepTrial.IsAvailable)
         {
-            Assert.Equal(expected, LinuxStepTrial.Functions(tools + "NTL_FAMILY=" + family, "ntl_install /x/htop.rpm").Trim());
+            Assert.Equal(expected, Run(tools + "NTL_FAMILY=" + family, "ntl_install /x/htop.rpm").Trim());
         }
     }
 
@@ -73,7 +77,7 @@ public class LinuxPackageShellTests
     {
         if (LinuxStepTrial.IsAvailable)
         {
-            var text = LinuxStepTrial.Functions($"zypper() {{ return {code}; }}\nntl_network_wait() {{ :; }}\nNTL_FAMILY=suse", "code=0; ntl_install htop || code=$?; echo \"fin $code\"");
+            var text = Run($"zypper() {{ return {code}; }}\nntl_network_wait() {{ :; }}\nNTL_FAMILY=suse", "code=0; ntl_install htop || code=$?; echo \"fin $code\"");
 
             Assert.Equal(expected, text.Trim());
         }
@@ -118,10 +122,10 @@ public class LinuxPackageShellTests
 
         Assert.Equal(
             "##ntlike warning Dépôt absent : archive.canonnical.com\n##ntlike warning Dépôt absent : ppa:absent/x\n",
-            LinuxStepTrial.Functions(tools, "ntl_repositories_change remove ubuntu archive.canonnical.com archive.ubuntu.com ppa:absent/x ppa:equipe/outils"));
+            Run(tools, "ntl_repositories_change remove ubuntu archive.canonnical.com archive.ubuntu.com ppa:absent/x ppa:equipe/outils"));
         Assert.Equal(
             "##ntlike warning Dépôt absent : autre\n",
-            LinuxStepTrial.Functions(tools + "NTL_FAMILY=redhat", "ntl_repositories_change disable outils editeur rpm.example autre"));
+            Run(tools + "NTL_FAMILY=redhat", "ntl_repositories_change disable outils editeur rpm.example autre"));
     }
 
     /// <summary>Un paquet qui déclare des dépôts suit les options du dépôt, et part à la fin s'il ne sert qu'à la construction.</summary>
@@ -151,7 +155,7 @@ public class LinuxPackageShellTests
             ntl_apply_effect() { cat "$1/effect"; }
             """;
 
-        var text = LinuxStepTrial.Functions(tools, "ntl_repository_package /x/depot.rpm; cat '" + file + "'; ntl_repository_packages_forget");
+        var text = Run(tools, "ntl_repository_package /x/depot.rpm; cat '" + file + "'; ntl_repository_packages_forget");
 
         Assert.StartsWith("[editeur]\npriority=7\nenabled=0\nbaseurl=https://editeur.example\n\n[editeur-source]\npriority=7\nenabled=0\n", text);
         var isTaken = isBuildOnly && !wasThere;
@@ -181,7 +185,7 @@ public class LinuxPackageShellTests
             rpm() { if [ "$1" = -e ]; then echo "retrait $2"; else printf 'gpg-pubkey-%s-0\n' 11111111 22222222 33333333 {{new string('a', 32)}}44444444 55555555; fi; }
             """;
 
-        Assert.Equal($"retrait gpg-pubkey-22222222-0\nretrait gpg-pubkey-{new string('a', 32)}44444444-0\n", LinuxStepTrial.Functions(tools, "ntl_repository_keys_forget"));
+        Assert.Equal($"retrait gpg-pubkey-22222222-0\nretrait gpg-pubkey-{new string('a', 32)}44444444-0\n", Run(tools, "ntl_repository_keys_forget"));
     }
 
     [Fact]
@@ -195,7 +199,7 @@ public class LinuxPackageShellTests
         using var trial = new LinuxStepTrial();
         trial.WithFile("/a.sources", "Types: deb\nURIs: https://a.example/deb http://b.example:8080/x\nSuites: stable\n").WithFile("/b.list", "# deb http://non.example x\ndeb [arch=amd64] https://a.example/autre stable main\ndeb file:///srv/depot ./\n");
 
-        Assert.Equal("a.example\nb.example\n\n", LinuxStepTrial.Functions(string.Empty, $"ntl_sources_hosts '{trial.In("/a.sources")}' '{trial.In("/b.list")}'"));
+        Assert.Equal("a.example\nb.example\n\n", Run(string.Empty, $"ntl_sources_hosts '{trial.In("/a.sources")}' '{trial.In("/b.list")}'"));
     }
 
     /// <summary>Le nom avec le pays passe avant celui de la langue seule ; une langue sans aucune traduction est dite, une fois.</summary>
@@ -227,6 +231,6 @@ public class LinuxPackageShellTests
             ntl_languages_install() { echo "$*"; }
             """;
 
-        Assert.Equal(expected is null ? "##ntlike warning Aucune traduction trouvée : pt_BR\n" : expected + "\n", LinuxStepTrial.Functions(tools, $"ntl_languages_add {code}"));
+        Assert.Equal(expected is null ? "##ntlike warning Aucune traduction trouvée : pt_BR\n" : expected + "\n", Run(tools, $"ntl_languages_add {code}"));
     }
 }
