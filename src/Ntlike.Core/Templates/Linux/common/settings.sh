@@ -246,9 +246,16 @@ ntl_setting_mode() {
     chmod -- "$2" "$NTL_TARGET$1"
 }
 
+# ntl_setting_link CHEMIN CIBLE. Pendant la construction, /etc/resolv.conf est celui de l'hôte, monté : son contenu passe derrière le lien.
 ntl_setting_link() {
+    local names=''
     NTL_SETTING_DONE=1
     mkdir -p -- "$(dirname -- "$NTL_TARGET$1")"
+    if grep -qsF " $NTL_TARGET$1 " /proc/self/mountinfo; then
+        names=$(cat "$NTL_TARGET$1")
+        umount -- "$NTL_TARGET$1"
+        if [[ $2 == /run/* ]]; then ntl_write "$2" 0644 "$names"$'\n'; fi
+    fi
     ln -sfn -- "$2" "$NTL_TARGET$1"
 }
 
@@ -273,9 +280,19 @@ ntl_setting_command() {
     [ "$code" -eq 0 ] || ntl_warn "Échec du réglage : $NTL_SETTING"
 }
 
-# Paquets dont un réglage a besoin, s'ils manquent.
+# Le nom existe-t-il dans les dépôts ? Dans le doute, oui : c'est alors l'installation qui échoue.
+ntl_setting_in_repository() {
+    local found
+    case $NTL_FAMILY in
+        debian) found=$(apt-cache policy "$1" 2>/dev/null) && [[ $found != '' && $found != *'Candidate: (none)'* ]] ;;
+        redhat) ! found=$(dnf -q repoquery "$1" 2>/dev/null) || [ -n "$found" ] ;;
+        arch) pacman -Si -- "$1" >/dev/null 2>&1 ;;
+    esac
+}
+
+# Paquets dont un réglage a besoin, s'ils manquent. Un paquet absent des dépôts de cette version n'arrête pas les autres.
 ntl_setting_packages() {
-    local name missing=()
+    local name missing=() found=()
     for name in "$@"; do
         case $NTL_FAMILY in
             debian) dpkg-query -W -f '${db:Status-Status}' "$name" 2>/dev/null | grep -qx installed || missing+=("$name") ;;
@@ -284,11 +301,17 @@ ntl_setting_packages() {
         esac
     done
     [ ${#missing[@]} -gt 0 ] || return 0
+    case $NTL_FAMILY in debian) apt-get -q update ;; arch) pacman -Sy --noconfirm ;; esac
+    for name in "${missing[@]}"; do
+        if ntl_setting_in_repository "$name"; then found+=("$name"); else ntl_warn "Paquet absent des dépôts : $name"; fi
+    done
+    missing=("${found[@]}")
+    [ ${#missing[@]} -gt 0 ] || return 0
     case $NTL_FAMILY in
-        debian) ntl_apt_install "${missing[@]}" ;;
+        debian) apt-get -y -q install "${missing[@]}" ;;
         redhat) ntl_dnf_install "${missing[@]}" ;;
         suse) zypper --non-interactive install --no-recommends "${missing[@]}" ;;
-        arch) pacman -Sy --noconfirm --needed "${missing[@]}" ;;
+        arch) pacman -S --noconfirm --needed "${missing[@]}" ;;
         *) ntl_warn "Paquets à ajouter : ${missing[*]}" ;;
     esac
 }
@@ -303,9 +326,9 @@ ntl_setting_ufw() {
     return "$code"
 }
 
-# GRUB. Debian et Ubuntu lisent /etc/default/grub.d ; ailleurs, /etc/default/grub seulement.
+# GRUB. Debian et Ubuntu lisent /etc/default/grub.d, même si GRUB n'est installé que plus tard ; ailleurs, /etc/default/grub seulement.
 ntl_setting_grub_file() {
-    if grep -qs 'default/grub\.d' "$NTL_TARGET"/usr/sbin/grub-mkconfig "$NTL_TARGET"/usr/bin/grub-mkconfig "$NTL_TARGET"/usr/sbin/grub2-mkconfig; then
+    if [ "$NTL_FAMILY" = debian ] || grep -qs 'default/grub\.d' "$NTL_TARGET"/usr/sbin/grub-mkconfig "$NTL_TARGET"/usr/bin/grub-mkconfig "$NTL_TARGET"/usr/sbin/grub2-mkconfig; then
         printf /etc/default/grub.d/zz-ntlike-settings.cfg
     else printf /etc/default/grub; fi
 }
@@ -324,6 +347,17 @@ ntl_setting_kernel() {
     file=$(ntl_setting_grub_file)
     if [ "$file" != /etc/default/grub ]; then
         if [ -f "$NTL_TARGET$file" ]; then text=$(cat "$NTL_TARGET$file")$'\n'; else text=$'# Écrit par NTLike.\n'; fi
+        # Les lignes déjà écrites pour cet argument : la dernière demande compte.
+        kept=''
+        while IFS= read -r line; do
+            case $line in
+                "ntlike_sans '$2'" | "ntlike_sans '$name'") ;;
+                *"_DEFAULT $2\"") ;;
+                *"_DEFAULT $name="*) [ "$name" != console ] || kept+=$line$'\n' ;;
+                *) kept+=$line$'\n' ;;
+            esac
+        done <<<"${text%$'\n'}"
+        text=$kept
         case $text in
             *'ntlike_sans() '*) ;;
             *) text+='ntlike_sans() { for v in GRUB_CMDLINE_LINUX GRUB_CMDLINE_LINUX_DEFAULT; do r=; eval "s=\$$v"; for a in $s; do case $a in "$1" | "$1="*) ;; *) r="$r $a" ;; esac; done; eval "$v=\${r# }"; done; }'$'\n' ;;
@@ -331,7 +365,6 @@ ntl_setting_kernel() {
         line="GRUB_CMDLINE_LINUX_DEFAULT=\"\$GRUB_CMDLINE_LINUX_DEFAULT $2\""
         if [ "$1" = remove ]; then text+="ntlike_sans '$2'"$'\n'
         else
-            case $'\n'$text in *$'\n'"$line"$'\n'*) NTL_SETTING_DONE=1; return 0 ;; esac
             [ "$name" = console ] || text+="ntlike_sans '$name'"$'\n'
             text+=$line$'\n'
         fi
@@ -339,7 +372,7 @@ ntl_setting_kernel() {
     else
         # Une entrée de démarrage par noyau (Fedora, RHEL) : grubby les corrige toutes, y compris celles à venir.
         for line in GRUB_CMDLINE_LINUX GRUB_CMDLINE_LINUX_DEFAULT; do
-            text=$(sed -n "s/^$line=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}\$/\1/p" "$NTL_TARGET$file" 2>/dev/null | tail -n 1)
+            text=$(sed -n "s/^$line=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}\$/\1/p" "$NTL_TARGET$file" 2>/dev/null | tail -n 1 || true)
             kept=''
             for word in $text; do
                 case $word in

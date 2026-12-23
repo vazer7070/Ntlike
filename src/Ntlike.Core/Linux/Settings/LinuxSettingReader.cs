@@ -81,7 +81,7 @@ public sealed partial class LinuxSettingReader
 
         var values = answers.Select(a => a.Value).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         return answers.Any(a => a.IsApplied is null) ? new(LinuxSettingState.Unknown, null)
-            : values.Count > 1 || (setting.Input is not null && values.Count == 0) ? new(LinuxSettingState.NotApplied, null)
+            : values.Count > 1 ? new(LinuxSettingState.NotApplied, null)
             : new(LinuxSettingState.Applied, values.FirstOrDefault());
     }
 
@@ -100,7 +100,7 @@ public sealed partial class LinuxSettingReader
         LinuxSettingOperationKind.Link => new(true, _root.Find(o.Path!, follow: false)?.LinkTarget == o.Target),
         LinuxSettingOperationKind.Mode => _root.Find(o.Path!) is { } entry ? new(true, entry.Mode == Convert.ToInt32(o.Mode, 8)) : default,
         LinuxSettingOperationKind.Unit => Unit(o),
-        LinuxSettingOperationKind.Dconf => _schemas.Value.Contains(o.Schema!) ? Compare(o.Text!, Dconf(o), setting) : default,
+        LinuxSettingOperationKind.Dconf => _schemas.Value.Contains(o.Schema!) ? Dconf(o, setting) : default,
         LinuxSettingOperationKind.Json => Json(o, setting),
         LinuxSettingOperationKind.Xfconf => Compare(o.Text!, Xfconf(o), setting),
         LinuxSettingOperationKind.Grub => Compare(o.Text!, _grub.Value.Variables.GetValueOrDefault(o.Key!), setting),
@@ -137,19 +137,26 @@ public sealed partial class LinuxSettingReader
             return new(true, wanted.All(arguments.Contains));
         }
 
-        return one == "{}" ? new(true, false) : arguments.Select(a => Compare(one, a, setting)).FirstOrDefault(a => a.IsApplied == true) is { IsRelevant: true } found ? found : new(true, false);
+        return one == "{}" ? new(true, null) : arguments.Select(a => Compare(one, a, setting)).FirstOrDefault(a => a.IsApplied == true) is { IsRelevant: true } found ? found : new(true, false);
     }
 
-    private string? Dconf(LinuxSettingOperation o)
+    private Answer Dconf(LinuxSettingOperation o, LinuxSetting setting)
     {
-        var folder = o.Db == "greeter" ? "/etc/dconf/db/gdm.d" : "/etc/dconf/db/local.d";
         string? found = null;
-        foreach (var entry in _root.List(folder).Where(e => e.Type != LinuxEntryType.Directory))
+        foreach (var folder in o.Db == "greeter" ? new[] { "/etc/dconf/db/gdm.d", "/usr/share/gdm/dconf" } : ["/etc/dconf/db/local.d"])
         {
-            found = LinuxConfigFile.Value(Text($"{folder}/{entry.Name}"), o.Path!.Trim('/'), o.Key!) ?? found;
+            foreach (var entry in _root.List(folder).Where(e => e.Type != LinuxEntryType.Directory))
+            {
+                found = LinuxConfigFile.Value(Text($"{folder}/{entry.Name}"), o.Path!.Trim('/'), o.Key!) ?? found;
+            }
         }
 
-        return found is null || o.Text is not ['\'', .., '\''] ? found : $"'{found}'";
+        if (o.Append)
+        {
+            return ListItem().Matches(found ?? string.Empty).Select(m => Compare(o.Text!, m.Value, setting)).FirstOrDefault(a => a.IsApplied == true) is { IsRelevant: true } item ? item : new(true, false);
+        }
+
+        return Compare(o.Text!, found is null || o.Text is not ['\'', .., '\''] ? found : $"'{found}'", setting);
     }
 
     private Answer Json(LinuxSettingOperation o, LinuxSetting setting)
@@ -290,8 +297,20 @@ public sealed partial class LinuxSettingReader
         {
             foreach (Match line in Assignment().Matches(Text(path) ?? string.Empty))
             {
+                // Argument retiré par NTLike : il ne reste que ceux que les lignes suivantes ajoutent.
+                if (line.Groups[3].Success)
+                {
+                    foreach (var name in new[] { "GRUB_CMDLINE_LINUX", "GRUB_CMDLINE_LINUX_DEFAULT" }.Where(variables.ContainsKey))
+                    {
+                        variables[name] = string.Join(' ', variables[name].Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                            .Where(a => a != line.Groups[3].Value && !a.StartsWith(line.Groups[3].Value + "=", StringComparison.Ordinal)));
+                    }
+
+                    continue;
+                }
+
                 var value = line.Groups[2].Value.Trim().Trim('"', '\'');
-                foreach (var name in variables.Keys.ToList())
+                foreach (var name in variables.Keys.OrderByDescending(n => n.Length).ToList())
                 {
                     value = value.Replace("$" + name, variables[name], StringComparison.Ordinal);
                 }
@@ -334,6 +353,6 @@ public sealed partial class LinuxSettingReader
     [GeneratedRegex("<schema [^>]*id=[\"']([^\"']+)[\"']", RegexOptions.CultureInvariant)]
     private static partial Regex Schema();
 
-    [GeneratedRegex(@"^(GRUB_[A-Z0-9_]+)=(.*)$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    [GeneratedRegex(@"^(?:(GRUB_[A-Z0-9_]+)=(.*)|ntlike_sans '(.*)')$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex Assignment();
 }

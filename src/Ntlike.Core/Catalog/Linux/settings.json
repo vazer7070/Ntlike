@@ -3103,6 +3103,7 @@
         {"op": "file", "families": ["debian"], "path": "/usr/share/pam-configs/ntlike-faillock", "content": "Name: Blocage après des essais ratés\nDefault: no\nPriority: 0\nAuth-Type: Primary\nAuth:\n\t[default=die]\tpam_faillock.so authfail\n\tsufficient\tpam_faillock.so authsucc\n"},
         {"op": "file", "families": ["debian"], "path": "/usr/share/pam-configs/ntlike-faillock-avant", "content": "Name: Contrôle des essais ratés\nDefault: no\nPriority: 1024\nAuth-Type: Primary\nAuth:\n\trequisite\tpam_faillock.so preauth\nAccount-Type: Primary\nAccount:\n\trequired\tpam_faillock.so\n"},
         {"op": "command", "families": ["debian"], "run": "pam-auth-update --enable ntlike-faillock ntlike-faillock-avant"},
+        {"op": "package", "families": ["fedora", "rhel"], "install": ["authselect"]},
         {"op": "command", "families": ["fedora", "rhel"], "run": "authselect current >/dev/null 2>&1 || for p in local minimal; do if [ -d /usr/share/authselect/default/$p ]; then authselect select $p --force --nobackup; break; fi; done; authselect enable-feature with-faillock"}
       ],
       "source": "man pam_faillock ; man pam-auth-update ; man authselect"
@@ -3416,9 +3417,10 @@
       "notes": "Nécessaire aux comptes d'un domaine.",
       "operations": [
         {"op": "command", "families": ["debian"], "run": "pam-auth-update --enable mkhomedir"},
-        {"op": "package", "families": ["fedora", "rhel"], "install": ["oddjob-mkhomedir"]},
+        {"op": "package", "families": ["fedora", "rhel"], "install": ["authselect", "oddjob-mkhomedir"]},
         {"op": "command", "families": ["fedora", "rhel"], "run": "authselect current >/dev/null 2>&1 || for p in local minimal; do if [ -d /usr/share/authselect/default/$p ]; then authselect select $p --force --nobackup; break; fi; done; authselect enable-feature with-mkhomedir"},
         {"op": "unit", "families": ["fedora", "rhel"], "name": "oddjobd.service", "state": "enabled"},
+        {"op": "package", "families": ["suse"], "install": ["pam-config"]},
         {"op": "command", "families": ["suse"], "run": "pam-config --add --mkhomedir"}
       ],
       "source": "man pam-auth-update ; man authselect ; man pam-config"

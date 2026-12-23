@@ -33,7 +33,7 @@ internal static class LinuxSettingScript
         return items.Values.ToList();
     }
 
-    /// <summary>Paquets nécessaires.</summary>
+    /// <summary>Paquets nécessaires, une ligne par réglage.</summary>
     public static string Packages(IReadOnlyList<Item> items) => string.Join('\n', items
         .SelectMany(i => i.Setting.Operations.Where(o => o.Op == LinuxSettingOperationKind.Package))
         .Select(o => Guard(o, "ntl_setting_packages " + string.Join(' ', o.Install.Select(LinuxShell.Quote))))

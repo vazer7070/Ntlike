@@ -156,7 +156,7 @@ public sealed class LinuxServiceTests
         foreach (var line in process.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)))
         {
             count++;
-            var state = line[1] switch { "enabled" or "enabled-runtime" => "Enabled", "disabled" => "Disabled", "masked" => "Masked", "alias" => "alias", "static" => "Static", var other => other };
+            var state = line[1] switch { "enabled" or "enabled-runtime" => "Enabled", "disabled" or "indirect" => "Disabled", "masked" => "Masked", "alias" => "alias", "static" => "Static", var other => other };
             var unit = inventory.Units.FirstOrDefault(u => u.Name == line[0]);
             if (state != "alias" && unit?.State.ToString() != state)
             {

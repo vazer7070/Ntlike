@@ -4,9 +4,9 @@ namespace Ntlike.Core.Tests.Linux.Identity;
 
 public sealed class LinuxPasswordHashTests
 {
-    /// <summary>Exemples de la spécification d'Ulrich Drepper, et deux mots de passe passés à « openssl passwd -6 ».</summary>
+    /// <summary>Exemples de la spécification d'Ulrich Drepper contrôlés avec « openssl passwd -6 ».</summary>
     [Theory]
-    [InlineData("Hello world!", "saltstring", 5000, "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjlO/O817G3uBnIFNjnQJuesI68OTLiBFdcbYEdFCoEOfaS35inz1")]
+    [InlineData("Hello world!", "saltstring", 5000, "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEOfaS35inz1")]
     [InlineData("Hello world!", "saltstringsaltst", 10000, "$6$rounds=10000$saltstringsaltst$OW1/O6BYHV6BcXZu8QVeXbDWra3Oeqh0sbHbbMCVNSnCM/UrjmM0Dp8vOuZeHBy/YTBmSK6H9qs/y3RnOaw5v.")]
     [InlineData("This is just a test", "toolongsaltstrin", 5000, "$6$toolongsaltstrin$lQ8jolhgVRVhY4b5pZKaysCLi0QBxGoNeKQzQ3glMhwllF7oGDZxUhx1yxdYcz/e1JSbq3y6JMxxl8audkUEm0")]
     public void Sha512_crypt_matches_the_specification(string password, string salt, int rounds, string expected) =>
