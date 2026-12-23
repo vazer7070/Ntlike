@@ -194,6 +194,12 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             text.Line(key is null ? "netcfg/wireless_wep" : "netcfg/wireless_wpa", "string", key);
         }
 
+        // Réseau absent, sans serveur DHCP ou sans routeur : l'installation continue avec ce que porte le support.
+        text.Line("netcfg/no_default_route", true);
+        text.Line("netcfg/no_interfaces", "error", null);
+        text.Line("netcfg/dhcp_failed", "note", null);
+        text.Line("netcfg/dhcp_options", "select", "Do not configure the network at this time");
+
         // get_hostname : si le réseau ne donne pas de nom ; hostname : imposé.
         text.Line("netcfg/get_hostname", "string", answers.HostName ?? answers.Image.Distribution ?? "debian");
         text.Line("netcfg/get_domain", "string", options.SearchDomains.FirstOrDefault(d => !string.IsNullOrWhiteSpace(d))?.Trim());
