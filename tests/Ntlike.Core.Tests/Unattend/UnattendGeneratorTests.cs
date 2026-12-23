@@ -615,7 +615,6 @@ public sealed class UnattendGeneratorTests
     public void Oobe_pages_are_hidden_as_configured()
     {
         var options = UnattendTestData.ReferenceOptions();
-        options.HideWirelessSetup = true;
         options.ProtectYourPc = ProtectYourPcLevel.Recommended;
 
         var oobe = UnattendTestData.Generate(UnattendScenario.ImageEmbedded, options).RequiredComponent("oobeSystem", Shell).Element(UnattendTestData.Ns + "OOBE")!;
@@ -625,6 +624,23 @@ public sealed class UnattendGeneratorTests
             oobe.ChildNames());
         Assert.All(oobe.Elements().Take(5), e => Assert.Equal("true", e.Value));
         Assert.Equal("1", oobe.Value("ProtectYourPC"));
+    }
+
+    /// <summary>Un poste sans réseau ne s'arrête pas devant la page « Connexion à un réseau » s'il a déjà un compte.</summary>
+    [Theory]
+    [InlineData(true, null, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, null, false)]
+    [InlineData(false, true, true)]
+    public void Network_page_is_hidden_when_an_account_is_provided(bool account, bool? choice, bool hidden)
+    {
+        var options = account ? UnattendTestData.ReferenceOptions() : UnattendTestData.Minimal();
+        options.HideWirelessSetup = choice;
+
+        var oobe = UnattendTestData.Generate(UnattendScenario.ImageEmbedded, options).RequiredComponent("oobeSystem", Shell).Element(UnattendTestData.Ns + "OOBE")!;
+
+        Assert.Equal(hidden ? "true" : "false", oobe.Value("HideWirelessSetupInOOBE"));
+        Assert.Equal(account, UnattendAccounts.AreProvided(options, new DomainJoinOptions(), isServer: false));
     }
 
     [Fact]

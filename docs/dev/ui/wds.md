@@ -6,6 +6,7 @@
 - Lecture et commandes passent par Windows PowerShell 5.1, sur place ou par WinRM (`WdsServerClient`). La réponse est un JSON en base64 : elle ne dépend pas de la langue du serveur.
 - Les actions sur le serveur sont des lignes `wdsutil` (`WdsCommands`). Une ligne libre couvre le reste ; la sortie s'affiche sous la page.
 - NTLike n'autorise jamais le mode mains libres (CVE-2026-0386). L'option du preset ne change que le fichier du client et la commande copiée (`-Force`) ; la page sait le bloquer.
+- WDS et DHCP sur le même serveur : par défaut, WDS prend le port 67 et le serveur DHCP ne répond plus. La page le signale et le corrige (`/UseDhcpPorts:No /DhcpOption60:Yes`, puis redémarrage des deux services) ; « Initialiser… » le fait d'office.
 - Scripts et kit hors construction : `WdsNetworkKitPlans` établit le plan complet sur une copie du preset, puis garde les étapes voulues. Les fichiers sont donc ceux d'une construction.
 - Seuls les mots de passe présents dans ces étapes sont demandés. L'aperçu les masque sans les lire.
 - « Image à importer » et « Image à copier » ne sont pas enregistrées dans le preset : elles remplacent l'image construite pour cette seule opération.

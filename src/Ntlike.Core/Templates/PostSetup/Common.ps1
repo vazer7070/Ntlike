@@ -31,6 +31,7 @@ $script:NtlikeStartTime = Get-Date
 $script:NtlikeProcessIndex = 0
 $script:NtlikeFailedExitCode = 0
 $script:NtlikeNetworkAvailable = $null
+$script:NtlikeNetworkMissing = $false
 
 function Write-NtlikeLog {
     <#
@@ -432,18 +433,65 @@ function Stop-NtlikeProcessTree {
     catch { }
 }
 
+function Get-NtlikeConsoleEncoding {
+    # Page de codes des programmes en mode console, différente de celle des fichiers texte sur un poste non anglais.
+    try {
+        $value = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name 'OEMCP' -ErrorAction Stop
+        return [System.Text.Encoding]::GetEncoding([int]$value.OEMCP)
+    }
+    catch {
+        return [System.Text.Encoding]::Default
+    }
+}
+
+function Read-NtlikeOutputTail {
+    # Fin d'une sortie redirigée (64 Kio) : UTF-16, UTF-8 s'il est valide, sinon page de codes de la console.
+    param([string]$Path)
+
+    $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+    $stream = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+    try {
+        $start = [Math]::Max([long]0, [long]($stream.Length - 65536))
+        $start -= $start % 2
+        $bytes = New-Object byte[] ([int]($stream.Length - $start))
+        $null = $stream.Seek($start, [System.IO.SeekOrigin]::Begin)
+        $count = 0
+        while ($count -lt $bytes.Length) {
+            $read = $stream.Read($bytes, $count, $bytes.Length - $count)
+            if ($read -le 0) { break }
+            $count += $read
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+
+    if ([Array]::IndexOf($bytes, [byte]0, 0, $count) -ge 0) {
+        return [System.Text.Encoding]::Unicode.GetString($bytes, 0, $count).TrimStart([char]0xFEFF)
+    }
+
+    # La lecture peut commencer au milieu d'un caractère.
+    $skip = 0
+    while (($start -gt 0) -and ($skip -lt 3) -and ($skip -lt $count) -and (($bytes[$skip] -band 0xC0) -eq 0x80)) { $skip++ }
+    try {
+        return (New-Object System.Text.UTF8Encoding($false, $true)).GetString($bytes, $skip, $count - $skip).TrimStart([char]0xFEFF)
+    }
+    catch {
+        return (Get-NtlikeConsoleEncoding).GetString($bytes, 0, $count)
+    }
+}
+
 function Write-NtlikeProcessOutput {
     # Recopie la fin d'une sortie redirigée dans le journal.
     param([string]$Path, [string]$Label)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
     try {
-        $lines = @(Get-Content -LiteralPath $Path -Tail 40 -ErrorAction Stop)
+        $lines = @((Read-NtlikeOutputTail -Path $Path) -split "`r?`n|`r" | Where-Object { $_.Trim() } | Select-Object -Last 40)
     }
     catch {
         return
     }
 
-    $lines = @($lines | Where-Object { $_ -and $_.Trim() })
     if ($lines.Count -eq 0) { return }
     Write-NtlikeLog -Message ('{0} (fin) :' -f $Label)
     foreach ($line in $lines) { Write-NtlikeLog -Message ('    | ' + $line) }
@@ -619,6 +667,9 @@ function Wait-NtlikeNetwork {
     <#
     .SYNOPSIS
         Attend une connexion réseau (passerelle et, si -HostName est fourni, résolution DNS) ; renvoie $true ou $false.
+    .DESCRIPTION
+        Après une attente vaine, les suivantes de la même phase durent au plus 90 s, reprises comprises : un poste sans
+        réseau n'attend pas longuement à chaque étape ni à chaque redémarrage.
     #>
     [CmdletBinding()]
     param(
@@ -627,6 +678,7 @@ function Wait-NtlikeNetwork {
         [string[]]$HostName
     )
 
+    if ($script:NtlikeNetworkMissing) { $TimeoutSeconds = [Math]::Min($TimeoutSeconds, 90) }
     $deadline = (Get-Date).AddSeconds([Math]::Max(0, $TimeoutSeconds))
     $announced = $false
     while ($true) {
@@ -644,6 +696,7 @@ function Wait-NtlikeNetwork {
         Start-Sleep -Seconds 5
     }
 
+    if ($TimeoutSeconds -ge 90) { $script:NtlikeNetworkMissing = $true }
     Write-NtlikeLog -Message ('Réseau indisponible après {0} s.' -f $TimeoutSeconds) -Level Warning
     return $false
 }

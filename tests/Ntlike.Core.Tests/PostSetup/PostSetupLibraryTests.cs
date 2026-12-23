@@ -107,6 +107,137 @@ public class PostSetupLibraryTests
         Assert.EndsWith(" --version \"1.2.3\"", result.GetProperty("Arguments").GetString());
     }
 
+    /// <summary>Un programme écrit dans la page de codes de la console, en UTF-8 ou en UTF-16 : le journal reste lisible.</summary>
+    [Fact]
+    public void ProcessOutput_IsReadableWhateverItsEncoding()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            function Get-NtlikeConsoleEncoding { return [System.Text.Encoding]::GetEncoding(850) }
+            $text = "Accès refusé à l'élément.`r`n`r`n10 %`rTerminé."
+            $encodings = [ordered]@{
+                Oem = [System.Text.Encoding]::GetEncoding(850)
+                Utf8 = New-Object System.Text.UTF8Encoding($false)
+                Utf8Mark = New-Object System.Text.UTF8Encoding($true)
+                Utf16 = New-Object System.Text.UnicodeEncoding($false, $false)
+                Utf16Mark = New-Object System.Text.UnicodeEncoding($false, $true)
+            }
+            $path = Join-Path $TestRoot 'sortie.txt'
+            foreach ($name in $encodings.Keys) {
+                [System.IO.File]::WriteAllText($path, $text, $encodings[$name])
+                $script:Results[$name] = (Read-NtlikeOutputTail -Path $path)
+                # Au-delà de 64 Kio, la lecture commence n'importe où.
+                [System.IO.File]::WriteAllText($path, ('é' * 70001) + "`r`n" + $text, $encodings[$name])
+                $script:Results[$name + 'Long'] = (Read-NtlikeOutputTail -Path $path).TrimStart('é')
+            }
+            $script:Lines = @()
+            function Write-NtlikeLog { param($Message, $Level) $script:Lines += $Message }
+            [System.IO.File]::WriteAllText($path, $text, $encodings.Oem)
+            Write-NtlikeProcessOutput -Path $path -Label 'Sortie'
+            [System.IO.File]::WriteAllText($path, " `r`n")
+            Write-NtlikeProcessOutput -Path $path -Label 'Vide'
+            $script:Results.Log = $script:Lines
+            """);
+
+        const string Text = "Accès refusé à l'élément.\r\n\r\n10 %\rTerminé.";
+        foreach (var name in new[] { "Oem", "Utf8", "Utf8Mark", "Utf16", "Utf16Mark" })
+        {
+            Assert.Equal(Text, result.GetProperty(name).GetString());
+            Assert.Equal("\r\n" + Text, result.GetProperty(name + "Long").GetString());
+        }
+
+        Assert.Equal(
+            ["Sortie (fin) :", "    | Accès refusé à l'élément.", "    | 10 %", "    | Terminé."],
+            result.GetProperty("Log").EnumerateArray().Select(l => l.GetString()!));
+    }
+
+    /// <summary>Sans réseau, seule la première attente dure le délai demandé, y compris après un redémarrage.</summary>
+    [Fact]
+    public void NetworkWait_IsShortAfterAWaitThatRanOut()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $script:TestClock = [DateTime]'2026-01-01'
+            $script:TestNetwork = $false
+            function Get-Date { param([string]$Format) if ($Format) { return $script:TestClock.ToString($Format) } return $script:TestClock }
+            function Start-Sleep { param([int]$Seconds) $script:TestClock = $script:TestClock.AddSeconds($Seconds) }
+            function Test-NtlikeNetwork { param([string[]]$HostName) return $script:TestNetwork }
+            function Measure-TestWait {
+                param([int]$TimeoutSeconds)
+                $from = $script:TestClock
+                $null = Wait-NtlikeNetwork -TimeoutSeconds $TimeoutSeconds
+                return [int]($script:TestClock - $from).TotalSeconds
+            }
+            $script:NtlikeScriptName = 'PostSetup'
+            $script:Results.None = Measure-TestWait 0
+            $script:Results.First = Measure-TestWait 180
+            $script:Results.Second = Measure-TestWait 300
+            $script:Results.Shorter = Measure-TestWait 30
+            Save-NtlikeProgress
+            $script:NtlikeNetworkMissing = $false
+            $null = Restore-NtlikeProgress -Resume
+            $script:Results.Resumed = Measure-TestWait 180
+            $script:TestNetwork = $true
+            $script:Results.Available = Wait-NtlikeNetwork -TimeoutSeconds 180
+            """);
+
+        Assert.Equal(
+            [0, 180, 90, 30, 90],
+            new[] { "None", "First", "Second", "Shorter", "Resumed" }.Select(n => result.GetProperty(n).GetInt32()));
+        Assert.True(result.GetProperty("Available").GetBoolean());
+    }
+
+    /// <summary>Une stratégie qui impose un réglage d'alimentation n'empêche pas les autres ; une vraie panne est signalée à la fin.</summary>
+    [Theory]
+    [InlineData("powercfg refuse", "", "", "", "powercfg refuse ; powercfg refuse")]
+    [InlineData("powercfg refuse", "", "ACSettingIndex", "Délai imposé par une stratégie : 600 s (monitor-timeout-ac 10).|Délai imposé par une stratégie : 600 s (standby-timeout-ac 0).", "")]
+    [InlineData("powercfg refuse", "autre", "", "Mode d'alimentation imposé par une stratégie : autre|Délai inchangé, le mode est imposé par une stratégie : monitor-timeout-ac 10|Délai inchangé, le mode est imposé par une stratégie : standby-timeout-ac 0", "")]
+    [InlineData("", "choisi", "", "", "")]
+    public void PowerHook_GoesOnWhenAPolicyImposesASetting(string refusal, string imposedScheme, string imposedValue, string warnings, string failure)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var hook = Core.Catalog.EmbeddedTemplates.ReadText("Additions/Hooks/Power.ps1");
+        var result = RunLibrary($$"""
+            $env:SystemRoot = $TestRoot
+            $script:TestCalls = @()
+            $script:TestWarnings = @()
+            function Write-NtlikeLog { param($Message, $Level) if ($Level -eq 'Warning') { $script:TestWarnings += $Message } }
+            function Invoke-NtlikeProcess {
+                param($FilePath, $ArgumentList, $SuccessExitCodes, $TimeoutMinutes)
+                $script:TestCalls += $ArgumentList
+                if (('{{refusal}}') -and ($ArgumentList -like '/change *-ac *')) { throw '{{refusal}}' }
+                return 0
+            }
+            function Get-ItemProperty {
+                param($LiteralPath, $ErrorAction)
+                if ($LiteralPath -like '*PowerSettings') { if ('{{imposedScheme}}') { return [pscustomobject]@{ ActivePowerScheme = '{{imposedScheme}}' } } }
+                elseif ('{{imposedValue}}') { return [pscustomobject]@{ {{(imposedValue.Length > 0 ? imposedValue : "Rien")}} = 600 } }
+            }
+            $ntlPower = [pscustomobject]@{ File = $null; Scheme = 'choisi'; Copy = 'copie'; Changes = @('monitor-timeout-ac 10', 'standby-timeout-ac 0', 'standby-timeout-dc 15'); Hibernate = 'off' }
+            $script:Results.Failure = ''
+            try { & { {{hook}} } } catch { $script:Results.Failure = $_.Exception.Message }
+            $script:Results.Calls = $script:TestCalls -join '|'
+            $script:Results.Warnings = $script:TestWarnings -join '|'
+            """);
+
+        var active = imposedScheme == "autre" ? string.Empty : "/setactive choisi|";
+        Assert.Equal(active + "/change monitor-timeout-ac 10|/change standby-timeout-ac 0|/change standby-timeout-dc 15|/hibernate off", result.GetProperty("Calls").GetString());
+        Assert.Equal(warnings, result.GetProperty("Warnings").GetString());
+        Assert.Equal(failure, result.GetProperty("Failure").GetString());
+    }
+
     /// <summary>Beaucoup de manifestes ne précisent pas la portée : nouvelle tentative sans elle, sauf portée choisie dans les arguments.</summary>
     [Theory]
     [InlineData("System", null, -1978335216, "machine|", true)]

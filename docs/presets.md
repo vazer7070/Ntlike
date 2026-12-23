@@ -286,7 +286,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `fonts` | Polices (.ttf, .otf, .ttc) ou dossiers de polices. |
 | `printers` | Imprimantes : `name` (ou `\\serveur\imprimante`), `host` (adresse IP ou nom), `driverName`, `driverInf`, `enabled`. |
 | `policies` | Stratégies locales : `path` (`Registry.pol`, dossier `GroupPolicy` ou sauvegarde d'une GPO), `scope` (`computer`, `user`), `enabled`. |
-| `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. |
+| `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. Un réglage imposé par une stratégie de groupe reste inchangé (avertissement dans le journal). |
 
 Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices, stratégies `Registry.pol` et scripts de stratégie
 (démarrage, arrêt, ouverture et fermeture de session) sont écrits dans l'image. Les Préférences d'une GPO, que la stratégie
@@ -346,7 +346,7 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 | `enableBuiltInAdministrator`, `administratorPassword` | `false`, — | Administrateur intégré et son mot de passe (secret). |
 | `autoLogon` | désactivée | Ouverture de session automatique : `enabled`, `username`, `password` (secret), `logonCount` (`1`), `domain`. |
 | `hideOnlineAccountScreens`, `hideLocalAccountScreen`, `hideEulaPage`, `hideOemRegistration` | `true` | Écrans de l'OOBE masqués. |
-| `hideWirelessSetup` | `false` | Masque l'écran de connexion sans fil. |
+| `hideWirelessSetup` | si un compte est fourni | Masque la page « Connexion à un réseau », qui arrête sinon l'installation d'un poste sans réseau. |
 | `protectYourPc` | `off` | Réglages de confidentialité de l'OOBE : `recommended`, `updatesOnly` ou `off`. |
 | `bypassNetworkRequirement` | `false` | Termine l'OOBE sans connexion Internet (BypassNRO, de moins en moins fiable : préférez un compte local). |
 | `acceptEula`, `disableCeip`, `skipAutoActivation` | `true`, `true`, `false` | Licence, programme d'amélioration, activation automatique. |
@@ -376,7 +376,7 @@ que depuis le support : ils demandent `writeToMedia`.
 | `domain.localAdministrators` | `[]` | Groupes ou comptes du domaine ajoutés aux administrateurs locaux après la jonction : `CORP\Support-Postes`, `support@corp.contoso.local`, ou le nom seul si `domain.domain` est renseigné. |
 | `postSetup.software` | `[]` | Logiciels (tableau suivant). |
 | `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`, ou `registry` : texte ou fichier .reg importé par `reg.exe`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution), ainsi que `secretArguments`, `workingDirectory`, `conditions`, `restartAfter` et `registryView` décrits plus bas. |
-| `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction). |
+| `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction) ; 90 s au plus après une première attente vaine. |
 | `postSetup.cleanupAnswerFiles` | `true` | Supprime les copies du fichier de réponses (qui peuvent contenir des secrets) à la fin. |
 | `postSetup.deletePayloadWhenDone` | `true` | Supprime les installateurs copiés dans l'image une fois l'installation terminée. |
 | `postSetup.rebootWhenDone` | `false` | Redémarre à la fin de la post-installation. |

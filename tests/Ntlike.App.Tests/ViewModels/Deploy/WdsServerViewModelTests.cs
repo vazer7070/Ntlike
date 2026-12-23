@@ -112,14 +112,14 @@ public sealed class WdsServerViewModelTests
         foreach (var command in new IAsyncRelayCommand[]
         {
             server.RemoveInstallCommand, server.RemoveBootCommand, server.StopServiceCommand, server.InstallRoleCommand,
-            server.BlockHandsFreeCommand, server.RemoveTransmissionCommand, server.RunFreeCommand,
+            server.BlockHandsFreeCommand, server.ShareDhcpPortCommand, server.RemoveTransmissionCommand, server.RunFreeCommand,
         })
         {
             await command.ExecuteAsync(null);
         }
 
         Assert.Empty(host.Server.Commands);
-        Assert.Equal(7, host.Dialogs.Messages.Count(m => m.Kind == "confirm"));
+        Assert.Equal(8, host.Dialogs.Messages.Count(m => m.Kind == "confirm"));
     }
 
     [Fact]
@@ -165,6 +165,28 @@ public sealed class WdsServerViewModelTests
         Assert.Contains("Redémarrage", server.Output, StringComparison.Ordinal);
         Assert.Equal([@"/Initialize-Server ""/RemInst:D:\Remote Install""", "/Add-ImageGroup \"/ImageGroup:Postes neufs\"", "rôle"], host.Server.Commands);
         Assert.Equal(string.Empty, server.NewGroup);
+    }
+
+    /// <summary>WDS et DHCP sur le même ordinateur : le conflit est montré et corrigé ; une initialisation l'évite.</summary>
+    [Fact]
+    public async Task ADhcpServerOnTheSameComputerKeepsItsPort()
+    {
+        using var host = new WdsHost();
+        var server = host.WdsPage.Server;
+        await server.ReadCommand.ExecuteAsync(null);
+        Assert.False(server.IsDhcpBlocked);
+
+        host.Server.Status = FakeWdsServer.Ready() with { HasDhcpServer = true, ListensOnDhcpPort = true };
+        await server.ReadCommand.ExecuteAsync(null);
+        Assert.True(server.IsDhcpBlocked);
+        await server.ShareDhcpPortCommand.ExecuteAsync(null);
+
+        host.Server.Status = host.Server.Status with { RootFolder = null };
+        await server.ReadCommand.ExecuteAsync(null);
+        Assert.False(server.IsDhcpBlocked);
+        host.Dialogs.TextAnswers.Enqueue(@"D:\RemoteInstall");
+        await server.InitializeCommand.ExecuteAsync(null);
+        Assert.Equal(["port DHCP", @"/Initialize-Server /RemInst:D:\RemoteInstall", "port DHCP"], host.Server.Commands);
     }
 
     [Fact]

@@ -95,7 +95,7 @@ public sealed partial class UnattendGenerator
             Bool("HideLocalAccountScreen", hideLocalAccountScreen),
             Bool("HideOEMRegistrationScreen", options.HideOemRegistration),
             Bool("HideOnlineAccountScreens", options.HideOnlineAccountScreens),
-            Bool("HideWirelessSetupInOOBE", options.HideWirelessSetup),
+            Bool("HideWirelessSetupInOOBE", options.HideWirelessSetup ?? accountsProvided),
             Int("ProtectYourPC", protect)));
 
         var generated = new List<UnattendCommand>();

@@ -263,7 +263,7 @@ public sealed class UnattendGoldenTests
         				<HideLocalAccountScreen>true</HideLocalAccountScreen>
         				<HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
         				<HideOnlineAccountScreens>true</HideOnlineAccountScreens>
-        				<HideWirelessSetupInOOBE>false</HideWirelessSetupInOOBE>
+        				<HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
         				<ProtectYourPC>3</ProtectYourPC>
         			</OOBE>
         			<FirstLogonCommands>

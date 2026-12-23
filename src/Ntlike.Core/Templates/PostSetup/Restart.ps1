@@ -62,6 +62,7 @@ function Save-NtlikeProgress {
         Build = $script:NtlikeBuildStamp
         Started = $script:NtlikeStartTime.ToUniversalTime().Ticks
         Restarts = $script:NtlikeRestartCount
+        NetworkMissing = $script:NtlikeNetworkMissing
         Running = $Running
         Steps = $steps
     }
@@ -104,6 +105,7 @@ function Restore-NtlikeProgress {
         $script:NtlikeDoneSteps = $steps
         $script:NtlikeInterruptedStep = [int]$json.Running
         $script:NtlikeRestartCount = [int]$json.Restarts
+        $script:NtlikeNetworkMissing = [bool]$json.NetworkMissing
         $script:NtlikeStartTime = (New-Object System.DateTime(([long]$json.Started), ([System.DateTimeKind]::Utc))).ToLocalTime()
     }
     catch {

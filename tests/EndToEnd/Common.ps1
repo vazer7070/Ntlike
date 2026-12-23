@@ -103,6 +103,12 @@ function Initialize-TestNetwork([string[]] $DnsServer = @('1.1.1.1', '8.8.8.8'))
     }
     Set-DhcpServerv4OptionValue -ScopeId 192.168.77.0 -Router $script:NetworkGateway -DnsServer $DnsServer -Force
     Set-DhcpServerv4Binding -InterfaceAlias $alias -BindingState $true
+    # WDS prend le port 67 par défaut : sur le même ordinateur, le serveur DHCP ne répond plus.
+    if (Get-Service WDSServer -ErrorAction SilentlyContinue) {
+        & wdsutil.exe /Set-Server /UseDhcpPorts:No /DhcpOption60:Yes | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "wdsutil a renvoyé $LASTEXITCODE : le port du serveur DHCP reste pris par WDS." }
+        Restart-Service WDSServer -Force
+    }
     Restart-Service DHCPServer
     Write-Host "Réseau 192.168.77.0/24 : DHCP et traduction d'adresses prêts (DNS : $($DnsServer -join ', '))."
 }

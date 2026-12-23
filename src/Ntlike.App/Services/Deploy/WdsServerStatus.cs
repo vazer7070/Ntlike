@@ -50,6 +50,14 @@ public sealed record WdsServerStatus
 
     public WdsHandsFree HandsFree { get; init; }
 
+    /// <summary>Service DHCP installé sur le même serveur.</summary>
+    public bool HasDhcpServer { get; init; }
+
+    /// <summary>WDS écoute le port 67 (<c>UseDHCPPorts</c>, oui par défaut) : un serveur DHCP du même ordinateur ne répond plus aux postes.</summary>
+    public bool ListensOnDhcpPort { get; init; }
+
+    public bool BlocksDhcpServer => Installed && RootFolder is not null && HasDhcpServer && ListensOnDhcpPort;
+
     /// <summary>Module PowerShell WDS présent : les images ont pu être demandées.</summary>
     public bool ModuleAvailable { get; init; }
 
@@ -85,6 +93,8 @@ public sealed record WdsServerStatus
                 "1" => WdsHandsFree.Allowed,
                 _ => WdsHandsFree.Unknown,
             },
+            HasDhcpServer = raw.DhcpServer,
+            ListensOnDhcpPort = raw.UseDhcpPorts != "0",
             ModuleAvailable = raw.Module,
             Groups = raw.Groups ?? [],
             InstallImages = (raw.InstallImages ?? []).Select(i => Image(i, i.Group ?? string.Empty)).ToList(),
@@ -132,6 +142,10 @@ public sealed record WdsServerStatus
         public string? RootFolder { get; set; }
 
         public string? HandsFree { get; set; }
+
+        public bool DhcpServer { get; set; }
+
+        public string? UseDhcpPorts { get; set; }
 
         public bool Module { get; set; }
 

@@ -113,7 +113,7 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 ## 3. Déroulement de PostSetup.ps1
 
 1. Extraits « début » (`PostSetupHookStage.Early`) ;
-2. attente du réseau (`Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
+2. attente du réseau (90 s au plus dès qu'une attente de la phase a été vaine, reprises comprises ; `Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
    d'une étape ultérieure existe ; les hôtes testés sont ceux des logiciels : `cdn.winget.microsoft.com`, l'hôte du script
    Chocolatey, les hôtes des URL) ;
 3. extraits « avant les logiciels » ;

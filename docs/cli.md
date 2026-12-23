@@ -1545,6 +1545,7 @@ ntlike wds status --server wds01.exemple.local --json
 | `service`, `startType` | État (`running`, `stopped`…) et démarrage (`automatic`, `manual`, `disabled`). |
 | `rootFolder` | Dossier RemoteInstall. |
 | `handsFree` | Fichiers de réponses remis aux clients non authentifiés : `notSet`, `blocked`, `allowed` (non sûr) ou `unknown`. |
+| `dhcpBlocked` | WDS occupe le port 67 du serveur DHCP installé sur le même ordinateur, qui ne répond plus aux postes. |
 | `imageGroups` | Groupes d'images. |
 | `installImages` | `group`, `name`, `fileName`, `version`, `enabled`. |
 | `bootImages` | `name`, `fileName`, `architecture`, `version`, `enabled`. |

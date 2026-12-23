@@ -16,6 +16,7 @@ public sealed class WdsServerClientTests
         function Get-ItemProperty { param($LiteralPath, $ErrorAction)
             if ($LiteralPath -like '*CurrentVersion') { [pscustomobject]@{ ProductName = 'Windows Server 2022'; CurrentBuildNumber = '20348'; UBR = 4529 } }
             elseif ($LiteralPath -like '*WDSTFTP') { [pscustomobject]@{ RootFolder = 'D:\RemoteInstall' } }
+            elseif ($LiteralPath -like '*WDSPXE') { [pscustomobject]@{ UseDHCPPorts = 1 } }
             elseif ($LiteralPath -like '*Unattend') { [pscustomobject]@{ AllowHandsFreeFunctionality = 1 } } }
         function Get-Service { param($Name, $ErrorAction) [pscustomobject]@{ Status = 'Running'; StartType = 'Automatic' } }
         function Get-WdsInstallImageGroup { [pscustomobject]@{ Name = 'Élèves' } }
@@ -33,7 +34,7 @@ public sealed class WdsServerClientTests
         }
 
         var status = WdsServerStatus.Parse(json);
-        Assert.True(status is { Installed: true, IsRunning: true, ModuleAvailable: true, RootFolder: @"D:\RemoteInstall", HandsFree: WdsHandsFree.Allowed });
+        Assert.True(status is { Installed: true, IsRunning: true, ModuleAvailable: true, RootFolder: @"D:\RemoteInstall", HandsFree: WdsHandsFree.Allowed, BlocksDhcpServer: true });
         Assert.Equal("20348.4529", status.Build);
         Assert.Equal(["Élèves"], status.Groups);
         Assert.Equal(new WdsServerImage("Élèves", "Windows 11", "install.wim", null, "10.0.26100.1", true), Assert.Single(status.InstallImages));
@@ -55,7 +56,7 @@ public sealed class WdsServerClientTests
         }
 
         var status = WdsServerStatus.Parse(json);
-        Assert.True(status is { Installed: false, IsRunning: false, ModuleAvailable: false, RootFolder: null, HandsFree: WdsHandsFree.NotSet, InstallImages.Count: 0 });
+        Assert.True(status is { Installed: false, IsRunning: false, ModuleAvailable: false, RootFolder: null, HandsFree: WdsHandsFree.NotSet, HasDhcpServer: false, BlocksDhcpServer: false, InstallImages.Count: 0 });
     }
 
     /// <summary>Les guillemets d'une ligne d'arguments arrivent intacts au programme, qui s'arrête au premier échec.</summary>
@@ -109,6 +110,33 @@ public sealed class WdsServerClientTests
         AssertReply("\"code\":0", Commands + script);
     }
 
+    [Theory]
+    [InlineData("0", true, @"D:\\RemoteInstall", false)]
+    [InlineData("1", false, @"D:\\RemoteInstall", false)]
+    [InlineData("1", true, null, false)]
+    [InlineData(null, true, @"D:\\RemoteInstall", true)]
+    public void TheDhcpServerIsBlockedOnlyByAReadyServerOnItsPort(string? ports, bool dhcp, string? folder, bool blocked)
+    {
+        static string Text(string? value) => value is null ? "null" : $"\"{value}\"";
+        var status = WdsServerStatus.Parse($$"""{"installed":true,"rootFolder":{{Text(folder)}},"dhcpServer":{{(dhcp ? "true" : "false")}},"useDhcpPorts":{{Text(ports)}}}""");
+        Assert.Equal(blocked, status.BlocksDhcpServer);
+    }
+
+    /// <summary>WDS lâche le port avant que le serveur DHCP le reprenne ; un service arrêté le reste.</summary>
+    [Fact]
+    public void TheTwoServicesRestartInOrder()
+    {
+        const string Services = """
+            $restarted = New-Object System.Collections.ArrayList
+            function Get-Service { param($Name) [pscustomobject]@{ Status = $(if ($Name -eq $stopped) { 'Stopped' } else { 'Running' }) } }
+            function Restart-Service { param($Name, [switch]$Force) $null = $restarted.Add($Name) }
+            function ConvertTo-Json { param([Parameter(ValueFromPipeline = $true)]$InputObject, [switch]$Compress) '{"code":0,"output":"' + ($restarted -join ' ') + '"}' }
+
+            """;
+        AssertReply("\"WDSServer DHCPServer\"", "$stopped = ''\n" + Services + WdsServerClient.RestartScript(null));
+        AssertReply("\"DHCPServer\"", "$stopped = 'WDSServer'\n" + Services + WdsServerClient.RestartScript(null));
+    }
+
     [Fact]
     public void TheRoleScriptReportsARestart()
     {
@@ -141,6 +169,22 @@ public sealed class WdsServerClientTests
         Assert.Equal("erreur", failure.Explanation);
 
         await Assert.ThrowsAsync<SourceOperationException>(() => new WdsServerClient(runner, DefaultToolLocator.Instance, new Host(false)).ReadStatusAsync(null));
+    }
+
+    [Fact]
+    public async Task TheServicesRestartOnlyOnceThePortIsFree()
+    {
+        var code = 0;
+        var runner = new FakeProcessRunner().When(
+            _ => true,
+            _ => new ProcessResult(0, WdsServerClient.Marker + Convert.ToBase64String(Encoding.UTF8.GetBytes($$"""{"code":{{code}},"output":""}""")), string.Empty, TimeSpan.Zero));
+        var client = new WdsServerClient(runner, DefaultToolLocator.Instance, new Host(true));
+        await client.ShareDhcpPortAsync(null);
+        Assert.Equal(2, runner.Requests.Count);
+
+        code = 5;
+        await Assert.ThrowsAsync<SourceOperationException>(() => client.ShareDhcpPortAsync(null));
+        Assert.Equal(3, runner.Requests.Count);
     }
 
     private static void AssertReply(string expected, string script)

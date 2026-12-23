@@ -114,7 +114,7 @@ if (Test-Path -LiteralPath $iso) {
         $failures += $LASTEXITCODE
         $virtualDisk = Join-Path $workspace 'Output\essai.vhdx'
         if (Test-Path -LiteralPath $virtualDisk) {
-            & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -VirtualDisk $virtualDisk
+            & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -VirtualDisk $virtualDisk -WithoutNetwork
             $failures += $LASTEXITCODE
         }
     }

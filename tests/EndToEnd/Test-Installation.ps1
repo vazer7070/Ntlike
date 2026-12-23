@@ -2,6 +2,7 @@
 .SYNOPSIS
   Installe l'ISO produite dans une machine virtuelle Hyper-V, sans intervention, puis contrôle le poste obtenu.
   Avec -VirtualDisk, la machine démarre directement sur le disque virtuel produit (ouvert en lecture seule).
+  Avec -WithoutNetwork, elle n'a aucune carte réseau raccordée : seule la fin de l'installation, sans personne, est contrôlée.
 .DESCRIPTION
   La machine n'a ni TPM ni démarrage sécurisé exigé : le contournement des vérifications de Windows 11 est donc essayé pour de vrai.
   Le poste est interrogé par PowerShell Direct avec le compte créé par le fichier de réponses.
@@ -17,6 +18,7 @@ param(
     [Parameter(Mandatory)] [string] $ReportDirectory,
     [int] $TimeoutMinutes = 60,
     [int] $MemoryMegabytes = 4096,
+    [switch] $WithoutNetwork,
     [switch] $KeepMachine
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -71,15 +73,19 @@ function Invoke-Guest([scriptblock] $Block, [object[]] $Arguments = @()) {
 }
 
 # Ce que Windows dit de lui-même à Hyper-V, sans ouvrir de session : nom, version, adresse.
-function Show-GuestIdentity {
-    try {
-        $computer = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ComputerSystem -Filter "ElementName='$name'"
-        foreach ($item in (Get-CimAssociatedInstance -InputObject $computer -ResultClassName Msvm_KvpExchangeComponent).GuestIntrinsicExchangeItems) {
-            $values = @{}
-            foreach ($property in ([xml]$item).INSTANCE.PROPERTY) { $values[$property.NAME] = $property.VALUE }
-            if ($values.Name -in 'FullyQualifiedDomainName', 'OSName', 'OSBuildNumber', 'NetworkAddressIPv4') { Write-Host "  $($values.Name) : $($values.Data)" }
-        }
+function Get-GuestIdentity {
+    $identity = [ordered]@{}
+    $computer = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ComputerSystem -Filter "ElementName='$name'"
+    foreach ($item in (Get-CimAssociatedInstance -InputObject $computer -ResultClassName Msvm_KvpExchangeComponent).GuestIntrinsicExchangeItems) {
+        $values = @{}
+        foreach ($property in ([xml]$item).INSTANCE.PROPERTY) { $values[$property.NAME] = $property.VALUE }
+        if ($values.Name -in 'FullyQualifiedDomainName', 'OSName', 'OSBuildNumber', 'NetworkAddressIPv4') { $identity[$values.Name] = $values.Data }
     }
+    $identity
+}
+
+function Show-GuestIdentity {
+    try { foreach ($entry in (Get-GuestIdentity).GetEnumerator()) { Write-Host "  $($entry.Key) : $($entry.Value)" } }
     catch { Write-Host "  Informations de la machine illisibles : $($_.Exception.Message)" }
 }
 
@@ -101,21 +107,25 @@ function Show-DiskLogs {
 
 try {
     Write-Section 'Réseau de la machine virtuelle'
-    try {
-        if ($joins) {
-            Initialize-TestNetwork -DnsServer $script:DomainControllerAddress
-            Confirm-That "Contrôleur de domaine d'essai prêt" { Wait-DomainController }
+    if ($WithoutNetwork) { Write-Host 'Aucun : la machine est installée sans réseau.' }
+    else {
+        try {
+            if ($joins) {
+                Initialize-TestNetwork -DnsServer $script:DomainControllerAddress
+                Confirm-That "Contrôleur de domaine d'essai prêt" { Wait-DomainController }
+            }
+            else { Initialize-TestNetwork }
         }
-        else { Initialize-TestNetwork }
+        catch { Write-Host "Réseau incomplet (la machine sera installée sans Internet) : $($_.Exception.Message)" }
     }
-    catch { Write-Host "Réseau incomplet (la machine sera installée sans Internet) : $($_.Exception.Message)" }
 
     Write-Section 'Création de la machine virtuelle'
     $disk = Join-Path $WorkDirectory 'disque.vhdx'
     if (Test-Path -LiteralPath $disk) { Remove-Item -LiteralPath $disk -Force }
     if ($VirtualDisk) { New-VHD -Path $disk -ParentPath $VirtualDisk -Differencing | Out-Null } else { New-VHD -Path $disk -SizeBytes 100GB -Dynamic | Out-Null }
     $MemoryMegabytes = Get-VmMemory $MemoryMegabytes
-    New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -SwitchName $script:NetworkName -Path $WorkDirectory | Out-Null
+    $network = if ($WithoutNetwork) { @{} } else { @{ SwitchName = $script:NetworkName } }
+    New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -Path $WorkDirectory @network | Out-Null
     Set-VM -Name $name -ProcessorCount ([Environment]::ProcessorCount) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
     if (-not $VirtualDisk) { Add-VMDvdDrive -VMName $name -Path $Iso }
     Set-VMFirmware -VMName $name -FirstBootDevice $(if ($VirtualDisk) { Get-VMHardDiskDrive -VMName $name } else { Get-VMDvdDrive -VMName $name }) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
@@ -128,6 +138,7 @@ try {
     $done = $false
     $lastPicture = [datetime]::MinValue
     $lastState = ''
+    $withoutAddress = $null
     while ((Get-Date) -lt $limit) {
         Start-Sleep -Seconds 15
         $minutes = ((Get-Date) - $started).TotalMinutes
@@ -148,7 +159,15 @@ try {
             if ($done) { Write-Host ('{0,5:N1} min : première ouverture de session terminée' -f $minutes); break }
         }
         catch {
-            if (-not $session) { continue }
+            if (-not $session) {
+                # Une adresse 169.254 signale un réseau d'essai en panne : inutile d'attendre la fin du délai.
+                $address = try { "$((Get-GuestIdentity).NetworkAddressIPv4)" } catch { '' }
+                if ($WithoutNetwork -or $address -notlike '*169.254.*') { $withoutAddress = $null; continue }
+                if (-not $withoutAddress) { $withoutAddress = Get-Date }
+                if (((Get-Date) - $withoutAddress).TotalMinutes -lt 10) { continue }
+                Write-Host "Le poste n'obtient aucune adresse du serveur DHCP depuis 10 minutes ($address) : arrêt."
+                break
+            }
             Write-Host ('{0,5:N1} min : session interrompue ({1})' -f $minutes, $_.Exception.Message)
             if (((Get-Date) - $lastSession).TotalMinutes -ge 12) { Write-Host 'Plus aucune session depuis 12 minutes : arrêt.'; break }
         }
@@ -161,6 +180,18 @@ try {
         $reason = $_.Exception.Message
         Show-DiskLogs
         throw "Aucune session possible sur le poste : $reason"
+    }
+
+    if ($WithoutNetwork) {
+        # Attendus sans réseau : la jonction au domaine échoue, les logiciels d'Internet sont reportés.
+        $texts = @(Invoke-Guest { Get-ChildItem 'C:\Windows\Logs\NTLike' -Filter '*.result.json' -File | ForEach-Object { [IO.File]::ReadAllText($_.FullName) } })
+        $steps = @($texts | ForEach-Object { ($_ | ConvertFrom-Json).steps } | ForEach-Object { $_ })
+        foreach ($step in $steps) { Write-Host ('  {0,-9} {1,5} s  {2} {3}' -f $step.status, $step.seconds, $step.name, $step.message) }
+        Confirm-That 'Étapes sans réseau : aucun autre échec' {
+            $failed = @($steps | Where-Object { $_.status -eq 'Failed' -and "$($_.name) $($_.message)" -notmatch 'domaine|réseau|Internet' })
+            if ($failed) { ($failed | ForEach-Object { "$($_.name) : $($_.message)" }) -join ' ; ' } else { $true }
+        }
+        exit [Math]::Min(1, (Save-Checks $ReportDirectory $part))
     }
 
     Write-Section 'Redémarrage'
@@ -211,7 +242,7 @@ try {
             Reponses = @('C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\unattend-original.xml', 'C:\Windows\System32\Sysprep\unattend.xml', 'C:\unattend.xml' | Where-Object { Test-Path -LiteralPath $_ })
             Charge = @(Get-ChildItem 'C:\Windows\Setup\NTLike' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
             Taches = @(Get-ScheduledTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.State)" })
-            EcranOuverture = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Personalization' -ErrorAction SilentlyContinue | ForEach-Object { $_.LockScreenImagePath; $_.LockScreenImage }) -join ' ')".Trim()
+            EcranOuverture = @('C:\Windows\Web\NTLike\lockscreen.jpg', 'C:\Windows\Web\Screen\img100.jpg' | ForEach-Object { "$((Get-FileHash -LiteralPath $_ -ErrorAction SilentlyContinue).Hash)" })
             FondEcran = "$((Get-ItemProperty "Registry::HKEY_USERS\$sid\Control Panel\Desktop" -ErrorAction SilentlyContinue).WallPaper)"
             Variables = @('NTLIKE_ESSAI', 'Path' | ForEach-Object { '{0}={1}' -f $_, [Environment]::GetEnvironmentVariable($_, 'Machine') })
             Autorisation = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp').UserAuthentication
@@ -290,7 +321,8 @@ try {
     foreach ($task in $options.components.disableTasks) { Confirm-That "Tâche désactivée : $task" { $state = $facts.ToutesTaches | Where-Object { ($_ -split '\|')[0] -like $task }; if ("$state" -like '*|Disabled') { $true } else { "$state" } } }
     $paths = @(Get-RemovalPatterns $options 'removePaths' $build | Where-Object { $_ -notlike '!*' })
     Confirm-That 'Fichiers et dossiers absents' {
-        $left = @(Invoke-Guest { param([string[]] $Paths) $Paths | ForEach-Object { Get-Item -Path (Join-Path 'C:\' $_) -Force -ErrorAction SilentlyContinue } | ForEach-Object FullName } @(, $paths))
+        # Windows recrée les dossiers de données de ProgramData à son démarrage.
+        $left = @(Invoke-Guest { param([string[]] $Paths) $Paths | ForEach-Object { Get-Item -Path (Join-Path 'C:\' $_) -Force -ErrorAction SilentlyContinue } | ForEach-Object FullName } @(, $paths) | Where-Object { $_ -notlike 'C:\ProgramData\*' })
         if ($left) { $left -join ', ' } else { $true }
     }
 
@@ -311,7 +343,7 @@ try {
     Confirm-That "Mode d'alimentation" { if ($facts.Alimentation -match '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c') { $true } else { $facts.Alimentation } }
     Confirm-Equal 'Veille prolongée désactivée' 0 $facts.Hibernation
     Confirm-That "Fond d'écran" { if ($facts.FondEcran) { $true } else { 'non défini' } } $facts.FondEcran
-    Confirm-That "Écran de verrouillage" { if ($facts.EcranOuverture) { $true } else { 'non défini' } } $facts.EcranOuverture
+    Confirm-That "Écran de verrouillage" { if ($facts.EcranOuverture[0] -and $facts.EcranOuverture[0] -eq $facts.EcranOuverture[1]) { $true } else { $facts.EcranOuverture -join ' ' } }
     Confirm-Equal 'Fragment du fichier de réponses (authentification réseau du Bureau à distance)' 0 $facts.Autorisation
 
     Write-Section 'Personnalisation et post-installation'
@@ -338,7 +370,7 @@ try {
     $witness = { param([string] $File) $line = @($facts.Essai | Where-Object { $_ -like "*\$File : *" })[0]; if ($line) { $line.Substring($line.IndexOf(' : ') + 3).Trim() } }
     foreach ($skipped in @{ Nom = 'Condition refusée'; Raison = 'condition non remplie' }, @{ Nom = '7-Zip (déjà présent)'; Raison = 'déjà présent' }) {
         Confirm-That "Ignoré : $($skipped.Nom)" {
-            $step = $results['PostSetup'].steps | Where-Object name -eq $skipped.Nom
+            $step = $results['PostSetup'].steps | Where-Object { "$($_.name)".EndsWith(" : $($skipped.Nom)") }
             if ($step.status -eq 'Skipped' -and $step.message -like "*$($skipped.Raison)*") { $true } else { "$($step.status) : $($step.message)" }
         }
     }

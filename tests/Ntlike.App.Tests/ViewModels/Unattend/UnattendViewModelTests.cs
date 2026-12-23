@@ -34,7 +34,7 @@ public class UnattendViewModelTests
             (() => page.Windows.HideEulaPage, v => page.Windows.HideEulaPage = v, () => host.Unattend.HideEulaPage),
             (() => page.Windows.HideOemRegistration, v => page.Windows.HideOemRegistration = v, () => host.Unattend.HideOemRegistration),
             (() => page.Windows.HideOnlineAccountScreens, v => page.Windows.HideOnlineAccountScreens = v, () => host.Unattend.HideOnlineAccountScreens),
-            (() => page.Windows.HideWirelessSetup, v => page.Windows.HideWirelessSetup = v, () => host.Unattend.HideWirelessSetup),
+            (() => page.Windows.HideWirelessSetup, v => page.Windows.HideWirelessSetup = v, () => host.Unattend.HideWirelessSetup == true),
             (() => page.Windows.HideLocalAccountScreen, v => page.Windows.HideLocalAccountScreen = v, () => host.Unattend.HideLocalAccountScreen),
             (() => page.Windows.BypassNetworkRequirement, v => page.Windows.BypassNetworkRequirement = v, () => host.Unattend.BypassNetworkRequirement),
             (() => page.Windows.EnableRemoteDesktop, v => page.Windows.EnableRemoteDesktop = v, () => host.Unattend.EnableRemoteDesktop),
@@ -54,6 +54,31 @@ public class UnattendViewModelTests
             Assert.Equal(expected, preset());
             Assert.Equal(expected, read());
         }
+    }
+
+    /// <summary>La page « Connexion à un réseau » est passée dès qu'un compte est fourni, sauf choix contraire.</summary>
+    [Fact]
+    public async Task La_page_reseau_suit_les_comptes()
+    {
+        using var host = new UnattendHost();
+        var page = await host.OpenUnattendAsync();
+        var shown = page.Windows.HideWirelessSetup;
+        page.Windows.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(page.Windows.HideWirelessSetup))
+            {
+                shown = page.Windows.HideWirelessSetup;
+            }
+        };
+        Assert.False(shown);
+
+        page.Accounts.AddAccountCommand.Execute(null);
+        Assert.True(shown);
+        Assert.Null(host.Unattend.HideWirelessSetup);
+
+        page.Windows.HideWirelessSetup = false;
+        Assert.False(page.Windows.HideWirelessSetup);
+        Assert.False(host.Unattend.HideWirelessSetup);
     }
 
     [Fact]

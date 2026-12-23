@@ -35,6 +35,9 @@ public static class WdsCommands
 
     public const string ShowConfiguration = "/Get-Server /Show:Config";
 
+    /// <summary>Rend le port 67 au serveur DHCP du même ordinateur, qui annonce alors WDS aux postes par l'option 60.</summary>
+    public const string ShareWithDhcpServer = "/Set-Server /UseDhcpPorts:No /DhcpOption60:Yes";
+
     /// <summary>Initialise le serveur : crée le dossier RemoteInstall et le partage REMINST.</summary>
     public static string Initialize(string folder) => Join("/Initialize-Server", Option("RemInst", folder));
 
