@@ -1,5 +1,137 @@
 <UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxDomainView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" />
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:desk="clr-namespace:Ntlike.Gui.Views.Desktop"
+             xmlns:linux="clr-namespace:Ntlike.Gui.Views.Linux"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:shared="clr-namespace:Ntlike.Gui.Views.Shared"
+             xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
+             Focusable="False">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel Margin="0,0,12,8">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="24" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="Jonction" Style="{StaticResource LabelText}" />
+          <ComboBox ItemsSource="{Binding Methods}" DisplayMemberPath="Label" SelectedItem="{Binding Method}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Jonction" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Moment" Style="{StaticResource LabelText}" />
+            <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Times}" SelectedValue="{Binding When}" AutomationProperties.Name="Moment" />
+            <post:FieldIssueLine DataContext="{Binding WhenIssue.Issue}" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+      <StackPanel Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="24" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <post:TextFieldView DataContext="{Binding DomainName}" />
+              <Button Grid.Column="1" Content="{Binding TestText}" Margin="8,30,0,0" VerticalAlignment="Top" Command="{Binding TestCommand}"
+                      ToolTip="Cherche un contrôleur dans le DNS et ouvre sa connexion LDAP" />
+            </Grid>
+            <TextBlock DataContext="{Binding TestOutcome}" Text="{Binding Message}" ToolTip="{Binding Detail}" Margin="0,4,0,0"
+                       Visibility="{Binding Converter={StaticResource NullToVisibility}}">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+                  <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsSuccess}" Value="True">
+                      <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <post:TextFieldView DataContext="{Binding Account}" />
+            <StackPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+              <desk:SecretInputView DataContext="{Binding Password}" />
+              <post:FieldIssueLine DataContext="{Binding PasswordIssue.Issue}" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsOffline, Converter={StaticResource BoolToVisibility}}">
+              <post:TextFieldView DataContext="{Binding KeytabFile}" />
+              <Expander Header="Créer le fichier de jonction" Margin="0,12,0,0">
+                <unattend:OfflineJoinView DataContext="{Binding Offline}" />
+              </Expander>
+            </StackPanel>
+            <post:TextFieldView DataContext="{Binding HostName}" />
+            <post:TextFieldView DataContext="{Binding OrganizationalUnit}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2">
+            <shared:StringListEditorView DataContext="{Binding Allow}" Margin="0,8,0,0" />
+            <post:FieldIssueLine DataContext="{Binding AllowIssue.Issue}" />
+            <shared:StringListEditorView DataContext="{Binding Administrators}" Margin="0,14,0,0" />
+            <post:FieldIssueLine DataContext="{Binding AdministratorsIssue.Issue}" />
+            <CheckBox Content="Administrer sans mot de passe" Style="{StaticResource DetailCheck}" IsChecked="{Binding PasswordlessSudo}" />
+            <CheckBox Content="Noms sans le domaine" Style="{StaticResource DetailCheck}" IsChecked="{Binding ShortNames}" ToolTip="dupont au lieu de dupont@contoso.local" />
+            <CheckBox Content="Créer les dossiers personnels" Style="{StaticResource DetailCheck}" IsChecked="{Binding CreateHomes}" />
+            <CheckBox Content="Ouvrir les sessions hors connexion" Style="{StaticResource DetailCheck}" IsChecked="{Binding OfflineLogin}" ToolTip="Pour les comptes déjà venus sur le poste" />
+          </StackPanel>
+        </Grid>
+        <Expander Header="Avancé" Margin="0,16,0,0">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="24" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <TextBlock Text="Client" Style="{StaticResource LabelText}" />
+              <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Clients}" SelectedValue="{Binding Client}" AutomationProperties.Name="Client" />
+              <post:FieldIssueLine DataContext="{Binding ClientIssue.Issue}" />
+              <post:TextFieldView DataContext="{Binding Server}" />
+              <post:TextFieldView DataContext="{Binding NetbiosDomain}" />
+              <shared:StringListEditorView DataContext="{Binding DnsServers}" Margin="0,14,0,0" />
+              <post:FieldIssueLine DataContext="{Binding DnsIssue.Issue}" />
+              <post:TextFieldView DataContext="{Binding JoinArguments}" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="12" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <post:TextFieldView DataContext="{Binding RetryCount}" />
+                <post:TextFieldView Grid.Column="2" DataContext="{Binding RetryDelay}" />
+              </Grid>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <post:TextFieldView DataContext="{Binding HomeFolder}" />
+              <post:TextFieldView DataContext="{Binding Shell}" />
+              <linux:LinuxTextArea DataContext="{Binding ExtraLines}" MinHeight="120" />
+              <CheckBox Content="Stratégies de groupe de Windows" Style="{StaticResource DetailCheck}" IsChecked="{Binding GroupPolicyAccess}" ToolTip="Droits d'ouverture de session" />
+              <post:FieldIssueLine DataContext="{Binding PolicyIssue.Issue}" />
+              <CheckBox Content="Numéros d'utilisateurs de l'annuaire" Style="{StaticResource DetailCheck}" IsChecked="{Binding DirectoryIds}" ToolTip="uidNumber et gidNumber" />
+              <CheckBox Content="Inscrire le poste dans le DNS" Style="{StaticResource DetailCheck}" IsChecked="{Binding DynamicDns}" />
+              <CheckBox Content="Heure des contrôleurs de domaine" Style="{StaticResource DetailCheck}" IsChecked="{Binding TimeFromDomain}" />
+              <CheckBox Content="Ajouter les paquets nécessaires" Style="{StaticResource DetailCheck}" IsChecked="{Binding InstallPackages}" />
+              <CheckBox Content="Garder le mot de passe de l'ordinateur" Style="{StaticResource DetailCheck}" IsChecked="{Binding KeepPassword}"
+                        ToolTip="Même image redéployée sur le même poste" />
+            </StackPanel>
+          </Grid>
+        </Expander>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>
