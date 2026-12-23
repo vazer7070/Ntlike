@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
@@ -81,15 +82,16 @@ internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, Err
         // La bibliothèque choisit le nom de ses fichiers : l'entrée est créée à part, sa description aussi. La reprise n'en a pas besoin.
         using var scratch = new ScratchFolder();
         var wanted = add(new ImageLibrary(scratch.Path));
-        var extension = Path.GetExtension(fileName);
-        var known = wanted.Image is null ? ImageLibrary.ExtensionIn(wanted.Address) : wanted.Extension;
+        var extension = ExtensionOf(fileName);
+        var baseName = fileName[..^extension.Length];
+        var known = wanted is { Image: null, Linux: null } ? ImageLibrary.ExtensionIn(wanted.Address) : wanted.Extension;
         if (known is not null && !known.Equals(extension, StringComparison.OrdinalIgnoreCase))
         {
-            throw new CliException(ExitCodes.InvalidArguments, $"Cette image est un fichier {known}.", $"--output {Path.ChangeExtension(fileName, known)}, ou un dossier.");
+            throw new CliException(ExitCodes.InvalidArguments, $"Cette image est un fichier {known}.", $"--output {baseName}{known}, ou un dossier.");
         }
 
         var library = new ImageLibrary(folder, descriptions: scratch.Path);
-        var entry = wanted with { Name = Path.GetFileNameWithoutExtension(fileName), Extension = extension, NeedsPreparation = false };
+        var entry = wanted with { Name = baseName, Extension = extension, NeedsPreparation = false };
         var path = library.FilePath(entry);
         var images = new ImageLibrary(folder);
         var listed = images.Find(entry.Name) is { } found && images.FilePath(found).Equals(path, StringComparison.OrdinalIgnoreCase) ? found : null;
@@ -103,7 +105,7 @@ internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, Err
                 ? Write(settings, library.Describe(same with { NeedsPreparation = false }), same)
                 : throw new CliException(
                     ExitCodes.InvalidArguments,
-                    (wanted.Sha256 ?? wanted.Sha1) is null ? $"Fichier déjà présent, sans empreinte pour le contrôler : {path}" : $"Le fichier présent n'est pas l'image demandée : {path}",
+                    wanted.Expected is null ? $"Fichier déjà présent, sans empreinte pour le contrôler : {path}" : $"Le fichier présent n'est pas l'image demandée : {path}",
                     "Pour le remplacer : --force");
         }
 
@@ -131,7 +133,7 @@ internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, Err
     /// <summary>NTLike a lui-même reçu ce fichier, de cette adresse et avec cette empreinte.</summary>
     private static bool IsReceived(LibraryEntry listed, LibraryEntry wanted, string path) =>
         listed.Address == wanted.Address && listed.ReceivedSize == new FileInfo(path).Length
-        && ((wanted.Sha256 ?? wanted.Sha1) is not { } hash || (listed.IsVerified && hash == (listed.Sha256 ?? listed.Sha1)));
+        && (wanted.Expected is not { } hash || (listed.IsVerified && hash == listed.Expected));
 
     private Task<LibraryItem> RunAsync(TSettings settings, ImageLibrary library, LibraryEntry entry, ImageDownloaderOptions options, CancellationToken cancellationToken) =>
         DownloadProgressView.RunAsync(settings.Json ? errors.Console : console, progress => downloads.RunAsync(library, entry, options, progress, cancellationToken));
@@ -178,9 +180,18 @@ internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, Err
         }
 
         var path = HostPaths.ToAbsolute(settings.Output);
-        return !Directory.Exists(path) && FileExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
+        return !Directory.Exists(path) && ExtensionOf(Path.GetFileName(path)).Length > 0
             ? (Path.GetDirectoryName(path)!, Path.GetFileName(path))
             : (path, null);
+    }
+
+    /// <summary>Extension d'une image (<c>.iso</c>, <c>.img.xz</c>) ; vide pour un autre nom.</summary>
+    private static string ExtensionOf(string fileName)
+    {
+        var last = Path.GetExtension(fileName);
+        return FileExtensions.Contains(last, StringComparer.OrdinalIgnoreCase) ? last
+            : LinuxFileNames.IsImage(fileName) ? fileName[^LinuxFileNames.ExtensionOf(fileName).Length..]
+            : string.Empty;
     }
 
     private sealed class ScratchFolder : IDisposable
@@ -201,14 +212,14 @@ internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, Err
     }
 }
 
-/// <summary>Télécharge une image proposée par Microsoft.</summary>
+/// <summary>Télécharge une image proposée par son éditeur.</summary>
 internal sealed class DownloadGetCommand(IAnsiConsole console, ErrorConsole errors, DownloadService downloads, IHostEnvironment host)
     : DownloadFileCommand<DownloadGetCommand.Settings>(console, errors, downloads, host)
 {
     internal sealed class Settings : DownloadFileSettings
     {
         [CommandArgument(0, "<id>")]
-        [Description("Identifiant affiché par « ntlike download list », ou une partie (windows11-consumer).")]
+        [Description("Identifiant affiché par « ntlike download list », ou une partie (windows11-consumer, ubuntu/24.04/serveur).")]
         public string Id { get; set; } = string.Empty;
 
         [CommandOption("--language <LANGUE>")]
@@ -218,6 +229,17 @@ internal sealed class DownloadGetCommand(IAnsiConsole console, ErrorConsole erro
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        if (Downloads.FindLinux(settings.Id) is { } system)
+        {
+            if (settings.Language is not null)
+            {
+                throw new CliException(ExitCodes.InvalidArguments, "--language ne vaut que pour Windows.");
+            }
+
+            var file = await Downloads.FindLinuxFileAsync(system, settings.Id, cancellationToken).ConfigureAwait(false);
+            return await DownloadAsync(settings, library => library.Add(file), cancellationToken).ConfigureAwait(false);
+        }
+
         var image = await Downloads.FindAsync(settings.Id, settings.Language, Errors.Console.WriteWarning, cancellationToken).ConfigureAwait(false);
         if (image is { Address: null, IsEncrypted: false })
         {
@@ -238,11 +260,11 @@ internal sealed class DownloadUrlCommand(IAnsiConsole console, ErrorConsole erro
     internal sealed class Settings : DownloadFileSettings
     {
         [CommandArgument(0, "<adresse>")]
-        [Description("Adresse https, http ou chemin réseau d'un fichier .iso, .esd ou .wim.")]
+        [Description("Adresse https, http ou chemin réseau de l'image.")]
         public string Address { get; set; } = string.Empty;
 
         [CommandOption("--sha256 <EMPREINTE>")]
-        [Description("Empreinte SHA-256 attendue.")]
+        [Description("Empreinte attendue ; SHA-512, SHA-1 et MD5 aussi, d'après leur longueur.")]
         public string? Sha256 { get; set; }
 
         [CommandOption("--allow-http")]

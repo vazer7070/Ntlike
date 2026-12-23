@@ -367,14 +367,15 @@ public static class Program
 
         config.AddBranch("download", download =>
         {
-            download.SetDescription("Télécharge des images Windows 10, 11 et Server.");
+            download.SetDescription("Télécharge des images Windows et Linux.");
             download.AddCommand<DownloadListCommand>("list")
                 .WithDescription("Liste les images proposées.")
                 .WithExample("download", "list", "windows11", "--language", "fr-FR")
-                .WithExample("download", "list", "server", "--json");
+                .WithExample("download", "list", "ubuntu", "--release", "24.04", "--edition", "serveur");
             download.AddCommand<DownloadGetCommand>("get")
                 .WithDescription("Télécharge, vérifie et prépare une image.")
-                .WithExample("download", "get", "windows11-consumer", "--language", "fr-FR", "-o", @"D:\ISO");
+                .WithExample("download", "get", "windows11-consumer", "--language", "fr-FR", "-o", @"D:\ISO")
+                .WithExample("download", "get", "ubuntu/24.04/serveur");
             download.AddCommand<DownloadUrlCommand>("url")
                 .WithDescription("Télécharge une image à partir de son adresse.")
                 .WithExample("download", "url", "https://serveur.exemple.local/Win11.iso", "-o", @"D:\ISO\Win11.iso");

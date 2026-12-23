@@ -155,6 +155,11 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
             return Catalogs.PageOf(family);
         }
 
+        if (FindLinux(familyOrId) is { } system)
+        {
+            return system.Page;
+        }
+
         var request = new Request(familyOrId);
         var found = request.Complete(KnownImages());
         if (found.Count == 0)

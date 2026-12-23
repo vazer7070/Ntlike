@@ -22,6 +22,8 @@ public sealed class LinuxDownloadService
     private static readonly TimeSpan ArchiveLifetime = TimeSpan.FromDays(30);
     private static readonly TimeSpan HeadTimeout = TimeSpan.FromSeconds(30);
 
+    private static readonly Comparer<string> Names = Comparer<string>.Create(LinuxFileNames.Compare);
+
     private readonly HttpClient _http;
     private readonly LinuxDownloadSources _sources;
     private readonly TimeProvider _time;
@@ -90,15 +92,20 @@ public sealed class LinuxDownloadService
             .OrderBy(f => EditionRank(source, f.Edition))
             .ThenBy(f => f.Edition, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(f => LinuxFileNames.IsPreviewName(f.FileName))
-            .ThenByDescending(f => LinuxFileNames.WithoutArchitecture(f.FileName), Comparer<string>.Create(LinuxFileNames.Compare))
+            .ThenByDescending(f => LinuxFileNames.NumbersOf(f.FileName), Names)
+            .ThenBy(f => LinuxFileNames.RankOfFormat(f.FileName))
             .ThenBy(f => LinuxFileNames.RankOf(f.Architecture))
+            .ThenBy(f => f.FileName, Names)
             .ThenBy(f => f.FileName, StringComparer.Ordinal)
             .ToList();
         return new LinuxFileList(described, files, report.Date, report.Errors) { Default = Choose(source, files) };
     }
 
-    /// <summary>Fichiers d'un texte <c>système</c>, <c>système/version</c> ou <c>système/version/fichier</c> ; null si rien ne correspond.</summary>
-    /// <remarks>Sans version, celle proposée d'abord ; sans fichier, celui proposé d'abord.</remarks>
+    /// <summary>Fichier d'un texte <c>système</c>, <c>système/version</c> ou <c>système/version/fichier</c> ; null si rien ne correspond.</summary>
+    /// <remarks>
+    /// Sans version, celle proposée d'abord ; sans fichier, celui proposé d'abord. Une partie d'un nom ou une édition (<c>serveur-arm64</c>)
+    /// désigne le fichier proposé d'abord parmi ceux qui y répondent.
+    /// </remarks>
     /// <exception cref="DownloadException">Aucun site n'a répondu.</exception>
     public async Task<LinuxDownload?> FindAsync(string id, CancellationToken cancellationToken = default)
     {
@@ -117,7 +124,8 @@ public sealed class LinuxDownloadService
         }
 
         var files = await GetFilesAsync(system.Id, version.Version, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var file = parts.Length > 2 ? files.Files.FirstOrDefault(f => f.FileName.Equals(parts[2], StringComparison.Ordinal)) : files.Default;
+        var file = parts.Length <= 2 || parts[2].Length == 0 ? files.Default
+            : files.Files.FirstOrDefault(f => f.FileName.Equals(parts[2], StringComparison.Ordinal)) ?? Choose(Source(system.Id), files.Files.Where(f => f.Matches(parts[2])).ToList());
         return file is null && files.Files.Count == 0 && files.Errors.Count > 0 ? throw new DownloadException(DownloadErrorKind.Network, files.Errors[0]) : file;
     }
 
@@ -471,7 +479,7 @@ public sealed class LinuxDownloadService
 
     private static List<LinuxDownloadVersion> Sort(LinuxSystemSource source, IEnumerable<string> versions) =>
         versions.OrderByDescending(v => source.Known(v)?.Order ?? 0)
-            .ThenByDescending(v => v, Comparer<string>.Create(LinuxFileNames.Compare))
+            .ThenByDescending(v => v, Names)
             .Select(v => Describe(source, v))
             .ToList();
 

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -44,6 +45,7 @@ public sealed class DownloadCommandTests : IDisposable
             sp.GetRequiredService<DownloadConnection>(), _host.Runner, sp.GetRequiredService<IToolLocator>(), _host.Dism, _host.Host)
         {
             Sources = _sources,
+            LinuxSources = Distributions(),
             CacheFolder = _directory.File("cache"),
         });
     }
@@ -286,6 +288,103 @@ public sealed class DownloadCommandTests : IDisposable
     }
 
     [Fact]
+    public void List_NamesTheFamiliesOfWindowsAndLinux()
+    {
+        var table = _host.Run("download", "list", "--families");
+        using var json = JsonDocument.Parse(_host.Run("download", "list", "--families", "--json").Output);
+
+        Assert.Matches(@"server\s+│\s+Windows Server", table.Output);
+        Assert.Matches(@"demo\s+│\s+Démo\s+│\s+https://demo.exemple.local/", table.Output);
+        Assert.Equal(["windows11", "windows10", "server", "demo", "compte"], json.RootElement.EnumerateArray().Select(f => f.GetProperty("id").GetString()));
+        Assert.Equal([false, false, false, true, true], json.RootElement.EnumerateArray().Select(f => f.GetProperty("linux").GetBoolean()));
+        Assert.Empty(_files.Requests);
+    }
+
+    [Fact]
+    public void List_ShowsTheVersionsAndTheFilesOfADistribution()
+    {
+        ServeDistribution();
+        var versions = _host.Run("download", "list", "demo", "--versions");
+        var files = _host.Run("download", "list", "Démo");
+        var chosen = _host.Run("download", "list", "demo", "--release", "vieille", "--edition", "bureau", "--architecture", "x64");
+        var none = _host.Run("download", "list", "demo", "--architecture", "riscv64");
+        using var json = JsonDocument.Parse(_host.Run("download", "list", "demo", "--json").Output);
+        using var versionsJson = JsonDocument.Parse(_host.Run("download", "list", "demo", "--versions", "--json").Output);
+
+        Assert.Matches(@"Démo\s+│\s+2 LTS\s+│\s+neuve\s+│\s+02/05/2025\s+│\s+02/05/2035", versions.Output);
+        Assert.Contains("demo/2/demo-2-serveur-amd64.iso", files.Output);
+        Assert.Contains("demo/2/demo-2-cloud-arm64.img.xz", files.Output);
+        Assert.DoesNotContain("demo/1/", files.Output);
+        Assert.Contains("demo/1/demo-1-bureau-amd64.iso", chosen.Output);
+        Assert.Contains("aucune image", none.Errors);
+
+        var first = json.RootElement[0];
+        Assert.Equal("demo/2/demo-2-serveur-amd64.iso", first.GetProperty("id").GetString());
+        Assert.Equal(("Démo 2 LTS", "Serveur", "amd64", "2035-05-02"), (
+            first.GetProperty("name").GetString(), first.GetProperty("edition").GetString(), first.GetProperty("architecture").GetString(), first.GetProperty("endOfSupport").GetString()));
+        Assert.Equal(64, first.GetProperty("checksum").GetString()!.Length);
+        Assert.Equal(["2", "1"], versionsJson.RootElement.EnumerateArray().Select(v => v.GetProperty("version").GetString()));
+    }
+
+    [Fact]
+    public void Get_DownloadsTheFileOfADistribution()
+    {
+        ServeDistribution();
+        var folder = _directory.File("images");
+        var all = _host.Run("download", "get", "demo", "-o", folder);
+        var part = _host.Run("download", "get", "demo/2/cloud-arm64", "-o", folder, "--json");
+        var named = _host.Run("download", "get", "demo/neuve/cloud", "-o", _directory.File("disque.img.xz"));
+        var again = _host.Run("download", "get", "demo/neuve/cloud", "-o", _directory.File("disque.img.xz"));
+        var extension = _host.Run("download", "get", "demo/neuve/cloud", "-o", _directory.File("disque.iso"));
+
+        Assert.Equal((ExitCodes.Success, Path.Combine(folder, "demo-2-serveur-amd64.iso")), (all.ExitCode, all.Output.Trim().Split('\n')[^1].Trim()));
+        using var json = JsonDocument.Parse(part.Output);
+        Assert.Equal((Path.Combine(folder, "demo-2-cloud-arm64.img.xz"), true), (json.RootElement.GetProperty("path").GetString(), json.RootElement.GetProperty("verified").GetBoolean()));
+        Assert.Equal(_directory.File("disque.img.xz"), named.Output.Trim().Split('\n')[^1].Trim());
+        Assert.Equal((ExitCodes.Success, 5000), (again.ExitCode, new FileInfo(_directory.File("disque.img.xz")).Length));
+        Assert.Contains("disque.img.xz", extension.Errors);
+    }
+
+    [Fact]
+    public void Distribution_ErrorsSayWhatToDo()
+    {
+        ServeDistribution();
+        (string[] Command, int ExitCode, string Text)[] cases =
+        [
+            (["list", "beos"], ExitCodes.InvalidArguments, "ntlike download list --families"),
+            (["list", "demo", "--release", "9"], ExitCodes.InvalidArguments, "ntlike download list demo --versions"),
+            (["list", "demo", "--language", "fr-FR"], ExitCodes.InvalidArguments, "--language ne vaut que pour Windows."),
+            (["list", "demo", "--evaluation"], ExitCodes.InvalidArguments, "--evaluation ne vaut que pour Windows."),
+            (["list", "windows11", "--architecture", "riscv64"], ExitCodes.InvalidArguments, "Architecture absente de Windows : riscv64."),
+            (["list", "compte"], ExitCodes.Error, "https://compte.exemple.local/"),
+            (["get", "compte"], ExitCodes.Error, "ntlike download url"),
+            (["get", "demo/2/absent"], ExitCodes.InvalidArguments, "Image inconnue : demo/2/absent."),
+            (["get", "demo", "--language", "fr-FR"], ExitCodes.InvalidArguments, "--language ne vaut que pour Windows."),
+        ];
+        foreach (var (command, exitCode, text) in cases)
+        {
+            var result = _host.Run(["download", .. command]);
+            Assert.True(exitCode == result.ExitCode && result.Errors.Contains(text, StringComparison.Ordinal), string.Join(' ', command) + "\n" + result.All);
+        }
+
+        Assert.Equal("https://compte.exemple.local/", _host.Run("download", "page", "compte").Output.Trim());
+        Assert.Equal("https://demo.exemple.local/", _host.Run("download", "page", "demo/2").Output.Trim());
+    }
+
+    [Fact]
+    public void Distribution_ThatDoesNotAnswerIsNamed()
+    {
+        // Rien n'est servi : la page des versions est absente.
+        var files = _host.Run("download", "list", "demo");
+        var versions = _host.Run("download", "list", "demo", "--versions");
+
+        Assert.Equal(ExitCodes.RemoteServiceFailed, files.ExitCode);
+        Assert.Contains("Aucune version trouvée chez l'éditeur.", files.Errors);
+        Assert.Equal(ExitCodes.Success, versions.ExitCode);
+        Assert.Contains("aucune version ; page : https://demo.exemple.local/", versions.Errors);
+    }
+
+    [Fact]
     public void Progress_WritesOneLinePerFivePercent()
     {
         var console = new TestConsole();
@@ -304,6 +403,28 @@ public sealed class DownloadCommandTests : IDisposable
         Assert.Equal("Téléchargement   5 %  315 Mo sur 6,1 Go · 50 Mo/s · reste 2 min", written[1].Trim());
         Assert.StartsWith("Téléchargement 100 %", written[20]);
         Assert.Equal(["Reprise", "Préparation   0 %", "Préparation  50 %"], written[21..].Select(l => l.Trim()));
+    }
+
+    /// <summary>Deux distributions : une avec sa liste, une qui demande un compte.</summary>
+    private static LinuxDownloadSources Distributions() => LinuxDownloadSources.Parse($$"""
+        {"systems":[
+          {"id":"demo","name":"Démo","page":"https://demo.exemple.local/","order":["Serveur"],
+           "versions":[{"version":"2","name":"2 LTS","codename":"neuve","date":"2025-05-02","end":"2035-05-02","lts":true},{"version":"1","codename":"vieille","date":"2015-05-02","end":"2020-05-02"}],
+           "editions":[{"match":"serveur","name":"Serveur"},{"match":"bureau","name":"Bureau"},{"match":"cloud","name":"Cloud"}],
+           "sites":[{"index":"{{Server}}demo/","match":"^(?<version>\\d+)$","folders":["{name}/"]}]},
+          {"id":"compte","name":"Compte","page":"https://compte.exemple.local/"}
+        ]}
+        """);
+
+    private void ServeDistribution()
+    {
+        _files.Add(Server + "demo/", "<a href=\"1/\">1/</a> <a href=\"2/\">2/</a>");
+        foreach (var (version, names) in new[] { ("1", new[] { "demo-1-bureau-amd64.iso" }), ("2", ["demo-2-cloud-arm64.img.xz", "demo-2-serveur-amd64.iso"]) })
+        {
+            var folder = $"{Server}demo/{version}/";
+            _files.Add(folder + "SHA256SUMS", string.Concat(names.Select(n => _files.Add(folder + n, 5000) + "  " + n + "\n")));
+            _files.Add(folder, "<a href=\"SHA256SUMS\">SHA256SUMS</a>" + string.Concat(names.Select(n => $"<a href=\"{n}\">{n}</a> 2026-03-14 09:26 4.9K\n")));
+        }
     }
 
     private static IsoImageSource Image(string id, string version, params string[] languages) => new()

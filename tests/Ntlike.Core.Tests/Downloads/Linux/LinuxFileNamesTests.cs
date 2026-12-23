@@ -52,6 +52,30 @@ public sealed class LinuxFileNamesTests
         Assert.Equal(0, LinuxFileNames.Compare(later, later));
     }
 
+    [Theory]
+    [InlineData("ubuntu-26.04.1-live-server-arm64+largemem.iso", "26.04.1")]
+    [InlineData("debian-13.3.0-amd64-DVD-2.iso", "13.3.0")]
+    [InlineData("Rocky-10.1-x86_64-dvd1.iso", "10.1")]
+    [InlineData("ubuntu-26.04-server-cloudimg-amd64v3.img", "26.04")]
+    [InlineData("Fedora-Workstation-Live-44-1.7.x86_64.iso", "44.1.7")]
+    public void Numbers_of_a_name_say_its_version(string name, string expected) => Assert.Equal(expected, LinuxFileNames.NumbersOf(name));
+
+    [Theory]
+    [InlineData("live-server", true)]
+    [InlineData("Serveur-ARM64", true)]
+    [InlineData("server aarch64", true)]
+    [InlineData("preinstallé", true)]
+    [InlineData("ubuntu-26.04.1-live-server-arm64.iso", true)]
+    [InlineData("serveur-amd64", false)]
+    [InlineData("desk", false)]
+    [InlineData("desktop arm64", false)]
+    [InlineData("x64", false)]
+    public void Part_of_an_identifier_matches_a_file(string text, bool expected) => Assert.Equal(expected, new LinuxDownload
+    {
+        System = "ubuntu", SystemName = "Ubuntu", Version = "26.04", VersionName = "26.04 LTS", Edition = "Serveur préinstallé", Architecture = "arm64",
+        FileName = "ubuntu-26.04.1-live-server-arm64.iso", Address = "https://example.org/x.iso",
+    }.Matches(text));
+
     [Fact]
     public void Content_gives_an_extension()
     {

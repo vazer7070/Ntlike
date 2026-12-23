@@ -58,6 +58,7 @@ public sealed class LinuxDownloadServiceTests : IAsyncLifetime
         Assert.Contains(list.Files, f => f is { Edition: "Cloud", Architecture: "amd64" } && f.FileName.EndsWith(".img", StringComparison.Ordinal));
         Assert.Equal(list.Files.Count, list.Files.Select(f => f.Id).Distinct().Count());
         Assert.All(list.Files, f => Assert.StartsWith("https://", f.Address, StringComparison.Ordinal));
+        Assert.EndsWith("-amd64.img", list.Files.First(f => f.Edition == "Cloud").FileName, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -77,6 +78,8 @@ public sealed class LinuxDownloadServiceTests : IAsyncLifetime
         Assert.Equal("ubuntu-24.04.5.1-desktop-amd64.iso", (await service.FindAsync("Ubuntu/24.04 LTS"))!.FileName);
         Assert.Null(await service.FindAsync("ubuntu/99.04"));
         Assert.Null(await service.FindAsync("ubuntu/24.04/absent.iso"));
+        Assert.Equal("ubuntu-24.04.5-live-server-amd64.iso", (await service.FindAsync("ubuntu/24.04/serveur"))!.FileName);
+        Assert.Equal("ubuntu-24.04.5-netboot-s390x.tar.gz", (await service.FindAsync("ubuntu/noble/netboot-s390x"))!.FileName);
         Assert.Null(await service.FindAsync("beos"));
         Assert.Null(await service.FindAsync("rhel"));
     }

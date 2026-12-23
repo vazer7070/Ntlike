@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace Ntlike.Core.Downloads.Linux;
@@ -5,6 +6,9 @@ namespace Ntlike.Core.Downloads.Linux;
 /// <summary>Fichier d'une distribution Linux, tel que son éditeur le propose.</summary>
 public sealed record LinuxDownload
 {
+    /// <summary>Séparateurs des mots d'un nom de fichier ou d'édition.</summary>
+    private static readonly char[] Separators = ['-', '_', '.', ' ', ','];
+
     /// <summary>Identifiant du système (<c>ubuntu</c>).</summary>
     public required string System { get; init; }
 
@@ -64,6 +68,26 @@ public sealed record LinuxDownload
     /// <summary>L'éditeur publie une empreinte.</summary>
     [JsonIgnore]
     public bool HasChecksum => Checksum is not null || ChecksumAddress is not null;
+
+    /// <summary>
+    /// Le fichier répond à une partie d'identifiant (<c>serveur-arm64</c>, <c>live-server</c>) : son nom la contient, ou chacun de ses mots est
+    /// dans le nom, l'édition ou l'architecture. Ni la casse ni les accents ne comptent.
+    /// </summary>
+    public bool Matches(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (FileName.Contains(text.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var own = $"{FileName} {Edition} {Architecture}".Split(Separators, StringSplitOptions.RemoveEmptyEntries);
+        var words = text.Split(['-', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return words.Length > 0 && Array.TrueForAll(words, w => (LinuxFileNames.ArchitectureIn(w) is { } architecture && architecture == Architecture) || Array.Exists(own, o => IsSame(o, w)));
+
+        static bool IsSame(string left, string right) =>
+            CultureInfo.InvariantCulture.CompareInfo.Compare(left, right, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0;
+    }
 }
 
 /// <summary>Version d'un système.</summary>

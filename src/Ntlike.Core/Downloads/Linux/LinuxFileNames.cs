@@ -96,9 +96,23 @@ public static partial class LinuxFileNames
     internal static int RankOf(string? architecture) =>
         Array.IndexOf(["amd64", "amd64v3", "arm64", "i386"], architecture) is >= 0 and var rank ? rank : int.MaxValue;
 
-    /// <summary>Nom sans son architecture, pour comparer des versions.</summary>
-    internal static string WithoutArchitecture(string fileName) =>
-        Architectures.FirstOrDefault(a => a.Pattern.IsMatch(fileName)).Pattern?.Replace(fileName, string.Empty) ?? fileName;
+    /// <summary>Rang d'un format : ISO, puis disque d'une machine virtuelle, WSL, et le reste.</summary>
+    internal static int RankOfFormat(string fileName) => ExtensionOf(fileName) switch
+    {
+        ".iso" => 0,
+        ".qcow2" or ".img" or ".raw" => 1,
+        ".img.xz" or ".img.gz" or ".img.zst" or ".raw.xz" or ".raw.gz" => 2,
+        ".wsl" => 3,
+        ".vhdx" or ".vhd" or ".vmdk" => 4,
+        _ => 5,
+    };
+
+    /// <summary>Nombres du nom, sans ceux de l'architecture ni du disque (<c>DVD-2</c>), pour ranger les versions d'une même image.</summary>
+    internal static string NumbersOf(string fileName)
+    {
+        var name = Architectures.FirstOrDefault(a => a.Pattern.IsMatch(fileName)).Pattern?.Replace(fileName, string.Empty) ?? fileName;
+        return string.Join('.', Digits().Matches(Disc().Replace(name[..^ExtensionOf(name).Length], string.Empty)).Select(m => m.Value));
+    }
 
     /// <summary>Compare deux noms ou deux versions en lisant leurs nombres ; une version finale suit ses bêtas.</summary>
     public static int Compare(string? left, string? right)
@@ -140,6 +154,12 @@ public static partial class LinuxFileNames
     }
 
     private static Regex Token(string pattern) => new($"(?<![a-z0-9])(?:{pattern})(?![a-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    [GeneratedRegex("[0-9]+")]
+    private static partial Regex Digits();
+
+    [GeneratedRegex("(?<![a-z])(?:dlbd|dvd|cd|bd|disc|disk)-?[0-9]+", RegexOptions.IgnoreCase)]
+    private static partial Regex Disc();
 
     [GeneratedRegex("[0-9]+|[A-Za-z]+")]
     private static partial Regex Parts();
