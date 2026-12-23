@@ -14,7 +14,7 @@ public sealed class LinuxHostSettingsFile(string? path = null)
     private const string Property = "linux";
 
     public string Path { get; } = path ?? System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NTLike", "settings.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "NTLike", "settings.json");
 
     /// <summary>Réglages gardés, ou réglages par défaut.</summary>
     public LinuxHostSettings Load()

@@ -79,7 +79,7 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
     public JsonAppSettingsStore(string? path = null)
     {
         _path = path ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
             "NTLike",
             "settings.json");
     }

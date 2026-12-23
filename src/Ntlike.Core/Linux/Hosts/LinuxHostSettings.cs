@@ -62,7 +62,7 @@ public sealed class LinuxHostSettings
 
     [JsonIgnore]
     public string WslDirectoryOrDefault => string.IsNullOrWhiteSpace(WslDirectory)
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NTLike", "Linux")
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "NTLike", "Linux")
         : WslDirectory.Trim();
 }
 
