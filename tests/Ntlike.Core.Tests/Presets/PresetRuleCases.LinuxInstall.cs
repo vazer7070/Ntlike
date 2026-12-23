@@ -45,6 +45,19 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
             "NTL-LINS-133", Warning, "install.extra", l => { Enable(l).Extra = "snaps: [{name: code}]"; l.Packages.Remove.Add("cloud-init"); }, LinuxSamples.UbuntuServer()),
         ["LINS-134 RAID chiffré"] = LinuxRuleCase.Of(
             "NTL-LINS-134", Error, "install.raid", l => { Enable(l).Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); l.Install.DiskPassphrase = Secret(); }, LinuxSamples.DebianInstaller()),
+        ["LINS-140 ZFS"] = LinuxRuleCase.Of("NTL-LINS-140", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.AlmaLinux()),
+        ["LINS-141 btrfs"] = LinuxRuleCase.Of("NTL-LINS-141", Warning, "install.fileSystem", l => Enable(l).FileSystem = "btrfs", LinuxSamples.AlmaLinux() with { Version = "9.8" }),
+        ["LINS-142 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-142", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.AlmaLinux() with { Edition = "boot" }),
+        ["LINS-143 pilotes"] = LinuxRuleCase.Of("NTL-LINS-143", Warning, "install.thirdParty", l => Enable(l).ThirdParty = true, LinuxSamples.AlmaLinux()),
+        ["LINS-150 ZFS"] = LinuxRuleCase.Of("NTL-LINS-150", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.Leap16()),
+        ["LINS-150 F2FS"] = LinuxRuleCase.Of("NTL-LINS-150", Error, "install.fileSystem", l => Enable(l).FileSystem = "f2fs", LinuxSamples.Leap15()),
+        ["LINS-151 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-151", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.Leap16() with { Edition = "online" }),
+        ["LINS-152 JSON"] = LinuxRuleCase.Of("NTL-LINS-152", Error, "install.extra", l => Enable(l).Extra = "{", LinuxSamples.Leap16()),
+        ["LINS-152 XML"] = LinuxRuleCase.Of("NTL-LINS-152", Error, "install.extra", l => Enable(l).Extra = "<a>", LinuxSamples.Leap15()),
+        ["LINS-153 pilotes"] = LinuxRuleCase.Of("NTL-LINS-153", Warning, "install.thirdParty", l => Enable(l).ThirdParty = true, LinuxSamples.Leap16()),
+        ["LINS-160 ZFS"] = LinuxRuleCase.Of("NTL-LINS-160", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.Arch()),
+        ["LINS-161 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-161", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.Arch()),
+        ["LINS-162 JSON"] = LinuxRuleCase.Of("NTL-LINS-162", Error, "install.extra", l => Enable(l).Extra = "[]", LinuxSamples.Arch()),
     };
 
     private static LinuxInstallOptions Enable(LinuxOptions options)

@@ -1,0 +1,72 @@
+using System.Text.Json.Nodes;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Tests.Shared;
+using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
+
+namespace Ntlike.Core.Tests.Linux.Install;
+
+public sealed class ArchinstallWriterTests
+{
+    private static string Script(Action<Ntlike.Core.Linux.LinuxOptions> change) => Content(LinuxSamples.Arch(), change).Files.Single(f => f.Path == "ntlike/auto.sh").Content!;
+
+    [Fact]
+    public void Answers_hold_the_preset()
+    {
+        var root = JsonNode.Parse(Of(LinuxSamples.Arch(), o =>
+        {
+            Account(o);
+            o.Identity.HostName = "poste";
+            o.Identity.Language = "fr_FR.UTF-8";
+            o.Identity.KeyboardLayout = "fr";
+            o.Install.Variant = "gnome";
+            o.Install.FileSystem = "btrfs";
+        }))!;
+        Assert.Equal("poste", (string?)root["hostname"]);
+        Assert.Equal("fr_FR.UTF-8", (string?)root["locale_config"]!["sys_lang"]);
+        Assert.Equal("pre_mounted_config", (string?)root["disk_config"]!["config_type"]);
+        Assert.Equal("GNOME", (string?)root["profile_config"]!["profile"]!["details"]![0]);
+        Assert.Equal(["grub", "efibootmgr", "dosfstools", "btrfs-progs"], root["packages"]!.AsArray().Select(p => (string?)p));
+        Assert.StartsWith("$6$", (string?)root["users"]![0]!["enc_password"]);
+    }
+
+    [Fact]
+    public void Script_prepares_the_disks_then_installs()
+    {
+        var text = Script(o =>
+        {
+            o.Install.MoreDisks.Add("ssd");
+            o.Install.Raid = LinuxRaid.Raid1;
+            o.Install.DiskPassphrase = Plain("l'accès");
+            o.Install.VolumeGroup = "vg0";
+        });
+        Assert.Contains("NTL_KEEPS='' NTL_RAID=1\n", text);
+        Assert.Contains("NTL_PASSPHRASE='l'\\''accès'\n", text);
+        var clear = text.IndexOf("\nntl_storage_clear\n", StringComparison.Ordinal);
+        var group = text.IndexOf("\nntl_storage_group 'vg0'\n", StringComparison.Ordinal);
+        var mount = text.IndexOf("\nntl_storage_mount /mnt\n", StringComparison.Ordinal);
+        var install = text.IndexOf("\narchinstall --config \"$config\" --silent", StringComparison.Ordinal);
+        Assert.True(clear > 0 && clear < group && group < mount && mount < install, $"{clear} {group} {mount} {install}");
+        Assert.EndsWith("umount -R $root\nreboot\n", text);
+    }
+
+    [Fact]
+    public void Kept_partitions_erase_nothing()
+    {
+        var text = Script(o =>
+        {
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/", Device = "5" });
+            o.Install.Partitions.Add(new() { Mount = "/home", Device = "6", Keep = true });
+        });
+        Assert.DoesNotContain("\nntl_storage_clear\n", text, StringComparison.Ordinal);
+        Assert.Contains("ntl_storage_volume 'data' '/home' '' 'ext4' '' '' '1' '6' '1'", text);
+    }
+
+    [Fact]
+    public void Own_answers_keep_their_disks()
+    {
+        var text = Script(o => o.Install.AnswerFile = "/reponses/auto.json");
+        Assert.DoesNotContain("ntl_storage", text, StringComparison.Ordinal);
+        Assert.Contains("archinstall --config", text);
+    }
+}
