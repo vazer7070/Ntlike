@@ -258,9 +258,9 @@ les autres. Le disque de Windows, celui de l'image et celui de l'espace de trava
 
 | Partitions | Démarrage | Fichiers de plus de 4 Go |
 |---|---|---|
-| MBR, FAT32 | UEFI et BIOS | `install.wim` découpé |
-| GPT, FAT32 | UEFI | `install.wim` découpé |
-| FAT32 et NTFS | UEFI et BIOS | acceptés ; nécessaire pour un `install.esd` de plus de 4 Go |
+| **FAT32 (UEFI et BIOS)** | UEFI et BIOS | `install.wim` découpé |
+| **FAT32, GPT (UEFI)** | UEFI | `install.wim` découpé |
+| **FAT32 et NTFS (fichiers de plus de 4 Go)** | UEFI et BIOS | acceptés ; nécessaire pour un `install.esd` de plus de 4 Go |
 
 Une clé nommée `INACHEVEE` n'est pas terminée : recommencer.
 
@@ -357,20 +357,23 @@ Latitude. Déposer l'installateur dans `Logiciels`, à côté du preset.
       }
     ]
   },
-  "output": { "createIso": true, "isoPath": "{output}\\Comptabilite.iso" }
+  "output": { "removeOtherEditions": true, "createIso": true, "isoPath": "{output}\\Comptabilite.iso" }
 }
 ```
 
 ```powershell
 $env:NTLIKE_JOIN_PASSWORD = Read-Host 'Mot de passe de svc-jonction'
-ntlike build comptabilite.ntlike.json --source $source --index $index
+ntlike info D:\ISO\Win11.iso
+ntlike build comptabilite.ntlike.json --source D:\ISO\Win11.iso --index 6
 ```
+
+`ntlike info` donne le numéro de l'édition. L'installation ne demande que le disque.
 
 Droits du compte de jonction : [domaine.md](domaine.md#droits-du-compte-de-jonction).
 
 ### Serveur
 
-Windows Server 2025 Standard avec IIS, installé sans question sur le disque 0, puis joint au domaine.
+Windows Server 2025 Standard avec IIS, installé sur le disque 0, effacé sans question, puis joint au domaine.
 
 ```json
 {
@@ -403,5 +406,6 @@ Windows Server 2025 Standard avec IIS, installé sans question sur le disque 0, 
 ```
 
 - `editionName` est le nom affiché par `ntlike info` pour l'édition voulue. « SERVERSTANDARDCORE » est l'édition sans bureau.
+- NTLike signale qu'aucun compte local n'est créé : sur Windows Server, le mot de passe de l'administrateur suffit.
 - Le nom fixe vaut pour un seul serveur : changer `computerName` pour le suivant.
 - Avec une image d'évaluation, ajouter `"settings": { "edition": "ServerStandard" }` : le serveur se convertit après l'installation.
