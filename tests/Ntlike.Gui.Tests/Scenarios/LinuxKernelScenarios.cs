@@ -19,6 +19,12 @@ internal sealed class LinuxKernelScenarios : IGuiScenarioSource
             var page = host.Get<LinuxKernelViewModel>();
             LinuxFilesScenarios.Wait(page.OnActivatedAsync());
         }),
+        new("linux-noyau-systemes", static (host, _) =>
+        {
+            LinuxFilesScenarios.Open(host, LinuxSystemSample.Preset());
+            host.Session.LinuxImage = LinuxSystemSample.TwoSystems;
+            LinuxFilesScenarios.Wait(host.Get<LinuxKernelViewModel>().OnActivatedAsync());
+        }),
     ];
 
     private static Preset CreatePreset()

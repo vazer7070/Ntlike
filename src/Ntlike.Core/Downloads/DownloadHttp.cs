@@ -53,15 +53,29 @@ public static class DownloadHttp
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Head, address);
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            if (response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.ProxyAuthenticationRequired
-                or >= HttpStatusCode.InternalServerError)
+            // Un serveur peut refuser HEAD : la même demande part alors en GET, sans lire le contenu.
+            foreach (var method in new[] { HttpMethod.Head, HttpMethod.Get })
             {
-                throw FromStatus(response.StatusCode);
+                using var request = new HttpRequestMessage(method, address);
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                if (response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.ProxyAuthenticationRequired
+                    || (response.StatusCode >= HttpStatusCode.InternalServerError && response.StatusCode != HttpStatusCode.NotImplemented))
+                {
+                    throw FromStatus(response.StatusCode);
+                }
+
+                if (response.Headers.Location is { } location)
+                {
+                    return new Uri(address, location);
+                }
+
+                if (response.StatusCode is not (HttpStatusCode.Forbidden or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented or HttpStatusCode.BadRequest))
+                {
+                    return null;
+                }
             }
 
-            return response.Headers.Location is { } location ? new Uri(address, location) : null;
+            return null;
         }
         catch (Exception ex) when (IsNetworkError(ex))
         {

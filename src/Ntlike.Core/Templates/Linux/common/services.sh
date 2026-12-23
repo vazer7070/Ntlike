@@ -85,7 +85,7 @@ ntl_service() {
         text=$(systemctl "$option" "$verb" "$name" 2>&1) || code=$?
         case $text in
             *'no installation config'*) [ -n "${3:-}" ] || ntl_service_static "$verb" "$name" ;;
-            *) [ "$code" -eq 0 ] || ntl_warn "Échec : $verb $name : ${text##*$'\n'}" ;;
+            *) [ "$code" -eq 0 ] || ntl_warn "$name non $([ "$verb" = enable ] && printf activé || printf désactivé) : ${text##*$'\n'}" ;;
         esac
     else
         [ -n "$(ntl_service_links "$verb" "$scope" "$name")" ] || [ -n "${3:-}" ] || ntl_service_static "$verb" "$name"

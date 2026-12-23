@@ -37,6 +37,21 @@ public sealed class LinuxFilesViewModelTests : IDisposable
     });
 
     [Fact]
+    public void Another_image_opened_during_the_reading_is_shown() => UiThread.Run(async () =>
+    {
+        using var gate = new ManualResetEventSlim();
+        using var bench = new LinuxBench(reader: new FakeLinuxRootReader(_ => gate.Wait(TimeSpan.FromSeconds(30)) ? LinuxSystemSample.Create() : null));
+        var opening = bench.OpenAsync<LinuxFilesViewModel>();
+        bench.Session.LinuxImage = LinuxSystemSample.Image with { Name = "Autre" };
+        gate.Set();
+
+        var explorer = (await opening).Explorer;
+        await explorer.Loading;
+        Assert.Equal(["etc", "home", "tmp", "usr", "bin", "lib"], explorer.Rows.Select(r => r.Name));
+        Assert.False(explorer.IsBusy);
+    });
+
+    [Fact]
     public void Special_rights_are_shown() =>
         Assert.Equal(
             ["-rwsr-xr-x", "drwxrwxrwt", "lrwxrwxrwx", "-rwSr--r--"],
@@ -102,6 +117,7 @@ public sealed class LinuxFilesViewModelTests : IDisposable
 
         bench.Linux.Files.Write.Add(new() { Path = "/opt/outil/config.ini" });
         bench.Session.LoadPreset(bench.Session.Preset, null);
+        await explorer.Loading;
         Row(explorer, "/opt").IsExpanded = true;
         Row(explorer, "/opt/outil").IsExpanded = true;
         Assert.Equal("Ajouté", Row(explorer, "/opt/outil/config.ini").Choice);
@@ -254,6 +270,26 @@ public sealed class LinuxFilesViewModelTests : IDisposable
         page.Removals.RemoveCommand.Execute(null);
         page.Removals.Rows[0].Pattern = "/a";
         Assert.Equal(["/a", "/usr/share/doc"], bench.Linux.Files.Remove);
+    });
+
+    [Fact]
+    public void Another_system_chosen_during_a_reading_is_shown() => UiThread.Run(async () =>
+    {
+        using var opened = new ManualResetEventSlim();
+        using var bench = new LinuxBench(reader: new FakeLinuxRootReader(t =>
+        {
+            opened.Wait(TimeSpan.FromSeconds(30));
+            return new FakeLinuxRoot().File("/etc/passwd", "").File("/etc/group", "").Directory("/" + t.Id);
+        }));
+        bench.Session.LinuxImage = LinuxSystemSample.TwoSystems;
+        var explorer = bench.Host.Get<LinuxFilesViewModel>().Explorer;
+        var first = explorer.OpenAsync();
+
+        explorer.Contents.Target = explorer.Contents.Targets[1];
+        opened.Set();
+        await first;
+        await explorer.Loading;
+        Assert.Equal(["/etc", "/ubuntu-minimal"], explorer.Rows.Select(r => r.Path).Order());
     });
 
     [Fact]

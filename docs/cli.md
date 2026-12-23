@@ -27,23 +27,28 @@ fonctionne sur tout système.
 
 ## Démarrage rapide
 
+Windows, dans PowerShell ouvert en administrateur :
+
 ```powershell
-# Télécharger Windows 11 en français.
+# Télécharger Windows 11 en français (Famille, Professionnel, Éducation).
 ntlike download list windows11 --language fr-FR
-ntlike download get windows11-25h2-enterprise --language fr-FR -o D:\ISO\Win11.iso
+$source = (ntlike download get windows11-consumer --language fr-FR --json | ConvertFrom-Json).path
 
 # Créer et contrôler un preset.
 ntlike preset new --template windows11-pro-allege -o poste.ntlike.json --name "Poste de travail"
 ntlike validate poste.ntlike.json
 
-# Choisir l'édition, relire le plan, construire.
-ntlike info D:\ISO\Win11.iso
-ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --index 6
-ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\Win11-perso.iso
+# Choisir Windows 11 Professionnel, relire le plan, construire.
+ntlike info $source
+$index = ((ntlike info $source --json | ConvertFrom-Json).editions | Where-Object editionId -eq 'Professional').index
+ntlike plan poste.ntlike.json --source $source --index $index
+ntlike build poste.ntlike.json --source $source --index $index --iso C:\NTLike\Output\Win11-perso.iso
 
-# Publier sur FOG.
-ntlike fog publish poste.ntlike.json --what-if
-ntlike fog publish poste.ntlike.json --yes
+# Publier sur FOG : adresse du serveur, puis jeton de l'API.
+$fog = Read-Host 'Serveur FOG (https://…/fog)'
+$env:FOG_TOKEN = Read-Host "Jeton de l'API"
+ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --what-if
+ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --yes
 ```
 
 ## Liste des commandes
@@ -574,8 +579,8 @@ ntlike linux repair --yes
 
 ### `ntlike linux remove`
 
-Retire la distribution NTLike et son disque ; WSL et les autres distributions restent. Sur un autre système, efface le dossier de travail ;
-les programmes restent. `--yes` : sans confirmation.
+Retire la distribution NTLike et son disque ; WSL et les autres distributions restent. Sur un autre système, efface le cache et le dossier
+de travail, sauf ce qui n'est pas de NTLike ; les programmes restent. `--yes` : sans confirmation.
 
 ```powershell
 ntlike linux remove --yes
@@ -605,7 +610,7 @@ réglage facultatif.
 | Option | Description |
 |---|---|
 | `--linux-password-env <VARIABLE>` | Variable d'environnement qui contient le mot de passe SSH ; sans elle, il est demandé. |
-| `--work-dir <DOSSIER>` | Dossier de travail sur le système Linux. Par défaut : `/var/tmp/ntlike`. |
+| `--work-dir <DOSSIER>` | Dossier de travail sur le système Linux ; un dossier `ntlike` y est créé s'il a un autre nom. Par défaut : `/var/tmp/ntlike`. |
 | `--cache-limit <GO>` | Taille maximale du cache, en gigaoctets ; 0 : aucune limite. Par défaut : 20. |
 | `--wsl-dir <DOSSIER>` | Dossier Windows du disque de la distribution, avant son installation. |
 | `--mirror <ADRESSE>` | Dépôt Ubuntu des programmes de la distribution. |
@@ -883,6 +888,10 @@ Avec `--versions` :
 Télécharge une image, contrôle son empreinte et prépare le support d'installation (Windows, administrateur pour un `.esd`).
 Un téléchargement interrompu reprend. Le code 0 signifie : fichier complet et vérifié. Sortie redirigée : une ligne par 5 %.
 
+L'identifiant est celui de `download list`, ou une partie : `windows11-consumer`, `windows11-25h2-business`, `server-2025`. Entre
+plusieurs images, x64 passe d'abord, puis la version et le build les plus récents ; s'il en reste plusieurs, la commande les
+affiche (code 2).
+
 | Option | Description |
 |---|---|
 | `--force` | Télécharge à nouveau une image déjà présente. |
@@ -893,8 +902,9 @@ Un téléchargement interrompu reprend. Le code 0 signifie : fichier complet et 
 | `--json` | Sortie JSON. |
 
 ```powershell
-ntlike download get windows11-25h2-enterprise --language fr-FR -o D:\ISO\Win11.iso
-ntlike download get windows11-25h2-enterprise --language fr-FR --yes --json
+ntlike download get windows11-consumer --language fr-FR
+ntlike download get windows11-enterprise --language fr-FR -o D:\ISO\Win11.iso
+ntlike download get server-2025 --language en-US --yes --json
 ```
 
 | Propriété JSON | Contenu |
@@ -924,10 +934,11 @@ ntlike download url https://serveur.exemple.local/Win11.iso -o D:\ISO\Win11.iso
 
 ### `ntlike download page`
 
-Affiche l'adresse de la page officielle d'une image, ou d'une famille.
+Affiche l'adresse de la page officielle d'une image (identifiant ou partie, comme `download get`), ou d'une famille.
 
 ```powershell
 ntlike download page windows11
+ntlike download page windows11-enterprise
 ```
 
 ### `ntlike software download`
@@ -990,7 +1001,7 @@ ntlike fog status poste.ntlike.json --json
 ### `ntlike fog publish`
 
 Publie le [preset](presets.md#fog) et le résultat de sa construction : image, snapins, groupes, domaine, WinPE, menu,
-inscription. Une ligne par élément ; code 7 si l'un d'eux échoue.
+inscription. Une ligne par élément ; code 7 si l'un d'eux échoue, 3 si le jeton manque, 8 si le serveur ne répond pas ou le refuse.
 
 | Option | Description |
 |---|---|
@@ -1001,7 +1012,7 @@ inscription. Une ligne par élément ; code 7 si l'un d'eux échoue.
 
 ```powershell
 ntlike fog publish poste.ntlike.json --what-if
-ntlike fog publish poste.ntlike.json --yes
+ntlike fog publish poste.ntlike.json --server https://fog.contoso.local/fog --token-env FOG_TOKEN --yes
 ```
 
 | Propriété JSON | Contenu |
@@ -1545,6 +1556,7 @@ ntlike wds status --server wds01.exemple.local --json
 | `service`, `startType` | État (`running`, `stopped`…) et démarrage (`automatic`, `manual`, `disabled`). |
 | `rootFolder` | Dossier RemoteInstall. |
 | `handsFree` | Fichiers de réponses remis aux clients non authentifiés : `notSet`, `blocked`, `allowed` (non sûr) ou `unknown`. |
+| `dhcpBlocked` | WDS occupe le port 67 du serveur DHCP installé sur le même ordinateur, qui ne répond plus aux postes. |
 | `imageGroups` | Groupes d'images. |
 | `installImages` | `group`, `name`, `fileName`, `version`, `enabled`. |
 | `bootImages` | `name`, `fileName`, `architecture`, `version`, `enabled`. |

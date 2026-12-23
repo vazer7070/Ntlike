@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ntlike.App.Services;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Linux.Look;
@@ -35,8 +36,8 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
     [ObservableProperty]
     private int _selectedTab;
 
-    public LinuxDesktopViewModel(AdditionServices services, LinuxContents contents, IPlanInputs inputs)
-        : base(services, contents, inputs, "linux.desktop")
+    public LinuxDesktopViewModel(AdditionServices services, LinuxContents contents, IPlanInputs inputs, ActivityLog log)
+        : base(services, contents, inputs, log, "linux.desktop")
     {
         Environment = Fields.Suggest("environment", "Environnement à installer", () => Desktop.Environment, v => Desktop.Environment = v, "Celui de l'image");
         RemoveEnvironments = Fields.Names("removeEnvironments", new RowNames("Environnements à retirer", () => Desktop.RemoveEnvironments, OnChanged) { Placeholder = "gnome" });
@@ -206,6 +207,17 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
             row.Check("Pour l'écran de connexion", () => item.LoginScreen, v => item.LoginScreen = v, "GDM seulement");
         });
 
+    public override Task OnActivatedAsync()
+    {
+        foreach (var picture in _pictures)
+        {
+            picture.IsActive = true;
+            _ = picture.ReadAsync();
+        }
+
+        return base.OnActivatedAsync();
+    }
+
     public override void OnDeactivated()
     {
         base.OnDeactivated();
@@ -258,7 +270,6 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
         foreach (var picture in _pictures)
         {
             picture.File.Choices = desktop.Backgrounds.Select(b => new Choice<string>(b, b[(b.LastIndexOf('/') + 1)..], b[..b.LastIndexOf('/')])).ToList();
-            picture.IsActive = true;
             _ = picture.ReadAsync();
         }
 

@@ -3,6 +3,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Registry;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -315,6 +316,93 @@ public class ServicesViewModelTests
 
         Assert.True(Row(page, "XblGameSave").IsRemoved);
         Assert.False(Row(page, "XblAuthManager").IsRemoved);
+    }
+
+    // ----- Ensembles -----
+
+    [Fact]
+    public void LesServicesDesEnsemblesSontMontresAvecLeurSort()
+    {
+        using var host = new TestHost();
+        var page = host.Get<ServicesViewModel>();
+        host.Session.Preset.Components.RemoveBundles.AddRange(["telemetry", "gaming"]);
+        page.OnActivatedAsync();
+
+        var removed = Row(page, "DiagTrack");
+        var disabled = Row(page, "dmwappushservice");
+        Assert.True(removed.IsRemoved);
+        Assert.Equal("Supprimé : Télémétrie et commentaires", removed.Choice);
+        Assert.False(disabled.IsRemoved);
+        Assert.Equal("Désactivé : Télémétrie et commentaires", disabled.Choice);
+
+        // Tous les services des ensembles, même hors catalogue, comptés et filtrés.
+        page.Filter = ServiceFilter.Chosen;
+        var expected = BundleCatalog.Default.Find("telemetry")!.RemoveServices.Concat(BundleCatalog.Default.Find("gaming")!.RemoveServices).ToList();
+        Assert.Equal(expected.Append("dmwappushservice").Order(StringComparer.OrdinalIgnoreCase), page.Rows.Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal($"{expected.Count + 1} affichés, 1 modifiés, {expected.Count} supprimés", page.Summary);
+        Assert.False(host.Session.IsDirty);
+    }
+
+    [Fact]
+    public void ConserverProtegeDesEnsembles()
+    {
+        using var host = new TestHost();
+        host.Session.Preset.Components.RemoveBundles.Add("telemetry");
+        var page = host.Get<ServicesViewModel>();
+        page.Selection = [Row(page, "DiagTrack"), Row(page, "dmwappushservice")];
+
+        page.KeepCommand.Execute(null);
+
+        Assert.Equal(["!DiagTrack", "!dmwappushservice"], Removals(host));
+        Assert.All(page.Selection, r => Assert.Equal((false, true, "Conservé"), (r.IsRemoved, r.IsKept, r.Choice)));
+        var plan = BundleExpansion.Apply(host.Session.Preset);
+        Assert.Empty(plan.Services.Changes);
+
+        page.ResetCommand.Execute(null);
+        Assert.Empty(Removals(host));
+        Assert.True(Row(page, "DiagTrack").IsRemoved);
+
+        // Décocher la case conserve aussi le service.
+        Row(page, "DiagTrack").IsRemoved = false;
+        Assert.Equal(["!DiagTrack"], Removals(host));
+    }
+
+    [Fact]
+    public void UnServiceDemarreParLePresetEchappeAuxEnsembles()
+    {
+        using var host = new TestHost();
+        host.Session.Preset.Components.RemoveBundles.Add("telemetry");
+        var page = host.Get<ServicesViewModel>();
+        var row = Row(page, "DiagTrack");
+
+        Choose(row, ServiceStartMode.Manual);
+        Assert.False(row.IsRemoved);
+        Assert.Null(row.Choice);
+        Choose(Row(page, "dmwappushservice"), ServiceStartMode.Automatic);
+        Assert.Null(Row(page, "dmwappushservice").Choice);
+
+        row.IsRemoved = true;
+        Assert.Equal(["DiagTrack"], Removals(host));
+        row.IsRemoved = false;
+        Assert.Empty(Removals(host));
+
+        Choose(row, ServiceStartMode.Disabled);
+        Assert.True(row.IsRemoved);
+    }
+
+    [Fact]
+    public async Task UnEnsembleNeChoisitQueLesServicesDeLImage()
+    {
+        using var host = CreateHost(
+            new ImageServiceInfo("DiagTrack") { StartMode = ServiceStartMode.Automatic },
+            new ImageServiceInfo("ContosoAgent") { StartMode = ServiceStartMode.Automatic, Dependencies = ["DiagTrack"] });
+        host.Session.Preset.Components.RemoveBundles.Add("telemetry");
+        var page = await ShowMountedAsync(host);
+        page.Filter = ServiceFilter.Chosen;
+
+        Assert.Equal("DiagTrack", Assert.Single(page.Rows).Name);
+        Assert.Equal("1 affichés, 0 modifiés, 1 supprimés", page.Summary);
+        Assert.Contains("ContosoAgent", page.Rows[0].Warning);
     }
 
     // ----- Services de l'image -----

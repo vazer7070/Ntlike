@@ -46,12 +46,16 @@ function Remove-NtlPath {
 $mount = (Get-Item -LiteralPath $mount).FullName.TrimEnd('\', '/')
 $set = New-NtlPatternSet -Patterns $patterns
 $kept = @($set['Keep'] | ForEach-Object { Find-NtlPath -Folder $mount -Segments ($_ -split '\\') })
-foreach ($pattern in $set['Remove']) {
+# Tout est cherché avant d'être retiré : un motif peut désigner ce qu'un autre emporte.
+$found = @(foreach ($pattern in $set['Remove']) {
     foreach ($path in @(Find-NtlPath -Folder $mount -Segments ($pattern -split '\\'))) {
         $set['Used'][$pattern] = $true
-        if (Test-Path -LiteralPath $path) {
-            Remove-NtlPath -Path $path -Kept $kept
-        }
+        $path
+    }
+})
+foreach ($path in $found) {
+    if (Test-Path -LiteralPath $path) {
+        Remove-NtlPath -Path $path -Kept $kept
     }
 }
 Write-NtlSummary -Set $set

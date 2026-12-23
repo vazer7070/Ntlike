@@ -1005,9 +1005,9 @@ public sealed partial class FogApiClient : IDisposable
     private string ResolveRequired(SecretValue secret, string purpose)
     {
         var value = _options.Secrets.Resolve(secret, purpose);
-        if (string.IsNullOrEmpty(value))
+        if (string.IsNullOrWhiteSpace(value))
         {
-            throw new InvalidOperationException($"Secret vide : {purpose}.");
+            throw new SecretResolutionException($"{purpose} : le secret est vide.");
         }
 
         return value.Trim();

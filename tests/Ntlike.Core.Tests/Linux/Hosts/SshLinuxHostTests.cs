@@ -215,6 +215,17 @@ public sealed class SshLinuxHostTests(ITestOutputHelper output) : IDisposable
     [InlineData("a b")]
     public void Wrong_addresses_are_refused(string address) => Assert.Null(new LinuxSshSettings().WithAddress(address));
 
+    [Theory]
+    [InlineData("root@srv", @"D:\Scripts\l'été $(id) ; 1.sh", "scp -P 22 \"D:\\Scripts\\l'été $(id) ; 1.sh\" root@srv:/tmp/l--t----id----1.sh", "ssh -t -p 22 root@srv bash /tmp/l--t----id----1.sh")]
+    [InlineData("admin@[fd00::1]:2200", "/home/a/-x.sh", "scp -P 2200 \"/home/a/-x.sh\" admin@[fd00::1]:/tmp/x.sh", "ssh -t -p 2200 admin@fd00::1 sudo bash /tmp/x.sh")]
+    public void The_command_is_two_lines_for_any_shell(string address, string path, string copy, string run)
+    {
+        LinuxShellHost host = new SshLinuxHost(new LinuxSshSettings().WithAddress(address)!, SecretResolver.Basic);
+
+        Assert.Equal([copy, run], host.ScriptCommand(path).Split('\n'));
+        Assert.Equal([copy, run + " --secrets DOSSIER"], host.ScriptCommand(path, "/secrets").Split('\n'));
+    }
+
     private static async Task<LinuxHostException> Fails(PrivateSshServer server, LinuxSshSettings settings)
     {
         await using var host = new SshLinuxHost(settings, SecretResolver.Basic, server.Work);

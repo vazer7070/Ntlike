@@ -109,10 +109,18 @@ public sealed record LinuxScriptAction(LinuxScript Script) : HostedAction
         ArgumentNullException.ThrowIfNull(context);
         var session = OpenLinuxSessionAction.Sessions(context).Current ?? throw new LinuxHostException("Aucune session Linux n'est ouverte.");
         string? last = null;
-        var code = await session.RunAsync(Script, line => last = Show(context, line) ?? last, cancellationToken).ConfigureAwait(false);
+        var isFull = false;
+        var code = await session.RunAsync(
+            Script,
+            line =>
+            {
+                last = Show(context, line) ?? last;
+                isFull |= line.Contains("No space left on device", StringComparison.Ordinal);
+            },
+            cancellationToken).ConfigureAwait(false);
         if (code != 0)
         {
-            throw new InvalidOperationException((last is null ? string.Empty : last + " ") + $"(code {code.ToString(CultureInfo.InvariantCulture)})");
+            throw new InvalidOperationException((isFull ? "Disque plein. " : string.Empty) + (last is null ? string.Empty : last + " ") + $"(code {code.ToString(CultureInfo.InvariantCulture)})");
         }
     }
 

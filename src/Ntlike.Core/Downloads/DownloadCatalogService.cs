@@ -79,6 +79,16 @@ public sealed class DownloadCatalog(
         return Images.Where(query.Matches).ToList();
     }
 
+    /// <summary>Images de la version la plus récente de chaque famille, dans son dernier build.</summary>
+    public static IReadOnlyList<DownloadableImage> Newest(IEnumerable<DownloadableImage> images)
+    {
+        ArgumentNullException.ThrowIfNull(images);
+        return images
+            .GroupBy(i => i.Family)
+            .SelectMany(f => f.GroupBy(i => (Release: ReleaseOrder(f.Key, i.Version), MediaCatalogParser.BuildKey(i.Build))).MaxBy(g => g.Key)!)
+            .ToList();
+    }
+
     /// <summary>Un catalogue de l'outil de création de support couvre cette version.</summary>
     internal bool HasMediaCatalog(string version) => HasMediaCatalog(Images, version);
 
@@ -432,6 +442,12 @@ public sealed class DownloadCatalogService
 
         var version = WindowsReleases.All
             .FirstOrDefault(r => r.Family == known && r.Label.Replace(" ", string.Empty, StringComparison.Ordinal).Equals(parts[1], StringComparison.OrdinalIgnoreCase))?.Label ?? parts[1];
+        if (!char.IsAsciiDigit(version[0]))
+        {
+            // Partie d'identifiant (« windows11-enterprise ») : aucune version à chercher.
+            return null;
+        }
+
         if (EvaluationsOf(known, version).Any())
         {
             catalog = await LoadEvaluationsAsync(known, version, refresh: false, cancellationToken).ConfigureAwait(false);

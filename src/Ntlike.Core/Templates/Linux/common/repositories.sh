@@ -35,10 +35,15 @@ ntl_repository_expand() {
             if [ "$id" != debian ] && [ "$id" != ubuntu ]; then
                 codename=$(sed -nE 's/^UBUNTU_CODENAME=//p; s/^DEBIAN_CODENAME=//p' /etc/os-release | tr -d '"' | head -n 1)
                 if grep -q '^UBUNTU_CODENAME=' /etc/os-release; then id=ubuntu; else id=debian; fi
-                version=$(sed -nE 's/^DISTRIB_RELEASE=//p' /etc/upstream-release/lsb-release 2>/dev/null | tr -d '"') || version=$NTL_VERSION
                 [ -n "$codename" ] || codename=$NTL_CODENAME
+                case $codename in
+                    jammy) version=22.04 ;; noble) version=24.04 ;; questing) version=25.10 ;; resolute) version=26.04 ;;
+                    bullseye) version=11 ;; bookworm) version=12 ;; trixie) version=13 ;; forky) version=14 ;;
+                    *) version=$(sed -nE 's/^DISTRIB_RELEASE=//p' /etc/upstream-release/lsb-release 2>/dev/null | tr -d '"') || version=$NTL_VERSION ;;
+                esac
             fi ;;
         redhat) version=${version%%.*}; [ "$id" = fedora ] || id=rhel ;;
+        suse) case $id in opensuse*) id=opensuse ;; sle*) id=sles ;; esac ;;
         *) ;;
     esac
     text=${text//'{id}'/"$id"}
@@ -48,17 +53,14 @@ ntl_repository_expand() {
 
 # ---- Clés
 
-# Empreintes des clés principales d'un fichier, sans gpg, qui manque dans certaines images.
-ntl_key_fingerprints() {
-    local work offset length version
-    work=$(mktemp -d)
-    ntl_key_binary "$1" >"$work/key"
-    od -An -v -tu1 -w1 "$work/key" | ntl_awk '
+# Clés principales d'un fichier OpenPGP binaire, sans gpg, qui manque dans certaines images : « début corps longueur version ».
+ntl_key_packets() {
+    od -An -v -tu1 -w1 "$1" | ntl_awk '
 function byte() { return b[p++] }
 { b[NR - 1] = $1 }
 END {
     while (p < NR) {
-        h = byte()
+        start = p; h = byte()
         if (h < 128) exit
         if (h >= 192) {
             tag = h - 192; l = byte()
@@ -70,45 +72,97 @@ END {
             if (t == 3) exit
             l = byte(); if (t > 0) l = l * 256 + byte(); if (t > 1) { l = l * 256 + byte(); l = l * 256 + byte() }
         }
-        if (tag == 6) print p, l, b[p]
+        if (tag == 6) print start + 0, p, l, b[p]
         p += l
     }
-}' >"$work/list"
-    while read -r offset length version; do
+}'
+}
+
+# Empreintes des clés principales d'un fichier.
+ntl_key_fingerprints() {
+    local work offset length version
+    work=$(mktemp -d)
+    ntl_key_binary "$1" >"$work/key"
+    ntl_key_packets "$work/key" >"$work/list"
+    while read -r _ offset length version; do
         case $version in
-            4) { ntl_bytes 153 $((length / 256)) $((length % 256)); tail -c +$((offset + 1)) "$work/key" | head -c "$length"; } | sha1sum ;;
-            6) { ntl_bytes 155 0 0 $((length / 256)) $((length % 256)); tail -c +$((offset + 1)) "$work/key" | head -c "$length"; } | sha256sum ;;
+            4) { ntl_bytes 153 $((length / 256)) $((length % 256)); ntl_slice "$work/key" "$offset" "$length"; } | sha1sum ;;
+            6) { ntl_bytes 155 0 0 $((length / 256)) $((length % 256)); ntl_slice "$work/key" "$offset" "$length"; } | sha256sum ;;
         esac | cut -d ' ' -f 1 | tr '[:lower:]' '[:upper:]'
     done <"$work/list"
     rm -rf -- "${work:?}"
 }
+
+# ntl_slice FICHIER DÉBUT LONGUEUR : « tail » finit d'écrire, sinon le tube fermé trop tôt arrêterait l'étape.
+ntl_slice() { tail -c +$(($2 + 1)) "$1" | { head -c "$3"; cat >/dev/null; }; }
 
 ntl_bytes() { local value; for value in "$@"; do printf '%b' "\\0$(printf '%o' "$value")"; done; }
 
 ntl_key_armored() { grep -aq -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' "$1"; }
 
 ntl_key_binary() {
+    local block count
     if ! ntl_key_armored "$1"; then cat "$1"; return 0; fi
-    tr -d '\r' <"$1" | ntl_awk '
-/^-----BEGIN PGP PUBLIC KEY BLOCK/ { inside = 1; head = 1; next }
+    count=$(grep -ac -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' "$1")
+    # Plusieurs clés peuvent se suivre, chacune avec son en-tête.
+    for ((block = 1; block <= count; block++)); do
+        tr -d '\r' <"$1" | ntl_awk -v wanted="$block" '
+/^-----BEGIN PGP PUBLIC KEY BLOCK/ { inside = ++n == wanted; head = 1; next }
 /^-----END PGP/ { inside = 0; next }
 !inside { next }
 head { if ($0 ~ /^[ \t]*$/) head = 0; else if ($0 !~ /^[A-Za-z]+: /) { head = 0; print }; next }
 /^=/ { next }
 { print }' | base64 -d
+    done
 }
 
-# ntl_key_check NOM FICHIER EMPREINTE : refuse une autre clé que celle attendue ; sans empreinte, montre celle qui est acceptée.
+# ntl_key_armor FICHIER : clé binaire en texte, seule forme que rpm sait importer.
+ntl_key_armor() {
+    printf -- '-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n'
+    base64 -w 64 "$1"
+    printf '='
+    # Somme CRC-24 de la RFC 9580 ; awk n'a pas de « ou exclusif ».
+    # shellcheck disable=SC2046
+    ntl_bytes $(od -An -v -tu1 -w1 "$1" | ntl_awk '
+function differ(a, b,    r, bit) { for (bit = 1; a > 0 || b > 0; bit *= 2) { if (a % 2 != b % 2) r += bit; a = int(a / 2); b = int(b / 2) } return r + 0 }
+BEGIN { crc = 11994318; for (i = 0; i < 256; i++) { c = i * 65536; for (k = 0; k < 8; k++) { c *= 2; if (c >= 16777216) c = differ(c, 25578747) } table[i] = c } }
+{ crc = differ((crc % 65536) * 256, table[differ(int(crc / 65536), $1 + 0)]) }
+END { print int(crc / 65536), int(crc / 256) % 256, crc % 256 }') | base64
+    printf -- '-----END PGP PUBLIC KEY BLOCK-----\n'
+}
+
+# ntl_key_only FICHIER EMPREINTE… : retire du fichier les autres clés que celles-ci.
+ntl_key_only() {
+    local file=$1 work start index=0 begins=() prints=()
+    shift
+    work=$(mktemp -d)
+    ntl_key_binary "$file" >"$work/key"
+    mapfile -t begins < <(ntl_key_packets "$work/key" | cut -d ' ' -f 1)
+    mapfile -t prints < <(ntl_key_fingerprints "$work/key")
+    begins+=("$(wc -c <"$work/key")")
+    : >"$work/kept"
+    for start in "${begins[@]:0:${#prints[@]}}"; do
+        if ntl_named "${prints[index]}" "$@"; then ntl_slice "$work/key" "$start" $((begins[index + 1] - start)) >>"$work/kept"; fi
+        index=$((index + 1))
+    done
+    if ntl_key_armored "$file"; then ntl_key_armor "$work/kept" >"$file"; else cat "$work/kept" >"$file"; fi
+    rm -rf -- "${work:?}"
+}
+
+# ntl_key_check NOM FICHIER EMPREINTE[,EMPREINTE…] : refuse une autre clé que celle attendue et retire celles qui l'accompagnent ; sans
+# empreinte, montre celle qui est acceptée.
 ntl_key_check() {
-    local found expected
-    expected=$(printf '%s' "$3" | tr -d ' :' | tr '[:lower:]' '[:upper:]')
+    local found expected=() known=() print
+    mapfile -t expected < <(printf '%s' "$3" | tr -d ' :' | tr '[:lower:],;' '[:upper:]\n\n' | grep .)
     found=$(ntl_key_fingerprints "$2")
     [ -n "$found" ] || ntl_fail "$1 : ce fichier n'est pas une clé publique."
-    if [ -z "$expected" ]; then
+    if [ "${#expected[@]}" -eq 0 ]; then
         ntl_warn "$1 : clé acceptée sans empreinte attendue : $(printf '%s' "$found" | tr '\n' ' ')"
-    elif ! grep -qx -- "$expected" <<<"$found"; then
-        ntl_fail "$1 : la clé reçue n'est pas celle attendue ($(printf '%s' "$found" | tr '\n' ' '))."
+        return 0
     fi
+    while IFS= read -r print; do if ntl_named "$print" "${expected[@]}"; then known+=("$print"); fi; done <<<"$found"
+    [ "${#known[@]}" -gt 0 ] || ntl_fail "$1 : la clé reçue n'est pas celle attendue ($(printf '%s' "$found" | tr '\n' ' '))."
+    [ "$(sort -u <<<"$found" | wc -l)" -eq "$(ntl_lines "${known[@]}" | sort -u | wc -l)" ] || ntl_key_only "$2" "${known[@]}"
 }
 
 # ---- Ajout
@@ -163,7 +217,7 @@ ntl_ppa_key() {
         fingerprint=$(sed -nE 's/.*"signing_key_fingerprint": *"([0-9A-Fa-f]+)".*/\1/p' "$work/ppa")
         [ -n "$fingerprint" ] || ntl_fail "ppa:$owner : Launchpad n'a pas de clé pour ce PPA."
     fi
-    fingerprint=$(printf '%s' "$fingerprint" | tr -d ' :')
+    fingerprint=$(printf '%s' "${fingerprint%%[,;]*}" | tr -d ' :')
     if ! (ntl_repository_get "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$fingerprint" "$work/key") 2>/dev/null; then
         ntl_repository_get "$base?ws.op=getSigningKeyData" "$work/data"
         printf '%b' "$(sed -E 's/^"//; s/"$//' "$work/data")" >"$work/key"
@@ -215,16 +269,20 @@ ntl_repository_debian() {
 # Un dossier de l'ordinateur devient une adresse « file: ».
 ntl_repository_address() { case $1 in /*) printf 'file:%s' "$1" ;; *) printf '%s' "$1" ;; esac; }
 
+# Clé reçue rangée dans l'image et donnée à rpm, qui refuse parfois les plus anciennes.
+# shellcheck disable=SC2154
+ntl_rpm_key() {
+    gpgkey=/etc/pki/rpm-gpg/RPM-GPG-KEY-$name
+    ntl_store "$gpgkey" <"$work/key"
+    [ "$signature" = none ] || rpm --import "$gpgkey" || ntl_fail "$name : ce système refuse la clé de ce dépôt."
+    gpgkey=file://$gpgkey
+}
+
 # shellcheck disable=SC2154
 ntl_repository_rpm() {
     local file check=1 metadata=0 gpgkey='' kind=baseurl
     file=$(ntl_repositories_folder)/$name.repo
-    if [ -s "$work/key" ]; then
-        gpgkey=/etc/pki/rpm-gpg/RPM-GPG-KEY-$name
-        ntl_store "$gpgkey" <"$work/key"
-        rpm --import "$gpgkey"
-        gpgkey=file://$gpgkey
-    fi
+    if [ -s "$work/key" ]; then ntl_rpm_key; fi
     case $signature in
         required) metadata=1 ;;
         none) check=0 ;;
@@ -239,6 +297,13 @@ ntl_repository_rpm() {
             return 0 ;;
         *.repo)
             case $url in http*) ntl_repository_get "$url" "$work/depot.repo"; url=$work/depot.repo ;; esac
+            if [ -z "$gpgkey" ] && [ -n "$fingerprint" ]; then
+                key=$(sed -nE '/^gpgkey *=/ { s/^gpgkey *= *([^ ,]+).*/\1/p; q }' "$url" | tr -d '\r')
+                case $key in http*) ;; *) ntl_fail "$name : clé absente du fichier .repo, empreinte non contrôlée." ;; esac
+                ntl_repository_get "$key" "$work/key"
+                ntl_key_check "$name" "$work/key" "$fingerprint"
+                ntl_rpm_key
+            fi
             # Seul ce qui est demandé change dans le fichier de l'éditeur.
             tr -d '\r' <"$url" | ntl_awk -v enabled="$enabled" -v signature="$signature" -v key="$gpgkey" -v priority="$priority" '
 function add() {
@@ -313,7 +378,12 @@ function expression(glob, whole,    r, i, c) {
     }
     return whole ? "^" r "$" : r
 }
-function named(text,    i) { for (i = 1; i <= count; i++) if (text ~ expression(patterns[i], 1)) return 1; return 0 }
+# « openSUSE:repo-oss » répond aussi à « repo-oss ».
+function named(text,    i, short) {
+    short = text; sub(/^.*:/, "", short)
+    for (i = 1; i <= count; i++) if (text ~ expression(patterns[i], 1) || short ~ expression(patterns[i], 1)) return 1
+    return 0
+}
 function addressed(text,    i) { for (i = 1; i <= count; i++) if (length(patterns[i]) > 3 && patterns[i] ~ /[.\/:*]/ && text ~ expression(patterns[i], 0)) return 1; return 0 }
 BEGIN { count = split(ENVIRON["NTL_PATTERNS"], patterns, "\n") }'
 

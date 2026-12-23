@@ -38,6 +38,8 @@ public sealed partial class FileRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsFolder))]
     [NotifyPropertyChangedFor(nameof(CanExpand))]
     [NotifyPropertyChangedFor(nameof(IsLink))]
+    [NotifyPropertyChangedFor(nameof(IsHidden))]
+    [NotifyPropertyChangedFor(nameof(ToolTip))]
     [NotifyPropertyChangedFor(nameof(Icon))]
     [NotifyPropertyChangedFor(nameof(ModifiedAt))]
     [NotifyPropertyChangedFor(nameof(Choice))]
@@ -83,7 +85,19 @@ public sealed partial class FileRow : ObservableObject
 
     public bool IsAdded => Info is null || Copy is not null;
 
-    public string ToolTip => Copy is null ? Path : Copy.Source;
+    /// <summary>Attribut « caché » ou « système ».</summary>
+    public bool IsHidden => Attributes.Length > 0;
+
+    /// <summary>Source de la copie, sinon chemin et attributs.</summary>
+    public string ToolTip => Copy is not null ? Copy.Source : IsHidden ? $"{Path}\n{Attributes}" : Path;
+
+    private string Attributes => Info switch
+    {
+        { IsHidden: true, IsSystem: true } => "Caché, système",
+        { IsHidden: true } => "Caché",
+        { IsSystem: true } => "Système",
+        _ => string.Empty,
+    };
 
     public RemovalState State => _verdict.State;
 

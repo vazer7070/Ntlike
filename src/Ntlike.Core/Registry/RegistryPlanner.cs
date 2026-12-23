@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Commands;
+using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -11,7 +12,7 @@ using Ntlike.Core.Validation;
 namespace Ntlike.Core.Registry;
 
 /// <summary>
-/// Registre hors ligne (module Registre) : réglages du catalogue, fichiers .reg, opérations personnalisées, services et
+/// Registre hors ligne (module Registre) : ensembles retirés, réglages du catalogue, fichiers .reg, opérations personnalisées, services et
 /// informations OEM sur l'édition montée ; démasquage des paquets CBS ; LabConfig dans boot.wim. Planificateur pur :
 /// aucune lecture disque hors de <see cref="PlanContext.Inputs"/>.
 /// </summary>
@@ -19,7 +20,7 @@ namespace Ntlike.Core.Registry;
 /// Les clés « en ligne » sont traduites par <see cref="OfflineRegistryTranslator"/> ; les ruches nécessaires sont chargées
 /// par <c>reg load</c> au début de l'étape et déchargées dans son bloc <c>Finally</c> ; toutes les écritures passent par
 /// une seule <see cref="ApplyRegistryAction"/> (écriture native, privilèges de sauvegarde/restauration). Ordre
-/// d'application, la dernière écriture l'emportant : réglages, fichiers .reg, opérations personnalisées, services, OEM, puis
+/// d'application, la dernière écriture l'emportant : ensembles, réglages, fichiers .reg, opérations personnalisées, services, OEM, puis
 /// commandes libres de <see cref="BuildStage.RegistryLoaded"/>, exécutées pendant que les ruches sont chargées.
 /// La partie <c>HKCU\Software\Classes</c> est confiée à <see cref="PlanContributions.UserFirstLogonHooks"/> et les parties
 /// en ligne des réglages à <see cref="PlanContributions.SetupCompleteHooks"/>.
@@ -126,6 +127,11 @@ public static class RegistryPlanner
         WarnIfHardwareBypassSkipped(context);
         var batch = new OperationBatch(context);
         var sources = new List<string>();
+        if (batch.Add(BundleExpansion.RegistryOperations(context.Preset), "components.removeBundles") > 0)
+        {
+            sources.Add("ensembles");
+        }
+
         if (AddTweaks(context, target, tweaks, batch))
         {
             sources.Add("réglages");

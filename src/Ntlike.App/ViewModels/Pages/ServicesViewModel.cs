@@ -6,9 +6,12 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Registry;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Components;
+using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -44,18 +47,21 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     private readonly IDialogService _dialogs;
     private readonly PresetSectionValidator _validator;
+    private readonly RemovalCatalogs _removals;
     private readonly ServiceCatalog _catalog = ServiceCatalog.Default;
     private readonly LatestTask _reading = new();
     private readonly List<ServiceRow> _all = [];
     private readonly List<string> _added = [];
     private IReadOnlyList<ImageServiceInfo> _image = [];
+    private IReadOnlyList<string> _bundled = [];
     private bool _isActive;
 
-    public ServicesViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, PresetSectionValidator validator)
+    public ServicesViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, PresetSectionValidator validator, RemovalCatalogs removals)
         : base(session)
     {
         _dialogs = dialogs;
         _validator = validator;
+        _removals = removals;
         ImageStatus = new ImageStatusViewModel(session, messenger);
         Patterns = new StringListEditorViewModel(() => Session.Preset.Services.Remove, OnPatternsChanged) { EmptyText = "Aucun motif" };
         session.PresetReplaced += (_, _) => Reload();
@@ -114,7 +120,7 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     /// <summary>Lignes sélectionnées, fournies par la vue.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(RemoveCommand), nameof(DisableCommand), nameof(ResetCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveCommand), nameof(DisableCommand), nameof(KeepCommand), nameof(ResetCommand))]
     private IReadOnlyList<ServiceRow> _selection = [];
 
     /// <summary>Services de l'image illisibles, ou null.</summary>
@@ -135,7 +141,7 @@ public sealed partial class ServicesViewModel : PageViewModel
     {
         get
         {
-            var changed = _all.Count(r => r.Mode is not null);
+            var changed = _all.Count(r => r.Mode is not null || r.DisablingBundle is not null);
             var removed = _all.Count(r => r.IsRemoved);
             return $"{Rows.Count} affichés, {changed} modifiés, {removed} supprimés";
         }
@@ -144,11 +150,19 @@ public sealed partial class ServicesViewModel : PageViewModel
     /// <summary>Fin de la lecture de l'image en cours.</summary>
     internal Task Reading => _reading.Completion;
 
-    /// <summary>La validation dépend d'autres pages (Bureau à distance, par exemple) : elle est refaite à l'affichage.</summary>
+    /// <summary>La validation et les ensembles dépendent d'autres pages : ils sont relus à l'affichage.</summary>
     public override Task OnActivatedAsync()
     {
         _isActive = true;
-        RefreshChoices();
+        if (_bundled.SequenceEqual(BundledNames()))
+        {
+            RefreshChoices();
+        }
+        else
+        {
+            BuildRows();
+        }
+
         ReadImage();
         return Reading;
     }
@@ -200,6 +214,14 @@ public sealed partial class ServicesViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void Remove() => ChangeRemovals(Selection, true);
 
+    /// <summary>Protège la sélection de tout motif et de tout ensemble.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void Keep()
+    {
+        EditRemovals(Selection, RemovalListEditor.KeepAll);
+        AfterChange();
+    }
+
     /// <summary>Retire du preset les choix faits sur la sélection.</summary>
     [RelayCommand(CanExecute = nameof(CanReset))]
     private void Reset()
@@ -207,9 +229,9 @@ public sealed partial class ServicesViewModel : PageViewModel
         foreach (var row in Selection)
         {
             WriteMode(row.Name, null);
-            ServiceRemovals.Set(Session.Preset, row.Name, false, KnownNames);
         }
 
+        EditRemovals(Selection, RemovalListEditor.Restore);
         AfterChange();
     }
 
@@ -230,16 +252,14 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     private bool HasSelection() => Selection.Count > 0;
 
-    private bool CanReset() => Selection.Any(r => r.IsChosen);
+    private bool CanReset() => Selection.Any(r => r.IsChosen || r.IsKept);
 
     private List<ServiceChange> Changes => Session.Preset.Services.Changes;
-
-    private List<string> KnownNames => _all.Select(r => r.Name).ToList();
 
     private static bool SameName(string? a, string? b) => string.Equals((a ?? string.Empty).Trim(), (b ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase);
 
     private IEnumerable<ServiceRow> Suggestions() =>
-        _all.Where(r => !r.IsChosen && r is { Entry: { SuggestedStartMode: { } mode, Risk: RiskLevel.Safe } entry } && r.CurrentMode != mode
+        _all.Where(r => !r.IsChosen && !r.IsKept && r is { Entry: { SuggestedStartMode: { } mode, Risk: RiskLevel.Safe } entry } && r.CurrentMode != mode
             && !entry.Tags.Contains(OptInTag) && (_image.Count == 0 || r.Image is not null));
 
     private void ChangeModes(IReadOnlyList<ServiceRow> rows, ServiceStartMode? mode)
@@ -264,13 +284,25 @@ public sealed partial class ServicesViewModel : PageViewModel
             return;
         }
 
-        foreach (var row in rows)
-        {
-            ServiceRemovals.Set(Session.Preset, row.Name, remove, KnownNames);
-        }
-
+        EditRemovals(rows, remove ? RemovalListEditor.Remove : RemovalListEditor.Restore);
         AfterChange();
     }
+
+    /// <summary>Modifie <c>services.remove</c> avec les règles des pages « Alléger ».</summary>
+    private void EditRemovals(
+        IReadOnlyList<ServiceRow> rows,
+        Func<List<string>, IReadOnlyList<RemovalTarget>, IReadOnlyList<RemovalUnit>, IReadOnlyList<BundlePatterns>, bool> edit)
+    {
+        var universe = _all.Select(r => r.Target.Units[0]).ToList();
+        var bundles = RemovalCatalogs.PatternsOf(_removals.Active(Session.Preset), b => b.RemoveServices);
+        foreach (var row in rows)
+        {
+            edit(Session.Preset.Services.Remove, [row.Target], universe, IsStarted(row.Name) ? [] : bundles);
+        }
+    }
+
+    /// <summary>Le preset règle le démarrage du service : les ensembles ne le suppriment pas.</summary>
+    private bool IsStarted(string name) => Changes.LastOrDefault(c => SameName(c?.Name, name)) is { StartMode: not ServiceStartMode.Disabled };
 
     /// <summary>Confirmation des services risqués, si l'utilisateur l'a demandée dans les réglages de NTLike.</summary>
     private bool Confirm(IReadOnlyList<ServiceRow> rows, string question)
@@ -330,11 +362,13 @@ public sealed partial class ServicesViewModel : PageViewModel
         var image = _image.DistinctBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
         var dependents = _image.SelectMany(s => s.Dependencies.Select(d => (Required: d, s.Name)))
             .ToLookup(p => p.Required, p => p.Name, StringComparer.OrdinalIgnoreCase);
+        _bundled = BundledNames();
         var names = _image.Select(s => s.Name)
             .Concat(_catalog.Entries.Select(e => e.ServiceName))
             .Concat(Changes.Where(c => c is not null).Select(c => (c.Name ?? string.Empty).Trim()))
-            .Concat(ServiceRemovals.Names(Session.Preset))
+            .Concat(Session.Preset.Services.Remove.Where(p => !string.IsNullOrWhiteSpace(p) && !RemovalPatterns.IsKeep(p) && !Wildcard.HasWildcards(p)).Select(RemovalPatterns.Bare))
             .Concat(_added)
+            .Concat(_image.Count == 0 ? _bundled : [])
             .Distinct(StringComparer.OrdinalIgnoreCase);
         _all.Clear();
         _all.AddRange(names
@@ -348,6 +382,10 @@ public sealed partial class ServicesViewModel : PageViewModel
         RefreshChoices();
         SelectedRow = Rows.FirstOrDefault(r => selected is not null && SameName(r.Name, selected)) ?? Rows.FirstOrDefault();
     }
+
+    /// <summary>Services nommés par les ensembles cochés.</summary>
+    private List<string> BundledNames() =>
+        _removals.Active(Session.Preset).SelectMany(b => b.RemoveServices.Concat(b.DisableServices)).Where(n => !Wildcard.HasWildcards(n)).ToList();
 
     private void RefreshDefaults()
     {
@@ -367,11 +405,24 @@ public sealed partial class ServicesViewModel : PageViewModel
             modes[(change.Name ?? string.Empty).Trim()] = change.StartMode;
         }
 
-        var warnings = ReadWarnings();
+        var active = _removals.Active(Session.Preset);
+        var own = new RemovalRules(Session.Preset.Services.Remove, []);
+        var all = new RemovalRules(Session.Preset.Services.Remove, RemovalCatalogs.PatternsOf(active, b => b.RemoveServices));
         foreach (var row in _all)
         {
             row.Mode = modes.TryGetValue(row.Name.Trim(), out var mode) ? mode : null;
-            row.RemovalPattern = ServiceRemovals.Find(Session.Preset, row.Name);
+
+            // Un ensemble ne touche ni un service que l'image n'a pas, ni un service dont le preset règle le démarrage.
+            var isBundled = _image.Count == 0 || row.Image is not null;
+            row.Removal = RemovalListEditor.Evaluate(row.Target, isBundled && (row.Mode is null or ServiceStartMode.Disabled) ? all : own);
+            row.DisablingBundle = isBundled && row is { Mode: null, Removal.State: RemovalState.None }
+                ? active.FirstOrDefault(b => b.DisableServices.Any(s => SameName(s, row.Name)))?.Name
+                : null;
+        }
+
+        var warnings = ReadWarnings();
+        foreach (var row in _all)
+        {
             var texts = warnings[row.Name.Trim()].Append(DependencyWarning(row)).OfType<string>().ToList();
             row.Warning = texts.Count == 0 ? null : string.Join(Environment.NewLine, texts);
         }
@@ -385,14 +436,13 @@ public sealed partial class ServicesViewModel : PageViewModel
     /// <summary>Services encore présents qui ne démarreront plus.</summary>
     private string? DependencyWarning(ServiceRow row)
     {
-        if (row.Dependents.Count == 0 || !(row.IsRemoved || row.Mode == ServiceStartMode.Disabled))
+        if (row.Dependents.Count == 0 || !(row.IsRemoved || row.PlannedMode == ServiceStartMode.Disabled))
         {
             return null;
         }
 
         var names = row.Dependents.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var broken = _all.Where(r => names.Contains(r.Name) && ServiceRemovals.Find(Session.Preset, r.Name) is null
-            && (Changes.LastOrDefault(c => SameName(c?.Name, r.Name))?.StartMode ?? r.CurrentMode) != ServiceStartMode.Disabled).Select(r => r.Name).ToList();
+        var broken = _all.Where(r => names.Contains(r.Name) && !r.IsRemoved && (r.PlannedMode ?? r.CurrentMode) != ServiceStartMode.Disabled).Select(r => r.Name).ToList();
         return broken.Count == 0 ? null
             : $"Ne démarreront plus : {string.Join(", ", broken.Take(4))}" + (broken.Count > 4 ? $"… ({broken.Count})" : string.Empty);
     }

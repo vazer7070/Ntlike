@@ -15,7 +15,7 @@ internal sealed class LinuxSourceScenarios : IGuiScenarioSource
 
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
-        new("linux-bureau", static (host, _) =>
+        new("linux-variantes", static (host, _) =>
         {
             var preset = Open(host, WithEveryLanguage(LinuxSamples.UbuntuDesktop()), @"D:\ISO\ubuntu-24.04.5.1-desktop-amd64.iso");
             preset.Linux.Image.Variants.AddRange(["ubuntu-desktop", "kubuntu-desktop"]);

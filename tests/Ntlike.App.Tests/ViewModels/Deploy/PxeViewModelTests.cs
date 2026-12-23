@@ -164,25 +164,44 @@ public class PxeViewModelTests
     {
         using var server = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         var network = new PxeCardNetwork(new FakePxeNetwork(), IPAddress.Loopback) { ClientPort = 0, Servers = (IPEndPoint)server.Client.LocalEndPoint! };
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var stop = new CancellationTokenSource();
         var answering = Task.Run(async () =>
         {
-            var received = await server.ReceiveAsync(stop.Token);
-            Assert.True(DhcpPacket.TryParse(received.Buffer, out var request));
-            Assert.False(request.IsReply);
+            var senders = new List<IPAddress>();
+            while (!stop.IsCancellationRequested)
+            {
+                try
+                {
+                    var received = await server.ReceiveAsync(stop.Token);
+                    Assert.True(DhcpPacket.TryParse(received.Buffer, out var request));
+                    Assert.False(request.IsReply);
+                    senders.Add(received.RemoteEndPoint.Address);
 
-            // Même demande, renvoyée en réponse avec un fichier de démarrage.
-            var reply = received.Buffer.ToArray();
-            reply[0] = 2;
-            "snponly.efi"u8.CopyTo(reply.AsSpan(108));
-            await server.SendAsync(new byte[] { 1, 2, 3 }, received.RemoteEndPoint, stop.Token);
-            await server.SendAsync(reply, received.RemoteEndPoint, stop.Token);
-            return received.RemoteEndPoint.Address;
+                    // Même demande, renvoyée en réponse avec un fichier de démarrage.
+                    var reply = received.Buffer.ToArray();
+                    reply[0] = 2;
+                    "snponly.efi"u8.CopyTo(reply.AsSpan(108));
+                    await server.SendAsync(new byte[] { 1, 2, 3 }, received.RemoteEndPoint, stop.Token);
+                    await server.SendAsync(reply, received.RemoteEndPoint, stop.Token);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException)
+                {
+                    // Fin du test, ou poste qui n'écoute plus.
+                }
+            }
+
+            return senders;
         });
 
-        var offers = await network.DiscoverAsync([PxeProbeClient.UefiX64], TimeSpan.FromMilliseconds(600), CancellationToken.None);
+        // Écoute de plus en plus longue : une machine chargée répond en retard.
+        IReadOnlyList<PxeOffer> offers = [];
+        for (var wait = TimeSpan.FromMilliseconds(600); offers.Count == 0 && wait < TimeSpan.FromSeconds(20); wait *= 3)
+        {
+            offers = await network.DiscoverAsync([PxeProbeClient.UefiX64], wait, CancellationToken.None);
+        }
 
-        Assert.Equal(IPAddress.Loopback, await answering);
+        await stop.CancelAsync();
+        Assert.All(await answering, a => Assert.Equal(IPAddress.Loopback, a));
         var offer = Assert.Single(offers);
         Assert.Equal((PxeProbeClient.UefiX64, "snponly.efi"), (offer.Client, offer.Packet.BootFile));
     }

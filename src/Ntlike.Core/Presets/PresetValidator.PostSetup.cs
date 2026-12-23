@@ -1,5 +1,6 @@
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.PostSetup.Embedding;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -309,16 +310,18 @@ public static partial class PresetValidator
                 return;
             }
 
-            // Après un redémarrage, FirstLogon.ps1 reprend à l'ouverture de session du même utilisateur.
+            // Après un redémarrage, FirstLogon.ps1 reprend à l'ouverture de session du même utilisateur. Pour un administrateur, la
+            // post-installation garde elle-même l'ouverture automatique (Protect-NtlikeAutoLogon).
             var logons = restarts.Count(r => r.Phase == PostSetupPhase.FirstLogon);
-            if (logons > 0 && GeneratedAnswerFile && P.Unattend?.AutoLogon is { Enabled: true } autoLogon && autoLogon.LogonCount > 0 && autoLogon.LogonCount <= Math.Min(logons, ps.MaximumRestarts))
+            if (logons > 0 && GeneratedAnswerFile && P.Unattend?.AutoLogon is { Enabled: true } autoLogon && UnattendAccounts.AutomaticAdministrator(P.Unattend) is null
+                && autoLogon.LogonCount > 0 && autoLogon.LogonCount <= Math.Min(logons, ps.MaximumRestarts))
             {
                 Report(
                     IssueSeverity.Warning,
                     "NTL-POST-131",
                     "unattend.autoLogon.logonCount",
                     "Ouvertures automatiques trop peu nombreuses pour les redémarrages de la première session.",
-                    $"Chaque redémarrage en consomme une : {Number(Math.Min(logons, ps.MaximumRestarts) + 1)} pour tout enchaîner sans personne.");
+                    $"Pour un compte qui n'est pas administrateur, chaque redémarrage en consomme une : {Number(Math.Min(logons, ps.MaximumRestarts) + 1)} pour tout enchaîner sans personne.");
             }
         }
     }

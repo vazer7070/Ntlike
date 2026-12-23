@@ -19,6 +19,7 @@ public sealed partial class FileCopyRow : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly PresetPathResolver _paths;
     private readonly Action _changed;
+    private readonly TypedTexts _typed = new();
 
     internal FileCopyRow(FileCopy copy, ProjectSession session, IDialogService dialogs, PresetPathResolver paths, Action changed)
     {
@@ -69,14 +70,14 @@ public sealed partial class FileCopyRow : ObservableObject
 
     public string Source
     {
-        get => Copy.Source;
-        set => Set(Copy.Source, value ?? string.Empty, v => Copy.Source = PresetPathResolver.Clean(v) ?? string.Empty, nameof(Source));
+        get => _typed.Show(Copy.Source);
+        set => Set(Copy.Source, _typed.Keep(value, PresetPathResolver.Clean(value) ?? string.Empty), v => Copy.Source = v, nameof(Source));
     }
 
     public string Destination
     {
-        get => Copy.Destination;
-        set => Set(Copy.Destination, value ?? string.Empty, v => Copy.Destination = PresetPathResolver.Clean(v) ?? string.Empty, nameof(Destination));
+        get => _typed.Show(Copy.Destination);
+        set => Set(Copy.Destination, _typed.Keep(value, PresetPathResolver.Clean(value) ?? string.Empty), v => Copy.Destination = v, nameof(Destination));
     }
 
     /// <summary>Chemin créé dans l'image, ou null s'il n'est pas connu.</summary>
@@ -84,10 +85,10 @@ public sealed partial class FileCopyRow : ObservableObject
     {
         get
         {
-            var path = PathRemovals.Normalize(Destination, _session.Mounted?.MountDirectory);
-            if (Destination.TrimEnd().EndsWith('\\') || Destination.TrimEnd().EndsWith('/'))
+            var path = PathRemovals.Normalize(Copy.Destination, _session.Mounted?.MountDirectory);
+            if (Copy.Destination.TrimEnd().EndsWith('\\') || Copy.Destination.TrimEnd().EndsWith('/'))
             {
-                path = WinPath.Combine(path, WinPath.GetFileName(Source.TrimEnd('\\', '/')));
+                path = WinPath.Combine(path, WinPath.GetFileName(Copy.Source.TrimEnd('\\', '/')));
             }
 
             return path.Length == 0 || path.Contains('{') || path.Contains(':') ? null : path;
@@ -110,13 +111,13 @@ public sealed partial class FileCopyRow : ObservableObject
     {
         if (_session.Mounted?.MountDirectory is { } root && _dialogs.OpenFolder("Destination dans l'image", root) is { } folder && WinPath.IsUnder(folder, root))
         {
-            Destination = PathRemovals.Normalize(folder, root) is { Length: > 0 } path ? path + '\\' : WinPath.GetFileName(Source);
+            Destination = PathRemovals.Normalize(folder, root) is { Length: > 0 } path ? path + '\\' : WinPath.GetFileName(Copy.Source);
         }
     }
 
     internal void OnImageChanged() => BrowseDestinationCommand.NotifyCanExecuteChanged();
 
-    private string? StartDirectory => _paths.TryResolve(Source) is { } current ? WinPath.GetDirectoryName(current) : _paths.PresetDirectory;
+    private string? StartDirectory => _paths.TryResolve(Copy.Source) is { } current ? WinPath.GetDirectoryName(current) : _paths.PresetDirectory;
 
     private void SetSource(string? path)
     {

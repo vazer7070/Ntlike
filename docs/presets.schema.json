@@ -1570,8 +1570,10 @@
           "default": true
         },
         "hideWirelessSetup": {
-          "type": "boolean",
-          "default": false
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "hideLocalAccountScreen": {
           "type": "boolean",

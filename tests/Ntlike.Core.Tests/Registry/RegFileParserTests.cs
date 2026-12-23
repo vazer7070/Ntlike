@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Ntlike.Core.Planning;
@@ -397,6 +398,40 @@ public class RegFileParserTests
 
         Assert.Equal(201, result.Diagnostics.Count);
         Assert.Contains("trop d'erreurs", result.Diagnostics[^1].Message);
+    }
+
+    [Fact]
+    public void Many_warnings_do_not_refuse_the_file()
+    {
+        var result = Parse([Header, $"[{Key}]", .. Enumerable.Range(0, 150).Select(i => $"\"v{i}\"=\"C:\\Program Files\\App\"")]);
+
+        Assert.False(result.HasErrors);
+        Assert.Equal(150, result.Operations.Count);
+        Assert.Equal(201, result.Diagnostics.Count);
+        Assert.Equal("et 100 autres avertissements.", result.Diagnostics[^1].Message);
+    }
+
+    /// <summary>Une valeur de 1 Mo, sur 40 000 lignes : une analyse qui relit tout à chaque ligne demanderait des minutes.</summary>
+    [Fact]
+    public void Large_binary_value_is_read_quickly()
+    {
+        var bytes = string.Join(',', Enumerable.Repeat("5c", 25));
+        var watch = Stopwatch.StartNew();
+        var result = Parse([Header, $"[{Key}]", $"\"a\"=hex:{bytes},\\", .. Enumerable.Repeat($"  {bytes},\\", 39_998), "  " + bytes, "\"b\"=dword:00000001"]);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(2, result.Operations.Count);
+        Assert.Equal(3 * 25 * 40_000 - 1, result.Operations[0].Data!.Length);
+        Assert.InRange(watch.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public void Continuation_mark_alone_on_its_line_continues()
+    {
+        var result = Parse(Header, $"[{Key}]", "\"a\"=hex:01,\\", "  \\", "  02");
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal("01,02", Assert.Single(result.Operations).Data);
     }
 
     [Fact]

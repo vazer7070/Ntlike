@@ -153,10 +153,15 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
     protected override void OnEdited()
     {
         base.OnEdited();
+        Windows.RefreshNetworkPage();
         Preview.Refresh(EditDelay);
     }
 
-    protected override void OnSessionChanged() => Preview.Refresh(EditDelay);
+    protected override void OnSessionChanged()
+    {
+        Windows.RefreshNetworkPage();
+        Preview.Refresh(EditDelay);
+    }
 
     protected override void ShowIssues(IReadOnlyList<ValidationIssue> issues)
     {

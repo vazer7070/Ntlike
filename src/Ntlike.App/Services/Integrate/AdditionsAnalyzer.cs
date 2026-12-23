@@ -21,7 +21,7 @@ public sealed record AdditionsAnalysis(
 
 /// <summary>
 /// Vérification des capacités et des applications à ajouter. Les remarques sont celles du validateur et du planificateur qui
-/// produiront le plan (<see cref="ComponentPlanner.EnableFeatures"/>).
+/// produiront le plan (<see cref="ComponentPlanner.EnableFeatures"/>, <see cref="ComponentPlanner.ProvisionApps"/>).
 /// </summary>
 public static partial class AdditionsAnalyzer
 {
@@ -58,6 +58,7 @@ public static partial class AdditionsAnalyzer
         var context = AnalysisContext.Create(request, cached);
         context.BeginEdition(AnalysisContext.CreateTarget(context, request.Edition, ImageTargetKind.Install));
         _ = ComponentPlanner.EnableFeatures(context).Count();
+        _ = ComponentPlanner.ProvisionApps(context).Count();
         context.EndEdition();
         var issues = ValidationIssues.Merge(PresetValidator.Validate(request.Preset, PresetValidationContexts.FromCatalogs(request.Edition)), context.Issues);
         var features = request.Preset.Features;

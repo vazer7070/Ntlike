@@ -24,6 +24,9 @@ public interface IWdsServerClient
 
     /// <summary>Bloque la remise des fichiers de réponses aux clients non authentifiés (valeur 0) et redémarre WDSServer.</summary>
     Task BlockHandsFreeAsync(string? server, CancellationToken cancellationToken = default);
+
+    /// <summary>Rend le port 67 au serveur DHCP du même ordinateur et redémarre les deux services.</summary>
+    Task ShareDhcpPortAsync(string? server, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -58,6 +61,9 @@ public sealed class WdsServerClient(IProcessRunner runner, IToolLocator tools, I
         if ($tftp) { $status.rootFolder = Read-Value $tftp @('RootFolder') }
         $unattend = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\WdsServer\Providers\WdsImgSrv\Unattend' -ErrorAction SilentlyContinue
         if ($unattend) { $status.handsFree = Read-Value $unattend @('AllowHandsFreeFunctionality') }
+        $status.dhcpServer = $null -ne (Get-Service -Name 'DHCPServer' -ErrorAction SilentlyContinue)
+        $pxe = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE' -ErrorAction SilentlyContinue
+        if ($pxe) { $status.useDhcpPorts = Read-Value $pxe @('UseDHCPPorts') }
         if (Get-Command -Name 'Get-WdsInstallImage' -ErrorAction SilentlyContinue) {
             $status.module = $true
             try {
@@ -132,6 +138,15 @@ public sealed class WdsServerClient(IProcessRunner runner, IToolLocator tools, I
         @{ code = 0; output = '' } | ConvertTo-Json -Compress
         """;
 
+    private const string RestartWork = """
+        param([string[]]$Names)
+        $ErrorActionPreference = 'Stop'
+        foreach ($name in $Names) {
+            if ([string](Get-Service -Name $name).Status -eq 'Running') { Restart-Service -Name $name -Force }
+        }
+        @{ code = 0; output = '' } | ConvertTo-Json -Compress
+        """;
+
     public async Task<WdsServerStatus> ReadStatusAsync(string? server, CancellationToken cancellationToken = default)
     {
         var json = await InvokeAsync(server, StatusWork, [], cancellationToken).ConfigureAwait(false);
@@ -164,6 +179,12 @@ public sealed class WdsServerClient(IProcessRunner runner, IToolLocator tools, I
     public Task BlockHandsFreeAsync(string? server, CancellationToken cancellationToken = default) =>
         InvokeReplyAsync(server, BlockWork, [], cancellationToken);
 
+    public async Task ShareDhcpPortAsync(string? server, CancellationToken cancellationToken = default)
+    {
+        await RunAsync(server, [WdsCommands.ShareWithDhcpServer], cancellationToken).ConfigureAwait(false);
+        await InvokeReplyAsync(server, RestartWork, SharedServices, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Script complet : le bloc est exécuté ici, ou envoyé au serveur par <c>Invoke-Command</c>.</summary>
     internal static string BuildScript(string? server, string work, IReadOnlyList<string> arguments)
     {
@@ -192,6 +213,11 @@ public sealed class WdsServerClient(IProcessRunner runner, IToolLocator tools, I
     internal static string RoleScript(string? server) => BuildScript(server, RoleWork, []);
 
     internal static string BlockScript(string? server) => BuildScript(server, BlockWork, []);
+
+    internal static string RestartScript(string? server) => BuildScript(server, RestartWork, SharedServices);
+
+    /// <summary>WDS lâche le port avant que le serveur DHCP le reprenne.</summary>
+    private static readonly string[] SharedServices = ["WDSServer", "DHCPServer"];
 
     private async Task<Reply> InvokeReplyAsync(string? server, string work, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {

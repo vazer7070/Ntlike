@@ -225,6 +225,98 @@ public class FogHostsTests
         Assert.Equal("0", host.Site.Named("host", "PC-02")["useAD"]!.ToString());
     }
 
+    /// <summary>Un snapin affecté dans l'interface web depuis la connexion reste affecté, et se montre.</summary>
+    [Fact]
+    public async Task EditedHost_KeepsASnapinCreatedSinceTheConnection()
+    {
+        using var host = new FogHost();
+        var old = host.Site.AddSnapin("Ancien");
+        var id = host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01");
+        host.Site.Add("snapinassociation", new() { ["hostID"] = id, ["snapinID"] = old });
+        var page = await LoadAsync(host, 0);
+        host.Site.Add("snapinassociation", new() { ["hostID"] = id, ["snapinID"] = host.Site.AddSnapin("Nouveau") });
+        host.Site.Named("host", "PC-01")["imageID"] = host.Site.AddImage("Image récente");
+
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        await page.Hosts.EditCommand.ExecuteAsync(null);
+        var form = Assert.IsType<FogHostFormViewModel>(page.Hosts.Panel);
+        Assert.Equal(("Ancien; Nouveau", "Image récente"), (form.Snapins.Text, form.Image.Text));
+
+        host.Site.Writes.Clear();
+        form.Description = "bureau 12";
+        await form.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        Assert.Equal(2, host.Site.All("snapinassociation").Count);
+        Assert.Contains("bureau 12", Assert.Single(host.Site.Writes), StringComparison.Ordinal);
+    }
+
+    /// <summary>Liste des snapins illisible : ceux du poste sont montrés par leur numéro, et seul celui qu'on efface est retiré.</summary>
+    [Fact]
+    public async Task EditedHost_ShowsAnUnknownSnapinByItsNumber_AndRemovesOnlyTheErasedOne()
+    {
+        using var host = new FogHost();
+        var (first, second) = (host.Site.AddSnapin("7-Zip"), host.Site.AddSnapin("VLC"));
+        var id = host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01");
+        host.Site.Add("snapinassociation", new() { ["hostID"] = id, ["snapinID"] = first });
+        host.Site.Add("snapinassociation", new() { ["hostID"] = id, ["snapinID"] = second });
+        host.Site.Intercept = (method, path) => method == HttpMethod.Get && System.Text.RegularExpressions.Regex.IsMatch(path, @"(^|/)snapin(\?|$)")
+            ? FakeFogSite.Problem(System.Net.HttpStatusCode.InternalServerError, "error", "Panne")
+            : null;
+        var page = await LoadAsync(host, 0);
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        await page.Hosts.EditCommand.ExecuteAsync(null);
+        var form = Assert.IsType<FogHostFormViewModel>(page.Hosts.Panel);
+        Assert.Equal($"{first}; {second}", form.Snapins.Text);
+
+        form.Snapins.Text = $"{second}";
+        await form.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        Assert.Equal(second.ToString(System.Globalization.CultureInfo.InvariantCulture), Assert.Single(host.Site.All("snapinassociation"))["snapinID"]!.ToString());
+    }
+
+    /// <summary>Une valeur changée ailleurs entre l'ouverture et l'enregistrement n'est pas remise à son ancien état.</summary>
+    [Fact]
+    public async Task EditedHost_SendsOnlyWhatChanged()
+    {
+        using var host = new FogHost();
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01");
+        var page = await LoadAsync(host, 0);
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        await page.Hosts.EditCommand.ExecuteAsync(null);
+        var form = Assert.IsType<FogHostFormViewModel>(page.Hosts.Panel);
+        host.Site.Named("host", "PC-01")["description"] = "Écrite ailleurs";
+
+        host.Site.Writes.Clear();
+        form.JoinsDomain = true;
+        form.Domain = "exemple.fr";
+        await form.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        var record = host.Site.Named("host", "PC-01");
+        Assert.Equal(("Écrite ailleurs", "1", "exemple.fr"), (record["description"]!.ToString(), record["useAD"]!.ToString(), record["ADDomain"]!.ToString()));
+        var write = Assert.Single(host.Site.Writes);
+        Assert.DoesNotContain("macs", write, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"name\"", write, StringComparison.Ordinal);
+
+        host.Site.Writes.Clear();
+        page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+        await page.Hosts.EditCommand.ExecuteAsync(null);
+        await ((FogHostFormViewModel)page.Hosts.Panel!).SaveCommand.ExecuteAsync(null);
+        Assert.Empty(host.Site.Writes);
+    }
+
+    [Fact]
+    public async Task ReadingTheHostsAgain_AlsoReadsTheLists()
+    {
+        using var host = new FogHost();
+        var page = await LoadAsync(host, 0);
+        host.Site.AddSnapin("Nouveau");
+        await page.Hosts.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Nouveau", Assert.Single(host.Connection.Lists.Snapins).Name);
+    }
+
     // ----- Importation -----
 
     [Fact]

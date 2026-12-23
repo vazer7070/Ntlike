@@ -76,8 +76,8 @@ public sealed class LinuxSessionTests : IDisposable
             Assert.Equal(0, await session.RunAsync(Host("monter", "mkdir -p \"$NTL_SESSION/m\"; mount -t tmpfs essai \"$NTL_SESSION/m\"; : >\"$NTL_CACHE/gardé\""), _ => { }));
         }
 
-        Assert.Equal(["cache"], Directory.GetFileSystemEntries(_directory + "/work").Select(Path.GetFileName));
-        Assert.True(File.Exists(_directory + "/work/cache/gardé"));
+        Assert.Equal(["cache"], Directory.GetFileSystemEntries(_directory + "/work/ntlike").Select(Path.GetFileName));
+        Assert.True(File.Exists(_directory + "/work/ntlike/cache/gardé"));
         Assert.Empty(Directory.GetDirectories(_directory + "/run"));
     }
 
@@ -89,12 +89,15 @@ public sealed class LinuxSessionTests : IDisposable
             return;
         }
 
-        Directory.CreateDirectory(_directory + "/work/session-tuée/x");
-        Directory.CreateDirectory(_directory + "/work/export.123");
+        Directory.CreateDirectory(_directory + "/work/ntlike/session-n0123456789ab/x");
+        Directory.CreateDirectory(_directory + "/work/ntlike/export.123");
+        string[] others = ["ntlike/session-notes", "ntlike/export.old", "ntlike/session-n0123456789abc", "session-n0123456789ab", "cache"];
+        Array.ForEach(others, o => Directory.CreateDirectory($"{_directory}/work/{o}"));
         var host = new PrivateLinuxHost(_directory);
         var session = await host.OpenShellAsync(null, CancellationToken.None);
-        Assert.False(Directory.Exists(_directory + "/work/session-tuée"));
-        Assert.False(Directory.Exists(_directory + "/work/export.123"));
+        Assert.All(others, o => Assert.True(Directory.Exists($"{_directory}/work/{o}"), o));
+        Assert.False(Directory.Exists(_directory + "/work/ntlike/session-n0123456789ab"));
+        Assert.False(Directory.Exists(_directory + "/work/ntlike/export.123"));
 
         var started = new TaskCompletionSource();
         var run = session.RunAsync(Host("long", "echo prêt; sleep 600"), line => started.TrySetResult());
@@ -141,19 +144,19 @@ public sealed class LinuxSessionTests : IDisposable
             return;
         }
 
-        Directory.CreateDirectory(_directory + "/work/cache/a b");
+        Directory.CreateDirectory(_directory + "/work/ntlike/cache/a b");
         foreach (var name in new[] { "ancien", "servi", "neuf" })
         {
-            File.WriteAllBytes($"{_directory}/work/cache/a b/{name}", new byte[1_000_000]);
+            File.WriteAllBytes($"{_directory}/work/ntlike/cache/a b/{name}", new byte[1_000_000]);
             await Task.Delay(20);
         }
 
-        LinuxMachine.Run($"touch -a '{_directory}/work/cache/a b/servi'");
+        LinuxMachine.Run($"touch -a '{_directory}/work/ntlike/cache/a b/servi'");
         await using (await new PrivateLinuxHost(_directory) { CacheLimit = 2_100_000 }.OpenAsync())
         {
         }
 
-        Assert.Equal(["neuf", "servi"], Directory.GetFiles(_directory + "/work/cache/a b").Select(Path.GetFileName).Order());
+        Assert.Equal(["neuf", "servi"], Directory.GetFiles(_directory + "/work/ntlike/cache/a b").Select(Path.GetFileName).Order());
     }
 
     [Fact]

@@ -13,7 +13,7 @@ namespace Ntlike.Core.Components;
 
 /// <summary>
 /// Suppression (Appx, capacités, fonctionnalités, paquets, fichiers) et ajouts (fonctionnalités, capacités, Appx) dans une
-/// édition d'install.wim. Les suppressions sont des actions DISM dynamiques (<see cref="DismPatternAction"/>) résolues à
+/// édition d'install.wim. Les suppressions de composants sont des actions DISM dynamiques (<see cref="DismPatternAction"/>) résolues à
 /// l'exécution contre le contenu réel de l'image ; le planificateur signale les motifs qui touchent un composant utile à
 /// Windows, sans en écarter aucun.
 /// </summary>
@@ -25,8 +25,8 @@ public static class ComponentPlanner
     private static readonly string[] AppxExtensions = [".appx", ".appxbundle", ".msix", ".msixbundle"];
 
     /// <summary>
-    /// Étapes de suppression pour l'édition courante (cibles Install uniquement), dans l'ordre : applications, capacités,
-    /// fonctionnalités, paquets, fichiers.
+    /// Étapes de suppression par DISM pour l'édition courante (cibles Install uniquement), dans l'ordre : applications,
+    /// capacités, fonctionnalités, paquets.
     /// </summary>
     public static IEnumerable<PlanStep> RemoveComponents(PlanContext context)
     {
@@ -91,13 +91,12 @@ public static class ComponentPlanner
                 new RemovePackagesAction(image, packages) { Description = $"Supprime les paquets : {PlanningSupport.FormatList(packages, 10)}" }));
         }
 
-        if (RemovePathsStep(context, options.RemovePaths, late: false) is { } pathsStep)
-        {
-            steps.Add(pathsStep);
-        }
-
         return steps;
     }
+
+    /// <summary>Fichiers et dossiers à supprimer, sauf ceux de <see cref="RemoveLatePaths"/>.</summary>
+    internal static IEnumerable<PlanStep> RemovePaths(PlanContext context) =>
+        RemovePathsStep(context, context.Preset.Components?.RemovePaths, late: false) is { } step ? [step] : [];
 
     /// <summary>Chemins qui contiennent Winre.wim, supprimés après son traitement.</summary>
     internal static IEnumerable<PlanStep> RemoveLatePaths(PlanContext context) =>
@@ -106,8 +105,8 @@ public static class ComponentPlanner
     /// <summary>
     /// Étapes d'ajout pour l'édition courante (cibles Install uniquement) : fonctionnalités (<c>/Enable-Feature /All</c>),
     /// capacités (sauf si elles sont intégrées avant la mise à jour cumulative par <see cref="UpdatePlanner"/>),
-    /// étapes de mise à jour reportées après l'activation de NetFx3 (nouvelle application de la mise à jour cumulative,
-    /// mises à jour .NET), puis applications provisionnées.
+    /// puis étapes de mise à jour reportées après l'activation de NetFx3 (nouvelle application de la mise à jour cumulative,
+    /// mises à jour .NET).
     /// </summary>
     public static IEnumerable<PlanStep> EnableFeatures(PlanContext context)
     {
@@ -126,8 +125,19 @@ public static class ComponentPlanner
         }
 
         steps.AddRange(UpdatePlanner.DeferredSteps(context));
-        steps.AddRange(AppxSteps(context, options));
         return steps;
+    }
+
+    /// <summary>
+    /// Applications provisionnées de l'édition courante (cibles Install uniquement), après le retrait du contenu système, dont
+    /// les motifs ne doivent pas les atteindre.
+    /// </summary>
+    public static IEnumerable<PlanStep> ProvisionApps(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Target is { Kind: ImageTargetKind.Install } && context.Preset.Features is { } options
+            ? AppxSteps(context, options).ToList()
+            : [];
     }
 
     /// <summary>Vrai si les fonctionnalités à activer comprennent .NET Framework 3.5 (<c>NetFx3</c>).</summary>
@@ -353,7 +363,8 @@ public static class ComponentPlanner
 
         if (patterns.Count > 0)
         {
-            actions.Add(new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep)))))
+            // En premier : ce qu'un motif désigne peut être dans un dossier supprimé en entier.
+            actions.Insert(0, new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep)))))
             {
                 Description = $"Supprime de l'image : {PlanningSupport.FormatList(patterns, 10)}",
             });

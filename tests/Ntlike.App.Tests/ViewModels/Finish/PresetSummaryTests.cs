@@ -81,6 +81,107 @@ public class PresetSummaryTests
         Assert.DoesNotContain(IssuePages.PostSetup, lines.Keys);
     }
 
+    /// <summary>Listes et activations qui précisent un réglage déjà décrit, avec le texte qui les couvre ; sans lui, elles ne font rien.</summary>
+    private static readonly Dictionary<string, string> Silent = new(StringComparer.Ordinal)
+    {
+        ["Updates.Online.Kinds"] = "dernières mises à jour en ligne",
+        ["Unattend.SpecializeCommands"] = "fichier de réponses",
+        ["Unattend.WinPECommands"] = "fichier de réponses",
+        ["Unattend.FirstLogonCommands"] = "fichier de réponses",
+        ["Unattend.Fragments"] = "fichier de réponses",
+        ["Unattend.WinPEDriverPaths"] = "fichier de réponses",
+        ["Unattend.AutoLogon.Enabled"] = "fichier de réponses",
+        ["Domain.LocalAdministrators"] = "jonction au domaine",
+        ["Deployment.Fog.Publish.Groups"] = "publication sur le serveur",
+        ["Deployment.Fog.Registration.Groups"] = "inscription automatique",
+        ["Deployment.Fog.ModelDrivers.Models"] = "pilotes par modèle",
+        ["Deployment.Fog.Ssh.Enabled"] = "accès au serveur",
+        ["Deployment.Pxe.DnsServers"] = "configuration DHCP",
+        ["Deployment.Network.WinPEOptionalComponents"] = "kit de déploiement réseau",
+    };
+
+    public static TheoryData<string> Sections => [.. SectionsOf(typeof(Preset), string.Empty)];
+
+    /// <summary>
+    /// Chaque liste et chaque activation du preset, seule dans un preset vierge, change le résumé : une option nouvelle ne peut pas y
+    /// être oubliée.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Sections))]
+    public void EverySection_AloneInThePreset_IsDescribed(string path)
+    {
+        var preset = new Preset();
+        object target = preset;
+        var names = path.Split('.');
+        foreach (var name in names[..^1])
+        {
+            target = target.GetType().GetProperty(name)!.GetValue(target)!;
+            target.GetType().GetProperty("Enabled")?.SetValue(target, true);
+        }
+
+        var property = target.GetType().GetProperty(names[^1])!;
+        if (property.PropertyType == typeof(bool))
+        {
+            property.SetValue(target, false);
+        }
+
+        var before = PresetSummary.Describe(preset);
+        if (property.PropertyType == typeof(bool))
+        {
+            property.SetValue(target, true);
+        }
+        else
+        {
+            var list = (System.Collections.IList)property.GetValue(target)!;
+            list.Clear();
+            before = PresetSummary.Describe(preset);
+            list.Add(Item(property.PropertyType.GetGenericArguments()[0]));
+        }
+
+        Assert.True(Silent.ContainsKey(path) == before.SequenceEqual(PresetSummary.Describe(preset)), path + (Silent.ContainsKey(path) ? " est décrit." : " manque au résumé."));
+    }
+
+    private static IEnumerable<string> SectionsOf(Type type, string prefix)
+    {
+        foreach (var property in type.GetProperties().Where(p => p.CanWrite && p.Name != nameof(Preset.Linux)))
+        {
+            var path = prefix + property.Name;
+            if (property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(List<>))
+            {
+                yield return path;
+            }
+            else if (property.PropertyType == typeof(bool) && property.Name == "Enabled")
+            {
+                yield return path;
+            }
+            else if (property.PropertyType is { IsClass: true } options && options.Namespace == typeof(Preset).Namespace)
+            {
+                foreach (var child in SectionsOf(options, path + "."))
+                {
+                    yield return child;
+                }
+            }
+        }
+    }
+
+    /// <summary>Élément activé dont tous les textes sont remplis.</summary>
+    private static object Item(Type type)
+    {
+        if (type == typeof(string))
+        {
+            return "élément";
+        }
+
+        var item = Activator.CreateInstance(type)!;
+        foreach (var property in type.GetProperties().Where(p => p.CanWrite && p.PropertyType == typeof(string)))
+        {
+            property.SetValue(item, "élément");
+        }
+
+        type.GetProperty("Enabled")?.SetValue(item, true);
+        return item;
+    }
+
     [Fact]
     public void Templates_AreDescribedWithoutError()
     {

@@ -75,10 +75,12 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
             return "sudo bash " + path.Split('/', '\\')[^1];
         }
 
-        var target = $"{User}@{Host}";
+        // Deux lignes, sans « && » : Windows PowerShell 5.1 ne le connaît pas. Seul scp attend une adresse IPv6 entre crochets.
+        var host = Host.Trim('[', ']');
         var port = _settings.Port.ToString(CultureInfo.InvariantCulture);
-        var remote = "/tmp/" + path.Split('/', '\\')[^1].Replace(' ', '-');
-        return $"scp -P {port} \"{path}\" {target}:{remote} && ssh -t -p {port} {target} {(User == "root" ? string.Empty : "sudo ")}bash {remote}";
+        var remote = "/tmp/" + LinuxShell.Slug(path.Split('/', '\\')[^1], 100);
+        return $"scp -P {port} \"{path}\" {User}@{(host.Contains(':', StringComparison.Ordinal) ? $"[{host}]" : host)}:{remote}\n"
+            + $"ssh -t -p {port} {User}@{host} {(User == "root" ? string.Empty : "sudo ")}bash {remote}";
     }
 
     public override async Task<ILinuxSession> OpenAsync(Action<string>? output, CancellationToken cancellationToken) =>

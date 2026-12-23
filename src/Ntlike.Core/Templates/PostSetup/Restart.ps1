@@ -1,23 +1,31 @@
 ﻿# =============================================================================
 # Bibliothèque NTLike de post-installation : redémarrages intermédiaires (Windows PowerShell 5.1).
 #
-# Seul mécanisme de reprise de NTLike. Un élément de la phase SetupComplete ou FirstLogon peut demander un redémarrage avant
-# les étapes suivantes (Invoke-NtlikeStep -RestartAfter). L'avancement est alors écrit dans <Script>.resume.json :
+# Seul mécanisme de reprise de NTLike, armé au début des phases SetupComplete et FirstLogon : une coupure de courant ou un
+# redémarrage imprévu n'arrête donc pas la phase, et un élément peut demander un redémarrage avant les étapes suivantes
+# (Invoke-NtlikeStep -RestartAfter). L'avancement est écrit dans <Script>.resume.json avant et après chaque étape :
 # étapes terminées avec leur résultat, étape en cours, nombre de redémarrages, heure de début. Le même script,
 # relancé avec -Resume, saute les étapes terminées et continue dans le même journal ; le nettoyage et le redémarrage
 # final n'ont lieu qu'au dernier passage.
 #   PostSetup.ps1 : tâche planifiée \NTLike\PostSetupResume (SYSTEM, au démarrage). Le redémarrage est différé de 30 s
 #   pour que SetupComplete.cmd se termine : Windows ne permet pas de redémarrer pendant son exécution.
 #   FirstLogon.ps1 : tâche planifiée \NTLike\FirstLogonResume (ouverture de session du même utilisateur, élevée), ou
-#   valeur RunOnce de cet utilisateur s'il n'est pas administrateur.
-# L'avancement est enregistré avant chaque étape dès que la reprise est armée : si un installateur redémarre
-# lui-même le poste, son étape n'est pas rejouée (résultat lu par sa détection, sinon supposé acquis si un
-# redémarrage était prévu, sinon échec).
+#   valeur Run de cet utilisateur s'il n'est pas administrateur (RunOnce n'est pas toujours lu pour lui, et ne sert
+#   qu'une fois).
+# Une étape de NTLike, ou coupée par un arrêt brutal, recommence une fois. Un installateur qui a redémarré lui-même le
+# poste n'est pas rejoué : son résultat vient de sa détection, sinon il est supposé acquis si un redémarrage était
+# prévu, sinon c'est un échec.
+#
+# L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon, quels que soient les redémarrages :
+# personne n'a à ouvrir la session pour que la suite s'exécute (Protect-NtlikeAutoLogon). Les redémarrages de NTLike ne
+# consomment donc pas les ouvertures choisies par l'utilisateur.
 # =============================================================================
 
 $script:NtlikeStepNumber = 0
 $script:NtlikeDoneSteps = @{}
 $script:NtlikeInterruptedStep = 0
+$script:NtlikeInterruptedTries = 0
+$script:NtlikePowerLost = $false
 $script:NtlikeRestartCount = 0
 $script:NtlikeRestartPending = $false
 $script:NtlikeResumeArmed = $false
@@ -45,8 +53,8 @@ function Test-NtlikeResumePending {
 }
 
 function Save-NtlikeProgress {
-    # Enregistre l'avancement ; $Running = numéro de l'étape qui commence (0 = aucune).
-    param([int]$Running = 0)
+    # Enregistre l'avancement ; $Running = numéro de l'étape qui commence (0 = aucune), $Tries = nombre de fois qu'elle a commencé.
+    param([int]$Running = 0, [int]$Tries = 1)
 
     $path = Get-NtlikeProgressPath
     $directory = Split-Path -Parent $path
@@ -62,7 +70,10 @@ function Save-NtlikeProgress {
         Build = $script:NtlikeBuildStamp
         Started = $script:NtlikeStartTime.ToUniversalTime().Ticks
         Restarts = $script:NtlikeRestartCount
+        NetworkMissing = $script:NtlikeNetworkMissing
+        Restarting = $script:NtlikeRestartPending
         Running = $Running
+        Tries = $Tries
         Steps = $steps
     }
     $temporary = $path + '.new'
@@ -70,11 +81,23 @@ function Save-NtlikeProgress {
     Move-Item -LiteralPath $temporary -Destination $path -Force
 }
 
+function Test-NtlikePowerLost {
+    # Vrai si Windows a constaté au démarrage un arrêt brutal (coupure, plantage) depuis cette date.
+    param([Parameter(Mandatory = $true)][datetime]$Since)
+    try {
+        $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $Since }
+        return (@(Get-WinEvent -FilterHashtable $filter -MaxEvents 1 -ErrorAction Stop).Count -gt 0)
+    }
+    catch {
+        return $false
+    }
+}
+
 function Restore-NtlikeProgress {
     <#
     .SYNOPSIS
-        Reprend l'avancement laissé par un redémarrage intermédiaire. Renvoie $false s'il n'y a rien à reprendre alors
-        que le script a été lancé par la reprise (-Resume).
+        Reprend l'avancement laissé par un redémarrage. Renvoie $false s'il n'y a rien à faire : script lancé par la reprise
+        (-Resume) sans avancement enregistré, ou lancé une seconde fois juste avant un redémarrage intermédiaire.
     #>
     param([switch]$Resume)
 
@@ -89,6 +112,12 @@ function Restore-NtlikeProgress {
     try {
         $json = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
         if ([string]$json.Build -ne $script:NtlikeBuildStamp) { throw 'il vient d''une autre image' }
+        $saved = (Get-Item -LiteralPath $path -Force).LastWriteTime
+        if ($json.Restarting -and (-not $Resume) -and (((Get-Date) - $saved).TotalMinutes -lt 2)) {
+            Write-NtlikeLog -Message 'Redémarrage en cours : la suite l''attend.'
+            return $false
+        }
+
         $steps = @{}
         foreach ($entry in @($json.Steps)) {
             if ($null -eq $entry) { continue }
@@ -103,7 +132,9 @@ function Restore-NtlikeProgress {
 
         $script:NtlikeDoneSteps = $steps
         $script:NtlikeInterruptedStep = [int]$json.Running
+        $script:NtlikeInterruptedTries = [int]$json.Tries
         $script:NtlikeRestartCount = [int]$json.Restarts
+        $script:NtlikeNetworkMissing = [bool]$json.NetworkMissing
         $script:NtlikeStartTime = (New-Object System.DateTime(([long]$json.Started), ([System.DateTimeKind]::Utc))).ToLocalTime()
     }
     catch {
@@ -115,6 +146,7 @@ function Restore-NtlikeProgress {
     # Un redémarrage que NTLike n'a pas lancé compte aussi.
     if ($script:NtlikeInterruptedStep -gt 0) {
         $script:NtlikeRestartCount++
+        $script:NtlikePowerLost = Test-NtlikePowerLost -Since $saved
         # Sortie d'un processus aux arguments masqués, laissée par l'arrêt brutal.
         Remove-Item -Path (Join-Path $env:TEMP ('ntlike-{0}-*.txt' -f $script:NtlikeScriptName)) -Force -ErrorAction SilentlyContinue
     }
@@ -132,7 +164,7 @@ function Register-NtlikeResume {
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Resume' -f $scriptPath
     if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) {
-        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
         if (-not (Test-Path -LiteralPath $key)) { $null = New-Item -Path $key -Force }
         $null = New-ItemProperty -LiteralPath $key -Name 'NTLikeFirstLogonResume' -Value ('"{0}" {1}' -f $powershell, $arguments) -PropertyType String -Force
         return
@@ -155,7 +187,7 @@ function Register-NtlikeResume {
 
 function Unregister-NtlikeResume {
     if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) {
-        Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' -Name 'NTLikeFirstLogonResume' -ErrorAction SilentlyContinue
+        Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'NTLikeFirstLogonResume' -ErrorAction SilentlyContinue
         return
     }
 
@@ -168,8 +200,8 @@ function Unregister-NtlikeResume {
 }
 
 function Enable-NtlikeResume {
-    # Arme la reprise avant une étape qui peut redémarrer ; renvoie $false si aucun redémarrage n'est possible. -Certain :
-    # le redémarrage aura lieu quoi qu'il arrive, le nombre maximal ne compte pas.
+    # Arme la reprise ; renvoie $false si aucun redémarrage n'est possible. -Certain : au début de la phase, le nombre
+    # maximal ne compte pas.
     param([switch]$Certain)
     if ((-not $Certain) -and ($script:NtlikeRestartCount -ge $script:NtlikeMaximumRestarts)) {
         if (-not $script:NtlikeResumeRefused) {
@@ -210,11 +242,191 @@ function Suspend-NtlikePhase {
     param([string]$Reason)
 
     $script:NtlikeRestartCount++
-    Save-NtlikeProgress
     $script:NtlikeRestartPending = $true
+    Save-NtlikeProgress
     $script:NtlikeRebootRequested = $false
     $script:NtlikeRebootReasons.Clear()
     Write-NtlikeLog -Message ('Redémarrage intermédiaire {0} sur {1} après « {2} ».' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $Reason)
+}
+
+# Réglage de l'ouverture automatique. Winlogon retire 1 à AutoLogonCount à chaque ouverture ; à 0, il l'arrête.
+$script:NtlikeWinlogonKey = 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+
+function Get-NtlikeLogonValue {
+    param([Parameter(Mandatory = $true)][string]$Name)
+    try {
+        $found = Get-NtlikeRegistryValue -Key $script:NtlikeWinlogonKey -Name $Name
+        if ($found -and $found.Exists) { return $found.Data }
+    }
+    catch { }
+    return $null
+}
+
+function Set-NtlikeLogonValue {
+    # Un entier donne une valeur DWORD, un texte une valeur REG_SZ ; $null supprime la valeur.
+    param([Parameter(Mandatory = $true)][string]$Name, $Value)
+
+    $key = $script:NtlikeWinlogonKey -replace '^(\w+)', '$1:'
+    if ($null -eq $Value) {
+        Remove-ItemProperty -LiteralPath $key -Name $Name -Force -ErrorAction SilentlyContinue
+        return
+    }
+
+    $type = 'String'
+    if ($Value -is [int]) { $type = 'DWord' }
+    $null = New-ItemProperty -LiteralPath $key -Name $Name -Value $Value -PropertyType $type -Force -ErrorAction Stop
+}
+
+function Get-NtlikeAutoLogon {
+    # Ouverture automatique en place, mot de passe compris (jamais journalisé), ou $null. Domaine « . » : compte de ce poste.
+    # Pendant l'OOBE, Windows ouvre la session d'un compte à lui (defaultuser0) : elle n'est pas concernée.
+    $logon = @{}
+    foreach ($name in @('AutoAdminLogon', 'AutoLogonCount', 'DefaultUserName', 'DefaultDomainName', 'DefaultPassword')) {
+        $logon[$name] = Get-NtlikeLogonValue -Name $name
+    }
+
+    if (([string]$logon.AutoAdminLogon -ne '1') -or (-not $logon.DefaultUserName) -or ($logon.DefaultUserName -like 'defaultuser*')) { return $null }
+    if ((-not $logon.DefaultDomainName) -or ($logon.DefaultDomainName -eq $env:COMPUTERNAME)) { $logon.DefaultDomainName = '.' }
+    return $logon
+}
+
+function Restore-NtlikeAutoLogon {
+    # Windows peut arrêter l'ouverture automatique quand le poste rejoint un domaine : elle est remise telle qu'elle était.
+    param($Previous)
+
+    if ($null -eq $Previous) { return }
+    $current = Get-NtlikeAutoLogon
+    if (($null -ne $current) -and ($current.DefaultUserName -eq $Previous.DefaultUserName) -and ($current.DefaultDomainName -eq $Previous.DefaultDomainName) -and
+        (($null -eq $Previous.DefaultPassword) -or ($null -ne $current.DefaultPassword))) { return }
+
+    try {
+        foreach ($name in @('DefaultUserName', 'DefaultDomainName', 'DefaultPassword', 'AutoAdminLogon')) {
+            if ($null -ne $Previous[$name]) { Set-NtlikeLogonValue -Name $name -Value ([string]$Previous[$name]) }
+        }
+
+        if (($null -ne $Previous.AutoLogonCount) -and ($null -eq (Get-NtlikeLogonValue -Name 'AutoLogonCount'))) {
+            Set-NtlikeLogonValue -Name 'AutoLogonCount' -Value ([int]$Previous.AutoLogonCount)
+        }
+
+        Write-NtlikeLog -Message 'Ouverture de session automatique remise en place.'
+    }
+    catch {
+        Write-NtlikeLog -Message ('Ouverture de session automatique perdue : {0}' -f $_.Exception.Message) -Level Warning
+    }
+}
+
+function Test-NtlikeAutoLogonUser {
+    # Vrai si ce compte (DOMAINE\compte) est celui de l'ouverture automatique ; « Administrator » désigne le compte intégré dans toutes les langues.
+    param([string]$Account, [Parameter(Mandatory = $true)][string]$Expected)
+
+    if (-not $Account) { return $false }
+    if (($Account -split '\\')[-1] -eq ($Expected -split '\\')[-1]) { return $true }
+    if ($Expected -ne 'Administrator') { return $false }
+    try {
+        $sid = (New-Object System.Security.Principal.NTAccount($Account)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+        return ($sid -like 'S-1-5-21-*-500')
+    }
+    catch {
+        return $false
+    }
+}
+
+function Get-NtlikeConsoleUser {
+    # Compte de la session ouverte sur l'ordinateur (DOMAINE\compte), ou $null.
+    try { return (Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).UserName }
+    catch { return $null }
+}
+
+function Protect-NtlikeAutoLogon {
+    <#
+    .SYNOPSIS
+        Garde l'ouverture de session automatique jusqu'à la fin de la phase FirstLogon.
+    .DESCRIPTION
+        Appelée au début de chaque passage de PostSetup.ps1 et de FirstLogon.ps1, et avant chaque redémarrage de NTLike
+        (-BeforeRestart). Le nombre d'ouvertures à rendre à la fin de la phase est mis de côté (valeur NTLikeAutoLogonCount) :
+        celui du preset, moins la première, ou à défaut celui qui reste au premier passage de FirstLogon.ps1. AutoLogonCount
+        garde ensuite trois unités d'avance : une session peut s'ouvrir juste avant un redémarrage, puis juste après.
+        Sans élévation, FirstLogon.ps1 ne peut rien changer : PostSetup.ps1 rend seulement l'ouverture que consomme son
+        redémarrage.
+    #>
+    param([switch]$BeforeRestart)
+
+    try {
+        $system = $script:NtlikeContext -eq 'System'
+        if ((-not $system) -and (-not (Test-NtlikeElevated))) { return }
+        $logon = Get-NtlikeAutoLogon
+        if ($null -eq $logon) { return }
+        if ($BeforeRestart -and ($logon.DefaultDomainName -eq '.')) {
+            # Compte de ce poste : le poste a pu être renommé ou rejoindre un domaine.
+            $computer = Get-NtlikeRegistryValue -Key 'HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName' -Name 'ComputerName'
+            if ($computer -and $computer.Data) { Set-NtlikeLogonValue -Name 'DefaultDomainName' -Value ([string]$computer.Data) }
+        }
+
+        # Sans nombre, l'ouverture automatique ne s'arrête jamais.
+        if ($null -eq $logon.AutoLogonCount) { return }
+        $kept = Get-NtlikeLogonValue -Name 'NTLikeAutoLogonCount'
+        if ($null -eq $kept) {
+            $user = Get-NtlikeCurrentUser
+            if ($system) {
+                if (-not (Test-Path -LiteralPath (Join-Path $NtlikeRoot 'Scripts\FirstLogon.ps1') -PathType Leaf)) { return }
+                if (Test-Path -LiteralPath $script:NtlikeFirstLogonMarker -PathType Leaf) { return }
+                $user = Get-NtlikeConsoleUser
+            }
+
+            if ($script:NtlikeAutoLogonUser) {
+                if (-not (Test-NtlikeAutoLogonUser -Account $logon.DefaultUserName -Expected $script:NtlikeAutoLogonUser)) { return }
+                if ((-not $system) -and (-not (Test-NtlikeAutoLogonUser -Account $user -Expected $logon.DefaultUserName))) { return }
+                $kept = $script:NtlikeAutoLogonCount - 1
+            }
+            else {
+                if (-not (Test-NtlikeAutoLogonUser -Account $user -Expected $logon.DefaultUserName)) { return }
+                if ($system) {
+                    if ($BeforeRestart) { Set-NtlikeLogonValue -Name 'AutoLogonCount' -Value ([int]$logon.AutoLogonCount + 1) }
+                    return
+                }
+
+                $kept = $logon.AutoLogonCount
+            }
+
+            Set-NtlikeLogonValue -Name 'NTLikeAutoLogonCount' -Value ([int]$kept)
+            Write-NtlikeLog -Message 'Ouverture de session automatique gardée jusqu''à la fin de la première session.'
+        }
+
+        Set-NtlikeLogonValue -Name 'AutoLogonCount' -Value ([int]$kept + 3)
+    }
+    catch {
+        Write-NtlikeLog -Message ('Ouverture de session automatique : {0}' -f $_.Exception.Message) -Level Warning
+    }
+}
+
+function Unprotect-NtlikeAutoLogon {
+    # Fin de la phase FirstLogon : rend le nombre d'ouvertures mis de côté ; à 0, le mot de passe quitte aussitôt le registre.
+    try {
+        $kept = Get-NtlikeLogonValue -Name 'NTLikeAutoLogonCount'
+        if ($null -eq $kept) { return }
+        if (-not (Test-NtlikeElevated)) {
+            Write-NtlikeLog -Message 'Sans élévation, l''ouverture de session automatique reste active pour quelques redémarrages.' -Level Warning
+            return
+        }
+
+        # Un script a pu choisir entre-temps une ouverture automatique sans fin (sans nombre), ou pour un autre compte.
+        if ($null -ne (Get-NtlikeLogonValue -Name 'AutoLogonCount')) {
+            $logon = Get-NtlikeAutoLogon
+            $user = $script:NtlikeAutoLogonUser
+            if (-not $user) { $user = Get-NtlikeCurrentUser }
+            Set-NtlikeLogonValue -Name 'AutoLogonCount' -Value ([int]$kept)
+            if (([int]$kept -eq 0) -and ($null -ne $logon) -and (Test-NtlikeAutoLogonUser -Account $logon.DefaultUserName -Expected $user)) {
+                Set-NtlikeLogonValue -Name 'AutoAdminLogon' -Value '0'
+                Set-NtlikeLogonValue -Name 'DefaultPassword' -Value $null
+            }
+        }
+
+        Set-NtlikeLogonValue -Name 'NTLikeAutoLogonCount' -Value $null
+        Write-NtlikeLog -Message ('Ouvertures de session automatiques restantes : {0}.' -f [int]$kept)
+    }
+    catch {
+        Write-NtlikeLog -Message ('Ouverture de session automatique : {0}' -f $_.Exception.Message) -Level Warning
+    }
 }
 
 function Get-NtlikeFinalRestartPath { return (Join-Path $NtlikeRoot 'State\PostSetup.restart') }
@@ -231,16 +443,23 @@ function Test-NtlikeFinalRestartPending {
 }
 
 function Wait-NtlikePostSetup {
-    # La première ouverture de session peut avoir lieu entre deux redémarrages de la phase SetupComplete, ou pendant le délai
-    # du dernier : attend sa fin, ou l'arrêt de Windows ; la phase reprend à l'ouverture de session suivante.
+    # La première ouverture de session peut avoir lieu pendant la phase SetupComplete, ou pendant le délai de son dernier
+    # redémarrage : attend sa fin, ou l'arrêt de Windows ; la phase reprend à l'ouverture de session suivante.
     param([int]$TimeoutMinutes = 240)
 
     $pending = Test-NtlikeResumePending -Name 'PostSetup'
     if ((-not $pending) -and (-not (Test-NtlikeFinalRestartPending))) { return }
-    $null = Enable-NtlikeResume -Certain
     if ($pending) { Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.' }
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    $idle = 0
     while (Test-NtlikeResumePending -Name 'PostSetup') {
+        # Arrêtée sans redémarrage, elle ne reprend qu'au prochain démarrage.
+        if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { $idle = 0 } else { $idle++ }
+        if ($idle -gt 90) {
+            Write-NtlikeLog -Message 'La phase SetupComplete est arrêtée ; elle reprendra au prochain démarrage. La suite commence.' -Level Warning
+            return
+        }
+
         if ((Get-Date) -ge $deadline) {
             Write-NtlikeLog -Message ('La phase SetupComplete n''est toujours pas terminée après {0} min : la suite commence.' -f $TimeoutMinutes) -Level Warning
             return
@@ -260,6 +479,7 @@ function Invoke-NtlikeShutdown {
     # Redémarrage différé de 30 s : le script (et SetupComplete.cmd) se termine avant.
     param([Parameter(Mandatory = $true)][string]$Comment)
 
+    Protect-NtlikeAutoLogon -BeforeRestart
     $shutdown = Join-Path $env:SystemRoot 'System32\shutdown.exe'
     $null = Invoke-NtlikeProcess -FilePath $shutdown -ArgumentList ('/r /t 30 /c "{0}"' -f $Comment) -SuccessExitCodes @(0, 1190) -RetryExitCodes @() -TimeoutMinutes 5
     Write-NtlikeLog -Message 'Redémarrage programmé dans 30 secondes.'

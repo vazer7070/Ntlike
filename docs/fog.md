@@ -1,0 +1,227 @@
+# FOG et démarrage réseau
+
+Pages **FOG** et **PXE**, sections `deployment.fog` et `deployment.pxe` du preset ([référence](presets.md#fog)), commandes
+[`ntlike fog`](cli.md#fog) et [`ntlike pxe`](cli.md#pxe). NTLike vise FOG 1.8.
+
+![Page FOG](images/fog.png)
+
+## Connexion
+
+1. Dans FOG, **Administration** > **API** > **API Tokens** : créer un jeton et le copier, FOG ne le montre qu'une fois.
+2. Dans NTLike, page **FOG** : saisir l'adresse, `https://fog.contoso.local/fog`.
+3. **Connexion**, **Identifiants** : coller le jeton, puis **Connecter**.
+
+| Identifiant | Quand |
+|---|---|
+| Jeton de l'API (`fog_…`) | Cas général. |
+| Client OAuth 2 | Compte de service déclaré dans FOG. |
+| Jetons d'API et d'utilisateur | FOG sans jetons `fog_…`. |
+| Compte de l'interface web, en plus | Envoi du WinPE, groupes d'un profil d'inscription, snapins des groupes, place des disques. |
+
+**Certificat.** FOG a sa propre autorité, que Windows ne connaît pas. **Accepter le certificat** lit l'autorité publiée par le serveur et garde
+son empreinte. La comparer avec la ligne **Root** de **FOG Configuration** > **Certificates**. `ntlike fog test` affiche l'empreinte,
+`--ca-fingerprint` l'accepte.
+
+```powershell
+$env:FOG_TOKEN = Read-Host 'Jeton'
+ntlike fog test --server https://fog.contoso.local/fog --token-env FOG_TOKEN
+ntlike fog status --server https://fog.contoso.local/fog --token-env FOG_TOKEN
+```
+
+## Publier
+
+**Image** : cocher **Publier pour FOG pendant la construction**, puis dans **Publication** ce qui doit être écrit sur le serveur. **Publier
+maintenant…** le fait sans reconstruire ; un aperçu montre d'abord les différences.
+
+| Élément | Effet dans FOG |
+|---|---|
+| **Créer ou mettre à jour l'image** | Définition de l'image : nom (40 caractères au plus), système, type, dossier. Son contenu vient d'une capture. |
+| **Envoyer les snapins** | Un snapin par logiciel, avec ses fichiers. Seuls ceux qui ont changé sont renvoyés. |
+| **Envoyer WinPE** | WinPE du [kit réseau](wds.md#kit-réseau) et son entrée dans le menu PXE. |
+| **Valeurs Active Directory du serveur** | Domaine, unité d'organisation et compte de jonction par défaut. |
+| **Groupes associés** | Créés s'ils manquent ; leurs postes reçoivent l'image, les snapins et, sur demande, le domaine. |
+
+NTLike ne supprime rien sur le serveur. Après un échec, relancer : ce qui est déjà fait n'est pas refait.
+
+```powershell
+ntlike fog publish poste.ntlike.json --what-if
+ntlike fog publish poste.ntlike.json --yes
+```
+
+## Remplir l'image : capture
+
+### Sans sysprep
+
+**Capture**, **Capturer l'image à la fin de la construction**. NTLike applique l'image sur un disque virtuel, crée une machine Hyper-V, l'inscrit
+dans FOG et lance la capture. Windows n'a jamais démarré : sysprep est inutile, chaque poste fait sa première installation. La machine et son
+hôte sont supprimés ensuite.
+
+Il faut Hyper-V sur l'ordinateur de construction et un commutateur externe relié au réseau de FOG. Valeurs par défaut : 4096 Mo, disque de
+40 Go, 120 minutes au plus. `ntlike fog capture` relance la capture seule.
+
+### Avec une machine de référence
+
+Pour une image personnalisée à la main ou des logiciels qui doivent déjà être installés :
+
+1. Partir du modèle **Référence FOG (capture sysprep)** et construire l'ISO.
+2. Installer la machine de référence avec cette ISO, l'inscrire dans FOG, la personnaliser.
+3. Copier `C:\NTLike\Output\FOG\CaptureKit` sur une clé ou un partage, pas sur le disque capturé.
+4. Dans une console PowerShell d'administrateur, sur cette machine :
+
+   ```powershell
+   powershell.exe -ExecutionPolicy Bypass -File .\prepare-capture.ps1 -CreateCaptureTask
+   ```
+
+5. La machine s'arrête. La démarrer par le réseau : FOG capture.
+
+Ne pas lancer ce script depuis un snapin, une tâche SYSTEM ou `SetupComplete.cmd` : sysprep n'y est pas pris en charge. BitLocker et le
+chiffrement automatique doivent être désactivés (réglage « chiffrement automatique du disque », dans **Réglages**).
+
+La post-installation s'exécute sur la machine de référence, pas sur les postes. Pour ceux-ci, confier le nom et le domaine au
+[client FOG](domaine.md#client-fog).
+
+## Postes
+
+**Postes** liste les hôtes de FOG. Cocher plusieurs lignes, puis **Modifier…** ou **Lancer une tâche…** les traite ensemble ; seuls les champs
+remplis sont écrits.
+
+**Importer…** lit un CSV : séparateur, encodage et colonnes sont reconnus, et **Vérifier** montre chaque ligne avant l'écriture.
+
+```text
+Nom;MAC;Image;Groupes
+PC-0001;AA-BB-CC-00-00-01;W11;Salle 12
+PC-0002;AA-BB-CC-00-00-02;W11;Salle 12
+```
+
+```powershell
+ntlike fog hosts import postes.csv --preset poste.ntlike.json --what-if
+ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12" --update --yes
+```
+
+Le CSV exporté par FOG est accepté tel quel. FOG n'y met ni le mot de passe de jonction ni la clé de produit.
+
+**Inscription** : un poste inconnu qui démarre par le réseau s'inscrit et reçoit l'image. Son nom vient du numéro de série
+(`PC-{SYSSERIAL}`), d'un compteur (`S12-***`) ou de l'adresse MAC. **Démarrée par défaut par les postes inconnus** efface sans aucune question
+tout ordinateur inconnu qui démarre par le réseau.
+
+## Tâches
+
+**Lancer une tâche…** : déploiement, capture, multicast, snapins, inventaire, réveil, effacement du disque, mot de passe Windows… maintenant, à
+une date ou répétée. **Tâches** les suit et les annule.
+
+```powershell
+ntlike fog task deploy --group "Salle 12" --preset poste.ntlike.json --yes
+ntlike fog task start multicast --group "Salle 12" --preset poste.ntlike.json --yes
+ntlike fog task list --preset poste.ntlike.json
+```
+
+- Tous les postes d'un groupe doivent avoir une image, sinon FOG refuse la tâche.
+- Un multicast envoie à tous la même image, celle de l'hôte au plus petit numéro.
+- Les dates sont à l'heure du serveur FOG.
+
+## Pilotes par modèle
+
+1. **Pilotes** : cocher **Installer les pilotes du modèle au déploiement**.
+2. **Ajouter** : modèle et dossier de `.inf`, ou **Pack…** pour un pack Dell, HP ou Lenovo. **Modèles des postes de FOG** reprend ceux que FOG a
+   inventoriés ; **Modèle de cet ordinateur** donne le nom exact.
+3. **Accès SSH** : serveur, compte, mot de passe ou clé. **Lire et accepter** garde l'empreinte du serveur.
+4. **Envoyer maintenant**, ou à la construction.
+
+Au déploiement, FOG compare le modèle du poste, copie ses pilotes dans `C:\Windows\Setup\NTLikeDrivers`, et Windows les installe au premier
+démarrage. Sans SSH, les fichiers et `install.sh` sont dans `C:\NTLike\Output\FOG\Drivers`, à copier et lancer sur le serveur. `install.sh
+--remove` retire tout.
+
+## Snapins
+
+**Fichiers**, **Snapins** : chaque logiciel de la page **Logiciels** devient un snapin, avec ses conditions, sa détection, ses arguments et ses
+fichiers. Le choix **Snapin FOG** de chaque logiciel décide :
+
+| Choix | Dans l'image | Snapin |
+|---|---|---|
+| Image et snapin | oui | oui |
+| **Snapin seulement** | non | oui |
+| **Image seulement** | oui | non |
+
+Un snapin s'exécute sous le compte SYSTEM, sans session ouverte, une fois par ordinateur. Ses arguments secrets sont lisibles par les
+administrateurs du serveur FOG.
+
+## Client FOG
+
+**Client** installe l'agent dans Windows. Fournir le `.msi` téléchargé depuis le serveur FOG, ou son adresse. Le client sert au nom, au domaine,
+aux snapins et aux redémarrages.
+
+## Menu PXE
+
+**Menu PXE** règle l'attente, l'entrée par défaut, le démarrage sur le disque et les entrées du serveur, WinPE compris.
+
+## DHCP et démarrage réseau
+
+Page **PXE** : choisir le serveur DHCP, donner l'adresse du serveur TFTP (celle de FOG), puis **Générer…**. Les fichiers vont dans
+`C:\NTLike\Output\PXE`.
+
+![Page PXE](images/pxe.png)
+
+```powershell
+ntlike pxe config poste.ntlike.json -o pxe --dhcp windows --dhcp dnsmasq --tftp 192.168.1.10
+```
+
+| Serveur | Fichier | Usage |
+|---|---|---|
+| DHCP de Windows Server | `Set-NtlikePxeDhcp.ps1` | Lancer sur le serveur. Se relance sans risque ; `-Remove` retire tout. |
+| DHCP qu'on ne peut pas modifier | `dnsmasq-proxy.conf` | Copier dans `/etc/dnsmasq.d` d'une machine du même réseau. |
+| ISC dhcpd | `dhcpd.conf` ou `dhcpd-pxe.conf` | Fichier complet si l'étendue est renseignée, sinon extrait à inclure. |
+| Kea | `kea-dhcp4.conf` ou `kea-client-classes.json` | De même. |
+
+Chaque type de poste reçoit son fichier, d'après l'option DHCP 93. Ne pas remplir en plus les options 66 et 67 de l'étendue : elles imposeraient
+le même fichier à tous.
+
+| Poste | Fichier par défaut | Secure Boot |
+|---|---|---|
+| BIOS | `undionly.kkpxe` | — |
+| UEFI x64 | `secureboot/snponly-shimx64.efi` | accepté |
+| UEFI ARM64 | `secureboot/arm64-efi/snponly-shimaa64.efi` | accepté |
+| UEFI 32 bits | `i386-efi/snponly.efi` | non |
+
+Avec Secure Boot, le menu de FOG s'affiche sans préparation. Le système de capture et de déploiement de FOG est signé par votre serveur : enrôler
+une fois sa clé sur chaque poste, par l'entrée Secure Boot du menu de FOG, ou désactiver Secure Boot le temps du déploiement.
+
+Le démarrage HTTP des postes UEFI demande une adresse web qui publie le dossier TFTP. L'installation de FOG n'en crée pas.
+
+### Diagnostic
+
+**Diagnostic**, **Tester le démarrage réseau** se présente au réseau comme un poste de chaque type, montre les serveurs qui répondent et lit les
+fichiers annoncés. Lancer en administrateur, sur le réseau des postes ; le pare-feu doit laisser entrer UDP 68.
+
+```powershell
+ntlike pxe test --tftp 192.168.1.10
+```
+
+Chaque constat vient avec son remède.
+
+## Gros fichiers
+
+- Un `boot.wim` passe par HTTP, pas par TFTP. Mesure avec 97 Mo sur une machine émulée : 9 s en UEFI, 40 s en BIOS.
+- L'installation de FOG limite un envoi à 3000 Mo (`post_max_size` et `upload_max_filesize` de PHP). Pour un snapin plus gros, augmenter les deux
+  sur le serveur.
+- Les pilotes passent par SSH, sans cette limite.
+
+## Plusieurs nœuds de stockage
+
+FOG recopie les images et les snapins sur les nœuds du groupe. Il ne recopie pas `/images/drivers` : sur les autres nœuds, le poste affiche
+« dossier absent » et continue sans pilotes. Copier ce dossier sur chaque nœud, par exemple avec `rsync`.
+
+`ntlike fog status` donne l'état et la place de chaque nœud.
+
+## Ce qui a été essayé
+
+Serveur FOG 1.8.1 et machines virtuelles QEMU :
+
+| Point | Résultat |
+|---|---|
+| Connexion, publication, postes, import, tâches, multicast, menu | fonctionne |
+| ISC dhcpd, Kea, dnsmasq en proxyDHCP | BIOS, UEFI x64, UEFI HTTP |
+| Secure Boot, clés de Microsoft | jusqu'au menu de FOG |
+| Capture puis déploiement | en BIOS, par NFS |
+| Pilotes par modèle | modèle reconnu, fichiers copiés |
+
+Le reste est dans [limites.md](limites.md#fog-et-démarrage-réseau).

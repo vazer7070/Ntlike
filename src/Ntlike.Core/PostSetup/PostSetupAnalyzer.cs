@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -59,6 +60,7 @@ internal static partial class PostSetupAnalyzer
             DeletePayload = options.DeletePayloadWhenDone,
             RebootWhenDone = rebootWhenDone,
             MaximumRestarts = Math.Max(0, options.MaximumRestarts),
+            AutoLogon = UnattendAccounts.AutomaticAdministrator(unattend) is { } administrator ? (administrator, Math.Max(1, unattend.AutoLogon.LogonCount)) : null,
             WingetUseClientModule = options.WingetUseClientModule,
             ChocolateyBootstrapUrl = (options.ChocolateyBootstrapUrl ?? string.Empty).Trim(),
             HasCandidates = hasCandidates,
@@ -632,6 +634,15 @@ internal static partial class PostSetupAnalyzer
                 || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)))
         {
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.AnswerFileCleanupDeferred, "Avec AutoLogon ou FirstLogonCommands, le fichier de réponses est supprimé après la première ouverture de session.", "postSetup.cleanupAnswerFiles", $"La tâche planifiée {PostSetupPaths.DeferredTaskFullName} supprime ses copies une fois FirstLogon.ps1 terminé, au plus {PostSetupPlanner.AnswerFileCleanupGraceHours} heures après l'ouverture de session.");
+        }
+
+        if (model.NeedsPostSetup
+            && (model.RebootWhenDone || model.SoftwareFor(PostSetupPhase.SetupComplete).Any())
+            && unattend.Enabled
+            && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+            && unattend.FirstLogonCommands.Any(c => c.Enabled))
+        {
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.FirstLogonCommandsCut, "Un redémarrage de la post-installation peut couper les commandes de première session.", "unattend.firstLogonCommands", "Placez-les plutôt dans la post-installation, à la première ouverture de session : cette phase attend la fin de l'installation et reprend après un redémarrage.");
         }
 
         if (model.NeedsFirstLogon)

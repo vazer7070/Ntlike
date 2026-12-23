@@ -91,8 +91,15 @@ public sealed class RemovalPatterns
     public string? Match(params string?[] names)
     {
         ArgumentNullException.ThrowIfNull(names);
-        var pattern = Remove.FirstOrDefault(p => names.Any(n => Wildcard.IsMatch(n, p)));
+        var pattern = Matching(names).FirstOrDefault();
         return pattern is null || IsKept(names) ? null : pattern;
+    }
+
+    /// <summary>Tous les motifs de retrait qui désignent l'un des noms, même si l'élément est conservé.</summary>
+    public IEnumerable<string> Matching(params string?[] names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        return Remove.Where(p => names.Any(n => Wildcard.IsMatch(n, p)));
     }
 
     /// <summary>Vrai si l'un des noms est désigné par un motif <c>!</c>.</summary>

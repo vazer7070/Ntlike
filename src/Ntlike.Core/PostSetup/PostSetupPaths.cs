@@ -79,6 +79,9 @@ public static class PostSetupPaths
     /// <summary>Valeur RunOnce de la machine (repli de FirstLogon.ps1) ; « ! » : supprimée après l'exécution.</summary>
     public const string RunOnceValueName = "!NTLikeFirstLogon";
 
+    /// <summary>Valeur de Winlogon où la post-installation met de côté le nombre d'ouvertures de session automatiques à rendre.</summary>
+    internal const string AutoLogonValueName = "NTLikeAutoLogonCount";
+
     /// <summary>Ordre de la commande FirstLogonCommands contribuée (après les commandes du preset).</summary>
     public const int FirstLogonCommandOrder = 1000;
 

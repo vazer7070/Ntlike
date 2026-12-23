@@ -286,7 +286,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `fonts` | Polices (.ttf, .otf, .ttc) ou dossiers de polices. |
 | `printers` | Imprimantes : `name` (ou `\\serveur\imprimante`), `host` (adresse IP ou nom), `driverName`, `driverInf`, `enabled`. |
 | `policies` | Stratégies locales : `path` (`Registry.pol`, dossier `GroupPolicy` ou sauvegarde d'une GPO), `scope` (`computer`, `user`), `enabled`. |
-| `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. |
+| `power` | Alimentation : `plan` (`keep`, `balanced`, `highPerformance`, `powerSaver`, `ultimate`), `planFile` (.pow), `displayTimeoutAc`, `displayTimeoutDc`, `sleepTimeoutAc`, `sleepTimeoutDc` (minutes, `0` : jamais), `hibernate`. Un réglage imposé par une stratégie de groupe reste inchangé (avertissement dans le journal). |
 
 Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices, stratégies `Registry.pol` et scripts de stratégie
 (démarrage, arrêt, ouverture et fermeture de session) sont écrits dans l'image. Les Préférences d'une GPO, que la stratégie
@@ -344,9 +344,9 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 | `registeredOwner`, `registeredOrganization` | — | Propriétaire et organisation enregistrés. |
 | `localAccounts` | `[]` | Comptes locaux : `name` (20 caractères au plus), `displayName`, `description`, `password` (secret), `isAdministrator` (`true`). |
 | `enableBuiltInAdministrator`, `administratorPassword` | `false`, — | Administrateur intégré et son mot de passe (secret). |
-| `autoLogon` | désactivée | Ouverture de session automatique : `enabled`, `username`, `password` (secret), `logonCount` (`1`), `domain`. |
+| `autoLogon` | désactivée | Ouverture de session automatique : `enabled`, `username`, `password` (secret), `logonCount` (`1` ; les redémarrages de la post-installation ne comptent pas pour un administrateur), `domain`. |
 | `hideOnlineAccountScreens`, `hideLocalAccountScreen`, `hideEulaPage`, `hideOemRegistration` | `true` | Écrans de l'OOBE masqués. |
-| `hideWirelessSetup` | `false` | Masque l'écran de connexion sans fil. |
+| `hideWirelessSetup` | si un compte est fourni | Masque la page « Connexion à un réseau », qui arrête sinon l'installation d'un poste sans réseau. |
 | `protectYourPc` | `off` | Réglages de confidentialité de l'OOBE : `recommended`, `updatesOnly` ou `off`. |
 | `bypassNetworkRequirement` | `false` | Termine l'OOBE sans connexion Internet (BypassNRO, de moins en moins fiable : préférez un compte local). |
 | `acceptEula`, `disableCeip`, `skipAutoActivation` | `true`, `true`, `false` | Licence, programme d'amélioration, activation automatique. |
@@ -376,7 +376,7 @@ que depuis le support : ils demandent `writeToMedia`.
 | `domain.localAdministrators` | `[]` | Groupes ou comptes du domaine ajoutés aux administrateurs locaux après la jonction : `CORP\Support-Postes`, `support@corp.contoso.local`, ou le nom seul si `domain.domain` est renseigné. |
 | `postSetup.software` | `[]` | Logiciels (tableau suivant). |
 | `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`, ou `registry` : texte ou fichier .reg importé par `reg.exe`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution), ainsi que `secretArguments`, `workingDirectory`, `conditions`, `restartAfter` et `registryView` décrits plus bas. |
-| `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction). |
+| `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction) ; 90 s au plus après une première attente vaine. |
 | `postSetup.cleanupAnswerFiles` | `true` | Supprime les copies du fichier de réponses (qui peuvent contenir des secrets) à la fin. |
 | `postSetup.deletePayloadWhenDone` | `true` | Supprime les installateurs copiés dans l'image une fois l'installation terminée. |
 | `postSetup.rebootWhenDone` | `false` | Redémarre à la fin de la post-installation. |
@@ -657,8 +657,8 @@ l'ordinateur.
 | `wallpapers` | Fonds d'écran et thèmes | Seul le fond d'écran par défaut reste proposé. |
 | `demo-content` | Contenu de démonstration | Plus de mode magasin, de vidéos de test ni d'écrans de veille 3D. |
 
-Les réglages du preset priment sur ceux d'un ensemble : un service de `services.changes`, une valeur de `registry` ou un motif `!`
-est respecté.
+Les réglages du preset priment sur ceux d'un ensemble : un service de `services.changes`, une valeur de `registry` (réglage,
+fichier .reg ou opération) ou un motif `!` est respecté.
 
 ## Secrets
 
@@ -843,9 +843,9 @@ dépôt. Ils ne contiennent aucun secret en clair (saisie à la construction ou 
 
 | Fichier | Nom | Scénario |
 |---|---|---|
-| `windows11-pro-allege.ntlike.json` | Windows 11 Pro allégé (poste autonome) | Applications grand public retirées, télémétrie et suggestions réduites, compte local dont le mot de passe est demandé à la construction, ISO. |
-| `windows11-entreprise-domaine-hors-ligne.ntlike.json` | Windows 11 Entreprise + domaine (jonction hors ligne) | Jonction hors ligne avec un fichier `djoin` par poste, pilotes et mises à jour intégrés, .NET Framework 3.5. |
-| `reference-fog-sysprep.ntlike.json` | Référence FOG (capture sysprep) | Image de référence capturée par FOG : client FOG en https, kit de capture, jetons lus dans des variables d'environnement. |
+| `windows11-pro-allege.ntlike.json` | Windows 11 Pro allégé (poste autonome) | Applications grand public retirées, télémétrie et suggestions réduites, compte local dont le mot de passe est demandé à la construction, 7-Zip, VLC et Firefox par winget, ISO. |
+| `windows11-entreprise-domaine-hors-ligne.ntlike.json` | Windows 11 Entreprise + domaine (jonction hors ligne) | Jonction hors ligne avec un fichier `djoin` par poste, pilotes et mises à jour intégrés, .NET Framework 3.5. À fournir à côté du preset : `Domaine\PC-0042.txt`, dossiers `Pilotes` et `MisesAJour`. |
+| `reference-fog-sysprep.ntlike.json` | Référence FOG (capture sysprep) | Image de référence capturée par FOG : client FOG en https, kit de capture, jetons lus dans des variables d'environnement. À fournir à côté du preset : `FOG\fog-agent-x64.msi`. |
 | `deploiement-wds.ntlike.json` | Déploiement WDS | Image importée dans WDS avec un fichier de réponses sans secret, démarrage sur le WinPE du kit réseau. |
 | `kit-deploiement-reseau-winpe.ntlike.json` | Kit de déploiement réseau WinPE | WinPE démarré depuis le menu iPXE de FOG, nom tiré du numéro de série, jonction au domaine après l'installation. |
 
@@ -1091,6 +1091,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-120` | Avertissement | Application système à supprimer dont Windows dépend. |
 | `NTL-COMP-121` | Avertissement | Service à supprimer dont Windows dépend. |
 | `NTL-COMP-122` | Avertissement | Un script de la post-installation ajoute une fonctionnalité, une capacité ou une mise à jour, ce que `trimComponentStore` rend impossible. |
+| `NTL-COMP-123` | Avertissement | Fonctionnalité ou capacité ajoutée, alors qu'un ensemble de `removeBundles` retire les fichiers ou les services dont elle a besoin. |
 
 ### Mises à jour
 
@@ -1340,7 +1341,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-POST-128` | Avertissement | `embed` sans effet : fichier local, déjà copié, ou paquet Chocolatey. |
 | `NTL-POST-129` | Avertissement | `minimumBuild` plus grand que `maximumBuild` : l'élément n'est jamais exécuté. |
 | `NTL-POST-130` | Avertissement | `restartAfter` dans la phase `everyUserFirstLogon` : sans effet. |
-| `NTL-POST-131` | Avertissement | Ouvertures de session automatiques trop peu nombreuses pour les redémarrages de la phase `firstLogon`. |
+| `NTL-POST-131` | Avertissement | Ouvertures de session automatiques trop peu nombreuses pour les redémarrages de la phase `firstLogon` (compte non administrateur). |
 | `NTL-POST-132` | Erreur | `workingDirectory` invalide. |
 | `NTL-POST-133` | Avertissement | `maximumRestarts` à 0 ou moins : `restartAfter` est sans effet. |
 | `NTL-POST-134` | Avertissement | Script de Chocolatey en http : il peut être modifié en chemin. |

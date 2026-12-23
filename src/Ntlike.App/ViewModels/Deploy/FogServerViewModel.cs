@@ -32,8 +32,8 @@ public sealed partial class FogServerViewModel : FogSectionViewModel
 
     public string ServerUrl
     {
-        get => Fog.ServerUrl;
-        set => ChangeConnection(Fog.ServerUrl, (value ?? string.Empty).Trim(), v => Fog.ServerUrl = v, nameof(ServerUrl), nameof(IsHttp));
+        get => Typed.Show(Fog.ServerUrl);
+        set => ChangeConnection(Fog.ServerUrl, Typed.Keep(value, (value ?? string.Empty).Trim()), v => Fog.ServerUrl = v, nameof(ServerUrl), nameof(IsHttp));
     }
 
     /// <summary>Dernier serveur auquel cet ordinateur s'est connecté.</summary>
@@ -70,8 +70,8 @@ public sealed partial class FogServerViewModel : FogSectionViewModel
 
     public string? OAuthClientId
     {
-        get => Fog.OAuthClientId;
-        set => ChangeConnection(Fog.OAuthClientId, Optional(value), v => Fog.OAuthClientId = v, nameof(OAuthClientId));
+        get => Typed.Show(Fog.OAuthClientId);
+        set => ChangeConnection(Fog.OAuthClientId, Typed.Keep(value, Optional(value)), v => Fog.OAuthClientId = v, nameof(OAuthClientId));
     }
 
     public FogSecretFieldViewModel OAuthClientSecret { get; }
@@ -95,8 +95,8 @@ public sealed partial class FogServerViewModel : FogSectionViewModel
 
     public string? CaFingerprint
     {
-        get => Fog.CaFingerprint;
-        set => ChangeConnection(Fog.CaFingerprint, Optional(value), v => Fog.CaFingerprint = v, nameof(CaFingerprint));
+        get => Typed.Show(Fog.CaFingerprint);
+        set => ChangeConnection(Fog.CaFingerprint, Typed.Keep(value, Optional(value)), v => Fog.CaFingerprint = v, nameof(CaFingerprint));
     }
 
     public string? CaCertificatePath

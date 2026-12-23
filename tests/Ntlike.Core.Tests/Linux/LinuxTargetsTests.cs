@@ -40,6 +40,19 @@ public sealed class LinuxTargetsTests
     }
 
     [Fact]
+    public void Ids_read_in_an_image_become_safe_and_different_names()
+    {
+        string[] ids = ["Poste d'essai", "Poste-d-essai", "poste d essai", ".cache", "$(id)", "é", "-", new string('a', 200), new string('a', 201), "ubuntu.server_1"];
+        var image = Desktop with { Variants = [.. ids.Select(i => new LinuxVariant { Id = i, Layers = ["minimal"], Languages = new Dictionary<string, string> { ["fr;x"] = "minimal.fr" } })] };
+
+        var targets = LinuxTargets.Of(image, new LinuxImageOptions { Variants = { "POSTE D'ESSAI" }, Languages = { "fr;x" } });
+        Assert.Equal("Poste-d-essai-fr-x", Assert.Single(targets).Id);
+
+        targets = LinuxTargets.Of(image, new LinuxImageOptions { ModifyLive = true });
+        Assert.Equal(["Poste-d-essai", "Poste-d-essai-2", "poste-d-essai-3", "cache", "id", "x", "x-2", new string('a', 60), new string('a', 60) + "-2", "ubuntu.server_1", "live"], targets.Select(t => t.Id));
+    }
+
+    [Fact]
     public void An_image_without_variants_is_one_system()
     {
         var target = Assert.Single(LinuxTargets.Of(new LinuxImageInfo { Kind = LinuxImageKind.DebianInstaller, Name = "Debian" }, new LinuxImageOptions()));

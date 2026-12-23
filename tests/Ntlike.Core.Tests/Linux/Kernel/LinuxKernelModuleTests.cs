@@ -111,6 +111,23 @@ public sealed class LinuxKernelModuleTests
         Assert.Single(LinuxStepTrial.Scripts(plan), s => s.Body == "ntl_kernel_finish");
     }
 
+    [Fact]
+    public void Headers_shared_by_the_flavours_of_a_kernel_leave_with_the_last_one()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Tools = """
+            dpkg-query() { printf 'installed %s\n' linux-image-7.0.0-56-generic linux-hwe-7.0-headers-7.0.0-56 linux-hwe-7.0-tools-7.0.0-56 linux-tools-common linux-libc-dev linux-firmware linux-headers-6.8.0-31; }
+            """;
+        Assert.Equal("linux-image-7.0.0-56-generic linux-hwe-7.0-headers-7.0.0-56 linux-hwe-7.0-tools-7.0.0-56\nlinux-image-7.0.0-56-generic\n", LinuxStepTrial.Functions(Tools, """
+            NTL_KERNELS=(7.0.0-56-generic); ntl_kernel_owned 7.0.0-56-generic; echo "${NTL_FOUND[*]}"
+            NTL_KERNELS=(7.0.0-56-generic 7.0.0-56-lowlatency); ntl_kernel_owned 7.0.0-56-generic; echo "${NTL_FOUND[*]}"
+            """));
+    }
+
     private static LinuxPlanContext Context(LinuxImageInfo image, Action<LinuxKernelOptions> change)
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };

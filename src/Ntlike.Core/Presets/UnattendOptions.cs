@@ -157,7 +157,11 @@ public sealed class UnattendOptions
 
     public bool HideOnlineAccountScreens { get; set; } = true;
 
-    public bool HideWirelessSetup { get; set; }
+    /// <summary>
+    /// Masque la page de connexion à un réseau, qui arrête l'installation d'un poste sans réseau ; null = si un compte est fourni
+    /// (<see cref="Unattend.UnattendAccounts.AreProvided"/>).
+    /// </summary>
+    public bool? HideWirelessSetup { get; set; }
 
     public bool HideLocalAccountScreen { get; set; } = true;
 

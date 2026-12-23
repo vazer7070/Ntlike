@@ -86,6 +86,19 @@ public class ComponentCatalogTests
         Assert.Equal(AppxCatalog.Default.Entries.Count, AppxCatalog.Default.ForBuild(null).Count);
     }
 
+    /// <summary>Contenu d'une image 25H2 d'origine : WMIC y est installé ; PowerShell 2.0 et la fonctionnalité d'Internet Explorer n'existent plus.</summary>
+    [Theory]
+    [InlineData("capability-wmic", true, true)]
+    [InlineData("capability-snipping-tool-legacy", true, true)]
+    [InlineData("feature-powershell-v2", true, false)]
+    [InlineData("feature-internet-explorer-optional", true, false)]
+    public void BuildLimits_FollowTheContentOf25H2(string id, bool in26100, bool in26200)
+    {
+        var entry = ComponentCatalogs.Find(id)!;
+
+        Assert.Equal((in26100, in26200), (entry.AppliesToBuild(26100), entry.AppliesToBuild(26200)));
+    }
+
     [Fact]
     public void FindByName_PrefersExactNames_ThenFamilies()
     {

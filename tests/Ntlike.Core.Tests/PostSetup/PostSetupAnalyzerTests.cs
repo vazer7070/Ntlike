@@ -57,6 +57,7 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.UnlimitedTimeout, IssueSeverity.Warning, "script-delai-illimite")]
     [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-reporte")]
     [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-autologon")]
+    [InlineData(PostSetupIssueCodes.FirstLogonCommandsCut, IssueSeverity.Warning, "commandes-session")]
     [InlineData(PostSetupIssueCodes.OemKeySkipsSetupComplete, IssueSeverity.Info, "cle-oem")]
     [InlineData(PostSetupIssueCodes.EmptyHook, IssueSeverity.Warning, "extrait-vide")]
     [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Warning, "chocolatey-http")]
@@ -501,6 +502,11 @@ public class PostSetupAnalyzerTests
                 preset.Unattend.Enabled = true;
                 preset.Unattend.AutoLogon.Enabled = true;
                 Add(Exe("7-Zip"));
+                break;
+            case "commandes-session":
+                preset.Unattend.Enabled = true;
+                preset.Unattend.FirstLogonCommands.Add(new UnattendCommand { CommandLine = "cmd.exe /c echo x" });
+                preset.PostSetup.RebootWhenDone = true;
                 break;
             case "cle-oem":
                 info = TestContexts.Windows11Pro();

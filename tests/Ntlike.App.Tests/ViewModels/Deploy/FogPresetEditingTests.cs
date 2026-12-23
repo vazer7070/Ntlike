@@ -298,6 +298,37 @@ public class FogPresetEditingTests
         Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", host.Fog.ClientMsiSha256);
     }
 
+    /// <summary>Les jetons sont développés comme à la planification, qui refuse un chemin relatif.</summary>
+    [Fact]
+    public async Task ClientHash_ReadsAPathWithATokenLikeThePlan()
+    {
+        using var host = new FogHost();
+        var client = host.Page.Client;
+        var folder = Directory.CreateTempSubdirectory("ntlike-msi").FullName;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, "FOGService.msi"), "abc");
+            host.Host.Session.Settings.WorkspaceRoot = folder;
+            client.MsiPath = " {workspace}/FOGService.msi";
+            await client.ComputeHashCommand.ExecuteAsync(null);
+            Assert.Null(client.Operation.Error);
+            Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", host.Fog.ClientMsiSha256);
+
+            client.MsiPath = "{workspace}/absent.msi";
+            await client.ComputeHashCommand.ExecuteAsync(null);
+            Assert.StartsWith("Fichier introuvable : ", client.Operation.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("{workspace}", client.Operation.Error, StringComparison.Ordinal);
+
+            client.MsiPath = "FOGService.msi";
+            await client.ComputeHashCommand.ExecuteAsync(null);
+            Assert.Equal("Chemin complet attendu : FOGService.msi", client.Operation.Error);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task CaptureSwitches_AreProposed_AndTheNameStaysFree()
     {

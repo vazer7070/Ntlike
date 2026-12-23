@@ -5,6 +5,7 @@ using Ntlike.App.Tests.ViewModels.Registry;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Tests.ViewModels.Remove;
@@ -68,6 +69,20 @@ public class FilesViewModelTests
         windows.IsExpanded = true;
         await page.Explorer.Loading;
         Assert.Equal(2, image.Inventory.Calls.Count(c => c.StartsWith("ListFolder", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(true, true, "\nCaché, système")]
+    [InlineData(true, false, "\nCaché")]
+    [InlineData(false, true, "\nSystème")]
+    [InlineData(false, false, "")]
+    public async Task Les_attributs_cache_et_systeme_se_voient(bool isHidden, bool isSystem, string expected)
+    {
+        using var image = CreateImage();
+        var page = await OpenAsync(image);
+        var row = Row(page, "Windows");
+        row.Info = new ImageFileInfo("Windows") { IsDirectory = true, IsHidden = isHidden, IsSystem = isSystem };
+        Assert.Equal((isHidden || isSystem, "Windows" + expected), (row.IsHidden, row.ToolTip));
     }
 
     [Fact]
@@ -256,6 +271,27 @@ public class FilesViewModelTests
         Assert.Equal("exe", files.Files[@"D:\Sortie\explorer.exe"]);
         Assert.Equal("image", files.Files[@"D:\Sortie\Wallpaper\img0.jpg"]);
         Assert.DoesNotContain(image.Host.Dialogs.Messages, m => m.Kind == "error");
+    }
+
+    [Fact]
+    public async Task Un_lien_n_apporte_pas_les_fichiers_de_l_ordinateur()
+    {
+        const string root = RemoveTestImage.MountDirectory;
+        var files = new FakeFileSystem()
+            .AddFile(root + @"\ProgramData\Editeur\licence.key", "image")
+            .AddFile(root + @"\Users\All Users\Editeur\licence.key", "ordinateur")
+            .AddFile(root + @"\Windows\explorer.exe", "exe")
+            .AddFile(root + @"\Windows\hosts", "ordinateur")
+            .AddFile(root + @"\Outils\outil.exe", "ordinateur");
+        files.Links.UnionWith([root + @"\Users\All Users", root + @"\Windows\hosts", root + @"\Outils"]);
+
+        var result = await new ImageFileExtractor(files).ExtractAsync(
+            root, [@"Users\All Users", "Windows", "Outils"], @"D:\Sortie", new Progress<(int Done, int Total)>(), CancellationToken.None);
+
+        Assert.Equal((2, 2), result);
+        Assert.Equal(
+            [(@"D:\Sortie\All Users\Editeur\licence.key", "image"), (@"D:\Sortie\Windows\explorer.exe", "exe")],
+            files.Files.Where(f => f.Key.StartsWith(@"D:\", StringComparison.Ordinal)).Select(f => (f.Key, f.Value)).Order());
     }
 
     [Fact]

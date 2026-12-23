@@ -10,7 +10,7 @@ public sealed class WdsStatusCommandTests : IDisposable
 {
     private const string FullAnswer = """
         {"computer":"WDS01","system":"Windows Server 2025 Standard","build":"26100.4946","installed":true,"service":"Running","startType":"Automatic",
-         "rootFolder":"E:\\RemoteInstall","handsFree":"1","module":true,"groups":["Postes","Salle d'été"],
+         "rootFolder":"E:\\RemoteInstall","handsFree":"1","dhcpServer":true,"useDhcpPorts":"1","module":true,"groups":["Postes","Salle d'été"],
          "installImages":[{"group":"Postes","name":"Windows 11 Pro","fileName":"install.wim","version":"10.0.26100","enabled":"True"}],
          "bootImages":[{"name":"Windows Setup (x64)","fileName":"boot.wim","architecture":"X64","version":"10.0.26100","enabled":"False"}],
          "error":null}
@@ -38,6 +38,7 @@ public sealed class WdsStatusCommandTests : IDisposable
         Assert.Contains("désactivée", result.Output);
         Assert.Contains("CVE-2026-0386", result.Output);
         Assert.Contains("AllowHandsFreeFunctionality", result.Output);
+        Assert.Contains("/UseDhcpPorts:No", result.Output);
 
         // Lecture seule, sur cet ordinateur.
         var script = PowerShellInline.DecodeScript(Assert.Single(_host.Runner.Requests))!;
@@ -61,6 +62,7 @@ public sealed class WdsStatusCommandTests : IDisposable
         Assert.Equal("automatic", root.GetProperty("startType").GetString());
         Assert.Equal(@"E:\RemoteInstall", root.GetProperty("rootFolder").GetString());
         Assert.Equal("allowed", root.GetProperty("handsFree").GetString());
+        Assert.True(root.GetProperty("dhcpBlocked").GetBoolean());
         Assert.True(root.GetProperty("moduleAvailable").GetBoolean());
         Assert.Equal(["Postes", "Salle d'été"], root.GetProperty("imageGroups").EnumerateArray().Select(g => g.GetString()!));
         var install = Assert.Single(root.GetProperty("installImages").EnumerateArray());
@@ -165,6 +167,7 @@ public sealed class WdsStatusCommandTests : IDisposable
                 if ($LiteralPath -like '*Windows NT\CurrentVersion') { return [pscustomobject]@{ ProductName = 'Windows Server 2025 Standard'; CurrentBuildNumber = '26100'; UBR = 4946 } }
                 if ($LiteralPath -like '*\WDSTFTP') { return [pscustomobject]@{ RootFolder = 'E:\RemoteInstall' } }
                 if ($LiteralPath -like '*\Unattend') { return [pscustomobject]@{ AllowHandsFreeFunctionality = 0 } }
+                if ($LiteralPath -like '*\WDSPXE') { return [pscustomobject]@{ UseDHCPPorts = 0 } }
             }
             function Get-Service([string]$Name, $ErrorAction) { [pscustomobject]@{ Status = 'Running'; StartType = 'Automatic' } }
             function Get-WdsInstallImageGroup { [pscustomobject]@{ Name = 'Postes' }; [pscustomobject]@{ ImageGroupName = 'Écoles' } }
@@ -187,6 +190,7 @@ public sealed class WdsStatusCommandTests : IDisposable
             Assert.Equal("automatic", status.StartType);
             Assert.Equal(@"E:\RemoteInstall", status.RootFolder);
             Assert.Equal(WdsHandsFreeMode.Blocked, status.HandsFree);
+            Assert.False(status.DhcpBlocked);
             Assert.True(status.ModuleAvailable);
             Assert.Equal(["Postes", "Écoles"], status.ImageGroups);
             Assert.Equal(["Windows 11 (Postes)", "Windows 11 (Écoles)"], status.InstallImages.Select(i => i.Name!));
@@ -226,6 +230,7 @@ public sealed class WdsStatusCommandTests : IDisposable
         Assert.Null(missing.Service);
         Assert.Null(missing.RootFolder);
         Assert.Equal(WdsHandsFreeMode.NotSet, missing.HandsFree);
+        Assert.False(missing.DhcpBlocked);
         Assert.False(missing.ModuleAvailable);
         Assert.Empty(missing.InstallImages);
         Assert.True(denied.ModuleAvailable);

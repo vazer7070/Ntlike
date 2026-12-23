@@ -9,6 +9,16 @@ public static class LinuxShell
     /// <summary>Littéral entre apostrophes ; aucune interprétation par bash.</summary>
     public static string Quote(string? value) => "'" + (value ?? string.Empty).Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
+    /// <summary>Nom de fichier ou de dossier sans effet dans un script : lettres et chiffres ASCII, « - », « . » et « _ », sans point au début.</summary>
+    /// <param name="text">Texte quelconque ; ses autres caractères deviennent « - ».</param>
+    /// <param name="length">Longueur maximale.</param>
+    public static string Slug(string? text, int length = 60)
+    {
+        var slug = string.Concat((text ?? string.Empty).Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' ? c : '-')).Trim('-', '.');
+        slug = slug.Length > length ? slug[..length].TrimEnd('-', '.') : slug;
+        return slug.Length > 0 ? slug : "x";
+    }
+
     /// <summary>
     /// Chemin de l'ordinateur (<c>D:\ISO\x.iso</c>, <c>\home\x</c>), traduit au moment de l'exécution : le même script sert dans une
     /// distribution WSL, sur une machine Linux et par SSH.

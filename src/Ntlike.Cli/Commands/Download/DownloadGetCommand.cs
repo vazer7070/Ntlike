@@ -208,7 +208,7 @@ internal sealed class DownloadGetCommand(IAnsiConsole console, ErrorConsole erro
     internal sealed class Settings : DownloadFileSettings
     {
         [CommandArgument(0, "<id>")]
-        [Description("Identifiant affiché par « ntlike download list ».")]
+        [Description("Identifiant affiché par « ntlike download list », ou une partie (windows11-consumer).")]
         public string Id { get; set; } = string.Empty;
 
         [CommandOption("--language <LANGUE>")]

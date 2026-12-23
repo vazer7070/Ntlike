@@ -44,7 +44,15 @@ public sealed class ComputerNameRuntimeTests
         function Wait-NtlikeNetwork { param([int]$TimeoutSeconds) return $true }
         function Resolve-DnsName { throw 'introuvable' }
         function Start-Sleep { }
-        function Add-Computer { param($DomainName, $Credential, $Options, $OUPath, [switch]$Force, $ErrorAction) Write-NtlikeLog -Message "JOIN $(Get-TestPending)" }
+        function Add-Computer { param($DomainName, $Credential, $Options, $OUPath, [switch]$Force, $ErrorAction)
+            Write-NtlikeLog -Message "JOIN $(Get-TestPending)"
+            if (Get-NtlikeLogonValue -Name 'AutoAdminLogon') {
+                # Windows peut arrêter l'ouverture automatique et proposer le domaine joint.
+                Set-NtlikeLogonValue -Name 'AutoAdminLogon' -Value '0'
+                Set-NtlikeLogonValue -Name 'DefaultPassword' -Value $null
+                Set-NtlikeLogonValue -Name 'DefaultDomainName' -Value 'CORP'
+            }
+        }
         """;
 
     [Theory]
@@ -90,6 +98,31 @@ public sealed class ComputerNameRuntimeTests
         var log = sandbox.Log();
         var renamed = Assert.Single(log.Split('\n'), l => l.Contains("RENAME ", StringComparison.Ordinal)).Split("RENAME ")[1].Trim();
         Assert.Contains("JOIN " + renamed, log);
+    }
+
+    [Fact]
+    public void The_join_keeps_the_automatic_logon()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(DomainJoinMode.PostSetup, "COMPTA-{SERIAL:6}");
+        const string Password = "Ouverture!2026";
+        foreach (var (name, value) in new[] { ("AutoAdminLogon", "1"), ("AutoLogonCount", "2"), ("DefaultUserName", "Testeur"), ("DefaultDomainName", "WIN-7Q2KD81LP0A"), ("DefaultPassword", Password) })
+        {
+            sandbox.SetWinlogon(name, value);
+        }
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Contains("JOIN COMPTA-ABCDEF", sandbox.Log());
+        Assert.Contains("Ouverture de session automatique remise en place.", sandbox.Log());
+        Assert.Equal(("1", "2", "."), (sandbox.Winlogon("AutoAdminLogon"), sandbox.Winlogon("AutoLogonCount"), sandbox.Winlogon("DefaultDomainName")));
+        Assert.Equal(Password, sandbox.Winlogon("DefaultPassword"));
+        Assert.All(sandbox.AllLogs(), log => Assert.DoesNotContain(Password, log));
     }
 
     [Fact]

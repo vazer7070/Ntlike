@@ -148,6 +148,7 @@ public sealed class LinuxCommandTests : IDisposable
         Assert.Contains("admin@srv-linux:2222", shown);
         Assert.Contains("/srv/ntlike", shown);
 
+        Assert.Equal("/data/ntlike", (string?)JsonNode.Parse(_host.Run("linux", "set", "--work-dir", "/data", "--json").Output)!["workDirectory"]);
         Assert.Equal("auto", (string?)JsonNode.Parse(_host.Run("linux", "set", "--linux-host", "auto", "--json").Output)!["host"]);
     }
 

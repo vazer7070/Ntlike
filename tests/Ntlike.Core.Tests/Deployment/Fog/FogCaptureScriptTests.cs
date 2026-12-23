@@ -459,8 +459,9 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             File.Copy(Path.Combine(_root.FullName, "fog-ca.crt"), Path.Combine(kit.FullName, "fog-ca.crt"));
         }
 
+        var server = context.Preset.Deployment.Fog.ServerUrl!;
         var run = PowerShellRunner.Run(
-            $$"""
+            (new Uri(server).IsLoopback ? PowerShellRunner.Connect(server) : string.Empty) + $$"""
             try {
                 & (Join-Path $env:NTL_TEST_ROOT 'Kit/prepare-capture.ps1') {{arguments}} *>&1 | ForEach-Object {
                     if ($_ -is [System.Management.Automation.WarningRecord]) { 'WARN|' + $_.Message } else { [string]$_ }

@@ -1,8 +1,10 @@
 using Ntlike.App.Services;
+using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Unattend;
 
 namespace Ntlike.App.ViewModels.Unattend;
 
@@ -41,11 +43,15 @@ public sealed class WindowsSectionViewModel : SectionViewModel
         set => Write(Options.HideOnlineAccountScreens, value, v => Options.HideOnlineAccountScreens = v);
     }
 
+    /// <summary>Page de connexion à un réseau ; tant que rien n'est choisi, elle est passée dès qu'un compte est fourni.</summary>
     public bool HideWirelessSetup
     {
-        get => Options.HideWirelessSetup;
-        set => Write(Options.HideWirelessSetup, value, v => Options.HideWirelessSetup = v);
+        get => Options.HideWirelessSetup ?? UnattendAccounts.AreProvided(Options, Domain, TargetEdition.Of(Session)?.IsServer == true);
+        set => Write<bool?>(HideWirelessSetup, value, v => Options.HideWirelessSetup = v);
     }
+
+    /// <summary>À appeler quand les comptes ou l'édition visée ont pu changer.</summary>
+    public void RefreshNetworkPage() => OnPropertyChanged(nameof(HideWirelessSetup));
 
     public bool HideLocalAccountScreen
     {

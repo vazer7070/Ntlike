@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Serialization;
@@ -80,6 +81,7 @@ internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole error
 
     protected override async Task<int> RunAsync(FogConnection connection, Settings settings, CancellationToken cancellationToken)
     {
+        await CheckSignInAsync(connection.Client, cancellationToken).ConfigureAwait(false);
         using var publisher = new FogPublisher(
             connection.Client,
             connection.Preset,
@@ -96,7 +98,7 @@ internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole error
             var preview = await publisher.PreviewAsync(new Lines(this, preview: true, Prompts), cancellationToken).ConfigureAwait(false);
             if (preview.HasFailures || !preview.HasChanges)
             {
-                return settings.Json ? Finish(settings, preview) : preview.HasFailures ? ExitCodes.RemoteServiceFailed : ExitCodes.Success;
+                return settings.Json ? Finish(settings, preview) : preview.HasFailures ? ExitCodes.CompletedWithErrors : ExitCodes.Success;
             }
 
             if (!await Confirmation.AskAsync(Prompts, $"Publier sur {connection.Server} ?", cancellationToken).ConfigureAwait(false))
@@ -118,7 +120,20 @@ internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole error
                 Console.WriteRawLine("Rien à publier dans ce preset.");
             }
 
-            return report.HasFailures ? ExitCodes.RemoteServiceFailed : ExitCodes.Success;
+            return report.HasFailures ? ExitCodes.CompletedWithErrors : ExitCodes.Success;
+        }
+    }
+
+    /// <summary>Jeton absent ou refusé : la commande s'arrête avant le premier élément.</summary>
+    private static async Task CheckSignInAsync(FogApiClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.WhoAmIAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (FogApiException ex) when (ex.IsNotFound)
+        {
+            // Route absente de ce serveur : les éléments diront si le jeton est accepté.
         }
     }
 

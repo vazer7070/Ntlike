@@ -180,6 +180,12 @@ internal sealed class PostSetupModel
     /// <summary>Redémarrages intermédiaires permis dans une phase.</summary>
     public int MaximumRestarts { get; init; }
 
+    /// <summary>
+    /// Ouvertures de session automatiques choisies dans le preset, pour un administrateur : les scripts les rendent à la fin de
+    /// la première session. Null sinon.
+    /// </summary>
+    public (string User, int Count)? AutoLogon { get; init; }
+
     public bool WingetUseClientModule { get; init; }
 
     public string ChocolateyBootstrapUrl { get; init; } = string.Empty;

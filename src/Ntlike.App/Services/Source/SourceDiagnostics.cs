@@ -1,3 +1,4 @@
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -76,8 +77,7 @@ public static class SourceDiagnostics
     /// Vrai si l'image est plus récente que l'outil : Microsoft ne prend en charge la maintenance d'une image qu'avec un DISM
     /// au moins aussi récent. Les versions qui partagent la même base de maintenance (24H2 et 25H2, par exemple) sont équivalentes.
     /// </summary>
-    public static bool IsNewerThanDism(int? imageBuild, Version? dismVersion) =>
-        imageBuild is { } build && dismVersion is { Build: > 0 } version && ServicingBase(build) > ServicingBase(version.Build);
+    public static bool IsNewerThanDism(int? imageBuild, Version? dismVersion) => DismCompatibility.Supports(dismVersion, imageBuild) == false;
 
     /// <summary>« x64 », « ARM64 », « x86 » ou « inconnue ».</summary>
     public static string ArchitectureText(ImageArchitecture architecture) => architecture switch
@@ -144,15 +144,6 @@ public static class SourceDiagnostics
         detailed.Count > 0
             ? detailed.All(e => e.IsWindowsPE)
             : source.InstallImagePath is { Length: > 0 } path && string.Equals(WinPath.GetFileName(path), "boot.wim", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Première build de la famille qui partage les mêmes mises à jour (paquet d'activation).</summary>
-    private static int ServicingBase(int build) => build switch
-    {
-        >= 19041 and <= 19045 => 19041,
-        22621 or 22631 => 22621,
-        26100 or 26200 => 26100,
-        _ => build,
-    };
 
     private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 }

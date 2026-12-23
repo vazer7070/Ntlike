@@ -80,6 +80,7 @@ ntl_close_layers() {
     fi
     ntl_leave_root
     umount -- "$NTL_ROOT"
+    ntl_forget_lent "$1"
     ntl_forget "$base/upper"
     # Un initramfs fait pendant le travail alors que l'image n'en a pas serait refait à l'installation.
     for file in "$base"/lower/*/boot/initrd.img-* "$base"/into/boot/initrd.img-*; do if [ -s "$file" ]; then kept=1; fi; done
