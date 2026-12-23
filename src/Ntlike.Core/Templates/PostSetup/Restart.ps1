@@ -52,6 +52,11 @@ function Test-NtlikeResumePending {
     }
 }
 
+function Get-NtlikeUptime {
+    # Millisecondes depuis le démarrage de Windows.
+    return [Environment]::TickCount
+}
+
 function Save-NtlikeProgress {
     # Enregistre l'avancement ; $Running = numéro de l'étape qui commence (0 = aucune), $Tries = nombre de fois qu'elle a commencé.
     param([int]$Running = 0, [int]$Tries = 1)
@@ -72,6 +77,7 @@ function Save-NtlikeProgress {
         Restarts = $script:NtlikeRestartCount
         NetworkMissing = $script:NtlikeNetworkMissing
         Restarting = $script:NtlikeRestartPending
+        Uptime = Get-NtlikeUptime
         Running = $Running
         Tries = $Tries
         Steps = $steps
@@ -93,11 +99,22 @@ function Test-NtlikePowerLost {
     }
 }
 
+function Test-NtlikeRestarting {
+    # Vrai entre la programmation d'un redémarrage intermédiaire et l'arrêt de Windows : sans redémarrage, l'horloge et la
+    # durée de fonctionnement ont avancé autant l'une que l'autre depuis l'enregistrement.
+    param([Parameter(Mandatory = $true)]$Progress, [Parameter(Mandatory = $true)][datetime]$Saved)
+
+    if (-not $Progress.Restarting) { return $false }
+    $elapsed = ((Get-Date) - $Saved).TotalMilliseconds
+    $running = (Get-NtlikeUptime) - [int]$Progress.Uptime
+    return (($elapsed -lt 120000) -and ([Math]::Abs($elapsed - $running) -lt 10000))
+}
+
 function Restore-NtlikeProgress {
     <#
     .SYNOPSIS
         Reprend l'avancement laissé par un redémarrage. Renvoie $false s'il n'y a rien à faire : script lancé par la reprise
-        (-Resume) sans avancement enregistré, ou lancé une seconde fois juste avant un redémarrage intermédiaire.
+        (-Resume) sans avancement enregistré, ou relancé juste avant un redémarrage intermédiaire.
     #>
     param([switch]$Resume)
 
@@ -113,7 +130,7 @@ function Restore-NtlikeProgress {
         $json = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
         if ([string]$json.Build -ne $script:NtlikeBuildStamp) { throw 'il vient d''une autre image' }
         $saved = (Get-Item -LiteralPath $path -Force).LastWriteTime
-        if ($json.Restarting -and (-not $Resume) -and (((Get-Date) - $saved).TotalMinutes -lt 2)) {
+        if (Test-NtlikeRestarting -Progress $json -Saved $saved) {
             Write-NtlikeLog -Message 'Redémarrage en cours : la suite l''attend.'
             return $false
         }
@@ -442,33 +459,40 @@ function Test-NtlikeFinalRestartPending {
     }
 }
 
+function Test-NtlikePostSetupPending {
+    # Vrai tant que la phase SetupComplete n'est pas terminée. PostSetup.ps1 efface son avancement avant de programmer le
+    # redémarrage final, et ne rend son verrou qu'après.
+    return ((Test-NtlikeResumePending -Name 'PostSetup') -or (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup'))
+}
+
 function Wait-NtlikePostSetup {
     # La première ouverture de session peut avoir lieu pendant la phase SetupComplete, ou pendant le délai de son dernier
     # redémarrage : attend sa fin, ou l'arrêt de Windows ; la phase reprend à l'ouverture de session suivante.
     param([int]$TimeoutMinutes = 240)
 
-    $pending = Test-NtlikeResumePending -Name 'PostSetup'
-    if ((-not $pending) -and (-not (Test-NtlikeFinalRestartPending))) { return }
-    if ($pending) { Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.' }
-    $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
-    $idle = 0
-    while (Test-NtlikeResumePending -Name 'PostSetup') {
-        # Arrêtée sans redémarrage, elle ne reprend qu'au prochain démarrage.
-        if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { $idle = 0 } else { $idle++ }
-        if ($idle -gt 90) {
-            Write-NtlikeLog -Message 'La phase SetupComplete est arrêtée ; elle reprendra au prochain démarrage. La suite commence.' -Level Warning
-            return
+    if (Test-NtlikePostSetupPending) {
+        Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.'
+        $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+        $idle = 0
+        while (Test-NtlikePostSetupPending) {
+            # Arrêtée sans redémarrage, elle ne reprend qu'au prochain démarrage.
+            if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { $idle = 0 } else { $idle++ }
+            if ($idle -gt 90) {
+                Write-NtlikeLog -Message 'La phase SetupComplete est arrêtée ; elle reprendra au prochain démarrage. La suite commence.' -Level Warning
+                return
+            }
+
+            if ((Get-Date) -ge $deadline) {
+                Write-NtlikeLog -Message ('La phase SetupComplete n''est toujours pas terminée après {0} min : la suite commence.' -f $TimeoutMinutes) -Level Warning
+                return
+            }
+
+            Start-Sleep -Seconds 10
         }
 
-        if ((Get-Date) -ge $deadline) {
-            Write-NtlikeLog -Message ('La phase SetupComplete n''est toujours pas terminée après {0} min : la suite commence.' -f $TimeoutMinutes) -Level Warning
-            return
-        }
-
-        Start-Sleep -Seconds 10
+        Write-NtlikeLog -Message 'La phase SetupComplete est terminée.'
     }
 
-    if ($pending) { Write-NtlikeLog -Message 'La phase SetupComplete est terminée.' }
     if (Test-NtlikeFinalRestartPending) {
         Write-NtlikeLog -Message 'Redémarrage final programmé : la suite l''attend.'
         while (Test-NtlikeFinalRestartPending) { Start-Sleep -Seconds 5 }

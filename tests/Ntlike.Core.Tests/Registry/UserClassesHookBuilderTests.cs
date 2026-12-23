@@ -1,5 +1,6 @@
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Registry;
@@ -59,6 +60,40 @@ public class UserClassesHookBuilderTests
         Assert.Contains(@"$ntlikeExisting = $ntlikeClassesRoot.OpenSubKey('Software\Classes\Existing')", script);
         Assert.Contains("throw (", script);
         Assert.DoesNotContain("exit", script, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Une écriture refusée est notée avec sa cause, accolades du CLSID comprises, et la suite est faite.</summary>
+    [UnixPowerShellFact]
+    public void A_refused_write_is_logged_and_the_next_ones_are_done()
+    {
+        var script = UserClassesHookBuilder.BuildScript(
+        [
+            RegistryOperation.SetString(Clsid + @"\InprocServer32", null, string.Empty),
+            RegistryOperation.SetString(@"HKCU\Software\Classes\ntlike.file", "Nom", "x"),
+        ]);
+        const string CurrentUser = "[Microsoft.Win32.Registry]::CurrentUser";
+        Assert.Contains(CurrentUser, script);
+        const string Double = """
+            $registry = New-Object psobject
+            $registry | Add-Member ScriptMethod CreateSubKey {
+                param($path)
+                if ($path -like '*{*') { throw 'accès refusé' }
+                [Console]::Out.WriteLine('CLE ' + $path)
+                $key = New-Object psobject
+                $key | Add-Member ScriptMethod SetValue { param($name, $value, $kind) }
+                $key | Add-Member ScriptMethod Close { }
+                return $key
+            }
+            function Write-NtlikeLog { param($Message, $Level) [Console]::Out.WriteLine($Message) }
+
+            """;
+
+        var run = PwshRunner.Run(Double + script.Replace(CurrentUser, "$registry", StringComparison.Ordinal));
+
+        Assert.Contains(@"Échec de « HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32\(par défaut) » : ", run.Output);
+        Assert.Contains("accès refusé", run.Output);
+        Assert.Contains(@"CLE Software\Classes\ntlike.file", run.Output);
+        Assert.Contains("1 opération(s)", run.Output);
     }
 
     [Fact]

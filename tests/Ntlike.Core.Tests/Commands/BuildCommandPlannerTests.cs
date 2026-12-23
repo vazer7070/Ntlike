@@ -98,6 +98,70 @@ public class BuildCommandPlannerTests
         }
     }
 
+    /// <summary>La build de boot.wim n'est connue qu'une fois l'image montée : les commandes la lisent à ce moment.</summary>
+    [Fact]
+    public void An_unknown_build_is_read_from_the_mounted_image()
+    {
+        var context = TestContexts.Create(
+            With(
+                new BuildCommandItem { Name = "Script", Stage = BuildStage.WinPEMounted, Content = "if ({build} -ge 26100) { 'é' }" },
+                new BuildCommandItem { Name = "DISM", Stage = BuildStage.WinPEMounted, Kind = BuildCommandKind.Dism, Content = "/Add-Package /PackagePath:D:\\{build}\\a.cab\n/Get-Packages" }),
+            kind: ImageTargetKind.BootWinPE,
+            build: null);
+
+        var steps = BuildCommandPlanner.At(context, BuildStage.WinPEMounted).ToList();
+
+        PlanAssert.WellFormed(steps, context.Issues);
+        var file = steps[0].Actions.OfType<WriteTextFileAction>().Single();
+        Assert.Contains("{build}", file.Content);
+        var script = steps[0].Actions.OfType<PowerShellAction>().Single().Script;
+        Assert.Contains($"$NtlImage = '{context.Target!.MountDirectory}'", script);
+        Assert.Contains($"$NtlScript = '{file.Path}'", script);
+        Assert.Contains(@"{build}\a.cab", Assert.IsType<PowerShellAction>(steps[1].Actions[0]).Script);
+        Assert.IsType<RunProcessAction>(steps[1].Actions[1]);
+    }
+
+    [UnixPowerShellFact]
+    public void The_launcher_writes_the_build_of_the_image()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var directory = Directory.CreateTempSubdirectory("ntlike-cmd-");
+        try
+        {
+            var dism = Path.Combine(directory.FullName, "dism");
+            File.WriteAllText(dism, "#!/bin/sh\necho 'Version: 10.0.26200.1'\necho 'Image Version: 10.0.26100.6584'\necho \"$2\" > \"$0.vu\"\n");
+            File.SetUnixFileMode(dism, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            var output = Path.Combine(directory.FullName, "sortie.txt");
+            var command = Path.Combine(directory.FullName, "commande.sh");
+            File.WriteAllText(command, $"echo \"$NTLIKE_BUILD|{{Build}}|é|$1\" > '{output}'\n");
+
+            var run = PwshRunner.Run(Ntlike.Core.Files.ImageScripts.Build(
+                BuildCommandPlanner.RunTemplate,
+                ("NtlName", "essai"),
+                ("NtlVariables", Array.Empty<Ntlike.Core.Media.PsObject>()),
+                ("NtlSystemHive", null),
+                ("NtlImage", "/image montée"),
+                ("NtlDism", dism),
+                ("NtlScript", command),
+                ("NtlProgram", "/bin/sh"),
+                ("NtlArguments", $"\"{command}\" x{{build}}"),
+                ("NtlWorkingDirectory", null),
+                ("NtlSuccessCodes", new[] { 0 })));
+
+            Assert.True(run.Succeeded, run.Output);
+            Assert.Equal("26100|26100|é|x26100", File.ReadAllText(output).Trim());
+            Assert.Equal("/Image:/image montée", File.ReadAllText(dism + ".vu").Trim());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void Existing_programs_run_with_their_arguments()
     {
@@ -151,15 +215,18 @@ public class BuildCommandPlannerTests
             new BuildCommandItem { Name = "Vide", Stage = BuildStage.AfterBuild },
             new BuildCommandItem { Name = "Montage", Stage = BuildStage.AfterBuild, Content = "dir {mount}" },
             new BuildCommandItem { Name = "Absent", Stage = BuildStage.AfterBuild, Path = @"D:\absent.ps1" },
+            new BuildCommandItem { Name = "Absent du dossier du preset", Stage = BuildStage.AfterBuild, Path = "absent.ps1" },
             new BuildCommandItem { Name = "Créé pendant la construction", Stage = BuildStage.AfterBuild, Path = @"{temp}\a.ps1" },
             new BuildCommandItem { Name = "Désactivée", Stage = BuildStage.AfterBuild, Enabled = false });
-        var context = TestContexts.Create(preset, kind: null, inputs: new InMemoryPlanInputs());
+        var request = TestContexts.IsoRequest(1);
+        request.PresetDirectory = @"D:\Presets";
+        var context = TestContexts.Create(preset, request, kind: null, inputs: new InMemoryPlanInputs());
 
         Assert.Equal("Créé pendant la construction", Assert.Single(BuildCommandPlanner.At(context, BuildStage.AfterBuild)).Title);
         Assert.Single(BuildCommandPlanner.At(context, BuildStage.AfterBuild));
 
         Assert.Equal(
-            [(CommandIssues.Empty, "commands[0]"), (CommandIssues.NoMountedImage, "commands[1]"), (CommandIssues.ScriptMissing, "commands[2]")],
+            [(CommandIssues.Empty, "commands[0]"), (CommandIssues.NoMountedImage, "commands[1]"), (CommandIssues.ScriptMissing, "commands[2]"), (CommandIssues.ScriptMissing, "commands[3]")],
             context.Issues.Select(i => (i.Code, i.Path!)));
         Assert.All(context.Issues, i => Assert.Equal(IssueSeverity.Error, i.Severity));
     }
@@ -207,6 +274,9 @@ public class BuildCommandPlannerTests
                 ("NtlName", "essai"),
                 ("NtlVariables", new[] { new Ntlike.Core.Media.PsObject(("Name", "NTLIKE_STAGE"), ("Value", "AfterBuild")) }),
                 ("NtlSystemHive", null),
+                ("NtlImage", null),
+                ("NtlDism", null),
+                ("NtlScript", null),
                 ("NtlProgram", "/bin/sh"),
                 ("NtlArguments", $"\"{command}\" \"a b\" c"),
                 ("NtlWorkingDirectory", directory.FullName),

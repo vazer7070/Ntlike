@@ -85,7 +85,7 @@ public static class UserClassesHookBuilder
 
             sb.Append("} catch {").Append(nl);
             sb.Append("    $ntlikeClassesFailures++").Append(nl);
-            sb.Append("    & $ntlikeClassesLog (").Append(PowerShellSyntax.Quote($"Échec de « {display} » : {{0}}")).Append(" -f $_.Exception.Message)").Append(nl);
+            sb.Append("    & $ntlikeClassesLog (").Append(PowerShellSyntax.Quote($"Échec de « {display} » : ")).Append(" + $_.Exception.Message)").Append(nl);
             sb.Append('}').Append(nl);
         }
 

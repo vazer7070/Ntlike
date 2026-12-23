@@ -682,27 +682,58 @@ public class PostSetupExecutionTests
         Assert.False(File.Exists(sandbox.Payload("State", "Deferred.json")));
     }
 
-    /// <summary>Un second PostSetup.ps1 lancé à côté du premier n'installe rien et ne supprime pas ses secrets.</summary>
-    [Fact]
-    public void SecondPostSetup_LeavesTheFirstAlone()
+    /// <summary>
+    /// Un script lancé une seconde fois pendant qu'il travaille (SetupComplete.cmd et la tâche de reprise, RunOnce et la tâche de reprise)
+    /// quitte aussitôt : ni secrets, ni ouverture automatique, ni résultat touchés.
+    /// </summary>
+    [Theory]
+    [InlineData(PostSetupPhase.SetupComplete)]
+    [InlineData(PostSetupPhase.FirstLogon)]
+    public void SecondInstance_LeavesTheFirstAlone(PostSetupPhase phase)
     {
         if (!ScriptChecks.PowerShellAvailable)
         {
             return;
         }
 
+        var script = phase == PostSetupPhase.FirstLogon ? PostSetupPaths.FirstLogonScriptName : PostSetupPaths.PostSetupScriptName;
+        var name = Path.GetFileNameWithoutExtension(script);
+        var twice = $$"""
+            $root = Split-Path -Parent $env:ProgramData
+            $script = Join-Path $root 'payload/Scripts/{{script}}'
+            & (Get-Process -Id $PID).Path -NoLogo -NoProfile -File $script | Out-Null
+            & (Get-Process -Id $PID).Path -NoLogo -NoProfile -File $script -Resume | Out-Null
+            Copy-Item -LiteralPath (Join-Path $root 'winlogon') -Destination (Join-Path $root 'winlogon-vu') -Recurse
+            [System.IO.File]::WriteAllText((Join-Path $root 'resultat-vu'), (Test-Path -LiteralPath (Join-Path $root 'logs/{{name}}.result.json')))
+
+            """;
         using var sandbox = Create(
-            p => p.PostSetup.Software.Add(With(Installer("Agent"), i => i.SecretArguments = SecretValue.FromPlain(Secret))),
-            [("agent", Record)],
-            "function Test-NtlikeMutexInUse { param([string]$Name) return ($Name -eq 'NTLike-PostSetup') }");
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Installer("Un"), i => (i.Phase, i.RestartAfter) = (phase, RestartBehavior.Always)));
+                p.PostSetup.Software.Add(With(Installer("Deux"), i => (i.Phase, i.SecretArguments) = (phase, SecretValue.FromPlain(Secret))));
+            },
+            [("un", twice + Record), ("deux", Record)],
+            """
+            function Test-NtlikeElevated { return $true }
+            function Get-NtlikeCurrentUser { return 'PC-01\Testeur' }
+            """);
+        sandbox.SetWinlogon("AutoAdminLogon", "1");
+        sandbox.SetWinlogon("DefaultUserName", "Testeur");
+        sandbox.SetWinlogon("DefaultPassword", "mot de passe");
+        sandbox.SetWinlogon("AutoLogonCount", "0");
 
-        var run = sandbox.Run();
+        var runs = sandbox.RunWithRestarts(script);
 
-        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
-        Assert.Contains("PostSetup.ps1 est déjà en cours", sandbox.Log());
-        Assert.Empty(Calls(sandbox));
-        Assert.Single(sandbox.FilesContaining(Secret));
-        Assert.False(File.Exists(Path.Combine(sandbox.Logs, "PostSetup.result.json")));
+        Assert.Equal(2, runs.Count);
+        Assert.True(runs[^1].ExitCode == 0, runs[^1].StandardOutput + runs[^1].StandardError);
+        Assert.Equal(2, sandbox.Log(name).Split(script + " est déjà en cours : rien à faire.").Length - 1);
+        Assert.Equal(["un.ps1", "deux.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.Contains(Secret, Calls(sandbox)[1]);
+        Assert.Equal("False", File.ReadAllText(Path.Combine(sandbox.Root, "resultat-vu")));
+        string Seen(string value) => File.ReadAllText(Path.Combine(sandbox.Root, "winlogon-vu", value));
+        Assert.Equal(("1", "mot de passe"), (Seen("AutoAdminLogon"), Seen("DefaultPassword")));
+        Assert.All(sandbox.Steps(name), s => Assert.Equal("Succeeded", s.Status));
     }
 
     [Fact]
@@ -900,9 +931,43 @@ public class PostSetupExecutionTests
         Assert.False(sandbox.ResumeRegistered("FirstLogon"));
     }
 
-    /// <summary>Un second lancement de FirstLogon.ps1 (autre valeur de démarrage) dans les 30 secondes avant un redémarrage n'entame pas la suite.</summary>
+    /// <summary>PostSetup.ps1 efface son avancement un instant avant de programmer son redémarrage final : son verrou, encore tenu, retient la première session.</summary>
     [Fact]
-    public void FirstLogon_StartedAgainBeforeTheRestart_DoesNothing()
+    public void FirstLogon_WaitsWhilePostSetupStillHoldsItsLock()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p => p.PostSetup.Software.Add(With(Installer("Session"), i => i.Phase = PostSetupPhase.FirstLogon)),
+            [("session", Record)],
+            """
+            function Test-NtlikeElevated { return $true }
+            $script:TestWaits = 0
+            function Test-NtlikeMutexInUse { param([string]$Name) return (($Name -eq 'NTLike-PostSetup') -and ($script:TestWaits -lt 2)) }
+            function Start-Sleep {
+                param($Seconds, $Milliseconds)
+                $script:TestWaits++
+                if ($script:TestWaits -eq 2) { [System.IO.File]::WriteAllText((Get-NtlikeFinalRestartPath), 'x') }
+                if ($script:TestWaits -eq 4) { [Environment]::Exit(9) }
+            }
+            """);
+        Directory.CreateDirectory(sandbox.Payload("State"));
+
+        var run = sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+
+        Assert.True(run.ExitCode == 9, run.StandardOutput + run.StandardError);
+        Assert.Contains("Redémarrage final programmé", sandbox.Log("FirstLogon"));
+        Assert.Empty(Calls(sandbox));
+    }
+
+    /// <summary>Un second lancement de FirstLogon.ps1, reprise comprise, dans les 30 secondes avant un redémarrage n'entame pas la suite.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FirstLogon_StartedAgainBeforeTheRestart_DoesNothing(bool resume)
     {
         if (!ScriptChecks.PowerShellAvailable)
         {
@@ -916,16 +981,19 @@ public class PostSetupExecutionTests
                 p.PostSetup.Software.Add(With(Installer("Deux"), i => i.Phase = PostSetupPhase.FirstLogon));
             },
             [("un", Record), ("deux", Record)],
-            "function Test-NtlikeElevated { return $true }");
+            "function Test-NtlikeElevated { return $true }\nfunction Get-NtlikeUptime { return [Environment]::TickCount }");
         sandbox.Run(PostSetupPaths.FirstLogonScriptName);
         Assert.Equal(1, sandbox.Restarts);
 
-        sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+        sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume);
 
         Assert.Equal(["un.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
         Assert.Contains("Redémarrage en cours", sandbox.Log("FirstLogon"));
         Assert.True(sandbox.ResumeRegistered("FirstLogon"));
 
+        // L'ordinateur a redémarré : l'horloge a avancé plus que la durée de fonctionnement.
+        var progress = Assert.Single(Directory.EnumerateFiles(sandbox.Root, "*FirstLogon.resume.json", SearchOption.AllDirectories));
+        File.SetLastWriteTimeUtc(progress, DateTime.UtcNow.AddMinutes(-1));
         sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true);
 
         Assert.Equal(["un.ps1", "deux.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));

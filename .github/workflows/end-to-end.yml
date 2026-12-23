@@ -150,7 +150,7 @@ jobs:
     name: Image personnalisée puis installée
     if: inputs.mode == 'complet' || inputs.mode == 'installation'
     runs-on: windows-latest
-    timeout-minutes: ${{ inputs.mode == 'installation' && 120 || 180 }}
+    timeout-minutes: ${{ inputs.mode == 'installation' && 135 || 180 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

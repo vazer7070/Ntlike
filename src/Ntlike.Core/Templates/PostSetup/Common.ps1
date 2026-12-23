@@ -796,13 +796,12 @@ function Remove-NtlikeEmptyDirectory {
 $script:NtlikeMutexPrefixes = @('Global\', 'Local\')
 
 function Enter-NtlikeMutex {
-    # Exclusion mutuelle entre instances (ex. FirstLogonCommands et RunOnce lancés pendant la même ouverture de session).
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$Name,
-
-        [int]$TimeoutMinutes = 30
-    )
+    <#
+    .SYNOPSIS
+        Verrou d'un script, tenu jusqu'à sa fin. Renvoie $false si une autre instance le tient : elle fait déjà le travail
+        (ex. RunOnce et la tâche de reprise, lancés pendant la même ouverture de session). $null : verrou impossible à créer.
+    #>
+    param([Parameter(Mandatory = $true)][string]$Name)
 
     $mutex = $null
     foreach ($prefix in $script:NtlikeMutexPrefixes) {
@@ -820,20 +819,15 @@ function Enter-NtlikeMutex {
         return $null
     }
 
-    $acquired = $false
     try {
-        $acquired = $mutex.WaitOne([TimeSpan]::FromMinutes($TimeoutMinutes))
+        if ($mutex.WaitOne(0)) { return $mutex }
     }
     catch [System.Threading.AbandonedMutexException] {
-        $acquired = $true
+        return $mutex
     }
 
-    if (-not $acquired) {
-        $mutex.Dispose()
-        throw ('Une autre instance ({0}) est toujours en cours après {1} min.' -f $Name, $TimeoutMinutes)
-    }
-
-    return $mutex
+    $mutex.Dispose()
+    return $false
 }
 
 function Test-NtlikeMutexInUse {
@@ -859,7 +853,7 @@ function Test-NtlikeMutexInUse {
 
 function Exit-NtlikeMutex {
     param($Mutex)
-    if ($null -eq $Mutex) { return }
+    if ($Mutex -isnot [System.Threading.Mutex]) { return }
     try { $Mutex.ReleaseMutex() } catch { }
     try { $Mutex.Dispose() } catch { }
 }

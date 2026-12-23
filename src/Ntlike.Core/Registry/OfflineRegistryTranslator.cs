@@ -99,7 +99,7 @@ public static partial class OfflineRegistryTranslator
 
     private static readonly string[] EssentialSoftwareKeys =
     [
-        "Classes", @"Classes\CLSID", "Microsoft", "Policies", "WOW6432Node", @"WOW6432Node\Microsoft", @"Microsoft\Windows",
+        "Classes", @"Classes\CLSID", @"Classes\WOW6432Node", @"Classes\WOW6432Node\CLSID", "Microsoft", "Policies", "WOW6432Node", @"WOW6432Node\Microsoft", @"Microsoft\Windows",
         @"Microsoft\Windows\CurrentVersion", @"Microsoft\Windows NT", @"Microsoft\Windows NT\CurrentVersion", @"Policies\Microsoft",
     ];
 
@@ -358,7 +358,14 @@ public static partial class OfflineRegistryTranslator
         var hive = segments[0];
         if (hive.Equals("SOFTWARE", StringComparison.OrdinalIgnoreCase))
         {
-            return Offline(key, normalized, OfflineHiveKind.Software, segments[1..], scope);
+            var rest = segments[1..];
+            if (rest.Length > 1 && rest[0].Equals("WOW6432Node", StringComparison.OrdinalIgnoreCase) && rest[1].Equals("Classes", StringComparison.OrdinalIgnoreCase))
+            {
+                // Lien du registre vers Classes\WOW6432Node du système démarré : suivi dans une ruche chargée, il quitterait l'image.
+                (rest[0], rest[1]) = ("Classes", "WOW6432Node");
+            }
+
+            return Offline(key, normalized, OfflineHiveKind.Software, rest, scope);
         }
 
         if (hive.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase))

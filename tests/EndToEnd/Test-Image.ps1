@@ -60,6 +60,8 @@ function Dismount-Hives {
 function Convert-Key([string] $Key) {
     $path = $Key -replace '^HKEY_LOCAL_MACHINE', 'HKLM' -replace '^HKEY_CURRENT_USER', 'HKCU' -replace '^HKEY_CLASSES_ROOT', 'HKCR' -replace '^HKEY_USERS', 'HKU'
     switch -Regex ($path) {
+        # Lien vers les classes 32 bits : suivi dans une ruche chargée, il mènerait au registre de cette machine.
+        '^HKLM\\SOFTWARE\\WOW6432Node\\Classes(\\.*)?$' { return "ESSAI_SOFTWARE\Classes\WOW6432Node$($Matches[1])" }
         '^HKLM\\SOFTWARE\\(.*)$' { return "ESSAI_SOFTWARE\$($Matches[1])" }
         '^HKLM\\SYSTEM\\CurrentControlSet\\(.*)$' { return "ESSAI_SYSTEM\$script:controlSet\$($Matches[1])" }
         '^HKLM\\SYSTEM\\(.*)$' { return "ESSAI_SYSTEM\$($Matches[1])" }
@@ -147,7 +149,8 @@ try {
 
     Write-Section 'Commandes libres'
     $steps = Join-Path $output 'etapes.txt'
-    $trace = @(if (Test-Path -LiteralPath $steps) { [IO.File]::ReadAllLines($steps) | ForEach-Object { ($_ -split '\|')[0] } })
+    $builds = @{}
+    $trace = @(if (Test-Path -LiteralPath $steps) { [IO.File]::ReadAllLines($steps) | ForEach-Object { $words = $_ -split '\|'; $builds[$words[0]] = $words[1]; $words[0] } })
     Write-Host ('Témoins : ' + ($trace -join ', '))
     foreach ($command in $options.commands | Where-Object path) { Confirm-That "Commande $($command.stage) exécutée" { @($trace | Where-Object { $_ -eq $command.stage }).Count -eq 1 } }
     Confirm-That 'La première commande est « beforeBuild », la dernière « afterBuild »' { if ($trace.Count -gt 1 -and $trace[0] -eq 'beforeBuild' -and $trace[-1] -eq 'afterBuild') { $true } else { $trace -join ', ' } }
@@ -309,6 +312,7 @@ try {
         if ($problems) { Add-Check "Registre de l'ensemble $($bundle.id)" 'ECHEC' ($problems -join ' ; ') } elseif ($bundle.registry) { Add-Check "Registre de l'ensemble $($bundle.id)" 'OK' }
     }
     foreach ($operation in $options.registry.operations) { Confirm-That "Opération $($operation.key)!$($operation.name)" { $p = Get-OperationProblem $operation; if ($p) { $p } else { $true } } }
+    Confirm-That 'Classes 32 bits de cette machine intactes' { $null -eq (Open-Key 'SOFTWARE\Classes\WOW6432Node\NTLike.Essai') }
     Confirm-That 'Service absent non créé' { $null -eq (Open-Key "ESSAI_SYSTEM\$script:controlSet\Services\ServiceAbsent") }
     $regFile = @(
         @{ key = 'HKLM\SOFTWARE\NTLike\Essai'; name = ''; type = 'string'; data = 'valeur par défaut' },
@@ -409,7 +413,9 @@ try {
         try {
             $list = @(Get-WindowsDriver -Path $mount)
             foreach ($name in $expectedDrivers) { Confirm-That "Pilote dans boot.wim, index $bootIndex : $name" { @($list | Where-Object { (Split-Path -Leaf $_.OriginalFileName) -eq $name }).Count -ge 1 } }
-            foreach ($file in 'partout.txt', $(if ($bootIndex -eq 1) { 'commande-winPEMounted.txt' } else { 'commande-setupMounted.txt' })) { Confirm-That "boot.wim, index $bootIndex, contient $file" { Test-Path -LiteralPath (Join-Path $mount "Essai\$file") } }
+            $stage = if ($bootIndex -eq 1) { 'winPEMounted' } else { 'setupMounted' }
+            foreach ($file in 'partout.txt', "commande-$stage.txt") { Confirm-That "boot.wim, index $bootIndex, contient $file" { Test-Path -LiteralPath (Join-Path $mount "Essai\$file") } }
+            Confirm-Equal "NTLIKE_BUILD de boot.wim, index $bootIndex" ([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $mount 'Windows\System32\ntoskrnl.exe')).ProductBuildPart) $builds[$stage]
             if ($bootIndex -eq 2) {
                 Mount-Hive 'SYSTEM' (Join-Path $mount 'Windows\System32\config\SYSTEM')
                 foreach ($value in 'BypassTPMCheck', 'BypassSecureBootCheck', 'BypassRAMCheck', 'BypassStorageCheck', 'BypassCPUCheck') { Confirm-That "Contournement : $value" { (Get-RawValue 'ESSAI_SYSTEM\Setup\LabConfig' $value).Value -eq 1 } }

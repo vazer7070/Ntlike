@@ -195,7 +195,7 @@ internal static partial class AdditionChecks
             yield break;
         }
 
-        if (UnquotedProgram().IsMatch(command))
+        if (!IsDriver(item) && UnquotedProgram().IsMatch(command))
         {
             yield return Warning(AdditionPresetIssues.ServiceUnquoted, path + ".commandLine", $"Service {Quote(item.Name)} : chemin avec espaces sans guillemets.", "Windows peut lancer un autre programme placé plus haut dans le chemin.");
         }
@@ -208,6 +208,20 @@ internal static partial class AdditionChecks
 
     /// <summary>Vrai si le service est un pilote noyau (programme <c>.sys</c>).</summary>
     public static bool IsDriver(ServiceAddition item) => (item.CommandLine ?? string.Empty).Trim().Trim('"').EndsWith(".sys", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Fichier d'un pilote tel que le noyau le lit dans <c>ImagePath</c>, sans guillemets ni variable : <c>C:\Windows\…</c> devient
+    /// <c>\SystemRoot\…</c>, un autre chemin avec lettre <c>\??\C:\…</c> ; un chemin relatif au dossier de Windows est gardé.
+    /// </summary>
+    public static string DriverPath(string command)
+    {
+        const string Windows = @"C:\Windows\";
+        var typed = command.Trim().Trim('"').Trim();
+        var path = ShortcutFiles.Expand(typed) ?? typed;
+        return path.StartsWith(Windows, StringComparison.OrdinalIgnoreCase) ? @"\SystemRoot\" + path[Windows.Length..]
+            : path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] == ':' ? @"\??\" + path
+            : path;
+    }
 
     public static IEnumerable<ValidationIssue> Task(ScheduledTaskAddition item, string path)
     {

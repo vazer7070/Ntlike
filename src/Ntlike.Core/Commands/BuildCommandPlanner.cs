@@ -43,7 +43,9 @@ public static partial class BuildCommandPlanner
 
     private static readonly string[] PathTokens = ["{media}", "{workspace}", "{output}", "{temp}", "{preset}"];
 
-    private static readonly string[] ImageTokens = ["{mount}", "{index}", "{edition}", "{architecture}", "{build}"];
+    private const string BuildToken = "{build}";
+
+    private static readonly string[] ImageTokens = ["{mount}", "{index}", "{edition}", "{architecture}", BuildToken];
 
     /// <summary>
     /// Étapes des commandes du moment indiqué, pour l'image montée ou l'ensemble de la construction.
@@ -186,14 +188,16 @@ public static partial class BuildCommandPlanner
         var actions = new List<PlanAction>();
         if (item.Kind == BuildCommandKind.Dism)
         {
-            actions.AddRange(command.Calls.Select(c => new RunProcessAction(c.Program, c.Arguments)
-            {
-                Description = command.Name,
-                SuccessExitCodes = c.SuccessExitCodes,
-                OutputKind = ProcessOutputKind.Dism,
-                AllowFailure = item.ContinueOnError,
-                TimeoutSeconds = command.TimeoutSeconds,
-            }));
+            actions.AddRange(command.Calls.Select(c => context.Target is { Build: null } && c.Arguments.Contains(BuildToken, StringComparison.OrdinalIgnoreCase)
+                ? Launch(context, item, command, c)
+                : (PlanAction)new RunProcessAction(c.Program, c.Arguments)
+                {
+                    Description = command.Name,
+                    SuccessExitCodes = c.SuccessExitCodes,
+                    OutputKind = ProcessOutputKind.Dism,
+                    AllowFailure = item.ContinueOnError,
+                    TimeoutSeconds = command.TimeoutSeconds,
+                }));
             return new CommandPlan(command.Name, actions, []);
         }
 
@@ -208,23 +212,28 @@ public static partial class BuildCommandPlanner
             cleanup.Add(new DeletePathAction(script.Path) { Description = "Supprimer le fichier temporaire", IgnoreMissing = true });
         }
 
-        var call = command.Calls[0];
-        actions.Add(ImageScripts.Create(
-            command.Name,
-            RunTemplate,
-            ("NtlName", command.Name),
-            ("NtlVariables", command.Variables.Select(v => new PsObject(("Name", v.Key), ("Value", v.Value))).ToList()),
-            ("NtlSystemHive", item.Stage == BuildStage.RegistryLoaded ? OfflineHives.MountedRoot(OfflineHiveKind.System) : null),
-            ("NtlProgram", call.Program),
-            ("NtlArguments", call.Arguments),
-            ("NtlWorkingDirectory", command.WorkingDirectory),
-            ("NtlSuccessCodes", call.SuccessExitCodes.ToList())) with
-        {
-            AllowFailure = item.ContinueOnError,
-            TimeoutSeconds = command.TimeoutSeconds,
-        });
+        actions.Add(Launch(context, item, command, command.Calls[0]));
         return new CommandPlan(command.Name, actions, cleanup);
     }
+
+    /// <summary>Lancement par le modèle. La build d'une image dont les informations ne sont pas connues (boot.wim) y est lue une fois l'image montée.</summary>
+    private static PowerShellAction Launch(PlanContext context, BuildCommandItem item, PreparedBuildCommand command, BuildCommandCall call) => ImageScripts.Create(
+        command.Name,
+        RunTemplate,
+        ("NtlName", command.Name),
+        ("NtlVariables", command.Variables.Select(v => new PsObject(("Name", v.Key), ("Value", v.Value))).ToList()),
+        ("NtlSystemHive", item.Stage == BuildStage.RegistryLoaded ? OfflineHives.MountedRoot(OfflineHiveKind.System) : null),
+        ("NtlImage", context.Target is { Build: null } target ? target.MountDirectory : null),
+        ("NtlDism", context.Tools.DismPath),
+        ("NtlScript", command.Script?.Path),
+        ("NtlProgram", call.Program),
+        ("NtlArguments", call.Arguments),
+        ("NtlWorkingDirectory", command.WorkingDirectory),
+        ("NtlSuccessCodes", call.SuccessExitCodes.ToList())) with
+    {
+        AllowFailure = item.ContinueOnError,
+        TimeoutSeconds = command.TimeoutSeconds,
+    };
 
     private static PreparedBuildCommand? Prepare(PlanContext context, int index, BuildCommandItem item)
     {
@@ -273,7 +282,7 @@ public static partial class BuildCommandPlanner
         }
         else
         {
-            file = ResolveScript(context, item.Path!);
+            file = ResolveScript(context, item);
             if (!CheckScript(context, item.Path!, file, path))
             {
                 return null;
@@ -300,7 +309,7 @@ public static partial class BuildCommandPlanner
         var content = item.Content;
         if (!inline)
         {
-            var file = ResolveScript(context, item.Path!);
+            var file = ResolveScript(context, item);
             content = context.Inputs.IsAvailable ? context.Inputs.TryReadText(file) : null;
             if (content is null)
             {
@@ -337,7 +346,10 @@ public static partial class BuildCommandPlanner
         return new PreparedBuildCommand(name, calls, Variables(context, item.Stage)) { TimeoutSeconds = Timeout(item) };
     }
 
-    /// <summary>Jetons des chemins, plus <c>{index}</c>, <c>{edition}</c>, <c>{architecture}</c> et <c>{build}</c> pour une image montée.</summary>
+    /// <summary>
+    /// Jetons des chemins, plus <c>{index}</c>, <c>{edition}</c>, <c>{architecture}</c> et <c>{build}</c> pour une image montée. Une build
+    /// inconnue reste à remplacer : le modèle la lit dans l'image (<see cref="Launch"/>).
+    /// </summary>
     private static string Expand(PlanContext context, string value)
     {
         if (context.Target is { } target)
@@ -345,20 +357,23 @@ public static partial class BuildCommandPlanner
             value = value
                 .Replace("{index}", target.Index.ToString(CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
                 .Replace("{edition}", target.Info?.EditionId ?? target.Name ?? string.Empty, StringComparison.OrdinalIgnoreCase)
-                .Replace("{architecture}", Architecture(target), StringComparison.OrdinalIgnoreCase)
-                .Replace("{build}", target.Build?.ToString(CultureInfo.InvariantCulture) ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+                .Replace("{architecture}", Architecture(target), StringComparison.OrdinalIgnoreCase);
+            if (target.Build is { } build)
+            {
+                value = value.Replace(BuildToken, build.ToString(CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         return context.ExpandTokens(value);
     }
 
-    private static string ResolveScript(PlanContext context, string value)
+    private static string ResolveScript(PlanContext context, BuildCommandItem item)
     {
-        var trimmed = value.Trim().Trim('"');
+        var trimmed = item.Path!.Trim().Trim('"');
 
-        // Un nom sans dossier peut être un programme du PATH (robocopy, reg.exe…) s'il n'existe pas à côté du preset.
+        // Pour cmd, un nom sans dossier peut être un programme du PATH (robocopy, reg.exe…) s'il n'existe pas à côté du preset.
         var resolved = FilesPlanner.ResolveInputPath(context, trimmed);
-        return trimmed.IndexOfAny(['\\', '/', '{']) < 0 && !(context.Inputs.IsAvailable && context.Inputs.FileExists(resolved)) ? trimmed : resolved;
+        return item.Kind == BuildCommandKind.Cmd && trimmed.IndexOfAny(['\\', '/', '{']) < 0 && !(context.Inputs.IsAvailable && context.Inputs.FileExists(resolved)) ? trimmed : resolved;
     }
 
     private static bool CheckScript(PlanContext context, string raw, string file, string path)

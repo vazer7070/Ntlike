@@ -8,6 +8,21 @@ if ($NtlSystemHive) {
     $env:NTLIKE_CONTROLSET = 'ControlSet{0:d3}' -f [int]$select.Current
 }
 
+if ($NtlImage) {
+    # Version lue dans l'image montée : celle de boot.wim n'est pas toujours celle des éditions.
+    $information = & $NtlDism /English "/Image:$NtlImage" /Get-CurrentEdition | Out-String
+    if ($information -notmatch 'Image Version:\s*\d+\.\d+\.(\d+)') { throw ('Version de l''image illisible : {0}' -f $NtlImage) }
+    $build = $Matches[1]
+    $env:NTLIKE_BUILD = $build
+    $NtlArguments = $NtlArguments -replace '\{build\}', $build
+    if ($NtlScript) {
+        # Un caractère par octet : l'encodage du fichier ne change pas.
+        $bytes = [System.Text.Encoding]::GetEncoding(28591)
+        $text = $bytes.GetString([System.IO.File]::ReadAllBytes($NtlScript)) -replace '\{build\}', $build
+        [System.IO.File]::WriteAllBytes($NtlScript, $bytes.GetBytes($text))
+    }
+}
+
 $parameters = @{ FilePath = $NtlProgram; ArgumentList = $NtlArguments; NoNewWindow = $true; PassThru = $true }
 if ($NtlWorkingDirectory -and (Test-Path -LiteralPath $NtlWorkingDirectory -PathType Container)) {
     # Le chemin de WorkingDirectory est lu comme un motif : les crochets sont échappés.

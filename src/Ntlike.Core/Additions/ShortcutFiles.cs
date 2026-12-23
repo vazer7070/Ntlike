@@ -159,7 +159,8 @@ internal static partial class ShortcutFiles
         return bytes;
     }
 
-    private static string? Expand(string target)
+    /// <summary>Remplace les variables connues ; null s'il en reste une autre.</summary>
+    internal static string? Expand(string target)
     {
         foreach (var (name, value) in KnownVariables)
         {

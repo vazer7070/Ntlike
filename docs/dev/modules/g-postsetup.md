@@ -85,7 +85,7 @@ créé, `%SystemRoot%\Temp` est utilisé.
 - RunOnce HKLM en plus ou à la place si le fichier n'est pas intégré et qu'il n'est écrit que sur le support alors qu'un
   déploiement FOG, WDS ou réseau applique l'image sans lui, ou s'il n'y a pas de fichier de réponses sûr (désactivé,
   personnalisé, ni intégré ni sur le support) : `NTL-POST-020` l'explique. Les deux lanceurs peuvent coexister :
-  un verrou nommé et le témoin `FirstLogon.done` garantissent une seule exécution.
+  le verrou `NTLike-FirstLogon` et le témoin `FirstLogon.done` garantissent une seule exécution.
 
 **Active Setup** (`ActiveSetupRegistration`) : composant `HKLM\SOFTWARE\Microsoft\Active Setup\Installed Components\{GUID}`
 avec `(Default)`, `Version`, `StubPath` (REG_EXPAND_SZ) et `IsInstalled` = 1. Le GUID est un UUID version 5 (SHA-1) du nom
@@ -149,10 +149,13 @@ FirstLogon :
   détection ; sans détection, il est supposé acquis si un redémarrage était prévu, sinon noté en échec.
 - `maximumRestarts` (10) borne chaque phase, redémarrages non prévus compris ; au-delà, la suite continue et le redémarrage a lieu
   à la fin. Si la reprise ne peut pas être armée, la suite continue aussi sans redémarrer.
-- PostSetup.ps1 tient le verrou `NTLike-PostSetup` : une seconde exécution s'arrête aussitôt, et Deferred.ps1 ne fait rien
-  tant que la phase n'est pas terminée.
-- FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue (240 min au plus, 15 min si elle ne tourne
-  plus). Si la session s'ouvre pendant les 30 s du redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et
+- Chaque script prend un verrou nommé sans attendre (`Enter-NtlikeMutex`) : une seconde exécution, reprise comprise, quitte
+  aussitôt sans toucher au résultat, aux secrets ni à l'ouverture de session automatique. Pendant les 30 s d'un redémarrage
+  intermédiaire, une exécution relancée quitte aussi : l'avancement garde la durée de fonctionnement de Windows (`Uptime`), et
+  si elle a augmenté autant que l'horloge, l'ordinateur n'a pas encore redémarré (`Test-NtlikeRestarting`). Deferred.ps1 ne
+  fait rien tant que la phase SetupComplete n'est pas terminée.
+- FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue, tant que son avancement existe ou que son
+  verrou `NTLike-PostSetup` est tenu (240 min au plus, 15 min si elle ne tourne plus). Si la session s'ouvre pendant les 30 s du redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et
   reprend à l'ouverture de session suivante du même utilisateur. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
   n'ont pas cette protection (`NTL-POST-049`).
 - L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon (`Protect-NtlikeAutoLogon`, au début de chaque

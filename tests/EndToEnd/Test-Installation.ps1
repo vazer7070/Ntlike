@@ -246,6 +246,8 @@ try {
     $guest = Invoke-Guest $readState
     Write-Host "Ouverture automatique : $($guest.AutoLogon)"
     Confirm-Equal 'Ouvertures automatiques restantes' "$($options.unattend.autoLogon.logonCount - 1)|" "$($guest.Count)|$($guest.Kept)"
+    # Mesure pour docs/dev/modules/g-postsetup.md : droits d'une commande RunOnce de l'ordinateur dans la session d'un administrateur.
+    Invoke-Guest { New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name '!NTLikeEssai' -Value 'cmd.exe /d /c "whoami.exe /groups > C:\Users\Public\runonce.txt"' -Force | Out-Null }
     $bootTime = { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('s') }
     $before = "$(Invoke-Guest $bootTime)"
     Restart-VM -Name $name -Force
@@ -264,6 +266,8 @@ try {
     $guest = Invoke-Guest $readState
     Write-Host "Ouverture automatique : $($guest.AutoLogon)"
     Confirm-That 'Session ouverte par la dernière ouverture automatique' { if ($guest.User -like "*\$account") { $true } else { "utilisateur « $($guest.User) »" } }
+    $groups = "$(Invoke-Guest { Get-Content 'C:\Users\Public\runonce.txt' -ErrorAction SilentlyContinue | Out-String })"
+    Write-Host "MESURE : RunOnce de l'ordinateur $(if (-not $groups) { 'non lancé' } elseif ($groups.Contains('S-1-16-12288')) { 'lancé avec élévation' } else { 'lancé sans élévation' })"
     $json = Invoke-Guest {
         param([string] $Account)
         $ProgressPreference = 'SilentlyContinue'

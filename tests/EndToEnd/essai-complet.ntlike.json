@@ -72,6 +72,7 @@
     "operations": [
       { "key": "HKLM\\SOFTWARE\\NTLike\\Operations", "name": "Nombre", "type": "dWord", "data": "0x2a" },
       { "key": "HKLM\\SOFTWARE\\NTLike\\Operations", "name": "Liste", "type": "multiString", "data": "un\ndeux" },
+      { "key": "HKLM\\SOFTWARE\\WOW6432Node\\Classes\\NTLike.Essai", "name": "Vue", "type": "string", "data": "32 bits" },
       { "key": "HKCU\\Software\\NTLike\\Operations", "name": "Texte", "type": "string", "data": "profil par défaut" },
       { "key": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\ServiceAbsent", "name": "Start", "type": "dWord", "data": "4", "onlyIfKeyExists": true }
     ]

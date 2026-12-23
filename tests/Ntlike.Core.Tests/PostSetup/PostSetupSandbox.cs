@@ -38,6 +38,12 @@ internal sealed class PostSetupSandbox : IDisposable
             if (($Value -is [int]) -ne ($Name -like '*Count')) { throw ('Type de la valeur {0}' -f $Name) }
             [System.IO.File]::WriteAllText($path, [string]$Value)
         }
+        function Get-NtlikeUptime {
+            # Un redémarrage simulé change la durée de fonctionnement, pas l'horloge.
+            $path = Join-Path $TestRoot 'restarts.txt'
+            if (-not [System.IO.File]::Exists($path)) { return 0 }
+            return (3600000 * [System.IO.File]::ReadAllLines($path).Count)
+        }
         function Register-NtlikeResume { [System.IO.File]::WriteAllText((Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')), 'x') }
         function Unregister-NtlikeResume { Remove-Item -LiteralPath (Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')) -ErrorAction SilentlyContinue }
         """;

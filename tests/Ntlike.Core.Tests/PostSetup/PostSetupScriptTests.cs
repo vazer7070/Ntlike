@@ -170,7 +170,7 @@ public class PostSetupScriptTests
         Assert.Contains("$NtlikeLogDir = (Join-Path $env:LOCALAPPDATA 'NTLike')", script);
         Assert.Contains("$script:NtlikeContext = 'User'", script);
         Assert.Contains("$script:NtlikeRunMarker = [Environment]::ExpandEnvironmentVariables('%LOCALAPPDATA%\\NTLike\\UserFirstLogon-20261201-100000.done')", script);
-        Assert.Contains("Enter-NtlikeMutex -Name ('NTLike-UserFirstLogon-' + $env:USERNAME) -TimeoutMinutes 5", script);
+        Assert.Contains("$mutex = Enter-NtlikeMutex -Name ('NTLike-UserFirstLogon-' + $env:USERNAME)", script);
         Assert.Contains("function Write-NtlikeLog {", script);
         Assert.DoesNotContain("Attente du réseau", Body(script));
     }
@@ -251,7 +251,7 @@ public class PostSetupScriptTests
     {
         var body = Body(Preview(NewPreset(p => p.PostSetup.Software.Add(Winget("Paquet", "7zip.7zip")))).FileContent("Deferred.ps1"));
 
-        Assert.Contains("$mutex = Enter-NtlikeMutex -Name 'NTLike-Deferred' -TimeoutMinutes 5", body);
+        Assert.Contains("$mutex = Enter-NtlikeMutex -Name 'NTLike-Deferred'", body);
         Assert.Contains("$script:NtlikeDeferredLastAttempt = ($script:NtlikeDeferredState.Attempts -ge $script:NtlikeDeferredMaxAttempts)", body);
         Assert.Contains("if ($script:NtlikeDeferredState.Cleanup -eq 'Pending') {", body);
         Assert.Contains("if (Remove-NtlikeAnswerFiles) { $script:NtlikeDeferredState.Cleanup = 'Done' }", body);

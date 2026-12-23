@@ -280,7 +280,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `hosts` | Lignes du fichier `hosts` : `address`, `names`, `enabled`. |
 | `firewallRules` | Règles du pare-feu : `name`, `direction` (`inbound`, `outbound`), `action` (`allow`, `block`), `protocol` (`any`, `tcp`, `udp`, `icmpV4`, `icmpV6`), `localPorts`, `remotePorts`, `remoteAddresses`, `program`, `service`, `profiles` (`domain`, `private`, `public`, `all`), `enabled`. |
 | `environmentVariables` | Variables de l'ordinateur : `name`, `value`, `mode` (`set`, `append` pour `Path`, `remove`), `enabled`. |
-| `services` | Services créés : `name`, `displayName`, `description`, `commandLine`, `startMode`, `account` (`localSystem`, `localService`, `networkService`), `dependsOn`, `enabled`. Le programme est copié par `settings.files`. |
+| `services` | Services créés : `name`, `displayName`, `description`, `commandLine` (programme et ses arguments, ou fichier .sys d'un pilote), `startMode`, `account` (`localSystem`, `localService`, `networkService`), `dependsOn`, `enabled`. Le programme est copié par `settings.files`. |
 | `tasks` | Tâches planifiées : `name` (chemin compris), `program`, `arguments`, `trigger` (`startup`, `logon`, `daily`, `weekly`), `time` (`HH:mm`), `runAs` (`system`, `interactiveUser`), `highestPrivileges`, ou `xmlFile` (tâche exportée), `enabled`. |
 | `shortcuts` | Raccourcis : `name`, `target` (programme, dossier ou adresse web), `arguments`, `workingDirectory`, `icon`, `location` (`publicDesktop`, `startMenu`, `startup`), `enabled`. |
 | `fonts` | Polices (.ttf, .otf, .ttc) ou dossiers de polices. |

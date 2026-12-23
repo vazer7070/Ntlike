@@ -123,9 +123,7 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("$owner = $false").Append(NewLine);
         sb.Append("try {").Append(NewLine);
         AppendComment(sb, "Après un arrêt brutal, Windows peut relancer SetupComplete.cmd alors que la reprise travaille déjà");
-        sb.Append(Indent).Append("if (Test-NtlikeMutexInUse -Name ").Append(PowerShellLiteral.Quote(PostSetupMutex)).Append(") {").Append(NewLine);
-        AppendLeave(sb, "PostSetup.ps1 est déjà en cours : rien à faire.");
-        sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name ").Append(PowerShellLiteral.Quote(PostSetupMutex)).Append(" -TimeoutMinutes 1").Append(NewLine);
+        AppendLock(sb, PowerShellLiteral.Quote(PostSetupMutex), PostSetupPaths.PostSetupScriptName);
         sb.Append(Indent).Append("$owner = $true").Append(NewLine);
         AppendResume(sb);
         sb.Append(Indent).Append(ArmResume).Append(NewLine);
@@ -206,7 +204,7 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("Start-NtlikeSession -Name 'FirstLogon' -FallbackLogDirectories @((Join-Path $env:LOCALAPPDATA 'NTLike'), (Join-Path $env:TEMP 'NTLike'))").Append(NewLine);
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
-        sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name 'NTLike-FirstLogon'").Append(NewLine);
+        AppendLock(sb, "'NTLike-FirstLogon'", PostSetupPaths.FirstLogonScriptName);
         AppendResume(sb);
         sb.Append(Indent).Append("if (Test-Path -LiteralPath $script:NtlikeRunMarker -PathType Leaf) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Phase FirstLogon déjà exécutée sur ce poste : rien à faire.'").Append(NewLine);
@@ -290,7 +288,7 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("Start-NtlikeSession -Name 'UserFirstLogon' -FallbackLogDirectories @((Join-Path $env:TEMP 'NTLike'))").Append(NewLine);
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
-        sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name ('NTLike-UserFirstLogon-' + $env:USERNAME) -TimeoutMinutes 5").Append(NewLine);
+        AppendLock(sb, "('NTLike-UserFirstLogon-' + $env:USERNAME)", PostSetupPaths.UserFirstLogonScriptName);
         sb.Append(Indent).Append("if (Test-Path -LiteralPath $script:NtlikeRunMarker -PathType Leaf) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Phase déjà exécutée pour cet utilisateur : rien à faire.'").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine);
@@ -340,7 +338,7 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("Start-NtlikeSession -Name 'Deferred' -FallbackLogDirectories @((Join-Path $env:SystemRoot 'Logs\\NTLike'), (Join-Path $env:TEMP 'NTLike'))").Append(NewLine);
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
-        sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name 'NTLike-Deferred' -TimeoutMinutes 5").Append(NewLine);
+        AppendLock(sb, "'NTLike-Deferred'", PostSetupPaths.DeferredScriptName);
         sb.Append(Indent).Append("if ((Test-NtlikeMutexInUse -Name ").Append(PowerShellLiteral.Quote(PostSetupMutex))
             .Append(") -or (Test-NtlikeResumePending -Name 'PostSetup') -or (Test-NtlikeFinalRestartPending)) {").Append(NewLine);
         AppendLeave(sb, "La phase SetupComplete n'est pas terminée : les éléments reportés attendent la prochaine exécution.");
@@ -773,6 +771,14 @@ internal static partial class PostSetupScriptGenerator
     {
         sb.Append(Indent).Append("if (-not (Restore-NtlikeProgress -Resume:$Resume)) {").Append(NewLine);
         AppendLeave(sb);
+    }
+
+    /// <summary>Prend le verrou du script. Une autre instance le tient : elle fait déjà le travail, celle-ci quitte sans rien toucher.</summary>
+    private static void AppendLock(StringBuilder sb, string nameExpression, string script)
+    {
+        sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name ").Append(nameExpression).Append(NewLine);
+        sb.Append(Indent).Append("if ($mutex -is [bool]) {").Append(NewLine);
+        AppendLeave(sb, $"{script} est déjà en cours : rien à faire.");
     }
 
     /// <summary>Corps et fin d'un bloc <c>if</c> qui quitte le script sans rien faire.</summary>

@@ -300,7 +300,7 @@ public static class AdditionsPlanner
         {
             var key = @"HKLM\SYSTEM\CurrentControlSet\Services\" + item.Name;
             var driver = AdditionChecks.IsDriver(item);
-            var command = item.CommandLine.Trim();
+            var command = driver ? AdditionChecks.DriverPath(item.CommandLine) : item.CommandLine.Trim();
             var operations = new List<RegistryOperation>
             {
                 RegistryOperation.SetDword(key, "Type", driver ? 1u : 0x10u),

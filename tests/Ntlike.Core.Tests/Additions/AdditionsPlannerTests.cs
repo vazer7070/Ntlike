@@ -238,6 +238,24 @@ public class AdditionsPlannerTests
         Assert.Single(step.Finally);
     }
 
+    /// <summary>Le noyau lit <c>ImagePath</c> lui-même : ni lettre de lecteur seule, ni guillemets, ni variable.</summary>
+    [Theory]
+    [InlineData(@"C:\Windows\System32\drivers\contoso.sys", @"\SystemRoot\System32\drivers\contoso.sys")]
+    [InlineData(@" ""%SystemRoot%\System32\drivers\contoso.sys"" ", @"\SystemRoot\System32\drivers\contoso.sys")]
+    [InlineData(@"""C:\Program Files\Contoso\contoso.sys""", @"\??\C:\Program Files\Contoso\contoso.sys")]
+    [InlineData(@"%ProgramFiles%\Contoso\contoso.sys", @"\??\C:\Program Files\Contoso\contoso.sys")]
+    [InlineData(@"System32\drivers\contoso.sys", @"System32\drivers\contoso.sys")]
+    [InlineData(@"\??\D:\contoso.sys", @"\??\D:\contoso.sys")]
+    public void Drivers_are_written_as_the_kernel_reads_them(string typed, string expected)
+    {
+        var context = Context(a => a.Services.Add(new ServiceAddition { Name = "Pilote", CommandLine = typed, StartMode = ServiceStartMode.System }));
+
+        var (_, actions) = Plan(context);
+
+        Assert.Empty(context.Issues);
+        Assert.Equal(expected, Data(actions, @"HKLM\NTLIKE_SYSTEM\{ControlSet}\Services\Pilote", "ImagePath"));
+    }
+
     [Fact]
     public void Tasks_printers_and_power_run_after_setup()
     {
