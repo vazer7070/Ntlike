@@ -1,4 +1,5 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Utilities;
@@ -61,6 +62,7 @@ public static partial class PresetValidator
             CheckStringList(features.EnableFeatures, "features.enableFeatures", "NTL-COMP-101", "NTL-COMP-103", "des fonctionnalités à activer");
             CheckStringList(features.AddCapabilities, "features.addCapabilities", "NTL-COMP-101", "NTL-COMP-103", "des capacités à ajouter");
 
+            var bundles = BundleExpansion.Resolve(components?.RemoveBundles);
             var disabled = RemovalPatterns.Parse(components?.DisableFeatures);
             foreach (var (i, feature) in Items(features.EnableFeatures))
             {
@@ -76,6 +78,10 @@ public static partial class PresetValidator
                         "NTL-COMP-110",
                         Index("features.enableFeatures", i),
                         $"{Brief(feature)} est désactivée par {Brief(pattern)}, puis activée.");
+                }
+                else if (bundles.FirstOrDefault(b => RemovalPatterns.Parse(b.DisableFeatures).Match(feature.Trim()) is not null) is { } bundle)
+                {
+                    ReportAddedFromBundle("NTL-COMP-110", Index("features.enableFeatures", i), feature, bundle, "désactivée", "activée");
                 }
 
                 if (Wildcard.IsMatch("NetFx3", feature) && !Has(features.FeatureSource))
@@ -100,7 +106,27 @@ public static partial class PresetValidator
                         Index("features.addCapabilities", i),
                         $"{Brief(capability)} est retirée par {Brief(pattern)}, puis ajoutée.");
                 }
+                else if (Has(capability) && bundles.FirstOrDefault(b => RemovalPatterns.Parse(b.RemoveCapabilities).Match(capability.Trim(), CatalogMatcher.IdentityName(ComponentKind.Capability, capability)) is not null) is { } bundle)
+                {
+                    ReportAddedFromBundle("NTL-COMP-111", Index("features.addCapabilities", i), capability, bundle, "retirée", "ajoutée");
+                }
             }
+        }
+
+        /// <summary>
+        /// Élément ajouté qui fait partie d'un ensemble à retirer : l'ajout suit le retrait par DISM, mais précède celui des fichiers
+        /// et des services de l'ensemble.
+        /// </summary>
+        private void ReportAddedFromBundle(string code, string path, string name, RemovalBundle bundle, string removed, string added)
+        {
+            var takesMore = bundle.RemovePaths.Count + bundle.RemoveSystemApps.Count + bundle.RemoveServices.Count + bundle.DisableServices.Count > 0;
+            Report(
+                IssueSeverity.Warning,
+                takesMore ? "NTL-COMP-123" : code,
+                path,
+                takesMore
+                    ? $"{Brief(name)} est {added}, mais l'ensemble « {bundle.Name} » retire ce qu'il lui faut."
+                    : $"{Brief(name)} est {removed} par l'ensemble « {bundle.Name} », puis {added}.");
         }
 
         /// <summary>Composants utiles que retirent les listes : mêmes phrases que le planificateur (<see cref="RemovalAdvice"/>).</summary>

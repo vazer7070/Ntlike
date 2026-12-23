@@ -70,6 +70,7 @@ public static partial class RegFileParser
     /// <summary>En-tête des fichiers .reg ANSI (regedit 4).</summary>
     public const string Regedit4Header = "REGEDIT4";
 
+    /// <summary>Nombre d'erreurs qui arrête l'analyse, et d'avertissements au-delà duquel ils sont seulement comptés.</summary>
     private const int MaxDiagnostics = 200;
 
     /// <summary>Analyse le texte d'un fichier .reg.</summary>
@@ -123,7 +124,7 @@ public static partial class RegFileParser
             }
         }
 
-        while (index < lines.Count && state.Diagnostics.Count < MaxDiagnostics)
+        while (index < lines.Count && !state.HasTooManyErrors)
         {
             var lineNumber = index + 1;
             var line = lines[index].Trim();
@@ -182,14 +183,17 @@ public static partial class RegFileParser
 
             // Ligne de valeur, éventuellement continuée par « \ » sur les lignes suivantes.
             var logical = new StringBuilder(ReadMultilineString(lines, separators, ref index) ?? line);
-            while (EndsWithContinuation(logical) && index < lines.Count)
+            var continued = EndsWithContinuation(logical, 0);
+            while (continued && index < lines.Count)
             {
                 TrimContinuation(logical);
+                var start = logical.Length;
                 logical.Append(lines[index].Trim());
                 index++;
+                continued = EndsWithContinuation(logical, start);
             }
 
-            if (EndsWithContinuation(logical))
+            if (continued)
             {
                 state.Error(lineNumber, "ligne de continuation « \\ » en fin de fichier.");
                 TrimContinuation(logical);
@@ -213,7 +217,12 @@ public static partial class RegFileParser
         }
 
         CloseSection();
-        if (state.Diagnostics.Count >= MaxDiagnostics)
+        if (state.HiddenWarnings is > 0 and var hidden)
+        {
+            state.Diagnostics.Add(new RegFileDiagnostic(IssueSeverity.Warning, lines.Count, $"et {hidden} {(hidden == 1 ? "autre avertissement" : "autres avertissements")}."));
+        }
+
+        if (state.HasTooManyErrors)
         {
             state.Diagnostics.Add(new RegFileDiagnostic(IssueSeverity.Error, lines.Count, "trop d'erreurs : analyse interrompue."));
         }
@@ -579,12 +588,15 @@ public static partial class RegFileParser
     [GeneratedRegex("""^(?:[^"\\]|\\.)*"\s*(?:;.*)?$""", RegexOptions.CultureInvariant)]
     private static partial Regex LastStringLine { get; }
 
-    /// <summary>Vrai si la ligne logique se termine par « \ » en dehors d'une chaîne entre guillemets.</summary>
-    private static bool EndsWithContinuation(StringBuilder line)
+    /// <summary>
+    /// Vrai si la ligne logique se termine par « \ » en dehors d'une chaîne entre guillemets. <paramref name="start"/> est la
+    /// position de la dernière ligne ajoutée, toujours hors guillemets : seule cette partie est relue.
+    /// </summary>
+    private static bool EndsWithContinuation(StringBuilder line, int start)
     {
         var inQuotes = false;
-        var lastSignificant = '\0';
-        for (var i = 0; i < line.Length; i++)
+        var lastSignificant = start > 0 ? line[start - 1] : '\0';
+        for (var i = start; i < line.Length; i++)
         {
             var c = line[i];
             if (inQuotes)
@@ -618,8 +630,17 @@ public static partial class RegFileParser
 
     private static void TrimContinuation(StringBuilder line)
     {
-        var text = line.ToString().TrimEnd();
-        line.Clear().Append(text[..^1].TrimEnd());
+        TrimEnd(line);
+        line.Length--;
+        TrimEnd(line);
+    }
+
+    private static void TrimEnd(StringBuilder line)
+    {
+        while (line.Length > 0 && char.IsWhiteSpace(line[^1]))
+        {
+            line.Length--;
+        }
     }
 
     private static void SkipWhitespace(string line, ref int position)
@@ -665,14 +686,32 @@ public static partial class RegFileParser
 
     private sealed class ParserState
     {
+        private int _errors;
+        private int _warnings;
+
+        public bool HasTooManyErrors => _errors >= MaxDiagnostics;
+
+        /// <summary>Avertissements comptés, mais absents de <see cref="Diagnostics"/>.</summary>
+        public int HiddenWarnings => Math.Max(0, _warnings - MaxDiagnostics);
+
         public RegFileFormat Format { get; set; } = RegFileFormat.Regedit5;
 
         public List<RegistryOperation> Operations { get; } = new();
 
         public List<RegFileDiagnostic> Diagnostics { get; } = new();
 
-        public void Error(int line, string message) => Diagnostics.Add(new RegFileDiagnostic(IssueSeverity.Error, line, message));
+        public void Error(int line, string message)
+        {
+            _errors++;
+            Diagnostics.Add(new RegFileDiagnostic(IssueSeverity.Error, line, message));
+        }
 
-        public void Warning(int line, string message) => Diagnostics.Add(new RegFileDiagnostic(IssueSeverity.Warning, line, message));
+        public void Warning(int line, string message)
+        {
+            if (++_warnings <= MaxDiagnostics)
+            {
+                Diagnostics.Add(new RegFileDiagnostic(IssueSeverity.Warning, line, message));
+            }
+        }
     }
 }

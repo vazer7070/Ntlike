@@ -274,6 +274,27 @@ public class FilesViewModelTests
     }
 
     [Fact]
+    public async Task Un_lien_n_apporte_pas_les_fichiers_de_l_ordinateur()
+    {
+        const string root = RemoveTestImage.MountDirectory;
+        var files = new FakeFileSystem()
+            .AddFile(root + @"\ProgramData\Editeur\licence.key", "image")
+            .AddFile(root + @"\Users\All Users\Editeur\licence.key", "ordinateur")
+            .AddFile(root + @"\Windows\explorer.exe", "exe")
+            .AddFile(root + @"\Windows\hosts", "ordinateur")
+            .AddFile(root + @"\Outils\outil.exe", "ordinateur");
+        files.Links.UnionWith([root + @"\Users\All Users", root + @"\Windows\hosts", root + @"\Outils"]);
+
+        var result = await new ImageFileExtractor(files).ExtractAsync(
+            root, [@"Users\All Users", "Windows", "Outils"], @"D:\Sortie", new Progress<(int Done, int Total)>(), CancellationToken.None);
+
+        Assert.Equal((2, 2), result);
+        Assert.Equal(
+            [(@"D:\Sortie\All Users\Editeur\licence.key", "image"), (@"D:\Sortie\Windows\explorer.exe", "exe")],
+            files.Files.Where(f => f.Key.StartsWith(@"D:\", StringComparison.Ordinal)).Select(f => (f.Key, f.Value)).Order());
+    }
+
+    [Fact]
     public async Task Une_extraction_impossible_est_signalee()
     {
         using var image = CreateImage(new ReadOnlyFileSystem());

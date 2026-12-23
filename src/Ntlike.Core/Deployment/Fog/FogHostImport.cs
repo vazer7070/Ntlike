@@ -523,7 +523,7 @@ public static class FogHostImporter
             {
                 if (!FogMacAddress.TryNormalize(part, out var mac))
                 {
-                    return Invalid($"adresse MAC invalide : « {part} »");
+                    return Invalid($"Adresse MAC invalide : « {part} »");
                 }
 
                 if (!addresses.Contains(mac))
@@ -534,7 +534,7 @@ public static class FogHostImporter
 
             if (addresses.Count == 0)
             {
-                return Invalid("aucune adresse MAC");
+                return Invalid("Aucune adresse MAC");
             }
 
             // Comme FOG : un poste sans nom prend son adresse MAC.
@@ -563,7 +563,7 @@ public static class FogHostImporter
             {
                 if (Find(images, imageByName, imageName) is not { } image)
                 {
-                    return Invalid($"l'image « {imageName} » n'existe pas dans FOG");
+                    return Invalid($"L'image « {imageName} » n'existe pas dans FOG");
                 }
 
                 imageId = image;
@@ -574,7 +574,7 @@ public static class FogHostImporter
             {
                 if (Find(snapins, snapinByName, snapin) is not { } id)
                 {
-                    return Invalid($"le snapin « {snapin} » n'existe pas dans FOG");
+                    return Invalid($"Le snapin « {snapin} » n'existe pas dans FOG");
                 }
 
                 snapinIds.Add(id);
@@ -583,19 +583,19 @@ public static class FogHostImporter
             var groups = Names(FogHostField.Groups, "groups").Concat(options.Groups).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (groups.Find(g => g.Length > FogGroupDefinition.MaxNameLength) is { } tooLong)
             {
-                return Invalid($"le nom du groupe « {tooLong} » dépasse {FogGroupDefinition.MaxNameLength} caractères");
+                return Invalid($"Le nom du groupe « {tooLong} » dépasse {FogGroupDefinition.MaxNameLength} caractères");
             }
 
             var owners = addresses.Where(hostByMac.ContainsKey).Select(m => hostByMac[m]).Distinct().ToList();
             var sameName = hostByName.TryGetValue(name, out var byName) ? byName : (int?)null;
             if (owners.Count > 1)
             {
-                return Invalid("ces adresses MAC sont à plusieurs hôtes");
+                return Invalid("Ces adresses MAC sont à plusieurs hôtes");
             }
 
             if (owners.Count == 1 && sameName is { } named && named != owners[0])
             {
-                return Invalid($"le nom « {name} » est à un autre hôte");
+                return Invalid($"Le nom « {name} » est à un autre hôte");
             }
 
             var existing = owners.Count == 1 ? owners[0] : sameName;

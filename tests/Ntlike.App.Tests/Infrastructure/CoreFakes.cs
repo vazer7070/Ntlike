@@ -174,6 +174,11 @@ public sealed class FakeFileSystem : IFileSystem
 
     public HashSet<string> Directories { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Fichiers et dossiers qui sont des liens ; leur contenu est celui de leur cible.</summary>
+    public HashSet<string> Links { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsLink(string path) => Links.Contains(Normalize(path));
+
     public FakeFileSystem AddFile(string path, string content = "")
     {
         Files[Normalize(path)] = content;

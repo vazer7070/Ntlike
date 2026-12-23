@@ -183,7 +183,8 @@ public sealed class FogHostImportTests : IDisposable
         Assert.Equal(FogHostImportAction.Create, rows[0].Action);
         Assert.Equal(3, rows[0].ImageId);
         Assert.All(rows.Take(7).Skip(1), r => Assert.Equal(FogHostImportAction.Invalid, r.Action));
-        Assert.Equal(["à la ligne 2", "à la ligne 2", "invalide", "dépasse 15", "« W12 »", "aucune adresse"], rows.Take(7).Skip(1).Zip(["à la ligne 2", "à la ligne 2", "invalide", "dépasse 15", "« W12 »", "aucune adresse"], (r, t) => r.Problem!.Contains(t, StringComparison.Ordinal) ? t : r.Problem));
+        string[] problems = ["à la ligne 2", "à la ligne 2", "Adresse MAC invalide", "dépasse 15", "« W12 »", "Aucune adresse"];
+        Assert.Equal(problems, rows.Take(7).Skip(1).Zip(problems, (r, t) => r.Problem!.Contains(t, StringComparison.Ordinal) ? t : r.Problem));
         Assert.Equal("020000000008", rows[7].Name);
         Assert.Empty(_server.Writes);
     }

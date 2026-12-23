@@ -166,7 +166,8 @@ internal sealed partial class PackRunner : IProcessRunner
         Requests.Add(request);
         if (request.Arguments.Contains("Get-AuthenticodeSignature", StringComparison.Ordinal))
         {
-            var signer = Signer ?? (request.Arguments.Contains("Dell", StringComparison.Ordinal) ? "Dell Inc" : request.Arguments.Contains("HP", StringComparison.Ordinal) ? "HP Inc." : "Lenovo");
+            // Le nom du dossier temporaire est tiré au hasard et peut contenir « HP » : seul le dossier du constructeur compte.
+            var signer = Signer ?? Manufacturer().Match(request.Arguments).Groups[1].Value switch { "Dell" => "Dell Inc", "HP" => "HP Inc.", _ => "Lenovo" };
             return Result(0, $"status:{SignatureStatus}\r\ncertificate:{Certificate(signer)}\r\n");
         }
 
@@ -216,6 +217,9 @@ internal sealed partial class PackRunner : IProcessRunner
             File.WriteAllText(Path.Combine(target, "e1d.inf"), "[Version]\r\nSignature=\"$Windows NT$\"\r\nCatalogFile=e1d.cat\r\n[Manufacturer]\r\n%I%=Intel,NTamd64\r\n[Intel.NTamd64]\r\n");
         }
     }
+
+    [GeneratedRegex(@"[\\/](Dell|HP|Lenovo)[\\/]")]
+    private static partial Regex Manufacturer();
 
     [GeneratedRegex(@"(?:/e=|/f |/DIR=)(?:""([^""]+)""|(\S+))")]
     private static partial Regex PackFolder();

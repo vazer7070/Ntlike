@@ -1091,6 +1091,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-120` | Avertissement | Application système à supprimer dont Windows dépend. |
 | `NTL-COMP-121` | Avertissement | Service à supprimer dont Windows dépend. |
 | `NTL-COMP-122` | Avertissement | Un script de la post-installation ajoute une fonctionnalité, une capacité ou une mise à jour, ce que `trimComponentStore` rend impossible. |
+| `NTL-COMP-123` | Avertissement | Fonctionnalité ou capacité ajoutée, alors qu'un ensemble de `removeBundles` retire les fichiers ou les services dont elle a besoin. |
 
 ### Mises à jour
 
