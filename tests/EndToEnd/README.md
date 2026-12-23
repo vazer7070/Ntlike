@@ -44,6 +44,8 @@ options, seul le dossier de travail est modifié.
 Une ligne par contrôle ; le code de sortie est le nombre d'échecs, ou 3010 si Windows doit redémarrer pour finir d'installer WSL : relancez alors le
 script. Sans `-Image`, l'image est téléchargée (3 Go). La distribution « NTLike » de l'ordinateur n'est refaite qu'avec `-Force`.
 
+Dans GitHub Actions, c'est le mode **linux** de l'essai complet.
+
 ## Serveur FOG jetable
 
 `fog/start-fog.sh` démarre l'interface web et l'API d'un vrai serveur FOG (ni DHCP, ni TFTP, ni NFS), à l'écoute de
