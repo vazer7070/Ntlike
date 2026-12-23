@@ -97,6 +97,39 @@ public sealed class UsbKeyPlannerTests
         Assert.Empty(Plan(request with { Linux = persistent, Layout = UsbKeyLayout.Raw }, LinuxIso).Issues);
     }
 
+    [Theory]
+    [InlineData(@"D:\poste.qcow2", true)]
+    [InlineData(@"D:\poste.VHDX", true)]
+    [InlineData(@"D:\poste.raw", false)]
+    public void A_virtual_disk_is_no_key(string source, bool isWarned)
+    {
+        var plan = Plan(UsbTestData.Request(source, UsbKeyLayout.Raw), new SizedFiles().Add(source, 1000));
+        Assert.Equal(isWarned ? [(IssueSeverity.Warning, UsbIssues.VirtualDisk)] : [], plan.Issues.Select(i => (i.Severity, i.Code)));
+    }
+
+    [Theory]
+    [InlineData("QFI\u00fb", 0, true)]
+    [InlineData("vhdxfile", 0, true)]
+    [InlineData("KDMV", 0, true)]
+    [InlineData("conectix", 0, true)]
+    [InlineData("conectix", 1536, false)]
+    [InlineData("", 0, false)]
+    public void A_virtual_disk_is_known_by_its_header(string signature, int offset, bool expected)
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var data = new byte[2048];
+            System.Text.Encoding.Latin1.GetBytes(signature).CopyTo(data, offset);
+            File.WriteAllBytes(file, data);
+            Assert.Equal(expected, UsbKeyPlanner.IsVirtualDisk(file));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     [Fact]
     public void Linux_folder_needs_no_boot_wim()
     {

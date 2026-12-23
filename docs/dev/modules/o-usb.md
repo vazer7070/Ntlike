@@ -30,6 +30,7 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 - **ISO** : un montage refusé (partage réseau, fichier fragmenté) passe par une copie locale.
 - **bootsect** : celui du support, sinon l'ADK, sinon `System32`. Sans lui, un avertissement : la clé démarre en UEFI.
 - **ISO de Linux** : `UsbKeyRequest.Linux` (`LinuxImageProbe`) ; la copie brute est proposée d'abord.
+  - D'un fichier qui n'est pas une ISO (disque brut), seule la copie brute est possible : elle est proposée.
   - `Raw` : étapes `usb:disk` (`RawErase.ps1`, diskpart `clean`), `usb:write` (`RawWrite.ps1`), `usb:verify` (`RawVerify.ps1`, SHA-256 de ce qui a été écrit).
     Le premier Mo, qui porte la table des partitions, s'écrit en dernier. Aucun montage ; reprise depuis n'importe quelle étape.
   - FAT32 : `usb:menu` (`LinuxMenu.ps1`) remplace dans les menus l'étiquette de l'ISO par celle de la clé et remet `md5sum.txt` à jour.
@@ -59,11 +60,12 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 | `NTL-USB-007` | Ni clé USB ni carte SD (avertissement) |
 | `NTL-USB-008` | Copie brute d'un dossier |
 | `NTL-USB-009` | Changements non gardés (avertissement) |
+| `NTL-USB-010` | Copie brute d'un qcow2, VHDX, VMDK, VDI ou VHD dynamique, reconnu à son en-tête : la clé ne démarre pas (avertissement) |
 
 ## Interface
 
 - `IUsbKeyDialog.Show(source, name)` ouvre la boîte ; elle est appelée par « Sortie », « Appliquer » (`PlanRunOptions.MediaFolder`, sinon l'ISO produit) et
-  « Télécharger ». Sans WPF, `NoUsbKeyDialog` ne fait rien.
+  « Télécharger ». La page « Sortie » de Linux propose l'ISO du preset, sinon son disque brut, quand le fichier existe. Sans WPF, `NoUsbKeyDialog` ne fait rien.
 - `UsbKeyViewModel` est créé à chaque ouverture. L'exécution passe par `PlanRunService` : fermer la boîte ne l'arrête pas, elle reste visible sur « Appliquer »
   et dans une boîte rouverte.
 - `UsbKeyPlanner.IsUsbPlan` reconnaît le plan d'une clé dans le suivi commun.

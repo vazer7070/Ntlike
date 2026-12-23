@@ -29,4 +29,7 @@ public static class UsbIssues
 
     /// <summary>Avertissement : cette image ne garde pas ses changements sur une clé.</summary>
     public const string NoPersistence = "NTL-USB-009";
+
+    /// <summary>Avertissement : la copie brute d'un fichier de machine virtuelle (qcow2, VHDX…) ne démarre pas.</summary>
+    public const string VirtualDisk = "NTL-USB-010";
 }
