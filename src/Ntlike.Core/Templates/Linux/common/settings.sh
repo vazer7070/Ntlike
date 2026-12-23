@@ -2,6 +2,7 @@
 
 # Contenu d'un fichier existant remplacé : droits, propriétaire et lien gardés.
 ntl_setting_save() {
+    ntl_vendor "$1"
     if [ -e "$NTL_TARGET$1" ]; then printf '%s' "$2" >"$NTL_TARGET$1"; else ntl_write "$1" 0644 "$2"; fi
 }
 
@@ -11,6 +12,7 @@ ntl_setting_save() {
 ntl_value() {
     local path=$NTL_TARGET$1 section=$2 key=$3 new=${4:-} ssh='' line text name i here='' seen='' follow=''
     local last=-1 active=-1 comment=-1 lines=() drop=() out=()
+    if [ ! -e "$path" ] && [[ $1 == /etc/* ]] && [ -f "$NTL_TARGET/usr$1" ]; then path=$NTL_TARGET/usr$1; fi
     if [ -e "$path" ]; then mapfile -t lines <"$path"; elif [ -z "$new" ]; then return 0; fi
     case $1 in */ssh_config | */sshd_config | */ssh_config.d/* | */sshd_config.d/*) ssh=1; shopt -s nocasematch ;; esac
     if [ -z "$section" ]; then here=1 seen=1; fi
@@ -96,6 +98,11 @@ ntl_setting_desktop() {
     [ -e "$NTL_TARGET/usr/bin/$program" ]
 }
 
+ntl_setting_exists() {
+    if [ -e "$NTL_TARGET$1" ] || [ -L "$NTL_TARGET$1" ]; then return 0; fi
+    [[ $1 == /etc/* ]] && [ -e "$NTL_TARGET/usr$1" ]
+}
+
 # ntl_setting_if FAMILLES BUREAUX PRÉSENT ABSENT : l'opération concerne-t-elle ce système ? Vide = toujours.
 ntl_setting_if() {
     local one found
@@ -110,8 +117,8 @@ ntl_setting_if() {
         for one in $2; do if ntl_setting_desktop "$one"; then found=1; fi; done
         [ -n "$found" ] || return 1
     fi
-    if [ -n "$3" ] && [ ! -e "$NTL_TARGET$3" ] && [ ! -L "$NTL_TARGET$3" ]; then return 1; fi
-    if [ -n "$4" ] && { [ -e "$NTL_TARGET$4" ] || [ -L "$NTL_TARGET$4" ]; }; then return 1; fi
+    if [ -n "$3" ] && ! ntl_setting_exists "$3"; then return 1; fi
+    if [ -n "$4" ] && ntl_setting_exists "$4"; then return 1; fi
 }
 
 ntl_setting_sysctl() {
@@ -123,6 +130,16 @@ ntl_setting_sysctl() {
 ntl_setting_file() {
     NTL_SETTING_DONE=1
     ntl_write "$@"
+}
+
+# Fichier où écrire une clé : dans le dossier de compléments d'openSUSE quand le programme en lit un, à la place du fichier complet.
+ntl_setting_place() {
+    local place=$1
+    case $1 in
+        /etc/login.defs) place=/etc/login.defs.d/zz-ntlike.defs ;;
+        /etc/zypp/zypp.conf) place=/etc/zypp/zypp.conf.d/zz-ntlike.conf ;;
+    esac
+    if [ -e "$NTL_TARGET/usr$1" ] && [ -d "$NTL_TARGET${place%/*}" ]; then printf '%s' "$place"; else printf '%s' "$1"; fi
 }
 
 # ntl_setting_key FICHIER SECTION CLÉ LIGNE. sshd garde la première valeur lue : quand sshd_config ne lit pas sshd_config.d, la ligne va
@@ -145,7 +162,7 @@ ntl_setting_key() {
                 return 0
             fi ;;
     esac
-    ntl_value "$1" "$2" "$3" "$4"
+    ntl_value "$(ntl_setting_place "$1")" "$2" "$3" "$4"
 }
 
 # ntl_setting_dconf local|greeter SCHÉMA CHEMIN CLÉ VALEUR [verrou] : valeur par défaut de tous les utilisateurs, ou de l'écran de connexion.
@@ -191,6 +208,7 @@ ntl_setting_dconf_add() {
 ntl_setting_json() {
     local path=$NTL_TARGET$1 text=$2
     NTL_SETTING_DONE=1
+    ntl_vendor "$1"
     if [ -s "$path" ]; then
         if command -v python3 >/dev/null; then
             text=$(python3 -I - "$path" "$2" <<'PY'

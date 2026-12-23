@@ -684,6 +684,7 @@ ntl_network_unit_name() { printf '%s' "$1" | tr -c 'A-Za-z0-9_=+.-' '-'; }
 
 # ntl_environment_set NOM VALEUR : variable de tous les utilisateurs ; valeur vide = retirée.
 ntl_environment_set() {
+    ntl_vendor /etc/environment
     [ ! -e /etc/environment ] || sed -i "/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$1=/d" /etc/environment
     [ -z "$2" ] || printf '%s="%s"\n' "$1" "$2" >>/etc/environment
 }

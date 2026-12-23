@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
@@ -10,7 +11,7 @@ using Ntlike.Core.Presets;
 namespace Ntlike.Core.Tests.Linux;
 
 /// <summary>Exécute pour de vrai, avec bash, les étapes d'un preset Linux dont les chemins sont dans un dossier temporaire.</summary>
-internal sealed class LinuxStepTrial : IDisposable
+internal sealed partial class LinuxStepTrial : IDisposable
 {
     private readonly string _session = Directory.CreateTempSubdirectory("ntlike-etape-").FullName;
 
@@ -93,10 +94,22 @@ internal sealed class LinuxStepTrial : IDisposable
     }
 
     /// <summary>Exécute des fonctions des étapes avec de faux outils, donnés avant elles.</summary>
-    public static string Functions(string tools, string commands)
+    public static string Functions(string tools, string commands) => Functions(LinuxShell.Common(), tools, commands);
+
+    /// <summary>
+    /// Mêmes fonctions dans <see cref="Root"/>. Celles qui n'ont pas de <c>NTL_TARGET</c> y sont menées en changeant leurs chemins.
+    /// </summary>
+    public string InRoot(string tools, string commands, bool hasTarget = false) => hasTarget
+        ? Functions(LinuxShell.Common(), $"NTL_TARGET='{Root}'\n" + tools, commands)
+        : Functions(Paths().Replace(LinuxShell.Common(), Root + "$0"), tools, Paths().Replace(commands, Root + "$0")).Replace(Root, string.Empty, StringComparison.Ordinal);
+
+    [GeneratedRegex(@"(?<![\w$}.*])/(etc|usr/lib/systemd|usr/share/[a-z-]*sessions)/")]
+    private static partial Regex Paths();
+
+    private static string Functions(string common, string tools, string commands)
     {
         var file = Path.GetTempFileName();
-        File.WriteAllText(file, LinuxShell.Common() + "\nNTL_FAMILY=debian NTL_MOMENT=image\n" + tools + "\n" + commands);
+        File.WriteAllText(file, common + "\nNTL_FAMILY=debian NTL_MOMENT=image\n" + tools + "\n" + commands);
         var (code, text) = Bash($"bash -eu '{file}'");
         File.Delete(file);
         Assert.True(code == 0, text);

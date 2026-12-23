@@ -27,6 +27,15 @@ ntl_progress() { printf '##ntlike progress %s\n' "$1"; }
 ntl_warn() { printf '##ntlike warning %s\n' "$*"; }
 ntl_fail() { printf '%s\n' "$*" >&2; exit 1; }
 
+# ntl_vendor FICHIER : à appeler avant de changer un fichier d'/etc. openSUSE garde les siens dans /usr/etc, et celui d'/etc les remplace en
+# entier : il commence donc par leur copie.
+ntl_vendor() {
+    if [[ $1 == /etc/* ]] && [ ! -e "$NTL_TARGET$1" ] && [ -f "$NTL_TARGET/usr$1" ]; then
+        mkdir -p -- "$(dirname -- "$NTL_TARGET$1")"
+        cp -L --preserve=mode -- "$NTL_TARGET/usr$1" "$NTL_TARGET$1"
+    fi
+}
+
 # Secrets de l'étape, une ligne « NOM=base64 » sur l'entrée standard : jamais dans un fichier ni sur une ligne de commande.
 ntl_secrets() {
     local line

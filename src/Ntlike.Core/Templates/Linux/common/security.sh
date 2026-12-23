@@ -44,8 +44,12 @@ ntl_firewalld() { if ntl_firewalld_running; then firewall-cmd --permanent "$@"; 
 
 # Numéro de port d'un service, d'après /etc/services : ntl_port SERVICE PROTOCOLE
 ntl_port() {
-    local found=''
-    if [ -r /etc/services ]; then found=$(awk -v name="$1" -v end="/$2" '$1 == name && substr($2, length($2) - 3) == end { sub("/.*", "", $2); print $2; exit }' /etc/services); fi
+    local found='' file
+    for file in /etc/services /usr/etc/services; do
+        [ -r "$file" ] || continue
+        found=$(awk -v name="$1" -v end="/$2" '$1 == name && substr($2, length($2) - 3) == end { sub("/.*", "", $2); print $2; exit }' "$file")
+        break
+    done
     if [ -z "$found" ]; then
         case $1/$2 in
             ssh/tcp) found=22 ;; http/tcp) found=80 ;; https/tcp) found=443 ;; domain/*) found=53 ;; ntp/udp) found=123 ;; tftp/udp) found=69 ;;
@@ -368,6 +372,7 @@ SELINUXTYPE=$(basename "$(dirname "$(compgen -G '/etc/selinux/*/policy' | head -
             *)
                 command -v apparmor_parser >/dev/null || ntl_provide apparmor_parser apparmor apparmor-parser apparmor-parser apparmor || true
                 systemctl enable apparmor.service || true
+                ntl_vendor "$file"
                 [ ! -e "$file" ] || sed -i '/^Complain$/d' "$file"
                 if [ "$state" = permissive ]; then mkdir -p /etc/apparmor; echo Complain >>"$file"; fi ;;
         esac
