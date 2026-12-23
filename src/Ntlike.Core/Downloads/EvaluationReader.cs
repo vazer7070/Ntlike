@@ -24,8 +24,8 @@ internal sealed record EvaluationFile
 internal sealed record EvaluationFiles(IReadOnlyList<EvaluationFile> Files, bool IsComplete);
 
 /// <summary>
-/// Lecture d'une page du Centre d'évaluation : chaque lien <c>go.microsoft.com/fwlink</c> mène à une ISO dont l'adresse donne la langue,
-/// l'édition et l'architecture. Démarche reprise de dockur/windows (<c>mido.sh</c>, MIT).
+/// Lecture d'une page du Centre d'évaluation : chaque lien <c>go.microsoft.com/fwlink</c> mène, en une ou plusieurs redirections, à une
+/// ISO dont l'adresse donne la langue, l'édition et l'architecture. Démarche reprise de dockur/windows (<c>mido.sh</c>, MIT).
 /// </summary>
 /// <param name="http">Client qui suit les redirections.</param>
 /// <param name="direct">Client qui ne les suit pas.</param>
@@ -34,6 +34,7 @@ internal sealed partial class EvaluationReader(HttpClient http, HttpClient direc
 {
     private const long MaxPageSize = 8 * 1024 * 1024;
     private const int MaxLinks = 150;
+    private const int MaxRedirections = 6;
     private const int ParallelRequests = 4;
 
     /// <summary>Écritures d'une langue dans une adresse : <c>fr-fr</c>, <c>fr_fr</c>, <c>frfr</c> ; le pays peut remplacer la langue.</summary>
@@ -48,6 +49,7 @@ internal sealed partial class EvaluationReader(HttpClient http, HttpClient direc
         var links = DownloadLinks.FindRedirections(Encoding.UTF8.GetString(page)).Take(MaxLinks).ToList();
         var cultures = links.Select(CultureOf).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).Count();
         DownloadException? failure = null;
+        string? elsewhere = null;
         using var slots = new SemaphoreSlim(ParallelRequests);
         var files = await Task.WhenAll(links.Select(async link =>
         {
@@ -55,10 +57,18 @@ internal sealed partial class EvaluationReader(HttpClient http, HttpClient direc
             try
             {
                 // Un serveur en panne ne reçoit pas les demandes suivantes.
-                return Volatile.Read(ref failure) is null
-                    && await DownloadHttp.GetRedirectAsync(direct, link, cancellationToken).ConfigureAwait(false) is { } target
-                    ? ToFile(target, cultures > 1 ? CultureOf(link) : null)
-                    : null;
+                if (Volatile.Read(ref failure) is not null)
+                {
+                    return null;
+                }
+
+                var (end, file) = await FollowAsync(link, cultures > 1 ? CultureOf(link) : null, cancellationToken).ConfigureAwait(false);
+                if (file is null)
+                {
+                    Interlocked.CompareExchange(ref elsewhere, end.IdnHost, null);
+                }
+
+                return file;
             }
             catch (DownloadException ex)
             {
@@ -74,7 +84,48 @@ internal sealed partial class EvaluationReader(HttpClient http, HttpClient direc
         var found = files.OfType<EvaluationFile>().DistinctBy(f => f.Address, StringComparer.OrdinalIgnoreCase).ToList();
         return found.Count > 0
             ? new EvaluationFiles(found, failure is null)
-            : throw failure ?? new DownloadException(DownloadErrorKind.InvalidCatalog, "La page Microsoft ne propose plus d'image ISO.");
+            : throw failure ?? new DownloadException(
+                DownloadErrorKind.InvalidCatalog,
+                elsewhere is null ? "La page Microsoft ne propose plus d'image ISO." : $"Les liens de la page Microsoft ne mènent à aucune ISO ({elsewhere}).");
+    }
+
+    /// <summary>Suit un lien jusqu'à son ISO.</summary>
+    /// <returns>Dernière adresse atteinte, et son fichier si c'est une ISO de Microsoft.</returns>
+    private async Task<(Uri End, EvaluationFile? File)> FollowAsync(Uri link, string? culture, CancellationToken cancellationToken)
+    {
+        var address = link;
+        for (var hop = 0; hop < MaxRedirections; hop++)
+        {
+            if (await DownloadHttp.GetRedirectAsync(direct, address, cancellationToken).ConfigureAwait(false) is not { } target)
+            {
+                break;
+            }
+
+            address = Secure(target);
+            var isShortLink = address.IdnHost.Equals("aka.ms", StringComparison.OrdinalIgnoreCase);
+            if (address.Scheme != Uri.UriSchemeHttps || !(isShortLink || isTrusted(address.AbsoluteUri)))
+            {
+                break;
+            }
+
+            if (isShortLink)
+            {
+                continue;
+            }
+
+            if (ToFile(address, culture) is { } file)
+            {
+                return (address, file);
+            }
+
+            if (address.AbsolutePath is var path && Path.HasExtension(path) && !path.EndsWith(".aspx", StringComparison.OrdinalIgnoreCase))
+            {
+                // Un autre fichier (VHD, PDF…) : rien à suivre.
+                break;
+            }
+        }
+
+        return (address, null);
     }
 
     /// <summary>Image décrite par un fichier.</summary>
@@ -132,17 +183,14 @@ internal sealed partial class EvaluationReader(HttpClient http, HttpClient direc
         static string Key(Match match) => (match.Groups["language"].Value + match.Groups["country"].Value).ToLowerInvariant();
     }
 
-    private EvaluationFile? ToFile(Uri target, string? culture)
-    {
-        // Les serveurs de Microsoft servent les mêmes fichiers en https.
-        if (target.Scheme == Uri.UriSchemeHttp && target.IsDefaultPort)
-        {
-            target = new UriBuilder(target) { Scheme = Uri.UriSchemeHttps, Port = -1 }.Uri;
-        }
+    /// <summary>Même adresse en https : les serveurs de Microsoft y servent les mêmes fichiers.</summary>
+    private static Uri Secure(Uri target) =>
+        target.Scheme == Uri.UriSchemeHttp && target.IsDefaultPort ? new UriBuilder(target) { Scheme = Uri.UriSchemeHttps, Port = -1 }.Uri : target;
 
+    private static EvaluationFile? ToFile(Uri target, string? culture)
+    {
         var name = Uri.UnescapeDataString(target.Segments[^1]);
-        return target.Scheme == Uri.UriSchemeHttps && isTrusted(target.AbsoluteUri) && name.EndsWith(".iso", StringComparison.OrdinalIgnoreCase)
-            && (LanguageIn(target) ?? culture) is { } language
+        return name.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) && (LanguageIn(target) ?? culture) is { } language
             ? new EvaluationFile { Language = language, Address = target.AbsoluteUri, FileName = name }
             : null;
     }

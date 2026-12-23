@@ -298,6 +298,35 @@ public sealed class DownloadCatalogOnlineTests : IAsyncLifetime
         Assert.DoesNotContain("2025", catalog.UnreadEvaluations);
     }
 
+    /// <summary>Un lien peut mener à un autre lien, et un serveur peut refuser HEAD.</summary>
+    [Fact]
+    public async Task Evaluation_links_are_followed_to_the_end()
+    {
+        const string First = "https://go.microsoft.com/fwlink/?linkid=0&culture=en-us&country=us";
+        const string Second = "https://go.microsoft.com/fwlink/?linkid=1&culture=en-us&country=us";
+        ServeEvaluation(Server2025, "en-us", "SERVER_EVAL_x64FRE_fr-fr.iso", "SERVER_EVAL_x64FRE_de-de.iso");
+        _server.Redirect(First, "https://aka.ms/ws2025-fr");
+        _server.Redirect("https://aka.ms/ws2025-fr", "https://go.microsoft.com/fwlink/?linkid=77");
+        _server.Redirect("https://go.microsoft.com/fwlink/?linkid=77", Microsoft + "eval/SERVER_EVAL_x64FRE_fr-fr.iso");
+        _server.Files[TestHttpServer.PathOf(Second)].Failures.Enqueue(405);
+        Assert.Equal(["de-DE", "en-US", "fr-FR"], Languages(await Service().LoadEvaluationsAsync(WindowsFamily.Server, "2025")));
+        Assert.DoesNotContain(_server.Requests, r => r.Path.EndsWith(".iso", StringComparison.Ordinal));
+        Assert.Equal(1, _server.Requests.Count(r => r.Method == "GET" && r.Path == TestHttpServer.PathOf(Second)));
+    }
+
+    [Fact]
+    public async Task Links_that_lead_elsewhere_are_named()
+    {
+        ServeEvaluation(Server2025, "en-us", "SERVER_EVAL_x64FRE_fr-fr.vhd");
+        var state = Assert.Single((await Service().LoadEvaluationsAsync(WindowsFamily.Server, "2025")).Evaluations);
+        Assert.Equal("Les liens de la page Microsoft ne mènent à aucune ISO (download.microsoft.com).", state.Error);
+
+        // Une boucle de redirections s'arrête.
+        _server.Redirect("https://go.microsoft.com/fwlink/?linkid=0&culture=en-us&country=us", "https://go.microsoft.com/fwlink/?linkid=0&culture=en-us&country=us");
+        state = Assert.Single((await Service().LoadEvaluationsAsync(WindowsFamily.Server, "2025", refresh: true)).Evaluations);
+        Assert.Equal("Les liens de la page Microsoft ne mènent à aucune ISO (go.microsoft.com).", state.Error);
+    }
+
     [Fact]
     public async Task Evaluation_file_outside_Microsoft_is_ignored()
     {
@@ -362,25 +391,29 @@ public sealed class DownloadCatalogOnlineTests : IAsyncLifetime
     public async Task Query_without_version_reads_the_evaluations_of_every_version()
     {
         ServeEvaluation(Server2025, "en-us", "SERVER_EVAL_x64FRE_fr-fr.iso");
-        ServeEvaluation(Server2012, "fr-fr", "9200.16384.WIN8_RTM.120725-1247_X64FRE_SERVER_EVAL_FR-FR.ISO");
+        ServeEvaluation(Server2012 + "-r2", "fr-fr", "9600.17050.WINBLUE_REFRESH.140317-1640_X64FRE_SERVER_EVAL_FR-FR.ISO");
         var french = new DownloadQuery { Language = "fr-FR" };
         var catalog = await Service().LoadAsync(WindowsFamily.Server, french);
-        Assert.Equal(["2025", "2012"], catalog.Find(french).Select(i => i.Version));
+        Assert.Equal(["2025", "2012 R2"], catalog.Find(french).Select(i => i.Version));
         Assert.Empty(catalog.UnreadEvaluations);
-        Assert.Equal(["2022", "2019", "2016", "2012 R2"], catalog.Evaluations.Where(e => e.Error is not null).Select(e => e.Version).Distinct());
+        Assert.Equal(["2022", "2019", "2016"], catalog.Evaluations.Where(e => e.Error is not null).Select(e => e.Version).Distinct());
 
         await Service().LoadAsync(WindowsFamily.Server, french);
-        Assert.Equal((1, 1), (_server.Hits(Server2025), _server.Hits(Server2012)));
+        Assert.Equal((1, 1), (_server.Hits(Server2025), _server.Hits(Server2012 + "-r2")));
     }
 
     [Fact]
     public async Task Version_known_by_its_evaluation_page_only_is_listed()
     {
         ServeEvaluation(Server2012, "fr-fr", "9200.16384.WIN8_RTM.120725-1247_X64FRE_SERVER_EVAL_FR-FR.ISO");
-        var service = Service();
+        var page = new EvaluationSource
+        {
+            Id = "windows-server-2012", Family = WindowsFamily.Server, Versions = ["2012"], Days = 180, Address = Server2012, Page = "https://www.microsoft.com/evalcenter/download-windows-server-2012",
+        };
+        var service = Service(new DownloadSources { Evaluations = [page] });
         var catalog = await service.LoadAsync(WindowsFamily.Server);
-        Assert.Equal(["2025", "2022", "2019", "2016", "2012 R2", "2012", "2008 R2 SP1"], catalog.Versions.Select(v => v.Version));
-        var version = catalog.Versions.Single(v => v.Version == "2012");
+        var version = Assert.Single(catalog.Versions);
+        Assert.Equal("2012", version.Version);
         Assert.Equal((false, "https://www.microsoft.com/evalcenter/download-windows-server-2012"), (version.IsAvailable, version.PageAddress));
         Assert.Contains("2012", catalog.UnreadEvaluations);
 
@@ -492,5 +525,5 @@ public sealed class DownloadCatalogOnlineTests : IAsyncLifetime
         _server.Serve(page, html.Append("</html>").ToString());
     }
 
-    private DownloadCatalogService Service() => new(_http, new ProcessRunner(), _sandbox.At("cache"), time: _time, direct: _direct);
+    private DownloadCatalogService Service(DownloadSources? sources = null) => new(_http, new ProcessRunner(), _sandbox.At("cache"), sources, time: _time, direct: _direct);
 }

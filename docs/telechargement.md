@@ -26,7 +26,7 @@ images, il prend x64, puis la version la plus récente. Options : [cli.md](cli.m
 | Windows 10 | 22H2 | `.esd` | Catalogue de Microsoft |
 | Windows 10 et 11, versions antérieures | Celles dont Microsoft sert encore les fichiers | `.esd` | **Versions plus anciennes…**, en bas de la liste des versions |
 | Windows 10 et 11 Entreprise, LTSC | Versions d'évaluation | `.iso` | **Évaluations…**, en bas de la liste des éditions |
-| Windows Server | 2025, 2022, 2019, 2016, 2012 R2, 2012 : versions d'évaluation | `.iso` | Pages d'évaluation de Microsoft, lues quand Windows Server est choisi |
+| Windows Server | 2025, 2022, 2019, 2016, 2012 R2, 2008 R2 SP1 : versions d'évaluation | `.iso` | Pages d'évaluation de Microsoft, lues quand Windows Server est choisi |
 
 Au 23 décembre 2026, la version la plus récente publiée était Windows 11 26H2 (build 26300).
 
