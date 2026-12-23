@@ -52,6 +52,12 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         ArgumentNullException.ThrowIfNull(answers);
         ArgumentNullException.ThrowIfNull(file);
         List<string> parameters = answers.Install.Unattended ? ["autoinstall"] : [];
+        if (answers.Storage.KeepsExisting)
+        {
+            // Avec l'ancien moteur, un disque déjà partitionné n'a aucune place libre.
+            parameters.Add("subiquity-storage-version=2");
+        }
+
         if (UsesCloudInit(answers.Image))
         {
             // Un fichier de l'utilisateur est pris tel quel : « #cloud-config » et « autoinstall: » compris.
@@ -90,9 +96,9 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-131", "linux.install.oem", "Compte au premier démarrage : images de bureau seulement.", "Ubuntu Server n'a pas d'assistant : créez un compte dans le preset.");
         }
 
-        if (install.Bootloader?.Trim() == "none" && install.Firmware != LinuxFirmware.Bios)
+        if (install.Bootloader?.Trim() == "none")
         {
-            context.Warn("NTL-LINS-132", "linux.install.bootloader", "Démarrage UEFI : l'installeur d'Ubuntu pose toujours le chargeur.");
+            context.Warn("NTL-LINS-132", "linux.install.bootloader", "L'installeur d'Ubuntu pose toujours le chargeur de démarrage.");
         }
 
         var family = context.Family ?? LinuxFamily.Debian;
@@ -333,11 +339,21 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         {
             before.Add($"python3 {Cdrom}/storage.py /autoinstall.yaml");
         }
+        else if (AutoinstallStorage.NeedsFirmware(answers))
+        {
+            before.Add(AutoinstallStorage.FirmwareCommand);
+        }
 
         List(root, "early-commands", before);
 
         // Le lanceur est absent d'un support sans étape à finir ; un échec y est noté sans arrêter l'installation.
-        List<string> after = [LinuxInstallPayload.Command(Cdrom, answers), .. answers.Install.CommandsAfter];
+        List<string> after = [LinuxInstallPayload.Command(Cdrom, answers)];
+        if (AutoinstallStorage.BootDevice(answers) is { } device)
+        {
+            after.Add($"[ -d /sys/firmware/efi ] || curtin in-target -- grub-install {LinuxShell.Quote(device)}");
+        }
+
+        after.AddRange(answers.Install.CommandsAfter);
         if (answers.Install.End == LinuxInstallEnd.Wait)
         {
             after.Add("openvt -s -w -- sh -c 'echo \"Installation terminée : appuyez sur Entrée.\"; read -r _' || true");

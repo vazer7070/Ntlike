@@ -7,6 +7,29 @@
   <!-- Tableau de partitions (DataContext : LinuxPartitionsViewModel). -->
   <UserControl.Resources>
     <infra:BindingProxy x:Key="Owner" Data="{Binding}" />
+    <Style x:Key="MoreToggle" TargetType="ToggleButton">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Surface" Background="Transparent" CornerRadius="6">
+              <TextBlock x:Name="Dots" Text="&#xE712;" Style="{StaticResource IconText}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Surface" Property="Background" Value="{StaticResource BorderSubtleBrush}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Dots" Property="Foreground" Value="{StaticResource AccentBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </UserControl.Resources>
   <StackPanel Grid.IsSharedSizeScope="True" Margin="0,12,0,0" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}">
     <Grid Margin="0,0,0,4" Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}}">
@@ -48,10 +71,7 @@
               <ComboBox Grid.Column="2" Margin="0,0,6,0" IsEditable="True" ItemsSource="{Binding FileSystems}" Text="{Binding FileSystem, UpdateSourceTrigger=PropertyChanged}"
                         infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Format" />
               <StackPanel Grid.Column="3" Orientation="Horizontal">
-                <ToggleButton IsChecked="{Binding IsExpanded}" ToolTip="Autres réglages" AutomationProperties.Name="Autres réglages" Width="28" Height="28"
-                              Background="Transparent" BorderThickness="0">
-                  <TextBlock Text="&#xE712;" Style="{StaticResource IconText}" FontSize="13" />
-                </ToggleButton>
+                <ToggleButton IsChecked="{Binding IsExpanded}" ToolTip="Autres réglages" AutomationProperties.Name="Autres réglages" Style="{StaticResource MoreToggle}" />
                 <Button Style="{StaticResource ToolbarButton}" CommandParameter="{Binding}" Command="{Binding Data.MoveUpCommand, Source={StaticResource Owner}}"
                         ToolTip="Monter" AutomationProperties.Name="Monter">
                   <TextBlock Text="&#xE74A;" Style="{StaticResource IconText}" FontSize="13" />

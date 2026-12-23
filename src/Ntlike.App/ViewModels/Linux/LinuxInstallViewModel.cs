@@ -72,7 +72,7 @@ public sealed partial class LinuxInstallViewModel : AdditionPageViewModel
         Tpm = _fields.Check("tpm", "Ouvrir avec le TPM", () => Model.Tpm, v => Model.Tpm = v, "La phrase de passe reste valable");
         EraseDisk = _fields.Check("eraseDisk", "Remplir de données aléatoires", () => Model.EraseDisk, v => Model.EraseDisk = v, "Des heures sur un grand disque");
 
-        Firmware = Choose("firmware", "Démarrage", () => Model.Firmware, v => Model.Firmware = v, (LinuxFirmware.Automatic, "Selon le poste"), (LinuxFirmware.Uefi, "UEFI"), (LinuxFirmware.Bios, "BIOS"));
+        Firmware = Choose("firmware", "Micrologiciel", () => Model.Firmware, v => Model.Firmware = v, (LinuxFirmware.Automatic, "Selon le poste"), (LinuxFirmware.Uefi, "UEFI"), (LinuxFirmware.Bios, "BIOS"));
         Efi = Size("efiMegabytes", "Partition EFI", () => Model.EfiMegabytes, v => Model.EfiMegabytes = v, "512", "En Mo");
         Boot = Size("bootMegabytes", "Partition /boot", () => Model.BootMegabytes, v => Model.BootMegabytes = v, "Si nécessaire", "En Mo ; 0 : aucune");
         Bootloader = _fields.Suggest("bootloader", "Chargeur de démarrage", () => Model.Bootloader, v => Model.Bootloader = v, "Disque du système");

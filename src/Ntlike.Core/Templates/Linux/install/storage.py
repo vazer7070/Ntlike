@@ -105,6 +105,8 @@ def main(path):
         taken, new = {}, []
         for action in wanted:
             asked = action.pop("ntlike", None)
+            if action.get("flag") == "boot" and os.path.isdir("/sys/firmware/efi"):
+                action["grub_device"] = True
             # La partition EFI et le code de GRUB déjà là servent aussi au nouveau système.
             if asked is None and action.get("flag") in ("boot", "bios_grub"):
                 part = next((p for p in parts if FLAGS.get(p["type"]) == action["flag"] and p["number"] not in taken), None)

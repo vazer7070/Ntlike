@@ -108,5 +108,5 @@ public sealed record LinuxDiskBarViewModel(string Title, IReadOnlyList<LinuxDisk
     };
 
     /// <summary>Les tailles vont de 1 Mo à plusieurs To : seul leur ordre de grandeur se voit.</summary>
-    private static double Weight(LinuxVolume volume) => volume.Kind == LinuxVolumeKind.BiosBoot ? 6 : volume.Megabytes is { } size ? 10 + (3 * Math.Log2(1 + (size / 512.0))) : 40;
+    private static double Weight(LinuxVolume volume) => volume.Kind == LinuxVolumeKind.BiosBoot ? 0 : volume.Megabytes is { } size ? 6 + (3 * Math.Log2(1 + (size / 512.0))) : 40;
 }

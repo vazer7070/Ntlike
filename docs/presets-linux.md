@@ -535,7 +535,6 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LIMG-105` | Avertissement | Toutes les variantes seraient retirées. |
 | `NTL-LIMG-106` | Avertissement | La couche des autres langues est retirée : l'installation dans une autre langue échouera. |
 | `NTL-LIMG-107` | Information | Couche d'une variante retirée, gardée pour la session live. |
-| `NTL-LINS-001` | Erreur | Menu de démarrage illisible : l'installeur ne peut pas être modifié. |
 | `NTL-LINS-101` | Erreur | Installation sans nom dans le menu. |
 | `NTL-LINS-102` | Erreur | Taille de partition impossible. |
 | `NTL-LINS-103` | Erreur | Nom impossible pour LVM. |
@@ -559,7 +558,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LINS-123` | Erreur | L'installeur de l'image ne sait pas créer de RAID. |
 | `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
-| `NTL-LINS-132` | Avertissement | Démarrage UEFI : l'installeur d'Ubuntu pose toujours le chargeur. |
+| `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
 | `NTL-LINS-133` | Avertissement | `cloud-init` est retiré : certaines clés d'autoinstall n'auront aucun effet. |
 | `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
 | `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |

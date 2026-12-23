@@ -6,6 +6,9 @@ namespace Ntlike.Gui.Views.Linux.Install;
 /// <summary>Range ses éléments sur une ligne, chacun avec une part de la largeur : <see cref="WeightProperty"/>.</summary>
 public sealed class ProportionPanel : Panel
 {
+    /// <summary>Largeur gardée à chaque élément : son titre reste lisible.</summary>
+    private const double MinimumWidth = 46;
+
     /// <summary>Part relative de la largeur.</summary>
     public static readonly DependencyProperty WeightProperty = DependencyProperty.RegisterAttached(
         "Weight", typeof(double), typeof(ProportionPanel), new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.AffectsParentMeasure));
@@ -51,6 +54,8 @@ public sealed class ProportionPanel : Panel
     {
         var children = InternalChildren.Cast<UIElement>().ToList();
         var total = Math.Max(children.Sum(GetWeight), 1);
-        return children.Select(c => (c, width * GetWeight(c) / total));
+        var least = Math.Min(MinimumWidth, width / Math.Max(children.Count, 1));
+        var shared = width - (least * children.Count);
+        return children.Select(c => (c, least + (shared * GetWeight(c) / total)));
     }
 }

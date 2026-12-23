@@ -9,10 +9,21 @@ internal static class AutoinstallStorage
     /// <summary>Clé lue par <c>storage.py</c>, sur le poste : partitions existantes gardées ou reprises. Subiquity l'ignore.</summary>
     internal const string HelperKey = "ntlike";
 
-    private const string BootDisk = "bootloader";
+    /// <summary>
+    /// En UEFI, Subiquity veut « grub_device » sur la partition EFI ; en BIOS, curtin poserait alors GRUB dans cette partition.
+    /// Le micrologiciel n'est connu que sur le poste : la clé y est ajoutée avant que Subiquity relise le fichier.
+    /// </summary>
+    internal const string FirmwareCommand = @"[ ! -d /sys/firmware/efi ] || sed -i 's/^\( *\)flag: boot$/&\n\1grub_device: true/' /autoinstall.yaml";
 
     /// <summary>Les partitions existantes ne se connaissent que sur le poste : <c>storage.py</c> complète la liste avant l'installation.</summary>
     public static bool NeedsHelper(LinuxStorage storage) => storage is { IsAsked: false, KeepsExisting: true, IsPlain: false };
+
+    /// <summary>La place de GRUB dépend du micrologiciel du poste (<see cref="FirmwareCommand"/>) ; <c>storage.py</c> s'en charge aussi.</summary>
+    public static bool NeedsFirmware(LinuxAnswers answers) => answers is { Storage: { IsAsked: false, IsPlain: false }, Install.Firmware: LinuxFirmware.Automatic }
+        && !UsesTpmLayout(answers) && !NeedsHelper(answers.Storage) && answers.Storage.Volumes.Any(v => v.Kind == LinuxVolumeKind.Efi);
+
+    /// <summary>Disque demandé pour le chargeur en BIOS, quand il est donné par son chemin.</summary>
+    public static string? BootDevice(LinuxAnswers answers) => answers.Install.Bootloader?.Trim() is { Length: > 0 } device and not "none" ? device : null;
 
     public static JsonObject Write(LinuxAnswers answers)
     {
@@ -69,11 +80,6 @@ internal static class AutoinstallStorage
             result["swap"] = new JsonObject { ["size"] = Size(swap) };
         }
 
-        if (install.Bootloader?.Trim() == "none")
-        {
-            result["grub"] = new JsonObject { ["install_devices"] = null };
-        }
-
         if (NeedsHelper(storage))
         {
             result[HelperKey] = new JsonObject { ["existing"] = true };
@@ -110,12 +116,10 @@ internal static class AutoinstallStorage
 
         public JsonArray Build()
         {
-            var bootloader = answers.Install.Bootloader?.Trim();
+            var isBios = answers.Install.Firmware != LinuxFirmware.Uefi;
             var count = _storage.Raid != LinuxRaid.None || (_storage.HasGroup && _storage.Disks.Count > 1) ? _storage.Disks.Count : Math.Max(1, _storage.Volumes.Max(v => v.Disk));
             for (var i = 1; i <= count; i++)
             {
-                // GRUB va sur le disque en BIOS ; en UEFI, curtin prend la partition EFI de ce même disque.
-                var isBoot = string.IsNullOrEmpty(bootloader) && (i == 1 || _storage.Raid != LinuxRaid.None);
                 _actions.Add(new JsonObject
                 {
                     ["type"] = "disk",
@@ -123,17 +127,15 @@ internal static class AutoinstallStorage
                     ["match"] = Match(_storage.Disks[i - 1]),
                     ["ptable"] = "gpt",
                     ["preserve"] = _storage.KeepsExisting,
-                    ["grub_device"] = isBoot,
+                    
+
+                    // Subiquity refuse une liste sans place pour GRUB : ce disque en BIOS, la partition EFI en UEFI.
+                    ["grub_device"] = isBios && (i == 1 || _storage.Raid != LinuxRaid.None),
                 });
                 if (!_storage.KeepsExisting)
                 {
                     _actions[^1]!["wipe"] = "superblock-recursive";
                 }
-            }
-
-            if (bootloader is { Length: > 0 } and not "none")
-            {
-                _actions.Add(new JsonObject { ["type"] = "disk", ["id"] = BootDisk, ["path"] = bootloader, ["preserve"] = true, ["grub_device"] = true });
             }
 
             // Une phrase de passe, résolue une seule fois.
@@ -230,6 +232,10 @@ internal static class AutoinstallStorage
             if (volume.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi)
             {
                 action["flag"] = volume.Kind == LinuxVolumeKind.Efi ? "boot" : "bios_grub";
+                if (volume.Kind == LinuxVolumeKind.Efi && answers.Install.Firmware == LinuxFirmware.Uefi)
+                {
+                    action["grub_device"] = true;
+                }
             }
             else if (volume.Kind == LinuxVolumeKind.Swap)
             {

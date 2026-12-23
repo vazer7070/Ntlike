@@ -136,7 +136,11 @@ internal static class LinuxSamples
         Architecture = "amd64",
         Installer = LinuxInstaller.DebianInstaller,
         Label = "Debian 13.7.0 amd64 n",
-        Texts = new Dictionary<string, string> { [".disk/info"] = "Debian GNU/Linux 13.7.0 \"Trixie\" - Official amd64 NETINST" },
+        Texts = new Dictionary<string, string>
+        {
+            [".disk/info"] = "Debian GNU/Linux 13.7.0 \"Trixie\" - Official amd64 NETINST",
+            ["boot/grub/grub.cfg"] = "menuentry 'Install' {\n    linux    /install.amd/vmlinuz vga=788 --- quiet\n    initrd   /install.amd/initrd.gz\n}\n",
+        },
     };
 
     /// <summary>Ubuntu Server 20.04 « legacy » : installeur Debian, dépôt sur le support, menus BIOS et UEFI.</summary>
