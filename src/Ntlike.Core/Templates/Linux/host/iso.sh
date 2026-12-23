@@ -86,7 +86,8 @@ ntl_rebuild_iso() {
         # Des milliers d'ordres ne tiendraient pas sur la ligne de commande.
         options+=(-options_from_file "$work/orders" -boot_image any replay)
         # Une image de démarrage remplacée n'est plus reconnue par « replay » : ses réglages sont écrits en toutes lettres.
-        if xorriso -indev "$iso" -report_el_torito plain 2>/dev/null | sed -nE 's/^El Torito img path +: +[0-9]+ +//p' | grep -qxF -f - -- "$work/added"; then
+        xorriso -indev "$iso" -report_el_torito plain 2>/dev/null | sed -nE 's/^El Torito img path +: +[0-9]+ +//p' >"$work/eltorito"
+        if grep -qxF -f "$work/eltorito" -- "$work/added"; then
             xorriso -indev "$iso" -report_system_area cmd 2>/dev/null | grep '^-boot_image ' >>"$work/orders"
             unset "options[-1]" "options[-1]" "options[-1]"
         fi

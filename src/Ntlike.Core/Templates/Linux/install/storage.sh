@@ -42,7 +42,7 @@ ntl_storage_new() {
 ntl_storage_find() {
     case $2 in
         /dev/*) NTL_PART=$2 ;;
-        *[!0-9]*) NTL_PART=$(blkid -U "$2" || blkid -L "$2" || blkid -t "PARTLABEL=$2" -o device | head -n 1) ;;
+        *[!0-9]*) NTL_PART=$(blkid -U "$2" || blkid -L "$2" || blkid -t "PARTLABEL=$2" -o device | sed -n 1p) ;;
         *) NTL_PART=$(ntl_disk_part "$1" "$2") ;;
     esac
     [ -b "$NTL_PART" ] || ntl_storage_fail "Partition « $2 » introuvable."

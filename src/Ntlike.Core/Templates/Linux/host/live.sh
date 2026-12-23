@@ -20,7 +20,7 @@ ntl_live_pack() {
     if [ "${kind%% *}" = erofs ]; then
         algorithm=${kind#* }
         case $compression in xz) algorithm=lzma ;; zstd) algorithm=zstd ;; gzip) algorithm=deflate ;; esac
-        if ! mkfs.erofs --help 2>&1 | grep -q "Available compressors are:.*\b$algorithm\b"; then algorithm=lz4hc; fi
+        if ! grep -q "Available compressors are:.*\b$algorithm\b" <<<"$(mkfs.erofs --help 2>&1)"; then algorithm=lz4hc; fi
         case $algorithm in lzma) algorithm=lzma,6 ;; lz4 | lz4hc) algorithm=lz4hc,12 ;; none) algorithm='' ;; esac
         mkfs.erofs --quiet ${algorithm:+"-z$algorithm"} -C 65536 -Eall-fragments,fragdedupe=inode "$output" "$content" 2>/dev/null ||
             mkfs.erofs --quiet ${algorithm:+"-z$algorithm"} "$output" "$content"
@@ -73,13 +73,13 @@ ntl_live_kernel() {
     # Arch : « /boot/vmlinuz-linux », sans version.
     if [ ! -f "$file" ]; then file=$(find "$NTL_ROOT/boot" -maxdepth 1 -name "vmlinuz-*" -print 2>/dev/null | sort -V | tail -n 1 || true); fi
     if [ ! -f "$file" ]; then ntl_warn "Noyau du support inchangé : noyau $version introuvable."; return 0; fi
-    if chroot "$NTL_ROOT" /bin/sh -c 'command -v dracut' >/dev/null 2>&1; then
+    if ntl_in_root /bin/sh -c 'command -v dracut' >/dev/null 2>&1; then
         for module in "$NTL_ROOT"/usr/lib/dracut/modules.d/*; do
             case $module in *dmsquash-live | *kiwi-live | *livenet | *dmsquash-live-ntfs | *pollcdrom) modules+=("${module##*/[0-9][0-9]}") ;; esac
         done
         case " ${modules[*]} " in *live*) ;; *) ntl_warn "Noyau du support inchangé : dracut-live absent du système."; return 0 ;; esac
         # Un module demandé dont il manque un programme (ntfs-3g, curl) arrête dracut : il est laissé de côté, comme dans l'image d'origine.
-        until chroot "$NTL_ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 dracut --force --quiet --no-hostonly --no-hostonly-cmdline \
+        until ntl_in_root dracut --force --quiet --no-hostonly --no-hostonly-cmdline \
             --add "${modules[*]}" --kver "$version" /run/ntlike/outputs/initrd >"$NTL_SESSION/tmp/dracut" 2>&1; do
             module=$(sed -nE "s/.*[Mm]odule '([^']+)' cannot be .*/\1/p" "$NTL_SESSION/tmp/dracut" | sed -n 1p)
             case " ${modules[*]} " in *" ${module:-?} "*) ;; *) module='' ;; esac
@@ -89,7 +89,7 @@ ntl_live_kernel() {
         cat -- "$NTL_SESSION/tmp/dracut"
     elif [ -f "$NTL_ROOT/etc/mkinitcpio.conf" ]; then
         if [ -f "$NTL_ROOT/etc/mkinitcpio.conf.d/archiso.conf" ]; then options=(-c /etc/mkinitcpio.conf.d/archiso.conf); fi
-        chroot "$NTL_ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 mkinitcpio "${options[@]}" -k "$version" -g /run/ntlike/outputs/initrd ||
+        ntl_in_root mkinitcpio "${options[@]}" -k "$version" -g /run/ntlike/outputs/initrd ||
             ntl_warn "mkinitcpio a signalé des manques."
     else ntl_warn "Noyau du support inchangé : ni dracut ni mkinitcpio dans le système."; return 0; fi
     if [ "$version" != "$current" ]; then for module in "${kernels[@]}"; do install -D -m 0644 -- "$file" "$media/$module"; done; fi

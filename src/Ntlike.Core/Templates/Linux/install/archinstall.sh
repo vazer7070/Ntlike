@@ -17,7 +17,7 @@ ntl_arch_boot() {
     if [ -n "$NTL_LUKS" ]; then sed -i "s|^GRUB_CMDLINE_LINUX=\"|&${NTL_LUKS# } |" "$root/etc/default/grub"; fi
     if [ -n "$NTL_KEEPS" ]; then sed -i 's/^#*GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/' "$root/etc/default/grub"; fi
     if [ -n "$NTL_EFI" ]; then
-        arch-chroot "$root" grub-install --target=x86_64-efi --efi-directory="$(findmnt -rn -t vfat -o TARGET | sed -n "s|^$root/|/|p" | head -n 1)" --bootloader-id=arch
+        arch-chroot "$root" grub-install --target=x86_64-efi --efi-directory="$(findmnt -rn -t vfat -o TARGET | sed -n "s|^$root/|/|p" | sed -n 1p)" --bootloader-id=arch
     else
         for disk in ${2:-$(if [ -n "$NTL_RAID" ]; then echo "$NTL_DISKS"; else echo "${NTL_DISKS%% *}"; fi)}; do arch-chroot "$root" grub-install --target=i386-pc "$disk"; done
     fi || echo 'NTLike : GRUB refusé.'

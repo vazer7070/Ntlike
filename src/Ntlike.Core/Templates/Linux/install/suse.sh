@@ -17,7 +17,7 @@ ntl_profile_get() {
 # ntl_profile_product : l'installeur peut nommer le produit autrement (« Leap_16.0 »).
 ntl_profile_product() {
     local wanted known
-    wanted=$(sed -n '/"product"/,/}/s/.*"id": "\([^"]*\)".*/\1/p' "$ntl_profile" | head -n 1)
+    wanted=$(sed -n '/"product"/,/}/s/.*"id": "\([^"]*\)".*/\1/p' "$ntl_profile" | sed -n 1p)
     known=$(sed -n 's/^id: *//p' /usr/share/agama/products.d/*.yaml 2>/dev/null)
     if [ -z "$wanted" ] || [ -z "$known" ] || grep -qxF -- "$wanted" <<<"$known"; then return; fi
     known=$(grep -i -- "^${wanted#openSUSE_}" <<<"$known" || cat <<<"$known")

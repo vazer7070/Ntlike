@@ -6,7 +6,7 @@ ntl_disks() {
     lsblk -dnbpr -o NAME,SIZE,ROTA,RO,TYPE 2>/dev/null | while read -r name size rota ro type; do
         if [ "$type" != disk ] || [ "$ro" != 0 ] || [ "${size:-0}" = 0 ]; then continue; fi
         case $name in /dev/zram* | /dev/ram* | /dev/fd* | /dev/nbd*) continue ;; esac
-        if lsblk -nr -o MOUNTPOINT "$name" 2>/dev/null | grep -q /; then continue; fi
+        case $(lsblk -nr -o MOUNTPOINT "$name" 2>/dev/null) in */*) continue ;; esac
         printf '%s %s %s\n' "$size" "$rota" "$name"
     done | sort -n
 }
@@ -54,7 +54,7 @@ ntl_disk_choose() {
 ntl_disk_part() { case $1 in *[0-9]) echo "$1p$2" ;; *) echo "$1$2" ;; esac; }
 
 # ntl_disk_type DISQUE TYPE… : première partition GPT de l'un de ces types.
-ntl_disk_type() { lsblk -nrp -o NAME,PARTTYPE "$1" 2>/dev/null | awk -v types=" ${*:2} " 'index(types, " " tolower($2) " ") && $2 != "" { print $1; exit }'; }
+ntl_disk_type() { lsblk -nrp -o NAME,PARTTYPE "$1" 2>/dev/null | awk -v types=" ${*:2} " 'index(types, " " tolower($2) " ") && $2 != "" && !found++ { print $1 }'; }
 
 # ntl_disk_fill DISQUE… : remplit chaque disque de données aléatoires.
 ntl_disk_fill() {
