@@ -445,14 +445,14 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `removeEntries` | Entrées retirées du menu : titre, `*` accepté. |
 | `copy` | Fichiers et dossiers copiés sur le support. |
 | `copy[].source` | Fichier ou dossier de l'ordinateur. |
-| `copy[].path` | Chemin sur le support, depuis sa racine. |
+| `copy[].path` | Chemin sur le support, depuis sa racine ; un dossier du support, ou un « / » à la fin, reçoit le fichier sous son nom. |
 | `remove` | Chemins retirés du support ; `*` accepté, et `!` devant un chemin à garder. |
 | `embedPackages` | Joint au support les paquets que les modifications téléchargeraient : l'installation se passe du réseau ; par défaut `true`. |
 | `packages` | Paquets ajoutés au dépôt du support avec ce qui leur manque, pour une installation sans réseau : noms, fichiers `.deb` ou dossiers de l'ordinateur. |
 | `installedKernel` | Le support démarre aussi avec le noyau ajouté au système (`linux.kernel.install`), quand sa session live est à part. |
 | `initrdFiles` | Fichiers ajoutés à l'initramfs du support. |
 | `initrdFiles[].source` | Fichier ou dossier de l'ordinateur. |
-| `initrdFiles[].path` | Chemin depuis la racine de l'initramfs. |
+| `initrdFiles[].path` | Chemin depuis la racine de l'initramfs. Un script de `/scripts/<étape>/` s'exécute après ceux de l'image. |
 | `startCommands` | Commandes exécutées en root au démarrage de la session live, une par ligne. |
 | `whitelabel` | Présentation du programme d'installation d'Ubuntu Desktop : fichier `whitelabel.yaml`, ou dossier copié dans `/usr/share/desktop-provision`. |
 
@@ -562,6 +562,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LKRN-113` | Avertissement | Programme d'installation ou pilote Windows donné comme pilote. |
 | `NTL-LKRN-114` | Avertissement | Clé de signature et image sans système racine : les pilotes ne sont pas signés. |
 | `NTL-LKRN-115` | Information | Clé de signature sans pilote à signer. |
+| `NTL-LMED-006` | Erreur | Fichier ou dossier du support introuvable. |
 | `NTL-LMED-101` | Erreur | Attente du menu impossible. |
 | `NTL-LMED-102` | Erreur | Fichier à copier non indiqué. |
 | `NTL-LMED-103` | Erreur | Chemin de destination impossible. |
