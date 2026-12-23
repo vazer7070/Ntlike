@@ -400,7 +400,7 @@ public sealed partial class SourceViewModel : PageViewModel
 
     // ----- Commandes : source -----
 
-    /// <summary>Fichier ISO, WIM, ESD ou SWM.</summary>
+    /// <summary>Fichier d'une image Windows ou Linux.</summary>
     [RelayCommand(CanExecute = nameof(IsIdle))]
     private async Task ChooseFileAsync() =>
         await OpenPathAsync(_dialogs.OpenFile("Ouvrir une image", SourceClassifier.FileFilter, LastDirectory)).ConfigureAwait(true);
@@ -583,7 +583,8 @@ public sealed partial class SourceViewModel : PageViewModel
             }
         }
 
-        if (HostWarning is { } missing)
+        // Un fichier absent est signalé comme tel, avec ou sans droits.
+        if (HostWarning is { } missing && (_fileSystem.FileExists(source) || _fileSystem.DirectoryExists(source)))
         {
             _dialogs.ShowWarning("Ouvrir une image", missing);
             return;

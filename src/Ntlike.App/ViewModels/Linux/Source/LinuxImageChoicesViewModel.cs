@@ -79,6 +79,12 @@ public sealed class LinuxImageChoicesViewModel : ObservableObject
     /// <summary>Vrai sans image : les variantes et les langues se saisissent.</summary>
     public bool IsFree => IsLinux && Image is null;
 
+    /// <summary>Faux si tout ce que l'image contient est déjà modifié.</summary>
+    public bool CanRemoveOthers => Options.RemoveOthers || Image is not { } image || image.Variants.Count > 1 || Languages.Count > 1;
+
+    /// <summary>Faux si la session live est le système installé.</summary>
+    public bool CanModifyLive => Options.ModifyLive || Image is not { } image || LinuxTargets.HasLive(image);
+
     public LinuxTargetPickerViewModel Targets { get; }
 
     public ObservableCollection<LinuxImageFact> Facts { get; } = [];
@@ -246,9 +252,23 @@ public sealed class LinuxImageChoicesViewModel : ObservableObject
 
     private static string LanguageName(string code)
     {
-        if (Same(code, OtherLanguages))
+        // Langues des images officielles : le nom donné par .NET suit la langue de Windows, pas celle de NTLike.
+        var known = code.ToLowerInvariant() switch
         {
-            return "Autres langues";
+            OtherLanguages => "Autres langues",
+            "de" => "Allemand",
+            "en" => "Anglais",
+            "es" => "Espagnol",
+            "fr" => "Français",
+            "it" => "Italien",
+            "pt" => "Portugais",
+            "ru" => "Russe",
+            "zh" => "Chinois",
+            _ => null,
+        };
+        if (known is not null)
+        {
+            return known;
         }
 
         try

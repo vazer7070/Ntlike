@@ -66,8 +66,10 @@
       </StackPanel>
 
       <WrapPanel>
-        <CheckBox Content="{Binding RemoveOthersText}" IsChecked="{Binding RemoveOthers}" Margin="0,3,24,3" />
-        <CheckBox Content="Modifier aussi la session live" IsChecked="{Binding ModifyLive}" Margin="0,3" />
+        <CheckBox Content="{Binding RemoveOthersText}" IsChecked="{Binding RemoveOthers}" Margin="0,3,24,3"
+                  Visibility="{Binding CanRemoveOthers, Converter={StaticResource BoolToVisibility}}" />
+        <CheckBox Content="Modifier aussi la session live" IsChecked="{Binding ModifyLive}" Margin="0,3"
+                  Visibility="{Binding CanModifyLive, Converter={StaticResource BoolToVisibility}}" />
       </WrapPanel>
 
       <ContentControl Content="{Binding Targets}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,8,0,0" />

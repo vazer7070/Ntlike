@@ -121,14 +121,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
         });
         messenger.Register<MainViewModel, NavigateToPageNamedRequest>(this, static (r, m) => r.GoTo(m.PageTypeName));
-        messenger.Register<MainViewModel, OpenSourceRequest>(this, static (r, m) =>
-        {
-            if (r.Pages.OfType<SourceViewModel>().FirstOrDefault() is { } page)
-            {
-                r.SelectedPage = page;
-                page.OpenPathCommand.Execute(m.Path);
-            }
-        });
+        messenger.Register<MainViewModel, OpenSourceRequest>(this, static (r, m) => r.OpenSourceFile(m.Path));
     }
 
     public ProjectSession Session { get; }
@@ -290,11 +283,21 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Ouvre un preset (utilisé aussi pour la liste des presets récents et la ligne de commande).</summary>
     public void OpenPresetFile(string path) => _presets.Open(path);
 
+    /// <summary>Ouvre une image sur la page « Source ».</summary>
+    private void OpenSourceFile(string path)
+    {
+        if (Pages.OfType<SourceViewModel>().FirstOrDefault() is { } page)
+        {
+            SelectedPage = page;
+            page.OpenPathCommand.Execute(path);
+        }
+    }
+
     /// <summary>
-    /// Ouvre le preset passé sur la ligne de commande, s'il y en a un : premier argument qui n'est pas une option. Un fichier absent ou
+    /// Ouvre le preset ou l'image passé sur la ligne de commande : premier argument qui n'est pas une option. Un fichier absent ou
     /// illisible est signalé comme d'habitude.
     /// </summary>
-    public void OpenStartupPreset(IEnumerable<string> arguments)
+    public void OpenStartupFile(IEnumerable<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith('-')) is not { } path)
@@ -311,7 +314,14 @@ public sealed partial class MainViewModel : ObservableObject
             // Chemin mal formé : l'ouverture l'expliquera.
         }
 
-        OpenPresetFile(path);
+        if (SourceClassifier.IsPreset(path))
+        {
+            OpenPresetFile(path);
+        }
+        else
+        {
+            OpenSourceFile(path);
+        }
     }
 
     [RelayCommand]

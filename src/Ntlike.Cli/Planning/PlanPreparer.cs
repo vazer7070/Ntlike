@@ -1,7 +1,7 @@
+using Ntlike.Cli.Commands.Image;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
-using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -110,10 +110,11 @@ internal sealed class PlanPreparer(
         request.Timestamp = host.Now;
         if (loaded.Preset.System == PresetSystem.Linux)
         {
-            request.LinuxImage = ReadLinuxImage(request.SourcePath);
+            ReadLinuxImage(loaded.Preset, request, settings, cancellationToken);
         }
         else
         {
+            ImageArguments.ToIndexes(settings.Editions);
             request.KnownImages = (await ReadImagesAsync(request, options, notes, progress, cancellationToken).ConfigureAwait(false)).ToList();
         }
 
@@ -159,8 +160,13 @@ internal sealed class PlanPreparer(
             request.SourceKind = SourceKind.Iso;
             request.SourcePath = WinPath.Combine(request.WorkspaceRoot, "source.iso");
         }
+        else if (loaded.Preset.System == PresetSystem.Linux)
+        {
+            ReadLinuxImage(loaded.Preset, request, settings, cancellationToken);
+        }
         else
         {
+            ImageArguments.ToIndexes(settings.Editions);
             request.KnownImages = (await ReadImagesAsync(request, options, notes, progress, cancellationToken).ConfigureAwait(false)).ToList();
         }
 
@@ -187,16 +193,20 @@ internal sealed class PlanPreparer(
         return new HostPlanInputs(host, moved ? request.PresetDirectory : null, localPresetDirectory, request.SourcePath, assumedPaths);
     }
 
-    /// <summary>Image Linux de la source, lue sans montage ni droits ; null si elle n'est pas reconnue (erreur du plan).</summary>
-    private LinuxImageInfo? ReadLinuxImage(string source)
+    /// <summary>
+    /// Image Linux de la source, lue sans montage ni droits ; si elle n'est pas reconnue, le plan le dit. <c>--index</c> remplace en
+    /// mémoire les variantes du preset.
+    /// </summary>
+    private void ReadLinuxImage(Preset preset, BuildRequest request, PresetSourceSettings settings, CancellationToken cancellationToken)
     {
-        try
+        request.Indexes = [];
+        request.LinuxImage = LinuxImages.Read(host, request.SourcePath, cancellationToken);
+        if (settings.Editions.Length > 0)
         {
-            return host.ToLocalPath(source) is { } path ? LinuxImageProbe.Read(path) : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new CliException(ExitCodes.Error, $"Image illisible : {source}", ex.Message);
+            preset.Linux.Image.Variants.Clear();
+            preset.Linux.Image.Variants.AddRange(request.LinuxImage is { } image
+                ? LinuxImages.Select(image, settings.Editions, request.SourcePath).Select(v => v.Id)
+                : settings.Editions);
         }
     }
 

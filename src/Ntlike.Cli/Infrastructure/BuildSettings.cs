@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -19,12 +20,19 @@ public abstract class PresetSourceSettings : CommandSettings
     public string PresetPath { get; set; } = string.Empty;
 
     [CommandOption("-s|--source <CHEMIN>")]
-    [Description("ISO, dossier de support ou fichier WIM/ESD/SWM.")]
+    [Description("ISO, dossier de support, fichier WIM/ESD/SWM ou image Linux.")]
     public string? Source { get; set; }
 
     [CommandOption("-i|--index <INDEX>")]
-    [Description("Édition à traiter ; répétable. Par défaut : toutes.")]
-    public int[] Indexes { get; set; } = [];
+    [Description("Édition à traiter ; répétable. Linux : numéro, identifiant ou nom de la variante. Par défaut : toutes.")]
+    public string[] Editions { get; set; } = [];
+
+    /// <summary>Numéros parmi <see cref="Editions"/>.</summary>
+    public int[] Indexes
+    {
+        get => Editions.Where(e => int.TryParse(e, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)).Select(e => int.Parse(e, CultureInfo.InvariantCulture)).ToArray();
+        set => Editions = value.Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+    }
 
     [CommandOption("-w|--workspace <DOSSIER>")]
     [Description("Espace de travail. Par défaut : C:\\NTLike.")]
@@ -46,7 +54,7 @@ public abstract class PresetSourceSettings : CommandSettings
 
         if (SourceRequired && string.IsNullOrWhiteSpace(Source))
         {
-            return ValidationResult.Error("L'option --source est obligatoire (ISO, dossier de support ou fichier WIM/ESD/SWM).");
+            return ValidationResult.Error("L'option --source est obligatoire (ISO, dossier de support, fichier WIM/ESD/SWM ou image Linux).");
         }
 
         if (Indexes.Any(i => i < 1))
@@ -101,7 +109,7 @@ public class BuildSettings : PresetSourceSettings
 
     public override ValidationResult Validate() => base.Validate() is { Successful: false } error
         ? error
-        : MountedDirectory is not null && Indexes.Length > 1
+        : MountedDirectory is not null && Editions.Length > 1
             ? ValidationResult.Error("--mounted ne permet de traiter qu'une seule édition.")
             : ValidationResult.Success();
 

@@ -15,7 +15,7 @@ public sealed class LinuxImageModule : LinuxModule
         var image = options.Image;
         return
         [
-            .. image.Variants.Count == 1 ? [image.Variants[0]] : LinuxModules.Count(image.Variants.Count, "variante", "variantes"),
+            .. image.Variants.Contains(LinuxTargets.None, StringComparer.OrdinalIgnoreCase) ? ["aucune variante"] : image.Variants.Count == 1 ? [image.Variants[0]] : LinuxModules.Count(image.Variants.Count, "variante", "variantes"),
             .. image.Languages.Count > 0 ? [$"langue {string.Join(", ", image.Languages)}"] : Array.Empty<string>(),
             .. image.RemoveOthers ? ["autres systèmes retirés"] : Array.Empty<string>(),
             .. image.ModifyLive ? ["session live modifiée"] : Array.Empty<string>(),

@@ -40,8 +40,8 @@ public partial class App : Application
             return;
         }
 
-        // « Ouvrir avec NTLike » ou relance en administrateur : le preset passé en argument est ouvert d'abord.
-        viewModel.OpenStartupPreset(e.Args);
+        // « Ouvrir avec NTLike » ou relance en administrateur : le preset ou l'image passé en argument est ouvert d'abord.
+        viewModel.OpenStartupFile(e.Args);
         await viewModel.InitializeAsync();
     }
 
