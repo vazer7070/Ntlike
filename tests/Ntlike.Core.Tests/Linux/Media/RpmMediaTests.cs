@@ -82,7 +82,7 @@ public sealed class RpmMediaTests
 
         var live = Plan(LinuxSamples.Arch(), l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }));
         Assert.Contains("ntl_live_pack ", Script(live, "linux-pack"));
-        Assert.Contains("ntl_archiso_sums \"$SOURCE\" 'arch/x86_64/airootfs.sfs'", Script(live, "linux-boot"));
+        Assert.Contains("ntl_archiso_sums \"$SOURCE\" 'arch/x86_64/airootfs.sfs'\nntl_media_list ", Script(live, "linux-boot"));
     }
 
     [Fact]

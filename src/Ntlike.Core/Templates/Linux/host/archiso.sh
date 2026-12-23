@@ -6,7 +6,7 @@ ntl_archiso_sums() {
     local iso=$1 path=${2#/} media=$NTL_SESSION/media folder name file
     folder=$(dirname -- "$path")
     name=$(basename -- "$path")
-    [ -f "$media/$path" ] || return 0
+    [ -f "$media/$path" ] || ntl_fail "Système refait introuvable : $path"
     (cd -- "$media/$folder" && sha512sum -- "$name") >"$media/$folder/${name%.*}.sha512"
     ntl_iso_files "$iso" | { grep -xE "/$folder/$name(\.cms)?\.sig" || true; } >>"$media/.remove"
     while IFS= read -r file; do
