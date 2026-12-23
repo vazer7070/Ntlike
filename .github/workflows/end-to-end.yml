@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2 ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2 ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, fog, linux, inventaire, machine]
+        options: [complet, installation, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -148,9 +148,9 @@ jobs:
 
   complet:
     name: Image personnalisée puis installée
-    if: inputs.mode == 'complet'
+    if: inputs.mode == 'complet' || inputs.mode == 'installation'
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: ${{ inputs.mode == 'installation' && 120 || 180 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -169,9 +169,10 @@ jobs:
           WDS: ${{ inputs.wds }}
           INSTALLER: ${{ inputs.installer }}
           DOMAINE: ${{ inputs.domaine }}
+          COURT: ${{ inputs.mode == 'installation' }}
         run: |
           $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
-          ./tests/EndToEnd/Invoke-FullTest.ps1 -Image $image -DownloadWithProgram:($env:TELECHARGEMENT -eq 'true') -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike -Variant $env:VARIANTE -ExportedScript:($env:SCRIPT -eq 'true') -Wds:($env:WDS -eq 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true')
+          ./tests/EndToEnd/Invoke-FullTest.ps1 -Image $image -DownloadWithProgram:($env:TELECHARGEMENT -eq 'true') -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike -Variant $env:VARIANTE -ExportedScript:($env:SCRIPT -eq 'true') -Quick:($env:COURT -eq 'true') -Wds:($env:WDS -eq 'true' -and $env:COURT -ne 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true')
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4

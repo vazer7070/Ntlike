@@ -20,6 +20,8 @@ param(
     [int] $Index = 1,
     [ValidateSet('complet', 'extreme')] [string] $Variant = 'complet',
     [switch] $ExportedScript,
+    # Sans disque virtuel, kit réseau ni snapins : l'ISO est construite, contrôlée et installée.
+    [switch] $Quick,
     [string] $WorkDirectory = 'D:\ntlike',
     [switch] $Wds,
     [switch] $Install,
@@ -59,9 +61,14 @@ if ($Domain) {
     try { & (Join-Path $PSScriptRoot 'domain\Start-DomainController.ps1') -WorkDirectory (Join-Path $WorkDirectory 'domaine') }
     catch { Add-Check "Contrôleur de domaine d'essai" 'ECHEC' $_.Exception.Message }
 }
-if ($Domain -or -not $Wds) {
+if ($Domain -or $Quick -or -not $Wds) {
     $content = [IO.File]::ReadAllText($preset) | ConvertFrom-Json
     if (-not $Wds) { $content.deployment.wds.runImport = $false }
+    if ($Quick) {
+        $content.output.virtualDisk.enabled = $false
+        $content.deployment.network.enabled = $false
+        $content.deployment.fog.generateSnapins = $false
+    }
     if ($Domain) {
         $content.domain = [pscustomobject]@{
             mode = 'postSetup'; domain = $script:DomainName; organizationalUnit = 'OU=Postes,DC=essai,DC=ntlike,DC=test'
