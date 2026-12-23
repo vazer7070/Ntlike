@@ -214,7 +214,11 @@ public sealed class LinuxOutputPlanTests
             n=$(mktemp)
             losetup() { if [ "$1" = -d ]; then printf 'rendues : %s\n' "${*:2}"; return 0; fi; echo x >>"$n"; printf '/dev/loop%s\n' $((7 + $(wc -l <"$n"))); }
             """;
-        var text = LinuxStepTrial.Bash($"{LinuxShell.Host()}\n{Tools}\nntl_loop disque 0 512; echo \"$NTL_LOOP\"; rm -f \"$n\"").Text;
+        // Par un fichier : les fonctions dépassent la longueur d'un argument.
+        var file = Path.GetTempFileName();
+        File.WriteAllText(file, $"{LinuxShell.Host()}\n{Tools}\nntl_loop disque 0 512; echo \"$NTL_LOOP\"; rm -f \"$n\"\n");
+        var text = LinuxStepTrial.Bash($"bash '{file}'").Text;
+        File.Delete(file);
         Assert.Equal("rendues : /dev/loop8 /dev/loop9\n/dev/loop10\n", text);
     }
 
