@@ -106,6 +106,7 @@ public sealed class SecretMaskerTests
     [InlineData("ConvertTo-SecureString 'abc' -AsPlainText", "ConvertTo-SecureString '********' -AsPlainText")]
     [InlineData("ConvertTo-SecureString -String \"abc\"", "ConvertTo-SecureString -String '********'")]
     [InlineData("rien de secret ici", "rien de secret ici")]
+    [InlineData("Refus (NTL-SECRET-001 : Mot de passe, secret=abc)", "Refus (NTL-SECRET-001 : Mot de passe, secret=********")]
     public void Usual_secret_forms_are_masked(string text, string expected) =>
         Assert.Equal(expected, SecretMasker.Default.Apply(text));
 

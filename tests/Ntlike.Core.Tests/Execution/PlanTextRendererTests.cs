@@ -95,6 +95,15 @@ public sealed class PlanTextRendererTests
         """;
 
     [Fact]
+    public void Code_of_an_issue_is_not_taken_for_the_name_of_a_secret()
+    {
+        var plan = TestPlans.Plan(TestPlans.Step("a", TestPlans.Run("x")));
+        plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, "NTL-SECRET-001", "Mot de passe du compte « U » : token=abc"));
+
+        Assert.Contains("  [Erreur] NTL-SECRET-001 : Mot de passe du compte « U » : token=********", PlanTextRenderer.Render(plan), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Renders_the_numbered_steps_scopes_and_details()
     {
         var text = Normalize(PlanTextRenderer.Render(PreviewPlan()));

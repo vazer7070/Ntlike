@@ -132,6 +132,18 @@ public sealed class PowerShellScriptExporterTests
     }
 
     [Fact]
+    public void Code_of_an_issue_is_not_taken_for_the_name_of_a_secret()
+    {
+        var plan = TestPlans.Plan(TestPlans.Step("a", TestPlans.Run("x")));
+        plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, "NTL-SECRET-001", "Mot de passe du compte « U » : token=abc"));
+
+        var script = Exporter.Export(plan);
+
+        Assert.Contains("$script:NtlPlanErrors = @('[Erreur] NTL-SECRET-001 : Mot de passe du compte « U » : token=********')", Lines(script));
+        Assert.Contains("- [Erreur] NTL-SECRET-001 : Mot de passe", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Sensitive_contents_are_absent_from_the_script_by_default()
     {
         var plan = ExportTestPlans.Rich();
