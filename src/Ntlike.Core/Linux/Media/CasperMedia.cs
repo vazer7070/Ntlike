@@ -91,8 +91,16 @@ public sealed class CasperMedia : LiveMedia
                     if (options.RemoveOthers)
                     {
                         sources.Items.Remove(item);
+                        continue;
                     }
-                    else if (isRepositoryChanged)
+
+                    if (work.Content.InstalledKernel is { } other && sources.Kernel is { } usual && usual != other)
+                    {
+                        context.Common.Warn("NTL-LMED-005", $"« {variant.Name ?? item.Id} » : l'installeur y mettra aussi le noyau {other}, à la place du sien.", "linux.image.variants",
+                            "L'image ne nomme qu'un noyau pour tous ses systèmes ; celui-ci n'est pas modifié, le noyau viendra du support ou du réseau.");
+                    }
+
+                    if (isRepositoryChanged)
                     {
                         context.Common.Warn("NTL-LMED-004", $"« {variant.Name ?? item.Id} » : installation sans réseau impossible, le dépôt du support a changé.", "linux.image.variants",
                             "Ce système n'est pas modifié : il ne reçoit pas la clé du nouveau dépôt.");

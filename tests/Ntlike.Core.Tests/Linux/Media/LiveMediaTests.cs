@@ -76,6 +76,25 @@ public sealed class LiveMediaTests
     }
 
     [Fact]
+    public void The_added_kernel_is_the_one_the_installer_asks_for()
+    {
+        const string Kernel = "kernel:\n  default: linux-generic\n";
+        var sample = LinuxSamples.UbuntuServer();
+        var image = sample with { Texts = new Dictionary<string, string> { ["casper/install-sources.yaml"] = Kernel + "sources:\n" + sample.Texts["casper/install-sources.yaml"].ReplaceLineEndings("\n") } };
+        var plan = Plan(image, l =>
+        {
+            l.Image.Variants.Add("ubuntu-server");
+            l.Kernel.Install.Add("linux-virtual");
+        });
+
+        Assert.Contains("kernel:\n  default: linux-virtual\n", Script(plan, "linux-media"));
+        Assert.Single(plan.Issues, i => i.Code == "NTL-LMED-005");
+
+        plan = Plan(image, l => l.Kernel.Install.Add("linux-virtual"));
+        Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-LMED-005");
+    }
+
+    [Fact]
     public void A_single_language_becomes_the_system()
     {
         var plan = Plan(Desktop(), l =>
@@ -231,7 +250,7 @@ public sealed class LiveMediaTests
         };
         var plan = Plan(image, l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }));
 
-        Assert.StartsWith("ntl_open_layers sys-a--rm--rf---x- ", Script(plan, "linux-mount"));
+        Assert.StartsWith("ntl_open_layers sys-a--rm--rf---x \"$SOURCE\" ", Script(plan, "linux-mount"));
     }
 
     private static LinuxImageInfo Desktop()

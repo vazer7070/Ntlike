@@ -149,11 +149,11 @@ public abstract class LayeredMedia : LinuxMedia
         _ => "same",
     };
 
-    /// <summary>Dossier de travail d'un système : son identifiant vient de l'image, il est réduit à des caractères sans effet dans un script.</summary>
+    /// <summary>Dossier de travail d'un système ; son identifiant est sans effet dans un script (<see cref="LinuxTargets.Of"/>).</summary>
     protected static string Folder(LinuxTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return "sys-" + string.Concat(target.Id.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '-'));
+        return "sys-" + target.Id;
     }
 
     /// <summary>Couche, telle que l'attend <c>ntl_mount_layer</c>.</summary>

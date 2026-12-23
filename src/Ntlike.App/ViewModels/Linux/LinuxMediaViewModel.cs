@@ -149,6 +149,9 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
 
     public RowCheck EmbedPackages { get; }
 
+    /// <summary>Une image live porte déjà ses modifications : son installation ne télécharge rien pour elles.</summary>
+    public bool HasEmbedding => Session.LinuxImage is not { HasRoot: true };
+
     public RowNames StartCommands { get; }
 
     public RowCheck InstalledKernel { get; }
@@ -315,6 +318,7 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
 
     private void ShowImage()
     {
+        OnPropertyChanged(nameof(HasEmbedding));
         var entries = Session.LinuxImage is { } image ? LinuxBootMenus.Read(image) : [];
         Entries = entries.Select(e => new LinuxMenuEntryRow(this, e)).ToList();
         MenuDefault.Choices = entries.Select(e => new Choice<string>(e.Title, e.Title, e.IsDefault ? "Celle de l'image" : null)).ToList();
