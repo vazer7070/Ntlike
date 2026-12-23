@@ -21,7 +21,8 @@ ntl_network_has() {
 # ntl_network_begin SERVICE IPV6 : choisit le service et oublie ce qu'une exécution précédente avait écrit.
 ntl_network_begin() {
     local name
-    NTL_NET='' NTL_NET_RENDERER=${1:-} NTL_NET_IPV6=${2:-1} NTL_NET_COUNT=0 NTL_NET_ETHERNETS='' NTL_NET_VLANS=''
+    NTL_NET='' NTL_NET_RENDERER=${1:-} NTL_NET_IPV6=${2:-1} NTL_NET_ETHERNETS='' NTL_NET_VLANS=''
+    NTL_NET_MATCHES=() NTL_NET_ENTRIES=()
     if [ "$NTL_NET_RENDERER" = networkManager ]; then
         ntl_provide NetworkManager network-manager NetworkManager NetworkManager networkmanager || NTL_NET_RENDERER=''
     fi
@@ -35,7 +36,7 @@ ntl_network_begin() {
     [ -n "$NTL_NET" ] || { NTL_NET=networkd; ntl_warn 'Aucun service réseau reconnu : systemd-networkd supposé.'; }
     printf 'Réseau : %s\n' "$NTL_NET"
     rm -f -- /etc/netplan/90-ntlike.yaml /etc/NetworkManager/system-connections/ntlike-[0-9]*.nmconnection \
-        /etc/systemd/network/05-ntlike-* /etc/network/interfaces.d/ntlike
+        /etc/systemd/network/05-ntlike-* /etc/systemd/network/89-ntlike.network /etc/network/interfaces.d/ntlike
 }
 
 # Texte entre apostrophes pour YAML.
@@ -76,23 +77,63 @@ ntl_network_family() {
 ntl_join() { local IFS=$1; shift; printf '%s' "$*"; }
 
 # ntl_network_interface match=… dhcp=0|1 [address=…]… [gateway=…]… [dns=…]… [search=…]… [mtu=…] [vlan=…] [wol=1]
+# Retenue seulement : une carte et ses VLAN s'écrivent ensemble, quel que soit leur ordre (ntl_network_write).
 ntl_network_interface() {
-    local option match='' dhcp=1 mtu='' vlan='' wol='' kind id
-    local addresses=() gateways=() servers=() domains=()
-    for option in "$@"; do
+    local match=${1#match=}
+    if [ "$(ntl_network_kind "$match")" = mac ]; then match=${match//-/:} match=${match,,}; fi
+    NTL_NET_MATCHES+=("$match")
+    shift
+    NTL_NET_ENTRIES+=("$(printf '%q ' "$@")")
+}
+
+# Options d'une interface retenue, dans les variables de ntl_network_write.
+ntl_network_read() {
+    local option options=()
+    eval "options=(${NTL_NET_ENTRIES[$1]})"
+    dhcp=1 mtu='' vlan='' wol='' addresses=() gateways=() servers=() domains=()
+    for option in "${options[@]}"; do
         case $option in
             address=*) addresses+=("${option#*=}") ;;
             gateway=*) gateways+=("${option#*=}") ;;
             dns=*) servers+=("${option#*=}") ;;
             search=*) domains+=("${option#*=}") ;;
-            match=* | dhcp=* | mtu=* | vlan=* | wol=*) printf -v "${option%%=*}" '%s' "${option#*=}" ;;
+            dhcp=* | mtu=* | vlan=* | wol=*) printf -v "${option%%=*}" '%s' "${option#*=}" ;;
         esac
     done
-    NTL_NET_COUNT=$((NTL_NET_COUNT + 1))
-    kind=$(ntl_network_kind "$match")
-    if [ "$kind" = mac ]; then match=${match//-/:} match=${match,,}; fi
-    id=ntlike-$NTL_NET_COUNT
-    "ntl_network_write_$NTL_NET"
+}
+
+# Écrit chaque carte une seule fois, avec ses propres adresses (bare=1 : elle n'en a pas) et la liste de ses VLAN, puis chaque VLAN.
+ntl_network_write() {
+    local i j match kind id bare card_mtu card_wol tagged vlans written=()
+    local dhcp mtu vlan wol addresses gateways servers domains
+    for i in "${!NTL_NET_MATCHES[@]}"; do
+        [ -z "${written[i]:-}" ] || continue
+        match=${NTL_NET_MATCHES[i]} bare=$i card_mtu='' card_wol='' tagged=() vlans=()
+        kind=$(ntl_network_kind "$match") id=ntlike-$((i + 1))
+        for j in "${!NTL_NET_MATCHES[@]}"; do
+            [ "${NTL_NET_MATCHES[j]}" = "$match" ] || continue
+            written[j]=1
+            ntl_network_read "$j"
+            # Un VLAN ne peut pas avoir de plus grandes trames que sa carte.
+            if [ "${mtu:-0}" -gt "${card_mtu:-0}" ]; then card_mtu=$mtu; fi
+            [ "$wol" != 1 ] || card_wol=1
+            if [ -n "$vlan" ]; then tagged+=("$j") vlans+=("$(ntl_network_vlan_name)"); else bare=-$j; fi
+        done
+        if [[ $bare == -* ]]; then
+            ntl_network_read "${bare#-}"
+            bare=''
+            if [ -z "$mtu" ] && [ "${card_mtu:-0}" -le 1500 ]; then card_mtu=''; fi
+        else
+            ntl_network_read "$bare"
+            bare=1
+        fi
+        mtu=$card_mtu wol=$card_wol vlan=''
+        "ntl_network_card_$NTL_NET"
+        for j in "${tagged[@]}"; do
+            ntl_network_read "$j"
+            "ntl_network_vlan_$NTL_NET"
+        done
+    done
 }
 
 # Champs communs aux cartes et aux VLAN de netplan ; IPv4 d'abord.
@@ -127,7 +168,7 @@ ntl_network_netplan_addresses() {
     printf '%s' "$text"
 }
 
-ntl_network_write_netplan() {
+ntl_network_card_netplan() {
     local text key=$id
     # Une carte nommée garde sa clé : netplan la réunit à celle que l'installeur aurait écrite, et la nôtre l'emporte.
     if [ "$kind" = name ]; then key=$match; fi
@@ -138,12 +179,14 @@ ntl_network_write_netplan() {
     esac
     if [ -n "$mtu" ]; then text+="      mtu: $mtu\n"; fi
     if [ "$wol" = 1 ]; then text+='      wakeonlan: true\n'; fi
-    if [ -n "$vlan" ]; then
-        NTL_NET_ETHERNETS+="$text      dhcp4: false\n      dhcp6: false\n"
-        NTL_NET_VLANS+="    $(ntl_yaml "$(ntl_network_vlan_name)"):\n      id: $vlan\n      link: $(ntl_yaml "$key")\n$(ntl_network_netplan_addresses)"
-    else
-        NTL_NET_ETHERNETS+=$text$(ntl_network_netplan_addresses)
-    fi
+    if [ -n "$bare" ]; then text+='      dhcp4: false\n      dhcp6: false\n'; else text+=$(ntl_network_netplan_addresses); fi
+    NTL_NET_ETHERNETS+=$text
+}
+
+ntl_network_vlan_netplan() {
+    local key=$id
+    if [ "$kind" = name ]; then key=$match; fi
+    NTL_NET_VLANS+="    $(ntl_yaml "$(ntl_network_vlan_name)"):\n      id: $vlan\n      link: $(ntl_yaml "$key")\n${mtu:+      mtu: $mtu\n}$(ntl_network_netplan_addresses)"
 }
 
 # Nom de l'interface d'un VLAN : « carte.numéro » si le nom de la carte est connu et tient en 15 caractères.
@@ -180,7 +223,7 @@ ntl_network_nm_header() {
     printf '[connection]\nid=%s\ntype=%s\nautoconnect-priority=100\n' "$1" "$2"
 }
 
-ntl_network_write_networkManager() {
+ntl_network_card_networkManager() {
     local text file=/etc/NetworkManager/system-connections/$id
     text=$(
         ntl_network_nm_header "$id" ethernet
@@ -192,22 +235,27 @@ ntl_network_write_networkManager() {
         [ "$kind" != mac ] || printf 'mac-address=%s\n' "$match"
         [ -z "$mtu" ] || printf 'mtu=%s\n' "$mtu"
         [ "$wol" != 1 ] || printf 'wake-on-lan=64\n'
-        if [ -n "$vlan" ]; then ntl_network_nm_family 4 0; ntl_network_nm_family 6 0; else ntl_network_nm_family 4 1; ntl_network_nm_family 6 1; fi
+        if [ -n "$bare" ]; then ntl_network_nm_family 4 0; ntl_network_nm_family 6 0; else ntl_network_nm_family 4 1; ntl_network_nm_family 6 1; fi
     )
     ntl_write "$file.nmconnection" 0600 "$text
 "
-    [ -n "$vlan" ] || return 0
+}
+
+ntl_network_vlan_networkManager() {
+    local text
     if [ "$kind" = pattern ]; then ntl_warn "VLAN $vlan ignoré : NetworkManager demande le nom ou l'adresse MAC de la carte."; return 0; fi
     text=$(
-        ntl_network_nm_header "$id-vlan" vlan
+        ntl_network_nm_header "$id-vlan$vlan" vlan
         printf 'interface-name=%s\n' "$(ntl_network_vlan_name)"
-        [ "$kind" != mac ] || printf '\n[ethernet]\nmac-address=%s\n' "$match"
+        if [ "$kind" = mac ] || [ -n "$mtu" ]; then printf '\n[ethernet]\n'; fi
+        [ "$kind" != mac ] || printf 'mac-address=%s\n' "$match"
+        [ -z "$mtu" ] || printf 'mtu=%s\n' "$mtu"
         printf '\n[vlan]\nid=%s\n' "$vlan"
         [ "$kind" != name ] || printf 'parent=%s\n' "$match"
         ntl_network_nm_family 4 1
         ntl_network_nm_family 6 1
     )
-    ntl_write "$file-vlan.nmconnection" 0600 "$text
+    ntl_write "/etc/NetworkManager/system-connections/$id-vlan$vlan.nmconnection" 0600 "$text
 "
 }
 
@@ -238,47 +286,71 @@ ntl_network_networkd_addresses() {
     [ "${#domains[@]}" -eq 0 ] || printf 'Domains=%s\n' "$(ntl_join ' ' "${domains[@]}")"
 }
 
-ntl_network_write_networkd() {
-    local text name file=/etc/systemd/network/05-$id
+ntl_network_card_networkd() {
+    local text
     text=$(
         if [ "$kind" = mac ]; then printf '[Match]\nPermanentMACAddress=%s\n' "$match"; else printf '[Match]\nName=%s\nType=ether\n' "$match"; fi
         printf '\n[Link]\n'
         [ -z "$mtu" ] || printf 'MTUBytes=%s\n' "$mtu"
         [ "$kind" != pattern ] || printf 'RequiredForOnline=no\n'
-        if [ -n "$vlan" ]; then printf '\n[Network]\nVLAN=%s\nLinkLocalAddressing=no\n' "$(ntl_network_vlan_name)"; else ntl_network_networkd_addresses; fi
+        if [ -n "$bare" ]; then printf '\n[Network]\nLinkLocalAddressing=no\n'; else ntl_network_networkd_addresses; fi
+        [ "${#vlans[@]}" -eq 0 ] || printf 'VLAN=%s\n' "${vlans[@]}"
     )
-    ntl_write "$file.network" 0644 "$text
+    ntl_write "/etc/systemd/network/05-$id.network" 0644 "$text
 "
     ntl_network_wake
-    [ -n "$vlan" ] || return 0
+}
+
+ntl_network_vlan_networkd() {
+    local name file=/etc/systemd/network/05-$id-vlan$vlan
     name=$(ntl_network_vlan_name)
     ntl_write "$file.netdev" 0644 "[NetDev]
 Name=$name
 Kind=vlan
-
+${mtu:+MTUBytes=$mtu
+}
 [VLAN]
 Id=$vlan
 "
-    ntl_write "$file-vlan.network" 0644 "[Match]
+    ntl_write "$file.network" 0644 "[Match]
 Name=$name
 $(ntl_network_networkd_addresses)
 "
 }
 
-ntl_network_write_ifupdown() {
-    local name=$match auto=$match address family first text='' lines=''
-    case $kind in
-        mac) name=$id auto=mac/$match=$id ;;
-        pattern) name=$id auto=/$match=$id ;;
-    esac
-    ntl_network_wake
-    if [ -n "$vlan" ]; then
-        if [ "$kind" != name ]; then ntl_warn "VLAN $vlan ignoré : ifupdown demande le nom de la carte."; return 0; fi
-        text+="auto $match\niface $match inet manual\n"
-        [ -z "$mtu" ] || text+="    mtu $mtu\n"
-        text+='\n' name=$match.$vlan auto=$match.$vlan
-        lines+="    vlan-raw-device $match\n"
+ntl_network_card_ifupdown() {
+    if [ -z "$bare" ]; then
+        ntl_network_wake
+        case $kind in
+            mac) ntl_network_ifupdown "$id" "mac/$match=$id" ;;
+            pattern) ntl_network_ifupdown "$id" "/$match=$id" ;;
+            name) ntl_network_ifupdown "$match" "$match" ;;
+        esac
+    elif [ "$kind" = name ]; then
+        ntl_network_wake
+        ntl_network_ifupdown_text "auto $match\niface $match inet manual\n${mtu:+    mtu $mtu\n}"
     fi
+    if [ "$kind" = name ]; then ntl_network_forget "$match"; fi
+}
+
+ntl_network_vlan_ifupdown() {
+    if [ "$kind" != name ]; then ntl_warn "VLAN $vlan ignoré : ifupdown demande le nom de la carte."; return 0; fi
+    ntl_network_ifupdown "$match.$vlan" "$match.$vlan" "    vlan-raw-device $match\n"
+    ntl_network_forget "$match.$vlan"
+}
+
+ntl_network_ifupdown_text() {
+    mkdir -p /etc/network/interfaces.d
+    printf '%b\n' "$1" >>/etc/network/interfaces.d/ntlike
+    chmod 0600 /etc/network/interfaces.d/ntlike
+    if [ -e /etc/network/interfaces ] && ! grep -Eq '^[[:space:]]*source(-directory)?[[:space:]]+/etc/network/interfaces\.d' /etc/network/interfaces; then
+        printf '\nsource /etc/network/interfaces.d/*\n' >>/etc/network/interfaces
+    fi
+}
+
+# ntl_network_ifupdown NOM AUTO [LIGNES]
+ntl_network_ifupdown() {
+    local name=$1 address family first text='' lines=${3:-}
     [ -z "$mtu" ] || lines+="    mtu $mtu\n"
     if [ "${#servers[@]}" -gt 0 ]; then
         if command -v resolvconf >/dev/null; then lines+="    dns-nameservers ${servers[*]}\n"; else NTL_NET_SERVERS+=("${servers[@]}"); fi
@@ -286,7 +358,7 @@ ntl_network_write_ifupdown() {
     if [ "${#domains[@]}" -gt 0 ]; then
         if command -v resolvconf >/dev/null; then lines+="    dns-search ${domains[*]}\n"; else NTL_NET_DOMAINS+=("${domains[@]}"); fi
     fi
-    text+="auto $auto\n"
+    text+="auto $2\n"
     if [ "$dhcp" = 1 ]; then
         text+="iface $name inet dhcp\n$lines"
         [ "$NTL_NET_IPV6" = 0 ] || text+="iface $name inet6 auto\n"
@@ -299,13 +371,7 @@ ntl_network_write_ifupdown() {
         if [ -n "$first" ] && [[ $text != *"gateway $first"* ]]; then text+="    gateway $first\n"; fi
         lines=''
     done
-    mkdir -p /etc/network/interfaces.d
-    printf '%b\n' "$text" >>/etc/network/interfaces.d/ntlike
-    chmod 0600 /etc/network/interfaces.d/ntlike
-    if [ "$kind" = name ]; then ntl_network_forget "$match"; fi
-    if [ -e /etc/network/interfaces ] && ! grep -Eq '^[[:space:]]*source(-directory)?[[:space:]]+/etc/network/interfaces\.d' /etc/network/interfaces; then
-        printf '\nsource /etc/network/interfaces.d/*\n' >>/etc/network/interfaces
-    fi
+    ntl_network_ifupdown_text "$text"
 }
 
 # Retire d'/etc/network/interfaces ce qui configure une carte : ifupdown réunirait les deux descriptions.
@@ -326,53 +392,95 @@ ntl_network_forget() {
     rm -f -- "$file.ntlike"
 }
 
-ntl_network_write_wicked() {
-    local card cards=() number text value name
-    if [ "$kind" = name ]; then cards=("$match")
-    elif [ "$NTL_MOMENT" != image ]; then mapfile -t cards < <(ntl_network_cards "$match")
+# Noms des cartes pour wicked, une par ligne.
+ntl_network_wicked_cards() {
+    if [ "$kind" = name ]; then printf '%s\n' "$match"
+    elif [ "$NTL_MOMENT" != image ]; then ntl_network_cards "$match"
     fi
+}
+
+ntl_network_card_wicked() {
+    local card cards=() text
+    mapfile -t cards < <(ntl_network_wicked_cards)
     if [ "${#cards[@]}" -eq 0 ]; then ntl_warn "Carte $match : wicked demande un nom."; return 0; fi
     for card in "${cards[@]}"; do
-        name=$card
-        if [ -n "$vlan" ]; then
-            ntl_write "/etc/sysconfig/network/ifcfg-$card" 0600 "STARTMODE='auto'
-BOOTPROTO='none'
-MTU='$mtu'
-$([ "$wol" != 1 ] || echo "ETHTOOL_OPTIONS='wol g'")
+        text=''
+        [ "$wol" != 1 ] || text="ETHTOOL_OPTIONS='wol g'
 "
-            name=$card.$vlan
-        fi
-        text="STARTMODE='auto'
-BOOTPROTO='$(if [ "$dhcp" = 1 ]; then if [ "$NTL_NET_IPV6" = 0 ]; then echo dhcp4; else echo dhcp; fi; else echo static; fi)'
-MTU='$mtu'
-"
-        if [ -n "$vlan" ]; then text+="ETHERDEVICE='$card'
+        ntl_network_wicked "$card" "$text"
+    done
+}
+
+ntl_network_vlan_wicked() {
+    local card cards=()
+    mapfile -t cards < <(ntl_network_wicked_cards)
+    for card in "${cards[@]}"; do ntl_network_wicked "$card.$vlan" "ETHERDEVICE='$card'
 VLAN_ID='$vlan'
-"
-        elif [ "$wol" = 1 ]; then text+="ETHTOOL_OPTIONS='wol g'
-"
-        fi
-        number=''
+"; done
+}
+
+# ntl_network_wicked NOM LIGNES
+ntl_network_wicked() {
+    local name=$1 value number='' method=static text=''
+    if [ -n "$bare" ] && [ -z "$vlan" ]; then method=none
+    elif [ "$dhcp" = 1 ]; then if [ "$NTL_NET_IPV6" = 0 ]; then method=dhcp4; else method=dhcp; fi
+    fi
+    if [ "$method" != none ]; then
         for value in "${addresses[@]}"; do
             text+="IPADDR$number='$value'
 "
             number=_$((${number#_} + 1))
         done
-        ntl_write "/etc/sysconfig/network/ifcfg-$name" 0600 "$text"
-        text=''
+        for value in "${servers[@]}"; do [[ " ${NTL_NET_SERVERS[*]} " == *" $value "* ]] || NTL_NET_SERVERS+=("$value"); done
+        for value in "${domains[@]}"; do [[ " ${NTL_NET_DOMAINS[*]} " == *" $value "* ]] || NTL_NET_DOMAINS+=("$value"); done
+    fi
+    ntl_write "/etc/sysconfig/network/ifcfg-$name" 0600 "STARTMODE='auto'
+BOOTPROTO='$method'
+MTU='$mtu'
+$2$text"
+    text=''
+    if [ "$method" != none ]; then
         for value in "${gateways[@]}"; do text+="default $value - $name
 "; done
-        if [ -n "$text" ]; then ntl_write "/etc/sysconfig/network/ifroute-$name" 0644 "$text"; else rm -f -- "/etc/sysconfig/network/ifroute-$name"; fi
-    done
-    NTL_NET_SERVERS+=("${servers[@]}") NTL_NET_DOMAINS+=("${domains[@]}")
+    fi
+    if [ -n "$text" ]; then ntl_write "/etc/sysconfig/network/ifroute-$name" 0644 "$text"; else rm -f -- "/etc/sysconfig/network/ifroute-$name"; fi
 }
 
 NTL_NET_SERVERS=() NTL_NET_DOMAINS=()
 
+# systemd-networkd ne touche aucune carte sans qu'on la lui décrive : DHCP par défaut si rien d'autre ne le fait. Le nom range ces
+# fichiers après ceux que cloud-init ou l'installeur écriraient ensuite.
+ntl_network_default() {
+    local file name
+    for file in /etc/netplan/*.yaml /usr/lib/netplan/*.yaml; do
+        if [ "$NTL_NET" = netplan ] && [ -f "$file" ] && grep -Eq '^ *(ethernets|wifis|bonds|bridges) *:' "$file"; then return 0; fi
+    done
+    for file in /etc/systemd/network/*.network; do if [ -f "$file" ]; then return 0; fi; done
+    if [ "$NTL_NET" = netplan ]; then
+        local dhcp=1 addresses=() gateways=() servers=() domains=()
+        for name in en eth; do
+            NTL_NET_ETHERNETS+="    zz-ntlike-$name:\n      match:\n        name: '$name*'\n      optional: true\n$(ntl_network_netplan_addresses)"
+        done
+    else
+        ntl_write /etc/systemd/network/89-ntlike.network 0644 "[Match]
+Name=en* eth*
+Type=ether
+
+[Link]
+RequiredForOnline=no
+
+[Network]
+$(if [ "$NTL_NET_IPV6" = 0 ]; then printf 'DHCP=ipv4\nLinkLocalAddressing=no\nIPv6AcceptRA=no'; else printf 'DHCP=yes'; fi)
+"
+    fi
+}
+
 # Écrit ce qui a été réuni et active le service.
 ntl_network_end() {
     local text
-    if [ "$NTL_NET" = netplan ] && { [ "$NTL_NET_COUNT" -gt 0 ] || [ -n "$NTL_NET_RENDERER" ]; }; then
+    ntl_network_write
+    if [ "$NTL_NET_RENDERER" = networkd ] && [ "${#NTL_NET_ENTRIES[@]}" -eq 0 ]; then ntl_network_default; fi
+    if [ "$NTL_NET" = netplan ] && { [ -n "$NTL_NET_ETHERNETS" ] || [ -n "$NTL_NET_RENDERER" ]; }; then
         text='network:\n  version: 2\n'
         case $NTL_NET_RENDERER in
             networkManager) text+='  renderer: NetworkManager\n' ;;
@@ -383,7 +491,7 @@ ntl_network_end() {
         ntl_write /etc/netplan/90-ntlike.yaml 0600 "$(printf '%b' "$text")
 "
         # cloud-init ne réécrit pas le réseau au premier démarrage.
-        if [ -d /etc/cloud/cloud.cfg.d ]; then ntl_write /etc/cloud/cloud.cfg.d/99-ntlike-network.cfg 0644 'network: {config: disabled}
+        if [ "${#NTL_NET_ENTRIES[@]}" -gt 0 ] && [ -d /etc/cloud/cloud.cfg.d ]; then ntl_write /etc/cloud/cloud.cfg.d/99-ntlike-network.cfg 0644 'network: {config: disabled}
 '; fi
     fi
     if [ "$((${#NTL_NET_SERVERS[@]} + ${#NTL_NET_DOMAINS[@]}))" -gt 0 ]; then
@@ -413,14 +521,68 @@ ntl_network_apply() {
     esac
 }
 
+# Cartes d'un fichier de netplan, isolé dans un dossier : « clé nom… » par ligne, noms, motifs et adresses MAC compris.
+ntl_network_planned() {
+    local key value names card
+    while IFS= read -r key; do
+        names=$key
+        for value in match.name match.macaddress set-name; do
+            value=$(netplan get --root-dir "$1" "ethernets.${key//./\\.}.$value" 2>/dev/null) || value=null
+            value=${value//[\"\']/}
+            if [ "$value" != null ] && [ -n "$value" ]; then names+=" $value"; fi
+        done
+        # Les autres noms de la même carte, sur le poste.
+        for value in $names; do
+            while IFS= read -r card; do names+=" $card $(cat "/sys/class/net/$card/address")"; done < <(ntl_network_cards "$value")
+        done
+        printf '%s\n' "$names"
+    done < <(netplan get --root-dir "$1" ethernets 2>/dev/null | sed -n 's/^\([^[:space:]#].*\):.*/\1/p' | tr -d "\"'")
+}
+
+# ntl_network_unplan FICHIER : retire du fichier de l'installeur les cartes que le preset configure. Vrai s'il a changé.
+ntl_network_unplan() {
+    local file=/etc/netplan/$1.yaml root changed='' names=() ours=() line one name
+    root=$(mktemp -d)
+    mkdir -p "$root/ours/etc/netplan" "$root/theirs/etc/netplan"
+    cp /etc/netplan/90-ntlike.yaml "$root/ours/etc/netplan/"
+    cp "$file" "$root/theirs/etc/netplan/"
+    set -f
+    while IFS= read -r line; do
+        # Le DHCP par défaut de NTLike s'efface devant toute autre description.
+        [[ $line == zz-ntlike-* ]] || for one in $line; do ours+=("${one,,}"); done
+    done < <(ntl_network_planned "$root/ours")
+    while IFS= read -r line; do
+        read -ra names <<<"${line,,}"
+        for name in "${names[@]}"; do
+            for one in "${ours[@]}"; do
+                # shellcheck disable=SC2053
+                if [[ $name == $one || $one == $name ]]; then
+                    line=${line%% *}
+                    ! netplan set --root-dir "$root/theirs" --origin-hint "$1" "ethernets.${line//./\\.}=null" || changed=1
+                    break 2
+                fi
+            done
+        done
+    done < <(ntl_network_planned "$root/theirs")
+    set +f
+    if [ -n "$changed" ]; then
+        if [ -e "$root/theirs$file" ] && grep -Eq '^ *(ethernets|wifis|modems|bonds|bridges|vlans|tunnels|renderer) *:' "$root/theirs$file"; then
+            cat "$root/theirs$file" >"$file"
+        else rm -f -- "$file"
+        fi
+    fi
+    rm -rf -- "$root"
+    [ -n "$changed" ]
+}
+
 # ntl_network_settle "SERVEURS" "DOMAINES" [LIGNE_HOSTS…] : premier démarrage. Ce que l'installeur a écrit après la construction ne
 # s'ajoute pas à la configuration demandée, et ce qu'il a remplacé revient.
 ntl_network_settle() {
     local file changed='' card cards=() dns=$1 search=$2 more=''
     shift 2
-    if [ -e /etc/netplan/90-ntlike.yaml ] && grep -q '^  ethernets:' /etc/netplan/90-ntlike.yaml; then
+    if ntl_network_has netplan && [ -e /etc/netplan/90-ntlike.yaml ]; then
         for file in 00-installer-config 01-netcfg 50-cloud-init 00-network-manager-all; do
-            if [ -e "/etc/netplan/$file.yaml" ] && grep -q '^ *ethernets:' "/etc/netplan/$file.yaml"; then rm -f -- "/etc/netplan/$file.yaml"; changed=1; fi
+            if [ -e "/etc/netplan/$file.yaml" ] && ntl_network_unplan "$file"; then changed=1; fi
         done
         if [ -n "$changed" ]; then NTL_NET=netplan; ntl_network_apply; fi
     fi
