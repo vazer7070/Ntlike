@@ -44,8 +44,12 @@ ntl_firewalld() { if ntl_firewalld_running; then firewall-cmd --permanent "$@"; 
 
 # Numéro de port d'un service, d'après /etc/services : ntl_port SERVICE PROTOCOLE
 ntl_port() {
-    local found=''
-    if [ -r /etc/services ]; then found=$(awk -v name="$1" -v end="/$2" '$1 == name && substr($2, length($2) - 3) == end { sub("/.*", "", $2); print $2; exit }' /etc/services); fi
+    local found='' file
+    for file in /etc/services /usr/etc/services; do
+        [ -r "$file" ] || continue
+        found=$(awk -v name="$1" -v end="/$2" '$1 == name && substr($2, length($2) - 3) == end { sub("/.*", "", $2); print $2; exit }' "$file")
+        break
+    done
     if [ -z "$found" ]; then
         case $1/$2 in
             ssh/tcp) found=22 ;; http/tcp) found=80 ;; https/tcp) found=443 ;; domain/*) found=53 ;; ntp/udp) found=123 ;; tftp/udp) found=69 ;;
@@ -93,6 +97,10 @@ ntl_firewalld_rule() {
 }
 
 ntl_firewall_end() {
+    local key value
+    if [ "$NTL_FW" = ufw ] && [ -f /etc/sysctl.d/zz-ntlike.conf ]; then
+        while IFS=' =' read -r key value; do ntl_sysctl_ufw "$key" "$value"; done < <(grep -E '^[a-z].*=' /etc/sysctl.d/zz-ntlike.conf || true)
+    fi
     case $NTL_FW:$NTL_FW_ENABLED in
         ufw:1)
             if ntl_live; then ufw --force enable; else sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf; fi
@@ -154,9 +162,21 @@ WantedBy=sysinit.target
 
 ntl_ssh_units() { local name; for name in ssh.socket ssh.service sshd.socket sshd.service; do if [ -e "/usr/lib/systemd/system/$name" ] || [ -e "/lib/systemd/system/$name" ]; then printf '%s\n' "$name"; fi; done; }
 
+ntl_ssh_value() { ntl_setting_key /etc/ssh/sshd_config.d/00-ntlike.conf '' "$1" "$1 $2"; }
+
+# ntl_ssh_selinux PORT : SELinux refuse à sshd un port qu'il ne connaît pas.
+ntl_ssh_selinux() {
+    if [ "$1" = 22 ] || ! grep -qsE '^SELINUX=(enforcing|permissive)' "$NTL_TARGET/etc/selinux/config"; then return 0; fi
+    if ! ntl_provide semanage '' policycoreutils-python-utils policycoreutils-python-utils ''; then
+        ntl_warn "SELinux : port SSH $1 à déclarer."
+        return 0
+    fi
+    semanage port -N -a -t ssh_port_t -p tcp "$1" 2>/dev/null || semanage port -N -m -t ssh_port_t -p tcp "$1" || ntl_warn "SELinux : port SSH $1 non déclaré."
+}
+
 # ntl_ssh enabled=1|0|'' port=… password=yes|no|'' root=yes|no|'' [allow=UTILISATEUR|@GROUPE]…
 ntl_ssh() {
-    local option enabled='' port='' password='' root='' users=() groups=() text='' unit config=/etc/ssh/sshd_config
+    local option enabled='' port='' password='' root='' users=() groups=() unit config=/etc/ssh/sshd_config own=/etc/ssh/sshd_config.d/00-ntlike.conf
     for option in "$@"; do
         case $option in
             allow=@*) groups+=("${option#allow=@}") ;;
@@ -165,38 +185,28 @@ ntl_ssh() {
         esac
     done
     if [ "$enabled" = 1 ]; then ntl_provide sshd openssh-server openssh-server openssh-server openssh || ntl_fail 'Serveur SSH non installé.'; fi
-    [ -z "$port" ] || text+="Port $port
-"
-    [ -z "$root" ] || text+="PermitRootLogin $root
-"
-    [ -z "$password" ] || text+="PasswordAuthentication $password
-"
-    # PAM accepte aussi un mot de passe par ce moyen.
-    [ "$password" != no ] || text+='KbdInteractiveAuthentication no
-'
-    if [ "${#groups[@]}" -gt 0 ]; then
-        text+="AllowGroups ${groups[*]}
-"
-        # sshd exige l'utilisateur ET le groupe ; ici l'un ou l'autre suffit.
-        [ "${#users[@]}" -eq 0 ] || text+="Match User $(ntl_join , "${users[@]}")
-    AllowGroups *
-Match all
-"
-    elif [ "${#users[@]}" -gt 0 ]; then text+="AllowUsers ${users[*]}
-"
+    # sshd garde la première valeur lue : ce fichier passe avant les autres.
+    if [ -n "$port$root$password${users[*]}${groups[*]}" ] && [ -e "$config" ] && ! grep -Eqi '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' "$config"; then
+        ntl_setting_save "$config" "Include /etc/ssh/sshd_config.d/*.conf"$'\n'"$(cat "$config")"$'\n'
     fi
-    if [ -n "$text" ]; then
-        # sshd garde la première valeur lue.
-        ntl_write /etc/ssh/sshd_config.d/00-ntlike.conf 0600 "$text"
-        if [ -e "$config" ] && ! grep -Eqi '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' "$config"; then
-            printf 'Include /etc/ssh/sshd_config.d/*.conf\n%s\n' "$(cat "$config")" >"$config.ntlike"
-            cat "$config.ntlike" >"$config"
-            rm -f -- "$config.ntlike"
+    # Une clé à la fois : les réglages du catalogue sont dans le même fichier.
+    [ -z "$port" ] || ntl_ssh_value Port "$port"
+    [ -z "$root" ] || ntl_ssh_value PermitRootLogin "$root"
+    [ -z "$password" ] || ntl_ssh_value PasswordAuthentication "$password"
+    # PAM accepte aussi un mot de passe par ce moyen.
+    [ "$password" != no ] || ntl_ssh_value KbdInteractiveAuthentication no
+    if [ $((${#users[@]} + ${#groups[@]})) -gt 0 ]; then
+        ntl_value "$own" '' AllowUsers
+        ntl_value "$own" '' AllowGroups
+        [ ! -e "$own" ] || sed -i '/^Match User /{N;N;/\n    AllowGroups \*\nMatch all$/d}' "$own"
+        if [ "${#groups[@]}" -eq 0 ]; then ntl_ssh_value AllowUsers "${users[*]}"
+        else
+            ntl_ssh_value AllowGroups "${groups[*]}"
+            # sshd exige l'utilisateur ET le groupe ; ici l'un ou l'autre suffit.
+            [ "${#users[@]}" -eq 0 ] || printf 'Match User %s\n    AllowGroups *\nMatch all\n' "$(ntl_join , "${users[@]}")" >>"$own"
         fi
     fi
-    if [ -n "$port" ] && [ "$port" != 22 ] && command -v semanage >/dev/null; then
-        semanage port -N -a -t ssh_port_t -p tcp "$port" 2>/dev/null || semanage port -N -m -t ssh_port_t -p tcp "$port" || ntl_warn "SELinux : port $port non déclaré."
-    fi
+    [ ! -e "$own" ] || chmod 0600 "$own"
     case $enabled in
         1)
             unit=''
@@ -214,7 +224,7 @@ Match all
                 if ntl_live; then systemctl stop "$unit" || true; fi
             done < <(ntl_ssh_units) ;;
     esac
-    if [ "$NTL_MOMENT" = image ]; then ntl_ssh_keys; fi
+    if [ "$NTL_MOMENT" = image ] && ! compgen -G '/etc/ssh/ssh_host_*_key' >/dev/null; then ntl_ssh_keys; fi
     if ntl_live && [ "$enabled" != 0 ]; then
         systemctl daemon-reload
         while IFS= read -r unit; do systemctl try-restart "$unit" || true; done < <(ntl_ssh_units)
@@ -222,16 +232,25 @@ Match all
     fi
 }
 
-# Clés de l'ordinateur retirées de l'image : chaque poste crée les siennes à son démarrage.
+# Clés faites pendant la construction, au nom de la machine qui construit, retirées de l'image (ntl_close_layers) : chaque poste crée les siennes
+# à son démarrage. Celles que l'image avait, ou que l'utilisateur a copiées, restent.
 ntl_ssh_keys() {
+    local file unit
     command -v ssh-keygen >/dev/null || return 0
-    rm -f -- /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
+    for file in /etc/ssh/ssh_host_*_key.pub; do
+        if [ -f "$file" ] && [[ $(<"$file") == *" root@$(uname -n)" ]]; then rm -f -- "$file" "${file%.pub}"; fi
+    done
     [ -n "$(ntl_ssh_units)" ] || return 0
-    if [ -e /usr/lib/systemd/system/sshd-keygen.target ] || [ -e /usr/lib/systemd/system/sshd-keygen.service ] || [ -e /usr/lib/systemd/system/sshdgenkeys.service ]; then return 0; fi
+    # Service de la distribution, sauf celui qui ne sert qu'aux images sans identifiant de machine (Debian, Ubuntu).
+    for unit in sshd-keygen.target sshd-keygen.service sshdgenkeys.service; do
+        if [ -e "/usr/lib/systemd/system/$unit" ] && ! grep -q '^ConditionFirstBoot=' "/usr/lib/systemd/system/$unit"; then return 0; fi
+    done
     ntl_write /etc/systemd/system/ntlike-ssh-keys.service 0644 '[Unit]
 Description=Clés SSH de cet ordinateur
 Before=ssh.service sshd.service
-ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+ConditionPathExists=|!/etc/ssh/ssh_host_rsa_key
+ConditionPathExists=|!/etc/ssh/ssh_host_ecdsa_key
+ConditionPathExists=|!/etc/ssh/ssh_host_ed25519_key
 
 [Service]
 Type=oneshot
@@ -263,7 +282,7 @@ ntl_certificates() {
 
 # ntl_authorities ENTRÉE NOM [ENTRÉE NOM]… : ajoutées au magasin du système et, s'il y a un bureau, à celui des navigateurs.
 ntl_authorities() {
-    local folder command input name file number line files=()
+    local folder command input name file number line order=0 files=()
     case $NTL_FAMILY in
         debian) folder=/usr/local/share/ca-certificates command=update-ca-certificates ;;
         redhat) folder=/etc/pki/ca-trust/source/anchors command=update-ca-trust ;;
@@ -273,10 +292,12 @@ ntl_authorities() {
     esac
     ntl_provide "$command" ca-certificates ca-certificates ca-certificates ca-certificates-utils || true
     mkdir -p -- "$folder"
+    rm -f -- "$folder"/ntlike-*.crt /etc/firefox/policies/certificates/ntlike-*.crt
     while [ $# -gt 0 ]; do
-        input=$NTL_DIR/inputs/$1 name=$(printf '%s' "$2" | tr -cs 'A-Za-z0-9_.-' '-') number=0
+        # Le rang sépare deux fichiers de même nom.
+        order=$((order + 1))
+        input=$NTL_DIR/inputs/$1 name=$order-$(printf '%s' "$2" | tr -cs 'A-Za-z0-9_.-' '-') number=0
         shift 2
-        rm -f -- "$folder/ntlike-$name"*.crt
         # Un certificat par fichier : update-ca-certificates n'en lit qu'un.
         while IFS= read -r line; do
             if [ "$line" = '-----BEGIN CERTIFICATE-----' ]; then
@@ -288,8 +309,8 @@ ntl_authorities() {
             fi
             printf '%s\n' "$line" >>"$file"
         done < <(ntl_certificates "$input")
-        [ "$number" -gt 0 ] || ntl_fail "$name : aucun certificat."
-        if command -v openssl >/dev/null && ! openssl x509 -noout -in "$file" 2>/dev/null; then ntl_fail "$name : certificat illisible."; fi
+        [ "$number" -gt 0 ] || ntl_fail "${name#*-} : aucun certificat."
+        if command -v openssl >/dev/null && ! openssl x509 -noout -in "$file" 2>/dev/null; then ntl_fail "${name#*-} : certificat illisible."; fi
     done
     if command -v "$command" >/dev/null; then "$command"; else ntl_warn "$command absent : certificats copiés dans $folder."; fi
     if compgen -G '/usr/share/xsessions/*.desktop' >/dev/null || compgen -G '/usr/share/wayland-sessions/*.desktop' >/dev/null; then ntl_browser_authorities "${files[@]}"; fi
@@ -368,6 +389,7 @@ SELINUXTYPE=$(basename "$(dirname "$(compgen -G '/etc/selinux/*/policy' | head -
             *)
                 command -v apparmor_parser >/dev/null || ntl_provide apparmor_parser apparmor apparmor-parser apparmor-parser apparmor || true
                 systemctl enable apparmor.service || true
+                ntl_vendor "$file"
                 [ ! -e "$file" ] || sed -i '/^Complain$/d' "$file"
                 if [ "$state" = permissive ]; then mkdir -p /etc/apparmor; echo Complain >>"$file"; fi ;;
         esac

@@ -99,6 +99,7 @@ yield return new LinuxStep
 |---|---|
 | `ntl_progress N`, `ntl_warn TEXTE`, `ntl_fail TEXTE` | progression, avertissement du résultat, arrêt de l'étape |
 | `ntl_write CHEMIN DROITS CONTENU`, `ntl_copy ENTRÉE CHEMIN` | fichiers |
+| `ntl_value FICHIER SECTION CLÉ [LIGNE]`, `ntl_vendor FICHIER` | change une clé sans toucher au reste ; copie d'abord `/usr/etc/X` dans `/etc/X` s'il y manque (openSUSE) |
 | `ntl_first_boot_enable` | active les étapes du premier démarrage |
 
 ## 4. Fonctions bash
@@ -196,6 +197,13 @@ demande chaque secret (`MOT_etape`), jamais le fichier.
 Les étapes `FirstBoot` sont déposées dans `/var/lib/ntlike` avec une unité systemd : exécution dans l'ordre, reprise après un redémarrage demandé, journal et
 résultats dans `/var/log/ntlike`, secrets effacés dès qu'ils ont servi, retrait complet à la fin. Conditions par modèle et redémarrages : mêmes options que
 pour Windows (`DeploymentConditions`, `RestartBehavior`).
+
+**Réseau.** `ntl_network_interface` retient les cartes, `ntl_network_end` les écrit : une carte une seule fois, avec ses adresses et tous ses VLAN. cloud-init ne
+perd la main que si le preset décrit une carte. Service `networkd` seul : DHCP par défaut (`zz-ntlike-*`, `89-ntlike.network`), effacé par toute autre description.
+Au premier démarrage, `ntl_network_settle` retire des fichiers netplan de l'installeur les seules cartes que le preset décrit.
+
+**SSH.** Les clés faites pendant la construction (commentaire `root@machine`) quittent l'image, celles d'origine ou copiées y restent ;
+`ntlike-ssh-keys.service` crée celles qui manquent sur chaque poste.
 
 ## 8. Application
 

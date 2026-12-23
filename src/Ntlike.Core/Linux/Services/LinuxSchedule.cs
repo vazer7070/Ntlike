@@ -134,9 +134,9 @@ public static partial class LinuxSchedule
         }
 
         var to = match.Groups["to"].Success ? Number(match.Groups["to"].Value) : step is null ? from : last;
-        if (to == 0 && names == Days)
+        if (to == 0 && from > 0 && names == Days)
         {
-            // « Fri-Sun » : dimanche ferme aussi la semaine.
+            // « Fri-Sun » : dimanche ferme aussi la semaine ; seul, il reste un jour.
             to = 7;
         }
 
