@@ -3189,6 +3189,74 @@
                     null
                   ]
                 },
+                "ssh": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "host": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "port": {
+                      "type": "integer",
+                      "default": 22
+                    },
+                    "userName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "password": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "storage": {
+                          "enum": [
+                            "plain",
+                            "protected",
+                            "environment",
+                            "prompt"
+                          ],
+                          "default": "plain"
+                        },
+                        "data": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "protector": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "keyFile": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hostKeyFingerprint": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "variant": {
                   "type": [
                     "string",
@@ -3365,34 +3433,7 @@
                   ]
                 },
                 "password": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "properties": {
-                    "storage": {
-                      "enum": [
-                        "plain",
-                        "protected",
-                        "environment",
-                        "prompt"
-                      ],
-                      "default": "plain"
-                    },
-                    "data": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "protector": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    }
-                  },
-                  "additionalProperties": false
+                  "$ref": "#/properties/deployment/properties/fog/properties/capture/properties/ssh/properties/password"
                 },
                 "keyFile": {
                   "type": [
