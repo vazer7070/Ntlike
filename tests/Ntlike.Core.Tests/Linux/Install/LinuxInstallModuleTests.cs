@@ -107,6 +107,23 @@ public sealed class LinuxInstallModuleTests
         Assert.Contains("ntl_write '/ntlike/auto.cfg' 0644 \"$SECRET_", scripts[0].Body);
     }
 
+    /// <summary>Les réponses appellent ce lanceur « s'il est sur le support » : son absence ferait perdre les étapes sans un mot.</summary>
+    [Fact]
+    public void Live_media_carries_the_launcher_that_the_answers_call()
+    {
+        foreach (var image in new[] { LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuDesktop() })
+        {
+            var plan = Plan(image, o =>
+            {
+                Account(o);
+                o.Install.Enabled = true;
+                Script(o);
+            });
+            var scripts = plan.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Select(a => a.Script.Body).ToList();
+            Assert.Contains(scripts, b => b.Contains("ntl_write '/ntlike/install.sh' 0755", StringComparison.Ordinal) && b.Contains("ntl_write '/ntlike/run.sh'", StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public void Untouched_pool_is_left_alone()
     {
