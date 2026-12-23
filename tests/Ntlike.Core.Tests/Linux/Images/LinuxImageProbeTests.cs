@@ -187,6 +187,7 @@ public sealed class LinuxImageProbeTests : IDisposable
     [Theory]
     [InlineData("EFI/BOOT/grub.cfg", @"linux /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=RHEL\x208 quiet", "RHEL 8")]
     [InlineData("isolinux/isolinux.cfg", "append initrd=initrd.img inst.stage2=hd:LABEL=Fedora-S-43:/x quiet", "Fedora-S-43")]
+    [InlineData("boot/grub2/grub.cfg", "search --no-floppy --set=root -l 'Leap 15'\nmenuentry x {", "Leap 15")]
     [InlineData("isolinux/isolinux.cfg", "append initrd=initrd.img quiet", null)]
     public void An_extracted_image_finds_its_volume_name_in_its_menus(string menu, string text, string? label)
     {

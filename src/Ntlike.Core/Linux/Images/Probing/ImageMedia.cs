@@ -144,7 +144,7 @@ internal sealed partial class FolderMedia(string root) : ImageMedia
 {
     private string? _label;
 
-    /// <summary>L'extraction perd le nom du volume ; les menus de Fedora, de Red Hat et d'Arch le citent.</summary>
+    /// <summary>L'extraction perd le nom du volume ; les menus de Fedora, de Red Hat, d'openSUSE et d'Arch le citent.</summary>
     public override string? Label => (_label ??= ReadLabel()) is { Length: > 0 } label ? label : null;
 
     public override ImageSource Open(MediaItem item) => new FileSource(Path.Combine(root, item.Path));
@@ -161,11 +161,11 @@ internal sealed partial class FolderMedia(string root) : ImageMedia
     private string ReadLabel() => List("loader/entries").Select(i => i.Path)
         .Concat(["EFI/BOOT/grub.cfg", "boot/grub2/grub.cfg", "isolinux/isolinux.cfg", "boot/grub/grub.cfg"])
         .Select(path => VolumeName().Match(ReadText(path) ?? string.Empty))
-        .FirstOrDefault(m => m.Success)?.Groups[1].Value is { } text
+        .FirstOrDefault(m => m.Success)?.Groups["name"].Value is { } text
             ? EscapedByte().Replace(text, m => ((char)Convert.ToByte(m.Groups[1].Value, 16)).ToString())
             : string.Empty;
 
-    [GeneratedRegex(@"(?:LABEL=|archisolabel=)([^\s:'""]+)")]
+    [GeneratedRegex(@"(?:LABEL=|archisolabel=)(?<name>[^\s:'""]+)|^\s*search\s.*\s(?:-l|--label|--fs-label)\s+['""]?(?<name>[^'""\r\n]+?)['""]?\s*$", RegexOptions.Multiline)]
     private static partial Regex VolumeName();
 
     [GeneratedRegex(@"\\x([0-9a-fA-F]{2})")]
