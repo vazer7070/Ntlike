@@ -1,7 +1,8 @@
 #!/bin/bash
 # Faux wsl.exe : ses options, et des distributions tenues par des espaces privés et un chroot. Ne prouve rien sur WSL lui-même.
 # Dossier d'état : celui du script, avec « distributions/NOM » (dossier Windows de la distribution), « calls » et « broken ».
-# Une archive tar est dépliée ; tout autre fichier donne une vue de cette machine, dont les changements restent dans l'état.
+# Une archive tar est dépliée ; tout autre fichier donne une vue de cette machine, dont les changements restent dans l'état : c'est un
+# script, lancé avec le dossier de ces changements.
 set -uo pipefail
 state=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$state/distributions"
@@ -28,7 +29,7 @@ case ${1:-} in
     [[ ! -e $state/distributions/$2 ]] || fail "Une distribution de ce nom existe déjà." Wsl/Service/RegisterDistro/ERROR_ALREADY_EXISTS
     [[ -r $4 && "$5 $6" == "--version 2" ]] || fail "Fichier introuvable." Wsl/Service/RegisterDistro/ERROR_FILE_NOT_FOUND
     mkdir -p "$3" "$state/disks/$2/root" "$state/disks/$2/upper" "$state/disks/$2/work" "$state/disks/$2/run"
-    if tar -tf "$4" >/dev/null 2>&1; then tar -xpf "$4" -C "$state/disks/$2/root"; else : >"$state/disks/$2/overlay"; fi
+    if tar -tf "$4" >/dev/null 2>&1; then tar -xpf "$4" -C "$state/disks/$2/root"; else : >"$state/disks/$2/overlay"; bash "$4" "$state/disks/$2/upper" || exit 1; fi
     : >"$3/ext4.vhdx"
     printf '%s' "$3" >"$state/distributions/$2" ;;
   --terminate) known "$2"; end "$2" ;;
