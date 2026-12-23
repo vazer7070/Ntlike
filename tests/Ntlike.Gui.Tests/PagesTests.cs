@@ -129,7 +129,7 @@ public class PagesTests
         var problems = new List<string>();
         var scenario = GuiScenario.Get(scenarioName);
         using var session = new GuiSession(scenario, size);
-        foreach (var report in session.Host.Main.VisiblePages.Where(scenario.Concerns).ToList().SelectMany(session.Show))
+        foreach (var report in session.Host.Main.VisiblePages.Where(scenario.Concerns).ToList().SelectMany(p => session.Show(p)))
         {
             problems.AddRange(select(report).Select(p => $"{report.Name} ({scenarioName}, {size.Width:0}x{size.Height:0}) : {p}"));
             if (SnapshotFolder is { } folder)
