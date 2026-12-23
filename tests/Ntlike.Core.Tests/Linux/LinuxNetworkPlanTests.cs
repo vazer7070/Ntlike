@@ -14,6 +14,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.Linux.Hosts;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Tests.Shared;
@@ -323,11 +324,7 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
             return;
         }
 
-        var image = LinuxImageProbe.Read(iso)! with
-        {
-            Distribution = "ubuntu", Installer = LinuxInstaller.Subiquity,
-            Variants = [new LinuxVariant { Id = "ubuntu-server", Layers = ["ubuntu-server-minimal", "ubuntu-server-minimal.ubuntu-server"], IsDefault = true }],
-        };
+        var image = LinuxImageProbe.Read(iso)!;
         var preset = new Preset { System = PresetSystem.Linux };
         preset.Linux.Image.Variants.Add("ubuntu-server");
         Trial(preset.Linux);
@@ -338,10 +335,10 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
         var observer = new RecordingObserver();
         var executor = new PlanExecutor(new ProcessRunner(), LocalPathFileSystem.ForThisComputer(), new FakeDismService(), services: new Services(sessions));
         var result = await executor.ExecuteAsync(plan, new ExecutionOptions(), observer, CancellationToken.None);
-        output.WriteLine(string.Join('\n', observer.Warnings));
+        output.WriteLine(string.Join('\n', [.. observer.Warnings, .. observer.Outputs]));
         Assert.True(result.Success, result.Error + string.Join('\n', observer.Outputs.TakeLast(40)));
 
-        var layer = Path.Combine(_directory, "w", "Output", "ubuntu-server.squashfs");
+        var layer = LinuxMachine.AddedLayer(Assert.Single(Directory.GetFiles(Path.Combine(_directory, "w", "Output"), "*.iso")), "ubuntu-server-minimal.ubuntu-server", _directory);
         var (_, list) = await Bash($"unsquashfs -ll '{layer}' | awk '{{ print $1, $2, $6 }}'");
         output.WriteLine(string.Join('\n', list.Split('\n').Where(l => l.Contains("ntlike", StringComparison.Ordinal))));
         Assert.Contains("-rw------- root/root squashfs-root/etc/netplan/90-ntlike.yaml", list, StringComparison.Ordinal);
@@ -349,6 +346,9 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
         Assert.Contains("squashfs-root/etc/systemd/system/multi-user.target.wants/ntlike-first-boot.service", list, StringComparison.Ordinal);
         Assert.Matches("-rw------- root/root squashfs-root/var/lib/ntlike/secrets/[0-9]+-software-agent", list);
         Assert.DoesNotMatch("etc/ssh/ssh_host_.*_key", list);
+        Assert.Contains("squashfs-root/etc/systemd/system/multi-user.target.wants/ntlike-ssh-keys.service", list, StringComparison.Ordinal);
+        Assert.DoesNotContain(Path.GetFileName(_directory), list, StringComparison.Ordinal);
+        Assert.Empty(observer.Warnings);
         if (Environment.GetEnvironmentVariable("NTLIKE_LINUX_KEEP") is { Length: > 0 } keep)
         {
             File.Copy(layer, Path.Combine(keep, "ubuntu-server.squashfs"), overwrite: true);

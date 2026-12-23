@@ -147,9 +147,9 @@ ntl_domain_sssd() {
     [ -e "$file" ] || (umask 077; : >"$file")
     ntl_value "$file" sssd domains "domains = $domain"
     # Debian et Ubuntu démarrent chaque service à la demande ; ailleurs, sssd les démarre lui-même.
-    if ! find /etc/systemd/system -name sssd-nss.socket 2>/dev/null | grep -q .; then
+    if [ -z "$(find /etc/systemd/system -name sssd-nss.socket -print -quit 2>/dev/null)" ]; then
         grep -qsE '^services[[:space:]]*=' "$file" || ntl_value "$file" sssd services 'services = nss, pam'
-    elif find /etc/systemd/system -name sssd-pac.socket | grep -q .; then
+    elif [ -n "$(find /etc/systemd/system -name sssd-pac.socket -print -quit)" ]; then
         # Avec Active Directory, sssd démarre celui-ci lui-même : le « socket » serait en échec à chaque démarrage.
         systemctl disable sssd-pac.socket
     fi
@@ -402,7 +402,7 @@ ntl_domain_find() {
     if command -v adcli >/dev/null; then text=$(LC_ALL=C adcli info ${NTL_DOM[server]:+--domain-controller="${NTL_DOM[server]}"} "${NTL_DOM[domain]}" 2>&1) || { printf '%s\n' "$text"; return 1; }
     elif command -v net >/dev/null; then text=$(LC_ALL=C net ads lookup --configfile=/dev/null -S "${NTL_DOM[server]:-${NTL_DOM[domain]}}" 2>&1) || { printf '%s\n' "$text"; return 1; }
     else ntl_fail "Ni adcli ni net dans ce système : jonction impossible."; fi
-    name=$(sed -nE 's/^(domain-short = |Pre-Win2k Domain:[[:space:]]*)([^[:space:]]+).*/\2/p' <<<"$text" | head -n 1)
+    name=$(sed -nE 's/^(domain-short = |Pre-Win2k Domain:[[:space:]]*)([^[:space:]]+).*/\2/p' <<<"$text" | sed -n 1p)
     [ -n "${NTL_DOM[netbios]:-}" ] || NTL_DOM[netbios]=$name
 }
 
@@ -508,7 +508,7 @@ ntl_domain_net() {
     PASSWD_FD=3 LC_ALL=C net ads join "$@" "${NTL_DOM_JOIN[@]}" 3< <(while printf '%s\n' "$PASSWORD"; do :; done 2>/dev/null)
 }
 
-ntl_domain_system() { sed -nE "s/^$1=\"?([^\"]*)\"?\$/\1/p" /etc/os-release | head -n 1; }
+ntl_domain_system() { sed -nE "s/^$1=\"?([^\"]*)\"?\$/\1/p" /etc/os-release | sed -n 1p; }
 
 # ntl_domain_adcli join|update ARGUMENT…
 ntl_domain_adcli() {

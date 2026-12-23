@@ -76,7 +76,7 @@ ntl_close_layers() {
     lower=$(<"$base/lowers")
     # Clés faites en posant openssh-server : chaque poste doit créer les siennes. Celles que l'utilisateur a copiées portent un autre nom.
     if grep -qs " root@$(hostname)\$" "$base/upper/etc/ssh"/ssh_host_*_key.pub; then
-        chroot "$NTL_ROOT" /usr/bin/env NTL_MOMENT=image NTL_DIR=/run/ntlike /bin/bash -c '. /run/ntlike/common.sh; ntl_ssh_keys' || ntl_warn "Clés SSH de l'ordinateur laissées dans l'image."
+        ntl_in_root /bin/bash -c '. /run/ntlike/common.sh; ntl_ssh_keys' || ntl_warn "Clés SSH de l'ordinateur laissées dans l'image."
     fi
     ntl_leave_root
     umount -- "$NTL_ROOT"

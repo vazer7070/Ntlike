@@ -172,7 +172,7 @@ ntl_disk_loaders() {
     elif ls /usr/lib/grub/*-efi-signed/"grub$short.efi.signed" >/dev/null 2>&1; then
         source=$(ls /usr/lib/grub/*-efi-signed/"grub$short.efi.signed")
         brand=$NTL_ID
-        kept=$(LC_ALL=C grep -aoE '/EFI/(ubuntu|debian)' "$source" | head -n 1)
+        kept=$(LC_ALL=C grep -aoE '/EFI/(ubuntu|debian)' "$source" | sed -n 1p)
         if [ -n "$kept" ]; then brand=${kept##*/}; fi
         mkdir -p -- "$out/efi/EFI/$brand"
         for name in BOOT "$brand"; do

@@ -319,7 +319,7 @@ ntl_setting_packages() {
     local name missing=() found=()
     for name in "$@"; do
         case $NTL_FAMILY in
-            debian) dpkg-query -W -f '${db:Status-Status}' "$name" 2>/dev/null | grep -qx installed || missing+=("$name") ;;
+            debian) grep -qx installed <<<"$(dpkg-query -W -f '${db:Status-Status}\n' "$name" 2>/dev/null)" || missing+=("$name") ;;
             arch) pacman -Qq -- "$name" >/dev/null 2>&1 || missing+=("$name") ;;
             *) rpm -q --quiet -- "$name" || missing+=("$name") ;;
         esac

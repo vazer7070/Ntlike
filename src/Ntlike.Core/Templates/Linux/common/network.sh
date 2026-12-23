@@ -203,7 +203,7 @@ ntl_network_nm_family() {
     if [ "$dhcp" = 1 ]; then method=auto; elif [ "${#list[@]}" -gt 0 ]; then method=manual; elif [ "$family" = 6 ]; then method=link-local; fi
     printf 'method=%s\n' "$method"
     [ "$method" != disabled ] || return 0
-    first=$(ntl_network_family "$family" , "${gateways[@]}" | head -n 1)
+    first=$(ntl_network_family "$family" , "${gateways[@]}" | sed -n 1p)
     for value in "${list[@]}"; do
         number=$((number + 1))
         printf 'address%s=%s%s\n' "$number" "$value" "$first"
@@ -367,7 +367,7 @@ ntl_network_ifupdown() {
     for address in "${addresses[@]}"; do
         case $address in *:*) family=6 ;; *) family=4 ;; esac
         text+="iface $name inet$([ $family = 4 ] || printf 6) static\n    address $address\n$lines"
-        first=$(ntl_network_family $family '' "${gateways[@]}" | head -n 1)
+        first=$(ntl_network_family $family '' "${gateways[@]}" | sed -n 1p)
         if [ -n "$first" ] && [[ $text != *"gateway $first"* ]]; then text+="    gateway $first\n"; fi
         lines=''
     done
@@ -973,7 +973,7 @@ $text
 # Dossier de la première base dconf du système, déclarée au besoin dans le profil des utilisateurs.
 ntl_network_dconf() {
     local name=''
-    if [ -e /etc/dconf/profile/user ]; then name=$(sed -n 's/^system-db://p' /etc/dconf/profile/user | head -n 1); fi
+    if [ -e /etc/dconf/profile/user ]; then name=$(sed -n 's/^system-db://p' /etc/dconf/profile/user | sed -n 1p); fi
     if [ -z "$name" ]; then
         name=local
         mkdir -p /etc/dconf/profile

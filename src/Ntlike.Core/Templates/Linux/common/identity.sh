@@ -87,7 +87,7 @@ ntl_identity_locale_known() {
     local wanted=${1,,}
     wanted=${wanted//utf-8/utf8}
     case $wanted in c | posix | c.utf8) return 0 ;; esac
-    locale -a 2>/dev/null | tr '[:upper:]' '[:lower:]' | grep -qxF -- "$wanted"
+    grep -qxF -- "$wanted" <<<"$(locale -a 2>/dev/null | tr '[:upper:]' '[:lower:]')"
 }
 
 # ntl_identity_language LANGUE [AUTRES…] : la première est celle du système ; vide, elle ne change pas.
@@ -99,7 +99,7 @@ ntl_identity_language() {
         if [ "$charset" = "${name%%@*}" ]; then charset=ISO-8859-1; fi
         if [ -f "$NTL_TARGET/etc/locale.gen" ] && command -v locale-gen >/dev/null; then
             case $name in C | C.* | POSIX) continue ;; esac
-            line=$(sed -n "s/^# *\(${name//./\\.} .*[^ ]\) *\$/\1/p" "$NTL_TARGET/etc/locale.gen" | head -n 1)
+            line=$(sed -n "s/^# *\(${name//./\\.} .*[^ ]\) *\$/\1/p" "$NTL_TARGET/etc/locale.gen" | sed -n 1p)
             ntl_value /etc/locale.gen '' "$name" "${line:-$name $charset}"
         elif ! ntl_identity_locale_known "$name" && [ -e "$NTL_TARGET/usr/share/i18n/locales/${name%%.*}" ]; then
             # « localedef » rend 1 pour un simple avertissement : seul le résultat compte.

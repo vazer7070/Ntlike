@@ -35,7 +35,7 @@ ntl_repository_expand() {
     case $NTL_FAMILY in
         debian)
             if [ "$id" != debian ] && [ "$id" != ubuntu ]; then
-                codename=$(sed -nE 's/^UBUNTU_CODENAME=//p; s/^DEBIAN_CODENAME=//p' /etc/os-release | tr -d '"' | head -n 1)
+                codename=$(sed -nE 's/^UBUNTU_CODENAME=//p; s/^DEBIAN_CODENAME=//p' /etc/os-release | tr -d '"' | sed -n 1p)
                 if grep -q '^UBUNTU_CODENAME=' /etc/os-release; then id=ubuntu; else id=debian; fi
                 [ -n "$codename" ] || codename=$NTL_CODENAME
                 case $codename in
@@ -181,7 +181,8 @@ ntl_repository_add() {
     key=$(ntl_repository_expand "$(ntl_values key "$work/request")") keyfile=$(ntl_values keyfile "$work/request")
     fingerprint=$(ntl_values fingerprint "$work/request") signature=$(ntl_values signature "$work/request")
     priority=$(ntl_values priority "$work/request") enabled=$(ntl_values enabled "$work/request")
-    case $url in input:*) url=$NTL_DIR/inputs/${url#input:} ;; esac
+    # Chemin réel : sur le poste, « inputs » est un lien que chaque étape refait.
+    case $url in input:*) url=$(readlink -f -- "$NTL_DIR/inputs/${url#input:}") ;; esac
 
     path=$(ntl_values emptyfile "$work/request")
     if [ -n "$path" ]; then mkdir -p "$(dirname "$path")"; : >"$path"; fi
@@ -552,9 +553,10 @@ ntl_repositories_change() {
 
 # ntl_repository_known MOTIF : vrai s'il désigne un dépôt de l'image, actif ou non, par les mêmes règles que les fonctions qui les changent.
 ntl_repository_known() {
-    local file name address=$1
+    local file files=() name address=$1
     case $address in ppa:*) address=/${address#ppa:}/ ;; esac
-    while IFS= read -r file; do
+    mapfile -t files < <(ntl_repository_files)
+    for file in "${files[@]}"; do
         [ -e "$file" ] || continue
         name=${file##*/}
         case $NTL_FAMILY in
@@ -565,7 +567,7 @@ ntl_repository_known() {
 /^#?\[/ { name = $0; gsub(/^#?\[|\].*$/, "", name); if (name != "options" && name != "main" && named(name)) found = 1 }
 (/^#?(baseurl|mirrorlist|metalink|Server|Include)[ \t]*=/ && addressed($0)) || ((/^[ \t]*#*[ \t]*deb/ || tolower($0) ~ /^uris:/) && addressed($0 "/")) { found = 1 }
 END { exit !found }' "$file"; then return 0; fi
-    done < <(ntl_repository_files)
+    done
     return 1
 }
 

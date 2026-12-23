@@ -226,7 +226,7 @@ ntl_software_appImage() {
     install -D -m 0755 -- "$source" "$program"
     (cd "$work" && "$program" --appimage-extract >/dev/null 2>&1) || ntl_warn "$name : contenu de l'AppImage illisible, entrée de menu simplifiée."
     entry=$(find "$work/squashfs-root" -maxdepth 1 -name '*.desktop' -print -quit 2>/dev/null)
-    if [ -n "$entry" ]; then icon=$(sed -n 's/^Icon=//p' "$entry" | head -n 1); fi
+    if [ -n "$entry" ]; then icon=$(sed -n 's/^Icon=//p' "$entry" | sed -n 1p); fi
     for option in "$work/squashfs-root/$icon".{svg,png} "$work/squashfs-root/.DirIcon"; do
         if [ -f "$option" ]; then
             case $(head -c 4 "$option" | od -An -tx1 | tr -d ' \n') in 89504e47) icon=$folder/$id.png ;; *) icon=$folder/$id.svg ;; esac
@@ -250,7 +250,7 @@ ntl_software_appImage() {
     fi
     ln -sfn -- "$program" "/usr/local/bin/$id"
     # Les anciens AppImage chargent libfuse2, absente des systèmes récents.
-    if head -c 2000000 "$program" | grep -aq 'libfuse\.so\.2' && ! ldconfig -p | grep -q 'libfuse\.so\.2'; then
+    if grep -aq 'libfuse\.so\.2' <(head -c 2000000 "$program" 2>/dev/null) && ! grep -q 'libfuse\.so\.2' <<<"$(ldconfig -p)"; then
         case $NTL_FAMILY in
             debian) ntl_install libfuse2t64 || ntl_install libfuse2 ;;
             redhat) ntl_install fuse-libs ;;
