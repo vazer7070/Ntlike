@@ -335,12 +335,12 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `items[].moment` | Moment d'un script de l'utilisateur : `imageStart` (dans l'image, avant toute modification), `image` (dans l'image, après toutes les modifications) (par défaut), `build` (sur le système Linux qui construit, racine de l'image ouverte (`$NTL_TARGET`)), `install` (à la fin de l'installation, dans le système installé), `firstBoot` (au premier démarrage du poste), `firstLogin` (à la première ouverture de session de chaque utilisateur). |
 | `items[].content` | Contenu ; le programme est celui de la première ligne (`#!/usr/bin/python3`), `bash` par défaut. |
 | `items[].path` | Fichier de l'ordinateur ; ignoré si `content` est renseigné. |
-| `items[].arguments` | Arguments. |
-| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. |
+| `items[].arguments` | Arguments, découpés comme par un shell, sans développer variables ni motifs. |
+| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, tels quels, ou s'ajoutent à la fin, découpés. |
 | `items[].conditions` | [Conditions](presets.md) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. |
 | `items[].restartAfter` | Redémarrage après le script, au premier démarrage seulement : `atEnd` (aucun redémarrage après l'élément ; celui qu'il demande (3010, 1641) a lieu à la fin de SetupComplete) (par défaut), `whenRequested` (redémarre après l'élément s'il le demande (codes 3010 et 1641)), `always` (redémarre toujours après l'élément, sauf s'il échoue ou s'il est ignoré). |
 | `items[].needsNetwork` | Le script a besoin d'Internet. |
-| `items[].successExitCodes` | Codes de sortie d'un succès. |
+| `items[].successExitCodes` | Codes de sortie d'un succès. Au premier démarrage, `3010`, `1641` et la création de `/run/reboot-required` demandent un redémarrage. |
 | `items[].timeoutMinutes` | Délai maximal en minutes ; 0 = illimité ; par défaut `60`. |
 | `items[].continueOnError` | Un échec n'interrompt pas la suite. |
 | `items[].enabled` | Pris en compte ; par défaut `true`. |
@@ -420,3 +420,12 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LFIC-110` | Erreur | Destination de lien absente, ou lien vers lui-même. |
 | `NTL-LFIC-111` | Avertissement | Ni droits ni propriétaire à changer. |
 | `NTL-LFIC-112` | Avertissement | Même chemin ajouté plusieurs fois. |
+| `NTL-LSCR-101` | Erreur | Script sans contenu ni fichier. |
+| `NTL-LSCR-102` | Erreur | Guillemet ou apostrophe non fermé dans les arguments d'un script. |
+| `NTL-LSCR-103` | Erreur | Arguments secrets d'un script de première session : chaque utilisateur du poste pourrait les lire. |
+| `NTL-LSCR-104` | Avertissement | Conditions sans effet au moment choisi. |
+| `NTL-LSCR-105` | Avertissement | Redémarrage sans effet au moment choisi. |
+| `NTL-LSCR-106` | Erreur | Délai négatif. |
+| `NTL-LSCR-107` | Avertissement | Script du système qui construit, pour une image sans système racine : non exécuté. |
+| `NTL-LSCR-108` | Erreur | Code de sortie impossible. |
+| `NTL-LSCR-109` | Avertissement | `{secret}` dans les arguments, sans arguments secrets. |
