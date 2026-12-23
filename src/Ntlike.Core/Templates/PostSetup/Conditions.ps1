@@ -97,10 +97,16 @@ function Get-NtlikeComputer {
         Manufacturer = $manufacturer
         Models = @($models)
         Kind = $kind
-        Name = [string]$env:COMPUTERNAME
     }
     Write-NtlikeLog -Message ('Ordinateur : {0}, {1}, {2}, {3}, build {4}, {5}.' -f $manufacturer, (@($models) -join ' / '), $kind, $script:NtlikeComputer.Edition, $script:NtlikeComputer.Build, $script:NtlikeComputer.Architecture)
     return $script:NtlikeComputer
+}
+
+function Get-NtlikeComputerName {
+    # Nom que l'ordinateur aura après son redémarrage : un renommage en attente compte déjà.
+    $pending = Get-NtlikeRegistryValue -Key 'HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName' -Name 'ComputerName'
+    if ($pending -and $pending.Data) { return [string]$pending.Data }
+    return [string]$env:COMPUTERNAME
 }
 
 function Get-NtlikeUnmetCondition {
@@ -128,8 +134,9 @@ function Get-NtlikeUnmetCondition {
     }
 
     if ($Conditions.ComputerKinds -and ($Conditions.ComputerKinds -notcontains $computer.Kind)) { return ('type d''ordinateur {0}' -f $computer.Kind) }
-    if ($Conditions.ComputerNames -and (-not (Test-NtlikeWildcardAny -Texts @($computer.Name) -Patterns $Conditions.ComputerNames))) {
-        return ('nom {0}' -f $computer.Name)
+    if ($Conditions.ComputerNames) {
+        $name = Get-NtlikeComputerName
+        if (-not (Test-NtlikeWildcardAny -Texts @($name) -Patterns $Conditions.ComputerNames)) { return ('nom {0}' -f $name) }
     }
 
     return $null

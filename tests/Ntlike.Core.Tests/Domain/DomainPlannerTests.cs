@@ -177,7 +177,7 @@ public sealed class DomainPlannerTests
         var context = TestContexts.Create(PresetWith(PostSetupJoin(), u => { u.ComputerNameMode = mode; u.ComputerName = name; }));
 
         _ = DomainPlanner.ApplyOffline(context).ToList();
-        var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
+        var script = context.Contributions.SetupCompleteHooks.Single(h => h.Label == DomainPlanner.PostSetupJoinLabel).PowerShell;
 
         ScriptChecks.AssertPowerShell51(script);
         Assert.Contains("Options = @('JoinWithNewName', 'AccountCreate')", script, StringComparison.Ordinal);
@@ -487,7 +487,7 @@ public sealed class DomainPlannerTests
     }
 
     [Fact]
-    public void Name_pattern_is_not_applied_by_a_separate_hook_when_joining_a_domain()
+    public void Name_pattern_is_applied_early_before_a_join_and_never_during_an_installation_join()
     {
         void Pattern(UnattendOptions u)
         {
@@ -504,8 +504,11 @@ public sealed class DomainPlannerTests
         var fog = TestContexts.Create(PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.FogClient }, Pattern));
         _ = DomainPlanner.ApplyOffline(fog).ToList();
 
-        // La jonction après l'installation renomme elle-même le poste.
-        Assert.Equal([DomainPlanner.PostSetupJoinLabel], postSetup.Contributions.SetupCompleteHooks.Select(h => h.Label));
+        // Nommé avant les logiciels et les scripts ; la jonction demande elle-même le redémarrage.
+        var hooks = postSetup.Contributions.SetupCompleteHooks;
+        Assert.Equal([(DomainPlanner.ComputerNameLabel, PostSetupHookStage.Early), (DomainPlanner.PostSetupJoinLabel, PostSetupHookStage.Final)], hooks.Select(h => (h.Label, h.Stage)));
+        Assert.DoesNotContain("Request-NtlikeReboot", hooks[0].PowerShell, StringComparison.Ordinal);
+        Assert.False(hooks[0].ContainsSecret);
         Assert.Empty(unattend.Contributions.SetupCompleteHooks);
         Assert.Contains(unattend.Issues, i => i.Code == "NTL-DOM-020" && i.Severity == IssueSeverity.Warning);
         Assert.Empty(fog.Contributions.SetupCompleteHooks);

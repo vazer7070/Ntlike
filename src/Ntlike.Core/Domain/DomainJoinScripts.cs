@@ -194,7 +194,9 @@ internal static class DomainJoinScripts
             }
             else
             {
-                Line("    if ($ntlPendingName -ne $ntlActiveName) {");
+                // Déjà choisi au début de la post-installation (RenameFromPattern) : un modèle aléatoire donnerait un autre nom.
+                Line($"    $ntlNamed = @($script:NtlikeSteps | Where-Object {{ ($_.Name -like {q("*" + DomainPlanner.ComputerNameLabel)}) -and ($_.Status -eq 'Succeeded') }}).Count -gt 0");
+                Line("    if ($ntlNamed -or ($ntlPendingName -ne $ntlActiveName)) {");
                 Line("        $ntlDesiredName = $ntlPendingName");
                 Line("    }");
                 Line("    else {");
@@ -351,7 +353,9 @@ internal static class DomainJoinScripts
     /// Extrait de renommage selon le modèle de nom (<see cref="ComputerNamePatternScript"/>) d'un poste hors domaine ; un
     /// renommage déjà en attente est conservé et un membre d'un domaine n'est pas renommé (identifiants du domaine requis).
     /// </summary>
-    public static string RenameFromPattern(string pattern)
+    /// <param name="pattern">Modèle de nom.</param>
+    /// <param name="reboot">Demande un redémarrage ; faux si la jonction au domaine s'en charge.</param>
+    public static string RenameFromPattern(string pattern, bool reboot = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
         var script = new StringBuilder();
@@ -379,7 +383,11 @@ internal static class DomainJoinScripts
         Line("    else {");
         Line("        Rename-Computer -NewName $ntlDesiredName -Force -ErrorAction Stop");
         Line("        Write-NtlikeLog -Message \"Poste renommé $ntlDesiredName (effectif après le redémarrage).\"");
-        Line("        Request-NtlikeReboot");
+        if (reboot)
+        {
+            Line("        Request-NtlikeReboot");
+        }
+
         Line("    }");
         Line("}");
         return script.ToString();

@@ -1,0 +1,130 @@
+using Ntlike.Core.Domain;
+using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
+using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
+
+namespace Ntlike.Core.Tests.PostSetup;
+
+/// <summary>Nom calculé par un modèle, exécuté avec <c>pwsh</c> : les conditions de la post-installation portent sur le nom définitif du poste.</summary>
+public sealed class ComputerNameRuntimeTests
+{
+    /// <summary>Poste simulé : nom provisoire, renommage en attente dans pending.txt, nom actif changé par un redémarrage.</summary>
+    private const string Computer = """
+        $env:COMPUTERNAME = 'WIN-7Q2KD81LP0A'
+        $TestPending = Join-Path $TestRoot 'pending.txt'
+        if (($script:NtlikeScriptName -eq 'PostSetup') -and $Resume -and [System.IO.File]::Exists($TestPending)) { $env:COMPUTERNAME = [System.IO.File]::ReadAllText($TestPending) }
+        function Get-TestPending { if ([System.IO.File]::Exists($TestPending)) { return [System.IO.File]::ReadAllText($TestPending) } return $env:COMPUTERNAME }
+        function Get-NtlikeRegistryValue {
+            param([string]$Key, $Name, [int]$View = 64)
+            if ($Key -like '*\Control\ComputerName\ComputerName') { return @{ Exists = $true; Data = (Get-TestPending) } }
+            return $null
+        }
+        function Get-ItemProperty {
+            param([string]$Path, [string]$Name)
+            if ($Path -like '*\ActiveComputerName') { return [pscustomobject]@{ ComputerName = $env:COMPUTERNAME } }
+            return [pscustomobject]@{ ComputerName = (Get-TestPending) }
+        }
+        function Get-CimInstance {
+            param([string]$ClassName, [string]$Filter, $ErrorAction)
+            switch ($ClassName) {
+                'Win32_ComputerSystem' { [pscustomobject]@{ PartOfDomain = $false; Domain = 'WORKGROUP' } }
+                'Win32_BIOS' { [pscustomobject]@{ SerialNumber = '5CG1ABCDEF' } }
+            }
+        }
+        function Rename-Computer {
+            param([string]$NewName, [switch]$Force, $ErrorAction)
+            $flag = Join-Path $TestRoot 'rename-fails.txt'
+            if ([System.IO.File]::Exists($flag)) { [System.IO.File]::Delete($flag); throw 'renommage refusé' }
+            Write-NtlikeLog -Message "RENAME $NewName"
+            [System.IO.File]::WriteAllText($TestPending, $NewName)
+        }
+        function Wait-NtlikeNetwork { param([int]$TimeoutSeconds) return $true }
+        function Resolve-DnsName { throw 'introuvable' }
+        function Start-Sleep { }
+        function Add-Computer { param($DomainName, $Credential, $Options, $OUPath, [switch]$Force, $ErrorAction) Write-NtlikeLog -Message "JOIN $(Get-TestPending)" }
+        """;
+
+    [Theory]
+    [InlineData(DomainJoinMode.None)]
+    [InlineData(DomainJoinMode.PostSetup)]
+    public void Conditions_use_the_name_that_the_computer_is_about_to_take(DomainJoinMode mode)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(mode, "COMPTA-{SERIAL:6}");
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var steps = sandbox.Steps();
+        Assert.Contains(("Script 01 : Sage", "Succeeded"), steps);
+        Assert.Contains(("Script 02 : Provisoire", "Skipped"), steps);
+        var log = sandbox.Log();
+        Assert.Contains("Ignoré, condition non remplie : nom COMPTA-ABCDEF.", log);
+        Assert.True(IndexOf(log, "RENAME COMPTA-ABCDEF") < IndexOf(log, ">>> Script 01 : Sage"));
+        if (mode == DomainJoinMode.PostSetup)
+        {
+            Assert.Contains("JOIN COMPTA-ABCDEF", log);
+        }
+    }
+
+    [Fact]
+    public void The_join_keeps_the_random_name_chosen_before_a_restart()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(DomainJoinMode.PostSetup, "COMPTA-{RANDOM:6}", RestartBehavior.Always);
+
+        var runs = sandbox.RunWithRestarts();
+
+        Assert.Equal(2, runs.Count);
+        var log = sandbox.Log();
+        var renamed = Assert.Single(log.Split('\n'), l => l.Contains("RENAME ", StringComparison.Ordinal)).Split("RENAME ")[1].Trim();
+        Assert.Contains("JOIN " + renamed, log);
+    }
+
+    [Fact]
+    public void The_join_renames_the_computer_when_the_first_attempt_failed()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(DomainJoinMode.PostSetup, "COMPTA-{SERIAL:6}");
+        File.WriteAllText(Path.Combine(sandbox.Root, "rename-fails.txt"), string.Empty);
+
+        sandbox.Run();
+
+        var log = sandbox.Log();
+        Assert.True(IndexOf(log, "renommage refusé") < IndexOf(log, "RENAME COMPTA-ABCDEF"));
+        Assert.Contains("JOIN COMPTA-ABCDEF", log);
+    }
+
+    private static PostSetupSandbox Create(DomainJoinMode mode, string pattern, RestartBehavior restart = RestartBehavior.AtEnd)
+    {
+        var context = Context(NewPreset(p =>
+        {
+            p.PostSetup.WaitForNetwork = false;
+            p.PostSetup.CleanupAnswerFiles = false;
+            p.PostSetup.RebootWhenDone = false;
+            p.Unattend.Enabled = true;
+            p.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+            p.Unattend.ComputerName = pattern;
+            p.Domain = new DomainJoinOptions { Mode = mode, Domain = "corp.contoso.local", Username = "svc-join", CredentialDomain = "CORP", Password = SecretValue.FromPlain(Secret) };
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Sage", Content = "Write-Output ok", RestartAfter = restart, Conditions = new DeploymentConditions { ComputerNames = ["COMPTA-*"] } });
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Provisoire", Content = "Write-Output ok", Conditions = new DeploymentConditions { ComputerNames = ["WIN-*"] } });
+        }));
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        return new PostSetupSandbox(context, Computer);
+    }
+}

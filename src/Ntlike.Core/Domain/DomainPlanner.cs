@@ -22,8 +22,8 @@ namespace Ntlike.Core.Domain;
 /// <item><see cref="DomainJoinMode.PostSetup"/> : extrait SetupComplete (secret) qui attend le réseau, découvre un
 /// contrôleur de domaine, renomme le poste, le joint sous ce nom avec <c>Add-Computer</c> et demande un redémarrage.</item>
 /// <item><see cref="DomainJoinMode.FogClient"/> : validation seulement ; le module Déploiement installe le client FOG.</item>
-/// <item>Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) sans jonction ou en groupe de travail : extrait SetupComplete
-/// initial qui calcule le nom et renomme le poste (<c>Rename-Computer</c>, redémarrage).</item>
+/// <item>Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) sans jonction, en groupe de travail ou avec une jonction après
+/// l'installation : extrait SetupComplete initial qui calcule le nom et renomme le poste (<c>Rename-Computer</c>, redémarrage).</item>
 /// </list>
 /// </remarks>
 public static class DomainPlanner
@@ -112,13 +112,14 @@ public static class DomainPlanner
 
     /// <summary>
     /// Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) : le fichier de réponses impose un nom aléatoire, puis un
-    /// extrait SetupComplete renomme le poste hors domaine. Avec une jonction après l'installation, l'extrait de jonction
-    /// renomme lui-même le poste ; avec une jonction pendant l'installation (Unattend, hors ligne, FOG), le poste n'est pas
-    /// renommé (NTL-DOM-020, NTL-DOM-011, NTL-DOM-027).
+    /// extrait SetupComplete renomme le poste hors domaine, avant les logiciels et les scripts, dont les conditions portent sur
+    /// ce nom. L'extrait de jonction après l'installation reprend ce nom, demande lui-même le redémarrage et ne renomme le poste
+    /// que si ce premier essai a échoué. Avec une jonction pendant l'installation (Unattend, hors ligne, FOG), le poste n'est
+    /// pas renommé (NTL-DOM-020, NTL-DOM-011, NTL-DOM-027).
     /// </summary>
     private static void PlanComputerNamePattern(PlanContext context, DomainJoinOptions domain)
     {
-        if (domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup)
+        if (domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup or DomainJoinMode.PostSetup)
             || ResolveComputerName(context) is not { Mode: ComputerNameMode.Pattern, Name: { } pattern })
         {
             return;
@@ -127,11 +128,14 @@ public static class DomainPlanner
         context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
         {
             Label = ComputerNameLabel,
-            PowerShell = DomainJoinScripts.RenameFromPattern(pattern),
+            PowerShell = DomainJoinScripts.RenameFromPattern(pattern, reboot: domain.Mode != DomainJoinMode.PostSetup),
             Stage = PostSetupHookStage.Early,
             Order = ComputerNameHookOrder,
         });
-        context.Contributions.RebootRequired = true;
+        if (domain.Mode != DomainJoinMode.PostSetup)
+        {
+            context.Contributions.RebootRequired = true;
+        }
     }
 
     /// <summary>
