@@ -362,7 +362,7 @@ public sealed partial class BashScriptExporter
             {
                 Line(questions is [(null, var question, _)]
                     ? $"ntl_write_secret {question} {target}"
-                    : $"ntl_write_secrets {target} {string.Join(' ', questions.Select(q => $"{q.Variable}:{q.Question}"))}");
+                    : $"ntl_write_step_secrets {target} {string.Join(' ', questions.Select(q => $"{q.Variable}:{q.Question}"))}");
                 return;
             }
 

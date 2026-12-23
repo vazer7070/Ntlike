@@ -42,8 +42,8 @@ ntl_ask_file() {
     NTL_SECRET_FILES[$1]=$path
 }
 
-# ntl_write_secrets CHEMIN VARIABLE:SECRET… : fichier des secrets d'une étape jointe à un support.
-ntl_write_secrets() {
+# ntl_write_step_secrets CHEMIN VARIABLE:SECRET… : fichier des secrets d'une étape jointe à un support.
+ntl_write_step_secrets() {
     local path=$1
     shift
     mkdir -p -- "$(dirname -- "$path")"
