@@ -59,7 +59,7 @@ public sealed partial class BashScriptExporter
 
     /// <summary>
     /// Écrit ces secrets, <b>en clair</b>, dans le dossier à donner à <c>--secrets</c>. Hors de Windows, seul le propriétaire peut les lire ;
-    /// sous Windows, ils ont les droits du dossier.
+    /// sous Windows, un dossier créé ici est réservé aux administrateurs, un autre garde ses droits.
     /// </summary>
     /// <returns>Fichiers écrits.</returns>
     public static IReadOnlyList<string> WriteSecrets(BuildPlan plan, string directory)
@@ -69,7 +69,7 @@ public sealed partial class BashScriptExporter
         var written = new List<string>();
         foreach (var (name, content) in Secrets(plan))
         {
-            Directory.CreateDirectory(root);
+            WorkspaceFolders.Create(root);
             var path = Path.Combine(root, name);
             var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
             if (!OperatingSystem.IsWindows())
