@@ -329,18 +329,34 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 |---|---|
 | `enabled` | Pris en compte. |
 | `domain` | Domaine (`exemple.local`). |
-| `method` | Moyen de joindre le domaine : `account` (au premier démarrage, avec un compte) (par défaut), `oneTimePassword` (au premier démarrage, avec le mot de passe à usage unique d'un ordinateur déjà créé), `keytab` (hors ligne : fichier de clés (`.keytab`) déjà préparé). |
+| `netbiosDomain` | Nom court du domaine (`EXEMPLE`) ; null = demandé au contrôleur. |
+| `method` | Moyen de joindre le domaine : `account` (avec un compte du domaine) (par défaut), `oneTimePassword` (avec le mot de passe à usage unique d'un ordinateur déjà créé dans l'annuaire), `keytab` (hors ligne : fichier de clés (`.keytab`) ou fichier de `djoin /provision`). |
+| `when` | Quand le domaine est joint, sauf pour `keytab` : `firstBoot` (au premier démarrage de chaque poste) (par défaut), `install` (à la fin de l'installation), `build` (à la construction, pour un seul poste au nom fixe : l'image ne reçoit que les clés de l'ordinateur). |
 | `account` | Compte autorisé à joindre des ordinateurs. |
-| `password` | Son mot de passe, ou le mot de passe à usage unique. |
-| `keytabFile` | Fichier de clés de l'ordinateur, pour `keytab`. |
+| `password` | Son mot de passe, ou le mot de passe à usage unique (vide : celui d'un compte ordinateur réinitialisé). |
+| `keytabFile` | Fichier de clés de l'ordinateur ou fichier de `djoin`, pour `keytab`. |
+| `keepPassword` | Garde toujours le mot de passe de l'ordinateur : la même image peut être redéployée sur le même poste. |
 | `organizationalUnit` | Unité d'organisation (`OU=Postes,DC=exemple,DC=local`). |
 | `server` | Contrôleur de domaine à joindre ; null = trouvé par le DNS. |
 | `dnsServers` | Serveurs DNS du domaine, si le réseau ne les donne pas. |
+| `client` | Service qui relie le poste au domaine : `sssd` (SSSD) (par défaut), `winbind` (winbind, de Samba). |
+| `installPackages` | Ajoute depuis les dépôts les paquets nécessaires ; par défaut `true`. |
 | `allow` | Utilisateurs et groupes (`@groupe`) qui peuvent ouvrir une session ; vide = tous. |
-| `administrators` | Utilisateurs et groupes du domaine qui administrent le poste. |
+| `administrators` | Utilisateurs et groupes (`@groupe`) du domaine qui administrent le poste. |
+| `passwordlessSudo` | Ils administrent sans saisir de mot de passe. |
 | `shortNames` | Noms d'utilisateurs sans le domaine (`dupont` et non `dupont@exemple.local`) ; par défaut `true`. |
 | `createHomes` | Crée le dossier personnel à la première ouverture de session ; par défaut `true`. |
-| `groupPolicyAccess` | Applique les stratégies de groupe d'accès de Windows. |
+| `homeFolder` | Dossier personnel, avec `%u` (utilisateur) et `%d` (domaine) ; null = `/home/%u`, ou `/home/%u@%d` avec les noms complets. |
+| `shell` | Interpréteur de commandes ; null = `/bin/bash`. |
+| `offlineLogin` | Ouvre les sessions déjà ouvertes une fois quand le domaine est injoignable ; par défaut `true`. |
+| `directoryIds` | Prend les numéros d'utilisateurs et de groupes de l'annuaire (`uidNumber`, `gidNumber`) au lieu de les calculer. |
+| `groupPolicyAccess` | Applique les stratégies de groupe d'accès de Windows (SSSD). |
+| `dynamicDns` | Le poste inscrit son adresse dans le DNS du domaine ; par défaut `true`. |
+| `timeFromDomain` | Prend l'heure des contrôleurs de domaine, sauf si `linux.identity.timeServers` en nomme d'autres ; par défaut `true`. |
+| `extraLines` | Lignes ajoutées à `sssd.conf` (section du domaine) ou à `smb.conf` (`[global]`) ; une ligne `[section]` en ouvre une autre. |
+| `joinArguments` | Arguments ajoutés à la commande de jonction (`--use-ldaps` pour adcli). |
+| `retryCount` | Nombre de tentatives quand le domaine ne répond pas ; par défaut `10`. |
+| `retryDelaySeconds` | Secondes entre deux tentatives ; par défaut `30`. |
 
 #### `linux.software` : logiciels hors dépôts
 
@@ -455,6 +471,30 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Code | Gravité | Problème |
 |---|---|---|
+| `NTL-LDOM-101` | Erreur | Nom du domaine manquant. |
+| `NTL-LDOM-102` | Erreur | Nom du domaine ou du contrôleur invalide. |
+| `NTL-LDOM-103` | Avertissement | Domaine sur un seul niveau. |
+| `NTL-LDOM-104` | Erreur | Nom court du domaine impossible. |
+| `NTL-LDOM-105` | Erreur | Unité d'organisation invalide. |
+| `NTL-LDOM-106` | Avertissement | Unité d'organisation d'un autre domaine, ou sans effet. |
+| `NTL-LDOM-107` | Avertissement | Contrôleur donné par son adresse. |
+| `NTL-LDOM-108` | Erreur | Serveur DNS invalide. |
+| `NTL-LDOM-109` | Erreur | Compte de jonction manquant. |
+| `NTL-LDOM-110` | Erreur | Mot de passe du compte de jonction manquant. |
+| `NTL-LDOM-111` | Information | Compte d'ordinateur à réinitialiser dans l'annuaire. |
+| `NTL-LDOM-112` | Erreur | Fichier de clés manquant. |
+| `NTL-LDOM-113` | Avertissement | Jonction à un autre moment que celui demandé. |
+| `NTL-LDOM-114` | Erreur | Utilisateur ou groupe impossible. |
+| `NTL-LDOM-115` | Avertissement | Stratégies de groupe sans effet. |
+| `NTL-LDOM-116` | Erreur | Dossier personnel ou interpréteur impossible. |
+| `NTL-LDOM-117` | Avertissement | Ligne sans « = », ignorée. |
+| `NTL-LDOM-118` | Erreur | Arguments de jonction impossibles. |
+| `NTL-LDOM-119` | Avertissement | Nombre de tentatives ou délai ramené aux limites. |
+| `NTL-LDOM-120` | Erreur | Nom d'ordinateur manquant ou variable alors que son compte ne vaut que pour lui. |
+| `NTL-LDOM-121` | Avertissement | Aucun nom d'ordinateur choisi : même compte pour tous les postes. |
+| `NTL-LDOM-122` | Avertissement | Nom tiré au hasard et jonction à la fin de l'installation. |
+| `NTL-LDOM-123` | Avertissement | Nom d'ordinateur de plus de 15 caractères. |
+| `NTL-LDOM-124` | Avertissement | Mot de passe à usage unique avec winbind. |
 | `NTL-LDSK-101` | Erreur | Environnement de bureau impossible. |
 | `NTL-LDSK-102` | Avertissement | Environnement installé et retiré. |
 | `NTL-LDSK-103` | Erreur | Session impossible. |
