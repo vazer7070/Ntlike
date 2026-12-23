@@ -129,8 +129,9 @@ ntl_packages_wanted() {
     esac
 }
 
-# ntl_dpkg OPTIONS… : sudo refuse de partir sans mot de passe root, sauf demande expresse.
-ntl_dpkg() { SUDO_FORCE_REMOVE=yes dpkg --force-bad-path --force-remove-essential --force-remove-protected --force-remove-reinstreq --force-hold "$@"; }
+# ntl_dpkg OPTIONS… : l'effet est déjà calculé, dépendances comprises : un paquet retiré seul ne retient pas ceux dont il dépend. sudo refuse de
+# partir sans mot de passe root, sauf demande expresse.
+ntl_dpkg() { SUDO_FORCE_REMOVE=yes dpkg --force-depends --force-bad-path --force-remove-essential --force-remove-protected --force-remove-reinstreq --force-hold "$@"; }
 
 # Ceux de la liste qui sont encore là, entiers ou à moitié.
 ntl_dpkg_left() { dpkg-query -W -f '${db:Status-Status}|${binary:Package}\n' "$@" 2>/dev/null | sed -nE '/^(not-installed|config-files)\|/!s/^[^|]*\|//p' || true; }
@@ -204,7 +205,7 @@ ntl_empty_debian() {
         printf 'Maintainer: NTLike <ntlike@localhost>\nDescription: paquet vide, contenu retiré de cette image\n' >>"$folder/DEBIAN/control"
         dpkg-deb --root-owner-group -b "$folder" "$folder.deb" >/dev/null
     done
-    ntl_dpkg --purge --force-depends "$@" || ntl_warn "Retrait incomplet : $*"
+    ntl_dpkg --purge "$@" || ntl_warn "Retrait incomplet : $*"
     if dpkg --install "$work"/*.deb >/dev/null; then apt-mark hold "$@" >/dev/null; else ntl_warn "Dépendances non remplacées : $*"; fi
     rm -rf -- "${work:?}"
 }

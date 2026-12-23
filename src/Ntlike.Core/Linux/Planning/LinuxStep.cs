@@ -68,11 +68,14 @@ public enum LinuxStage
     /// <summary>Client FOG et autres besoins du déploiement.</summary>
     Deployment,
 
-    /// <summary>Retraits qui empêcheraient les étapes précédentes : paquets essentiels, fichiers.</summary>
+    /// <summary>Retraits qui empêcheraient les étapes précédentes : fichiers, dépôts de construction.</summary>
     LastRemovals,
 
     /// <summary>Remise en ordre : initramfs, chargeur de démarrage, identité de la machine, caches, journaux.</summary>
     Finish,
+
+    /// <summary>Paquets de base : plus rien n'est sûr de fonctionner après leur retrait, pas même la remise en ordre.</summary>
+    BasePackages,
 }
 
 /// <summary>Modification du système installé, décrite par un module sans savoir où elle s'exécutera.</summary>

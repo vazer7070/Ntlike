@@ -139,6 +139,27 @@ public partial class LinuxPackageCatalogTests
     public void Dangerous_removals_are_recognised(string line, bool expected) =>
         Assert.Equal(expected, LinuxPackageModule.Dangers(line, LinuxFamily.Debian, "ubuntu").Any());
 
+    /// <summary>Un groupe sans risque ne touche ni aux bibliothèques communes ni aux bureaux, dans aucune famille.</summary>
+    [Fact]
+    public void Safe_removals_never_reach_the_base()
+    {
+        string[] names =
+        [
+            "pixman", "libpixman-1-0", "cairo", "libcairo2", "gtk3", "libgtk-3-0t64", "gtk4", "libgtk-4-1", "qt6-qtbase", "libqt6core6t64", "libQt6Core6", "qt6-base", "glib2", "glib2-tools",
+            "libglib2.0-0t64", "libglib-2_0-0", "mesa", "mesa-dri-drivers", "Mesa", "libgl1-mesa-dri", "libgbm1", "systemd", "libsystemd0", "bash", "coreutils", "util-linux", "glibc", "libc6",
+            "filesystem", "base-files", "python3", "python3-minimal", "python", "perl", "perl-base", "openssl", "libssl3t64", "openssl-libs", "dbus", "dbus-broker", "polkit", "NetworkManager",
+            "network-manager", "networkmanager", "NetworkManager-libnm", "libnm0", "gnome-shell", "gnome-session", "gdm", "gdm3", "mutter", "nautilus", "plasma-desktop", "plasma-workspace",
+            "plasma6-desktop", "kwin", "sddm", "cinnamon", "xfce4-session", "xorg-x11-server", "xorg-x11-server-Xorg", "xserver-xorg-core", "xorg-server", "xwayland", "pipewire", "wireplumber",
+            "harfbuzz", "pango", "libpango-1.0-0", "gstreamer1", "fontconfig", "pixz", "apt", "dpkg", "dnf", "dnf5", "rpm", "zypper", "pacman", "sudo", "openssh-server", "grub2-common", "dracut",
+            "initramfs-tools", "mkinitcpio",
+        ];
+        var reached = Catalog.RemovalGroups.Where(g => g.Risk == RiskLevel.Safe)
+            .SelectMany(g => g.Packages.SelectMany(p => p.Value).Distinct(), (g, line) => (g.Id, Line: line, Pattern: new LinuxPackagePattern(line)))
+            .SelectMany(p => names.Where(p.Pattern.Matches), (p, name) => $"{p.Id} : {p.Line} -> {name}");
+
+        Assert.Empty(reached);
+    }
+
     [Fact]
     public void Shell_and_catalogue_know_the_same_base_packages()
     {

@@ -986,6 +986,11 @@
           "openconnect",
           "openfortivpn",
           "networkmanager-openconnect"
+        ],
+        "ubuntu 26.04": [
+          "openconnect",
+          "openfortivpn",
+          "network-manager-openconnect-gnome"
         ]
       },
       "source": "index Ubuntu"
@@ -1538,8 +1543,13 @@
         ],
         "arch": [
           "zabbix-agent2"
-        ]
+        ],
+        "ubuntu 24.04": []
       },
+      "repository": "zabbix",
+      "repositoryPackages": [
+        "zabbix-agent"
+      ],
       "source": "index Ubuntu"
     },
     {
