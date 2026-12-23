@@ -291,13 +291,24 @@ public class DriverPlannerTests
     public void MediaAndWorkspacePaths_AreNotInspectedEvenWithInputs()
     {
         var context = Context(
-            Drivers(new DriverSource { Path = @"{media}\Drivers" }, new DriverSource { Path = @"{workspace}\Drivers" }),
+            Drivers(new DriverSource { Path = @"{media}\Drivers" }, new DriverSource { Path = @"{workspace}\Temp\Drivers" }),
             new InMemoryPlanInputs());
 
         Assert.Equal(
-            [AddDriver(@"C:\NTLike\Media\Drivers", recurse: true), AddDriver(@"C:\NTLike\Drivers", recurse: true)],
+            [AddDriver(@"C:\NTLike\Media\Drivers", recurse: true), AddDriver(@"C:\NTLike\Temp\Drivers", recurse: true)],
             DriverPlanner.AddDrivers(context).DismArguments());
         Assert.All(context.Issues, i => Assert.Equal(DriverIssueCodes.NotInspected, i.Code));
+    }
+
+    [Fact]
+    public void DriverPackStore_IsFilledBeforeThePlan_SoItIsInspected()
+    {
+        var context = Context(
+            Drivers(new DriverSource { Path = @"{workspace}\Drivers\Dell" }, new DriverSource { Path = @"{workspace}\Drivers\HP" }),
+            Infs((@"C:\NTLike\Drivers\Dell\net\contoso.inf", X64)));
+
+        Assert.Equal([AddDriver(@"C:\NTLike\Drivers\Dell", recurse: true)], DriverPlanner.AddDrivers(context).DismArguments());
+        Assert.Contains(context.Issues, i => i is { Code: DriverIssueCodes.NotFound, Path: "drivers.sources[1].path" });
     }
 
     [Fact]
