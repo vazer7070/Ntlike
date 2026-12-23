@@ -17,7 +17,7 @@ public static class LinuxSettingPreview
     public static IReadOnlyList<LinuxSettingEffect> Of(LinuxSetting setting, string? value, IReadOnlyCollection<string> families)
     {
         ArgumentNullException.ThrowIfNull(setting);
-        value = LinuxSettingCatalog.Value(setting, value);
+        value = LinuxSettingCatalog.Value(setting, value) ?? "…";
         return
         [
             .. Operations(setting, families).Select(o => Describe(o, setting, value)).Distinct()
@@ -27,7 +27,7 @@ public static class LinuxSettingPreview
 
     /// <summary>
     /// Mêmes changements écrits avec <c>linux.settings.values</c> et <c>sysctl</c>, modifiables un par un ; false si le réglage fait autre
-    /// chose qu'écrire des clés, ou s'il dépend du bureau ou d'un fichier de l'image.
+    /// chose qu'écrire des clés, si sa valeur manque, ou s'il dépend du bureau, d'un fichier de l'image ou d'une distribution inconnue.
     /// </summary>
     public static bool TryExpand(LinuxSetting setting, string? value, IReadOnlyCollection<string> families, out LinuxSettingOptions expanded)
     {
@@ -36,6 +36,8 @@ public static class LinuxSettingPreview
         value = LinuxSettingCatalog.Value(setting, value);
         var operations = Operations(setting, families).ToList();
         if (operations.Count == 0
+            || LinuxSettingCatalog.Problem(setting, value) is not null
+            || (families.Count == 0 && operations.Any(o => o.Families.Count > 0))
             || operations.Any(o => o.Op is not (LinuxSettingOperationKind.Ini or LinuxSettingOperationKind.KeyValue or LinuxSettingOperationKind.Sysctl) || o.Desktops.Count > 0 || o.Exists is not null || o.Missing is not null))
         {
             return false;
@@ -77,7 +79,7 @@ public static class LinuxSettingPreview
                 "masked" => "Bloqué",
                 _ => "Désactivé",
             }),
-            LinuxSettingOperationKind.File => new(o.Path!, Fill(o.Content, setting, value).TrimEnd('\n')),
+            LinuxSettingOperationKind.File => new(o.Path!, Fill(o.Content, setting, value).TrimEnd('\n') is { Length: > 0 } content ? content : "Fichier vide"),
             LinuxSettingOperationKind.Json => new(o.File!, $"{o.Pointer?.TrimStart('/')} = {(o.Value is JsonNode node ? Fill(node.ToJsonString(), setting, value) : "null")}"),
             LinuxSettingOperationKind.Xfconf => new(o.Channel!, $"{o.Property} = {text}"),
             LinuxSettingOperationKind.KernelArgument => new("Noyau", string.Join(' ', new[] { o.Remove is null ? null : "sans " + o.Remove, Fill(o.Add, setting, value) }.Where(t => !string.IsNullOrEmpty(t)))),

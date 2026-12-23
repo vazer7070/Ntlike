@@ -278,7 +278,7 @@ public sealed partial class LinuxSettingModule : LinuxModule
             var value = LinuxSettingCatalog.Value(setting, choice.Value);
             if (LinuxSettingCatalog.Problem(setting, value) is { } problem)
             {
-                context.Error("NTL-LSET-102", path, $"« {setting.Name} » : valeur « {value} » impossible, {problem}.");
+                context.Error("NTL-LSET-102", path, value is null ? $"« {setting.Name} » : valeur {problem}." : $"« {setting.Name} » : valeur « {value} » impossible, {problem}.");
                 continue;
             }
 

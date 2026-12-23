@@ -298,20 +298,26 @@ public sealed class LinuxSettingCatalog
         _ => [],
     };
 
-    /// <summary>Valeur employée : celle du preset, sinon celle du catalogue.</summary>
+    /// <summary>Valeur employée : celle du preset, sinon celle du catalogue ; null si aucune des deux.</summary>
     public static string? Value(LinuxSetting setting, string? value)
     {
         ArgumentNullException.ThrowIfNull(setting);
-        return setting.Input is not { } input ? null : value is { Length: > 0 } ? value : input.Default ?? input.Example;
+        return setting.Input is not { } input ? null : value is { Length: > 0 } ? value : input.Default;
     }
 
     /// <summary>Raison pour laquelle une valeur est impossible, ou null.</summary>
     public static string? Problem(LinuxSetting setting, string? value)
     {
         ArgumentNullException.ThrowIfNull(setting);
-        if (setting.Input is not { } input || value is null)
+        if (setting.Input is not { } input)
         {
             return null;
+        }
+
+        if (value is null)
+        {
+            // L'exemple n'est jamais employé : un proxy ou un compte inventé casserait l'image.
+            return $"à indiquer (exemple : {input.Example})";
         }
 
         return input.Type switch
@@ -347,7 +353,7 @@ public sealed class LinuxSettingCatalog
             }
 
             problems.AddRange(setting.Operations.Where(o => !IsComplete(o)).Select(o => $"{setting.Id} : opération {o.Op} incomplète"));
-            if (setting.Input is { } input && Problem(setting, Value(setting, null)) is { } problem)
+            if (setting.Input is { } input && Problem(setting, input.Default ?? input.Example) is { } problem)
             {
                 problems.Add($"{setting.Id} : valeur par défaut « {input.Default ?? input.Example} », {problem}");
             }

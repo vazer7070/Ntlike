@@ -35,7 +35,7 @@ public sealed class LinuxSettingTests
         var items = Catalog.Settings.Select(s =>
         {
             const string hostile = "a'b\"c$(d)`e`";
-            return new LinuxSettingScript.Item(s, s.Input is { Type: LinuxSettingInputType.Text, Pattern: null } ? hostile : LinuxSettingCatalog.Value(s, null));
+            return new LinuxSettingScript.Item(s, s.Input is { Type: LinuxSettingInputType.Text, Pattern: null } ? hostile : LinuxSettingCatalog.Value(s, null) ?? s.Input?.Example);
         }).ToList();
         var script = string.Join('\n', [.. LinuxSettingScript.Apply(items), LinuxSettingScript.Packages(items), .. LinuxSettingScript.FirstBoot(items)]);
 
@@ -58,6 +58,54 @@ public sealed class LinuxSettingTests
     [InlineData("a.b=x=y", "a.b", "x=y")]
     [InlineData("a.b=", "a.b", "")]
     public void Choices_are_read(string text, string id, string? value) => Assert.Equal(new LinuxSettingChoiceText(id, value), LinuxSettingChoiceText.Parse(text));
+
+    [Fact]
+    public void An_example_is_never_written()
+    {
+        var setting = LinuxSettingCatalog.Default.Find("network.proxy")!;
+
+        Assert.Null(LinuxSettingCatalog.Value(setting, null));
+        Assert.NotNull(LinuxSettingCatalog.Problem(setting, null));
+        Assert.DoesNotContain(LinuxPlans.Steps(Module, l => l.Settings.Apply.Add("network.proxy")), s => s.Body.Contains("proxy.exemple", StringComparison.Ordinal));
+        Assert.All(LinuxSettingCatalog.Default.Settings.Where(s => s.Recommended), s => Assert.Null(LinuxSettingCatalog.Problem(s, LinuxSettingCatalog.Value(s, null))));
+    }
+
+    [Fact]
+    public void Preview_says_what_every_setting_writes()
+    {
+        foreach (var setting in LinuxSettingCatalog.Default.Settings)
+        {
+            var effects = LinuxSettingPreview.Of(setting, null, []);
+            Assert.NotEmpty(effects);
+            Assert.All(effects, e => Assert.False(e.Target.Length == 0 || string.IsNullOrWhiteSpace(e.Text) || e.Text.Contains("{}", StringComparison.Ordinal), setting.Id));
+        }
+
+        var length = LinuxSettingCatalog.Default.Find("security.password-length")!;
+        Assert.Contains(LinuxSettingPreview.Of(length, "17", ["ubuntu", "debian"]), e => e.Text.Contains("17", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Expanded_settings_write_the_same_lines()
+    {
+        // Mêmes appels que ceux du réglage, comparés sur chaque distribution.
+        foreach (var family in new[] { "ubuntu", "debian", "fedora", "rhel", "suse", "arch" })
+        {
+            foreach (var setting in LinuxSettingCatalog.Default.Settings.Where(s => s.Concerns([family])))
+            {
+                if (!LinuxSettingPreview.TryExpand(setting, null, [family], out var expanded))
+                {
+                    Assert.Empty(expanded.Values);
+                    continue;
+                }
+
+                var lines = LinuxSettingPreview.Of(setting, null, [family]).SelectMany(e => e.Text.Split('\n')).Order(StringComparer.Ordinal);
+                Assert.Equal(lines, expanded.Values.Select(v => (v.Section is null ? string.Empty : $"[{v.Section}] ") + v.Key + v.Separator + v.Value).Concat(expanded.Sysctl.Select(p => $"{p.Name} = {p.Value}")).Order(StringComparer.Ordinal));
+            }
+        }
+
+        var other = LinuxSettingCatalog.Default.Settings.First(s => s.Operations.All(o => o.Op == LinuxSettingOperationKind.Dconf));
+        Assert.False(LinuxSettingPreview.TryExpand(other, null, ["ubuntu"], out _));
+    }
 
     [Fact]
     public void Last_value_of_a_setting_counts()

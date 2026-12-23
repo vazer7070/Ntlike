@@ -167,7 +167,6 @@ internal static class LinuxTimeZones
         ["New Zealand Standard Time"] = "Pacific/Auckland",
         ["UTC+12"] = "Etc/GMT-12",
         ["Fiji Standard Time"] = "Pacific/Fiji",
-        ["Kamchatka Standard Time"] = "Asia/Kamchatka",
         ["Chatham Islands Standard Time"] = "Pacific/Chatham",
         ["UTC+13"] = "Etc/GMT-13",
         ["Tonga Standard Time"] = "Pacific/Tongatapu",

@@ -425,7 +425,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
 | `NTL-LSET-101` | Erreur | Réglage absent du catalogue. |
-| `NTL-LSET-102` | Erreur | Valeur impossible pour ce réglage. |
+| `NTL-LSET-102` | Erreur | Valeur impossible, ou manquante, pour ce réglage. |
 | `NTL-LSET-103` | Avertissement | Valeur hors de l'intervalle habituel. |
 | `NTL-LSET-104` | Avertissement | Le réglage n'attend pas de valeur. |
 | `NTL-LSET-105` | Avertissement | Réglage en double. |
