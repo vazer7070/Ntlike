@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Registry;
@@ -61,7 +62,7 @@ public sealed class RegFileParseResult
 /// <c>hex(5)</c> (DWORD gros-boutiste), <c>hex(6)</c> (lien), <c>hex(8)</c> à <c>hex(a)</c> (listes de ressources) et les
 /// types inconnus ne sont pas représentables dans <see cref="RegistryOperation"/> : la valeur est ignorée avec un avertissement.
 /// </remarks>
-public static class RegFileParser
+public static partial class RegFileParser
 {
     /// <summary>En-tête des fichiers .reg Unicode (regedit 5).</summary>
     public const string Regedit5Header = "Windows Registry Editor Version 5.00";
@@ -76,7 +77,7 @@ public static class RegFileParser
     {
         ArgumentNullException.ThrowIfNull(text);
         var state = new ParserState();
-        var lines = SplitLines(text.StartsWith('\uFEFF') ? text[1..] : text);
+        var (lines, separators) = SplitLines(text.StartsWith('\uFEFF') ? text[1..] : text);
 
         var index = 0;
         while (index < lines.Count && string.IsNullOrWhiteSpace(lines[index]))
@@ -180,7 +181,7 @@ public static class RegFileParser
             }
 
             // Ligne de valeur, éventuellement continuée par « \ » sur les lignes suivantes.
-            var logical = new StringBuilder(line);
+            var logical = new StringBuilder(ReadMultilineString(lines, separators, ref index) ?? line);
             while (EndsWithContinuation(logical) && index < lines.Count)
             {
                 TrimContinuation(logical);
@@ -535,6 +536,49 @@ public static class RegFileParser
         return (trimmed, rest);
     }
 
+    /// <summary>
+    /// Chaîne écrite sur plusieurs lignes : regedit exporte tels quels les sauts de ligne d'une valeur. <paramref name="index"/>
+    /// désigne la ligne qui suit celle du nom et avance après le guillemet fermant ; null (rien n'est consommé) si la chaîne tient
+    /// sur une ligne ou n'est jamais fermée.
+    /// </summary>
+    private static string? ReadMultilineString(List<string> lines, List<string> separators, ref int index)
+    {
+        var first = lines[index - 1].TrimStart();
+        if (!OpenStringLine.IsMatch(first))
+        {
+            return null;
+        }
+
+        var text = new StringBuilder(first).Append(separators[index - 1]);
+        for (var i = index; i < lines.Count; i++)
+        {
+            text.Append(lines[i]);
+            if (LastStringLine.IsMatch(lines[i]))
+            {
+                index = i + 1;
+                return text.ToString().TrimEnd();
+            }
+
+            if (!InnerStringLine.IsMatch(lines[i]))
+            {
+                return null;
+            }
+
+            text.Append(separators[i]);
+        }
+
+        return null;
+    }
+
+    [GeneratedRegex("""^(?:@|"(?:[^"\\]|\\.)*")\s*=\s*"(?:[^"\\]|\\.)*$""", RegexOptions.CultureInvariant)]
+    private static partial Regex OpenStringLine { get; }
+
+    [GeneratedRegex("""^(?:[^"\\]|\\.)*$""", RegexOptions.CultureInvariant)]
+    private static partial Regex InnerStringLine { get; }
+
+    [GeneratedRegex("""^(?:[^"\\]|\\.)*"\s*(?:;.*)?$""", RegexOptions.CultureInvariant)]
+    private static partial Regex LastStringLine { get; }
+
     /// <summary>Vrai si la ligne logique se termine par « \ » en dehors d'une chaîne entre guillemets.</summary>
     private static bool EndsWithContinuation(StringBuilder line)
     {
@@ -586,30 +630,35 @@ public static class RegFileParser
         }
     }
 
-    private static List<string> SplitLines(string text)
+    /// <summary>Lignes physiques et saut de ligne qui suit chacune (vide pour la dernière).</summary>
+    private static (List<string> Lines, List<string> Separators) SplitLines(string text)
     {
         var lines = new List<string>();
+        var separators = new List<string>();
         var start = 0;
         for (var i = 0; i < text.Length; i++)
         {
             if (text[i] is '\r' or '\n')
             {
                 lines.Add(text[start..i]);
+                var end = i;
                 if (text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
                 {
                     i++;
                 }
 
                 start = i + 1;
+                separators.Add(text[end..start]);
             }
         }
 
         if (start < text.Length)
         {
             lines.Add(text[start..]);
+            separators.Add(string.Empty);
         }
 
-        return lines;
+        return (lines, separators);
     }
 
     private static string Truncate(string text) => text.Length <= 60 ? text : text[..57] + "...";

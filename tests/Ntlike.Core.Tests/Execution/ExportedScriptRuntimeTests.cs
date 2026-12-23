@@ -163,6 +163,8 @@ public sealed class ExportedScriptRuntimeTests
                 new CopyAction(source, Path.Combine(output, "copie")),
                 new CopyAction(source, Path.Combine(output, "copie-plate")) { Recurse = false },
                 new CopyAction(Path.Combine(source, "a.txt"), Path.Combine(output, "conserve.txt")) { Overwrite = false },
+                new CopyAction(Path.Combine(source, "a.txt"), Path.Combine(output, "vide")) { IntoExistingFolder = true },
+                new CopyAction(Path.Combine(source, "a.txt"), Path.Combine(output, "renommé")) { IntoExistingFolder = true },
                 new DeletePathAction(doomed),
                 new DeletePathAction(directory.Combine("absent"))));
 
@@ -181,6 +183,8 @@ public sealed class ExportedScriptRuntimeTests
         Assert.True(File.Exists(Path.Combine(output, "copie-plate", "a.txt")));
         Assert.False(Directory.Exists(Path.Combine(output, "copie-plate", "sous")));
         Assert.False(Directory.Exists(doomed));
+        Assert.True(File.Exists(Path.Combine(output, "vide", "a.txt")));
+        Assert.True(File.Exists(Path.Combine(output, "renommé")));
     }
 
     /// <remarks>Le code 3010 (redémarrage requis) n'est pas testable ici : Unix tronque les codes de sortie à 8 bits.</remarks>

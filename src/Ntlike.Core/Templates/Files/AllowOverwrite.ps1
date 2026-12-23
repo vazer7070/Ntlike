@@ -6,6 +6,9 @@ foreach ($copy in $NtlCopies) {
             Grant-NtlikeWrite -Path ([System.IO.Path]::Combine($copy.Destination, $file.Substring($root.Length + 1)))
         }
     }
+    elseif ([System.IO.Directory]::Exists($copy.Destination)) {
+        Grant-NtlikeWrite -Path ([System.IO.Path]::Combine($copy.Destination, [System.IO.Path]::GetFileName($copy.Source)))
+    }
     else {
         Grant-NtlikeWrite -Path $copy.Destination
     }

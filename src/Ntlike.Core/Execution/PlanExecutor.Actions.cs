@@ -315,6 +315,11 @@ public sealed partial class PlanExecutor
         {
             if (Files.FileExists(action.Source))
             {
+                if (action.IntoExistingFolder && Files.DirectoryExists(action.Destination))
+                {
+                    action = action with { Destination = WinPath.Combine(action.Destination, WinPath.GetFileName(action.Source)) };
+                }
+
                 if (!action.Overwrite && Files.FileExists(action.Destination))
                 {
                     Note($"Fichier existant conservé : {action.Destination}");

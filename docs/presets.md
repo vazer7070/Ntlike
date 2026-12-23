@@ -268,7 +268,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
 | `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
 | `appearance` | Apparence : `wallpaper` (fond d'écran), `lockScreen` (écran de verrouillage), `userPicture` (image de compte), `enforce` (l'utilisateur ne peut pas les changer). |
-| `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `overwrite` (faux : un fichier déjà présent est gardé), `enabled`. |
+| `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image ; un dossier se termine par `\`), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `overwrite` (faux : un fichier déjà présent est gardé), `enabled`. |
 | `oemFolder` | Dossier `$OEM$` à fusionner (`$$` : dossier Windows, `$1` : racine du lecteur système). |
 
 ### `additions` : ajouts à Windows
@@ -458,7 +458,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 
 | Propriété | Défaut | Description |
 |---|---|---|
-| `files` | `[]` | Fichiers ou dossiers copiés sur le support : `source`, `destination` (relative à sa racine), `enabled`. |
+| `files` | `[]` | Fichiers ou dossiers copiés sur le support : `source`, `destination` (relative à sa racine ; un dossier se termine par `\`), `enabled`. |
 | `removePaths` | `[]` | Fichiers ou dossiers retirés du support ; jokers dans le dernier élément (`support\*`) ; `!support\logging` garde ce dossier. |
 | `editionConfig` | — | Fichier `sources\ei.cfg` : `editionId` (édition imposée), `channel` (`retail`, `oem`, `volume`), `volumeLicense`. |
 | `setupProductKey` | — | Clé écrite dans `sources\PID.txt`. |
@@ -556,7 +556,7 @@ Selon la propriété, un chemin désigne un emplacement différent :
 | Emplacement | Exemples de propriétés | Forme attendue |
 |---|---|---|
 | Ordinateur de construction | `drivers.sources[].path`, `updates.packages[].path`, `registry.regFiles`, `settings.files[].source`, `postSetup.software[].source`, `output.isoPath` | Chemin absolu (`D:\Pilotes`), chemin réseau (`\\serveur\partage\Pilotes`) ou jeton. Un chemin relatif est signalé (`NTL-PRESET-028`). |
-| Image Windows | `settings.files[].destination`, `components.removePaths` | Relatif à la racine de l'image (`Windows\Web\Wallpaper\Entreprise`) : ni lettre de lecteur, ni chemin réseau, ni `..`. |
+| Image Windows | `settings.files[].destination`, `components.removePaths` | Relatif à la racine de l'image (`Windows\Web\Wallpaper\Entreprise\`) : ni lettre de lecteur, ni chemin réseau, ni `..`. |
 | Partage du kit réseau | `deployment.network.imageFileName` | Relatif au partage (`Images\install.wim`). |
 | Poste installé | `postSetup.logDirectory` | Chemin absolu sur le poste (`C:\Windows\Logs\NTLike`). |
 

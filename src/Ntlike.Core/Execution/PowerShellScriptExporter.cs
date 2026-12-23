@@ -839,6 +839,7 @@ public sealed class PowerShellScriptExporter
                     }
 
                     code.Line($"Copy-NtlItem -Source {Literal(copy.Source)} -Destination {Literal(copy.Destination)} -Recurse {Bool(copy.Recurse)} -Overwrite {Bool(copy.Overwrite)}"
+                              + (copy.IntoExistingFolder ? " -IntoExistingFolder" : string.Empty)
                               + (copy.Sensitive ? " -Sensitive" : string.Empty));
                     break;
                 case CreateDirectoryAction directory:

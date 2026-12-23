@@ -59,6 +59,22 @@ public class MediaContentPlannerTests
         Assert.Empty(context.Issues);
     }
 
+    [Theory]
+    [InlineData(@"D:\outil.exe", "Outils", true, true)]
+    [InlineData(@"D:\outil.exe", @"Outils\", false, false)]
+    [InlineData(@"D:\outil.exe", @"Outils\essai.exe", true, false)]
+    [InlineData(@"D:\Doc", "Outils", false, false)]
+    public void File_goes_into_an_existing_folder_of_the_media(string source, string destination, bool intoExisting, bool warned)
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\outil.exe", [1]).AddBytes(@"D:\Doc\a.txt", [1]);
+        var context = Context(new MediaOptions { Files = [new MediaFile { Source = source, Destination = destination }] }, inputs);
+
+        var copy = Assert.Single(MediaContentPlanner.Apply(context).ToList().ActionsOf<CopyAction>());
+
+        Assert.Equal(intoExisting, copy.IntoExistingFolder);
+        Assert.Equal(warned ? ["NTL-FILE-007"] : [], context.Issues.Select(i => i.Code));
+    }
+
     [Fact]
     public void Edition_config_without_edition_lets_the_user_choose()
     {

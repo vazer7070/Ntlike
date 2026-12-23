@@ -199,9 +199,20 @@ public static class MediaContentPlanner
             // Un séparateur final (ou la racine, pour un fichier) désigne le dossier qui reçoit la source.
             var isFile = HostInputs.IsCheckable(context, source) ? context.Inputs.FileExists(source) : WinPath.GetExtension(source).Length > 0;
             var raw = file.Destination.Trim();
+            var intoExisting = false;
             if ((relative.Length == 0 && isFile) || raw.EndsWith('\\') || raw.EndsWith('/'))
             {
                 relative = WinPath.Combine(relative, WinPath.GetFileName(source));
+            }
+            else
+            {
+                intoExisting = isFile;
+            }
+
+            var ambiguous = intoExisting && FilesPlanner.IsAmbiguousFolder(source, relative);
+            if (ambiguous && report)
+            {
+                context.AddOnce(FilesPlanner.AmbiguousFolderIssue(source, relative, path));
             }
 
             if (MediaPaths.CriticalFile(relative) is { } critical && (isFile || relative.Equals(critical, StringComparison.OrdinalIgnoreCase)))
@@ -221,8 +232,9 @@ public static class MediaContentPlanner
 
             copies.Add(new CopyAction(source, relative.Length == 0 ? root : WinPath.Combine(root, relative))
             {
-                Description = $"Copier {WinPath.GetFileName(source)} vers {(relative.Length == 0 ? "la racine du support" : relative)}",
+                Description = FilesPlanner.CopyDescription(source, relative.Length == 0 ? "la racine du support" : relative, ambiguous),
                 Recurse = true,
+                IntoExistingFolder = intoExisting,
             });
         }
 

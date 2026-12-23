@@ -364,7 +364,7 @@ public static partial class PresetValidator
                 }
                 else if (DestinationProblem(file.Destination, out var destination) is { } problem)
                 {
-                    ErrorDetailed("NTL-FILE-102", path, $"Destination : {problem}", $"« {file.Destination.Trim()} » : chemin relatif à la racine de l'image attendu (ex. Windows\\Web\\Wallpaper).");
+                    ErrorDetailed("NTL-FILE-102", path, $"Destination : {problem}", $"« {file.Destination.Trim()} » : chemin relatif à la racine de l'image attendu (ex. Windows\\Web\\Wallpaper\\).");
                 }
                 else if (file.Overwrite && destination is not null && ImageDestinations.IsCritical(destination))
                 {

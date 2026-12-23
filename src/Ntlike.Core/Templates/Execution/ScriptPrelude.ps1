@@ -956,9 +956,13 @@ function Copy-NtlItem {
         [Parameter(Mandatory = $true)][string]$Destination,
         [bool]$Recurse = $true,
         [bool]$Overwrite = $true,
+        [switch]$IntoExistingFolder,
         [switch]$Sensitive
     )
     if ([System.IO.File]::Exists($Source)) {
+        if ($IntoExistingFolder -and [System.IO.Directory]::Exists($Destination)) {
+            $Destination = [System.IO.Path]::Combine($Destination, [System.IO.Path]::GetFileName($Source))
+        }
         if ([System.IO.Directory]::Exists($Destination)) {
             throw ('La destination « ' + $Destination + ' » est un dossier : le chemin complet du fichier cible est attendu.')
         }
