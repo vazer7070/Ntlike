@@ -3,6 +3,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Linux.Media;
@@ -134,6 +135,31 @@ public sealed class LiveMediaTests
         Assert.Contains("size: ntl-size:sys-ubuntu-desktop-minimal-en,sys-ubuntu-desktop-minimal-fr\n", media);
     }
 
+    /// <summary>Le catalogue note « '' » la couche « no-languages », que l'installeur prend pour toute langue absente de sa liste.</summary>
+    [Theory]
+    [InlineData(false, "fr", "no-languages")]
+    [InlineData(true, "fr", "no-languages")]
+    [InlineData(false)]
+    public void Other_languages_keep_their_layer(bool isChanged, params string[] languages)
+    {
+        var plan = Plan(AllLanguages(), l =>
+        {
+            l.Image.Variants.Add("ubuntu-desktop-minimal");
+            l.Image.Languages.AddRange(languages);
+            l.Image.RemoveOthers = true;
+            if (isChanged)
+            {
+                l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" });
+            }
+        });
+
+        var media = Script(plan, "linux-media").Replace("'\\''", "'", StringComparison.Ordinal);
+        Assert.Contains(languages.Length > 0 ? "  preinstalled_langs:\n  - fr\n  - ''\n" : "  preinstalled_langs:\n  - en\n  - fr\n  - ''\n", media);
+        Assert.DoesNotContain("/casper/minimal.no-languages.squashfs", media);
+        Assert.Equal(languages.Length > 0, media.Contains("/casper/minimal.en.squashfs\n", StringComparison.Ordinal));
+        Assert.Equal(isChanged, plan.Steps.Any(s => Text(s).Contains("'casper/minimal.no-languages' 'casper/minimal.no-languages'", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void The_live_session_starts_from_its_own_layer()
     {
@@ -184,6 +210,102 @@ public sealed class LiveMediaTests
     public void Other_removals_leave_the_repository_alone(string pattern) =>
         Assert.DoesNotContain("linux-pool-key", Names(Plan(LinuxSamples.UbuntuServer(), l => l.Media.Remove.Add(pattern))));
 
+    [Theory]
+    [InlineData("/travail/pool", "/", true)]
+    [InlineData("/travail/pool", "/pool", true)]
+    [InlineData("/travail/main", "/./pool/", true)]
+    [InlineData("/travail/main", "/pool/main", true)]
+    [InlineData("/travail/pool", "/outils/", false)]
+    [InlineData("/travail/pool", "/pool2", false)]
+    public void Copied_packages_join_the_repository(string source, string path, bool isIndexed) =>
+        Assert.Equal(isIndexed, Names(Plan(LinuxSamples.UbuntuServer(), l => l.Media.Copy.Add(new() { Source = source, Path = path }))).Contains("linux-pool-key"));
+
+    [Fact]
+    public void Missing_files_are_found_before_the_build()
+    {
+        var plan = PlanWith(LinuxSamples.UbuntuServer(), "/images/x.iso", l =>
+        {
+            l.Media.Copy.AddRange([new() { Source = "/f/a.txt", Path = "/" }, new() { Source = "/f/absent.txt", Path = "/" }]);
+            l.Media.InitrdFiles.Add(new() { Source = "/f/fw.bin", Path = "/lib/firmware/" });
+            l.Media.Packages.AddRange(["tree", "/f/outil.deb", "/paquets"]);
+            l.Media.Whitelabel = "/f/w.yaml";
+        });
+
+        Assert.Equal(
+            [
+                ("linux.media.copy[1].source", "Introuvable : /f/absent.txt"),
+                ("linux.media.initrdFiles[0].source", "Introuvable : /f/fw.bin"),
+                ("linux.media.packages[1]", "Introuvable : /f/outil.deb"),
+                ("linux.media.whitelabel", "Introuvable : /f/w.yaml"),
+            ],
+            plan.Issues.Where(i => i is { Code: "NTL-LMED-006", Severity: IssueSeverity.Error }).Select(i => (i.Path!, i.Message)));
+
+        // Sans ISO, rien de tout cela ne sert.
+        plan = PlanWith(LinuxSamples.UbuntuServer(), "/images/x.iso", l =>
+        {
+            l.Media.Copy.Add(new() { Source = "/f/absent.txt", Path = "/" });
+            l.Output.Iso.Enabled = false;
+        });
+        Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-LMED-006");
+    }
+
+    [Fact]
+    public void A_file_copied_to_the_name_of_a_folder_goes_inside()
+    {
+        var plan = PlanWith(LinuxSamples.UbuntuServer() with { Folders = ["casper", "pool", "pool/main"] }, "/images/x.iso", l => l.Media.Copy.AddRange(
+        [
+            new() { Source = "/f/a.txt", Path = "/casper" },
+            new() { Source = "/paquets", Path = "/pool/main" },
+            new() { Source = "/paquets", Path = "/outils" },
+            new() { Source = "/f/a.txt", Path = "/outils" },
+            new() { Source = "/f/a.txt", Path = "/b" },
+        ]));
+
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
+        var lines = plan.Steps.Single(s => Name(s) == "linux-media").Actions.OfType<LinuxScriptAction>().Single().Lines;
+        Assert.Equal(["/casper/a.txt", "/pool/main", "/outils", "/outils/a.txt", "/b"], lines.SkipWhile(l => l != "/casper/a.txt").Take(5));
+    }
+
+    [Theory]
+    [InlineData("/images/x.iso", "/images/x.iso", true)]
+    [InlineData("/images/x.iso", "/images//x.iso", true)]
+    [InlineData("/images/x.iso", "/images/X.iso", false)]
+    [InlineData(@"C:\Images\x.iso", "c:/images/X.ISO", true)]
+    [InlineData(@"\\serveur\images\x.iso", @"\\SERVEUR\images\x.iso", true)]
+    [InlineData("/travail/Output/Essai.iso", null, true)]
+    [InlineData("/images/x.iso", null, false)]
+    public void The_source_is_never_the_result(string source, string? output, bool isRefused)
+    {
+        var plan = PlanWith(LinuxSamples.UbuntuServer(), source, l => l.Output.Iso.Path = output);
+
+        Assert.Equal(isRefused, plan.Issues.Any(i => i is { Code: "NTL-ISO-006", Severity: IssueSeverity.Error, Path: "linux.output.iso.path" }));
+        Assert.Equal(isRefused, plan.HasErrors);
+    }
+
+    [Fact]
+    public void The_iso_asked_for_one_build_never_replaces_the_source()
+    {
+        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = LinuxSamples.UbuntuServer(), IsoOutputPath = "/images/x.iso" };
+        Assert.Contains(new PlanBuilder().Build(new Preset { System = PresetSystem.Linux }, request).Issues, i => i is { Code: "NTL-ISO-006", Severity: IssueSeverity.Error });
+    }
+
+    [Fact]
+    public void A_packed_root_never_replaces_its_source()
+    {
+        var root = Single(LinuxImageKind.RootFileSystem, "x");
+        Assert.Contains(PlanWith(root, "/travail/Output/system.squashfs", _ => { }).Issues, i => i is { Code: "NTL-ISO-006", Severity: IssueSeverity.Error });
+        Assert.False(PlanWith(root, "/images/system.squashfs", _ => { }).HasErrors);
+    }
+
+    /// <summary>Plan dont les fichiers de l'ordinateur sont connus.</summary>
+    private static BuildPlan PlanWith(LinuxImageInfo image, string source, Action<LinuxOptions> change)
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        change(preset.Linux);
+        var inputs = new InMemoryPlanInputs().AddText("/f/a.txt", "a").AddText("/paquets/a.deb", "a");
+        return new PlanBuilder(inputs: inputs).Build(preset, new BuildRequest { SourcePath = source, WorkspaceRoot = "/travail", LinuxImage = image });
+    }
+
     [Fact]
     public void Media_options_reach_the_media()
     {
@@ -195,7 +317,7 @@ public sealed class LiveMediaTests
             l.Media.Remove.Add("!/doc/a");
         });
 
-        Assert.Contains("ntl_initrd_files initrd-1 '/etc/essai.conf'", Script(plan, "linux-initrd-files"));
+        Assert.Contains("ntl_initrd_files \"$SOURCE\" '/casper/initrd' initrd-1 'essai.conf' '/etc/essai.conf'", Script(plan, "linux-initrd-files"));
         var media = Script(plan, "linux-media");
         Assert.Contains("initrd\t/casper/initrd /ntlike/initrd.img", media);
         Assert.Contains("layerfs-path=ubuntu-server-minimal.ubuntu-server.installer.generic.ntlike.squashfs", media);
@@ -251,6 +373,19 @@ public sealed class LiveMediaTests
         var plan = Plan(image, l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }));
 
         Assert.StartsWith("ntl_open_layers sys-a--rm--rf---x \"$SOURCE\" ", Script(plan, "linux-mount"));
+    }
+
+    /// <summary>Bureau dont une couche sert aux langues qui n'ont pas la leur.</summary>
+    private static LinuxImageInfo AllLanguages()
+    {
+        var desktop = Desktop();
+        const string Catalogue = "casper/install-sources.yaml";
+        return desktop with
+        {
+            Layers = [.. desktop.Layers, new LinuxLayer("minimal.no-languages", 4096, 4096) { Path = "casper/minimal.no-languages.squashfs" }],
+            Variants = [desktop.Variants[0] with { Languages = new Dictionary<string, string>(desktop.Variants[0].Languages) { ["no-languages"] = "minimal.no-languages" } }, desktop.Variants[1]],
+            Texts = new Dictionary<string, string>(desktop.Texts) { [Catalogue] = desktop.Texts[Catalogue].Replace("  - fr\n  size: 48", "  - fr\n  - ''\n  size: 48", StringComparison.Ordinal) },
+        };
     }
 
     private static LinuxImageInfo Desktop()

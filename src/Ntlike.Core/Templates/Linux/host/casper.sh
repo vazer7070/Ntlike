@@ -161,17 +161,102 @@ ntl_casper_kernel() {
     printf 'Noyau du support : %s\n' "$version"
 }
 
-# ntl_initrd_files ENTRÉE CHEMIN [ENTRÉE CHEMIN…] : archive de plus, chargée après l'initrd du support, qui reste tel quel.
+# ntl_initrd_files IMAGE INITRD [ENTRÉE NOM CHEMIN]… : archive de plus, chargée après l'initrd du support, qui reste tel quel. NOM : celui du fichier
+# sur l'ordinateur, gardé quand CHEMIN est un dossier de l'initramfs.
 ntl_initrd_files() {
-    local folder=$NTL_SESSION/initrd path
-    mkdir -p -- "$folder" "$NTL_SESSION/media/ntlike"
-    while [ $# -gt 1 ]; do
-        path=$folder/${2#/}
-        mkdir -p -- "$(dirname -- "$path")"
-        if [ -d "$NTL_SHARE/inputs/$1" ]; then mkdir -p -- "$path"; cp -r -- "$NTL_SHARE/inputs/$1/." "$path/"; else cp -- "$NTL_SHARE/inputs/$1" "$path"; fi
-        shift 2
-    done
-    (cd "$folder" && find . -mindepth 1 -print0 | LC_ALL=C sort -z | cpio --quiet -0 -o -H newc -R 0:0) >"$NTL_SESSION/media/ntlike/initrd.img"
+    local source=$1 initrd=${2#/} work=$NTL_SESSION/initrd
+    shift 2
+    mkdir -p -- "$work/files" "$NTL_SESSION/media/ntlike"
+    if [ -f "$NTL_SESSION/media/$initrd" ]; then ln -s -- "$NTL_SESSION/media/$initrd" "$work/original"
+    elif [ -n "$initrd" ]; then ntl_iso_extract "$source" "/$initrd" "$work/original"; fi
+    ntl_initrd_place "$work/original" "$work/files" "$@"
+    (cd "$work/files" && find . -mindepth 1 -print0 | LC_ALL=C sort -z | cpio --quiet -0 -o -H newc -R 0:0) >"$NTL_SESSION/media/ntlike/initrd.img"
+    rm -rf -- "$work"
+}
+
+# ntl_initrd_place ORIGINAL DOSSIER [ENTRÉE NOM CHEMIN]… : range les entrées dans DOSSIER, à leur place dans l'initramfs ORIGINAL.
+#   - Un dossier de l'archive remplacerait le lien du même nom (/lib vers /usr/lib) : les fichiers vont là où mène le lien.
+#   - initramfs-tools n'exécute d'un dossier de scripts/ que ce que nomme son fichier ORDER : les scripts ajoutés y sont inscrits à la fin.
+ntl_initrd_place() {
+    python3 -I - "$NTL_SHARE/inputs" "$@" <<'PY'
+import os, posixpath, re, shlex, shutil, subprocess, sys
+inputs, original, files, *words = sys.argv[1:]
+tools = ((b'\x28\xb5\x2f\xfd', 'zstd'), (b'\x02\x21\x4c\x18', 'lz4'), (b'\x04\x22\x4d\x18', 'lz4'), (b'\x1f\x8b', 'gzip'), (b'\xfd7zXZ', 'xz'), (b'BZh', 'bzip2'), (b'\x5d\x00\x00', 'lzma'))
+links, folders, orders, tooled = {}, {'/'}, {}, False
+
+def read(stream, seekable):
+    """Éléments d'un initrd : plusieurs archives cpio à la suite, la dernière compressée."""
+    at = 0
+    while head := stream.read(4):
+        at += 4
+        if head == b'\0' * 4: continue
+        if head != b'0707':
+            tool = next((t for magic, t in tools if magic.startswith(head[:len(magic)])), None)
+            if tool is None or not seekable: raise ValueError
+            os.lseek(stream.fileno(), at - 4, os.SEEK_SET)
+            with subprocess.Popen([tool, '-dc'], stdin=stream, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as inner: yield from read(inner.stdout, False)
+            return
+        head += stream.read(106)
+        fields = [int(head[6 + 8 * i:14 + 8 * i], 16) for i in range(13)]
+        mode, size, length = fields[1], fields[6], fields[11]
+        name = stream.read(length)[:-1].decode('utf-8', 'surrogateescape')
+        stream.read(-(110 + length) % 4)
+        data = stream.read(size)
+        stream.read(-size % 4)
+        at += 106 + length + -(110 + length) % 4 + size + -size % 4
+        if name != 'TRAILER!!!': yield posixpath.normpath('/' + name), mode & 0o170000, data
+
+try:
+    with open(original, 'rb') as stream:
+        for name, kind, data in read(stream, True):
+            links.pop(name, None)
+            if kind == 0o120000: links[name] = data.decode('utf-8', 'surrogateescape')
+            elif kind == 0o040000: folders.add(name)
+            elif name == '/scripts/functions': tooled = True
+            elif m := re.fullmatch(r'/scripts/([^/]+)/ORDER', name): orders[m[1]] = data.decode('utf-8', 'surrogateescape')
+except (OSError, ValueError): print("##ntlike warning Initramfs du support illisible : fichiers ajoutés tels quels.")
+
+def follow(path, depth=0):
+    """Chemin réel dans l'initramfs, une fois suivis les liens de l'original."""
+    here = '/'
+    for part in [p for p in path.split('/') if p]:
+        here = posixpath.normpath(posixpath.join(here, part))
+        if here in links and depth < 40: here = follow(posixpath.join(posixpath.dirname(here), links[here]), depth + 1)
+    return here
+def place(source, path):
+    if os.path.isdir(source) and not os.path.islink(source):
+        path = follow(path)
+        os.makedirs(files + path, exist_ok=True)
+        for name in sorted(os.listdir(source)): place(source + '/' + name, posixpath.join(path, name))
+        return
+    folder = follow(posixpath.dirname(path))
+    target = files + posixpath.join(folder, posixpath.basename(path))
+    os.makedirs(files + folder, exist_ok=True)
+    if os.path.lexists(target): os.unlink(target)
+    links.pop(target[len(files):], None)
+    if os.path.islink(source): links[target[len(files):]] = os.readlink(source)
+    shutil.copy(source, target, follow_symlinks=False)
+for name, title, path in zip(*[iter(words)] * 3):
+    path, source = posixpath.normpath('/' + path.lstrip('/')), inputs + '/' + name
+    # Comme cp : un fichier copié au nom d'un dossier va dans ce dossier.
+    if not os.path.isdir(source) and (follow(path) in folders or os.path.isdir(files + follow(path))): path = posixpath.join(follow(path), title)
+    place(source, path)
+
+scripts = files + '/scripts'
+for step in sorted(os.listdir(scripts)) if tooled and os.path.isdir(scripts) else []:
+    folder = f'{scripts}/{step}'
+    if os.path.islink(folder) or not os.path.isdir(folder) or os.path.lexists(folder + '/ORDER'): continue
+    names = sorted(n for n in os.listdir(folder) if os.path.isfile(f'{folder}/{n}'))
+    for name in names: os.chmod(f'{folder}/{name}', 0o755)
+    order = orders.get(step, '')
+    known = {w for l in order.split('\n') for w in l.split()}
+    paths = [p for p in (shlex.quote(f'/scripts/{step}/{n}') for n in names) if p not in known]
+    # Un dossier sans ORDER arrête le démarrage.
+    if paths or step not in orders:
+        with open(folder + '/ORDER', 'w', encoding='utf-8', errors='surrogateescape', newline='\n') as f:
+            f.write(order + ''.join(f'{p} "$@"\n[ -e /conf/param.conf ] && . /conf/param.conf\n' for p in paths))
+        os.chmod(folder + '/ORDER', 0o644)
+PY
 }
 
 # ntl_casper_compact IMAGE COMPRESSION CHEMIN COUCHE LIVE… [-- COUCHE…]… : refait la couche partagée COUCHE sans ce que tous les systèmes gardés ont

@@ -263,3 +263,11 @@ ntl_pack_layer() { ntl_pack "$1" "$NTL_SESSION/$1/upper" "$NTL_SESSION/layers/$1
 
 # ntl_pack_root SYSTÈME COMPRESSION : paquette tout le système, couches du dessous comprises, au même endroit.
 ntl_pack_root() { ntl_pack "$1" "$NTL_SESSION/$1/merged" "$NTL_SESSION/layers/$1.squashfs" "$2"; }
+
+# ntl_deliver_layers IMAGE DOSSIER : copie les couches paquetées dans le dossier de sortie.
+ntl_deliver_layers() {
+    local file
+    mkdir -p -- "$2"
+    for file in "$NTL_SESSION"/layers/*.squashfs; do ntl_keep_source "$1" "$2/${file##*/}"; done
+    cp -- "$NTL_SESSION"/layers/*.squashfs "$2/"
+}
