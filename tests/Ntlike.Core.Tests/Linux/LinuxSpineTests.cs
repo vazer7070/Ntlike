@@ -77,7 +77,7 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
     public void Installers_receive_the_same_step_files()
     {
         var inRoot = Plan(Preset(), Casper);
-        var onMedia = Plan(Preset(), new LinuxImageInfo { Kind = LinuxImageKind.DebianInstaller, Family = LinuxFamily.Debian });
+        var onMedia = Plan(Preset(), new LinuxImageInfo { Kind = LinuxImageKind.Anaconda, Family = LinuxFamily.RedHat });
 
         var written = onMedia.Steps.Single().Actions.OfType<WriteTextFileAction>().Skip(2).Select(a => a.Content);
         var executed = inRoot.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Where(a => a.Script.Place == LinuxPlace.Root).Select(a => a.Script.Text());
