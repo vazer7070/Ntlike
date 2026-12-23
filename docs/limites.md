@@ -11,7 +11,7 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Point | État |
 |---|---|
 | Téléchargement de l'image d'évaluation | réussi, 14 min |
-| Construction : retraits, registre, pilotes, WinRE, `boot.wim`, ISO, disque virtuel | réussie, 53 min |
+| Construction : retraits, registre, pilotes, WinRE, `boot.wim`, ISO, disque virtuel | réussie, 53 min avec l'import dans WDS |
 | Import dans WDS | réussi, 21 min |
 | Installation : nom, fuseau, comptes, pilotes, pare-feu, service, imprimante, tâches, 7-Zip, redémarrages | réussis |
 | Installation : première session sans réseau | échec ; corrigé depuis, correction non essayée |
@@ -62,7 +62,7 @@ Seul l'import dans WDS a été essayé. Le démarrage d'un poste par WDS, le kit
 | Chocolatey | Pas de téléchargement pendant la construction : le poste a besoin d'Internet. |
 | winget | Microsoft ne prend pas en charge `winget.exe` sous le compte SYSTEM. Certains paquets échouent ; choisir alors **Première ouverture de session**, ou le fichier MSI. |
 | Stratégies de groupe | Les Préférences d'une GPO ne sont pas reprises. |
-| Clé OEM | Windows n'exécute pas `SetupComplete.cmd` avec une clé du constructeur : logiciels et scripts prévus avant la première session ne s'exécutent pas. |
+| Clé OEM | Hors édition Entreprise, un Windows 10 ou 11 installé avec une clé du constructeur n'exécute pas `SetupComplete.cmd` : logiciels et scripts prévus avant la première session ne s'exécutent pas. |
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |
 | Wi-Fi | Le profil n'est ajouté que si le poste a une carte Wi-Fi. |
 | Kit réseau | Un seul disque, effacé en entier. BitLocker n'est pas activé. |

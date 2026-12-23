@@ -62,6 +62,7 @@ SDK .NET 10. L'interface se compile aussi sous Linux.
 dotnet build Ntlike.sln
 dotnet test Ntlike.sln
 dotnet publish src/Ntlike.Gui -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+dotnet publish src/Ntlike.Cli -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
 [Architecture](docs/dev/architecture.md) · [Interface](docs/dev/gui-conventions.md) · [Composants tiers](THIRD-PARTY-NOTICES.md)

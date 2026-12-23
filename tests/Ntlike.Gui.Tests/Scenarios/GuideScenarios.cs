@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using Ntlike.App.Services.Downloads;
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.Services.Unattend;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads;
@@ -21,7 +22,7 @@ internal sealed class GuideScenarios : IGuiScenarioSource
         typeof(ComponentsViewModel), typeof(TasksViewModel), typeof(FilesViewModel),
         typeof(UpdatesViewModel), typeof(DriversViewModel), typeof(FeaturesViewModel), typeof(AdditionsViewModel), typeof(SoftwareViewModel),
         typeof(TweaksViewModel), typeof(ServicesViewModel), typeof(RegistryViewModel), typeof(SettingsViewModel), typeof(DesktopViewModel),
-        typeof(NetworkViewModel), typeof(PostSetupViewModel), typeof(CommandsViewModel),
+        typeof(NetworkViewModel), typeof(UnattendViewModel), typeof(DomainViewModel), typeof(PostSetupViewModel), typeof(CommandsViewModel),
         typeof(FogViewModel), typeof(BootImageViewModel), typeof(MediaViewModel), typeof(OutputViewModel),
     ];
 
@@ -55,6 +56,7 @@ internal sealed class GuideScenarios : IGuiScenarioSource
 
             var registry = host.Get<RegistryViewModel>();
             registry.SelectedOperation = registry.Operations[0];
+            host.Get<DomainViewModel>().TestOutcome = new TestOutcome(true, "dc1.corp.contoso.com répond (LDAP, 2 ms)");
         }),
         new("guide-fog", static (host, dism) =>
         {
@@ -101,6 +103,13 @@ internal sealed class GuideScenarios : IGuiScenarioSource
         preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
         preset.Unattend.ComputerName = "PC-{SERIAL:8}";
         preset.Unattend.LocalAccounts.Add(new() { Name = "Support", Password = SecretValue.PromptAtBuild() });
+        preset.Unattend.DiskLayout = DiskLayoutKind.UefiGptWithRecovery;
+        preset.Domain.Mode = DomainJoinMode.PostSetup;
+        preset.Domain.Domain = "corp.contoso.com";
+        preset.Domain.OrganizationalUnit = "OU=Postes,DC=corp,DC=contoso,DC=com";
+        preset.Domain.Username = "svc-jonction";
+        preset.Domain.Password = SecretValue.PromptAtBuild();
+        preset.Domain.LocalAdministrators.Add(@"CORP\Support-Postes");
         preset.Settings.Oem = new OemInformation { Manufacturer = "Contoso", SupportUrl = "https://aide.contoso.com" };
         preset.Settings.Appearance.Wallpaper = @"{preset}\fond.bmp";
         preset.Settings.Appearance.LockScreen = @"{preset}\verrouillage.bmp";
