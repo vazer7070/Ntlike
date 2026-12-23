@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:packages="clr-namespace:Ntlike.Gui.Views.Linux.Packages"
              Focusable="False">
   <!-- Groupes, paquets, fichiers et langues ajoutés (DataContext : LinuxPackageAdditionsViewModel). -->
   <UserControl.Resources>
@@ -33,7 +34,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Nom" Width="1.6*" Binding="{Binding Name, Mode=OneWay}">
+            <DataGridTextColumn Header="Nom" Width="2.4*" Binding="{Binding Name, Mode=OneWay}">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
                   <Setter Property="ToolTip" Value="{Binding Packages}" />
@@ -48,7 +49,7 @@
                 </Style>
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
-            <DataGridTemplateColumn Header="Complet" Width="74" SortMemberPath="IsFull">
+            <DataGridTemplateColumn Header="Complet" Width="68" SortMemberPath="IsFull">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <CheckBox IsChecked="{Binding IsFull}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="Version complète"
@@ -56,7 +57,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Présent" Width="70" SortMemberPath="IsInImage">
+            <DataGridTemplateColumn Header="Présent" Width="64" SortMemberPath="IsInImage">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="12" HorizontalAlignment="Center" Foreground="{StaticResource SuccessBrush}"
@@ -73,7 +74,7 @@
     <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
       <StackPanel Margin="0,0,10,8">
         <ContentControl Content="{Binding Packages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0" />
-        <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
+        <packages:PackageFilesView DataContext="{Binding Files}" Margin="0,14,0,0" />
         <ContentControl Content="{Binding Languages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
         <TextBlock Text="Paquets recommandés" Style="{StaticResource LabelText}" />
         <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding RecommendedChoices}" SelectedValue="{Binding Recommended}" AutomationProperties.Name="Paquets recommandés" />

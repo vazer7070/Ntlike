@@ -71,7 +71,7 @@
     <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
       <StackPanel Margin="0,0,10,0">
         <ContentControl Content="{Binding Added}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-        <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
+        <packages:PackageFilesView DataContext="{Binding Files}" Margin="0,14,0,0" />
         <packages:CompactAdditionList DataContext="{Binding Remotes}" Margin="0,14,0,0" />
       </StackPanel>
     </ScrollViewer>
