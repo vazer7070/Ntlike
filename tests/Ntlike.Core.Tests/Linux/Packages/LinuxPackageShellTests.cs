@@ -100,4 +100,27 @@ public class LinuxPackageShellTests
         Assert.True(code == 0, text);
         Assert.Equal(["/var", "/var/cache", "/var/cache/fontconfig", "/var/cache/fontconfig/x", "/var/cache/pacman"], trial.All());
     }
+
+    /// <summary>Un nom mal écrit est dit même quand les autres lignes désignent un dépôt, et un dépôt qu'une autre ligne a déjà retiré n'est pas dit absent.</summary>
+    [Fact]
+    public void Every_name_without_repository_is_told()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/ubuntu.sources", "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: noble\n")
+            .WithFile("/ajouts.list", "# deb https://ppa.launchpadcontent.net/equipe/outils/ubuntu noble main\n")
+            .WithFile("/editeur.repo", "[outils]\nbaseurl=https://rpm.example/outils\n");
+        var tools = $"ntl_repository_files() {{ ntl_lines '{trial.Root}'/*; }}\nntl_sources_change() {{ rm '{trial.Root}/ubuntu.sources'; }}\nntl_repos_change() {{ :; }}\n";
+
+        Assert.Equal(
+            "##ntlike warning Dépôt absent : archive.canonnical.com\n##ntlike warning Dépôt absent : ppa:absent/x\n",
+            LinuxStepTrial.Functions(tools, "ntl_repositories_change remove ubuntu archive.canonnical.com archive.ubuntu.com ppa:absent/x ppa:equipe/outils"));
+        Assert.Equal(
+            "##ntlike warning Dépôt absent : autre\n",
+            LinuxStepTrial.Functions(tools + "NTL_FAMILY=redhat", "ntl_repositories_change disable outils editeur rpm.example autre"));
+    }
 }

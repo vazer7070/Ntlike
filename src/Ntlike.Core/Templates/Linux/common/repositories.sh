@@ -417,16 +417,45 @@ END { flush() }' "$file" >"$file.new"
 
 # ntl_repositories_change remove|disable|enable MOTIF…
 ntl_repositories_change() {
-    local mode=$1 before pattern
+    local mode=$1 pattern absent=()
     shift
-    before=$(ntl_repositories_print)
+    # Lu avant tout changement : un motif peut désigner des dépôts qu'un autre motif a déjà retirés.
+    for pattern in "$@"; do ntl_repository_known "$pattern" || absent+=("$pattern"); done
     case $NTL_FAMILY in
         debian) ntl_sources_change "$mode" "$@" ;;
         redhat | suse) ntl_repos_change "$mode" "$@" ;;
         arch) ntl_sections_change /etc/pacman.conf "$mode" address "$@" ;;
     esac
-    [ "$before" = "$(ntl_repositories_print)" ] || return 0
-    for pattern in "$@"; do ntl_warn "Dépôt absent$([ "$mode" != enable ] || echo ' ou déjà actif') : $pattern"; done
+    for pattern in "${absent[@]}"; do ntl_warn "Dépôt absent : $pattern"; done
+}
+
+# ntl_repository_known MOTIF : vrai s'il désigne un dépôt de l'image, actif ou non, par les mêmes règles que les fonctions qui les changent.
+ntl_repository_known() {
+    local file name address=$1
+    case $address in ppa:*) address=/${address#ppa:}/ ;; esac
+    while IFS= read -r file; do
+        [ -e "$file" ] || continue
+        name=${file##*/}
+        case $NTL_FAMILY in
+            debian) if ntl_named "${name%.*}" "$1" || ntl_named "$name" "$1"; then return 0; fi ;;
+            redhat | suse) if ntl_named "${name%.*}" "$1"; then return 0; fi ;;
+        esac
+        if NTL_PATTERNS=$address ntl_awk "$NTL_REPOSITORY_AWK"'
+/^#?\[/ { name = $0; gsub(/^#?\[|\].*$/, "", name); if (name != "options" && name != "main" && named(name)) found = 1 }
+(/^#?(baseurl|mirrorlist|metalink|Server|Include)[ \t]*=/ && addressed($0)) || ((/^[ \t]*#*[ \t]*deb/ || tolower($0) ~ /^uris:/) && addressed($0 "/")) { found = 1 }
+END { exit !found }' "$file"; then return 0; fi
+    done < <(ntl_repository_files)
+    return 1
+}
+
+# Fichiers de dépôts de l'image.
+ntl_repository_files() {
+    case $NTL_FAMILY in
+        debian) ntl_lines /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources ;;
+        redhat) ntl_lines /etc/yum.repos.d/*.repo /usr/share/dnf5/repos.d/*.repo ;;
+        suse) ntl_lines /etc/zypp/repos.d/*.repo /etc/zypp/services.d/*.service ;;
+        arch) ntl_lines /etc/pacman.conf ;;
+    esac
 }
 
 # Noms et contenu de tous les fichiers de dépôts, pour voir si quelque chose a changé.
