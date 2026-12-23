@@ -283,6 +283,13 @@ public sealed class LiveMediaTests
     }
 
     [Fact]
+    public void The_iso_asked_for_one_build_never_replaces_the_source()
+    {
+        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = LinuxSamples.UbuntuServer(), IsoOutputPath = "/images/x.iso" };
+        Assert.Contains(new PlanBuilder().Build(new Preset { System = PresetSystem.Linux }, request).Issues, i => i is { Code: "NTL-ISO-006", Severity: IssueSeverity.Error });
+    }
+
+    [Fact]
     public void A_packed_root_never_replaces_its_source()
     {
         var root = Single(LinuxImageKind.RootFileSystem, "x");
