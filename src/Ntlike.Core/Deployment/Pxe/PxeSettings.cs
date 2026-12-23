@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Deployment.Pxe;
@@ -131,6 +132,20 @@ public sealed record PxeSettings(string Server, PxeBootFiles BootFiles)
             Range = range,
             HttpBootUrl = http,
         };
+    }
+
+    /// <summary>
+    /// Paramètres du preset ; sans serveur FOG, le script d'une image Linux installée par le réseau (<c>deployment.pxe.linux</c>) remplace la
+    /// seconde étape par défaut, qui est celle de FOG.
+    /// </summary>
+    public static PxeSettings? FromPreset(Preset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        var (pxe, fog) = (preset.Deployment.Pxe, preset.Deployment.Fog);
+        return FromPreset(pxe, fog) is { } settings && !fog.Enabled && LinuxNetworkSettings.IsRequested(preset) && pxe.IpxeBootFile?.Trim() == PxeBootFiles.FogIpxe
+            && LinuxNetworkSettings.FromPreset(preset, string.Empty, p => p) is { } linux
+            ? settings with { BootFiles = settings.BootFiles with { Ipxe = linux.ScriptUrl } }
+            : FromPreset(pxe, fog);
     }
 
     internal static bool IsHttpUrl(string? value) =>

@@ -79,7 +79,7 @@ public static partial class PresetValidator
                 FogWarning("NTL-FOG-204", "deployment.fog.publish.uploadSnapins", "Envoi de snapins : aucun logiciel à proposer.");
             }
 
-            if (publish.UploadWinPE)
+            if (publish.UploadWinPE && P.System == PresetSystem.Windows)
             {
                 if (!NetworkEnabled)
                 {
@@ -243,7 +243,7 @@ public static partial class PresetValidator
                 }
             }
 
-            if (menu.NoMenu == true && (registration is not null || Has(menu.DefaultEntry) || f.Publish?.UploadWinPE == true))
+            if (menu.NoMenu == true && (registration is not null || Has(menu.DefaultEntry) || (P.System == PresetSystem.Linux ? f.GenerateIpxeMenu : f.Publish?.UploadWinPE == true)))
             {
                 FogWarning(
                     "NTL-FOG-222",

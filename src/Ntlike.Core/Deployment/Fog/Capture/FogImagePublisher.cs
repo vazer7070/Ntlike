@@ -12,6 +12,8 @@ namespace Ntlike.Core.Deployment.Fog.Capture;
 /// <param name="sudoPassword">Mot de passe de <c>sudo</c>, donné par l'entrée standard ; null = sans mot de passe.</param>
 public sealed class FogImagePublisher(IFogServerShell shell, string root, string? sudoPassword = null)
 {
+    private readonly FogServerAdministrator _administrator = new(shell, sudoPassword);
+
     private static readonly TimeSpan DatePrecision = TimeSpan.FromSeconds(2);
 
     /// <summary>Racine des images d'un serveur FOG.</summary>
@@ -41,7 +43,7 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
             return;
         }
 
-        if (lines.FirstOrDefault() == "closed" && await RootAsync(cancellationToken).ConfigureAwait(false) is null)
+        if (lines.FirstOrDefault() == "closed" && !await _administrator.IsAllowedAsync(cancellationToken).ConfigureAwait(false))
         {
             fail($"{Root} n'est pas inscriptible sur le serveur et sudo est refusé.");
         }
@@ -70,8 +72,7 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
 
         var target = $"{Root}/{path.Trim('/')}";
         var staging = $"{Root}/dev/ntlike-{FogImageDefinition.SuggestPath(path)}";
-        var administrator = await RootAsync(cancellationToken).ConfigureAwait(false);
-        await RunAsync($"mkdir -p {Quote(staging)} && chmod 775 {Quote(staging)} && chown \"$OWNER\" {Quote(staging)}", administrator, "Dossier de travail", cancellationToken).ConfigureAwait(false);
+        await _administrator.RunAsync($"mkdir -p {Quote(staging)} && chmod 775 {Quote(staging)} && chown \"$OWNER\" {Quote(staging)}", "Dossier de travail", cancellationToken).ConfigureAwait(false);
 
         var known = (await shell.ListAsync(staging, cancellationToken).ConfigureAwait(false)).ToDictionary(f => f.RelativePath, StringComparer.Ordinal);
         var pending = files.Where(f => !(known.TryGetValue(f.Name, out var there) && there.Length == f.Length && (there.ModifiedUtc - f.LastWriteTimeUtc).Duration() <= DatePrecision)).ToList();
@@ -98,10 +99,9 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
 
         // Le compte de stockage de FOG, propriétaire de la racine, garde la main sur ses images.
         var previous = staging + ".previous";
-        await RunAsync(
+        await _administrator.RunAsync(
             $"chmod -R u+rwX,g+rwX,o+rX {Quote(staging)} && {{ chown -R --reference={Quote(Root)} {Quote(staging)} 2>/dev/null || true; }} && rm -rf {Quote(previous)}"
             + $" && mkdir -p {Quote(target[..target.LastIndexOf('/')])} && {{ [ ! -e {Quote(target)} ] || mv {Quote(target)} {Quote(previous)}; }} && mv {Quote(staging)} {Quote(target)} && rm -rf {Quote(previous)}",
-            administrator,
             target,
             cancellationToken).ConfigureAwait(false);
         progress?.Invoke(100);
@@ -111,30 +111,4 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
     private string Root { get; } = "/" + (string.IsNullOrWhiteSpace(root) ? DefaultRoot : root).Trim().Trim('/');
 
     private static string Quote(string value) => FogDriverKit.ShellQuote(value);
-
-    /// <summary>Début d'une commande lancée en root ; vide si le compte l'est déjà, null si sudo refuse.</summary>
-    private async Task<string?> RootAsync(CancellationToken cancellationToken)
-    {
-        var probe = await shell.RunAsync("if [ \"$(id -u)\" = 0 ]; then echo root; elif sudo -n true 2>/dev/null; then echo sudo; else echo password; fi", null, cancellationToken).ConfigureAwait(false);
-        return probe.Output switch
-        {
-            "root" => string.Empty,
-            "sudo" => "sudo -n ",
-            _ when !string.IsNullOrEmpty(sudoPassword)
-                && (await shell.RunAsync("sudo -S -p '' true", sudoPassword, cancellationToken).ConfigureAwait(false)).ExitCode == 0 => "sudo -S -p '' ",
-            _ => null,
-        };
-    }
-
-    /// <summary><c>$OWNER</c> : le compte SSH, qui écrira les fichiers.</summary>
-    private async Task RunAsync(string command, string? administrator, string subject, CancellationToken cancellationToken)
-    {
-        var input = administrator?.Contains("-S", StringComparison.Ordinal) == true ? sudoPassword : null;
-        var result = await shell.RunAsync($"{administrator}env OWNER=\"$(id -u):$(id -g)\" sh -c {Quote(command)}", input, cancellationToken).ConfigureAwait(false);
-        if (result.ExitCode != 0)
-        {
-            var reason = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
-            throw new FogServerShellException($"{subject} : {reason ?? "commande refusée"}" + (administrator is null ? " (sudo est refusé)" : string.Empty));
-        }
-    }
 }

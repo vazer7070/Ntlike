@@ -193,7 +193,11 @@ public sealed partial class FogPublisher : IDisposable
                 work.Add((FogPublishKind.ActiveDirectory, string.Empty, ActiveDirectoryAsync));
             }
 
-            if (Fog.Publish.UploadWinPE)
+            if (LinuxNetworkEntry() is { } entry)
+            {
+                work.Add((FogPublishKind.MenuEntry, entry.Name, async d => await EntryAsync(d, entry).ConfigureAwait(false)));
+            }
+            else if (Fog.Publish.UploadWinPE && Preset.System == PresetSystem.Windows)
             {
                 AddWinPE(work);
             }

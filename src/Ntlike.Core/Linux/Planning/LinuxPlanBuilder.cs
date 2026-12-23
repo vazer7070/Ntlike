@@ -4,6 +4,7 @@ using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Linux.Deployment;
+using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
@@ -48,10 +49,11 @@ public static class LinuxPlanBuilder
         {
             var context = new LinuxPlanContext(common, image);
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.BeforeBuild));
-            var steps = media.Plan(context, Collect(context, [.. LinuxModules.All, new LinuxFogClientModule()])).ToList();
+            var steps = media.Plan(context, Collect(context, [.. LinuxModules.All, new LinuxFogClientModule(), new LinuxNetworkModule()])).ToList();
             plan.Steps.AddRange(context.Downloads.Steps());
             plan.Steps.AddRange(steps);
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
+            plan.Steps.AddRange(LinuxNetworkModule.CreateArtifacts(context));
             if (preset.Deployment.Fog is { Enabled: true, GenerateSnapins: true })
             {
                 plan.Steps.AddRange(FogSnapinPlanner.CreateArtifacts(common));
