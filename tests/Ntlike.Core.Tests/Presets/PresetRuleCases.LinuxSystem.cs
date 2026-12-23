@@ -36,6 +36,7 @@ internal sealed class LinuxIdentityRuleCases : IRuleCaseSource
         ["LSYS-118 root retiré"] = LinuxRuleCase.Of("NTL-LSYS-118", Warning, "identity.removeAccounts[0]", l => l.Identity.RemoveAccounts.Add("root")),
         ["LSYS-119 aucun administrateur"] = LinuxRuleCase.Of("NTL-LSYS-119", Warning, "identity.lockRoot", l => { l.Identity.LockRoot = true; l.Identity.Accounts.Add(new() { Name = "a", SshKeys = { Key } }); }),
         ["LSYS-120 root ouvert"] = LinuxRuleCase.Of("NTL-LSYS-120", Warning, "identity.lockRoot", l => l.Identity.LockRoot = false),
+        ["LSYS-121 règle sudo"] = LinuxRuleCase.Of("NTL-LSYS-121", Warning, "identity.sudoRules[1]", l => l.Identity.SudoRules.AddRange(["Defaults insults", "support tout"])),
     };
 }
 

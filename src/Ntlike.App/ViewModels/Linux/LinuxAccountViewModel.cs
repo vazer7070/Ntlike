@@ -96,6 +96,5 @@ public sealed class LinuxAccountViewModel : LinuxElementViewModel<LinuxAccount>
     private void Update()
     {
         Home.Placeholder = "/home/" + (Item.Name.Length == 0 ? "NOM" : Item.Name);
-        Shell.Field.Placeholder = Item.System ? "/usr/sbin/nologin" : "/bin/bash";
     }
 }

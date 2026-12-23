@@ -37,16 +37,16 @@ public sealed partial class LinuxSystemViewModel : AdditionPageViewModel
 
         HostName = Field("hostName", "Nom de l'ordinateur", () => Model.HostName, v => Model.HostName = v, "poste-{SERIAL:8}");
         Language = new SuggestedFieldViewModel(
-            Field("language", "Langue", () => Model.Language, v => Model.Language = v, "Inchangée"), LinuxChoices.Languages, LinuxChoices.DescribeLanguage, LinuxChoices.SuggestLanguage);
+            Field("language", "Langue", () => Model.Language, v => Model.Language = v), LinuxChoices.Languages, LinuxChoices.DescribeLanguage, LinuxChoices.SuggestLanguage);
         Locales = Words("locales", "Autres langues disponibles", () => Model.Locales, "en_US.UTF-8, de_DE.UTF-8");
         Keyboard = new SuggestedFieldViewModel(
-            Field("keyboardLayout", "Clavier", () => Model.KeyboardLayout, v => Model.KeyboardLayout = v, "Inchangé"), LinuxChoices.Keyboards, LinuxChoices.DescribeKeyboard);
+            Field("keyboardLayout", "Clavier", () => Model.KeyboardLayout, v => Model.KeyboardLayout = v), LinuxChoices.Keyboards, LinuxChoices.DescribeKeyboard);
         KeyboardVariant = new SuggestedFieldViewModel(
             Field("keyboardVariant", "Variante", () => Model.KeyboardVariant, v => Model.KeyboardVariant = v), LinuxChoices.KeyboardVariants, _ => null);
         KeyboardOptions = new SuggestedFieldViewModel(
             Field("keyboardOptions", "Options du clavier", () => Model.KeyboardOptions, v => Model.KeyboardOptions = v), LinuxChoices.KeyboardOptions, LinuxChoices.DescribeOptions);
         TimeZone = new SuggestedFieldViewModel(
-            Field("timeZone", "Fuseau horaire", () => Model.TimeZone, v => Model.TimeZone = v, "Inchangé"), LinuxChoices.TimeZones, LinuxChoices.DescribeTimeZone, LinuxChoices.SuggestTimeZone);
+            Field("timeZone", "Fuseau horaire", () => Model.TimeZone, v => Model.TimeZone = v), LinuxTimeZones.All, LinuxChoices.DescribeTimeZone, LinuxChoices.SuggestTimeZone);
         TimeServers = Words("timeServers", "Serveurs de temps", () => Model.TimeServers, "ntp1.contoso.com, ntp2.contoso.com");
         SudoRules = Lines("sudoRules", "Règles sudo, une par ligne", () => Model.SudoRules, "%support ALL=(ALL) NOPASSWD: /usr/bin/apt");
         RootSshKeys = Lines("rootSshKeys", "Clés SSH de root, une par ligne", () => Model.RootSshKeys, "ssh-ed25519 AAAA… nom@poste");

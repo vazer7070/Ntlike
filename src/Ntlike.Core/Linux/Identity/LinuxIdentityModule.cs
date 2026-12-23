@@ -119,6 +119,17 @@ public sealed partial class LinuxIdentityModule : LinuxModule
         {
             context.Warn("NTL-LSYS-120", Root + ".lockRoot", "Root ouvert sans mot de passe donné : sans effet si l'image n'en a pas.");
         }
+
+        for (var i = 0; i < identity.SudoRules.Count; i++)
+        {
+            // Directives, commentaires et suites de ligne mis à part, une règle ou un alias contient toujours « = » ; visudo juge du reste.
+            var rule = identity.SudoRules[i].Trim();
+            if (rule.Length > 0 && rule[0] is not ('#' or '@') && !rule.StartsWith("Defaults", StringComparison.Ordinal) && !rule.Contains('=', StringComparison.Ordinal)
+                && (i == 0 || !identity.SudoRules[i - 1].EndsWith('\\')))
+            {
+                context.Warn("NTL-LSYS-121", PresetPath.Index(Root + ".sudoRules", i), $"Règle sudo « {rule} » : visudo la refusera (exemple : %support ALL=(ALL) ALL).");
+            }
+        }
     }
 
     public override IEnumerable<LinuxStep> Plan(LinuxPlanContext context)

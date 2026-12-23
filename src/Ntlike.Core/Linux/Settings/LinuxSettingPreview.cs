@@ -4,7 +4,7 @@ namespace Ntlike.Core.Linux.Settings;
 
 /// <summary>Ce qu'une opération d'un réglage écrit dans l'image.</summary>
 /// <param name="Target">Fichier, unité, schéma GSettings ou paramètre.</param>
-/// <param name="Text">Ligne ou valeur écrite.</param>
+/// <param name="Text">Lignes ou valeurs écrites.</param>
 public sealed record LinuxSettingEffect(string Target, string Text);
 
 /// <summary>Effets d'un réglage du catalogue, en clair et en réglages libres.</summary>
@@ -18,7 +18,11 @@ public static class LinuxSettingPreview
     {
         ArgumentNullException.ThrowIfNull(setting);
         value = LinuxSettingCatalog.Value(setting, value);
-        return [.. Operations(setting, families).Select(o => Describe(o, setting, value)).Distinct()];
+        return
+        [
+            .. Operations(setting, families).Select(o => Describe(o, setting, value)).Distinct()
+                .GroupBy(e => e.Target, StringComparer.Ordinal).Select(g => new LinuxSettingEffect(g.Key, string.Join('\n', g.Select(e => e.Text)))),
+        ];
     }
 
     /// <summary>
@@ -74,7 +78,7 @@ public static class LinuxSettingPreview
                 _ => "Désactivé",
             }),
             LinuxSettingOperationKind.File => new(o.Path!, Fill(o.Content, setting, value).TrimEnd('\n')),
-            LinuxSettingOperationKind.Json => new(o.File!, $"{o.Pointer} = {(o.Value is JsonNode node ? Fill(node.ToJsonString(), setting, value) : "null")}"),
+            LinuxSettingOperationKind.Json => new(o.File!, $"{o.Pointer?.TrimStart('/')} = {(o.Value is JsonNode node ? Fill(node.ToJsonString(), setting, value) : "null")}"),
             LinuxSettingOperationKind.Xfconf => new(o.Channel!, $"{o.Property} = {text}"),
             LinuxSettingOperationKind.KernelArgument => new("Noyau", string.Join(' ', new[] { o.Remove is null ? null : "sans " + o.Remove, Fill(o.Add, setting, value) }.Where(t => !string.IsNullOrEmpty(t)))),
             LinuxSettingOperationKind.Grub => new("/etc/default/grub", LinuxSettingScript.Line(o.Key!, text, LinuxKeyFormat.Plain)),

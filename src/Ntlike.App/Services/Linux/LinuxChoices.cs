@@ -1,5 +1,5 @@
 using Ntlike.App.Services.Registry;
-using Ntlike.Core.Unattend;
+using Ntlike.App.ViewModels.Shared;
 
 namespace Ntlike.App.Services.Linux;
 
@@ -15,15 +15,7 @@ internal static class LinuxChoices
         new("C.UTF-8", "Aucune (anglais technique)"),
     ]);
 
-    private static readonly Lazy<IReadOnlyList<InternationalChoice>> LazyTimeZones = new(() =>
-    [
-        .. TimeZoneCatalog.All.Select(z => TimeZoneOf(z.WindowsId) is { } id ? new InternationalChoice(id, z.Name) : null).OfType<InternationalChoice>().DistinctBy(z => z.Value),
-    ]);
-
     public static IReadOnlyList<InternationalChoice> Languages => LazyLanguages.Value;
-
-    /// <summary>Fuseaux horaires, d'ouest en est.</summary>
-    public static IReadOnlyList<InternationalChoice> TimeZones => LazyTimeZones.Value;
 
     /// <summary>Dispositions de clavier de XKB.</summary>
     public static IReadOnlyList<InternationalChoice> Keyboards { get; } =
@@ -111,7 +103,7 @@ internal static class LinuxChoices
         return names.Count == 0 || names.Contains(null) ? null : string.Join(", ", names);
     }
 
-    public static string? DescribeTimeZone(string value) => Describe(TimeZones, value);
+    public static string? DescribeTimeZone(string value) => Describe(LinuxTimeZones.All, value);
 
     /// <summary>Valeur de Linux pour une saisie à la façon de Windows ou en clair : <c>fr-FR</c>, <c>fr</c>, <c>fr_FR</c> → <c>fr_FR.UTF-8</c>.</summary>
     public static InternationalChoice? SuggestLanguage(string value)
@@ -122,12 +114,20 @@ internal static class LinuxChoices
     }
 
     /// <summary>Fuseau d'une ville ou d'un pays : <c>Paris</c> → <c>Europe/Paris</c>.</summary>
-    public static InternationalChoice? SuggestTimeZone(string value) =>
-        !value.Contains('/', StringComparison.Ordinal) && InternationalChoices.SuggestTimeZone(value) is { } windows ? TimeZones.FirstOrDefault(z => z.Value == TimeZoneOf(windows.Value)) : null;
+    public static InternationalChoice? SuggestTimeZone(string value)
+    {
+        var city = ChecklistViewModel.Fold(value).Trim().Replace(' ', '_');
+        if (city.Length < 3 || value.Contains('/', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return LinuxTimeZones.All.FirstOrDefault(z => ChecklistViewModel.Fold(z.Value).EndsWith("/" + city, StringComparison.Ordinal))
+            ?? LinuxTimeZones.All.FirstOrDefault(z => ChecklistViewModel.Fold(z.Label).EndsWith(") " + city.Replace('_', ' '), StringComparison.Ordinal))
+            ?? (InternationalChoices.SuggestTimeZone(value) is { } windows ? LinuxTimeZones.All.FirstOrDefault(z => z.Value == LinuxTimeZones.Of(windows.Value)) : null);
+    }
 
     private static string LocaleOf(string tag) => tag.Replace('-', '_') + ".UTF-8";
-
-    private static string? TimeZoneOf(string windowsId) => TimeZoneInfo.TryConvertWindowsIdToIanaId(windowsId, out var id) ? id : null;
 
     private static string? Describe(IReadOnlyList<InternationalChoice> choices, string value) => choices.FirstOrDefault(c => c.Value == value.Trim())?.Label;
 }

@@ -470,3 +470,4 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LSYS-118` | Avertissement | Compte root retiré. |
 | `NTL-LSYS-119` | Avertissement | Root verrouillé, aucun administrateur. |
 | `NTL-LSYS-120` | Avertissement | Root ouvert sans mot de passe. |
+| `NTL-LSYS-121` | Avertissement | Règle sudo que `visudo` refusera. |
