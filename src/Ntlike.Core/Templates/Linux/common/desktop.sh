@@ -702,10 +702,10 @@ ntl_desktop_favorites() {
                     ntl_desktop_ini_drop "$file/lxqt/panel.conf" 'apps\\[0-9]+\\desktop' 'apps\\size'
                     number=0
                     for application in "$@"; do
-                        if ntl_desktop_application "$application"; then
-                            number=$((number + 1))
-                            ntl_desktop_ini "$file/lxqt/panel.conf" quicklaunch "apps\\$number\\desktop" "$NTL_APPLICATION"
-                        fi
+                        # Un logiciel du preset vient après cette étape ; le panneau passe un fichier absent.
+                        ntl_desktop_application "$application" || NTL_APPLICATION=/usr/share/applications/$application
+                        number=$((number + 1))
+                        ntl_desktop_ini "$file/lxqt/panel.conf" quicklaunch "apps\\$number\\desktop" "$NTL_APPLICATION"
                     done
                     ntl_desktop_ini "$file/lxqt/panel.conf" quicklaunch 'apps\size' "$number"
                 done
@@ -742,7 +742,8 @@ ntl_desktop_defaults() {
     done
 }
 
-# ntl_desktop_shortcut FICHIER NOM CIBLE ICÔNE TERMINAL MENU BUREAU : raccourci ; CIBLE est une commande, un dossier ou une adresse.
+# ntl_desktop_shortcut FICHIER NOM CIBLE ICÔNE TERMINAL MENU BUREAU : raccourci ; CIBLE est une commande, un dossier, un fichier ou une
+# adresse. À la suite des fichiers, des logiciels et des scripts : ce que le preset apporte est alors en place.
 ntl_desktop_shortcut() {
     local file=$1 name=$2 target=$3 icon=$4 terminal=$5 menu=$6 desktop=$7 command content
     case $target in
@@ -758,8 +759,10 @@ ntl_desktop_shortcut() {
                 command=$(ntl_desktop_exec "$target")
             elif [ -f "$target" ]; then
                 command="xdg-open $(ntl_desktop_exec "$target")"
-            else
+            elif [[ $target != /* ]] || { [ -f "${target%%[[:space:]]*}" ] && [ -x "${target%%[[:space:]]*}" ]; }; then
                 command=$target
+            else
+                command=$(ntl_desktop_later "$target")
             fi
             ;;
     esac
@@ -809,6 +812,24 @@ ntl_desktop_exec() {
     value=${value//\\/\\\\}
     printf '"%s"' "${value//%/%%}"
 }
+
+# ntl_desktop_later CHEMIN : commande d'un raccourci vers un chemin absent, que le premier démarrage apportera peut-être : elle choisit à
+# l'ouverture entre un dossier, un document, un programme, et une commande avec ses arguments.
+# shellcheck disable=SC2016
+ntl_desktop_later() {
+    local words
+    ntl_write "$NTL_DESKTOP_OPEN" 0755 '#!/bin/bash
+# NTLike : ouvre CHEMIN ; à défaut, exécute la commande qui le suit.
+if [ -f "$1" ] && [ -x "$1" ]; then exec "$1"; fi
+if [ ! -e "$1" ] && [ $# -gt 1 ]; then shift; exec "$@"; fi
+exec xdg-open "$1"
+'
+    printf '%s %s' "$NTL_DESKTOP_OPEN" "$(ntl_desktop_exec "$1")"
+    # Des mots séparés, qu'une ligne Exec lirait tels quels : peut-être une commande et ses arguments.
+    words=$(sed -E 's/"[^"]*"//g; s/%[fFuUick%]//g' <<<"$1")
+    if [[ $words == *[[:space:]]* && $1 != *[\\\`\$]* && $words = "$(tr -d "\"'%<>~|&;*?#()" <<<"$words")" ]]; then printf ' %s' "$1"; fi
+}
+NTL_DESKTOP_OPEN=/usr/local/lib/ntlike/open
 
 # ntl_desktop_fonts ENTRÉE NOM… : fichiers ou dossiers.
 ntl_desktop_fonts() {
@@ -936,14 +957,14 @@ ntl_desktop_js() {
 
 # ntl_desktop_session_line ACTION VALEUR : action de la première session de chaque compte.
 ntl_desktop_session_line() {
-    if [ -z "$NTL_DESKTOP_LINES" ]; then
-        # Une image déjà modifiée par NTLike : la liste est refaite, sauf les raccourcis.
-        mkdir -p "$NTL_DESKTOP_SESSION.d"
+    mkdir -p "$NTL_DESKTOP_SESSION.d"
+    if [ -z "$NTL_DESKTOP_LINES" ] && [ "$1" != shortcut ]; then
+        # Une image déjà modifiée par NTLike : la liste est refaite, sauf les raccourcis, qui ont leur étape.
         { grep '^shortcut ' "$NTL_DESKTOP_SESSION.d/actions" 2>/dev/null || true; } >"$NTL_DESKTOP_SESSION.d/actions.new"
         mv -f "$NTL_DESKTOP_SESSION.d/actions.new" "$NTL_DESKTOP_SESSION.d/actions"
         NTL_DESKTOP_LINES=1
     fi
-    grep -qxF -- "$1 $2" "$NTL_DESKTOP_SESSION.d/actions" || printf '%s %s\n' "$1" "$2" >>"$NTL_DESKTOP_SESSION.d/actions"
+    grep -qsxF -- "$1 $2" "$NTL_DESKTOP_SESSION.d/actions" || printf '%s %s\n' "$1" "$2" >>"$NTL_DESKTOP_SESSION.d/actions"
 }
 NTL_DESKTOP_LINES=''
 

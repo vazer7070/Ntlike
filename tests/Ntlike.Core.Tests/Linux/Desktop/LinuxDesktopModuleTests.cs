@@ -1,5 +1,6 @@
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Desktop;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Tests.Shared;
 
@@ -138,6 +139,63 @@ public sealed class LinuxDesktopModuleTests
 
         Assert.Contains("ntl_desktop_shortcut 'ntlike-ete-co' 'Été & co' 'https://x' 'entrée:desktop-icon-1.png' 'false' '1' '1'", step.Body, StringComparison.Ordinal);
         Assert.Contains("ntl_desktop_shortcut 'ntlike-ete-co-2' 'ete co' 'top' '' 'true' '1' ''", step.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Shortcuts_come_after_what_the_preset_brings()
+    {
+        var plan = LinuxStepTrial.Plan(l =>
+        {
+            l.Desktop.Dark = true;
+            l.Desktop.Shortcuts.Add(new() { Name = "Charte", Target = "/srv/Charte.pdf" });
+            l.Files.Write.Add(new() { Path = "/srv/Charte.pdf", Content = "x" });
+            l.Scripts.Items.Add(new() { Name = "fin", Content = "true" });
+            l.Files.Remove.Add("/srv/x");
+        });
+        var names = LinuxStepTrial.Scripts(plan).Select(s => s.Name[(s.Name.IndexOf('-', StringComparison.Ordinal) + 1)..]).ToList();
+
+        Assert.Equal(["desktop", "files", "script-01", "desktop-shortcuts", "files-remove"], names);
+    }
+
+    [Theory]
+    [InlineData("top -d 2", "top -d 2")]
+    [InlineData("/bin/bash -l", "/bin/bash -l")]
+    [InlineData("/absent/simple", "OUVRE \"/absent/simple\"")]
+    [InlineData("/absent/Mon outil/x.sh", "OUVRE \"/absent/Mon outil/x.sh\" /absent/Mon outil/x.sh")]
+    [InlineData("/absent/x --nom \"a b\" %U", "OUVRE \"/absent/x --nom \\\\\"a b\\\\\" %%U\" /absent/x --nom \"a b\" %U")]
+    [InlineData("/absent/l'été $x 100%", "OUVRE \"/absent/l'été \\\\$x 100%%\"")]
+    public void A_shortcut_to_an_absent_path_decides_when_it_is_opened(string target, string command)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        var text = LinuxStepTrial.Functions(
+            $"target={LinuxShell.Quote(target)} NTL_DESKTOP_OPEN={trial.In("/ouvrir")}",
+            $$"""
+            eval "$(declare -f ntl_desktop_shortcut | sed 's|/usr/local/share|{{trial.Root}}|g')"
+            ntl_desktop_shortcut a A "$target" '' false 1 ''
+            sed -n 's/^Exec=//p' {{trial.Root}}/applications/a.desktop
+            """);
+        Assert.Equal(command, text.Trim().Replace(trial.In("/ouvrir"), "OUVRE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Shortcuts_keep_the_other_actions_of_the_first_session()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/s.d/actions", "xfce_theme Ancien\nshortcut /a\n");
+        var text = LinuxStepTrial.Functions(
+            $"NTL_DESKTOP_SESSION={trial.In("/s")}",
+            "( ntl_desktop_session_line xfce_theme Nouveau )\n( ntl_desktop_session_line shortcut /b )\ncat \"$NTL_DESKTOP_SESSION.d/actions\"");
+        Assert.Equal("shortcut /a\nxfce_theme Nouveau\nshortcut /b\n", text);
     }
 
     [Fact]
