@@ -70,7 +70,7 @@ PY
 # ntl_media_sum IMAGE SORTIE : somme inscrite dans l'ISO, que contrôle l'entrée « Test this media », si l'image en avait une.
 ntl_media_sum() {
     local mark options=()
-    if [ -d "$1" ]; then mark=$(grep -rlsm 1 'rd\.live\.check' "$1"/{EFI,boot,isolinux} >/dev/null && echo 'ISO MD5SUM = ') || return 0
+    if [ -d "$1" ]; then if grep -rqs 'rd\.live\.check' "$1"/{EFI,boot,isolinux}; then mark='ISO MD5SUM = '; else return 0; fi
     else mark=$(dd if="$1" bs=1 skip=$((16 * 2048 + 883)) count=512 status=none | tr -d '\0'); fi
     case $mark in *'ISO MD5SUM = '*) ;; *) return 0 ;; esac
     case $mark in *'RHLISOSTATUS=1'*) options=(--supported-iso) ;; esac
