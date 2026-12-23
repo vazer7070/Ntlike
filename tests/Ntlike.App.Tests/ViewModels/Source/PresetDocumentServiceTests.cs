@@ -175,6 +175,27 @@ public sealed class PresetDocumentServiceTests : IDisposable
         Assert.Contains("à partir du modèle « windows11-pro-allege »", _bench.LogText);
     }
 
+    [Theory]
+    [InlineData(PresetSystem.Windows, false, PresetSystem.Windows)]
+    [InlineData(PresetSystem.Linux, false, PresetSystem.Linux)]
+    [InlineData(PresetSystem.Windows, true, PresetSystem.Linux)]
+    public void OffersTheTemplatesOfTheOpenImageFirst(PresetSystem preset, bool linuxImage, PresetSystem expected)
+    {
+        _bench.Session.LoadPreset(new Preset { System = preset }, null);
+        if (linuxImage)
+        {
+            _bench.Session.SourcePath = @"D:\ISO\ubuntu.iso";
+            _bench.Session.LinuxImage = new() { Kind = Core.Linux.Images.LinuxImageKind.Casper };
+        }
+
+        _presets.CreateFromTemplate();
+
+        var offered = _bench.PresetDialogs.OfferedTemplates;
+        Assert.Equal(PresetTemplates.List().Count, offered.Count);
+        Assert.Equal(expected, offered[0].System);
+        Assert.All(offered.Take(5), t => Assert.Equal(expected, t.System));
+    }
+
     [Fact]
     public void EveryTemplateCanBeUsed()
     {

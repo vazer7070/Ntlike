@@ -1,0 +1,64 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Linux : serveur minimal",
+  "description": "Ubuntu Server sans snap, LXD, Landscape ni iSCSI : SSH sans root derrière un pare-feu, système et connexions durcis, correctifs de sécurité automatiques, disque en LVM. Le disque est effacé ; le mot de passe de l'administrateur est demandé à la construction.",
+  "system": "linux",
+  "author": "NTLike",
+  "linux": {
+    "packages": {
+      "removeGroups": [ "snapd", "lxd", "landscape", "ubuntu-pro", "error-reports", "network-storage", "telnet-ftp", "modem" ],
+      "installGroups": [ "ssh-server", "intrusion-prevention" ],
+      "install": [ "htop", "tmux" ],
+      "upgrade": "all",
+      "automaticUpdates": "security"
+    },
+    "identity": {
+      "hostName": "SRV-{SERIAL:8}",
+      "language": "fr_FR.UTF-8",
+      "keyboardLayout": "fr",
+      "timeZone": "Europe/Paris",
+      "accounts": [
+        {
+          "name": "admin",
+          "fullName": "Administrateur",
+          "password": { "storage": "prompt", "data": "Mot de passe du compte admin" },
+          "administrator": true
+        }
+      ],
+      "lockRoot": true
+    },
+    "settings": {
+      "apply": [
+        "ads.motd-news",
+        "ads.ubuntu-pro-terminal",
+        "privacy.disable-crash-reports",
+        "logs.maximum-size=500M",
+        "security.kernel-hardening",
+        "security.network-hardening",
+        "ssh.fewer-attempts",
+        "ssh.strong-algorithms",
+        "kernel.reboot-on-panic=10"
+      ]
+    },
+    "security": {
+      "firewall": {
+        "enabled": true,
+        "rules": [
+          { "port": "ssh", "protocol": "tcp" }
+        ]
+      },
+      "ssh": {
+        "enabled": true,
+        "rootLogin": false
+      }
+    },
+    "install": {
+      "enabled": true,
+      "layout": "lvm"
+    },
+    "output": {
+      "iso": { "path": "{output}\\Linux-Serveur-minimal.iso" }
+    }
+  }
+}

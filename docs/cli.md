@@ -1,7 +1,7 @@
 # Ligne de commande `ntlike`
 
-Construire une image Windows, la monter, créer un ISO ou capturer par FOG demande Windows et une console administrateur. Le reste
-fonctionne sur tout système.
+Construire une image Windows, la monter, créer un ISO Windows ou capturer par FOG avec Hyper-V demande Windows et une console
+administrateur. Le reste, images Linux comprises, fonctionne sur tout système.
 
 - [Démarrage rapide](#démarrage-rapide)
 - [Liste des commandes](#liste-des-commandes)
@@ -51,6 +51,15 @@ ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --what-
 ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --yes
 ```
 
+Une image Linux, sous Windows ou sous Linux :
+
+```powershell
+ntlike linux install
+ntlike preset new --template linux-serveur-minimal -o serveur.ntlike.json
+ntlike plan serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
+ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
+```
+
 ## Liste des commandes
 
 | Commande | Rôle | Système et droits |
@@ -73,12 +82,12 @@ ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --yes
 | [`linux set`](#ntlike-linux-set) | Affiche ou change les réglages du système Linux. | tous |
 | [`catalog list`](#ntlike-catalog-list) | Liste les entrées d'un catalogue. | tous |
 | [`catalog show`](#ntlike-catalog-show) | Affiche une entrée et ce qu'il faut écrire dans un preset pour l'utiliser. | tous |
-| [`updates list`](#ntlike-updates-list) | Mises à jour à ajouter à une source. | Windows, administrateur |
+| [`updates list`](#ntlike-updates-list) | Mises à jour à ajouter à une source Windows. | Windows, administrateur |
 | [`updates search`](#ntlike-updates-search) | Cherche dans le catalogue Microsoft Update. | tous |
 | [`updates get`](#ntlike-updates-get) | Télécharge des mises à jour. | tous ; Windows, administrateur pour une source |
 | [`drivers packs search`](#ntlike-drivers-packs-search) | Cherche un modèle dans les catalogues de Dell, HP et Lenovo. | tous ; Windows avec `--this-computer` |
 | [`drivers packs get`](#ntlike-drivers-packs-get) | Télécharge et extrait le pack de pilotes d'un modèle. | tous ; Windows pour extraire un `.exe` |
-| [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses d'un preset. | tous |
+| [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses d'un preset Windows. | tous |
 | [`answer generate`](#ntlike-answer-generate) | Écrit le fichier de réponses d'un preset Linux. | tous |
 | [`answer validate`](#ntlike-answer-validate) | Contrôle un fichier de réponses. | tous |
 | [`download list`](#ntlike-download-list) | Liste les images proposées. | tous |
@@ -123,17 +132,17 @@ ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --yes
 | [`pxe linux`](#ntlike-pxe-linux) | Prépare l'installation par le réseau d'une ISO Linux (HTTP ou NFS, script iPXE). | tous |
 | [`pxe test`](#ntlike-pxe-test) | Joue le démarrage réseau de chaque type de poste ; code de sortie 1 en cas de problème. | tous |
 | [`wds status`](#ntlike-wds-status) | Affiche l'état et les images d'un serveur WDS. | Windows |
-| [`wds scripts`](#ntlike-wds-scripts) | Génère les scripts et fichiers de réponses WDS d'un preset. | tous |
-| [`network-kit generate`](#ntlike-network-kit-generate) | Génère le partage et les scripts du kit d'un preset. | tous |
+| [`wds scripts`](#ntlike-wds-scripts) | Génère les scripts et fichiers de réponses WDS d'un preset Windows. | tous |
+| [`network-kit generate`](#ntlike-network-kit-generate) | Génère le partage et les scripts du kit d'un preset Windows. | tous |
 | [`info`](#ntlike-info) | Affiche les éditions d'une source, ou le système et les variantes d'une image Linux. | Windows, administrateur ; tous pour Linux |
 | [`image list`](#ntlike-image-list) | Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX, ou les couches d'une image Linux. | Windows, administrateur ; tous pour Linux |
 | [`image mount`](#ntlike-image-mount) | Monte une image dans un dossier vide. | Windows, administrateur |
-| [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'une image montée : applications, services, tâches, pilotes, paquets. | tous |
+| [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes ou fichiers. | tous |
 | [`image unmount`](#ntlike-image-unmount) | Démonte une image, avec (`--commit`) ou sans (`--discard`) ses modifications. | Windows, administrateur |
 | [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
 | [`image remount`](#ntlike-image-remount) | Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage). | Windows, administrateur |
 | [`image cleanup`](#ntlike-image-cleanup) | Supprime les points de montage orphelins ou endommagés. | Windows, administrateur |
-| [`iso create`](#ntlike-iso-create) | Crée un ISO amorçable. | Windows, administrateur ; tous avec `--what-if` |
+| [`iso create`](#ntlike-iso-create) | Crée un ISO Windows amorçable. | Windows, administrateur ; tous avec `--what-if` |
 | [`usb list`](#ntlike-usb-list) | Liste les clés USB et les cartes SD. | Windows |
 | [`usb create`](#ntlike-usb-create) | Crée une clé USB amorçable. | Windows, administrateur |
 | [`secret protect`](#ntlike-secret-protect) | Chiffre un secret (DPAPI, Windows) et affiche l'objet JSON à coller dans un preset. | Windows |
@@ -189,7 +198,7 @@ peut rester montée ; voyez `ntlike image mounted`, `ntlike image unmount --dir 
 
 ### Utilisation hors Windows
 
-- Les éditions de la source ne sont pas lues : amd64 est supposé, et `--strict` échoue sur les avertissements qui en
+- Les éditions d'une source Windows ne sont pas lues : amd64 est supposé, et `--strict` échoue sur les avertissements qui en
   découlent (`NTL-REG-012`, `NTL-ISO-003`).
 - Les chemins Windows ne sont pas vérifiés.
 - `--preset-dir D:\Presets` indique où sera le preset sur l'ordinateur de construction.
@@ -237,7 +246,7 @@ Le script exporté par `export-script` a ses propres codes :
 | `<preset>` | Fichier preset (`*.ntlike.json`). |
 | `-s`, `--source <CHEMIN>` | ISO, dossier de support, fichier `.wim`, `.esd` ou `.swm`, ou image Linux. Obligatoire pour `plan`, `build` et `export-script`. |
 | `-i`, `--index <INDEX>` | Édition à traiter ; répétable. Linux : numéro, identifiant ou nom de la variante. Par défaut : toutes. |
-| `-w`, `--workspace <DOSSIER>` | Espace de travail, sur un disque local NTFS. Par défaut : `C:\NTLike`. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail, sur un disque local (NTFS sous Windows). Par défaut : `C:\NTLike`, ou `~/NTLike` pour une image Linux construite sous Linux. |
 | `--preset-dir <DOSSIER>` | Dossier du preset sur l'ordinateur de construction (jeton [`{preset}`](presets.md#chemins-et-jetons)). |
 | `--in-place` | Modifie le dossier de support sur place, sans le copier. |
 | `--iso <CHEMIN>` | ISO à créer, au lieu de celui du preset ; `{output}` désigne le dossier `Output` de l'espace de travail. |
@@ -248,6 +257,9 @@ Le script exporté par `export-script` a ses propres codes :
 
 Les images Linux se construisent sous Linux : dans WSL 2, sur cet ordinateur ou sur une machine SSH. Sans option, les réglages de
 [`linux set`](#ntlike-linux-set) servent ; ils sont communs avec la fenêtre.
+
+`plan`, `validate`, `build`, `export-script` et `fog capture` acceptent ces options, sans effet sur un preset Windows. `plan`, `validate` et
+`export-script` n'emploient pas ce système : ils lisent eux-mêmes l'image.
 
 | Option | Description |
 |---|---|
@@ -283,19 +295,24 @@ Crée un preset, vide ou à partir d'un [modèle](presets.md#modèles-fournis).
 | `--force` | Remplace le fichier s'il existe déjà. |
 | `-n`, `--name <NOM>` | Nom du preset. Par défaut : celui du modèle ou du fichier. |
 | `-o`, `--output <FICHIER>` | Fichier à créer. Par défaut : sortie standard. |
+| `-s`, `--source <IMAGE>` | Image à modifier : elle donne le système du preset. |
+| `--system <SYSTEME>` | Système d'un preset vide : `windows` (par défaut) ou `linux`. |
 | `-t`, `--template <MODELE>` | Modèle de départ (`ntlike preset templates`). |
 
 ```powershell
 ntlike preset new -o poste.ntlike.json --name "Poste de travail"
 ntlike preset new --template windows11-pro-allege -o poste.ntlike.json
+ntlike preset new --source D:\ISO\ubuntu.iso -o serveur.ntlike.json
+ntlike preset new --template linux-serveur-minimal -o serveur.ntlike.json
 ```
 
 ### `ntlike preset templates`
 
-Liste les modèles. `--json` : objets `id`, `fileName`, `name` et `description`.
+Liste les modèles, ceux qui conviennent à l'image de `-s`, `--source <IMAGE>` d'abord. `--json` : objets `id`, `fileName`, `system`
+(`windows` ou `linux`), `name` et `description`.
 
 ```powershell
-ntlike preset templates
+ntlike preset templates --source D:\ISO\ubuntu.iso
 ntlike preset templates --json
 ```
 
@@ -348,7 +365,7 @@ ntlike preset schema -o presets.schema.json
 Contrôle un preset et, avec `--source`, le plan qu'il produit. Les [codes des
 problèmes](presets.md#validation-et-codes-des-problèmes) sont stables.
 
-En plus des [options communes](#preset-source-et-espace-de-travail) :
+En plus des [options communes](#preset-source-et-espace-de-travail) et du [choix du système Linux](#choix-du-système-linux) :
 
 | Option | Description |
 |---|---|
@@ -390,8 +407,7 @@ ntlike validate poste.ntlike.json --json
 ## Construction
 
 `plan`, `build` et `export-script` partent du même plan et acceptent les
-[options communes](#preset-source-et-espace-de-travail). `build` et `export-script` emploient, pour une
-image Linux, le [système choisi](#choix-du-système-linux).
+[options communes](#preset-source-et-espace-de-travail) et le [choix du système Linux](#choix-du-système-linux).
 
 ### `ntlike plan`
 
@@ -460,8 +476,9 @@ l'image est restée montée.
 
 ### `ntlike export-script`
 
-Exporte le plan en script Windows PowerShell 5.1, ou bash pour une image Linux. L'ordinateur de construction n'a pas besoin de
-NTLike, sauf pour publier, capturer ou envoyer des pilotes sur FOG.
+Exporte le plan en script Windows PowerShell 5.1 ou, pour une image Linux, en script bash (`.sh`) ou en script PowerShell qui le lance dans
+WSL (`.ps1`) : l'extension de `--output` choisit. L'ordinateur de construction n'a pas besoin de NTLike, sauf pour publier, capturer ou
+envoyer des pilotes sur FOG.
 
 | Option | Description |
 |---|---|
@@ -642,6 +659,12 @@ ntlike linux set --linux-host auto --cache-limit 40
 | `features` | `fonctionnalités` | Fonctionnalités facultatives | `components.disableFeatures` |
 | `packages` | `paquets` | Paquets de composants | `components.removePackages` |
 | `software` | `logiciels` | Logiciels à installer | `postSetup.software` |
+| `linux-settings` | | Réglages de Linux | `linux.settings.apply` |
+| `linux-services` | | Services de Linux | `linux.services.disable` ou `mask` |
+| `linux-remove` | | Groupes de paquets à retirer | `linux.packages.removeGroups` |
+| `linux-install` | | Groupes de paquets à ajouter | `linux.packages.installGroups` |
+| `linux-repositories` | | Dépôts d'éditeurs | `linux.repositories.add` ou `linux.flatpaks.remotes` |
+| `linux-software` | | Logiciels pour Linux | `linux.packages.install` ou `linux.software.items` |
 
 ### `ntlike catalog list`
 
@@ -649,7 +672,8 @@ ntlike linux set --linux-host auto --cache-limit 40
 |---|---|
 | `--build <NUMERO>` | Ne garde que les entrées qui concernent cette build de Windows (ex. 26100). |
 | `--category <CATEGORIE>` | Catégorie, ou une partie de son nom (casse et accents ignorés). |
-| `--recommended` | Réglages recommandés seulement (catalogue tweaks). |
+| `--distribution <NOM>` | Catalogues Linux : entrées de cette distribution, avec leurs valeurs (« ubuntu 24.04 »). Sans elle, valeurs d'Ubuntu. |
+| `--recommended` | Réglages recommandés seulement (tweaks, linux-settings). |
 | `--search <TEXTE>` | Entrées qui contiennent ces mots. |
 | `--json` | Sortie JSON (liste des entrées, avec la valeur à écrire dans un preset). |
 
@@ -657,25 +681,28 @@ ntlike linux set --linux-host auto --cache-limit 40
 ntlike catalog list tweaks --category confidentialité --recommended
 ntlike catalog list services --search télémétrie
 ntlike catalog list software --json
+ntlike catalog list linux-remove --distribution "ubuntu 24.04"
 ```
 
 | Propriété JSON | Contenu |
 |---|---|
-| `kind`, `id`, `name`, `description`, `category` | Catalogue, identifiant, nom, description et catégorie. |
+| `kind`, `id`, `name`, `description`, `category` | Catalogue (`tweaks`…, `linuxSettings`, `linuxServices`, `linuxRemove`, `linuxInstall`, `linuxRepositories`, `linuxSoftware`), identifiant, nom, description et catégorie. |
 | `risk` | `safe`, `caution`, `risky` ou `dangerous`. |
 | `reference` | Nom technique : service, application, paquet, identifiant winget. |
 | `recommended`, `protected` | Réglage recommandé ; composant dont Windows dépend (avertissement). |
 | `notes`, `minBuild`, `maxBuild`, `tags` | Remarques, builds concernées et étiquettes. |
 | `presetPath`, `presetValues` | Liste du preset et valeurs à y ajouter. |
+| `presetAlso` | Autres listes à remplir (`path`, `values`), comme le dépôt d'un logiciel. |
 
 ### `ntlike catalog show`
 
-Détaille une entrée et ce qu'il faut écrire dans un preset. `--json` ajoute l'entrée complète (`entry`) aux propriétés de
+Détaille une entrée et ce qu'il faut écrire dans un preset ; `--distribution <NOM>` comme dans `catalog list`. `--json` ajoute l'entrée complète (`entry`) aux propriétés de
 [`catalog list`](#ntlike-catalog-list).
 
 ```powershell
 ntlike catalog show tweaks privacy.disable-telemetry
 ntlike catalog show services DiagTrack
+ntlike catalog show linux-software microsoft-edge --distribution debian
 ```
 
 ```text
@@ -685,7 +712,8 @@ ntlike catalog show services DiagTrack
 
 ## Mises à jour
 
-Ces commandes interrogent le catalogue Microsoft Update (`www.catalog.update.microsoft.com`). Les réponses sont
+Mises à jour de Windows. Celles d'une image Linux viennent de ses dépôts, à la construction
+([`linux.packages.upgrade`](presets-linux.md)). Ces commandes interrogent le catalogue Microsoft Update (`www.catalog.update.microsoft.com`). Les réponses sont
 gardées quelques heures. Catalogue injoignable, en erreur ou changé : code 8, avec l'adresse à ouvrir dans le navigateur.
 
 ### `ntlike updates list`
@@ -754,6 +782,8 @@ Pour une source, le dossier a la forme attendue par [`updates.online`](presets.m
 placé dans `{workspace}\Updates`, il sert aux constructions sans réseau.
 
 ## Packs de pilotes
+
+Pilotes pour Windows. Ceux d'une image Linux viennent de ses dépôts, avec [`linux.kernel`](presets-linux.md#linuxkernel--noyaux-modules-pilotes-et-microprogrammes).
 
 ### `ntlike drivers packs search`
 
@@ -841,12 +871,12 @@ quel ; `-o` est alors obligatoire.
 
 ### `ntlike answer generate`
 
-Écrit les [réponses d'installation](presets-linux.md) d'un preset Linux : autoinstall ou preseed, selon l'installeur de
-l'image. L'image facultative suit le preset. En plus des [options communes](#preset-source-et-espace-de-travail) :
+Écrit les [réponses d'installation](presets-linux.md) d'un preset Linux, dans le format de l'installeur de l'image : autoinstall, preseed,
+kickstart, AutoYaST, Agama ou archinstall. L'image facultative suit le preset. En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
-| `--format <FORMAT>` | Sans image : autoinstall (par défaut), desktop, preseed, ubiquity… |
+| `--format <FORMAT>` | Sans image : autoinstall (par défaut), desktop, preseed, ubiquity, kickstart, autoyast, agama ou archinstall. |
 | `--no-secrets` | Remplace les secrets par des valeurs fictives. |
 | `-o`, `--output <CHEMIN>` | Fichier ou dossier. Par défaut : sortie standard. |
 | `--profile <NOM>` | Autre installation du preset (linux.install.profiles), par son nom. |
@@ -867,7 +897,8 @@ Contrôle un fichier de réponses, et ce qu'il demande à l'image si elle est do
 
 | Option | Description |
 |---|---|
-| `--format <FORMAT>` | autoinstall, desktop, preseed ou ubiquity. Par défaut : reconnu au contenu. |
+| `--format <FORMAT>` | autoinstall, desktop, preseed, ubiquity, kickstart, autoyast, agama ou archinstall. Par défaut : reconnu au contenu. |
+| `--json` | Sortie JSON : `format`, `valid` et `problems` (`error`, faux pour un avertissement, `line` et `message`). |
 
 ```powershell
 ntlike answer validate autoinstall.yaml
@@ -975,7 +1006,7 @@ la liste. Le nom de code vaut la version : `ubuntu/noble`.
 | `--force` | Télécharge à nouveau une image déjà présente. |
 | `--language <LANGUE>` | Langue (fr-FR). |
 | `--no-prepare` | Garde le fichier .esd, sans préparer le support d'installation. |
-| `-o`, `--output <CHEMIN>` | Dossier ou fichier. Par défaut : Images de l'espace de travail (`C:\NTLike`). |
+| `-o`, `--output <CHEMIN>` | Dossier ou fichier. Par défaut : `C:\NTLike\Images` ; hors Windows, dossier courant. |
 | `-y`, `--yes` | Sans confirmation. |
 | `--json` | Sortie JSON. |
 
@@ -1003,7 +1034,7 @@ Télécharge une image Windows ou Linux à partir d'une adresse, par exemple cel
 | `--allow-http` | Accepte une adresse http sans empreinte. |
 | `--force` | Télécharge à nouveau une image déjà présente. |
 | `--no-prepare` | Garde le fichier .esd, sans préparer le support d'installation. |
-| `-o`, `--output <CHEMIN>` | Dossier ou fichier. Par défaut : Images de l'espace de travail (`C:\NTLike`). |
+| `-o`, `--output <CHEMIN>` | Dossier ou fichier. Par défaut : `C:\NTLike\Images` ; hors Windows, dossier courant. |
 | `--sha256 <EMPREINTE>` | Empreinte attendue ; SHA-512, SHA-1 et MD5 aussi, d'après leur longueur. |
 | `-y`, `--yes` | Sans confirmation. |
 | `--json` | Sortie JSON. |
@@ -1024,8 +1055,8 @@ ntlike download page rhel
 
 ### `ntlike software download`
 
-Récupère, sans construire l'image, les logiciels du preset dont l'option `embed` est activée. Un script exporté lance cette
-commande. Un contenu sans version ni empreinte est récupéré une fois par jour.
+Récupère, sans construire l'image, les logiciels du preset (`postSetup.software` ou `linux.software.items`) dont l'option `embed` est
+activée. Un script exporté pour Windows lance cette commande. Un contenu sans version ni empreinte est récupéré une fois par jour.
 
 [Options communes](#preset-source-et-espace-de-travail), et :
 
@@ -1088,7 +1119,7 @@ inscription. Une ligne par élément ; code 7 si l'un d'eux échoue, 3 si le jet
 |---|---|
 | `-o`, `--output <DOSSIER>` | Dossier produit par une construction. Par défaut : Output de l'espace de travail. |
 | `--what-if` | Compare le preset et le serveur, sans rien écrire. |
-| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` pour une image Linux construite sous Linux. |
 | `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
@@ -1111,7 +1142,8 @@ Capture par FOG l'image déjà construite : disque virtuel, machine Hyper-V, tâ
 administrateur, Hyper-V. Relancée, la commande reprend avec la machine déjà prête. Avec la méthode directe (`fog.capture.method`, celle de
 Linux), l'image faite par la construction est envoyée par SSH puis déclarée au serveur, depuis tout système ; celle de Windows est d'abord
 faite, si elle manque, à partir du disque virtuel. Avec les
-[options communes](#preset-source-et-espace-de-travail) :
+[options communes](#preset-source-et-espace-de-travail) et, pour l'image directe de Windows, le
+[choix du système Linux](#choix-du-système-linux) :
 
 | Option | Description |
 |---|---|
@@ -1796,32 +1828,43 @@ ntlike image mount D:\Images\install.wim --index 6 --dir C:\Montage
 ntlike image mount D:\Images\install.wim --index 6 --dir C:\Montage --read-only
 ```
 
-DISM ne monte ni `.esd` ni `.swm` : la commande d'export est alors affichée. Un preset s'applique à une image déjà montée avec
+Une image Linux ne se monte pas : lisez-la avec [`image inventory`](#ntlike-image-inventory). DISM ne monte ni `.esd` ni `.swm` : la commande d'export est alors affichée. Un preset s'applique à une image déjà montée avec
 `--mounted`.
 
 ### `ntlike image inventory`
 
-Liste ce que contient une image montée, sous les noms à écrire dans un preset. Hors Windows ou sans administrateur, les
-applications et les fonctionnalités, lues par DISM, manquent.
+Liste ce que contient un Windows monté ou une image Linux, sous les noms à écrire dans un preset. Hors Windows ou sans administrateur, les
+applications et les fonctionnalités de Windows, lues par DISM, manquent. Une image Linux se lit telle quelle, sur tous les systèmes et sans droits.
 
 | Option | Description |
 |---|---|
-| `--only <LISTE>` | apps, capabilities, features, packages, services, tasks, drivers ou system-apps ; répétable. Par défaut : tout. |
+| `-i`, `--index <VARIANTE>` | Linux : système à lire (numéro, identifiant ou nom). Par défaut : celui que l'image propose. |
+| `--language <LANGUE>` | Linux : couche de cette langue et noms traduits. Par défaut : `fr` pour les noms. |
+| `--live` | Linux : lit la session live. |
+| `--only <LISTE>` | Parties à lire, ci-dessous ; répétable. |
+| `--path <CHEMIN>` | Linux : contenu de ce dossier ; avec `--search`, de ses sous-dossiers aussi. |
 | `--search <TEXTE>` | Nom, titre ou détail qui contient ce texte. |
 | `--json` | Sortie JSON. |
 
 ```powershell
 ntlike image inventory C:\Montage --only apps,services
 ntlike image inventory C:\Montage --search xbox --json
+ntlike image inventory D:\ISO\ubuntu.iso --only packages,snaps --search firefox
+ntlike image inventory D:\ISO\ubuntu.iso --path /etc/netplan
 ```
+
+| `--only` | Windows | Linux |
+|---|---|---|
+| Par défaut | `apps`, `capabilities`, `features`, `packages`, `services`, `tasks`, `drivers`, `system-apps` | `packages`, `apps`, `snaps`, `flatpaks`, `repositories`, `services`, `users`, `groups`, `settings` (réglages du catalogue et leur état), `kernel`, `desktop` |
+| Sur demande | | `modules`, `dconf`, `printers`, `files`, `media` (fichiers du support) |
 
 | Propriété JSON | Contenu |
 |---|---|
-| `kind` | `app`, `capability`, `feature`, `package`, `service`, `task`, `driver` ou `systemApp`. |
+| `kind` | Windows : `app`, `capability`, `feature`, `package`, `service`, `task`, `driver` ou `systemApp`. Linux : `package`, `app`, `snap`, `flatpak`, `repository`, `service`, `user`, `group`, `setting`, `kernel`, `kernelParameter`, `environment`, `session`, `theme`, `iconTheme`, `background`, `module`, `dconf`, `printer`, `file` ou `media`. |
 | `name`, `title` | Nom à écrire dans un preset ; nom affiché. |
-| `state` | État (`installed`, `enabled`…), mode de démarrage d'un service, `inbox` ou `added` pour un pilote. |
+| `state` | État (`installed`, `enabled`…), mode de démarrage d'un service, `inbox` ou `added` pour un pilote ; nature d'un fichier. |
 | `version`, `sizeBytes` | Version et taille. |
-| `detail` | Programme, classe de pilote, nom complet du paquet ; `hidden` pour un paquet masqué. |
+| `detail` | Programme, classe de pilote, nom complet du paquet, `hidden` pour un paquet masqué ; adresse d'un dépôt, valeur d'un réglage, droits d'un fichier. |
 
 ### `ntlike image unmount`
 

@@ -20,6 +20,20 @@ internal static class PresetFiles
         }
     }
 
+    /// <summary>Refuse un preset Linux dans une commande qui ne sert que Windows.</summary>
+    /// <param name="preset">Preset chargé.</param>
+    /// <param name="reason">Ce que la commande ne sait pas faire de Linux.</param>
+    /// <param name="advice">Commande qui convient.</param>
+    /// <exception cref="CliException">Preset Linux.</exception>
+    public static void RequireWindows(Preset preset, string reason, string advice)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        if (preset.System == PresetSystem.Linux)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, reason, advice);
+        }
+    }
+
     /// <summary>Dossier qui contient le preset (jeton <c>{preset}</c>).</summary>
     public static string DirectoryOf(string path) => Path.GetDirectoryName(Path.GetFullPath(path)) ?? Directory.GetCurrentDirectory();
 }

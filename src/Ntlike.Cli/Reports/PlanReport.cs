@@ -36,18 +36,20 @@ internal sealed record PlanActionJson
         {
             Kind = PlanReport.KindOf(action),
             Title = PlanTextRenderer.DescribeAction(action, masker),
-            Path = action switch
+            Path = Local(action switch
             {
                 WriteTextFileAction file => file.Path,
                 CreateDirectoryAction directory => directory.Path,
                 DeletePathAction delete => delete.Path,
                 _ => null,
-            },
-            Source = (action as CopyAction)?.Source,
-            Destination = (action as CopyAction)?.Destination,
+            }),
+            Source = Local((action as CopyAction)?.Source),
+            Destination = Local((action as CopyAction)?.Destination),
             Sensitive = action is WriteTextFileAction { Sensitive: true } or CopyAction { Sensitive: true } ? true : null,
             Details = details.Count == 0 ? null : details,
         };
+
+        string? Local(string? path) => path is null ? null : masker.Apply(path);
     }
 }
 
@@ -127,7 +129,7 @@ internal static class PlanReport
             Preset = plan.PresetName,
             PresetFile = prepared.PresetPath,
             Source = string.IsNullOrWhiteSpace(prepared.Request.SourcePath) ? null : prepared.Request.SourcePath,
-            Workspace = plan.Layout.Root,
+            Workspace = masker.Apply(plan.Layout.Root),
             CreatedAt = plan.CreatedAt,
             HasErrors = plan.HasErrors,
             IssueCounts = IssueCounts.Of(plan.Issues),

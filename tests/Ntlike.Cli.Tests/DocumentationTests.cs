@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using Ntlike.Cli.Commands.AnswerFiles;
 using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Deploy;
@@ -44,6 +45,8 @@ public partial class DocumentationTests
         [typeof(IssueJson)] = "validate",
         [typeof(IssueCounts)] = "validate",
         [typeof(SourceInfoJson)] = "info",
+        [typeof(AnswerCheckJson)] = "answer validate",
+        [typeof(AnswerProblemJson)] = "answer validate",
         [typeof(EditionJson)] = "info",
         [typeof(LinuxImageJson)] = "info",
         [typeof(LinuxVariantJson)] = "info",

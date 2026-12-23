@@ -70,7 +70,13 @@ ntl_need_ntlike() {
 }
 
 # ntl_ntlike COMMANDE… : opération que NTLike réalise lui-même (publication sur FOG…).
-ntl_ntlike() { "$NTL_NTLIKE" "$@" "$NTL_PRESET" --yes --workspace "$(ntl_path @@WORKSPACE@@)" </dev/null; }
+ntl_ntlike() {
+    local preset=$NTL_PRESET workspace
+    workspace=$(ntl_path @@WORKSPACE@@) || return
+    # Dans WSL, le programme de Windows attend des chemins de Windows.
+    case $NTL_NTLIKE in *.exe) preset=$(wslpath -w "$preset") && workspace=$(wslpath -w "$workspace") || return ;; esac
+    "$NTL_NTLIKE" "$@" "$preset" --yes --workspace "$workspace" </dev/null
+}
 
 # ntl_translate FICHIER CHEMIN… : remplace dans un texte des chemins de l'ordinateur d'origine.
 ntl_translate() {

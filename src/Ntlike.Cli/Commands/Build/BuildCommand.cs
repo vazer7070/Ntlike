@@ -24,20 +24,8 @@ internal sealed class BuildCommand(
     PlanRunner runner,
     LinuxHostTrust linux) : AsyncCommand<BuildCommand.Settings>
 {
-    internal sealed class Settings : BuildSettings, ILinuxHostOptions
+    internal sealed class Settings : BuildSettings
     {
-        [CommandOption("--linux-host <HOTE>")]
-        [Description(LinuxHostTexts.Host)]
-        public string? LinuxHost { get; set; }
-
-        [CommandOption("--linux-key <FICHIER>")]
-        [Description(LinuxHostTexts.Key)]
-        public string? LinuxKey { get; set; }
-
-        [CommandOption("--linux-host-key <EMPREINTE>")]
-        [Description(LinuxHostTexts.HostKey)]
-        public string? LinuxHostKey { get; set; }
-
         [CommandOption("--what-if")]
         [Description("Simule : aucune action n'est exécutée.")]
         public bool WhatIf { get; set; }
@@ -172,12 +160,12 @@ internal sealed class BuildCommand(
         {
             if (prepared.Plan.System == PresetSystem.Windows)
             {
-                console.WriteMarkupLine($"Journal DISM : {prepared.Plan.Layout.DismLogFile}");
+                console.WriteMarkupLine($"Journal DISM : {masker.Apply(prepared.Plan.Layout.DismLogFile)}");
             }
 
             if (result.Completed)
             {
-                console.WriteMarkupLine($"Fichiers produits : {prepared.Plan.Layout.OutputDirectory}");
+                console.WriteMarkupLine($"Fichiers produits : {masker.Apply(prepared.Plan.Layout.OutputDirectory)}");
             }
         }
 
@@ -239,7 +227,7 @@ internal sealed class BuildCommand(
                 .Select(e => string.IsNullOrWhiteSpace(e.Info?.Name) ? e.Index.ToString(CultureInfo.InvariantCulture) : $"{e.Index} — {e.Info.Name}")));
         }
 
-        table.AddTextRow("Espace de travail", plan.Layout.Root);
+        table.AddTextRow("Espace de travail", prepared.Masker.Apply(plan.Layout.Root));
         var longSteps = plan.Steps.Count(s => s.IsLongRunning);
         table.AddTextRow("Étapes", plan.Steps.Count.ToString(CultureInfo.InvariantCulture) + (longSteps > 0 ? $" (dont {longSteps} longues)" : string.Empty));
         table.AddTextRow("Mode", settings.WhatIf ? "simulation (rien n'est exécuté)" : "exécution");

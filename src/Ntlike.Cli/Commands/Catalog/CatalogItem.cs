@@ -1,5 +1,8 @@
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Services;
+using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -16,7 +19,19 @@ internal enum CatalogKind
     Features,
     Packages,
     Software,
+
+    LinuxSettings,
+    LinuxServices,
+    LinuxRemove,
+    LinuxInstall,
+    LinuxRepositories,
+    LinuxSoftware,
 }
+
+/// <summary>Éléments à ajouter à une liste du preset.</summary>
+/// <param name="Path">Liste (ex. <c>linux.repositories.add</c>).</param>
+/// <param name="Values">Textes ou objets.</param>
+internal sealed record CatalogWrite(string Path, IReadOnlyList<object> Values);
 
 /// <summary>Entrée de catalogue présentée par la ligne de commande : partie commune, et valeur à écrire dans un preset.</summary>
 /// <param name="Kind">Catalogue.</param>
@@ -26,11 +41,17 @@ internal enum CatalogKind
 /// <param name="PresetValues">Éléments à ajouter à cette liste (texte ou objet).</param>
 internal sealed record CatalogItem(CatalogKind Kind, CatalogEntry Entry, string? Reference, string PresetPath, IReadOnlyList<object> PresetValues)
 {
-    private const string KindList = "tweaks, services, appx, capabilities, features, packages, software";
+    private const string KindList = "tweaks, services, appx, capabilities, features, packages, software, linux-settings, linux-services, linux-remove, linux-install, linux-repositories, linux-software";
+
+    /// <summary>Autres listes à remplir pour la même entrée : le dépôt d'un logiciel Linux.</summary>
+    public IReadOnlyList<CatalogWrite> Also { get; init; } = [];
 
     /// <summary>Entrées d'un catalogue, dans l'ordre du catalogue.</summary>
-    public static IReadOnlyList<CatalogItem> List(CatalogKind kind) => kind switch
+    /// <param name="kind">Catalogue.</param>
+    /// <param name="system">Catalogues Linux : système dont les entrées sont gardées ; null = toutes.</param>
+    public static IReadOnlyList<CatalogItem> List(CatalogKind kind, LinuxImageInfo? system = null) => kind switch
     {
+        _ when LinuxCatalogs.IsLinux(kind) => LinuxCatalogs.List(kind, system),
         CatalogKind.Tweaks => TweakCatalog.Default.Entries
             .Select(e => new CatalogItem(kind, e, null, "registry.tweaks", [e.Id]))
             .ToList(),
@@ -47,7 +68,7 @@ internal sealed record CatalogItem(CatalogKind Kind, CatalogEntry Entry, string?
 
     /// <summary>Catalogue désigné par un argument (singulier ou pluriel, anglais ou français courant).</summary>
     /// <exception cref="CliException">Catalogue inconnu.</exception>
-    public static CatalogKind ParseKind(string? value) => TextSearch.Normalize(value) switch
+    public static CatalogKind ParseKind(string? value) => TextSearch.Normalize(value).Replace(' ', '-') switch
     {
         "tweaks" or "tweak" or "reglages" or "reglage" => CatalogKind.Tweaks,
         "services" or "service" => CatalogKind.Services,
@@ -56,18 +77,28 @@ internal sealed record CatalogItem(CatalogKind Kind, CatalogEntry Entry, string?
         "features" or "feature" or "fonctionnalites" or "fonctionnalite" => CatalogKind.Features,
         "packages" or "package" or "paquets" or "paquet" => CatalogKind.Packages,
         "software" or "logiciels" or "logiciel" => CatalogKind.Software,
+        "linux-settings" or "linuxsettings" or "reglages-linux" => CatalogKind.LinuxSettings,
+        "linux-services" or "linuxservices" or "services-linux" => CatalogKind.LinuxServices,
+        "linux-remove" or "linuxremove" or "linux-removals" => CatalogKind.LinuxRemove,
+        "linux-install" or "linuxinstall" or "linux-groups" => CatalogKind.LinuxInstall,
+        "linux-repositories" or "linuxrepositories" or "depots-linux" or "depots" => CatalogKind.LinuxRepositories,
+        "linux-software" or "linuxsoftware" or "logiciels-linux" => CatalogKind.LinuxSoftware,
         _ => throw new CliException(ExitCodes.InvalidArguments, $"Catalogue inconnu : « {value} ».", $"Catalogues disponibles : {KindList}."),
     };
 
     /// <summary>Entrée désignée par son identifiant, ou par son nom technique ; null si elle n'existe pas.</summary>
-    public static CatalogItem? Find(CatalogKind kind, string id)
+    public static CatalogItem? Find(CatalogKind kind, string id, LinuxImageInfo? system = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         var wanted = id.Trim();
-        var items = List(kind);
+        var items = List(kind, system);
         return items.FirstOrDefault(i => string.Equals(i.Entry.Id, wanted, StringComparison.OrdinalIgnoreCase))
-               ?? items.FirstOrDefault(i => string.Equals(i.Reference, wanted, StringComparison.OrdinalIgnoreCase));
+               ?? items.FirstOrDefault(i => string.Equals(i.Reference, wanted, StringComparison.OrdinalIgnoreCase))
+               ?? items.FirstOrDefault(i => i.Entry is LinuxServiceInfo service && service.Units.Contains(LinuxUnitName.Full(wanted), StringComparer.Ordinal));
     }
+
+    /// <summary>Nom du catalogue sur la ligne de commande.</summary>
+    public static string Argument(CatalogKind kind) => LinuxCatalogs.IsLinux(kind) ? "linux-" + kind.ToString()["Linux".Length..].ToLowerInvariant() : kind.ToString().ToLowerInvariant();
 
     /// <summary>Vrai si l'entrée correspond aux filtres (vides = ignorés).</summary>
     public bool Matches(string? search, string? category, int? build) =>
@@ -76,10 +107,10 @@ internal sealed record CatalogItem(CatalogKind Kind, CatalogEntry Entry, string?
         && TextSearch.Matches(search, [Entry.Id, Entry.Name, Entry.Description, Entry.Category, Entry.Notes, Reference, .. Entry.Tags]);
 
     /// <summary>Réglage recommandé pour la plupart des postes.</summary>
-    public bool Recommended => Entry is TweakEntry { Recommended: true };
+    public bool Recommended => Entry is TweakEntry { Recommended: true } or LinuxSetting { Recommended: true };
 
-    /// <summary>Composant dont Windows dépend.</summary>
-    public bool Protected => Entry is ComponentCatalogEntry { Protected: true };
+    /// <summary>Composant dont le système dépend.</summary>
+    public bool Protected => Entry is ComponentCatalogEntry { Protected: true } or LinuxServiceInfo { IsEssential: true };
 
     /// <summary>Libellé français d'un niveau de risque (identique à l'interface graphique).</summary>
     public static string RiskLabel(RiskLevel risk) => risk switch
@@ -149,6 +180,9 @@ internal sealed record CatalogItemJson
     /// <summary>Éléments à ajouter à cette liste.</summary>
     public IReadOnlyList<object>? PresetValues { get; init; }
 
+    /// <summary>Autres listes à remplir pour la même entrée.</summary>
+    public IReadOnlyList<CatalogWrite>? PresetAlso { get; init; }
+
     /// <summary>Entrée complète, telle qu'elle figure dans le catalogue (<c>catalog show</c>).</summary>
     public object? Entry { get; init; }
 
@@ -173,6 +207,7 @@ internal sealed record CatalogItemJson
             Tags = entry.Tags.Count == 0 ? null : entry.Tags,
             PresetPath = item.PresetValues.Count == 0 ? null : item.PresetPath,
             PresetValues = item.PresetValues.Count == 0 ? null : item.PresetValues,
+            PresetAlso = item.Also.Count == 0 ? null : item.Also,
             Entry = complete ? entry : null,
         };
     }

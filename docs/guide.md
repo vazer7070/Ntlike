@@ -20,7 +20,7 @@ agissent aussi directement sur les serveurs, et **Clé USB…** sur la clé.
 
 ![Accueil](images/accueil.png)
 
-Ouvrir une image, un preset, ou un des cinq [modèles](presets.md#modèles-fournis). Une image ou un preset se dépose aussi sur cette page.
+Ouvrir une image, un preset, ou un des dix [modèles](presets.md#modèles-fournis). Une image ou un preset se dépose aussi sur cette page.
 
 ### Page Source
 

@@ -72,6 +72,7 @@ internal static class UpdateSource
 {
     public static async Task<UpdateTarget> ReadAsync(string source, int? index, IHostEnvironment host, SourceInspector inspector, IAnsiConsole notes, CancellationToken cancellationToken)
     {
+        LinuxImages.Refuse(host, source, "Linux se met à jour pendant la construction : linux.packages.upgrade.", cancellationToken);
         host.RequireElevatedWindows("La lecture d'une source", "Sur un autre système, cherchez par texte ou par numéro KB : « ntlike updates search ».");
         var inspection = await inspector.InspectAsync(source, index is { } one ? [one] : [], notes.WriteNote, cancellationToken).ConfigureAwait(false);
         var image = index is null ? inspection.Images.FirstOrDefault() : ImageArguments.Select(inspection.Images, [index.Value], inspection.ImageFile)[0];

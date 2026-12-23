@@ -116,6 +116,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
         var messages = settings.Output is null ? errors.Console : console;
         var options = new PlanPreparationOptions(settings.NoSecrets ? SecretMode.Placeholder : SecretMode.Resolve, InspectSource: true, RequireInspection: false);
         var prepared = await preparer.PrepareContextAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
+        PresetFiles.RequireWindows(prepared.Preset, "Ce preset est pour Linux.", "Utilisez « ntlike answer generate ».");
         var unattend = prepared.Preset.Unattend;
         if (settings.Architecture is not null)
         {
@@ -136,7 +137,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
             : ReadCustomFile(prepared, planContext, scenario);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var masker = prepared.Secrets.CreateMasker();
+        var masker = prepared.CreateMasker();
         foreach (var note in prepared.Notes)
         {
             messages.WriteNote(note);

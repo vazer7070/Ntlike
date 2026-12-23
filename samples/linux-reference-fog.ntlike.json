@@ -1,0 +1,66 @@
+{
+  "$schema": "../docs/presets.schema.json",
+  "schemaVersion": 1,
+  "name": "Linux : référence FOG",
+  "description": "Image FOG écrite par la construction, sans machine ni capture, puis envoyée au serveur par SSH et déclarée dans FOG ; chaque poste prend au déploiement le nom de son hôte. Le mot de passe du compte est demandé à la construction ; jetons de l'API et mot de passe SSH lus dans des variables d'environnement. À adapter : serveur FOG, compte SSH et empreinte de sa clé.",
+  "system": "linux",
+  "author": "NTLike",
+  "linux": {
+    "packages": {
+      "removeGroups": [ "error-reports", "ubuntu-pro" ],
+      "installGroups": [ "ssh-server" ],
+      "upgrade": "all",
+      "automaticUpdates": "security"
+    },
+    "identity": {
+      "language": "fr_FR.UTF-8",
+      "keyboardLayout": "fr",
+      "timeZone": "Europe/Paris",
+      "accounts": [
+        {
+          "name": "technicien",
+          "fullName": "Technicien de déploiement",
+          "password": { "storage": "prompt", "data": "Mot de passe du compte technicien" },
+          "administrator": true
+        }
+      ]
+    },
+    "security": {
+      "ssh": {
+        "enabled": true,
+        "rootLogin": false
+      }
+    },
+    "output": {
+      "iso": { "enabled": false }
+    }
+  },
+  "deployment": {
+    "fog": {
+      "enabled": true,
+      "serverUrl": "https://fog.contoso.local/fog",
+      "apiToken": { "storage": "environment", "data": "NTLIKE_FOG_API_TOKEN" },
+      "userToken": { "storage": "environment", "data": "NTLIKE_FOG_USER_TOKEN" },
+      "installClient": false,
+      "imageName": "Linux-Ref-NTLike",
+      "imagePath": "LinuxRefNTLike",
+      "osId": 50,
+      "imageTypeId": 1,
+      "partitionTypeId": 1,
+      "storageGroupId": 1,
+      "generateCaptureKit": false,
+      "publish": { "enabled": true },
+      "capture": {
+        "enabled": true,
+        "method": "direct"
+      },
+      "ssh": {
+        "enabled": true,
+        "host": "fog.contoso.local",
+        "userName": "fogproject",
+        "password": { "storage": "environment", "data": "NTLIKE_FOG_SSH_PASSWORD" },
+        "hostKeyFingerprint": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    }
+  }
+}

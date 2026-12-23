@@ -850,7 +850,7 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
 
 ## Modèles fournis
 
-NTLike fournit cinq presets d'exemple, intégrés à l'application comme modèles et copiés dans le dossier `samples/` du
+NTLike fournit dix presets d'exemple, cinq pour Windows et cinq pour [Linux](presets-linux.md), intégrés à l'application comme modèles et copiés dans le dossier `samples/` du
 dépôt. Ils ne contiennent aucun secret en clair (saisie à la construction ou variables d'environnement).
 
 | Fichier | Nom | Scénario |
@@ -860,8 +860,14 @@ dépôt. Ils ne contiennent aucun secret en clair (saisie à la construction ou 
 | `reference-fog-sysprep.ntlike.json` | Référence FOG (capture sysprep) | Image de référence capturée par FOG : client FOG en https, kit de capture, jetons lus dans des variables d'environnement. À fournir à côté du preset : `FOG\fog-agent-x64.msi`. |
 | `deploiement-wds.ntlike.json` | Déploiement WDS | Image importée dans WDS avec un fichier de réponses sans secret, démarrage sur le WinPE du kit réseau. |
 | `kit-deploiement-reseau-winpe.ntlike.json` | Kit de déploiement réseau WinPE | WinPE démarré depuis le menu iPXE de FOG, nom tiré du numéro de série, jonction au domaine après l'installation. |
+| `linux-poste-bureautique.ntlike.json` | Linux : poste bureautique | Ubuntu Desktop en français, sans snap ni jeux : Firefox de Mozilla, LibreOffice, VLC, une imprimante et un partage. |
+| `linux-serveur-minimal.ntlike.json` | Linux : serveur minimal | Ubuntu Server sans snap ni LXD : SSH sans root, pare-feu, réglages durcis, correctifs automatiques, disque en LVM. |
+| `linux-poste-domaine.ntlike.json` | Linux : poste du domaine | Ubuntu Desktop joint à Active Directory au premier démarrage : sessions hors connexion, administrateurs du domaine, partage avec le ticket de l'utilisateur. |
+| `linux-salle-de-classe.ntlike.json` | Linux : salle de classe | Ubuntu Desktop en libre service : session ouverte seule, dossier remis à neuf à chaque démarrage, terminal et extensions bloqués. |
+| `linux-reference-fog.ntlike.json` | Linux : référence FOG | Image FOG écrite par la construction, sans capture, envoyée par SSH et déclarée au serveur ; chaque poste prend le nom de son hôte. |
 
-Adaptez les noms de serveurs, de domaines et de partages (`contoso.local`) avant de les utiliser.
+Ceux de Linux, sauf la référence FOG, installent sans question et effacent le disque. Adaptez les noms de serveurs, de domaines et de partages
+(`contoso.local`) avant de les utiliser.
 
 ## Schéma JSON
 
