@@ -1,6 +1,7 @@
 using Ntlike.App.Services.Integrate;
 using Ntlike.Core.Additions;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -53,7 +54,8 @@ public sealed class AdditionInspector
         ArgumentNullException.ThrowIfNull(query);
         var edition = _session.Mounted?.Info ?? _session.SelectedEdition;
         var request = AnalysisRequest.FromSession(_session, query.Sections) with { Edition = edition };
-        return await Task.Run(() => Inspect(query, request, cancellationToken), cancellationToken).WaitAsync(cancellationToken);
+        var linux = _session.LinuxImage;
+        return await Task.Run(() => Inspect(query, request, linux, cancellationToken), cancellationToken).WaitAsync(cancellationToken);
     }
 
     /// <summary>Lit un fichier de l'ordinateur ; null s'il est absent, illisible ou plus gros que la limite.</summary>
@@ -72,9 +74,10 @@ public sealed class AdditionInspector
         }, cancellationToken).WaitAsync(cancellationToken);
     }
 
-    private AdditionReport Inspect(AdditionQuery query, AnalysisRequest request, CancellationToken cancellationToken)
+    private AdditionReport Inspect(AdditionQuery query, AnalysisRequest request, LinuxImageInfo? linux, CancellationToken cancellationToken)
     {
-        var issues = PresetValidator.Validate(request.Preset, PresetValidationContexts.FromCatalogs(request.Edition)).ToList();
+        var validation = request.Preset.System == PresetSystem.Linux ? new PresetValidationContext { LinuxImage = linux } : PresetValidationContexts.FromCatalogs(request.Edition);
+        var issues = PresetValidator.Validate(request.Preset, validation).ToList();
         object? facts = null;
         try
         {
@@ -128,6 +131,7 @@ public sealed class AdditionInspector
         }
 
         var rest = path[itemPath.Length..];
-        return rest.Length == 0 || rest[0] == '.' ? new AdditionIssue(rest.TrimStart('.'), issue) : null;
+        // Un élément de liste (« addresses[1] ») se corrige dans le champ de sa liste.
+        return rest.Length == 0 || rest[0] == '.' ? new AdditionIssue(rest.TrimStart('.').Split('[')[0], issue) : null;
     }
 }

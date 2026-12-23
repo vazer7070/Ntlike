@@ -1,0 +1,14 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxTextAreaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}">
+  <!-- Champ de plusieurs lignes (DataContext : TextFieldViewModel) ; sa hauteur se règle avec MinHeight et MaxHeight. -->
+  <DockPanel ToolTip="{Binding ToolTip}">
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Label}" Style="{StaticResource LabelText}" />
+    <post:FieldIssueLine DockPanel.Dock="Bottom" DataContext="{Binding Issue}" />
+    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CodeTextBox}" infra:Placeholder.Text="{Binding Placeholder}"
+             AutomationProperties.Name="{Binding Label}" />
+  </DockPanel>
+</UserControl>

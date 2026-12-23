@@ -1,0 +1,25 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxTaskView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:linux="clr-namespace:Ntlike.Gui.Views.Linux"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
+             Focusable="False">
+  <!-- Tâche planifiée (DataContext : LinuxTaskViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding TaskName}" />
+    <unattend:SuggestedFieldView DataContext="{Binding Schedule}" />
+    <linux:LinuxTextAreaView DataContext="{Binding Command}" MinHeight="110" />
+    <post:TextFieldView DataContext="{Binding User}" />
+    <CheckBox Content="Active" Style="{StaticResource DetailCheck}" IsChecked="{Binding Starts}" />
+    <CheckBox Content="Rattraper au démarrage une exécution manquée" Style="{StaticResource DetailCheck}" IsChecked="{Binding Persistent}" />
+  </StackPanel>
+</UserControl>
