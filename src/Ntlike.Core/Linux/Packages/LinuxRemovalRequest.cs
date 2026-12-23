@@ -9,6 +9,9 @@ public sealed record LinuxRemovalRequest
     /// <summary>Groupe qui retire snapd.</summary>
     public const string SnapdGroup = "snapd";
 
+    /// <summary>Groupe qui retire les langues non gardées.</summary>
+    internal const string LanguagesGroup = "other-languages";
+
     /// <summary>Paquets sans lesquels les étapes suivantes échoueraient : leur retrait attend la fin. Même liste que <c>NTL_BASE_PACKAGES</c>.</summary>
     internal static readonly string[] BasePackages =
     [

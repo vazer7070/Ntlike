@@ -62,7 +62,7 @@ public sealed class LinuxNavigationTests : IDisposable
         _host.Session.LoadPreset(new Preset { System = PresetSystem.Linux }, null);
         var page = _host.Get<LinuxPackagesViewModel>();
 
-        Assert.Equal(2, page.Removed.AddRange(["libX11", "libx11"]));
+        Assert.Equal(2, page.Lists.Removed.Editor.AddRange(["libX11", "libx11"]));
         Assert.Equal(["libX11", "libx11"], _host.Session.Preset.Linux.Packages.Remove);
         Assert.True(_host.Session.IsDirty);
     }

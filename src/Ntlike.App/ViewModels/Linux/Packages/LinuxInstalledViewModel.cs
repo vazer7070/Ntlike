@@ -34,6 +34,7 @@ public sealed partial class LinuxInstalledViewModel : ObservableObject
     private readonly LatestTask _rowsTask = new();
     private readonly LatestTask _previewTask = new();
     private List<LinuxPackageRow> _allRows = [];
+    private bool _isLoading;
 
     public LinuxInstalledViewModel(LinuxPackageChoices choices)
     {
@@ -45,16 +46,12 @@ public sealed partial class LinuxInstalledViewModel : ObservableObject
             OnPropertyChanged(nameof(RemoveUnused));
             OnPropertyChanged(nameof(KeepConfiguration));
         };
-        choices.PropertyChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(IsBusy));
-            OnPropertyChanged(nameof(EmptyText));
-        };
+        choices.PropertyChanged += (_, _) => ShowState();
     }
 
-    public bool IsBusy => _choices.IsBusy;
+    public bool IsBusy => _choices.IsBusy || _isLoading;
 
-    public string EmptyText => _choices.Inventory is { Packages.Count: > 0 } && !IsBusy ? "Aucun paquet" : _choices.EmptyText;
+    public string EmptyText => _choices.Inventory is { Packages.Count: > 0 } && !IsBusy ? "Aucun paquet" : IsBusy && _choices.Inventory is not null ? string.Empty : _choices.EmptyText;
 
     public IReadOnlyList<Choice<LinuxPackageFilter>> Filters { get; } = Choices.ForEnum<LinuxPackageFilter>(f => f switch
     {
@@ -157,6 +154,8 @@ public sealed partial class LinuxInstalledViewModel : ObservableObject
     private async Task LoadAsync(CancellationToken token)
     {
         var rows = new List<LinuxPackageRow>();
+        _isLoading = true;
+        ShowState();
         if (_choices is { Inventory: { } inventory, Target: { } target })
         {
             var applications = inventory.Applications.Where(a => a.Package is not null && !a.IsHidden).ToLookup(a => a.Package, a => a.Name, StringComparer.Ordinal);
@@ -168,10 +167,17 @@ public sealed partial class LinuxInstalledViewModel : ObservableObject
             token.ThrowIfCancellationRequested();
         }
 
-        _allRows = rows;
+        (_allRows, _isLoading) = (rows, false);
         Selection = [];
         ShowEffect();
         ShowRows();
+        ShowState();
+    }
+
+    private void ShowState()
+    {
+        OnPropertyChanged(nameof(IsBusy));
+        OnPropertyChanged(nameof(EmptyText));
     }
 
     private void ShowEffect()

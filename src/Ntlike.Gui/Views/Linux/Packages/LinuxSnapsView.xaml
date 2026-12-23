@@ -70,7 +70,7 @@
       </Grid>
     </DockPanel>
     <Grid Grid.Column="2">
-      <packages:CompactAdditionListView DataContext="{Binding Added}" />
+      <packages:CompactAdditionList DataContext="{Binding Added}" />
     </Grid>
   </Grid>
 </UserControl>

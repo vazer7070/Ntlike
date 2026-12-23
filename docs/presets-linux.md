@@ -437,6 +437,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LPKG-109` | Erreur | Code de langue impossible. |
 | `NTL-LPKG-110` | Avertissement | Arch : ajout sans mise à jour complète. |
 | `NTL-LPKG-111` | Avertissement | Arch : correctifs de sécurité seuls demandés. |
+| `NTL-LPKG-112` | Avertissement | Autres langues retirées sans langue choisie : seul l'anglais reste. |
 | `NTL-LREP-101` | Erreur | Nom de dépôt impossible. |
 | `NTL-LREP-102` | Erreur | Deux dépôts du même nom. |
 | `NTL-LREP-103` | Erreur | Adresse de dépôt ou de miroir absente ou impossible. |

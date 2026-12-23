@@ -1,4 +1,4 @@
-<UserControl x:Class="Ntlike.Gui.Views.Linux.Packages.CompactAdditionListView"
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Packages.CompactAdditionList"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"

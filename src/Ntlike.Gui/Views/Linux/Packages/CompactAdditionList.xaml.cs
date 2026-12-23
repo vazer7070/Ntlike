@@ -6,9 +6,9 @@ using Ntlike.Gui.Infrastructure;
 
 namespace Ntlike.Gui.Views.Linux.Packages;
 
-public partial class CompactAdditionListView : UserControl
+public partial class CompactAdditionList : UserControl
 {
-    public CompactAdditionListView()
+    public CompactAdditionList()
     {
         InitializeComponent();
     }

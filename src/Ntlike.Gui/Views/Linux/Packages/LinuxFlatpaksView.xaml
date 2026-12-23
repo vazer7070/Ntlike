@@ -44,7 +44,7 @@
                 </Style>
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
-            <DataGridTextColumn Header="Identifiant" Width="*" Binding="{Binding Detail, Mode=OneWay}">
+            <DataGridTextColumn Header="Identifiant" Width="*" MinWidth="94" Binding="{Binding Detail, Mode=OneWay}">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
                   <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
@@ -68,19 +68,12 @@
                    Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
       </Grid>
     </DockPanel>
-    <Grid Grid.Column="2">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="*" />
-        <RowDefinition Height="12" />
-        <RowDefinition Height="*" />
-      </Grid.RowDefinitions>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel Margin="0,0,10,0">
-          <ContentControl Content="{Binding Added}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0" />
-          <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
-        </StackPanel>
-      </ScrollViewer>
-      <packages:CompactAdditionListView Grid.Row="2" DataContext="{Binding Remotes}" />
-    </Grid>
+    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="0,0,10,0">
+        <ContentControl Content="{Binding Added}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+        <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
+        <packages:CompactAdditionList DataContext="{Binding Remotes}" Margin="0,14,0,0" />
+      </StackPanel>
+    </ScrollViewer>
   </Grid>
 </UserControl>

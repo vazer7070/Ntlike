@@ -1,6 +1,7 @@
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Linux.Packages;
 

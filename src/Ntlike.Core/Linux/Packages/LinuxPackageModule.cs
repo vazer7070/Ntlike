@@ -86,6 +86,12 @@ public sealed partial class LinuxPackageModule : LinuxModule
             }
         }
 
+        if (LinuxRemovalRequest.KeptLanguages(context.Options).Count == 0
+            && (options.RemoveGroups.Contains(LinuxRemovalRequest.LanguagesGroup) || options.Remove.Exists(l => l?.Contains("{l}", StringComparison.Ordinal) == true)))
+        {
+            context.Warn("NTL-LPKG-112", "linux.packages.languages", "Aucune langue choisie : seul l'anglais reste.");
+        }
+
         if (context.Family == LinuxFamily.Arch)
         {
             if (options.Upgrade == LinuxUpgrade.None && options.Install.Count + options.InstallGroups.Count > 0)
