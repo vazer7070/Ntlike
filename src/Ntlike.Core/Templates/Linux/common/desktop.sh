@@ -232,6 +232,30 @@ ntl_desktop_keep() {
     while IFS= read -r name; do apt-mark manual "$name" >/dev/null; done < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' "${keep[@]}" 2>/dev/null | sed -n 's/^installed //p' | sort -u)
 }
 
+# ntl_desktop_dnf_remove PAQUET… : dnf refuse de retirer un paquet protégé (gnome-shell sur Fedora Workstation). La protection est levée pour
+# ces paquets seulement ; ceux dont un autre paquet protégé a besoin restent.
+ntl_desktop_dnf_remove() {
+    local log guarded name code=0 kept=()
+    log=$(mktemp)
+    # dnf 5 a d'autres listes que ces fichiers. Une virgule en tête remplace la liste au lieu de la compléter.
+    guarded=$({
+        printf 'dnf\nyum\n'
+        cat /etc/dnf/protected.d/*.conf /etc/yum/protected.d/*.conf 2>/dev/null || true
+        { sed -nE 's/^protected_packages *= *//p' /etc/dnf/dnf.conf 2>/dev/null; dnf --dump-main-config 2>/dev/null | sed -n 's/^protected_packages = //p'; } | tr -s ', ' '\n' || true
+    } | grep -E '^[A-Za-z0-9][A-Za-z0-9_.+-]*$' | sort -u | { grep -vxF -- "$(printf '%s\n' "$@")" || true; } | paste -sd ,)
+    LC_ALL=C dnf -y "--setopt=protected_packages=,$guarded" remove "$@" 2>&1 | tee "$log" || code=$?
+    if [ "$code" != 0 ] && grep -q 'protected packages: ' "$log"; then
+        code=0
+        for name in "$@"; do
+            rpm -q --quiet "$name" || continue
+            LC_ALL=C dnf -y "--setopt=protected_packages=,$guarded" remove "$name" 2>&1 || kept+=("$name")
+        done
+        [ ${#kept[@]} -eq 0 ] || ntl_warn "Gardés, un paquet protégé en dépend : ${kept[*]}"
+    fi
+    rm -f -- "$log"
+    return "$code"
+}
+
 # ntl_desktop_remove ENVIRONNEMENT… : paquets, dépendances devenues inutiles et gestionnaires de connexion qui ne servent plus.
 ntl_desktop_remove() {
     local name manager list=()
@@ -247,7 +271,7 @@ ntl_desktop_remove() {
             apt-get -y -q --allow-remove-essential purge "${list[@]}"
             apt-get -y -q --purge autoremove
             ;;
-        redhat) dnf -y remove "${list[@]}" ;;
+        redhat) ntl_desktop_dnf_remove "${list[@]}" ;;
         suse) zypper --non-interactive remove --clean-deps "${list[@]}" ;;
         arch) pacman -Rcns --noconfirm "${list[@]}" ;;
     esac

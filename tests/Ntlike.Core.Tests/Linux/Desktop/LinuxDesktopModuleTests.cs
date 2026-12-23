@@ -71,6 +71,32 @@ public sealed class LinuxDesktopModuleTests
         Assert.Equal(kept.Split(' ').Order(StringComparer.Ordinal), text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l["garde ".Length..]).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData("rien", "gnome-shell gnome-control-center", "")]
+    [InlineData("gnome-control-center", "gnome-shell", "##ntlike warning Gardés, un paquet protégé en dépend : gnome-control-center")]
+    public void Dnf_removes_the_protected_packages_that_were_asked_for_and_no_other(string needed, string removed, string warning)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Tools = """
+            set -o pipefail
+            rpm() { return 0; }
+            dnf() {
+                if [ "$1" = --dump-main-config ]; then echo 'protected_packages = dnf5,glob:/etc/dnf/protected.d/*.conf,gnome-shell,sudo'; return; fi
+                case ,${2#--setopt=protected_packages=,}, in *,gnome-shell,*) echo 'protected packages: gnome-shell'; return 1 ;; *,sudo,*) ;; *) echo 'sudo sans protection'; return 2 ;; esac
+                shift 3
+                case " $* " in *" $needed "*) echo "protected packages: outil"; return 1 ;; esac
+                echo "retirés : $*"
+            }
+            """;
+        var text = LinuxStepTrial.Functions($"needed={needed}\n" + Tools, "ntl_desktop_dnf_remove gnome-shell gnome-control-center");
+        Assert.Contains($"retirés : {removed}\n", text, StringComparison.Ordinal);
+        Assert.Equal(warning, text.Split('\n').FirstOrDefault(l => l.StartsWith("##", StringComparison.Ordinal)) ?? string.Empty);
+    }
+
     [Fact]
     public void Images_of_the_system_are_not_copied()
     {
