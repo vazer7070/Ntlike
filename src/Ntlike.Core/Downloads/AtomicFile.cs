@@ -12,6 +12,11 @@ internal static class AtomicFile
     /// <summary>Crée un fichier ; faux s'il existe déjà, même créé à l'instant par un autre programme.</summary>
     public static bool TryCreate(string path, byte[] content)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return TryReserve(path, content);
+        }
+
         try
         {
             Store(path, content, temporary => File.Move(temporary, path, overwrite: false));
@@ -20,6 +25,33 @@ internal static class AtomicFile
         catch (IOException) when (File.Exists(path))
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Hors de Windows, <see cref="File.Move(string, string, bool)"/> vérifie puis renomme : deux programmes y prendraient le même nom. Le
+    /// fichier est donc créé vide, ce que le système n'accorde qu'une fois, puis remplacé.
+    /// </summary>
+    private static bool TryReserve(string path, byte[] content)
+    {
+        try
+        {
+            new FileStream(path, FileMode.CreateNew, FileAccess.Write).Dispose();
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            Write(path, content);
+            return true;
+        }
+        catch
+        {
+            TryDelete(path);
+            throw;
         }
     }
 
