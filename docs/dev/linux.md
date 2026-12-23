@@ -165,14 +165,19 @@ modifications, puis `Rebuild` refait l'image. `InstallerMedia` place la charge e
 - Une couche ajoutée porte le nom de sa couche du dessous suivi de `.ntlike` : casper déduit l'empilement de ces noms. Celle de la session live est choisie par
   le paramètre `layerfs-path` des menus.
 - Noyau et initramfs du support changent sur place : les chemins qu'un serveur PXE ou FOG emploie restent valables.
+- Fichiers ajoutés à l'initramfs (`ntl_initrd_place`) : l'archive suit les liens de l'initrd du support (`lib` → `usr/lib`), qu'un dossier du même nom
+  remplacerait, et un script de `scripts/<étape>/` est inscrit dans une copie du fichier `ORDER` de l'image, sans quoi il ne s'exécuterait pas.
+- Le résultat ne remplace jamais la source : `LinuxPlanBuilder` compare chaque chemin de `LinuxMedia.Outputs` (`NTL-ISO-006`), et `ntl_keep_source` suit les
+  liens au moment d'écrire. Une nouvelle sortie doit être dans `Outputs` et appeler `ntl_keep_source`.
 - Dépôt du support (`pool.sh`) : l'image modifiée a une autre clé que celle d'Ubuntu. Les index sont signés d'une clé faite pour la construction, dont seule la
-  partie publique rejoint les systèmes ; la clé privée disparaît avec la session.
+  partie publique rejoint les systèmes ; la clé privée reste en mémoire, dans un dossier au chemin court de `/tmp`, et disparaît après la signature.
 - Commandes au démarrage : une unité systemd posée dans la session live exécute `/ntlike/live-start.sh` du support ; Debian live : un hook de live-config,
   `live/config-hooks/0900-ntlike`.
 - `linux.output.compact` : les fichiers qu'une couche ajoutée cache à tous les systèmes gardés sortent des couches du dessous, refaites.
 
 **Page « Support ».** `LinuxMediaContents` lit la table de l'ISO ; `LinuxMediaRules` applique `linux.media.remove` comme `ntl_iso_plan` : une ligne vise un
-chemin et ce qu'il contient, « * » traverse les dossiers, « ! » l'emporte toujours. Changer l'un change l'autre.
+chemin et ce qu'il contient, « * » traverse les dossiers, « ! » l'emporte toujours. Changer l'un change l'autre. `LinuxMediaModule.Destinations` donne à l'arbre et au plan la place des copies : un fichier
+au nom d'un dossier du support va dans ce dossier. Un fichier absent de l'ordinateur est une erreur du plan, `NTL-LMED-006`.
 
 **Menus de démarrage.** `LinuxBootMenus` lit et change les menus d'après `LinuxImageInfo.Texts` : GRUB (`grub.cfg`, `loopback.cfg`) et isolinux ou syslinux avec
 leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes changements, et le texte qui ne change pas reste au caractère près.
@@ -201,6 +206,7 @@ pour Windows (`DeploymentConditions`, `RestartBehavior`).
 **Réseau.** `ntl_network_interface` retient les cartes, `ntl_network_end` les écrit : une carte une seule fois, avec ses adresses et tous ses VLAN. cloud-init ne
 perd la main que si le preset décrit une carte. Service `networkd` seul : DHCP par défaut (`zz-ntlike-*`, `89-ntlike.network`), effacé par toute autre description.
 Au premier démarrage, `ntl_network_settle` retire des fichiers netplan de l'installeur les seules cartes que le preset décrit.
+Domaines de recherche sans serveur DNS : `[global-dns]` à partir de NetworkManager 1.44, qui l'ignorait avant ; un script de `dispatcher.d` les ajoute alors aux connexions.
 
 **SSH.** Les clés faites pendant la construction (commentaire `root@machine`) quittent l'image, celles d'origine ou copiées y restent ;
 `ntlike-ssh-keys.service` crée celles qui manquent sur chaque poste.

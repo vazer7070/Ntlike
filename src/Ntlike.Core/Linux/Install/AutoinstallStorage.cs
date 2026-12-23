@@ -1,0 +1,309 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+
+namespace Ntlike.Core.Linux.Install;
+
+/// <summary>Clé <c>storage</c> d'un autoinstall : disposition toute faite de Subiquity, sinon liste d'actions de curtin.</summary>
+internal static class AutoinstallStorage
+{
+    /// <summary>Clé lue par <c>storage.py</c>, sur le poste : partitions existantes gardées ou reprises. Subiquity l'ignore.</summary>
+    internal const string HelperKey = "ntlike";
+
+    /// <summary>
+    /// En UEFI, Subiquity veut « grub_device » sur la partition EFI ; en BIOS, curtin poserait alors GRUB dans cette partition.
+    /// Le micrologiciel n'est connu que sur le poste : la clé y est ajoutée avant que Subiquity relise le fichier.
+    /// </summary>
+    internal const string FirmwareCommand = @"[ ! -d /sys/firmware/efi ] || sed -i 's/^\( *\)flag: boot$/&\n\1grub_device: true/' /autoinstall.yaml";
+
+    /// <summary>Les partitions existantes ne se connaissent que sur le poste : <c>storage.py</c> complète la liste avant l'installation.</summary>
+    /// <remarks>
+    /// Subiquity sait seul prendre une place libre, mais pas sur un disque dont les partitions de démarrage sont celles de l'autre micrologiciel ;
+    /// il garde ZFS, qu'une liste d'actions ne sait pas décrire.
+    /// </remarks>
+    public static bool NeedsHelper(LinuxStorage storage) => storage is { IsAsked: false, KeepsExisting: true } && !(storage.IsPlain && storage.Volumes.Any(v => v.FileSystem == "zfs"));
+
+    /// <summary>La place de GRUB dépend du micrologiciel du poste (<see cref="FirmwareCommand"/>) ; <c>storage.py</c> s'en charge aussi.</summary>
+    public static bool NeedsFirmware(LinuxAnswers answers) => answers is { Storage: { IsAsked: false, IsPlain: false }, Install.Firmware: LinuxFirmware.Automatic }
+        && !UsesTpmLayout(answers) && !NeedsHelper(answers.Storage) && answers.Storage.Volumes.Any(v => v.Kind == LinuxVolumeKind.Efi);
+
+    /// <summary>Disque demandé pour le chargeur en BIOS, quand il est donné par son chemin.</summary>
+    public static string? BootDevice(LinuxAnswers answers) => answers.Install.Bootloader?.Trim() is { Length: > 0 } device and not "none" ? device : null;
+
+    public static JsonObject Write(LinuxAnswers answers)
+    {
+        var storage = answers.Storage;
+        var install = answers.Install;
+        if (UsesTpmLayout(answers))
+        {
+            return new JsonObject { ["layout"] = new JsonObject { ["name"] = "hybrid", ["encrypted"] = true, ["match"] = Match(storage.Disks[0]) } };
+        }
+
+        if (storage.IsPlain && !NeedsHelper(storage))
+        {
+            var isLvm = storage.HasGroup && install.FileSystem != "zfs";
+            var layout = new JsonObject { ["name"] = install.FileSystem == "zfs" ? "zfs" : isLvm ? "lvm" : "direct" };
+            if (storage.KeepsExisting)
+            {
+                layout["mode"] = "use_gap";
+                if (storage.Disks[0].Choice is LinuxDiskChoice.Path or LinuxDiskChoice.Name or LinuxDiskChoice.Ssd or LinuxDiskChoice.HardDisk)
+                {
+                    layout["match"] = Match(storage.Disks[0]);
+                }
+            }
+            else
+            {
+                layout["match"] = Match(storage.Disks[0]);
+            }
+
+            if (isLvm)
+            {
+                layout["sizing-policy"] = "all";
+            }
+
+            if (answers.Passphrase() is { } passphrase)
+            {
+                layout["password"] = passphrase;
+            }
+
+            var plain = new JsonObject { ["layout"] = layout };
+            if (install.SwapMegabytes is { } swap)
+            {
+                plain["swap"] = new JsonObject { ["size"] = swap == 0 ? 0 : Size(swap) };
+            }
+
+            return plain;
+        }
+
+        var result = new JsonObject { ["config"] = new Builder(answers).Build() };
+        if (storage.Volumes.Any(v => v.Kind == LinuxVolumeKind.Swap) || install.SwapMegabytes == 0)
+        {
+            result["swap"] = new JsonObject { ["size"] = 0 };
+        }
+        else if (install.SwapMegabytes is { } swap)
+        {
+            result["swap"] = new JsonObject { ["size"] = Size(swap) };
+        }
+
+        if (NeedsHelper(storage))
+        {
+            result[HelperKey] = new JsonObject { ["existing"] = true };
+        }
+
+        return result;
+    }
+
+    /// <summary>Chiffrement ouvert par le TPM sans phrase de passe : seulement la variante de l'image prévue pour cela.</summary>
+    internal static bool UsesTpmLayout(LinuxAnswers answers) => answers.Install.Tpm && !answers.Storage.IsEncrypted && !answers.Storage.IsAsked
+        && answers.Image.Variants.FirstOrDefault(v => v.Id == answers.Install.Variant || (answers.Install.Variant is null && v.IsDefault)) is { Alternates.Count: > 0 };
+
+    private static JsonObject Match(LinuxDiskRule rule) => rule.Choice switch
+    {
+        LinuxDiskChoice.Smallest => new JsonObject { ["size"] = "smallest" },
+        LinuxDiskChoice.Ssd => new JsonObject { ["ssd"] = true, ["size"] = "largest" },
+        LinuxDiskChoice.HardDisk => new JsonObject { ["ssd"] = false, ["size"] = "largest" },
+        LinuxDiskChoice.First => [],
+        LinuxDiskChoice.Path => new JsonObject { ["path"] = rule.Value },
+
+        // Le numéro de série que lit Subiquity commence par le modèle.
+        LinuxDiskChoice.Name => new JsonObject { ["serial"] = rule.Pattern },
+        _ => new JsonObject { ["size"] = "largest" },
+    };
+
+    private static JsonNode Size(int? megabytes) => megabytes is { } value ? value.ToString(CultureInfo.InvariantCulture) + "M" : -1;
+
+    private sealed class Builder(LinuxAnswers answers)
+    {
+        private readonly LinuxStorage _storage = answers.Storage;
+        private readonly JsonArray _actions = [];
+        private readonly List<JsonObject> _mounts = [];
+        private int _containers;
+
+        public JsonArray Build()
+        {
+            var isBios = answers.Install.Firmware != LinuxFirmware.Uefi;
+            var count = _storage.Raid != LinuxRaid.None || (_storage.HasGroup && _storage.Disks.Count > 1) ? _storage.Disks.Count : Math.Max(1, _storage.Volumes.Max(v => v.Disk));
+            for (var i = 1; i <= count; i++)
+            {
+                _actions.Add(new JsonObject
+                {
+                    ["type"] = "disk",
+                    ["id"] = Disk(i),
+                    ["match"] = Match(_storage.Disks[i - 1]),
+                    ["ptable"] = "gpt",
+                    ["preserve"] = _storage.KeepsExisting,
+
+                    // Subiquity refuse une liste sans place pour GRUB : ce disque en BIOS, la partition EFI en UEFI.
+                    ["grub_device"] = isBios && (i == 1 || _storage.Raid != LinuxRaid.None),
+                });
+                if (!_storage.KeepsExisting)
+                {
+                    _actions[^1]!["wipe"] = "superblock-recursive";
+                }
+            }
+
+            // Une phrase de passe, résolue une seule fois.
+            var passphrase = answers.Passphrase();
+            var groups = new List<string>();
+            if (_storage.Raid == LinuxRaid.None)
+            {
+                for (var i = 1; i <= count; i++)
+                {
+                    var disk = i;
+                    var mine = _storage.Volumes.Where(v => !v.IsLogical && v.Disk == disk).ToList();
+                    Fill(Disk(i), mine, _storage.HasGroup && (i == 1 || count == _storage.Disks.Count) ? groups : null, passphrase);
+                }
+            }
+            else
+            {
+                var members = new JsonArray();
+                for (var i = 1; i <= count; i++)
+                {
+                    var number = 0;
+                    foreach (var volume in _storage.Volumes.Where(v => v.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi))
+                    {
+                        // Une seule partition EFI est montée ; curtin remplit celles des autres disques.
+                        Add(Disk(i), $"{Disk(i)}-{++number}", i == 1 ? volume : volume with { Mount = string.Empty });
+                    }
+
+                    var member = $"{Disk(i)}-raid";
+                    _actions.Add(new JsonObject { ["type"] = "partition", ["id"] = member, ["device"] = Disk(i), ["size"] = -1 });
+                    members.Add(member);
+                }
+
+                var inside = _storage.Volumes.Where(v => !v.IsLogical && v.Kind is not (LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi)).ToList();
+                var isWhole = inside.Count + (_storage.HasGroup ? 1 : 0) == 1;
+                var raid = new JsonObject { ["type"] = "raid", ["id"] = "raid", ["name"] = "md0", ["raidlevel"] = Level(_storage.Raid), ["devices"] = members, ["spare_devices"] = new JsonArray() };
+                if (!isWhole)
+                {
+                    raid["ptable"] = "gpt";
+                }
+
+                _actions.Add(raid);
+                if (!isWhole)
+                {
+                    Fill("raid", inside, _storage.HasGroup ? groups : null, passphrase);
+                }
+                else if (_storage.HasGroup)
+                {
+                    groups.Add(Container("raid", passphrase));
+                }
+                else
+                {
+                    Format("raid", inside[0]);
+                }
+            }
+
+            if (groups.Count > 0)
+            {
+                _actions.Add(new JsonObject { ["type"] = "lvm_volgroup", ["id"] = "group", ["name"] = _storage.Group ?? "ubuntu-vg", ["devices"] = new JsonArray([.. groups.Select(g => JsonValue.Create(g))]) });
+                foreach (var volume in _storage.Volumes.Where(v => v.IsLogical))
+                {
+                    var id = "volume-" + volume.Name;
+                    _actions.Add(new JsonObject { ["type"] = "lvm_partition", ["id"] = id, ["volgroup"] = "group", ["name"] = volume.Name, ["size"] = Size(volume.Megabytes) });
+                    Format(id, volume);
+                }
+            }
+
+            foreach (var mount in _mounts.OrderBy(m => (string?)m["path"], StringComparer.Ordinal))
+            {
+                _actions.Add(mount);
+            }
+
+            return _actions;
+        }
+
+        /// <summary>Partitions d'un disque ou d'un RAID ; ce qui prend le reste passe à la fin.</summary>
+        private void Fill(string device, List<LinuxVolume> volumes, List<string>? groups, string? passphrase)
+        {
+            var number = 0;
+            foreach (var volume in volumes.OrderBy(v => v.Megabytes is null))
+            {
+                Add(device, string.Create(CultureInfo.InvariantCulture, $"{device}-{++number}"), volume);
+            }
+
+            if (groups is not null)
+            {
+                var id = $"{device}-lvm";
+                _actions.Add(new JsonObject { ["type"] = "partition", ["id"] = id, ["device"] = device, ["size"] = -1 });
+                groups.Add(Container(id, passphrase));
+            }
+        }
+
+        private void Add(string device, string id, LinuxVolume volume)
+        {
+            var action = new JsonObject { ["type"] = "partition", ["id"] = id, ["device"] = device, ["size"] = Size(volume.Megabytes) };
+            if (volume.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi)
+            {
+                action["flag"] = volume.Kind == LinuxVolumeKind.Efi ? "boot" : "bios_grub";
+                if (volume.Kind == LinuxVolumeKind.Efi && answers.Install.Firmware == LinuxFirmware.Uefi)
+                {
+                    action["grub_device"] = true;
+                }
+            }
+            else if (volume.Kind == LinuxVolumeKind.Swap)
+            {
+                action["flag"] = "swap";
+            }
+
+            if (volume.Partition is { } partition && !string.IsNullOrWhiteSpace(partition.Device))
+            {
+                action[HelperKey] = new JsonObject { ["device"] = partition.Device.Trim(), ["keep"] = partition.Keep };
+            }
+
+            _actions.Add(action);
+            if (volume.Kind != LinuxVolumeKind.BiosBoot)
+            {
+                Format(id, volume);
+            }
+        }
+
+        private string Container(string volume, string? passphrase)
+        {
+            if (passphrase is null)
+            {
+                return volume;
+            }
+
+            var name = string.Create(CultureInfo.InvariantCulture, $"dm_crypt-{_containers++}");
+            _actions.Add(new JsonObject { ["type"] = "dm_crypt", ["id"] = name, ["dm_name"] = name, ["volume"] = volume, ["key"] = passphrase });
+            return name;
+        }
+
+        private void Format(string volume, LinuxVolume item)
+        {
+            var format = new JsonObject { ["type"] = "format", ["id"] = "format-" + volume, ["volume"] = volume, ["fstype"] = item.Kind == LinuxVolumeKind.Efi ? "fat32" : item.FileSystem };
+            if (item.Partition?.Label is { Length: > 0 } label)
+            {
+                format["label"] = label;
+            }
+
+            if (item.Partition is { Keep: true })
+            {
+                format["preserve"] = true;
+            }
+
+            _actions.Add(format);
+            if (item.Mount.Length > 0 || item.Kind == LinuxVolumeKind.Swap)
+            {
+                var mount = new JsonObject { ["type"] = "mount", ["id"] = "mount-" + volume, ["device"] = "format-" + volume, ["path"] = item.Mount };
+                if (item.Partition?.Options is { Length: > 0 } options)
+                {
+                    mount["options"] = options;
+                }
+
+                _mounts.Add(mount);
+            }
+        }
+
+        private static string Disk(int number) => string.Create(CultureInfo.InvariantCulture, $"disk{number}");
+
+        private static int Level(LinuxRaid raid) => raid switch
+        {
+            LinuxRaid.Raid0 => 0,
+            LinuxRaid.Raid5 => 5,
+            LinuxRaid.Raid6 => 6,
+            LinuxRaid.Raid10 => 10,
+            _ => 1,
+        };
+    }
+}

@@ -66,22 +66,7 @@ ntl_disk_kernel() {
 ntl_disk_identity() {
     : >/etc/machine-id
     rm -f -- /var/lib/dbus/machine-id /var/lib/systemd/random-seed /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
-    if command -v sshd >/dev/null && [ -x /usr/bin/ssh-keygen ] && ! ls /usr/lib/systemd/system/sshd-keygen* /usr/lib/systemd/system/sshdgenkeys* >/dev/null 2>&1 &&
-        ! grep -qs sshd-gen-keys-start /usr/lib/systemd/system/sshd.service; then
-        ntl_write /etc/systemd/system/ntlike-ssh-keys.service 0644 '[Unit]
-Description=Clés SSH du poste
-ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
-Before=ssh.service sshd.service ssh.socket sshd.socket
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/ssh-keygen -A
-
-[Install]
-WantedBy=multi-user.target
-'
-        systemctl --root=/ enable ntlike-ssh-keys.service
-    fi
+    ntl_ssh_keys
 }
 
 # ntl_disk_network : sans aucun réglage du réseau, chaque carte filaire prend une adresse par DHCP.

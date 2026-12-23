@@ -16,9 +16,14 @@ public static class LinuxAccounts
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(options);
-        return options.Install is { Enabled: true, AnswerFile: null or "" } && image.Installer != LinuxInstaller.None
-            ? options.Identity.Accounts.FirstOrDefault(a => !a.System && a.Name.Length > 0 && a.Name != "root")
-            : null;
+        return options.Install is { Oem: false } && LinuxAnswers.AreWritten(image, options) ? options.Identity.Accounts.FirstOrDefault(IsOrdinary) : null;
+    }
+
+    /// <summary>Compte d'une personne : ni root, ni un service.</summary>
+    public static bool IsOrdinary(LinuxAccount account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        return account is { System: false, Name.Length: > 0 } && account.Name != "root";
     }
 
     /// <summary>

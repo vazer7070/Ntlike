@@ -34,7 +34,7 @@ ntl_identity_dmi() {
 ntl_identity_mac() {
     local path kind
     for kind in wired any; do
-        for path in "${NTL_NET:-/sys/class/net}"/*; do
+        for path in "${NTL_CARDS:-/sys/class/net}"/*; do
             if [ ! -e "$path/device" ] || [ ! -r "$path/address" ]; then continue; fi
             if [ "$kind" = wired ] && { [ -d "$path/wireless" ] || [ -d "$path/phy80211" ]; }; then continue; fi
             tr -d ':\n' <"$path/address"

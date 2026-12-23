@@ -92,6 +92,24 @@ public sealed class LinuxNetworkScriptTests
         }
     }
 
+    /// <summary>Avant sa version 1.44, NetworkManager ignore [global-dns] sans serveur.</summary>
+    [NonWindowsFact]
+    public void Search_domains_alone_reach_every_version_of_network_manager()
+    {
+        const string dns = "/etc/NetworkManager/conf.d/90-ntlike-dns.conf";
+        static string Version(string version) => $"systemctl() {{ return 1; }}\nntl_network_has() {{ [ \"$1\" = networkManager ]; }}\nNetworkManager() {{ echo {version}; }}";
+        using var trial = new LinuxStepTrial();
+        trial.InRoot(Version("1.42.4"), "ntl_network_dns '' 'exemple.fr lab.exemple.fr'");
+        Assert.False(File.Exists(trial.In(dns)));
+        Assert.Contains("for domain in exemple.fr lab.exemple.fr; do\n", trial.Read("/etc/NetworkManager/dispatcher.d/90-ntlike-search"), StringComparison.Ordinal);
+
+        trial.InRoot(Version("1.44.0"), "ntl_network_dns '' 'exemple.fr lab.exemple.fr'");
+        Assert.Equal("[global-dns]\nsearches=exemple.fr,lab.exemple.fr\n", trial.Read(dns));
+
+        trial.InRoot(Version("1.42.4"), "ntl_network_dns '192.0.2.1 192.0.2.2' ''");
+        Assert.Equal("[global-dns]\n\n[global-dns-domain-*]\nservers=192.0.2.1,192.0.2.2\n", trial.Read(dns));
+    }
+
     /// <summary>netplan absent d'ici est imité : les cartes que le preset ne nomme pas restent à l'installeur.</summary>
     [NonWindowsFact]
     public void Cards_of_the_installer_that_are_not_named_stay()

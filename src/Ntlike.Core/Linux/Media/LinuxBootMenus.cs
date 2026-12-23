@@ -104,7 +104,7 @@ internal sealed class BootMenuChanges(LinuxImageInfo image, LinuxMediaContent co
 
     public IReadOnlyList<string> RemovedInstalled { get; } = content.RemovedInstalledKernelParameters;
 
-    public IReadOnlyList<string> RemovedEntries { get; } = options.RemoveEntries;
+    public IReadOnlyList<string> RemovedEntries { get; } = [.. content.RemovedEntries, .. options.RemoveEntries];
 
     /// <summary>Secondes ; négatif = attend un choix, null = inchangé.</summary>
     public int? Timeout { get; } = options.MenuTimeout;

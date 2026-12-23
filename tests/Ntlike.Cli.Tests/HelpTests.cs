@@ -10,6 +10,8 @@ public class HelpTests
     /// <summary>Commandes attendues : une suppression ou un changement de nom involontaire casse les scripts des utilisateurs.</summary>
     private static readonly string[] ExpectedCommands =
     [
+        "answer generate",
+        "answer validate",
         "build",
         "catalog list",
         "catalog show",

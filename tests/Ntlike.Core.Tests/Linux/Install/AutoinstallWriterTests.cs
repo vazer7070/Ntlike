@@ -1,0 +1,197 @@
+using System.Text.Json.Nodes;
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Tests.Shared;
+using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
+
+namespace Ntlike.Core.Tests.Linux.Install;
+
+public sealed class AutoinstallWriterTests
+{
+    [Fact]
+    public void Default_installation_uses_the_whole_largest_disk()
+    {
+        var root = Yaml(LinuxSamples.UbuntuServer(), Account);
+        Assert.Equal("""{"layout":{"name":"direct","match":{"size":"largest"}}}""", root["storage"]!.ToJsonString());
+        Assert.Equal("paul", (string?)root["identity"]!["username"]);
+        Assert.StartsWith("$6$", (string?)root["identity"]!["password"]);
+        Assert.Equal("reboot", (string?)root["shutdown"]);
+        Assert.Contains("sh /cdrom/ntlike/install.sh", (string?)root["late-commands"]![0]);
+        Assert.DoesNotContain("secret", Of(LinuxSamples.UbuntuServer(), Account), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Common_settings_come_from_the_other_sections()
+    {
+        var root = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Identity.HostName = "poste";
+            o.Identity.Language = "fr_FR.UTF-8";
+            o.Identity.KeyboardLayout = "fr";
+            o.Identity.KeyboardVariant = "oss";
+            o.Identity.TimeZone = "Europe/Paris";
+            o.Repositories.Mirror = "http://miroir.exemple.fr/ubuntu";
+            o.Network.Proxy.Url = "proxy:3128";
+            o.Network.DnsServers.Add("192.168.1.1");
+            o.Network.Interfaces.Add(new() { Match = "aa:bb:cc:dd:ee:ff", Dhcp = false, Addresses = { "192.168.1.10/24" }, Gateways = { "192.168.1.1" } });
+            o.Install.Variant = "Ubuntu Server (minimized)";
+            o.Install.Updates = true;
+            o.Install.End = LinuxInstallEnd.ShutDown;
+        });
+        Assert.Equal("fr_FR.UTF-8", (string?)root["locale"]);
+        Assert.Equal("""{"layout":"fr","variant":"oss"}""", root["keyboard"]!.ToJsonString());
+        Assert.Equal("poste", (string?)root["identity"]!["hostname"]);
+        Assert.Equal("ubuntu-server-minimal", (string?)root["source"]!["id"]);
+        Assert.Equal("http://proxy:3128", (string?)root["proxy"]);
+        Assert.Equal("http://miroir.exemple.fr/ubuntu", (string?)root["apt"]!["mirror-selection"]!["primary"]![0]!["uri"]);
+        var card = root["network"]!["ethernets"]!["ntlike0"]!;
+        Assert.Equal("aa:bb:cc:dd:ee:ff", (string?)card["match"]!["macaddress"]);
+        Assert.Equal("192.168.1.10/24", (string?)card["addresses"]![0]);
+        Assert.Equal("192.168.1.1", (string?)card["nameservers"]!["addresses"]![0]);
+        Assert.Equal("all", (string?)root["updates"]);
+        Assert.Equal("poweroff", (string?)root["shutdown"]);
+    }
+
+    [Fact]
+    public void Encrypted_lvm_uses_the_layout_of_the_installer()
+    {
+        var root = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.Layout = LinuxDiskLayout.Lvm;
+            o.Install.Disk = "SAMSUNG*";
+            o.Install.DiskPassphrase = Plain("phrase");
+            o.Install.SwapMegabytes = 0;
+        });
+        Assert.Equal("""{"layout":{"name":"lvm","match":{"serial":"SAMSUNG*"},"sizing-policy":"all","password":"phrase"},"swap":{"size":"0"}}""", root["storage"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void Partitions_become_actions_in_order()
+    {
+        var root = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/", FileSystem = "xfs" });
+            o.Install.Partitions.Add(new() { Mount = "/home", Megabytes = 20_000, Options = "noatime", Label = "donnees" });
+            o.Install.Partitions.Add(new() { Mount = "swap", Megabytes = 2048 });
+        });
+        var actions = root["storage"]!["config"]!.AsArray();
+        Assert.Equal(["disk1", "disk1-1", "disk1-2", "disk1-3", "disk1-4", "disk1-5"], Ids(actions, "disk").Concat(Ids(actions, "partition")));
+        Assert.Equal(["1M", "512M", "20000M", "2048M", "-1"], actions.Where(a => (string?)a!["type"] == "partition").Select(a => (string?)a!["size"]));
+        Assert.Contains(actions, a => (string?)a!["label"] == "donnees" && (string?)a["fstype"] == "ext4");
+        Assert.Contains(actions, a => (string?)a!["path"] == "/home" && (string?)a["options"] == "noatime");
+        Assert.Equal("0", (string?)root["storage"]!["swap"]!["size"]);
+    }
+
+    [Fact]
+    public void Raid_mirrors_every_disk_and_carries_lvm()
+    {
+        var root = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.Layout = LinuxDiskLayout.Lvm;
+            o.Install.MoreDisks.Add("largest");
+            o.Install.Raid = LinuxRaid.Raid1;
+            o.Install.VolumeGroup = "systeme";
+        });
+        var actions = root["storage"]!["config"]!.AsArray();
+        Assert.Equal(["disk1", "disk2"], Ids(actions, "disk"));
+        var raid = Assert.Single(actions, a => (string?)a!["type"] == "raid")!;
+        Assert.Equal("1", (string?)raid["raidlevel"]);
+        Assert.Equal(["disk1-raid", "disk2-raid"], raid["devices"]!.AsArray().Select(d => (string?)d));
+        Assert.Equal("""["raid"]""", Assert.Single(actions, a => (string?)a!["type"] == "lvm_volgroup")!["devices"]!.ToJsonString());
+
+        // Une seule partition EFI est montée.
+        Assert.Single(actions, a => (string?)a!["path"] == "/boot/efi");
+    }
+
+    [Fact]
+    public void Kept_partitions_are_found_on_the_computer()
+    {
+        var media = Content(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/", Device = "3" });
+            o.Install.Partitions.Add(new() { Mount = "/home", Device = "donnees", Keep = true });
+        });
+        Assert.Contains(media.Files, f => f.Path == "ntlike/storage.py");
+        var text = media.Files.Single(f => f.Path == "ntlike/auto.yaml").Content!;
+        Assert.Contains("early-commands:", text);
+        Assert.Contains("python3 /cdrom/ntlike/storage.py /autoinstall.yaml", text);
+    }
+
+    [Fact]
+    public void Kept_screens_and_asked_disk_stay_interactive()
+    {
+        var root = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.Layout = LinuxDiskLayout.Ask;
+            o.Install.Questions.AddRange(["identity", "mirror", "netcfg/get_hostname"]);
+        });
+        Assert.Equal("""["identity","apt","storage"]""", root["interactive-sections"]!.ToJsonString());
+        Assert.Null(root["storage"]);
+    }
+
+    [Fact]
+    public void Without_account_the_server_gets_none()
+    {
+        Assert.Equal("[]", Yaml(LinuxSamples.UbuntuServer(), _ => { })["user-data"]!["users"]!.ToJsonString());
+        var desktop = Yaml(LinuxSamples.UbuntuDesktop(), o => o.Install.Oem = true);
+        Assert.Null(desktop["identity"]);
+        Assert.Null(desktop["user-data"]);
+    }
+
+    [Fact]
+    public void Each_installation_has_a_menu_entry()
+    {
+        var media = Content(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.KeepManual = false;
+            o.Install.Extra = "ssh:\n  install-server: true";
+            o.Install.Profiles.Add(new() { Name = "Salle 2", HostName = "salle2", Disk = "/dev/sda" });
+        });
+        Assert.Equal(["Installation automatique", "Salle 2"], media.Entries.Select(e => e.Title));
+        Assert.Equal([true, false], media.Entries.Select(e => e.IsDefault));
+        Assert.Equal(["autoinstall", "subiquity.autoinstallpath=/cdrom/ntlike/auto-2.yaml"], media.Entries[1].Parameters);
+        Assert.Equal(["*"], media.RemovedEntries);
+        var second = media.Files.Single(f => f.Path == "ntlike/auto-2.yaml").Content!;
+        Assert.Contains("hostname: salle2", second);
+        Assert.Contains("NTL_HOST=salle2 sh /cdrom/ntlike/install.sh", second);
+        Assert.EndsWith("ssh:\n  install-server: true\n", second);
+    }
+
+    [Fact]
+    public void First_versions_read_the_answers_through_cloud_init()
+    {
+        var image = LinuxSamples.UbuntuServer();
+        image = new() { Kind = image.Kind, Family = image.Family, Distribution = "ubuntu", Version = "20.04.6", Installer = image.Installer, Layers = image.Layers };
+        var media = Content(image, Account);
+        Assert.StartsWith("#cloud-config\nautoinstall:\n  version: 1\n", media.Files.Single(f => f.Path == "ntlike/auto/user-data").Content);
+        Assert.Contains(media.Files, f => f.Path == "ntlike/auto/meta-data");
+        Assert.Contains("ds=nocloud;s=/cdrom/ntlike/auto/", media.Entries[0].Parameters);
+        Assert.Empty(LinuxAnswerWriter.For(image.Installer)!.Validate(media.Files.Single(f => f.Path == "ntlike/auto/user-data").Content!, image));
+    }
+
+    [Theory]
+    [InlineData("version: 1\nidentity: {username: a, hostname: b}\n", 2, "identity.password")]
+    [InlineData("version: 2\nuser-data: {}\n", 1, "version")]
+    [InlineData("version: 1\nuser-data: {}\nstorag: {}\n", 3, "storag")]
+    [InlineData("version: 1\nuser-data: {}\nshutdown: halt\n", 3, "shutdown")]
+    [InlineData("version: 1\nuser-data: {}\nstorage:\n  config:\n    - {type: format, id: f, volume: absent, fstype: ext4}\n", 5, "absent")]
+    [InlineData("version: 1\nsource: {id: autre}\nuser-data: {}\n", 2, "autre")]
+    [InlineData("version: 1\n  a: [\n", 2, "YAML")]
+    public void Mistakes_are_found_with_their_line(string text, int line, string word)
+    {
+        var problem = LinuxAnswerWriter.For(Ntlike.Core.Linux.Images.LinuxInstaller.Subiquity)!.Validate(text, LinuxSamples.UbuntuServer()).First();
+        Assert.Equal(line, problem.Line);
+        Assert.Contains(word, problem.Message);
+    }
+
+    private static IEnumerable<string?> Ids(JsonArray actions, string type) => actions.Where(a => (string?)a!["type"] == type).Select(a => (string?)a!["id"]);
+}

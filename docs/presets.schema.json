@@ -5973,6 +5973,57 @@
               "type": "string",
               "default": "largest"
             },
+            "moreDisks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "raid": {
+              "enum": [
+                "none",
+                "raid0",
+                "raid1",
+                "raid5",
+                "raid6",
+                "raid10"
+              ],
+              "default": "none"
+            },
+            "keepExisting": {
+              "type": "boolean",
+              "default": false
+            },
+            "firmware": {
+              "enum": [
+                "automatic",
+                "uefi",
+                "bios"
+              ],
+              "default": "automatic"
+            },
+            "efiMegabytes": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "bootMegabytes": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "bootloader": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "removableBootloader": {
+              "type": "boolean",
+              "default": false
+            },
             "fileSystem": {
               "type": "string",
               "default": "ext4"
@@ -6013,6 +6064,50 @@
               },
               "additionalProperties": false
             },
+            "recoveryPassphrase": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "tpm": {
+              "type": "boolean",
+              "default": false
+            },
+            "eraseDisk": {
+              "type": "boolean",
+              "default": false
+            },
+            "volumeGroup": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "partitions": {
               "type": "array",
               "items": {
@@ -6036,6 +6131,40 @@
                   "keep": {
                     "type": "boolean",
                     "default": false
+                  },
+                  "device": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "options": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "disk": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "lvm": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -6050,6 +6179,52 @@
             "thirdParty": {
               "type": "boolean",
               "default": false
+            },
+            "mirror": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "proxy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "offline": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "oem": {
+              "type": "boolean",
+              "default": false
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "commandsBefore": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "commandsAfter": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removeFromMedia": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             },
             "end": {
               "enum": [
@@ -6070,6 +6245,77 @@
                 "string",
                 "null"
               ]
+            },
+            "profiles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "hostName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "variant": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "layout": {
+                    "enum": [
+                      "wholeDisk",
+                      "lvm",
+                      "custom",
+                      "ask",
+                      null
+                    ]
+                  },
+                  "disk": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fileSystem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "partitions": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/properties/linux/properties/install/properties/partitions/items"
+                    }
+                  },
+                  "end": {
+                    "enum": [
+                      "restart",
+                      "shutDown",
+                      "wait",
+                      null
+                    ]
+                  },
+                  "answerFile": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "extra": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
             }
           },
           "additionalProperties": false

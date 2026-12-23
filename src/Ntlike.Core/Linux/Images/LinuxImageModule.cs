@@ -5,7 +5,8 @@ namespace Ntlike.Core.Linux.Images;
 /// <summary>Systèmes de l'image à modifier et à garder (<c>linux.image</c>).</summary>
 public sealed class LinuxImageModule : LinuxModule
 {
-    private const string NoLanguage = "no-languages";
+    /// <summary>Langue de la couche qui sert à toutes les langues absentes du catalogue, où elle est notée « '' ».</summary>
+    internal const string NoLanguage = "no-languages";
 
     public override string Section => "image";
 

@@ -1,0 +1,382 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Media;
+using Ntlike.Core.Linux.Network;
+using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Planning;
+
+namespace Ntlike.Core.Linux.Install;
+
+/// <summary><c>autoinstall</c> : Ubuntu Server depuis 20.04, Ubuntu Desktop depuis 23.04.</summary>
+/// <remarks>
+/// Les clés sont à la racine du fichier : toutes les versions de Subiquity les lisent ainsi. Langue, comptes et services sont aussi réglés
+/// par NTLike dans l'image ou à la fin de l'installation : rien ici ne dépend de cloud-init, que le preset peut retirer.
+/// </remarks>
+public sealed class AutoinstallWriter : LinuxAnswerWriter
+{
+    /// <summary>Sections que Subiquity sait montrer, avec leur nom dans NTLike quand il diffère.</summary>
+    private static readonly Dictionary<string, string> Sections = new(StringComparer.Ordinal) { ["mirror"] = "apt", ["packages"] = "snaps", ["refresh"] = "refresh-installer" };
+
+    /// <summary>Support vu par l'installeur.</summary>
+    private const string Cdrom = "/cdrom/" + LinuxMedia.PayloadFolder;
+
+    public override IReadOnlyList<LinuxInstaller> Installers { get; } = [LinuxInstaller.Subiquity, LinuxInstaller.DesktopProvision];
+
+    public override string Name => "autoinstall";
+
+    public override string Extension => ".yaml";
+
+    public override string Write(LinuxAnswers answers)
+    {
+        ArgumentNullException.ThrowIfNull(answers);
+        var text = YamlText.Write(Build(answers));
+        var extra = answers.Install.Extra?.ReplaceLineEndings("\n").Trim('\n');
+        return string.IsNullOrWhiteSpace(extra) ? text : text + extra + "\n";
+    }
+
+    /// <summary>Le même fichier pour cloud-init (<c>user-data</c>) : toutes les clés sous <c>autoinstall</c>.</summary>
+    public static string ForCloudInit(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return "#cloud-config\nautoinstall:\n" + string.Concat(text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').Select(l => (l.Length == 0 ? l : "  " + l) + "\n"));
+    }
+
+    /// <summary>Subiquity de 20.04 ne connaît pas <c>subiquity.autoinstallpath</c> : cloud-init lui donne les réponses.</summary>
+    internal static bool UsesCloudInit(LinuxImageInfo image) => image.Version is { } version && (version.StartsWith("20.", StringComparison.Ordinal) || version.StartsWith("18.", StringComparison.Ordinal));
+
+    public override void AddTo(LinuxMediaContent content, LinuxAnswers answers, LinuxFile file)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(answers);
+        ArgumentNullException.ThrowIfNull(file);
+        List<string> parameters = answers.Install.Unattended ? ["autoinstall"] : [];
+        if (answers.Storage.KeepsExisting)
+        {
+            // Avec l'ancien moteur, un disque déjà partitionné n'a aucune place libre.
+            parameters.Add("subiquity-storage-version=2");
+        }
+
+        if (UsesCloudInit(answers.Image))
+        {
+            // Un fichier de l'utilisateur est pris tel quel : « #cloud-config » et « autoinstall: » compris.
+            var folder = $"{LinuxMedia.PayloadFolder}/{answers.Id}";
+            content.Files.Add(file.Content is { } text ? new LinuxFile { Path = folder + "/user-data", Content = ForCloudInit(text), Sensitive = file.Sensitive } : Place(file, folder + "/user-data"));
+            content.Files.Add(new LinuxFile { Path = folder + "/meta-data", Content = "instance-id: ntlike\n" });
+            parameters.Add($"ds=nocloud;s=/cdrom/{folder}/");
+        }
+        else
+        {
+            var path = $"{LinuxMedia.PayloadFolder}/{answers.Id}{Extension}";
+            content.Files.Add(Place(file, path));
+            parameters.Add("subiquity.autoinstallpath=/cdrom/" + path);
+        }
+
+        if (AutoinstallStorage.NeedsHelper(answers.Storage) && !content.Files.Any(f => f.Path == LinuxMedia.PayloadFolder + "/storage.py"))
+        {
+            content.Files.Add(new LinuxFile { Path = LinuxMedia.PayloadFolder + "/storage.py", Content = LinuxShell.Template("install/storage.py") });
+        }
+
+        content.Entries.Add(new LinuxBootEntry(answers.Id, answers.Title) { Parameters = parameters, IsDefault = answers is { IsMain: true, Install.Unattended: true } });
+    }
+
+    public override void Check(LinuxCheckContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var options = context.Options;
+        var install = options.Install;
+        if (install.EraseDisk)
+        {
+            context.Warn("NTL-LINS-130", "linux.install.eraseDisk", "L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires.");
+        }
+
+        if (install.Oem && context.Image?.Installer == LinuxInstaller.Subiquity)
+        {
+            context.Warn("NTL-LINS-131", "linux.install.oem", "Compte au premier démarrage : images de bureau seulement.", "Ubuntu Server n'a pas d'assistant : créez un compte dans le preset.");
+        }
+
+        if (install.Bootloader?.Trim() == "none")
+        {
+            context.Warn("NTL-LINS-132", "linux.install.bootloader", "L'installeur d'Ubuntu pose toujours le chargeur de démarrage.");
+        }
+
+        var family = context.Family ?? LinuxFamily.Debian;
+        var removal = LinuxRemovalRequest.Of(options, family, context.Image?.Distribution, context.Image?.Architecture);
+        if (install.Extra is { Length: > 0 } extra && removal.Lines.Concat(removal.GroupLines).Concat(removal.Alone).Any(l => new LinuxPackagePattern(l).Matches("cloud-init"))
+            && extra.Split('\n').Any(l => l.Split(':')[0] is "user-data" or "snaps" or "ssh" or "ubuntu-pro"))
+        {
+            context.Warn(
+                "NTL-LINS-133", "linux.install.extra", "cloud-init est retiré : user-data, snaps, ssh et ubuntu-pro n'auront aucun effet.",
+                "Ces clés d'autoinstall sont appliquées par cloud-init au premier démarrage. Les réglages de NTLike n'en dépendent pas.");
+        }
+    }
+
+    public override bool Recognizes(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.Split('\n').Any(l => l.TrimEnd() is "autoinstall:" or "version: 1" or "  version: 1");
+    }
+
+    public override IReadOnlyList<LinuxAnswerProblem> Validate(string text, LinuxImageInfo? image = null) => AutoinstallValidator.Validate(text, image);
+
+    private static JsonObject Build(LinuxAnswers answers)
+    {
+        var (install, identity) = (answers.Install, answers.Options.Identity);
+        var root = new JsonObject { ["version"] = 1 };
+        Interactive(root, answers);
+        Text(root, "locale", identity.Language);
+        if (identity.KeyboardLayout is { Length: > 0 } layout)
+        {
+            var keyboard = new JsonObject { ["layout"] = layout };
+            Text(keyboard, "variant", identity.KeyboardVariant);
+            Text(keyboard, "toggle", identity.KeyboardOptions?.Split(',').FirstOrDefault(o => o.StartsWith("grp:", StringComparison.Ordinal))?[4..]);
+            root["keyboard"] = keyboard;
+        }
+
+        Text(root, "timezone", identity.TimeZone);
+        Account(root, answers);
+        var source = new JsonObject();
+        if (install.Variant is { Length: > 0 } variant)
+        {
+            source["id"] = answers.Image.Variants.FirstOrDefault(v => LinuxTargets.IsNamed(v, variant))?.Id ?? variant;
+        }
+
+        if (install.Offline == true)
+        {
+            source["search_drivers"] = false;
+        }
+
+        if (source.Count > 0)
+        {
+            root["source"] = source;
+        }
+
+        if (Network(answers.Options.Network) is { } network)
+        {
+            root["network"] = network;
+        }
+
+        Text(root, "proxy", answers.Proxy);
+        if (Apt(answers) is { Count: > 0 } apt)
+        {
+            root["apt"] = apt;
+        }
+
+        if (!answers.Storage.IsAsked)
+        {
+            root["storage"] = AutoinstallStorage.Write(answers);
+        }
+
+        if (answers.Content.InstalledKernel is { Length: > 0 } kernel)
+        {
+            root["kernel"] = new JsonObject { ["package"] = kernel };
+        }
+
+        if (install.ThirdParty)
+        {
+            root["drivers"] = new JsonObject { ["install"] = true };
+            root["codecs"] = new JsonObject { ["install"] = true };
+        }
+
+        if (install.Offline == true)
+        {
+            root["refresh-installer"] = new JsonObject { ["update"] = false };
+        }
+
+        if (install.Updates == true)
+        {
+            root["updates"] = "all";
+        }
+
+        Commands(root, answers);
+        root["shutdown"] = install.End == LinuxInstallEnd.ShutDown ? "poweroff" : "reboot";
+        return root;
+    }
+
+    private static void Interactive(JsonObject root, LinuxAnswers answers)
+    {
+        var sections = answers.Questions.Where(q => !q.Contains('/', StringComparison.Ordinal)).Select(q => Sections.GetValueOrDefault(q, q)).ToList();
+        if (answers.Storage.IsAsked && !sections.Contains("storage") && !sections.Contains("*"))
+        {
+            sections.Add("storage");
+        }
+
+        if (sections.Count > 0)
+        {
+            root["interactive-sections"] = new JsonArray([.. sections.Select(s => JsonValue.Create(s))]);
+        }
+    }
+
+    private static void Account(JsonObject root, LinuxAnswers answers)
+    {
+        if (answers.Account is { } account)
+        {
+            var user = new JsonObject
+            {
+                ["realname"] = string.IsNullOrWhiteSpace(account.FullName) ? account.Name : account.FullName,
+                ["username"] = account.Name,
+                ["hostname"] = answers.HostName ?? (answers.Image.Installer == LinuxInstaller.Subiquity ? "ubuntu-server" : "ubuntu"),
+
+                // Sans mot de passe, le compte reste verrouillé.
+                ["password"] = answers.AccountHash() ?? "!",
+            };
+            root["identity"] = user;
+        }
+        else if (answers.Image.Installer == LinuxInstaller.Subiquity && !answers.Questions.Contains("identity"))
+        {
+            // Subiquity exige un compte ou « user-data » ; sans cette liste vide, cloud-init créerait « ubuntu ». Sur un bureau, l'assistant
+            // du premier démarrage crée le compte.
+            var data = new JsonObject { ["users"] = new JsonArray() };
+            Text(data, "hostname", answers.HostName);
+            root["user-data"] = data;
+        }
+    }
+
+    private static JsonObject Apt(LinuxAnswers answers)
+    {
+        var apt = new JsonObject();
+        if (answers.Mirror is { } mirror)
+        {
+            var isOld = answers.Image.Version is { } version && double.TryParse(string.Join('.', version.Split('.').Take(2)), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) && number < 23;
+            if (isOld)
+            {
+                apt["primary"] = new JsonArray(new JsonObject { ["arches"] = new JsonArray("default"), ["uri"] = mirror });
+            }
+            else
+            {
+                apt["mirror-selection"] = new JsonObject { ["primary"] = new JsonArray(new JsonObject { ["uri"] = mirror }) };
+            }
+        }
+
+        if (answers.Install.Offline == true)
+        {
+            apt["fallback"] = "offline-install";
+        }
+
+        if (answers.Mirror is not null || answers.Install.Offline == true)
+        {
+            apt["geoip"] = false;
+        }
+
+        return apt;
+    }
+
+    /// <summary>Réseau au format netplan ; null = adresse automatique, le choix de l'installeur.</summary>
+    /// <remarks>Le Wi-Fi n'y est pas : netplan veut le nom de la carte, que NTLike ne connaît pas ; il est réglé dans le système installé.</remarks>
+    private static JsonObject? Network(LinuxNetworkOptions options)
+    {
+        var (ethernets, vlans) = (new JsonObject(), new JsonObject());
+        for (var i = 0; i < options.Interfaces.Count; i++)
+        {
+            var item = options.Interfaces[i];
+            var match = item.Match.Trim();
+            var isMac = match.Count(c => c == ':') == 5;
+            var isPlain = !isMac && match.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.');
+            var key = isPlain ? match : string.Create(CultureInfo.InvariantCulture, $"ntlike{i}");
+            if (match.Length == 0)
+            {
+                continue;
+            }
+
+            if (ethernets[key] is not JsonObject link)
+            {
+                ethernets[key] = link = isPlain ? [] : new JsonObject { ["match"] = new JsonObject { [isMac ? "macaddress" : "name"] = match } };
+            }
+
+            if (item.WakeOnLan)
+            {
+                link["wakeonlan"] = true;
+            }
+
+            var target = link;
+            if (item.Vlan is { } vlan)
+            {
+                link["dhcp4"] ??= false;
+                vlans[string.Create(CultureInfo.InvariantCulture, $"{key}.{vlan}")] = target = new JsonObject { ["id"] = vlan, ["link"] = key };
+            }
+
+            target["dhcp4"] = item.Dhcp;
+            target["dhcp6"] = item.Dhcp && !options.DisableIpv6;
+            List(target, "addresses", item.Addresses);
+            if (Clean(item.Gateways) is { Count: > 0 } gateways)
+            {
+                target["routes"] = new JsonArray([.. gateways.Select(g => new JsonObject { ["to"] = LinuxNetworkAddress.IsIpv6(g) ? "::/0" : "0.0.0.0/0", ["via"] = g })]);
+            }
+
+            var names = new JsonObject();
+            List(names, "addresses", item.DnsServers.Count > 0 ? item.DnsServers : options.DnsServers);
+            List(names, "search", item.SearchDomains.Count > 0 ? item.SearchDomains : options.SearchDomains);
+            if (names.Count > 0)
+            {
+                target["nameservers"] = names;
+            }
+
+            if (item.Mtu is { } mtu)
+            {
+                target["mtu"] = mtu;
+            }
+        }
+
+        if (ethernets.Count == 0)
+        {
+            return null;
+        }
+
+        var network = new JsonObject { ["version"] = 2, ["ethernets"] = ethernets };
+        if (vlans.Count > 0)
+        {
+            network["vlans"] = vlans;
+        }
+
+        return network;
+    }
+
+    private static void Commands(JsonObject root, LinuxAnswers answers)
+    {
+        var before = answers.Install.CommandsBefore.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
+        if (AutoinstallStorage.NeedsHelper(answers.Storage))
+        {
+            before.Add($"python3 {Cdrom}/storage.py /autoinstall.yaml");
+        }
+        else if (AutoinstallStorage.NeedsFirmware(answers))
+        {
+            before.Add(AutoinstallStorage.FirmwareCommand);
+        }
+
+        List(root, "early-commands", before);
+
+        // Le lanceur est absent d'un support sans étape à finir ; un échec y est noté sans arrêter l'installation.
+        List<string> after = [LinuxInstallPayload.Command(Cdrom, answers)];
+        if (AutoinstallStorage.BootDevice(answers) is { } device)
+        {
+            after.Add($"[ -d /sys/firmware/efi ] || curtin in-target -- grub-install {LinuxShell.Quote(device)}");
+        }
+
+        after.AddRange(answers.Install.CommandsAfter);
+        if (answers.Install.End == LinuxInstallEnd.Wait)
+        {
+            after.Add("openvt -s -w -- sh -c 'echo \"Installation terminée : appuyez sur Entrée.\"; read -r _' || true");
+        }
+
+        List(root, "late-commands", after);
+    }
+
+    private static void Text(JsonObject target, string key, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            target[key] = value.Trim();
+        }
+    }
+
+    private static void List(JsonObject target, string key, IEnumerable<string> values)
+    {
+        if (Clean(values) is { Count: > 0 } list)
+        {
+            target[key] = new JsonArray([.. list.Select(v => JsonValue.Create(v))]);
+        }
+    }
+
+    private static List<string> Clean(IEnumerable<string> values) => values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).ToList();
+}

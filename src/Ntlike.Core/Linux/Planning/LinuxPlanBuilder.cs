@@ -8,10 +8,13 @@ using Ntlike.Core.Linux.Deployment;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Linux.Media;
+using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Linux.Planning;
@@ -51,6 +54,7 @@ public static class LinuxPlanBuilder
             var context = new LinuxPlanContext(common, image);
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.BeforeBuild));
             var steps = media.Plan(context, Collect(context, [.. LinuxModules.All, new LinuxFogClientModule(), new LinuxNetworkModule()])).ToList();
+            CheckOutputs(context, media);
             plan.Steps.AddRange(context.Downloads.Steps());
             plan.Steps.AddRange(steps);
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
@@ -68,9 +72,37 @@ public static class LinuxPlanBuilder
         return plan;
     }
 
+    /// <summary>Un résultat ne prend jamais la place de l'image ouverte.</summary>
+    private static void CheckOutputs(LinuxPlanContext context, LinuxMedia media)
+    {
+        var output = context.Options.Output;
+        foreach (var (label, path) in media.Outputs(context).Where(o => IsSameFile(o.Path, context.Common.Request.SourcePath)))
+        {
+            var isIso = label == "ISO";
+            context.Common.AddIssue(
+                IssueSeverity.Error, MediaIssues.OutputIsSource,
+                isIso ? "L'ISO créé remplacerait l'ISO source : choisissez un autre nom." : "Le résultat remplacerait l'image source : choisissez un autre nom.",
+                isIso ? "linux.output.iso.path" : Named(output.Disk.Path, "disk") ?? Named(output.Archive.Path, "archive"),
+                detail: $"Fichier : {path}.");
+
+            string? Named(string? chosen, string section) => chosen is { Length: > 0 } && IsSameFile(context.HostPath(chosen), path) ? $"linux.output.{section}.path" : null;
+        }
+    }
+
+    /// <summary>Même fichier de l'ordinateur ; la casse ne compte pas sous Windows, elle compte sous Linux.</summary>
+    private static bool IsSameFile(string first, string second)
+    {
+        var (a, b) = (WinPath.TrimTrailingSeparator(WinPath.Normalize(first.Trim())), WinPath.TrimTrailingSeparator(WinPath.Normalize(second.Trim())));
+        return string.Equals(a, b, IsLinux(a) && IsLinux(b) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+        static bool IsLinux(string path) => path.StartsWith(WinPath.Separator) && !WinPath.IsUnc(path);
+    }
+
     /// <summary>
     /// Étapes des modules, par système et par moment. Les étapes du premier démarrage deviennent une étape de l'image qui les y dépose ;
-    /// celles de la fin de l'installation sont prises une fois, dans le premier système.
+    /// celles de la fin de l'installation sont prises une fois, dans le premier système. Sans réponses de NTLike, personne ne les lancerait
+    /// à la fin d'une installation : elles rejoignent alors le premier démarrage. Si le menu garde l'installation manuelle, elles y sont
+    /// aussi, et ne font rien quand <see cref="Install.LinuxInstallPayload"/> les a déjà faites.
     /// </summary>
     internal static LinuxWork Collect(LinuxPlanContext context, IReadOnlyList<LinuxModule> modules)
     {
@@ -82,11 +114,22 @@ public static class LinuxPlanBuilder
 
         var targets = new List<LinuxTargetWork>();
         IReadOnlyList<LinuxStep> install = [];
+
+        // Le support d'un installeur sans système racine lance toujours les étapes lui-même.
+        var isWritten = LinuxAnswers.AreWritten(context.Image, context.Options);
+        var isRunByInstaller = isWritten || !context.Image.HasRoot;
+        var isDeferred = context.Image.HasRoot && (!isWritten || context.Options.Install.KeepManual);
         foreach (var target in context.Targets)
         {
             var steps = context.PlanFor(target, modules);
             var now = steps.Where(s => s.Moment == LinuxMoment.Image).ToList();
+            var end = steps.Where(s => s.Moment == LinuxMoment.Install).ToList();
             var later = steps.Where(s => s.Moment == LinuxMoment.FirstBoot).ToList();
+            if (isDeferred)
+            {
+                later = end.Where(s => later.All(l => l.Name != s.Name)).Select(s => Defer(s, isWritten)).Concat(later).OrderBy(s => s.Stage).ToList();
+            }
+
             if (later.Count > 0 && target.Kind == LinuxTargetKind.Installed)
             {
                 // Avant la remise en ordre, qui efface les traces de la construction.
@@ -95,13 +138,38 @@ public static class LinuxPlanBuilder
             }
 
             targets.Add(new LinuxTargetWork(target, now));
-            if (install.Count == 0)
+            if (install.Count == 0 && isRunByInstaller)
             {
-                install = steps.Where(s => s.Moment == LinuxMoment.Install).ToList();
+                install = end;
             }
         }
 
         context.InstallSteps = install;
         return new LinuxWork(targets, install, content);
     }
+
+    /// <summary>Étape de fin d'installation, faite au premier démarrage.</summary>
+    /// <param name="step">Étape.</param>
+    /// <param name="isGuarded">Une installation automatique a pu la faire.</param>
+    private static LinuxStep Defer(LinuxStep step, bool isGuarded) => new()
+    {
+        Name = step.Name,
+        Title = step.Title,
+        Phase = step.Phase,
+        Moment = LinuxMoment.FirstBoot,
+        Stage = step.Stage,
+        Place = step.Place,
+        Body = isGuarded ? $"if [ -e {LinuxInstallPayload.Mark} ]; then exit 0; fi\n{step.Body}" : step.Body,
+        Arguments = step.Arguments,
+        Lines = step.Lines,
+        Inputs = step.Inputs,
+        Secrets = step.Secrets,
+        NeedsNetwork = step.NeedsNetwork,
+        ContinueOnError = step.ContinueOnError,
+        IsLongRunning = step.IsLongRunning,
+        Conditions = step.Conditions,
+        Restart = step.Restart,
+        TimeoutMinutes = step.TimeoutMinutes,
+        Attempts = step.Attempts,
+    };
 }

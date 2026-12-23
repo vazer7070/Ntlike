@@ -619,17 +619,29 @@ ${dns:+DNS=$dns
         # shellcheck disable=SC2086
         [ -n "$dns" ] || ntl_network_local $search
     elif ntl_network_has networkManager; then
-        text='[global-dns]
-'
-        [ -z "$search" ] || text+="searches=${search// /,}
-"
-        if [ -n "$dns" ]; then
-            text+="
+        if [ -n "$dns" ] || printf '1.44\n%s\n' "$(NetworkManager --version)" | sort -VC; then
+            text="[global-dns]
+${search:+searches=${search// /,}
+}"
+            [ -z "$dns" ] || text+="
 [global-dns-domain-*]
 servers=${dns// /,}
 "
+            ntl_write /etc/NetworkManager/conf.d/90-ntlike-dns.conf 0644 "$text"
+        else
+            # Avant la version 1.44, [global-dns] sans serveur est ignoré : chaque connexion reçoit les domaines quand elle s'ouvre.
+            ntl_write /etc/NetworkManager/dispatcher.d/90-ntlike-search 0755 '#!/bin/sh
+[ "$2" = up ] && [ "$1" != lo ] && [ -n "$CONNECTION_UUID" ] || exit 0
+changed=
+for family in ipv4 ipv6; do
+    for domain in '"$search"'; do
+        case ",$(nmcli -g $family.dns-search connection show "$CONNECTION_UUID" | tr -d " ")," in *",$domain,"*) continue ;; esac
+        nmcli connection modify "$CONNECTION_UUID" "+$family.dns-search" "$domain" 2>/dev/null && changed=1
+    done
+done
+[ -z "$changed" ] || nmcli device reapply "$1"
+'
         fi
-        ntl_write /etc/NetworkManager/conf.d/90-ntlike-dns.conf 0644 "$text"
         if ntl_live; then systemctl reload NetworkManager.service || true; fi
     elif [ -e /etc/sysconfig/network/config ]; then
         sed -i -E "s|^NETCONFIG_DNS_STATIC_SERVERS=.*|NETCONFIG_DNS_STATIC_SERVERS=\"$dns\"|; s|^NETCONFIG_DNS_STATIC_SEARCHLIST=.*|NETCONFIG_DNS_STATIC_SEARCHLIST=\"$search\"|" /etc/sysconfig/network/config
@@ -687,7 +699,7 @@ ntl_network_multicast() { ntl_network_switch 's/(mdns[a-z0-9_]*)[[:space:]]+\[NO
 # ntl_network_switch COMMANDE_SED : change la ligne « hosts » de nsswitch.conf, et de celui dont authselect le refait.
 ntl_network_switch() {
     local file
-    if [ ! -e /etc/nsswitch.conf ] && [ -e /usr/etc/nsswitch.conf ]; then cp /usr/etc/nsswitch.conf /etc/nsswitch.conf; fi
+    ntl_vendor /etc/nsswitch.conf
     for file in /etc/nsswitch.conf /etc/authselect/user-nsswitch.conf; do
         if [ -e "$file" ]; then sed -i -E --follow-symlinks "/^hosts:/{$1}" "$file"; fi
     done

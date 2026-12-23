@@ -284,6 +284,7 @@ public partial class DocumentationTests
         {
             [string.Empty] = Anchors(Document),
             ["presets.md"] = Anchors(ReadDocument("presets.md")),
+            ["presets-linux.md"] = Anchors(ReadDocument("presets-linux.md")),
         };
         var links = Link().Matches(Document).Select(m => m.Groups["target"].Value).ToList();
 

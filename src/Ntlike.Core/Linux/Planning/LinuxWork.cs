@@ -43,6 +43,15 @@ public sealed class LinuxMediaContent
 
     /// <summary>Chemins et motifs retirés du support.</summary>
     public List<string> Remove { get; } = [];
+
+    /// <summary>Entrées de l'image retirées du menu de démarrage, comme <c>linux.media.removeEntries</c>.</summary>
+    public List<string> RemovedEntries { get; } = [];
+
+    /// <summary>
+    /// Paquets des dépôts qu'ajoutent les étapes faites sur le poste : joints au support avec leurs dépendances si
+    /// <c>linux.media.embedPackages</c> le demande. Un nom inconnu des dépôts est ignoré.
+    /// </summary>
+    public List<string> Packages { get; } = [];
 }
 
 /// <summary>Entrée ajoutée au menu de démarrage du support : une copie de l'entrée principale de l'image, avec ces différences.</summary>

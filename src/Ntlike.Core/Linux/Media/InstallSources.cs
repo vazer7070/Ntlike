@@ -1,3 +1,5 @@
+using Ntlike.Core.Linux.Images;
+
 namespace Ntlike.Core.Linux.Media;
 
 /// <summary>
@@ -228,7 +230,7 @@ internal sealed class InstallSource
     {
         var paths = new List<string> { Path ?? string.Empty };
         paths.AddRange(Variations);
-        var languages = Languages.Select(l => l.Length > 0 ? l : "no-languages").ToList();
+        var languages = Languages.Select(l => l.Length > 0 ? l : LinuxImageModule.NoLanguage).ToList();
         return paths.SelectMany(p => (IsLayered ? Stack(p) : [p]).Concat(languages.Select(l => $"{p}.{l}"))).Distinct(StringComparer.Ordinal);
     }
 }
