@@ -28,7 +28,7 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `Components/Bundles/**`, `Catalog/Data/bundles.json` | Ensembles (`RemovalBundle`, `BundleCatalog`) et ajout de leur contenu au preset (`BundleExpansion`). |
 | `Components/System/**`, `Templates/Components/*.ps1` | Contenu système : planification (`SystemContentPlanner`), scripts, éléments dont Windows dépend (`CriticalContent`). |
 | `Components/ImagePathGuard.cs` | Contrôle des chemins à supprimer de l'image (`ImagePathCheck`, `ImagePathVerdict`). |
-| `Components/ComponentPlanner.cs` | `RemoveComponents` et `EnableFeatures`. |
+| `Components/ComponentPlanner.cs` | `RemoveComponents`, `EnableFeatures` et `ProvisionApps`. |
 | `Components/ComponentIssueCodes.cs` | Codes `NTL-COMP-001` à `NTL-COMP-020`. |
 | `Components/PlanningSupport.cs` (interne) | Aides communes aux trois planificateurs (problèmes sans doublon, chemins, architecture et build connues, scripts CRLF). |
 | `src/Ntlike.Core/Updates/UpdateClassifier.cs` | `UpdateClassifier`, `UpdateFileInfo`, `UpdateKindSource`. |
@@ -47,31 +47,35 @@ Ajouts au preset (`Presets/ComponentOptions.cs`, uniquement additifs) : voir « 
 `PlanBuilder` ajoute d'abord au preset le contenu des ensembles (`BundleExpansion.Apply`), puis appelle le module, pour chaque
 édition d'install.wim, dans cet ordre :
 
-1. `ComponentPlanner.RemoveComponents` (après `RegistryPlanner.UnhidePackages`), puis le contenu système
-   (`SystemContentPlanner.Remove`) ;
+1. `ComponentPlanner.RemoveComponents` (après `RegistryPlanner.UnhidePackages`), les seuls retraits faits par DISM ;
 2. `UpdatePlanner.IntegrateUpdates` ;
 3. `ComponentPlanner.EnableFeatures` (fonctionnalités, capacités non intégrées avant la mise à jour cumulative, étapes
-   reportées après NetFx3, applications) ;
+   reportées après NetFx3) ;
 4. `DriverPlanner.AddDrivers` ;
-5. si `bootImage.serviceWinRE` : WinRE (`AddDrivers` puis `IntegrateUpdates`) avec la première édition de chaque version ;
+5. `SystemContentPlanner.Remove` (fichiers, applications système, tâches, services), puis `DriverPlanner.RemoveInboxDrivers` :
+   une mise à jour ou une fonctionnalité remettrait ce contenu s'il était retiré avant ;
+6. `ComponentPlanner.ProvisionApps`, après ces retraits, dont les motifs ne doivent pas atteindre une application ajoutée ;
+7. si `bootImage.serviceWinRE` : WinRE (`AddDrivers`, `IntegrateUpdates`, `RemoveInboxDrivers`) avec la première édition de chaque version ;
    le fichier traité est ensuite recopié dans les autres (module A, « WinRE avec plusieurs éditions ») ;
-6. en fin d'édition, `UpdatePlanner.Cleanup` (nettoyage du magasin de composants s'il n'a pas dû être avancé), puis
+8. en fin d'édition, `UpdatePlanner.Cleanup` (nettoyage du magasin de composants s'il n'a pas dû être avancé), puis
    `SystemContentPlanner.Finish` (réduction du magasin de composants), juste avant le démontage.
 
-Pour boot.wim (`bootImage.enabled`, source avec support), chaque index traité reçoit `AddDrivers` puis
-`IntegrateUpdates`. Chaque planificateur vérifie `context.Target` et son type, et ne renvoie rien quand il ne s'applique
+Pour boot.wim (`bootImage.enabled`, source avec support), chaque index traité reçoit `AddDrivers`,
+`IntegrateUpdates` puis `RemoveInboxDrivers`. Chaque planificateur vérifie `context.Target` et son type, et ne renvoie rien quand il ne s'applique
 pas : les suppressions et les ajouts de composants ne concernent qu'install.wim (les pilotes, toutes les images).
 
 Les identifiants d'étape viennent de `context.StepId(nom)` :
 
 | Planificateur | Noms d'étape |
 |---|---|
-| `RemoveComponents` | `appx-remove`, `capabilities-remove`, `features-disable`, `packages-unhide`, `packages-remove`, `paths-remove`, `paths-remove-late` |
-| `SystemContentPlanner` | `system-apps-remove`, `tasks-remove`, `services-remove`, `component-store-trim` |
-| `EnableFeatures` | `feature-enable`, `capabilities-add`, `updates-cu-netfx3`, `updates-dotnet`, `appx-add` |
+| `RemoveComponents` | `appx-remove`, `capabilities-remove`, `features-disable`, `packages-unhide`, `packages-remove` |
+| `SystemContentPlanner` | `paths-remove`, `system-apps-remove`, `tasks-remove`, `services-remove`, `paths-remove-late`, `component-store-trim` |
+| `EnableFeatures` | `feature-enable`, `capabilities-add`, `updates-cu-netfx3`, `updates-dotnet` |
+| `ProvisionApps` | `appx-add` |
 | `IntegrateUpdates` | `updates-ssu`, `updates-cu-ssu`, `updates-lp`, `updates-fod`, `capabilities-add`, `updates-cu`, `updates-winpe`, `updates-safeos`, `updates-other`, `updates-dotnet`, `updates-folder`, `updates-manual`, `updates-cleanup`, `setup-du`, `setup-files` |
 | `Cleanup` | `updates-cleanup` |
-| `AddDrivers` | `drivers-remove`, `drivers-inbox-remove`, `drivers-add` |
+| `AddDrivers` | `drivers-remove`, `drivers-add` |
+| `RemoveInboxDrivers` | `drivers-inbox-remove` |
 
 ## Catalogues de composants
 
@@ -104,7 +108,8 @@ décide si un motif peut retenir un élément décrit par une entrée :
 
 Ainsi `Microsoft.*` touche le Microsoft Store (protégé) et donne un avertissement, alors que `*Weather*` ne touche aucun
 framework. Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place : `RemovalPatterns` sépare les deux
-sortes de motifs, pour l'exécution native, le script exporté, les avis et les aperçus.
+sortes de motifs, pour l'exécution native, le script exporté, les avis et les aperçus. « Motifs sans correspondance » ne cite que
+ceux qui ne désignent aucun élément : ni ceux dont l'élément est aussi désigné par un autre, ni ceux dont tout est conservé.
 
 ## Suppression de composants
 
@@ -149,7 +154,8 @@ Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check`
 
 Un chemin exact devient une `DeletePathAction` (prise de possession, récursive, absence tolérée). Les jokers, à n'importe quel
 niveau, et les dossiers dont un motif `!` conserve une partie sont résolus par `Paths.ps1` : un dossier qui contient un élément
-conservé est vidé du reste ; d'un lien (jonction, lien symbolique), seul le lien est supprimé, jamais sa cible.
+conservé est vidé du reste ; d'un lien (jonction, lien symbolique), seul le lien est supprimé, jamais sa cible. Le script passe avant
+les `DeletePathAction`, et cherche tout avant de retirer : un motif trouve ce qu'un autre chemin emporte.
 
 ### Contenu système
 
@@ -178,8 +184,10 @@ modifier l'original :
 
 - les motifs s'ajoutent sans doublon à ceux des listes ; un motif `!` de l'utilisateur protège aussi de l'ensemble ;
 - `requires` est suivi récursivement ; un identifiant inconnu est signalé et ignoré ;
-- les services désactivés ne remplacent pas un `services.changes` du preset ;
-- les opérations de registre précèdent celles du preset, qui ont donc le dernier mot.
+- un service dont `services.changes` règle le démarrage (autre que désactivé) n'est ni supprimé, ni désactivé, sauf si
+  `services.remove` le désigne ;
+- les valeurs de registre (`BundleExpansion.RegistryOperations`) sont écrites par `RegistryPlanner` avant les réglages, les
+  fichiers .reg et les opérations du preset, qui ont donc le dernier mot.
 
 Pour ajouter un ensemble : noms relevés dans une image, motifs précis (aucun autre composant touché), description d'une phrase
 (conséquence), risque, puis `RemovalBundleTests`.
@@ -416,11 +424,11 @@ n'apparaît qu'une fois.
 | `RemovalLists.All`, `Of(preset, list)`, `PathOf(list)`, `NameProblem(list, pattern)` | Parcourir les listes de retrait, vérifier une saisie. |
 | `ComponentCatalogValidator.Validate(entries, kind)` | Problèmes d'un catalogue personnalisé. |
 | `ImagePathGuard.Check(path)` | Valider un chemin à supprimer pendant la saisie (`ImagePathCheck.IsAllowed`, `Problem`). |
-| `ComponentPlanner.RemoveComponents(context)`, `EnableFeatures(context)`, `EnablesNetFx3(preset)` | Planification (appelée par `PlanBuilder`). |
+| `ComponentPlanner.RemoveComponents(context)`, `EnableFeatures(context)`, `ProvisionApps(context)`, `EnablesNetFx3(preset)` | Planification (appelée par `PlanBuilder`). |
 | `UpdatePlanner.IntegrateUpdates(context)`, `Cleanup(context)`, `CombinedPackageModuleNotFound` | Planification des mises à jour. |
 | `UpdateClassifier.Classify(path, kind, root)`, `ClassifyFolder`, `AppliesTo`, `ApplicableTargets`, `KindLabel`, `OrderWinPEComponents` | Afficher le type détecté d'un fichier et les images concernées avant la construction. |
 | `UpdateFileInfo` | `Kind`, `KindSource`, `KbNumber`, `Architecture`, `Language`, `Display`. |
-| `DriverPlanner.AddDrivers(context)` | Planification des pilotes. |
+| `DriverPlanner.AddDrivers(context)`, `RemoveInboxDrivers(context)` | Planification des pilotes. |
 | `DriverScanner.Scan(inputs, path, recurse)`, `ReadInf(inputs, path)` | Liste des pilotes d'une source (classe, éditeur, version, architectures, anomalies). |
 | `InfParser.Parse(text)`, `InfParser.Decode(bytes)`, `InfDocument`, `InfDriverInfo.FromDocument`, `InfDriverInfo.ParseDecoration` | Lecture d'INF. |
 | `ComponentIssueCodes`, `UpdateIssueCodes`, `DriverIssueCodes` | Constantes des codes (filtrage, aide contextuelle). |

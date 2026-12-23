@@ -96,6 +96,9 @@ public sealed partial class PlanExecutor
             : base(message, inner)
         {
         }
+
+        /// <summary>Code de la commande en échec (celui que dism.exe écrit, sinon son code de sortie), ou null.</summary>
+        public uint? ErrorCode { get; init; }
     }
 
     private enum StopReason

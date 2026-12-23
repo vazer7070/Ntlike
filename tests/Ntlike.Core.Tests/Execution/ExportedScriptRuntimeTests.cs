@@ -1,5 +1,6 @@
 using System.Text;
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.System;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -552,6 +553,41 @@ public sealed class ExportedScriptRuntimeTests
         exit 0
         """;
 
+    /// <summary>Retirer une version d'un paquet peut retirer l'autre : dism.exe ne la trouve plus.</summary>
+    [Theory]
+    [InlineData("Removed", true)]
+    [InlineData("Installed", false)]
+    public void Package_removed_with_another_one_is_not_a_failure(string after, bool expected)
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var dism = directory.Combine("dism.sh");
+        File.WriteAllText(dism, $$"""
+            #!/bin/sh
+            seen="$(dirname "$0")/seen"
+            case "$*" in
+              *Get-Packages*)
+                printf 'Package Identity : Fond~~amd64~~1.1742\nState : %s\n\n' "$([ -f "$seen" ] && echo Removed || echo Staged)"
+                printf 'Package Identity : Fond~~amd64~~1.6584\nState : %s\n' "$([ -f "$seen" ] && echo {{after}} || echo Installed)" ;;
+              *Remove-Package*1742*) touch "$seen" ;;
+              *Remove-Package*) echo 'Error: 0x800f0805'; exit 5 ;;
+            esac
+            exit 0
+            """.Replace("\r\n", "\n", StringComparison.Ordinal));
+        MakeExecutable(dism);
+        var plan = TestPlans.Plan(TestPlans.Step("components", new RemovePackagesAction(directory.Combine("montage"), ["Fond~*"])));
+
+        var run = Export(plan, directory, new ScriptExportOptions { RequireAdministrator = false, Tools = Tools(dism) });
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Equal(expected, run.Output.Contains("Déjà retiré avec un autre paquet : Fond~~amd64~~1.6584.", StringComparison.Ordinal));
+        Assert.Contains(expected ? "2 éléments retirés." : "1 élément retiré, 1 en échec.", run.Output);
+    }
+
     /// <summary>« !dossier\enfant » reste dans l'image quand « dossier » est supprimé ; tout le reste du dossier part.</summary>
     [Fact]
     public void Kept_content_of_a_removed_folder_stays_in_the_image()
@@ -571,7 +607,7 @@ public sealed class ExportedScriptRuntimeTests
 
         var preset = new Preset();
         preset.Components.RemovePaths = ["Web", @"!web\Screen\", @"! Web\Wallpaper\img0.*", @"!Web\absent"];
-        var step = Assert.Single(ComponentPlanner.RemoveComponents(Ntlike.Core.Tests.TestSupport.TestContexts.Create(preset)));
+        var step = Assert.Single(SystemContentPlanner.Remove(Ntlike.Core.Tests.TestSupport.TestContexts.Create(preset)));
         var action = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
         action = action with { Script = action.Script.Replace(@"C:\NTLike\Mount\Install", directory.Combine("image"), StringComparison.Ordinal) };
 

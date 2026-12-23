@@ -22,12 +22,52 @@ public class SystemContentPlannerTests
     private const string Packages = Software + @"\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages";
 
     [Fact]
+    public void Plan_RemovesTheRawContentOnceTheImageIsServiced()
+    {
+        const string cumulative = @"D:\Updates\windows11.0-kb5055523-x64_aaaa.msu";
+        const string dotNet = @"D:\Updates\windows11.0-kb5054979-x64-ndp481_bbbb.msu";
+        var preset = Everything();
+        preset.Components.RemovePaths = [@"Windows\DiagTrack"];
+        preset.Components.RemovePackages = ["*Wallpaper*"];
+        preset.Drivers.RemoveDriverTargets = ImageTargets.All;
+        preset.Drivers.Sources = [new DriverSource { Path = @"D:\Drivers", Targets = ImageTargets.All }];
+        preset.Updates.Packages = [new UpdatePackage { Path = @"D:\Updates", Targets = ImageTargets.All }];
+        preset.Features.EnableFeatures = ["NetFx3"];
+        preset.Features.AddAppx = [new AppxProvisioning { PackagePath = @"D:\Apps\Contoso.msix" }];
+        preset.Registry.Tweaks = ["privacy.disable-telemetry"];
+        preset.BootImage.Enabled = true;
+        preset.BootImage.ServiceWinRE = true;
+        var request = TestContexts.IsoRequest(6);
+        request.KnownImages = [TestContexts.Windows11Pro(6, 26100)];
+        var inputs = new InMemoryPlanInputs().AddText(@"D:\Drivers\net.inf", "x").AddText(@"D:\Apps\Contoso.msix", "x").AddFile(cumulative, 900L << 20).AddFile(dotNet, 60L << 20);
+
+        var plan = new PlanBuilder(inputs: inputs).Build(preset, request);
+
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
+        var install = Names("install#6");
+        Assert.Equal(
+            ["paths-remove", "system-apps-remove", "tasks-remove", "services-remove", "drivers-inbox-remove", "appx-add", "registry"],
+            install.SkipWhile(n => n != "drivers-add").Skip(1).Take(7));
+        Assert.Equal(1, install.Count(n => n == "paths-remove"));
+        Assert.True(install.IndexOf("packages-remove") < install.IndexOf("updates-cu"));
+        Assert.InRange(install.IndexOf("updates-dotnet"), install.IndexOf("feature-enable"), install.IndexOf("paths-remove"));
+        Assert.All(new[] { "winre", "boot#1", "boot#2" }, scope =>
+        {
+            var names = Names(scope);
+            Assert.InRange(names.IndexOf("drivers-inbox-remove"), names.FindLastIndex(n => n.StartsWith("updates-", StringComparison.Ordinal)) + 1, names.IndexOf("unmount"));
+            Assert.InRange(names.IndexOf("drivers-add"), 0, names.IndexOf("drivers-inbox-remove"));
+        });
+
+        List<string> Names(string scope) => plan.Steps.Select(s => s.Id.Split(':')).Where(p => p[0].StartsWith(scope, StringComparison.Ordinal)).Select(p => p[1]).ToList();
+    }
+
+    [Fact]
     public void Remove_LoadsTheHivesAndRunsAWindowsPowerShellScript()
     {
         var preset = Everything();
         var context = TestContexts.Create(preset);
 
-        var steps = SystemContentPlanner.Remove(context).Concat(DriverPlanner.AddDrivers(context)).Concat(SystemContentPlanner.Finish(context)).ToList();
+        var steps = SystemContentPlanner.Remove(context).Concat(DriverPlanner.RemoveInboxDrivers(context)).Concat(SystemContentPlanner.Finish(context)).ToList();
 
         PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(
@@ -55,7 +95,7 @@ public class SystemContentPlannerTests
 
         Assert.Empty(SystemContentPlanner.Remove(context));
         Assert.Empty(SystemContentPlanner.Finish(context));
-        var step = Assert.Single(DriverPlanner.AddDrivers(context));
+        var step = Assert.Single(DriverPlanner.RemoveInboxDrivers(context));
         PlanAssert.WellFormed([step], context.Issues);
         var script = Assert.Single(step.Actions.OfType<PowerShellAction>()).Script;
         Assert.Contains(@"$databases = @('NTLIKE_PE_SYSTEM\DriverDatabase', 'NTLIKE_PE_DRIVERS\DriverDatabase')", script, StringComparison.Ordinal);
@@ -72,7 +112,7 @@ public class SystemContentPlannerTests
         preset.Drivers.RemoveInboxDrivers = ["!*"];
         var context = TestContexts.Create(preset);
 
-        Assert.Empty(SystemContentPlanner.Remove(context).Concat(DriverPlanner.AddDrivers(context)).Concat(SystemContentPlanner.Finish(context)));
+        Assert.Empty(SystemContentPlanner.Remove(context).Concat(DriverPlanner.RemoveInboxDrivers(context)).Concat(SystemContentPlanner.Finish(context)));
         Assert.Empty(context.Contributions.SetupCompleteHooks);
     }
 
@@ -253,7 +293,7 @@ public class SystemContentPlannerTests
         image.AddText(database + @"DriverFiles\disk.sys", string.Empty, "disk.inf");
 
         var context = TestContexts.Create(new Preset { Drivers = { RemoveInboxDrivers = ["*", "!disk.inf"] } });
-        var result = image.Run(Assert.Single(DriverPlanner.AddDrivers(context)));
+        var result = image.Run(Assert.Single(DriverPlanner.RemoveInboxDrivers(context)));
 
         Assert.Equal(
             ["disk.inf", "fr-FR", "oem1.inf"],

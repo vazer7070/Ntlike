@@ -272,10 +272,6 @@ try {
     $script:controlSet = 'ControlSet{0:d3}' -f (Get-RawValue 'ESSAI_SYSTEM\Select' 'Current').Value
     $edition = (Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'EditionID').Value
     $build = [int](Get-RawValue 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'CurrentBuildNumber').Value
-    foreach ($bundle in Get-RemovalBundles $options $build) {
-        $problems = @(@($bundle.registry) | Where-Object { $_ } | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })
-        if ($problems) { Add-Check "Registre de l'ensemble $($bundle.id)" 'ECHEC' ($problems -join ' ; ') } elseif ($bundle.registry) { Add-Check "Registre de l'ensemble $($bundle.id)" 'OK' }
-    }
     $schedule = 'ESSAI_SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache'
     $tree = @(Get-TaskTree "$schedule\Tree" '')
     $taskPatterns = @(Get-RemovalPatterns $options 'removeTasks' $build)
@@ -293,16 +289,24 @@ try {
     Write-Host "Édition $edition, build $build, jeu de contrôle $script:controlSet"
 
     $catalog = [IO.File]::ReadAllText((Join-Path $repository 'src\Ntlike.Core\Catalog\Data\tweaks.json'), $utf8) | ConvertFrom-Json
+    $written = @{}
+    foreach ($operation in $options.registry.operations) { $written["$($operation.key)!$($operation.name)"] = $true }
     foreach ($id in $options.registry.tweaks) {
         $tweak = $catalog.tweaks | Where-Object id -eq $id
         if (($tweak.minBuild -and $build -lt $tweak.minBuild) -or ($tweak.maxBuild -and $build -gt $tweak.maxBuild)) { Add-Check "Réglage $id" 'IGNORE' 'hors des versions concernées'; continue }
         if ($tweak.editions -and -not @($tweak.editions | Where-Object { $edition -like "$_*" -or ($_ -eq 'Client' -and $edition -notlike 'Server*') }).Count) { Add-Check "Réglage $id" 'IGNORE' 'hors des éditions concernées'; continue }
         $sets = @(, @($tweak.operations))
         foreach ($variant in @($tweak.variants)) { if ($variant -and @($variant.editions | Where-Object { $edition -like "$_*" }).Count) { $sets = @(, @($variant.operations)) + $sets } }
+        @($sets[0]) | Where-Object { $_ } | ForEach-Object { $written["$($_.key)!$($_.name)"] = $true }
         $problems = @(@($sets[0]) | Where-Object { $_ } | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })
         if (-not $problems) { Add-Check "Réglage $id" 'OK' }
         elseif ($sets.Count -gt 1 -and -not @(@($sets[-1]) | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })) { Add-Check "Réglage $id" 'ECHEC' "variante générale appliquée au lieu de celle de l'édition $edition" }
         else { Add-Check "Réglage $id" 'ECHEC' ($problems -join ' ; ') }
+    }
+    # Ce que le preset écrit lui-même l'emporte sur les valeurs des ensembles.
+    foreach ($bundle in Get-RemovalBundles $options $build) {
+        $problems = @(@($bundle.registry) | Where-Object { $_ -and -not $written.ContainsKey("$($_.key)!$($_.name)") } | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })
+        if ($problems) { Add-Check "Registre de l'ensemble $($bundle.id)" 'ECHEC' ($problems -join ' ; ') } elseif ($bundle.registry) { Add-Check "Registre de l'ensemble $($bundle.id)" 'OK' }
     }
     foreach ($operation in $options.registry.operations) { Confirm-That "Opération $($operation.key)!$($operation.name)" { $p = Get-OperationProblem $operation; if ($p) { $p } else { $true } } }
     Confirm-That 'Service absent non créé' { $null -eq (Open-Key "ESSAI_SYSTEM\$script:controlSet\Services\ServiceAbsent") }

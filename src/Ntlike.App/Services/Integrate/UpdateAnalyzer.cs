@@ -165,6 +165,7 @@ public static partial class UpdateAnalyzer
             if (kind == ImageTargetKind.Install)
             {
                 steps.AddRange(ComponentPlanner.EnableFeatures(context));
+                steps.AddRange(ComponentPlanner.ProvisionApps(context));
                 steps.AddRange(UpdatePlanner.Cleanup(context));
             }
 

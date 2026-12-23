@@ -269,10 +269,10 @@ public sealed class DismPatternMatcherTests
     [Fact]
     public void Unmatched_patterns_are_reported()
     {
-        var action = new RemoveCapabilitiesAction(Image, ["App.*", "Absent.*", "Media.*"]);
+        var action = new RemoveCapabilitiesAction(Image, ["App.*", "Absent.*", "Media.*", "App.StepsRecorder"]);
         var matches = DismPatternMatcher.Match(action, [new CapabilityInfo { Name = "App.StepsRecorder~~~~0.0.1.0", State = InstallState.Installed }]);
 
-        Assert.Equal(["Absent.*", "Media.*"], DismPatternMatcher.UnmatchedPatterns(action, matches));
+        Assert.Equal(["Absent.*", "Media.*"], matches.UnmatchedPatterns);
     }
 
     [Fact]

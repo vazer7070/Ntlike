@@ -75,6 +75,13 @@
           "data": "1"
         }
       ],
+      "revert": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy",
+          "name": "TailoredExperiencesWithDiagnosticDataEnabled",
+          "data": "2"
+        }
+      ],
       "source": "docs/dev/research/catalogs.md, R05"
     },
     {
@@ -181,6 +188,28 @@
           "key": "HKCU\\Software\\Microsoft\\Personalization\\Settings",
           "name": "AcceptedPrivacyPolicy",
           "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitInkCollection",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\InputPersonalization",
+          "name": "RestrictImplicitTextCollection",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\InputPersonalization\\TrainedDataStore",
+          "name": "HarvestContacts",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Personalization\\Settings",
+          "name": "AcceptedPrivacyPolicy",
+          "data": "1"
         }
       ],
       "source": "docs/dev/research/catalogs.md, R07 et R08"
@@ -676,6 +705,38 @@
           "data": "0"
         }
       ],
+      "revert": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "FeatureManagementEnabled",
+          "data": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "OEMPreInstalledAppsEnabled",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "PreInstalledAppsEnabled",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SilentInstalledAppsEnabled",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SoftLandingEnabled",
+          "data": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "SystemPaneSuggestionsEnabled",
+          "data": "1"
+        }
+      ],
       "notes": "Agit aussi sur Famille et Professionnel.",
       "source": "docs/dev/research/catalogs.md, R17"
     },
@@ -810,6 +871,13 @@
           "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
           "name": "SubscribedContent-338387Enabled",
           "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+          "name": "RotatingLockScreenOverlayEnabled",
+          "data": "1"
         }
       ],
       "source": "docs/dev/research/catalogs.md, R67"
@@ -1847,6 +1915,13 @@
           "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
           "name": "EnableTransparency",
           "data": "0"
+        }
+      ],
+      "revert": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "EnableTransparency",
+          "data": "1"
         }
       ],
       "source": "Win11Debloat, Winhance"

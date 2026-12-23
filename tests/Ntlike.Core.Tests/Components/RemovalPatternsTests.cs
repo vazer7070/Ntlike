@@ -4,6 +4,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Tests.Dism.Planning;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Tests.Components;
 
@@ -44,6 +45,7 @@ public class RemovalPatternsTests
             [" microsoft.bing* ", "", "!", "! *news*"],
             ["!*"],
             ["Nom[1]", "a?c", "!abc"],
+            ["Microsoft.*", "*Bing*", "microsoft.bingn*", "!*News", "Absent*"],
             [],
         ];
         string[] names = ["Microsoft.WindowsStore", "Microsoft.Paint_1.0_x64__8wekyb3d8bbwe", "microsoft.BingWeather", "Microsoft.BingNews", "Clipchamp.Clipchamp", "Nom[1]", "Nom1", "abc", "aXc"];
@@ -60,7 +62,7 @@ public class RemovalPatternsTests
             }
 
             body.AppendLine("Write-Output ('R:' + ((@($set['Used'].Keys) | Sort-Object) -join '|'))");
-            expected.Add(string.Join('|', names.Select(n => set.Match(n)).OfType<string>().Distinct().Order(StringComparer.InvariantCultureIgnoreCase)));
+            expected.Add(string.Join('|', set.Remove.Where(p => names.Any(n => Wildcard.IsMatch(n, p))).Order(StringComparer.InvariantCultureIgnoreCase)));
         }
 
         using var ps = new PowerShellHarness();
@@ -74,7 +76,7 @@ public class RemovalPatternsTests
     [Fact]
     public void DismPatterns_KeepExcludedItems()
     {
-        var action = new RemoveProvisionedAppxAction(@"C:\M", ["*", "!Microsoft.WindowsStore*", "!*_8wekyb3d8bbwe"]);
+        var action = new RemoveProvisionedAppxAction(@"C:\M", ["*", "Clip*", "Microsoft.Paint", "Absent*", "!Microsoft.WindowsStore*", "!*_8wekyb3d8bbwe"]);
         AppxPackageInfo[] packages =
         [
             new() { DisplayName = "Microsoft.WindowsStore", PackageName = "Microsoft.WindowsStore_1_neutral_~_x" },
@@ -85,7 +87,7 @@ public class RemovalPatternsTests
         var matches = DismPatternMatcher.Match(action, packages);
 
         Assert.Equal("Clipchamp.Clipchamp", Assert.Single(matches).DisplayName);
-        Assert.Empty(DismPatternMatcher.UnmatchedPatterns(action, matches));
+        Assert.Equal(["Absent*"], matches.UnmatchedPatterns);
     }
 
     [Fact]

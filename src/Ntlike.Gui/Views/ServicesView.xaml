@@ -134,6 +134,18 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Choix" Width="1.4*" MinWidth="100" Binding="{Binding Choice, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource QuietCell}">
+                  <Setter Property="ToolTip" Value="{Binding Choice}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsKept}" Value="True">
+                      <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
           </DataGrid.Columns>
         </DataGrid>
         <TextBlock Grid.Row="3" Text="Aucun service" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -143,6 +155,7 @@
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button Content="Conseillés" Command="{Binding ApplySuggestionsCommand}" ToolTip="Applique les modes conseillés sans risque" />
             <Button Content="Rétablir" Margin="8,0,0,0" Command="{Binding ResetCommand}" />
+            <Button Content="Conserver" Margin="8,0,0,0" Command="{Binding KeepCommand}" />
             <Button Content="Désactiver" Margin="8,0,0,0" Command="{Binding DisableCommand}" />
             <Button Content="Supprimer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
           </StackPanel>

@@ -1,6 +1,6 @@
 using System.Runtime.Versioning;
 using System.Text;
-using Ntlike.Core.Components;
+using Ntlike.Core.Components.System;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -149,7 +149,7 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
     {
         var preset = new Preset();
         preset.Components.RemovePaths = [pattern];
-        var step = Assert.Single(ComponentPlanner.RemoveComponents(TestContexts.Create(preset, tools: SystemTools)));
+        var step = Assert.Single(SystemContentPlanner.Remove(TestContexts.Create(preset, tools: SystemTools)));
         var action = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
         return action with { Script = action.Script.Replace(@"C:\NTLike\Mount\Install", Mount, StringComparison.Ordinal) };
     }
