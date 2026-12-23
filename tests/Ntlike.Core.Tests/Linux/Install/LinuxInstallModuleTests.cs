@@ -140,7 +140,7 @@ public sealed class LinuxInstallModuleTests
             o.Install.Profiles.Add(new() { Name = "Salle", AnswerFile = profile ? "/preset/b.yaml" : null });
         }
 
-        const string Useradd = "ntl_identity_account ";
+        const string Useradd = "ntl_identity_account paul ";
         var work = Collect(LinuxSamples.UbuntuServer(), Change);
         var image = work.Targets[0].Steps;
         var first = image.SingleOrDefault(s => s.Name == "first-boot")?.Body ?? string.Empty;
