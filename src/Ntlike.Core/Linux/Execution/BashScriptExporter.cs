@@ -175,12 +175,14 @@ public sealed partial class BashScriptExporter
             _steps.Append("}\n\n");
             var list = new StringBuilder();
             var run = new StringBuilder();
+            var titles = SecretMasker.Default.WithLocalPaths(plan);
             for (var i = 0; i < plan.Steps.Count; i++)
             {
                 var step = plan.Steps[i];
                 var number = (i + 1).ToString("D3", CultureInfo.InvariantCulture);
-                Line(list, $"printf '%s\\n' {LinuxShell.Quote($"{number}  {step.Title}")}");
-                Line(run, $"ntl_step {number} {LinuxShell.Quote(step.Title)} {(step.OnFailure == FailurePolicy.Continue ? "continuer" : "arreter")}");
+                var title = titles.Apply(step.Title);
+                Line(list, $"printf '%s\\n' {LinuxShell.Quote($"{number}  {title}")}");
+                Line(run, $"ntl_step {number} {LinuxShell.Quote(title)} {(step.OnFailure == FailurePolicy.Continue ? "continuer" : "arreter")}");
                 AppendStep(step, number);
             }
 

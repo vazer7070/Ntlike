@@ -331,6 +331,12 @@ public sealed class BuildService
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (IsWslScript(plan, path))
+        {
+            File.WriteAllText(path, WslScriptExporter.Export(plan, Path.GetFileName(path)), WslScriptExporter.FileEncoding);
+            return;
+        }
+
         if (plan.System == PresetSystem.Linux)
         {
             File.WriteAllText(path, new BashScriptExporter().Export(plan, Path.GetFileName(path)), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -347,12 +353,17 @@ public sealed class BuildService
     public string ScriptCommand(BuildPlan plan, string path, string? secrets)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        return plan.System == PresetSystem.Linux
+        return IsWslScript(plan, path) ? WslScriptExporter.Command(path, secrets)
+            : plan.System == PresetSystem.Linux
             ? (_services?.GetService(typeof(LinuxSessions)) as LinuxSessions)?.Host.ScriptCommand(path, secrets) ?? "bash " + LinuxShell.Quote(path)
             : "powershell.exe -NoProfile -ExecutionPolicy Bypass -File " + CommandLine.QuoteAlways(path)
                 + (secrets is null ? string.Empty : " -SensitiveContentDirectory " + CommandLine.QuoteAlways(secrets))
                 + (plan.HasErrors ? " -AllowPlanErrors" : string.Empty);
     }
+
+    /// <summary>Script PowerShell d'un plan Linux, qui le construit dans WSL.</summary>
+    private static bool IsWslScript(BuildPlan plan, string path) =>
+        plan.System == PresetSystem.Linux && path.EndsWith(WslScriptExporter.FileExtension, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Fichiers sensibles que le script exporté (sans leur contenu) demandera à son lancement.</summary>
     public static IReadOnlyList<SensitiveContentParameter> GetSensitiveParameters(BuildPlan plan) => plan is { System: PresetSystem.Linux }
