@@ -569,7 +569,7 @@ public sealed class PlanExecutorActionTests
             new CapabilityInfo { Name = "A~~~~1", State = InstallState.Installed },
             new CapabilityInfo { Name = "B~~~~1", State = InstallState.Installed },
         ]);
-        _runner.On("A~~~~1", FakeProcessRunner.Exit(unchecked((int)0x800F0825)));
+        _runner.On("A~~~~1", FakeProcessRunner.Exit(unchecked((int)0x800F0825), "Error: 5"));
 
         var tolerant = await Execute(new RemoveCapabilitiesAction(Mount, ["*"]));
         Assert.Equal(2, _runner.Requests.Count);

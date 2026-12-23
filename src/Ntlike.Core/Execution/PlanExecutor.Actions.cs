@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
@@ -228,10 +227,7 @@ public sealed partial class PlanExecutor
                     else
                     {
                         failure = FailureText(result, tracker);
-                        errorCode = tracker.DismErrorCode is { } code
-                                    && uint.TryParse(code.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var parsed)
-                            ? parsed
-                            : unchecked((uint)result.ExitCode);
+                        errorCode = Dism.Parsing.DismOutput.TryParseErrorCode(tracker.DismErrorCode, out var code) ? code : unchecked((uint)result.ExitCode);
                     }
                 }
 
