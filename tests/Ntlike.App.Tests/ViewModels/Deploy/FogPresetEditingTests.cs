@@ -284,7 +284,7 @@ public class FogPresetEditingTests
         using var host = new FogHost();
         var client = host.Page.Client;
         await client.ComputeHashCommand.ExecuteAsync(null);
-        Assert.Equal("Choisissez d'abord le fichier MSI.", client.Operation.Error);
+        Assert.Equal("Choisissez d'abord le fichier.", client.Operation.Error);
 
         var file = Path.GetTempFileName();
         try

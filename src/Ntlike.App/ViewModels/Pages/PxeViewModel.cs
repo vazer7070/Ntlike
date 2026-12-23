@@ -516,7 +516,7 @@ public sealed partial class PxeViewModel : PageViewModel
     {
         const string linux = "deployment.pxe.linux";
         var all = _validator.Validate("deployment.pxe");
-        Linux.ShowIssues(all.Where(IsForLinux));
+        Linux.Show(all.Where(IsForLinux));
         var issues = all.Where(i => !IsForLinux(i)).ToList();
 
         static bool IsForLinux(ValidationIssue issue) => issue.Path?.StartsWith(linux, StringComparison.Ordinal) == true;

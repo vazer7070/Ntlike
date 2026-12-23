@@ -102,12 +102,16 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
     internal sealed class Settings : PresetOperationSettings
     {
         [CommandOption("--recreate")]
-        [Description("Refait le disque et la machine virtuelle, même s'ils sont prêts.")]
+        [Description("Refait le disque et la machine virtuelle, ou l'image directe de Windows, même s'ils sont prêts.")]
         public bool Recreate { get; set; }
 
         [CommandOption("--host-key <EMPREINTE>")]
         [Description("Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset.")]
         public string? HostKey { get; set; }
+
+        [CommandOption("--no-send")]
+        [Description("Méthode directe, Windows : fait l'image sans l'envoyer.")]
+        public bool NoSend { get; set; }
 
         public override ValidationResult Validate() => FogSsh.ValidateHostKey(HostKey) ?? base.Validate();
     }
@@ -123,7 +127,8 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
         fog.Capture.Enabled = true;
         if (FogDirectImagePlanner.Method(prepared.Preset) == FogCaptureMethod.Direct)
         {
-            fog.Ssh.Enabled = true;
+            fog.Ssh.Enabled = !settings.NoSend;
+            UseBuiltVersion(prepared);
             return;
         }
 
@@ -132,7 +137,13 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
             host.RequireElevatedWindows("La capture (Hyper-V)", "Ailleurs : --what-if.");
         }
 
-        if (prepared.Request.KnownImages.Count == 0 && host.ToLocalPath(new WorkspaceLayout(prepared.Request.WorkspaceRoot).OutputDirectory) is { } output)
+        UseBuiltVersion(prepared);
+    }
+
+    private void UseBuiltVersion(PreparedContext prepared)
+    {
+        var fog = prepared.Preset.Deployment.Fog;
+        if (prepared.Preset.System == PresetSystem.Windows && prepared.Request.KnownImages.Count == 0 && host.ToLocalPath(new WorkspaceLayout(prepared.Request.WorkspaceRoot).OutputDirectory) is { } output)
         {
             // Sans source, la version de Windows est celle que la construction a inscrite dans son kit de capture.
             fog.OsId ??= FogPublishInputs.FromOutput(output).OsId;
@@ -143,7 +154,10 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
     {
         if (FogDirectImagePlanner.Method(context.Preset) == FogCaptureMethod.Direct)
         {
-            return FogDirectImagePlanner.CreateAction(context) is { } direct ? [Step("fog-image-publish", direct)] : [];
+            var send = FogDirectImagePlanner.CreateAction(context) is { } direct ? Step("fog-image-publish", direct) : null;
+            return context.Preset.System == PresetSystem.Linux || (send is not null && !settings.Recreate && HasImage(context)) ? send is null ? [] : [send]
+                : send is null && !settings.NoSend ? []
+                : [Step("fog-image-save", FogDirectImagePlanner.CreateSave(context)), .. send is null ? Array.Empty<PlanStep>() : [send]];
         }
 
         var steps = (context.Preset.System == PresetSystem.Linux ? FogCapturePlanner.CaptureDisk(context) : FogCapturePlanner.Capture(context)).ToList();
@@ -157,13 +171,20 @@ internal sealed class FogCaptureCommand(IAnsiConsole console, ErrorConsole error
     }
 
     protected override async Task<List<PlanStep>> CompleteAsync(List<PlanStep> steps, Settings settings, CancellationToken cancellationToken) =>
-        steps is [{ Actions: [PublishFogImageAction direct] }]
-            ? [Step("fog-image-publish", direct with
+        steps is [.. var before, { Actions: [PublishFogImageAction direct] }]
+            ? [.. before, Step("fog-image-publish", direct with
             {
                 Ssh = await ssh.TrustAsync(direct.Ssh, settings.HostKey, Prompts, cancellationToken).ConfigureAwait(false),
                 Folder = host.ToLocalPath(direct.Folder) ?? direct.Folder,
             })]
             : steps;
+
+    /// <summary>L'image FOG de Windows est faite, et son disque n'a pas changé depuis.</summary>
+    private bool HasImage(PlanContext context)
+    {
+        var action = FogDirectImagePlanner.CreateSave(context);
+        return Written(WinPath.Combine(action.Folder, "d1.mbr")) is { } image && !(Written(action.Disk) > image);
+    }
 
     /// <summary>
     /// La machine existe et son disque vient de l'image actuelle : la capture reprend là. C'est aussi l'état dans lequel un script

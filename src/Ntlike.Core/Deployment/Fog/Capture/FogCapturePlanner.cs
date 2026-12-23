@@ -27,6 +27,11 @@ public static class FogCapturePlanner
             return [];
         }
 
+        if (FogDirectImagePlanner.Method(context.Preset) == FogCaptureMethod.Direct)
+        {
+            return FogDirectImagePlanner.Windows(context);
+        }
+
         var final = ImagePlanner.DescribeFinalInstallImage(context);
         if (final.Skipped)
         {

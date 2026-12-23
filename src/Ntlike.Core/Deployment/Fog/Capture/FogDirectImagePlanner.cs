@@ -1,8 +1,10 @@
 using System.Globalization;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -11,8 +13,8 @@ using Ntlike.Core.Validation;
 namespace Ntlike.Core.Deployment.Fog.Capture;
 
 /// <summary>
-/// Image FOG d'un système Linux (<c>deployment.fog.capture</c>) : le système ouvert est copié sur un disque prêt à démarrer, dont le
-/// système qui construit fait l'image, sans machine virtuelle ni FOS. L'image part ensuite par SSH.
+/// Image FOG faite sans machine virtuelle ni FOS (<c>deployment.fog.capture</c>), puis envoyée par SSH. Linux : le système ouvert est
+/// copié sur un disque prêt à démarrer. Windows : le disque virtuel que NTLike sait faire. Le système Linux qui construit en tire l'image.
 /// </summary>
 public static class FogDirectImagePlanner
 {
@@ -125,6 +127,64 @@ public static class FogDirectImagePlanner
             return FogCapturePlanner.CaptureDisk(context);
         }
 
+        return Send(context);
+    }
+
+    /// <summary>Image FOG d'un Windows : disque virtuel (celui de <c>output.virtualDisk</c> s'il a la même édition), image, envoi.</summary>
+    public static IReadOnlyList<PlanStep> Windows(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var final = ImagePlanner.DescribeFinalInstallImage(context);
+        if (final.Skipped)
+        {
+            context.Warn("NTL-FOG-032", "Une édition reste montée : l'image n'est pas capturée.", Property);
+            return [];
+        }
+
+        var capture = context.Preset.Deployment.Fog.Capture;
+        var index = capture.EditionIndex ?? VirtualDiskPlanner.DefaultIndex(context, final);
+        DeploymentSupport.CheckProducedIndex(context, final, index, "NTL-FOG-033", Property + ".editionIndex");
+        var disk = WindowsDisk(context);
+        var isOurs = disk == FogCapturePlanner.DiskPath(context);
+        var steps = new List<PlanStep>();
+        if (isOurs)
+        {
+            steps.Add(VirtualDiskPlanner.CreateDisk(context, new VirtualDiskRequest(disk, capture.DiskSizeGb, index)
+            {
+                StepName = StepPrefix + "-disk",
+                Phase = PlanPhase.Publish,
+                AnswerFileIssueCode = "NTL-FOG-034",
+            }));
+        }
+
+        steps.Add(new PlanStep
+        {
+            Id = context.StepId(StepPrefix + "-save"),
+            Title = "Image FOG : " + Definition(context).Name,
+            Phase = PlanPhase.Publish,
+            IsLongRunning = true,
+            Actions = [CreateSave(context)],
+            Finally = isOurs ? [new DeletePathAction(WinPath.GetDirectoryName(disk)!) { Description = "Suppression du disque provisoire" }] : [],
+        });
+        return [.. steps, .. Send(context)];
+    }
+
+    /// <summary>Image FOG du disque virtuel Windows, sans son envoi.</summary>
+    public static SaveFogWindowsImageAction CreateSave(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return new SaveFogWindowsImageAction(WindowsDisk(context), Folder(context), context.Preset.Deployment.Fog.ImageCompression ?? DefaultCompression);
+    }
+
+    /// <summary>Disque mis dans l'image FOG : celui que le preset produit déjà, ou un disque provisoire.</summary>
+    private static string WindowsDisk(PlanContext context)
+    {
+        var produced = context.Preset.Output.VirtualDisk;
+        return VirtualDiskPlanner.ResolveDiskPath(context) is { } path && produced.EditionIndex == context.Preset.Deployment.Fog.Capture.EditionIndex ? path : FogCapturePlanner.DiskPath(context);
+    }
+
+    private static IReadOnlyList<PlanStep> Send(PlanContext context)
+    {
         if (CreateAction(context) is not { } action)
         {
             context.AddIssue(IssueSeverity.Info, "NTL-FOG-037", "Sans accès SSH au serveur FOG, l'image reste sur cet ordinateur.", "deployment.fog.ssh", $"À copier dans /images : {Folder(context)}");

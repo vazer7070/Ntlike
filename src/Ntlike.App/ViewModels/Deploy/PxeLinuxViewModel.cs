@@ -11,6 +11,7 @@ using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -88,7 +89,7 @@ public sealed partial class PxeLinuxViewModel : FogSectionViewModel
     public LinuxNetworkSource Source
     {
         get => Options.Source;
-        set => Change(Options.Source, value, v => Options.Source = v, nameof(Source), nameof(IsNfs));
+        set => Change(Options.Source, value, v => Options.Source = v, nameof(Source), nameof(IsNfs), nameof(NfsPlaceholder));
     }
 
     public bool IsNfs => Source == LinuxNetworkSource.Nfs;
@@ -108,7 +109,7 @@ public sealed partial class PxeLinuxViewModel : FogSectionViewModel
     public new bool Publish
     {
         get => Options.Publish;
-        set => Change(Options.Publish, value, v => Options.Publish = v, nameof(Publish));
+        set => Change(Options.Publish, value, v => Options.Publish = v, nameof(Publish), nameof(FolderPlaceholder));
     }
 
     public string? ServerFolder
@@ -126,11 +127,11 @@ public sealed partial class PxeLinuxViewModel : FogSectionViewModel
     // Valeurs retenues sans saisie.
     public string UrlPlaceholder => Default(o => o.Url = null)?.Url ?? "http://serveur/ntlike/image";
 
-    public string NfsPlaceholder => Default(o => o.NfsPath = null)?.Nfs ?? "serveur:/images/ntlike/image";
+    public string NfsPlaceholder => Default(o => (o.Source, o.NfsPath) = (LinuxNetworkSource.Nfs, null))?.Nfs ?? "serveur:/images/ntlike/image";
 
     public string ServerFolderPlaceholder => "Racine web de FOG";
 
-    public string FolderPlaceholder => Default(o => (o.Folder, o.Publish) = (null, false))?.Folder ?? string.Empty;
+    public string FolderPlaceholder => Default(o => o.Folder = null)?.Folder ?? "Aucun";
 
     /// <summary>Entrée du menu de l'image à démarrer.</summary>
     public FogTextFieldViewModel Entry { get; }
@@ -175,6 +176,9 @@ public sealed partial class PxeLinuxViewModel : FogSectionViewModel
     }
 
     public ObservableCollection<PxeMachineRow> Machines { get; } = [];
+
+    /// <summary>Problèmes des postes ; ceux des autres champs sont dans <see cref="FogSectionViewModel.Issues"/>.</summary>
+    public ObservableCollection<ValidationIssue> MachineIssues { get; } = [];
 
     [RelayCommand]
     private void AddMachine()
@@ -278,6 +282,21 @@ public sealed partial class PxeLinuxViewModel : FogSectionViewModel
         OnPropertyChanged(nameof(UrlPlaceholder));
         OnPropertyChanged(nameof(NfsPlaceholder));
         OnPropertyChanged(nameof(FolderPlaceholder));
+    }
+
+    /// <summary>Répartit les problèmes de <c>deployment.pxe.linux</c>.</summary>
+    internal void Show(IEnumerable<ValidationIssue> issues)
+    {
+        var groups = issues.ToLookup(i => i.Path?.Contains(".machines", StringComparison.Ordinal) == true);
+        ShowIssues(groups[false]);
+        if (!MachineIssues.SequenceEqual(groups[true]))
+        {
+            MachineIssues.Clear();
+            foreach (var issue in groups[true])
+            {
+                MachineIssues.Add(issue);
+            }
+        }
     }
 
     protected override void RefreshCommands() => SendCommand.NotifyCanExecuteChanged();

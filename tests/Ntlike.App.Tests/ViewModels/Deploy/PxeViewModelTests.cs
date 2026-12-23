@@ -112,9 +112,10 @@ public class PxeViewModelTests
             await page.OnActivatedAsync();
             Assert.Equal(("http://192.168.1.20/ntlike/Serveurs", "192.168.1.20:/images/ntlike/Serveurs"), (page.Linux.UrlPlaceholder, page.Linux.NfsPlaceholder));
             page.Linux.Folder = Path.Combine(folder, "web");
+            page.Linux.Enabled = true;
             page.Linux.AddMachineCommand.Execute(null);
             page.Linux.Machines[0].Mac = "non";
-            Assert.Contains(page.Linux.Issues, i => i.Code == "NTL-PXE-124");
+            Assert.Contains(page.Linux.MachineIssues, i => i.Code == "NTL-PXE-124");
             Assert.DoesNotContain(page.Issues, i => i.Code == "NTL-PXE-124");
             page.Linux.RemoveMachineCommand.Execute(page.Linux.Machines[0]);
             Assert.Empty(host.Host.Session.Preset.Deployment.Pxe.Linux.Machines);

@@ -89,7 +89,8 @@ public static class LinuxTools
         new("lvm2", "lvm"),
         new("cryptsetup-bin", "cryptsetup"),
         new("qemu-utils", "qemu-img"),
-        new("partclone", "partclone.extfs"),
+        new("partclone", "partclone.extfs", "partclone.ntfs"),
+        new("ntfs-3g", "ntfsresize"),
 
         // Images d'un autre processeur : setup.sh ne garde que le second s'il existe
         new("qemu-user"),

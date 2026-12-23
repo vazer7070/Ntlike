@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Images;
@@ -131,7 +132,7 @@ internal sealed class BuildCommand(
             return ExitCodes.Cancelled;
         }
 
-        if (!settings.WhatIf && prepared.Plan.System == PresetSystem.Linux)
+        if (!settings.WhatIf && (prepared.Plan.System == PresetSystem.Linux || prepared.Plan.Steps.Any(s => s.Actions.Any(a => a is SaveFogWindowsImageAction))))
         {
             await linux.EnsureAsync(errors.ForPrompts(console), cancellationToken).ConfigureAwait(false);
         }

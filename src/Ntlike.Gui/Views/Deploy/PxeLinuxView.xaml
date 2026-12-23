@@ -16,7 +16,7 @@
         <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
       <StackPanel>
-        <CheckBox IsChecked="{Binding Enabled}" Content="Préparer l'installation par le réseau pendant la construction" HorizontalAlignment="Left" Margin="0,0,0,12" />
+        <CheckBox IsChecked="{Binding Enabled}" Content="Préparer l'installation réseau pendant la construction" HorizontalAlignment="Left" Margin="0,0,0,12" />
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
             <TextBlock Text="Fichiers servis" Style="{StaticResource SectionTitleText}" />
@@ -44,6 +44,7 @@
             <deploy:FogField Header="Noyau de l'installeur Debian" ToolTip="Dossier ou adresse de linux et initrd.gz" Visibility="{Binding HasBootFiles, Converter={StaticResource BoolToVisibility}}">
               <TextBox Text="{Binding BootFiles, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Celui de la distribution" />
             </deploy:FogField>
+            <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
               <Button Content="Préparer maintenant" Command="{Binding SendCommand}" Style="{StaticResource PrimaryButton}" />
             </StackPanel>
@@ -99,7 +100,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <Button Content="Ajouter" Command="{Binding AddMachineCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
-            <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
+            <ItemsControl ItemsSource="{Binding MachineIssues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
           </StackPanel>
         </Border>
       </StackPanel>
