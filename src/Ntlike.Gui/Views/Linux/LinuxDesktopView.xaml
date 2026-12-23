@@ -8,7 +8,7 @@
   <DockPanel>
     <ContentControl DockPanel.Dock="Top" Content="{Binding Reading}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     <TabControl SelectedIndex="{Binding SelectedTab}">
-      <TabItem Header="Environnement">
+      <TabItem Header="Session">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
           <Grid Margin="0,0,12,8">
             <Grid.ColumnDefinitions>
@@ -56,7 +56,7 @@
           </Grid>
         </ScrollViewer>
       </TabItem>
-      <TabItem Header="Épinglées">
+      <TabItem Header="Dock">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
           <Grid Margin="0,-6,12,8">
             <Grid.ColumnDefinitions>

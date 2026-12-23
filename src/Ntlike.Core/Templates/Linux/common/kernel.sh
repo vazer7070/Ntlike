@@ -71,7 +71,7 @@ ntl_kernel_owned() {
                     *-"$version" | *-"$version"-common) NTL_FOUND+=("$name") ;;
                     *-"${base:-?}" | *-"${base:-?}"-common) NTL_FOUND+=("$name") ;;
                 esac
-            done < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'linux-*' 2>/dev/null | sed -nE 's/^installed (linux-(image|modules|main-modules|headers|tools|cloud-tools|buildinfo|kbuild)-.*)$/\1/p')
+            done < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'linux-*' 2>/dev/null | sed -nE 's/^installed (linux-([a-z0-9.]+-)*(image|modules|main-modules|headers|tools|cloud-tools|buildinfo|kbuild)-.*)$/\1/p')
             ;;
         redhat | suse)
             while IFS= read -r name; do NTL_FOUND+=("$name"); done < <(

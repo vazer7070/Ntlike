@@ -207,6 +207,31 @@ ntl_desktop_core() {
         esac)
 }
 
+# ntl_desktop_keep PAQUET… : avant le retrait de ces paquets, garde ce qui fait marcher le poste, même quand seul le bureau l'avait demandé.
+# Si un autre bureau reste, garde aussi les applications que le métapaquet apportait sans qu'elles fassent partie de l'environnement.
+ntl_desktop_keep() {
+    local name section keep=() stays=''
+    for name in initramfs-tools dracut linux-base linux-firmware amd64-microcode intel-microcode grub-common grub2-common grub-pc grub-efi-amd64 grub-efi-amd64-signed \
+        shim-signed efibootmgr os-prober cryptsetup cryptsetup-initramfs lvm2 mdadm btrfs-progs xfsprogs ntfs-3g plymouth plymouth-theme-ubuntu-text \
+        network-manager netplan.io systemd-resolved wpasupplicant wireless-regdb rfkill modemmanager bluez avahi-daemon openssh-server ufw \
+        cloud-init snapd cups fwupd polkitd ubuntu-drivers-common xdg-user-dirs; do keep+=("$name"); done
+    for name in gnome-shell plasma-workspace xfce4-session cinnamon mate-session-manager lxqt-session budgie-core; do
+        case " $* " in *" $name "*) continue ;; esac
+        if [ "$(dpkg-query -W -f '${db:Status-Status}' "$name" 2>/dev/null)" = installed ]; then stays=1; fi
+    done
+    if [ -n "$stays" ]; then
+        keep+=(network-manager-gnome)
+        while IFS= read -r name; do
+            section=$(dpkg-query -W -f '${Section}' "$name" 2>/dev/null) || continue
+            case ${section##*/}/$name in
+                gnome/* | kde/* | xfce/* | metapackages/* | */gdm3 | */sddm | */lightdm | */gnome-* | */plasma-* | */kde-* | */xfce4-* | */mate-* | */cinnamon* | */nemo* | */lxqt-* | */budgie-*) ;;
+                *) keep+=("$name") ;;
+            esac
+        done < <(dpkg-query -W -f '${Section} ${Depends}, ${Recommends}\n' "$@" 2>/dev/null | sed -nE 's/^([^ ]*\/)?metapackages //p' | sed 's/[,|]/\n/g' | sed -E 's/^ *([^ :(]*).*/\1/;/^$/d' | sort -u)
+    fi
+    while IFS= read -r name; do apt-mark manual "$name" >/dev/null; done < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' "${keep[@]}" 2>/dev/null | sed -n 's/^installed //p' | sort -u)
+}
+
 # ntl_desktop_remove ENVIRONNEMENT… : paquets, dépendances devenues inutiles et gestionnaires de connexion qui ne servent plus.
 ntl_desktop_remove() {
     local name manager list=()
@@ -218,10 +243,7 @@ ntl_desktop_remove() {
     [ ${#list[@]} -gt 0 ] || return 0
     case $NTL_FAMILY in
         debian)
-            # Ce qui fait marcher le poste reste, même quand seul le bureau l'avait demandé.
-            for name in network-manager netplan.io systemd-resolved wpasupplicant wireless-regdb plymouth plymouth-theme-ubuntu-text snapd cups avahi-daemon bluez modemmanager openssh-server cloud-init xdg-user-dirs linux-firmware fwupd polkitd ufw; do
-                if [ "$(dpkg-query -W -f '${db:Status-Status}' "$name" 2>/dev/null)" = installed ]; then apt-mark manual "$name" >/dev/null; fi
-            done
+            ntl_desktop_keep "${list[@]}"
             apt-get -y -q --allow-remove-essential purge "${list[@]}"
             apt-get -y -q --purge autoremove
             ;;
