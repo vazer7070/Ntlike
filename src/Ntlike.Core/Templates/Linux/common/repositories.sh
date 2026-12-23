@@ -903,7 +903,10 @@ ntl_repositories_finish() {
             [ -n "$name" ] || continue
             rm -f -- "/etc/apt/sources.list.d/${name:?}.sources" "/etc/apt/preferences.d/${name:?}" "/etc/apt/keyrings/${name:?}.asc" "/etc/apt/keyrings/${name:?}.gpg" \
                 "/etc/yum.repos.d/${name:?}.repo" "/etc/zypp/repos.d/${name:?}.repo" "/etc/pki/rpm-gpg/RPM-GPG-KEY-${name:?}"
-            if [ "$NTL_FAMILY" = arch ]; then ntl_sections_change /etc/pacman.conf remove section "$name"; fi
+            if [ "$NTL_FAMILY" = arch ]; then
+                ntl_sections_change /etc/pacman.conf remove section "$name"
+                rm -f -- "/var/lib/pacman/sync/$name.db" "/var/lib/pacman/sync/$name.db.sig" "/var/lib/pacman/sync/$name.files"
+            fi
         done <"$NTL_REPOSITORIES/build"
         ntl_repository_keys_forget
     fi
