@@ -42,6 +42,10 @@ internal sealed class RpmMediaPool
             }
         }
 
+        // Ceux que porte déjà la charge : il ne manque que ce dont ils dépendent.
+        var local = options.Media.EmbedPackages ? Trimmed(options.Packages.Files) : [];
+        LinuxArguments.Add(pool._arguments, "local", local.Select(f => LinuxArguments.Input(pool._inputs, context, "rpm", f)));
+        pool.Packages.AddRange(local.Select(f => "dépendances de " + f));
         names = names.Distinct(StringComparer.Ordinal).ToList();
         pool.Packages.InsertRange(0, names);
         if (pool.Packages.Count == 0)

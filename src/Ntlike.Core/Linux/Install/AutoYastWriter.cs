@@ -154,7 +154,8 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             {
                 problems.Add(new(Line(element), $"« {element.Name.LocalName} » : type « list » manquant."));
             }
-            else if (type == "boolean" && element.Value.Trim() is not ("true" or "false") || (type == "integer" && !long.TryParse(element.Value.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)))
+            else if (type == "boolean" && element.Value.Trim() is not ("true" or "false") || (type == "integer" && !long.TryParse(element.Value.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)
+                && !(element.Value.StartsWith("@PART", StringComparison.Ordinal) && element.Value.EndsWith("#@", StringComparison.Ordinal))))
             {
                 problems.Add(new(Line(element), $"« {element.Name.LocalName} » : valeur « {element.Value.Trim()} » impossible."));
             }

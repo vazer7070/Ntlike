@@ -637,7 +637,6 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LKRN-113` | Avertissement | Programme d'installation ou pilote Windows donné comme pilote. |
 | `NTL-LKRN-114` | Avertissement | Clé de signature et image sans système racine : les pilotes ne sont pas signés. |
 | `NTL-LKRN-115` | Information | Clé de signature sans pilote à signer. |
-| `NTL-LMED-007` | Avertissement | Support de YaST sans `linux.install` : les modifications ne suivent que l'installation préparée. |
 | `NTL-LMED-101` | Erreur | Attente du menu impossible. |
 | `NTL-LMED-102` | Erreur | Fichier à copier non indiqué. |
 | `NTL-LMED-103` | Erreur | Chemin de destination impossible. |
@@ -656,7 +655,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LMED-116` | Avertissement | Ni ISO, ni disque, ni archive. |
 | `NTL-LMED-117` | Avertissement | Commandes au démarrage d'une image qui n'a pas de session live. |
 | `NTL-LMED-118` | Avertissement | Présentation de l'installeur hors d'Ubuntu Desktop depuis 23.04. |
-| `NTL-LMED-119` | Avertissement | Paquets joints demandés pour une image sans support où les mettre : Arch, archive, disque. |
+| `NTL-LMED-119` | Avertissement | Paquets joints demandés pour une image sans support où les mettre : Fedora live, Arch, archive, disque. |
 | `NTL-LNET-101` | Erreur | Carte réseau sans nom. |
 | `NTL-LNET-102` | Erreur | Nom de carte impossible. |
 | `NTL-LNET-103` | Avertissement | Carte réglée deux fois. |

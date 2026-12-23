@@ -141,6 +141,16 @@ public sealed class SuseWritersTests
         Assert.Equal("raid1", drives[2].Descendants(Y + "raid_type").Single().Value);
         Assert.Equal("system", drives[2].Descendants(Y + "lvm_group").Single().Value);
         Assert.Equal("/", drives[3].Descendants(Y + "mount").Single().Value);
+
+        // Le numéro n'est connu que sur le poste.
+        var kept = Yast(o =>
+        {
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/" });
+            o.Install.Partitions.Add(new() { Mount = "/home", Device = "6", Keep = true });
+        }).Descendants(Y + "partition").Single(p => p.Element(Y + "mount")!.Value == "/home");
+        Assert.Equal("@PARThome#@", kept.Element(Y + "partition_nr")!.Value);
+        Assert.Equal("false", kept.Element(Y + "format")!.Value);
     }
 
     [Theory]

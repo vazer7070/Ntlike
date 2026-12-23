@@ -63,13 +63,15 @@ ntl_live_kernel() {
     shift
     ntl_iso_extract "$source" "/${kernels[0]}" "$NTL_SESSION/tmp/vmlinuz"
     current=$(ntl_kernel_version "$NTL_SESSION/tmp/vmlinuz")
-    version=$(find "$upper/usr/lib/modules" "$upper/lib/modules" -mindepth 2 -maxdepth 2 -name 'vmlinuz*' -printf '%h\n' 2>/dev/null | sed 's|.*/||' | sort -V | tail -n 1)
-    if [ -z "$version" ]; then version=$(find "$NTL_ROOT/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n 1); fi
+    version=$(find "$upper/usr/lib/modules" "$upper/lib/modules" -mindepth 2 -maxdepth 2 -name 'vmlinuz*' -printf '%h\n' 2>/dev/null | sed 's|.*/||' | sort -V | tail -n 1 || true)
+    if [ -z "$version" ]; then version=$(find "$NTL_ROOT/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | sort -V | tail -n 1 || true); fi
     if [ -z "$version" ]; then ntl_warn "Noyau du support inchangé : aucun module dans le système."; return 0; fi
     changed=$(ntl_layer_changes "$system" usr/lib/modules usr/lib/firmware usr/lib/dracut etc/dracut.conf.d etc/mkinitcpio.conf etc/mkinitcpio.conf.d etc/modprobe.d etc/modules-load.d | grep -v '/modules\.[a-z.]*$' | head -n 1 || true)
     if [ "$version" = "$current" ] && [ -z "$changed" ]; then return 0; fi
     file=$NTL_ROOT/usr/lib/modules/$version/vmlinuz
-    if [ ! -f "$file" ]; then file=$(find "$NTL_ROOT/boot" -maxdepth 1 -name "vmlinuz-*" -print | sort -V | tail -n 1); fi
+    if [ ! -f "$file" ]; then file=$NTL_ROOT/boot/vmlinuz-$version; fi
+    # Arch : « /boot/vmlinuz-linux », sans version.
+    if [ ! -f "$file" ]; then file=$(find "$NTL_ROOT/boot" -maxdepth 1 -name "vmlinuz-*" -print 2>/dev/null | sort -V | tail -n 1 || true); fi
     if [ ! -f "$file" ]; then ntl_warn "Noyau du support inchangé : noyau $version introuvable."; return 0; fi
     if chroot "$NTL_ROOT" /bin/sh -c 'command -v dracut' >/dev/null 2>&1; then
         for module in "$NTL_ROOT"/usr/lib/dracut/modules.d/*; do
@@ -83,7 +85,7 @@ ntl_live_kernel() {
         chroot "$NTL_ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 mkinitcpio "${options[@]}" -k "$version" -g /run/ntlike/outputs/initrd ||
             ntl_warn "mkinitcpio a signalé des manques."
     else ntl_warn "Noyau du support inchangé : ni dracut ni mkinitcpio dans le système."; return 0; fi
-    for module in "${kernels[@]}"; do install -D -m 0644 -- "$file" "$media/$module"; done
+    if [ "$version" != "$current" ]; then for module in "${kernels[@]}"; do install -D -m 0644 -- "$file" "$media/$module"; done; fi
     for file in "$@"; do install -D -m 0644 -- "$NTL_OUT/initrd" "$media/${file#/}"; done
     rm -f -- "$NTL_OUT/initrd"
     printf 'Noyau du support : %s\n' "$version"

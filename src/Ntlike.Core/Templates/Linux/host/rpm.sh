@@ -2,9 +2,9 @@
 
 # ntl_rpm_pool IMAGE GENRE VALEUR… : télécharge les paquets et leurs dépendances que l'image n'a pas, contrôle leur somme et les place dans
 # $NTL_SESSION/media/ntlike/repo. Genres : arch, release et platform du système installé ; repo « NOM GENRE ADRESSE » ; base, ce que
-# l'installation pose de toute façon ; package ; file, une entrée (paquet .rpm ou dossier).
+# l'installation pose de toute façon ; package ; file, une entrée (paquet .rpm ou dossier) ; local, une entrée dont seules les dépendances viennent.
 ntl_rpm_pool() {
-    local iso=$1 work path target=$NTL_SESSION/media/ntlike/repo number=0
+    local iso=$1 work path python target=$NTL_SESSION/media/ntlike/repo number=0
     shift
     work=$(mktemp -d -p "$NTL_SESSION/tmp")
     # Les index des dépôts de l'image suffisent : ses paquets restent où ils sont.
@@ -14,7 +14,9 @@ ntl_rpm_pool() {
         ntl_iso_extract "$iso" "${path%/repomd.xml}" "$work/media/$number/repodata"
     done < <(ntl_iso_files "$iso" | grep -E '(^|/)repodata/repomd\.xml$' || true)
     mkdir -p -- "$target" "$NTL_CACHE/rpm" "$work/log"
-    python3 -I - "$work" "$NTL_CACHE/rpm" "$target" "$NTL_SHARE/inputs" "$@" <<'PY' || { rm -rf -- "${work:?}"; ntl_fail "Paquets impossibles à joindre au support."; }
+    # Le module de dnf n'est que dans le Python de la distribution, qu'un autre peut cacher.
+    for python in /usr/bin/python3 /usr/bin/python3.[0-9] /usr/bin/python3.[0-9][0-9]; do if "$python" -I -c 'import dnf' 2>/dev/null; then break; fi; done
+    "$python" -I - "$work" "$NTL_CACHE/rpm" "$target" "$NTL_SHARE/inputs" "$@" <<'PY' || { rm -rf -- "${work:?}"; ntl_fail "Paquets impossibles à joindre au support."; }
 import configparser, os, re, shutil, subprocess, sys, urllib.request
 import dnf, dnf.callback, dnf.exceptions
 work, cache, target, inputs = sys.argv[1:5]
@@ -34,7 +36,10 @@ if one('platform'): conf.module_platform_id = one('platform')
 conf.install_weak_deps = one('weak') != 'no'
 def add(name, **settings):
     settings.setdefault('sslverify', True)
-    repo = base.repos.add_new_repo(re.sub(r'[^\w.:-]', '-', name), conf, **settings)
+    name = re.sub(r'[^\w.:-]', '-', name)
+    # Un dépôt du preset peut porter le nom de l'un de ceux de la distribution.
+    while name in base.repos: name += '-2'
+    repo = base.repos.add_new_repo(name, conf, **settings)
     repo.skip_if_unavailable = True
     return repo
 media = set()
@@ -75,32 +80,38 @@ for repo in base.repos.iter_enabled():
     if repo.metadata is None: warn(f'Dépôt {repo.id} illisible.')
 base.read_comps(arch_filter=False)
 
-files = []
-for name in values('file'):
-    path = os.path.join(inputs, name)
-    files += sorted(os.path.join(r, n) for r, _, ns in os.walk(path) for n in ns if n.endswith('.rpm')) if os.path.isdir(path) else [path]
+def rpms(kind):
+    for name in values(kind):
+        path = os.path.join(inputs, name)
+        yield from sorted(os.path.join(r, n) for r, _, ns in os.walk(path) for n in ns if n.endswith('.rpm')) if os.path.isdir(path) else [path]
+files, local = list(rpms('file')), list(rpms('local'))
 def solve(names, files=()):
     """Paquets que demande une installation neuve ; None si elle est impossible."""
     base.reset(goal=True)
-    missing = []
-    for package in base.add_remote_rpms(list(files), strict=False) if files else []: base.package_install(package, strict=False)
+    missing, given = [], base.add_remote_rpms(list(files), strict=False) if files else []
+    for package in given: base.package_install(package, strict=False)
     for name in names:
         try:
-            if name.startswith('@'): base.install_specs([name])
-            else: base.install(name if '() = ' in name else re.sub('^([^=]+)=', r'\1-', name))
+            if name.startswith('@'): base.install_specs([name], strict=False)
+            else: base.install(name if '() = ' in name else re.sub('^([^=]+)=', r'\1-', name), strict=False)
         except dnf.exceptions.Error: missing.append(name)
     try: base.resolve()
     except dnf.exceptions.DepsolveError as error: return None, missing, str(error).splitlines()
-    return list(base.transaction.install_set), missing, []
-common, _, _ = solve(values('base'))
-basis = values('base') if common else []
-packages, missing, why = solve(basis + values('package'), files)
+    done = {(p.name, p.arch) for p in base.transaction.install_set}
+    chosen = {n for n, _ in done}
+    left = [p.name for p in given if (p.name, p.arch) not in done] + [n for n in names if n not in basis and n not in chosen and base.sack.query().filter(name=n)]
+    return list(base.transaction.install_set), missing, left
+basis = values('base')
+common, _, _ = solve(basis)
+basis = basis if common else []
+packages, missing, why = solve(basis + values('package'), files + local)
 if packages is None:
     # Une mise à jour plus récente que l'image peut manquer d'une dépendance que l'image retient.
     for repo in base.repos.iter_enabled(): repo.priority = 99
     base.fill_sack(load_system_repo=False)
-    packages, missing, why = solve(basis + values('package'), files)
+    packages, missing, why = solve(basis + values('package'), files + local)
 if packages is None: sys.exit('\n'.join(why[:12]))
+if why: warn('Dépendances introuvables : ' + ', '.join(why[:12]))
 missing = [m for m in missing if m not in basis]
 if missing: warn('Absents des dépôts, non joints : ' + ', '.join(missing[:12]) + ('…' if len(missing) > 12 else ''))
 known = {(p.name, p.arch) for p in common or []}
