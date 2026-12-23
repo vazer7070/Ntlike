@@ -74,6 +74,8 @@ ntlike fog publish poste.ntlike.json --yes
 | [`drivers packs search`](#ntlike-drivers-packs-search) | Cherche un modèle dans les catalogues de Dell, HP et Lenovo. | tous ; Windows avec `--this-computer` |
 | [`drivers packs get`](#ntlike-drivers-packs-get) | Télécharge et extrait le pack de pilotes d'un modèle. | tous ; Windows pour extraire un `.exe` |
 | [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses d'un preset. | tous |
+| [`answer generate`](#ntlike-answer-generate) | Écrit le fichier de réponses d'un preset Linux. | tous |
+| [`answer validate`](#ntlike-answer-validate) | Contrôle un fichier de réponses. | tous |
 | [`download list`](#ntlike-download-list) | Liste les images proposées. | tous |
 | [`download get`](#ntlike-download-get) | Télécharge, vérifie et prépare une image. | tous |
 | [`download url`](#ntlike-download-url) | Télécharge une image à partir de son adresse. | tous |
@@ -829,6 +831,41 @@ ntlike unattend generate poste.ntlike.json --no-secrets
 Le fichier contient les mots de passe en clair ou encodés. Les logiciels, scripts et jonctions d'après l'installation n'y
 sont pas : `build` les place dans l'image. Avec `unattend.customAnswerFile`, le fichier du preset est contrôlé puis copié tel
 quel ; `-o` est alors obligatoire.
+
+### `ntlike answer generate`
+
+Écrit les [réponses d'installation](presets-linux.md) d'un preset Linux : autoinstall ou preseed, selon l'installeur de
+l'image. L'image facultative suit le preset. En plus des [options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--format <FORMAT>` | Sans image : autoinstall (par défaut), desktop, preseed, ubiquity… |
+| `--no-secrets` | Remplace les secrets par des valeurs fictives. |
+| `-o`, `--output <CHEMIN>` | Fichier ou dossier. Par défaut : sortie standard. |
+| `--profile <NOM>` | Autre installation du preset (linux.install.profiles), par son nom. |
+| `--strict` | Un avertissement donne aussi le code de sortie 3. |
+
+```powershell
+ntlike answer generate poste.ntlike.json D:\ISO\ubuntu.iso -o autoinstall.yaml
+ntlike answer generate poste.ntlike.json --format preseed --no-secrets
+ntlike answer generate poste.ntlike.json D:\ISO\ubuntu.iso -o reponses\
+```
+
+Un dossier reçoit un fichier par installation. Paquets ajoutés, scripts et réglages sont faits par `build`, pas par ce
+fichier.
+
+### `ntlike answer validate`
+
+Contrôle un fichier de réponses, et ce qu'il demande à l'image si elle est donnée. Code de sortie 3 s'il est refusé.
+
+| Option | Description |
+|---|---|
+| `--format <FORMAT>` | autoinstall, desktop, preseed ou ubiquity. Par défaut : reconnu au contenu. |
+
+```powershell
+ntlike answer validate autoinstall.yaml
+ntlike answer validate preseed.cfg D:\ISO\debian.iso
+```
 
 ## Téléchargement
 

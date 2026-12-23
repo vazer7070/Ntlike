@@ -205,7 +205,7 @@ public static class Program
             answer.AddCommand<AnswerGenerateCommand>("generate")
                 .WithDescription("Écrit le fichier de réponses d'un preset Linux.")
                 .WithExample("answer", "generate", "poste.ntlike.json", @"D:\ISO\ubuntu.iso", "-o", "autoinstall.yaml")
-                .WithExample("answer", "generate", "poste.ntlike.json", "--format", "preseed", "--mask");
+                .WithExample("answer", "generate", "poste.ntlike.json", "--format", "preseed", "--no-secrets");
             answer.AddCommand<AnswerValidateCommand>("validate")
                 .WithDescription("Contrôle un fichier de réponses.")
                 .WithExample("answer", "validate", "autoinstall.yaml", @"D:\ISO\ubuntu.iso");

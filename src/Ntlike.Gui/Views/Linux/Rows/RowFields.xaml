@@ -3,6 +3,9 @@
                     xmlns:fields="clr-namespace:Ntlike.App.ViewModels.PostSetup;assembly=Ntlike.App"
                     xmlns:desktop="clr-namespace:Ntlike.App.ViewModels.Desktop;assembly=Ntlike.App"
                     xmlns:rows="clr-namespace:Ntlike.App.ViewModels.Linux.Rows;assembly=Ntlike.App"
+                    xmlns:install="clr-namespace:Ntlike.App.ViewModels.Linux.Install;assembly=Ntlike.App"
+                    xmlns:installviews="clr-namespace:Ntlike.Gui.Views.Linux.Install"
+                    xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
                     xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
                     xmlns:views="clr-namespace:Ntlike.Gui.Views.Linux.Rows"
                     xmlns:windows="clr-namespace:Ntlike.Gui.Views.Desktop">
@@ -52,5 +55,16 @@
       <ContentPresenter Content="{Binding Left}" />
       <ContentPresenter Grid.Column="2" Content="{Binding Right}" />
     </Grid>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type install:InstallChoice}">
+    <StackPanel>
+      <TextBlock Text="{Binding Label}" Style="{StaticResource LabelText}" />
+      <ComboBox ItemsSource="{Binding Choices}" DisplayMemberPath="Label" SelectedItem="{Binding Selected}" infra:ComboBoxWheel.PassThrough="True"
+                AutomationProperties.Name="{Binding Label}" />
+      <post:FieldIssueLine DataContext="{Binding Issue}" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type install:LinuxPartitionsViewModel}">
+    <installviews:LinuxPartitionsView />
   </DataTemplate>
 </ResourceDictionary>

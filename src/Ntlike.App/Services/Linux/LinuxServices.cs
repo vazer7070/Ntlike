@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ntlike.App.ViewModels.Linux;
+using Ntlike.App.ViewModels.Linux.Install;
 using Ntlike.App.ViewModels.Linux.Source;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
@@ -38,6 +39,8 @@ public static class LinuxServices
         services.AddSingleton<LinuxContents>();
         services.AddSingleton<LinuxFileExtractor>();
         services.AddSingleton<LinuxPackageChoices>();
+        services.AddSingleton<LinuxAnswerService>();
+        services.AddTransient<LinuxAnswerPreviewViewModel>();
     }
 }
 

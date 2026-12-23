@@ -57,9 +57,9 @@ internal sealed class AnswerGenerateCommand(IAnsiConsole console, ErrorConsole e
         [Description("Autre installation du preset (linux.install.profiles), par son nom.")]
         public string? Profile { get; set; }
 
-        [CommandOption("--mask")]
+        [CommandOption("--no-secrets")]
         [Description("Remplace les secrets par des valeurs fictives.")]
-        public bool Mask { get; set; }
+        public bool NoSecrets { get; set; }
 
         [CommandOption("--strict")]
         [Description("Un avertissement donne aussi le code de sortie 3.")]
@@ -80,7 +80,7 @@ internal sealed class AnswerGenerateCommand(IAnsiConsole console, ErrorConsole e
     {
         // Sans --output, la sortie standard ne contient que le fichier : le reste va sur la sortie d'erreur.
         var messages = settings.Output is null ? errors.Console : console;
-        var options = new PlanPreparationOptions(settings.Mask ? SecretMode.Placeholder : SecretMode.Resolve, InspectSource: false, RequireInspection: false);
+        var options = new PlanPreparationOptions(settings.NoSecrets ? SecretMode.Placeholder : SecretMode.Resolve, InspectSource: false, RequireInspection: false);
         var prepared = await preparer.PrepareContextAsync(settings, options, errors.ForPrompts(console), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
         var preset = prepared.Preset;
         if (preset.System != PresetSystem.Linux)
@@ -146,7 +146,7 @@ internal sealed class AnswerGenerateCommand(IAnsiConsole console, ErrorConsole e
             }
         }
 
-        if (settings.Mask)
+        if (settings.NoSecrets)
         {
             messages.WriteWarning("secrets fictifs : fichier inutilisable tel quel.");
         }
