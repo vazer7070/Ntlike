@@ -149,6 +149,11 @@ internal sealed class GuiSession : IDisposable
         {
             errors.Add($"vue introuvable : {ViewLocator.ViewTypeNameFor(page.GetType())}");
         }
+        else
+        {
+            // Une partie de la page peut lire l'image de son côté : la ligne « BusyLine » le montre.
+            WpfHost.PumpWhile(() => LayoutAudit.VisibleElements(view).OfType<ProgressBar>().Any(b => b is { IsIndeterminate: true, Height: 2 }), TimeSpan.FromSeconds(5));
+        }
 
         errors.AddRange(TakeExceptions());
         errors.AddRange(_listener.TakeErrors());

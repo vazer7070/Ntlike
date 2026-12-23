@@ -1,8 +1,10 @@
 using System.IO;
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Catalog.Linux;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
@@ -30,9 +32,8 @@ internal sealed class GuideLinuxScenarios : IGuiScenarioSource
 
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
-        new("guide-linux", static (host, dism) =>
+        new("guide-linux", static (host, _) =>
         {
-            dism.Mounted.Clear();
             var root = CreateFiles();
             ((FakeLinuxRootReader)host.Get<ILinuxRootReader>()).Root = static _ => new FakeLinuxRoot()
                 .Include(LinuxSystemSample.Create())
@@ -49,7 +50,11 @@ internal sealed class GuideLinuxScenarios : IGuiScenarioSource
                 files.Explorer.Rows.First(r => r.Path == path).IsExpanded = true;
                 WpfHost.PumpWhile(() => files.Explorer.IsBusy, TimeSpan.FromSeconds(10));
             }
-        }),
+        })
+        {
+            // Sans l'image Windows des autres scénarios, ni donc son ancien montage.
+            Services = static services => services.AddSingleton<IFileSystem>(new FakeFileSystem()),
+        },
     ];
 
     private const string Menu = """
@@ -166,7 +171,8 @@ internal sealed class GuideLinuxScenarios : IGuiScenarioSource
     /// </summary>
     private static string CreateMedia()
     {
-        var folder = Environment.GetEnvironmentVariable("NTLIKE_GUIDE_FOLDER") is { Length: > 0 } chosen ? chosen : Path.GetTempPath();
+        var chosen = Environment.GetEnvironmentVariable("NTLIKE_GUIDE_FOLDER");
+        var folder = string.IsNullOrEmpty(chosen) ? Path.GetTempPath() : chosen;
         Directory.CreateDirectory(folder);
         var path = new TestIso("Ubuntu 24.04.5 LTS amd64")
             .Files(".disk/info", "EFI/boot/bootx64.efi", "boot/grub/grub.cfg", "casper/minimal.squashfs", "casper/vmlinuz", "casper/initrd", "md5sum.txt")
