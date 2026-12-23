@@ -37,11 +37,10 @@ internal static class BootTexts
     public static IReadOnlyList<string> ListBootFiles(ImageMedia media)
     {
         var files = new List<string>();
-        foreach (var folder in Folders(media, string.Empty, 0))
+        foreach (var folder in Folders(media))
         {
             var items = media.List(folder);
-            if (folder[(folder.LastIndexOf('/') + 1)..].ToLowerInvariant() is "isolinux" or "syslinux"
-                || items.Any(i => i.Name.ToLowerInvariant() is "isolinux.cfg" or "syslinux.cfg" or "isolinux.bin"))
+            if (folder[(folder.LastIndexOf('/') + 1)..].ToLowerInvariant() is "isolinux" or "syslinux" || HasSyslinux(items))
             {
                 files.AddRange(items.Where(i => !i.IsDirectory).Select(i => i.Path));
             }
@@ -68,7 +67,7 @@ internal static class BootTexts
             }
         }
 
-        foreach (var folder in Folders(media, string.Empty, 0))
+        foreach (var folder in Folders(media))
         {
             foreach (var item in media.List(folder).Where(i => !i.IsDirectory && (i.Name.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase) || i.Name.EndsWith(".conf", StringComparison.OrdinalIgnoreCase))))
             {
@@ -95,14 +94,19 @@ internal static class BootTexts
         }
     }
 
+    /// <summary>Dossiers où se trouvent les menus ; la racine en est un sur les petites images de l'installeur Debian.</summary>
+    private static IEnumerable<string> Folders(ImageMedia media) =>
+        Folders(media, string.Empty, 0).Concat(HasSyslinux(media.List(string.Empty)) ? [string.Empty] : []);
+
+    private static bool HasSyslinux(IReadOnlyList<MediaItem> items) => items.Any(i => i.Name.ToLowerInvariant() is "isolinux.cfg" or "syslinux.cfg" or "isolinux.bin");
+
     /// <summary>Dossiers de démarrage du support, et leurs sous-dossiers.</summary>
     private static IEnumerable<string> Folders(ImageMedia media, string folder, int depth)
     {
         foreach (var item in media.List(folder).Where(i => i.IsDirectory))
         {
-            // Les modules de GRUB n'ont pas de menu.
             var isBoot = depth > 0 || item.Name.ToLowerInvariant() is "boot" or "efi" or "isolinux" or "syslinux" or "loader" or "grub" or "grub2";
-            if (!isBoot || depth > MaxDepth || item.Name.EndsWith("-pc", StringComparison.Ordinal) || item.Name.EndsWith("-efi", StringComparison.Ordinal))
+            if (!isBoot || depth > MaxDepth)
             {
                 continue;
             }

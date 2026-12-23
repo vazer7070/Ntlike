@@ -395,7 +395,7 @@ internal static partial class MediaProbe
 
         // media.1/media : éditeur, puis « openSUSE-Leap-15.6-x86_64-Build710.3 ».
         var lines = (media.ReadText("media.1/media") ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        var build = lines.FirstOrDefault(l => SuseBuild().IsMatch(l)) ?? label;
+        var build = lines.FirstOrDefault(l => SuseBuild().IsMatch(l) || SuseSnapshot().IsMatch(l)) ?? label;
         return Name(image with
         {
             Installer = LinuxInstaller.Yast,
@@ -407,6 +407,11 @@ internal static partial class MediaProbe
         {
             var match = SuseBuild().Match(build ?? label);
             var version = image.Version ?? (match.Success ? match.Groups["version"].Value : null);
+            if (!match.Success && SuseSnapshot().Match(build ?? label) is { Success: true } snapshot)
+            {
+                (match, version) = (snapshot, version ?? snapshot.Groups["version"].Value);
+            }
+
             var product = match.Groups["name"].Value.Replace('-', ' ').Trim();
             var distribution = image.Distribution
                 ?? (label + build).ToLowerInvariant() switch
@@ -420,7 +425,7 @@ internal static partial class MediaProbe
             {
                 Distribution = distribution,
                 Version = version,
-                Name = image.Name ?? (product.Length > 0 ? $"{product} {version}" : label.Length > 0 ? label : null),
+                Name = image.Name ?? (product.Length > 0 ? distribution == "opensuse-tumbleweed" ? product : $"{product} {version}" : label.Length > 0 ? label : null),
             };
         }
     }
@@ -470,6 +475,13 @@ internal static partial class MediaProbe
         var label = media.Label ?? string.Empty;
         var version = Value("release.version", "general.version") ?? AnacondaLabel().Match(label) switch { { Success: true } m => m.Groups[2].Value.Replace('-', '.'), _ => null };
         var product = Value("release.name", "general.family") ?? AnacondaLabel().Match(label) switch { { Success: true } m => m.Groups[1].Value.Replace('-', ' '), _ => null };
+        if (tree.Count == 0 && disc.ElementAtOrDefault(1) is { } title && title.Any(char.IsLetter))
+        {
+            product = title;
+            version ??= title.Split(' ') is [.., var last] && char.IsAsciiDigit(last[0]) ? last : null;
+        }
+
+        product = product == "RHEL" ? "Red Hat Enterprise Linux" : product;
         var name = product is null ? disc.ElementAtOrDefault(1) ?? label : version is null || product.EndsWith(version, StringComparison.Ordinal) ? product : $"{product} {version}";
         var variant = Value("general.variant", "general.variants")?.ToLowerInvariant();
         var hasPackages = media.HasFolder("BaseOS") || media.HasFolder("Packages") || variant is { Length: > 0 } && media.HasFolder($"{Value("general.variant")}/Packages");
@@ -550,6 +562,10 @@ internal static partial class MediaProbe
 
     [GeneratedRegex(@"^(?<name>(?:openSUSE|SLE|SUSE)[\w-]*?)-(?<version>\d+(?:[.-]SP\d+|\.\d+)?)(?=-|$)", RegexOptions.CultureInvariant)]
     private static partial Regex SuseBuild();
+
+    /// <summary><c>openSUSE-Tumbleweed-NET-x86_64-Snapshot20261220-Media</c></summary>
+    [GeneratedRegex(@"^(?<name>openSUSE-Tumbleweed|openSUSE-MicroOS)\b.*?-Snapshot(?<version>\d{8})", RegexOptions.CultureInvariant)]
+    private static partial Regex SuseSnapshot();
 
     [GeneratedRegex("x86_64|aarch64|ppc64le|s390x|riscv64", RegexOptions.CultureInvariant)]
     private static partial Regex LabelArchitecture();

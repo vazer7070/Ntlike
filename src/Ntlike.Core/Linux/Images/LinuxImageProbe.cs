@@ -45,7 +45,7 @@ public static class LinuxImageProbe
 
         if (source.Length < 1024)
         {
-            return null;
+            return ArchiveProbe.Read(path, progress, cancellationToken);
         }
 
         if (SquashFsInfo.Read(source) is not null || Erofs.IsErofs(source))

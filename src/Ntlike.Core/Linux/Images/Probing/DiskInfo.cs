@@ -22,15 +22,17 @@ internal sealed partial record DiskInfo(string? Name, string? Version, string? C
         // Le premier nombre est la version : le nom peut avoir plusieurs mots, ou des tirets à la place des espaces.
         var number = VersionNumber().Match(title);
         var product = (number.Success ? title[..number.Index] : title).Trim();
+        product = product.StartsWith("Official ", StringComparison.Ordinal) ? product[9..] : product;
         var isDebian = product.Contains("GNU/Linux", StringComparison.Ordinal);
-        product = product.Replace('-', ' ');
+        product = product.Replace("GNU/Linux Live", "GNU/Linux", StringComparison.Ordinal).Replace("Pop_OS", "Pop!_OS", StringComparison.Ordinal).Replace('-', ' ');
         var lower = product.ToLowerInvariant();
         return new DiskInfo(
-            (product + " " + (number.Success ? title[number.Index..] : string.Empty)).Trim(),
+            // Une image live de Debian ajoute son bureau et sa date.
+            (product + " " + (number.Success ? isDebian ? number.Value : title[number.Index..] : string.Empty)).Trim(),
             number.Success ? number.Value : null,
             end > quote + 1 && quote >= 0 ? text[(quote + 1)..end].Split(' ')[0].ToLowerInvariant() : null,
             Architectures().Match(rest) is { Success: true } architecture ? architecture.Value : null,
-            Dates().Match(rest) is { Success: true } date ? date.Value : null,
+            Dates().Match(rest.Length > 0 ? rest : title) is { Success: true } date ? date.Value.Replace("-", string.Empty, StringComparison.Ordinal) : null,
             lower switch
             {
                 _ when lower.StartsWith("debian", StringComparison.Ordinal) => "debian",
@@ -67,6 +69,6 @@ internal sealed partial record DiskInfo(string? Name, string? Version, string? C
     [GeneratedRegex(@"\b(amd64|arm64|i386|armhf|armel|ppc64el|s390x|riscv64)\b", RegexOptions.CultureInvariant)]
     private static partial Regex Architectures();
 
-    [GeneratedRegex(@"\b20\d{6}\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b20\d{6}\b|\b20\d\d-\d\d-\d\d(?!\d)", RegexOptions.CultureInvariant)]
     private static partial Regex Dates();
 }
