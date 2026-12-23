@@ -243,13 +243,30 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
     public void Publisher_is_offered_where_its_packages_exist(string id, string distribution, LinuxFamily family, string version, bool expected) =>
         Assert.Equal(expected, LinuxSoftwareCatalog.Methods(LinuxSoftwareCatalog.Find(id)!, Image(distribution, family, version)).Contains(LinuxSoftwareMethod.Publisher));
 
+    /// <summary>Un paquet absent d'une version arrêterait la construction : l'entrée ne le demande pas à cette version.</summary>
+    [Fact]
+    public void Packages_follow_the_version_of_the_image()
+    {
+        var vpn = LinuxSoftwareCatalog.Find("openconnect")!;
+        var zabbix = LinuxSoftwareCatalog.Find("zabbix-agent")!;
+        string[] shorter = ["openconnect", "openfortivpn", "network-manager-openconnect-gnome"];
+
+        Assert.Equal(shorter, LinuxSoftwareCatalog.Packages(vpn, Image("ubuntu", LinuxFamily.Debian, "26.04")));
+        Assert.Contains("network-manager-fortisslvpn-gnome", LinuxSoftwareCatalog.Packages(vpn, Image("ubuntu", LinuxFamily.Debian, "24.04")));
+        Assert.Equal([LinuxSoftwareMethod.Publisher], LinuxSoftwareCatalog.Methods(zabbix, Image("ubuntu", LinuxFamily.Debian, "24.04")));
+        Assert.Equal([LinuxSoftwareMethod.Publisher], LinuxSoftwareCatalog.Methods(zabbix, Image("linuxmint", LinuxFamily.Debian, "22.1")));
+        Assert.Contains(LinuxSoftwareMethod.Distribution, LinuxSoftwareCatalog.Methods(zabbix, Image("ubuntu", LinuxFamily.Debian, "26.04")));
+        Assert.Equal([LinuxSoftwareMethod.Distribution], LinuxSoftwareCatalog.Methods(zabbix, Image("fedora", LinuxFamily.RedHat, "44")));
+        Assert.Equal([LinuxSoftwareMethod.Distribution, LinuxSoftwareMethod.Publisher], LinuxSoftwareCatalog.Methods(zabbix, null));
+    }
+
     [Fact]
     public void Catalogue_entries_are_complete_and_installable()
     {
         Assert.Equal(75, LinuxSoftwareCatalog.Entries.Count);
         Assert.Equal(LinuxSoftwareCatalog.Entries.Count, LinuxSoftwareCatalog.Entries.Select(e => e.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         var repositories = LinuxPackageCatalog.Default.Repositories.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-        LinuxImageInfo?[] images = [null, Image("debian", LinuxFamily.Debian, "13"), Image("fedora", LinuxFamily.RedHat, "44"), Image("opensuse-leap", LinuxFamily.Suse, "16.0"), Image("arch", LinuxFamily.Arch, "")];
+        LinuxImageInfo?[] images = [null, Image("debian", LinuxFamily.Debian, "13"), Image("ubuntu", LinuxFamily.Debian, "24.04"), Image("ubuntu", LinuxFamily.Debian, "26.04"), Image("fedora", LinuxFamily.RedHat, "44"), Image("opensuse-leap", LinuxFamily.Suse, "16.0"), Image("arch", LinuxFamily.Arch, "")];
         Assert.All(LinuxSoftwareCatalog.Entries, entry =>
         {
             Assert.False(string.IsNullOrWhiteSpace(entry.Name) || string.IsNullOrWhiteSpace(entry.Category));
