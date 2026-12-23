@@ -45,6 +45,9 @@ public sealed partial class LinuxExplorerViewModel : ObservableObject
     private Names _names = new(new Dictionary<int, string>(), new Dictionary<int, string>());
     private int _readings;
     private int _version;
+
+    /// <summary>Version dont la racine est en cours de lecture : celle d'avant un changement de système ne compte pas.</summary>
+    private int _opening = -1;
     private long _unique;
 
     /// <param name="changed">Appelé après chaque modification des retraits.</param>
@@ -145,8 +148,9 @@ public sealed partial class LinuxExplorerViewModel : ObservableObject
             return;
         }
 
-        if (!_folders.ContainsKey("/") && _readings == 0)
+        if (!_folders.ContainsKey("/") && _opening != _version)
         {
+            _opening = _version;
             Loading = LoadAsync("/");
         }
 
@@ -525,6 +529,11 @@ public sealed partial class LinuxExplorerViewModel : ObservableObject
         }
         finally
         {
+            if (folder == "/" && version == _version)
+            {
+                _opening = -1;
+            }
+
             EndReading();
         }
     }

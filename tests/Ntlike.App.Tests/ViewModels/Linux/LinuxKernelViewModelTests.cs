@@ -144,6 +144,20 @@ public sealed class LinuxKernelViewModelTests
     }
 
     [Fact]
+    public async Task The_kernels_are_those_of_the_chosen_system()
+    {
+        using var bench = new LinuxBench(reader: new FakeLinuxRootReader(t => t.Id == "ubuntu-minimal" ? new FakeLinuxRoot().Directory("/usr") : LinuxSystemSample.Create()));
+        bench.Session.LinuxImage = LinuxSystemSample.TwoSystems;
+        var page = await bench.OpenAsync<LinuxKernelViewModel>();
+        Assert.True(page.Reading.HasChoice);
+        Assert.True(page.HasKernels);
+
+        page.Reading.Target = page.Reading.Targets[1];
+        await page.Inspection;
+        Assert.False(page.HasKernels);
+    }
+
+    [Fact]
     public async Task Without_an_image_everything_stays_editable_and_a_broken_image_is_said()
     {
         using (var bench = new LinuxBench(withImage: false))
