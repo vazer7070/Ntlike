@@ -31,9 +31,9 @@ internal sealed record FogImageDestination(int? GroupId, FogStorageNode? Node)
             group = (await AssociationsAsync(client, id, cancellationToken).ConfigureAwait(false)).OrderByDescending(a => a.Primary == true).ThenBy(a => a.StorageGroupId).FirstOrDefault()?.StorageGroupId;
         }
 
-        group ??= (await client.ListAllAsync<FogStorageGroup>(FogClasses.StorageGroup, null, cancellationToken).ConfigureAwait(false)).Select(g => g.Id).Where(i => i is > 0).Min();
-        var nodes = (await client.ListAllAsync<FogStorageNode>(FogClasses.StorageNode, null, cancellationToken).ConfigureAwait(false))
-            .Where(n => n.IsEnabled != false && !string.IsNullOrWhiteSpace(n.Path) && (group is null || n.StorageGroupId is null || n.StorageGroupId == group));
+        var all = await client.ListAllAsync<FogStorageNode>(FogClasses.StorageNode, null, cancellationToken).ConfigureAwait(false);
+        group ??= await FirstGroupAsync(client, cancellationToken).ConfigureAwait(false) ?? all.Select(n => n.StorageGroupId).Where(i => i is > 0).Min();
+        var nodes = all.Where(n => n.IsEnabled != false && !string.IsNullOrWhiteSpace(n.Path) && (group is null || n.StorageGroupId is null || n.StorageGroupId == group));
         return new FogImageDestination(group, nodes.OrderByDescending(n => n.IsMaster == true).ThenBy(n => n.Id).FirstOrDefault());
     }
 
@@ -82,6 +82,19 @@ internal sealed record FogImageDestination(int? GroupId, FogStorageNode? Node)
         {
             await client.SendAsync(
                 HttpMethod.Put, FogClasses.ImageAssociation, row.Id, new JsonObject { ["primary"] = row.StorageGroupId == groupId ? 1 : 0 }, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Groupe que FOG donne à une nouvelle image ; null si le compte ne lit pas les groupes : ceux des nœuds suffisent alors.</summary>
+    private static async Task<int?> FirstGroupAsync(FogApiClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await client.ListAllAsync<FogStorageGroup>(FogClasses.StorageGroup, null, cancellationToken).ConfigureAwait(false)).Select(g => g.Id).Where(i => i is > 0).Min();
+        }
+        catch (FogApiException ex) when (ex.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+        {
+            return null;
         }
     }
 

@@ -398,7 +398,7 @@ public class FogLiveServerTests
         Assert.NotNull((await FogImageDestination.FindAsync(client, group, image, default)).Problem);
         var node = await CreateAsync(client, FogClasses.StorageNode, new()
         {
-            ["name"] = Unique("fx-noeud"), ["storagegroupID"] = group, ["isMaster"] = 1, ["isEnabled"] = 1, ["ip"] = "203.0.113.7", ["path"] = "/images-b", ["user"] = "essai", ["pass"] = "essai", ["maxClients"] = 1,
+            ["name"] = Unique("fx-noeud"), ["storagegroupID"] = group, ["isMaster"] = 1, ["isEnabled"] = 1, ["ip"] = "203.0.113.7", ["path"] = "/images-b", ["ftppath"] = "/images-b", ["user"] = "essai", ["pass"] = "essai", ["maxClients"] = 1,
         });
         try
         {
