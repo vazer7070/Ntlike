@@ -3,6 +3,7 @@ using System.Text.Json;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Media.Usb;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Cli.Tests.Commands;
 
@@ -90,6 +91,35 @@ public sealed class UsbCommandTests : IDisposable
     }
 
     [Fact]
+    public void Linux_iso_is_copied_as_it_is_by_default()
+    {
+        var sample = LinuxSamples.UbuntuServer();
+        var iso = new TestIso(sample.Label!);
+        foreach (var (path, text) in sample.Texts)
+        {
+            iso.File(path, text);
+        }
+
+        foreach (var layer in sample.Layers)
+        {
+            iso.File($"casper/{layer.Name}.squashfs", TestSquashFs.Write(new FakeLinuxRoot().File("/etc/os-release", "ID=ubuntu\n")));
+        }
+
+        var file = _directory.File("serveur.iso");
+        iso.Save(file);
+
+        var raw = _host.Run("usb", "create", file, "--disk", "2", "--what-if");
+        Assert.Equal((ExitCodes.Success, string.Empty), (raw.ExitCode, raw.Errors));
+        Assert.Contains("Écrire l'image sur la clé", raw.Output);
+        Assert.DoesNotContain("NTL-USB", raw.Output);
+
+        var files = _host.Run("usb", "create", file, "--disk", "2", "--layout", "gpt", "--persistent", "--what-if");
+        Assert.Equal(ExitCodes.Success, files.ExitCode);
+        Assert.Contains("Adapter le menu à la clé", files.Output);
+        Assert.Contains("NTL-USB-009", _host.Run("usb", "create", file, "--disk", "2", "--persistent", "--what-if").Output);
+    }
+
+    [Fact]
     public void Disk_is_named_in_the_confirmation()
     {
         _host.Interactive = true;
@@ -146,7 +176,7 @@ public sealed class UsbCommandTests : IDisposable
     [Theory]
     [InlineData("Disque 9 introuvable", "--disk", "9", "--yes")]
     [InlineData("--disk", "--yes")]
-    [InlineData("mbr, gpt, ntfs", "--disk", "2", "--layout", "exfat", "--yes")]
+    [InlineData("mbr, gpt, ntfs, raw", "--disk", "2", "--layout", "exfat", "--yes")]
     [InlineData("11 au plus", "--disk", "2", "--label", "BEAUCOUP TROP LONG", "--yes")]
     public void Wrong_arguments_are_refused(string expected, params string[] arguments)
     {

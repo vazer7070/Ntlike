@@ -1,3 +1,4 @@
+using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Output;

@@ -93,7 +93,7 @@ public static class LinuxRootOutputs
         if (options.Content.Enabled)
         {
             tools.AddRange(["xorriso", "rsync"]);
-            tools.AddRange(options.Content.Format switch { LinuxContentFormat.TarZst => ["zstd"], LinuxContentFormat.Zip => ["7z"], _ => [] });
+            tools.AddRange(options.Content.Format switch { LinuxContentFormat.TarZst => ["zstd"], LinuxContentFormat.Zip => ["zip"], _ => [] });
         }
 
         return [.. tools.Distinct()];

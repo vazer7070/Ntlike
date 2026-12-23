@@ -65,7 +65,7 @@ ntl_archive_read() {
         04224d18*) tool='lz4 -dc' ;;
     esac
     # shellcheck disable=SC2086
-    { pv -n -s "$size" -- "$1" 2>&4 | $tool | sqfstar -comp zstd -Xcompression-level 3 -b 1M -no-progress -quiet -- "$2" >&2; } 4>&1 | while IFS= read -r percent; do ntl_progress "$((percent > 100 ? 100 : percent))"; done
+    { pv -n -s "$size" -- "$1" 2>&4 | $tool | sqfstar -comp zstd -Xcompression-level 3 -b 1M -no-progress -quiet "$2" >&2; } 4>&1 | while IFS= read -r percent; do ntl_progress "$((percent > 100 ? 100 : percent))"; done
 }
 
 # ntl_archive_compression NOM : « compression bloc » d'un squashfs ; same : ceux du squashfs ouvert, zstd pour un autre système.
@@ -137,8 +137,8 @@ ntl_content_save() {
             rsync -rlt --delete -- "$folder/" "$output/"
             ;;
         zip)
-            rm -f -- "$output.partial"
-            (cd -- "$folder" && 7z a -tzip -mx=1 -bso0 -bsp0 -- "$output.partial" .)
+            # Vers un flux : zip ajouterait « .zip » au nom provisoire.
+            (cd -- "$folder" && zip -q -r -y -1 - .) >"$output.partial"
             ;;
         *) tar -C "$folder" --owner=0 --group=0 --numeric-owner --sort=name -cf - . | ntl_archive_compress "$format" >"$output.partial" ;;
     esac

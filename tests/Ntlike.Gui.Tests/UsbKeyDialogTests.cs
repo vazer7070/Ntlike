@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Usb;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Usb;
@@ -13,6 +14,7 @@ using Ntlike.Gui.Infrastructure;
 using Ntlike.Gui.Tests.Infrastructure;
 using Ntlike.Gui.Tests.Scenarios;
 using Ntlike.Gui.Views.Usb;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Gui.Tests;
 
@@ -21,11 +23,13 @@ public class UsbKeyDialogTests
 {
     private const string Source = @"D:\Images\Windows 11 Professionnel 24H2 français x64.iso";
 
+    private const string LinuxSource = @"D:\Images\ubuntu-24.04.5.1-desktop-amd64.iso";
+
     private static readonly Size Normal = new(740, 560);
 
     private static readonly Size Minimum = new(620, 480);
 
-    public static TheoryData<string> States => ["cles", "tous", "erreur", "aucune", "lecture-refusee", "creation", "prete", "echec", "occupe"];
+    public static TheoryData<string> States => ["cles", "tous", "erreur", "aucune", "lecture-refusee", "creation", "prete", "echec", "occupe", "linux", "linux-fichiers"];
 
     [Theory]
     [MemberData(nameof(States))]
@@ -57,6 +61,11 @@ public class UsbKeyDialogTests
             services.AddSingleton<Ntlike.App.Services.IUiDispatcher, WpfDispatcher>();
             services.AddSingleton<IUsbDiskReader>(new Reader(state));
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
+            if (state.StartsWith("linux", StringComparison.Ordinal))
+            {
+                services.AddSingleton<LinuxImageRead>((_, _, _) => LinuxSamples.UbuntuDesktop());
+            }
+
             if (state != "erreur")
             {
                 // L'image n'existe pas : seul l'état « erreur » le montre.
@@ -80,7 +89,7 @@ public class UsbKeyDialogTests
         try
         {
             dialog.Show();
-            _ = viewModel.LoadAsync(Source, "Windows 11 Professionnel");
+            _ = viewModel.LoadAsync(state.StartsWith("linux", StringComparison.Ordinal) ? LinuxSource : Source, "Windows 11 Professionnel");
             WpfHost.Pump(TimeSpan.FromMilliseconds(100));
             if (state is not ("aucune" or "lecture-refusee"))
             {
@@ -90,6 +99,10 @@ public class UsbKeyDialogTests
             var service = host.Get<Ntlike.App.Services.Finish.PlanRunService>();
             switch (state)
             {
+                case "linux-fichiers":
+                    viewModel.Layout = UsbKeyLayout.MbrFat32;
+                    viewModel.IsPersistent = true;
+                    break;
                 case "erreur":
                     viewModel.Label = "A*B";
                     break;
