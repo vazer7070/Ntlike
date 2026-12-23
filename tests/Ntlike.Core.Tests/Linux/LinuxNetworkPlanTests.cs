@@ -192,7 +192,10 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
         {
             var path = Path.Combine(_directory, "charge", file.Path);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, file.Content ?? File.ReadAllText(file.Source!));
+            var content = file.Content ?? File.ReadAllText(file.Source!);
+
+            // Un fichier confidentiel arrive dans l'image sans sa dernière fin de ligne.
+            File.WriteAllText(path, file.Path.StartsWith("secrets/", StringComparison.Ordinal) ? content.TrimEnd('\n') : content);
         }
 
         var (code, text) = await Bash($"NTL_MOMENT=snapin bash '{_directory}/charge/run.sh' '{_directory}/journaux'");
@@ -201,6 +204,7 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
         var results = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(_directory, "journaux", "results.json")))!;
         Assert.Equal(["ok", "skipped", "failed", "skipped", "ok", "ok"], results["steps"]!.AsArray().Select(s => (string?)s!["result"]));
         Assert.Equal("à voir", (string?)results["steps"]![0]!["message"]);
+        Assert.Contains("mot : ••••", File.ReadAllText(Path.Combine(_directory, "journaux", "001-un.log")), StringComparison.Ordinal);
         Assert.Equal("raison", (string?)results["steps"]![2]!["message"]);
         Assert.False(Directory.Exists(Path.Combine(_directory, "charge", "secrets")));
 

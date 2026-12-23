@@ -97,7 +97,8 @@ restarts() { cat -- "$state/restarts" 2>/dev/null || printf 0; }
 mask() {
     local line value text
     text=$(cat -- "$1"; printf x)
-    while IFS= read -r line; do
+    # Le fichier déposé dans l'image a perdu sa dernière fin de ligne.
+    while IFS= read -r line || [ -n "$line" ]; do
         while IFS= read -r value; do
             if [ "${#value}" -ge 4 ]; then text=${text//"$value"/••••}; fi
         done < <(printf '%s' "${line#*=}" | base64 -d 2>/dev/null; echo)
@@ -255,11 +256,10 @@ finish() {
         show ''
         PATH=${PATH#"$state/bin:"}
         cd /
-        systemctl disable "$unit" >/dev/null 2>&1
+        # systemd ne relit pas ses unités : sans le fichier, l'unité retrouverait un délai de 90 s et serait arrêtée ici.
         rm -f -- "/etc/systemd/system/$unit" "/etc/systemd/system/multi-user.target.wants/$unit"
         rm -rf --one-file-system -- "$NTL_DIR"
         sync
-        systemctl daemon-reload >/dev/null 2>&1
         if [ -n "$pending" ]; then
             say 'Redémarrage'
             systemctl --no-block reboot

@@ -88,7 +88,10 @@ ntl_software() {
     "ntl_software_$kind" || code=$?
     rm -rf -- "$work"
     trap - EXIT
-    if [[ " ${codes[*]} " != *" $code "* ]]; then ntl_fail "$name : code $code"; fi
+    if [[ " ${codes[*]} " != *" $code "* ]]; then
+        if [ "$code" = 124 ] && [ "$timeout" -gt 0 ]; then ntl_fail "$name : délai de $timeout min dépassé"; fi
+        ntl_fail "$name : code $code"
+    fi
     if [ -n "$detection" ] && ! bash -c "$detection" >/dev/null 2>&1; then ntl_fail "$name : absent après l'installation"; fi
 }
 

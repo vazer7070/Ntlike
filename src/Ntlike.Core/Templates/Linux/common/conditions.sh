@@ -40,7 +40,7 @@ ntl_computer_kind() {
                 printf 'virtualMachine'
                 return ;;
         esac
-    done < <(ntl_computer_maker; echo; ntl_computer_models)
+    done < <({ ntl_computer_maker; echo; ntl_computer_models; } 2>/dev/null)
     case $(ntl_dmi chassis_type) in
         8 | 9 | 10 | 11 | 12 | 14 | 18 | 21 | 30 | 31 | 32) printf 'laptop' ;;
         *) printf 'desktop' ;;
