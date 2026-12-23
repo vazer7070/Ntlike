@@ -1,6 +1,7 @@
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 
@@ -10,7 +11,7 @@ namespace Ntlike.Core.Linux.Media;
 /// Installeur Anaconda (Fedora, RHEL et dérivées) : l'ISO refaite porte les étapes, que l'installeur lance lui-même à la fin de toute
 /// installation, même manuelle, par son <c>images/product.img</c> ; les kickstarts ; les paquets ajoutés, avec leurs dépendances.
 /// </summary>
-public sealed class AnacondaMedia : InstallerMedia
+public sealed class AnacondaMedia : LinuxMedia
 {
     /// <summary>Section de kickstart qui lance les étapes jointes au support.</summary>
     private static string Section => "%post --nochroot --interpreter=/bin/bash --log=/mnt/sysimage/var/log/ntlike-install.log\nexport NTL_ROOT=/mnt/sysimage\n"
@@ -26,7 +27,13 @@ public sealed class AnacondaMedia : InstallerMedia
         List<LinuxStep> steps = [.. work.Targets[0].Steps, .. work.Install];
         steps = [.. steps.OrderBy(s => s.Stage)];
         var pool = RpmMediaPool.Of(context, content, KickstartWriter.Selections(context.Options.Install.Variant));
-        yield return Open(context, ["xorriso", "python3", "mcopy", "cpio", "implantisomd5", .. pool is null ? Array.Empty<string>() : ["dnf", "createrepo_c"]]);
+        yield return Open(context, [.. new[] { "xorriso", "python3", "mcopy", "cpio", "implantisomd5" }.Concat(pool is null ? [] : ["dnf", "createrepo_c"]).Concat(LinuxRootOutputs.Tools(context)).Distinct()]);
+
+        if (IsoOutputs(context).Count == 0)
+        {
+            yield return Close(context);
+            yield break;
+        }
 
         if (LiveMedia.Initrd(context, work) is { } initrd)
         {
@@ -51,7 +58,7 @@ public sealed class AnacondaMedia : InstallerMedia
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [("ISO", IsoPath(context))];
+        return IsoOutputs(context);
     }
 
     /// <summary>
@@ -67,6 +74,11 @@ public sealed class AnacondaMedia : InstallerMedia
         LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove,
         IReadOnlyList<(string Name, string Title, LinuxScript Script, IReadOnlyList<string> Lines)> tasks, string before, string after)
     {
+        if (IsoOutputs(context).Count == 0)
+        {
+            yield break;
+        }
+
         var (old, label) = (context.Image.Label ?? string.Empty, MediaLabel.Of(context.Image, context.Options));
         foreach (var step in PlaceContent(context, files, remove, "mkdir -p -- \"$NTL_SESSION/media\""))
         {
@@ -84,11 +96,9 @@ public sealed class AnacondaMedia : InstallerMedia
             context, null, "boot", "Démarrage du support", PlanPhase.Media,
             context.HostScript("boot", $"{(before.Length == 0 || before.EndsWith('\n') ? before : before + "\n")}ntl_media_list \"$SOURCE\"\nntl_media_label \"$SOURCE\" {names}\nntl_efi_menus \"$SOURCE\" {names}\n{after}", source),
             label == old ? [] : ["Nom du volume : " + label]);
-        var iso = BuildIso(context, label.Length > 0 ? label : null).ToList();
-        yield return iso[0];
-        yield return Host(
-            context, null, "sum", "Somme de l'ISO", PlanPhase.Iso,
-            context.HostScript("sum", "ntl_media_sum \"$SOURCE\" \"$OUTPUT.partial\"", new Dictionary<string, string>(source) { ["OUTPUT"] = IsoPath(context) }));
-        yield return iso[1];
+        foreach (var step in BuildIso(context, label.Length > 0 ? label : null, "ntl_media_sum \"$SOURCE\""))
+        {
+            yield return step;
+        }
     }
 }

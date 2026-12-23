@@ -100,16 +100,22 @@ internal sealed class LinuxFieldSet(AdditionServices services, IPlanInputs input
 
     /// <summary>Fichier que la construction écrit, avec « Parcourir… ».</summary>
     /// <param name="name">Nom proposé.</param>
-    public TextFieldViewModel Output(string property, string label, Func<string?> read, Action<string?> write, string filter, Func<string> name)
+    /// <param name="folder">Le résultat est un dossier.</param>
+    public TextFieldViewModel Output(
+        string property, string label, Func<string?> read, Action<string?> write, string filter, Func<string> name, string placeholder = @"{output}\image.iso", Func<bool>? folder = null)
     {
         TextFieldViewModel? field = null;
         field = Track(property, new TextFieldViewModel(label, read, TextFieldViewModel.Free(text => write(PresetPathResolver.Clean(text))), changed)
         {
-            Placeholder = @"{output}\image.iso",
+            Placeholder = placeholder,
             ActionText = "Parcourir…",
             ActionCommand = new RelayCommand(() =>
             {
-                if (services.Dialogs.SaveFile(label, filter, name(), services.Paths.PresetDirectory) is { Length: > 0 } file)
+                if (folder?.Invoke() == true)
+                {
+                    field!.Text = services.OpenFolder(label) ?? field.Text;
+                }
+                else if (services.Dialogs.SaveFile(label, filter, name(), services.Paths.PresetDirectory) is { Length: > 0 } file)
                 {
                     field!.Text = services.Paths.ToPortablePath(file);
                 }

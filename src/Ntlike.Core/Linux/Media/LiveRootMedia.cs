@@ -38,7 +38,7 @@ public abstract class LiveRootMedia : LayeredMedia
         }
 
         var hasOutputs = LinuxRootOutputs.Plan(context, whole.Target).Any();
-        if (!context.Options.Output.Iso.Enabled)
+        if (IsoOutputs(context).Count == 0)
         {
             arrangement.Jobs.Add(new LayerJob(whole, ":"));
             return arrangement;
@@ -80,18 +80,16 @@ public abstract class LiveRootMedia : LayeredMedia
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(work);
         ArgumentNullException.ThrowIfNull(arrangement);
-        return context.Options.Output.Iso.Enabled
-            ? AnacondaMedia.Rebuild(
-                context,
-                [.. arrangement.Files, .. LinuxBootMenus.Apply(context.Image, work.Content, context.Options.Media), .. work.Content.Files, .. LinuxInstallPayload.Files(context, InstallSteps(context, work))],
-                [.. arrangement.Remove, .. work.Content.Remove],
-                [], Finish(context, arrangement.Jobs.Any(j => j.IsWhole)), string.Empty)
-            : [];
+        return AnacondaMedia.Rebuild(
+            context,
+            [.. arrangement.Files, .. LinuxBootMenus.Apply(context.Image, work.Content, context.Options.Media), .. work.Content.Files, .. LinuxInstallPayload.Files(context, InstallSteps(context, work))],
+            [.. arrangement.Remove, .. work.Content.Remove],
+            [], Finish(context, arrangement.Jobs.Any(j => j.IsWhole)), string.Empty);
     }
 
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context) =>
     [
-        .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", IsoPath(context)) } : [],
+        .. IsoOutputs(context),
         .. LinuxRootOutputs.Describe(context),
     ];
 

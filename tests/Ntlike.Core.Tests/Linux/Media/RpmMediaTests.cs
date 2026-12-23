@@ -15,9 +15,41 @@ public sealed class RpmMediaTests
     {
         var plan = Plan(LinuxSamples.AlmaLinux(), l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }));
 
-        Assert.Equal(["linux-open", "linux-media", "linux-boot", "linux-iso", "linux-sum", "linux-check", "linux-close"], Names(plan));
+        Assert.Equal(["linux-open", "linux-media", "linux-boot", "linux-iso", "linux-check", "linux-close"], Names(plan));
         Assert.Contains("ntl_anaconda_hook \"$SOURCE\"", Script(plan, "linux-boot"));
         Assert.Contains("ntl_treeinfo \"$SOURCE\"", Script(plan, "linux-boot"));
+        Assert.EndsWith("ntl_media_sum \"$SOURCE\" \"$OUTPUT.partial\"", Script(plan, "linux-iso"));
+    }
+
+    [Fact]
+    public void The_content_of_the_iso_is_delivered_alone()
+    {
+        foreach (var image in new[] { LinuxSamples.AlmaLinux(), LinuxSamples.FedoraLive(), LinuxSamples.Leap15(), LinuxSamples.Leap16(), LinuxSamples.Arch() })
+        {
+            var plan = Plan(image, l =>
+            {
+                l.Install.Enabled = true;
+                l.Output.Iso.Enabled = false;
+                l.Output.Content.Enabled = true;
+            });
+            Assert.True(Script(plan, "linux-iso").Contains("ntl_media_sum \"$SOURCE\" \"$NTL_SESSION/content.iso.partial\"", StringComparison.Ordinal), image.Name);
+            Assert.True(Script(plan, "linux-check").Contains("ntl_content_save \"$NTL_SESSION/content.iso\"", StringComparison.Ordinal), image.Name);
+            Assert.Contains("rsync", plan.Steps[0].Actions.OfType<OpenLinuxSessionAction>().Single().Tools);
+        }
+    }
+
+    [Fact]
+    public void Nothing_is_prepared_for_an_iso_nobody_wants()
+    {
+        foreach (var image in new[] { LinuxSamples.AlmaLinux(), LinuxSamples.Leap16() })
+        {
+            var plan = Plan(image, l =>
+            {
+                l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" });
+                l.Output.Iso.Enabled = false;
+            });
+            Assert.Equal(["linux-open", "linux-close"], Names(plan));
+        }
     }
 
     [Fact]

@@ -1,3 +1,5 @@
+using Ntlike.Core.Linux.Images;
+
 namespace Ntlike.Core.Media.Usb;
 
 /// <summary>Partitions d'une clé USB amorçable.</summary>
@@ -11,6 +13,9 @@ public enum UsbKeyLayout
 
     /// <summary>MBR, une partition FAT32 de démarrage et une partition NTFS : UEFI et BIOS, fichiers de plus de 4 Go gardés entiers.</summary>
     Fat32Ntfs,
+
+    /// <summary>Copie de l'image telle quelle, table des partitions comprise : ISO de Linux, ou disque brut.</summary>
+    Raw,
 }
 
 /// <summary>Clé USB à créer.</summary>
@@ -26,6 +31,12 @@ public sealed record UsbKeyRequest
     public string? Label { get; init; }
 
     public UsbKeyLayout Layout { get; init; } = UsbKeyLayout.MbrFat32;
+
+    /// <summary>Image Linux lue dans la source ; null pour Windows, ou si elle n'est pas reconnue.</summary>
+    public LinuxImageInfo? Linux { get; init; }
+
+    /// <summary>Garde les changements de la session live sur la clé (Ubuntu et dérivés).</summary>
+    public bool Persistent { get; init; }
 
     /// <summary>Espace de travail : fichiers temporaires et journaux.</summary>
     public string WorkspaceRoot { get; init; } = @"C:\NTLike";

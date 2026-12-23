@@ -20,7 +20,7 @@ public abstract class LiveMedia : LayeredMedia
     protected override Arrangement Arrange(LinuxPlanContext context, LinuxWork work)
     {
         var arrangement = new Arrangement();
-        if (!context.Options.Output.Iso.Enabled)
+        if (!IsRebuilt(context))
         {
             AddOutputs(context, work, arrangement);
             return arrangement;
@@ -38,6 +38,9 @@ public abstract class LiveMedia : LayeredMedia
         return arrangement;
     }
 
+    /// <summary>Le support est refait : pour l'ISO, ou pour son contenu livré à part.</summary>
+    private static bool IsRebuilt(LinuxPlanContext context) => context.Options.Output is { Iso.Enabled: true } or { Content.Enabled: true };
+
     /// <summary>Ouvre aussi les systèmes que l'ISO garde tels quels et dont une autre sortie a besoin (disque, archive, image FOG).</summary>
     private static void AddOutputs(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) =>
         arrangement.Jobs.AddRange(work.Targets.Where(t => arrangement.Jobs.All(j => j.Work != t) && LinuxRootOutputs.Plan(context, t.Target).Any()).Select(t => new LayerJob(t, ":")).ToList());
@@ -53,7 +56,7 @@ public abstract class LiveMedia : LayeredMedia
     protected override long? Space(LinuxPlanContext context, Arrangement arrangement)
     {
         const long Gigabyte = 1L << 30;
-        if (!context.Options.Output.Iso.Enabled || context.Options.Output.Disk.Enabled || context.Options.Output.Archive.Enabled)
+        if (!IsRebuilt(context) || context.Options.Output.Content.Enabled || context.Options.Output.Disk.Enabled || context.Options.Output.Archive.Enabled)
         {
             return null;
         }
@@ -63,7 +66,7 @@ public abstract class LiveMedia : LayeredMedia
         return arrangement.Jobs.Count == 0 && arrangement.First.Count == 0 ? Gigabyte / 4 : Gigabyte + compacted + arrangement.Jobs.Sum(j => Gigabyte + (j.IsWhole ? j.Layers.Sum(l => l.Size) : 0));
     }
 
-    protected override IEnumerable<PlanStep> Rebuild(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) => context.Options.Output.Iso.Enabled
+    protected override IEnumerable<PlanStep> Rebuild(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) => IsRebuilt(context)
         ? RebuildIso(
             context,
             [
@@ -78,7 +81,7 @@ public abstract class LiveMedia : LayeredMedia
 
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context) =>
     [
-        .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", IsoPath(context)) } : [],
+        .. IsoOutputs(context),
         .. LinuxRootOutputs.Describe(context),
     ];
 

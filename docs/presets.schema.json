@@ -3910,6 +3910,36 @@
             "modifyLive": {
               "type": "boolean",
               "default": false
+            },
+            "passphrase": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -6663,6 +6693,16 @@
               "type": "boolean",
               "default": false
             },
+            "variants": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "generalize": {
+              "type": "boolean",
+              "default": true
+            },
             "iso": {
               "type": "object",
               "properties": {
@@ -6702,9 +6742,25 @@
                     "vhdx",
                     "vmdk",
                     "vdi",
-                    "raw"
+                    "raw",
+                    "vhd",
+                    "vhdFixed"
                   ],
                   "default": "qcow2"
+                },
+                "moreFormats": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "qcow2",
+                      "vhdx",
+                      "vmdk",
+                      "vdi",
+                      "raw",
+                      "vhd",
+                      "vhdFixed"
+                    ]
+                  }
                 },
                 "boot": {
                   "enum": [
@@ -6712,7 +6768,7 @@
                     "bios",
                     "both"
                   ],
-                  "default": "uefi"
+                  "default": "both"
                 },
                 "gigabytes": {
                   "type": [
@@ -6720,9 +6776,28 @@
                     "null"
                   ]
                 },
+                "partitions": {
+                  "enum": [
+                    "simple",
+                    "install"
+                  ],
+                  "default": "simple"
+                },
                 "fileSystem": {
                   "type": "string",
                   "default": "ext4"
+                },
+                "swapMegabytes": {
+                  "type": "integer",
+                  "default": 0
+                },
+                "grow": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "rebuild": {
+                  "type": "boolean",
+                  "default": false
                 },
                 "path": {
                   "type": [
@@ -6746,9 +6821,92 @@
                     "tarXz",
                     "tarZst",
                     "wsl",
-                    "squashFs"
+                    "squashFs",
+                    "tar",
+                    "folder"
                   ],
                   "default": "tarGz"
+                },
+                "moreFormats": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "tarGz",
+                      "tarXz",
+                      "tarZst",
+                      "wsl",
+                      "squashFs",
+                      "tar",
+                      "folder"
+                    ]
+                  }
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "wsl": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "user": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "askAccount": {
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "systemd": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "icon": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "content": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "format": {
+                  "enum": [
+                    "folder",
+                    "tarGz",
+                    "tarZst",
+                    "zip"
+                  ],
+                  "default": "folder"
+                },
+                "networkOnly": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "splitMegabytes": {
+                  "type": "integer",
+                  "default": 0
                 },
                 "path": {
                   "type": [

@@ -1,13 +1,14 @@
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 
 namespace Ntlike.Core.Linux.Media;
 
 /// <summary>openSUSE et SLES : profils AutoYaST ou Agama, étapes jointes au support, paquets ajoutés avec leurs dépendances.</summary>
-public sealed class SuseMedia : InstallerMedia
+public sealed class SuseMedia : LinuxMedia
 {
     /// <summary>Script qui joint les étapes à une installation faite à la main avec Agama.</summary>
     private const string Manual = "manual.sh";
@@ -23,7 +24,13 @@ public sealed class SuseMedia : InstallerMedia
         steps = [.. steps.OrderBy(s => s.Stage)];
         var isAgama = context.Image.Installer == LinuxInstaller.Agama;
         var pool = RpmMediaPool.Of(context, content, ["pattern() = base", .. AgamaWriter.Patterns(context.Options.Install.Variant).Select(p => "pattern() = " + p)]);
-        yield return Open(context, ["xorriso", "python3", "mcopy", "cpio", .. pool is null ? Array.Empty<string>() : ["dnf", "createrepo_c"]]);
+        yield return Open(context, [.. new[] { "xorriso", "python3", "mcopy", "cpio" }.Concat(pool is null ? [] : ["dnf", "createrepo_c"]).Concat(LinuxRootOutputs.Tools(context)).Distinct()]);
+
+        if (IsoOutputs(context).Count == 0)
+        {
+            yield return Close(context);
+            yield break;
+        }
 
         if (LiveMedia.Initrd(context, work) is { } initrd)
         {
@@ -68,7 +75,7 @@ public sealed class SuseMedia : InstallerMedia
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [("ISO", IsoPath(context))];
+        return IsoOutputs(context);
     }
 
     private static string ManualScript =>

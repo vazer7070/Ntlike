@@ -96,3 +96,97 @@ function Close-NtlikeUsbSource {
     if ($state.staging -and [System.IO.File]::Exists($state.staging)) { Remove-Item -LiteralPath $state.staging -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $NtlState -Force -ErrorAction SilentlyContinue
 }
+
+function Assert-NtlikeUsbErasable {
+    # Dernier contrôle avant l'effacement : ni Windows, ni l'image, ni l'espace de travail.
+    # -Chosen : c'est aussi le disque choisi, un disque vidé depuis, ou la clé que NTLike a déjà préparée avant une reprise.
+    param([Parameter(Mandatory = $true)]$Disk, [switch]$Chosen)
+    if ($Chosen -and -not (Test-NtlikeUsbSameContent $Disk)) { throw "Le contenu du disque $NtlNumber a changé : actualisez la liste des disques." }
+    if ($Disk.IsSystem -or $Disk.IsBoot) { throw 'Le disque de Windows ne peut pas être effacé.' }
+    $paths = @($NtlProtected) + $env:SystemRoot
+    foreach ($path in $paths) {
+        try {
+            # Dossier d'un ISO déjà monté : c'est le fichier ISO qui compte.
+            $volume = Get-Volume -FilePath $path -ErrorAction Stop
+            if ([string]$volume.DriveType -eq 'CD-ROM') {
+                $image = [string]($volume | Get-DiskImage -ErrorAction Stop).ImagePath
+                if (-not $image) { continue }
+                $path = $image
+                $volume = Get-Volume -FilePath $image -ErrorAction Stop
+            }
+            $partition = $volume | Get-Partition -ErrorAction Stop
+        }
+        catch { continue }
+        if (@($partition | Where-Object { [int]$_.DiskNumber -eq [int]$Disk.Number }).Count -gt 0) { throw "Ce disque contient $path : il ne peut pas être effacé." }
+    }
+}
+
+function Get-NtlikeUsbId($Disk) {
+    if ([string]$Disk.PartitionStyle -eq 'GPT') { return ([string]$Disk.Guid).ToLowerInvariant() }
+    if ([string]$Disk.PartitionStyle -eq 'MBR') { return [string]$Disk.Signature }
+    return ''
+}
+
+function Get-NtlikeUsbMark { return (Join-Path (Split-Path -Parent $NtlState) 'cle.txt') }
+
+function Set-NtlikeUsbMark {
+    # La clé préparée n'a plus son identité d'origine : une reprise la reconnaît à celle-ci.
+    [System.IO.Directory]::CreateDirectory((Split-Path -Parent $NtlState)) | Out-Null
+    [System.IO.File]::WriteAllText((Get-NtlikeUsbMark), $NtlPath + '|' + (Get-NtlikeUsbId (Get-NtlikeUsbDisk)))
+}
+
+function Test-NtlikeUsbSameContent($Disk) {
+    $id = Get-NtlikeUsbId $Disk
+    if ($id -eq $NtlId -or -not $id) { return $true }
+    $mark = Get-NtlikeUsbMark
+    return [System.IO.File]::Exists($mark) -and [System.IO.File]::ReadAllText($mark) -eq ($NtlPath + '|' + $id)
+}
+
+function Invoke-NtlikeUsbDiskpart([string[]]$Lines) {
+    $file = Join-Path (Split-Path -Parent $NtlState) 'diskpart.txt'
+    [System.IO.File]::WriteAllLines($file, $Lines, [System.Text.Encoding]::ASCII)
+    try { return (Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\diskpart.exe') -Arguments ('/s ' + (ConvertTo-NtlikeArgument $file))) }
+    finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+}
+
+function Clear-NtlikeUsbDisk([string[]]$Lines) {
+    # Un volume encore ouvert (Explorateur, antivirus) fait parfois échouer le premier essai.
+    $code = Invoke-NtlikeUsbDiskpart $Lines
+    if ($code -eq 0) { return }
+    Write-Host "diskpart : code $code, nouvel essai."
+    Start-Sleep -Seconds 5
+    Assert-NtlikeUsbErasable (Get-NtlikeUsbDisk)
+    $code = Invoke-NtlikeUsbDiskpart $Lines
+    if ($code -ne 0) { throw "La clé n'a pas pu être préparée (diskpart, code $code)." }
+}
+
+function Open-NtlikeUsbDevice([bool]$Write) {
+    # .NET refuse d'ouvrir un disque par son nom : CreateFile, sans le cache de Windows, en lecture ou en écriture, partagé.
+    if (-not ('NTLike.Usb.Native' -as [type])) {
+        Add-Type -Namespace NTLike.Usb -Name Native -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);'
+    }
+    $access = [System.IO.FileAccess]::Read
+    $rights = [uint32]2147483648
+    if ($Write) {
+        $access = [System.IO.FileAccess]::ReadWrite
+        $rights = [uint32]3221225472
+    }
+    $handle = [NTLike.Usb.Native]::CreateFileW(('\\.\PhysicalDrive{0}' -f $NtlNumber), $rights, 3, [IntPtr]::Zero, 3, [uint32]2147483648, [IntPtr]::Zero)
+    if ($handle.IsInvalid) { throw ('Le disque {0} ne s''ouvre pas : {1}' -f $NtlNumber, (New-Object System.ComponentModel.Win32Exception([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())).Message) }
+    return (New-Object System.IO.FileStream($handle, $access, 1, $false))
+}
+
+function Get-NtlikeUsbRound([long]$Length) {
+    # Un disque se lit et s'écrit par secteurs entiers : 4096 convient à tous.
+    return [long]([math]::Ceiling($Length / 4096) * 4096)
+}
+
+function Read-NtlikeUsbBlock($Stream, [byte[]]$Buffer, [int]$Count) {
+    # Remplit le bloc : une lecture peut rendre moins que demandé.
+    $done = 0
+    while ($done -lt $Count) {
+        $read = $Stream.Read($Buffer, $done, $Count - $done)
+        if ($read -eq 0) { throw 'Lecture interrompue : fichier ou disque plus court que prévu.' }
+        $done += $read
+    }
+}

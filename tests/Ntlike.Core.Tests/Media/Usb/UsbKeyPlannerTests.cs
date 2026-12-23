@@ -1,4 +1,5 @@
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Tests.TestSupport;
@@ -42,6 +43,72 @@ public sealed class UsbKeyPlannerTests
         Assert.Contains($"$NtlGpt = ${(layout == UsbKeyLayout.GptFat32 ? "true" : "false")}", disk);
         Assert.Contains($"$NtlTwoPartitions = ${(layout == UsbKeyLayout.Fat32Ntfs ? "true" : "false")}", disk);
         Assert.Contains($"$NtlBios = ${(layout == UsbKeyLayout.GptFat32 ? "false" : "true")}", Script(plan, "boot"));
+    }
+
+    private static readonly LinuxImageInfo Ubuntu = new()
+    {
+        Kind = LinuxImageKind.Casper,
+        Distribution = "ubuntu",
+        Texts = new Dictionary<string, string> { ["boot/grub/grub.cfg"] = "menuentry \"Ubuntu\" {\n linux /casper/vmlinuz ---\n initrd /casper/initrd\n}\n" },
+    };
+
+    private static readonly SizedFiles LinuxIso = new SizedFiles().Add(@"D:\ubuntu.iso", 3 * Gigabyte);
+
+    [Fact]
+    public void Linux_iso_is_written_as_it_is()
+    {
+        var plan = Plan(UsbTestData.Request(@"D:\ubuntu.iso", UsbKeyLayout.Raw) with { Linux = Ubuntu }, LinuxIso);
+
+        Assert.Empty(plan.Issues);
+        Assert.True(UsbKeyPlanner.IsUsbPlan(plan));
+        PlanAssert.WellFormed(plan.Steps);
+        Assert.Equal(["workspace", "disk", "write", "verify"], Names(plan));
+        foreach (var script in plan.AllActions.OfType<PowerShellAction>())
+        {
+            ScriptChecks.AssertPowerShell51(script.Script);
+        }
+
+        ScriptChecks.AssertPowerShell51(new PowerShellScriptExporter().Export(plan));
+        Assert.Contains(@"$NtlProtected = @('D:\ubuntu.iso', 'C:\NTLike')", Script(plan, "disk"));
+    }
+
+    [Fact]
+    public void Raw_copy_is_checked()
+    {
+        Assert.Equal(UsbIssues.RawNeedsFile, Code(Plan(UsbTestData.Request(layout: UsbKeyLayout.Raw))));
+        Assert.Equal(UsbIssues.NotBootable, Code(Plan(UsbTestData.Request(@"D:\ubuntu.iso", UsbKeyLayout.Raw), LinuxIso), IssueSeverity.Warning));
+        Assert.Equal(UsbIssues.NotEnoughSpace, Code(Plan(UsbTestData.Request(@"D:\ubuntu.iso", UsbKeyLayout.Raw, UsbTestData.Key(size: 2 * Gigabyte)) with { Linux = Ubuntu }, LinuxIso)));
+        Assert.Equal(UsbIssues.SourceNotFound, Code(Plan(UsbTestData.Request(@"D:\absent.iso", UsbKeyLayout.Raw), LinuxIso)));
+    }
+
+    [Fact]
+    public void Persistence_follows_the_image()
+    {
+        var request = UsbTestData.Request(@"D:\ubuntu.iso") with { Linux = Ubuntu, Persistent = true };
+        var plan = Plan(request, LinuxIso);
+        Assert.Empty(plan.Issues);
+        Assert.Contains("menu", Names(plan));
+        Assert.Contains("$NtlPersistent = $true", Script(plan, "menu"));
+        Assert.Contains("$NtlPersistent = $true", Script(plan, "source"));
+
+        Assert.Equal(UsbIssues.NoPersistence, Code(Plan(request with { Layout = UsbKeyLayout.Raw }, LinuxIso), IssueSeverity.Warning));
+        Assert.Equal(UsbIssues.NoPersistence, Code(Plan(request with { Linux = Ubuntu with { Kind = LinuxImageKind.Anaconda } }, LinuxIso), IssueSeverity.Warning));
+        var persistent = Ubuntu with { Texts = new Dictionary<string, string> { ["boot/grub/grub.cfg"] = Ubuntu.Texts["boot/grub/grub.cfg"].Replace("---", "persistent ---", StringComparison.Ordinal) } };
+        Assert.Empty(Plan(request with { Linux = persistent, Layout = UsbKeyLayout.Raw }, LinuxIso).Issues);
+    }
+
+    [Fact]
+    public void Linux_folder_needs_no_boot_wim()
+    {
+        var files = new SizedFiles().Add(@"D:\Contenu\casper\vmlinuz", 1000).Add(@"D:\Contenu\EFI\boot\bootx64.efi", 1000);
+        var plan = Plan(UsbTestData.Request(@"D:\Contenu"), files);
+
+        Assert.Empty(plan.Issues);
+        Assert.Contains("menu", Names(plan));
+        Assert.Equal(
+            @"casper\filesystem.squashfs dépasse 4 Go : choisissez la copie brute.",
+            Assert.Single(Plan(UsbTestData.Request(@"D:\Contenu"), files.Add(@"D:\Contenu\casper\filesystem.squashfs", 5 * Gigabyte)).Issues).Message);
+        Assert.DoesNotContain("menu", Names(Plan()));
     }
 
     [Fact]

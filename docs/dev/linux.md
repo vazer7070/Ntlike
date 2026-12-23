@@ -148,7 +148,7 @@ et le retire. La fenêtre (`LinuxHostViewModel`) et `ntlike linux` n'appellent q
 ## 6. Types d'images
 
 `LinuxMedia` : une classe par famille de supports, dans `Linux/Media/`. `LayeredMedia` ouvre chaque cible, exécute ses étapes, paquète la couche des
-modifications, puis `Rebuild` refait l'image. `InstallerMedia` place la charge et les réponses sur le support.
+modifications, puis `Rebuild` refait l'image. Un installeur reçoit la charge et les réponses sur son support, qu'il lit à la fin de l'installation.
 
 | Classe | Images | Changement du système installé |
 |---|---|---|
@@ -208,7 +208,17 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - Somme inscrite dans l'ISO (`implantisomd5`), que contrôle « Test this media » : refaite par `ntl_media_sum`.
 - Installeur de la session live (`ntl_live_install`) : un `post-scripts/*.ks` d'Anaconda, ou un `shellprocess` de Calamares avant le dernier « umount ».
 
-`LinuxRootOutputs` ajoute à une cible ouverte les autres sorties : disque (VHDX, qcow2…), archive, distribution WSL, image FOG.
+**Sorties d'un système.** `LinuxRootOutputs.Plan` prend une racine ouverte (couches, archive ou disque) et ajoute disques, archives et distribution WSL.
+- La racine à livrer est une vue par-dessus le système ouvert : préparation générale, noyau et GRUB n'y changent que le résultat, jamais l'ISO.
+- `LinuxDiskScheme` traduit `linux.output.disk` et `linux.install` en partitions ; ce qu'un disque ne reprend pas est `NTL-LOUT-104`.
+- `disk.sh` : `ntl_disk_make` (partitions, LVM, LUKS, systèmes de fichiers), `ntl_disk_install` (contenu, noyau, fstab, GRUB), `ntl_disk_save` (formats).
+  Un disque LUKS garde des secteurs de 512 octets : XFS dans LVM refuse un volume dont les disques n'ont pas la même taille de secteur.
+- Le même code prépare l'image FOG et le disque (`ntl_disk_identity`) : identifiant, clés SSH, baux, journaux, historiques, cloud-init.
+- `archive.sh` : archives avec attributs étendus et capacités, `.wsl`, dossier ; `ntl_content_save` livre le contenu de l'ISO, découpé au besoin.
+- `image.sh` : une image de disque est travaillée sur une copie brute, agrandie au besoin ; partitions, LVM et LUKS sont retrouvés d'après leur contenu et `fstab`.
+- `LinuxMedia.RebuildIso` et `IsoOutputs` produisent l'ISO et son contenu : un support qui les emploie a les deux.
+
+**Clé USB.** `UsbKeyPlanner` fait aussi celles de Linux : copie brute, ou FAT32 dont le menu est adapté (`docs/dev/modules/o-usb.md`).
 
 ## 7. Premier démarrage
 
