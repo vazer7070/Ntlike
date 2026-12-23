@@ -504,8 +504,8 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `commandsAfter` | Commandes exécutées par l'installeur à la fin ; le système installé est dans `/target` (Fedora, Red Hat : `/mnt/sysimage` ; openSUSE, SUSE, Arch : `/mnt`). |
 | `removeFromMedia` | Paquets retirés du support de l'installeur Debian ; `*` accepté. |
 | `end` | Fin de l'installation : `restart` (par défaut), `shutDown`, `wait` (attend une touche). |
-| `answerFile` | Fichier de réponses complet, à la place de celui de NTLike. |
-| `extra` | Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image) ; objet JSON pour Agama et archinstall, sections XML pour AutoYaST. |
+| `answerFile` | Fichier de réponses complet, à la place de celui de NTLike. Les étapes de fin d'installation se font alors au premier démarrage. |
+| `extra` | Lignes ajoutées au fichier de réponses (YAML, preseed ou kickstart selon l'image) ; objet JSON pour Agama et archinstall, sections XML pour AutoYaST. Leurs commandes et leurs scripts suivent ceux de NTLike ; le reste remplace ce qu'il a écrit. |
 | `profiles` | Autres installations proposées dans le menu, chacune avec ses différences. |
 | `profiles[].name` | Titre dans le menu. |
 | `profiles[].hostName` | Nom de l'ordinateur, avec les mêmes jetons ; null = celui de `linux.identity`. |

@@ -123,15 +123,24 @@ public sealed partial class LinuxAnswerPreviewViewModel(ProjectSession session, 
             var name = File?.Name;
             Files = files;
             File = files.FirstOrDefault(f => f.Name == name) ?? files.FirstOrDefault();
-            Error = error ?? (File is { Text: null } ? "Fichier de réponses introuvable." : null);
+            Error = error ?? Problem(File);
         });
     }
 
     partial void OnFileChanged(LinuxAnswerFile? value)
     {
         Saved = null;
-        Error = value is { Text: null } ? "Fichier de réponses introuvable." : null;
+        Error = Problem(value);
     }
+
+    /// <summary>Premier écart qui arrêterait l'installeur.</summary>
+    private string? Problem(LinuxAnswerFile? file) => file switch
+    {
+        null => null,
+        { Text: null } => "Fichier de réponses introuvable.",
+        { Source: { } source } when !file.Writer.Reads(source) => null,
+        _ => file.Writer.Validate(file.Text, session.LinuxImage).FirstOrDefault(p => p.IsError) is { } problem ? (problem.Line > 0 ? $"Ligne {problem.Line} : {problem.Message}" : problem.Message) : null,
+    };
 
     private static bool IsExpected(Exception exception) =>
         exception is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException or FormatException or NotSupportedException or SecretResolutionException;

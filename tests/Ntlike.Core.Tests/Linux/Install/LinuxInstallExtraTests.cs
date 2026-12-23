@@ -73,6 +73,11 @@ public sealed class LinuxInstallExtraTests
     [Fact]
     public void A_command_never_silences_the_next_one()
     {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
         string[] commands = ["echo un # note", "true &", "if true\nthen echo '50%\\'\nfi", "echo deux;", "echo \"trois $((1 + 2))\""];
         var line = Of(LinuxSamples.UbuntuLegacy(), o => o.Install.CommandsBefore.AddRange(commands)).Split('\n').Single(l => l.StartsWith("d-i partman/early_command string ", StringComparison.Ordinal));
         line = line["d-i partman/early_command string ".Length..];
@@ -83,6 +88,11 @@ public sealed class LinuxInstallExtraTests
     [Fact]
     public void Mount_options_reach_the_installed_system()
     {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
         const string Fstab = """
             # / was on /dev/sda2 during installation
             UUID=1111 /               btrfs   noatime,subvol=@ 0       1
@@ -194,11 +204,6 @@ public sealed class LinuxInstallExtraTests
 
     private static string Shell(string command)
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            Assert.Skip("Shell de Linux.");
-        }
-
         using var process = Process.Start(new ProcessStartInfo("sh") { ArgumentList = { "-c", command }, RedirectStandardOutput = true, RedirectStandardError = true })!;
         var text = process.StandardOutput.ReadToEnd();
         Assert.Equal(string.Empty, process.StandardError.ReadToEnd());

@@ -190,6 +190,11 @@ public sealed class LinuxInstallViewModelTests
         Assert.Equal("Le plus grand SSD", row.Kind);
         Assert.Equal("minimal", row.Extra);
         await page.Inspection;
+        Assert.Null(fields[1].Issue);
+
+        fields[1].Text = "salle_1";
+        await page.Inspection;
+        Assert.Equal(IssueSeverity.Error, fields[1].Issue?.Severity);
     });
 
     [Fact]
@@ -204,6 +209,13 @@ public sealed class LinuxInstallViewModelTests
         Assert.StartsWith("version: 1", page.Preview.Text, StringComparison.Ordinal);
         Assert.True(page.Preview.ShowFormats);
         Assert.False(page.Preview.HasSeveral);
+        Assert.Null(page.Preview.Error);
+
+        page.Extra.Text = "apt: [";
+        await page.Inspection;
+        Assert.StartsWith("Ligne ", page.Preview.Error, StringComparison.Ordinal);
+        Assert.NotNull(page.Preview.Text);
+        page.Extra.Text = string.Empty;
 
         page.Preview.Format = Ntlike.Core.Linux.Images.LinuxInstaller.DebianInstaller;
         await page.Inspection;
