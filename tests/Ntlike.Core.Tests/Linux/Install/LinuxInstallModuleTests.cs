@@ -29,6 +29,15 @@ public sealed class LinuxInstallModuleTests
         Assert.Equal("secours", steps.Single(s => s.Name == "disk-recovery").Secrets["RECOVERY"]);
     }
 
+    /// <summary>Le grub-install d'Ubuntu n'a pas l'option que l'installeur Debian lui passerait.</summary>
+    [Fact]
+    public void Removable_bootloader_is_a_step_for_the_debian_installer_too()
+    {
+        var steps = LinuxPlans.Steps(new LinuxInstallModule(), o => { o.Install.Enabled = true; o.Install.RemovableBootloader = true; }, LinuxSamples.UbuntuLegacy());
+        Assert.Contains(steps, s => s.Name == "boot-removable");
+        Assert.Contains("grub-installer/force-efi-extra-removable boolean false\n", Of(LinuxSamples.UbuntuLegacy(), o => o.Install.RemovableBootloader = true));
+    }
+
     [Fact]
     public void Nothing_is_planned_when_disabled() =>
         Assert.Empty(LinuxPlans.Steps(new LinuxInstallModule(), o => { o.Install.DiskPassphrase = Plain("phrase"); o.Install.Tpm = true; o.Install.RemovableBootloader = true; }));

@@ -259,8 +259,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
             }
         }
 
-        // L'installeur Debian le fait lui-même.
-        if (install.RemovableBootloader && context.Image.Installer != LinuxInstaller.DebianInstaller)
+        if (install.RemovableBootloader)
         {
             yield return new LinuxStep
             {

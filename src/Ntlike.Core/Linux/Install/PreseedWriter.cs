@@ -481,7 +481,9 @@ public sealed class PreseedWriter : LinuxAnswerWriter
 
         // Toujours présente : sans elle, le disque choisi au dernier moment ne serait pas suivi.
         text.Line("grub-installer/bootdev", "string", string.IsNullOrEmpty(place) ? "default" : place);
-        text.Line("grub-installer/force-efi-extra-removable", answers.Install.RemovableBootloader);
+
+        // Le grub-install d'Ubuntu refuse l'option que cette réponse lui ajoute : l'étape « boot-removable » s'en charge partout.
+        text.Line("grub-installer/force-efi-extra-removable", false);
     }
 
     private static void End(PreseedText text, LinuxAnswers answers)
