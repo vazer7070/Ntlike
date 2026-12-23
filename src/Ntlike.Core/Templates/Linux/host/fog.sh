@@ -65,7 +65,12 @@ ntl_fog_partitions() {
         printf 'Partition %s : %s\n' "$number" "$fs"
         ntl_loop "$disk" $((start * 512)) $((sectors * 512))
         small=$sectors
-        if [ "$fixed" = 0 ]; then ntl_fog_shrink "$NTL_LOOP" "$fs" "$sectors" || { losetup -d "$NTL_LOOP"; return 1; }; small=$NTL_SMALL; fi
+        if [ "$fixed" = 0 ]; then
+            ntl_fog_shrink "$NTL_LOOP" "$fs" "$sectors" || { losetup -d "$NTL_LOOP"; return 1; }
+            small=$NTL_SMALL
+            # Place que les fichiers déplacés viennent de quitter.
+            if [ "$small" -lt "$sectors" ]; then fallocate --punch-hole --offset $(((start + small) * 512)) --length $(((sectors - small) * 512)) -- "$disk" 2>/dev/null || true; fi
+        fi
         ntl_fog_save "$NTL_LOOP" "$fs" "$folder/d1p$number.img" "$level" || { losetup -d "$NTL_LOOP"; return 1; }
         losetup -d "$NTL_LOOP"
         # Partitions rapprochées, chacune à un multiple de 1 Mio.
