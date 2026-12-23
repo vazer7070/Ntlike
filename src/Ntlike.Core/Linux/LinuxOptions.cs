@@ -1,4 +1,5 @@
 using Ntlike.Core.Linux.Desktop;
+using Ntlike.Core.Linux.Devices;
 using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Files;
 using Ntlike.Core.Linux.FirstBoot;
@@ -62,6 +63,12 @@ public sealed class LinuxOptions
 
     /// <summary>Jonction à un domaine.</summary>
     public LinuxDomainOptions Domain { get; set; } = new();
+
+    /// <summary>Imprimantes ajoutées.</summary>
+    public List<LinuxPrinterOptions> Printers { get; set; } = new();
+
+    /// <summary>Partages réseau montés, ou en signet du gestionnaire de fichiers.</summary>
+    public List<LinuxShareOptions> Shares { get; set; } = new();
 
     /// <summary>Logiciels hors dépôts.</summary>
     public LinuxSoftwareOptions Software { get; set; } = new();
