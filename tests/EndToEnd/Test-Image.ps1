@@ -59,16 +59,17 @@ function Dismount-Hives {
 # Clé « en ligne » vers la ruche copiée, écrite indépendamment du code de NTLike.
 function Convert-Key([string] $Key) {
     $path = $Key -replace '^HKEY_LOCAL_MACHINE', 'HKLM' -replace '^HKEY_CURRENT_USER', 'HKCU' -replace '^HKEY_CLASSES_ROOT', 'HKCR' -replace '^HKEY_USERS', 'HKU'
+    $hive = if ($script:readOrigin) { 'ESSAI_ORIGINE_' } else { 'ESSAI_' }
     switch -Regex ($path) {
         # Lien vers les classes 32 bits : suivi dans une ruche chargée, il mènerait au registre de cette machine.
-        '^HKLM\\SOFTWARE\\WOW6432Node\\Classes(\\.*)?$' { return "ESSAI_SOFTWARE\Classes\WOW6432Node$($Matches[1])" }
-        '^HKLM\\SOFTWARE\\(.*)$' { return "ESSAI_SOFTWARE\$($Matches[1])" }
-        '^HKLM\\SYSTEM\\CurrentControlSet\\(.*)$' { return "ESSAI_SYSTEM\$script:controlSet\$($Matches[1])" }
-        '^HKLM\\SYSTEM\\(.*)$' { return "ESSAI_SYSTEM\$($Matches[1])" }
+        '^HKLM\\SOFTWARE\\WOW6432Node\\Classes(\\.*)?$' { return "${hive}SOFTWARE\Classes\WOW6432Node$($Matches[1])" }
+        '^HKLM\\SOFTWARE\\(.*)$' { return "${hive}SOFTWARE\$($Matches[1])" }
+        '^HKLM\\SYSTEM\\CurrentControlSet\\(.*)$' { return "${hive}SYSTEM\$script:controlSet\$($Matches[1])" }
+        '^HKLM\\SYSTEM\\(.*)$' { return "${hive}SYSTEM\$($Matches[1])" }
         '^HKCU\\Software\\Classes(\\|$)' { return $null }
-        '^HKCU\\(.*)$' { return "ESSAI_PROFIL\$($Matches[1])" }
-        '^HKU\\\.DEFAULT\\(.*)$' { return "ESSAI_DEFAULT\$($Matches[1])" }
-        '^HKCR\\(.*)$' { return "ESSAI_SOFTWARE\Classes\$($Matches[1])" }
+        '^HKCU\\(.*)$' { return "${hive}PROFIL\$($Matches[1])" }
+        '^HKU\\\.DEFAULT\\(.*)$' { return "${hive}DEFAULT\$($Matches[1])" }
+        '^HKCR\\(.*)$' { return "${hive}SOFTWARE\Classes\$($Matches[1])" }
     }
     return $null
 }
@@ -128,6 +129,37 @@ function Get-OperationProblem($Operation) {
     if ($current.Kind -ne $type) { return "$($Operation.key)!$name est de type $($current.Kind) au lieu de $type" }
     if ($actual -ne $expected) { return "$($Operation.key)!$name vaut « $actual » au lieu de « $expected »" }
     return $null
+}
+
+# Annulation des réglages comparée aux ruches d'origine de l'image : un écart est une information, pas un échec.
+function Show-UndoDifferences($Tweaks, [string] $Origin) {
+    $script:readOrigin = $true
+    try {
+        foreach ($name in 'SOFTWARE', 'SYSTEM', 'DEFAULT', 'PROFIL') { Mount-Hive "ORIGINE_$name" (Join-Path $Origin $name) }
+        $same = 0
+        foreach ($tweak in $Tweaks | Where-Object { -not $_.irreversible }) {
+            $undo = @($tweak.revert | Where-Object { $_ })
+            foreach ($operation in @(@($tweak.operations) + @($tweak.variants | ForEach-Object { $_.operations }) | Where-Object { $_ })) {
+                $known = @($undo | Where-Object {
+                    if ($_.kind -eq 'deleteKey') { "$($operation.key)\".StartsWith("$($_.key)\", [StringComparison]::OrdinalIgnoreCase) }
+                    else { $_.key -eq $operation.key -and "$($_.name)" -eq "$($operation.name)" }
+                })
+                if ($known.Count) { continue }
+                $undo += [pscustomobject]@{ kind = $(if ($operation.kind -eq 'createKey') { 'deleteKey' } else { 'deleteValue' }); key = $operation.key; name = $operation.name }
+            }
+            foreach ($operation in $undo) {
+                $path = Convert-Key $operation.key
+                if (-not $path) { continue }
+                $problem = Get-OperationProblem $operation
+                if (-not $problem) { $same++; continue }
+                $value = if ($operation.kind -ne 'deleteKey') { Get-RawValue $path "$($operation.name)" }
+                Write-Host "MESURE : annulation de $($tweak.id) [$($tweak.minBuild)-$($tweak.maxBuild)] : $problem ; origine : $(if ($value) { "$($value.Kind) $(@($value.Value) -join ',')" } else { 'rien' })"
+            }
+        }
+        Write-Host "MESURE : $same valeurs d'origine retrouvées par l'annulation des réglages"
+    }
+    catch { Write-Host "MESURE : annulation des réglages non comparée : $($_.Exception.Message)" }
+    finally { $script:readOrigin = $false }
 }
 
 $disk = $null
@@ -306,6 +338,8 @@ try {
         elseif ($sets.Count -gt 1 -and -not @(@($sets[-1]) | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })) { Add-Check "Réglage $id" 'ECHEC' "variante générale appliquée au lieu de celle de l'édition $edition" }
         else { Add-Check "Réglage $id" 'ECHEC' ($problems -join ' ; ') }
     }
+    $origin = Join-Path $output 'origine'
+    if (Test-Path -LiteralPath $origin) { Show-UndoDifferences $catalog.tweaks $origin }
     # Ce que le preset écrit lui-même l'emporte sur les valeurs des ensembles.
     foreach ($bundle in Get-RemovalBundles $options $build) {
         $problems = @(@($bundle.registry) | Where-Object { $_ -and -not $written.ContainsKey("$($_.key)!$($_.name)") } | ForEach-Object { Get-OperationProblem $_ } | Where-Object { $_ })

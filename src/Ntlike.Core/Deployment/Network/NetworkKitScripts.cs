@@ -217,6 +217,9 @@ internal static class NetworkKitScripts
         return s.ToString();
     }
 
+    /// <summary>Test du code de la ligne précédente. Un code de DISM comme 0x800F081E est négatif pour cmd : <c>if errorlevel 1</c> ne le verrait pas.</summary>
+    private const string Failed = "if %ERRORLEVEL% NEQ 0 ";
+
     /// <summary><c>Scripts\deploy.cmd</c> du partage : partitionnement, application de l'image, pilotes, fichier de réponses, démarrage.</summary>
     public static string Deploy(KitSettings settings)
     {
@@ -298,7 +301,7 @@ internal static class NetworkKitScripts
         // Partitionnement et application.
         s.Line("call :ntl_log \"Partitionnement du disque %NTL_DISK%\"");
         s.Line("diskpart /s \"%NTL_PART%\" >>\"%NTL_LOG%\" 2>&1");
-        s.Line("if errorlevel 1 goto ntl_fail_diskpart");
+        s.Line(Failed + "goto ntl_fail_diskpart");
         s.Line("call :ntl_log \"Application de l'image, index %NTL_INDEX%\"");
         const string Apply = "dism /Apply-Image /ImageFile:\"%NTL_IMAGE%\" /Index:%NTL_INDEX% /ApplyDir:W:\\ /LogPath:\"%NTL_WORK%\\dism-apply.log\"";
         s.Line("if defined NTL_SWM goto ntl_apply_split");
@@ -307,7 +310,7 @@ internal static class NetworkKitScripts
         s.Line(":ntl_apply_split");
         s.Line(Apply + " /SWMFile:\"%NTL_SWM%\"");
         s.Line(":ntl_applied");
-        s.Line("if errorlevel 1 goto ntl_fail_apply");
+        s.Line(Failed + "goto ntl_fail_apply");
 
         // Pilotes.
         if (settings.DriversByModel)
@@ -326,7 +329,7 @@ internal static class NetworkKitScripts
             s.Line("if not exist \"%NTL_SRC%\\Drivers\\%NTL_MODEL%\\\" goto ntl_no_model_drivers");
             s.Line("call :ntl_log \"Ajout des pilotes du modele\"");
             s.Line("dism /Image:W:\\ /Add-Driver /Driver:\"%NTL_SRC%\\Drivers\\%NTL_MODEL%\" /Recurse /LogPath:\"%NTL_WORK%\\dism-drivers.log\"");
-            s.Line("if errorlevel 1 call :ntl_log \"AVERTISSEMENT : des pilotes du modele n'ont pas pu etre ajoutes, voir dism-drivers.log.\"");
+            s.Line(Failed + "call :ntl_log \"AVERTISSEMENT : des pilotes du modele n'ont pas pu etre ajoutes, voir dism-drivers.log.\"");
             s.Line("goto ntl_drivers_common");
             s.Line(":ntl_no_model_drivers");
             s.Line("call :ntl_log \"Aucun dossier de pilotes pour ce modele sur le partage.\"");
@@ -334,7 +337,7 @@ internal static class NetworkKitScripts
             s.Line("if not exist \"%NTL_SRC%\\Drivers\\" + CommonDriversFolder + "\\\" goto ntl_drivers_done");
             s.Line("call :ntl_log \"Ajout des pilotes communs\"");
             s.Line("dism /Image:W:\\ /Add-Driver /Driver:\"%NTL_SRC%\\Drivers\\" + CommonDriversFolder + "\" /Recurse /LogPath:\"%NTL_WORK%\\dism-drivers-common.log\"");
-            s.Line("if errorlevel 1 call :ntl_log \"AVERTISSEMENT : des pilotes communs n'ont pas pu etre ajoutes, voir dism-drivers-common.log.\"");
+            s.Line(Failed + "call :ntl_log \"AVERTISSEMENT : des pilotes communs n'ont pas pu etre ajoutes, voir dism-drivers-common.log.\"");
             s.Line(":ntl_drivers_done");
         }
 
@@ -343,7 +346,7 @@ internal static class NetworkKitScripts
         s.Line("call :ntl_log \"Copie du fichier de reponses dans W:\\Windows\\Panther\"");
         s.Line("if not exist W:\\Windows\\Panther md W:\\Windows\\Panther");
         s.Line("copy /y \"%NTL_UNATTEND%\" W:\\Windows\\Panther\\unattend.xml >nul");
-        s.Line("if errorlevel 1 goto ntl_fail_unattend");
+        s.Line(Failed + "goto ntl_fail_unattend");
         s.Line(":ntl_unattend_done");
 
         // Partition de récupération.
@@ -353,9 +356,9 @@ internal static class NetworkKitScripts
             s.Line("call :ntl_log \"Configuration de Windows RE sur la partition de recuperation\"");
             s.Line("md R:\\Recovery\\WindowsRE");
             s.Line("xcopy /h /y W:\\Windows\\System32\\Recovery\\Winre.wim R:\\Recovery\\WindowsRE\\ >nul");
-            s.Line("if errorlevel 1 goto ntl_winre_failed");
+            s.Line(Failed + "goto ntl_winre_failed");
             s.Line("W:\\Windows\\System32\\Reagentc.exe /Setreimage /Path R:\\Recovery\\WindowsRE /Target W:\\Windows >>\"%NTL_LOG%\" 2>&1");
-            s.Line("if errorlevel 1 goto ntl_winre_failed");
+            s.Line(Failed + "goto ntl_winre_failed");
             s.Line("goto ntl_recovery_done");
             s.Line(":ntl_winre_failed");
             s.Line("call :ntl_log \"AVERTISSEMENT : configuration de Windows RE impossible.\"");
@@ -376,7 +379,7 @@ internal static class NetworkKitScripts
             s.Line("set \"NTL_PS=X:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"");
             s.Line("if not exist \"%NTL_PS%\" goto ntl_bootex_nops");
             s.Line("\"%NTL_PS%\" -NoProfile -ExecutionPolicy Bypass -Command \"try { if ([System.Text.Encoding]::ASCII.GetString((Get-SecureBootUEFI -Name db).Bytes) -match 'Windows UEFI CA 2023') { exit 0 } else { exit 1 } } catch { exit 2 }\"");
-            s.Line("if errorlevel 1 goto ntl_bootex_no");
+            s.Line(Failed + "goto ntl_bootex_no");
             s.Line("set \"NTL_BOOTEX= /bootex\"");
             s.Line("call :ntl_log \"AC Windows UEFI CA 2023 presente dans la base db : fichiers de demarrage EFI_EX utilises.\"");
             s.Line("goto ntl_bootex_done");
@@ -393,7 +396,7 @@ internal static class NetworkKitScripts
 
         s.Line("call :ntl_log \"Ecriture des fichiers de demarrage, mode %NTL_MODE%\"");
         s.Line("\"%NTL_BCDBOOT%\" W:\\Windows /s S: /f %NTL_MODE%%NTL_BOOTEX% >>\"%NTL_LOG%\" 2>&1");
-        s.Line("if errorlevel 1 goto ntl_fail_bcdboot");
+        s.Line(Failed + "goto ntl_fail_bcdboot");
         s.Line("call :ntl_log \"Deploiement termine.\"");
         s.Line("call :ntl_copy_logs");
         if (settings.AutoReboot)

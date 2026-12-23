@@ -100,6 +100,26 @@ public class NetworkKitScriptsTests
         Assert.DoesNotContain("Reagentc", deploy, StringComparison.Ordinal);
     }
 
+    /// <summary>Un code négatif (0x800F081E, 0xC1420127…) est un échec : <c>if errorlevel 1</c> le laisserait passer.</summary>
+    [Theory]
+    [InlineData("uefi-recovery-auto")]
+    [InlineData("bios-recovery")]
+    [InlineData("bootex-swm")]
+    public void Deploy_SeesNegativeExitCodes(string name)
+    {
+        var lines = NetworkKitScripts.Deploy(Variant(name)).Split("\r\n");
+
+        Assert.DoesNotContain(lines, l => l.Contains("errorlevel 1", StringComparison.OrdinalIgnoreCase));
+        foreach (var program in new[] { "diskpart /s \"%NTL_PART%\"", "dism /Image:", "copy /y \"%NTL_UNATTEND%\"", "\"%NTL_BCDBOOT%\"" })
+        {
+            var calls = Enumerable.Range(0, lines.Length).Where(i => lines[i].StartsWith(program, StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(calls);
+            Assert.All(calls, i => Assert.StartsWith("if %ERRORLEVEL% NEQ 0 ", lines[i + 1], StringComparison.Ordinal));
+        }
+
+        Assert.Contains("if %ERRORLEVEL% NEQ 0 goto ntl_fail_apply", lines[Array.IndexOf(lines, ":ntl_applied") + 1], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Deploy_WithoutConfirmationDriversOrReboot()
     {
