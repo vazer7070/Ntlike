@@ -28,12 +28,12 @@ public static partial class LinuxUnitName
 
     public static bool IsPattern(string name) => name.AsSpan().ContainsAny('*', '?');
 
-    /// <summary>Nom complet : <c>.service</c> s'ajoute à un nom sans genre.</summary>
+    /// <summary>Nom complet : <c>.service</c> s'ajoute à un nom sans genre ; un motif sans genre reste tel quel et les désigne tous.</summary>
     public static string Full(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         var text = name.Trim();
-        return Kinds.Contains(text[(text.LastIndexOf('.') + 1)..], StringComparer.Ordinal) && text.Contains('.', StringComparison.Ordinal) ? text : text + ".service";
+        return IsPattern(text) || (text.Contains('.', StringComparison.Ordinal) && Kinds.Contains(text[(text.LastIndexOf('.') + 1)..], StringComparer.Ordinal)) ? text : text + ".service";
     }
 
     /// <summary>Modèle d'une instance (<c>getty@tty1.service</c> → <c>getty@.service</c>), ou null.</summary>

@@ -55,10 +55,13 @@ public sealed class LinuxServiceCatalog
 
             foreach (var unit in service.Units)
             {
-                if (LinuxUnitName.Problem(unit) is not null || !_byUnit.TryAdd(unit, service))
+                if (LinuxUnitName.FileProblem(unit) is not null)
                 {
                     throw new InvalidDataException($"Catalogue des services Linux invalide : unité {unit} de {service.Id}.");
                 }
+
+                // Une unité peut aussi faire partie d'un ensemble plus large (snapd) : le premier la décrit.
+                _byUnit.TryAdd(unit, service);
             }
         }
 

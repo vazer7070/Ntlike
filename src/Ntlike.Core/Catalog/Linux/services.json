@@ -214,6 +214,16 @@
       "source": "inventaire des deux images"
     },
     {
+      "id": "dbus",
+      "name": "Messagerie du système (D-Bus)",
+      "category": "Système",
+      "risk": "dangerous",
+      "units": ["dbus.service", "dbus.socket", "dbus-broker.service", "user/dbus.service", "user/dbus.socket", "user/dbus-broker.service"],
+      "advice": "keep",
+      "notes": "Le système ne démarre plus.",
+      "source": "systemd"
+    },
+    {
       "id": "debug-shell",
       "name": "Console de root sans mot de passe (tty9)",
       "category": "Démarrage",
@@ -376,6 +386,16 @@
       "source": "inventaire des deux images"
     },
     {
+      "id": "getty",
+      "name": "Connexion en console",
+      "category": "Système",
+      "risk": "risky",
+      "units": ["getty@.service", "autovt@.service", "console-getty.service"],
+      "advice": "keep",
+      "notes": "Plus de connexion au clavier sans bureau.",
+      "source": "systemd"
+    },
+    {
       "id": "gnome-keyring",
       "name": "Trousseau de mots de passe",
       "category": "Bureau",
@@ -506,6 +526,16 @@
       "source": "documentation du paquet"
     },
     {
+      "id": "journald",
+      "name": "Journal du système",
+      "category": "Système",
+      "risk": "risky",
+      "units": ["systemd-journald.service", "systemd-journald.socket", "systemd-journald-dev-log.socket", "systemd-journald-audit.socket"],
+      "advice": "keep",
+      "notes": "Plus aucun journal.",
+      "source": "systemd"
+    },
+    {
       "id": "kdump",
       "name": "Analyse des pannes du noyau",
       "category": "Journaux",
@@ -575,6 +605,16 @@
       "advice": "keep",
       "notes": "La machine démarre en mode texte.",
       "source": "documentation du paquet"
+    },
+    {
+      "id": "logind",
+      "name": "Ouverture de session (logind)",
+      "category": "Système",
+      "risk": "dangerous",
+      "units": ["systemd-logind.service"],
+      "advice": "keep",
+      "notes": "Plus aucune session ne s'ouvre.",
+      "source": "systemd"
     },
     {
       "id": "logrotate",
@@ -1203,6 +1243,16 @@
       "source": "documentation du paquet"
     },
     {
+      "id": "tmpfiles",
+      "name": "Fichiers temporaires",
+      "category": "Système",
+      "risk": "risky",
+      "units": ["systemd-tmpfiles-setup.service", "systemd-tmpfiles-setup-dev.service", "systemd-tmpfiles-clean.timer"],
+      "advice": "keep",
+      "notes": "Des services ne trouvent plus leurs dossiers.",
+      "source": "systemd"
+    },
+    {
       "id": "tpm",
       "name": "Puce TPM",
       "category": "Sécurité",
@@ -1253,6 +1303,16 @@
       "mask": true,
       "notes": "Plus rien n'est envoyé.",
       "source": "inventaire des deux images"
+    },
+    {
+      "id": "udev",
+      "name": "Détection du matériel (udev)",
+      "category": "Système",
+      "risk": "dangerous",
+      "units": ["systemd-udevd.service", "systemd-udevd-control.socket", "systemd-udevd-kernel.socket", "systemd-udev-trigger.service"],
+      "advice": "keep",
+      "notes": "Le système ne démarre plus.",
+      "source": "systemd"
     },
     {
       "id": "udisks",

@@ -13,6 +13,8 @@ ntl_service_find() {
     if [[ $name == user/* ]]; then scope=user prefix=user/ name=${name#user/}; fi
     case $name in
         *.service | *.socket | *.timer | *.target | *.path | *.mount | *.automount | *.swap | *.slice | *.scope | *.device) ;;
+        # Un motif sans genre désigne tous les genres.
+        *[*?]*) ;;
         *) name+=.service ;;
     esac
     if [[ $name != *[*?]* ]]; then
@@ -34,14 +36,16 @@ ntl_service_find() {
 
 # ntl_service_apply enable|disable|mask|unmask NOM… : noms ou motifs.
 ntl_service_apply() {
-    local verb=$1 pattern names name absent=() stopped=()
+    local verb=$1 pattern names name quiet absent=() stopped=()
     shift
     for pattern in "$@"; do
         names=$(ntl_service_find "$pattern")
         if [ -z "$names" ] && [[ $verb == *mask && $pattern != *[*?]* ]]; then names=$pattern; fi
         if [ -z "$names" ]; then absent+=("$pattern"); continue; fi
+        # Un motif atteint aussi des unités que d'autres démarrent : seules celles nommées une à une le signalent.
+        if [[ $pattern == *[*?]* ]]; then quiet=discret; else quiet=''; fi
         while read -r name; do
-            ntl_service "$verb" "$name"
+            ntl_service "$verb" "$name" "$quiet"
             [ "$verb" != disable ] || stopped+=("$name")
         done <<<"$names"
     done

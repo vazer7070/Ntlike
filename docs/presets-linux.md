@@ -104,17 +104,19 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `hostName` | Nom de l'ordinateur ; les jetons (`{SERIAL:8}`, `{MAC:6}`, `{RAND:4}`) sont calculés sur chaque poste. |
+| `hostName` | Nom de l'ordinateur ; les jetons (`{SERIAL:8}`, `{MAC:6}`, `{RAND:4}`, `{ASSET}`) sont calculés sur chaque poste. |
 | `language` | Langue du système (`fr_FR.UTF-8`). |
 | `locales` | Langues disponibles en plus. |
+| `languagePacks` | Ajoute depuis les dépôts les traductions de ces langues ; par défaut `true`. |
 | `keyboardLayout` | Clavier (`fr`). |
 | `keyboardVariant` | Variante du clavier (`oss`, `bepo`). |
+| `keyboardOptions` | Options du clavier (`ctrl:nocaps,grp:alt_shift_toggle`). |
 | `timeZone` | Fuseau horaire (`Europe/Paris`). |
 | `timeServers` | Serveurs de temps. |
 | `accounts` | Comptes créés. |
 | `accounts[].name` | Nom. |
 | `accounts[].fullName` | Nom affiché. |
-| `accounts[].password` | Mot de passe ; null = aucun, connexion par clé seulement. |
+| `accounts[].password` | Mot de passe, ou son empreinte (`$6$…`, `$y$…`) ; null = aucun, connexion par clé seulement. |
 | `accounts[].administrator` | Peut administrer le poste (sudo). |
 | `accounts[].passwordlessSudo` | Administre sans saisir de mot de passe. |
 | `accounts[].groups` | Groupes supplémentaires. |
@@ -129,7 +131,8 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `groups[].name` | Nom. |
 | `groups[].gid` | Numéro ; null = le premier libre. |
 | `groups[].members` | Membres. |
-| `rootPassword` | Mot de passe de root ; null = inchangé. |
+| `removeGroups` | Groupes retirés. |
+| `rootPassword` | Mot de passe de root, ou son empreinte ; null = inchangé. |
 | `lockRoot` | Verrouille (`true`) ou ouvre (`false`) le compte root ; null = inchangé. |
 | `rootSshKeys` | Clés SSH autorisées pour root. |
 | `sudoRules` | Lignes ajoutées aux règles sudo (`%support ALL=(ALL) NOPASSWD: /usr/bin/apt`). |
@@ -138,11 +141,11 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `apply` | Réglages du catalogue à appliquer, par identifiant. |
+| `apply` | Réglages du catalogue à appliquer, par identifiant ; `identifiant=valeur` pour ceux qui se choisissent (`boot.menu-delay=3`). |
 | `sysctl` | Paramètres du noyau (`sysctl`). |
 | `sysctl[].name` | Nom (`net.ipv4.ip_forward`). |
 | `sysctl[].value` | Valeur. |
-| `values` | Valeurs écrites dans un fichier de configuration à sections. |
+| `values` | Valeurs écrites dans un fichier de configuration, à sections ou non. |
 | `values[].file` | Fichier de l'image (`/etc/systemd/logind.conf`). |
 | `values[].section` | Section (`Login`) ; null = hors section. |
 | `values[].key` | Clé. |
@@ -151,12 +154,18 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `environment` | Variables d'environnement de tous les utilisateurs. |
 | `environment[].name` | Nom. |
 | `environment[].value` | Valeur. |
+| `limits` | Limites des processus (`limits.conf`). |
+| `limits[].domain` | Utilisateur, groupe (`@groupe`) ou `*` ; par défaut `*`. |
+| `limits[].kind` | Portée d'une limite : `both` (souple et stricte) (par défaut), `soft` (souple : l'utilisateur peut la relever jusqu'à la limite stricte), `hard` (stricte). |
+| `limits[].item` | Ressource (`nofile`, `nproc`, `core`). |
+| `limits[].value` | Valeur, ou `unlimited`. |
+| `temporaryFiles` | Règles des fichiers temporaires (`tmpfiles.d`), une par ligne : `d /srv/echange 1777 root root 7d`. |
 
-#### `linux.services` : unités systemd
+#### `linux.services` : unités systemd et tâches planifiées
 
 | Propriété | Rôle |
 |---|---|
-| `enable` | Unités démarrées avec le système. |
+| `enable` | Unités démarrées avec le système ; `*` accepté, `user/NOM` pour une unité des sessions. |
 | `disable` | Unités qui ne démarrent plus seules. |
 | `mask` | Unités impossibles à démarrer. |
 | `unmask` | Unités de nouveau autorisées. |
@@ -168,6 +177,13 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `override[].name` | Nom de l'unité (`sauvegarde.service`). |
 | `override[].content` | Contenu du fichier. |
 | `override[].enabled` | Démarre avec le système ; sans effet pour un complément ; par défaut `true`. |
+| `tasks` | Tâches planifiées : une minuterie systemd et son service. |
+| `tasks[].name` | Nom (`sauvegarde`). |
+| `tasks[].schedule` | Moment : `daily`, `Mon *-*-* 03:00` (systemd), `0 3 * * 1` (cron) ou `@reboot`. |
+| `tasks[].command` | Commande, ou script de plusieurs lignes. |
+| `tasks[].user` | Compte qui l'exécute ; par défaut `root`. |
+| `tasks[].persistent` | Une exécution manquée, poste éteint, a lieu au démarrage suivant ; par défaut `true`. |
+| `tasks[].enabled` | Pris en compte ; par défaut `true`. |
 | `defaultTarget` | Démarrage du système : `graphical.target` ou `multi-user.target` ; null = inchangé. |
 
 #### `linux.network` : interfaces, Wi-Fi, DNS, proxy
@@ -405,6 +421,52 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Code | Gravité | Problème |
 |---|---|---|
+| `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
-| `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
+| `NTL-LSET-101` | Erreur | Réglage absent du catalogue. |
+| `NTL-LSET-102` | Erreur | Valeur impossible pour ce réglage. |
+| `NTL-LSET-103` | Avertissement | Valeur hors de l'intervalle habituel. |
+| `NTL-LSET-104` | Avertissement | Le réglage n'attend pas de valeur. |
+| `NTL-LSET-105` | Avertissement | Réglage en double. |
+| `NTL-LSET-106` | Avertissement | Réglages contradictoires. |
+| `NTL-LSET-107` | Avertissement | Le réglage ne concerne pas cette distribution. |
+| `NTL-LSET-108` | Erreur | Paramètre du noyau impossible. |
+| `NTL-LSET-109` | Erreur | Chemin du fichier incorrect. |
+| `NTL-LSET-110` | Erreur | Clé vide. |
+| `NTL-LSET-111` | Erreur | Texte sur plusieurs lignes. |
+| `NTL-LSET-112` | Erreur | Nom de variable impossible. |
+| `NTL-LSET-113` | Erreur | Limite impossible. |
+| `NTL-LSET-114` | Erreur | Règle de fichiers temporaires impossible. |
+| `NTL-LSET-115` | Avertissement | Signe inhabituel entre la clé et la valeur. |
+| `NTL-LSVC-101` | Erreur | Nom d'unité impossible. |
+| `NTL-LSVC-102` | Avertissement | Unité activée et désactivée ou bloquée. |
+| `NTL-LSVC-103` | Avertissement | Service essentiel désactivé ou bloqué. |
+| `NTL-LSVC-104` | Avertissement | Unité ou tâche en double. |
+| `NTL-LSVC-105` | Erreur | Contenu d'unité sans section. |
+| `NTL-LSVC-106` | Erreur | Nom de tâche impossible. |
+| `NTL-LSVC-107` | Erreur | Moment d'une tâche impossible. |
+| `NTL-LSVC-108` | Erreur | Tâche sans commande. |
+| `NTL-LSVC-109` | Erreur | Cible de démarrage impossible. |
+| `NTL-LSVC-110` | Avertissement | Une prise, une minuterie ou un chemin démarrera encore le service. |
+| `NTL-LSVC-111` | Erreur | Compte d'une tâche impossible. |
+| `NTL-LSYS-101` | Erreur | Nom d'ordinateur impossible. |
+| `NTL-LSYS-102` | Erreur | Langue impossible. |
+| `NTL-LSYS-103` | Erreur | Clavier impossible. |
+| `NTL-LSYS-104` | Avertissement | Variante de clavier sans clavier. |
+| `NTL-LSYS-105` | Erreur | Fuseau horaire impossible. |
+| `NTL-LSYS-106` | Erreur | Serveur de temps impossible. |
+| `NTL-LSYS-107` | Erreur | Nom de compte ou de groupe impossible. |
+| `NTL-LSYS-108` | Avertissement | Nom refusé par certaines distributions. |
+| `NTL-LSYS-109` | Avertissement | Compte en double. |
+| `NTL-LSYS-110` | Erreur | Numéro de compte ou de groupe impossible. |
+| `NTL-LSYS-111` | Erreur | Numéro donné à deux comptes. |
+| `NTL-LSYS-112` | Erreur | Dossier personnel ou interpréteur incorrect. |
+| `NTL-LSYS-113` | Erreur | Nom affiché impossible. |
+| `NTL-LSYS-114` | Avertissement | Compte sans mot de passe. |
+| `NTL-LSYS-115` | Avertissement | Aucun mot de passe à changer. |
+| `NTL-LSYS-116` | Erreur | Clé SSH privée ou sur plusieurs lignes. |
+| `NTL-LSYS-117` | Avertissement | Clé SSH d'une forme inconnue. |
+| `NTL-LSYS-118` | Avertissement | Compte root retiré. |
+| `NTL-LSYS-119` | Avertissement | Root verrouillé, aucun administrateur. |
+| `NTL-LSYS-120` | Avertissement | Root ouvert sans mot de passe. |
