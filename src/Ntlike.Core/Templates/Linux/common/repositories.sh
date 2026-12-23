@@ -303,8 +303,8 @@ ntl_repository_arch() {
 # ---- Retrait et désactivation
 
 # Reconnaît un dépôt par son nom entier ou par une partie de son adresse ; fonctions awk communes.
-# shellcheck disable=SC2016
 # Un mot seul (« fedora ») est un nom, pas une partie d'adresse : il désignerait tous les miroirs de la distribution.
+# shellcheck disable=SC2016
 NTL_REPOSITORY_AWK='
 function expression(glob, whole,    r, i, c) {
     for (i = 1; i <= length(glob); i++) {
@@ -345,7 +345,7 @@ END { flush() }' "$file" >"$file.new"
     ntl_replace "$file"
 }
 
-# ntl_repositories_change remove|disable MOTIF…
+# ntl_repositories_change remove|disable|enable MOTIF…
 ntl_repositories_change() {
     local mode=$1 before pattern
     shift
@@ -355,7 +355,8 @@ ntl_repositories_change() {
         redhat | suse) ntl_repos_change "$mode" "$@" ;;
         arch) ntl_sections_change /etc/pacman.conf "$mode" address "$@" ;;
     esac
-    [ "$before" != "$(ntl_repositories_print)" ] || for pattern in "$@"; do ntl_warn "Dépôt absent : $pattern"; done
+    [ "$before" = "$(ntl_repositories_print)" ] || return 0
+    for pattern in "$@"; do ntl_warn "Dépôt absent$([ "$mode" != enable ] || echo ' ou déjà actif') : $pattern"; done
 }
 
 # Noms et contenu de tous les fichiers de dépôts, pour voir si quelque chose a changé.
@@ -403,8 +404,10 @@ ntl_sources_change() {
     }
     if (uris == "" || !(whole + 0 || addressed(uris))) { print; next }
     if (mode == "disable") print "Enabled: no\n" text
+    if (mode == "enable") print text
 }' "$file" >"$file.new" ;;
             *) NTL_PATTERNS=$(ntl_lines "${patterns[@]}") ntl_awk -v mode="$mode" -v whole="$whole" "$NTL_REPOSITORY_AWK"'
+mode == "enable" { if (/^[ \t]*#+[ \t]*deb[ \t]/ && !/cdrom:/ && (whole + 0 || addressed($0 "/"))) sub(/^[ \t]*#+[ \t]*/, ""); print; next }
 /^[ \t]*deb/ && (whole + 0 || addressed($0 "/")) { if (mode == "disable") print "# " $0; next }
 { print }' "$file" >"$file.new" ;;
         esac
@@ -415,8 +418,9 @@ ntl_sources_change() {
 
 # Un fichier fourni par un paquet reviendrait à sa mise à jour : ses dépôts sont désactivés au lieu d'être effacés.
 ntl_repos_change() {
-    local mode=$1 file name scope action id
+    local mode=$1 file name scope action id value=0
     shift
+    [ "$mode" != enable ] || value=1
     for file in "$(ntl_repositories_folder)"/*.repo /etc/zypp/services.d/*.service; do
         [ -e "$file" ] || continue
         name=${file##*/} scope=address action=$mode
@@ -432,7 +436,7 @@ ntl_repos_change() {
         [ -e "$file" ] || continue
         name=${file##*/} scope=0
         if ntl_named "${name%.*}" "$@"; then scope=1; fi
-        while IFS= read -r id; do ntl_dnf_override "$id" enabled 0; done < <(NTL_PATTERNS=$(ntl_lines "$@") ntl_awk -v all="$scope" "$NTL_REPOSITORY_AWK"'
+        while IFS= read -r id; do ntl_dnf_override "$id" enabled "$value"; done < <(NTL_PATTERNS=$(ntl_lines "$@") ntl_awk -v all="$scope" "$NTL_REPOSITORY_AWK"'
 function flush() { if (id != "" && (all + 0 || named(id) || addressed(urls))) print id; urls = "" }
 /^\[/ { flush(); id = $0; gsub(/^\[|\].*$/, "", id) }
 /^#?(baseurl|mirrorlist|metalink)[ \t]*=/ { urls = urls "\n" $0 }

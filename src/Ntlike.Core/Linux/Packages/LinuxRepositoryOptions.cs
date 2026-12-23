@@ -27,6 +27,9 @@ public sealed class LinuxRepositoryOptions
     /// <summary>Dépôts gardés mais désactivés, désignés de la même façon.</summary>
     public List<string> Disable { get; set; } = new();
 
+    /// <summary>Dépôts désactivés dans l'image et remis en marche, désignés de la même façon.</summary>
+    public List<string> Enable { get; set; } = new();
+
     /// <summary>Adresse du miroir qui remplace celui de la distribution.</summary>
     public string? Mirror { get; set; }
 
@@ -81,5 +84,6 @@ public sealed class LinuxRepository
     /// <summary>Le dépôt ne sert qu'à la construction et ne reste pas dans l'image.</summary>
     public bool BuildOnly { get; set; }
 
+    /// <summary>Dépôt actif dans l'image.</summary>
     public bool Enabled { get; set; } = true;
 }

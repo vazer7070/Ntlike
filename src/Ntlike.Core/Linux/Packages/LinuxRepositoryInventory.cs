@@ -24,7 +24,7 @@ public sealed record LinuxInstalledRepository(string Id, string File, string Add
     /// <summary>Ligne de <see cref="LinuxRepositoryOptions.Remove"/> qui désigne ce dépôt ; pour rpm, avec ceux du fichier de même nom.</summary>
     public string Pattern { get; init; } = Id;
 
-    /// <summary>Vrai si une ligne de <c>remove</c> ou de <c>disable</c> désigne ce dépôt, comme <c>ntl_repositories_change</c>.</summary>
+    /// <summary>Vrai si une ligne de <c>remove</c>, de <c>disable</c> ou de <c>enable</c> désigne ce dépôt, comme <c>ntl_repositories_change</c>.</summary>
     public bool IsMatch(string line)
     {
         ArgumentNullException.ThrowIfNull(line);

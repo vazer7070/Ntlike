@@ -3724,6 +3724,12 @@
                 "type": "string"
               }
             },
+            "enable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "mirror": {
               "type": [
                 "string",

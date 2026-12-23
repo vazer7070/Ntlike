@@ -38,6 +38,7 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
             .. LinuxModules.Count(repositories.Add.Count, "dépôt ajouté", "dépôts ajoutés"),
             .. LinuxModules.Count(repositories.Remove.Count, "dépôt retiré", "dépôts retirés"),
             .. LinuxModules.Count(repositories.Disable.Count, "dépôt désactivé", "dépôts désactivés"),
+            .. LinuxModules.Count(repositories.Enable.Count, "dépôt activé", "dépôts activés"),
             .. string.IsNullOrWhiteSpace(repositories.Mirror) && string.IsNullOrWhiteSpace(repositories.SecurityMirror) ? Array.Empty<string>() : ["miroir"],
         ];
     }
@@ -63,14 +64,15 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
     public override IEnumerable<LinuxStep> Plan(LinuxPlanContext context)
     {
         var options = context.Options.Repositories;
-        if (options.Remove.Count + options.Disable.Count > 0)
+        if (options.Remove.Count + options.Disable.Count + options.Enable.Count > 0)
         {
             var body = new List<string>();
             Call(body, "ntl_repositories_change remove", options.Remove);
             Call(body, "ntl_repositories_change disable", options.Disable);
+            Call(body, "ntl_repositories_change enable", options.Enable);
             yield return Step(
-                "repositories-remove", "Dépôts retirés ou désactivés", string.Join('\n', body),
-                [.. options.Remove.Select(r => "Retirer " + r), .. options.Disable.Select(d => "Désactiver " + d)]);
+                "repositories-remove", "Dépôts retirés, désactivés ou activés", string.Join('\n', body),
+                [.. options.Remove.Select(r => "Retirer " + r), .. options.Disable.Select(d => "Désactiver " + d), .. options.Enable.Select(e => "Activer " + e)]);
         }
 
         if (options.Suites.Count + options.Components.Count > 0)

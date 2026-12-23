@@ -168,6 +168,7 @@ public class LinuxPackageModuleTests
     {
         l.Repositories.Remove.Add("*pro*");
         l.Repositories.Disable.Add("security");
+        l.Repositories.Enable.Add("google-chrome");
         l.Repositories.Suites.Add("backports");
         l.Repositories.Components.Add("universe");
         l.Repositories.Mirror = "http://miroir.example/ubuntu";

@@ -41,9 +41,10 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `add[].signature` | Contrôle des signatures : `automatic` (par défaut : contrôle si une clé est donnée), `required` (paquets et listes), `packages` (paquets seulement), `none`. |
 | `add[].priority` | Priorité ; null = celle de la distribution. Le plus grand nombre l'emporte pour apt (500 d'ordinaire), le plus petit pour dnf et zypper (99 d'ordinaire) ; pour pacman, tout nombre place le dépôt avant les autres. |
 | `add[].buildOnly` | Le dépôt ne sert qu'à la construction et ne reste pas dans l'image. |
-| `add[].enabled` | Pris en compte ; par défaut `true`. |
+| `add[].enabled` | Dépôt actif dans l'image ; par défaut `true`. |
 | `remove` | Dépôts retirés : nom de leur fichier ou de leur section, ou partie de leur adresse (avec un `.`, un `/` ou un `*`). Un dépôt livré par un paquet (Fedora, AlmaLinux…) est désactivé : son fichier reviendrait à la mise à jour. |
 | `disable` | Dépôts gardés mais désactivés, désignés de la même façon. |
+| `enable` | Dépôts désactivés dans l'image et remis en marche, désignés de la même façon. |
 | `mirror` | Adresse du miroir qui remplace celui de la distribution : dossier qui contient `dists` (deb), `releases` ou la version (rpm), `core` (Arch). |
 | `securityMirror` | Miroir des correctifs de sécurité ; null = `mirror` pour Ubuntu, inchangé pour Debian. |
 | `mirrorBuildOnly` | Les miroirs ne servent qu'à la construction : le poste garde ceux de la distribution. |
