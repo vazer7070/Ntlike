@@ -32,6 +32,9 @@ public enum PlanPhase
 
     /// <summary>Publication et capture sur un serveur de déploiement.</summary>
     Publish,
+
+    /// <summary>Paquets et logiciels ajoutés à une image Linux.</summary>
+    Software,
 }
 
 /// <summary>Comportement en cas d'échec d'une étape.</summary>
