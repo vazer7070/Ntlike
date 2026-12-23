@@ -1,3 +1,5 @@
+using Ntlike.Core.Security;
+
 namespace Ntlike.Core.Linux.Images;
 
 /// <summary>Systèmes de l'image à modifier et à garder (<c>linux.image</c>).</summary>
@@ -14,4 +16,7 @@ public sealed class LinuxImageOptions
 
     /// <summary>Applique aussi les modifications à la session live.</summary>
     public bool ModifyLive { get; set; }
+
+    /// <summary>Phrase de passe d'une image de disque chiffrée (LUKS).</summary>
+    public SecretValue? Passphrase { get; set; }
 }

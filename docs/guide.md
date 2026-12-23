@@ -261,6 +261,10 @@ les autres. Le disque de Windows, celui de l'image et celui de l'espace de trava
 | **FAT32 (UEFI et BIOS)** | UEFI et BIOS | `install.wim` découpé |
 | **FAT32, GPT (UEFI)** | UEFI | `install.wim` découpé |
 | **FAT32 et NTFS (fichiers de plus de 4 Go)** | UEFI et BIOS | acceptés ; nécessaire pour un `install.esd` de plus de 4 Go |
+| **Copie brute (Linux, UEFI et BIOS)** | UEFI et BIOS | acceptés |
+
+Une ISO de Linux est copiée telle quelle, sauf autre choix ; en FAT32, elle ne démarre qu'en UEFI. **Garder les changements** (Ubuntu) laisse à la
+session live la place libre de la clé. Après une copie brute, Windows peut proposer de formater la clé : refuser.
 
 Une clé nommée `INACHEVEE` n'est pas terminée : recommencer.
 

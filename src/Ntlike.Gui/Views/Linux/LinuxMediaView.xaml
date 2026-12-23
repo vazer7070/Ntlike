@@ -91,24 +91,5 @@
     <TabItem Header="{Binding InitrdFiles.Header}">
       <ContentControl Content="{Binding InitrdFiles}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="ISO">
-      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-        <Grid Margin="0,0,12,8">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MaxWidth="760" />
-          </Grid.ColumnDefinitions>
-          <StackPanel>
-            <ContentPresenter Content="{Binding CreateIso}" Margin="0,-6,0,0" />
-            <ContentPresenter Content="{Binding IsoPath}" />
-            <ContentPresenter Content="{Binding IsoLabel}" />
-            <TextBlock Text="Compression" Style="{StaticResource LabelText}" />
-            <ComboBox ItemsSource="{Binding Compressions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Compression}" Width="220"
-                      HorizontalAlignment="Left" AutomationProperties.Name="Compression" />
-            <ContentPresenter Content="{Binding Compact}" />
-            <ContentPresenter Content="{Binding CheckIso}" />
-          </StackPanel>
-        </Grid>
-      </ScrollViewer>
-    </TabItem>
   </TabControl>
 </UserControl>

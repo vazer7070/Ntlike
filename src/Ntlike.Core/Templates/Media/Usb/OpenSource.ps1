@@ -1,6 +1,6 @@
 # --- Clé USB : lecture de l'image et contrôle de la place, avant d'effacer quoi que ce soit ---
 # Variables : $NtlSource (ISO ou dossier), $NtlIsIso, $NtlStaging (copie locale d'un ISO qui ne se monte pas),
-# $NtlTwoPartitions, $NtlFatMb (plus grande partition FAT32).
+# $NtlTwoPartitions, $NtlPersistent (garder de la place pour les changements), $NtlLinux, $NtlFatMb (plus grande partition FAT32).
 
 [void](Get-NtlikeUsbDisk)
 Close-NtlikeUsbSource
@@ -58,6 +58,7 @@ if ($NtlTwoPartitions) { $NtlBootFiles = @($NtlFiles | Where-Object { Test-Ntlik
 foreach ($NtlFile in $NtlBootFiles) {
     if ($NtlFile.Length -gt 4294967295 -and ($NtlTwoPartitions -or -not (Test-NtlikeUsbSplit $NtlFile))) {
         if ($NtlTwoPartitions) { throw ('{0} dépasse 4 Go : FAT32 ne peut pas le contenir.' -f $NtlFile.Relative) }
+        if ($NtlLinux) { throw ('{0} dépasse 4 Go : choisissez la copie brute.' -f $NtlFile.Relative) }
         throw ('{0} dépasse 4 Go : choisissez les partitions FAT32 et NTFS.' -f $NtlFile.Relative)
     }
 }
@@ -71,5 +72,13 @@ if ($NtlTwoPartitions) {
     $NtlRoom = $NtlSize - 64MB
 }
 if ($NtlNeeded -gt $NtlRoom) { throw ('Pas assez de place : {0} nécessaires, {1} utilisables.' -f (Format-NtlikeUsbSize $NtlNeeded), (Format-NtlikeUsbSize $NtlRoom)) }
+if ($NtlPersistent) {
+    # casper crée sa partition dans la place libre, de 100 Mo au moins, au premier démarrage.
+    $NtlStateData.bootMb = [int]([math]::Ceiling($NtlNeeded / 1MB) + 256)
+    if ([long]$NtlStateData.bootMb * 1MB -gt $NtlRoom -or ($NtlSize - [long]$NtlStateData.bootMb * 1MB) -lt 128MB) {
+        $NtlStateData.bootMb = 0
+        Write-NtlikeUsbWarning 'Pas de place sur la clé pour garder les changements.'
+    }
+}
 Write-NtlikeUsbState $NtlStateData
 Write-Host ('{0} fichiers, {1}.' -f $NtlFiles.Count, (Format-NtlikeUsbSize ([long]($NtlFiles | Measure-Object -Property Length -Sum).Sum)))

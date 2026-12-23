@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Execution;
+using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
@@ -14,6 +15,13 @@ namespace Ntlike.Core.Tests.Linux.Packages;
 /// <summary>Étapes faites pour les dépôts, les paquets, les snaps et les applications Flatpak.</summary>
 public class LinuxPackageModuleTests
 {
+    /// <summary>L'étape qui dépose le premier démarrage vide son dossier avant les derniers retraits.</summary>
+    [Theory]
+    [InlineData("common/packages.sh")]
+    [InlineData("common/repositories.sh")]
+    public void What_waits_for_the_end_is_kept_elsewhere_than_the_first_boot(string template) =>
+        Assert.DoesNotContain(LinuxFirstBoot.Folder + "/", LinuxShell.Template(template), StringComparison.Ordinal);
+
     [Fact]
     public void Everything_asked_gives_its_steps_in_order()
     {

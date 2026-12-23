@@ -1,4 +1,6 @@
+using System.Security.Cryptography;
 using System.Text.Json;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Security;
@@ -69,10 +71,10 @@ public sealed class UsbScriptBehaviorTests : IDisposable
     }
 
     /// <summary>Exécute l'étape du plan, chemins du plan remplacés par ceux de l'essai.</summary>
-    private PwshResult Run(string step, UsbKeyLayout layout = UsbKeyLayout.MbrFat32, string extra = "", bool iso = false, bool rollback = false, UsbDisk? disk = null)
+    private PwshResult Run(string step, UsbKeyLayout layout = UsbKeyLayout.MbrFat32, string extra = "", bool iso = false, bool rollback = false, UsbDisk? disk = null, LinuxImageInfo? linux = null, bool persistent = false)
     {
         disk ??= UsbTestData.Key(size: 16 * UsbTestData.Gigabyte) with { DevicePath = DevicePath };
-        var plan = UsbKeyPlanner.BuildPlan(UsbTestData.Request(iso ? @"D:\Win11.iso" : @"D:\Media", layout, disk, "Été"), TestTools.System32());
+        var plan = UsbKeyPlanner.BuildPlan(UsbTestData.Request(iso ? @"D:\Win11.iso" : @"D:\Media", layout, disk, "Été") with { Linux = linux, Persistent = persistent }, TestTools.System32());
         var found = plan.Steps.Single(s => s.Id == "usb:" + step);
         var script = Assert.IsType<PowerShellAction>(rollback ? found.OpensScope!.Rollback[0] : found.Actions[0]).Script.ReplaceLineEndings("\n");
         var marker = script.LastIndexOf("# --- Clé USB : ", StringComparison.Ordinal);
@@ -362,6 +364,117 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Equal(["monte source.iso", @"mountvol S: \\?\Volume{1}\", "mountvol S: /D", "démonte source.iso"], File.ReadAllLines(PathOf("appels.txt")));
         Assert.False(File.Exists(PathOf("temp", "source.iso")));
         Assert.True(File.Exists(PathOf("Win11.iso")));
+    }
+
+    private static readonly LinuxImageInfo Casper = new() { Kind = LinuxImageKind.Casper, Distribution = "ubuntu" };
+
+    /// <summary>La clé est un fichier : <c>CreateFile</c> n'existe que sous Windows.</summary>
+    private string Device => $"function Open-NtlikeUsbDevice([bool]$Write) {{ return [System.IO.File]::Open('{PathOf("disque")}', 'OpenOrCreate', 'ReadWrite', 'ReadWrite') }}\nfunction Update-Disk {{ param($Number, $ErrorAction) }}";
+
+    [UnixPowerShellTheory]
+    [InlineData(5_000_000)]
+    [InlineData(8 * 1024 * 1024)]
+    [InlineData(70_001)]
+    public void Linux_iso_is_copied_as_it_is(int length)
+    {
+        var image = RandomNumberGenerator.GetBytes(length);
+        File.WriteAllBytes(PathOf("Win11.iso"), image);
+        Succeeds(Run("disk", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
+        Assert.Equal(["select disk 2", "attributes disk clear readonly noerr", "online disk noerr", "clean", "----"], File.ReadAllLines(PathOf("diskpart.txt")));
+
+        var write = Run("write", UsbKeyLayout.Raw, Device, iso: true, linux: Casper);
+        Succeeds(write);
+        Assert.Contains("[100.0%]", write.Output);
+        Assert.Contains(Convert.ToHexStringLower(SHA256.HashData(image)), write.Output);
+        var written = File.ReadAllBytes(PathOf("disque"));
+        Assert.Equal(0, written.Length % 4096);
+        Assert.Equal(image, written[..length]);
+        Assert.All(written[length..], b => Assert.Equal(0, b));
+
+        // Une clé abîmée se voit à la relecture ; la bonne finit la création.
+        written[length / 2] ^= 1;
+        File.WriteAllBytes(PathOf("disque"), written);
+        var broken = Run("verify", UsbKeyLayout.Raw, Device, iso: true, linux: Casper);
+        Assert.False(broken.Succeeded);
+        Assert.Contains("abîmée", broken.Output);
+        written[length / 2] ^= 1;
+        File.WriteAllBytes(PathOf("disque"), written);
+        Succeeds(Run("verify", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
+        Assert.False(File.Exists(State));
+    }
+
+    [UnixPowerShellFact]
+    public void Raw_copy_never_starts_on_another_disk()
+    {
+        File.WriteAllBytes(PathOf("Win11.iso"), new byte[4096]);
+        var other = Device + "\nfunction Get-Disk { [pscustomobject]@{ Number = 2; Path = '" + DevicePath + "'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 1 } }";
+
+        Assert.False(Run("disk", UsbKeyLayout.Raw, other, iso: true, linux: Casper).Succeeded);
+        Assert.False(Run("write", UsbKeyLayout.Raw, other, iso: true, linux: Casper).Succeeded);
+        Assert.False(File.Exists(PathOf("diskpart.txt")));
+        Assert.False(File.Exists(PathOf("disque")));
+    }
+
+    [UnixPowerShellFact]
+    public void Linux_files_on_fat32_keep_the_changes_of_the_session()
+    {
+        const string menu = "set timeout=30\nmenuentry \"Essayer\" {\n\tlinux\t/casper/vmlinuz  --- quiet splash\n\tinitrd\t/casper/initrd\n}\nmenuentry \"Mémoire\" {\n\tlinux16 /boot/memtest86+x64.bin\n}\n";
+        Source("boot/grub/grub.cfg", menu);
+        Source("boot/grub/loopback.cfg", "linux /casper/vmlinuz iso-scan/filename=${iso_path} persistent ---\n");
+        Source("isolinux/txt.cfg", "label live\n  kernel /casper/vmlinuz\n  append file=/cdrom/x initrd=/casper/initrd quiet --- \n");
+        Source("casper/filesystem.squashfs");
+        Source("EFI/boot/bootx64.efi");
+        Source("md5sum.txt", "00000000000000000000000000000000  ./boot/grub/grub.cfg\n11111111111111111111111111111111  ./casper/filesystem.squashfs\n");
+
+        Succeeds(Run("source", linux: Casper, persistent: true));
+        Succeeds(Run("disk", linux: Casper, persistent: true));
+        Assert.Contains("create partition primary size=321", File.ReadAllLines(PathOf("diskpart.txt")));
+        Succeeds(Run("copy", linux: Casper, persistent: true));
+        var result = Run("menu", linux: Casper, persistent: true);
+        Succeeds(result);
+        Assert.DoesNotContain("AVERTISSEMENT", result.Output);
+
+        var key = PathOf(Letters()[0]);
+        var written = File.ReadAllText(Path.Combine(key, "boot", "grub", "grub.cfg"));
+        Assert.Equal(menu.Replace("vmlinuz  ---", "vmlinuz persistent ---", StringComparison.Ordinal), written);
+        Assert.Equal(File.ReadAllText(PathOf("source", "boot", "grub", "loopback.cfg")), File.ReadAllText(Path.Combine(key, "boot", "grub", "loopback.cfg")));
+        Assert.Contains("  append file=/cdrom/x initrd=/casper/initrd quiet persistent ---", File.ReadAllText(Path.Combine(key, "isolinux", "txt.cfg")));
+        Assert.Contains("  kernel /casper/vmlinuz\n", File.ReadAllText(Path.Combine(key, "isolinux", "txt.cfg")));
+        var sum = Convert.ToHexStringLower(MD5.HashData(File.ReadAllBytes(Path.Combine(key, "boot", "grub", "grub.cfg"))));
+        Assert.Equal($"{sum}  ./boot/grub/grub.cfg\n11111111111111111111111111111111  ./casper/filesystem.squashfs\n", File.ReadAllText(Path.Combine(key, "md5sum.txt")));
+
+        var boot = Run("boot", linux: Casper);
+        Succeeds(boot);
+        Assert.Contains("seule la copie brute", boot.Output);
+        Assert.DoesNotContain("bootmgr", boot.Output);
+        Assert.Contains("La clé", Run("menu", linux: Casper, persistent: true, extra: "function Get-NtlikeUsbRoot { throw 'La clé' }").Output);
+    }
+
+    [UnixPowerShellFact]
+    public void Menu_follows_the_label_of_the_key()
+    {
+        Source("EFI/BOOT/grub.cfg", "search --no-floppy --set=root -l 'Fedora-WS-Live-44'\nlinux /images/vmlinuz root=live:CDLABEL=Fedora-WS-Live-44 rd.live.image\n");
+        Source("LiveOS/squashfs.img");
+        var fedora = Casper with { Kind = LinuxImageKind.Anaconda, Label = "Fedora-WS-Live-44" };
+        Succeeds(Run("source", linux: fedora));
+        Succeeds(Run("disk", linux: fedora));
+        Succeeds(Run("copy", linux: fedora));
+        Succeeds(Run("menu", linux: fedora));
+
+        Assert.Equal(
+            "search --no-floppy --set=root -l 'ETE'\nlinux /images/vmlinuz root=live:CDLABEL=ETE rd.live.image\n",
+            File.ReadAllText(PathOf(Letters()[0], "EFI", "BOOT", "grub.cfg")));
+        Succeeds(Run("finish", linux: fedora));
+        Assert.Contains("ETE", Calls);
+    }
+
+    [UnixPowerShellFact]
+    public void Linux_file_above_4_GB_asks_for_the_raw_copy()
+    {
+        Source("casper/filesystem.squashfs", size: 5 * UsbTestData.Gigabyte);
+        var result = Run("source", linux: Casper);
+        Assert.False(result.Succeeded);
+        Assert.Contains("choisissez la copie brute", result.Output);
     }
 }
 

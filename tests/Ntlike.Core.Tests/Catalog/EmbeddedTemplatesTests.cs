@@ -35,9 +35,11 @@ public partial class EmbeddedTemplatesTests
     [Fact]
     public void Linux_steps_never_stop_reading_a_pipe()
     {
-        var found = EmbeddedTemplates.ListFiles()
-            .Where(n => n.Contains("Linux.", StringComparison.Ordinal) && n.EndsWith(".sh", StringComparison.Ordinal))
-            .SelectMany(n => EmbeddedTemplates.ReadText(EmbeddedTemplates.NormalizeResourceName(n)).Split('\n').Select((line, i) => $"{n}:{i + 1} {line.Trim()}"))
+        var scripts = EmbeddedTemplates.ListFiles().Select(EmbeddedTemplates.NormalizeResourceName)
+            .Where(n => n.StartsWith("Linux.", StringComparison.Ordinal) && n.EndsWith(".sh", StringComparison.Ordinal)).ToList();
+        Assert.True(scripts.Count > 40, $"{scripts.Count} script(s) lu(s)");
+        var found = scripts
+            .SelectMany(n => EmbeddedTemplates.ReadText(n).Split('\n').Select((line, i) => $"{n}:{i + 1} {line.Trim()}"))
             .Where(l => EarlyReader().IsMatch(l) && !l.Contains("|| true", StringComparison.Ordinal))
             .ToList();
 

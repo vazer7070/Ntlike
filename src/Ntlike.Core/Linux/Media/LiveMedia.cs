@@ -20,7 +20,7 @@ public abstract class LiveMedia : LayeredMedia
     protected override Arrangement Arrange(LinuxPlanContext context, LinuxWork work)
     {
         var arrangement = new Arrangement();
-        if (!context.Options.Output.Iso.Enabled)
+        if (!IsRebuilt(context))
         {
             AddOutputs(context, work, arrangement);
             return arrangement;
@@ -29,10 +29,17 @@ public abstract class LiveMedia : LayeredMedia
         Start(context, work, arrangement);
         Systems(context, work, arrangement, HasRepositoryWork(context, work));
         Repository(context, work, arrangement);
-        Initrd(context, work, arrangement);
+        if (Initrd(context, work) is { } initrd)
+        {
+            arrangement.Last.Add(initrd);
+        }
+
         AddOutputs(context, work, arrangement);
         return arrangement;
     }
+
+    /// <summary>Le support est refait : pour l'ISO, ou pour son contenu livré à part.</summary>
+    private static bool IsRebuilt(LinuxPlanContext context) => context.Options.Output is { Iso.Enabled: true } or { Content.Enabled: true };
 
     /// <summary>Ouvre aussi les systèmes que l'ISO garde tels quels et dont une autre sortie a besoin (disque, archive, image FOG).</summary>
     private static void AddOutputs(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) =>
@@ -49,7 +56,7 @@ public abstract class LiveMedia : LayeredMedia
     protected override long? Space(LinuxPlanContext context, Arrangement arrangement)
     {
         const long Gigabyte = 1L << 30;
-        if (!context.Options.Output.Iso.Enabled || context.Options.Output.Disk.Enabled || context.Options.Output.Archive.Enabled)
+        if (!IsRebuilt(context) || context.Options.Output.Content.Enabled || context.Options.Output.Disk.Enabled || context.Options.Output.Archive.Enabled)
         {
             return null;
         }
@@ -59,7 +66,7 @@ public abstract class LiveMedia : LayeredMedia
         return arrangement.Jobs.Count == 0 && arrangement.First.Count == 0 ? Gigabyte / 4 : Gigabyte + compacted + arrangement.Jobs.Sum(j => Gigabyte + (j.IsWhole ? j.Layers.Sum(l => l.Size) : 0));
     }
 
-    protected override IEnumerable<PlanStep> Rebuild(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) => context.Options.Output.Iso.Enabled
+    protected override IEnumerable<PlanStep> Rebuild(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) => IsRebuilt(context)
         ? RebuildIso(
             context,
             [
@@ -74,7 +81,7 @@ public abstract class LiveMedia : LayeredMedia
 
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context) =>
     [
-        .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", IsoPath(context)) } : [],
+        .. IsoOutputs(context),
         .. LinuxRootOutputs.Describe(context),
     ];
 
@@ -94,40 +101,46 @@ public abstract class LiveMedia : LayeredMedia
     }
 
     /// <summary>Étape propre au type d'image, dans un système ouvert.</summary>
-    private protected static PlanStep Inside(LinuxPlanContext context, LinuxTarget target, LinuxStep step) => Edit(context, new LinuxTargetWork(target, [step])).Single();
+    internal static PlanStep Inside(LinuxPlanContext context, LinuxTarget target, LinuxStep step) => Edit(context, new LinuxTargetWork(target, [step])).Single();
 
-    private protected static Dictionary<string, string> Source(LinuxPlanContext context) => new() { ["SOURCE"] = context.Common.Request.SourcePath };
+    internal static Dictionary<string, string> Source(LinuxPlanContext context) => new() { ["SOURCE"] = context.Common.Request.SourcePath };
 
+    /// <summary>Fichiers à ajouter à l'initramfs du support, ou null.</summary>
     /// <remarks>Après les systèmes : leurs étapes ont pu refaire l'initrd du support, où l'archive ajoutée doit trouver sa place.</remarks>
-    private static void Initrd(LinuxPlanContext context, LinuxWork work, Arrangement arrangement)
+    internal static PlanStep? Initrd(LinuxPlanContext context, LinuxWork work)
     {
         var files = context.Options.Media.InitrdFiles.Where(f => !string.IsNullOrWhiteSpace(f.Source)).ToList();
         if (files.Count == 0)
         {
-            return;
+            return null;
         }
 
         var inputs = files.Select((f, i) => new LinuxInput($"initrd-{i + 1}", context.HostPath(f.Source.Trim()))).ToList();
         var paths = files.Select(LinuxMediaModule.Target).ToList();
         var original = LinuxBootMenus.Main(context.Image)?.Initrds.FirstOrDefault() ?? string.Empty;
         work.Content.Initrds.Add(AddedInitrd);
-        arrangement.Last.Add(Host(
+        return Host(
             context, null, "initrd-files", "Initramfs du support", PlanPhase.Media,
             context.HostScript(
                 "initrd-files",
                 $"ntl_initrd_files \"$SOURCE\" {LinuxShell.Quote(original)} " + string.Join(' ', inputs.Select((n, i) => $"{n.Name} {LinuxShell.Quote(LinuxMediaModule.Name(files[i]))} {LinuxShell.Quote("/" + paths[i])}")),
                 Source(context), inputs),
-            [.. paths.Select(p => "/" + p)]));
+            [.. paths.Select(p => "/" + p)]);
     }
 
     /// <summary>Des commandes sont à lancer au démarrage de la session live.</summary>
     private protected static bool HasStart(LinuxPlanContext context) => context.Options.Media.StartCommands.Any(c => !string.IsNullOrWhiteSpace(c));
 
+    /// <summary>Ces commandes, en un script, ou null.</summary>
+    internal static string? StartScript(LinuxPlanContext context) => HasStart(context)
+        ? "#!/bin/bash\n" + string.Join('\n', context.Options.Media.StartCommands.Where(c => !string.IsNullOrWhiteSpace(c))).ReplaceLineEndings("\n") + "\n"
+        : null;
+
     private void Start(LinuxPlanContext context, LinuxWork work, Arrangement arrangement)
     {
         if (HasStart(context))
         {
-            Start(work, arrangement, "#!/bin/bash\n" + string.Join('\n', context.Options.Media.StartCommands.Where(c => !string.IsNullOrWhiteSpace(c))).ReplaceLineEndings("\n") + "\n");
+            Start(work, arrangement, StartScript(context)!);
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
@@ -63,7 +64,7 @@ public sealed class UsbKeyRunTests
             File.WriteAllText(Path.Combine(root.FullName, "disque.txt"), $"create vdisk file=\"{vhd}\" maximum=6144 type=expandable\r\n");
             Run($"diskpart /s '{Path.Combine(root.FullName, "disque.txt")}'\r\nif ($LASTEXITCODE -ne 0) {{ throw 'diskpart' }}\r\nMount-DiskImage -ImagePath '{vhd}' -NoDriveLetter | Out-Null\r\n");
 
-            foreach (var layout in Enum.GetValues<UsbKeyLayout>())
+            foreach (var layout in Enum.GetValues<UsbKeyLayout>().Where(l => l != UsbKeyLayout.Raw))
             {
                 var disk = Assert.Single(UsbDiskReader.Parse(Run(UsbDiskReader.Script))!, d => d.BusName == "File Backed Virtual" && d.SizeBytes == 6144L * 1024 * 1024);
                 var plan = UsbKeyPlanner.BuildPlan(new UsbKeyRequest
@@ -88,6 +89,20 @@ public sealed class UsbKeyRunTests
                 Assert.Equal(@"sources\été.txt", File.ReadAllText(volumes[^1].Letter + @":\sources\été.txt"));
                 Assert.NotEqual(disk.DiskId, done.DiskId);
             }
+
+            // Copie brute : le disque prend la table des partitions et la signature de l'image, relue par le plan.
+            var image = RandomNumberGenerator.GetBytes(9_000_001);
+            Array.Clear(image, 446, 64);
+            new byte[] { 0x78, 0x56, 0x34, 0x12 }.CopyTo(image, 440);
+            new byte[] { 0x80, 0, 0, 0, 0x17, 0, 0, 0, 0x40, 0, 0, 0, 0, 0x40, 0, 0 }.CopyTo(image, 446);
+            new byte[] { 0x55, 0xAA }.CopyTo(image, 510);
+            var iso = Path.Combine(root.FullName, "linux.iso");
+            File.WriteAllBytes(iso, image);
+            var key = Assert.Single(UsbDiskReader.Parse(Run(UsbDiskReader.Script))!, d => d.BusName == "File Backed Virtual" && d.SizeBytes == 6144L * 1024 * 1024);
+            var raw = UsbKeyPlanner.BuildPlan(new UsbKeyRequest { Source = iso, Disk = key, Layout = UsbKeyLayout.Raw, WorkspaceRoot = Path.Combine(root.FullName, "travail") });
+            var outputs = raw.AllActions.OfType<PowerShellAction>().Select(s => Run(s.Script)).ToList();
+            Assert.Contains(Convert.ToHexStringLower(SHA256.HashData(image)), outputs[^2]);
+            Assert.Equal("305419896", Assert.Single(UsbDiskReader.Parse(Run(UsbDiskReader.Script))!, d => d.Number == key.Number).DiskId);
         }
         finally
         {

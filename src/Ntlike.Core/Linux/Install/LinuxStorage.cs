@@ -153,7 +153,7 @@ public sealed record LinuxStorage
         }
 
         // Une partition existante garde sa place ; ce qui prend le reste passe à la fin de son disque ou de son groupe.
-        return storage with { Volumes = volumes.OrderBy(v => v.IsLogical).ThenBy(v => v.Disk).ThenBy(v => v.Megabytes is null).ToList() };
+        return storage with { Volumes = volumes.OrderBy(v => v.IsLogical).ThenBy(v => v.IsLogical ? 0 : v.Disk).ThenBy(v => v.Megabytes is null).ToList() };
 
         bool HasMount(string path) => isCustom && options.Partitions.Any(p => p.Mount?.Trim() == path);
     }

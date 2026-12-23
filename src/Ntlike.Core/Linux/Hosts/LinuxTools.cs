@@ -51,6 +51,7 @@ public static class LinuxTools
         new("bzip2", "bzip2"),
         new("pigz", "pigz"),
         new("unzip", "unzip"),
+        new("zip", "zip"),
         new("7zip", "7z"),
         new("binutils", "objcopy"),
         new("initramfs-tools-core", "unmkinitramfs"),

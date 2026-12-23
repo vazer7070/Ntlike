@@ -216,7 +216,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         }
     }
 
-    private static string Mask(string address)
+    internal static string Mask(string address)
     {
         var parts = address.Split('/');
         if (parts.Length < 2 || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var length))

@@ -1,6 +1,8 @@
 using System.Text;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -63,6 +65,12 @@ public static class UsbKeyPlanner
         return plan.Steps.Any(s => s.Id == EraseStepId);
     }
 
+    /// <summary>Le menu de l'image demande déjà de garder les changements.</summary>
+    public static bool IsPersistent(LinuxImageInfo? image) => image is not null && LinuxBootMenus.Main(image)?.Parameters.Contains("persistent") == true;
+
+    /// <summary>L'image sait garder ses changements : casper crée lui-même sa partition dans la place libre de la clé.</summary>
+    public static bool CanPersist(LinuxImageInfo? image) => image is { Kind: LinuxImageKind.Casper };
+
     private static IEnumerable<ValidationIssue> Check(UsbKeyRequest request, string source, IPlanInputs inputs)
     {
         if (!WinPath.IsRooted(source))
@@ -79,7 +87,18 @@ public static class UsbKeyPlanner
             yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.NotRemovable, $"{request.Disk.Name} n'est ni une clé USB ni une carte SD.");
         }
 
-        if (!string.IsNullOrWhiteSpace(request.Label) && UsbVolumeLabel.Validate(request.Label) is { } problem)
+        var isRaw = request.Layout == UsbKeyLayout.Raw;
+        if (request.Persistent && !CanPersist(request.Linux))
+        {
+            yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.NoPersistence, "Cette image ne garde pas ses changements sur une clé.");
+        }
+        else if (request.Persistent && isRaw && !IsPersistent(request.Linux))
+        {
+            yield return new ValidationIssue(
+                IssueSeverity.Warning, UsbIssues.NoPersistence, "La copie brute garde le menu de l'image, sans « persistent ».") { Detail = "Ajoutez ce paramètre du noyau à l'image, ou choisissez une partition FAT32." };
+        }
+
+        if (!isRaw && !string.IsNullOrWhiteSpace(request.Label) && UsbVolumeLabel.Validate(request.Label) is { } problem)
         {
             yield return Error(UsbIssues.InvalidLabel, problem);
         }
@@ -89,8 +108,14 @@ public static class UsbKeyPlanner
             yield break;
         }
 
-        if (request.IsIso)
+        if (request.IsIso || isRaw)
         {
+            if (isRaw && inputs.DirectoryExists(source))
+            {
+                yield return Error(UsbIssues.RawNeedsFile, "La copie brute demande un fichier ISO.");
+                yield break;
+            }
+
             if (inputs.GetFileSize(source) is not { } size)
             {
                 yield return Error(UsbIssues.SourceNotFound, "ISO introuvable : " + source);
@@ -98,6 +123,10 @@ public static class UsbKeyPlanner
             else if (size > Capacity(request))
             {
                 yield return TooSmall(request, size);
+            }
+            else if (isRaw && request.IsIso && request.Linux is null)
+            {
+                yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.NotBootable, "La clé ne démarrera pas : cette ISO n'est pas celle d'un système Linux.");
             }
 
             yield break;
@@ -117,6 +146,7 @@ public static class UsbKeyPlanner
             yield break;
         }
 
+        var isLinux = request.Linux is not null || IsLinux(files.Select(f => f.Name));
         foreach (var file in files.Where(f => f.Size > MediaPlanner.Fat32MaxFileSize))
         {
             if (request.Layout == UsbKeyLayout.Fat32Ntfs)
@@ -128,7 +158,7 @@ public static class UsbKeyPlanner
             }
             else if (!IsInstallWim(file.Name))
             {
-                yield return Error(UsbIssues.FileTooLarge, $"{file.Name} dépasse 4 Go : choisissez les partitions FAT32 et NTFS.");
+                yield return Error(UsbIssues.FileTooLarge, $"{file.Name} dépasse 4 Go : choisissez {(isLinux ? "la copie brute" : "les partitions FAT32 et NTFS")}.");
             }
         }
 
@@ -138,18 +168,38 @@ public static class UsbKeyPlanner
             yield return TooSmall(request, needed);
         }
 
-        if (!files.Any(f => f.Name.Equals(@"sources\boot.wim", StringComparison.OrdinalIgnoreCase)))
+        if (isLinux)
+        {
+            if (!files.Any(f => f.Name.StartsWith(@"efi\boot\boot", StringComparison.OrdinalIgnoreCase)))
+            {
+                yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.NotBootable, @"La clé ne démarrera pas : efi\boot est absent.");
+            }
+        }
+        else if (!files.Any(f => f.Name.Equals(@"sources\boot.wim", StringComparison.OrdinalIgnoreCase)))
         {
             yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.NotBootable, @"La clé ne démarrera pas : sources\boot.wim est absent.");
         }
     }
+
+    /// <summary>Dossiers des supports Linux.</summary>
+    private static bool IsLinux(IEnumerable<string> names) => names.Any(n => LinuxFolders.Any(f => n.StartsWith(f, StringComparison.OrdinalIgnoreCase)));
+
+    private static readonly string[] LinuxFolders = [@"casper\", @"live\", @"LiveOS\", @"arch\", @"boot\grub\", @"isolinux\", @"images\pxeboot\", @"install.amd\"];
 
     private static IEnumerable<PlanStep> Steps(UsbKeyRequest request, string source, WorkspaceLayout layout, IToolLocator tools, IPlanInputs inputs)
     {
         var disk = request.Disk;
         var temp = WinPath.Combine(layout.TempDirectory, "usb");
         var twoPartitions = request.Layout == UsbKeyLayout.Fat32Ntfs;
+        var isLinux = request.Linux is not null || (!request.IsIso && inputs.IsAvailable && WinPath.IsRooted(source) && !WinPath.IsUnder(request.WorkspaceRoot, source) && IsLinux(Files(source, inputs).Select(f => f.Name)));
+        var keepsChanges = request.Persistent && !twoPartitions;
         var label = string.IsNullOrWhiteSpace(request.Label) ? UsbVolumeLabel.Fallback : request.Label.Trim();
+        if (isLinux)
+        {
+            // Le menu de l'image cherche cette étiquette, à la lettre près ; Windows écrit celles de FAT32 en majuscules sans accent.
+            label = UsbVolumeLabel.ToAscii(label).ToUpperInvariant();
+        }
+
         (string, object?)[] common =
         [
             ("NtlState", WinPath.Combine(temp, "etat.json")),
@@ -171,6 +221,16 @@ public static class UsbKeyPlanner
             Actions = [new CreateDirectoryAction(temp), new CreateDirectoryAction(layout.LogDirectory)],
         };
 
+        if (request.Layout == UsbKeyLayout.Raw)
+        {
+            foreach (var step in RawSteps(request, source, layout, Script))
+            {
+                yield return step;
+            }
+
+            yield break;
+        }
+
         yield return new PlanStep
         {
             Id = "usb:source",
@@ -185,6 +245,8 @@ public static class UsbKeyPlanner
                     ("NtlIsIso", request.IsIso),
                     ("NtlStaging", WinPath.Combine(temp, "source.iso")),
                     ("NtlTwoPartitions", twoPartitions),
+                    ("NtlPersistent", keepsChanges),
+                    ("NtlLinux", isLinux),
                     ("NtlFatMb", MaxFat32Megabytes)),
             ],
         };
@@ -233,6 +295,18 @@ public static class UsbKeyPlanner
             };
         }
 
+        if (isLinux)
+        {
+            // Le menu cherche le support par son étiquette, et demande à la session de garder ses changements.
+            yield return new PlanStep
+            {
+                Id = "usb:menu",
+                Title = "Menu de démarrage",
+                Phase = PlanPhase.Media,
+                Actions = [Script("Adapter le menu à la clé", "LinuxMenu.ps1", ("NtlImageLabel", request.Linux?.Label ?? string.Empty), ("NtlLabel", label), ("NtlPersistent", keepsChanges))],
+            };
+        }
+
         yield return new PlanStep
         {
             Id = "usb:boot",
@@ -242,6 +316,7 @@ public static class UsbKeyPlanner
             [
                 Script("Rendre la clé amorçable", "WriteBoot.ps1",
                     ("NtlBios", request.Layout != UsbKeyLayout.GptFat32),
+                    ("NtlLinux", isLinux),
                     ("NtlBootsect", BootsectPaths(tools))),
             ],
         };
@@ -253,6 +328,39 @@ public static class UsbKeyPlanner
             Phase = PlanPhase.Media,
             ClosesScope = new ScopeClose(Scope),
             Actions = [Script("Donner son étiquette à la clé", "Finish.ps1", ("NtlLabel", label), ("NtlAsciiLabel", UsbVolumeLabel.ToAscii(label)))],
+        };
+    }
+
+    /// <summary>Copie brute : rien n'est monté, l'image donne sa table des partitions à la clé.</summary>
+    private static IEnumerable<PlanStep> RawSteps(UsbKeyRequest request, string source, WorkspaceLayout layout, Func<string, string, (string, object?)[], PowerShellAction> script)
+    {
+        var disk = request.Disk;
+        yield return new PlanStep
+        {
+            Id = EraseStepId,
+            Title = $"Effacement de {disk.Name} ({disk.SizeText})",
+            Phase = PlanPhase.Media,
+            Actions =
+            [
+                script($"Effacer le {disk.Identity}", "RawErase.ps1",
+                    [("NtlSource", source), ("NtlId", disk.DiskId ?? string.Empty), ("NtlProtected", new[] { source, layout.Root })]),
+            ],
+        };
+        yield return new PlanStep
+        {
+            Id = "usb:write",
+            Title = "Copie de " + WinPath.GetFileName(source),
+            Phase = PlanPhase.Media,
+            IsLongRunning = true,
+            Actions = [script("Écrire l'image sur la clé", "RawWrite.ps1", [("NtlSource", source)]) with { OutputKind = ProcessOutputKind.Dism }],
+        };
+        yield return new PlanStep
+        {
+            Id = "usb:verify",
+            Title = "Relecture de la clé",
+            Phase = PlanPhase.Media,
+            IsLongRunning = true,
+            Actions = [script("Comparer la clé à l'image", "RawVerify.ps1", [("NtlSource", source)]) with { OutputKind = ProcessOutputKind.Dism }],
         };
     }
 
@@ -301,7 +409,7 @@ public static class UsbKeyPlanner
     /// <summary>Place utilisable ; celle d'un disque de taille inconnue est vérifiée à l'exécution.</summary>
     private static long Capacity(UsbKeyRequest request) =>
         request.Disk.SizeBytes <= 0 ? long.MaxValue
-        : request.Layout == UsbKeyLayout.Fat32Ntfs ? request.Disk.SizeBytes
+        : request.Layout is UsbKeyLayout.Fat32Ntfs or UsbKeyLayout.Raw ? request.Disk.SizeBytes
         : Math.Min(request.Disk.SizeBytes, MaxFat32Megabytes * Megabyte);
 
     private static ValidationIssue TooSmall(UsbKeyRequest request, long needed) =>
