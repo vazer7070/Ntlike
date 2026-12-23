@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Inventory;
@@ -25,6 +26,7 @@ public sealed partial class ServiceRow : ObservableObject
         Image = image;
         _changeMode = changeMode ?? throw new ArgumentNullException(nameof(changeMode));
         _changeRemoval = changeRemoval ?? throw new ArgumentNullException(nameof(changeRemoval));
+        Target = new RemovalTarget([name], [RemovalListEditor.Unit(name)]);
     }
 
     /// <summary>Modes proposés : tous, pour tous les services.</summary>
@@ -41,6 +43,8 @@ public sealed partial class ServiceRow : ObservableObject
 
     /// <summary>Nom court.</summary>
     public string Name { get; }
+
+    internal RemovalTarget Target { get; }
 
     public ServiceEntry? Entry { get; }
 
@@ -77,7 +81,7 @@ public sealed partial class ServiceRow : ObservableObject
 
     /// <summary>Mode demandé par le preset, ou null (inchangé).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedMode), nameof(IsChosen))]
+    [NotifyPropertyChangedFor(nameof(SelectedMode), nameof(IsChosen), nameof(PlannedMode))]
     private ServiceStartMode? _mode;
 
     /// <summary>Option de la liste déroulante.</summary>
@@ -94,14 +98,31 @@ public sealed partial class ServiceRow : ObservableObject
         }
     }
 
-    /// <summary>Motif de <c>services.remove</c> qui supprime le service, ou null.</summary>
+    /// <summary>Sort du service d'après <c>services.remove</c> et les ensembles cochés.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsRemoved), nameof(IsChosen), nameof(RemovalToolTip))]
-    private string? _removalPattern;
+    [NotifyPropertyChangedFor(nameof(IsRemoved), nameof(IsKept), nameof(IsChosen), nameof(RemovalToolTip), nameof(Choice))]
+    private RemovalVerdict _removal;
+
+    /// <summary>Ensemble coché qui désactive le service, ou null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChosen), nameof(PlannedMode), nameof(Choice))]
+    private string? _disablingBundle;
+
+    /// <summary>Mode écrit dans l'image, ou null (inchangé).</summary>
+    public ServiceStartMode? PlannedMode => Mode ?? (DisablingBundle is null ? null : ServiceStartMode.Disabled);
+
+    /// <summary>« Conservé », ou l'ensemble qui décide du sort du service.</summary>
+    public string? Choice => IsKept ? "Conservé"
+        : IsRemoved && Removal.Bundle is { } remover ? "Supprimé : " + remover
+        : DisablingBundle is { } disabler ? "Désactivé : " + disabler
+        : null;
+
+    /// <summary>Protégé par un motif <c>!</c>.</summary>
+    public bool IsKept => Removal.State == RemovalState.Kept;
 
     public bool IsRemoved
     {
-        get => RemovalPattern is not null;
+        get => Removal.State == RemovalState.Removed;
         set
         {
             if (value != IsRemoved)
@@ -113,9 +134,9 @@ public sealed partial class ServiceRow : ObservableObject
 
     /// <summary>Motif plus large que le nom du service, ou null.</summary>
     public string? RemovalToolTip =>
-        RemovalPattern is null || RemovalPattern.Trim().Equals(Name, StringComparison.OrdinalIgnoreCase) ? null : $"Motif : {RemovalPattern}";
+        !IsRemoved || Removal.Pattern is not { } pattern || pattern.Equals(Name, StringComparison.OrdinalIgnoreCase) ? null : $"Motif : {pattern}";
 
-    public bool IsChosen => Mode is not null || IsRemoved;
+    public bool IsChosen => PlannedMode is not null || IsRemoved;
 
     /// <summary>Mise en garde du validateur, ou null.</summary>
     [ObservableProperty]
