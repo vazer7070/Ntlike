@@ -720,6 +720,7 @@ internal static partial class NetworkKitPlanner
             if (kit.Source == KitBuildSource.Adk || !mediaWinPEProcessed)
             {
                 steps.AddRange(DriverPlanner.AddDrivers(context));
+                steps.AddRange(DriverPlanner.RemoveInboxDrivers(context));
             }
 
             steps.Add(StartnetInImage(context, settings));

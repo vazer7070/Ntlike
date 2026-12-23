@@ -5,8 +5,8 @@ using Ntlike.Core.Registry;
 namespace Ntlike.Core.Components.System;
 
 /// <summary>
-/// Retrait de ce que DISM ne gère pas dans l'édition montée : applications système, tâches planifiées, services et magasin de
-/// composants. Les motifs sont comparés au contenu de l'image à l'exécution.
+/// Retrait de ce que DISM ne gère pas dans l'édition montée : fichiers, applications système, tâches planifiées, services et
+/// magasin de composants. Les motifs sont comparés au contenu de l'image à l'exécution.
 /// </summary>
 public static class SystemContentPlanner
 {
@@ -36,7 +36,10 @@ public static class SystemContentPlanner
     /// <summary>Éléments sans lesquels le magasin n'est pas reconnu : rien n'y est alors supprimé.</summary>
     private static readonly string[] RequiredComponentStoreItems = ["Manifests", "Catalogs", "*_microsoft-windows-servicingstack_*", "*_microsoft.windows.common-controls_*"];
 
-    /// <summary>Étapes de retrait de l'édition courante, après les retraits de <see cref="ComponentPlanner"/>.</summary>
+    /// <summary>
+    /// Étapes de retrait de l'édition courante, après la maintenance de l'image (mises à jour, fonctionnalités, pilotes), qui
+    /// remettrait ce contenu.
+    /// </summary>
     public static IEnumerable<PlanStep> Remove(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -46,12 +49,12 @@ public static class SystemContentPlanner
         }
 
         AddDisableTasksHooks(context);
-        return new[]
+        return ComponentPlanner.RemovePaths(context).Concat(new[]
         {
             HiveStep(context, RemovalList.SystemApps, "system-apps-remove", "applications système", "SystemApps.ps1", OfflineHiveKind.Software, "software"),
             HiveStep(context, RemovalList.Tasks, "tasks-remove", "tâches planifiées", "Tasks.ps1", OfflineHiveKind.Software, "software"),
             HiveStep(context, RemovalList.Services, "services-remove", "services", "Services.ps1", OfflineHiveKind.System, "system"),
-        }.OfType<PlanStep>();
+        }.OfType<PlanStep>()).ToList();
     }
 
     /// <summary>

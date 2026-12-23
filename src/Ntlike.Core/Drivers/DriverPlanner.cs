@@ -39,11 +39,6 @@ public static class DriverPlanner
             steps.Add(removal);
         }
 
-        if (InboxRemovalStep(context, target, options) is { } inbox)
-        {
-            steps.Add(inbox);
-        }
-
         var forceUnsigned = options.ForceUnsigned;
         var sources = options.Sources ?? [];
         for (var i = 0; i < sources.Count; i++)
@@ -73,6 +68,16 @@ public static class DriverPlanner
         }
 
         return steps;
+    }
+
+    /// <summary>
+    /// Pilotes fournis avec Windows à retirer de l'image courante (<see cref="DriverOptions.RemoveInboxDrivers"/>), après ses
+    /// mises à jour, qui les remettraient.
+    /// </summary>
+    public static IEnumerable<PlanStep> RemoveInboxDrivers(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Target is { } target && context.Preset.Drivers is { } options && InboxRemovalStep(context, target, options) is { } step ? [step] : [];
     }
 
     /// <summary>Vrai si le motif désigne tous les pilotes tiers : aucune lettre ni chiffre hors de l'extension .inf.</summary>

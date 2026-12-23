@@ -1,5 +1,6 @@
 using System.Text;
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.System;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -571,7 +572,7 @@ public sealed class ExportedScriptRuntimeTests
 
         var preset = new Preset();
         preset.Components.RemovePaths = ["Web", @"!web\Screen\", @"! Web\Wallpaper\img0.*", @"!Web\absent"];
-        var step = Assert.Single(ComponentPlanner.RemoveComponents(Ntlike.Core.Tests.TestSupport.TestContexts.Create(preset)));
+        var step = Assert.Single(SystemContentPlanner.Remove(Ntlike.Core.Tests.TestSupport.TestContexts.Create(preset)));
         var action = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
         action = action with { Script = action.Script.Replace(@"C:\NTLike\Mount\Install", directory.Combine("image"), StringComparison.Ordinal) };
 
