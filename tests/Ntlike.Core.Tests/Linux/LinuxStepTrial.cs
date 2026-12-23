@@ -101,7 +101,7 @@ internal sealed partial class LinuxStepTrial : IDisposable
     /// </summary>
     public string InRoot(string tools, string commands, bool hasTarget = false) => hasTarget
         ? Functions(LinuxShell.Common(), $"NTL_TARGET='{Root}'\n" + tools, commands)
-        : Functions(Paths().Replace(LinuxShell.Common(), Root + "$0"), tools, Paths().Replace(commands, Root + "$0")).Replace(Root, string.Empty, StringComparison.Ordinal);
+        : Functions(Paths().Replace(LinuxShell.Common().Replace("$NTL_TARGET/", "/", StringComparison.Ordinal), Root + "$0"), tools, Paths().Replace(commands, Root + "$0")).Replace(Root, string.Empty, StringComparison.Ordinal);
 
     [GeneratedRegex(@"(?<![\w$}.*])/(etc|usr/lib/systemd|usr/share/[a-z-]*sessions)/")]
     private static partial Regex Paths();

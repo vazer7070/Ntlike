@@ -155,6 +155,7 @@ ntl_setting_key() {
                         sed -E -i --follow-symlinks 's/^[[:space:]]*[Pp][Oo][Rr][Tt][[:space:]]/#&/' "$file"
                     fi
                 done
+                ntl_ssh_selinux "${4##* }"
             fi
             if [ -f "$NTL_TARGET$main" ] && ! grep -qiE '^[[:space:]]*Include[[:space:]].*sshd_config\.d' "$NTL_TARGET$main"; then
                 text=$(grep -vxF -- "$4" "$NTL_TARGET$main" || true)

@@ -158,9 +158,21 @@ WantedBy=sysinit.target
 
 ntl_ssh_units() { local name; for name in ssh.socket ssh.service sshd.socket sshd.service; do if [ -e "/usr/lib/systemd/system/$name" ] || [ -e "/lib/systemd/system/$name" ]; then printf '%s\n' "$name"; fi; done; }
 
+ntl_ssh_value() { ntl_setting_key /etc/ssh/sshd_config.d/00-ntlike.conf '' "$1" "$1 $2"; }
+
+# ntl_ssh_selinux PORT : SELinux refuse à sshd un port qu'il ne connaît pas.
+ntl_ssh_selinux() {
+    if [ "$1" = 22 ] || ! grep -qsE '^SELINUX=(enforcing|permissive)' "$NTL_TARGET/etc/selinux/config"; then return 0; fi
+    if ! ntl_provide semanage '' policycoreutils-python-utils policycoreutils-python-utils ''; then
+        ntl_warn "SELinux : port SSH $1 à déclarer."
+        return 0
+    fi
+    semanage port -N -a -t ssh_port_t -p tcp "$1" 2>/dev/null || semanage port -N -m -t ssh_port_t -p tcp "$1" || ntl_warn "SELinux : port SSH $1 non déclaré."
+}
+
 # ntl_ssh enabled=1|0|'' port=… password=yes|no|'' root=yes|no|'' [allow=UTILISATEUR|@GROUPE]…
 ntl_ssh() {
-    local option enabled='' port='' password='' root='' users=() groups=() text='' unit config=/etc/ssh/sshd_config
+    local option enabled='' port='' password='' root='' users=() groups=() unit config=/etc/ssh/sshd_config own=/etc/ssh/sshd_config.d/00-ntlike.conf
     for option in "$@"; do
         case $option in
             allow=@*) groups+=("${option#allow=@}") ;;
@@ -169,38 +181,28 @@ ntl_ssh() {
         esac
     done
     if [ "$enabled" = 1 ]; then ntl_provide sshd openssh-server openssh-server openssh-server openssh || ntl_fail 'Serveur SSH non installé.'; fi
-    [ -z "$port" ] || text+="Port $port
-"
-    [ -z "$root" ] || text+="PermitRootLogin $root
-"
-    [ -z "$password" ] || text+="PasswordAuthentication $password
-"
-    # PAM accepte aussi un mot de passe par ce moyen.
-    [ "$password" != no ] || text+='KbdInteractiveAuthentication no
-'
-    if [ "${#groups[@]}" -gt 0 ]; then
-        text+="AllowGroups ${groups[*]}
-"
-        # sshd exige l'utilisateur ET le groupe ; ici l'un ou l'autre suffit.
-        [ "${#users[@]}" -eq 0 ] || text+="Match User $(ntl_join , "${users[@]}")
-    AllowGroups *
-Match all
-"
-    elif [ "${#users[@]}" -gt 0 ]; then text+="AllowUsers ${users[*]}
-"
+    # sshd garde la première valeur lue : ce fichier passe avant les autres.
+    if [ -n "$port$root$password${users[*]}${groups[*]}" ] && [ -e "$config" ] && ! grep -Eqi '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' "$config"; then
+        ntl_setting_save "$config" "Include /etc/ssh/sshd_config.d/*.conf"$'\n'"$(cat "$config")"$'\n'
     fi
-    if [ -n "$text" ]; then
-        # sshd garde la première valeur lue.
-        ntl_write /etc/ssh/sshd_config.d/00-ntlike.conf 0600 "$text"
-        if [ -e "$config" ] && ! grep -Eqi '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' "$config"; then
-            printf 'Include /etc/ssh/sshd_config.d/*.conf\n%s\n' "$(cat "$config")" >"$config.ntlike"
-            cat "$config.ntlike" >"$config"
-            rm -f -- "$config.ntlike"
+    # Une clé à la fois : les réglages du catalogue sont dans le même fichier.
+    [ -z "$port" ] || ntl_ssh_value Port "$port"
+    [ -z "$root" ] || ntl_ssh_value PermitRootLogin "$root"
+    [ -z "$password" ] || ntl_ssh_value PasswordAuthentication "$password"
+    # PAM accepte aussi un mot de passe par ce moyen.
+    [ "$password" != no ] || ntl_ssh_value KbdInteractiveAuthentication no
+    if [ $((${#users[@]} + ${#groups[@]})) -gt 0 ]; then
+        ntl_value "$own" '' AllowUsers
+        ntl_value "$own" '' AllowGroups
+        [ ! -e "$own" ] || sed -i '/^Match User /{N;N;/\n    AllowGroups \*\nMatch all$/d}' "$own"
+        if [ "${#groups[@]}" -eq 0 ]; then ntl_ssh_value AllowUsers "${users[*]}"
+        else
+            ntl_ssh_value AllowGroups "${groups[*]}"
+            # sshd exige l'utilisateur ET le groupe ; ici l'un ou l'autre suffit.
+            [ "${#users[@]}" -eq 0 ] || printf 'Match User %s\n    AllowGroups *\nMatch all\n' "$(ntl_join , "${users[@]}")" >>"$own"
         fi
     fi
-    if [ -n "$port" ] && [ "$port" != 22 ] && command -v semanage >/dev/null; then
-        semanage port -N -a -t ssh_port_t -p tcp "$port" 2>/dev/null || semanage port -N -m -t ssh_port_t -p tcp "$port" || ntl_warn "SELinux : port $port non déclaré."
-    fi
+    [ ! -e "$own" ] || chmod 0600 "$own"
     case $enabled in
         1)
             unit=''
