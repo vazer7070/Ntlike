@@ -517,11 +517,11 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `disk.swapMegabytes` | Partition d'échange de `simple` en Mo ; 0 = aucune (par défaut). |
 | `disk.grow` | Au démarrage, le système prend la place ajoutée au disque ; par défaut `true`. |
 | `disk.rebuild` | D'une image de disque, refait un disque neuf au lieu de modifier une copie du sien. |
-| `disk.path` | Fichier produit ; null = nom du preset dans `{output}`. L'extension suit le format. |
+| `disk.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin) ; null = nom du preset dans `{output}`. L'extension suit le format. |
 | `archive.enabled` | Produit une archive du système racine. |
 | `archive.format` | Format : `tarGz` (par défaut), `tarXz`, `tarZst`, `tar`, `wsl` (distribution WSL, `.wsl`), `squashFs`, `folder` (dossier pour `systemd-nspawn`). |
 | `archive.moreFormats` | Autres formats du même système. |
-| `archive.path` | Fichier produit ; null = nom du preset dans `{output}`. L'extension suit le format. |
+| `archive.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin) ; null = nom du preset dans `{output}`. L'extension suit le format. |
 | `archive.wsl.name` | Nom de la distribution WSL ; null = la distribution et sa version. |
 | `archive.wsl.user` | Compte ouvert par défaut ; null = le premier compte du système. |
 | `archive.wsl.askAccount` | Sans compte dans le système, le premier lancement en crée un ; sinon il s'ouvre en root ; par défaut `true`. |

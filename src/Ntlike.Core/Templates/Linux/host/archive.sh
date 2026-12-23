@@ -78,9 +78,11 @@ ntl_archive_compression() {
 }
 
 # La racine de l'archive est celle du système ; propriétaires, capacités, ACL et liens durs sont gardés.
+# Un système lu dans une image sans attributs étendus les fait annoncer à chaque fichier : ces lignes n'apprennent rien.
 ntl_archive_tar() {
     find "$1" -mindepth 1 -maxdepth 1 -printf '%P\0' | LC_ALL=C sort -z |
-        tar -C "$1" --null -T - --numeric-owner --acls --xattrs --xattrs-include='*' --xattrs-exclude='trusted.*' --sort=name --warning=no-file-ignored -cf -
+        tar -C "$1" --null -T - --numeric-owner --acls --xattrs --xattrs-include='*' --xattrs-exclude='trusted.*' --sort=name --warning=no-file-ignored -cf - \
+            2> >(grep -v ': Warning: Cannot [a-z]*listxattr[a-z]*: Operation not supported$' >&2 || true)
 }
 
 ntl_archive_compress() {

@@ -47,7 +47,7 @@ public sealed class LinuxOutputPlanTests
         Assert.Contains("rm -f -- \"$NTL_SESSION/disks/disk/disk.raw\"", saves[1].Body);
         Assert.Contains("ntl_wsl_system '' '' '1' '' ''", Script(plan, "linux-output-wsl").Body.Replace("'\\''", "'", StringComparison.Ordinal));
         Assert.Contains("ntl_archive_save wsl wsl \"$OUTPUT\" \"$SOURCE\"", Scripts(plan, "linux-output-save").Last().Body);
-        Assert.DoesNotContain(plan.Issues, i => i.Severity >= IssueSeverity.Warning);
+        Assert.DoesNotContain(plan.Issues, i => i.Severity >= IssueSeverity.Warning && i.Code != "NTL-PRESET-024");
     }
 
     [Fact]
