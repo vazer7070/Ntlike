@@ -4,6 +4,7 @@ using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -42,6 +43,11 @@ public static class CliServices
         services.AddSingleton<IUpdateCatalog>(sp => new UpdateCatalogClient(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton(sp => new FileDownloader(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IOnlineUpdateResolver, OnlineUpdateResolver>();
+        services.AddSingleton<IDriverPackCatalog>(sp => new DriverPackCatalogClient(
+            sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IProcessRunner>(), DriverPackCatalogClient.DefaultCacheFolder, sp.GetRequiredService<IToolLocator>()));
+        services.AddSingleton(sp => new DriverPackStore(sp.GetRequiredService<FileDownloader>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>()));
+        services.AddSingleton<IDriverPackResolver, DriverPackResolver>();
+        services.AddSingleton<IComputerIdentityReader, ComputerIdentityReader>();
         services.AddSingleton<ILinuxHost>(_ => OperatingSystem.IsWindows() ? new WslLinuxHost() : new LocalLinuxHost());
         services.AddSingleton<LinuxSessions>();
         services.AddSingleton<PlanPreparer>();

@@ -63,6 +63,8 @@ ntlike fog publish poste.ntlike.json --yes
 | [`updates list`](#ntlike-updates-list) | Mises à jour à ajouter à une source. | Windows, administrateur |
 | [`updates search`](#ntlike-updates-search) | Cherche dans le catalogue Microsoft Update. | tous |
 | [`updates get`](#ntlike-updates-get) | Télécharge des mises à jour. | tous ; Windows, administrateur pour une source |
+| [`drivers packs search`](#ntlike-drivers-packs-search) | Cherche un modèle dans les catalogues de Dell, HP et Lenovo. | tous ; Windows avec `--this-computer` |
+| [`drivers packs get`](#ntlike-drivers-packs-get) | Télécharge et extrait le pack de pilotes d'un modèle. | tous ; Windows pour extraire un `.exe` |
 | [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses d'un preset. | tous |
 | [`download list`](#ntlike-download-list) | Liste les images proposées. | tous |
 | [`download get`](#ntlike-download-get) | Télécharge, vérifie et prépare une image. | tous |
@@ -590,6 +592,58 @@ ntlike updates get KB5072033 --architecture amd64 --output D:\MAJ
 
 Pour une source, le dossier a la forme attendue par [`updates.online`](presets.md#updatesonline--mises-à-jour-en-ligne) :
 placé dans `{workspace}\Updates`, il sert aux constructions sans réseau.
+
+## Packs de pilotes
+
+### `ntlike drivers packs search`
+
+Cherche un modèle dans les catalogues de Dell, HP et Lenovo : chaque mot du texte est dans le constructeur, le modèle, un
+identifiant ou le système. Les catalogues sont gardés un jour.
+
+| Option | Description |
+|---|---|
+| `--os <SYSTEME>` | Système (`11 24H2`, `10`, `PE 11`) : un pack par modèle, le plus proche avant à défaut. |
+| `--manufacturer <NOM>` | Dell, HP ou Lenovo. Par défaut : tous. |
+| `--this-computer` | Cherche le modèle de cet ordinateur (Windows), à la place du texte. |
+| `--refresh` | Relit les catalogues même si une copie récente est gardée. |
+| `--json` | Sortie JSON : `packs` et `catalogs`, ci-dessous. |
+
+| Propriété JSON | Contenu |
+|---|---|
+| `packs[].manufacturer`, `model`, `identifiers` | Constructeur, modèle (absent si le pack vaut pour tous) et identifiants du firmware. |
+| `packs[].osVersion` | Système, comme [`drivers.packs[].osVersion`](presets.md#driverspacks--packs-des-constructeurs). |
+| `packs[].version`, `date`, `size` | Version, date et taille en octets. |
+| `packs[].address`, `sha256`, `sha1`, `md5` | Adresse et empreintes publiées. |
+| `catalogs[].manufacturer`, `readAt`, `error` | Date de la copie utilisée, et raison d'un échec. |
+
+```powershell
+ntlike drivers packs search "Latitude 5450"
+ntlike drivers packs search 21ML --os "11 24H2" --json
+```
+
+### `ntlike drivers packs get`
+
+Télécharge le pack d'un modèle, vérifie son empreinte et l'extrait dans `<dossier>\<constructeur>\<modèle>\<système>`. Le
+modèle est un nom, un identifiant, ou l'adresse https d'un pack hors catalogue. Un programme (`.exe`) n'est lancé que si sa
+signature est celle du constructeur.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <DOSSIER>` | Dossier de destination. Obligatoire. |
+| `--os <SYSTEME>` | Système (`11 24H2`, `10`, `PE 11`). Par défaut : le plus récent. |
+| `--manufacturer <NOM>` | Constructeur ; suffit, sans modèle, pour un pack `PE`. |
+| `--this-computer` | Modèle de cet ordinateur (Windows). |
+| `--archive` | Garde le fichier du constructeur sans l'extraire. |
+| `--sha256 <EMPREINTE>` | Empreinte attendue d'une adresse. |
+| `--refresh` | Relit les catalogues même si une copie récente est gardée. |
+| `--json` | Sortie JSON : `path` et `pack`, comme dans [`drivers packs search`](#ntlike-drivers-packs-search). |
+
+```powershell
+ntlike drivers packs get "Latitude 5450" --os "11 24H2" --output D:\Pilotes
+ntlike drivers packs get --manufacturer Dell --os "PE 11" --output D:\Pilotes
+```
+
+Placé dans `{workspace}\Drivers`, le dossier sert aux constructions sans réseau.
 
 ## Fichier de réponses
 

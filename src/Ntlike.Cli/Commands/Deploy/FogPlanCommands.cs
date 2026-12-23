@@ -32,6 +32,8 @@ internal sealed class FogDriversCommand(IAnsiConsole console, ErrorConsole error
 
     protected override string NothingToDo => "Ce preset n'a ni modèle de pilotes actif, ni accès SSH au serveur FOG (deployment.fog.modelDrivers, deployment.fog.ssh).";
 
+    protected override bool NeedsDriverPacks => true;
+
     protected override string Question(IReadOnlyList<PlanStep> steps) => $"{Action(steps).Summary} ?";
 
     protected override void Configure(PreparedContext prepared, Settings settings)
@@ -39,6 +41,9 @@ internal sealed class FogDriversCommand(IAnsiConsole console, ErrorConsole error
         prepared.Preset.Deployment.Fog.Enabled = true;
         prepared.Preset.Deployment.Fog.ModelDrivers.Enabled = true;
         prepared.Preset.Deployment.Fog.Ssh.Enabled = true;
+
+        // Seuls les pilotes des modèles partent ici, pas ceux de l'image.
+        prepared.Preset.Drivers.Packs.Clear();
     }
 
     protected override List<PlanStep> CreateSteps(PlanContext context, Settings settings) =>

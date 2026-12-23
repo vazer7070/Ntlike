@@ -1,0 +1,24 @@
+<Window x:Class="Ntlike.Gui.Views.Integrate.DriverPackPickerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pack de pilotes"
+        Width="940"
+        Height="600"
+        MinWidth="760"
+        MinHeight="480"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        FontFamily="{StaticResource UiFont}"
+        FontSize="13"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{StaticResource WindowBackgroundBrush}">
+  <DockPanel Margin="20">
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+      <Button DockPanel.Dock="Right" Content="Annuler" IsCancel="True" MinWidth="90" Margin="8,0,0,0" />
+      <Button DockPanel.Dock="Right" Content="Choisir" Style="{StaticResource PrimaryButton}" IsDefault="True" MinWidth="120" Command="{Binding ChooseCommand}" />
+      <CheckBox Content="Chercher plus récent à chaque construction" IsChecked="{Binding Latest}" VerticalAlignment="Center" HorizontalAlignment="Left" />
+    </DockPanel>
+    <ContentControl Content="{Binding Search}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+  </DockPanel>
+</Window>

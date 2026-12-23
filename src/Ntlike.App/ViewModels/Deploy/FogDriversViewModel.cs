@@ -3,9 +3,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Downloads.Drivers;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -52,6 +55,30 @@ public sealed partial class FogDriverModelRow : ObservableObject
         set => Write(Item.Path, value ?? string.Empty, v => Item.Path = v, nameof(Path));
     }
 
+    /// <summary>Pack de constructeur téléchargé quand aucun dossier n'est donné.</summary>
+    public DriverPackReference? Pack
+    {
+        get => Item.Pack;
+        set
+        {
+            Item.Pack = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasPack));
+            OnPropertyChanged(nameof(PathPlaceholder));
+            _changed();
+        }
+    }
+
+    public bool HasPack => Item.Pack is not null;
+
+    /// <summary>Champ vide : le pack choisi, ou ce qui est attendu.</summary>
+    public string PathPlaceholder => Item.Pack is not { } pack ? "Dossier des pilotes"
+        : "Pack " + (DriverPackResolver.FromAddress(pack)?.Name ?? DriverPack.NameOf(pack.Manufacturer, pack.Model))
+            + (DriverPackOs.Parse(pack.OsVersion) is { } os ? ", " + os.Text : string.Empty);
+
+    [RelayCommand]
+    private void RemovePack() => Pack = null;
+
     [RelayCommand]
     private void Browse()
     {
@@ -73,11 +100,6 @@ public sealed partial class FogDriverModelRow : ObservableObject
 }
 
 /// <summary>Section « Pilotes » : pilotes choisis au déploiement d'après le modèle du poste, et accès SSH qui les envoie.</summary>
-/// <remarks>
-/// La recherche d'un pack constructeur (<c>IDriverPackPicker</c>, écrit par le domaine des téléchargements) prend place dans la
-/// ligne d'un modèle, à côté de « Parcourir » : elle donne le dossier obtenu à <see cref="FogDriverModelRow.Path"/>, ou ajoute
-/// un modèle par <see cref="AddModel"/>.
-/// </remarks>
 public sealed partial class FogDriversViewModel : FogSectionViewModel
 {
     private IReadOnlyList<string> _serverModels = [];
@@ -163,6 +185,29 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
             Options.Models.Remove(row.Item);
             RefreshKnownModels();
             Changed();
+        }
+    }
+
+    /// <summary>Choisit le pack de constructeur d'un modèle ; il est téléchargé à l'envoi ou à la construction.</summary>
+    [RelayCommand]
+    private async Task PickPackAsync(FogDriverModelRow? row)
+    {
+        if (row is null)
+        {
+            return;
+        }
+
+        var query = row.Model.Trim().Length == 0 ? null : new DriverPackQuery { Model = row.Model.Trim() };
+        if (await Context.Packs.PickAsync(query, row.Pack) is not { } pack)
+        {
+            return;
+        }
+
+        row.Pack = pack;
+        row.Path = string.Empty;
+        if (row.Model.Trim().Length == 0 && pack.Model.Length > 0)
+        {
+            row.Model = pack.Model;
         }
     }
 
@@ -273,12 +318,20 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
             var preset = PresetSerializer.Load(PresetSerializer.Save(Session.Preset)).Preset;
             hosted = new FogHostedContext(Context.Processes, Context.Files, Context.Tools, Context.Services, progress);
             var request = CreateRequest();
+            if (!preset.Deployment.Fog.Ssh.Enabled || !preset.Deployment.Fog.ModelDrivers.Models.Any(m => m.Enabled))
+            {
+                throw new InvalidOperationException(Missing(preset.Deployment.Fog));
+            }
+
+            preset.Drivers.Packs.Clear();
+            var packs = await Context.Build.ResolveDriverPacksAsync(preset, request, OnlineUpdateMode.Download, token);
+            preset = packs.Preset;
             await Task.Run(
                 async () =>
                 {
                     var plan = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), Connection.Secrets, Context.Tools, Context.Inputs);
                     var action = FogModelDriversPlanner.CreateAction(plan);
-                    problems = plan.Issues.Select(i => i.Message).Distinct(StringComparer.Ordinal).ToList();
+                    problems = packs.Issues.Concat(plan.Issues).Select(i => i.Message).Distinct(StringComparer.Ordinal).ToList();
                     if (action is null)
                     {
                         throw new InvalidOperationException(problems.Count > 0 ? problems[0] : Missing(preset.Deployment.Fog));

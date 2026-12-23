@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -49,6 +50,8 @@ internal sealed class CliTestHost : IDisposable
 
         // Aucune connexion : ni catalogue des mises à jour, ni téléchargement.
         Services.AddSingleton<IUpdateCatalog>(Updates);
+        Services.AddSingleton<IDriverPackCatalog>(DriverPacks);
+        Services.AddSingleton<IComputerIdentityReader>(DriverPacks);
         Services.AddSingleton(new FileDownloader(new HttpClient(Updates, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
     }
 
@@ -65,6 +68,9 @@ internal sealed class CliTestHost : IDisposable
 
     /// <summary>Catalogue des mises à jour.</summary>
     public FakeUpdateSite Updates { get; } = new();
+
+    /// <summary>Catalogues des constructeurs et identité de l'ordinateur.</summary>
+    public FakeDriverPackCatalog DriverPacks { get; } = new();
 
     public FakeSecretProtector Protector { get; } = new();
 

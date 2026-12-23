@@ -109,7 +109,7 @@ internal static class PresetPaths
         null => "null",
         string text => "« " + text + " »",
         SecretValue secret => secret.Storage + ":" + secret.Data,
-        FogModelDrivers model => $"{model.Enabled}|{model.Model}|{model.Match}|{model.Path}",
+        FogModelDrivers model => $"{model.Enabled}|{model.Model}|{model.Match}|{model.Path}|{model.Pack?.Model}",
         IEnumerable items => "[" + string.Join(", ", items.Cast<object>().Select(Text)) + "]",
         _ => value.ToString()!,
     };

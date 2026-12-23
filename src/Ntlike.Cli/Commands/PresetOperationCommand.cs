@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Validation;
@@ -40,9 +41,14 @@ internal abstract class PresetOperationCommand<TSettings>(IAnsiConsole console, 
         var options = new PlanPreparationOptions(settings.WhatIf || !NeedsSecrets ? SecretMode.Placeholder : SecretMode.Resolve, InspectSource: true, RequireInspection: false);
         var prepared = await preparer.PrepareContextAsync(settings, options, Prompts, null, cancellationToken).ConfigureAwait(false);
         Configure(prepared, settings);
+        if (NeedsDriverPacks)
+        {
+            await preparer.ResolveDriverPacksAsync(prepared, settings.WhatIf ? OnlineUpdateMode.Search : OnlineUpdateMode.Download, errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
+        }
+
         var plan = prepared.CreatePlanContext();
         var steps = CreateSteps(plan, settings);
-        var issues = plan.Issues.Distinct().Where(i => Concerns(i, settings)).ToList();
+        var issues = plan.Issues.Concat(prepared.Packs?.Issues ?? []).Distinct().Where(i => Concerns(i, settings)).ToList();
         IssueReport.Write(console, issues, prepared.Secrets.CreateMasker());
         if (IssueReport.ExitCode(issues) is not ExitCodes.Success and var invalid)
         {
@@ -75,6 +81,9 @@ internal abstract class PresetOperationCommand<TSettings>(IAnsiConsole console, 
 
     /// <summary>Faux : les secrets du preset ne sont ni lus ni demandés.</summary>
     protected virtual bool NeedsSecrets => true;
+
+    /// <summary>Vrai : les packs de pilotes du preset sont cherchés et téléchargés avant les étapes.</summary>
+    protected virtual bool NeedsDriverPacks => false;
 
     /// <summary>Vrai pour un problème du preset qui touche cette commande.</summary>
     protected virtual bool Concerns(ValidationIssue issue, TSettings settings) => true;

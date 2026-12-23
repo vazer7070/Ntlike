@@ -32,6 +32,9 @@ public sealed class FakeUpdateCatalog : HttpMessageHandler, IUpdateCatalog
     /// <summary>Fichiers transférés.</summary>
     public List<string> Transfers { get; } = [];
 
+    /// <summary>Contenu d'un fichier servi ; à défaut, un texte tiré de son nom.</summary>
+    public Dictionary<string, byte[]> Contents { get; } = [];
+
     public UpdateCatalogException? Failure { get; set; }
 
     public bool HasMore { get; set; }
@@ -91,7 +94,7 @@ public sealed class FakeUpdateCatalog : HttpMessageHandler, IUpdateCatalog
         return new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent(Content(name)) };
     }
 
-    private static byte[] Content(string name) => Encoding.UTF8.GetBytes("contenu de " + name);
+    private byte[] Content(string name) => Contents.TryGetValue(name, out var content) ? content : Encoding.UTF8.GetBytes("contenu de " + name);
 
     private static bool Contains(CatalogUpdate update, string word) =>
         (update.Id + " " + update.Title).Contains(word, StringComparison.OrdinalIgnoreCase);

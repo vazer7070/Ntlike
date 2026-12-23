@@ -17,6 +17,9 @@ internal sealed class FakeUpdateSite : HttpMessageHandler, IUpdateCatalog
     /// <summary>Fichiers téléchargés.</summary>
     public List<string> Downloads { get; } = [];
 
+    /// <summary>Autres fichiers servis, par nom.</summary>
+    public Dictionary<string, byte[]> Contents { get; } = [];
+
     public UpdateCatalogException? Failure { get; set; }
 
     public bool HasMore { get; set; }
@@ -71,7 +74,7 @@ internal sealed class FakeUpdateSite : HttpMessageHandler, IUpdateCatalog
         Downloads.Add(name);
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            RequestMessage = request, Content = new ByteArrayContent(_files.Values.SelectMany(f => f).First(f => f.Name == name).Content),
+            RequestMessage = request, Content = new ByteArrayContent(Contents.TryGetValue(name, out var content) ? content : _files.Values.SelectMany(f => f).First(f => f.Name == name).Content),
         });
     }
 

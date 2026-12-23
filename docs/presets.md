@@ -161,6 +161,7 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
 | `drivers.sources` | `[]` | Pilotes : `path` (dossier ou fichier .inf), `recurse` (`true`), `targets` (`install`), `enabled`, `label` (libellé libre). |
+| `drivers.packs` | `[]` | Packs de pilotes des constructeurs, téléchargés avant la construction (voir [ci-dessous](#driverspacks--packs-des-constructeurs)). |
 | `drivers.forceUnsigned` | `false` | Accepte les pilotes non signés (déconseillé). |
 | `drivers.skipArchitectureMismatch` | `true` | Ignore les .inf qui ne déclarent pas l'architecture de l'image. |
 | `drivers.removeDrivers` | `[]` | Pilotes tiers à supprimer : motif sur le nom publié (`oem*.inf`) ou sur le nom du fichier d'origine. |
@@ -187,6 +188,40 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 - Une mise à jour déjà contenue dans l'image, ou déjà dans `packages`, n'est pas ajoutée.
 - Sans réseau, les derniers fichiers téléchargés servent, avec un avertissement ; sans aucun fichier, le plan porte une erreur.
   Pour construire sans elles : `enabled` à `false`, ou `ntlike build --no-online-updates`.
+- `ntlike validate` ne cherche rien ; `ntlike plan` et `ntlike build --what-if` nomment ce qui serait téléchargé.
+
+#### `drivers.packs` : packs des constructeurs
+
+```json
+{
+  "schemaVersion": 1,
+  "drivers": {
+    "packs": [
+      { "manufacturer": "Dell", "model": "Latitude 5450", "targets": "install, boot" },
+      { "manufacturer": "Lenovo", "identifiers": [ "21ML" ], "osVersion": "11 23H2" },
+      { "manufacturer": "Autre", "model": "Portable", "address": "https://exemple.fr/portable.zip" }
+    ]
+  }
+}
+```
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `manufacturer` | — | `Dell`, `HP`, `Lenovo` ; absent : cherché chez les trois ; un autre nom demande `address`. |
+| `model` | — | Nom du modèle, tel que le firmware ou le constructeur l'écrit ; facultatif avec `identifiers`, `address`, ou pour le pack `PE` d'un constructeur. |
+| `identifiers` | `[]` | SKU du système (Dell), produit de la carte mère (HP), type de machine (Lenovo) ; ils passent avant le nom. |
+| `osVersion` | version de l'image | Version du pack : `11 24H2`, `10`, `PE 11`. |
+| `targets` | `install` | Images qui reçoivent les pilotes. |
+| `enabled` | `true` | |
+| `address` | — | Pack hors catalogue : .cab, .zip, ou .exe d'un des trois constructeurs. |
+| `sha256` | — | Empreinte de ce fichier ; obligatoire pour une adresse http ou un .exe. |
+| `latest` | `false` | Cherche un pack plus récent à chaque construction ; sinon celui déjà téléchargé ressert sans réseau. |
+
+- Sans `osVersion`, le pack est celui de la version de l'image, sinon de la version la plus proche avant, avec un avertissement ;
+  les images de démarrage reçoivent le pack Windows PE du constructeur, s'il en publie un.
+- Les pilotes sont gardés dans `Drivers\<constructeur>\<modèle>\<système>` de l'espace de travail.
+- Un pack .exe n'est lancé que si son empreinte est la bonne et si sa signature est valide et au nom du constructeur ; il ne
+  s'extrait que sous Windows.
 - `ntlike validate` ne cherche rien ; `ntlike plan` et `ntlike build --what-if` nomment ce qui serait téléchargé.
 
 `targets` désigne les images concernées : `install` (image d'installation), `winRE` (environnement de récupération contenu
@@ -464,7 +499,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.capture.memoryMb`, `fog.capture.diskSizeGb`, `fog.capture.editionIndex` | `4096`, `40`, — | Mémoire et disque de la machine ; édition capturée dans l'image produite. |
 | `fog.capture.timeoutMinutes`, `fog.capture.removeWhenDone` | `120`, `true` | Délai maximal ; suppression de la machine et de l'hôte à la fin. |
 | `fog.modelDrivers.enabled`, `fog.modelDrivers.serverDirectory` | `false`, `/images/drivers` | Pilotes copiés par FOG au déploiement d'après le modèle du poste ; dossier sur le serveur. |
-| `fog.modelDrivers.models` | `[]` | Modèles : `model` (nom annoncé par le poste), `match` (`exact`, `prefix`, `contains`), `path` (dossier des .inf), `enabled`. |
+| `fog.modelDrivers.models` | `[]` | Modèles : `model` (nom annoncé par le poste), `match` (`exact`, `prefix`, `contains`), `path` (dossier des .inf), `pack` (pack du constructeur, utilisé quand `path` est vide : `manufacturer`, `model`, `identifiers`, `osVersion`, `address`, `sha256`, `latest`, `enabled`, comme dans [`drivers.packs`](#driverspacks--packs-des-constructeurs) ; `targets` y est sans effet), `enabled`. |
 | `fog.ssh.enabled`, `fog.ssh.host`, `fog.ssh.port` | `false`, —, `22` | Accès SSH au serveur FOG, pour les fichiers que son API n'accepte pas. |
 | `fog.ssh.userName`, `fog.ssh.password`, `fog.ssh.keyFile` | — | Compte, mot de passe (secret) ou clé privée, dont le mot de passe est alors la phrase secrète. |
 | `fog.ssh.hostKeyFingerprint` | — | Empreinte de la clé du serveur (`SHA256:…`), exigée pour se connecter. |
@@ -1064,8 +1099,13 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 
 | Code | Gravité | Signification |
 |---|---|---|
-| `NTL-DRV-101` | Erreur | Source de pilotes sans image cible. |
-| `NTL-DRV-102` | Avertissement | Source de pilotes visant une image qui ne sera pas traitée (voir `NTL-UPD-102` ; le kit de déploiement réseau reçoit aussi les pilotes de `bootWinPE`). |
+| `NTL-DRV-020` | Erreur | Pack de pilotes sans modèle, identifiant ni adresse. |
+| `NTL-DRV-021` | Erreur | Adresse d'un pack qui n'est ni en https ni en http. |
+| `NTL-DRV-022` | Erreur | Empreinte SHA-256 d'un pack mal écrite. |
+| `NTL-DRV-023` | Erreur | `osVersion` d'un pack non reconnue (`11 24H2`, `10`, `PE 11`). |
+| `NTL-DRV-024` | Erreur | Pack à une adresse http, ou programme .exe, sans empreinte SHA-256. |
+| `NTL-DRV-101` | Erreur | Source ou pack de pilotes sans image cible. |
+| `NTL-DRV-102` | Avertissement | Source ou pack de pilotes visant une image qui ne sera pas traitée (voir `NTL-UPD-102` ; le kit de déploiement réseau reçoit aussi les pilotes de `bootWinPE`). |
 | `NTL-DRV-103` | Avertissement | `forceUnsigned` : pilotes non signés acceptés ; Windows 64 bits refusera de les charger (hors mode test). |
 | `NTL-DRV-104` | Erreur | Entrée vide dans la liste des pilotes à supprimer. |
 | `NTL-DRV-105` | Avertissement | Le motif retire tous les pilotes tiers (par exemple `*.inf`). |
@@ -1363,7 +1403,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-135` | Erreur | Index de l'édition capturée inférieur à 1. |
 | `NTL-FOG-136` | Erreur | Délai de la capture inférieur à 1 minute. |
 | `NTL-FOG-137` | Erreur | Pilotes par modèle : nom du modèle vide. |
-| `NTL-FOG-138` | Erreur | Pilotes par modèle : dossier des pilotes vide. |
+| `NTL-FOG-138` | Erreur | Pilotes par modèle : ni dossier des pilotes, ni pack. |
 | `NTL-FOG-139` | Avertissement | Pilotes par modèle sans aucun modèle activé. |
 | `NTL-FOG-140` | Erreur | Dossier des pilotes sur le serveur FOG : chemin Linux absolu attendu, sans `..`. |
 | `NTL-FOG-141` | Erreur | Serveur SSH : nom ou adresse IP attendu. |

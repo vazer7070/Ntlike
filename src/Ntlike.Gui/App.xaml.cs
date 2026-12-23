@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels;
@@ -56,6 +57,7 @@ public partial class App : Application
         services.AddSingleton<IToolStatusProvider, WindowsToolStatusProvider>();
         services.AddSingleton<IPresetDialogs, WpfPresetDialogs>();
         services.AddSingleton<IUsbKeyDialog, WpfUsbKeyDialog>();
+        services.AddSingleton<IDriverPackPicker, WpfDriverPackPicker>();
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IHostEnvironment>(_ => new HostEnvironment(Elevation.IsElevated));

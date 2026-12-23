@@ -20,26 +20,32 @@
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
             <TextBlock Text="Modèles" Style="{StaticResource SectionTitleText}" />
-            <ItemsControl ItemsSource="{Binding Models}" Focusable="False">
+            <ItemsControl ItemsSource="{Binding Models}" Focusable="False" Grid.IsSharedSizeScope="True">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Grid Margin="0,4">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="28" />
                       <ColumnDefinition Width="1.1*" />
-                      <ColumnDefinition Width="152" />
+                      <ColumnDefinition Width="134" />
                       <ColumnDefinition Width="1.4*" />
                       <ColumnDefinition Width="Auto" />
-                      <!-- Colonne réservée au bouton du pack constructeur (IDriverPackPicker). -->
-                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="Pack" />
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <CheckBox IsChecked="{Binding Enabled}" Style="{StaticResource CellCheckBox}" HorizontalAlignment="Left" ToolTip="Envoyer ces pilotes" AutomationProperties.Name="Envoyer ces pilotes" />
                     <TextBox Grid.Column="1" Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Latitude 5450" Margin="0,0,8,0" AutomationProperties.Name="Modèle" />
                     <ComboBox Grid.Column="2" ItemsSource="{Binding DataContext.Matches, RelativeSource={RelativeSource AncestorType=UserControl}}" DisplayMemberPath="Label" SelectedValuePath="Value"
                               SelectedValue="{Binding Match}" Margin="0,0,8,0" AutomationProperties.Name="Comparaison du nom" />
-                    <TextBox Grid.Column="3" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Dossier des pilotes" AutomationProperties.Name="Dossier des pilotes" />
-                    <Button Grid.Column="4" Content="Parcourir…" Command="{Binding BrowseCommand}" Margin="8,0,0,0" />
+                    <TextBox Grid.Column="3" Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding PathPlaceholder}" AutomationProperties.Name="Dossier des pilotes" />
+                    <Button Grid.Column="4" Content="&#xE8B7;" Style="{StaticResource IconButton}" Command="{Binding BrowseCommand}" Margin="4,0,0,0"
+                            ToolTip="Parcourir" AutomationProperties.Name="Choisir le dossier des pilotes" />
+                    <StackPanel Grid.Column="5" Orientation="Horizontal">
+                      <Button Content="Pack…" Margin="4,0,0,0" ToolTip="Pack de pilotes du fabricant"
+                              Command="{Binding DataContext.PickPackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                      <Button Content="&#xE711;" Style="{StaticResource IconButton}" Margin="4,0,0,0" ToolTip="Retirer le pack" AutomationProperties.Name="Retirer le pack"
+                              Command="{Binding RemovePackCommand}" Visibility="{Binding HasPack, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
                     <Button Grid.Column="6" Content="&#xE74D;" Style="{StaticResource IconButton}" Margin="4,0,0,0" ToolTip="Retirer" AutomationProperties.Name="Retirer"
                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                   </Grid>

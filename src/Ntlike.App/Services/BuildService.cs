@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Ntlike.App.Services.Downloads;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -49,6 +50,7 @@ public sealed class BuildService
     private readonly IPlanInputs _inputs;
     private readonly IServiceProvider? _services;
     private readonly IOnlineUpdateResolver? _onlineUpdates;
+    private readonly IDriverPackResolver? _driverPacks;
 
     public BuildService(
         ProjectSession session,
@@ -61,7 +63,8 @@ public sealed class BuildService
         IRegistryEditor? registry = null,
         IPlanInputs? inputs = null,
         IServiceProvider? services = null,
-        IOnlineUpdateResolver? onlineUpdates = null)
+        IOnlineUpdateResolver? onlineUpdates = null,
+        IDriverPackResolver? driverPacks = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -74,6 +77,7 @@ public sealed class BuildService
         _inputs = inputs ?? PhysicalPlanInputs.Instance;
         _services = services;
         _onlineUpdates = onlineUpdates ?? services?.GetService(typeof(IOnlineUpdateResolver)) as IOnlineUpdateResolver;
+        _driverPacks = driverPacks ?? services?.GetService(typeof(IDriverPackResolver)) as IDriverPackResolver;
     }
 
     /// <summary>Outils externes utilisés par la planification, l'exécution et le script exporté.</summary>
@@ -139,7 +143,7 @@ public sealed class BuildService
     /// Construit un plan hors du thread de l'interface (les fichiers du preset sont lus, parfois sur le réseau), à partir
     /// d'une copie du preset : l'utilisateur peut continuer à le modifier. Pour un plan à exécuter, les secrets « à saisir »
     /// sont demandés sur le contexte appelant (thread de l'interface) avant la construction, et les mises à jour en ligne
-    /// (<c>updates.online</c>) sont cherchées et téléchargées ; un aperçu les nomme seulement, sans réseau.
+    /// (<c>updates.online</c>) et les packs de pilotes sont cherchés et téléchargés ; un aperçu les nomme seulement, sans réseau.
     /// </summary>
     /// <param name="request">Demande ; null = <see cref="CreateRequest"/>.</param>
     /// <param name="preview">Plan d'aperçu (rien n'est demandé).</param>
@@ -153,7 +157,7 @@ public sealed class BuildService
         var preset = Snapshot(_session.Preset);
 
         // Premier passage sans saisie : c'est l'aperçu, et il révèle les secrets à demander.
-        var online = await ResolveOnlineUpdatesAsync(preset, effective, preview ? OnlineUpdateMode.Offline : OnlineUpdateMode.Download, cancellationToken);
+        var online = await CompleteAsync(preset, effective, preview ? OnlineUpdateMode.Offline : OnlineUpdateMode.Download, cancellationToken);
         var probe = new PreviewSecretResolver(_secrets);
         var plan = await Task.Run(() => Build(online, effective, probe, isPreview: true), cancellationToken);
         if (preview)
@@ -186,12 +190,36 @@ public sealed class BuildService
     }
 
     /// <summary>
-    /// Télécharge les mises à jour en ligne du preset (<c>updates.online</c>) : les plans suivants, aperçus compris, les
-    /// contiennent. Sans effet si le preset n'en demande pas.
+    /// Télécharge les mises à jour en ligne (<c>updates.online</c>) et les packs de pilotes du preset : les plans suivants, aperçus
+    /// compris, les contiennent. Sans effet si le preset n'en demande pas.
     /// </summary>
     /// <exception cref="InvalidOperationException">Aucune source n'est choisie.</exception>
     public Task DownloadOnlineUpdatesAsync(CancellationToken cancellationToken = default) =>
-        ResolveOnlineUpdatesAsync(Snapshot(_session.Preset), CreateRequest(), OnlineUpdateMode.Download, cancellationToken);
+        CompleteAsync(Snapshot(_session.Preset), CreateRequest(), OnlineUpdateMode.Download, cancellationToken);
+
+    /// <summary>Packs de pilotes d'un preset, pour une opération qui ne construit pas l'image ; sans service, le preset tel quel.</summary>
+    public Task<DriverPackResult> ResolveDriverPacksAsync(Preset preset, BuildRequest request, OnlineUpdateMode mode, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        return _driverPacks is null || !DriverPackResolver.IsRequested(preset)
+            ? Task.FromResult(new DriverPackResult { Preset = preset })
+            : DownloadAsync(mode, p => _driverPacks.ResolveAsync(preset, request, mode, p, cancellationToken), cancellationToken);
+    }
+
+    private async Task<Completed> CompleteAsync(Preset preset, BuildRequest request, OnlineUpdateMode mode, CancellationToken cancellationToken)
+    {
+        var updates = await ResolveOnlineUpdatesAsync(preset, request, mode, cancellationToken);
+        return new Completed(updates, await ResolveDriverPacksAsync(updates.Preset, request, mode, cancellationToken));
+    }
+
+    /// <summary>Exécute une préparation hors du thread de l'interface ; un téléchargement montre son avancement et garde le poste éveillé.</summary>
+    private async Task<T> DownloadAsync<T>(OnlineUpdateMode mode, Func<IProgress<OnlineUpdateProgress>?, Task<T>> work, CancellationToken cancellationToken)
+    {
+        var busy = mode == OnlineUpdateMode.Download ? _services?.GetService(typeof(BusyService)) as BusyService : null;
+        var progress = busy is null ? null : new BusyProgress(busy);
+        using var awake = busy is null ? null : (_services?.GetService(typeof(ISleepBlocker)) as ISleepBlocker)?.Begin();
+        return await Task.Run(() => work(progress), cancellationToken);
+    }
 
     private async Task<OnlineUpdateResult> ResolveOnlineUpdatesAsync(Preset preset, BuildRequest request, OnlineUpdateMode mode, CancellationToken cancellationToken)
     {
@@ -200,10 +228,7 @@ public sealed class BuildService
             return new OnlineUpdateResult { Preset = preset };
         }
 
-        var busy = mode == OnlineUpdateMode.Download ? _services?.GetService(typeof(BusyService)) as BusyService : null;
-        var progress = busy is null ? null : new BusyProgress(busy);
-        using var awake = busy is null ? null : (_services?.GetService(typeof(ISleepBlocker)) as ISleepBlocker)?.Begin();
-        var result = await Task.Run(() => _onlineUpdates.ResolveAsync(preset, request, mode, progress, cancellationToken), cancellationToken);
+        var result = await DownloadAsync(mode, p => _onlineUpdates.ResolveAsync(preset, request, mode, p, cancellationToken), cancellationToken);
         if (mode == OnlineUpdateMode.Download && result.Updates.Count > 0 && _services?.GetService(typeof(ActivityLog)) is ActivityLog log)
         {
             log.Success($"Mises à jour en ligne : {string.Join(", ", result.Updates.Select(u => u.Display))}.");
@@ -212,12 +237,16 @@ public sealed class BuildService
         return result;
     }
 
-    private BuildPlan Build(OnlineUpdateResult online, BuildRequest request, ISecretResolver secrets, bool isPreview)
+    private BuildPlan Build(Completed completed, BuildRequest request, ISecretResolver secrets, bool isPreview)
     {
-        var plan = Build(online.Preset, request, null, secrets, isPreview, online.WrapInputs(_inputs));
-        plan.Issues.InsertRange(0, online.Issues);
+        var (updates, packs) = completed;
+        var plan = Build(packs.Preset, request, null, secrets, isPreview, packs.WrapInputs(updates.WrapInputs(_inputs)));
+        plan.Issues.InsertRange(0, [.. updates.Issues, .. packs.Issues]);
         return plan;
     }
+
+    /// <summary>Preset complété : mises à jour en ligne, puis packs de pilotes.</summary>
+    private sealed record Completed(OnlineUpdateResult Updates, DriverPackResult Packs);
 
     private sealed class BusyProgress(BusyService busy) : IProgress<OnlineUpdateProgress>
     {

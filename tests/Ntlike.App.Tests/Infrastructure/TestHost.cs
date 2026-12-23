@@ -8,6 +8,7 @@ using Ntlike.App.ViewModels;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -38,6 +39,8 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IDownloadCatalogs, FakeDownloadCatalogs>();
         services.AddSingleton<IUpdateCatalog>(UpdateCatalog);
         services.AddSingleton(new FileDownloader(new HttpClient(UpdateCatalog, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
+        services.AddSingleton<IDriverPackCatalog>(DriverPacks);
+        services.AddSingleton<IComputerIdentityReader>(DriverPacks);
         services.AddSingleton<FakeFogSite>();
         services.AddSingleton<FogConnector, FakeFogConnector>();
         services.AddSingleton<FogSystemAccess, FakeFogAccess>();
@@ -56,6 +59,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>Catalogue des mises à jour et serveur de ses fichiers.</summary>
     public FakeUpdateCatalog UpdateCatalog { get; } = new();
+
+    /// <summary>Catalogues des constructeurs et identité de l'ordinateur.</summary>
+    public FakeDriverPackCatalog DriverPacks { get; } = new();
 
     public IMessenger Messenger { get; } = new WeakReferenceMessenger();
 

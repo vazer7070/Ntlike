@@ -16,7 +16,7 @@ using Ntlike.Core.Utilities;
 namespace Ntlike.App.ViewModels.Pages;
 
 /// <summary>
-/// Pilotes : sources à intégrer (dossiers ou fichiers INF, pilotes de ce PC), contenu de ces sources, pilotes tiers et pilotes
+/// Pilotes : sources à intégrer (dossiers ou fichiers INF, pilotes de ce PC), packs des constructeurs, contenu de ces sources, pilotes tiers et pilotes
 /// fournis avec Windows à retirer.
 /// </summary>
 public sealed partial class DriversViewModel : PageViewModel
@@ -40,7 +40,8 @@ public sealed partial class DriversViewModel : PageViewModel
         ActivityLog log,
         IDismService dism,
         IFileSystem files,
-        IHostEnvironment host)
+        IHostEnvironment host,
+        DriverPacksViewModel packs)
         : base(session)
     {
         _dialogs = dialogs;
@@ -50,6 +51,7 @@ public sealed partial class DriversViewModel : PageViewModel
         _dism = dism;
         _files = files;
         _host = host;
+        Packs = packs;
         NewSource = new PathEntryViewModel(Add) { Placeholder = @"{preset}\Pilotes ou D:\Pilotes\e1d.inf" };
         Contents = new DriverContentsViewModel(session, inputs, dialogs, busy, log);
         ThirdParty = new DriverRemovalViewModel(session, dialogs, messenger, busy, log, inbox: false, session.MarkDirty);
@@ -61,6 +63,7 @@ public sealed partial class DriversViewModel : PageViewModel
         {
             Contents.Reset();
             Load();
+            Packs.Reload();
             InspectIfActive();
         };
         session.PropertyChanged += (_, e) =>
@@ -73,6 +76,7 @@ public sealed partial class DriversViewModel : PageViewModel
                 case nameof(ProjectSession.SelectedEdition):
                     RefreshOptions();
                     Contents.OptionsChanged();
+                    Packs.Search.SourceChanged();
                     break;
                 case nameof(ProjectSession.Mounted) when _isActive:
                     LoadImageAsync();
@@ -103,6 +107,9 @@ public sealed partial class DriversViewModel : PageViewModel
     internal Task Inspection => _inspection.Completion;
 
     public ObservableCollection<DriverSourceItem> Sources { get; } = new();
+
+    /// <summary>Packs des constructeurs.</summary>
+    public DriverPacksViewModel Packs { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
@@ -175,6 +182,7 @@ public sealed partial class DriversViewModel : PageViewModel
     {
         _isActive = true;
         Load();
+        Packs.Activate();
         await Task.WhenAll(Inspect(TimeSpan.Zero), LoadImageAsync());
     }
 
@@ -182,6 +190,7 @@ public sealed partial class DriversViewModel : PageViewModel
     {
         _isActive = false;
         _inspection.Cancel();
+        Packs.Deactivate();
         ThirdParty.Image.Cancel();
         Inbox.Image.Cancel();
         IsBusy = false;

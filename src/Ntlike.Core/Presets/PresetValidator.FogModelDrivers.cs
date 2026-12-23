@@ -33,7 +33,11 @@ public static partial class PresetValidator
                         Error("NTL-FOG-137", Index(root + ".models", i) + ".model", "Nom du modèle vide.");
                     }
 
-                    if (!Has(model.Path))
+                    if (!Has(model.Path) && model.Pack is { Enabled: true } pack)
+                    {
+                        CheckDriverPack(pack, Index(root + ".models", i) + ".pack");
+                    }
+                    else if (!Has(model.Path))
                     {
                         Error("NTL-FOG-138", Index(root + ".models", i) + ".path", "Dossier des pilotes vide.");
                     }

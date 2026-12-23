@@ -1,11 +1,13 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Deploy;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -302,6 +304,63 @@ public class FogServerTests
         host.Access.Model = null;
         await page.Drivers.AddThisComputerCommand.ExecuteAsync(null);
         Assert.Equal("Modèle de cet ordinateur introuvable.", page.Drivers.Operation.Error);
+    }
+
+    [Fact]
+    public async Task Pack_IsChosenInTheDialog_AndReplacesTheFolder()
+    {
+        var picker = new Picker { Answer = new DriverPackReference { Manufacturer = "Dell", Model = "Latitude 5450", OsVersion = "11 24H2" } };
+        using var host = new FogHost(configure: services => services.AddSingleton<IDriverPackPicker>(picker));
+        var drivers = host.Page.Drivers;
+        var row = drivers.AddModel("Latitude 5450", @"D:\Pilotes\5450");
+        await drivers.PickPackCommand.ExecuteAsync(row);
+        Assert.Equal("Latitude 5450", picker.Query!.Model);
+        Assert.Same(picker.Answer, host.Fog.ModelDrivers.Models[0].Pack);
+        Assert.Equal(string.Empty, host.Fog.ModelDrivers.Models[0].Path);
+        Assert.Equal("Pack Dell Latitude 5450, Windows 11 24H2", row.PathPlaceholder);
+
+        // Une boîte fermée sans choix ne change rien ; une ligne vide prend le nom du pack.
+        picker.Answer = null;
+        await drivers.PickPackCommand.ExecuteAsync(row);
+        Assert.True(row.HasPack);
+        Assert.Equal("Latitude 5450", picker.Current!.Model);
+        row.RemovePackCommand.Execute(null);
+        Assert.Null(host.Fog.ModelDrivers.Models[0].Pack);
+        Assert.Equal("Dossier des pilotes", row.PathPlaceholder);
+
+        picker.Answer = new DriverPackReference { Manufacturer = "HP", Model = "EliteBook 840" };
+        var empty = drivers.AddModel(string.Empty);
+        await drivers.PickPackCommand.ExecuteAsync(empty);
+        Assert.Equal("EliteBook 840", empty.Model);
+    }
+
+    [Fact]
+    public async Task DriverSending_FetchesThePacksFirst()
+    {
+        using var host = new FogHost();
+        host.Fog.Enabled = true;
+        host.Fog.Ssh.Enabled = true;
+        var drivers = host.Page.Drivers;
+        drivers.Enabled = true;
+        drivers.AddModel("Absent 9000").Pack = new DriverPackReference { Manufacturer = "Dell", Model = "Absent 9000" };
+        await drivers.SendCommand.ExecuteAsync(null);
+        Assert.Contains("Absent 9000", drivers.Operation.Error);
+        Assert.Equal([DriverPackRead.Normal], host.Host.DriverPacks.Reads);
+    }
+
+    private sealed class Picker : IDriverPackPicker
+    {
+        public DriverPackReference? Answer { get; set; }
+
+        public DriverPackQuery? Query { get; private set; }
+
+        public DriverPackReference? Current { get; private set; }
+
+        public Task<DriverPackReference?> PickAsync(DriverPackQuery? query, DriverPackReference? current = null)
+        {
+            (Query, Current) = (query, current);
+            return Task.FromResult(Answer);
+        }
     }
 
     [Fact]
