@@ -137,8 +137,8 @@ internal sealed class LinuxShellSession : ILinuxSession
         {
             if (!_transport.Exit.IsCompleted)
             {
+                // L'entrée reste ouverte : par SSH, une fermeture reçue après la fin de la session ferait couper la liaison par le serveur.
                 await SendAsync("end\n").WaitAsync(StopTimeout).ConfigureAwait(false);
-                _transport.Input.Close();
                 await DrainAsync().WaitAsync(StopTimeout).ConfigureAwait(false);
             }
         }
