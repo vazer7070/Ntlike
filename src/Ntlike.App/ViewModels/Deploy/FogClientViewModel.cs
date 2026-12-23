@@ -8,7 +8,7 @@ using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
-/// <summary>Section « Client » : client FOG installé dans Windows.</summary>
+/// <summary>Section « Client » : client FOG installé dans le système.</summary>
 public sealed partial class FogClientViewModel : FogSectionViewModel
 {
     public FogClientViewModel(FogContext context)
@@ -31,10 +31,18 @@ public sealed partial class FogClientViewModel : FogSectionViewModel
         new(FogClientKind.Legacy, "FOG Client 0.13"),
     ];
 
+    public string InstallText => IsLinux ? "Installer le client FOG" : "Installer le client FOG dans Windows";
+
+    public string FileText => IsLinux ? "Programme" : "Fichier MSI";
+
+    public string FilePlaceholder => !IsLinux ? string.Empty : IsAgent ? "fog-agent-linux-amd64" : "SmartInstaller.exe";
+
+    public string DelayText => IsLinux ? "Attendre la fin du premier démarrage" : "Démarrer après l'installation de Windows";
+
     public FogClientKind Kind
     {
         get => Fog.ClientKind;
-        set => Change(Fog.ClientKind, value, v => Fog.ClientKind = v, nameof(Kind), nameof(IsAgent), nameof(IsLegacy));
+        set => Change(Fog.ClientKind, value, v => Fog.ClientKind = v, nameof(Kind), nameof(IsAgent), nameof(IsLegacy), nameof(FilePlaceholder));
     }
 
     public bool IsAgent => Kind == FogClientKind.Agent;
@@ -91,7 +99,7 @@ public sealed partial class FogClientViewModel : FogSectionViewModel
     [RelayCommand]
     private void BrowseMsi()
     {
-        if (Context.Dialogs.OpenFile("Client FOG", "Paquets Windows Installer (*.msi)|*.msi") is { } path)
+        if (Context.Dialogs.OpenFile("Client FOG", IsLinux ? "Tous les fichiers (*.*)|*.*" : "Paquets Windows Installer (*.msi)|*.msi") is { } path)
         {
             MsiPath = path;
         }
@@ -106,7 +114,7 @@ public sealed partial class FogClientViewModel : FogSectionViewModel
         {
             if (string.IsNullOrWhiteSpace(MsiPath))
             {
-                throw new InvalidOperationException("Choisissez d'abord le fichier MSI.");
+                throw new InvalidOperationException("Choisissez d'abord le fichier.");
             }
 
             // Mêmes jetons que la planification ; un chemin relatif reste refusé, comme par elle.

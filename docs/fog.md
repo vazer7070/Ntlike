@@ -52,7 +52,7 @@ ntlike fog publish poste.ntlike.json --yes
 
 ### Sans sysprep
 
-**Capture**, **Capturer l'image à la fin de la construction**. NTLike applique l'image sur un disque virtuel, crée une machine Hyper-V, l'inscrit
+**Capture**, **Faire l'image FOG à la fin de la construction**. NTLike applique l'image sur un disque virtuel, crée une machine Hyper-V, l'inscrit
 dans FOG et lance la capture. Windows n'a jamais démarré : sysprep est inutile, chaque poste fait sa première installation. La machine et son
 hôte sont supprimés ensuite.
 

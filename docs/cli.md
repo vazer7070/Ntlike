@@ -118,6 +118,7 @@ ntlike fog publish poste.ntlike.json --server $fog --token-env FOG_TOKEN --yes
 | [`fog api`](#ntlike-fog-api) | Envoie une requête à l'API de FOG et affiche la réponse JSON. | tous |
 | [`fog artifacts`](#ntlike-fog-artifacts) | Génère le kit de capture, l'entrée de menu iPXE et les snapins d'un preset. | tous |
 | [`pxe config`](#ntlike-pxe-config) | Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq). | tous |
+| [`pxe linux`](#ntlike-pxe-linux) | Prépare l'installation par le réseau d'une ISO Linux (HTTP ou NFS, script iPXE). | tous |
 | [`pxe test`](#ntlike-pxe-test) | Joue le démarrage réseau de chaque type de poste ; code de sortie 1 en cas de problème. | tous |
 | [`wds status`](#ntlike-wds-status) | Affiche l'état et les images d'un serveur WDS. | Windows |
 | [`wds scripts`](#ntlike-wds-scripts) | Génère les scripts et fichiers de réponses WDS d'un preset. | tous |
@@ -1571,6 +1572,26 @@ ntlike fog artifacts poste.ntlike.json -o fog --item 2
 ```powershell
 ntlike pxe config poste.ntlike.json -o pxe
 ntlike pxe config poste.ntlike.json -o pxe --dhcp dnsmasq --tftp 192.168.1.10
+```
+
+### `ntlike pxe linux`
+
+Met une ISO Linux à disposition des postes : noyau, système et script `boot.ipxe`, envoyés au serveur par SSH (`fog.ssh`) ou écrits dans un
+dossier. L'entrée du menu de FOG se crée avec `ntlike fog publish`. Avec les [options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--iso <FICHIER>` | ISO à servir ; par défaut celle que le preset a produite. |
+| `-o`, `--output <DOSSIER>` | Écrit les fichiers dans ce dossier, au lieu de les envoyer. |
+| `--url <URL>` | Adresse web du dossier servi ; remplace celle du preset. |
+| `--nfs <PARTAGE>` | Lit le système sur ce partage NFS (`serveur:/dossier`). |
+| `--host-key <EMPREINTE>` | Empreinte acceptée de la clé SSH du serveur ; remplace celle du preset. |
+| `-y`, `--yes` | Sans confirmation. |
+| `--what-if` | Simule sans rien envoyer. |
+
+```powershell
+ntlike pxe linux serveur.ntlike.json --yes
+ntlike pxe linux serveur.ntlike.json --iso serveur.iso -o pxe --url http://192.168.1.10/serveur
 ```
 
 ### `ntlike pxe test`

@@ -379,6 +379,11 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
         base.Reload();
     }
 
+    /// <summary>Titre de l'onglet : une image Linux n'y règle que l'accès SSH.</summary>
+    public string Title => IsLinux ? "SSH" : "Pilotes";
+
+    public string SshText => IsLinux ? "Envoyer les fichiers par SSH" : "Envoyer les pilotes par SSH";
+
     protected override void RefreshCommands() => SendCommand.NotifyCanExecuteChanged();
 
     /// <summary>Modèles relevés par l'inventaire des postes. Lecture facultative : un refus laisse la liste vide.</summary>

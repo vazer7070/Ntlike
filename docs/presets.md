@@ -516,6 +516,14 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `pxe.rangeStart`, `pxe.rangeEnd`, `pxe.gateway`, `pxe.dnsServers` | —, —, —, `[]` | Plage distribuée, passerelle et DNS : avec `subnet`, ISC dhcpd et Kea reçoivent une configuration complète au lieu d'un extrait. |
 | `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG) ; un texte vide retire ce type. |
 | `pxe.ipxeBootFile`, `pxe.httpBootUrl` | `default.ipxe`, — | Script donné à iPXE une fois chargé ; adresse web des mêmes fichiers pour le démarrage HTTP des postes UEFI. |
+| `pxe.linux.enabled`, `pxe.linux.source` | `false`, `http` | Linux : prépare l'installation par le réseau de l'ISO produite, script `boot.ipxe` compris. Système lu par `http` (une image Ubuntu entière tient alors dans la mémoire du poste) ou `nfs`. Implicite avec `fog.generateIpxeMenu`, dont l'entrée charge ce script. |
+| `pxe.linux.url`, `pxe.linux.nfsPath` | — | Adresse web du dossier servi (absente : `http://SERVEUR/ntlike/NOM`) ; partage NFS (absent : `SERVEUR:/images/ntlike/NOM`). |
+| `pxe.linux.publish`, `pxe.linux.serverFolder`, `pxe.linux.folder` | `true`, —, — | Envoi au serveur par `fog.ssh` ; dossier du serveur (absent : `ntlike/NOM` sous la racine web de FOG) ; dossier de l'ordinateur ou partage (sans envoi : `{output}\PXE\NOM`). |
+| `pxe.linux.entry`, `pxe.linux.menuSeconds` | — | Entrée du menu de l'image à démarrer, par son titre (`*` et `?` admis) ; durée d'un menu de toutes ses entrées (`0` : sans fin, absent : aucun menu). |
+| `pxe.linux.kernelParameters`, `pxe.linux.removeKernelParameters` | `[]` | Paramètres du noyau ajoutés et retirés (`*` et `?` admis). |
+| `pxe.linux.bootFiles` | — | Installeur Debian : dossier ou adresse de `linux` et `initrd.gz` prévus pour le réseau (absent : ceux de l'image, sinon ceux de la distribution). |
+| `pxe.linux.fogHostName` | `true` | Le système installé prend le nom de son hôte dans FOG. |
+| `pxe.linux.machines` | `[]` | Postes reconnus à leur adresse : `mac`, `name` (nom donné au système), `entry`, `kernelParameters`. |
 | `wds.enabled`, `wds.server`, `wds.useRemoting` | `false`, —, `false` | Intégration WDS, serveur (vide : serveur local), exécution à distance. |
 | `wds.imageGroup`, `wds.installImageName`, `wds.installImageDescription` | `NTLike`, —, — | Groupe d'images et nom de l'image d'installation dans WDS. |
 | `wds.importInstallImage`, `wds.installImageIndex` | `true`, — | Importe l'image d'installation produite ; index dans l'image **produite** (absent : première édition traitée). |
@@ -1468,6 +1476,16 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-PXE-107` | Erreur | Fichier de démarrage non représentable : 1 à 255 caractères, sans guillemet double. |
 | `NTL-PXE-108` | Erreur | Adresse du démarrage HTTP : http ou https attendu, sans paramètre. |
 | `NTL-PXE-109` | Avertissement | Plage d'adresses incomplète : ignorée. |
+| `NTL-PXE-121` | Avertissement | Installation de Linux : serveur inconnu, rien n'est préparé. |
+| `NTL-PXE-122` | Erreur | Adresse du dossier servi : http ou https attendu, sans paramètre. |
+| `NTL-PXE-123` | Erreur | Partage NFS : `serveur:/dossier` attendu. |
+| `NTL-PXE-124` | Erreur | Adresse MAC non valide. |
+| `NTL-PXE-125` | Erreur | Nom de poste non valide. |
+| `NTL-PXE-126` | Avertissement | Adresse MAC en double : seul le premier poste compte. |
+| `NTL-PXE-127` | Avertissement | ISO non produite : le réseau installera l'image d'origine. |
+| `NTL-PXE-128` | Avertissement | Image sans installeur : rien à servir. |
+| `NTL-PXE-129` | Avertissement | Cette image ne se lit pas par NFS : elle passe par HTTP. |
+| `NTL-PXE-130` | Erreur | Durée du menu négative. |
 
 ### WDS
 

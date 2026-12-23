@@ -69,6 +69,11 @@ public class FogPresetEditingTests
         ["Capture.EditionIndex"] = p => p.Capture.Edition.Text = "3",
         ["Capture.TimeoutMinutes"] = p => p.Capture.TimeoutMinutes = 240,
         ["Capture.RemoveWhenDone"] = p => p.Capture.RemoveWhenDone = false,
+        ["Capture.Method"] = p => p.Capture.Method = FogCaptureMethod.Direct,
+        ["Capture.Variant"] = p => p.Capture.Variant.Text = "Ubuntu Server (minimized)",
+        ["Capture.FileSystem"] = p => p.Capture.FileSystem = "btrfs",
+        ["Capture.SwapMb"] = p => p.Capture.SwapMb = 2048,
+        ["LinuxHostName"] = p => p.Image.LinuxHostName = false,
         ["ModelDrivers.Enabled"] = p => p.Drivers.Enabled = true,
         ["ModelDrivers.ServerDirectory"] = p => p.Drivers.ServerDirectory = "/srv/pilotes",
         ["ModelDrivers.Models"] = p =>

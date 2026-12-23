@@ -16,9 +16,9 @@
         <CheckBox IsChecked="{Binding Enabled}" Content="Publier par l'API" HorizontalAlignment="Left" />
         <CheckBox IsChecked="{Binding CreateImage}" Content="Créer ou mettre à jour l'image" HorizontalAlignment="Left" />
         <CheckBox IsChecked="{Binding UploadSnapins}" Content="Envoyer les snapins" HorizontalAlignment="Left" />
-        <CheckBox IsChecked="{Binding UploadWinPE}" Content="Envoyer WinPE" HorizontalAlignment="Left" ToolTip="Demande le compte de l'interface web" />
-        <CheckBox IsChecked="{Binding ActiveDirectoryDefaults}" Content="Valeurs Active Directory du serveur" HorizontalAlignment="Left" />
-        <CheckBox IsChecked="{Binding GroupActiveDirectory}" Content="Domaine des postes des groupes" HorizontalAlignment="Left" />
+        <CheckBox IsChecked="{Binding UploadWinPE}" Content="Envoyer WinPE" HorizontalAlignment="Left" ToolTip="Demande le compte de l'interface web" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}" />
+        <CheckBox IsChecked="{Binding ActiveDirectoryDefaults}" Content="Valeurs Active Directory du serveur" HorizontalAlignment="Left" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}" />
+        <CheckBox IsChecked="{Binding GroupActiveDirectory}" Content="Domaine des postes des groupes" HorizontalAlignment="Left" Visibility="{Binding IsWindows, Converter={StaticResource BoolToVisibility}}" />
       </UniformGrid>
       <deploy:FogField Header="Groupes associés">
         <ContentControl Content="{Binding Groups}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />

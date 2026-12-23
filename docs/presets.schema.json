@@ -3768,6 +3768,115 @@
                 "string",
                 "null"
               ]
+            },
+            "linux": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "source": {
+                  "enum": [
+                    "http",
+                    "nfs"
+                  ],
+                  "default": "http"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "nfsPath": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "publish": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "serverFolder": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "folder": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "entry": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "menuSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "kernelParameters": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "removeKernelParameters": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "bootFiles": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fogHostName": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "machines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mac": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "entry": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "kernelParameters": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false

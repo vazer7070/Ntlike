@@ -17,13 +17,16 @@ using Ntlike.Core.Validation;
 namespace Ntlike.App.ViewModels.Pages;
 
 /// <summary>
-/// PXE : fichiers de démarrage de chaque type de poste, configurations DHCP, diagnostic du démarrage réseau et fichiers du serveur
-/// FOG.
+/// PXE : fichiers de démarrage de chaque type de poste, configurations DHCP, installation d'une image Linux, diagnostic du
+/// démarrage réseau et fichiers du serveur FOG.
 /// </summary>
 public sealed partial class PxeViewModel : PageViewModel
 {
     /// <summary>Attente d'un fichier du serveur FOG.</summary>
     private static readonly TimeSpan TransferTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>Onglet montré pour une image Linux seulement.</summary>
+    private const int LinuxTab = 1;
 
     private readonly PresetSectionValidator _validator;
     private readonly IDialogService _dialogs;
@@ -64,7 +67,8 @@ public sealed partial class PxeViewModel : PageViewModel
         IPxeProbeNetwork network,
         PxeCards cards,
         ActivityLog log,
-        IUiDispatcher dispatcher)
+        IUiDispatcher dispatcher,
+        FogContext context)
         : base(session)
     {
         Connection = connection ?? throw new ArgumentNullException(nameof(connection));
@@ -91,6 +95,8 @@ public sealed partial class PxeViewModel : PageViewModel
         Probe = Operation(ProbeCommand);
         ServerFiles = Operation(ReadServerFilesCommand);
         Clients = [];
+        Linux = new PxeLinuxViewModel(context);
+        Linux.PresetChanged += (_, _) => Refresh();
         Session.PresetReplaced += (_, _) => Reload();
         Connection.Changed += (_, _) => OnConnectionChanged();
         LoadClients();
@@ -118,6 +124,11 @@ public sealed partial class PxeViewModel : PageViewModel
     public override PageSystems Systems => PageSystems.All;
 
     public FogConnection Connection { get; }
+
+    /// <summary>Installation d'une image Linux par le réseau.</summary>
+    public PxeLinuxViewModel Linux { get; }
+
+    public bool IsLinux => Linux.IsLinux;
 
     private PxeOptions Pxe => Session.Preset.Deployment.Pxe;
 
@@ -238,7 +249,7 @@ public sealed partial class PxeViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanGenerate))]
     private async Task GenerateAsync()
     {
-        if (PxeSettings.FromPreset(Pxe, Fog) is not { } settings || _dialogs.OpenFolder("Dossier des configurations PXE", GeneratedFolder) is not { } folder)
+        if (PxeSettings.FromPreset(Session.Preset) is not { } settings || _dialogs.OpenFolder("Dossier des configurations PXE", GeneratedFolder) is not { } folder)
         {
             return;
         }
@@ -413,6 +424,7 @@ public sealed partial class PxeViewModel : PageViewModel
     {
         // L'adresse de FOG a pu changer sur l'autre page.
         OnPropertyChanged(nameof(ServerPlaceholder));
+        Linux.RefreshPlaceholders();
         Refresh();
         if (Cards.Count == 0)
         {
@@ -427,6 +439,12 @@ public sealed partial class PxeViewModel : PageViewModel
         foreach (var file in _bootFiles)
         {
             file.Reload();
+        }
+
+        Linux.Reload();
+        if (!IsLinux && SelectedTab == LinuxTab)
+        {
+            SelectedTab = 0;
         }
 
         LoadClients();
@@ -496,7 +514,13 @@ public sealed partial class PxeViewModel : PageViewModel
     /// <summary>Problèmes et configurations d'après le preset.</summary>
     private void Refresh()
     {
-        var issues = _validator.Validate("deployment.pxe");
+        const string linux = "deployment.pxe.linux";
+        var all = _validator.Validate("deployment.pxe");
+        Linux.ShowIssues(all.Where(IsForLinux));
+        var issues = all.Where(i => !IsForLinux(i)).ToList();
+
+        static bool IsForLinux(ValidationIssue issue) => issue.Path?.StartsWith(linux, StringComparison.Ordinal) == true;
+
         if (!issues.SequenceEqual(Issues))
         {
             Issues.Clear();
@@ -507,7 +531,7 @@ public sealed partial class PxeViewModel : PageViewModel
         }
 
         Generate.Result = null;
-        ShowFiles(PxeSettings.FromPreset(Pxe, Fog) is { } settings ? PxePlanner.Files(settings, Pxe.DhcpServers) : []);
+        ShowFiles(PxeSettings.FromPreset(Session.Preset) is { } settings ? PxePlanner.Files(settings, Pxe.DhcpServers) : []);
     }
 
     private void ShowFiles(IReadOnlyList<PxeFile> files)

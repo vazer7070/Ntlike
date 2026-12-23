@@ -13,13 +13,14 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Deployment.Fog;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Linux.Deployment;
 
 /// <summary>Installation d'une image Linux par le réseau.</summary>
-public sealed class LinuxNetworkBootTests : IDisposable
+public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
 {
     private const string Nfs = "10.0.0.1:/images/ntlike/x";
     private readonly TempDirectory _temp = new();
@@ -27,7 +28,7 @@ public sealed class LinuxNetworkBootTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Theory]
-    [InlineData(LinuxImageKind.Casper, LinuxInstaller.Subiquity, "autoinstall ds=nocloud;s=/cdrom/ntlike/auto/", LinuxNetworkSource.Http, "autoinstall ds=nocloud;s=/cdrom/ntlike/auto/ ip=dhcp url=${ntl-url}/image.iso cloud-config-url=/dev/null")]
+    [InlineData(LinuxImageKind.Casper, LinuxInstaller.Subiquity, "autoinstall ds=nocloud\\;s=/cdrom/ntlike/auto/", LinuxNetworkSource.Http, "autoinstall ds=nocloud;s=/cdrom/ntlike/auto/ ip=dhcp url=${ntl-url}/image.iso cloud-config-url=/dev/null")]
     [InlineData(LinuxImageKind.Casper, LinuxInstaller.Subiquity, "autoinstall ip=eth0:dhcp", LinuxNetworkSource.Nfs, "autoinstall ip=dhcp netboot=nfs nfsroot=" + Nfs)]
     [InlineData(LinuxImageKind.DebianLive, LinuxInstaller.Calamares, "boot=live components", LinuxNetworkSource.Http, "boot=live components ip=dhcp fetch=${ntl-url}/live/a.squashfs")]
     [InlineData(LinuxImageKind.Anaconda, LinuxInstaller.Anaconda, "inst.stage2=hd:LABEL=ALMA inst.ks=hd:LABEL=ALMA:/ntlike/auto.ks quiet", LinuxNetworkSource.Http, "inst.ks=${ntl-url}/ntlike/auto.ks quiet ip=dhcp inst.stage2=${ntl-url}")]
@@ -154,7 +155,7 @@ public sealed class LinuxNetworkBootTests : IDisposable
         }
 
         File.WriteAllBytes(_temp.Combine("a.gz"), archive);
-        Assert.Equal("cdrom\ncdrom/a\ncdrom/ntlike\ncdrom/ntlike/run.sh\n#!/bin/sh\n", Run($"cd '{_temp.Path}' && zcat a.gz | cpio -it --quiet && zcat a.gz | cpio -id --quiet && [ -x cdrom/ntlike/run.sh ] && cat cdrom/ntlike/run.sh"));
+        Assert.Equal("cdrom\ncdrom/a\ncdrom/ntlike\ncdrom/ntlike/run.sh\n#!/bin/sh\n", Run($"cd '{_temp.Combine()}' && zcat a.gz | cpio -it --quiet && zcat a.gz | cpio -id --quiet && [ -x cdrom/ntlike/run.sh ] && cat cdrom/ntlike/run.sh"));
     }
 
     [Theory]
@@ -192,13 +193,12 @@ public sealed class LinuxNetworkBootTests : IDisposable
     {
         if (Environment.GetEnvironmentVariable("NTLIKE_LINUX_ISO") is not { Length: > 0 } iso)
         {
-            Assert.Skip("NTLIKE_LINUX_ISO absent.");
             return;
         }
 
         using var media = LinuxNetworkMedia.Open(iso);
         var web = media.WebFolder("http://10.0.0.1/x", new(), null);
-        TestContext.Current.TestOutputHelper?.WriteLine(media.Script("http://10.0.0.1/x", new(), null));
+        output.WriteLine(media.Script("http://10.0.0.1/x", new(), null));
         Assert.All(web.Files, f => Assert.True(f.Length > 0, f.Path));
         Assert.True(media.Memory(new()) > 0);
         Assert.NotEmpty(media.NfsFolder(new() { Source = LinuxNetworkSource.Nfs }).Files);
@@ -231,7 +231,7 @@ public sealed class LinuxNetworkBootTests : IDisposable
 
     private PlanContext Context(Action<Preset> change)
     {
-        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = _temp.Path };
+        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = _temp.Combine() };
         return new PlanContext(Preset(change), request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), DefaultToolLocator.Instance, new NoPlanInputs());
     }
 

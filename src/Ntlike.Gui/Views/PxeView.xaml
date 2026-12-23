@@ -83,6 +83,9 @@
         </Grid>
       </ScrollViewer>
     </TabItem>
+    <TabItem Header="Installation" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}">
+      <ContentControl Content="{Binding Linux}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
     <TabItem Header="Fichiers">
       <Grid>
         <Grid.RowDefinitions>

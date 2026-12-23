@@ -106,6 +106,11 @@ public abstract partial class FogSectionViewModel : ObservableObject
 
     protected FogPublishOptions Publish => Fog.Publish;
 
+    /// <summary>Le preset est celui d'une image Linux.</summary>
+    public bool IsLinux => Session.Preset.System == PresetSystem.Linux;
+
+    public bool IsWindows => !IsLinux;
+
     /// <summary>Débuts des chemins de validation de la section, sous <c>deployment.fog.</c>.</summary>
     public virtual IReadOnlyList<string> IssuePaths => [];
 
