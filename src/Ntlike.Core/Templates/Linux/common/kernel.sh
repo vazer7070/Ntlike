@@ -624,14 +624,16 @@ ntl_kernel_finish() {
         if [ -z "$initramfs" ] && [ "$NTL_MOMENT" = image ]; then continue; fi
         if [ "$NTL_FAMILY" = debian ]; then
             if command -v update-initramfs >/dev/null; then env -u INITRD update-initramfs -c -k "$version"; fi
-        elif command -v mkinitcpio >/dev/null; then
+        elif command -v mkinitcpio >/dev/null || ! command -v dracut >/dev/null; then
             :
         elif [ "$NTL_FAMILY" = suse ]; then
             dracut --force --no-hostonly --kver "$version" "/boot/initrd-$version"
-        elif command -v dracut >/dev/null; then
+        else
             dracut --force --no-hostonly --kver "$version" "/boot/initramfs-$version.img"
         fi
     done
+    # L'outil est parti avec un retrait demandé : l'initramfs d'avant reste.
+    if [ -n "$initramfs" ] && ! command -v update-initramfs >/dev/null && ! command -v mkinitcpio >/dev/null && ! command -v dracut >/dev/null; then ntl_warn 'Initramfs non refait : son outil est absent.'; fi
     if command -v mkinitcpio >/dev/null && { [ -n "$initramfs" ] || [ "$NTL_MOMENT" != image ]; }; then mkinitcpio -P; fi
     ntl_kernel_menu
 }
