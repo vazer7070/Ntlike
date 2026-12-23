@@ -5,7 +5,8 @@ ntl_arch_boot() {
     local root=$1 hooks='base systemd autodetect microcode modconf kms keyboard sd-vconsole block' disk
     if [ -n "$(ls /dev/md 2>/dev/null)" ]; then
         hooks+=' mdadm_udev'
-        mdadm --detail --scan >>"$root/etc/mdadm.conf"
+        # Un RAID 5 encore en construction compte un disque de réserve, qui n'existera plus.
+        mdadm --detail --scan | sed 's/ spares=[0-9]*//' >>"$root/etc/mdadm.conf"
     fi
     if [ -n "$NTL_LUKS" ]; then hooks+=' sd-encrypt'; fi
     if [ -n "$NTL_PVS" ]; then hooks+=' lvm2'; fi

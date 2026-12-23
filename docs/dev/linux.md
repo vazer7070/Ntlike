@@ -193,7 +193,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 
 **Fedora, Red Hat, openSUSE, Arch.**
 - Étiquette du volume : dracut et Anaconda cherchent le support par elle. La changer (`MediaLabel`) change les menus, `.treeinfo` et la partition EFI ; Agama
-  l'a dans son initrd, Arch cherche un fichier `boot/<date>.uuid`.
+  l'a dans son initrd, Arch cherche un fichier `boot/<date>.uuid`. Une image extraite l'a perdue : `FolderMedia` la lit dans les menus, et `ntl_iso_boot_other`
+  refait la partition EFI et le démarrage.
 - `AnacondaMedia`, `SuseMedia` : `ntlike/auto.ks`, `auto.json` ou `auto.xml`, la charge `ntlike/run.sh`, et une entrée de menu qui les nomme. `install/media.sh` retrouve le
   support de l'installeur monté, démonté ou servi par le réseau (`ntlike/.list`), puis lance `install.sh` dans le système installé.
 - Disques : `storage.sh` choisit et prépare sur le poste. Kickstart : `%pre` écrit la partie `part`. Agama : `inst.script` complète le profil avant `inst.auto`.
@@ -201,7 +202,7 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - Dépôt du support (`rpm.sh`, `RpmMediaPool`) : `ntlike/repo`, paquets et dépendances pris par `dnf` dans un système vide de la même version, index de `createrepo_c`.
 - `LiveRootMedia` (`FedoraLiveMedia`, `ArchisoMedia`) : le système entier est refait dans sa forme (squashfs, erofs, ext4 dans un squashfs) par
   `ntl_live_pack` ; son noyau et son initrd (dracut, mkinitcpio) suivent ceux du système (`ntl_live_kernel`) ; la somme et la signature d'archiso sont refaites ou retirées.
-- SELinux : `ntl_labels` étiquette avec la règle de l'image (`setfiles`) ce que la construction a écrit. Sans `setfiles`, un système installé reçoit
+- SELinux : `ntl_labels` étiquette avec la règle de l'image (`setfiles`) tout le système. Dans un overlay, `setfiles` saute les fichiers sans rien dire : ils lui sont nommés un à un. Sans `setfiles`, un système installé reçoit
   `/.autorelabel` ; pas une session live, qui l'exécuterait à chaque démarrage.
 - Somme inscrite dans l'ISO (`implantisomd5`), que contrôle « Test this media » : refaite par `ntl_media_sum`.
 - Installeur de la session live (`ntl_live_install`) : un `post-scripts/*.ks` d'Anaconda, ou un `shellprocess` de Calamares avant le dernier « umount ».
