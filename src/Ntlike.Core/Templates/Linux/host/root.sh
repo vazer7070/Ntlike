@@ -29,6 +29,7 @@ ntl_enter_root() {
     mount --rbind -- "$NTL_SHARE" "$root/run/ntlike"
     # Une entrée ajoutée plus tard au partage y apparaît ; démonter cette copie ne démonte pas le partage.
     mount --make-rslave -- "$root/run/ntlike"
+    ntl_enter_tools
     if [ -x "$root/usr/bin/dpkg" ]; then ntl_enter_debian; fi
 }
 
@@ -91,6 +92,23 @@ ntl_forget_lent() {
                 { if [ -L "$file" ]; then [ "$(readlink -- "$file")" = "$(readlink -- "$layer")" ]; else cmp -s -- "$file" "$layer"; fi; }; then rm -f -- "$file"; fi
             break
         done < <(find "$base/lower" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -rn)
+    done
+}
+
+# Certaines images n'ont pas awk ou find, qu'emploient les étapes : ceux de cette machine leur sont prêtés, avec leurs bibliothèques.
+ntl_enter_tools() {
+    local file name program bin=$NTL_SHARE/bin
+    for name in awk find; do
+        # shellcheck disable=SC2016
+        if [ -e "$bin/$name" ] || chroot "$NTL_ROOT" /bin/sh -c 'command -v "$1"' sh "$name" >/dev/null 2>&1; then continue; fi
+        program=$(readlink -f -- "$(command -v "$name")") || continue
+        mkdir -p -- "$bin/lib"
+        cp -L -- "$program" "$bin/lib/$name"
+        while IFS= read -r file; do
+            cp -L -- "$file" "$bin/lib/"
+            case ${file##*/} in ld-* | ld[0-9]*) printf '#!/bin/sh\nexec /run/ntlike/bin/lib/%s --library-path /run/ntlike/bin/lib /run/ntlike/bin/lib/%s "$@"\n' "${file##*/}" "$name" >"$bin/$name" ;; esac
+        done < <(ldd "$program" | sed -nE 's|^[^/]*(/[^ ]+) \(0x.*|\1|p')
+        if [ -f "$bin/$name" ]; then chmod 0755 "$bin/$name"; fi
     done
 }
 
