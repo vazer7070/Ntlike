@@ -1,7 +1,8 @@
 # Guide
 
-Les pages, dans l'ordre du menu, puis quatre [exemples complets](#exemples). Rien n'est modifié avant la page **Appliquer** : les pages
-remplissent un preset, un fichier `.ntlike.json` à enregistrer et à réutiliser.
+Les pages, dans l'ordre du menu, puis quatre [exemples complets](#exemples). Les pages remplissent un
+preset, un fichier `.ntlike.json` à enregistrer et à réutiliser ; l'image n'est modifiée que par **Appliquer**. Les pages **FOG**, **PXE** et **WDS**
+agissent aussi directement sur les serveurs, et **Clé USB…** sur la clé.
 
 - [Source](#source) : [Accueil](#accueil), [Source](#page-source), [Télécharger](#télécharger), [Espace de travail](#espace-de-travail)
 - [Alléger](#alléger) : [Composants](#composants), [Tâches planifiées](#tâches-planifiées), [Fichiers](#fichiers)
@@ -19,13 +20,13 @@ remplissent un preset, un fichier `.ntlike.json` à enregistrer et à réutilise
 
 ![Accueil](images/accueil.png)
 
-Ouvrir une image, un preset, ou un des cinq [modèles](presets.md#modèles-fournis). Une image ou un preset se dépose aussi sur la fenêtre.
+Ouvrir une image, un preset, ou un des cinq [modèles](presets.md#modèles-fournis). Une image ou un preset se dépose aussi sur cette page.
 
 ### Page Source
 
 ![Source](images/source.png)
 
-- Ouvrir un ISO, un `.wim`, un `.esd`, un disque virtuel, ou le dossier d'un support.
+- Ouvrir un ISO, un `.wim`, un `.esd`, un `.swm`, ou le dossier d'un support.
 - Cocher les éditions à traiter. Les autres restent dans l'image, sauf si **Sortie** les supprime.
 - **Montage** ouvre une édition en lecture seule : les autres pages montrent alors ce qu'elle contient. C'est facultatif.
   **Lecture-écriture** sert à modifier l'image soi-même, avec d'autres outils.
@@ -141,14 +142,14 @@ Installés sur le poste, après Windows : MSI, EXE, MSIX, winget, Chocolatey, Po
 
 ![Réglages](images/reglages.png)
 
-274 réglages prêts : confidentialité, sécurité, interface, Edge, Windows Update… **Recommandés** en choisit une sélection sûre. **Copier dans
+274 réglages prêts : confidentialité, sécurité, interface, Edge, Windows Update… **Recommandés** choisit ceux que NTLike conseille. **Copier dans
 Registre** transforme un réglage en opérations modifiables.
 
 ### Services
 
 ![Services](images/services.png)
 
-Mode de démarrage, suppression, création. **Conseillés** applique les modes sans risque.
+Mode de démarrage, suppression, création. **Conseillés** applique le mode conseillé aux services sans risque.
 
 ### Registre
 
@@ -244,14 +245,15 @@ Fichiers ajoutés ou retirés à la racine du support ; édition imposée et cl�
 | VHDX | Hyper-V, ou démarrage natif. |
 | **Clé USB…** | Clé d'installation. |
 
-**Supprimer les éditions non traitées** réduit l'image. **Certificat** : un ordinateur dont le firmware ne connaît pas le certificat « Windows
-UEFI CA 2023 » refuse une ISO signée avec lui ; choisir alors celui de 2011.
+**Supprimer les éditions non traitées** réduit l'image. **Certificat** : si un ordinateur
+avec Secure Boot refuse l'ISO, choisir l'autre certificat. Un micrologiciel ancien ne connaît pas « Windows UEFI CA 2023 » ; un poste durci refuse
+« Windows Production PCA 2011 ».
 
 #### Clé USB
 
 ![Clé USB](images/cle-usb.png)
 
-**Tout le disque choisi est effacé**, partitions comprises. Seuls les clés USB et les cartes SD sont proposées ; **Tous les disques** montre aussi
+**Tout le disque choisi est effacé**, partitions comprises. Seuls les disques USB et les cartes SD sont proposés ; **Tous les disques** montre aussi
 les autres. Le disque de Windows, celui de l'image et celui de l'espace de travail sont refusés.
 
 | Partitions | Démarrage | Fichiers de plus de 4 Go |

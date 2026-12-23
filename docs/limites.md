@@ -26,7 +26,8 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 
 | Point | État |
 |---|---|
-| Catalogues de Windows 11, pages d'évaluation, Windows Server 2022 et 2025 | lus sur les serveurs de Microsoft le 23 décembre 2026 |
+| Catalogues de Windows 10 et 11, pages d'évaluation de Windows 11 Entreprise et de Windows Server 2012 R2 à 2022 | lus sur les serveurs de Microsoft le 23 décembre 2026 |
+| Page d'évaluation de Windows Server 2025 | non essayée |
 | Préparation d'un `.esd` avec le vrai DISM | non essayée |
 | Mises à jour en ligne | non essayées avec une vraie construction |
 | Packs de pilotes Dell, HP et Lenovo | non essayés avec de vrais fichiers |
@@ -64,7 +65,7 @@ Seul l'import dans WDS a été essayé. Le démarrage d'un poste par WDS, le kit
 | Clé OEM | Windows n'exécute pas `SetupComplete.cmd` avec une clé du constructeur : logiciels et scripts prévus avant la première session ne s'exécutent pas. |
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |
 | Wi-Fi | Le profil n'est ajouté que si le poste a une carte Wi-Fi. |
-| Kit réseau | Un seul disque ; ni RAID logiciel, ni BitLocker. |
+| Kit réseau | Un seul disque, effacé en entier. BitLocker n'est pas activé. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 
@@ -77,7 +78,7 @@ NTLike prévient et laisse faire. Un retrait ne se répare pas toujours sur le p
 | Magasin de composants réduit | Plus aucune mise à jour, fonctionnalité ni langue. L'image ainsi réduite n'a jamais été démarrée. |
 | Windows Update | Plus de correctifs de sécurité. |
 | Defender, SmartScreen, Sécurité Windows | Plus de protection sans autre antivirus. |
-| WebView2 | Widgets, Outlook, Teams et beaucoup de logiciels ne démarrent plus. |
+| WebView2 | Widgets, Outlook, Teams et d'autres logiciels ne démarrent plus. |
 | Microsoft Store, Programme d'installation d'application | Plus d'applications du Store, plus de winget ni de `.msix`. |
 | WinRE | Plus de réparation du démarrage ni de réinitialisation. |
 | Impression, Bureau à distance, biométrie | Fonctions perdues, y compris pour les logiciels qui les utilisent. |
