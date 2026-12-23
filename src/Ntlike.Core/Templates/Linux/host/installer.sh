@@ -252,9 +252,17 @@ def drop(key, matches):
     index[key] = [(f, t) for f, t in index[key] if not matches(f)]
 
 
+# Système que l'installeur copie : ses paquets n'ont pas à être sur le support.
+base, status = set(), os.path.join(work, "apt/var/lib/dpkg/status")
+if os.path.exists(status):
+    for fields, _ in read_index(status):
+        base.add(fields["package"])
+        base.update(n for group in names(fields.get("provides", "")) for n in group)
+
+
 def broken():
     """Paquets du support dont une dépendance n'est plus offerte."""
-    present, needs = set(), []
+    present, needs = set(base), []
     for key, items in index.items():
         if is_main(key):
             for fields, _ in items:
