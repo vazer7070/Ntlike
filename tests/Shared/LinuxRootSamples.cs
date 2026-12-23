@@ -36,6 +36,25 @@ internal static class LinuxRootSamples
             .File("/var/lib/dpkg/info/cron.list", "/.\n/lib/systemd/system/cron.service\n");
     }
 
+    /// <summary>Système complet : unités, comptes, groupes et quelques fichiers de configuration.</summary>
+    public static FakeLinuxRoot System() => Services()
+        .File("/etc/passwd", """
+            root:x:0:0:root:/root:/bin/bash
+            daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+            games:x:5:60:games:/usr/games:/usr/sbin/nologin
+            www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
+            nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+            ubuntu:x:1000:1000:Ubuntu:/home/ubuntu:/bin/bash
+
+            """.ReplaceLineEndings("\n"))
+        .File("/etc/group", "root:x:0:\nadm:x:4:syslog,ubuntu\nsudo:x:27:ubuntu\ngames:x:60:\nlxd:x:110:ubuntu\nubuntu:x:1000:\n")
+        .File("/etc/ssh/sshd_config", "Include /etc/ssh/sshd_config.d/*.conf\n#PermitRootLogin prohibit-password\nX11Forwarding yes\n")
+        .File("/etc/systemd/logind.conf", "[Login]\n#HandleLidSwitch=suspend\nKillUserProcesses=no\n")
+        .File("/etc/systemd/journald.conf", "[Journal]\n#SystemMaxUse=\n")
+        .File("/etc/default/grub", "GRUB_DEFAULT=0\nGRUB_TIMEOUT_STYLE=hidden\nGRUB_TIMEOUT=0\nGRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash\"\n")
+        .File("/etc/sysctl.conf", "net.ipv4.ip_forward=1\n")
+        .File("/etc/apt/apt.conf.d/20auto-upgrades", "APT::Periodic::Update-Package-Lists \"1\";\nAPT::Periodic::Unattended-Upgrade \"1\";\n");
+
     private static string Unit(string description, string? install, string body = "[Service]\nExecStart=/bin/true") =>
         $"[Unit]\nDescription={description}\n\n{body}\n" + (install is null ? string.Empty : $"\n[Install]\n{install}\n");
 }

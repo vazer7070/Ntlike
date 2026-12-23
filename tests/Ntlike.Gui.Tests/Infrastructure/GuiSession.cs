@@ -10,7 +10,9 @@ using Ntlike.App.ViewModels;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Gui.Infrastructure;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Gui.Tests.Infrastructure;
 
@@ -51,6 +53,7 @@ internal sealed class GuiSession : IDisposable
             services.AddSingleton<IImageInventory>(SampleInventory.Create());
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
             services.AddSingleton<IHostEnvironment>(new HostEnvironment(() => true));
+            services.AddSingleton<ILinuxRootReader>(new FakeLinuxRootReader(_ => LinuxRootSamples.System()));
         });
         Host.Main.Log.EntryAdded += (_, entry) =>
         {
