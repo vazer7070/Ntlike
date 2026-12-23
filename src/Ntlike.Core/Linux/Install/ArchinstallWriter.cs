@@ -137,6 +137,11 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-161", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
         }
 
+        if (install.Firmware != LinuxFirmware.Bios && KickstartStorage.Place(install) is not null)
+        {
+            context.Warn("NTL-LINS-124", "linux.install.bootloader", "En UEFI, le chargeur de démarrage reste sur le disque du système.");
+        }
+
         if (install.Oem)
         {
             context.Warn("NTL-LINS-131", "linux.install.oem", "Compte au premier démarrage : l'installeur d'Arch n'a pas d'assistant.", "Créez un compte dans le preset.");

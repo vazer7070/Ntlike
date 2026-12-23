@@ -98,6 +98,7 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-142", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
         }
 
+        AgamaWriter.CheckPlace(context, install);
         if (install.ThirdParty)
         {
             context.Warn("NTL-LINS-143", "linux.install.thirdParty", "L'installeur de Fedora et de Red Hat n'a ni pilotes propriétaires ni codecs.", "Ajoutez le dépôt RPM Fusion et les paquets voulus dans le preset.");

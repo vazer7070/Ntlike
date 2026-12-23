@@ -80,6 +80,50 @@ public sealed class SuseWritersTests
         Assert.Contains(kept["partitions"]!.AsArray(), p => (string?)p!["search"] == "@PARThome@" && (bool?)p["filesystem"]!["reuseIfPossible"] == true);
     }
 
+    /// <summary>Le disque du chargeur est un disque de plus, que rien n'efface ; un disque déjà choisi garde sa seule entrée.</summary>
+    [Fact]
+    public void Boot_loader_goes_to_its_own_disk()
+    {
+        static void Change(Ntlike.Core.Linux.LinuxOptions o)
+        {
+            Account(o);
+            o.Install.Disk = "/dev/sda";
+            o.Install.EfiMegabytes = 300;
+            o.Install.Bootloader = "sdb";
+        }
+
+        var storage = Agama(Change)["storage"]!;
+        Assert.Equal("boot-disk", (string?)storage["boot"]!["device"]);
+        Assert.Equal(["disk-1", "boot-disk"], storage["drives"]!.AsArray().Select(d => (string?)d!["alias"]));
+        Assert.DoesNotContain("delete", storage["drives"]![1]!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal("/dev/sdb", Yast(Change).Descendants(Y + "boot_custom").Single().Value);
+        if (!LinuxStepTrial.IsAvailable || LinuxStepTrial.Bash("command -v jq").Code != 0)
+        {
+            return;
+        }
+
+        var script = Content(LinuxSamples.Leap16(), Change).Files.Single(f => f.Path == "ntlike/auto.sh").Content!;
+        using var folder = new TemporaryFolder();
+        var profile = folder.Write("auto.json", Agama(Change).ToJsonString());
+        var apart = Run("sda");
+        Assert.Equal(["/dev/sda", "/dev/sdb"], apart["drives"]!.AsArray().Select(d => (string?)d!["search"]));
+        var same = Run("sdb");
+        Assert.Equal("disk-1", (string?)same["boot"]!["device"]);
+        var drive = Assert.Single(same["drives"]!.AsArray())!;
+        Assert.Equal(3, drive["partitions"]!.AsArray().Count);
+        Assert.Contains(drive["partitions"]!.AsArray(), p => (string?)p!["id"] == "esp");
+
+        JsonNode Run(string chosen)
+        {
+            const string Fakes = "lsblk() { echo 'disk '; };\n";
+            var body = script[script.IndexOf("# ntl_profile_disks", StringComparison.Ordinal)..].Replace("\nntl_profile_product\n", "\n", StringComparison.Ordinal)
+                .Replace("ntl_disk_choose path", $"NTL_DISKS=/dev/{chosen}; : path", StringComparison.Ordinal).Replace("/run/ntlike", folder.Path, StringComparison.Ordinal);
+            var (code, text) = LinuxStepTrial.Bash($"{Fakes}ntl_edits=(-e ''); ntl_boot_number=''; ntl_profile='{profile}'\n{body}");
+            Assert.True(code == 0, text);
+            return JsonNode.Parse(File.ReadAllText(folder.Path + "/profile.json"))!["storage"]!;
+        }
+    }
+
     [Fact]
     public void Agama_starts_by_a_script_that_chooses_the_disks()
     {

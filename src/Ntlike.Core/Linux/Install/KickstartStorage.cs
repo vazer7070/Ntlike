@@ -31,6 +31,7 @@ internal static partial class KickstartStorage
         text.Append(CultureInfo.InvariantCulture, $"file={IncludeFile}\n: >$file\n");
         var place = Place(answers.Install);
         text.Append(CultureInfo.InvariantCulture, $"boot={(place is null ? "$1" : $"$(ntl_boot_disk {LinuxShell.Quote(place)})")}\n");
+        text.Append("if [ -z \"$boot\" ]; then echo 'NTLike : disque du chargeur de démarrage introuvable.'; fi\n");
         text.Append(CultureInfo.InvariantCulture, $"if [ $# = {count} ] && [ -n \"$boot\" ]; then\ncat >$file <<'NTLIKE'\n");
         text.AppendJoin('\n', Commands(answers, passphrase)).Append("\nNTLIKE\n");
         text.Append("""
@@ -85,19 +86,25 @@ internal static partial class KickstartStorage
     }
 
     /// <summary><c>ntl_boot_disk CHEMIN</c> : ce disque, ou celui de la partition ; rien s'il manque.</summary>
-    private const string BootDisk = """
+    internal const string BootDisk = """
         ntl_boot_disk() {
             local device=$1 type parent
             case $device in '') return ;; /dev/*) ;; *) device=/dev/$device ;; esac
             device=$(readlink -f "$device")
             read -r type parent <<<"$(lsblk -dnr -o TYPE,PKNAME "$device" 2>/dev/null)"
-            case $type in '') echo "NTLike : disque du chargeur de démarrage introuvable : $1" >&2 ;; part) echo "/dev/$parent" ;; *) echo "$device" ;; esac
+            case $type in '') ;; part) echo "/dev/$parent" ;; *) echo "$device" ;; esac
         }
 
         """;
 
     /// <summary>Disque ou partition donné pour le chargeur de démarrage ; null sans choix, ou sans chargeur.</summary>
-    private static string? Place(LinuxInstallOptions install) => install.Bootloader?.Trim() is { Length: > 0 } place && place != "none" ? place : null;
+    internal static string? Place(LinuxInstallOptions install) => install.Bootloader?.Trim() is { Length: > 0 } place && place != "none" ? place : null;
+
+    /// <summary>Partition, et non disque : Anaconda et Agama n'acceptent qu'un disque.</summary>
+    internal static bool IsPartition(string? place) => place is not null && Partition().IsMatch(place);
+
+    [GeneratedRegex(@"^(/dev/)?(([shv]|xv)d[a-z]+[0-9]+|(nvme|mmcblk|nbd)[0-9n]+p[0-9]+)$|-part[0-9]+$|/by-(uuid|label|partuuid|partlabel)/", RegexOptions.CultureInvariant)]
+    private static partial Regex Partition();
 
     /// <summary>Partition gardée désignée par un chemin, une étiquette ou un UUID : son disque n'est connu que sur le poste.</summary>
     private static bool IsNamed(LinuxVolume volume) => Existing(volume) is not null && Number(volume.Partition) is null;

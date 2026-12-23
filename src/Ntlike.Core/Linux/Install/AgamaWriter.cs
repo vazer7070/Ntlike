@@ -124,6 +124,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(install);
         CheckCommon(context, install, ["zfs"]);
+        CheckPlace(context, install);
         if (!string.IsNullOrWhiteSpace(install.Extra) && AnswerJson.Parse(install.Extra) is null)
         {
             context.Error("NTL-LINS-152", "linux.install.extra", "Ajout illisible : Agama attend un objet JSON.");
@@ -154,6 +155,15 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         if (install.ThirdParty)
         {
             context.Warn("NTL-LINS-153", "linux.install.thirdParty", "L'installeur d'openSUSE et de SUSE n'a ni pilotes propriétaires ni codecs.", "Ajoutez le dépôt Packman ou celui du constructeur et les paquets voulus dans le preset.");
+        }
+    }
+
+    /// <summary>Anaconda et Agama installent le chargeur sur un disque entier.</summary>
+    internal static void CheckPlace(LinuxCheckContext context, LinuxInstallOptions install)
+    {
+        if (KickstartStorage.IsPartition(KickstartStorage.Place(install)))
+        {
+            context.Warn("NTL-LINS-119", "linux.install.bootloader", "Chargeur de démarrage sur une partition : son disque sera employé.");
         }
     }
 
@@ -399,6 +409,10 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         if (!storage.IsAsked)
         {
             text.Append(Disks(answers));
+            if (KickstartStorage.Place(answers.Install) is { } place)
+            {
+                text.Append(KickstartStorage.BootDisk).Append(CultureInfo.InvariantCulture, $"ntl_profile_boot \"$(ntl_boot_disk {LinuxShell.Quote(place)})\"\n");
+            }
         }
 
         return text.Append("ntl_profile_write ").Append(Profile).Append('\n').ToString();
@@ -441,9 +455,11 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         // Agama ajoute lui-même les partitions de démarrage du micrologiciel, sauf si le preset en donne la taille.
         var volumes = storage.Volumes.Where(v => !v.IsLogical && v.Kind != LinuxVolumeKind.BiosBoot && (v.Kind != LinuxVolumeKind.Efi || v.Partition is not null || install.EfiMegabytes is not null)).ToList();
         var array = new JsonArray();
+        var (hasBoot, boot) = (KickstartStorage.Place(install) is not null, new JsonArray());
         foreach (var volume in volumes)
         {
-            var place = level is null || volume.Kind == LinuxVolumeKind.Efi ? partitions[volume.Disk] : array;
+            var isMoved = hasBoot && volume.Kind == LinuxVolumeKind.Efi && string.IsNullOrWhiteSpace(volume.Partition?.Device);
+            var place = isMoved ? boot : level is null || volume.Kind == LinuxVolumeKind.Efi ? partitions[volume.Disk] : array;
             place.Add((JsonNode)Volume(volume, volume.IsEncrypted ? passphrase : null, isPartition: true));
         }
 
@@ -477,9 +493,21 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
         var root = new JsonObject
         {
-            ["boot"] = install.Bootloader?.Trim() == "none" ? new JsonObject { ["configure"] = false } : new JsonObject { ["configure"] = true, ["device"] = "disk-1" },
+            ["boot"] = install.Bootloader?.Trim() == "none" ? new JsonObject { ["configure"] = false } : new JsonObject { ["configure"] = true, ["device"] = hasBoot ? "boot-disk" : "disk-1" },
             ["drives"] = new JsonArray([.. disks.Select(d => (JsonNode)Drive(d, partitions[d], storage.KeepsExisting))]),
         };
+        if (hasBoot)
+        {
+            // Disque du chargeur : rien n'y est effacé. « ntl_profile_boot » le réunit à un disque choisi si c'est le même.
+            var drive = new JsonObject { ["search"] = "@BOOTDISK@", ["alias"] = "boot-disk" };
+            if (boot.Count > 0)
+            {
+                drive["partitions"] = boot;
+            }
+
+            root["drives"]!.AsArray().Add((JsonNode)drive);
+        }
+
         if (level is not null)
         {
             root["mdRaids"] = new JsonArray(new JsonObject { ["name"] = "system", ["level"] = level, ["devices"] = AnswerJson.Array(disks.Select(d => string.Create(CultureInfo.InvariantCulture, $"raid-{d}"))), ["partitions"] = array });

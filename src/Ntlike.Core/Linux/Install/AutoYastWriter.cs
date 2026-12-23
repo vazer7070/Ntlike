@@ -44,6 +44,10 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         {
             root.Add(E("bootloader", E("loader_type", "none")));
         }
+        else if (KickstartStorage.Place(answers.Install) is { } place)
+        {
+            root.Add(Map("bootloader", Map("global", E("boot_custom", place.StartsWith('/') ? place : "/dev/" + place))));
+        }
 
         if (!answers.Storage.IsAsked)
         {
@@ -108,6 +112,11 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(install);
         AgamaWriter.CheckCommon(context, install, ["zfs", "f2fs", "jfs"]);
+        if (install.Firmware != LinuxFirmware.Bios && KickstartStorage.Place(install) is not null)
+        {
+            context.Warn("NTL-LINS-124", "linux.install.bootloader", "En UEFI, le chargeur de démarrage reste sur le disque du système.", "En BIOS, un disque GPT doit avoir une partition de démarrage pour GRUB.");
+        }
+
         if (!string.IsNullOrWhiteSpace(install.Extra) && Extra(install.Extra) is null)
         {
             context.Error("NTL-LINS-152", "linux.install.extra", "Ajout illisible : AutoYaST attend des sections XML.");
