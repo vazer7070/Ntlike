@@ -242,7 +242,7 @@ public class FogClientPlannerTests
         _ = DeploymentPlanner.ApplyToImage(context).ToList();
 
         var run = PowerShellRunner.Run(
-            """
+            PowerShellRunner.Connect(server.Url) + """
             $ErrorActionPreference = 'Stop'
             $env:TEMP = $PSScriptRoot
             $env:SystemRoot = $PSScriptRoot

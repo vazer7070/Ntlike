@@ -43,6 +43,8 @@ public sealed partial class LinuxExplorerViewModel : ObservableObject
     private readonly LatestTask _searching = new();
     private List<LinuxFileRow>? _results;
     private Names _names = new(new Dictionary<int, string>(), new Dictionary<int, string>());
+    private Task _root = Task.CompletedTask;
+    private int _rootVersion = -1;
     private int _readings;
     private int _version;
     private long _unique;
@@ -145,9 +147,11 @@ public sealed partial class LinuxExplorerViewModel : ObservableObject
             return;
         }
 
-        if (!_folders.ContainsKey("/") && _readings == 0)
+        // Une lecture commencée pour un autre système ne montrera rien.
+        if (!_folders.ContainsKey("/") && (_root.IsCompleted || _rootVersion != _version))
         {
-            Loading = LoadAsync("/");
+            _rootVersion = _version;
+            Loading = _root = LoadAsync("/");
         }
 
         await Loading;

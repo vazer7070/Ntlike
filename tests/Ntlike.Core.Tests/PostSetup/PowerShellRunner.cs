@@ -27,6 +27,11 @@ internal static class PowerShellRunner
     private static readonly Lazy<string?> Pwsh = new(Find);
 
     /// <summary>
+    /// Ligne à exécuter avant de remplacer <c>%SystemRoot%</c> : Windows y cherche ses fournisseurs réseau à la première connexion.
+    /// </summary>
+    public static string Connect(string url) => $"try {{ [void][Net.WebRequest]::Create('{url}').GetResponse() }} catch {{ }}\n";
+
+    /// <summary>
     /// Écrit le script (UTF-8 avec BOM) dans un dossier temporaire et l'exécute. Sans <c>exit</c> explicite, le code de sortie
     /// est 0 (1 après une erreur bloquante), quels que soient les programmes lancés par le script.
     /// </summary>

@@ -41,6 +41,10 @@ public class PagesTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
+    /// <summary>De deux scénarios du même nom, un seul serait essayé.</summary>
+    [Fact]
+    public void ScenarioNamesAreUnique() => Assert.Empty(GuiScenario.All.GroupBy(s => s.Name).Where(g => g.Count() > 1).Select(g => g.Key));
+
     [Fact]
     public void EveryPageHasAViewCreatedByTheLocator()
     {
