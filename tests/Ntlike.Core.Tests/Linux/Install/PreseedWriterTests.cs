@@ -21,6 +21,7 @@ public sealed class PreseedWriterTests
         Assert.Contains("d-i debian-installer/locale select fr_FR.UTF-8\n", text);
         Assert.Contains("d-i netcfg/hostname string poste\n", text);
         Assert.Contains("d-i netcfg/no_default_route boolean true\n", text);
+        Assert.Contains("d-i netcfg/get_nameservers string\n", text);
         Assert.Contains("d-i netcfg/dhcp_options select Do not configure the network at this time\n", text);
         Assert.Contains("d-i passwd/username string paul\n", text);
         Assert.Contains("d-i passwd/user-password-crypted password $6$", text);

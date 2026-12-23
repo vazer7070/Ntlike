@@ -180,12 +180,10 @@ public sealed class PreseedWriter : LinuxAnswerWriter
 
         if (link is { Dhcp: false } && link.Addresses.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a))?.Trim() is { } address)
         {
-            var dns = link.DnsServers.Count > 0 ? link.DnsServers : options.DnsServers;
             text.Line("netcfg/disable_autoconfig", true);
             text.Line("netcfg/get_ipaddress", "string", address.Split('/')[0]);
             text.Line("netcfg/get_netmask", "string", Mask(address));
             text.Line("netcfg/get_gateway", "string", link.Gateways.FirstOrDefault(g => !string.IsNullOrWhiteSpace(g))?.Trim() ?? "none");
-            text.Line("netcfg/get_nameservers", "string", string.Join(' ', dns.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d.Trim())));
             text.Line("netcfg/confirm_static", true);
         }
         else if (options.Wifi.FirstOrDefault(w => !string.IsNullOrWhiteSpace(w.Ssid)) is { } wifi && options.Interfaces.Count == 0)
@@ -198,6 +196,10 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             text.Line("netcfg/wireless_security_type", "select", key is null ? "wep/open" : "wpa");
             text.Line(key is null ? "netcfg/wireless_wep" : "netcfg/wireless_wpa", "string", key);
         }
+
+        // Demandés aussi quand le serveur DHCP n'en donne pas : même vides, la question n'est plus posée.
+        var dns = link is { DnsServers.Count: > 0 } ? link.DnsServers : options.DnsServers;
+        text.Line("netcfg/get_nameservers", "string", string.Join(' ', dns.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d.Trim())));
 
         // Réseau absent, sans serveur DHCP ou sans routeur : l'installation continue avec ce que porte le support.
         text.Line("netcfg/no_default_route", true);
