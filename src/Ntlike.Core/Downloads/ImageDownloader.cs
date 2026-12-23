@@ -166,6 +166,7 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
                 Sha256 = entry.Sha256,
                 Sha1 = entry.Sha1,
                 Checksum = entry.Checksum,
+                IsMirrored = entry.Linux is not null,
                 AllowInsecure = entry.AllowInsecure,
                 Language = entry.Image?.Language,
                 ExtraSpace = entry.NeedsPreparation && canPrepare ? MediaPreparer.EstimateSpace(entry.Size ?? 0) : 0,

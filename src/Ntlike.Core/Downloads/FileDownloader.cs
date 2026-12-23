@@ -33,6 +33,11 @@ public sealed record DownloadRequest
     /// <summary>Empreinte à contrôler ; null si aucune n'est connue.</summary>
     internal string? Expected => (Sha256 ?? Sha1 ?? Checksum)?.Trim().ToLowerInvariant();
 
+    /// <summary>
+    /// L'adresse mène à plusieurs miroirs, dont chacun donne sa propre marque de version : une reprise ne s'y fie pas si une empreinte est connue.
+    /// </summary>
+    public bool IsMirrored { get; init; }
+
     /// <summary>Accepte une adresse http sans empreinte.</summary>
     public bool AllowInsecure { get; init; }
 
@@ -436,8 +441,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
         {
             using var stall = new StallGuard(_options, cancellationToken);
 
-            // Un redirecteur peut changer de miroir, donc de marque de version : une empreinte connue garantit mieux le contenu.
-            var validator = _checksum is null ? _validator : null;
+            var validator = _request.IsMirrored && _checksum is not null ? null : _validator;
             await using var content = await stall.RunAsync(token => _origin.OpenAsync(_position, validator, token)).ConfigureAwait(false);
             Accept(content);
             if (content.Offset == _position && content.Total == _position)

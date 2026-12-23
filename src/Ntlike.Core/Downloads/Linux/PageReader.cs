@@ -87,13 +87,8 @@ internal sealed class PageReader(HttpClient http, string cacheFolder, TimeProvid
             }
             catch (DownloadException ex)
             {
-                if (copy is not null)
-                {
-                    return Use(copy, address, report);
-                }
-
                 report.Fail(address.Host, ex.Message);
-                return null;
+                return copy is null ? null : Use(copy, address, report);
             }
         }
         finally
