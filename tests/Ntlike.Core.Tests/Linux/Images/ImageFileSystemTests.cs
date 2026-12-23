@@ -74,6 +74,16 @@ public sealed class ImageFileSystemTests
         Assert.Throws<FileNotFoundException>(() => root.OpenRead("/etc/b"));
     }
 
+    [Fact]
+    public void A_layer_can_remove_more_files_than_it_has()
+    {
+        // Couche d'une langue du bureau Ubuntu : des milliers de marques, liées entre elles.
+        var names = Enumerable.Range(0, 1000).Select(i => $"/usr/share/liste/{i:D4}").ToArray();
+        var low = names.Aggregate(new FakeLinuxRoot().File("/usr/share/liste/reste"), (root, name) => root.File(name));
+        using var root = Open(TestSquashFs.Write(low), TestSquashFs.Write(new FakeLinuxRoot().Directory("/usr/share/liste"), names));
+        Assert.Equal(["reste"], root.List("/usr/share/liste").Select(e => e.Name));
+    }
+
     [Theory]
     [InlineData("squashfs-gzip.img")]
     [InlineData("squashfs-xz.img")]

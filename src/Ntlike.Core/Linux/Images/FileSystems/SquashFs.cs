@@ -9,6 +9,9 @@ namespace Ntlike.Core.Linux.Images.FileSystems;
 internal sealed class SquashFs : ImageFileSystem
 {
     private const int SuperBlockSize = 96;
+    /// <summary>Un dossier peut avoir plus de noms que l'image n'a d'éléments : overlayfs lie toutes ses marques de retrait entre elles.</summary>
+    private const int MaxNames = 8_000_000;
+
     private const int MetadataSize = 8192;
     private const uint StoredBlock = 1 << 24;
     private const uint NoFragment = uint.MaxValue;
@@ -20,7 +23,6 @@ internal sealed class SquashFs : ImageFileSystem
     private readonly BlockCache<Metadata> _metadata = new(16 * 1024 * 1024, m => m.Data.Length);
     private readonly BlockCodec _codec = new();
     private readonly int _blockSize;
-    private readonly uint _inodeCount;
     private readonly long _inodes;
     private readonly long _directories;
     private readonly long[] _fragments;
@@ -38,7 +40,7 @@ internal sealed class SquashFs : ImageFileSystem
         var info = SquashFsInfo.Read(source) ?? throw new InvalidDataException("Ce n'est pas un système de fichiers squashfs 4.");
         var head = source.Read(0, SuperBlockSize);
         Compression = info.Compression;
-        (_blockSize, _inodeCount) = (info.BlockSize, info.Inodes);
+        _blockSize = info.BlockSize;
         if (info.UsedBytes > source.Length)
         {
             throw ImageSource.Truncated();
@@ -96,7 +98,7 @@ internal sealed class SquashFs : ImageFileSystem
             remaining -= 12;
             var count = BinaryPrimitives.ReadUInt32LittleEndian(buffer) + 1L;
             long block = BinaryPrimitives.ReadUInt32LittleEndian(buffer[4..]);
-            if (count > 256 || result.Count > _inodeCount)
+            if (count > 256 || result.Count > MaxNames)
             {
                 throw Damaged("dossier illisible");
             }

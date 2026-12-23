@@ -19,6 +19,9 @@ internal static class TestSquashFs
         var inodes = new MemoryStream();
         var directories = new MemoryStream();
         uint count = 0;
+
+        // Comme overlayfs, une seule marque de retrait à plusieurs noms.
+        (long Reference, uint Number, int Type) mark = removed.Length > 0 ? WriteInode(5, 0x2000, [.. BitConverter.GetBytes(removed.Length), .. new byte[4]]) : default;
         var (reference, _, _) = WriteDirectory("");
 
         var output = data;
@@ -70,7 +73,7 @@ internal static class TestSquashFs
         {
             var items = root.List(path.Length == 0 ? "/" : path)
                 .Select(e => (e.Name, Place: e.Type == LinuxEntryType.Directory ? WriteDirectory(path + "/" + e.Name) : WriteItem(path + "/" + e.Name, e)))
-                .Concat(removed.Where(r => r[..r.LastIndexOf('/')] == path).Select(r => (Name: r[(r.LastIndexOf('/') + 1)..], Place: WriteInode(5, 0x2000, [.. BitConverter.GetBytes(1), .. new byte[4]]))))
+                .Concat(removed.Where(r => r[..r.LastIndexOf('/')] == path).Select(r => (Name: r[(r.LastIndexOf('/') + 1)..], Place: mark)))
                 .OrderBy(i => i.Name, StringComparer.Ordinal)
                 .ToList();
             var start = Place(directories);
