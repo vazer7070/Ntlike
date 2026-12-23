@@ -220,7 +220,7 @@ ntl_ssh() {
                 if ntl_live; then systemctl stop "$unit" || true; fi
             done < <(ntl_ssh_units) ;;
     esac
-    if [ "$NTL_MOMENT" = image ]; then ntl_ssh_keys; fi
+    if [ "$NTL_MOMENT" = image ] && ! compgen -G '/etc/ssh/ssh_host_*_key' >/dev/null; then ntl_ssh_keys; fi
     if ntl_live && [ "$enabled" != 0 ]; then
         systemctl daemon-reload
         while IFS= read -r unit; do systemctl try-restart "$unit" || true; done < <(ntl_ssh_units)
@@ -228,16 +228,25 @@ ntl_ssh() {
     fi
 }
 
-# Clés de l'ordinateur retirées de l'image : chaque poste crée les siennes à son démarrage.
+# Clés faites pendant la construction, au nom de la machine qui construit, retirées de l'image (ntl_close_layers) : chaque poste crée les siennes
+# à son démarrage. Celles que l'image avait, ou que l'utilisateur a copiées, restent.
 ntl_ssh_keys() {
+    local file unit
     command -v ssh-keygen >/dev/null || return 0
-    rm -f -- /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
+    for file in /etc/ssh/ssh_host_*_key.pub; do
+        if [ -f "$file" ] && [[ $(<"$file") == *" root@$(uname -n)" ]]; then rm -f -- "$file" "${file%.pub}"; fi
+    done
     [ -n "$(ntl_ssh_units)" ] || return 0
-    if [ -e /usr/lib/systemd/system/sshd-keygen.target ] || [ -e /usr/lib/systemd/system/sshd-keygen.service ] || [ -e /usr/lib/systemd/system/sshdgenkeys.service ]; then return 0; fi
+    # Service de la distribution, sauf celui qui ne sert qu'aux images sans identifiant de machine (Debian, Ubuntu).
+    for unit in sshd-keygen.target sshd-keygen.service sshdgenkeys.service; do
+        if [ -e "/usr/lib/systemd/system/$unit" ] && ! grep -q '^ConditionFirstBoot=' "/usr/lib/systemd/system/$unit"; then return 0; fi
+    done
     ntl_write /etc/systemd/system/ntlike-ssh-keys.service 0644 '[Unit]
 Description=Clés SSH de cet ordinateur
 Before=ssh.service sshd.service
-ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+ConditionPathExists=|!/etc/ssh/ssh_host_rsa_key
+ConditionPathExists=|!/etc/ssh/ssh_host_ecdsa_key
+ConditionPathExists=|!/etc/ssh/ssh_host_ed25519_key
 
 [Service]
 Type=oneshot

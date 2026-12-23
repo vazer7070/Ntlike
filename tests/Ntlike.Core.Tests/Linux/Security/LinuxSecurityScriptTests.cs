@@ -101,4 +101,25 @@ public sealed class LinuxSecurityScriptTests
             return PresetValidator.Validate(preset).Select(i => i.Code);
         }
     }
+
+    /// <summary>Seules les clés faites par la machine qui construit partent ; chaque poste fait les siennes.</summary>
+    [NonWindowsFact]
+    public void Host_keys_of_the_builder_are_made_again()
+    {
+        using var trial = new LinuxStepTrial();
+        var name = LinuxStepTrial.Bash("uname -n").Text.Trim();
+        foreach (var (key, comment) in new[] { ("rsa", $"root@{name}"), ("ecdsa", $"root@{name}"), ("ed25519", "root@serveur-de-la-salle") })
+        {
+            trial.WithFile($"/etc/ssh/ssh_host_{key}_key", key).WithFile($"/etc/ssh/ssh_host_{key}_key.pub", $"ssh-{key} AAAA {comment}\n");
+        }
+
+        const string tools = "ssh-keygen() { :; }\nsystemctl() { echo \"$@\"; }\nntl_ssh_units() { echo ssh.service; }";
+        trial.WithFile("/usr/lib/systemd/system/sshd-keygen.service", "[Unit]\nConditionFirstBoot=yes\n");
+        Assert.Equal("enable ntlike-ssh-keys.service\n", trial.InRoot(tools, "ntl_ssh_keys"));
+        Assert.Equal(["ssh_host_ed25519_key", "ssh_host_ed25519_key.pub"], Directory.GetFiles(trial.In("/etc/ssh")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Contains("ConditionPathExists=|!", trial.Read("/etc/systemd/system/ntlike-ssh-keys.service"), StringComparison.Ordinal);
+
+        trial.WithFile("/usr/lib/systemd/system/sshd-keygen.target");
+        Assert.Equal(string.Empty, trial.InRoot(tools, "ntl_ssh_keys"));
+    }
 }
