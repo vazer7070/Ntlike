@@ -178,3 +178,60 @@ ntl_service_default() {
     mkdir -p "$NTL_TARGET/etc/systemd/system"
     ln -sfn -- "$file" "$NTL_TARGET/etc/systemd/system/default.target"
 }
+
+# ntl_service_path NOM : fichier de l'unité dans /etc.
+ntl_service_path() { if [[ $1 == user/* ]]; then printf '/etc/systemd/user/%s' "${1#user/}"; else printf '/etc/systemd/system/%s' "$1"; fi; }
+
+# ntl_service_write NOM CONTENU : unité ajoutée, ou à la place de celle du système.
+ntl_service_write() {
+    local path
+    path=$(ntl_service_path "$1")
+    # Un lien (alias, unité bloquée) serait suivi : /dev/null recevrait le contenu.
+    if [ -L "$NTL_TARGET$path" ]; then rm -f -- "$NTL_TARGET$path"; fi
+    ntl_write "$path" 0644 "$2"
+    ntl_service_verify "$path"
+}
+
+# ntl_service_override NOM CONTENU : complément, comme « systemctl edit ».
+ntl_service_override() {
+    local path
+    path=$(ntl_service_path "$1")
+    [ -n "$(ntl_service_find "$1")" ] || [[ $1 == *@.* ]] || ntl_warn "Unité absente, complément écrit : $1"
+    ntl_write "$path.d/override.conf" 0644 "$2"
+}
+
+# Fautes que systemd signalerait au démarrage.
+ntl_service_verify() {
+    local line
+    command -v systemd-analyze >/dev/null || return 0
+    { SYSTEMD_LOG_COLOR=0 systemd-analyze verify --man=no "$NTL_TARGET$1" 2>&1 || true; } | while IFS= read -r line; do
+        case $line in *"$1:"[0-9]* | *"${1##*/}:"[0-9]*) ntl_warn "${line#"$NTL_TARGET"}" ;; esac
+    done
+}
+
+# ntl_service_task NOM COMPTE RATTRAPAGE MOMENTS COMMANDE : minuterie, service et programme.
+ntl_service_task() {
+    local program=/usr/local/lib/ntlike/$1 line
+    ntl_write "$program" 0755 "$5"
+    ntl_write "/etc/systemd/system/$1.service" 0644 "[Unit]
+Description=$1
+
+[Service]
+Type=oneshot
+User=$2
+ExecStart=$program
+"
+    ntl_write "/etc/systemd/system/$1.timer" 0644 "[Unit]
+Description=$1
+
+[Timer]
+${4}Persistent=$3
+
+[Install]
+WantedBy=timers.target
+"
+    command -v systemd-analyze >/dev/null || return 0
+    while IFS= read -r line; do
+        case $line in OnCalendar=*) systemd-analyze calendar "${line#*=}" >/dev/null 2>&1 || ntl_warn "Tâche $1 : systemd refuse le moment « ${line#*=} »" ;; esac
+    done <<<"$4"
+}

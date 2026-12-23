@@ -75,6 +75,11 @@ ntl_identity_host_token() {
     ntl_identity_host "$name"
 }
 
+# Au premier démarrage, cloud-init applique les choix faits dans l'installeur : ceux du preset passent après lui.
+ntl_identity_after_cloud_init() {
+    if [ -e /usr/lib/systemd/system/cloud-config.service ] && [ -d /run/systemd/system ]; then timeout 300 systemctl start cloud-config.service || true; fi
+}
+
 # Langues.
 
 ntl_identity_locale_known() {

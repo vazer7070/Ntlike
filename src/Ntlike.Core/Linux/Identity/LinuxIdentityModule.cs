@@ -152,12 +152,12 @@ public sealed partial class LinuxIdentityModule : LinuxModule
         context.Image.HasRoot && context.Image.Installer != LinuxInstaller.None && context.Target.Kind == LinuxTargetKind.Installed;
 
     /// <summary>Moments où refaire ce que l'installeur réécrit.</summary>
-    /// <remarks>Avec le fichier de réponses de l'utilisateur, cloud-init peut encore poser d'autres valeurs au premier démarrage.</remarks>
+    /// <remarks>Sans les réponses de NTLike, cloud-init pose encore au premier démarrage la langue et l'heure choisies dans l'installeur.</remarks>
     internal static IEnumerable<LinuxMoment> Moments(LinuxPlanContext context) => !IsRewritten(context)
         ? [LinuxMoment.Image]
-        : context.Options.Install is { Enabled: true, AnswerFile.Length: > 0 }
-            ? [LinuxMoment.Image, LinuxMoment.Install, LinuxMoment.FirstBoot]
-            : [LinuxMoment.Image, LinuxMoment.Install];
+        : context.Options.Install is { Enabled: true, AnswerFile: null or "" }
+            ? [LinuxMoment.Image, LinuxMoment.Install]
+            : [LinuxMoment.Image, LinuxMoment.Install, LinuxMoment.FirstBoot];
 
     private static IEnumerable<LinuxStep> Region(LinuxPlanContext context, LinuxIdentityOptions identity, List<string> languages)
     {
@@ -199,7 +199,7 @@ public sealed partial class LinuxIdentityModule : LinuxModule
         {
             foreach (var moment in Moments(context))
             {
-                yield return Step("region", "Nom, langue et heure", moment, body, lines);
+                yield return Step("region", "Nom, langue et heure", moment, moment == LinuxMoment.FirstBoot ? ["ntl_identity_after_cloud_init", .. body] : body, lines);
             }
         }
 
