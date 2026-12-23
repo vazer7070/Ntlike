@@ -68,6 +68,9 @@ public sealed class PowerShellScriptExporter
     /// <summary>Modèle des fonctions communes du script.</summary>
     public const string PreludeTemplate = "Execution/ScriptPrelude.ps1";
 
+    /// <summary>Droits des dossiers de travail (C#), compilés par le script lui-même.</summary>
+    private const string FolderRightsTemplate = "Execution/FolderRights.cs";
+
     /// <summary>Extension du script exporté.</summary>
     public const string FileExtension = ".ps1";
 
@@ -609,6 +612,7 @@ public sealed class PowerShellScriptExporter
             script.Line("$script:NtlTakeown = " + Literal(_tools.TakeownPath));
             script.Line("$script:NtlCommandProcessor = " + Literal(_tools.CommandProcessorPath));
             script.Line("$script:NtlMountDirectory = " + Literal(_plan.Layout.MountDirectory));
+            script.Line("$script:NtlWorkFolders = " + StringArray(WorkspaceFolders.Names.Select(name => WinPath.Combine(_plan.Layout.Root, name))));
             script.Line("$script:NtlHiveMounts = " + StringArray(OfflineHives.AllMountedRoots));
             script.Line("$script:NtlPlanErrors = " + StringArray(Errors.Select(IssueText)));
             if (RunsNtlike)
@@ -660,6 +664,15 @@ public sealed class PowerShellScriptExporter
             {
                 script.Raw(line.TrimEnd());
             }
+
+            script.Raw(string.Empty);
+            script.Raw("$script:NtlFolderRightsSource = @'");
+            foreach (var line in ActionText.SplitLines(EmbeddedTemplates.ReadText(FolderRightsTemplate).TrimEnd()))
+            {
+                script.Raw(line);
+            }
+
+            script.Raw("'@");
         }
 
         private void WriteMain(CodeBlock script)

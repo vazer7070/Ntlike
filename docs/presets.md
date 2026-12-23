@@ -689,9 +689,13 @@ Propriétés qui contiennent un secret :
 | `unattend.autoLogon.password` | Mot de passe de l'ouverture de session automatique. |
 | `domain.password` | Mot de passe du compte de jonction au domaine. |
 | `domain.machinePassword` | Mot de passe d'un compte ordinateur créé à l'avance (avec `domain.unsecureJoin`). |
+| `additions.certificates[].password` | Mot de passe d'un certificat (`.pfx`). |
+| `additions.wifiProfiles[].key` | Clé d'un réseau Wi-Fi. |
+| `postSetup.software[].secretArguments`, `postSetup.scripts[].secretArguments` | Arguments secrets d'un logiciel ou d'un script. |
 | `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
 | `deployment.fog.publish.password` | Mot de passe du compte de l'interface web de FOG. |
+| `deployment.fog.ssh.password` | Mot de passe SSH du serveur FOG, ou phrase secrète de la clé privée. |
 | `deployment.wds.clientPassword` | Mot de passe du client WDS (écrit dans le fichier de réponses du client seulement avec `allowHandsFreeOverride`). |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
@@ -705,7 +709,7 @@ Où se retrouvent les secrets une fois la construction faite :
   nombre d'usages limités.
 - **WDS** : le partage REMINST, qui contient les images et leur fichier de réponses (`ImageUnattend.xml`), est lisible par
   tout utilisateur authentifié du domaine. NTLike n'associe pas à l'image un fichier de réponses qui contient un mot de
-  passe, mais les secrets intégrés à l'image elle-même y sont lisibles.
+  passe, sauf avec `wds.attachUnattendSecrets` ; les secrets intégrés à l'image elle-même y sont lisibles dans tous les cas.
 - **Kit réseau** : le mot de passe du partage n'est stocké dans le kit WinPE qu'avec `embedSharePassword` ; sinon il est
   demandé à chaque démarrage.
 

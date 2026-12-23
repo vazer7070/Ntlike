@@ -193,6 +193,47 @@ public sealed class PhysicalFileSystem : IFileSystem
         }
     }
 
+    /// <inheritdoc />
+    public string? RestrictDirectory(string path, bool contents)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return OperatingSystem.IsWindows() && FolderRights.Restrict(path, contents) is { Length: > 0 } note ? note : null;
+    }
+
+    /// <inheritdoc />
+    public IDisposable WriteHeldText(string path, string content, TextFileEncoding encoding)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(content);
+        var bytes = TextFileEncodings.GetBytes(content, encoding, path);
+        EnsureParentDirectory(path);
+
+        // Fichier neuf : celui qu'un autre compte aurait préparé lui appartiendrait encore.
+        Delete(path, recurse: false);
+        using (var writer = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            writer.Write(bytes);
+        }
+
+        // Tant que ce descripteur est ouvert, ni le fichier ni ses dossiers ne peuvent être changés ou renommés.
+        var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var actual = new byte[bytes.Length];
+            if (held.Length != bytes.Length || held.ReadAtLeast(actual, actual.Length, throwOnEndOfStream: false) != actual.Length || !actual.AsSpan().SequenceEqual(bytes))
+            {
+                throw new IOException($"Fichier modifié par un autre programme : {path}");
+            }
+
+            return held;
+        }
+        catch
+        {
+            held.Dispose();
+            throw;
+        }
+    }
+
     private static string? DeleteLinks(DirectoryInfo directory)
     {
         var children = new List<DirectoryInfo>();

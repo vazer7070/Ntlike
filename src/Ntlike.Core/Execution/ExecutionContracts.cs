@@ -91,6 +91,27 @@ public interface IFileSystem
     /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
     IDisposable? TryLock(string path) => Stream.Null;
 
+    /// <summary>
+    /// Crée un dossier au besoin et le réserve aux administrateurs (Windows ; sans effet ailleurs), avec tout ce qu'il contient ou,
+    /// sans <paramref name="contents"/>, ses seuls sous-dossiers vides.
+    /// </summary>
+    /// <returns>Réserve à journaliser, sinon null.</returns>
+    /// <exception cref="IOException">Dossier impossible à créer.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    string? RestrictDirectory(string path, bool contents) => null;
+
+    /// <summary>
+    /// Écrit un fichier neuf et le tient, lisible mais non modifiable ni remplaçable, jusqu'à la libération : c'est celui que
+    /// lira le programme lancé ensuite.
+    /// </summary>
+    /// <exception cref="IOException">Écriture impossible, ou contenu changé par un autre programme.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    IDisposable WriteHeldText(string path, string content, TextFileEncoding encoding)
+    {
+        WriteAllText(path, content, encoding);
+        return Stream.Null;
+    }
+
     /// <summary>Volume d'un chemin, qui peut ne pas exister encore ; null s'il est inconnu (partage réseau, disque absent).</summary>
     VolumeSpace? GetVolumeSpace(string path) => null;
 }
