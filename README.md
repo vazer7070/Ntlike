@@ -2,6 +2,8 @@
 
 NTLike modifie une image de Windows 10, 11 ou Windows Server avant son installation, puis la déploie : ISO, clé USB, FOG, WDS ou PXE.
 
+![Page Composants](docs/images/composants.png)
+
 | | |
 |---|---|
 | **Image** | ISO, dossier, WIM, ESD ou SWM ; ou téléchargement d'une image officielle depuis le logiciel. |
@@ -42,6 +44,12 @@ ntlike build poste.ntlike.json --source $source --index $index --iso C:\NTLike\O
 
 ## Documentation
 
+- [Guide](docs/guide.md) : chaque page, et quatre exemples complets
+- [Télécharger une image](docs/telechargement.md)
+- [Joindre un domaine](docs/domaine.md)
+- [FOG et démarrage réseau](docs/fog.md)
+- [WDS et kit réseau](docs/wds.md)
+- [Limites, risques et secrets](docs/limites.md)
 - [Ligne de commande](docs/cli.md)
 - [Format des presets](docs/presets.md) et [schéma JSON](docs/presets.schema.json)
 - [Exemples](samples)

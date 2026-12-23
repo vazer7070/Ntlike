@@ -1,0 +1,405 @@
+# Guide
+
+Les pages, dans l'ordre du menu, puis quatre [exemples complets](#exemples). Rien n'est modifié avant la page **Appliquer** : les pages
+remplissent un preset, un fichier `.ntlike.json` à enregistrer et à réutiliser.
+
+- [Source](#source) : [Accueil](#accueil), [Source](#page-source), [Télécharger](#télécharger), [Espace de travail](#espace-de-travail)
+- [Alléger](#alléger) : [Composants](#composants), [Tâches planifiées](#tâches-planifiées), [Fichiers](#fichiers)
+- [Intégrer](#intégrer) : [Mises à jour](#mises-à-jour), [Pilotes](#pilotes), [Fonctionnalités](#fonctionnalités), [Ajouts](#ajouts),
+  [Logiciels](#logiciels)
+- [Configurer](#configurer) : [Réglages](#réglages), [Services](#services), [Registre](#registre), [Paramètres système](#paramètres-système),
+  [Bureau](#bureau), [Réseau et sécurité](#réseau-et-sécurité), [Fichier de réponses](#fichier-de-réponses), [Domaine](#domaine),
+  [Post-installation](#post-installation), [Commandes](#commandes)
+- [Déployer](#déployer) : FOG, PXE, WDS, Kit réseau
+- [Finaliser](#finaliser) : [Images de démarrage](#images-de-démarrage), [Support](#support), [Sortie](#sortie), [Appliquer](#appliquer)
+
+## Source
+
+### Accueil
+
+![Accueil](images/accueil.png)
+
+Ouvrir une image, un preset, ou un des cinq [modèles](presets.md#modèles-fournis). Une image ou un preset se dépose aussi sur la fenêtre.
+
+### Page Source
+
+![Source](images/source.png)
+
+- Ouvrir un ISO, un `.wim`, un `.esd`, un disque virtuel, ou le dossier d'un support.
+- Cocher les éditions à traiter. Les autres restent dans l'image, sauf si **Sortie** les supprime.
+- **Montage** ouvre une édition en lecture seule : les autres pages montrent alors ce qu'elle contient. C'est facultatif.
+  **Lecture-écriture** sert à modifier l'image soi-même, avec d'autres outils.
+
+### Télécharger
+
+![Télécharger](images/telecharger.png)
+
+Images de Windows 10, 11 et Server depuis Microsoft : [telechargement.md](telechargement.md).
+
+### Espace de travail
+
+![Espace de travail](images/espace-de-travail.png)
+
+Dossier des constructions, `C:\NTLike` par défaut : 40 Go libres, sur un disque local en NTFS.
+
+| Dossier | Contenu |
+|---|---|
+| `Media` | Support modifié |
+| `Output` | Résultats : ISO, FOG, WDS, PXE, kit réseau |
+| `Images`, `Updates`, `Drivers`, `Software` | Téléchargements |
+| `Logs` | Journaux des constructions |
+
+**Outils** montre les programmes trouvés. L'ADK est facultatif : il apporte `oscdimg` (ISO plus rapide), WinPE, et un DISM récent. Un DISM plus
+ancien que l'image peut échouer : installer l'ADK de la version de l'image.
+
+**Anciens montages** nettoie ce qu'une construction interrompue a laissé.
+
+## Alléger
+
+### Composants
+
+![Composants](images/composants.png)
+
+Applications, applications système, capacités, fonctionnalités, paquets, et ensembles (Edge, OneDrive, Copilot, Defender…). La colonne **Risque**
+prévient ; rien n'est interdit. Conséquence de chaque ensemble : [presets.md](presets.md#ensembles-à-retirer).
+
+**Avancé** : supprimer les fichiers des fonctionnalités désactivées, rendre supprimables les paquets masqués, réduire le magasin de composants.
+Ce dernier choix est définitif : plus aucune mise à jour.
+
+### Tâches planifiées
+
+![Tâches planifiées](images/taches.png)
+
+Retirer, désactiver, ou créer des tâches. **Importer (.xml)…** reprend une tâche exportée du Planificateur.
+
+### Fichiers
+
+![Fichiers](images/fichiers.png)
+
+- **Image** : parcourir l'image montée, extraire, remplacer, retirer.
+- **À retirer** : motifs, `Windows\Web\*\img*.jpg` ; `!` devant un motif conserve.
+- **À copier** : fichiers et dossiers ajoutés à l'image, et dossier `$OEM$`.
+
+## Intégrer
+
+### Mises à jour
+
+![Mises à jour](images/mises-a-jour.png)
+
+- **Paquets** : fichiers `.msu` et `.cab`, rangés dans le bon ordre.
+- **En ligne** : **Mises à jour de la source** cherche les dernières pour l'image ouverte ; la recherche accepte un numéro de KB ou un
+  identifiant matériel. **Télécharger et ajouter** les fige dans le preset. **À chaque construction** cherche les nouvelles à chaque fois.
+
+Chaque fichier est contrôlé avec l'empreinte de Microsoft. **Mises à jour définitives (/ResetBase)** réduit l'image, sans désinstallation possible
+ensuite. [Référence](presets.md#updatesonline--mises-à-jour-en-ligne).
+
+### Pilotes
+
+![Pilotes](images/pilotes.png)
+
+- **À ajouter** : dossiers de `.inf`. **Exporter les pilotes de ce PC…** copie ceux d'un poste déjà installé.
+- **Par modèle** : packs Dell, HP et Lenovo. **Ce PC** ou **Postes de FOG** propose les modèles ; pour un autre fabricant, donner l'adresse du
+  pack.
+- **Pilotes tiers**, **Fournis avec Windows** : pilotes à retirer.
+
+**Images** choisit où vont les pilotes. Un contrôleur de stockage inconnu du programme d'installation doit aller aussi dans les images de
+démarrage.
+
+### Fonctionnalités
+
+![Fonctionnalités](images/fonctionnalites.png)
+
+Activer ou désactiver. .NET Framework 3.5 prend ses fichiers dans `sources\sxs` du support, choisi par défaut.
+
+### Ajouts
+
+![Ajouts](images/ajouts.png)
+
+Capacités (OpenSSH, langues…) et applications `.appx` ou `.msix`. Les capacités demandent le support « Languages and Optional Features » de
+Microsoft, ou Windows Update.
+
+### Logiciels
+
+![Logiciels](images/logiciels.png)
+
+Installés sur le poste, après Windows : MSI, EXE, MSIX, winget, Chocolatey, PowerShell, commande, `.reg`. **Catalogue** en propose 168 ;
+**Dossier…** ajoute tous les installateurs d'un dossier.
+
+| Besoin | Réglage |
+|---|---|
+| Moment | **Phase** : avant la première session (compte SYSTEM), première session, ou chaque utilisateur |
+| Seulement certains postes | **Conditions** : modèle `Latitude 5*`, fabricant, portable ou fixe, nom `COMPTA-*`, édition, build |
+| Ne pas réinstaller, vérifier le résultat | **Détection** : code MSI, fichier, registre ou script |
+| Redémarrer entre deux logiciels | **Redémarrage** : la suite reprend où elle en était |
+| Mot de passe ou clé de licence | **Arguments secrets** : absents des journaux ; `{secret}` les place dans les arguments |
+| Poste sans Internet | **Télécharger pendant la construction** : adresse https ou winget, pas Chocolatey |
+| FOG | [**Snapin FOG**](fog.md#snapins) : image et snapin, image seulement, ou snapin seulement |
+
+## Configurer
+
+### Réglages
+
+![Réglages](images/reglages.png)
+
+274 réglages prêts : confidentialité, sécurité, interface, Edge, Windows Update… **Recommandés** en choisit une sélection sûre. **Copier dans
+Registre** transforme un réglage en opérations modifiables.
+
+### Services
+
+![Services](images/services.png)
+
+Mode de démarrage, suppression, création. **Conseillés** applique les modes sans risque.
+
+### Registre
+
+![Registre](images/registre.png)
+
+- **Opérations** : ajoutées une par une ou importées d'un `.reg`, appliquées dans l'ordre.
+- **Image** : registre de l'édition montée ; toute modification devient une opération.
+- **Fichiers .reg** : importés tels quels.
+
+`HKCU` écrit dans le profil par défaut, donc pour chaque nouvel utilisateur.
+
+### Paramètres système
+
+![Paramètres système](images/parametres-systeme.png)
+
+Nom, conversion d'édition et clé, langues, fuseau horaire, alimentation, associations de fichiers, menu Démarrer, informations du fabricant.
+
+### Bureau
+
+![Bureau](images/bureau.png)
+
+Fond d'écran, écran de verrouillage, image de compte, raccourcis, polices.
+
+### Réseau et sécurité
+
+![Réseau et sécurité](images/reseau-securite.png)
+
+Certificats, Wi-Fi, pare-feu, fichier `hosts`, variables d'environnement, imprimantes, stratégies de groupe (`Registry.pol`, dossier
+`GroupPolicy` ou sauvegarde de GPO).
+
+### Fichier de réponses
+
+![Fichier de réponses](images/fichier-de-reponses.png)
+
+1. Cocher **Créer le fichier de réponses**.
+2. **Sur le support** pour une ISO ou une clé USB ; **Dans l'image** pour FOG, WDS ou un disque virtuel.
+3. **Général** : édition, clé, langue. **Disque** : partitions ; le disque choisi est effacé sans question. **Comptes** : au moins un compte local,
+   sinon Windows en demande un. **Système** : écrans masqués, Bureau à distance.
+4. **Aperçu** montre le fichier produit.
+
+### Domaine
+
+![Domaine](images/domaine.png)
+
+[domaine.md](domaine.md).
+
+### Post-installation
+
+![Post-installation](images/post-installation.png)
+
+Scripts exécutés sur le poste, avant la première session, à la première session ou pour chaque utilisateur. **Aperçu** montre les fichiers
+produits.
+
+Journaux du poste : `C:\Windows\Logs\NTLike`.
+
+### Commandes
+
+![Commandes](images/commandes.png)
+
+Commandes exécutées sur l'ordinateur de construction, au moment choisi : édition montée, registre chargé, support prêt… **Essayer** lance le
+script tout de suite. [Variables disponibles](presets.md#commands--commandes-libres).
+
+## Déployer
+
+| Page | Document |
+|---|---|
+| **FOG**, **PXE** | [fog.md](fog.md) |
+| **WDS**, **Kit réseau** | [wds.md](wds.md) |
+
+## Finaliser
+
+### Images de démarrage
+
+![Images de démarrage](images/images-de-demarrage.png)
+
+Choisir les images à traiter : programme d'installation, Windows PE, Windows RE. Elles reçoivent les pilotes et les mises à jour qui les visent.
+**Contourner les exigences matérielles** retire les contrôles de Windows 11 (TPM, processeur, mémoire).
+
+### Support
+
+![Support](images/support.png)
+
+Fichiers ajoutés ou retirés à la racine du support ; édition imposée et clé (`ei.cfg`, `PID.txt`).
+
+### Sortie
+
+![Sortie](images/sortie.png)
+
+| Résultat | Usage |
+|---|---|
+| ISO | Machine virtuelle, clé USB, gravure. Démarrage BIOS et UEFI. |
+| `.wim`, `.esd`, `.swm` | WDS, kit réseau, autre outil. `.esd` : plus petit, plus long à écrire. |
+| VHDX | Hyper-V, ou démarrage natif. |
+| **Clé USB…** | Clé d'installation. |
+
+**Supprimer les éditions non traitées** réduit l'image. **Certificat** : un ordinateur dont le firmware ne connaît pas le certificat « Windows
+UEFI CA 2023 » refuse une ISO signée avec lui ; choisir alors celui de 2011.
+
+#### Clé USB
+
+![Clé USB](images/cle-usb.png)
+
+**Tout le disque choisi est effacé**, partitions comprises. Seuls les clés USB et les cartes SD sont proposées ; **Tous les disques** montre aussi
+les autres. Le disque de Windows, celui de l'image et celui de l'espace de travail sont refusés.
+
+| Partitions | Démarrage | Fichiers de plus de 4 Go |
+|---|---|---|
+| MBR, FAT32 | UEFI et BIOS | `install.wim` découpé |
+| GPT, FAT32 | UEFI | `install.wim` découpé |
+| FAT32 et NTFS | UEFI et BIOS | acceptés ; nécessaire pour un `install.esd` de plus de 4 Go |
+
+Une clé nommée `INACHEVEE` n'est pas terminée : recommencer.
+
+```powershell
+ntlike usb list
+ntlike usb create C:\NTLike\Output\Win11-perso.iso --disk 2
+```
+
+### Appliquer
+
+![Appliquer](images/appliquer.png)
+
+1. **Vérification** : corriger les erreurs. Un clic ouvre la page concernée.
+2. **Plan** : relire les étapes.
+3. **Simuler** déroule les étapes sans rien modifier.
+4. **Appliquer**.
+
+NTLike travaille sur une copie de la source, sauf avec **Modifier le dossier source sans le copier**. Après un échec, corriger et reprendre à l'étape
+choisie, sans fermer NTLike. **Script** exporte la même construction en PowerShell, à lancer sur un ordinateur sans NTLike.
+
+Durées constatées sur un serveur d'essai, Windows 11 Entreprise x64 :
+
+| Construction | Durée |
+|---|---|
+| 87 étapes, ISO de 6,6 Go | 31 min |
+| 105 étapes, avec import dans WDS (21 min) | 53 min |
+
+Les mises à jour cumulatives et le nombre d'éditions allongent beaucoup la construction.
+
+## Exemples
+
+### Poste allégé
+
+ISO de Windows 11 sans applications grand public, avec un compte local et trois logiciels.
+
+1. **Accueil**, **Modèles…**, **Windows 11 Pro allégé (poste autonome)**.
+2. **Télécharger** : Windows 11, français, x64, puis **Utiliser**.
+3. **Source** : cocher **Windows 11 Professionnel** seulement.
+4. **Fichier de réponses**, **Comptes** : changer le nom du compte.
+5. **Sortie** : **Supprimer les éditions non traitées**.
+6. **Appliquer** : saisir le mot de passe du compte. L'ISO est dans `C:\NTLike\Output`.
+7. **Clé USB…**, puis démarrer le poste sur la clé.
+
+### Image de référence pour FOG
+
+1. **Accueil**, **Modèles…**, **Référence FOG (capture sysprep)**.
+2. Poser l'agent téléchargé depuis FOG à côté du preset : `FOG\fog-agent-x64.msi`.
+3. **FOG** : adresse, jeton, **Connecter**, puis **Accepter le certificat**.
+4. **FOG**, **Image** : nom de l'image, et **Publier pour FOG pendant la construction**.
+5. **Logiciels**, **Réglages** : compléter.
+6. **Appliquer**.
+7. Suivre [la capture avec une machine de référence](fog.md#avec-une-machine-de-référence).
+8. **FOG**, **Postes** : cocher les postes, **Lancer une tâche…**, déployer.
+
+Sans personnalisation à la main, la [capture automatique](fog.md#sans-sysprep) évite les étapes 7 et sysprep.
+
+### Poste joint à un domaine
+
+Le poste reçoit les dernières mises à jour, les pilotes de son modèle, un nom tiré du numéro de série, 7-Zip, et un outil réservé aux portables
+Latitude. Déposer l'installateur dans `Logiciels`, à côté du preset.
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Poste du service comptable",
+  "updates": { "online": { "enabled": true } },
+  "drivers": { "packs": [ { "manufacturer": "Dell", "model": "Latitude 5450" } ] },
+  "unattend": {
+    "enabled": true,
+    "computerNameMode": "pattern",
+    "computerName": "COMPTA-{SERIAL:6}",
+    "localAccounts": [
+      { "name": "Support", "password": { "storage": "prompt", "data": "Mot de passe du compte Support" } }
+    ]
+  },
+  "domain": {
+    "mode": "postSetup",
+    "domain": "corp.contoso.local",
+    "organizationalUnit": "OU=Postes,DC=corp,DC=contoso,DC=local",
+    "username": "svc-jonction",
+    "password": { "storage": "environment", "data": "NTLIKE_JOIN_PASSWORD" },
+    "localAdministrators": [ "CORP\\Support-Postes" ]
+  },
+  "postSetup": {
+    "software": [
+      { "name": "7-Zip", "kind": "winget", "packageId": "7zip.7zip", "embed": true, "order": 10 },
+      {
+        "name": "Outil des portables",
+        "kind": "msi",
+        "source": "{preset}\\Logiciels\\outil.msi",
+        "conditions": { "models": [ "Latitude*" ] },
+        "restartAfter": "whenRequested",
+        "order": 20
+      }
+    ]
+  },
+  "output": { "createIso": true, "isoPath": "{output}\\Comptabilite.iso" }
+}
+```
+
+```powershell
+$env:NTLIKE_JOIN_PASSWORD = Read-Host 'Mot de passe de svc-jonction'
+ntlike build comptabilite.ntlike.json --source $source --index $index
+```
+
+Droits du compte de jonction : [domaine.md](domaine.md#droits-du-compte-de-jonction).
+
+### Serveur
+
+Windows Server 2025 Standard avec IIS, installé sans question sur le disque 0, puis joint au domaine.
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Serveur web",
+  "features": { "enableFeatures": [ "IIS-WebServer" ] },
+  "updates": { "online": { "enabled": true } },
+  "unattend": {
+    "enabled": true,
+    "editionName": "Windows Server 2025 SERVERSTANDARD",
+    "diskLayout": "uefiGptWithRecovery",
+    "computerNameMode": "fixed",
+    "computerName": "SRV-WEB01",
+    "administratorPassword": { "storage": "prompt", "data": "Mot de passe Administrateur" },
+    "enableRemoteDesktop": true
+  },
+  "domain": {
+    "mode": "postSetup",
+    "domain": "corp.contoso.local",
+    "organizationalUnit": "OU=Serveurs,DC=corp,DC=contoso,DC=local",
+    "username": "svc-jonction",
+    "password": { "storage": "environment", "data": "NTLIKE_JOIN_PASSWORD" },
+    "localAdministrators": [ "CORP\\Admins-Serveurs" ]
+  },
+  "additions": {
+    "firewallRules": [ { "name": "Web", "protocol": "tcp", "localPorts": "80,443" } ]
+  },
+  "output": { "createIso": true, "isoPath": "{output}\\Serveur-web.iso" }
+}
+```
+
+- `editionName` est le nom affiché par `ntlike info` pour l'édition voulue. « SERVERSTANDARDCORE » est l'édition sans bureau.
+- Le nom fixe vaut pour un seul serveur : changer `computerName` pour le suivant.
+- Avec une image d'évaluation, ajouter `"settings": { "edition": "ServerStandard" }` : le serveur se convertit après l'installation.
