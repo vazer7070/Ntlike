@@ -150,9 +150,12 @@ function Show-UndoDifferences($Tweaks, [string] $Origin) {
             foreach ($operation in $undo) {
                 $path = Convert-Key $operation.key
                 if (-not $path) { continue }
-                $problem = Get-OperationProblem $operation
-                if (-not $problem) { $same++; continue }
-                $value = if ($operation.kind -ne 'deleteKey') { Get-RawValue $path "$($operation.name)" }
+                try {
+                    $problem = Get-OperationProblem $operation
+                    if (-not $problem) { $same++; continue }
+                    $value = if ($operation.kind -ne 'deleteKey') { Get-RawValue $path "$($operation.name)" }
+                }
+                catch { Write-Host "MESURE : annulation de $($tweak.id) non comparée : $($_.Exception.Message)"; continue }
                 Write-Host "MESURE : annulation de $($tweak.id) [$($tweak.minBuild)-$($tweak.maxBuild)] : $problem ; origine : $(if ($value) { "$($value.Kind) $(@($value.Value) -join ',')" } else { 'rien' })"
             }
         }
@@ -267,6 +270,8 @@ try {
         }
     }
     Confirm-That 'Police copiée' { Test-Path -LiteralPath (Join-Path $mount 'Windows\Fonts\DejaVuSansMono.ttf') }
+    # Comparée après l'installation : une mise à jour de Windows peut remettre sa propre image.
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'ecran-verrouillage.txt'), "$((Get-FileHash -LiteralPath (Join-Path $mount 'Windows\Web\Screen\img100.jpg') -ErrorAction SilentlyContinue).Hash)")
     foreach ($path in 'Essai\Fichiers\lisez-moi.txt', 'Essai\Fichiers\Sous dossier\été.txt', 'Windows\Web\Essai\dossier-windows.txt', 'Essai\racine.txt',
         'Windows\Setup\Scripts\SetupComplete.cmd', 'Windows\Setup\NTLike\Scripts\PostSetup.ps1', 'Windows\Setup\NTLike\Scripts\FirstLogon.ps1',
         'Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1', 'Users\Default\AppData\Local\Microsoft\Windows\Shell\LayoutModification.json',

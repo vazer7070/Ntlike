@@ -147,6 +147,100 @@ public class PostSetupLibraryTests
         Assert.Equal(2, result.GetProperty("Again").GetInt32());
     }
 
+    /// <summary>Fin de la première session : la tâche de report démarre aussitôt, si elle existe encore.</summary>
+    [Fact]
+    public void DeferredTask_StartsAtTheEndOfTheFirstSession()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $script:TestTask = $null
+            $script:TestStarted = @()
+            $script:TestLog = @()
+            function Get-ScheduledTask { [CmdletBinding()] param($TaskName, $TaskPath) return $script:TestTask }
+            function Start-ScheduledTask { [CmdletBinding()] param($TaskName, $TaskPath) $script:TestStarted += $TaskPath + $TaskName; if ($script:TestTask -eq 'refus') { throw 'refus' } }
+            function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') $script:TestLog += $Level + ' ' + $Message }
+            Start-NtlikeDeferredTask
+            $script:TestTask = 'x'
+            Start-NtlikeDeferredTask
+            $script:TestTask = 'refus'
+            Start-NtlikeDeferredTask
+            $script:Results.Started = @($script:TestStarted)
+            $script:Results.Log = @($script:TestLog)
+            """);
+
+        Assert.Equal([@"\NTLike\PostSetupDeferred", @"\NTLike\PostSetupDeferred"], result.GetProperty("Started").EnumerateArray().Select(t => t.GetString()));
+        Assert.Equal([@"Warning Tâche planifiée \NTLike\PostSetupDeferred non démarrée : refus"], result.GetProperty("Log").EnumerateArray().Select(t => t.GetString()));
+    }
+
+    /// <summary>
+    /// Qui a redémarré l'ordinateur (événement 1074) : Windows, une personne ou le client FOG, et l'étape coupée recommence ;
+    /// l'installateur lui-même, un programme inconnu ou personne, et elle ne recommence pas.
+    /// </summary>
+    [Fact]
+    public void OtherRestart_IsRecognizedByTheProgramThatAskedForIt()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $env:SystemRoot = 'C:\WINDOWS'
+            function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') }
+            function New-TestRequest {
+                param([string]$Program, [string]$Comment = '', [string]$Provider = 'User32')
+                $values = @($Program, 'PC-01', 'Autre (planifié)', '0x80020010', 'redémarrer', $Comment, 'AUTORITE NT\Système')
+                return [pscustomobject]@{ ProviderName = $Provider; Properties = @($values | ForEach-Object { [pscustomobject]@{ Value = $_ } }) }
+            }
+            function Get-WinEvent {
+                [CmdletBinding()] param($FilterHashtable, [switch]$Oldest)
+                if (($FilterHashtable.LogName -ne 'System') -or ($FilterHashtable.Id -ne 1074) -or ($FilterHashtable.StartTime -ne $since) -or (-not $Oldest)) { throw 'filtre' }
+                if ($script:TestRequests.Count -eq 0) { throw 'Aucun événement' }
+                return $script:TestRequests
+            }
+            $since = [datetime]'2026-12-23T13:23:30'
+            $cases = [ordered]@{
+                'OOBE' = @(New-TestRequest 'C:\Windows\System32\CloudExperienceHostBroker.exe (ESSAI-FAZSA)')
+                'Mise à jour' = @(New-TestRequest 'C:\WINDOWS\servicing\TrustedInstaller.exe (PC-01)')
+                'Menu Démarrer' = @(New-TestRequest 'C:\WINDOWS\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe (PC-01)')
+                'Écran de connexion' = @(New-TestRequest 'C:\Windows\system32\winlogon.exe PC-01')
+                'Fournisseur nommé autrement' = @(New-TestRequest 'C:\Windows\explorer.exe (PC-01)' -Provider 'Microsoft-Windows-User32')
+                'Client FOG, nom' = @(New-TestRequest 'C:\Windows\System32\shutdown.exe (PC-01)' 'Contoso needs to rename your computer')
+                'Client FOG, domaine' = @(New-TestRequest 'C:\Windows\SysWOW64\shutdown.exe (PC-01)' 'Host joined to Active Directory, restart required')
+                'Client FOG, sortie du domaine' = @(New-TestRequest 'C:\Windows\SysWOW64\shutdown.exe (PC-01)' 'Host left active directory, restart needed')
+                'Agent FOG' = @(New-TestRequest 'C:\Windows\System32\shutdown.exe (PC-01)' 'FOG: reboot for hostname')
+                'Windows, puis NTLike' = @((New-TestRequest 'C:\Windows\explorer.exe (PC-01)'), (New-TestRequest 'C:\Windows\System32\shutdown.exe (PC-01)' 'NTLike: redemarrage pendant la post-installation'))
+                'Aucun' = @()
+                'Autre fournisseur' = @(New-TestRequest 'C:\Windows\explorer.exe (PC-01)' -Provider 'Contoso')
+                'MSI' = @(New-TestRequest 'C:\Windows\system32\msiexec.exe (PC-01)')
+                'Commande' = @(New-TestRequest 'C:\Windows\System32\shutdown.exe (PC-01)' 'Installation terminée')
+                'Installateur, puis Windows' = @((New-TestRequest 'C:\Windows\system32\msiexec.exe (PC-01)'), (New-TestRequest 'C:\Windows\explorer.exe (PC-01)'))
+                'Programme installé' = @(New-TestRequest 'C:\Program Files\Contoso\setup.exe (PC-01)')
+                'Dossier temporaire' = @(New-TestRequest 'C:\WINDOWS\Temp\{0A1B}\setup.exe (PC-01)')
+                'Dossier temporaire du système' = @(New-TestRequest 'C:\WINDOWS\SystemTemp\is-1.tmp\setup.tmp.exe (PC-01)')
+                'Dossier voisin' = @(New-TestRequest 'C:\WINDOWS.old\explorer.exe (PC-01)')
+                'Sans programme' = @(New-TestRequest '')
+            }
+            foreach ($case in $cases.GetEnumerator()) {
+                $script:TestRequests = @($case.Value)
+                $script:Results[$case.Key] = Test-NtlikeOtherRestart -Since $since
+            }
+            """);
+
+        var other = result.EnumerateObject().Where(p => p.Value.GetBoolean()).Select(p => p.Name);
+        Assert.Equal(
+            [
+                "OOBE", "Mise à jour", "Menu Démarrer", "Écran de connexion", "Fournisseur nommé autrement", "Client FOG, nom", "Client FOG, domaine",
+                "Client FOG, sortie du domaine", "Agent FOG", "Windows, puis NTLike",
+            ],
+            other);
+        Assert.Equal(20, result.EnumerateObject().Count());
+    }
+
     /// <summary>
     /// Reprise de la première session : une tâche élevée pour un administrateur ; pour un utilisateur standard, une valeur
     /// <c>Run</c>, que Windows garde d'un redémarrage à l'autre, et non <c>RunOnce</c> (KB 2021405).

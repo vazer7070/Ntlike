@@ -159,9 +159,9 @@ public partial class PostSetupIntegrationTests
                 commands);
         }
 
-        // FirstLogon.ps1 est dans l'image et n'est lancé que par le fichier de réponses.
+        // FirstLogon.ps1 est dans l'image ; la valeur RunOnce le lance aussi.
         Assert.Contains("Logiciel 03 : Outil de session", StepNames(plan.Steps.WrittenFile(Scripts + @"\FirstLogon.ps1").Content));
-        Assert.DoesNotContain(
+        Assert.Single(
             plan.Steps.ActionsOf<ApplyRegistryAction>().SelectMany(a => a.Operations),
             o => string.Equals(o.Name, PostSetupPaths.RunOnceValueName, StringComparison.OrdinalIgnoreCase));
     }

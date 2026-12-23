@@ -91,7 +91,7 @@ public static class PostSetupPlanner
         }
 
         var steps = BuildSteps(context, model);
-        if ((model.FirstLogonCarrier & FirstLogonCarrier.AnswerFile) != 0
+        if (model.LaunchedByAnswerFile
             && !context.Contributions.FirstLogonCommands.Any(c => c.CommandLine == FirstLogonCommandLine))
         {
             context.Contributions.FirstLogonCommands.Add(CreateFirstLogonCommand());
@@ -143,7 +143,7 @@ public static class PostSetupPlanner
         return issues;
     }
 
-    /// <summary>Commande FirstLogonCommands contribuée (exécutée après celles du preset, sans saisie utilisateur).</summary>
+    /// <summary>Commande FirstLogonCommands contribuée (après celles du preset dans le fichier de réponses, sans saisie utilisateur).</summary>
     public static UnattendCommand CreateFirstLogonCommand() => new()
     {
         Order = PostSetupPaths.FirstLogonCommandOrder,
@@ -160,12 +160,12 @@ public static class PostSetupPlanner
             launchers |= PostSetupLaunchers.SetupComplete;
         }
 
-        if ((model.FirstLogonCarrier & FirstLogonCarrier.AnswerFile) != 0)
+        if (model.LaunchedByAnswerFile)
         {
             launchers |= PostSetupLaunchers.FirstLogonCommand;
         }
 
-        if ((model.FirstLogonCarrier & FirstLogonCarrier.RunOnce) != 0)
+        if (model.NeedsFirstLogon)
         {
             launchers |= PostSetupLaunchers.RunOnce;
         }
@@ -335,7 +335,7 @@ public static class PostSetupPlanner
             });
         }
 
-        // 5. Registre hors ligne : Active Setup (chaque utilisateur) et RunOnce (repli de FirstLogon.ps1).
+        // 5. Registre hors ligne : Active Setup (chaque utilisateur) et RunOnce (FirstLogon.ps1).
         var operations = RegistryOperations(model, OfflineHives.MountedRoot(OfflineHiveKind.Software));
         if (operations.Count > 0)
         {
@@ -344,7 +344,7 @@ public static class PostSetupPlanner
             var what = string.Join(" et ", new[]
             {
                 model.NeedsUserFirstLogon ? "Active Setup" : null,
-                (model.FirstLogonCarrier & FirstLogonCarrier.RunOnce) != 0 ? "RunOnce" : null,
+                model.NeedsFirstLogon ? "RunOnce" : null,
             }.Where(x => x is not null));
             steps.Add(new PlanStep
             {
@@ -373,7 +373,7 @@ public static class PostSetupPlanner
             operations.AddRange(ActiveSetupRegistration.Operations(softwareMountRoot, model.PresetName, model.Timestamp));
         }
 
-        if ((model.FirstLogonCarrier & FirstLogonCarrier.RunOnce) != 0)
+        if (model.NeedsFirstLogon)
         {
             var runOnce = RegistryOperation.SetString(
                 softwareMountRoot.TrimEnd('\\') + @"\Microsoft\Windows\CurrentVersion\RunOnce",

@@ -66,7 +66,7 @@ toléré, 2 = arrêt après un échec bloquant, 3 = erreur fatale.
 | Phase (`PostSetupPhase`) | Script | Compte | Lanceur |
 |---|---|---|---|
 | `SetupComplete` | PostSetup.ps1 | SYSTEM | `SetupComplete.cmd` (toujours, dès qu'il y a du travail système) |
-| `FirstLogon` | FirstLogon.ps1 | premier utilisateur | `FirstLogonCommands` (ordre 1000) et/ou valeur `RunOnce` HKLM `!NTLikeFirstLogon` |
+| `FirstLogon` | FirstLogon.ps1 | premier utilisateur | valeur `RunOnce` HKLM `!NTLikeFirstLogon` et commande `FirstLogonCommands` (ordre 1000), puis tâche `\NTLike\FirstLogonResume` |
 | `EveryUserFirstLogon` | UserFirstLogon.ps1 | chaque utilisateur, sans élévation | Active Setup |
 | (report) | Deferred.ps1 | SYSTEM | tâche planifiée `\NTLike\PostSetupDeferred` |
 
@@ -78,14 +78,21 @@ dossier courant ne fuient pas), puis `powershell.exe -NoLogo -NoProfile -NonInte
 handle. Le fichier se termine toujours par `exit /b 0` (Windows ignore ce code). Si le dossier des journaux ne peut pas être
 créé, `%SystemRoot%\Temp` est utilisé.
 
-**Choix du lanceur de FirstLogon.ps1** (`PostSetupAnalyzer.ChooseFirstLogonCarrier`) :
-- fichier de réponses *généré* (`Unattend.Enabled` sans `CustomAnswerFile`) et intégré (`EmbedInImage`) ou écrit sur le
-  support (`WriteToMedia` avec une source ISO/support) → commande `FirstLogonCommands` contribuée
-  (`context.Contributions.FirstLogonCommands`, ordre 1000, après celles du preset) ;
-- RunOnce HKLM en plus ou à la place si le fichier n'est pas intégré et qu'il n'est écrit que sur le support alors qu'un
-  déploiement FOG, WDS ou réseau applique l'image sans lui, ou s'il n'y a pas de fichier de réponses sûr (désactivé,
-  personnalisé, ni intégré ni sur le support) : `NTL-POST-020` l'explique. Les deux lanceurs peuvent coexister :
-  le verrou `NTLike-FirstLogon` et le témoin `FirstLogon.done` garantissent une seule exécution.
+**Lancement de FirstLogon.ps1** :
+- la valeur RunOnce de la machine est toujours écrite dans l'image. Windows ne la traite qu'à l'ouverture de session d'un
+  administrateur ; en mode audit, c'est celle du compte Administrateur ;
+- la commande `FirstLogonCommands` s'y ajoute (`context.Contributions.FirstLogonCommands`, ordre 1000, après celles du preset)
+  quand le fichier de réponses est *généré* (`Unattend.Enabled` sans `CustomAnswerFile`) et intégré (`EmbedInImage`) ou écrit sur
+  le support (`WriteToMedia` avec une source ISO/support) : `PostSetupAnalyzer.IsLaunchedByAnswerFile`. `NTL-POST-020` signale
+  les postes où RunOnce est seul : fichier absent ou personnalisé, ou écrit sur le support seulement alors que FOG, WDS ou le
+  déploiement réseau applique l'image sans lui ;
+- **le script lancé par Windows ne fait pas le travail** : il arme la reprise, démarre sa tâche `\NTLike\FirstLogonResume`
+  (`Start-NtlikeResumeTask`), attend que celle-ci tienne le verrou (15 s, trois essais) et rend la main. Windows exécute les valeurs
+  RunOnce l'une après l'autre, dans un ordre non garanti, et n'exécute plus les suivantes si l'ordinateur redémarre pendant
+  l'une d'elles : lors de l'essai réel du 23 décembre 2026, la phase a ainsi fait perdre les commandes de première session du fichier de
+  réponses. Sans élévation, ou si la tâche ne démarre pas, la phase s'exécute dans ce premier script ;
+- le verrou `NTLike-FirstLogon`, l'avancement et le témoin `FirstLogon.done` garantissent une seule exécution, quel que soit
+  le nombre de lancements.
 
 **Active Setup** (`ActiveSetupRegistration`) : composant `HKLM\SOFTWARE\Microsoft\Active Setup\Installed Components\{GUID}`
 avec `(Default)`, `Version`, `StubPath` (REG_EXPAND_SZ) et `IsInstalled` = 1. Le GUID est un UUID version 5 (SHA-1) du nom
@@ -98,7 +105,8 @@ UserFirstLogon.ps1 écrit en plus son propre témoin
 **Tâche planifiée de report** (`Maintenance.ps1`) : créée par PostSetup.ps1 seulement si nécessaire, en SYSTEM (nom du compte
 traduit depuis le SID `S-1-5-18`, niveau d'exécution le plus élevé), déclencheurs au démarrage (+2 min), à l'ouverture
 de session (+5 min) et toutes les heures pendant trois jours (à partir de 30 min après sa création), durée maximale 2 h,
-une seule instance, exécution rattrapée si une échéance a été manquée. Elle reprend :
+une seule instance, exécution rattrapée si une échéance a été manquée. FirstLogon.ps1 la démarre aussi en terminant, une fois son
+verrou rendu (`Start-NtlikeDeferredTask`). Elle reprend :
 - les logiciels réseau de la phase SetupComplete (winget, Chocolatey, téléchargements) reportés parce que le réseau
   restait indisponible après l'attente, ou, pour winget, parce qu'App Installer était absent ou pas encore enregistré ou
   qu'une erreur temporaire persistait : au plus `PostSetupPlanner.DeferredMaxAttempts` (12) exécutions, puis abandon
@@ -144,8 +152,11 @@ FirstLogon :
    `NTLikeFirstLogonResume` de cet utilisateur s'il n'est pas administrateur (`RunOnce` n'est pas toujours lu pour un
    utilisateur standard, KB 2021405, et ne sert qu'une fois). Il continue dans le même journal et le même `result.json`.
 
-- Une étape coupée recommence une fois si c'est une étape de NTLike (`-Replay`) ou si Windows a constaté un arrêt brutal
-  (événement 41 de `Kernel-Power`). Un installateur qui redémarre lui-même le poste n'est pas rejoué : son résultat vient de sa
+- Une étape coupée recommence une fois si c'est une étape de NTLike (`-Replay`), si Windows a constaté un arrêt brutal
+  (événement 41 de `Kernel-Power`), ou si le redémarrage vient d'ailleurs (`Test-NtlikeOtherRestart`) : le premier événement 1074
+  depuis le début de l'étape nomme un programme de Windows (mise à jour installée pendant l'OOBE, menu Démarrer…) ou porte un
+  commentaire du client FOG. Les programmes de Windows dont se servent les installateurs pour redémarrer (`shutdown`, `msiexec`,
+  `powershell`…) ne comptent pas. Un installateur qui redémarre lui-même le poste n'est pas rejoué : son résultat vient de sa
   détection ; sans détection, il est supposé acquis si un redémarrage était prévu, sinon noté en échec.
 - `maximumRestarts` (10) borne chaque phase, redémarrages non prévus compris ; au-delà, la suite continue et le redémarrage a lieu
   à la fin. Si la reprise ne peut pas être armée, la suite continue aussi sans redémarrer.
@@ -316,8 +327,8 @@ Le moment dépend du contenu (`Test-NtlikeFirstLogonPending`) :
      `PostSetupPlanner.AnswerFileCleanupGraceHours` (2) heures se sont écoulées depuis l'ouverture de session constatée
      (le témoin manque quand FirstLogon.ps1 a échoué sans élévation ; l'attente reste bornée).
 
-Les copies sont ainsi supprimées après la dernière commande de première ouverture de session, sans dépendre de l'élévation
-de FirstLogon.ps1. `NTL-POST-032` l'annonce dans l'aperçu.
+FirstLogon.ps1 démarre cette tâche en terminant avec élévation : les copies disparaissent aussitôt. Sinon elles partent à la prochaine
+échéance de la tâche, sans dépendre de l'élévation de FirstLogon.ps1. `NTL-POST-032` l'annonce dans l'aperçu.
 
 **Image de référence capturée** : la post-installation ne s'exécute qu'une fois, sur la machine de référence, puis est
 supprimée (`DeletePayloadWhenDone`) ; la phase FirstLogon et cette tâche planifiée n'existent donc pas sur les postes
@@ -336,7 +347,7 @@ Uniquement pour une cible `ImageTargetKind.Install` et s'il y a du travail. Iden
 | `postsetup.scripts` | suppression des dossiers `Custom`, `Secrets`, `UserHooks` précédents ; `WriteTextFileAction` des scripts non sensibles ; copie des scripts locaux | `Abort` |
 | `postsetup.secrets` (si fichiers sensibles) | dossier `Secrets` + `icacls … /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F` (`AllowFailure`), `WriteTextFileAction { Sensitive = true }`, copie des scripts locaux sensibles (`CopyAction { Sensitive = true }`) | `Abort` |
 | `postsetup.setupcomplete` | `PowerShellAction` qui renomme un SetupComplete.cmd étranger en `SetupComplete.oem.cmd` (celui de NTLike, reconnu à son marqueur, est simplement remplacé ; un `SetupComplete.oem.cmd` déjà présent devient `SetupComplete.oem.old.cmd` ; avertissement si le script semble appartenir à une séquence de tâches ConfigMgr ou redémarrer le poste), puis écriture de SetupComplete.cmd | `Abort` |
-| `postsetup.registry` (Active Setup et/ou RunOnce) | `reg load HKLM\NTLIKE_SOFTWARE …`, `ApplyRegistryAction` ; `reg unload` dans `Finally` | `Abort` |
+| `postsetup.registry` (Active Setup, RunOnce) | `reg load HKLM\NTLIKE_SOFTWARE …`, `ApplyRegistryAction` ; `reg unload` dans `Finally` | `Abort` |
 
 Chaque édition reçoit ses propres fichiers (le plan les écrit dans chaque image montée) ; les problèmes ne sont ajoutés
 qu'une fois à `context.Issues`, et la commande FirstLogonCommands une seule fois aux contributions.
@@ -414,7 +425,7 @@ manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement :
 | 017 | Erreur | Empreinte SHA-256 mal formée |
 | 018 | Avertissement | `CopyWholeFolder` ignoré pour une URL |
 | 019 | Avertissement | Dossier des journaux invalide (valeur par défaut) |
-| 020 | Information | FirstLogon.ps1 lancé par RunOnce (administrateur requis) |
+| 020 | Information | FirstLogon.ps1 lancé par la seule valeur RunOnce sur certains postes (administrateur requis) |
 | 021 | Avertissement | Secret exécuté pour chaque utilisateur (lisible par tous) |
 | 022 | Avertissement | winget ou Chocolatey dans le contexte de l'utilisateur |
 | 023 | Information | MSIX installé pour l'utilisateur courant seulement |
@@ -443,6 +454,7 @@ manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement :
 | 046 | Avertissement | Fichier .reg sans en-tête |
 | 047 | Avertissement | Arguments secrets d'un gestionnaire de paquets (son propre journal) |
 | 048 | Avertissement | Options winget sans effet avec `embed` |
+| 049 | Avertissement | Commandes de première session du fichier de réponses qu'un redémarrage de la phase peut couper |
 
 Un message tient en une phrase de 120 caractères au plus, sous la forme `« Nom » : phrase.` ; l'explication est dans `Detail`.
 
@@ -485,21 +497,19 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   d'une clé OEM du microprogramme (MSDM) sans clé dans le fichier de réponses n'est pas vérifié. ConfigMgr interdit un
   SetupComplete.cmd personnalisé ; une mise à niveau sur place utilise `/PostOOBE`, que ce module ne gère pas. Que
   SetupComplete.cmd s'exécute avant l'écran de connexion n'est établi que pour Windows 10.
-- **FirstLogonCommands** : l'élévation du premier utilisateur n'est pas vérifiée (FirstLogon.ps1 la contrôle et le
-  journalise), ni, sur 24H2 et 25H2, que Windows attende la fin d'une commande avant de lancer la suivante. **RunOnce HKLM**
-  ne s'exécute qu'à l'ouverture de session d'un administrateur ; le développement de `%SystemRoot%` dans une valeur
-  REG_EXPAND_SZ de RunOnce est supposé.
+- **FirstLogonCommands** : Windows ne garantit ni leur ordre par rapport à la valeur RunOnce, ni leur exécution si l'ordinateur
+  redémarre aussitôt (mise à jour, client FOG) ; un élément de la phase FirstLogon, lui, est repris. **RunOnce HKLM** ne s'exécute qu'à
+  l'ouverture de session d'un administrateur ; constaté avec élévation sous Windows 11 25H2.
 - **Active Setup** s'exécute avant le bureau et bloque l'ouverture de session pendant UserFirstLogon.ps1 : garder ces
   scripts courts.
 - **Suppression des fichiers de réponses** : sans FirstLogonCommands ni AutoLogon, elle a lieu dans SetupComplete ; que
   les éléments de première ouverture de session fonctionnent encore n'a pas été vérifié sur chaque build. Avec eux, les
-  copies restent sur le disque jusqu'à la première ouverture de session (et au plus 2 heures de plus si FirstLogon.ps1
-  n'a pas terminé).
+  copies restent sur le disque jusqu'à la fin de la phase FirstLogon (jusqu'à la première ouverture de session et une heure de plus
+  sans cette phase, au plus 2 heures de plus si FirstLogon.ps1 n'a pas terminé).
 - **Image de référence capturée** (Sysprep puis FOG) : les logiciels et les réglages installés sur la machine de référence
   sont dans l'image, mais aucune phase de post-installation ne se répète sur les postes déployés (jonction, nom
   d'ordinateur, FirstLogon) ; `NTL-FOG-123` et `NTL-FOG-124` le signalent. Active Setup, enregistré dans l'image, s'exécute
   en revanche pour chaque nouvel utilisateur.
-- Le **redémarrage différé** (`shutdown /r /t 30` à la fin de SetupComplete) n'est pas vérifié sur un poste réel.
 - `chcp 65001` dans un `.cmd` : comportement de cmd.exe non garanti (`NTL-POST-016`).
 - **Installateurs Squirrel** (applications installées dans le profil de l'utilisateur) : lancés avec élévation, ils se relancent
   sans élévation et renvoient 0 aussitôt ; sous SYSTEM, ils n'installent sans doute rien (déduit du code de Squirrel, non
@@ -508,14 +518,16 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - La **restriction ACL** du dossier `Secrets` est posée dans l'image montée : elle suppose que le WIM conserve les
   descripteurs de sécurité jusqu'au poste (déploiement FOG/WDS compris) ; si `icacls` échoue, l'étape continue.
 - Les cmdlets **ScheduledTasks** (déclencheurs, principal, paramètres) et `Get-CimInstance Win32_UserProfile` ne sont pas
-  exécutés en test : leur comportement réel sous Windows n'est pas vérifié.
+  exécutés en test ; les tâches ont été vues au travail pendant les essais réels d'installation.
 - La détection de **Sysprep** (`NTL-POST-042`) est une heuristique sur le texte des scripts, sur les lignes de commande et
   sur les fichiers `.cmd`, `.bat` et `.ps1` des logiciels du preset : un lancement indirect n'est pas détecté. Les extraits
   des autres modules ne sont pas analysés.
 - Installer des pilotes depuis SetupComplete est déconseillé par Microsoft (expérience dégradée, premier bureau retardé) ;
   les programmes lancés par SetupComplete n'ont pas d'interface visible.
-- **Reprise après redémarrage** : tâches planifiées, valeur RunOnce et `shutdown.exe` sont remplacés par des doublures dans les tests ;
-  l'enchaînement n'a pas été observé sur un poste réel.
+- **Reprise après redémarrage** : tâches planifiées, valeur RunOnce et `shutdown.exe` sont remplacés par des doublures dans les tests.
+  L'enchaînement complet (redémarrages des deux phases, redémarrage final, reprises, session rouverte toute seule) a été observé sur un
+  poste réel le 23 décembre 2026 ; le relais de FirstLogon.ps1 vers sa tâche et la reprise d'une étape coupée par Windows, ajoutés
+  depuis, ne l'ont pas été. La forme exacte de l'événement 1074 vient de la documentation de Microsoft et n'a pas été relevée.
 - **`winget download`** : la disposition des fichiers (dépendances dans un sous-dossier) et les codes d'erreur ne sont pas vérifiés avec un
   vrai winget ; tous les sous-dossiers sont donc parcourus. Les arguments par défaut des familles Burn, Inno Setup et NSIS ne servent que si
   le manifeste n'en donne pas.

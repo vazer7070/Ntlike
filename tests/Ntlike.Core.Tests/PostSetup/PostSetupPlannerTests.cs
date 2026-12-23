@@ -335,7 +335,7 @@ public class PostSetupPlannerTests
     }
 
     [Fact]
-    public void Apply_FirstLogonWithoutAnswerFile_UsesMachineRunOnce()
+    public void Apply_FirstLogonWithoutAnswerFile_ReliesOnMachineRunOnce()
     {
         var context = Context(FirstLogonPreset());
 
@@ -354,6 +354,7 @@ public class PostSetupPlannerTests
         Assert.Contains("la valeur RunOnce relancera la phase", steps.WrittenFile(Scripts + @"\FirstLogon.ps1").Content);
     }
 
+    /// <summary>La valeur RunOnce accompagne la commande du fichier de réponses, que Windows peut perdre.</summary>
     [Fact]
     public void Apply_FirstLogonWithMediaAnswerFile_ContributesFirstLogonCommand()
     {
@@ -367,9 +368,8 @@ public class PostSetupPlannerTests
         Assert.False(command.RequiresUserInput);
         Assert.True(command.CommandLine.All(c => c < 128));
         Assert.True(command.Description!.All(c => c < 128));
-        Assert.DoesNotContain(steps, s => s.Id.Contains(":postsetup.registry:", StringComparison.Ordinal));
+        Assert.Contains(steps.ActionsOf<ApplyRegistryAction>(), a => a.Operations.Any(o => o.Key == RunOnceKey));
         Assert.DoesNotContain(context.Issues, i => i.Code == PostSetupIssueCodes.RunOnceFallback);
-        Assert.Contains("relancez FirstLogon.ps1 depuis une session d''administrateur", steps.WrittenFile(Scripts + @"\FirstLogon.ps1").Content);
 
         _ = PostSetupPlanner.Apply(context);
         Assert.Single(context.Contributions.FirstLogonCommands);
@@ -389,11 +389,12 @@ public class PostSetupPlannerTests
         var steps = Apply(context);
 
         Assert.Single(context.Contributions.FirstLogonCommands);
-        Assert.DoesNotContain(steps.ActionsOf<ApplyRegistryAction>(), a => a.Operations.Any(o => o.Key == RunOnceKey));
+        Assert.Contains(steps.ActionsOf<ApplyRegistryAction>(), a => a.Operations.Any(o => o.Key == RunOnceKey));
+        Assert.DoesNotContain(context.Issues, i => i.Code == PostSetupIssueCodes.RunOnceFallback);
     }
 
     [Fact]
-    public void Apply_FirstLogonWithMediaOnlyAnswerFileAndWimSource_UsesRunOnce()
+    public void Apply_FirstLogonWithMediaOnlyAnswerFileAndWimSource_ReliesOnRunOnce()
     {
         var context = Context(FirstLogonPreset(p => p.Unattend.Enabled = true), TestContexts.WimRequest());
 
@@ -405,7 +406,7 @@ public class PostSetupPlannerTests
     }
 
     [Fact]
-    public void Apply_FirstLogonWithDirectDeployment_UsesBothLaunchers()
+    public void Apply_FirstLogonWithDirectDeployment_ReportsThatRunOnceMayBeAlone()
     {
         var context = Context(FirstLogonPreset(p =>
         {
@@ -423,7 +424,7 @@ public class PostSetupPlannerTests
     }
 
     [Fact]
-    public void Apply_FirstLogonWithCustomAnswerFile_UsesRunOnce()
+    public void Apply_FirstLogonWithCustomAnswerFile_ReliesOnRunOnce()
     {
         var context = Context(FirstLogonPreset(p =>
         {
@@ -577,7 +578,7 @@ public class PostSetupPlannerTests
         Assert.Empty(context.Contributions.FirstLogonCommands);
         Assert.Equal("install#1:probe:001", context.StepId("probe"));
         Assert.Equal(
-            PostSetupLaunchers.SetupComplete | PostSetupLaunchers.FirstLogonCommand | PostSetupLaunchers.DeferredTask,
+            PostSetupLaunchers.SetupComplete | PostSetupLaunchers.FirstLogonCommand | PostSetupLaunchers.RunOnce | PostSetupLaunchers.DeferredTask,
             preview.Launchers);
         Assert.Null(preview.ActiveSetupComponentId);
     }

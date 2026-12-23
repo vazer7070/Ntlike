@@ -91,7 +91,7 @@ internal static partial class PostSetupAnalyzer
         AddHooks(model.SystemHooks, contributions.SetupCompleteHooks, user: false, sink);
         AddHooks(model.UserHooks, contributions.UserFirstLogonHooks, user: true, sink);
         CheckGlobalRules(context, model, unattend, sink);
-        model.FirstLogonCarrier = ChooseFirstLogonCarrier(context, model, unattend, sink);
+        model.LaunchedByAnswerFile = IsLaunchedByAnswerFile(context, model, unattend, sink);
         return model;
     }
 
@@ -664,11 +664,12 @@ internal static partial class PostSetupAnalyzer
         }
     }
 
-    private static FirstLogonCarrier ChooseFirstLogonCarrier(PlanContext context, PostSetupModel model, UnattendOptions unattend, IssueSink sink)
+    /// <summary>Vrai si un fichier de réponses de NTLike lance FirstLogon.ps1 ; signale les postes où la valeur RunOnce sera seule à le lancer.</summary>
+    private static bool IsLaunchedByAnswerFile(PlanContext context, PostSetupModel model, UnattendOptions unattend, IssueSink sink)
     {
         if (!model.NeedsFirstLogon)
         {
-            return FirstLogonCarrier.None;
+            return false;
         }
 
         var generated = unattend.Enabled && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile);
@@ -676,15 +677,8 @@ internal static partial class PostSetupAnalyzer
         var onMedia = generated && unattend.WriteToMedia && context.MediaRoot is not null;
         var deployment = context.Preset.Deployment;
         var directDeployment = deployment is not null && (deployment.Fog.Enabled || deployment.Network.Enabled || deployment.Wds.Enabled);
-        var carrier = FirstLogonCarrier.None;
-        if (embedded || onMedia)
-        {
-            carrier |= FirstLogonCarrier.AnswerFile;
-        }
-
         if (!embedded && !(onMedia && !directDeployment))
         {
-            carrier |= FirstLogonCarrier.RunOnce;
             string reason;
             if (!unattend.Enabled)
             {
@@ -703,13 +697,11 @@ internal static partial class PostSetupAnalyzer
                 reason = "aucun fichier de réponses n'accompagne l'image (EmbedInImage et WriteToMedia désactivés ou source sans support)";
             }
 
-            var both = (carrier & FirstLogonCarrier.AnswerFile) != 0
-                ? " La commande FirstLogonCommands est aussi ajoutée ; FirstLogon.ps1 ne s'exécute qu'une fois."
-                : string.Empty;
+            var both = onMedia ? " La commande FirstLogonCommands est aussi ajoutée ; FirstLogon.ps1 ne s'exécute qu'une fois." : string.Empty;
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.RunOnceFallback, "FirstLogon.ps1 ne s'exécute qu'à l'ouverture de session d'un administrateur.", "postSetup", $"Il est lancé par la valeur RunOnce « {PostSetupPaths.RunOnceValueName} » de la machine car {reason}.{both}");
         }
 
-        return carrier;
+        return embedded || onMedia;
     }
 
     private static string ResolveLogDirectory(string? value, IssueSink sink)

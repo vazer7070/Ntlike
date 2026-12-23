@@ -6,7 +6,7 @@
 # (Deferred.ps1 : au démarrage, à l'ouverture de session et toutes les heures pendant trois jours). Un
 # logiciel est abandonné après $script:NtlikeDeferredMaxAttempts tentatives ; la suppression des fichiers
 # de réponses attend la fin de la première ouverture de session (voir Test-NtlikeFirstLogonPending), sans limite
-# du nombre de tentatives. L'état est conservé dans
+# du nombre de tentatives ; FirstLogon.ps1 lance la tâche en terminant. L'état est conservé dans
 # $NtlikeRoot\State\Deferred.json (modifiable par les seuls administrateurs) ; la liste des logiciels vient
 # du script généré, pas de ce fichier.
 # =============================================================================
@@ -15,6 +15,7 @@ $script:NtlikeDeferredTaskName = 'PostSetupDeferred'
 $script:NtlikeDeferredTaskPath = '\NTLike\'
 $script:NtlikeDeferredTaskRegistered = $false
 $script:NtlikeDeferredLastAttempt = $false
+$script:NtlikeFirstLogonDone = $false
 
 function Get-NtlikeStatePath {
     return (Join-Path $NtlikeRoot 'State\Deferred.json')
@@ -149,6 +150,18 @@ if ($remaining.Count -eq 0) {
     }
     catch {
         Write-NtlikeLog -Message ('Administrateurs locaux : nouvel essai impossible à préparer ({0}).' -f $_.Exception.Message) -Level Warning
+    }
+}
+
+function Start-NtlikeDeferredTask {
+    # Fin de la première session : les copies du fichier de réponses (mots de passe) partent aussitôt, sans attendre le
+    # prochain horaire de la tâche. Le verrou de FirstLogon.ps1 doit être rendu avant.
+    try {
+        if (-not (Get-ScheduledTask -TaskName $script:NtlikeDeferredTaskName -TaskPath $script:NtlikeDeferredTaskPath -ErrorAction SilentlyContinue)) { return }
+        Start-ScheduledTask -TaskName $script:NtlikeDeferredTaskName -TaskPath $script:NtlikeDeferredTaskPath -ErrorAction Stop
+    }
+    catch {
+        Write-NtlikeLog -Message ('Tâche planifiée {0}{1} non démarrée : {2}' -f $script:NtlikeDeferredTaskPath, $script:NtlikeDeferredTaskName, $_.Exception.Message) -Level Warning
     }
 }
 
@@ -379,9 +392,11 @@ function Complete-NtlikeFirstLogon {
     param([string]$RetryMessage)
 
     $failed = @($script:NtlikeSteps.ToArray() | Where-Object { $_.Status -eq 'Failed' })
-    if ((Test-NtlikeElevated) -or ($failed.Count -eq 0)) {
+    $elevated = Test-NtlikeElevated
+    if ($elevated -or ($failed.Count -eq 0)) {
         Set-NtlikeRunMarker -Path $script:NtlikeRunMarker
         Remove-NtlikePath -Path (Join-Path $NtlikeRoot 'Scripts\LogonSecrets')
+        $script:NtlikeFirstLogonDone = $elevated
     }
     else {
         Write-NtlikeLog -Message $RetryMessage -Level Warning

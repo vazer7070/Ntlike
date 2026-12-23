@@ -76,7 +76,7 @@ public static class PostSetupPaths
     /// <summary>Description du paquet récupéré à la construction, dans son dossier <c>Software\NN-nom</c>.</summary>
     public const string EmbeddedPackageFileName = "ntlike-package.json";
 
-    /// <summary>Valeur RunOnce de la machine (repli de FirstLogon.ps1) ; « ! » : supprimée après l'exécution.</summary>
+    /// <summary>Valeur RunOnce de la machine qui lance FirstLogon.ps1 ; « ! » : supprimée après l'exécution.</summary>
     public const string RunOnceValueName = "!NTLikeFirstLogon";
 
     /// <summary>Valeur de Winlogon où la post-installation met de côté le nombre d'ouvertures de session automatiques à rendre.</summary>

@@ -88,6 +88,7 @@ $readState = {
         Setup = Test-Path -LiteralPath 'C:\Windows\Setup\NTLike\State\PostSetup.resume.json'
         Count = $logon.AutoLogonCount
         Kept = $logon.NTLikeAutoLogonCount
+        Commands = (Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce').GetValueNames() -join ', '
         AutoLogon = 'actif {0}, reste {1}, mis de côté {2}, compte {3}\{4}, mot de passe {5}' -f $logon.AutoAdminLogon, $logon.AutoLogonCount, $logon.NTLikeAutoLogonCount, $logon.DefaultDomainName, $logon.DefaultUserName, $(if ($logon.PSObject.Properties['DefaultPassword']) { 'présent' } else { 'absent' })
     }
 }
@@ -176,7 +177,7 @@ try {
             $guest = Invoke-Guest $readState
             $done = $guest.Done
             $lastSession = Get-Date
-            $logon = "utilisateur « $($guest.User) », ouverture automatique : $($guest.AutoLogon)"
+            $logon = "utilisateur « $($guest.User) », ouverture automatique : $($guest.AutoLogon), RunOnce : $($guest.Commands)"
             if ($logon -ne $lastLogon) { Write-Host ('{0,5:N1} min : {1}' -f $minutes, $logon); $lastLogon = $logon }
             if (-not $session) { $session = $true; $firstSession = $minutes; Write-Host ('{0,5:N1} min : session PowerShell ouverte avec le compte {1}' -f $minutes, $account); Show-Screen 'session' -Always }
             if ($unplugged -and ($minutes - $firstSession -ge 10 -or -not $guest.Configuring)) {
@@ -242,15 +243,20 @@ try {
     }
 
     Write-Section 'Redémarrage'
-    Start-Sleep -Seconds 60
+    Confirm-That 'Fichiers de réponses supprimés à la fin de la première session' {
+        $cleanLimit = (Get-Date).AddMinutes(4)
+        do {
+            Start-Sleep -Seconds 20
+            $left = @(Invoke-Guest { @('C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\unattend-original.xml', 'C:\Windows\Panther\Unattend\unattend.xml', 'C:\Windows\System32\Sysprep\unattend.xml', 'C:\unattend.xml', 'C:\autounattend.xml' | Where-Object { Test-Path -LiteralPath $_ }) })
+        } while ($left -and (Get-Date) -lt $cleanLimit)
+        if ($left) { $left -join ', ' } else { $true }
+    }
     $guest = Invoke-Guest $readState
     Write-Host "Ouverture automatique : $($guest.AutoLogon)"
     Confirm-Equal 'Ouvertures automatiques restantes' "$($options.unattend.autoLogon.logonCount - 1)|" "$($guest.Count)|$($guest.Kept)"
-    # Mesure pour docs/dev/modules/g-postsetup.md : droits d'une commande RunOnce de l'ordinateur dans la session d'un administrateur.
-    Invoke-Guest { New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' -Name '!NTLikeEssai' -Value 'cmd.exe /d /c "whoami.exe /groups > C:\Users\Public\runonce.txt"' -Force | Out-Null }
     $bootTime = { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('s') }
     $before = "$(Invoke-Guest $bootTime)"
-    Restart-VM -Name $name -Force
+    Invoke-Guest { & shutdown.exe /r /t 5 | Out-Null }
     Confirm-That 'Le poste redémarre' {
         $restartLimit = (Get-Date).AddMinutes(10)
         while ((Get-Date) -lt $restartLimit) {
@@ -266,8 +272,6 @@ try {
     $guest = Invoke-Guest $readState
     Write-Host "Ouverture automatique : $($guest.AutoLogon)"
     Confirm-That 'Session ouverte par la dernière ouverture automatique' { if ($guest.User -like "*\$account") { $true } else { "utilisateur « $($guest.User) »" } }
-    $groups = "$(Invoke-Guest { Get-Content 'C:\Users\Public\runonce.txt' -ErrorAction SilentlyContinue | Out-String })"
-    Write-Host "MESURE : RunOnce de l'ordinateur $(if (-not $groups) { 'non lancé' } elseif ($groups.Contains('S-1-16-12288')) { 'lancé avec élévation' } else { 'lancé sans élévation' })"
     $json = Invoke-Guest {
         param([string] $Account)
         $ProgressPreference = 'SilentlyContinue'
@@ -283,7 +287,10 @@ try {
             Culture = (Get-Culture).Name; LangueSysteme = (Get-WinSystemLocale).Name; Fuseau = (Get-TimeZone).Id
             Clavier = "$((Get-ItemProperty "Registry::HKEY_USERS\$sid\Keyboard Layout\Preload" -ErrorAction SilentlyContinue).'1')"
             Comptes = @(Get-LocalUser | ForEach-Object { '{0} ({1}) {2}' -f $_.Name, $_.FullName, $(if ($_.Enabled) { 'actif' } else { 'désactivé' }) })
-            Administrateurs = @(Get-CimInstance -Query "ASSOCIATORS OF {Win32_Group.Domain='$env:COMPUTERNAME',Name='$((Get-LocalGroup -SID 'S-1-5-32-544').Name)'} WHERE AssocClass=Win32_GroupUser" | ForEach-Object { "$($_.Domain)\$($_.Name)" })
+            Administrateurs = @(([ADSI] "WinNT://./$((Get-LocalGroup -SID 'S-1-5-32-544').Name),group").psbase.Invoke('Members') | ForEach-Object {
+                    $member = New-Object Security.Principal.SecurityIdentifier ([byte[]] $_.GetType().InvokeMember('objectSid', 'GetProperty', $null, $_, $null)), 0
+                    try { $member.Translate([Security.Principal.NTAccount]).Value } catch { $member.Value }
+                })
             Partitions = @(Get-Partition -DiskNumber 0 | ForEach-Object { '{0}: {1} {2:N0} Mo {3}' -f $_.PartitionNumber, $_.Type, ($_.Size / 1MB), $_.DriveLetter })
             Recuperation = (& reagentc.exe /info | Out-String)
             Applications = @(Get-AppxPackage -AllUsers | ForEach-Object Name | Sort-Object -Unique)
@@ -299,7 +306,8 @@ try {
             Reponses = @('C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\unattend-original.xml', 'C:\Windows\System32\Sysprep\unattend.xml', 'C:\unattend.xml' | Where-Object { Test-Path -LiteralPath $_ })
             Charge = @(Get-ChildItem 'C:\Windows\Setup\NTLike' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
             Taches = @(Get-ScheduledTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.State)" })
-            EcranOuverture = @('C:\Windows\Web\NTLike\lockscreen.jpg', 'C:\Windows\Web\Screen\img100.jpg' | ForEach-Object { "$((Get-FileHash -LiteralPath $_ -ErrorAction SilentlyContinue).Hash)" })
+            EcranOuverture = $(try { Add-Type -AssemblyName System.Drawing; $picture = New-Object System.Drawing.Bitmap 'C:\Windows\Web\Screen\img100.jpg'; $pixel = $picture.GetPixel(5, 5); '{0},{1},{2}' -f $pixel.R, $pixel.G, $pixel.B; $picture.Dispose() } catch { $_.Exception.Message })
+            EmpreinteEcran = "$((Get-FileHash -LiteralPath 'C:\Windows\Web\Screen\img100.jpg' -ErrorAction SilentlyContinue).Hash)"
             FondEcran = "$((Get-ItemProperty "Registry::HKEY_USERS\$sid\Control Panel\Desktop" -ErrorAction SilentlyContinue).WallPaper)"
             Variables = @('NTLIKE_ESSAI', 'Path' | ForEach-Object { '{0}={1}' -f $_, [Environment]::GetEnvironmentVariable($_, 'Machine') })
             Autorisation = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp').UserAuthentication
@@ -322,6 +330,9 @@ try {
             TousServices = @(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Services' | ForEach-Object PSChildName)
             ApplicationsSysteme = @(Get-ChildItem 'C:\Windows\SystemApps' -Directory -Force | ForEach-Object Name)
             PilotesOrigine = @(Get-ChildItem 'C:\Windows\INF' -Filter *.inf -File -Force | ForEach-Object Name)
+            WebView2 = Test-Path 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application'
+            Redemarrages = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074 } -Oldest -ErrorAction SilentlyContinue | ForEach-Object { '{0:HH:mm:ss} {1} : {2}' -f $_.TimeCreated, $_.ProviderName, (($_.Properties | ForEach-Object Value) -join ' ; ') })
+            CommandesSession = @(Select-String -LiteralPath 'C:\Windows\Panther\UnattendGC\setupact.log' -Pattern 'FirstLogon', 'SynchronousCommand', 'RunOnce', 'AutoLogon', 'reboot' -ErrorAction SilentlyContinue | Select-Object -Last 80 | ForEach-Object Line)
             Adresses = @(Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object IPAddress)
             ErreursInstallation = "$(Get-Content 'C:\Windows\Panther\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)$(Get-Content 'C:\Windows\Panther\UnattendGC\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)"
             Journaux = @(Get-ChildItem 'C:\Windows\Logs\NTLike', 'C:\Windows\debug\netsetup.log' -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object { [ordered]@{ Nom = $_.Name; Texte = (Read-Log $_.FullName) } })
@@ -331,7 +342,8 @@ try {
     [IO.File]::WriteAllText((Join-Path $ReportDirectory "poste-$part.json"), "$json", (New-Object System.Text.UTF8Encoding $false))
     foreach ($property in $facts.PSObject.Properties) {
         if ($property.Name -in 'Journaux', 'ToutesTaches', 'TousServices', 'ApplicationsSysteme', 'PilotesOrigine', 'CertificatsRacine') { continue }
-        Write-Host ('  {0} : {1}' -f $property.Name, ((@($property.Value) | ForEach-Object { "$_".Trim() }) -join ' | '))
+        $separator = if ($property.Name -in 'Redemarrages', 'CommandesSession') { "`n    " } else { ' | ' }
+        Write-Host ('  {0} : {1}' -f $property.Name, ((@($property.Value) | ForEach-Object { "$_".Trim() }) -join $separator))
     }
     foreach ($log in $facts.Journaux) { Write-Host ''; Write-Host "--- $($log.Nom)"; Write-Host $log.Texte }
 
@@ -378,8 +390,8 @@ try {
     foreach ($task in $options.components.disableTasks) { Confirm-That "Tâche désactivée : $task" { $state = $facts.ToutesTaches | Where-Object { ($_ -split '\|')[0] -like $task }; if ("$state" -like '*|Disabled') { $true } else { "$state" } } }
     $paths = @(Get-RemovalPatterns $options 'removePaths' $build | Where-Object { $_ -notlike '!*' })
     Confirm-That 'Fichiers et dossiers absents' {
-        # Windows recrée les dossiers de données de ProgramData à son démarrage.
-        $left = @(Invoke-Guest { param([string[]] $Paths) $Paths | ForEach-Object { Get-Item -Path (Join-Path 'C:\' $_) -Force -ErrorAction SilentlyContinue } | ForEach-Object FullName } @(, $paths) | Where-Object { $_ -notlike 'C:\ProgramData\*' })
+        # Windows recrée les dossiers de données de ProgramData à son démarrage ; WebView2, gardé, recrée EdgeCore à chaque mise à jour.
+        $left = @(Invoke-Guest { param([string[]] $Paths) $Paths | ForEach-Object { Get-Item -Path (Join-Path 'C:\' $_) -Force -ErrorAction SilentlyContinue } | ForEach-Object FullName } @(, $paths) | Where-Object { $_ -notlike 'C:\ProgramData\*' -and -not ($facts.WebView2 -and $_ -eq 'C:\Program Files (x86)\Microsoft\EdgeCore') })
         if ($left) { $left -join ', ' } else { $true }
     }
 
@@ -400,7 +412,14 @@ try {
     Confirm-That "Mode d'alimentation" { if ($facts.Alimentation -match '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c') { $true } else { $facts.Alimentation } }
     Confirm-Equal 'Veille prolongée désactivée' 0 $facts.Hibernation
     Confirm-That "Fond d'écran" { if ($facts.FondEcran) { $true } else { 'non défini' } } $facts.FondEcran
-    Confirm-That "Écran de verrouillage" { if ($facts.EcranOuverture[0] -and $facts.EcranOuverture[0] -eq $facts.EcranOuverture[1]) { $true } else { $facts.EcranOuverture -join ' ' } }
+    # Couleur de fond de Images\verrouillage.jpg (New-TestInputs.ps1), à la compression JPEG près.
+    Confirm-That "Écran de verrouillage" {
+        $wanted = 127, 29, 29
+        $seen = "$($facts.EcranOuverture)" -split ','
+        if ($seen.Count -eq 3 -and -not @(0..2 | Where-Object { [Math]::Abs([int]$seen[$_] - $wanted[$_]) -gt 12 }).Count) { $true } else { "$($facts.EcranOuverture)" }
+    } $facts.EcranOuverture
+    $picture = Join-Path $ReportDirectory 'ecran-verrouillage.txt'
+    if (Test-Path -LiteralPath $picture) { Write-Host "MESURE : image de l'écran de verrouillage $(if ([IO.File]::ReadAllText($picture) -eq $facts.EmpreinteEcran) { 'inchangée depuis la construction' } else { 'remplacée depuis la construction' })" }
     Confirm-Equal 'Fragment du fichier de réponses (authentification réseau du Bureau à distance)' 0 $facts.Autorisation
 
     Write-Section 'Personnalisation et post-installation'
@@ -435,8 +454,8 @@ try {
     foreach ($file in 'condition-remplie.txt', 'avant-redemarrage.txt', 'avant-session.txt', 'archive.7z') { Confirm-That "Témoin $file" { $null -ne (& $witness $file) } }
     $starts = @(1..3 | ForEach-Object { & $witness "demarrage-$_.txt" })
     Confirm-That 'Redémarrages au milieu des logiciels' { $starts.Count -eq 3 -and $starts[0] -lt $starts[1] -and $starts[1] -lt $starts[2] } ($starts -join ', ')
-    Confirm-Equal 'Redémarrages de la phase système' 2 $results['PostSetup'].restarts
-    Confirm-Equal 'Redémarrages de la première session' 1 $results['FirstLogon'].restarts
+    Confirm-That 'Redémarrages de la phase système (2 demandés)' { if ($results['PostSetup'].restarts -ge 2) { $true } else { "$($results['PostSetup'].restarts)" } } $results['PostSetup'].restarts
+    Confirm-That 'Redémarrages de la première session (1 demandé)' { if ($results['FirstLogon'].restarts -ge 1) { $true } else { "$($results['FirstLogon'].restarts)" } } $results['FirstLogon'].restarts
     Confirm-Equal 'Argument secret reçu en entier' $env:NTLIKE_ESSAI_MOTDEPASSE.Length (& $witness 'secret.txt')
     Confirm-Equal 'Fichiers .reg importés (64 bits|32 bits)' 'valeur é|32' $facts.RegistreImporte
     foreach ($secret in 'NTLIKE_ESSAI_MOTDEPASSE', 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE') {

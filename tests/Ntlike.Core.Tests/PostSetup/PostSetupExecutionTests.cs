@@ -568,11 +568,16 @@ public class PostSetupExecutionTests
         Assert.True(run.ExitCode == (expected == "Failed" ? 1 : 0), run.StandardOutput + run.StandardError);
     }
 
-    /// <summary>Une coupure de courant pendant un installateur ordinaire : il recommence une fois, et rien de la suite n'est perdu.</summary>
+    /// <summary>
+    /// Une coupure de courant, ou un redémarrage venu d'ailleurs, pendant un installateur ordinaire : il recommence une fois, et rien
+    /// de la suite n'est perdu.
+    /// </summary>
     [Theory]
-    [InlineData(1, "Succeeded")]
-    [InlineData(2, "Failed")]
-    public void PowerCut_StartsTheStepAgainOnceAndFinishesThePhase(int cuts, string expected)
+    [InlineData("Test-NtlikePowerLost", 1, "Succeeded")]
+    [InlineData("Test-NtlikePowerLost", 2, "Failed")]
+    [InlineData("Test-NtlikeOtherRestart", 1, "Succeeded")]
+    [InlineData("Test-NtlikeOtherRestart", 2, "Failed")]
+    public void PowerCut_StartsTheStepAgainOnceAndFinishesThePhase(string cause, int cuts, string expected)
     {
         if (!ScriptChecks.PowerShellAvailable)
         {
@@ -589,7 +594,7 @@ public class PostSetupExecutionTests
                 p.PostSetup.Software.Add(With(Installer("Secret"), i => i.SecretArguments = SecretValue.FromPlain(Secret)));
             },
             [("premier", Record), ("coupe", cut), ("secret", "if ($args.Count -ne 1) { exit 6 }")],
-            CrashTarget + "\nfunction Test-NtlikePowerLost { param([datetime]$Since) return $true }");
+            CrashTarget + "\nfunction " + cause + " { param([datetime]$Since) return $true }");
         for (var i = 0; i < cuts; i++)
         {
             sandbox.Run(resume: i > 0);
@@ -792,6 +797,115 @@ public class PostSetupExecutionTests
         Assert.False(sandbox.ResumeRegistered("FirstLogon"));
         Assert.Single(Directory.EnumerateFiles(sandbox.Root, "*FirstLogon.done", SearchOption.AllDirectories));
         Assert.Empty(sandbox.FilesContaining(Secret));
+
+        // Une fois, à la fin de la phase, verrou rendu : la tâche supprime aussitôt les copies du fichier de réponses.
+        Assert.Equal([false], sandbox.DeferredStarts);
+    }
+
+    /// <summary>
+    /// Le premier lancement confie la phase à sa tâche planifiée et rend la main : Windows peut exécuter les autres commandes de la
+    /// première session, que le redémarrage de la phase ferait perdre. Un second lancement pendant la phase ne recommence rien.
+    /// </summary>
+    [Fact]
+    public void FirstLogon_IsHandedOverToItsScheduledTask()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        // L'installateur attend le départ du lanceur : sans relais, le lanceur attendrait l'installateur.
+        const string waits = "$lanceur = [int][System.IO.File]::ReadAllText((Join-Path (Split-Path -Parent $env:ProgramData) 'lanceur.txt'))\r\n"
+            + "for ($i = 0; ($i -lt 600) -and (Get-Process -Id $lanceur -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }\r\n"
+            + "if (Get-Process -Id $lanceur -ErrorAction SilentlyContinue) { exit 7 }\r\n";
+        // Le suivant attend la fin du second lancement.
+        const string waitsForTest = "$suite = Join-Path (Split-Path -Parent $env:ProgramData) 'suite.txt'\r\n"
+            + "for ($i = 0; ($i -lt 600) -and -not [System.IO.File]::Exists($suite); $i++) { Start-Sleep -Milliseconds 100 }\r\n";
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(With(Installer("Session"), i => i.Phase = PostSetupPhase.FirstLogon));
+                p.PostSetup.Software.Add(With(Installer("Ensuite"), i => i.Phase = PostSetupPhase.FirstLogon));
+            },
+            [("session", waits + Record), ("ensuite", waitsForTest + Record)],
+            HandOver + """
+
+            function Start-ScheduledTask {
+                [CmdletBinding()] param($TaskName, $TaskPath)
+                [System.IO.File]::AppendAllText((Join-Path $TestRoot 'taches.txt'), $TaskPath + $TaskName + "`n")
+                [System.IO.File]::WriteAllText((Join-Path $TestRoot 'lanceur.txt'), [string]$PID)
+                $pwsh = (Get-Process -Id $PID).Path
+                $script = Join-Path $NtlikeRoot 'Scripts/FirstLogon.ps1'
+                # Sortie détachée de celle du lanceur, comme pour une vraie tâche.
+                if ($IsWindows) { Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo', '-NoProfile', '-File', ('"{0}"' -f $script), '-Resume') -WindowStyle Hidden }
+                else { & /bin/sh -c ('"{0}" -NoLogo -NoProfile -File "{1}" -Resume >/dev/null 2>&1 &' -f $pwsh, $script) }
+            }
+            """);
+
+        var first = sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+        Assert.True(first.ExitCode == 0, first.StandardOutput + first.StandardError);
+        var second = sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+        Assert.True(second.ExitCode == 0, second.StandardOutput + second.StandardError);
+        File.WriteAllText(Path.Combine(sandbox.Root, "suite.txt"), string.Empty);
+        Assert.True(SpinWait.SpinUntil(() => sandbox.DeferredStarts.Count > 0, TimeSpan.FromSeconds(90)), sandbox.Log("FirstLogon"));
+
+        Assert.Equal([@"\NTLike\FirstLogonResume"], File.ReadAllLines(Path.Combine(sandbox.Root, "taches.txt")));
+        Assert.Equal(["session.ps1", "ensuite.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.All(sandbox.Steps("FirstLogon"), s => Assert.Equal("Succeeded", s.Status));
+        var log = sandbox.Log("FirstLogon");
+        Assert.True(IndexOf(log, "La tâche planifiée exécute la suite.") < IndexOf(log, ">>> Logiciel 02 : Ensuite"));
+        Assert.True(IndexOf(log, "FirstLogon.ps1 est déjà en cours : rien à faire.") < IndexOf(log, "<<< Logiciel 02 : Ensuite"));
+        Assert.DoesNotContain("Reprise après redémarrage (", log);
+        Assert.DoesNotContain("[AVERTISSEMENT]", log);
+        Assert.Equal([false], sandbox.DeferredStarts);
+        Assert.False(sandbox.ResumeRegistered("FirstLogon"));
+    }
+
+    /// <summary>Sans relais possible (tâche refusée ou qui ne démarre pas, utilisateur standard), la phase s'exécute dans le script lancé par Windows.</summary>
+    [Theory]
+    [InlineData("throw 'refus'", true, "Tâche planifiée non démarrée (refus) : la phase continue ici.")]
+    [InlineData("", true, "La tâche planifiée n'a pas démarré : la phase continue ici.")]
+    [InlineData("", false, null)]
+    public void FirstLogon_GoesOnWithoutItsScheduledTask(string start, bool elevated, string? warning)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p => p.PostSetup.Software.Add(With(Installer("Session"), i => i.Phase = PostSetupPhase.FirstLogon)),
+            [("session", Record)],
+            HandOver.Replace("return $true }", elevated ? "return $true }" : "return $false }", StringComparison.Ordinal) + $$"""
+
+            function Start-Sleep { param($Seconds, $Milliseconds) }
+            function Start-ScheduledTask {
+                [CmdletBinding()] param($TaskName, $TaskPath)
+                [System.IO.File]::AppendAllText((Join-Path $TestRoot 'taches.txt'), "x`n")
+                {{start}}
+            }
+            """);
+
+        var run = sandbox.Run(PostSetupPaths.FirstLogonScriptName);
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Equal(["session.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.Equal(elevated, File.Exists(Path.Combine(sandbox.Root, "taches.txt")));
+        Assert.Equal(elevated ? [false] : [], sandbox.DeferredStarts);
+        Assert.False(sandbox.ResumeRegistered("FirstLogon"));
+        var warnings = sandbox.Log("FirstLogon").Split('\n').Where(l => l.Contains("[AVERTISSEMENT] ", StringComparison.Ordinal) && l.Contains("âche planifiée", StringComparison.Ordinal));
+        Assert.Equal(warning is null ? [] : [warning], warnings.Select(l => l[(l.IndexOf("] ", StringComparison.Ordinal) + 2)..].TrimEnd()));
+    }
+
+    /// <summary>Vrai relais de FirstLogon.ps1 vers sa tâche (remplacé dans <see cref="PostSetupSandbox"/>), pour un administrateur.</summary>
+    private static string HandOver
+    {
+        get
+        {
+            var restart = EmbeddedTemplates.ReadText("PostSetup/Restart.ps1");
+            var start = restart.IndexOf("function Start-NtlikeResumeTask", StringComparison.Ordinal);
+            return "function Test-NtlikeElevated { return $true }\r\n" + restart[start..restart.IndexOf("function Unregister-NtlikeResume", StringComparison.Ordinal)];
+        }
     }
 
     /// <summary>

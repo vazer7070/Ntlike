@@ -136,19 +136,6 @@ internal sealed class PlannedHook
     public bool Sensitive => Hook.ContainsSecret;
 }
 
-/// <summary>Mécanisme de lancement de FirstLogon.ps1.</summary>
-[Flags]
-internal enum FirstLogonCarrier
-{
-    None = 0,
-
-    /// <summary>Commande FirstLogonCommands contribuée au fichier de réponses (module Unattend).</summary>
-    AnswerFile = 1,
-
-    /// <summary>Valeur RunOnce de la machine dans la ruche SOFTWARE hors ligne.</summary>
-    RunOnce = 2,
-}
-
 /// <summary>Résultat de l'analyse du preset et des contributions pour l'édition courante.</summary>
 internal sealed class PostSetupModel
 {
@@ -190,7 +177,11 @@ internal sealed class PostSetupModel
 
     public string ChocolateyBootstrapUrl { get; init; } = string.Empty;
 
-    public FirstLogonCarrier FirstLogonCarrier { get; set; }
+    /// <summary>
+    /// Le fichier de réponses lance aussi FirstLogon.ps1 (commande FirstLogonCommands). La valeur RunOnce de la machine le lance
+    /// toujours : Windows peut perdre les commandes du fichier de réponses.
+    /// </summary>
+    public bool LaunchedByAnswerFile { get; set; }
 
     /// <summary>Le preset contient au moins un élément activé (même invalide) : les problèmes sont pertinents.</summary>
     public bool HasCandidates { get; init; }

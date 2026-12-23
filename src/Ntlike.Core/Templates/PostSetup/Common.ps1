@@ -62,7 +62,14 @@ function Write-NtlikeLog {
 
     $text = $builder.ToString()
     if ($script:NtlikeLogFile) {
-        try { [System.IO.File]::AppendAllText($script:NtlikeLogFile, $text, $script:NtlikeUtf8Bom) } catch { }
+        # Deux lancements du même script écrivent dans le même journal.
+        for ($try = 1; $try -le 5; $try++) {
+            try {
+                [System.IO.File]::AppendAllText($script:NtlikeLogFile, $text, $script:NtlikeUtf8Bom)
+                break
+            }
+            catch { [System.Threading.Thread]::Sleep(20) }
+        }
     }
 
     try { [Console]::Out.Write($text) } catch { }
@@ -289,7 +296,7 @@ function Invoke-NtlikeStep {
         }
 
         $interrupted = ($number -eq $script:NtlikeInterruptedStep) -and (-not $Repeat) -and (-not $Always)
-        if ($interrupted -and ($Replay -or $script:NtlikePowerLost) -and ($script:NtlikeInterruptedTries -lt 2)) {
+        if ($interrupted -and ($Replay -or $script:NtlikeStepCut) -and ($script:NtlikeInterruptedTries -lt 2)) {
             Write-NtlikeLog -Message ('L''ordinateur s''est arrêté pendant « {0} » : l''étape recommence.' -f $Name) -Level Warning
             $tries = $script:NtlikeInterruptedTries + 1
             $interrupted = $false
