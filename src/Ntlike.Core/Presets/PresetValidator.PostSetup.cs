@@ -134,12 +134,18 @@ public static partial class PresetValidator
                     software.Kind == SoftwareKind.Chocolatey ? "Chocolatey n'a pas de téléchargement complet hors de son édition payante." : "Un fichier local est toujours copié dans l'image.");
             }
 
-            if ((isPackage || isUrl) && !embedded && !ps.WaitForNetwork)
+            var snapinOnly = software.Snapin == SoftwareSnapin.Only;
+            if (snapinOnly && !MakesSnapins)
+            {
+                Item(IssueSeverity.Warning, "NTL-POST-135", "snapin", "snapin seulement, mais aucun snapin n'est demandé.", "Le logiciel ne serait installé nulle part : demandez les snapins dans l'intégration FOG.");
+            }
+
+            if (!snapinOnly && (isPackage || isUrl) && !embedded && !ps.WaitForNetwork)
             {
                 Item(IssueSeverity.Warning, "NTL-POST-108", string.Empty, "réseau nécessaire, mais son attente est désactivée.");
             }
 
-            if (software.Phase == PostSetupPhase.EveryUserFirstLogon && software.Kind is SoftwareKind.Msi or SoftwareKind.Exe or SoftwareKind.Msix or SoftwareKind.Chocolatey)
+            if (!snapinOnly && software.Phase == PostSetupPhase.EveryUserFirstLogon && software.Kind is SoftwareKind.Msi or SoftwareKind.Exe or SoftwareKind.Msix or SoftwareKind.Chocolatey)
             {
                 Item(IssueSeverity.Warning, "NTL-POST-111", "phase", "sans élévation, une installation pour la machine échouera.", "« everyUserFirstLogon » s'exécute avec les droits de chaque utilisateur ; utilisez « setupComplete ».");
             }
@@ -161,12 +167,12 @@ public static partial class PresetValidator
                 IsSet(software.SecretArguments),
                 software.Kind is not (SoftwareKind.Msix or SoftwareKind.Registry),
                 software.Conditions,
-                software.RestartAfter,
+                snapinOnly ? RestartBehavior.AtEnd : software.RestartAfter,
                 software.Phase,
                 path,
                 Item,
                 restarts);
-            if (software.Phase == PostSetupPhase.FirstLogon)
+            if (software.Phase == PostSetupPhase.FirstLogon && !snapinOnly)
             {
                 firstLogon.Add(label);
             }

@@ -1,11 +1,15 @@
 using System.ComponentModel;
+using System.Globalization;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -25,18 +29,46 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
         [Description("capture-kit, ipxe ou snapins ; répétable. Par défaut : ceux du preset.")]
         public string[] Only { get; set; } = [];
 
+        [CommandOption("--item <NUMÉRO>")]
+        [Description("Seulement le snapin de ce logiciel : sa position dans le preset, à partir de 1.")]
+        public int? Item { get; set; }
+
         public override ValidationResult Validate() =>
             Only.FirstOrDefault(o => o.Trim().ToLowerInvariant() is not (CaptureKit or Ipxe or Snapins)) is { } unknown
                 ? ValidationResult.Error($"Artefact FOG inconnu : « {unknown} ». Valeurs : capture-kit, ipxe, snapins.")
-                : base.Validate();
+                : Item is < 1 ? ValidationResult.Error("--item commence à 1.") : base.Validate();
     }
 
     protected override ArtifactKind Kind => ArtifactKind.Fog;
+
+    protected override bool Keeps(Settings settings, PlanStep step) =>
+        settings.Item is not { } item || step.Actions.Any(a => a switch
+        {
+            DownloadSoftwareAction download => download.Download.Index == item - 1,
+            FogSnapinPackAction pack => pack.SoftwareIndex == item - 1,
+            _ => false,
+        });
+
+    protected override bool Concerns(Settings settings, ValidationIssue issue) =>
+        settings.Item is not { } item
+        || issue.Path?.StartsWith("postSetup.software[", StringComparison.Ordinal) != true
+        || issue.Path.StartsWith(string.Create(CultureInfo.InvariantCulture, $"postSetup.software[{item - 1}]"), StringComparison.Ordinal);
 
     protected override void Configure(Settings settings, Preset preset, ICollection<string> notes)
     {
         var fog = preset.Deployment.Fog;
         fog.Enabled = true;
+        if (settings.Item is { } item)
+        {
+            var count = preset.PostSetup.Software.Count;
+            if (item > count)
+            {
+                throw new CliException(ExitCodes.InvalidArguments, $"Logiciel {item} introuvable : ce preset en a {count}.");
+            }
+
+            settings.Only = [Snapins];
+        }
+
         if (settings.Only.Length > 0)
         {
             var only = settings.Only.Select(o => o.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);

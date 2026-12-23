@@ -13,7 +13,7 @@ namespace Ntlike.Core.PostSetup;
 /// UserFirstLogon.ps1, Deferred.ps1, extraits sensibles, scripts en ligne) à partir du modèle analysé.
 /// Chaque script = en-tête + configuration générée + bibliothèque (<c>Templates/PostSetup/*.ps1</c>) + étapes.
 /// </summary>
-internal static class PostSetupScriptGenerator
+internal static partial class PostSetupScriptGenerator
 {
     private const string NewLine = "\r\n";
     private const string Indent = "    ";
@@ -425,7 +425,13 @@ internal static class PostSetupScriptGenerator
         sb.Append("#Requires -Version 5.1").Append(NewLine);
         sb.Append("# ").Append(GeneratedHeader.Value).Append(NewLine);
         sb.Append("# ").Append(PowerShellLiteral.SingleLine(synopsis, 300)).Append(NewLine);
-        sb.Append("# Preset : ").Append(PowerShellLiteral.SingleLine(model.PresetName, 100)).Append(" ; génération ").Append(model.BuildStamp).Append(" (UTC).").Append(NewLine);
+        sb.Append("# Preset : ").Append(PowerShellLiteral.SingleLine(model.PresetName, 100));
+        if (!model.Software.Exists(s => s.Standalone))
+        {
+            sb.Append(" ; génération ").Append(model.BuildStamp).Append(" (UTC)");
+        }
+
+        sb.Append('.').Append(NewLine);
         sb.Append("# Windows PowerShell 5.1 ; fichier UTF-8 avec BOM.").Append(NewLine).Append(NewLine);
         if (resumable)
         {
@@ -436,10 +442,10 @@ internal static class PostSetupScriptGenerator
         sb.Append("$ProgressPreference = 'SilentlyContinue'").Append(NewLine).Append(NewLine);
     }
 
-    private static void AppendConfiguration(StringBuilder sb, PostSetupModel model, string context, string scriptName, string marker)
+    private static void AppendConfiguration(StringBuilder sb, PostSetupModel model, string context, string scriptName, string marker, string root = PayloadConventions.RootPowerShellExpression)
     {
         sb.Append("# ----- Configuration générée -----").Append(NewLine);
-        sb.Append("$NtlikeRoot = ").Append(PayloadConventions.RootPowerShellExpression).Append(NewLine);
+        sb.Append("$NtlikeRoot = ").Append(root).Append(NewLine);
         if (context == "User")
         {
             sb.Append("$NtlikeLogDir = (Join-Path $env:LOCALAPPDATA 'NTLike')").Append(NewLine);
@@ -819,15 +825,9 @@ internal static class PostSetupScriptGenerator
         return dash > 0 ? key[..dash] : key;
     }
 
-    private static string LoadLibrary()
-    {
-        var sb = new StringBuilder();
-        foreach (var name in new[] { "PostSetup/Common.ps1", "PostSetup/Restart.ps1", "PostSetup/Conditions.ps1", "PostSetup/Software.ps1", "PostSetup/Maintenance.ps1" })
-        {
-            var text = EmbeddedTemplates.ReadText(name).TrimStart('\uFEFF');
-            sb.Append(PowerShellLiteral.NormalizeNewLines(text).TrimEnd('\r', '\n')).Append(NewLine).Append(NewLine);
-        }
+    private static string LoadLibrary() =>
+        string.Concat(new[] { "Common", "Restart", "Conditions", "Software", "Maintenance" }.Select(LoadTemplate));
 
-        return sb.ToString();
-    }
+    private static string LoadTemplate(string name) =>
+        PowerShellLiteral.NormalizeNewLines(EmbeddedTemplates.ReadText($"PostSetup/{name}.ps1").TrimStart('\uFEFF')).TrimEnd('\r', '\n') + NewLine + NewLine;
 }

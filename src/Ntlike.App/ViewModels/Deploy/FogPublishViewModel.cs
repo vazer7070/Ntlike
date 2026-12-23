@@ -234,17 +234,20 @@ public sealed partial class FogPublishViewModel : FogSectionViewModel
     {
         var output = FogPublishInputs.FromOutput(
             Context.Build.Layout.OutputDirectory,
-            string.IsNullOrEmpty(Session.PresetPath) ? null : Core.Utilities.WinPath.GetDirectoryName(Session.PresetPath));
+            string.IsNullOrEmpty(Session.PresetPath) ? null : Core.Utilities.WinPath.GetDirectoryName(Session.PresetPath),
+            Context.Build.Layout.Root);
         var edition = TargetEdition.Of(Session);
         return new FogPublishInputs
         {
             Build = edition?.Build,
             IsServer = edition?.IsServer ?? false,
+            Architecture = edition?.Architecture ?? default,
             OsId = output.OsId,
             SnapinsDirectory = output.SnapinsDirectory,
             WinPEMediaDirectory = output.WinPEMediaDirectory,
             PresetDirectory = output.PresetDirectory,
             OutputDirectory = output.OutputDirectory,
+            WorkspaceDirectory = output.WorkspaceDirectory,
         };
     }
 

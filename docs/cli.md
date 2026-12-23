@@ -1321,6 +1321,7 @@ ntlike fog api delete host 12 --preset poste.ntlike.json
 
 | Option | Description |
 |---|---|
+| `--item <NUMÉRO>` | Seulement le snapin de ce logiciel : sa position dans le preset, à partir de 1. |
 | `--no-secrets` | Remplace les secrets par des valeurs fictives. |
 | `--only <ARTEFACT>` | capture-kit, ipxe ou snapins ; répétable. Par défaut : ceux du preset. |
 | `-o`, `--output <DOSSIER>` | Dossier de sortie. Obligatoire. |
@@ -1329,6 +1330,7 @@ ntlike fog api delete host 12 --preset poste.ntlike.json
 ```powershell
 ntlike fog artifacts poste.ntlike.json -o fog
 ntlike fog artifacts poste.ntlike.json -o fog --only capture-kit
+ntlike fog artifacts poste.ntlike.json -o fog --item 2
 ```
 
 ## PXE

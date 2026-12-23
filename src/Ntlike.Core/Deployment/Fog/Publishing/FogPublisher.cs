@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
 
@@ -70,6 +71,14 @@ public sealed partial class FogPublisher : IDisposable
 
     /// <summary>Un modèle numéroté passe par un profil d'inscription ; les autres, par l'inscription rapide de FOG.</summary>
     internal static bool UsesProfile(FogRegistrationOptions registration) => registration.NameMask.Contains('*', StringComparison.Ordinal);
+
+    private string? SecretArguments(FogSnapinPackage package) =>
+        package.SecretPurpose is { } purpose ? _secrets.Resolve(package.Software.SecretArguments, purpose) ?? string.Empty : null;
+
+    private FogSnapinSources Sources(FogSnapinPackage package) => new(
+        package.Source,
+        package.Download is { } download ? _inputs.Expand(download.Directory) : null,
+        _inputs.SnapinsDirectory is { } directory ? Path.Combine(directory, package.ZipFileName) : null);
 
     private async Task<FogPublishReport> RunAsync(bool apply, IProgress<FogPublishProgress>? progress, CancellationToken cancellationToken)
     {
@@ -156,7 +165,7 @@ public sealed partial class FogPublisher : IDisposable
         {
             var refused = new List<(string Name, string Reason)>();
             var packages = Fog.Publish.UploadSnapins
-                ? FogSnapinPackage.List(Preset, owner._inputs.Expand, (item, reason) => refused.Add((item.Name, reason)))
+                ? FogSnapinPackage.List(owner._inputs.CreateContext(Preset), owner._inputs.Expand, (item, issues) => refused.Add((item.Name, Reason(issues))))
                 : [];
             var managedGroups = Names(Fog.Publish.Groups);
             var otherGroups = Fog.Registration.Enabled
@@ -228,6 +237,14 @@ public sealed partial class FogPublisher : IDisposable
             _done++;
             _current = null;
             progress?.Report(new FogPublishProgress(100 * _done / _total, null, item));
+        }
+
+        /// <summary>Raison d'un refus, sans le nom du logiciel : le titre de l'élément le donne déjà.</summary>
+        private static string Reason(IReadOnlyList<ValidationIssue> issues)
+        {
+            var message = issues.FirstOrDefault(i => i.Severity == IssueSeverity.Error)?.Message ?? "logiciel inutilisable";
+            var end = message.IndexOf("» : ", StringComparison.Ordinal);
+            return end < 0 ? message : message[(end + 4)..];
         }
 
         private static Task Refuse(Draft draft, string reason)
@@ -384,7 +401,12 @@ public sealed partial class FogPublisher : IDisposable
 
         private async Task SnapinAsync(Draft draft, FogSnapinPackage package)
         {
-            var content = BeforeBuild ? null : FogSnapinContent.Find(package, owner._inputs.SnapinsDirectory, cancellationToken);
+            using var content = BeforeBuild ? null : FogSnapinContent.Find(package, owner.SecretArguments(package), owner.Sources(package), cancellationToken);
+            if (content is { IsMissingInstaller: true })
+            {
+                draft.Warnings.Add("installateur non récupéré, le poste le téléchargera");
+            }
+
             var existing = await Client.FindSnapinByNameAsync(package.Name, cancellationToken).ConfigureAwait(false);
             if (existing?.Id is not { } id)
             {
@@ -400,7 +422,7 @@ public sealed partial class FogPublisher : IDisposable
                     var stream = await content!.OpenPackageAsync(cancellationToken).ConfigureAwait(false);
                     await using (stream.ConfigureAwait(false))
                     {
-                        var upload = package.ToUpload(FogArtifactsPlanner.GeneratedDescription(Preset), Fog.StorageGroupId);
+                        var upload = package.ToUpload(FogSnapinPlanner.GeneratedDescription(Preset), Fog.StorageGroupId);
                         draft.Id = (await Client.UploadSnapinAsync(upload, stream, content.FileName, cancellationToken).ConfigureAwait(false)).Id;
                     }
                 }
@@ -422,6 +444,7 @@ public sealed partial class FogPublisher : IDisposable
                 draft.Changes.Add(new FogPublishChange("codes de retour", OneLine(existing.ReturnCodes), OneLine(wanted.ReturnCodes)));
             }
 
+            var restart = draft.Compare("redémarrage", IsSet(existing.Reboot) ? "oui" : "non", package.RestartsComputer ? "oui" : "non");
             var pack = existing.PackType is not 1;
             if (pack)
             {
@@ -472,6 +495,8 @@ public sealed partial class FogPublisher : IDisposable
                         TimeoutSeconds = timeout ? wanted.TimeoutSeconds : null,
                         OperatingSystem = system ? wanted.OperatingSystem : null,
                         ReturnCodes = codes ? wanted.ReturnCodes : null,
+                        Reboot = restart ? package.RestartsComputer : null,
+                        Shutdown = restart && package.RestartsComputer && IsSet(existing.Shutdown) ? false : null,
                         IsPack = pack ? true : null,
                         File = hash is null ? null : content!.FileName,
                         Hash = hash,
@@ -497,6 +522,9 @@ public sealed partial class FogPublisher : IDisposable
                 ?? (await Client.ListStorageGroupsAsync(cancellationToken).ConfigureAwait(false)).Data.Select(g => g.Id).Where(i => i is > 0).Min()
                 ?? throw new InvalidOperationException("Le serveur FOG n'a aucun groupe de stockage.");
         }
+
+        /// <summary>Case cochée : FOG donne « 1 », ou « true » selon la version.</summary>
+        private static bool IsSet(string? value) => value is "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
 
         private static string NormalizeCodes(string? codes) =>
             string.Join('\n', (codes ?? string.Empty).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal));
@@ -529,7 +557,7 @@ public sealed partial class FogPublisher : IDisposable
                 }
 
                 var created = await Client.CreateGroupAsync(
-                    new FogGroupDefinition { Name = name, Description = FogArtifactsPlanner.GeneratedDescription(Preset), KernelArgs = kernelArgs },
+                    new FogGroupDefinition { Name = name, Description = FogSnapinPlanner.GeneratedDescription(Preset), KernelArgs = kernelArgs },
                     cancellationToken).ConfigureAwait(false);
                 draft.Id = created.Id;
                 if (created.Id is { } newId)

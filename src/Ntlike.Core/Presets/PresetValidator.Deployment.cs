@@ -266,9 +266,9 @@ public static partial class PresetValidator
                 }
             }
 
-            if (f.GenerateSnapins && !Items(P.PostSetup?.Software).Any(s => s.Item.Enabled))
+            if (f.GenerateSnapins && !HasSnapin)
             {
-                Warning("NTL-FOG-117", "deployment.fog.generateSnapins", "Snapins FOG sans logiciel de post-installation activé.");
+                Warning("NTL-FOG-117", "deployment.fog.generateSnapins", "Snapins FOG : aucun logiciel à proposer.");
             }
 
             if (!f.InstallClient && !f.GenerateCaptureKit && !f.GenerateIpxeMenu && !f.GenerateSnapins

@@ -1,5 +1,9 @@
 using System.Text.Json;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
 
@@ -13,6 +17,9 @@ public sealed class FogPublishInputs
     public int? Build { get; init; }
 
     public bool IsServer { get; init; }
+
+    /// <summary>Architecture de l'image, si elle est connue.</summary>
+    public ImageArchitecture Architecture { get; init; }
 
     /// <summary>Système FOG retenu par la construction ; prioritaire sur <see cref="Build"/>.</summary>
     public int? OsId { get; init; }
@@ -29,12 +36,15 @@ public sealed class FogPublishInputs
     /// <summary>Dossier de sortie, valeur de <c>{output}</c>.</summary>
     public string? OutputDirectory { get; init; }
 
-    /// <summary>Entrées d'une publication sans construction en cours ; <paramref name="outputDirectory"/> peut être null ou incomplet.</summary>
-    public static FogPublishInputs FromOutput(string? outputDirectory, string? presetDirectory = null)
+    /// <summary>Espace de travail, valeur de <c>{workspace}</c> : la construction y garde les installateurs récupérés.</summary>
+    public string? WorkspaceDirectory { get; init; }
+
+    /// <summary>Entrées d'une publication sans construction en cours ; les dossiers peuvent être null, absents ou incomplets.</summary>
+    public static FogPublishInputs FromOutput(string? outputDirectory, string? presetDirectory = null, string? workspaceDirectory = null)
     {
         if (string.IsNullOrWhiteSpace(outputDirectory))
         {
-            return new FogPublishInputs { PresetDirectory = presetDirectory };
+            return new FogPublishInputs { PresetDirectory = presetDirectory, WorkspaceDirectory = workspaceDirectory };
         }
 
         var output = outputDirectory.Trim();
@@ -43,6 +53,7 @@ public sealed class FogPublishInputs
         {
             OutputDirectory = output,
             PresetDirectory = presetDirectory,
+            WorkspaceDirectory = workspaceDirectory,
             SnapinsDirectory = Path.Combine(fog, "Snapins"),
             WinPEMediaDirectory = Path.Combine(output, DeploymentLayout.NetworkKitFolder, "Media"),
             OsId = ReadOsId(Path.Combine(fog, "CaptureKit", DeploymentLayout.FogImageDefinitionFileName)),
@@ -60,7 +71,7 @@ public sealed class FogPublishInputs
     internal string Expand(string path)
     {
         var result = path.Trim();
-        foreach (var (token, value) in new[] { ("{preset}", PresetDirectory), ("{output}", OutputDirectory) })
+        foreach (var (token, value) in new[] { ("{preset}", PresetDirectory), ("{output}", OutputDirectory), ("{workspace}", WorkspaceDirectory) })
         {
             if (!string.IsNullOrWhiteSpace(value))
             {
@@ -68,7 +79,28 @@ public sealed class FogPublishInputs
             }
         }
 
+        if (PresetDirectory?.Trim() is { Length: > 0 } preset && !result.Contains('{', StringComparison.Ordinal) && !WinPath.IsRooted(result) && !Path.IsPathRooted(result))
+        {
+            result = preset.TrimEnd('\\', '/') + "\\" + result;
+        }
+
         return OperatingSystem.IsWindows() ? result : result.Replace('\\', '/');
+    }
+
+    /// <summary>Contexte d'analyse du preset, hors construction. Les secrets n'y sont pas lus.</summary>
+    internal PlanContext CreateContext(Preset preset)
+    {
+        var request = new BuildRequest
+        {
+            PresetDirectory = PresetDirectory,
+            KnownImages = [new WimImageInfo { Index = 1, Architecture = Architecture, Build = Build }],
+        };
+        if (!string.IsNullOrWhiteSpace(WorkspaceDirectory))
+        {
+            request.WorkspaceRoot = WorkspaceDirectory;
+        }
+
+        return new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new UnreadSecrets());
     }
 
     private static int? ReadOsId(string path)
@@ -81,5 +113,10 @@ public sealed class FogPublishInputs
         {
             return null;
         }
+    }
+
+    private sealed class UnreadSecrets : ISecretResolver
+    {
+        public string? Resolve(SecretValue? secret, string purpose) => null;
     }
 }

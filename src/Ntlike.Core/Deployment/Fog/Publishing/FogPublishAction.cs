@@ -92,7 +92,9 @@ internal sealed class FogResolvedSecrets : ISecretResolver
     private readonly Dictionary<(SecretStorage Storage, string? Protector, string? Data), string?> _values = [];
 
     /// <summary>Résout les secrets que la publication emploiera ; un échec est signalé par <paramref name="context"/>.</summary>
-    public static FogResolvedSecrets Collect(PlanContext context)
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="snapins">Snapins envoyés, analysés avec ce contexte.</param>
+    public static FogResolvedSecrets Collect(PlanContext context, IReadOnlyList<FogSnapinPackage> snapins)
     {
         var fog = context.Preset.Deployment.Fog;
         var result = new FogResolvedSecrets();
@@ -107,6 +109,11 @@ internal sealed class FogResolvedSecrets : ISecretResolver
         if (fog.Publish.ActiveDirectoryDefaults || (fog.Publish.GroupActiveDirectory && fog.Publish.Groups.Count > 0))
         {
             result.Add(context, context.Preset.Domain.Password, "Mot de passe de jonction au domaine", "Domain.Password");
+        }
+
+        foreach (var package in snapins.Where(p => p.SecretPurpose is not null))
+        {
+            result._values[Key(package.Software.SecretArguments!)] = package.Planned.Execution.SecretText;
         }
 
         return result;

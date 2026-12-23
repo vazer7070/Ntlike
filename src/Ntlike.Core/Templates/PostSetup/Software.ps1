@@ -336,6 +336,7 @@ function Install-NtlikeWingetPackage {
         }
 
         if ($result -eq 'Unconfirmed') {
+            $script:NtlikeFailedExitCode = $code
             throw ('winget : une version de {0} est déjà installée, mais la version {1} demandée n''est pas confirmée ({2}).' -f $Item.PackageId, $Item.Version, $text)
         }
 
@@ -346,6 +347,7 @@ function Install-NtlikeWingetPackage {
             continue
         }
 
+        $script:NtlikeFailedExitCode = $code
         if (($result -eq 'Transient') -or ($result -eq 'Deferrable')) {
             if ($code -eq -1978334966) { Request-NtlikeReboot -Reason ('{0} : {1}' -f $Item.Name, $text) }
             Request-NtlikeDeferral -Item $Item -Reason ('winget : {0}' -f $text)
@@ -422,7 +424,7 @@ function Get-NtlikeSoftwareFile {
     if (-not $Item.File) { return $null }
     $copied = Join-Path (Join-Path $NtlikeRoot $Item.Folder) $Item.File
     if ($Item.Embedded -and (-not (Test-Path -LiteralPath $copied -PathType Leaf))) {
-        Write-NtlikeLog -Message 'Installateur absent de l''image (récupération impossible à la construction) : il est téléchargé.' -Level Warning
+        Write-NtlikeLog -Message 'Installateur non récupéré à la construction : il est téléchargé.' -Level Warning
     }
 
     if ($Item.Url -and (-not ($Item.Embedded -and (Test-Path -LiteralPath $copied -PathType Leaf)))) {
@@ -589,7 +591,7 @@ function Invoke-NtlikeSoftwareInstaller {
             return
         }
 
-        if ($Item.Embedded) { Write-NtlikeLog -Message 'Paquet absent de l''image (récupération impossible à la construction) : winget le télécharge.' -Level Warning }
+        if ($Item.Embedded) { Write-NtlikeLog -Message 'Paquet non récupéré à la construction : winget le télécharge.' -Level Warning }
         Install-NtlikeWingetPackage -Item $Item
         return
     }

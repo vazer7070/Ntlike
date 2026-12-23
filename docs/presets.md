@@ -398,6 +398,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `registryView` | `bits64` | Vue du Registre où importer un fichier .reg : `bits64` ou `bits32`. |
 | `detection` | — | Reconnaît le logiciel (tableau suivant) : déjà présent, il est ignoré ; absent après son installation, l'étape échoue. |
 | `embed` | `false` | Récupère pendant la construction ce qui vient d'Internet, pour des postes sans réseau : adresse https, ou paquet winget et ses dépendances (`winget download`, winget nécessaire sur l'ordinateur de construction ; parmi les `arguments`, seuls `--custom` et `--override` s'appliquent). Un échec arrête la construction, sauf avec `continueOnError` : le poste télécharge alors lui-même. Sans effet pour Chocolatey. |
+| `snapin` | `withImage` | Avec les snapins FOG (`deployment.fog`) : `withImage` (dans l'image et en snapin), `only` (en snapin seulement, absent de l'image), `never` (dans l'image seulement). Un snapin s'installe une fois par ordinateur, sous le compte SYSTEM, quelle que soit la phase, avec les mêmes conditions, détection, arguments secrets et redémarrages que dans l'image. |
 | `sha256` | — | Empreinte SHA-256 attendue du fichier copié ou téléchargé, vérifiée sur le poste avant l'exécution. |
 | `packageId`, `version` | — | Identifiant et version du paquet winget ou Chocolatey. |
 | `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session, par le fichier de réponses ; sans lui, première ouverture de session d'un administrateur) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
@@ -1334,6 +1335,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-POST-132` | Erreur | `workingDirectory` invalide. |
 | `NTL-POST-133` | Avertissement | `maximumRestarts` à 0 ou moins : `restartAfter` est sans effet. |
 | `NTL-POST-134` | Avertissement | Script de Chocolatey en http : il peut être modifié en chemin. |
+| `NTL-POST-135` | Avertissement | `snapin` à `only` sans snapin FOG demandé : le logiciel ne serait installé nulle part. |
 
 ### Support, éditions et ISO
 
@@ -1384,7 +1386,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-114` | Erreur | Type d'image (1 à 4) ou de partition (1 à 12) FOG inconnu. |
 | `NTL-FOG-115` | Erreur | Groupe de stockage FOG inférieur à 1. |
 | `NTL-FOG-116` | Avertissement | Menu iPXE demandé alors que le kit de déploiement réseau n'est pas activé. |
-| `NTL-FOG-117` | Avertissement | Snapins demandés sans logiciel de post-installation activé. |
+| `NTL-FOG-117` | Avertissement | Snapins demandés, mais aucun logiciel de post-installation activé n'en fait un. |
 | `NTL-FOG-118` | Avertissement | Intégration FOG activée sans rien à produire. |
 | `NTL-FOG-120` | Information | Image de référence FOG : ajoutez `system.prevent-device-encryption`, sinon le chiffrement automatique du disque empêcherait la capture. |
 | `NTL-FOG-121` | Avertissement | Identifiant de système FOG qui ne correspond pas à un Windows récent. |
@@ -1414,7 +1416,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-201` | Erreur | Compression de l'image FOG hors de 0 à 22. |
 | `NTL-FOG-202` | Avertissement | Inscription des postes ou menu PXE sans `fog.publish.enabled` : ils ne sont appliqués qu'à la publication. |
 | `NTL-FOG-203` | Avertissement | Publication FOG sans jeton d'API ni client OAuth. |
-| `NTL-FOG-204` | Avertissement | Envoi de snapins sans logiciel de post-installation activé. |
+| `NTL-FOG-204` | Avertissement | Envoi de snapins, mais aucun logiciel de post-installation activé n'en fait un. |
 | `NTL-FOG-205` | Avertissement | Envoi du WinPE sans kit de déploiement réseau. |
 | `NTL-FOG-206` | Avertissement | Envoi du WinPE sans compte de l'interface web de FOG ; seule l'entrée de menu est créée, si `ipxeFilesBaseUrl` est renseigné. |
 | `NTL-FOG-207` | Avertissement | Compte de l'interface web de FOG incomplet. |

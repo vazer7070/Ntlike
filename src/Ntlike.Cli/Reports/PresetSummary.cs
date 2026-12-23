@@ -209,7 +209,7 @@ internal static class PresetSummary
     private static IEnumerable<PresetSummaryGroup?> DescribePostSetup(PostSetupOptions options)
     {
         yield return List("Logiciels", options.Software.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
-            $"{s.Name} — {SoftwareSource(s)}{Suffix(s.Phase, s.Conditions, s.RestartAfter, s.Embed)}"));
+            $"{s.Name} — {SoftwareSource(s)}{Suffix(s.Snapin == SoftwareSnapin.Only ? PostSetupPhase.SetupComplete : s.Phase, s.Conditions, s.RestartAfter, s.Embed, s.Snapin == SoftwareSnapin.Only)}"));
         yield return List("Scripts", options.Scripts.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
             $"{s.Name} — {(string.IsNullOrWhiteSpace(s.Path) ? "contenu du preset" : s.Path)}{Suffix(s.Phase, s.Conditions, s.RestartAfter)}"));
         yield return Statement(options.RebootWhenDone, "Redémarrage à la fin de la post-installation");
@@ -374,7 +374,7 @@ internal static class PresetSummary
         _ => string.IsNullOrWhiteSpace(item.Source) ? item.Kind.ToString() : item.Source,
     };
 
-    private static string Suffix(PostSetupPhase phase, DeploymentConditions? conditions, RestartBehavior restart, bool embedded = false)
+    private static string Suffix(PostSetupPhase phase, DeploymentConditions? conditions, RestartBehavior restart, bool embedded = false, bool snapinOnly = false)
     {
         string?[] parts =
         [
@@ -384,6 +384,7 @@ internal static class PresetSummary
                 PostSetupPhase.EveryUserFirstLogon => "première ouverture de session de chaque utilisateur",
                 _ => null,
             },
+            snapinOnly ? "snapin FOG seulement" : null,
             embedded ? "récupéré pendant la construction" : null,
             conditions is { IsEmpty: false } ? "sous conditions" : null,
             restart switch

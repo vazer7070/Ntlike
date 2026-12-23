@@ -53,6 +53,8 @@ public class PresetSummaryTests
         preset.Output.SplitImage = true;
         preset.Output.CreateIso = true;
 
+        preset.PostSetup.Software.Add(new SoftwareItem { Name = "Outil", Snapin = SoftwareSnapin.Only });
+
         var lines = PresetSummary.Describe(preset).ToDictionary(l => l.Page, l => l.Text);
 
         Assert.Equal("1 ensemble supprimé, 2 applications supprimées", lines[IssuePages.Components]);
@@ -71,7 +73,7 @@ public class PresetSummaryTests
         Assert.Equal("Fuseau horaire, alimentation", lines[IssuePages.Settings]);
         Assert.Equal("Fichier de réponses généré, écrit sur le support", lines[IssuePages.Unattend]);
         Assert.Equal("Jonction au domaine corp.contoso.local", lines[IssuePages.Domain]);
-        Assert.Equal("1 logiciel installé", lines[IssuePages.Software]);
+        Assert.Equal("1 logiciel installé, 1 logiciel en snapin seulement", lines[IssuePages.Software]);
         Assert.Equal("Préparation pour FOG, client FOG installé, publication sur le serveur", lines[IssuePages.Fog]);
         Assert.Equal("Image boot.wim modifiée, exigences matérielles contournées", lines[IssuePages.BootImage]);
         Assert.Equal("Image compressée en install.esd, création d'une ISO, création d'un disque virtuel", lines[IssuePages.Output]);

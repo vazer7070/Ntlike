@@ -153,35 +153,70 @@ public sealed class FogPublisherTests : IDisposable
     {
         var installer = Software("Lecteur", "contenu");
         await PublishAsync();
-        var package = Assert.Single(FogSnapinPackage.List(_preset));
-        using (var zip = System.IO.Compression.ZipFile.Open(_temp.Combine(package.ZipFileName), System.IO.Compression.ZipArchiveMode.Create))
-        {
-            foreach (var (name, text) in new[] { ("Lecteur.exe", "contenu"), (FogSnapinPackage.WrapperFileName, package.Wrapper) })
-            {
-                using var writer = new StreamWriter(zip.CreateEntry(name).Open(), System.Text.Encoding.ASCII);
-                writer.Write(text);
-            }
-        }
+        Fog.GenerateSnapins = true;
+        var action = Assert.Single(FogSnapinPlanner.CreateArtifacts(Deploy.Global(_preset)).ActionsOf<FogSnapinPackAction>());
+        await action.WriteAsync(static path => OperatingSystem.IsWindows() ? path : path.Replace('\\', '/'), _temp.Combine("Lecteur.zip"));
 
+        // Le paquet de la construction suffit : le fichier d'origine peut avoir disparu.
         File.Delete(installer);
         using var client = _server.Client();
         using var publisher = new FogPublisher(client, _preset, new FogPublishInputs { SnapinsDirectory = _temp.FullName });
-        Assert.DoesNotContain((await publisher.PreviewAsync()).Items, i => i.Kind == FogPublishKind.Snapin && i.Outcome != Unchanged);
+        Assert.Equal(Unchanged, Assert.Single((await publisher.PreviewAsync()).Items, i => i.Kind == FogPublishKind.Snapin).Outcome);
+    }
+
+    [Fact]
+    public async Task Snapin_FollowsTheRestartOfTheSoftware()
+    {
+        Software("Lecteur", "contenu");
+        var software = Assert.Single(_preset.PostSetup.Software);
+        software.RestartAfter = RestartBehavior.Always;
+        await PublishAsync();
+        Assert.Equal("1", _server.Named("snapin", "Lecteur")["reboot"]!.ToString());
+        Assert.False((await PublishAsync()).HasChanges);
+
+        software.RestartAfter = RestartBehavior.WhenRequested;
+        var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Snapin);
+        Assert.Equal(["redémarrage", "fichier"], item.Changes.Select(c => c.Label));
+        Assert.Contains(_server.Named("snapin", "Lecteur")["reboot"]!.ToString(), new[] { "0", "false" });
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task Snapin_FromTheInternet_IsCompletedOnceItsInstallerIsThere()
+    {
+        Fog.Publish.UploadSnapins = true;
+        _preset.PostSetup.Software.Add(new SoftwareItem { Name = "En ligne", Kind = SoftwareKind.Exe, Source = "https://exemple.invalid/outil.exe", Embed = true });
+
+        var first = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Snapin);
+        Assert.Equal(Created, first.Outcome);
+        Assert.Contains("installateur non récupéré", Assert.Single(first.Warnings), StringComparison.Ordinal);
+
+        var inputs = new FogPublishInputs { Build = 26200, WorkspaceDirectory = _temp.FullName };
+        var download = Assert.Single(FogSnapinPackage.List(inputs.CreateContext(_preset))).Download!;
+        var folder = Directory.CreateDirectory(inputs.Expand(download.Directory)).FullName;
+        File.WriteAllText(Path.Combine(folder, "outil.exe"), "installateur");
+        File.WriteAllText(folder + ".pret", "x");
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, _preset, inputs);
+        var second = (await publisher.PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Snapin);
+        Assert.Equal("fichier", Assert.Single(second.Changes).Label);
+        Assert.Empty(second.Warnings);
     }
 
     [Fact]
     public async Task SoftwareThatCannotBeASnapin_IsReported()
     {
         Fog.Publish.UploadSnapins = true;
-        _preset.PostSetup.Software.Add(new SoftwareItem { Name = "En ligne", Kind = SoftwareKind.Exe, Source = "https://exemple.invalid/outil.exe" });
+        _preset.PostSetup.Software.Add(new SoftwareItem { Name = "Sans fichier", Kind = SoftwareKind.Msi });
 
         var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Snapin);
-        Assert.Equal(("En ligne", Skipped), (item.Name, item.Outcome));
-        Assert.Contains("URL", Assert.Single(item.Warnings), StringComparison.Ordinal);
+        Assert.Equal(("Sans fichier", Skipped), (item.Name, item.Outcome));
+        Assert.Equal("indiquez un fichier local ou une URL https.", Assert.Single(item.Warnings));
 
         var context = Deploy.Global(_preset);
         Assert.Single(FogPublishPlanner.Publish(context));
-        Assert.Contains("NTL-FOG-020", context.Codes());
+        Assert.Contains("NTL-FOG-023", context.Codes());
+        Assert.Contains(context.Issues, i => i.Severity == Validation.IssueSeverity.Error && i.Path == "postSetup.software[0].source");
     }
 
     [Fact]

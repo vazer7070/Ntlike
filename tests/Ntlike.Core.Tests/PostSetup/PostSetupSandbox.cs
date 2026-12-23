@@ -46,7 +46,7 @@ internal sealed class PostSetupSandbox : IDisposable
         var preview = PostSetupPlanner.Preview(context, includeSensitiveContent: true);
         foreach (var file in preview.Files.Where(f => f.PathInImage.StartsWith(PayloadPrefix, StringComparison.OrdinalIgnoreCase)))
         {
-            var content = Patched.Contains(file.FileName) ? Patch(file.Content) : file.Content;
+            var content = Patched.Contains(file.FileName) ? Redirect(file.Content, PayloadRoot, Logs, Root, _doubles) : file.Content;
             Write(file.PathInImage[PayloadPrefix.Length..], content, EncodingFor(file.Encoding));
         }
     }
@@ -159,12 +159,21 @@ internal sealed class PostSetupSandbox : IDisposable
 
     private string Create(string name) => Directory.CreateDirectory(Path.Combine(_root.FullName, name)).FullName;
 
-    /// <summary>Redirige la racine et les journaux vers le poste simulé, simule le redémarrage et ajoute les doublures.</summary>
-    private string Patch(string script)
+    /// <summary>Redirige la racine et les journaux d'un script vers un poste simulé, simule le redémarrage et ajoute les doublures.</summary>
+    /// <param name="script">Script généré.</param>
+    /// <param name="payloadRoot">Racine de la charge utile ; null = celle du script.</param>
+    /// <param name="logs">Dossier des journaux.</param>
+    /// <param name="testRoot">Valeur de <c>$TestRoot</c>.</param>
+    /// <param name="doubles">Doublures propres au test.</param>
+    public static string Redirect(string script, string? payloadRoot, string logs, string testRoot, string doubles = "")
     {
         var lines = script.Split("\r\n").ToList();
-        Replace(lines, "$NtlikeRoot = ", "$NtlikeRoot = " + PowerShellLiteral.Quote(PayloadRoot));
-        Replace(lines, "$NtlikeLogDir = ", "$NtlikeLogDir = " + PowerShellLiteral.Quote(Logs));
+        if (payloadRoot is not null)
+        {
+            Replace(lines, "$NtlikeRoot = ", "$NtlikeRoot = " + PowerShellLiteral.Quote(payloadRoot));
+        }
+
+        Replace(lines, "$NtlikeLogDir = ", "$NtlikeLogDir = " + PowerShellLiteral.Quote(logs));
         if (!OperatingSystem.IsWindows())
         {
             // Un code de sortie Unix tient sur un octet : 3010 devient 194 et 1641 devient 105.
@@ -176,9 +185,9 @@ internal sealed class PostSetupSandbox : IDisposable
         lines.InsertRange(
             execution,
             [
-                "$TestRoot = " + PowerShellLiteral.Quote(Root),
+                "$TestRoot = " + PowerShellLiteral.Quote(testRoot),
                 .. CommonDoubles.ReplaceLineEndings("\r\n").Split("\r\n"),
-                .. _doubles.Split("\r\n"),
+                .. doubles.Split("\r\n"),
             ]);
         return string.Join("\r\n", lines);
     }

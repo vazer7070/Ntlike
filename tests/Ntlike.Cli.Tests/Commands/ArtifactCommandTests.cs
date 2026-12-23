@@ -83,7 +83,7 @@ public sealed class ArtifactCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         using (var package = ZipFile.OpenRead(OutputFile("Snapins/Outil-maison.zip")))
         {
-            Assert.Equal(["ntlike-install.cmd", "outil.msi"], package.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+            Assert.Equal(["Files/outil.msi", "ntlike-install.cmd", "ntlike-install.ps1"], package.Entries.Select(e => e.FullName));
         }
 
         using var manifest = JsonDocument.Parse(File.ReadAllText(OutputFile("Snapins/" + DeploymentLayout.SnapinManifestFileName)));
@@ -104,8 +104,39 @@ public sealed class ArtifactCommandTests : IDisposable
         var result = Run("fog", "artifacts", preset);
 
         Assert.Equal(ExitCodes.ValidationFailed, result.ExitCode);
-        Assert.Contains("NTL-FOG-025", result.Output);
+        Assert.Contains("fichier source introuvable", result.Output);
         Assert.False(Directory.Exists(OutputFile(".")));
+    }
+
+    [Fact]
+    public void Fog_WritesOneSnapin_WithItsSecretOnly()
+    {
+        var preset = FogPreset();
+        foreach (var name in new[] { "Premier", "Second", "Troisième" })
+        {
+            preset.PostSetup.Software.Add(new SoftwareItem
+            {
+                Name = name,
+                Kind = SoftwareKind.Msi,
+                Source = _directory.Write($"logiciels/{name}.msi", name),
+                SecretArguments = SecretValue.FromEnvironment("CLE_" + name.ToUpperInvariant()),
+            });
+        }
+
+        _host.Host.Variables["CLE_SECOND"] = "CLE=1234-abcd";
+
+        // Commande d'un script exporté : les autres secrets ne sont pas demandés.
+        var result = Run("fog", "artifacts", preset, "--only", "snapins", "--item", "2");
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.Errors);
+        Assert.DoesNotContain("1234-abcd", result.Output + result.Errors);
+        Assert.Equal(["Second.zip"], Files().Select(Path.GetFileName));
+        using var package = ZipFile.OpenRead(OutputFile("Snapins/Second.zip"));
+        using var secret = new StreamReader(Assert.Single(package.Entries, e => e.FullName.StartsWith("Scripts/Secrets/", StringComparison.Ordinal)).Open());
+        Assert.Equal("CLE=1234-abcd", secret.ReadToEnd());
+
+        Assert.Equal(ExitCodes.InvalidArguments, Run("fog", "artifacts", preset, "--item", "4").ExitCode);
+        Assert.Equal(ExitCodes.InvalidArguments, Run("fog", "artifacts", preset, "--item", "0").ExitCode);
     }
 
     [Fact]

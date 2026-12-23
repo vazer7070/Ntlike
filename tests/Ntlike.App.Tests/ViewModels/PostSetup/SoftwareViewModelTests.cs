@@ -243,6 +243,23 @@ public class SoftwareViewModelTests
     });
 
     [Fact]
+    public void SnapinChoiceIsShownWithFogOnly() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new SoftwareItem { Name = "A", PackageId = "a", Kind = SoftwareKind.Winget }));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+        Assert.False(((SoftwareItemViewModel)page.List.Items[0]).ShowSnapin);
+
+        // Déjà choisi dans le preset : il reste visible.
+        host.Preset.PostSetup.Software[0].Snapin = SoftwareSnapin.Never;
+        Assert.True(((SoftwareItemViewModel)page.List.Items[0]).ShowSnapin);
+
+        host.Preset.PostSetup.Software[0].Snapin = SoftwareSnapin.WithImage;
+        host.Preset.Deployment.Fog.Enabled = true;
+        await page.OnActivatedAsync();
+        Assert.True(((SoftwareItemViewModel)page.List.Items[0]).ShowSnapin);
+    });
+
+    [Fact]
     public void ExecutionOptionsAndConditionsAreWritten() => UiThread.Run(async () =>
     {
         using var host = new PostSetupHost(CreatePreset(new SoftwareItem { Name = "A", Source = "https://exemple.fr/a.exe" }));
@@ -253,6 +270,7 @@ public class SoftwareViewModelTests
 
         Assert.True(item.ShowEmbed);
         Edit(host, () => item.Embed = true);
+        Edit(host, () => item.Snapin = SoftwareSnapin.Only);
         Edit(host, () => item.Execution.WorkingDirectory.Text = @"%ProgramFiles%\A");
         Edit(host, () => item.Execution.RestartAfter = RestartBehavior.Always);
         Edit(host, () => conditions.Architectures.Single(a => a.Label == "ARM64").IsChecked = true);
@@ -265,6 +283,7 @@ public class SoftwareViewModelTests
         Edit(host, () => conditions.MaximumBuild.Text = "26200");
 
         Assert.True(model.Embed);
+        Assert.Equal(SoftwareSnapin.Only, model.Snapin);
         Assert.Equal((@"%ProgramFiles%\A", RestartBehavior.Always), (model.WorkingDirectory, model.RestartAfter));
         Assert.Equivalent(
             new DeploymentConditions

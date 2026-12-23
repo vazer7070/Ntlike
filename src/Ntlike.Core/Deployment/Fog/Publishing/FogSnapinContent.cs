@@ -2,77 +2,101 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.PostSetup.Embedding;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
 
 /// <summary>
-/// Contenu d'un paquet de snapin : celui de la construction, ou un paquet fait à partir des fichiers d'installation. Son nom sur
-/// le serveur porte une empreinte des fichiers qu'il contient : un paquet reconstruit à l'identique n'est pas envoyé de nouveau.
+/// Contenu du paquet d'un snapin : les fichiers écrits par NTLike et l'installateur, pris dans son fichier d'origine, dans le
+/// dossier où la construction l'a récupéré ou, à défaut, dans le paquet déjà fait. Le nom du paquet sur le serveur porte une
+/// empreinte de son contenu : le même contenu n'est pas envoyé deux fois.
 /// </summary>
-internal sealed class FogSnapinContent
+/// <remarks>
+/// Noms des entrées avec des <c>/</c> : l'agent FOG ne reconnaît un dossier qu'à ce signe final. Ordre et dates sont fixes : le même
+/// contenu donne le même paquet.
+/// </remarks>
+internal sealed class FogSnapinContent : IDisposable
 {
+    private const string FilesPrefix = PostSetupPaths.StandaloneFilesFolder + "/";
+    private const string CommentPrefix = "ntlike:1:";
+    private const int BufferSize = 1 << 20;
+
     private static readonly DateTimeOffset EntryDate = new(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private readonly string? _zipPath;
-    private readonly IReadOnlyList<(string Name, Func<Stream> Open)> _files;
+    private readonly FogSnapinPackage _package;
+    private readonly List<Entry> _entries;
+    private readonly ZipArchive? _previous;
+    private readonly string _fingerprint;
+    private readonly string? _reusableZip;
 
-    private FogSnapinContent(FogSnapinPackage package, string? zipPath, IReadOnlyList<(string Name, Func<Stream> Open)> files, string fingerprint)
+    private FogSnapinContent(FogSnapinPackage package, List<Entry> entries, ZipArchive? previous, string? previousPath, bool isMissingInstaller, CancellationToken cancellationToken)
     {
-        _zipPath = zipPath;
-        _files = files;
-        FileName = package.FolderName + "-" + fingerprint[..12] + ".zip";
+        _package = package;
+        _entries = entries;
+        _previous = previous;
+        IsMissingInstaller = isMissingInstaller;
+        _fingerprint = Fingerprint(entries, cancellationToken);
+        _reusableZip = previous is not null && previous.Comment == Comment ? previousPath : null;
     }
 
     /// <summary>Nom du fichier sur le serveur.</summary>
-    public string FileName { get; }
+    public string FileName => _package.PackageName + "-" + _fingerprint[..12] + ".zip";
 
-    /// <summary>Contenu disponible sur cet ordinateur ; null si ni le paquet ni les fichiers d'installation n'y sont.</summary>
-    public static FogSnapinContent? Find(FogSnapinPackage package, string? snapinsDirectory, CancellationToken cancellationToken)
+    /// <summary>L'installateur vient d'Internet et n'a pas été récupéré ici : le poste le téléchargera.</summary>
+    public bool IsMissingInstaller { get; }
+
+    private string Comment => CommentPrefix + _fingerprint + ":" + _package.Origin;
+
+    /// <summary>Taille de l'installateur sur cet ordinateur, en octets ; 0 s'il n'y est pas.</summary>
+    public static long InstallerSize(FogSnapinPackage package, FogSnapinSources sources)
     {
-        if (snapinsDirectory is not null && Path.Combine(snapinsDirectory, package.ZipFileName) is var zip && File.Exists(zip))
-        {
-            using var archive = ZipFile.OpenRead(zip);
-            var entries = archive.Entries
-                .Where(e => !e.FullName.EndsWith('/') && !e.FullName.EndsWith('\\'))
-                .Select(e => (Name: e.FullName.Replace('\\', '/'), Open: (Func<Stream>)e.Open))
-                .ToList();
-            return new FogSnapinContent(package, zip, [], Fingerprint(entries, cancellationToken));
-        }
+        using var previous = OpenPrevious(sources.PreviousPackage);
+        return Installer(package, sources, previous)?.Sum(e => e.Length) ?? 0;
+    }
 
-        var files = new List<(string Name, Func<Stream> Open)>();
-        if (package.Source is { } source)
+    /// <summary>Contenu disponible sur cet ordinateur ; null si le fichier d'installation local est introuvable.</summary>
+    /// <param name="package">Snapin.</param>
+    /// <param name="secretArguments">Arguments secrets en clair, si le logiciel en a.</param>
+    /// <param name="sources">Emplacements où chercher l'installateur.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    /// <exception cref="IOException">Fichier illisible.</exception>
+    public static FogSnapinContent? Find(FogSnapinPackage package, string? secretArguments, FogSnapinSources sources, CancellationToken cancellationToken)
+    {
+        var previous = OpenPrevious(sources.PreviousPackage);
+        try
         {
-            if (!File.Exists(source))
+            var installer = Installer(package, sources, previous);
+            if (installer is null && package.Planned.LocalSource is not null)
             {
+                previous?.Dispose();
                 return null;
             }
 
-            if (package.Software.CopyWholeFolder && Path.GetDirectoryName(Path.GetFullPath(source)) is { } folder)
-            {
-                var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None };
-                files.AddRange(Directory.EnumerateFiles(folder, "*", options)
-                    .Select(f => (Path.GetRelativePath(folder, f).Replace('\\', '/'), (Func<Stream>)(() => File.OpenRead(f)))));
-            }
-            else
-            {
-                files.Add((package.FileName!, () => File.OpenRead(source)));
-            }
+            var entries = package.GeneratedFiles(secretArguments).Select(f => new Entry(f.Name, f.Content.Length, () => new MemoryStream(f.Content, writable: false)))
+                .Concat(installer ?? [])
+                .OrderBy(e => e.Name, StringComparer.Ordinal)
+                .ToList();
+            return new FogSnapinContent(package, entries, previous, sources.PreviousPackage, installer is null, cancellationToken);
         }
-
-        files.RemoveAll(f => string.Equals(f.Name, FogSnapinPackage.WrapperFileName, StringComparison.OrdinalIgnoreCase));
-        files.Add((FogSnapinPackage.WrapperFileName, () => new MemoryStream(Encoding.ASCII.GetBytes(package.Wrapper))));
-        return new FogSnapinContent(package, null, files, Fingerprint(files, cancellationToken));
+        catch
+        {
+            previous?.Dispose();
+            throw;
+        }
     }
 
-    /// <summary>SHA-512 du paquet de la construction ; null s'il n'y en a pas.</summary>
+    public void Dispose() => _previous?.Dispose();
+
+    /// <summary>SHA-512 du paquet déjà fait s'il a ce contenu ; null sinon.</summary>
     public async Task<string?> PackageHashAsync(CancellationToken cancellationToken)
     {
-        if (_zipPath is null)
+        if (_reusableZip is null)
         {
             return null;
         }
 
-        var stream = File.OpenRead(_zipPath);
+        var stream = OpenShared(_reusableZip);
         await using (stream.ConfigureAwait(false))
         {
             return await HashAsync(stream, cancellationToken).ConfigureAwait(false);
@@ -82,9 +106,9 @@ internal sealed class FogSnapinContent
     /// <summary>Ouvre le paquet, fait au besoin dans un fichier temporaire supprimé à la fermeture.</summary>
     public async Task<Stream> OpenPackageAsync(CancellationToken cancellationToken)
     {
-        if (_zipPath is not null)
+        if (_reusableZip is not null)
         {
-            return File.OpenRead(_zipPath);
+            return OpenShared(_reusableZip);
         }
 
         var stream = new FileStream(
@@ -92,24 +116,50 @@ internal sealed class FogSnapinContent
             new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous });
         try
         {
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
-            {
-                foreach (var (name, open) in Sorted(_files))
-                {
-                    var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
-                    entry.LastWriteTime = EntryDate;
-                    using var target = entry.Open();
-                    using var source = open();
-                    await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
-                }
-            }
-
+            await WriteAsync(stream, null, cancellationToken).ConfigureAwait(false);
             stream.Position = 0;
             return stream;
         }
         catch
         {
             await stream.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Écrit le paquet ; un paquet du même nom n'est remplacé qu'une fois le nouveau complet.</summary>
+    /// <param name="path">Fichier zip.</param>
+    /// <param name="progress">Avancement, de 0 à 100.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public async Task SaveAsync(string path, Action<double>? progress, CancellationToken cancellationToken)
+    {
+        if (_reusableZip == path)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var temporary = path + ".tmp";
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.ReadWrite, Options = FileOptions.Asynchronous };
+            if (_package.SecretPurpose is not null && !OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            var stream = new FileStream(temporary, options);
+            await using (stream.ConfigureAwait(false))
+            {
+                await WriteAsync(stream, progress, cancellationToken).ConfigureAwait(false);
+            }
+
+            _previous?.Dispose();
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temporary);
             throw;
         }
     }
@@ -122,24 +172,139 @@ internal sealed class FogSnapinContent
         return Convert.ToHexStringLower(hash);
     }
 
-    private static IEnumerable<(string Name, Func<Stream> Open)> Sorted(IEnumerable<(string Name, Func<Stream> Open)> files) =>
-        files.OrderBy(f => f.Name, StringComparer.Ordinal);
+    private async Task WriteAsync(Stream stream, Action<double>? progress, CancellationToken cancellationToken)
+    {
+        var total = Math.Max(1, _entries.Sum(e => e.Length));
+        long done = 0;
+        var buffer = new byte[BufferSize];
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true) { Comment = Comment };
+        foreach (var file in _entries)
+        {
+            var entry = archive.CreateEntry(file.Name, CompressionLevel.Optimal);
+            entry.LastWriteTime = EntryDate;
+            if (file.Open is null)
+            {
+                continue;
+            }
 
-    private static string Fingerprint(IEnumerable<(string Name, Func<Stream> Open)> files, CancellationToken cancellationToken)
+            using var source = file.Open();
+            using var target = entry.Open();
+            int read;
+            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                done += read;
+                progress?.Invoke(100.0 * Math.Min(done, total) / total);
+            }
+        }
+    }
+
+    /// <summary>Fichiers de l'installateur ; vide s'il n'y en a pas, null s'ils manquent.</summary>
+    private static List<Entry>? Installer(FogSnapinPackage package, FogSnapinSources sources, ZipArchive? previous)
+    {
+        var software = package.Planned;
+        if (software.LocalSource is not null)
+        {
+            if (sources.Source is { } source && File.Exists(source))
+            {
+                return software.CopyFolder && Path.GetDirectoryName(Path.GetFullPath(source)) is { } folder
+                    ? Folder(folder)
+                    : [FileEntry(software.FileName!, new FileInfo(source))];
+            }
+        }
+        else if (software.Download is { } download)
+        {
+            if (sources.DownloadDirectory is { } directory && SoftwareDownloader.IsComplete(download, directory))
+            {
+                return Folder(directory);
+            }
+        }
+        else
+        {
+            return [];
+        }
+
+        return FromPrevious(package, previous);
+    }
+
+    private static List<Entry> Folder(string folder)
+    {
+        var root = new DirectoryInfo(folder);
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None, IgnoreInaccessible = false };
+        var entries = root.EnumerateFiles("*", options).Select(f => FileEntry(Relative(f.FullName), f)).ToList();
+        entries.AddRange(root.EnumerateDirectories("*", options)
+            .Where(d => !d.EnumerateFileSystemInfos().Any())
+            .Select(d => new Entry(FilesPrefix + Relative(d.FullName) + "/", 0, null)));
+        return entries;
+
+        string Relative(string path) => Path.GetRelativePath(root.FullName, path).Replace('\\', '/');
+    }
+
+    private static Entry FileEntry(string name, FileInfo file) => new(FilesPrefix + name, file.Length, () => OpenShared(file.FullName));
+
+    private static List<Entry>? FromPrevious(FogSnapinPackage package, ZipArchive? previous)
+    {
+        if (previous is null || !previous.Comment.StartsWith(CommentPrefix, StringComparison.Ordinal) || !previous.Comment.EndsWith(":" + package.Origin, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var entries = previous.Entries
+            .Where(e => e.FullName.StartsWith(FilesPrefix, StringComparison.Ordinal))
+            .Select(e => new Entry(e.FullName, e.Length, e.FullName.EndsWith('/') ? null : e.Open))
+            .ToList();
+        return entries.Count == 0 ? null : entries;
+    }
+
+    private static ZipArchive? OpenPrevious(string? path)
+    {
+        if (path is null || !File.Exists(path))
+        {
+            return null;
+        }
+
+        var stream = OpenShared(path);
+        try
+        {
+            return new ZipArchive(stream, ZipArchiveMode.Read);
+        }
+        catch (InvalidDataException)
+        {
+            // Paquet incomplet : il sera refait.
+            stream.Dispose();
+            return null;
+        }
+    }
+
+    private static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+
+    private static string Fingerprint(List<Entry> entries, CancellationToken cancellationToken)
     {
         using var total = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var length = new byte[4];
-        foreach (var (name, open) in Sorted(files))
+        foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var bytes = Encoding.UTF8.GetBytes(name);
-            BinaryPrimitives.WriteInt32LittleEndian(length, bytes.Length);
+            var name = Encoding.UTF8.GetBytes(entry.Name);
+            BinaryPrimitives.WriteInt32LittleEndian(length, name.Length);
             total.AppendData(length);
-            total.AppendData(bytes);
-            using var stream = open();
-            total.AppendData(SHA256.HashData(stream));
+            total.AppendData(name);
+            if (entry.Open is not null)
+            {
+                using var stream = entry.Open();
+                total.AppendData(SHA256.HashData(stream));
+            }
         }
 
         return Convert.ToHexStringLower(total.GetHashAndReset());
     }
+
+    /// <summary>Entrée du paquet ; <paramref name="Open"/> est null pour un dossier vide.</summary>
+    private sealed record Entry(string Name, long Length, Func<Stream>? Open);
 }
+
+/// <summary>Emplacements, sur cet ordinateur, où trouver l'installateur d'un snapin.</summary>
+/// <param name="Source">Fichier d'installation local.</param>
+/// <param name="DownloadDirectory">Dossier où la construction récupère un installateur d'Internet.</param>
+/// <param name="PreviousPackage">Paquet déjà fait.</param>
+internal sealed record FogSnapinSources(string? Source, string? DownloadDirectory, string? PreviousPackage);

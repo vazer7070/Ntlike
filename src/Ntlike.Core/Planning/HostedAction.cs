@@ -27,6 +27,12 @@ public abstract record HostedAction : PlanAction
     /// <summary>Options de <see cref="Command"/> propres à cette action (ex. <c>--item 2</c>), entre guillemets si nécessaire ; jamais de secret.</summary>
     public virtual string? CommandOptions => null;
 
+    /// <summary>Faux si <see cref="Command"/> ne demande jamais de confirmation : elle n'a alors pas d'option <c>--yes</c>.</summary>
+    public virtual bool AsksConfirmation => true;
+
+    /// <summary>Vrai si l'opération emploie ce secret en clair ; permet de ne lire que les secrets utiles.</summary>
+    public virtual bool UsesSecret(string value) => false;
+
     /// <summary>
     /// Réalise l'opération. Un échec est une exception, dont le message est montré tel quel ; une réserve passe par
     /// <see cref="IHostedActionContext.Warn"/>. N'est jamais appelée par une simulation.

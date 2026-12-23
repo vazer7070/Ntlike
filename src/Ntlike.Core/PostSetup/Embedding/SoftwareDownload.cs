@@ -60,11 +60,11 @@ public static class SoftwareDownloads
     /// <summary>Sous-dossier de l'espace de travail.</summary>
     public const string WorkspaceFolder = "Software";
 
-    /// <summary>Logiciels activés de l'édition courante, dans l'ordre d'installation.</summary>
+    /// <summary>Logiciels activés de l'édition courante et des snapins, dans l'ordre d'installation.</summary>
     public static IReadOnlyList<SoftwareDownload> Find(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return PostSetupAnalyzer.Analyze(context, []).Software.Select(s => s.Download).OfType<SoftwareDownload>().ToList();
+        return PostSetupAnalyzer.Analyze(context, [], withSnapins: true).Software.Select(s => s.Download).OfType<SoftwareDownload>().ToList();
     }
 
     internal static SoftwareDownload ForUrl(PlanContext context, SoftwareItem item, int index, string name, string url, string displayUrl, string fileName, string? sha256) => new()
@@ -80,7 +80,10 @@ public static class SoftwareDownloads
 
     internal static SoftwareDownload ForWinget(PlanContext context, SoftwareItem item, int index, string name)
     {
-        var architecture = context.Target?.Info?.Architecture ?? ImageArchitecture.Unknown;
+        // Hors d'une édition (snapins) : l'architecture lue dans la source, pour retrouver les fichiers déjà récupérés pour l'image.
+        var architecture = context.Target is { } target
+            ? target.Info?.Architecture ?? ImageArchitecture.Unknown
+            : context.Request.KnownImages.Select(i => i.Architecture).FirstOrDefault(a => a != ImageArchitecture.Unknown);
         var version = string.IsNullOrWhiteSpace(item.Version) ? null : item.Version.Trim();
         var machine = item.Phase != PostSetupPhase.EveryUserFirstLogon;
         var arguments = WingetArguments.Parse(item.Arguments);

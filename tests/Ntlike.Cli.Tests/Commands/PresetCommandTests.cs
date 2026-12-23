@@ -173,6 +173,7 @@ public sealed class PresetCommandTests : IDisposable
         preset.Components.RemoveTasks.Add(@"\Microsoft\Windows\Defrag\ScheduledDefrag");
         preset.Additions.EnvironmentVariables.Add(new EnvironmentVariableAddition { Name = "JETON_API", Value = "valeur-cachée" });
         preset.Commands.Add(new BuildCommandItem { Name = "Nettoyer", Content = "valeur-cachée" });
+        preset.PostSetup.Software.Add(new SoftwareItem { Name = "Outil FOG", PackageId = "outil", Kind = SoftwareKind.Winget, Phase = PostSetupPhase.FirstLogon, Snapin = SoftwareSnapin.Only });
         preset.Media.RemovePaths.Add("support");
         preset.Output.VirtualDisk.Enabled = true;
         preset.Deployment.Fog.Registration.Enabled = true;
@@ -188,7 +189,7 @@ public sealed class PresetCommandTests : IDisposable
         Assert.Contains("boot.wim installation", text);
         Assert.Contains(@"HKLM\SOFTWARE\Test\MotDePasse_Password = ********", text);
         Assert.Contains(@"HKLM\SOFTWARE\Test\Texte = valeur (String)", text);
-        Assert.All(["MicrosoftEdge", @"\Microsoft\Windows\Defrag\ScheduledDefrag", "JETON_API", "Nettoyer — avant le démontage", "Disque virtuel", "PC-{SYSSERIAL}"], s => Assert.Contains(s, text));
+        Assert.All(["MicrosoftEdge", @"\Microsoft\Windows\Defrag\ScheduledDefrag", "JETON_API", "Nettoyer — avant le démontage", "Disque virtuel", "PC-{SYSSERIAL}", "(snapin FOG seulement)"], s => Assert.Contains(s, text));
         Assert.DoesNotContain("AAAAA-BBBBB", text);
         Assert.DoesNotContain("valeur-cachée", text);
         Assert.DoesNotContain("\n\n", text);

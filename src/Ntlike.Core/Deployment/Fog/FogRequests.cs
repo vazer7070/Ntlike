@@ -489,7 +489,7 @@ public sealed class FogSnapinUpload
     /// <summary>Groupe de stockage (champ <c>storagegroup</c>) ; null = plus petit identifiant.</summary>
     public int? StorageGroupId { get; init; }
 
-    /// <summary>Action après exécution (champ <c>action</c>) : <c>reboot</c> ou <c>shutdown</c>.</summary>
+    /// <summary>Action après exécution (champ <c>action</c>), voir <see cref="FogSnapinActions"/> ; null = aucune.</summary>
     public string? Action { get; init; }
 
     /// <summary>Exécuter avant l'installation des logiciels (champ <c>beforeSoftware</c>, sa présence vaut 1).</summary>
@@ -571,6 +571,14 @@ public sealed class FogSnapinUpload
             yield return new("returnCodes", ReturnCodes);
         }
     }
+}
+
+/// <summary>Ce que fait le poste après un snapin, même en échec (champ <c>action</c>).</summary>
+public static class FogSnapinActions
+{
+    public const string Reboot = "reboot";
+
+    public const string Shutdown = "shutdown";
 }
 
 /// <summary>

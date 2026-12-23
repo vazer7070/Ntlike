@@ -2266,6 +2266,14 @@
               "embed": {
                 "type": "boolean",
                 "default": false
+              },
+              "snapin": {
+                "enum": [
+                  "withImage",
+                  "only",
+                  "never"
+                ],
+                "default": "withImage"
               }
             },
             "additionalProperties": false

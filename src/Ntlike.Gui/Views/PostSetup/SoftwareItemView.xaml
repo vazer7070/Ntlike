@@ -26,6 +26,11 @@
         <post:FieldIssueLine DataContext="{Binding StageIssue}" />
       </StackPanel>
     </Grid>
+    <StackPanel Visibility="{Binding ShowSnapin, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Snapin FOG" Style="{StaticResource LabelText}" />
+      <ComboBox ItemsSource="{Binding Snapins}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Snapin}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Snapin FOG" />
+    </StackPanel>
     <post:TextFieldView DataContext="{Binding Source}" />
     <TextBlock Text="{Binding InstallerText}" Style="{StaticResource CaptionText}" Margin="0,4,0,0"
                Visibility="{Binding InstallerText, Converter={StaticResource NullToVisibility}}" />

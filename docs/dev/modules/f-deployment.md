@@ -14,7 +14,7 @@ Ce module relie l'image produite par NTLike aux outils de déploiement :
 | `src/Ntlike.Core/Deployment/DeploymentPlanner.cs` | Points d'entrée appelés par `PlanBuilder` (`ApplyToImage`, `ApplyToBootImage`, `CreateArtifacts`). |
 | `src/Ntlike.Core/Deployment/DeploymentLayout.cs` | Dossiers et noms de fichiers des artefacts (public : CLI et interface). |
 | `src/Ntlike.Core/Deployment/DeploymentSupport.cs`, `ScriptText.cs` | Outils internes : problèmes émis une seule fois, résolution des secrets, développement des chemins, fichiers de réponses, échappement PowerShell et .cmd, modèles `@@JETON@@`. |
-| `src/Ntlike.Core/Deployment/Fog/*` | Client de l'API FOG v1 et ses modèles ; planificateurs `FogClientPlanner` (client FOG dans l'image) et `FogArtifactsPlanner` (kit de capture, iPXE, snapins). |
+| `src/Ntlike.Core/Deployment/Fog/*` | Client de l'API FOG v1 et ses modèles ; planificateurs `FogClientPlanner` (client FOG dans l'image), `FogArtifactsPlanner` (kit de capture, iPXE) et `FogSnapinPlanner` (snapins). |
 | `src/Ntlike.Core/Deployment/Fog/Publishing/*` | Publication du preset sur le serveur FOG (section 3.6). |
 | `src/Ntlike.Core/Deployment/Wds/WdsPlanner.cs` | Scripts WDS, mode d'emploi et étapes d'exécution. |
 | `src/Ntlike.Core/Deployment/Network/*` | Kit de déploiement réseau : `NetworkKitInfo` (kit tel qu'il sera produit), `NetworkKitScripts` (.cmd et diskpart), `NetworkKitPlanner`. |
@@ -200,8 +200,8 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 FOG, une tâche planifiée SYSTEM ou SetupComplete. Microsoft ne prend pas en charge sysprep sous le compte système local
 (Windows 11 24H2 et 25H2, Windows Server 2025 : l'inscription de certains paquets AppX est ignorée, `explorer.exe`, le menu
 Démarrer et Paramètres peuvent ensuite échouer). Sous SYSTEM (`S-1-5-18`), le script s'arrête avant toute modification, sauf
-avec `-SkipSysprep`. Le README du kit le rappelle, un logiciel qui lance sysprep n'est pas converti en
-snapin (`NTL-FOG-020`) et un script ou un logiciel de la phase SetupComplete qui le lance est signalé (`NTL-POST-042`).
+avec `-SkipSysprep`. Le README du kit le rappelle ; un script ou un logiciel de la phase SetupComplete, ou un snapin, qui le lance
+est signalé (`NTL-POST-042`).
 
 **SetupComplete.cmd** : rien n'est exécuté après `exit`. Les lignes de réactivation sont donc insérées avant la ligne
 `exit` ou `goto :eof` qui termine le fichier (celui de NTLike finit par `exit /b 0`), sinon ajoutées à la fin ; un `exit`
@@ -257,21 +257,43 @@ La base des fichiers est `IpxeFilesBaseUrl` (sinon `${boot-url}/ntlike`) ; le sc
 
 ### 3.5 Snapins (`{output}\FOG\Snapins`)
 
-`GenerateSnapins`. Chaque logiciel de la post-installation (MSI, EXE, script PowerShell, commande) devient un paquet zip
-(`packtype` = 1) : ses fichiers et une enveloppe ASCII `ntlike-install.cmd`. `FogSnapinPackage` décrit le paquet, pour les
-fichiers comme pour la publication ; les noms de dossiers sont rendus uniques. Les logiciels non convertibles sont signalés
-(`NTL-FOG-020`), y compris ceux qui lancent sysprep : le client FOG exécute les snapins sous le compte SYSTEM (section 3.3).
+`GenerateSnapins`. Chaque logiciel de la post-installation, quel que soit son type, devient un paquet zip (`packtype` = 1), sauf avec
+`Snapin = Never` ; avec `Only`, il n'est installé que par le snapin. `FogSnapinPackage` décrit le paquet, `FogSnapinContent` le
+compose, pour les fichiers comme pour la publication :
+
+| Entrée | Contenu |
+|---|---|
+| `ntlike-install.cmd` | Lance le script avec le PowerShell 64 bits (le client historique de FOG est un programme 32 bits). |
+| `ntlike-install.ps1` | Moteur de la post-installation pour ce seul logiciel : conditions, détection, arguments secrets, dossier de travail, délai, codes de retour (`PostSetupScriptGenerator.StandaloneScript`). Il ne contient aucune date : il ne change qu'avec le preset. |
+| `Scripts/Secrets/…` | Arguments secrets, réservés à SYSTEM et aux administrateurs dès l'extraction, supprimés après l'installation. Ils sont lisibles sur le serveur FOG (`NTL-FOG-036`). |
+| `Files/…` | Installateur : fichier, dossier entier (`CopyWholeFolder`) ou ce que `Embed` a récupéré. Une étape `fog-snapin-download` le récupère avant le paquet ; en cas d'échec, le poste le télécharge lui-même. |
+
+Un snapin s'installe une fois par ordinateur, sous le compte SYSTEM, sans session ouverte, quelle que soit la phase du logiciel
+(`NTL-FOG-035`). Codes rendus à FOG : 0 (installé, déjà présent ou non concerné), 3010 (redémarrage attendu), 1618 (FOG relance
+plus tard), sinon le code de l'installateur.
+
+Contraintes de FOG 1.8.1 et de ses deux clients :
+
+- le client historique extrait le paquet dans un dossier du nom du snapin et développe les variables `%…%` de la commande :
+  `SnapinName` écarte les caractères interdits et borne la longueur ;
+- il ignore les codes de retour pour le redémarrage : `RestartAfter = Always` passe aussi par l'action `reboot` du snapin ;
+- l'agent actuel ne reconnaît un dossier du zip qu'à son `/` final ;
+- le serveur refuse un nom de fichier qui contient « ssl » : `FileBaseName` le coupe.
+
+L'action `FogSnapinPackAction` écrit le paquet. Un script exporté la remplace par
+`ntlike fog artifacts <preset> --only snapins --item N`.
 
 `snapins.json` donne les champs de `POST snapin/createwithfile` (`multipart/form-data`, le nom allant dans `snapin` et le fichier
 dans `snapinfile`) :
 
 | Champ | Valeur |
 |---|---|
-| `rw`, `rwa` | `cmd.exe`, `/c "[FOG_SNAPIN_PATH]\ntlike-install.cmd"` |
-| `timeout` | Délai du logiciel, en secondes |
+| `rw`, `rwa` | `cmd.exe`, `/d /s /c ""[FOG_SNAPIN_PATH]\ntlike-install.cmd""` |
+| `timeout` | Délai du logiciel plus une heure, en secondes (le moteur arrête lui-même l'installateur) ; 0 sans délai |
+| `action` | `reboot` avec `RestartAfter = Always` |
 | `isEnabled`, `toReplicate` | `1` : sans eux, FOG crée un snapin désactivé et non répliqué |
 | `os` | `windows` |
-| `returnCodes` | Une ligne par code : `0=success`, `1618=retry`, `1641=reboot`, `3010=reboot`, et les codes de succès du logiciel |
+| `returnCodes` | Une ligne par code : `0=success`, `1618=retry`, `3010=reboot` ; tout autre code est un échec |
 
 ### 3.6 Publication (`Fog.Publish`)
 
@@ -281,7 +303,7 @@ détails nomment chaque élément. `FogPublisher` fait le travail, et sert aussi
 ```csharp
 var options = FogApiClientOptions.FromPreset(preset.Deployment.Fog, secrets);
 using var fog = await FogApiClient.CreateAsync(options, cancellationToken);
-var inputs = FogPublishInputs.FromOutput(outputDirectory, presetDirectory);   // fichiers de la construction, s'il y en a
+var inputs = FogPublishInputs.FromOutput(outputDirectory, presetDirectory, workspaceDirectory);   // fichiers de la construction, s'il y en a
 using var publisher = new FogPublisher(fog, preset, inputs, secrets,
     token => FogWebSession.FromPresetAsync(preset.Deployment.Fog.Publish, options, null, token));
 var preview = await publisher.PreviewAsync(progress, cancellationToken);      // n'écrit rien
@@ -295,7 +317,7 @@ annulation arrête tout.
 | Élément | Comportement |
 |---|---|
 | Image | Créée complète. Une image existante ne reçoit que les valeurs données par le preset (et le système, s'il est connu). |
-| Snapins | Le nom du fichier sur le serveur porte l'empreinte du contenu : il n'est renvoyé que s'il change, sous un nouveau nom, puis désigné. |
+| Snapins | Le nom du fichier sur le serveur porte l'empreinte du contenu : il n'est renvoyé que s'il change, sous un nouveau nom, puis désigné. Un installateur absent de l'ordinateur est repris du paquet de la construction. |
 | Groupes | Créés s'ils manquent. Leurs hôtes reçoivent l'image, les snapins, les arguments du noyau et, avec `GroupActiveDirectory`, la jonction au domaine. |
 | Active Directory | Réglages `FOG_AD_DEFAULT_*`. Le mot de passe est renvoyé à chaque fois : FOG ne le restitue pas. |
 | WinPE | Envoyé par l'interface web, fichier par fichier selon son SHA-256, puis désigné par l'entrée de menu. |
@@ -483,7 +505,7 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-FOG-001` à `NTL-FOG-015` | Client FOG dans l'image : URL du serveur (001, 014), adresse du client (002), source et empreinte du MSI (003 à 007), autorité de FOG (008 à 010), jeton d'inscription (011, 015), architecture (012), options ignorées par le client historique (013). |
 | `NTL-FOG-016` à `NTL-FOG-018`, `NTL-FOG-022`, `NTL-FOG-029` | Entrée iPXE : URL des fichiers, nom réservé ou script invalide, libellé non ASCII, kit non activé, kit ARM64. |
 | `NTL-FOG-019`, `NTL-FOG-021`, `NTL-FOG-028` | Kit de capture : définition d'image, fichier de réponses avec des secrets, fichier de réponses impossible à produire. |
-| `NTL-FOG-020`, `NTL-FOG-023` à `NTL-FOG-025` | Snapins : logiciel non convertible, aucun snapin, client non installé, fichier introuvable. |
+| `NTL-FOG-023` à `NTL-FOG-025`, `NTL-FOG-035`, `NTL-FOG-036` | Snapins : aucun logiciel utilisable, client non installé, fichier de l'image montée, phase sans effet, arguments secrets lisibles sur le serveur. Les autres réserves portent les codes `NTL-POST-*`. |
 | `NTL-FOG-026`, `NTL-FOG-027` | Jonction au domaine déléguée au client FOG. |
 | `NTL-FOG-201` à `NTL-FOG-222` | Publication, inscription et menu, contrôlés par `PresetValidator` ([presets.md](../../presets.md)). |
 | `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), compte du client (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |

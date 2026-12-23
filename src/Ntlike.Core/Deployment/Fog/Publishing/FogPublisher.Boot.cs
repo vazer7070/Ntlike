@@ -229,7 +229,7 @@ public sealed partial class FogPublisher
                         {
                             Name = name,
                             Slug = slug,
-                            Description = FogArtifactsPlanner.GeneratedDescription(Preset),
+                            Description = FogSnapinPlanner.GeneratedDescription(Preset),
                             Mask = mask,
                             NextNumber = Math.Max(0, options.NextNumber),
                             ImageId = _imageId,

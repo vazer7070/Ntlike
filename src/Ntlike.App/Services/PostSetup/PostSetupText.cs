@@ -58,6 +58,13 @@ internal static partial class PostSetupText
         _ => "À la fin, si l'élément le demande",
     });
 
+    public static IReadOnlyList<Choice<SoftwareSnapin>> Snapins { get; } = Choices.ForEnum<SoftwareSnapin>(s => s switch
+    {
+        SoftwareSnapin.Only => "Snapin seulement",
+        SoftwareSnapin.Never => "Image seulement",
+        _ => "Image et snapin",
+    });
+
     public static IReadOnlyList<Choice<RegistryBitness>> RegistryViews { get; } = Choices.ForEnum<RegistryBitness>(b => b == RegistryBitness.Bits32 ? "32 bits" : "64 bits");
 
     public static IReadOnlyList<Choice<DetectionKind?>> DetectionKinds { get; } =

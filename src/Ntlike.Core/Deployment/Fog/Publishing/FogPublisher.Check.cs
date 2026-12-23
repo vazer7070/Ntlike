@@ -83,7 +83,7 @@ public sealed partial class FogPublisher
     {
         var bytes = report.Items.Any(i => i is { Kind: FogPublishKind.WinPE, Outcome: FogPublishOutcome.Created }) ? WinPEBytes : 0;
         var created = report.Items.Where(i => i is { Kind: FogPublishKind.Snapin, Outcome: FogPublishOutcome.Created }).Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        bytes += FogSnapinPackage.List(_preset, _inputs.Expand).Where(p => created.Contains(p.Name)).Sum(Size);
+        bytes += FogSnapinPackage.List(_inputs.CreateContext(_preset), _inputs.Expand).Where(p => created.Contains(p.Name)).Sum(Size);
         if (_session is null || bytes == 0)
         {
             return;
@@ -105,14 +105,11 @@ public sealed partial class FogPublisher
     }
 
     /// <summary>Taille des fichiers d'installation d'un snapin ; 0 s'ils ne sont pas sur cet ordinateur.</summary>
-    private static long Size(FogSnapinPackage package)
+    private long Size(FogSnapinPackage package)
     {
         try
         {
-            return package.Source is not { } source || !File.Exists(source) ? 0
-                : package.Software.CopyWholeFolder && Path.GetDirectoryName(Path.GetFullPath(source)) is { } folder
-                    ? new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None }).Sum(f => f.Length)
-                    : new FileInfo(source).Length;
+            return FogSnapinContent.InstallerSize(package, Sources(package));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

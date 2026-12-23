@@ -37,9 +37,11 @@ internal sealed class ProbeSecretResolver : ISecretResolver
     public IReadOnlySet<string> FindUsed(IEnumerable<PlanStep> steps)
     {
         ArgumentNullException.ThrowIfNull(steps);
-        var texts = steps.SelectMany(s => s.Actions).SelectMany(Texts).ToList();
+        var actions = steps.SelectMany(s => s.Actions).ToList();
+        var texts = actions.SelectMany(Texts).ToList();
         return _placeholders
-            .Where(p => Forms(p.Value).Any(form => texts.Exists(t => t.Contains(form, StringComparison.Ordinal))))
+            .Where(p => Forms(p.Value).Any(form => texts.Exists(t => t.Contains(form, StringComparison.Ordinal)))
+                || actions.OfType<HostedAction>().Any(a => a.UsesSecret(p.Value)))
             .Select(p => p.Key)
             .ToHashSet(StringComparer.Ordinal);
     }

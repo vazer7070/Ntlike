@@ -111,22 +111,22 @@ public class HelpTests
         Assert.All(command.Options, option => Assert.Contains("--" + option.Long, result.Output));
     }
 
-    /// <summary>Un script exporté lance « ntlike commande preset --yes --workspace dossier » pour ces actions.</summary>
+    /// <summary>Un script exporté lance « ntlike commande preset --workspace dossier », et « --yes » si l'action demande confirmation.</summary>
     [Fact]
     public void HostedActions_NameACommandWithTheArgumentsOfTheScripts()
     {
-        var names = typeof(HostedAction).Assembly.GetTypes()
+        var actions = typeof(HostedAction).Assembly.GetTypes()
             .Where(t => t.IsSubclassOf(typeof(HostedAction)) && !t.IsAbstract)
-            .Select(t => ((HostedAction)RuntimeHelpers.GetUninitializedObject(t)).Command)
-            .OfType<string>()
+            .Select(t => (HostedAction)RuntimeHelpers.GetUninitializedObject(t))
+            .Where(a => a.Command is not null)
             .ToList();
 
-        Assert.NotEmpty(names);
-        Assert.All(names, name =>
+        Assert.NotEmpty(actions);
+        Assert.All(actions, action =>
         {
-            var command = Assert.Single(CommandModel.Leaves, c => c.Path == name);
+            var command = Assert.Single(CommandModel.Leaves, c => c.Path == action.Command);
             Assert.Equal("preset", Assert.Single(command.Arguments), ignoreCase: true);
-            Assert.Null(Assert.Single(command.Options, o => o.Long == "yes").Value);
+            Assert.Equal(action.AsksConfirmation, command.Options.Any(o => o is { Long: "yes", Value: null }));
             Assert.NotNull(Assert.Single(command.Options, o => o.Long == "workspace").Value);
         });
     }

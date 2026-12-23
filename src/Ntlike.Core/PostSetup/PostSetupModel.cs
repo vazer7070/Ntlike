@@ -45,7 +45,10 @@ internal sealed class PlannedSoftware
     /// <summary>Récupération pendant la construction ; null = installateur local ou téléchargé par le poste.</summary>
     public SoftwareDownload? Download { get; init; }
 
-    public string Folder => PayloadConventions.SoftwareFolder + @"\" + Key;
+    /// <summary>Installé seul, par un paquet qui contient ses fichiers (snapin FOG).</summary>
+    public bool Standalone { get; set; }
+
+    public string Folder => Standalone ? PostSetupPaths.StandaloneFilesFolder : PayloadConventions.SoftwareFolder + @"\" + Key;
 
     public PostSetupPhase Phase => Item.Phase;
 
@@ -55,7 +58,7 @@ internal sealed class PlannedSoftware
     public bool HasFolder => FileName is not null || Download is not null;
 
     /// <summary>Peut être confié à la tâche planifiée de report (phase SetupComplete, dépendant du réseau).</summary>
-    public bool Deferrable => Phase == PostSetupPhase.SetupComplete && NeedsNetwork;
+    public bool Deferrable => !Standalone && Phase == PostSetupPhase.SetupComplete && NeedsNetwork;
 }
 
 /// <summary>Exécution d'un logiciel ou d'un script : dossier de travail, arguments secrets, conditions et redémarrage.</summary>
@@ -186,7 +189,15 @@ internal sealed class PostSetupModel
     /// <summary>Le preset contient au moins un élément activé (même invalide) : les problèmes sont pertinents.</summary>
     public bool HasCandidates { get; init; }
 
-    public string BuildStamp => Timestamp.ToUniversalTime().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>Repère de la génération : son heure, ou une empreinte pour un paquet qui ne doit changer qu'avec son contenu.</summary>
+    public string BuildStamp
+    {
+        get => field ?? Stamp(Timestamp);
+        set;
+    }
+
+    /// <summary>Repère d'une construction.</summary>
+    public static string Stamp(DateTimeOffset timestamp) => timestamp.ToUniversalTime().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
 
     public IEnumerable<PlannedSoftware> SoftwareFor(PostSetupPhase phase) => Software.Where(s => s.Phase == phase);
 

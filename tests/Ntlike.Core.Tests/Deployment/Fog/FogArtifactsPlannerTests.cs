@@ -78,7 +78,7 @@ public class FogArtifactsPlannerTests
     }
 
     [Fact]
-    public void Snapins_NeverRunSysprep()
+    public void SnapinThatRunsSysprep_IsReported()
     {
         var context = Deploy.Global(FogPreset(p =>
         {
@@ -90,9 +90,9 @@ public class FogArtifactsPlannerTests
 
         var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
 
-        Assert.Single(steps.Named("fog-snapin"));
-        var issue = Assert.Single(context.Issues, i => i.Code == "NTL-FOG-020");
-        Assert.Contains("Généralisation", issue.Message, StringComparison.Ordinal);
+        Assert.Equal(2, steps.Named("fog-snapin").Count);
+        var issue = Assert.Single(context.Issues, i => i.Code == "NTL-POST-042");
+        Assert.Equal("postSetup.software[0].arguments", issue.Path);
         Assert.Contains("compte SYSTEM", issue.Message, StringComparison.Ordinal);
         Assert.Contains("type « Snapin Pack »", steps.OutputFile(@"FOG\Snapins\README.md").Content, StringComparison.Ordinal);
     }
@@ -300,124 +300,5 @@ public class FogArtifactsPlannerTests
         _ = DeploymentPlanner.CreateArtifacts(context).ToList();
 
         Assert.Contains("NTL-FOG-018", context.Codes(IssueSeverity.Warning));
-    }
-
-    [Fact]
-    public void Snapins_PackEachLocalInstaller_WithAnAsciiWrapper()
-    {
-        var context = Deploy.Global(FogPreset(p =>
-        {
-            p.Deployment.Fog.GenerateCaptureKit = false;
-            p.Deployment.Fog.GenerateSnapins = true;
-            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Msi, Source = @"D:\Sources\7z.msi", Arguments = "ADDLOCAL=ALL", Order = 1 });
-            p.PostSetup.Software.Add(new SoftwareItem { Name = "Outil maison", Kind = SoftwareKind.Exe, Source = @"D:\Sources\Outil\setup.exe", Arguments = "/S", CopyWholeFolder = true, Order = 2 });
-            p.PostSetup.Software.Add(new SoftwareItem { Name = "VLC", Kind = SoftwareKind.Winget, PackageId = "VideoLAN.VLC", Order = 3 });
-            p.PostSetup.Software.Add(new SoftwareItem { Name = "Distant", Kind = SoftwareKind.Exe, Source = "https://downloads.example.test/setup.exe", Order = 4 });
-            p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.PowerShell, Source = @"D:\Sources\config-7z.ps1", Order = 5 });
-        }));
-
-        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
-
-        var snapins = steps.Named("fog-snapin");
-        Assert.Equal(3, snapins.Count);
-        Assert.All(snapins, s => Assert.Equal(FailurePolicy.Continue, s.OnFailure));
-
-        var msi = steps.OutputFile(@"FOG\Snapins\7-Zip\ntlike-install.cmd");
-        Assert.Equal(TextFileEncoding.Ascii, msi.Encoding);
-        ScriptChecks.AssertBatchFile(msi.Content);
-        Assert.Contains("\"%NTL_SYS%\\msiexec.exe\" /i \"%~dp07z.msi\" /qn /norestart ADDLOCAL=ALL\r\n", msi.Content, StringComparison.Ordinal);
-        Assert.Contains(steps.ActionsOf<CopyAction>(), c => c.Source == @"D:\Sources\7z.msi" && c.Destination == Deploy.Output + @"\FOG\Snapins\7-Zip\7z.msi");
-
-        var exe = steps.OutputFile(@"FOG\Snapins\Outil-maison\ntlike-install.cmd");
-        ScriptChecks.AssertBatchFile(exe.Content);
-        Assert.Contains("\"%~dp0setup.exe\" /S\r\n", exe.Content, StringComparison.Ordinal);
-        Assert.Contains(steps.ActionsOf<CopyAction>(), c => c.Source == @"D:\Sources\Outil" && c.Destination == Deploy.Output + @"\FOG\Snapins\Outil-maison");
-
-        var ps = steps.OutputFile(@"FOG\Snapins\7-Zip-2\ntlike-install.cmd");
-        ScriptChecks.AssertBatchFile(ps.Content);
-        Assert.Contains("powershell.exe\" -NoProfile -ExecutionPolicy Bypass -File \"%~dp0config-7z.ps1\"", ps.Content, StringComparison.Ordinal);
-
-        using var manifest = JsonDocument.Parse(steps.OutputFile(@"FOG\Snapins\snapins.json").Content);
-        var entries = manifest.RootElement.EnumerateArray().ToList();
-        Assert.Equal(new[] { "7-Zip.zip", "Outil-maison.zip", "7-Zip-2.zip" }, entries.Select(e => e.GetProperty("file").GetString()!).ToArray());
-        Assert.All(entries, e => Assert.Equal("/c \"[FOG_SNAPIN_PATH]\\ntlike-install.cmd\"", e.GetProperty("rwa").GetString()));
-        Assert.Equal(1800, entries[0].GetProperty("timeout").GetInt32());
-        Assert.All(entries, e =>
-        {
-            // Sans ces champs, FOG crée un snapin désactivé, non répliqué et avec ses propres codes de retour.
-            Assert.Equal(1, e.GetProperty("isEnabled").GetInt32());
-            Assert.Equal(1, e.GetProperty("toReplicate").GetInt32());
-            Assert.Equal("windows", e.GetProperty("os").GetString());
-            Assert.Equal("0=success\n1618=retry\n1641=reboot\n3010=reboot", e.GetProperty("returnCodes").GetString());
-        });
-
-        Assert.Equal(2, context.Issues.Count(i => i.Code == "NTL-FOG-020"));
-        Assert.Contains("NTL-FOG-024", context.Codes(IssueSeverity.Info));
-
-        var zips = steps.ActionsOf<PowerShellAction>().ToList();
-        Assert.Equal(3, zips.Count);
-        Assert.Contains(@"'C:\NTLike\Output\FOG\Snapins\7-Zip.zip'", zips[0].Script, StringComparison.Ordinal);
-        Deploy.AssertPowerShell51(zips.Select((z, i) => ("zip" + i, z.Script)).ToArray());
-    }
-
-    [Fact]
-    public void Snapins_WithoutEligibleSoftware_AreReported()
-    {
-        var context = Deploy.Global(FogPreset(p =>
-        {
-            p.Deployment.Fog.GenerateSnapins = true;
-            p.PostSetup.Software.Add(new SoftwareItem { Name = "VLC", Kind = SoftwareKind.Winget, PackageId = "VideoLAN.VLC" });
-        }));
-
-        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
-
-        Assert.Empty(steps.Named("fog-snapin"));
-        Assert.Empty(steps.Named("fog-snapins-manifest"));
-        Assert.Contains("NTL-FOG-023", context.Codes(IssueSeverity.Warning));
-    }
-
-    [Fact]
-    public void Snapins_MissingSource_IsAnErrorWhenInputsAreAvailable()
-    {
-        var context = Deploy.Global(
-            FogPreset(p =>
-            {
-                p.Deployment.Fog.GenerateCaptureKit = false;
-                p.Deployment.Fog.GenerateSnapins = true;
-                p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Msi, Source = @"D:\Sources\7z.msi" });
-            }),
-            inputs: new InMemoryPlanInputs());
-
-        _ = DeploymentPlanner.CreateArtifacts(context).ToList();
-
-        Assert.Contains("NTL-FOG-025", context.Codes(IssueSeverity.Error));
-    }
-
-    [Fact]
-    public void Snapins_MountToken_IsReportedInsteadOfThrowing()
-    {
-        var context = Deploy.Global(FogPreset(p =>
-        {
-            p.Deployment.Fog.GenerateCaptureKit = false;
-            p.Deployment.Fog.GenerateSnapins = true;
-            p.PostSetup.Software.Add(new SoftwareItem { Name = "Outil", Kind = SoftwareKind.Exe, Source = @"{mount}\Tools\setup.exe" });
-        }));
-
-        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
-
-        Assert.Empty(steps.Named("fog-snapin"));
-        Assert.Contains("NTL-FOG-025", context.Codes(IssueSeverity.Error));
-    }
-
-    [Fact]
-    public void SnapinWrapper_ForACommand_RunsItFromTheSnapinFolder()
-    {
-        var wrapper = FogArtifactsPlanner.SnapinWrapper(new SoftwareItem { Name = "Réglages 100%", Kind = SoftwareKind.Command }, null, "reg import \"%~dp0settings.reg\"");
-
-        ScriptChecks.AssertBatchFile(wrapper);
-        Assert.Contains("rem Snapin FOG : Reglages 100_\r\n", wrapper, StringComparison.Ordinal);
-        Assert.Contains("cd /d \"%~dp0\"\r\n", wrapper, StringComparison.Ordinal);
-        Assert.Contains("reg import \"%~dp0settings.reg\"\r\n", wrapper, StringComparison.Ordinal);
-        Assert.EndsWith("exit /b %NTL_EXIT%\r\n", wrapper, StringComparison.Ordinal);
     }
 }

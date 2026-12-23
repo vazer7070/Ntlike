@@ -18,6 +18,11 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["FOG-202 menu sans publication"] = Warning("NTL-FOG-202", Publish + "enabled", p => Fog(p, publish: false).Menu.Enabled = true),
         ["FOG-203 publication sans jeton"] = Warning("NTL-FOG-203", "deployment.fog.apiToken", p => Fog(p).ApiToken = null),
         ["FOG-204 snapins sans logiciel"] = Warning("NTL-FOG-204", Publish + "uploadSnapins", p => Fog(p).Publish.UploadSnapins = true),
+        ["FOG-204 logiciels réservés à l'image"] = Warning("NTL-FOG-204", Publish + "uploadSnapins", p =>
+        {
+            Fog(p).Publish.UploadSnapins = true;
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Outil", Source = @"D:\outil.msi", Kind = SoftwareKind.Msi, Snapin = SoftwareSnapin.Never });
+        }),
         ["FOG-205 WinPE sans kit"] = Warning("NTL-FOG-205", Publish + "uploadWinPE", p => Fog(p).Publish.UploadWinPE = true),
         ["FOG-206 WinPE sans compte"] = Warning("NTL-FOG-206", Publish + "userName", p => Fog(p).Publish.UploadWinPE = true),
         ["FOG-207 compte sans mot de passe"] = Warning("NTL-FOG-207", Publish + "password", p => Fog(p).Publish.UserName = "fog"),

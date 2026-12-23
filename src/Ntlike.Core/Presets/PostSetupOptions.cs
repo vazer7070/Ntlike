@@ -163,6 +163,19 @@ public sealed class DeploymentConditions
         && (ComputerNames ?? []).Count == 0;
 }
 
+/// <summary>Installation d'un logiciel par l'image, par un snapin FOG, ou par les deux.</summary>
+public enum SoftwareSnapin
+{
+    /// <summary>Par l'image, et par un snapin si le preset en demande.</summary>
+    WithImage,
+
+    /// <summary>Par un snapin seulement.</summary>
+    Only,
+
+    /// <summary>Par l'image seulement.</summary>
+    Never,
+}
+
 /// <summary>Logiciel à installer après le déploiement.</summary>
 public sealed class SoftwareItem
 {
@@ -240,6 +253,12 @@ public sealed class SoftwareItem
     /// besoin du réseau. Sans effet pour un fichier local ou Chocolatey.
     /// </summary>
     public bool Embed { get; set; }
+
+    /// <summary>Installation par l'image, par un snapin FOG, ou par les deux.</summary>
+    public SoftwareSnapin Snapin { get; set; } = SoftwareSnapin.WithImage;
+
+    /// <summary>Copie superficielle, pour analyser le logiciel avec d'autres options.</summary>
+    internal SoftwareItem Copy() => (SoftwareItem)MemberwiseClone();
 }
 
 /// <summary>Langage d'un script personnalisé.</summary>

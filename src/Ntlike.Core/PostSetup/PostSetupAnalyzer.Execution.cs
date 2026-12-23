@@ -39,7 +39,7 @@ internal static partial class PostSetupAnalyzer
                 _ => PostSetupPaths.SecretsFolder,
             };
             secretFile = WinPath.Combine(PayloadConventions.ScriptsFolder, folder, secretFileName);
-            secretText = context.ResolveSecret(secret, $"Arguments secrets de « {name} »", path + ".secretArguments") ?? string.Empty;
+            secretText = context.ResolveSecret(secret, SecretPurpose(name), path + ".secretArguments") ?? string.Empty;
             if (phase == PostSetupPhase.EveryUserFirstLogon)
             {
                 sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SecretForEveryUser, $"{label} : arguments secrets lisibles par tous les utilisateurs du poste.", path + ".secretArguments");
@@ -56,6 +56,9 @@ internal static partial class PostSetupAnalyzer
         };
         return true;
     }
+
+    /// <summary>Libellé des arguments secrets d'un logiciel ou d'un script, quand il faut les demander.</summary>
+    internal static string SecretPurpose(string name) => $"Arguments secrets de « {name} »";
 
     /// <summary>Dossier de travail utilisable : variables <c>%…%</c> admises, aucun caractère interdit dans un chemin.</summary>
     internal static bool IsWorkingDirectory(string value)

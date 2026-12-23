@@ -79,27 +79,26 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
         }
     }
 
+    /// <summary>Le dossier contient tout ce qui devait être récupéré.</summary>
+    /// <param name="download">Logiciel récupéré.</param>
+    /// <param name="directory">Son dossier, vu de cet ordinateur.</param>
+    internal static bool IsComplete(SoftwareDownload download, string directory) =>
+        File.Exists(MarkerPath(directory)) && File.Exists(Path.Combine(directory, download.Url is null ? PostSetupPaths.EmbeddedPackageFileName : download.FileName!));
+
     private static async Task<bool> IsReadyAsync(SoftwareDownload download, string stamp, CancellationToken cancellationToken)
     {
-        var marker = MarkerPath(download.Directory);
-        if (!File.Exists(marker) || !Directory.Exists(download.Directory))
+        if (!IsComplete(download, download.Directory))
         {
             return false;
         }
 
-        if (!download.IsPinned && (await File.ReadAllTextAsync(marker, cancellationToken).ConfigureAwait(false)).Trim() != stamp)
+        if (!download.IsPinned && (await File.ReadAllTextAsync(MarkerPath(download.Directory), cancellationToken).ConfigureAwait(false)).Trim() != stamp)
         {
             return false;
         }
 
-        if (download.Url is null)
-        {
-            return File.Exists(Path.Combine(download.Directory, PostSetupPaths.EmbeddedPackageFileName));
-        }
-
-        var file = Path.Combine(download.Directory, download.FileName!);
-        return File.Exists(file)
-            && (download.Sha256 is null || string.Equals(await HashAsync(file, cancellationToken).ConfigureAwait(false), download.Sha256, StringComparison.OrdinalIgnoreCase));
+        return download.Sha256 is null
+            || string.Equals(await HashAsync(Path.Combine(download.Directory, download.FileName!), cancellationToken).ConfigureAwait(false), download.Sha256, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task DownloadFileAsync(SoftwareDownload download, Action<string> report, Action<double>? progress, CancellationToken cancellationToken)

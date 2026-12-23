@@ -26,6 +26,9 @@ internal interface ISoftwareItemHost
 
     /// <summary>Protecteurs des secrets saisis.</summary>
     IReadOnlyList<ISecretProtector> Protectors { get; }
+
+    /// <summary>L'intégration FOG est activée.</summary>
+    bool UsesFog { get; }
 }
 
 /// <summary>Logiciel de <c>postSetup.software</c>.</summary>
@@ -99,6 +102,8 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel, IExecut
 
     public IReadOnlyList<Choice<PostSetupPhase>> Phases => PostSetupText.Phases;
 
+    public IReadOnlyList<Choice<SoftwareSnapin>> Snapins => PostSetupText.Snapins;
+
     public TextFieldViewModel NameField { get; }
 
     public TextFieldViewModel Source { get; }
@@ -164,6 +169,15 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel, IExecut
         get => _model.Embed;
         set => Edit(_model.Embed, value, v => _model.Embed = v);
     }
+
+    public SoftwareSnapin Snapin
+    {
+        get => _model.Snapin;
+        set => Edit(_model.Snapin, value, v => _model.Snapin = v);
+    }
+
+    /// <summary>Le choix n'a d'effet qu'avec FOG.</summary>
+    public bool ShowSnapin => _host.UsesFog || _model.Snapin != SoftwareSnapin.WithImage;
 
     /// <summary>L'élément vient d'Internet, ou la case est cochée sans effet.</summary>
     public bool ShowEmbed => _model.Embed || _model.Kind == SoftwareKind.Winget || (_model.Kind != SoftwareKind.Chocolatey && IsUrl(_model.Source));
@@ -288,6 +302,7 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel, IExecut
         DetectProductCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(LocalSource));
         OnPropertyChanged(nameof(ShowEmbed));
+        OnPropertyChanged(nameof(ShowSnapin));
         OnPropertyChanged(nameof(IsRegistry));
         OnPropertyChanged(nameof(CanDetectProduct));
     }

@@ -96,7 +96,10 @@ public static class PresetSummary
             IssuePages.Additions,
             Count(Filled(features.AddCapabilities), "capacité ajoutée", "capacités ajoutées"),
             Count(features.AddAppx.Count(a => a is { Enabled: true }), "application ajoutée", "applications ajoutées"));
-        Add(IssuePages.Software, Count(preset.PostSetup.Software.Count(s => s is { Enabled: true }), "logiciel installé", "logiciels installés"));
+        Add(
+            IssuePages.Software,
+            Count(preset.PostSetup.Software.Count(s => s is { Enabled: true } and not { Snapin: SoftwareSnapin.Only }), "logiciel installé", "logiciels installés"),
+            Count(preset.PostSetup.Software.Count(s => s is { Enabled: true, Snapin: SoftwareSnapin.Only }), "logiciel en snapin seulement", "logiciels en snapin seulement"));
 
         var registry = preset.Registry;
         Add(IssuePages.Tweaks, Count(Filled(registry.Tweaks), "réglage appliqué", "réglages appliqués"));

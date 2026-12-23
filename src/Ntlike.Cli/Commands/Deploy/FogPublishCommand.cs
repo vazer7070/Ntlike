@@ -83,7 +83,7 @@ internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole error
         using var publisher = new FogPublisher(
             connection.Client,
             connection.Preset,
-            FogPublishInputs.FromOutput(OutputDirectory(settings), PresetFilesDirectory(settings)),
+            FogPublishInputs.FromOutput(OutputDirectory(settings), PresetFilesDirectory(settings), host.ToLocalPath(HostPaths.ToAbsolute(settings.Workspace))),
             connection.Secrets.Resolver,
             token => Connector.SignInAsync(connection, token));
         if (settings.WhatIf)

@@ -61,6 +61,12 @@ public static partial class PresetValidator
             }
         }
 
+        /// <summary>Au moins un logiciel activé peut devenir un snapin.</summary>
+        private bool HasSnapin => Items(P.PostSetup?.Software).Any(s => s.Item is { Enabled: true } and not { Snapin: SoftwareSnapin.Never });
+
+        /// <summary>Le preset demande des snapins : fichiers ou envoi sur le serveur.</summary>
+        private bool MakesSnapins => P.Deployment?.Fog is { Enabled: true } fog && (fog.GenerateSnapins || fog.Publish is { Enabled: true, UploadSnapins: true });
+
         private void CheckFogPublish(FogOptions f, FogPublishOptions publish)
         {
             if (!IsSet(f.ApiToken) && !IsSet(f.OAuthClientSecret))
@@ -68,9 +74,9 @@ public static partial class PresetValidator
                 FogWarning("NTL-FOG-203", "deployment.fog.apiToken", "Publication FOG sans jeton d'API.", "Le jeton se crée dans FOG : Administration > API > API Tokens.");
             }
 
-            if (publish.UploadSnapins && !Items(P.PostSetup?.Software).Any(s => s.Item.Enabled))
+            if (publish.UploadSnapins && !HasSnapin)
             {
-                FogWarning("NTL-FOG-204", "deployment.fog.publish.uploadSnapins", "Envoi de snapins sans logiciel de post-installation activé.");
+                FogWarning("NTL-FOG-204", "deployment.fog.publish.uploadSnapins", "Envoi de snapins : aucun logiciel à proposer.");
             }
 
             if (publish.UploadWinPE)

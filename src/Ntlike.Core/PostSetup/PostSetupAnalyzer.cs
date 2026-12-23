@@ -19,14 +19,17 @@ internal static partial class PostSetupAnalyzer
 
     private static readonly string[] BuildTimeTokens = ["{media}", "{mount}", "{temp}", "{output}", "{workspace}"];
 
-    public static PostSetupModel Analyze(PlanContext context, List<ValidationIssue> issues)
+    /// <param name="context">Contexte de l'édition courante.</param>
+    /// <param name="issues">Reçoit les problèmes.</param>
+    /// <param name="withSnapins">Retient aussi les logiciels installés par un snapin seulement, absents de l'image.</param>
+    public static PostSetupModel Analyze(PlanContext context, List<ValidationIssue> issues, bool withSnapins = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(issues);
         var options = context.Preset.PostSetup ?? new PostSetupOptions();
         var softwareCandidates = (options.Software ?? [])
             .Select((item, index) => (item, index))
-            .Where(x => x.item is { Enabled: true })
+            .Where(x => x.item is { Enabled: true } && (withSnapins || x.item.Snapin != SoftwareSnapin.Only))
             .OrderBy(x => x.item.Order)
             .ThenBy(x => x.index)
             .ToList();
@@ -65,7 +68,7 @@ internal static partial class PostSetupAnalyzer
         foreach (var (item, index) in softwareCandidates)
         {
             number++;
-            var planned = AnalyzeSoftware(context, model, item, index, number, sink);
+            var planned = AnalyzeSoftware(context, item, index, number, PostSetupNames.Key(number, item.Name, "logiciel"), sink);
             if (planned is not null)
             {
                 model.Software.Add(planned);
@@ -90,7 +93,7 @@ internal static partial class PostSetupAnalyzer
         return model;
     }
 
-    private static PlannedSoftware? AnalyzeSoftware(PlanContext context, PostSetupModel model, SoftwareItem item, int index, int number, IssueSink sink)
+    private static PlannedSoftware? AnalyzeSoftware(PlanContext context, SoftwareItem item, int index, int number, string key, IssueSink sink)
     {
         var path = $"postSetup.software[{index}]";
         var name = PowerShellLiteral.SingleLine(item.Name, 120);
@@ -100,7 +103,6 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.MissingName, $"Logiciel sans nom : « {name} » est utilisé dans les journaux.", path + ".name");
         }
 
-        var key = PostSetupNames.Key(number, item.Name, "logiciel");
         var label = $"« {name} »";
         var valid = true;
         var codes = (item.SuccessExitCodes ?? []).Distinct().ToList();
@@ -233,7 +235,7 @@ internal static partial class PostSetupAnalyzer
                     return null;
                 }
 
-                CheckKindRules(model, item, label, path, arguments, sink);
+                CheckKindRules(item, label, path, arguments, sink);
                 CheckSysprep(item.Phase, arguments, label, path + ".arguments", sink);
                 return valid
                     ? new PlannedSoftware { Item = item, Index = index, Key = key, DisplayName = name, SuccessExitCodes = codes, Execution = execution, Detection = detection }
@@ -321,7 +323,7 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.UnexpectedExtension, $"{label} : extension « {extension} » inattendue pour le type {item.Kind}.", path + ".source", $"Attendu : {string.Join(", ", expected)}.");
         }
 
-        CheckKindRules(model, item, label, path, arguments, sink);
+        CheckKindRules(item, label, path, arguments, sink);
         if (item.Kind is SoftwareKind.Command or SoftwareKind.Exe or SoftwareKind.PowerShell)
         {
             var text = fileName + " " + arguments;
@@ -370,7 +372,7 @@ internal static partial class PostSetupAnalyzer
         && SoftwareCatalog.Find(item.CatalogId) is { PerUser: true } entry
         && string.Equals(entry.WingetId, item.PackageId?.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    private static void CheckKindRules(PostSetupModel model, SoftwareItem item, string label, string path, string? arguments, IssueSink sink)
+    private static void CheckKindRules(SoftwareItem item, string label, string path, string? arguments, IssueSink sink)
     {
         switch (item.Kind)
         {
@@ -608,16 +610,7 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.WingetUnsupportedBuild, $"winget n'est pas pris en charge sur la build {build} : ces paquets échoueront probablement.", "postSetup.software", "Windows Server 2022 et Windows 10 antérieur à 1809.");
         }
 
-        if (model.Software.Any(s => s.Item.Kind == SoftwareKind.Chocolatey)
-            && ChocolateyAddressSeverity(model.ChocolateyBootstrapUrl) is { } severity)
-        {
-            sink.Add(
-                severity,
-                PostSetupIssueCodes.ChocolateyBootstrapNotHttps,
-                severity == IssueSeverity.Error ? "Script de Chocolatey : adresse https sans identifiants attendue." : "Script de Chocolatey : adresse http, le script peut être modifié en chemin.",
-                "postSetup.chocolateyBootstrapUrl");
-        }
-
+        CheckChocolateyAddress(model, sink);
         if (model.NeedsPostSetup && context.Target?.Info is { } info && !string.IsNullOrWhiteSpace(info.EditionId))
         {
             var edition = info.EditionId.Trim();
@@ -644,6 +637,19 @@ internal static partial class PostSetupAnalyzer
         if (model.NeedsFirstLogon)
         {
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.FirstLogonContext, "La phase FirstLogon a les droits du premier utilisateur qui ouvre une session.", "postSetup", "Une installation pour la machine exige un compte administrateur ; FirstLogon.ps1 note l'absence d'élévation dans son journal.");
+        }
+    }
+
+    private static void CheckChocolateyAddress(PostSetupModel model, IssueSink sink)
+    {
+        if (model.Software.Any(s => s.Item.Kind == SoftwareKind.Chocolatey)
+            && ChocolateyAddressSeverity(model.ChocolateyBootstrapUrl) is { } severity)
+        {
+            sink.Add(
+                severity,
+                PostSetupIssueCodes.ChocolateyBootstrapNotHttps,
+                severity == IssueSeverity.Error ? "Script de Chocolatey : adresse https sans identifiants attendue." : "Script de Chocolatey : adresse http, le script peut être modifié en chemin.",
+                "postSetup.chocolateyBootstrapUrl");
         }
     }
 
@@ -841,7 +847,7 @@ internal static partial class PostSetupAnalyzer
     {
         if (phase == PostSetupPhase.SetupComplete && LaunchesSysprep(text))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SysprepAsSystem, $"{label} : sysprep.exe ne doit pas être lancé dans SetupComplete, sous le compte SYSTEM.", path, "Microsoft ne le prend pas en charge : des paquets AppX ne sont pas inscrits, puis explorer.exe et Paramètres peuvent échouer (Windows 11 24H2 et 25H2, Server 2025). Lancez Sysprep depuis une session d'administrateur.");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.SysprepAsSystem, $"{label} : sysprep.exe ne doit pas être lancé sous le compte SYSTEM.", path, "Microsoft ne le prend pas en charge : des paquets AppX ne sont pas inscrits, puis explorer.exe et Paramètres peuvent échouer (Windows 11 24H2 et 25H2, Server 2025). Lancez Sysprep depuis une session d'administrateur.");
         }
     }
 

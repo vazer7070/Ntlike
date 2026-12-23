@@ -105,7 +105,7 @@ public sealed class FogPublisherLiveTests(ITestOutputHelper output) : IDisposabl
             var replaced = await client.GetSnapinAsync(snapin.Id!.Value);
             Assert.NotEqual(snapin.Hash, replaced!.Hash);
             Assert.NotEqual(snapin.File, replaced.File);
-            Assert.Equal(2700, replaced.Timeout);
+            Assert.Equal((45 + 60) * 60, replaced.Timeout);
             Assert.False((await RunAsync(client, preset, apply: true)).HasChanges);
         }
         finally
@@ -115,6 +115,57 @@ public sealed class FogPublisherLiveTests(ITestOutputHelper output) : IDisposabl
                 await client.DeleteHostAsync(hostId);
             }
 
+            await CleanAsync(client, name, settings);
+        }
+    }
+
+    /// <summary>Champs des snapins que seul un vrai serveur contrôle : nom de fichier, redémarrage, codes, arguments secrets.</summary>
+    [LiveFogFact(NeedsSnapinStorage = true)]
+    public async Task Snapins_KeepTheirOptionsOnTheServer()
+    {
+        var name = Unique();
+        using var client = await FogApiClient.CreateAsync(Options);
+        var settings = await client.ListSettingsAsync();
+        var installer = _temp.Combine("installer.ps1");
+        File.WriteAllText(installer, "exit 0");
+        var preset = new Preset { Name = name };
+        var fog = preset.Deployment.Fog;
+        fog.Publish.CreateImage = false;
+        fog.Publish.UploadSnapins = true;
+        var software = new SoftwareItem
+        {
+            Name = name + " OpenSSL [été] : 100 %",
+            Kind = SoftwareKind.PowerShell,
+            Source = installer,
+            Arguments = "-Cle {secret}",
+            SecretArguments = SecretValue.FromPlain("cle-" + name),
+            RestartAfter = RestartBehavior.Always,
+        };
+        preset.PostSetup.Software.Add(software);
+        preset.PostSetup.Software.Add(new SoftwareItem { Name = name + " en ligne", Kind = SoftwareKind.Winget, PackageId = "VideoLAN.VLC" });
+        var expected = name + " OpenSSL (été) - 100 _";
+        try
+        {
+            var first = await RunAsync(client, preset, apply: true);
+            Assert.False(first.HasFailures);
+            Assert.Equal([expected, name + " en ligne"], first.Items.Select(i => i.Name));
+            var snapin = (await client.FindSnapinByNameAsync(expected))!;
+            Assert.Equal("cmd.exe", snapin.RunWith);
+            Assert.Equal("/d /s /c \"\"[FOG_SNAPIN_PATH]\\ntlike-install.cmd\"\"", snapin.RunWithArgs);
+            Assert.True(snapin.Size > 0);
+            Assert.Equal(["0=success", "1618=retry", "3010=reboot"], snapin.ReturnCodes!.Split('\n', StringSplitOptions.TrimEntries).Order());
+            output.WriteLine($"fichier {snapin.File} ; redémarrage {snapin.Reboot} ; arrêt {snapin.Shutdown}");
+            Assert.False((await RunAsync(client, preset, apply: true)).HasChanges);
+
+            software.RestartAfter = RestartBehavior.AtEnd;
+            var second = await RunAsync(client, preset, apply: true);
+            Assert.Equal(["redémarrage", "fichier"], Assert.Single(second.Items, i => i.Outcome == FogPublishOutcome.Updated).Changes.Select(c => c.Label));
+            snapin = (await client.GetSnapinAsync(snapin.Id!.Value))!;
+            output.WriteLine($"fichier {snapin.File} ; redémarrage {snapin.Reboot} ; arrêt {snapin.Shutdown}");
+            Assert.False((await RunAsync(client, preset, apply: true)).HasChanges);
+        }
+        finally
+        {
             await CleanAsync(client, name, settings);
         }
     }

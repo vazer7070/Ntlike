@@ -112,6 +112,7 @@ public static class PostSetupPlanner
         ArgumentNullException.ThrowIfNull(context);
         var issues = new List<ValidationIssue>();
         var model = PostSetupAnalyzer.Analyze(context, issues);
+        issues.AddRange(SnapinOnlyIssues(context).Except(issues));
         if (!model.HasWork)
         {
             return new PostSetupPreview([], issues, PostSetupLaunchers.None, null);
@@ -125,6 +126,21 @@ public static class PostSetupPlanner
             issues,
             Launchers(model),
             model.NeedsUserFirstLogon ? ActiveSetupRegistration.ComponentId(model.PresetName) : null);
+    }
+
+    /// <summary>Problèmes des logiciels que l'image ne contient pas : ils ne sont installés que par un snapin.</summary>
+    private static List<ValidationIssue> SnapinOnlyIssues(PlanContext context)
+    {
+        var issues = new List<ValidationIssue>();
+        foreach (var (item, index) in (context.Preset.PostSetup?.Software ?? []).Select((item, index) => (item, index)))
+        {
+            if (item is { Enabled: true, Snapin: SoftwareSnapin.Only })
+            {
+                _ = PostSetupAnalyzer.AnalyzeStandalone(context, item, index, "snapin", issues);
+            }
+        }
+
+        return issues;
     }
 
     /// <summary>Commande FirstLogonCommands contribuée (exécutée après celles du preset, sans saisie utilisateur).</summary>

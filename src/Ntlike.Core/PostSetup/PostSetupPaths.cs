@@ -52,6 +52,9 @@ public static class PostSetupPaths
     /// <summary>Tâche planifiée SYSTEM qui reprend les éléments reportés.</summary>
     public const string DeferredTaskFullName = @"\NTLike\PostSetupDeferred";
 
+    /// <summary>Fichiers d'installation d'un paquet qui installe un seul logiciel (nom court : le client FOG extrait déjà loin de la racine).</summary>
+    internal const string StandaloneFilesFolder = "Files";
+
     /// <summary>Préfixe des fichiers d'arguments secrets des logiciels.</summary>
     internal const string SoftwareSecretPrefix = "Software-";
 

@@ -175,6 +175,10 @@ internal sealed class FogServerModel : HttpMessageHandler
                 }
             }
 
+            var action = parts.TryGetValue("action", out var asked) ? Encoding.UTF8.GetString(asked.Content) : string.Empty;
+            snapin["reboot"] = action == "reboot" ? "1" : "0";
+            snapin["shutdown"] = action == "shutdown" ? "1" : "0";
+
             var id = Add("snapin", snapin);
             Add("snapingroupassociation", new JsonObject { ["snapinID"] = id, ["storagegroupID"] = 1, ["primary"] = true });
             return Json(snapin, HttpStatusCode.Created);

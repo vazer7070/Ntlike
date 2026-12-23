@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -49,6 +51,7 @@ internal abstract class ArtifactCommand<TSettings>(IAnsiConsole console, ErrorCo
             Kind,
             settings.NoSecrets,
             (preset, notes) => Configure(settings, preset, notes),
+            step => Keeps(settings, step),
             errors.ForPrompts(console),
             errors.Console.WriteNote,
             cancellationToken).ConfigureAwait(false);
@@ -57,7 +60,7 @@ internal abstract class ArtifactCommand<TSettings>(IAnsiConsole console, ErrorCo
             console.WriteNote(note);
         }
 
-        var issues = artifacts.Issues.Where(i => !HiddenIssueCodes.Contains(i.Code)).Distinct().ToList();
+        var issues = artifacts.Issues.Where(i => !HiddenIssueCodes.Contains(i.Code) && Concerns(settings, i)).Distinct().ToList();
         IssueReport.Write(console, issues, artifacts.Masker);
         var exitCode = IssueReport.ExitCode(issues, settings.Strict);
         if (exitCode != ExitCodes.Success)
@@ -72,7 +75,7 @@ internal abstract class ArtifactCommand<TSettings>(IAnsiConsole console, ErrorCo
         }
 
         var directory = HostPaths.ToAbsolute(settings.Output!);
-        var files = DeploymentArtifacts.Write(artifacts, directory, InstalledDirectory(settings, artifacts, directory));
+        var files = await generator.WriteAsync(artifacts, directory, InstalledDirectory(settings, artifacts, directory), errors.Console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var file in files)
         {
             var path = Path.Combine(directory, file.RelativePath.Replace('\\', Path.DirectorySeparatorChar));
@@ -84,6 +87,12 @@ internal abstract class ArtifactCommand<TSettings>(IAnsiConsole console, ErrorCo
 
     /// <summary>Adapte le preset en mémoire à la génération demandée (le fichier n'est jamais modifié).</summary>
     protected abstract void Configure(TSettings settings, Preset preset, ICollection<string> notes);
+
+    /// <summary>Étape à garder parmi celles de la famille.</summary>
+    protected virtual bool Keeps(TSettings settings, PlanStep step) => true;
+
+    /// <summary>Problème à montrer.</summary>
+    protected virtual bool Concerns(TSettings settings, ValidationIssue issue) => true;
 
     /// <summary>Dossier Windows inscrit dans les scripts ; par défaut celui de l'espace de travail.</summary>
     protected virtual string InstalledDirectory(TSettings settings, ArtifactSet artifacts, string directory) => artifacts.Root;

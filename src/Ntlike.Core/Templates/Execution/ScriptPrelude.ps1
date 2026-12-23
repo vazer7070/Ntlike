@@ -659,7 +659,8 @@ function Invoke-NtlProcess {
 function Invoke-NtlHosted {
     param(
         [Parameter(Mandatory = $true)][string]$Command,
-        [string]$Description
+        [string]$Description,
+        [switch]$NoConfirmation
     )
     $program = $script:NtlNtlike
     if (-not $program) {
@@ -675,7 +676,10 @@ function Invoke-NtlHosted {
     if (-not $script:NtlPreset) {
         throw ($Description + ' : fichier de preset manquant (paramètre -PresetPath).')
     }
-    $arguments = $Command + ' ' + (ConvertTo-NtlArgument -Value $script:NtlPreset) + ' --yes --workspace ' + (ConvertTo-NtlArgument -Value $script:NtlWorkspace)
+    $arguments = $Command + ' ' + (ConvertTo-NtlArgument -Value $script:NtlPreset) + ' --workspace ' + (ConvertTo-NtlArgument -Value $script:NtlWorkspace)
+    if (-not $NoConfirmation) {
+        $arguments += ' --yes'
+    }
     Invoke-NtlProcess -FileName $program -Arguments $arguments -Description $Description
 }
 

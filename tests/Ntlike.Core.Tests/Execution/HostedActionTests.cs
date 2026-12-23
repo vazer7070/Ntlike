@@ -181,6 +181,7 @@ public sealed class HostedActionTests
         Assert.Contains("[string]$NtlikePath", with);
         Assert.Contains(@"[string]$PresetPath = 'C:\Presets\poste d''essai.ntlike.json'", with);
         Assert.Contains("Invoke-NtlHosted -Command 'fog publish' -Description 'Publier'", with);
+        Assert.DoesNotContain("'Publier' -NoConfirmation", with);
         ScriptChecks.AssertPowerShell51(with);
     }
 
@@ -202,7 +203,7 @@ public sealed class HostedActionTests
         // Sans -NtlikePath : ntlike.exe du dossier du script.
         var found = Export(plan, directory);
         Assert.True(found.ExitCode == 0, found.ToString());
-        Assert.Equal(["fog", "publish", @"C:\Presets\poste d'essai.ntlike.json", "--yes", "--workspace", plan.Layout.Root], File.ReadAllLines(received));
+        Assert.Equal(["fog", "publish", @"C:\Presets\poste d'essai.ntlike.json", "--workspace", plan.Layout.Root, "--yes"], File.ReadAllLines(received));
 
         File.Move(tool, directory.Combine("autre.exe"));
         var missing = Export(plan, directory);
@@ -212,7 +213,13 @@ public sealed class HostedActionTests
         File.Delete(received);
         var given = Export(plan, directory, arguments: ["-NtlikePath", directory.Combine("autre.exe"), "-PresetPath", "autre.json"]);
         Assert.True(given.ExitCode == 0, given.ToString());
-        Assert.Equal(["fog", "publish", "autre.json", "--yes", "--workspace", plan.Layout.Root], File.ReadAllLines(received));
+        Assert.Equal(["fog", "publish", "autre.json", "--workspace", plan.Layout.Root, "--yes"], File.ReadAllLines(received));
+
+        // Action sans confirmation : pas de « --yes ».
+        File.Delete(received);
+        var quiet = Export(Plan(new Hosted((_, _) => Task.CompletedTask) { Confirm = false }), directory, arguments: ["-NtlikePath", directory.Combine("autre.exe")]);
+        Assert.True(quiet.ExitCode == 0, quiet.ToString());
+        Assert.DoesNotContain("--yes", File.ReadAllLines(received));
 
         // Options propres à l'action.
         File.Delete(received);
@@ -245,7 +252,11 @@ public sealed class HostedActionTests
 
         public string? Options { get; init; }
 
+        public bool Confirm { get; init; } = true;
+
         public override string? CommandOptions => Options;
+
+        public override bool AsksConfirmation => Confirm;
 
         public Action<IHostedActionContext>? Check { get; init; }
 

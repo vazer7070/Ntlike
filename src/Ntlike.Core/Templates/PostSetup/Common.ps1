@@ -5,9 +5,9 @@
 #   $NtlikeRoot                 racine de la charge utile sur le poste (%SystemRoot%\Setup\NTLike)
 #   $NtlikeLogDir               dossier des journaux (PostSetupOptions.LogDirectory)
 #   $script:NtlikeContext       'System' (SetupComplete), 'FirstLogon', 'User' (Active Setup) ou 'Deferred'
-#   $script:NtlikeScriptName    nom du script (PostSetup, FirstLogon, UserFirstLogon, Deferred)
+#   $script:NtlikeScriptName    nom du script (PostSetup, FirstLogon, UserFirstLogon, Deferred, Snapin-…)
 #   $script:NtlikePresetName    nom du preset
-#   $script:NtlikeBuildStamp    horodatage de génération (aaaaMMjj-HHmmss, UTC)
+#   $script:NtlikeBuildStamp    horodatage de génération (aaaaMMjj-HHmmss, UTC), ou empreinte du script d'un snapin
 #   $script:NtlikeMaximumRestarts  redémarrages intermédiaires permis dans une phase (Restart.ps1)
 #
 # Contrat des extraits (voir PayloadConventions) : Write-NtlikeLog, Wait-NtlikeNetwork,
@@ -29,6 +29,7 @@ $script:NtlikeWarningCount = 0
 $script:NtlikeErrorCount = 0
 $script:NtlikeStartTime = Get-Date
 $script:NtlikeProcessIndex = 0
+$script:NtlikeFailedExitCode = 0
 $script:NtlikeNetworkAvailable = $null
 
 function Write-NtlikeLog {
@@ -512,7 +513,7 @@ function Invoke-NtlikeProcess {
             RedirectStandardError = $stderr
         }
         if ($ArgumentList) { $startParameters.ArgumentList = $ArgumentList }
-        if ($WorkingDirectory) { $startParameters.WorkingDirectory = $WorkingDirectory }
+        if ($WorkingDirectory) { $startParameters.WorkingDirectory = [System.Management.Automation.WildcardPattern]::Escape($WorkingDirectory) }
 
         $process = Start-Process @startParameters
         $null = $process.Handle
@@ -560,6 +561,7 @@ function Invoke-NtlikeProcess {
     }
 
     if ($NoThrow) { return $code }
+    $script:NtlikeFailedExitCode = $code
     throw ('Code de sortie inattendu {0} (0x{0:X8}) pour {1} ; codes acceptés : {2}.' -f $code, $leaf, ($SuccessExitCodes -join ', '))
 }
 

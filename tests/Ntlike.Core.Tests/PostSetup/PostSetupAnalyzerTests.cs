@@ -162,6 +162,26 @@ public class PostSetupAnalyzerTests
     }
 
     [Fact]
+    public void SnapinOnlySoftware_IsNotInTheImage_ButItsProblemsAreKnown()
+    {
+        var preset = NewPreset(p =>
+        {
+            p.PostSetup.Software.Add(Exe("Image", @"D:\Installers\image.exe"));
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Snapin", Kind = SoftwareKind.Msi, Snapin = SoftwareSnapin.Only });
+        });
+
+        var preview = PostSetupPlanner.Preview(Context(preset));
+
+        Assert.DoesNotContain("snapin", preview.FileContent("PostSetup.ps1").Split("# ----- Exécution -----")[^1], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(preview.Issues, i => i.Path == "postSetup.software[1].source");
+
+        // L'image seule ne le signale pas : elle ne l'installe pas.
+        var context = Context(preset);
+        _ = Apply(context);
+        Assert.DoesNotContain(context.Issues, i => i.Path == "postSetup.software[1].source");
+    }
+
+    [Fact]
     public void Issues_CarryThePresetPath()
     {
         var issues = Scenario("sha256");

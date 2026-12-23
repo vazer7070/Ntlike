@@ -1,8 +1,11 @@
-using System.IO.Compression;
+using System.Globalization;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
@@ -63,12 +66,13 @@ internal sealed class ArtifactSet
 /// à ceux d'une construction), puis seules les étapes qui écrivent dans le dossier de la famille demandée sont conservées
 /// et exécutées ici : elles n'ont besoin ni de DISM, ni de PowerShell, ni de Windows.
 /// </summary>
-internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer preparer)
+internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer preparer, FileDownloader downloader, IProcessRunner processes)
 {
     /// <param name="settings">Options de la commande (preset, source facultative, espace de travail).</param>
     /// <param name="kind">Famille d'artefacts.</param>
     /// <param name="noSecrets">Valeurs fictives à la place des secrets.</param>
     /// <param name="configure">Adapte le preset en mémoire (intégration activée…) et complète les remarques.</param>
+    /// <param name="keeps">Étapes à garder ; null = toutes.</param>
     /// <param name="prompts">Console des saisies.</param>
     /// <param name="progress">Étapes de la préparation (français).</param>
     /// <param name="cancellationToken">Annulation.</param>
@@ -77,6 +81,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         ArtifactKind kind,
         bool noSecrets,
         Action<Preset, ICollection<string>> configure,
+        Func<PlanStep, bool>? keeps,
         IAnsiConsole prompts,
         Action<string>? progress = null,
         CancellationToken cancellationToken = default)
@@ -112,12 +117,12 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
 
         var probe = new ProbeSecretResolver();
         ISecretResolver resolver = probe;
-        var steps = PlanSteps(prepared, probe, root);
+        var steps = PlanSteps(prepared, probe, root, kind, keeps);
         var used = probe.FindUsed(steps);
         if (!noSecrets && used.Count > 0)
         {
             resolver = new SelectiveSecretResolver(used, prepared.Secrets.Resolver, probe);
-            steps = PlanSteps(prepared, resolver, root);
+            steps = PlanSteps(prepared, resolver, root, kind, keeps);
         }
 
         if (!noSecrets && probe.FindUsed(steps).Count > 0)
@@ -148,8 +153,10 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
     /// <param name="artifacts">Artefacts planifiés, sans erreur.</param>
     /// <param name="directory">Dossier de sortie (créé au besoin ; les fichiers de même nom sont remplacés).</param>
     /// <param name="installedDirectory">Dossier Windows où les fichiers seront utilisés : inscrit dans les scripts à la place de celui de l'espace de travail.</param>
+    /// <param name="report">Reçoit les réserves.</param>
+    /// <param name="cancellationToken">Annulation.</param>
     /// <exception cref="CliException">Écriture ou lecture impossible.</exception>
-    public static IReadOnlyList<ArtifactFile> Write(ArtifactSet artifacts, string directory, string installedDirectory)
+    public async Task<IReadOnlyList<ArtifactFile>> WriteAsync(ArtifactSet artifacts, string directory, string installedDirectory, Action<string> report, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(artifacts);
         var output = HostPaths.ToAbsolute(directory);
@@ -159,8 +166,12 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
             Directory.CreateDirectory(output);
             foreach (var action in artifacts.Steps.SelectMany(s => s.Actions).Where(a => !IsExport(a, artifacts.Root)))
             {
-                Execute(action);
+                await ExecuteAsync(action).ConfigureAwait(false);
             }
+        }
+        catch (FileNotFoundException ex)
+        {
+            throw new CliException(ExitCodes.Error, ex.Message, "Utilisez un chemin relatif au preset ({preset}).", ex);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidDataException)
         {
@@ -169,7 +180,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
 
         return files.Select(f => new ArtifactFile(f.Key, f.Value)).ToList();
 
-        void Execute(PlanAction action)
+        async Task ExecuteAsync(PlanAction action)
         {
             switch (action)
             {
@@ -195,11 +206,13 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
 
                     break;
 
-                case PowerShellAction script when FindPackageFolder(artifacts, script) is { } folder:
-                    var package = Local(folder + ".zip");
-                    File.Delete(package);
-                    ZipFile.CreateFromDirectory(Local(folder), package, CompressionLevel.Optimal, includeBaseDirectory: false);
-                    files[Relative(folder + ".zip")] = false;
+                case DownloadSoftwareAction download:
+                    await DownloadAsync(download.Download, report, cancellationToken).ConfigureAwait(false);
+                    break;
+
+                case FogSnapinPackAction pack:
+                    await pack.WriteAsync(artifacts.Inputs.FindLocal, Local(pack.Destination), report, null, cancellationToken).ConfigureAwait(false);
+                    files[Relative(pack.Destination)] = pack.HasSecrets;
                     break;
 
                 case MessageAction:
@@ -222,12 +235,33 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         }
     }
 
+    /// <summary>Récupère l'installateur d'un snapin dans l'espace de travail ; un échec est signalé, le poste le téléchargera.</summary>
+    private async Task DownloadAsync(SoftwareDownload download, Action<string> report, CancellationToken cancellationToken)
+    {
+        if (host.ToLocalPath(download.Directory) is not { } folder || (download.PackageId is not null && !host.IsWindows))
+        {
+            return;
+        }
+
+        try
+        {
+            var stamp = host.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+            await new SoftwareDownloader(downloader, processes).DownloadAsync(download with { Directory = folder }, stamp, report, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SoftwareDownloadException ex)
+        {
+            report(ex.Message);
+        }
+    }
+
     /// <summary>Étapes du plan complet qui n'écrivent que dans <paramref name="root"/>.</summary>
-    private static List<PlanStep> PlanSteps(PreparedContext prepared, ISecretResolver secrets, string root)
+    private static List<PlanStep> PlanSteps(PreparedContext prepared, ISecretResolver secrets, string root, ArtifactKind kind, Func<PlanStep, bool>? keeps)
     {
         var plan = new PlanBuilder(prepared.Tools, prepared.PlanInputs).Build(prepared.Preset, prepared.Request, secrets, PresetValidationContexts.FromCatalogs(prepared.Request));
         return plan.Steps
-            .Where(s => s.Phase == PlanPhase.Artifacts && s.Actions.Count > 0 && s.Actions.All(a => IsInside(a, root) || IsExport(a, root)))
+            .Where(s => s.Phase == PlanPhase.Artifacts && s.Actions.Count > 0
+                && s.Actions.All(a => IsInside(a, root) || IsExport(a, root) || (kind == ArtifactKind.Fog && a is DownloadSoftwareAction))
+                && keeps?.Invoke(s) != false)
             .ToList();
     }
 
@@ -236,7 +270,7 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         CreateDirectoryAction create => WinPath.IsUnder(create.Path, root),
         WriteTextFileAction text => WinPath.IsUnder(text.Path, root),
         CopyAction copy => WinPath.IsUnder(copy.Destination, root),
-        PowerShellAction script => script.Script.Contains(root, StringComparison.OrdinalIgnoreCase),
+        FogSnapinPackAction pack => WinPath.IsUnder(pack.Destination, root),
         MessageAction => true,
         _ => false,
     };
@@ -278,12 +312,6 @@ internal sealed class DeploymentArtifacts(IHostEnvironment host, PlanPreparer pr
         return context.Issues
             .Where(i => kind == ArtifactKind.NetworkKit || !i.Code.StartsWith("NTL-NET-", StringComparison.Ordinal));
     }
-
-    /// <summary>Dossier d'un snapin dont le script crée le paquet zip.</summary>
-    private static string? FindPackageFolder(ArtifactSet artifacts, PowerShellAction script) => artifacts.Steps
-        .FirstOrDefault(s => s.Actions.Contains(script))?.Actions.OfType<CreateDirectoryAction>()
-        .Select(c => WinPath.TrimTrailingSeparator(c.Path))
-        .FirstOrDefault(p => script.Script.Contains(PowerShellInline.Quote(p + ".zip"), StringComparison.Ordinal));
 }
 
 /// <summary>Outils supposés de l'ordinateur de construction quand la génération a lieu sur un autre système : ceux du PATH, avec l'ADK et son module WinPE.</summary>

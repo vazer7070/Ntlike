@@ -213,6 +213,8 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
 
     IReadOnlyList<ISecretProtector> ISoftwareItemHost.Protectors => _protectors;
 
+    bool ISoftwareItemHost.UsesFog => Session.Preset.Deployment.Fog.Enabled;
+
     void ISoftwareItemHost.Copy(string text) => _clipboard.SetText(text);
 
     void ISoftwareItemHost.BrowseSource(SoftwareItemViewModel item)

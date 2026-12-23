@@ -16,9 +16,16 @@ public static class FogPublishPlanner
             return [];
         }
 
-        if (fog.Publish.UploadSnapins && !fog.GenerateSnapins)
+        var steps = new List<PlanStep>();
+        IReadOnlyList<FogSnapinPackage> snapins = [];
+        if (fog.Publish.UploadSnapins)
         {
-            FogSnapinPackage.List(context.Preset, null, (item, reason) => FogArtifactsPlanner.ReportRefusedSnapin(context, item, reason));
+            // Sans dossier de snapins, les paquets sont faits à l'envoi : les installateurs sont à récupérer avant.
+            snapins = fog.GenerateSnapins ? FogSnapinPackage.List(context) : FogSnapinPlanner.Packages(context, "Deployment.Fog.Publish.UploadSnapins");
+            if (!fog.GenerateSnapins)
+            {
+                steps.AddRange(FogSnapinPlanner.Downloads(context, snapins, PlanPhase.Publish));
+            }
         }
 
         var kit = NetworkKitPlanner.Describe(context);
@@ -26,11 +33,13 @@ public static class FogPublishPlanner
         {
             Build = DeploymentSupport.Build(context),
             IsServer = DeploymentSupport.IsServer(context),
+            Architecture = DeploymentSupport.Architecture(context),
             OsId = context.Preset.System == PresetSystem.Linux ? FogOperatingSystems.Linux : null,
             SnapinsDirectory = fog.GenerateSnapins ? DeploymentLayout.FogSnapinsDirectory(context.Layout) : null,
             WinPEMediaDirectory = kit.BuildsBootImage ? kit.MediaDirectory : null,
             PresetDirectory = string.IsNullOrWhiteSpace(context.Request.PresetDirectory) ? context.Layout.Root : context.Request.PresetDirectory,
             OutputDirectory = context.Layout.OutputDirectory,
+            WorkspaceDirectory = context.Layout.Root,
         };
         var details = Describe(context.Preset, inputs);
         if (details.Count == 0)
@@ -38,17 +47,15 @@ public static class FogPublishPlanner
             return [];
         }
 
-        return
-        [
-            new PlanStep
-            {
-                Id = context.StepId("fog-publish"),
-                Title = "FOG : publication sur le serveur",
-                Phase = PlanPhase.Publish,
-                OnFailure = FailurePolicy.Continue,
-                Actions = [new FogPublishAction(new FogPublishJob(context.Preset, inputs, FogResolvedSecrets.Collect(context)), details)],
-            },
-        ];
+        steps.Add(new PlanStep
+        {
+            Id = context.StepId("fog-publish"),
+            Title = "FOG : publication sur le serveur",
+            Phase = PlanPhase.Publish,
+            OnFailure = FailurePolicy.Continue,
+            Actions = [new FogPublishAction(new FogPublishJob(context.Preset, inputs, FogResolvedSecrets.Collect(context, snapins)), details)],
+        });
+        return steps;
     }
 
     /// <summary>Ce que publiera le preset, une ligne par élément, sans interroger le serveur ni lire de secret.</summary>
@@ -67,7 +74,7 @@ public static class FogPublishPlanner
 
         if (publish.UploadSnapins)
         {
-            lines.AddRange(FogSnapinPackage.List(preset).Select(p => $"Snapin « {p.Name} »"));
+            lines.AddRange(FogSnapinPackage.List(inputs.CreateContext(preset)).Select(p => $"Snapin « {p.Name} »"));
         }
 
         lines.AddRange(publish.Groups.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => $"Groupe « {g.Trim()} »"));
