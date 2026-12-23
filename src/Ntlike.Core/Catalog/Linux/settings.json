@@ -3169,9 +3169,10 @@
       "name": "Interdire tout nouveau module après le démarrage",
       "category": "Sécurité",
       "risk": "risky",
-      "notes": "Tout matériel branché ensuite reste sans pilote.",
+      "notes": "Deux minutes après le démarrage. Matériel, VPN ou pare-feu mis en route ensuite : sans pilote ni module.",
       "operations": [
-        {"op": "sysctl", "key": "kernel.modules_disabled", "value": "1"}
+        {"op": "file", "path": "/etc/systemd/system/ntlike-modules.service", "content": "[Unit]\nDescription=Plus aucun nouveau module du noyau\nAfter=multi-user.target graphical.target ntlike-first-boot.service\n\n[Service]\nType=exec\nExecStart=/bin/sh -c \"sleep 120; while [ -e /var/lib/ntlike/run.sh ]; do sleep 10; done; echo 1 >/proc/sys/kernel/modules_disabled\"\n\n[Install]\nWantedBy=multi-user.target\n"},
+        {"op": "unit", "name": "ntlike-modules.service", "state": "enabled"}
       ],
       "source": "docs.kernel.org (sysctl/kernel)"
     },
