@@ -381,6 +381,9 @@ public sealed class FogHardwareManufacturer : FogEntity
 /// <summary>Groupe à créer ou à modifier (<c>/group</c>) : seuls les champs renseignés sont envoyés.</summary>
 public sealed class FogGroupDefinition
 {
+    /// <summary>Longueur maximale du nom d'un groupe FOG.</summary>
+    public const int MaxNameLength = 50;
+
     /// <summary>Nom, unique ; obligatoire à la création.</summary>
     public string? Name { get; init; }
 

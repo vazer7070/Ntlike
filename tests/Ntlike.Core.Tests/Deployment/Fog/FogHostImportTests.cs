@@ -177,6 +177,33 @@ public sealed class FogHostImportTests : IDisposable
         Assert.Null(results[1].Error);
     }
 
+    [Fact]
+    public async Task Check_NamesTheGroupThatFogCannotHold()
+    {
+        var name = new string('g', 51);
+
+        var rows = await CheckAsync($"nom;mac;groupe\nPC-1;02:00:00:00:00:01;Salle 1\nPC-2;02:00:00:00:00:02;{name}\nPC-3;02:00:00:00:00:03;{name[..50]}\n");
+
+        Assert.Equal([FogHostImportAction.Create, FogHostImportAction.Invalid, FogHostImportAction.Create], rows.Select(r => r.Action));
+        Assert.Contains($"« {name} » dépasse 50", rows[1].Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OneRefusedGroup_StopsOnlyItsHosts()
+    {
+        var rows = await CheckAsync("nom;mac;groupe\nPC-1;02:00:00:00:00:01;Salle 1\nPC-2;02:00:00:00:00:02;Salle 2\nPC-3;02:00:00:00:00:03;\n");
+        var groups = 0;
+        _server.Intercept = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/group", StringComparison.Ordinal) && ++groups == 2
+            ? FakeFogServer.Problem(System.Net.HttpStatusCode.Forbidden, "auth.forbidden", "Forbidden")
+            : null;
+
+        var results = await FogHostImporter.ApplyAsync(_client, rows);
+
+        Assert.Equal([true, false, true], results.Select(r => r.Error is null));
+        Assert.StartsWith("groupe « Salle 2 » : ", results[1].Error, StringComparison.Ordinal);
+        Assert.Equal(["PC-1", "PC-3"], _server.All("host").Select(h => h["name"]!.ToString()));
+    }
+
     private Task<IReadOnlyList<FogHostImportRow>> CheckAsync(string text, bool update = false)
     {
         var csv = FogHostCsv.Parse(text);

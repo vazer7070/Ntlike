@@ -504,6 +504,12 @@ public static class FogHostImporter
                 snapinIds.Add(id);
             }
 
+            var groups = Names(FogHostField.Groups, "groups").Concat(options.Groups).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (groups.Find(g => g.Length > FogGroupDefinition.MaxNameLength) is { } tooLong)
+            {
+                return Invalid($"le nom du groupe « {tooLong} » dépasse {FogGroupDefinition.MaxNameLength} caractères");
+            }
+
             var owners = addresses.Where(hostByMac.ContainsKey).Select(m => hostByMac[m]).Distinct().ToList();
             var sameName = hostByName.TryGetValue(name, out var byName) ? byName : (int?)null;
             if (owners.Count > 1)
@@ -526,7 +532,7 @@ public static class FogHostImporter
                 Description = Cell(FogHostField.Description),
                 ImageName = imageName,
                 ImageId = imageId,
-                Groups = Names(FogHostField.Groups, "groups").Concat(options.Groups).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                Groups = groups,
                 SnapinIds = snapinIds,
                 Domain = domain,
                 JoinsDomain = domain is null ? null : At(csv.JoinsDomainColumn) != "0",
@@ -552,13 +558,21 @@ public static class FogHostImporter
         var results = new List<FogHostImportResult>();
         var work = rows.Where(r => r.Action is FogHostImportAction.Create or FogHostImportAction.Update).ToList();
         var groups = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var refused = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in work.SelectMany(r => r.Groups).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var group = await client.FindGroupByNameAsync(name, cancellationToken).ConfigureAwait(false)
-                ?? await client.CreateGroupAsync(new FogGroupDefinition { Name = name }, cancellationToken).ConfigureAwait(false);
-            if (group.Id is { } id)
+            try
             {
-                groups[name] = id;
+                var group = await client.FindGroupByNameAsync(name, cancellationToken).ConfigureAwait(false)
+                    ?? await client.CreateGroupAsync(new FogGroupDefinition { Name = name }, cancellationToken).ConfigureAwait(false);
+                if (group.Id is { } id)
+                {
+                    groups[name] = id;
+                }
+            }
+            catch (Exception ex) when (ex is FogApiException or ArgumentException)
+            {
+                refused[name] = ex.Message;
             }
         }
 
@@ -568,7 +582,10 @@ public static class FogHostImporter
             FogHostImportResult result;
             try
             {
-                result = new FogHostImportResult(row, await SendAsync(client, row, groups, cancellationToken).ConfigureAwait(false), null);
+                // Sans son groupe, le poste ne serait plus proposé à l'import suivant : la ligne entière attend.
+                result = row.Groups.FirstOrDefault(refused.ContainsKey) is { } missing
+                    ? new FogHostImportResult(row, row.ExistingId, $"groupe « {missing} » : {refused[missing]}")
+                    : new FogHostImportResult(row, await SendAsync(client, row, groups, cancellationToken).ConfigureAwait(false), null);
             }
             catch (Exception ex) when (ex is FogApiException or ArgumentException)
             {
