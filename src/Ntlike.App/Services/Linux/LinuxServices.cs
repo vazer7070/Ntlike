@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Ntlike.App.ViewModels.Linux;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
 using Ntlike.Core.Linux.Images;
@@ -17,16 +18,38 @@ public static class LinuxServices
         services.AddSingleton(provider =>
         {
             var resolver = UiSecretResolver.Create(provider.GetServices<ISecretProtector>(), provider.GetRequiredService<IDialogService>());
-            return new LinuxHostSelector(provider.GetRequiredService<IWslMachine>(), resolver, () => provider.GetRequiredService<AppSettings>().Linux)
+            var dispatcher = provider.GetRequiredService<IUiDispatcher>();
+            return new LinuxHostSelector(provider.GetRequiredService<IWslMachine>(), new DispatchedSecretResolver(resolver, dispatcher), () => provider.GetRequiredService<AppSettings>().Linux)
             {
                 SecretRefused = () => (resolver as IPromptedSecretCache)?.Forget(),
             };
         });
         services.AddSingleton<ILinuxHost>(provider => provider.GetRequiredService<LinuxHostSelector>());
         services.AddSingleton<ILinuxHostManager, LinuxHostManager>();
+        services.AddSingleton<ILinuxHostKeyReader, LinuxHostKeyReader>();
+        services.AddTransient<LinuxHostViewModel>();
         services.AddSingleton<LinuxSessions>();
         services.AddSingleton<LinuxSource>();
         services.AddSingleton<ILinuxRootReader, LinuxRootReader>();
         services.AddSingleton<LinuxContents>();
+    }
+}
+
+/// <summary>
+/// Saisie d'un mot de passe sur le fil de l'interface : la liaison SSH s'ouvre sur un autre, au milieu d'une lecture ou d'une
+/// construction.
+/// </summary>
+internal sealed class DispatchedSecretResolver(ISecretResolver resolver, IUiDispatcher dispatcher) : ISecretResolver
+{
+    public string? Resolve(SecretValue? secret, string purpose)
+    {
+        if (secret is not { Storage: SecretStorage.Prompt } || dispatcher.CheckAccess())
+        {
+            return resolver.Resolve(secret, purpose);
+        }
+
+        string? answer = null;
+        dispatcher.InvokeAsync(() => answer = resolver.Resolve(secret, purpose)).GetAwaiter().GetResult();
+        return answer;
     }
 }
