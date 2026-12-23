@@ -44,9 +44,22 @@ public abstract class LinuxAnswerWriter
     }
 
     /// <summary>Signale ce que cet installeur ne sait pas faire.</summary>
-    public virtual void Check(LinuxCheckContext context)
+    /// <param name="context">Contexte du contrôle ; ses options donnent les autres sections.</param>
+    /// <param name="install">Installation à contrôler : la principale, ou un profil avec les réglages qu'il reprend.</param>
+    public virtual void Check(LinuxCheckContext context, LinuxInstallOptions install)
     {
     }
+
+    /// <summary>Systèmes de fichiers que cette installation emploie ; la liste des partitions ne compte que si elle est appliquée.</summary>
+    protected static IEnumerable<string> FileSystems(LinuxInstallOptions install)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        return (install.Layout == LinuxDiskLayout.Custom ? install.Partitions.Select(p => p.FileSystem) : []).Prepend(install.FileSystem).OfType<string>().Select(n => n.Trim()).Where(n => n.Length > 0);
+    }
+
+    /// <summary>Le fichier de l'utilisateur est dans ce format : <see cref="Validate"/> peut le lire.</summary>
+    /// <param name="path">Chemin du fichier.</param>
+    public virtual bool Reads(string path) => true;
 
     /// <summary>Écarts d'un fichier de ce format ; vide s'il est correct.</summary>
     /// <param name="text">Texte du fichier.</param>

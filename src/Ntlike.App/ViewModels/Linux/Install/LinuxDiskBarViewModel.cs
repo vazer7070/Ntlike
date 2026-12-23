@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
 
 namespace Ntlike.App.ViewModels.Linux.Install;
@@ -25,10 +26,12 @@ public sealed record LinuxDiskPart(string Title, string Size, double Weight, Lin
 public sealed record LinuxDiskBarViewModel(string Title, IReadOnlyList<LinuxDiskPart> Parts)
 {
     /// <summary>Barres d'un partitionnement ; vide si l'installeur pose la question.</summary>
-    public static IReadOnlyList<LinuxDiskBarViewModel> Of(LinuxInstallOptions options)
+    /// <param name="options">Réglages.</param>
+    /// <param name="installer">Installeur de l'image ouverte.</param>
+    public static IReadOnlyList<LinuxDiskBarViewModel> Of(LinuxInstallOptions options, LinuxInstaller installer = LinuxInstaller.None)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var storage = LinuxStorage.Of(options);
+        var storage = LinuxStorage.Of(options, installer);
         if (storage.IsAsked)
         {
             return [];
@@ -87,7 +90,7 @@ public sealed record LinuxDiskBarViewModel(string Title, IReadOnlyList<LinuxDisk
             {
                 v.Kind == LinuxVolumeKind.BiosBoot ? "Démarrage BIOS, 1 Mo" : v.FileSystem,
                 v.IsLogical ? "LVM" + (storage.Group is { } group ? " " + group : string.Empty) : null,
-                storage.IsEncrypted && v.IsLogical ? "chiffré" : null,
+                v.IsEncrypted ? "chiffré" : null,
                 v.Partition is { Keep: true } ? "contenu gardé" : null,
             }.Where(t => !string.IsNullOrEmpty(t))),
         }).ToList();

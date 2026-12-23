@@ -14,6 +14,8 @@ internal sealed class LinuxIdentityRuleCases : IRuleCaseSource
     public IReadOnlyDictionary<string, RuleCase> Cases { get; } = new Dictionary<string, RuleCase>
     {
         ["LSYS-101 nom"] = LinuxRuleCase.Of("NTL-LSYS-101", Error, "identity.hostName", l => l.Identity.HostName = "poste_1"),
+        ["LSYS-101 nom d'une installation"] = LinuxRuleCase.Of(
+            "NTL-LSYS-101", Error, "install.profiles[0].hostName", l => l.Install.Profiles.Add(new() { Name = "Salle", HostName = "Salle 1" })),
         ["LSYS-101 jeton"] = LinuxRuleCase.Of("NTL-LSYS-101", Error, "identity.hostName", l => l.Identity.HostName = "PC-{UUID}"),
         ["LSYS-102 langue"] = LinuxRuleCase.Of("NTL-LSYS-102", Error, "identity.language", l => l.Identity.Language = "français"),
         ["LSYS-102 autre langue"] = LinuxRuleCase.Of("NTL-LSYS-102", Error, "identity.locales[0]", l => l.Identity.Locales.Add("")),

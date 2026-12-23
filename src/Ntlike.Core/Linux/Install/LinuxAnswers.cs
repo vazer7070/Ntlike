@@ -26,9 +26,11 @@ public sealed class LinuxAnswers
         Title = profile is null || string.IsNullOrWhiteSpace(profile.Name) ? (install.Unattended ? "Installation automatique" : "Installation préparée") : profile.Name.Trim();
         Path = profile is null ? "linux.install" : $"linux.install.profiles[{install.Profiles.IndexOf(profile)}]";
         var identity = context.Options.Identity;
-        HostName = LinuxAccounts.InstallerHostName(string.IsNullOrWhiteSpace(profile?.HostName) ? identity.HostName : profile.HostName);
+        OwnExtra = First(profile?.Extra);
+        OwnHostName = First(profile?.HostName);
+        HostName = LinuxAccounts.InstallerHostName(OwnHostName ?? identity.HostName);
         Account = install.Oem ? null : identity.Accounts.FirstOrDefault(LinuxAccounts.IsOrdinary);
-        Storage = LinuxStorage.Of(Install);
+        Storage = LinuxStorage.Of(Install, context.Image.Installer);
         Questions = install.Questions.Where(q => !string.IsNullOrWhiteSpace(q)).Select(q => q.Trim()).Distinct(StringComparer.Ordinal).ToList();
     }
 
@@ -59,6 +61,12 @@ public sealed class LinuxAnswers
     /// <summary>Nom que l'installeur peut écrire, ou null.</summary>
     public string? HostName { get; }
 
+    /// <summary>Nom propre au profil, avec ses jetons ; null si l'installation prend celui du preset.</summary>
+    public string? OwnHostName { get; }
+
+    /// <summary>Lignes propres au profil ; null si l'installation prend celles de la principale.</summary>
+    internal string? OwnExtra { get; }
+
     /// <summary>Compte créé par l'installeur ; null s'il n'y en a pas ou si l'utilisateur le crée au premier démarrage.</summary>
     public LinuxAccount? Account { get; }
 
@@ -88,13 +96,21 @@ public sealed class LinuxAnswers
     public void Warn(string code, string message, string property, string? detail = null) =>
         _context.Common.AddIssue(Validation.IssueSeverity.Warning, code, message, $"{Path}.{property}", detail);
 
-    /// <summary>NTLike écrit les réponses de l'installeur de cette image.</summary>
-    public static bool AreWritten(LinuxImageInfo image, LinuxOptions options)
+    /// <summary>NTLike écrit les réponses d'une installation au moins : son compte est créé par l'installeur, ses étapes sont lancées à la fin.</summary>
+    public static bool AreWritten(LinuxImageInfo image, LinuxOptions options) => CanWrite(image, options) && OwnFiles(options).Any(o => !o);
+
+    /// <summary>NTLike écrit les réponses de toutes les installations : aucune n'emploie un fichier de l'utilisateur, qui ne lance pas les étapes.</summary>
+    public static bool AreAllWritten(LinuxImageInfo image, LinuxOptions options) => CanWrite(image, options) && OwnFiles(options).All(o => !o);
+
+    private static bool CanWrite(LinuxImageInfo image, LinuxOptions options)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(options);
-        return options.Install is { Enabled: true, AnswerFile: null or "" } && LinuxAnswerWriter.For(image.Installer) is { IsAvailable: true };
+        return options.Install.Enabled && LinuxAnswerWriter.For(image.Installer) is { IsAvailable: true };
     }
+
+    /// <summary>Pour chaque installation, la principale d'abord : elle emploie un fichier de l'utilisateur.</summary>
+    private static IEnumerable<bool> OwnFiles(LinuxOptions options) => options.Install.Profiles.Select(p => p.AnswerFile).Prepend(options.Install.AnswerFile).Select(f => !string.IsNullOrEmpty(f));
 
     /// <summary>Installations du preset : la principale, puis les profils.</summary>
     public static IReadOnlyList<LinuxAnswers> All(LinuxPlanContext context, LinuxMediaContent content)

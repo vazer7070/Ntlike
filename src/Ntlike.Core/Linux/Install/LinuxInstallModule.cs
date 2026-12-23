@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
@@ -61,6 +62,11 @@ public sealed partial class LinuxInstallModule : LinuxModule
                 context.Error("NTL-LINS-101", path + ".name", "Installation sans nom.");
             }
 
+            if (install.Profiles[i].HostName is { Length: > 0 } host && LinuxHostName.Problem(host) is { } problem)
+            {
+                context.Error("NTL-LSYS-101", path + ".hostName", $"Nom « {ShortText.Cut(host, 40)} » impossible : {problem}.");
+            }
+
             if (install.Profiles[i].Layout is not null || install.Profiles[i].Partitions.Count > 0)
             {
                 CheckStorage(context, LinuxAnswers.Merge(install, install.Profiles[i]), install, path);
@@ -73,7 +79,8 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var storage = LinuxStorage.Of(install);
-        if (storage.IsEncrypted && string.IsNullOrEmpty(install.AnswerFile))
+        var written = install.Profiles.Select(p => LinuxAnswers.Merge(install, p)).Prepend(install).Where(i => string.IsNullOrEmpty(i.AnswerFile)).ToList();
+        if (written.Any(i => LinuxStorage.Of(i).IsEncrypted))
         {
             context.Warn("NTL-LINS-110", Root + ".diskPassphrase", "Phrase de passe du disque lisible sur le support.", "Quiconque tient le support ou lit le dossier PXE peut la lire. Changez-la après l'installation, ou gardez l'écran « storage ».");
         }
@@ -89,7 +96,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var identity = context.Options.Identity;
-        if (install is { Unattended: true, Oem: false } && string.IsNullOrEmpty(install.AnswerFile) && !identity.Accounts.Any(LinuxAccounts.IsOrdinary)
+        if (install is { Unattended: true, Oem: false } && written.Count > 0 && !identity.Accounts.Any(LinuxAccounts.IsOrdinary)
             && identity.RootPassword is null or { IsEmpty: true } && identity.RootSshKeys.Count == 0 && !install.Questions.Any(q => q.Trim() is "identity" or "*"))
         {
             context.Warn("NTL-LINS-113", Root + ".enabled", "Aucun compte : personne ne pourra ouvrir de session.");
@@ -101,10 +108,46 @@ public sealed partial class LinuxInstallModule : LinuxModule
             {
                 context.Warn("NTL-LINS-114", Root + ".enabled", "L'installeur de cette image n'accepte pas de réponses de NTLike.");
             }
-            else if (string.IsNullOrEmpty(install.AnswerFile))
+            else
             {
-                writer.Check(context);
+                CheckInstaller(context, writer, image);
             }
+        }
+    }
+
+    /// <summary>
+    /// Ce que l'installeur ne sait pas faire, pour chaque installation dont NTLike écrit les réponses. Un profil n'a que les problèmes que la
+    /// principale n'a pas.
+    /// </summary>
+    private static void CheckInstaller(LinuxCheckContext context, LinuxAnswerWriter writer, LinuxImageInfo image)
+    {
+        var install = context.Options.Install;
+        var known = new HashSet<(string, string)>();
+        if (string.IsNullOrEmpty(install.AnswerFile))
+        {
+            foreach (var issue in Of(install))
+            {
+                known.Add((issue.Code, issue.Message));
+                context.Report(issue);
+            }
+        }
+
+        for (var i = 0; i < install.Profiles.Count; i++)
+        {
+            if (string.IsNullOrEmpty(install.Profiles[i].AnswerFile))
+            {
+                foreach (var issue in Of(LinuxAnswers.Merge(install, install.Profiles[i])).Where(p => !known.Contains((p.Code, p.Message))))
+                {
+                    context.Report(issue with { Path = PresetPath.Index(Root + ".profiles", i) });
+                }
+            }
+        }
+
+        List<ValidationIssue> Of(LinuxInstallOptions options)
+        {
+            var issues = new List<ValidationIssue>();
+            writer.Check(new LinuxCheckContext(context.Preset, image, issues.Add), options);
+            return issues;
         }
     }
 
@@ -162,7 +205,8 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var mounts = new HashSet<string>(StringComparer.Ordinal);
-        var count = LinuxStorage.Of(install).Disks.Count;
+        var storage = LinuxStorage.Of(install, context.Image?.Installer ?? LinuxInstaller.None);
+        var count = storage.Disks.Count;
         for (var i = 0; i < partitions.Count; i++)
         {
             var (partition, place) = (partitions[i], PresetPath.Index(list, i));
@@ -199,11 +243,19 @@ public sealed partial class LinuxInstallModule : LinuxModule
             CheckFileSystem(context, partition.FileSystem, place + ".fileSystem");
         }
 
-        foreach (var group in LinuxStorage.Of(install).Volumes
-            .Where(v => v.Megabytes is null && v.Partition is not null && string.IsNullOrWhiteSpace(v.Partition.Device))
-            .GroupBy(v => v.IsLogical ? 0 : v.Disk).Where(g => g.Count() > 1))
+        foreach (var volume in storage.Volumes.Where(v => storage.IsEncrypted && v is { IsEncrypted: false, Kind: LinuxVolumeKind.Data or LinuxVolumeKind.Swap }))
         {
-            context.Error("NTL-LINS-116", PresetPath.Index(list, partitions.IndexOf(group.Last().Partition!)) + ".megabytes", "Une seule partition peut prendre tout le reste.");
+            context.Warn("NTL-LINS-118", PresetPath.Index(list, partitions.IndexOf(volume.Partition!)) + ".keep", $"Partition « {ShortText.Cut(volume.Mount.Length > 0 ? volume.Mount : "swap", 40)} » gardée : elle ne sera pas chiffrée.");
+        }
+
+        // Le groupe LVM prend aussi le reste de chacun de ses disques : le premier, ou tous s'il y en a plusieurs. Un RAID n'en fait qu'un.
+        foreach (var group in storage.Volumes
+            .Where(v => v.Megabytes is null && v.Partition is not null && string.IsNullOrWhiteSpace(v.Partition.Device))
+            .GroupBy(v => v.IsLogical ? 0 : storage.Raid != LinuxRaid.None ? 1 : v.Disk).Where(g => g.Count() > 1 || (g.Key > 0 && storage.HasGroup)))
+        {
+            context.Error(
+                "NTL-LINS-116", PresetPath.Index(list, partitions.IndexOf(group.Last().Partition!)) + ".megabytes", "Une seule partition peut prendre tout le reste.",
+                group.Count() == 1 ? "Le groupe LVM le prend déjà sur ce disque." : null);
         }
     }
 
@@ -298,17 +350,49 @@ public sealed partial class LinuxInstallModule : LinuxModule
             return;
         }
 
+        var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (var answers in LinuxAnswers.All(context, content))
         {
             var file = answers.Install.AnswerFile is { Length: > 0 } own
                 ? new LinuxFile { Path = answers.Id, Source = context.HostPath(own), Sensitive = true }
                 : new LinuxFile { Path = answers.Id, Content = writer.Write(answers), Sensitive = true };
+            Validate(context, writer, answers, file, known);
             writer.AddTo(content, answers, file);
         }
 
         if (!install.KeepManual)
         {
             content.RemovedEntries.Add("*");
+        }
+    }
+
+    /// <summary>
+    /// Relit un fichier de réponses comme le ferait l'installeur. Le sien est l'affaire de l'utilisateur : rien n'empêche de le joindre.
+    /// </summary>
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="writer">Format.</param>
+    /// <param name="answers">Installation.</param>
+    /// <param name="file">Fichier joint.</param>
+    /// <param name="known">Écarts déjà signalés pour une autre installation.</param>
+    private static void Validate(LinuxPlanContext context, LinuxAnswerWriter writer, LinuxAnswers answers, LinuxFile file, HashSet<string> known)
+    {
+        var isOwn = file.Source is not null;
+        if ((isOwn ? writer.Reads(file.Source!) ? context.Common.Inputs.TryReadText(file.Source!) : null : file.Content) is not { } text)
+        {
+            return;
+        }
+
+        var hasExtra = !string.IsNullOrWhiteSpace(answers.Install.Extra);
+        foreach (var problem in writer.Validate(text, context.Image).Where(p => isOwn || p.IsError || (hasExtra && p.Line > 0)))
+        {
+            if (known.Add((isOwn ? file.Source : string.Empty) + problem.Message))
+            {
+                var message = "Fichier de réponses" + (problem.Line > 0 ? string.Create(CultureInfo.InvariantCulture, $", ligne {problem.Line}") : string.Empty) + " : " + problem.Message;
+                var path = isOwn ? answers.Path + ".answerFile" : !hasExtra ? answers.Path : (string.IsNullOrWhiteSpace(answers.OwnExtra) ? Root : answers.Path) + ".extra";
+                context.Common.AddIssue(
+                    problem.IsError && !isOwn ? IssueSeverity.Error : IssueSeverity.Warning, "NTL-LINS-002", ShortText.Cut(message, ShortText.MaxMessageLength), path,
+                    message.Length > ShortText.MaxMessageLength ? problem.Message : null);
+            }
         }
     }
 

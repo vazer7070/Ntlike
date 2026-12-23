@@ -208,6 +208,18 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - Somme inscrite dans l'ISO (`implantisomd5`), que contrôle « Test this media » : refaite par `ntl_media_sum`.
 - Installeur de la session live (`ntl_live_install`) : un `post-scripts/*.ks` d'Anaconda, ou un `shellprocess` de Calamares avant le dernier « umount ».
 
+**Réponses de l'installeur.** Un `LinuxAnswerWriter` par format, une installation par `LinuxAnswers` (la principale, puis les profils).
+- `LinuxStorage.Of(options, installeur)` est le seul calcul des volumes : fichiers de réponses, contrôles et barre du disque le suivent. Avec une phrase de passe,
+  un volume nouveau est toujours chiffré (`IsEncrypted`) : dans son propre conteneur, ou dans le groupe LVM chez partman, qui ne sait pas faire autrement.
+- `Check` est appelé pour chaque installation dont NTLike écrit les réponses ; un profil ne montre que ce que la principale n'a pas.
+- `extra` : les commandes et les scripts s'ajoutent à ceux de NTLike, une autre clé remplace la sienne (`AutoinstallWriter.Merge`, `PreseedText.Commands`,
+  `AnswerJson.Merge`, `AutoYastWriter.AddScripts`).
+- `PlanMedia` relit chaque fichier (`Validate`, `NTL-LINS-002`) : une erreur si NTLike l'a écrit, un avertissement si c'est celui de l'utilisateur.
+- `NTL-LINS-003` nomme les étapes de fin d'installation dont les secrets restent sur le support.
+- Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
+  montage de ses listes : une commande de fin les met toutes dans `fstab`.
+- Nom propre à un profil : le modèle voyage dans `NTL_HOST` jusqu'à `run.sh`, qui calcule le nom avant les étapes ; `/var/lib/ntlike/host` le garde pour le premier démarrage.
+
 **Sorties d'un système.** `LinuxRootOutputs.Plan` prend une racine ouverte (couches, archive ou disque) et ajoute disques, archives et distribution WSL.
 - La racine à livrer est une vue par-dessus le système ouvert : préparation générale, noyau et GRUB n'y changent que le résultat, jamais l'ISO.
 - `LinuxDiskScheme` traduit `linux.output.disk` et `linux.install` en partitions ; ce qu'un disque ne reprend pas est `NTL-LOUT-104`.
@@ -227,6 +239,9 @@ y est la même que celle du poste installé. Casper est essayé sur Xubuntu 20.0
 
 Les secrets d'une étape sont dans `secrets/NOM`, écrit par `LinuxSecretFile.Write`. Où que ce contenu soit copié, le script exporté reconnaît sa première ligne et
 demande chaque secret (`MOT_etape`), jamais le fichier.
+
+Un fichier de réponses de l'utilisateur n'appelle pas `install.sh` : si une installation du menu en a un, ou si l'installation manuelle y reste, les étapes
+`Install` sont aussi au premier démarrage. Elles ne font rien quand l'installation a laissé `/var/lib/ntlike/installed`.
 
 Les étapes `FirstBoot` sont déposées dans `/var/lib/ntlike` avec une unité systemd : exécution dans l'ordre, reprise après un redémarrage demandé, journal et
 résultats dans `/var/log/ntlike`, secrets effacés dès qu'ils ont servi, retrait complet à la fin. Conditions par modèle et redémarrages : mêmes options que

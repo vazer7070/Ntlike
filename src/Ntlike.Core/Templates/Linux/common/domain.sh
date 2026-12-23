@@ -379,7 +379,7 @@ ntl_domain_host() {
     local name='' pattern=${NTL_DOM[host]:-}
     case $NTL_MOMENT in
         image) name=$(ntl_identity_name "$pattern") ;;
-        install) if [[ $pattern == *'{'* ]]; then ntl_identity_host_token "$pattern"; fi ;;
+        install) if [ -n "${NTL_HOST:-}" ] || [[ $pattern == *'{'* ]]; then ntl_identity_host_token "$pattern"; fi ;;
         *) name=$(uname -n) ;;
     esac
     if [ -z "$name" ]; then name=$(tr -d '[:space:]' </etc/hostname) || name=''; fi

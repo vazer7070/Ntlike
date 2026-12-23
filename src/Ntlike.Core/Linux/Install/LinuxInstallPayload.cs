@@ -2,6 +2,7 @@ using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Linux.Install;
 
@@ -34,13 +35,29 @@ public static class LinuxInstallPayload
             ];
     }
 
+    /// <summary>
+    /// Signale les secrets que ces étapes laissent en clair sur le support. Les comptes n'y ont que des empreintes, et la phrase de passe du
+    /// disque a son propre avertissement.
+    /// </summary>
+    internal static void WarnSecrets(LinuxPlanContext context, IReadOnlyList<LinuxStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(steps);
+        if (steps.Where(s => s.Secrets.Count > 0 && s.Name is not ("accounts" or "disk-recovery")).Select(s => s.Title).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } titles)
+        {
+            context.Common.AddIssue(
+                IssueSeverity.Warning, "NTL-LINS-003", "Secrets de la fin d'installation lisibles sur le support.", "linux.install",
+                "Quiconque tient le support ou lit le dossier PXE peut les lire : " + string.Join(", ", titles));
+        }
+    }
+
     /// <summary>Commande de fin d'installation qui appelle le lanceur s'il est sur le support ; elle réussit toujours.</summary>
     /// <param name="folder">Dossier <c>ntlike</c> vu par l'installeur (<c>/cdrom/ntlike</c>).</param>
-    /// <param name="answers">Installation : un nom d'ordinateur propre à un profil remplace celui que posent les étapes.</param>
+    /// <param name="answers">Installation : le nom d'ordinateur propre à un profil, jetons compris, remplace celui des étapes.</param>
     public static string Command(string folder, LinuxAnswers answers)
     {
         ArgumentNullException.ThrowIfNull(answers);
-        var host = answers is { IsMain: false, HostName: { } name } ? $"NTL_HOST={name} " : string.Empty;
+        var host = answers.OwnHostName is { } name ? $"NTL_HOST={LinuxShell.Quote(name)} " : string.Empty;
         return $"if [ -f {folder}/{Launcher} ]; then {host}sh {folder}/{Launcher}; fi";
     }
 }

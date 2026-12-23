@@ -166,7 +166,7 @@ public sealed partial class LinuxIdentityModule : LinuxModule
     /// <remarks>Sans les réponses de NTLike, cloud-init pose encore au premier démarrage la langue et l'heure choisies dans l'installeur.</remarks>
     internal static IEnumerable<LinuxMoment> Moments(LinuxPlanContext context) => !IsRewritten(context)
         ? [LinuxMoment.Image]
-        : Install.LinuxAnswers.AreWritten(context.Image, context.Options)
+        : Install.LinuxAnswers.AreAllWritten(context.Image, context.Options)
             ? [LinuxMoment.Image, LinuxMoment.Install]
             : [LinuxMoment.Image, LinuxMoment.Install, LinuxMoment.FirstBoot];
 
@@ -175,9 +175,12 @@ public sealed partial class LinuxIdentityModule : LinuxModule
         var body = new List<string>();
         var lines = new List<string>();
         var name = identity.HostName?.Trim();
+
+        // Une installation du menu peut avoir son propre nom : l'étape le choisit alors sur le poste.
+        var hasOwn = context.Options.Install.Enabled && context.Options.Install.Profiles.Any(p => !string.IsNullOrWhiteSpace(p.HostName));
         if (name is { Length: > 0 } && !LinuxAccounts.HasToken(name))
         {
-            body.Add("ntl_identity_host " + LinuxShell.Quote(name));
+            body.Add((hasOwn ? "ntl_identity_host_token " : "ntl_identity_host ") + LinuxShell.Quote(name));
             lines.Add("Nom : " + name);
         }
 
@@ -206,11 +209,19 @@ public sealed partial class LinuxIdentityModule : LinuxModule
             lines.Add("Serveurs de temps : " + string.Join(", ", identity.TimeServers));
         }
 
-        if (body.Count > 0)
+        var isOwnOnly = hasOwn && (string.IsNullOrEmpty(name) || LinuxAccounts.HasToken(name));
+        foreach (var moment in Moments(context))
         {
-            foreach (var moment in Moments(context))
+            // Rien à choisir dans une image qui n'est pas encore installée.
+            List<string> all = [.. body];
+            if (isOwnOnly && (moment != LinuxMoment.Image || !context.Image.HasRoot))
             {
-                yield return Step("region", "Nom, langue et heure", moment, moment == LinuxMoment.FirstBoot ? ["ntl_identity_after_cloud_init", .. body] : body, lines);
+                all.Insert(0, "ntl_identity_host_token ''");
+            }
+
+            if (all.Count > 0)
+            {
+                yield return Step("region", "Nom, langue et heure", moment, moment == LinuxMoment.FirstBoot ? ["ntl_identity_after_cloud_init", .. all] : all, lines);
             }
         }
 
