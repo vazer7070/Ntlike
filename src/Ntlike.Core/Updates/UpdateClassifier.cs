@@ -19,6 +19,9 @@ public enum UpdateKindSource
     /// <summary>Déduit du nom d'un dossier (<c>SSU</c>, <c>LCU</c>, <c>SafeOS</c>, <c>SetupDU</c>, <c>WinPE_OCs</c>…).</summary>
     Folder,
 
+    /// <summary>Déduit de la taille du fichier : un .msu trop petit pour une mise à jour cumulative est un paquet d'activation.</summary>
+    Size,
+
     /// <summary>Valeur par défaut : .msu portant un numéro KB = mise à jour cumulative ; sinon « autre ».</summary>
     Default,
 }
@@ -46,6 +49,9 @@ public sealed record UpdateFileInfo
     /// <summary>Dossier ajouté tel quel à DISM (contenu non parcouru à la planification).</summary>
     public bool IsFolder { get; init; }
 
+    /// <summary>Taille en octets, ou null si elle est inconnue.</summary>
+    public long? Size { get; init; }
+
     /// <summary>Index du paquet dans <c>updates.packages</c>.</summary>
     public int PresetIndex { get; init; }
 
@@ -67,7 +73,8 @@ public sealed record UpdateFileInfo
 
 /// <summary>
 /// Classement des paquets de mise à jour d'après leur nom (et celui de leurs dossiers), et applicabilité aux images.
-/// Règles : type explicite du preset, puis marqueurs du nom de fichier, puis nom des dossiers, puis valeur par défaut.
+/// Règles : type explicite du preset, puis marqueurs du nom de fichier, puis nom des dossiers, puis valeur par défaut ; la
+/// taille distingue un paquet d'activation d'une mise à jour cumulative.
 /// Aucun fichier n'est ouvert : un .msu ne peut pas être inspecté sans l'extraire.
 /// </summary>
 public static partial class UpdateClassifier
@@ -83,6 +90,15 @@ public static partial class UpdateClassifier
 
     /// <summary>Première build où s'appliquent les mises à jour cumulatives de point de contrôle (Windows 11 24H2, Windows Server 2025).</summary>
     public const int CheckpointFirstBuild = 26100;
+
+    /// <summary>Un paquet d'activation pèse quelques centaines de kilo-octets.</summary>
+    public const long EnablementMaximumSize = 5L << 20;
+
+    /// <summary>Une mise à jour cumulative ou un point de contrôle pèse plus de cent mégaoctets.</summary>
+    public const long CumulativeMinimumSize = 100L << 20;
+
+    /// <summary>Paquets d'activation connus (Windows 10 1909 à 22H2, Windows 11 23H2 et 25H2), reconnus même sans la taille.</summary>
+    private static readonly HashSet<int> EnablementPackages = [4517245, 4562830, 5000736, 5003791, 5015684, 5027397, 5054156];
 
     private static readonly char[] TokenSeparators = ['-', '_', '.', '~', ' ', '(', ')', '[', ']', '+'];
 
@@ -157,9 +173,10 @@ public static partial class UpdateClassifier
     /// <summary>
     /// Classe un fichier de mise à jour. <paramref name="packageRoot"/> est le dossier déclaré dans le preset lorsque le
     /// fichier provient de son parcours : les noms de dossiers entre le fichier et cette racine (incluse) servent
-    /// d'indices. Pour un fichier déclaré directement, seul son dossier parent est consulté.
+    /// d'indices. Pour un fichier déclaré directement, seul son dossier parent est consulté. <paramref name="size"/> : taille
+    /// du fichier, si elle est connue.
     /// </summary>
-    public static UpdateFileInfo Classify(string path, UpdateKind declared = UpdateKind.Auto, string? packageRoot = null)
+    public static UpdateFileInfo Classify(string path, UpdateKind declared = UpdateKind.Auto, string? packageRoot = null, long? size = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var normalized = WinPath.TrimTrailingSeparator(WinPath.Normalize(path));
@@ -185,6 +202,10 @@ public static partial class UpdateClassifier
         {
             (kind, source) = (byName, UpdateKindSource.FileName);
         }
+        else if (extension == ".msu" && kb is { } number && EnablementPackages.Contains(number))
+        {
+            (kind, source) = (UpdateKind.Enablement, UpdateKindSource.FileName);
+        }
         else if (FromFolders(folders, extension) is { } byFolder)
         {
             (kind, source) = (byFolder, UpdateKindSource.Folder);
@@ -194,12 +215,21 @@ public static partial class UpdateClassifier
             (kind, source) = (kb is not null && extension == ".msu" ? UpdateKind.Cumulative : UpdateKind.Other, UpdateKindSource.Default);
         }
 
+        if (source is UpdateKindSource.Folder or UpdateKindSource.Default
+            && kind is UpdateKind.Cumulative or UpdateKind.Checkpoint
+            && extension == ".msu"
+            && size < EnablementMaximumSize)
+        {
+            (kind, source) = (UpdateKind.Enablement, UpdateKindSource.Size);
+        }
+
         return new UpdateFileInfo
         {
             Path = normalized,
             Kind = kind,
             KindSource = source,
             KbNumber = kb,
+            Size = size,
             Architecture = architecture,
             Language = LanguageSuffix().Match(stem) is { Success: true } language ? language.Groups[1].Value : null,
         };
@@ -223,8 +253,8 @@ public static partial class UpdateClassifier
     /// <summary>Vrai si un paquet de ce type s'intègre dans ce type d'image (le Setup DU est une opération sur le support).</summary>
     public static bool AppliesTo(UpdateKind kind, ImageTargetKind target) => target switch
     {
-        ImageTargetKind.Install => kind is UpdateKind.ServicingStack or UpdateKind.Cumulative or UpdateKind.Checkpoint or UpdateKind.DotNet
-            or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand or UpdateKind.Other,
+        ImageTargetKind.Install => kind is UpdateKind.ServicingStack or UpdateKind.Cumulative or UpdateKind.Checkpoint or UpdateKind.Enablement
+            or UpdateKind.DotNet or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand or UpdateKind.Other,
         ImageTargetKind.WinRE => kind is UpdateKind.ServicingStack or UpdateKind.Cumulative or UpdateKind.WinPEComponent or UpdateKind.SafeOS
             or UpdateKind.Other,
         ImageTargetKind.BootWinPE or ImageTargetKind.BootSetup or ImageTargetKind.Kit => kind is UpdateKind.ServicingStack or UpdateKind.Cumulative
@@ -260,6 +290,7 @@ public static partial class UpdateClassifier
         UpdateKind.ServicingStack => "pile de maintenance",
         UpdateKind.Cumulative => "mise à jour cumulative",
         UpdateKind.Checkpoint => "mise à jour cumulative de point de contrôle",
+        UpdateKind.Enablement => "paquet d'activation",
         UpdateKind.DotNet => "mise à jour .NET Framework",
         UpdateKind.SafeOS => "mise à jour dynamique Safe OS",
         UpdateKind.SetupDynamicUpdate => "mise à jour dynamique du programme d'installation",

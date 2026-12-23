@@ -603,6 +603,8 @@ public sealed class PowerShellScriptExporter
             script.Line("$script:NtlDism = " + Literal(_tools.DismPath));
             script.Line("$script:NtlReg = " + Literal(_tools.RegPath));
             script.Line("$script:NtlPowerShell = " + Literal(_tools.PowerShellPath));
+            script.Line("$script:NtlScriptOpen = " + Literal(ScriptWarnings.Open));
+            script.Line("$script:NtlScriptClose = " + Literal(ScriptWarnings.Close));
             script.Line("$script:NtlIcacls = " + Literal(_tools.IcaclsPath));
             script.Line("$script:NtlTakeown = " + Literal(_tools.TakeownPath));
             script.Line("$script:NtlCommandProcessor = " + Literal(_tools.CommandProcessorPath));

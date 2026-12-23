@@ -175,6 +175,12 @@ public enum UpdateKind
     /// <summary>Mise à jour cumulative de point de contrôle (Windows 11 24H2 et ultérieur), prérequis de la cumulative cible.</summary>
     Checkpoint,
 
+    /// <summary>
+    /// Paquet d'activation (.msu de quelques centaines de kilo-octets) qui fait passer Windows à la version suivante, ex.
+    /// 24H2 vers 25H2 ; intégré après la mise à jour cumulative, dont il dépend (install.wim uniquement).
+    /// </summary>
+    Enablement,
+
     /// <summary>Mise à jour cumulative de .NET Framework (install.wim uniquement).</summary>
     DotNet,
 

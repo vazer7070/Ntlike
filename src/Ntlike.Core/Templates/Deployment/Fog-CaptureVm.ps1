@@ -54,31 +54,33 @@ function Test-NtlikeHyperV {
     Assert-NtlikeMachine (Get-NtlikeMachine)
 }
 
-switch ($Action) {
-    'Probe' {
-        # Message seul : PowerShell couperait une erreur à la largeur de la console.
-        try { Test-NtlikeHyperV }
-        catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
+& {
+    switch ($Action) {
+        'Probe' {
+            # Message seul : PowerShell couperait une erreur à la largeur de la console.
+            try { Test-NtlikeHyperV }
+            catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
+        }
+        'Check' {
+            Test-NtlikeHyperV
+            Remove-NtlikeMachine
+        }
+        'Create' {
+            Remove-NtlikeMachine
+            $vm = New-VM -Name $NtlName -Generation 2 -MemoryStartupBytes ([long]$NtlMemoryMb * 1MB) -VHDPath $NtlDisk -SwitchName (Get-NtlikeSwitch) -Path (Split-Path -Parent $NtlDisk)
+            Set-VM -VM $vm -Notes $NtlNote -StaticMemory -ProcessorCount ([math]::Max(1, [math]::Min(4, [Environment]::ProcessorCount))) -CheckpointType Disabled -AutomaticStartAction Nothing -AutomaticStopAction TurnOff
+            $adapter = Get-VMNetworkAdapter -VM $vm
+            Set-VMNetworkAdapter -VMNetworkAdapter $adapter -StaticMacAddress (Get-NtlikeMac)
+            # Démarrage par le réseau seulement : sans tâche FOG, la machine n'atteint jamais Windows. iPXE et FOS démarrent
+            # sans Secure Boot, qui ne change rien à la capture.
+            Set-VMFirmware -VM $vm -EnableSecureBoot Off -BootOrder $adapter
+            Write-Host "Machine virtuelle créée : $NtlName"
+        }
+        'Start' { Start-VM -VM (Get-NtlikeMachine) }
+        'State' {
+            $vm = Get-NtlikeMachine
+            if ($vm) { Write-Output ('{0} {1}' -f (Get-VMNetworkAdapter -VM $vm).MacAddress, $vm.State) }
+        }
+        'Remove' { Remove-NtlikeMachine }
     }
-    'Check' {
-        Test-NtlikeHyperV
-        Remove-NtlikeMachine
-    }
-    'Create' {
-        Remove-NtlikeMachine
-        $vm = New-VM -Name $NtlName -Generation 2 -MemoryStartupBytes ([long]$NtlMemoryMb * 1MB) -VHDPath $NtlDisk -SwitchName (Get-NtlikeSwitch) -Path (Split-Path -Parent $NtlDisk)
-        Set-VM -VM $vm -Notes $NtlNote -StaticMemory -ProcessorCount ([math]::Max(1, [math]::Min(4, [Environment]::ProcessorCount))) -CheckpointType Disabled -AutomaticStartAction Nothing -AutomaticStopAction TurnOff
-        $adapter = Get-VMNetworkAdapter -VM $vm
-        Set-VMNetworkAdapter -VMNetworkAdapter $adapter -StaticMacAddress (Get-NtlikeMac)
-        # Démarrage par le réseau seulement : sans tâche FOG, la machine n'atteint jamais Windows. iPXE et FOS démarrent
-        # sans Secure Boot, qui ne change rien à la capture.
-        Set-VMFirmware -VM $vm -EnableSecureBoot Off -BootOrder $adapter
-        Write-Host "Machine virtuelle créée : $NtlName"
-    }
-    'Start' { Start-VM -VM (Get-NtlikeMachine) }
-    'State' {
-        $vm = Get-NtlikeMachine
-        if ($vm) { Write-Output ('{0} {1}' -f (Get-VMNetworkAdapter -VM $vm).MacAddress, $vm.State) }
-    }
-    'Remove' { Remove-NtlikeMachine }
-}
+} @@WARNINGS@@

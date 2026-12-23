@@ -337,7 +337,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
         var sorted = Packages
             .Select((item, index) => (Item: item, Index: index, Info: item.IsFolder
                 ? UpdateClassifier.ClassifyFolder(item.Model.Path.Length > 0 ? item.Model.Path : "?", item.Model.Kind)
-                : UpdateClassifier.Classify(item.Model.Path.Length > 0 ? item.Model.Path : "?", item.Model.Kind)))
+                : item.SingleFile ?? UpdateClassifier.Classify(item.Model.Path.Length > 0 ? item.Model.Path : "?", item.Model.Kind)))
             .OrderBy(x => RecommendedRank(x.Info.Kind))
             .ThenBy(x => x.Info.KbNumber ?? int.MaxValue)
             .ThenBy(x => x.Index)
@@ -492,9 +492,10 @@ public sealed partial class UpdatesViewModel : PageViewModel
         UpdateKind.Cumulative => 4,
         UpdateKind.WinPEComponent => 5,
         UpdateKind.SafeOS => 6,
-        UpdateKind.DotNet => 8,
-        UpdateKind.SetupDynamicUpdate => 9,
-        _ => 7,
+        UpdateKind.Enablement => 7,
+        UpdateKind.DotNet => 9,
+        UpdateKind.SetupDynamicUpdate => 10,
+        _ => 8,
     };
 
     /// <summary>

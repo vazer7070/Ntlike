@@ -60,6 +60,7 @@ public sealed class FogCaptureTests
     [InlineData("Probe", "", "External", 0, "Commutateur : FOG")]
     [InlineData("Probe", "Autre", "External", 1, "Commutateur virtuel « Autre » introuvable.")]
     [InlineData("Check", "", "External", 0, "Commutateur : FOG")]
+    [InlineData("Check", "FOG", "Internal", 0, "AVERTISSEMENT : « FOG » n'est pas externe : la machine n'atteindra que ce qui est sur ce commutateur.")]
     [InlineData("Check", "Autre", "External", 1, "« Autre » introuvable")]
     [InlineData("Check", "", "Internal", 1, "Aucun commutateur virtuel externe")]
     [InlineData("Check", "FOG", "Internal", 0, "n'est pas externe")]

@@ -104,6 +104,7 @@ internal static class UpdateScheduler
     private const int RankCumulative = 50;
     private const int RankWinPE = 55;
     private const int RankSafeOS = 60;
+    private const int RankEnablement = 65;
     private const int RankOther = 70;
     private const int RankDotNet = 80;
 
@@ -116,7 +117,7 @@ internal static class UpdateScheduler
             return schedule;
         }
 
-        var files = Resolve(context, options, schedule.Issues);
+        var files = SeparateSmallPackages(context, Resolve(context, options, schedule.Issues), schedule.Issues);
         var candidates = files
             .Where(f => f.Kind != UpdateKind.SetupDynamicUpdate && (f.Targets & target.AsTargetFlag) != ImageTargets.None)
             .ToList();
@@ -202,12 +203,7 @@ internal static class UpdateScheduler
 
                 if (file is { KindSource: UpdateKindSource.Default, Kind: UpdateKind.Other, IsFolder: false })
                 {
-                    issues.Add(Issue(
-                        IssueSeverity.Warning,
-                        UpdateIssueCodes.UnknownKind,
-                        $"{PlanningSupport.QuoteShort(file.FileName)} : type inconnu, intégré après la mise à jour cumulative.",
-                        optionPath,
-                        "Pour le traiter autrement, précisez « kind » : ServicingStack, SafeOS, SetupDynamicUpdate, LanguagePack…"));
+                    issues.Add(UnknownKindIssue(file));
                 }
 
                 result.Add(file);
@@ -216,6 +212,39 @@ internal static class UpdateScheduler
 
         return result;
     }
+
+    /// <summary>
+    /// Procédure des points de contrôle : DISM n'ajoute que la cible et ses prérequis. Un .msu trop petit pour en être un,
+    /// placé à côté, resterait sans effet : il devient un paquet à part, ajouté après la mise à jour cumulative.
+    /// </summary>
+    private static List<UpdateFileInfo> SeparateSmallPackages(PlanContext context, List<UpdateFileInfo> files, List<ValidationIssue> issues)
+    {
+        static bool IsSmall(UpdateFileInfo file) =>
+            file is { Kind: UpdateKind.Cumulative, KindSource: UpdateKindSource.Default, Extension: ".msu", Size: < UpdateClassifier.CumulativeMinimumSize };
+
+        if (PlanningSupport.ResolveBuild(context) is < UpdateClassifier.CheckpointFirstBuild || !files.Any(f => f.Kind == UpdateKind.Cumulative && !IsSmall(f)))
+        {
+            return files;
+        }
+
+        for (var i = 0; i < files.Count; i++)
+        {
+            if (IsSmall(files[i]))
+            {
+                files[i] = files[i] with { Kind = UpdateKind.Other };
+                issues.Add(UnknownKindIssue(files[i]));
+            }
+        }
+
+        return files;
+    }
+
+    private static ValidationIssue UnknownKindIssue(UpdateFileInfo file) => Issue(
+        IssueSeverity.Warning,
+        UpdateIssueCodes.UnknownKind,
+        $"{PlanningSupport.QuoteShort(file.FileName)} : type inconnu, intégré après la mise à jour cumulative.",
+        $"updates.packages[{file.PresetIndex}]",
+        "Pour le traiter autrement, précisez « kind » : ServicingStack, SafeOS, SetupDynamicUpdate, LanguagePack…");
 
     private static IReadOnlyList<UpdateFileInfo> ResolveEntries(PlanContext context, UpdatePackage package, string path, string optionPath, List<ValidationIssue> issues)
     {
@@ -235,7 +264,7 @@ internal static class UpdateScheduler
                     return [];
                 }
 
-                return [UpdateClassifier.Classify(path, package.Kind)];
+                return [UpdateClassifier.Classify(path, package.Kind, size: context.Inputs.GetFileSize(path))];
             }
 
             if (context.Inputs.DirectoryExists(path))
@@ -252,7 +281,7 @@ internal static class UpdateScheduler
                     return [];
                 }
 
-                return found.Select(f => UpdateClassifier.Classify(f, package.Kind, path)).ToList();
+                return found.Select(f => UpdateClassifier.Classify(f, package.Kind, path, context.Inputs.GetFileSize(f))).ToList();
             }
 
             issues.Add(Issue(
@@ -360,7 +389,7 @@ internal static class UpdateScheduler
     {
         UpdateKind.SafeOS => "Ciblez WinRE et activez son traitement.",
         UpdateKind.WinPEComponent => "Ciblez WinRE ou boot.wim.",
-        UpdateKind.DotNet or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand => "Ciblez install.wim.",
+        UpdateKind.Enablement or UpdateKind.DotNet or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand => "Ciblez install.wim.",
         UpdateKind.Checkpoint => "Ciblez install.wim ou boot.wim.",
         _ => string.Empty,
     };
@@ -419,6 +448,8 @@ internal static class UpdateScheduler
 
             AddFolders(ops, folders, UpdateKind.Checkpoint);
             AddFolders(ops, folders, UpdateKind.Cumulative);
+            AddPackages(ops, "updates-enablement", "Paquet d'activation", Sorted(files, UpdateKind.Enablement));
+            AddFolders(ops, folders, UpdateKind.Enablement);
             AddPackages(ops, "updates-other", "Autres paquets", Sorted(files, UpdateKind.Other));
             AddFolders(ops, folders, UpdateKind.Other);
             if (cumulative is not null && enablesNetFx3)
@@ -756,6 +787,7 @@ internal static class UpdateScheduler
         UpdateKind.Cumulative => RankCumulative,
         UpdateKind.WinPEComponent => RankWinPE,
         UpdateKind.SafeOS => RankSafeOS,
+        UpdateKind.Enablement => RankEnablement,
         UpdateKind.DotNet => RankDotNet,
         _ => RankOther,
     };

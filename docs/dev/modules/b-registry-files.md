@@ -63,8 +63,8 @@ ruches de l'image montée (`OfflineHives.MountedRoot`) :
 
 - Racines courtes ou longues, insensibles à la casse ; préfixes `Computer\`, `Ordinateur\`, `Registry::` et suffixe `:`
   (lecteur PowerShell) acceptés ; séparateurs superflus ignorés ; clé vide ou mal formée : `NTL-REG-001`.
-- `/` est un séparateur dans les clés saisies dans un preset ou un catalogue, mais un **caractère du nom** dans les fichiers
-  .reg (ex. `…\Content Type\text/xml`) : `forwardSlashIsSeparator: false`. Au-delà du traducteur, `/` est toujours un
+- `/` est un **caractère du nom** (`…\Ciphers\RC4 128/128`, `…\Content Type\text/xml`). Il ne sépare que dans une clé saisie
+  sans aucun `\` (`HKLM/SOFTWARE/…`), jamais dans un fichier .reg (`forwardSlashIsSeparator: false`). Au-delà du traducteur, `/` est toujours un
   caractère ordinaire : `RegFileWriter`, `InMemoryRegistryEditor`, l'écriture native et le script exporté le conservent.
 - Le paramètre `scope` sépare les ruches d'une autre image : boot.wim utilise `PE` (`HKLM\NTLIKE_PE_SYSTEM`).
 - La suppression d'une racine de ruche ou d'une clé structurante (`Microsoft\Windows`, jeu de contrôle, `Services`,

@@ -157,7 +157,7 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 |---|---|---|
 | `updates.packages` | `[]` | Mises à jour : `path` (fichier .msu ou .cab, ou dossier), `recurse` (`true` : sous-dossiers compris), `targets` (`install`), `kind` (`auto` : type déduit du nom du fichier et de ses dossiers), `order` (ordre imposé), `enabled` (`true`). |
 | `updates.online` | désactivé | Dernières mises à jour du catalogue Microsoft, cherchées avant chaque construction (voir [ci-dessous](#updatesonline--mises-à-jour-en-ligne)). |
-| `updates.autoOrder` | `true` | Ordonne les mises à jour : pile de maintenance, cumulatives de point de contrôle, cumulative, .NET, autres. |
+| `updates.autoOrder` | `true` | Ordonne les mises à jour : pile de maintenance, cumulatives de point de contrôle, cumulative, paquet d'activation, autres, .NET. |
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
 | `drivers.sources` | `[]` | Pilotes : `path` (dossier ou fichier .inf), `recurse` (`true`), `targets` (`install`), `enabled`, `label` (libellé libre). |
@@ -169,8 +169,9 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `drivers.removeInboxDrivers` | `[]` | Pilotes fournis avec Windows à supprimer : motif sur le nom du .inf (`prn*.inf`). |
 
 `kind` n'est à préciser que si NTLike ne reconnaît pas le paquet : `servicingStack` (pile de maintenance), `cumulative`,
-`checkpoint` (point de contrôle, Windows 11 24H2 et suivants), `dotNet`, `safeOS` (récupération), `setupDynamicUpdate`
-(programme d'installation du support), `languagePack`, `featureOnDemand`, `winPEComponent` ou `other`.
+`checkpoint` (point de contrôle, Windows 11 24H2 et suivants), `enablement` (paquet d'activation, ex. 24H2 vers 25H2),
+`dotNet`, `safeOS` (récupération), `setupDynamicUpdate` (programme d'installation du support), `languagePack`,
+`featureOnDemand`, `winPEComponent` ou `other`.
 
 #### `updates.online` : mises à jour en ligne
 
