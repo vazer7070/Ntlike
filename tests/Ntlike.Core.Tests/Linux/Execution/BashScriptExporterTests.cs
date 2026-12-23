@@ -182,6 +182,12 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(["fog", "publish", "--image", "Ubuntu 26", $"W:{_directory}/ici.json", "--yes", "--workspace", $"W:{_directory}/sortie"], File.ReadAllLines(_directory + "/appel"));
         Assert.Contains("--distribution Ubuntu --user root --exec /bin/bash " + _directory + "/temp/ntlike-", File.ReadAllText(_directory + "/wsl.txt"), StringComparison.Ordinal);
         Assert.Empty(Directory.GetDirectories(_directory + "/temp", "ntlike-*"));
+
+        // Le script enregistré avec des fins de ligne de Windows marche encore.
+        File.WriteAllText(script, File.ReadAllText(script).ReplaceLineEndings("\r\n"), WslScriptExporter.FileEncoding);
+        (code, list) = Bash(start + " -Distribution Ubuntu -List");
+        Assert.Equal(0, code);
+        Assert.Contains("002  Écrire d'un secret", list, StringComparison.Ordinal);
     }
 
     private static (int Code, string Text) Bash(string command) => LinuxMachine.Run(command);

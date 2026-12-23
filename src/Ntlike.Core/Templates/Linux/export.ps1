@@ -44,6 +44,8 @@ function ConvertTo-LinuxPath([string]$Path) {
 $build = @'
 @@SCRIPT@@
 '@@@RESTORE@@
+# Un éditeur ou git peut avoir changé les fins de ligne ; bash n'accepte que celles de Linux.
+if ($build -match '^[^\n]*\r\n') { $build = $build.Replace("`r`n", "`n") }
 
 $options = @()
 if ($List) { $options += '--list' }
