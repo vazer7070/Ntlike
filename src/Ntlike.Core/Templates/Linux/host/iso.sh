@@ -167,7 +167,7 @@ if os.path.isdir(iso):
     paths = {n: iso + n for n, k in kinds.items() if n not in gone and not (k == 'd' and n in hollow)}
     # L'équipement de démarrage est refait ; les anciens catalogues n'ont plus d'objet.
     for name in list(paths):
-        if name in ('/boot.catalog', '/isolinux/boot.cat') or name.startswith('/[BOOT]'): del paths[name]
+        if name in ('/boot.catalog', '/boot.cat', '/isolinux/boot.cat') or name.startswith('/[BOOT]'): del paths[name]
     paths |= {n: folder + n for n in added + empty}
     if sums: paths['/md5sum.txt'] = sums
     escape = lambda p: p.replace('\\', '\\\\').replace('=', '\\=')
@@ -218,11 +218,11 @@ ntl_iso_boot() {
                 -eltorito-alt-boot -e '--interval:appended_partition_2:all::' -no-emul-boot
         elif [ -f "$folder/isolinux/isolinux.bin" ]; then
             printf '%s\n' -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin -c /isolinux/boot.cat -b /isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table
-            for file in boot/grub/efi.img boot/grub/efiboot.img EFI/boot/efi.img; do
+            for file in boot/grub/efi.img boot/grub/efiboot.img EFI/boot/efi.img images/efiboot.img; do
                 [ -f "$folder/$file" ] || continue
                 printf '%s\n' -eltorito-alt-boot -e "/$file" -no-emul-boot -isohybrid-gpt-basdat -isohybrid-apm-hfsplus
                 break
             done
-        else ntl_fail "Ni GRUB ni isolinux dans ce dossier : l'image ne démarrerait pas."; fi
+        else ntl_iso_boot_other "$folder" "$changes" "$work" || ntl_fail "Ni GRUB ni isolinux dans ce dossier : l'image ne démarrerait pas."; fi
     } >"$work/boot"
 }
