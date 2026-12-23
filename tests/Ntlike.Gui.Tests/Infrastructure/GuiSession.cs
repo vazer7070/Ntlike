@@ -88,6 +88,8 @@ internal sealed class GuiSession : IDisposable
 
     public TestHost Host { get; }
 
+    public MainWindow Window => _window;
+
     /// <summary>
     /// Affiche une page puis parcourt ses états, un rapport par état : ouverture, chaque onglet, puis « details » (sections repliées
     /// ouvertes, listes déroulantes dépliées une fois, premier élément sélectionné dans les listes sans sélection).
