@@ -119,6 +119,8 @@ protocole (mots et marques en anglais) est décrit au début du fichier ; les é
 - Fichiers prêtés (`ntl_lend_files`) : le temps de chaque étape, `/etc/resolv.conf` est une copie de celui de la machine, jamais un montage. Celui de l'image
   (fichier, lien ou absence) revient ensuite, sauf si l'étape l'a changé ou retiré : son résultat reste. Les étapes de `LinuxStage.Files` voient toujours les
   fichiers de l'image (`UsesImageFiles`), donc sans noms de domaine.
+- Domaine en « .local » sans serveur DNS choisi (`ntl_network_local`) : systemd-resolved ne demande pas ces noms aux serveurs reçus par les cartes.
+  `/etc/resolv.conf` mène alors à `/run/systemd/resolve/resolv.conf`, à la construction, à l'installation et au premier démarrage.
 - Entrées (`ntl_input`) : démontées à la fin de l'étape ; un nom peut resservir. Un nom d'étape n'a que des lettres, des chiffres, « - », « . » et « _ »
   (`LinuxShell.Slug`) ; tout autre texte lu dans une image passe par `LinuxShell.Quote`.
 - Dossier de travail (`LinuxHostSettings.WorkFolder`) : toujours nommé « ntlike », dans celui qui est choisi s'il a un autre nom. Une seule construction à la fois

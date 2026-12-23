@@ -331,7 +331,7 @@ public sealed class LinuxDomainModule : LinuxModule
         {
             ("short", options.ShortNames), ("homes", options.CreateHomes), ("offline", options.OfflineLogin), ("directoryIds", options.DirectoryIds),
             ("gpo", options.GroupPolicyAccess), ("dynamicDns", options.DynamicDns), ("keep", options.KeepPassword), ("passwordless", options.PasswordlessSudo),
-            ("time", options.TimeFromDomain && context.Options.Identity.TimeServers.Count == 0),
+            ("time", options.TimeFromDomain && context.Options.Identity.TimeServers.Count == 0), ("local", LinuxNetworkModule.IsLocalDomain(context.Options)),
         })
         {
             if (value)

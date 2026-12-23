@@ -7,7 +7,7 @@ declare -gA NTL_DOM=()
 
 # ntl_domain CLÉ=VALEUR…
 #   domain=, netbios=, server=, unit=DN, path=UNITÉ/SOUS-UNITÉ, client=sssd|winbind, method=account|oneTimePassword|keytab, account=
-#   host=NOM_OU_MODÈLE short=1 homes=1 home=MODÈLE shell= offline=1 directoryIds=1 gpo=1 dynamicDns=1 time=1 keep=1 passwordless=1
+#   host=NOM_OU_MODÈLE short=1 homes=1 home=MODÈLE shell= offline=1 directoryIds=1 gpo=1 dynamicDns=1 time=1 keep=1 passwordless=1 local=1
 #   retries= delay= allow=user:NOM allow=group:NOM[@DOMAINE] admin=… line=LIGNE join=ARGUMENT dns=SERVEUR search=DOMAINE
 ntl_domain() {
     local option
@@ -337,12 +337,14 @@ ntl_domain_dns() {
     ntl_network_dns "${NTL_DOM_DNS[*]}" "${NTL_DOM_SEARCH[*]}"
 }
 
-# Un domaine en « .local » est aussi cherché par le DNS, et non seulement sur le réseau local (mDNS).
+# Un domaine en « .local » est aussi cherché par le DNS, et non seulement sur le réseau local (mDNS). « local » : aucun serveur DNS choisi.
 ntl_domain_multicast() {
-    [[ ${NTL_DOM[domain],,} == *.local ]] || return 0
-    # authselect fait un lien de ce fichier.
-    if [ -e /etc/nsswitch.conf ]; then sed -i -E --follow-symlinks '/^hosts:/s/(mdns[a-z0-9_]*)[[:space:]]+\[NOTFOUND=return\]/\1/' /etc/nsswitch.conf; fi
+    if ntl_domain_is local; then ntl_network_local "${NTL_DOM[domain]}"
+    elif [[ ${NTL_DOM[domain],,} == *.local ]]; then ntl_network_multicast; fi
 }
+
+# Serveurs DNS reçus par les cartes, une ligne « nameserver » par serveur : fichier de systemd-resolved, celui de l'installeur compris.
+ntl_domain_received() { grep -s '^nameserver' /run/systemd/resolve/resolv.conf || true; }
 
 # Les contrôleurs annoncent souvent une précision que ces clients refusent d'origine.
 ntl_domain_time() {
@@ -430,17 +432,20 @@ ntl_domain_refusal() {
 
 # ntl_domain_start join|renew|check : au poste lui-même, ou à la construction (join) pour un nom fixe.
 ntl_domain_start() {
-    local mode=$1 try log refusal='' resolv=''
+    local mode=$1 try log refusal='' resolv='' servers=''
     ntl_domain_host
-    if [ "$NTL_MOMENT" = image ]; then
-        # Le nom d'un contrôleur est demandé aux serveurs du domaine, le temps de l'étape.
-        if [ "${#NTL_DOM_DNS[@]}" -gt 0 ]; then
-            resolv=$(mktemp)
-            cat /etc/resolv.conf >"$resolv" 2>/dev/null || true
-            { printf 'nameserver %s\n' "${NTL_DOM_DNS[@]}"; cat "$resolv"; } >/etc/resolv.conf
-        fi
-    else
+    if [ "$NTL_MOMENT" != image ]; then
         ntl_domain_dns
+        # L'installeur a pu réécrire ces fichiers après la construction.
+        ntl_domain_multicast
+        if ntl_domain_is local && [ -f /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ] && grep -q '^nameserver 127\.0\.0\.53' /etc/resolv.conf; then servers=$(ntl_domain_received); fi
+    elif [ "${#NTL_DOM_DNS[@]}" -gt 0 ]; then servers=$(printf 'nameserver %s\n' "${NTL_DOM_DNS[@]}")
+    fi
+    if [ -n "$servers" ]; then
+        # Le nom d'un contrôleur est demandé à ces serveurs, le temps de l'étape.
+        resolv=$(mktemp)
+        cat /etc/resolv.conf >"$resolv" 2>/dev/null || true
+        { printf '%s\n' "$servers"; cat "$resolv"; } >/etc/resolv.conf
     fi
     if [ "$mode" != join ]; then
         # Le poste a ses clés : sans contrôleur, il attendra celui-ci tout seul.

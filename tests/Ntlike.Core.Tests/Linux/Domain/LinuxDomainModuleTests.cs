@@ -122,6 +122,29 @@ public sealed class LinuxDomainModuleTests
         Assert.Equal("NTL-LDOM-002", Assert.Single(Plan(change).Issues).Code);
     }
 
+    [Theory]
+    [InlineData("exemple.local", "", "", "", "exemple.local", true)]
+    [InlineData("Exemple.LOCAL.", "", "salle.local exemple.fr", "", "salle.local exemple.local", true)]
+    [InlineData("exemple.local", "192.0.2.1", "", "", "", false)]
+    [InlineData("exemple.local", "", "salle.local", "192.0.2.1", "", false)]
+    [InlineData("exemple.fr", "", "", "", "", false)]
+    public void ALocalDomainWithoutDnsServersAsksThoseOfTheNetwork(string domain, string domainServer, string search, string server, string expected, bool isLocal)
+    {
+        var plan = LinuxStepTrial.Plan(l =>
+        {
+            (l.Domain.Enabled, l.Domain.Domain, l.Domain.Account, l.Domain.Password) = (true, domain, "jonction", SecretValue.FromPlain(Password));
+            l.Domain.DnsServers.AddRange(domainServer.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            l.Network.SearchDomains.AddRange(search.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            l.Network.DnsServers.AddRange(server.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        });
+        var scripts = LinuxStepTrial.Scripts(plan);
+        var step = scripts.SingleOrDefault(s => s.Name.EndsWith("network-local", StringComparison.Ordinal));
+
+        Assert.Equal(expected, string.Join(' ', step?.Arguments ?? []));
+        Assert.True(step?.UsesImageFiles ?? true);
+        Assert.Equal(isLocal, Assert.Single(scripts, s => s.Name.EndsWith("-domain", StringComparison.Ordinal)).Arguments.Contains("local=1"));
+    }
+
     [Fact]
     public void ListsAndFreeLinesReachTheStep()
     {
