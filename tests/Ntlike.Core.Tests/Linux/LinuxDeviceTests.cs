@@ -41,6 +41,7 @@ public sealed class LinuxDeviceTests
     [InlineData("nas:/export/a", LinuxShareKind.Nfs, "nas:/export/a", "nfs://nas/export/a", "a")]
     [InlineData("nfs://nas/export/a", LinuxShareKind.Nfs, "nas:/export/a", "nfs://nas/export/a", "a")]
     [InlineData("[2001:db8::5]:/", LinuxShareKind.Nfs, "[2001:db8::5]:/", "nfs://[2001:db8::5]/", "2001:db8::5")]
+    [InlineData("smb://srv", LinuxShareKind.Other, "smb://srv", "smb://srv", "srv")]
     [InlineData("sftp://srv/docs", LinuxShareKind.Other, "sftp://srv/docs", "sftp://srv/docs", "docs")]
     public void Share_is_read(string text, LinuxShareKind kind, string device, string address, string name) =>
         Assert.Equal(new LinuxShareSource(kind, device, address, name), LinuxShareSource.Parse(text));
@@ -48,6 +49,8 @@ public sealed class LinuxDeviceTests
     [Theory]
     [InlineData("//srv")]
     [InlineData("nfs://nas")]
+    [InlineData("nfs://")]
+    [InlineData("smb://")]
     [InlineData("srv/docs")]
     [InlineData("")]
     public void Share_without_a_path_is_refused(string text) => Assert.Null(LinuxShareSource.Parse(text));
@@ -217,5 +220,16 @@ public sealed class LinuxDeviceTests
         var share = new LinuxShareOptions { Source = source };
         change(share);
         return string.Join(',', LinuxShareMount.Options(share, LinuxShareSource.Parse(source)!));
+    }
+
+    [Fact]
+    public void TheImageNamesItsModels()
+    {
+        using var root = new FakeLinuxRoot()
+            .File("/usr/share/cups/drv/a.drv", "// ModelName \"HP DeskJet 970c\"\nManufacturer \"HP\"\n{\n  ModelName \"HP LaserJet 4250\"\n  Attribute \"cupsModelName\" \"\" \"x\"\n}\n{\nManufacturer \"Brother\"\nModelName \"HL-1110\"\n}\n")
+            .File("/usr/share/ppd/ricoh/mp.ppd", "*PPD-Adobe: \"4.3\"\n*NickName:   \"Ricoh MP C3003 PS\"\n")
+            .File("/usr/share/ppd/lisez-moi.txt", "*NickName: \"rien\"\n");
+
+        Assert.Equal([("Brother HL-1110", "a.drv"), ("HP LaserJet 4250", "a.drv"), ("Ricoh MP C3003 PS", "mp.ppd")], LinuxPrinterInventory.Read(root).Select(m => (m.Id, m.Name)));
     }
 }

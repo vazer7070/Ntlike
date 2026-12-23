@@ -1,0 +1,74 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Devices.LinuxPrinterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:rows="clr-namespace:Ntlike.Gui.Views.Linux.Rows"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:desk="clr-namespace:Ntlike.Gui.Views.Desktop"
+             Focusable="False">
+  <!-- Imprimante (DataContext : LinuxPrinterViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding PrinterName}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Description}" />
+    </Grid>
+    <post:TextFieldView DataContext="{Binding Address}" />
+    <rows:RowSuggestionBox DataContext="{Binding Driver}" />
+    <post:TextFieldView DataContext="{Binding PpdFile}" />
+    <rows:RowNamesBox DataContext="{Binding Packages}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding Location}" />
+      <rows:RowSuggestionBox Grid.Column="2" DataContext="{Binding PaperSize}" />
+    </Grid>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Text="Faces imprimées" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Sides}" SelectedValue="{Binding TwoSided}" AutomationProperties.Name="Faces imprimées" />
+      </StackPanel>
+      <StackPanel Grid.Column="2">
+        <TextBlock Text="Couleurs" Style="{StaticResource LabelText}" />
+        <ComboBox DisplayMemberPath="Label" infra:ComboBoxWheel.PassThrough="True" ItemsSource="{Binding Colors}" SelectedItem="{Binding Color}" AutomationProperties.Name="Couleurs" />
+      </StackPanel>
+    </Grid>
+    <post:TextFieldView DataContext="{Binding Options}" />
+    <WrapPanel>
+      <CheckBox Content="Par défaut" Style="{StaticResource DetailCheck}" IsChecked="{Binding IsDefault}" />
+      <CheckBox Content="Partagée sur le réseau" Style="{StaticResource DetailCheck}" IsChecked="{Binding Shared}" />
+    </WrapPanel>
+    <post:FieldIssueLine DataContext="{Binding DefaultIssue.Issue}" />
+    <post:FieldIssueLine DataContext="{Binding SharedIssue.Issue}" />
+    <post:TextFieldView DataContext="{Binding Allow}" />
+    <post:TextFieldView DataContext="{Binding Deny}" />
+    <StackPanel>
+      <TextBlock Text="Identité présentée" Style="{StaticResource LabelText}" />
+      <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding SignIns}" SelectedValue="{Binding SignIn}" AutomationProperties.Name="Identité présentée" />
+    </StackPanel>
+    <post:FieldIssueLine DataContext="{Binding SignInIssue.Issue}" />
+    <post:TextFieldView DataContext="{Binding Account}" />
+    <desk:SecretInputView DataContext="{Binding Password}" />
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,46 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Devices.LinuxShareView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:rows="clr-namespace:Ntlike.Gui.Views.Linux.Rows"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:desk="clr-namespace:Ntlike.Gui.Views.Desktop"
+             Focusable="False">
+  <!-- Partage réseau (DataContext : LinuxShareViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
+    <post:TextFieldView DataContext="{Binding Source}" />
+    <StackPanel>
+      <TextBlock Text="Ouverture" Style="{StaticResource LabelText}" />
+      <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Openings}" SelectedValue="{Binding Opening}" AutomationProperties.Name="Ouverture" />
+    </StackPanel>
+    <post:FieldIssueLine DataContext="{Binding OpeningIssue.Issue}" />
+    <post:TextFieldView DataContext="{Binding Folder}" />
+    <post:TextFieldView DataContext="{Binding ShareName}" />
+    <StackPanel Visibility="{Binding HasSignIn, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Identité présentée" Style="{StaticResource LabelText}" />
+      <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding SignIns}" SelectedValue="{Binding SignIn}" AutomationProperties.Name="Identité présentée" />
+    </StackPanel>
+    <post:FieldIssueLine DataContext="{Binding SignInIssue.Issue}" />
+    <post:TextFieldView DataContext="{Binding Account}" />
+    <desk:SecretInputView DataContext="{Binding Password}" />
+    <WrapPanel Visibility="{Binding IsMounted, Converter={StaticResource BoolToVisibility}}">
+      <CheckBox Content="Lecture seule" Style="{StaticResource DetailCheck}" IsChecked="{Binding ReadOnly}" />
+      <CheckBox Content="Monté à la première ouverture" Style="{StaticResource DetailCheck}" IsChecked="{Binding OnDemand}" />
+    </WrapPanel>
+    <StackPanel Visibility="{Binding HasGroup, Converter={StaticResource BoolToVisibility}}">
+      <rows:RowSuggestionBox DataContext="{Binding Group}" />
+    </StackPanel>
+    <StackPanel Visibility="{Binding HasVersion, Converter={StaticResource BoolToVisibility}}">
+      <rows:RowSuggestionBox DataContext="{Binding Version}" />
+    </StackPanel>
+    <post:TextFieldView DataContext="{Binding Options}" />
+  </StackPanel>
+</UserControl>

@@ -35,7 +35,7 @@ public sealed partial record LinuxShareSource(LinuxShareKind Kind, string Device
             var plain = Uri.UnescapeDataString(path);
             return scheme switch
             {
-                "smb" or "cifs" => Smb([server, .. plain.Split('/', StringSplitOptions.RemoveEmptyEntries)]),
+                "smb" or "cifs" when plain.Trim('/').Length > 0 => Smb([server, .. plain.Split('/', StringSplitOptions.RemoveEmptyEntries)]),
                 "nfs" or "nfs4" => plain.Length == 0 ? null : Nfs(server, plain),
                 _ => new LinuxShareSource(LinuxShareKind.Other, text, scheme + text[scheme.Length..].Replace(" ", "%20", StringComparison.Ordinal), Last(plain) ?? server),
             };
@@ -60,6 +60,6 @@ public sealed partial record LinuxShareSource(LinuxShareKind Kind, string Device
     [GeneratedRegex(@"^([A-Za-z][A-Za-z0-9+.-]*)://([^/\s]+)(/.*)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Url();
 
-    [GeneratedRegex(@"^(\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9_][A-Za-z0-9._-]*):(/.*)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9_][A-Za-z0-9._-]*):(/(?!/).*)$", RegexOptions.CultureInvariant)]
     private static partial Regex Export();
 }
