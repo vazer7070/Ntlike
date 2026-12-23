@@ -275,7 +275,9 @@ public sealed partial class LinuxSecurityModule : LinuxModule
             }
         }
 
-        if (ssh is { PasswordAuthentication: false, Enabled: not false } && context.Options.Identity.Accounts.All(a => a.SshKeys.Count == 0))
+        var identity = context.Options.Identity;
+        var isRootOpen = identity.RootSshKeys.Count > 0 && ssh.RootLogin != false;
+        if (ssh is { PasswordAuthentication: false, Enabled: not false } && !isRootOpen && identity.Accounts.All(a => a.SshKeys.Count == 0))
         {
             context.Warn("NTL-LSEC-112", "linux.security.ssh.passwordAuthentication", "SSH sans mot de passe, et aucun compte n'a de clé.");
         }

@@ -1,3 +1,4 @@
+using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Platform;
 
 namespace Ntlike.Core.Tests.Linux.Security;
@@ -61,6 +62,43 @@ public sealed class LinuxSecurityScriptTests
 
             Assert.Equal(isRefused ? "##ntlike warning SELinux : port SSH 2222 à déclarer.\n" : string.Empty, trial.InRoot("ntl_provide() { return 1; }", call));
             Assert.Equal(isRefused ? "port -N -a -t ssh_port_t -p tcp 2222\n" : string.Empty, trial.InRoot("ntl_provide() { :; }\nsemanage() { echo \"$@\"; }", call));
+        }
+    }
+
+    /// <summary>Des fichiers de même nom, ou dont l'un commence comme l'autre, restent tous.</summary>
+    [NonWindowsFact]
+    public void Every_authority_stays()
+    {
+        using var trial = new LinuxStepTrial();
+        Directory.CreateDirectory(trial.In("/inputs"));
+        for (var i = 1; i <= 3; i++)
+        {
+            File.WriteAllText(trial.In($"/inputs/autorite-{i}"), $"-----BEGIN CERTIFICATE-----\nQ{i}==\n-----END CERTIFICATE-----\n");
+        }
+
+        trial.WithFile("/etc/pki/ca-trust/source/anchors/ntlike-ancien.crt").WithFile("/etc/pki/ca-trust/source/anchors/autre.crt");
+        trial.InRoot("ntl_provide() { :; }\nupdate-ca-trust() { :; }\nopenssl() { :; }\nNTL_FAMILY=redhat NTL_DIR=" + trial.Root,
+            "for i in 1 2; do ntl_authorities autorite-1 contoso-racine autorite-2 contoso autorite-3 contoso; done");
+
+        Assert.Equal(["autre.crt", "ntlike-1-contoso-racine.crt", "ntlike-2-contoso.crt", "ntlike-3-contoso.crt"],
+            Directory.GetFiles(trial.In("/etc/pki/ca-trust/source/anchors")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Contains("Q2==", trial.Read("/etc/pki/ca-trust/source/anchors/ntlike-2-contoso.crt"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Une clé donnée à root suffit pour ouvrir une session, tant que root est admis.</summary>
+    [Fact]
+    public void Keys_of_root_count()
+    {
+        Assert.DoesNotContain("NTL-LSEC-112", Codes(null));
+        Assert.Contains("NTL-LSEC-112", Codes(false));
+
+        static IEnumerable<string> Codes(bool? root)
+        {
+            var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+            preset.Linux.Identity.RootSshKeys.Add("ssh-ed25519 AAAA");
+            preset.Linux.Security.Ssh.PasswordAuthentication = false;
+            preset.Linux.Security.Ssh.RootLogin = root;
+            return PresetValidator.Validate(preset).Select(i => i.Code);
         }
     }
 }

@@ -269,7 +269,7 @@ ntl_certificates() {
 
 # ntl_authorities ENTRÉE NOM [ENTRÉE NOM]… : ajoutées au magasin du système et, s'il y a un bureau, à celui des navigateurs.
 ntl_authorities() {
-    local folder command input name file number line files=()
+    local folder command input name file number line order=0 files=()
     case $NTL_FAMILY in
         debian) folder=/usr/local/share/ca-certificates command=update-ca-certificates ;;
         redhat) folder=/etc/pki/ca-trust/source/anchors command=update-ca-trust ;;
@@ -279,10 +279,12 @@ ntl_authorities() {
     esac
     ntl_provide "$command" ca-certificates ca-certificates ca-certificates ca-certificates-utils || true
     mkdir -p -- "$folder"
+    rm -f -- "$folder"/ntlike-*.crt /etc/firefox/policies/certificates/ntlike-*.crt
     while [ $# -gt 0 ]; do
-        input=$NTL_DIR/inputs/$1 name=$(printf '%s' "$2" | tr -cs 'A-Za-z0-9_.-' '-') number=0
+        # Le rang sépare deux fichiers de même nom.
+        order=$((order + 1))
+        input=$NTL_DIR/inputs/$1 name=$order-$(printf '%s' "$2" | tr -cs 'A-Za-z0-9_.-' '-') number=0
         shift 2
-        rm -f -- "$folder/ntlike-$name"*.crt
         # Un certificat par fichier : update-ca-certificates n'en lit qu'un.
         while IFS= read -r line; do
             if [ "$line" = '-----BEGIN CERTIFICATE-----' ]; then
@@ -294,8 +296,8 @@ ntl_authorities() {
             fi
             printf '%s\n' "$line" >>"$file"
         done < <(ntl_certificates "$input")
-        [ "$number" -gt 0 ] || ntl_fail "$name : aucun certificat."
-        if command -v openssl >/dev/null && ! openssl x509 -noout -in "$file" 2>/dev/null; then ntl_fail "$name : certificat illisible."; fi
+        [ "$number" -gt 0 ] || ntl_fail "${name#*-} : aucun certificat."
+        if command -v openssl >/dev/null && ! openssl x509 -noout -in "$file" 2>/dev/null; then ntl_fail "${name#*-} : certificat illisible."; fi
     done
     if command -v "$command" >/dev/null; then "$command"; else ntl_warn "$command absent : certificats copiés dans $folder."; fi
     if compgen -G '/usr/share/xsessions/*.desktop' >/dev/null || compgen -G '/usr/share/wayland-sessions/*.desktop' >/dev/null; then ntl_browser_authorities "${files[@]}"; fi
