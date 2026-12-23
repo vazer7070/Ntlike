@@ -111,6 +111,9 @@ public sealed class LinuxDomainModule : LinuxModule
         }
 
         var name = domain.Domain.Trim().TrimEnd('.').ToLowerInvariant();
+        string? netbios = null;
+        var keys = domain.Method == LinuxDomainMethod.Keytab ? Keytab(context, domain, name, out netbios) : null;
+        List<string> settings = [.. Settings(context, name, domain.NetbiosDomain?.Trim() is { Length: > 0 } given ? given : netbios)];
         if (domain.InstallPackages)
         {
             yield return new LinuxStep
@@ -120,7 +123,7 @@ public sealed class LinuxDomainModule : LinuxModule
                 Phase = PlanPhase.EnableFeatures,
                 Stage = LinuxStage.Install,
                 Body = "ntl_domain \"$@\"\nntl_domain_packages",
-                Arguments = [.. Settings(context, name)],
+                Arguments = settings,
                 NeedsNetwork = true,
                 IsLongRunning = true,
             };
@@ -132,7 +135,7 @@ public sealed class LinuxDomainModule : LinuxModule
             Title = "Domaine",
             Stage = LinuxStage.Domain,
             Body = "ntl_domain \"$@\"\nntl_domain_configure",
-            Arguments = [.. Settings(context, name)],
+            Arguments = settings,
             Lines = Lines(domain, name),
         };
 
@@ -146,9 +149,18 @@ public sealed class LinuxDomainModule : LinuxModule
         };
         if (domain.Method == LinuxDomainMethod.Keytab)
         {
-            if (Keytab(context, domain, name) is { } step)
+            if (keys is not null)
             {
-                yield return step;
+                yield return new LinuxStep
+                {
+                    Name = "domain-keys",
+                    Title = "Clés de l'ordinateur",
+                    Stage = LinuxStage.Domain,
+                    Lines = [WinPath.GetFileName(context.HostPath(domain.KeytabFile!.Trim()))],
+                    Body = "ntl_domain \"$@\"\nntl_domain_keytab",
+                    Arguments = settings,
+                    Secrets = keys,
+                };
             }
         }
         else
@@ -160,14 +172,14 @@ public sealed class LinuxDomainModule : LinuxModule
                 password = string.Empty;
             }
 
-            yield return Start(context, name, "join", moment, new Dictionary<string, string> { ["PASSWORD"] = password });
+            yield return Start(settings, name, "join", moment, new Dictionary<string, string> { ["PASSWORD"] = password });
         }
 
         if (domain.Method == LinuxDomainMethod.Keytab || moment != LinuxMoment.FirstBoot)
         {
             // Joint à l'installation, le poste a des clés que l'image ne connaît pas : rien à remplacer.
             var isInImage = domain.Method == LinuxDomainMethod.Keytab || (moment == LinuxMoment.Image && context.Image.HasRoot);
-            yield return Start(context, name, isInImage && !domain.KeepPassword ? "renew" : "check", LinuxMoment.FirstBoot, []);
+            yield return Start(settings, name, isInImage && !domain.KeepPassword ? "renew" : "check", LinuxMoment.FirstBoot, []);
         }
     }
 
@@ -203,7 +215,7 @@ public sealed class LinuxDomainModule : LinuxModule
         ? "Mot de passe à usage unique de l'ordinateur"
         : $"Compte de jonction « {domain.Account?.Trim()} »";
 
-    private static LinuxStep Start(LinuxPlanContext context, string domain, string mode, LinuxMoment moment, Dictionary<string, string> secrets) => new()
+    private static LinuxStep Start(List<string> settings, string domain, string mode, LinuxMoment moment, Dictionary<string, string> secrets) => new()
     {
         Name = mode == "join" ? "domain-join" : "domain-check",
         Title = mode == "join" ? Joined : "Compte de l'ordinateur",
@@ -212,16 +224,17 @@ public sealed class LinuxDomainModule : LinuxModule
         Stage = LinuxStage.Domain,
         Lines = [domain],
         Body = $"ntl_domain \"$@\"\nntl_domain_start {mode}",
-        Arguments = [.. Settings(context, domain)],
+        Arguments = settings,
         Secrets = secrets,
         NeedsNetwork = true,
         IsLongRunning = true,
         ContinueOnError = mode != "join",
     };
 
-    /// <summary>Clés fournies : le fichier est lu à la planification, comme celui de djoin pour Windows.</summary>
-    private static LinuxStep? Keytab(LinuxPlanContext context, LinuxDomainOptions options, string domain)
+    /// <summary>Secrets de l'étape qui pose les clés fournies : le fichier est lu à la planification, comme celui de djoin pour Windows.</summary>
+    private static Dictionary<string, string>? Keytab(LinuxPlanContext context, LinuxDomainOptions options, string domain, out string? netbios)
     {
+        netbios = null;
         const string Path = Root + ".keytabFile";
         if (options.KeytabFile?.Trim() is not { Length: > 0 } file)
         {
@@ -264,6 +277,7 @@ public sealed class LinuxDomainModule : LinuxModule
         else if (OfflineJoinAccount.Read(OfflineDomainBlob.Read(bytes).Blob) is { } account)
         {
             CheckAccount(account.Computer, account.Domain);
+            netbios = account.NetbiosDomain;
             secrets["KEYTAB"] = Convert.ToBase64String(KerberosKeytab.ForComputer(account.Computer, account.Domain, account.Password));
             if (options.Client == LinuxDomainClient.Winbind)
             {
@@ -275,16 +289,7 @@ public sealed class LinuxDomainModule : LinuxModule
             context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-004", $"Ni fichier de clés, ni fichier de djoin : {ShortText.Path(path, 70)}", Path);
         }
 
-        return new LinuxStep
-        {
-            Name = "domain-keys",
-            Title = "Clés de l'ordinateur",
-            Stage = LinuxStage.Domain,
-            Lines = [WinPath.GetFileName(path)],
-            Body = "ntl_domain \"$@\"\nntl_domain_keytab",
-            Arguments = [.. Settings(context, domain)],
-            Secrets = secrets,
-        };
+        return secrets;
 
         void CheckAccount(string? name, string realm)
         {
@@ -303,7 +308,7 @@ public sealed class LinuxDomainModule : LinuxModule
     private static string? Label(string? hostName) => hostName?.Trim() is { Length: > 0 } name && !LinuxAccounts.HasToken(name) ? name.Split('.')[0] : null;
 
     /// <summary>Arguments de <c>ntl_domain</c>, sans secret.</summary>
-    private static IEnumerable<string> Settings(LinuxPlanContext context, string domain)
+    private static IEnumerable<string> Settings(LinuxPlanContext context, string domain, string? netbios)
     {
         var options = context.Options.Domain;
         yield return "domain=" + domain;
@@ -311,8 +316,8 @@ public sealed class LinuxDomainModule : LinuxModule
         yield return "method=" + options.Method switch { LinuxDomainMethod.OneTimePassword => "oneTimePassword", LinuxDomainMethod.Keytab => "keytab", _ => "account" };
         foreach (var (name, value) in new[]
         {
-            ("netbios", options.NetbiosDomain), ("server", options.Server), ("unit", options.OrganizationalUnit),
-            ("path", SambaPath(options.OrganizationalUnit)), ("account", options.Method == LinuxDomainMethod.Account ? Login(options.Account, domain, options.NetbiosDomain) : null),
+            ("netbios", netbios), ("server", options.Server), ("unit", options.OrganizationalUnit),
+            ("path", SambaPath(options.OrganizationalUnit)), ("account", options.Method == LinuxDomainMethod.Account ? Login(options.Account, domain, netbios) : null),
             ("host", context.Options.Identity.HostName), ("home", options.HomeFolder), ("shell", options.Shell),
         })
         {
@@ -339,7 +344,7 @@ public sealed class LinuxDomainModule : LinuxModule
         yield return string.Create(CultureInfo.InvariantCulture, $"delay={Math.Clamp(options.RetryDelaySeconds, 0, 3600)}");
         foreach (var (name, list) in new[] { ("allow", options.Allow), ("admin", options.Administrators) })
         {
-            foreach (var member in list.Select(m => LinuxDomainMember.Parse(m, domain, options.NetbiosDomain)).OfType<LinuxDomainMember>())
+            foreach (var member in list.Select(m => LinuxDomainMember.Parse(m, domain, netbios)).OfType<LinuxDomainMember>())
             {
                 yield return $"{name}={(member.IsGroup ? "group" : "user")}:{member.Name}{(member.Domain is null ? string.Empty : "@" + member.Domain)}";
             }
@@ -458,7 +463,7 @@ public sealed class LinuxDomainModule : LinuxModule
             }
             else if (UnattendValidation.CheckDomainName(server) is { } bad)
             {
-                context.Error("NTL-LDOM-107", Root + ".server", $"Nom de contrôleur invalide : {ShortText.Cut(server, 60)}", bad);
+                context.Error("NTL-LDOM-102", Root + ".server", $"Nom de contrôleur invalide : {ShortText.Cut(server, 60)}", bad);
             }
         }
 
@@ -495,6 +500,11 @@ public sealed class LinuxDomainModule : LinuxModule
             case LinuxDomainMethod.Keytab when string.IsNullOrWhiteSpace(domain.KeytabFile):
                 context.Error("NTL-LDOM-112", Root + ".keytabFile", "Fichier de clés manquant.");
                 break;
+        }
+
+        if (domain is { Method: LinuxDomainMethod.OneTimePassword, Client: LinuxDomainClient.Winbind })
+        {
+            context.Warn("NTL-LDOM-124", Root + ".client", "Winbind ne démarre pas avec un mot de passe à usage unique : employez SSSD.");
         }
 
         if (domain.Method == LinuxDomainMethod.Keytab || domain.When == LinuxDomainTime.FirstBoot || context.Image is not { } image)

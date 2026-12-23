@@ -5274,6 +5274,12 @@
             "domain": {
               "type": "string"
             },
+            "netbiosDomain": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "method": {
               "enum": [
                 "account",
@@ -5281,6 +5287,14 @@
                 "keytab"
               ],
               "default": "account"
+            },
+            "when": {
+              "enum": [
+                "firstBoot",
+                "install",
+                "build"
+              ],
+              "default": "firstBoot"
             },
             "account": {
               "type": [
@@ -5324,6 +5338,10 @@
                 "null"
               ]
             },
+            "keepPassword": {
+              "type": "boolean",
+              "default": false
+            },
             "organizationalUnit": {
               "type": [
                 "string",
@@ -5342,6 +5360,17 @@
                 "type": "string"
               }
             },
+            "client": {
+              "enum": [
+                "sssd",
+                "winbind"
+              ],
+              "default": "sssd"
+            },
+            "installPackages": {
+              "type": "boolean",
+              "default": true
+            },
             "allow": {
               "type": "array",
               "items": {
@@ -5354,6 +5383,10 @@
                 "type": "string"
               }
             },
+            "passwordlessSudo": {
+              "type": "boolean",
+              "default": false
+            },
             "shortNames": {
               "type": "boolean",
               "default": true
@@ -5362,9 +5395,57 @@
               "type": "boolean",
               "default": true
             },
+            "homeFolder": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "shell": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "offlineLogin": {
+              "type": "boolean",
+              "default": true
+            },
+            "directoryIds": {
+              "type": "boolean",
+              "default": false
+            },
             "groupPolicyAccess": {
               "type": "boolean",
               "default": false
+            },
+            "dynamicDns": {
+              "type": "boolean",
+              "default": true
+            },
+            "timeFromDomain": {
+              "type": "boolean",
+              "default": true
+            },
+            "extraLines": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "joinArguments": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "retryCount": {
+              "type": "integer",
+              "default": 10
+            },
+            "retryDelaySeconds": {
+              "type": "integer",
+              "default": 30
             }
           },
           "additionalProperties": false

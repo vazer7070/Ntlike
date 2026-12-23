@@ -443,6 +443,7 @@ ntl_domain_start() {
         # Le poste a ses clés : sans contrôleur, il attendra celui-ci tout seul.
         if ntl_domain_wait 3 10; then
             ntl_domain_clock
+            if ntl_domain_is client winbind; then ntl_domain_winbind; fi
             [ "$mode" != renew ] || ntl_domain_renew || ntl_warn "Mot de passe de l'ordinateur non renouvelé."
         else
             ntl_warn "Aucun contrôleur ne répond : ${NTL_DOM[domain]}"
@@ -482,9 +483,9 @@ ntl_domain_enroll() {
         options+=(-U "${NTL_DOM[account]}" dnshostname="${NTL_DOM[fqdn]}" osName="$(ntl_domain_system NAME)" osVer="$(ntl_domain_system VERSION_ID)")
         [ -z "${NTL_DOM[path]:-}" ] || options+=(createcomputer="${NTL_DOM[path]}")
         if ! ntl_domain_is dynamicDns; then options+=(--no-dns-updates); fi
-        # net lit le mot de passe dans le descripteur nommé par PASSWD_FD.
+        # net relit le mot de passe à chaque connexion, dans le descripteur nommé par PASSWD_FD.
         # shellcheck disable=SC2153
-        PASSWD_FD=3 LC_ALL=C net ads join "${options[@]}" "${NTL_DOM_JOIN[@]}" 3< <(printf '%s\n' "$PASSWORD") || code=$?
+        PASSWD_FD=3 LC_ALL=C net ads join "${options[@]}" "${NTL_DOM_JOIN[@]}" 3< <(while printf '%s\n' "$PASSWORD"; do :; done 2>/dev/null) || code=$?
         [ -z "$configuration" ] || rm -f -- "$configuration"
         return "$code"
     fi
@@ -538,10 +539,12 @@ ntl_domain_keytab() {
         chmod 0600 /etc/krb5.keytab
     fi
     if ntl_domain_is client winbind && [ -n "${JOINFILE:-}" ]; then
-        # Le fichier de djoin porte aussi l'identifiant du domaine, que winbind demande.
-        (umask 077; printf '%s' "$JOINFILE" | base64 -d >/etc/samba/ntlike-join
-            code=0; LC_ALL=C net offlinejoin requestodj loadfile=/etc/samba/ntlike-join || code=$?
-            rm -f -- /etc/samba/ntlike-join; exit "$code") || ntl_fail 'Fichier de jonction refusé par Samba.'
+        # Le fichier de djoin porte aussi l'identifiant du domaine, que winbind demande. Sans contrôleur ici : les clés sont déjà posées.
+        (umask 077; code=0; folder=$(mktemp -d)
+            printf '%s' "$JOINFILE" | base64 -d >"$folder/join"
+            sed 's/^\( *kerberos method = \).*/\1secrets only/' /etc/samba/smb.conf >"$folder/smb.conf"
+            LC_ALL=C net offlinejoin requestodj --configfile="$folder/smb.conf" loadfile="$folder/join" || code=$?
+            rm -rf -- "$folder"; exit "$code") || ntl_fail 'Fichier de jonction refusé par Samba.'
     fi
     systemctl enable "$(ntl_domain_service).service" || ntl_warn "Client du domaine absent de ce système : $(ntl_domain_service)"
 }
