@@ -11,6 +11,11 @@ ntl_archive_open() {
     ntl_overlay "$disk/upper" "$disk/work" "$NTL_ROOT" "$disk/root"
     # Une couche ne montre pas ce qui est monté sur celle du dessous : autres partitions d'un disque ouvert.
     while IFS= read -r mount; do cp -ax -- "$NTL_ROOT$mount/." "$disk/root$mount/"; done < <(ntl_root_mounts)
+    # Leur contenu est maintenant dans la racine.
+    if [ -s "$NTL_SESSION/root-mounts" ] && [ -f "$disk/root/etc/fstab" ]; then
+        awk 'NR == FNR { moved[$0] = 1; next } /^[ \t]*#/ || !($2 in moved)' "$NTL_SESSION/root-mounts" "$disk/root/etc/fstab" >"$disk/fstab"
+        cat -- "$disk/fstab" >"$disk/root/etc/fstab"
+    fi
     ntl_disk_clean "$disk/root"
     ntl_disk_enter "$1"
 }
@@ -122,7 +127,10 @@ ntl_content_save() {
     chmod -R u+rwX,go+rX -- "$folder"
     if [ "$limit" -gt 0 ]; then
         while IFS= read -r -d '' path; do
-            printf 'Découpé : %s\n' "${path#"$folder"}"
+            name=${path#"$folder"}
+            printf 'Découpé : %s\n' "$name"
+            # Rien ne réunit les parties : le système ne trouverait plus ces fichiers.
+            case ${name,,} in *.squashfs | *.sfs | *.erofs | *.img | *.deb | *.udeb | *.rpm | */vmlinuz* | */initrd* | */initramfs* | */linux | */bzimage) ntl_warn "Découpé, à réunir avant usage : $name" ;; esac
             split -b "${limit}M" -a 3 --numeric-suffixes=1 -- "$path" "$path."
             rm -f -- "$path"
         done < <(find "$folder" -type f -size +"$((limit * 1024))"k -print0)
