@@ -93,7 +93,7 @@ public sealed class LinuxSoftwareKey
 /// <summary>Catalogue des logiciels Linux (<c>Catalog/Linux/software.json</c>). Choisir une entrée remplit des réglages explicites du preset.</summary>
 public static class LinuxSoftwareCatalog
 {
-    private static readonly Lazy<Data> LazyData = new(() => EmbeddedCatalog.Load<Data>("linux-software.json"));
+    private static readonly Lazy<Data> LazyData = new(() => EmbeddedCatalog.Load<Data>("Linux.software.json"));
 
     public static IReadOnlyList<LinuxSoftwareEntry> Entries => LazyData.Value.Software;
 

@@ -203,7 +203,7 @@ public sealed class LinuxNetworkPlanTests : IDisposable
     [InlineData("almalinux", LinuxFamily.RedHat, "10.0", null, "microsoft-2025.asc", "https://packages.microsoft.com/rhel/10/prod/")]
     public void Catalogue_entries_fill_the_repositories(string distribution, LinuxFamily family, string version, string? codename, string key, string url)
     {
-        var image = new LinuxImageInfo { Kind = LinuxImageKind.Casper, Family = family, Distribution = distribution, Version = version, Codename = codename, Architecture = "amd64" };
+        var image = Image(distribution, family, version, codename);
         var options = new LinuxOptions();
         var entry = LinuxSoftwareCatalog.Find("powershell")!;
         LinuxSoftwareCatalog.Add(options, entry, LinuxSoftwareMethod.Publisher, image);
@@ -222,19 +222,25 @@ public sealed class LinuxNetworkPlanTests : IDisposable
         Assert.Equal(75, LinuxSoftwareCatalog.Entries.Count);
         Assert.Equal(LinuxSoftwareCatalog.Entries.Count, LinuxSoftwareCatalog.Entries.Select(e => e.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         var repositories = LinuxSoftwareCatalog.Repositories.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        LinuxImageInfo?[] images = [null, Image("debian", LinuxFamily.Debian, "13"), Image("fedora", LinuxFamily.RedHat, "44"), Image("opensuse-leap", LinuxFamily.Suse, "16.0"), Image("arch", LinuxFamily.Arch, "")];
         Assert.All(LinuxSoftwareCatalog.Entries, entry =>
         {
             Assert.False(string.IsNullOrWhiteSpace(entry.Name) || string.IsNullOrWhiteSpace(entry.Category));
             Assert.True(entry.Repository is null || repositories.Contains(entry.Repository), entry.Id);
-            Assert.NotEmpty(LinuxSoftwareCatalog.Methods(entry, null));
-            foreach (var method in LinuxSoftwareCatalog.Methods(entry, null))
+            var found = false;
+            foreach (var image in images)
             {
-                var preset = new Preset { System = PresetSystem.Linux };
-                LinuxSoftwareCatalog.Add(preset.Linux, entry, method, null);
-                Assert.True(LinuxSoftwareCatalog.IsChosen(preset.Linux, entry, null), entry.Id + " " + method);
-                var issues = PresetValidator.Validate(preset);
-                Assert.DoesNotContain(issues, i => i.Severity == Validation.IssueSeverity.Error);
+                foreach (var method in LinuxSoftwareCatalog.Methods(entry, image))
+                {
+                    found = true;
+                    var preset = new Preset { System = PresetSystem.Linux };
+                    LinuxSoftwareCatalog.Add(preset.Linux, entry, method, image);
+                    Assert.True(LinuxSoftwareCatalog.IsChosen(preset.Linux, entry, image), entry.Id + " " + method);
+                    Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Severity == Validation.IssueSeverity.Error);
+                }
             }
+
+            Assert.True(found, entry.Id);
         });
     }
 
@@ -268,6 +274,9 @@ public sealed class LinuxNetworkPlanTests : IDisposable
         });
         return preset;
     }
+
+    private static LinuxImageInfo Image(string distribution, LinuxFamily family, string version, string? codename = null) =>
+        new() { Kind = LinuxImageKind.Casper, Family = family, Distribution = distribution, Version = version, Codename = codename, Architecture = "amd64" };
 
     private static LinuxPlanContext Context(Preset preset) => new(TestContexts.Create(preset, kind: null), LinuxSamples.UbuntuServer());
 

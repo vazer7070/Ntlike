@@ -25,7 +25,7 @@ public class PresetPlannerAgreementTests
         var rule = PresetValidatorRuleTests.RuleCases[name];
         var preset = new Preset { Name = "Accord" };
         rule.Arrange(preset);
-        var context = Context();
+        var context = preset.System == PresetSystem.Linux && rule.Context is { } own ? own : Context();
         if (PresetValidator.Validate(preset, context).Any(i => i.Severity == IssueSeverity.Error))
         {
             return;

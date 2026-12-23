@@ -10,7 +10,7 @@
   <ItemGroup>
     <!-- Catalogues intégrés : chaque module dépose ses fichiers JSON dans Catalog/Data. -->
     <EmbeddedResource Include="Catalog\Data\**\*.json" LogicalName="Ntlike.Core.Catalog.Data.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Catalog\Linux\**\*.json" LogicalName="Ntlike.Core.Catalog.Data.linux-%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Catalog\Linux\*.json" LogicalName="Ntlike.Core.Catalog.Data.Linux.%(Filename)%(Extension)" />
     <!-- Modèles de scripts/fichiers intégrés (optionnel) : Templates/**. -->
     <EmbeddedResource Include="Templates\**\*" LogicalName="Ntlike.Core.Templates.%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
