@@ -1,0 +1,46 @@
+using Ntlike.Core.Linux.FirstBoot;
+using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Media;
+using Ntlike.Core.Linux.Planning;
+
+namespace Ntlike.Core.Linux.Install;
+
+/// <summary>
+/// Étapes de la fin de l'installation : le dossier <c>ntlike/</c> du support et son lanceur <c>install.sh</c>, que l'installeur appelle quand
+/// le système est en place dans <c>/target</c>. Le lanceur monte ce qu'il faut, n'arrête jamais l'installation et garde les journaux dans
+/// <c>/var/log/ntlike/install</c> du système installé.
+/// </summary>
+public static class LinuxInstallPayload
+{
+    /// <summary>Lanceur, dans le dossier <see cref="LinuxMedia.PayloadFolder"/> du support.</summary>
+    public const string Launcher = "install.sh";
+
+    /// <summary>Fichier que le lanceur laisse au premier démarrage : les étapes de fin d'installation sont faites. Effacé avec le dossier.</summary>
+    internal const string Mark = LinuxFirstBoot.Folder + "/installed";
+
+    /// <summary>Fichiers à joindre au support ; vide sans étape.</summary>
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="steps">Étapes de <see cref="LinuxWork.Install"/> ; pour un installeur sans système racine, celles de sa cible d'abord.</param>
+    public static IReadOnlyList<LinuxFile> Files(LinuxPlanContext context, IReadOnlyList<LinuxStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(steps);
+        return steps.Count == 0
+            ? []
+            :
+            [
+                .. LinuxPayload.Files(context, steps).Select(f => new LinuxFile { Path = $"{LinuxMedia.PayloadFolder}/{f.Path}", Content = f.Content, Source = f.Source, Mode = f.Mode, Sensitive = f.Sensitive }),
+                new LinuxFile { Path = $"{LinuxMedia.PayloadFolder}/{Launcher}", Content = LinuxShell.Template("install/install.sh"), Mode = "0755" },
+            ];
+    }
+
+    /// <summary>Commande de fin d'installation qui appelle le lanceur s'il est sur le support ; elle réussit toujours.</summary>
+    /// <param name="folder">Dossier <c>ntlike</c> vu par l'installeur (<c>/cdrom/ntlike</c>).</param>
+    /// <param name="answers">Installation : un nom d'ordinateur propre à un profil remplace celui que posent les étapes.</param>
+    public static string Command(string folder, LinuxAnswers answers)
+    {
+        ArgumentNullException.ThrowIfNull(answers);
+        var host = answers is { IsMain: false, HostName: { } name } ? $"NTL_HOST={name} " : string.Empty;
+        return $"if [ -f {folder}/{Launcher} ]; then {host}sh {folder}/{Launcher}; fi";
+    }
+}

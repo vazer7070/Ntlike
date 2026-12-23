@@ -37,6 +37,16 @@ internal sealed class LinuxFieldSet(AdditionServices services, IPlanInputs input
     /// <summary>Fin du contrôle en cours.</summary>
     public Task Checking => _check.Completion;
 
+    /// <summary>Reçoit la remarque la plus grave de chaque propriété, pour ce qui n'est pas un champ.</summary>
+    public Action<IReadOnlyDictionary<string, FieldIssue>>? Checked { get; init; }
+
+    /// <summary>Relie un contrôle propre à la page : sa remarque, et sa relecture avec le preset.</summary>
+    public void Track(string property, Action<FieldIssue?> show, Action reload)
+    {
+        _fields.Add(property, show);
+        _loads.Add(reload);
+    }
+
     public TextFieldViewModel Text(string property, string label, Func<string?> read, Action<string?> write, string? placeholder = null, string? toolTip = null) =>
         Track(property, new TextFieldViewModel(label, read, TextFieldViewModel.Free(write), changed) { Placeholder = placeholder, ToolTip = toolTip });
 
@@ -175,6 +185,8 @@ internal sealed class LinuxFieldSet(AdditionServices services, IPlanInputs input
         {
             names.SetIssues(i => issues.GetValueOrDefault($"{property}[{i}]"));
         }
+
+        Checked?.Invoke(issues);
     });
 
     /// <summary>La remarque la plus grave de chaque propriété, désignée sous la section (<c>signing.keyFile</c>, <c>install[2]</c>).</summary>
@@ -192,7 +204,8 @@ internal sealed class LinuxFieldSet(AdditionServices services, IPlanInputs input
         return issues;
     }
 
-    private TextFieldViewModel Track(string property, TextFieldViewModel field)
+    /// <summary>Relie un champ propre à la page.</summary>
+    public TextFieldViewModel Track(string property, TextFieldViewModel field)
     {
         _fields.Add(property, field.SetChecked);
         _loads.Add(field.Reload);

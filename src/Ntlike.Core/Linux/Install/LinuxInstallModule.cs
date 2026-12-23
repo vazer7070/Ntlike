@@ -1,7 +1,337 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Identity;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
+
 namespace Ntlike.Core.Linux.Install;
 
 /// <summary>Installation sans question (<c>linux.install</c>).</summary>
-public sealed class LinuxInstallModule : LinuxModule
+public sealed partial class LinuxInstallModule : LinuxModule
 {
+    /// <summary>Libellé de la phrase de passe du disque, pour sa saisie.</summary>
+    public const string PassphrasePurpose = "Phrase de passe du disque";
+
+    /// <summary>Libellé de la phrase de secours.</summary>
+    public const string RecoveryPurpose = "Phrase de secours du disque";
+
+    private const string Root = "linux.install";
+
+    /// <summary>Nom que LVM accepte.</summary>
+    [GeneratedRegex(@"^(?!-)(?!\.\.?$)[A-Za-z0-9+_.-]{1,127}$", RegexOptions.CultureInvariant)]
+    private static partial Regex VolumeName();
+
+    private static readonly HashSet<string> FileSystems = new(StringComparer.Ordinal) { "ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "jfs", "f2fs", "vfat", "swap" };
+
     public override string Section => "install";
+
+    public override IEnumerable<string> Describe(LinuxOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.Install.Enabled)
+        {
+            yield return options.Install.Unattended ? "installation sans question" : "installation préparée";
+            foreach (var text in LinuxModules.Count(options.Install.Profiles.Count, "autre installation au menu", "autres installations au menu"))
+            {
+                yield return text;
+            }
+        }
+    }
+
+    public override string? DescribeSecret(LinuxOptions options, string path) =>
+        string.Equals(path, Root + ".diskPassphrase", StringComparison.OrdinalIgnoreCase) ? PassphrasePurpose
+        : string.Equals(path, Root + ".recoveryPassphrase", StringComparison.OrdinalIgnoreCase) ? RecoveryPurpose
+        : null;
+
+    public override void Check(LinuxCheckContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var install = context.Options.Install;
+        CheckStorage(context, install, install, Root);
+        for (var i = 0; i < install.Profiles.Count; i++)
+        {
+            var path = PresetPath.Index(Root + ".profiles", i);
+            if (string.IsNullOrWhiteSpace(install.Profiles[i].Name))
+            {
+                context.Error("NTL-LINS-101", path + ".name", "Installation sans nom.");
+            }
+
+            if (install.Profiles[i].Layout is not null || install.Profiles[i].Partitions.Count > 0)
+            {
+                CheckStorage(context, LinuxAnswers.Merge(install, install.Profiles[i]), install, path);
+            }
+        }
+
+        if (!install.Enabled)
+        {
+            return;
+        }
+
+        var storage = LinuxStorage.Of(install);
+        if (storage.IsEncrypted && string.IsNullOrEmpty(install.AnswerFile))
+        {
+            context.Warn("NTL-LINS-110", Root + ".diskPassphrase", "Phrase de passe du disque lisible sur le support.", "Quiconque tient le support ou lit le dossier PXE peut la lire. Changez-la après l'installation, ou gardez l'écran « storage ».");
+        }
+
+        if (!storage.IsEncrypted && (install.RecoveryPassphrase is { IsEmpty: false } || install.EraseDisk))
+        {
+            context.Warn("NTL-LINS-111", Root + (install.EraseDisk ? ".eraseDisk" : ".recoveryPassphrase"), "Disque non chiffré : réglage sans effet.");
+        }
+
+        if (install.Tpm && !storage.IsEncrypted && context.Image is { } known && !known.Variants.Any(v => v.Alternates.Count > 0))
+        {
+            context.Warn("NTL-LINS-112", Root + ".tpm", "TPM sans phrase de passe : le disque ne sera pas chiffré.", "Seules les images d'Ubuntu qui livrent une variante « enhanced secureboot » chiffrent avec le TPM seul.");
+        }
+
+        var identity = context.Options.Identity;
+        if (install is { Unattended: true, Oem: false } && string.IsNullOrEmpty(install.AnswerFile) && !identity.Accounts.Any(LinuxAccounts.IsOrdinary)
+            && identity.RootPassword is null or { IsEmpty: true } && identity.RootSshKeys.Count == 0 && !install.Questions.Any(q => q.Trim() is "identity" or "*"))
+        {
+            context.Warn("NTL-LINS-113", Root + ".enabled", "Aucun compte : personne ne pourra ouvrir de session.");
+        }
+
+        if (context.Image is { } image)
+        {
+            if (LinuxAnswerWriter.For(image.Installer) is not { IsAvailable: true } writer)
+            {
+                context.Warn("NTL-LINS-114", Root + ".enabled", "L'installeur de cette image n'accepte pas de réponses de NTLike.");
+            }
+            else if (string.IsNullOrEmpty(install.AnswerFile))
+            {
+                writer.Check(context);
+            }
+        }
+    }
+
+    /// <param name="context">Contexte du contrôle.</param>
+    /// <param name="install">Réglages à contrôler.</param>
+    /// <param name="main">Première installation : ses partitions ne sont signalées qu'une fois.</param>
+    /// <param name="path">Chemin des problèmes.</param>
+    private static void CheckStorage(LinuxCheckContext context, LinuxInstallOptions install, LinuxInstallOptions main, string path)
+    {
+        var isMain = ReferenceEquals(install, main);
+        if (isMain)
+        {
+            foreach (var (name, size) in new[] { ("efiMegabytes", install.EfiMegabytes), ("bootMegabytes", install.BootMegabytes), ("swapMegabytes", install.SwapMegabytes) })
+            {
+                if (size < 0 || (size == 0 && name == "efiMegabytes"))
+                {
+                    context.Error("NTL-LINS-102", $"{path}.{name}", "Taille impossible.");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(install.VolumeGroup) && !VolumeName().IsMatch(install.VolumeGroup.Trim()))
+            {
+                context.Error("NTL-LINS-103", path + ".volumeGroup", $"Nom « {install.VolumeGroup} » impossible pour LVM.");
+            }
+
+            var disks = 1 + install.MoreDisks.Count(d => !string.IsNullOrWhiteSpace(d));
+            var needed = install.Raid switch { LinuxRaid.None => 1, LinuxRaid.Raid5 => 3, LinuxRaid.Raid6 => 4, _ => 2 };
+            if (disks < needed)
+            {
+                context.Error("NTL-LINS-104", path + ".raid", $"Ce RAID demande {needed.ToString(CultureInfo.InvariantCulture)} disques.");
+            }
+
+            if (install.Raid != LinuxRaid.None && LinuxStorage.Of(install) is { KeepsExisting: true, IsAsked: false })
+            {
+                context.Error("NTL-LINS-105", path + ".keepExisting", "Un RAID prend des disques entiers : rien ne peut être gardé.");
+            }
+        }
+
+        CheckFileSystem(context, install.FileSystem, path + ".fileSystem");
+        if (install.Layout != LinuxDiskLayout.Custom)
+        {
+            return;
+        }
+
+        if (!isMain && ReferenceEquals(install.Partitions, main.Partitions) && main.Layout == LinuxDiskLayout.Custom)
+        {
+            return;
+        }
+
+        var partitions = install.Partitions;
+        var list = ReferenceEquals(partitions, main.Partitions) ? Root + ".partitions" : path + ".partitions";
+        if (!partitions.Any(p => p.Mount?.Trim() == "/"))
+        {
+            context.Error("NTL-LINS-106", list, "Aucune partition « / ».");
+        }
+
+        var mounts = new HashSet<string>(StringComparer.Ordinal);
+        var count = LinuxStorage.Of(install).Disks.Count;
+        for (var i = 0; i < partitions.Count; i++)
+        {
+            var (partition, place) = (partitions[i], PresetPath.Index(list, i));
+            var mount = partition.Mount?.Trim() ?? string.Empty;
+            if (mount is not ("swap" or "none") && (!mount.StartsWith('/') || mount.Contains("//", StringComparison.Ordinal) || mount.Any(char.IsWhiteSpace) || (mount.Length > 1 && mount.EndsWith('/'))))
+            {
+                context.Error("NTL-LINS-107", place + ".mount", mount.Length == 0 ? "Point de montage vide." : $"Point de montage « {mount} » impossible.");
+            }
+            else if (mount.StartsWith('/') && !mounts.Add(mount))
+            {
+                context.Error("NTL-LINS-108", place + ".mount", $"Point de montage « {mount} » donné deux fois.");
+            }
+
+            if (partition.Megabytes < 0)
+            {
+                context.Error("NTL-LINS-102", place + ".megabytes", "Taille impossible.");
+            }
+
+            if (partition.Keep && string.IsNullOrWhiteSpace(partition.Device))
+            {
+                context.Error("NTL-LINS-109", place + ".device", "Partition à garder : donnez son numéro, son étiquette ou son UUID.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(partition.Name) && !VolumeName().IsMatch(partition.Name.Trim()))
+            {
+                context.Error("NTL-LINS-103", place + ".name", $"Nom « {partition.Name} » impossible pour LVM.");
+            }
+
+            if (partition.Disk < 1 || partition.Disk > count)
+            {
+                context.Warn("NTL-LINS-115", place + ".disk", $"Disque {partition.Disk.ToString(CultureInfo.InvariantCulture)} non choisi : un autre sera employé.");
+            }
+
+            CheckFileSystem(context, partition.FileSystem, place + ".fileSystem");
+        }
+
+        foreach (var group in LinuxStorage.Of(install).Volumes
+            .Where(v => v.Megabytes is null && v.Partition is not null && string.IsNullOrWhiteSpace(v.Partition.Device))
+            .GroupBy(v => v.IsLogical ? 0 : v.Disk).Where(g => g.Count() > 1))
+        {
+            context.Error("NTL-LINS-116", PresetPath.Index(list, partitions.IndexOf(group.Last().Partition!)) + ".megabytes", "Une seule partition peut prendre tout le reste.");
+        }
+    }
+
+    private static void CheckFileSystem(LinuxCheckContext context, string? name, string path)
+    {
+        if (!string.IsNullOrWhiteSpace(name) && !FileSystems.Contains(name.Trim()))
+        {
+            context.Warn("NTL-LINS-117", path, $"Système de fichiers « {name.Trim()} » inconnu de NTLike.");
+        }
+    }
+
+    public override IEnumerable<LinuxStep> Plan(LinuxPlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var install = context.Options.Install;
+        if (!install.Enabled || context.Target.Kind != LinuxTargetKind.Installed)
+        {
+            yield break;
+        }
+
+        var isEncrypted = LinuxStorage.Of(install).IsEncrypted;
+        if (isEncrypted && (install.RecoveryPassphrase is { IsEmpty: false } || install.Tpm))
+        {
+            var passphrase = context.Secret(install.DiskPassphrase, PassphrasePurpose, Root + ".diskPassphrase") ?? string.Empty;
+            if (install.RecoveryPassphrase is { IsEmpty: false } recovery)
+            {
+                yield return new LinuxStep
+                {
+                    Name = "disk-recovery",
+                    Title = RecoveryPurpose,
+                    Moment = LinuxMoment.Install,
+                    Stage = LinuxStage.Start,
+                    Body = "ntl_disk_recovery",
+                    Secrets = new Dictionary<string, string> { ["PASSPHRASE"] = passphrase, ["RECOVERY"] = context.Secret(recovery, RecoveryPurpose, Root + ".recoveryPassphrase") ?? string.Empty },
+                };
+            }
+
+            if (install.Tpm)
+            {
+                yield return new LinuxStep
+                {
+                    Name = "disk-tpm",
+                    Title = "Ouverture du disque par le TPM",
+                    Phase = PlanPhase.PostSetup,
+
+                    // Les mesures du TPM sont celles du système installé, pas de l'installeur.
+                    Moment = LinuxMoment.FirstBoot,
+                    Stage = LinuxStage.Finish,
+                    Body = "ntl_disk_tpm",
+                    Secrets = new Dictionary<string, string> { ["PASSPHRASE"] = passphrase },
+                    NeedsNetwork = true,
+                };
+            }
+        }
+
+        if (context.Image.Installer == LinuxInstaller.DebianInstaller && LinuxInstallSources.Installed(context.Image, context.Options) is { Count: > 0 } sources)
+        {
+            yield return new LinuxStep
+            {
+                Name = "installed-repositories",
+                Title = "Dépôts de la distribution",
+                Moment = LinuxMoment.Install,
+
+                // Après l'ajout de paquets, qui se sert du support.
+                Stage = LinuxStage.Finish,
+                Body = "ntl_installed_repositories \"$@\"",
+                Arguments = sources,
+            };
+        }
+
+        if (install.RemovableBootloader)
+        {
+            yield return new LinuxStep
+            {
+                Name = "boot-removable",
+                Title = "Chargeur de démarrage de secours",
+                Moment = LinuxMoment.Install,
+                Stage = LinuxStage.Finish,
+                Body = "ntl_boot_removable",
+            };
+        }
+    }
+
+    public override void PlanMedia(LinuxMediaContent content, LinuxPlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(context);
+        AddPackages(content, context);
+        var install = context.Options.Install;
+        if (!install.Enabled || LinuxAnswerWriter.For(context.Image.Installer) is not { IsAvailable: true } writer)
+        {
+            return;
+        }
+
+        foreach (var answers in LinuxAnswers.All(context, content))
+        {
+            var file = answers.Install.AnswerFile is { Length: > 0 } own
+                ? new LinuxFile { Path = answers.Id, Source = context.HostPath(own), Sensitive = true }
+                : new LinuxFile { Path = answers.Id, Content = writer.Write(answers), Sensitive = true };
+            writer.AddTo(content, answers, file);
+        }
+
+        if (!install.KeepManual)
+        {
+            content.RemovedEntries.Add("*");
+        }
+    }
+
+    /// <summary>Paquets que le poste téléchargerait pendant l'installation ; les autres modules ajoutent les leurs.</summary>
+    private static void AddPackages(LinuxMediaContent content, LinuxPlanContext context)
+    {
+        if (context.Image.HasRoot)
+        {
+            return;
+        }
+
+        var (packages, install) = (context.Options.Packages, context.Options.Install);
+        content.Packages.AddRange(packages.Install);
+        content.Packages.AddRange(packages.InstallGroups.Select(Catalog.Linux.LinuxPackageCatalog.Default.InstallGroup).Where(g => g.Group is not null)
+            .SelectMany(g => LinuxPackageModule.Names(g.Group!, g.IsFull, context.Image.Family, context.Image.Distribution)));
+        if (content.InstalledKernel is { Length: > 0 } kernel)
+        {
+            content.Packages.Add(kernel);
+        }
+
+        if (install is { Enabled: true, Tpm: true, DiskPassphrase.IsEmpty: false } && context.Image.Family == LinuxFamily.Debian)
+        {
+            content.Packages.AddRange(["clevis-luks", "clevis-tpm2", "clevis-initramfs"]);
+        }
+    }
 }

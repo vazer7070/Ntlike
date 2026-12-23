@@ -199,6 +199,18 @@ public static class Program
                 .WithExample("unattend", "generate", "poste.ntlike.json", "--no-secrets");
         });
 
+        config.AddBranch("answer", answer =>
+        {
+            answer.SetDescription("Réponses d'installation de Linux : autoinstall, preseed.");
+            answer.AddCommand<AnswerGenerateCommand>("generate")
+                .WithDescription("Écrit le fichier de réponses d'un preset Linux.")
+                .WithExample("answer", "generate", "poste.ntlike.json", @"D:\ISO\ubuntu.iso", "-o", "autoinstall.yaml")
+                .WithExample("answer", "generate", "poste.ntlike.json", "--format", "preseed", "--no-secrets");
+            answer.AddCommand<AnswerValidateCommand>("validate")
+                .WithDescription("Contrôle un fichier de réponses.")
+                .WithExample("answer", "validate", "autoinstall.yaml", @"D:\ISO\ubuntu.iso");
+        });
+
         config.AddBranch("fog", fog =>
         {
             fog.SetDescription("FOG Project : publication d'un preset, hôtes, tâches, menu et réglages du serveur.");

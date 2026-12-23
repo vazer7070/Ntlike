@@ -1,5 +1,150 @@
 <UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxInstallView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" />
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:install="clr-namespace:Ntlike.Gui.Views.Linux.Install"
+             Focusable="False">
+  <UserControl.Resources>
+    <ResourceDictionary Source="Rows/RowFields.xaml" />
+  </UserControl.Resources>
+  <DockPanel>
+    <WrapPanel DockPanel.Dock="Top" Margin="0,-8,0,10">
+      <ContentPresenter Content="{Binding IsEnabled}" Margin="0,0,28,0" />
+      <ContentPresenter Content="{Binding Unattended}" Margin="0,0,20,0" />
+      <ContentPresenter Content="{Binding KeepManual}" />
+    </WrapPanel>
+    <TabControl SelectedIndex="{Binding SelectedTab}">
+      <TabItem Header="Général">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="24" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <ContentPresenter Content="{Binding Variant}" />
+              <ContentPresenter Content="{Binding End}" />
+              <ContentPresenter Content="{Binding Questions}" />
+              <ContentPresenter Content="{Binding Oem}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <ContentPresenter Content="{Binding Updates}" />
+              <ContentPresenter Content="{Binding Offline}" />
+              <ContentPresenter Content="{Binding Mirror}" />
+              <ContentPresenter Content="{Binding Proxy}" />
+              <ContentPresenter Content="{Binding ThirdParty}" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Disque">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <StackPanel Margin="0,0,12,8">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ContentPresenter Content="{Binding Layout}" />
+              <ContentPresenter Grid.Column="2" Content="{Binding Disk}" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Disks}" Focusable="False">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <install:LinuxDiskBarView />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <install:LinuxPartitionsView DataContext="{Binding Partitions}" Visibility="{Binding DataContext.IsCustom, RelativeSource={RelativeSource AncestorType=TabControl}, Converter={StaticResource BoolToVisibility}}" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ContentPresenter Content="{Binding FileSystem}" />
+              <ContentPresenter Grid.Column="2" Content="{Binding Swap}" />
+            </Grid>
+            <ContentPresenter Content="{Binding KeepExisting}" />
+
+            <TextBlock Text="Chiffrement" Style="{StaticResource SectionTitleText}" Margin="0,22,0,0" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <ContentPresenter Content="{Binding DiskPassphrase}" />
+                <ContentPresenter Content="{Binding Tpm}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <ContentPresenter Content="{Binding RecoveryPassphrase}" />
+                <ContentPresenter Content="{Binding EraseDisk}" />
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Text="Plusieurs disques" Style="{StaticResource SectionTitleText}" Margin="0,22,0,0" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ContentPresenter Content="{Binding MoreDisks}" />
+              <StackPanel Grid.Column="2">
+                <ContentPresenter Content="{Binding Raid}" />
+                <ContentPresenter Content="{Binding VolumeGroup}" />
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Text="Démarrage" Style="{StaticResource SectionTitleText}" Margin="0,22,0,0" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <ContentPresenter Content="{Binding Firmware}" />
+                <ContentPresenter Content="{Binding Bootloader}" />
+                <ContentPresenter Content="{Binding RemovableBootloader}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <ContentPresenter Content="{Binding Efi}" />
+                <ContentPresenter Content="{Binding Boot}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Compléments">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="24" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <ContentPresenter Content="{Binding CommandsBefore}" />
+              <ContentPresenter Content="{Binding CommandsAfter}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <ContentPresenter Content="{Binding Extra}" />
+              <ContentPresenter Content="{Binding AnswerFile}" />
+              <ContentPresenter Content="{Binding RemoveFromMedia}" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{Binding Profiles.Header}">
+        <ContentControl Content="{Binding Profiles}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Aperçu">
+        <install:LinuxAnswerPreviewView DataContext="{Binding Preview}" />
+      </TabItem>
+    </TabControl>
+  </DockPanel>
 </UserControl>

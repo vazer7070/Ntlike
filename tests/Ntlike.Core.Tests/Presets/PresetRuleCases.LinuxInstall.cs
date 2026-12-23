@@ -1,0 +1,65 @@
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Security;
+using Ntlike.Tests.Shared;
+using static Ntlike.Core.Validation.IssueSeverity;
+
+namespace Ntlike.Core.Tests.Presets;
+
+/// <summary>Règles de l'installation sans question.</summary>
+internal sealed class LinuxInstallRuleCases : IRuleCaseSource
+{
+    public IReadOnlyDictionary<string, RuleCase> Cases { get; } = new Dictionary<string, RuleCase>
+    {
+        ["LINS-101 sans nom"] = LinuxRuleCase.Of("NTL-LINS-101", Error, "install.profiles[0].name", l => l.Install.Profiles.Add(new())),
+        ["LINS-102 taille"] = LinuxRuleCase.Of("NTL-LINS-102", Error, "install.efiMegabytes", l => l.Install.EfiMegabytes = 0),
+        ["LINS-102 taille d'une partition"] = LinuxRuleCase.Of("NTL-LINS-102", Error, "install.partitions[0].megabytes", l => Partition(l, "/").Megabytes = -5),
+        ["LINS-103 groupe LVM"] = LinuxRuleCase.Of("NTL-LINS-103", Error, "install.volumeGroup", l => l.Install.VolumeGroup = "mon groupe"),
+        ["LINS-103 volume logique"] = LinuxRuleCase.Of("NTL-LINS-103", Error, "install.partitions[0].name", l => Partition(l, "/").Name = "-a"),
+        ["LINS-104 disques du RAID"] = LinuxRuleCase.Of("NTL-LINS-104", Error, "install.raid", l => { l.Install.Raid = LinuxRaid.Raid5; l.Install.MoreDisks.Add("smallest"); }),
+        ["LINS-105 RAID et contenu gardé"] = LinuxRuleCase.Of(
+            "NTL-LINS-105", Error, "install.keepExisting", l => { l.Install.Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); l.Install.KeepExisting = true; }),
+        ["LINS-106 sans racine"] = LinuxRuleCase.Of("NTL-LINS-106", Error, "install.partitions", l => Partition(l, "/home")),
+        ["LINS-107 point de montage"] = LinuxRuleCase.Of("NTL-LINS-107", Error, "install.partitions[1].mount", l => { Partition(l, "/"); Partition(l, "home"); }),
+        ["LINS-108 deux fois"] = LinuxRuleCase.Of("NTL-LINS-108", Error, "install.partitions[1].mount", l => { Partition(l, "/"); Partition(l, "/").Megabytes = 1000; }),
+        ["LINS-109 partition à garder"] = LinuxRuleCase.Of("NTL-LINS-109", Error, "install.partitions[1].device", l => { Partition(l, "/"); Partition(l, "/home").Keep = true; }),
+        ["LINS-110 phrase lisible"] = LinuxRuleCase.Of("NTL-LINS-110", Warning, "install.diskPassphrase", l => Enable(l).DiskPassphrase = Secret()),
+        ["LINS-111 sans chiffrement"] = LinuxRuleCase.Of("NTL-LINS-111", Warning, "install.eraseDisk", l => Enable(l).EraseDisk = true),
+        ["LINS-112 TPM seul"] = LinuxRuleCase.Of("NTL-LINS-112", Warning, "install.tpm", l => Enable(l).Tpm = true, LinuxSamples.UbuntuServer()),
+        ["LINS-113 aucun compte"] = LinuxRuleCase.Of("NTL-LINS-113", Warning, "install.enabled", l => Enable(l)),
+        ["LINS-114 installeur"] = LinuxRuleCase.Of("NTL-LINS-114", Warning, "install.enabled", l => Enable(l), new() { Kind = LinuxSamples.UbuntuDesktop().Kind }),
+        ["LINS-115 disque"] = LinuxRuleCase.Of("NTL-LINS-115", Warning, "install.partitions[1].disk", l => { Partition(l, "/"); Partition(l, "/home").Disk = 2; }),
+        ["LINS-116 deux fois le reste"] = LinuxRuleCase.Of("NTL-LINS-116", Error, "install.partitions[1].megabytes", l => { Partition(l, "/"); Partition(l, "/home"); }),
+        ["LINS-117 système de fichiers"] = LinuxRuleCase.Of("NTL-LINS-117", Warning, "install.fileSystem", l => l.Install.FileSystem = "reiserfs"),
+        ["LINS-120 question gardée"] = LinuxRuleCase.Of(
+            "NTL-LINS-120", Warning, "install.keepExisting", l => { Enable(l).KeepExisting = true; l.Install.Layout = LinuxDiskLayout.Lvm; }, LinuxSamples.DebianInstaller()),
+        ["LINS-121 autre disque"] = LinuxRuleCase.Of(
+            "NTL-LINS-121", Warning, "install.partitions", l => { Enable(l).MoreDisks.Add("smallest"); Partition(l, "/"); Partition(l, "/home").Disk = 2; }, LinuxSamples.DebianInstaller()),
+        ["LINS-122 ZFS"] = LinuxRuleCase.Of("NTL-LINS-122", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.DebianInstaller()),
+        ["LINS-123 RAID"] = LinuxRuleCase.Of("NTL-LINS-123", Error, "install.raid", l => { Enable(l).Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); }, LinuxSamples.Mint()),
+        ["LINS-130 données aléatoires"] = LinuxRuleCase.Of(
+            "NTL-LINS-130", Warning, "install.eraseDisk", l => { Enable(l).EraseDisk = true; l.Install.DiskPassphrase = Secret(); }, LinuxSamples.UbuntuServer()),
+        ["LINS-131 premier démarrage"] = LinuxRuleCase.Of("NTL-LINS-131", Warning, "install.oem", l => Enable(l).Oem = true, LinuxSamples.UbuntuServer()),
+        ["LINS-132 chargeur"] = LinuxRuleCase.Of("NTL-LINS-132", Warning, "install.bootloader", l => Enable(l).Bootloader = "none", LinuxSamples.UbuntuServer()),
+        ["LINS-133 cloud-init"] = LinuxRuleCase.Of(
+            "NTL-LINS-133", Warning, "install.extra", l => { Enable(l).Extra = "snaps: [{name: code}]"; l.Packages.Remove.Add("cloud-init"); }, LinuxSamples.UbuntuServer()),
+        ["LINS-134 RAID chiffré"] = LinuxRuleCase.Of(
+            "NTL-LINS-134", Error, "install.raid", l => { Enable(l).Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); l.Install.DiskPassphrase = Secret(); }, LinuxSamples.DebianInstaller()),
+    };
+
+    private static LinuxInstallOptions Enable(LinuxOptions options)
+    {
+        options.Install.Enabled = true;
+        return options.Install;
+    }
+
+    private static SecretValue Secret() => new() { Storage = SecretStorage.Prompt };
+
+    private static LinuxPartition Partition(LinuxOptions options, string mount)
+    {
+        options.Install.Layout = LinuxDiskLayout.Custom;
+        var partition = new LinuxPartition { Mount = mount };
+        options.Install.Partitions.Add(partition);
+        return partition;
+    }
+}

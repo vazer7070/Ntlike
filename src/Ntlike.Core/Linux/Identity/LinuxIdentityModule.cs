@@ -166,7 +166,7 @@ public sealed partial class LinuxIdentityModule : LinuxModule
     /// <remarks>Sans les réponses de NTLike, cloud-init pose encore au premier démarrage la langue et l'heure choisies dans l'installeur.</remarks>
     internal static IEnumerable<LinuxMoment> Moments(LinuxPlanContext context) => !IsRewritten(context)
         ? [LinuxMoment.Image]
-        : context.Options.Install is { Enabled: true, AnswerFile: null or "" }
+        : Install.LinuxAnswers.AreWritten(context.Image, context.Options)
             ? [LinuxMoment.Image, LinuxMoment.Install]
             : [LinuxMoment.Image, LinuxMoment.Install, LinuxMoment.FirstBoot];
 

@@ -52,7 +52,8 @@ ntl_apt_update() {
     local stamp=/run/ntlike-apt-updated log
     if [ -e "$stamp" ] && [ -z "$(find /etc/apt -newer "$stamp" \( -name '*.sources' -o -name '*.list' -o -name '*.pref' \) -print -quit)" ]; then return 0; fi
     log=$(mktemp)
-    if apt-get -q -o Acquire::Languages=none update --error-on=any 2>&1 | tee "$log"; then : >"$stamp"
+    # Réglage de « --error-on=any », option que les anciens apt refusent ; ils ne signalent une source illisible que dans leur texte.
+    if apt-get -q -o Acquire::Languages=none -o APT::Update::Error-Mode=any update 2>&1 | tee "$log" && ! grep -q '^W: Some index files' "$log"; then : >"$stamp"
     else grep -E '^(E|Err|W):?' "$log" | sort -u | head -n 5 | while IFS= read -r line; do ntl_warn "$line"; done; fi
     rm -f -- "${log:?}"
 }

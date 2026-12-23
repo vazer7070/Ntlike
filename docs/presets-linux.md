@@ -417,22 +417,59 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `enabled` | Joint un fichier de réponses au support. |
 | `unattended` | Commence sans confirmation : le disque est effacé ; par défaut `true`. |
 | `keepManual` | Garde dans le menu l'installation manuelle ; par défaut `true`. |
-| `variant` | Variante installée ; null = celle par défaut de l'image. |
+| `variant` | Variante installée ; null = celle par défaut de l'image. Installeur Debian : tâches séparées par des virgules (`standard, ssh-server`), `minimal` = aucune ; ubiquity : `minimal`. |
 | `layout` | Partitionnement du disque : `wholeDisk` (tout le disque, une partition par système de fichiers) (par défaut), `lvm` (tout le disque, avec LVM), `custom` (partitions de `partitions`), `ask` (l'installeur pose la question). |
 | `disk` | Disque : `largest`, `smallest`, `ssd`, chemin (`/dev/nvme0n1`), modèle ou numéro de série avec `*` ; par défaut `largest`. |
-| `fileSystem` | Système de fichiers de la racine : `ext4`, `xfs`, `btrfs` ; par défaut `ext4`. |
+| `moreDisks` | Autres disques, dans l'ordre, choisis par les mêmes règles : ils agrandissent le groupe LVM ou forment le RAID. |
+| `raid` | RAID logiciel sur tous les disques choisis : `none` (par défaut), `raid0` (réparties, sans copie), `raid1` (copiées sur chaque disque), `raid5`, `raid6`, `raid10`. |
+| `keepExisting` | Garde ce que contient le disque et s'installe dans la plus grande place libre. |
+| `firmware` | Partitions de démarrage créées : `automatic` (celles qu'il faut au poste) (par défaut), `uefi`, `bios`. |
+| `efiMegabytes` | Taille de la partition EFI en Mo ; null = 512. |
+| `bootMegabytes` | Taille de `/boot` à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement). |
+| `bootloader` | Disque ou partition du chargeur de démarrage ; `none` = aucun, null = le disque du système. |
+| `removableBootloader` | Copie le chargeur au chemin de secours de l'UEFI (`EFI/BOOT/BOOTX64.EFI`) : le disque démarre sur un autre poste. |
+| `fileSystem` | Système de fichiers de la racine : `ext4`, `xfs`, `btrfs`, `zfs` ; par défaut `ext4`. |
 | `swapMegabytes` | Taille de l'espace d'échange en Mo ; 0 = aucun, null = choix de l'installeur. |
-| `diskPassphrase` | Phrase de passe du chiffrement du disque ; null = non chiffré. |
+| `diskPassphrase` | Phrase de passe du chiffrement de tous les disques choisis ; null = non chiffrés. Avec plusieurs disques, un poste installé par l'installeur Debian la demande pour chacun. |
+| `recoveryPassphrase` | Seconde phrase de passe du disque, gardée par l'administrateur. |
+| `tpm` | Le TPM du poste ouvre le disque chiffré ; la phrase de passe reste valable. |
+| `eraseDisk` | Remplit d'abord le disque chiffré de données aléatoires : des heures sur un grand disque. |
+| `volumeGroup` | Nom du groupe LVM ; null = choix de l'installeur. |
 | `partitions` | Partitions, dans l'ordre, pour `custom`. |
 | `partitions[].mount` | Point de montage (`/`, `/home`) ; `swap` pour l'espace d'échange. |
 | `partitions[].megabytes` | Taille en Mo ; null = tout le reste. |
 | `partitions[].fileSystem` | Système de fichiers ; null = celui de la racine. |
-| `partitions[].keep` | Garde le contenu existant. |
+| `partitions[].keep` | Garde le contenu existant ; `device` dit de quelle partition. |
+| `partitions[].device` | Partition existante employée : numéro (`3`), étiquette ou UUID ; null = nouvelle. |
+| `partitions[].name` | Nom du volume logique ; null = d'après le point de montage. |
+| `partitions[].label` | Étiquette du système de fichiers. |
+| `partitions[].options` | Options de montage (`noatime,nodev`). |
+| `partitions[].disk` | Numéro du disque choisi, à partir de 1 : le principal, puis les autres dans l'ordre ; par défaut `1`. |
+| `partitions[].lvm` | Dans le groupe LVM ; null = oui si le disque est chiffré ou si `volumeGroup` est donné. |
 | `updates` | Installe les mises à jour pendant l'installation ; null = choix de l'installeur. |
 | `thirdParty` | Installe les pilotes propriétaires et les codecs. |
+| `mirror` | Miroir employé par l'installeur ; null = celui de `linux.repositories`, sinon le choix de l'installeur. |
+| `proxy` | Proxy de l'installeur ; null = celui de `linux.network`. |
+| `offline` | L'installeur ne cherche aucun paquet sur le réseau (`true`) ou en prend sur un miroir (`false`) ; null = selon l'image. |
+| `oem` | Le compte est créé par l'utilisateur au premier démarrage. |
+| `questions` | Écrans gardés, avec la réponse déjà remplie : `storage`, `identity`, `network`, `locale`, `keyboard`…, ou nom d'une question de l'installeur Debian (`netcfg/get_hostname`). |
+| `commandsBefore` | Commandes exécutées par l'installeur avant le partitionnement. |
+| `commandsAfter` | Commandes exécutées par l'installeur à la fin ; le système installé est dans `/target` (`/mnt/sysimage` pour Fedora). |
+| `removeFromMedia` | Paquets retirés du support de l'installeur Debian ; `*` accepté. |
 | `end` | Fin de l'installation : `restart` (par défaut), `shutDown`, `wait` (attend une touche). |
 | `answerFile` | Fichier de réponses complet, à la place de celui de NTLike. |
 | `extra` | Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image). |
+| `profiles` | Autres installations proposées dans le menu, chacune avec ses différences. |
+| `profiles[].name` | Titre dans le menu. |
+| `profiles[].hostName` | Nom de l'ordinateur. |
+| `profiles[].variant` | Variante installée ; null = celle de la première installation. |
+| `profiles[].layout` | Partitionnement du disque ; null = celui de la première installation. |
+| `profiles[].disk` | Disque ; null = celui de la première installation. |
+| `profiles[].fileSystem` | Système de fichiers de la racine ; null = celui de la première installation. |
+| `profiles[].partitions` | Partitions ; vide = celles de la première installation. |
+| `profiles[].end` | Fin de l'installation ; null = celle de la première installation. |
+| `profiles[].answerFile` | Fichier de réponses complet. |
+| `profiles[].extra` | Lignes ajoutées au fichier de réponses, à la place de celles de la première installation. |
 
 #### `linux.media` : contenu du support et menu de démarrage
 
@@ -547,6 +584,32 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LIMG-105` | Avertissement | Toutes les variantes seraient retirées. |
 | `NTL-LIMG-106` | Avertissement | La couche des autres langues est retirée : l'installation dans une autre langue échouera. |
 | `NTL-LIMG-107` | Information | Couche d'une variante retirée, gardée pour la session live. |
+| `NTL-LINS-101` | Erreur | Installation sans nom dans le menu. |
+| `NTL-LINS-102` | Erreur | Taille de partition impossible. |
+| `NTL-LINS-103` | Erreur | Nom impossible pour LVM. |
+| `NTL-LINS-104` | Erreur | Pas assez de disques pour ce RAID. |
+| `NTL-LINS-105` | Erreur | RAID et contenu à garder sur les mêmes disques. |
+| `NTL-LINS-106` | Erreur | Aucune partition « / ». |
+| `NTL-LINS-107` | Erreur | Point de montage vide ou impossible. |
+| `NTL-LINS-108` | Erreur | Point de montage donné deux fois. |
+| `NTL-LINS-109` | Erreur | Partition à garder non désignée. |
+| `NTL-LINS-110` | Avertissement | Phrase de passe du disque lisible sur le support. |
+| `NTL-LINS-111` | Avertissement | Réglage du chiffrement sans effet : le disque n'est pas chiffré. |
+| `NTL-LINS-112` | Avertissement | TPM sans phrase de passe : le disque ne sera pas chiffré. |
+| `NTL-LINS-113` | Avertissement | Aucun compte : personne ne pourra ouvrir de session. |
+| `NTL-LINS-114` | Avertissement | L'installeur de cette image n'accepte pas de réponses de NTLike. |
+| `NTL-LINS-115` | Avertissement | Partition sur un disque qui n'est pas choisi. |
+| `NTL-LINS-116` | Erreur | Deux partitions prennent tout le reste. |
+| `NTL-LINS-117` | Avertissement | Système de fichiers inconnu de NTLike. |
+| `NTL-LINS-120` | Avertissement | L'installeur demandera où s'installer. |
+| `NTL-LINS-121` | Avertissement | L'installeur Debian ne partitionne que le premier disque. |
+| `NTL-LINS-122` | Erreur | L'installeur Debian ne sait pas créer de volume ZFS. |
+| `NTL-LINS-123` | Erreur | L'installeur de l'image ne sait pas créer de RAID. |
+| `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
+| `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
+| `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
+| `NTL-LINS-133` | Avertissement | `cloud-init` est retiré : certaines clés d'autoinstall n'auront aucun effet. |
+| `NTL-LINS-134` | Erreur | L'installeur Debian ne sait pas chiffrer un RAID. |
 | `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
 | `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |
 | `NTL-LKRN-103` | Erreur | Paramètre du noyau vide, sur plusieurs lignes ou avec un guillemet non fermé. |

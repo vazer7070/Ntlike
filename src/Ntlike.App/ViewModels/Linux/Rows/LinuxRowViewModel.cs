@@ -211,7 +211,11 @@ public sealed class LinuxRowViewModel : AdditionRowViewModel
         }
     }
 
-    private T Add<T>(T field)
+    /// <summary>Un contrôle ajouté par la page a changé l'élément.</summary>
+    internal void NotifyEdited() => OnEdited();
+
+    /// <summary>Ajoute un contrôle, dont la vue est décrite dans <c>RowFields.xaml</c>.</summary>
+    internal T Add<T>(T field)
         where T : notnull
     {
         _fields.Add(field);
