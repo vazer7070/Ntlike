@@ -46,6 +46,8 @@ internal static class LinuxSystemSample
             .File("/usr/share/wayland-sessions/ubuntu.desktop", "[Desktop Entry]\nName=Ubuntu\nExec=gnome-session\nDesktopNames=ubuntu;GNOME\n")
             .File("/usr/share/xsessions/ubuntu-xorg.desktop", "[Desktop Entry]\nName=Ubuntu on Xorg\nExec=gnome-session\n")
             .File("/usr/bin/gnome-shell", "", 493)
+            .File("/usr/share/cups/drv/sample.drv", "Manufacturer \"Generic\"\n{\n  ModelName \"PCL Laser Printer\"\n}\n")
+            .File("/usr/share/cups/drv/hpcups.drv", "Manufacturer \"HP\"\n{\n  ModelName \"HP LaserJet 4250\"\n  PCFileName \"hp-laserjet_4250.ppd\"\n}\n")
             .File("/usr/share/themes/Yaru/index.theme", "[Desktop Entry]\nName=Yaru\n")
             .File("/usr/share/themes/Yaru-dark/gtk-3.0/gtk.css")
             .File("/usr/share/icons/Yaru/index.theme", "[Icon Theme]\nName=Yaru\nDirectories=48x48/apps\n")

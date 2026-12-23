@@ -4,20 +4,22 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.ViewModels.Desktop;
+using Ntlike.App.ViewModels.Linux.Devices;
 using Ntlike.App.ViewModels.Linux.Look;
 using Ntlike.App.ViewModels.Linux.Rows;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Linux.Desktop;
+using Ntlike.Core.Linux.Devices;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 
 namespace Ntlike.App.ViewModels.Linux;
 
 /// <summary>Ce que la page « Bureau » lit dans l'image.</summary>
-public sealed record LinuxDesktopContent(LinuxDesktopInventory Desktop, IReadOnlyList<LinuxDconfKey> Keys);
+public sealed record LinuxDesktopContent(LinuxDesktopInventory Desktop, IReadOnlyList<LinuxDconfKey> Keys, IReadOnlyList<LinuxNamedItem> Printers);
 
-/// <summary>Environnement de bureau (<c>linux.desktop</c>).</summary>
+/// <summary>Environnement de bureau et imprimantes (<c>linux.desktop</c>, <c>linux.printers</c>).</summary>
 public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxDesktopContent>
 {
     private const string IconFilter = "Icônes (*.png;*.svg;*.xpm)|*.png;*.svg;*.xpm|" + AdditionServices.AllFiles;
@@ -29,10 +31,11 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
     private readonly IReadOnlyList<LinuxPictureViewModel> _pictures;
     private IReadOnlyList<Choice<string>> _applications = [];
     private IReadOnlyList<Choice<string>> _types = CommonTypes;
+    private IReadOnlyList<Choice<string>> _models = GenericModels;
     private IReadOnlyList<string> _accounts = [];
     private Dictionary<string, LinuxDconfKey> _keys = [];
 
-    /// <summary>Onglet : 0 environnement, 1 apparence, 2 épinglées, 3 applications, 4 raccourcis, 5 dconf, 6 clés de l'image.</summary>
+    /// <summary>Onglet : 0 environnement, 1 apparence, 2 épinglées, 3 applications, 4 raccourcis, 5 dconf, 6 clés de l'image, 7 imprimantes.</summary>
     [ObservableProperty]
     private int _selectedTab;
 
@@ -82,7 +85,17 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
             Actions = [new("Ajouter", new RelayCommand(() => Dconf!.Add([new LinuxDconfValue()])))],
         };
         Catalog = new LinuxDconfCatalogViewModel(AddKeys);
-        Lists = [DefaultApplications, Shortcuts, Dconf];
+        Printers = new AdditionListViewModel(
+            "Imprimantes", "Aucune imprimante", AdditionSource.Of(() => Session.Preset.Linux.Printers, p => CreatePrinter(p, services)), () => OnChanged(Printers!))
+        {
+            CanDisable = false,
+            KindHeader = "Adresse",
+            ExtraHeader = "Pilote",
+            Actions = [new("Ajouter", new RelayCommand(() => Printers!.Add([new LinuxPrinterOptions()])))],
+            Templates = LinuxPrinterViewModel.Templates,
+            TemplatesText = "Modèles",
+        };
+        Lists = [DefaultApplications, Shortcuts, Dconf, Printers];
         Environment.Choices = Environments([]);
         RemoveEnvironments.Choices = Environments([]);
         Load();
@@ -147,6 +160,8 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
 
     public LinuxDconfCatalogViewModel Catalog { get; }
 
+    public AdditionListViewModel Printers { get; }
+
     internal override Task Inspection => Task.WhenAll([base.Inspection, .. _pictures.Select(p => p.Reading)]);
 
     protected override IReadOnlyList<AdditionListViewModel> Lists { get; }
@@ -166,6 +181,14 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
         new("image/jpeg", "image/jpeg", "Images JPEG"),
         new("video/mp4", "video/mp4", "Vidéos MP4"),
         new("audio/mpeg", "audio/mpeg", "Musique MP3"),
+    ];
+
+    /// <summary>Pilotes que CUPS a toujours.</summary>
+    private static IReadOnlyList<Choice<string>> GenericModels { get; } =
+    [
+        new("raw", "raw", "Sans pilote : le serveur ou l'application convertit"),
+        new("Generic PostScript Printer", "Generic PostScript Printer", "PostScript"),
+        new("Generic PCL Laser Printer", "Generic PCL Laser Printer", "PCL"),
     ];
 
     private RowSource<LinuxDefaultApplication> ApplicationSource => new(
@@ -242,7 +265,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
     }
 
     private protected override LinuxDesktopContent Read(ILinuxRoot root, CancellationToken cancellationToken) =>
-        new(LinuxDesktopInventory.Read(root, cancellationToken: cancellationToken), LinuxDconfCatalog.Read(root, cancellationToken));
+        new(LinuxDesktopInventory.Read(root, cancellationToken: cancellationToken), LinuxDconfCatalog.Read(root, cancellationToken), LinuxPrinterInventory.Read(root, cancellationToken));
 
     private protected override void Show(LinuxDesktopContent? content)
     {
@@ -262,6 +285,12 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
         foreach (var row in Dconf.Items.OfType<LinuxRowViewModel>())
         {
             row.Fields.OfType<RowSuggestion>().Single().Choices = ValuesOf(((LinuxDconfValue)row.Model).Key);
+        }
+
+        _models = [.. GenericModels, .. (content?.Printers ?? []).Where(p => !GenericModels.Any(g => g.Value == p.Id)).Select(p => new Choice<string>(p.Id, p.Id, p.Name))];
+        foreach (var printer in Printers.Items.OfType<LinuxPrinterViewModel>())
+        {
+            printer.Driver.Choices = _models;
         }
 
         Catalog.Show(content?.Keys ?? [], Desktop.Dconf.Select(d => d.Key));
@@ -308,6 +337,13 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
 
     private string? PictureOf(string key) =>
         _keys.GetValueOrDefault(key)?.Default.Trim('\'', '"') is { } uri && uri.StartsWith("file:///", StringComparison.Ordinal) ? Uri.UnescapeDataString(uri["file://".Length..]) : null;
+
+    private LinuxPrinterViewModel CreatePrinter(LinuxPrinterOptions printer, AdditionServices services)
+    {
+        var row = new LinuxPrinterViewModel(printer, services);
+        row.Driver.Choices = _models;
+        return row;
+    }
 
     private LinuxPictureViewModel Picture(string property, string label, Func<string?> read, Action<string?> write, string placeholder) =>
         new(Fields.File(property, label, read, write, LinuxPictureViewModel.Filter, placeholder, LinuxDesktopModule.IsInImage), Services, Contents);

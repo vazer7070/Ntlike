@@ -1,4 +1,5 @@
 using Ntlike.Core.Linux.Desktop;
+using Ntlike.Core.Linux.Devices;
 using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Files;
 using Ntlike.Core.Linux.FirstBoot;
@@ -37,6 +38,8 @@ public static class LinuxModules
         new LinuxDesktopModule(),
         new LinuxFileModule(),
         new LinuxDomainModule(),
+        new LinuxPrinterModule(),
+        new LinuxShareModule(),
         new LinuxSoftwareModule(),
         new LinuxScriptModule(),
         new LinuxFirstBootModule(),

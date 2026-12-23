@@ -358,6 +358,51 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `retryCount` | Nombre de tentatives quand le domaine ne répond pas ; par défaut `10`. |
 | `retryDelaySeconds` | Secondes entre deux tentatives ; par défaut `30`. |
 
+#### `linux.printers` : imprimantes ajoutées
+
+Une imprimante dont le pilote est connu entre dans l'image sans être jointe. Une imprimante automatique est interrogée en arrière-plan à partir du
+premier démarrage, jusqu'à sa réponse.
+
+| Propriété | Rôle |
+|---|---|
+| `name` | Nom de la file, sans espace (`Accueil`). |
+| `address` | Adresse : `ipp://`, `ipps://`, `socket://`, `lpd://`, `smb://`, `usb://`, `dnssd://`, `\\serveur\imprimante`, ou seulement le nom ou l'adresse IP de l'imprimante. |
+| `ppdFile` | Pilote : fichier `.ppd` (ou `.ppd.gz`) de l'ordinateur ; null = `model`. |
+| `model` | Pilote : modèle que le système connaît, par son nom (`HP LaserJet 4250`) ou son identifiant dans `lpinfo -m`, ou `raw` (le serveur convertit lui-même) ; null = automatique (IPP Everywhere, AirPrint), en `ipp`, `ipps` ou `dnssd`. |
+| `packages` | Paquets du pilote, pris dans les dépôts (`printer-driver-brlaser`). CUPS et ce que demande l'adresse sont ajoutés d'eux-mêmes. |
+| `location` | Emplacement (`Hall, étage 2`). |
+| `description` | Nom affiché ; null = le nom. |
+| `paperSize` | Papier par défaut (`A4`) ; null = celui du pilote. |
+| `twoSided` | Recto-verso par défaut : `unchanged` (celui du pilote) (par défaut), `oneSided` (recto), `longEdge` (recto-verso, reliure du grand côté), `shortEdge` (recto-verso, reliure du petit côté). |
+| `color` | Couleur (`true`) ou noir et blanc (`false`) par défaut ; null = celle du pilote. |
+| `options` | Autres options du pilote ou de CUPS : `InputSlot=Tray2`, `printer-error-policy=abort-job`. |
+| `isDefault` | Imprimante par défaut du poste. |
+| `shared` | Partagée sur le réseau par le poste. |
+| `allow` | Utilisateurs et groupes (`@groupe`) qui peuvent imprimer ; vide = tous. |
+| `deny` | Utilisateurs et groupes qui ne peuvent pas imprimer ; sans effet avec `allow`. |
+| `signIn` | Identité présentée : `none` (aucune) (par défaut), `account` (le même compte pour tous), `ask` (demandée à chacun quand il imprime), `kerberos` (le ticket de l'utilisateur, sur un poste du domaine). |
+| `account` | Compte (`EXEMPLE\impression`), avec `account`. |
+| `password` | Son mot de passe, gardé sur le poste dans un fichier lisible par root seul. |
+
+#### `linux.shares` : partages réseau
+
+Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais le démarrage.
+
+| Propriété | Rôle |
+|---|---|
+| `source` | Partage : `//serveur/partage`, `\\serveur\partage` ou `smb://` (SMB), `serveur:/chemin` ou `nfs://` (NFS) ; pour un signet, toute adresse que le gestionnaire de fichiers sait ouvrir (`sftp://`, `davs://`). |
+| `opening` | Façon de l'ouvrir : `folder` (dossier du système, pour tous) (par défaut), `bookmark` (signet du gestionnaire de fichiers : chacun ouvre le partage sous sa propre identité). |
+| `folder` | Dossier de l'image où le partage apparaît ; null = `/mnt/` suivi du nom du partage. |
+| `name` | Nom dans le gestionnaire de fichiers ; null = celui du partage. |
+| `signIn` | Identité présentée au serveur : `none` (invité pour SMB, adresse du poste pour NFS) (par défaut), `account` (le même compte pour tous, SMB), `kerberos` (le ticket de chaque utilisateur, sur un poste du domaine). |
+| `account` | Compte (`EXEMPLE\alice`), avec `account`. |
+| `password` | Son mot de passe, gardé sur le poste dans un fichier lisible par root seul. |
+| `version` | Version du protocole (`3.1.1`, `2.1`, `1.0` ; `4.2`, `3`) ; null = la plus récente que le serveur accepte. |
+| `group` | Groupe du poste qui a accès au dossier d'un partage SMB ; null = tous les utilisateurs. |
+| `readOnly` | Lecture seule. |
+| `onDemand` | Monté à la première ouverture du dossier, et non au démarrage ; par défaut `true`. |
+| `options` | Autres options de montage, séparées par des virgules ; elles l'emportent (`soft,timeo=100`). |
+
 #### `linux.software` : logiciels hors dépôts
 
 | Propriété | Rôle |
@@ -518,6 +563,33 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Code | Gravité | Problème |
 |---|---|---|
+| `NTL-LDEV-101` | Erreur | Nom d'imprimante manquant ou impossible. |
+| `NTL-LDEV-102` | Erreur | Deux imprimantes du même nom. |
+| `NTL-LDEV-103` | Erreur | Adresse de l'imprimante manquante ou impossible. |
+| `NTL-LDEV-104` | Erreur | Mot de passe écrit dans l'adresse de l'imprimante. |
+| `NTL-LDEV-105` | Avertissement | Protocole d'impression que CUPS ne connaît pas seul. |
+| `NTL-LDEV-106` | Avertissement | Fichier `.ppd` et modèle donnés tous les deux. |
+| `NTL-LDEV-107` | Erreur | Option d'imprimante sans la forme `NOM=VALEUR`. |
+| `NTL-LDEV-108` | Erreur | Utilisateur ou groupe impossible. |
+| `NTL-LDEV-109` | Avertissement | Utilisateurs refusés sans effet : une liste d'autorisés décide. |
+| `NTL-LDEV-110` | Erreur | Pilote automatique demandé avec un protocole qui n'en a pas. |
+| `NTL-LDEV-111` | Erreur | Compte de l'imprimante manquant. |
+| `NTL-LDEV-112` | Avertissement | Compte sans effet avec le protocole de l'imprimante. |
+| `NTL-LDEV-113` | Avertissement | Impression avec un ticket Kerberos sans jonction à un domaine. |
+| `NTL-LDEV-114` | Avertissement | Plusieurs imprimantes par défaut. |
+| `NTL-LDEV-115` | Avertissement | Imprimantes ajoutées, mais un réglage arrête l'impression. |
+| `NTL-LDEV-116` | Avertissement | Imprimante partagée derrière un pare-feu fermé. |
+| `NTL-LDEV-121` | Erreur | Adresse du partage manquante ou impossible. |
+| `NTL-LDEV-122` | Erreur | Dossier du partage impossible. |
+| `NTL-LDEV-123` | Avertissement | Partage qui cacherait un dossier du système. |
+| `NTL-LDEV-124` | Erreur | Deux partages dans le même dossier. |
+| `NTL-LDEV-125` | Avertissement | Compte sans effet avec NFS. |
+| `NTL-LDEV-126` | Erreur | Options de montage sur plusieurs lignes. |
+| `NTL-LDEV-127` | Erreur | Nom de groupe impossible. |
+| `NTL-LDEV-128` | Erreur | Version du protocole impossible. |
+| `NTL-LDEV-129` | Avertissement | Signet pour une image sans bureau. |
+| `NTL-LDEV-130` | Erreur | Compte du partage manquant. |
+| `NTL-LDEV-131` | Avertissement | Partage ouvert avec un ticket Kerberos sans jonction à un domaine. |
 | `NTL-LDOM-101` | Erreur | Nom du domaine manquant. |
 | `NTL-LDOM-102` | Erreur | Nom du domaine ou du contrôleur invalide. |
 | `NTL-LDOM-103` | Avertissement | Domaine sur un seul niveau. |

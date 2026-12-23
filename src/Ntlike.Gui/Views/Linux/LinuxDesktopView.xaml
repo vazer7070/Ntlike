@@ -81,6 +81,9 @@
       <TabItem Header="Clés">
         <ContentControl Content="{Binding Catalog}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
+      <TabItem Header="{Binding Printers.Header}">
+        <ContentControl Content="{Binding Printers}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
     </TabControl>
   </DockPanel>
 </UserControl>
