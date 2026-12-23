@@ -122,4 +122,17 @@ public sealed class LinuxSecurityScriptTests
         trial.WithFile("/usr/lib/systemd/system/sshd-keygen.target");
         Assert.Equal(string.Empty, trial.InRoot(tools, "ntl_ssh_keys"));
     }
+
+    /// <summary>ufw applique son propre fichier après celui du système, même installé après les réglages.</summary>
+    [NonWindowsFact]
+    public void Ufw_keeps_the_sysctl_values_of_the_settings()
+    {
+        using var trial = new LinuxStepTrial().WithFile("/etc/ufw/sysctl.conf", "net/ipv4/icmp_echo_ignore_all=0\nnet/ipv4/conf/all/log_martians=0\n");
+        trial.InRoot(string.Empty, "ntl_setting_sysctl net.ipv4.icmp_echo_ignore_all 1; ntl_setting_sysctl vm.swappiness 10");
+        Assert.Equal("net/ipv4/icmp_echo_ignore_all=1\nnet/ipv4/conf/all/log_martians=0\n", trial.Read("/etc/ufw/sysctl.conf"));
+
+        trial.WithFile("/etc/ufw/sysctl.conf", "net/ipv4/icmp_echo_ignore_all=0\n");
+        trial.InRoot(string.Empty, "NTL_FW=ufw NTL_FW_ENABLED=''; ntl_firewall_end");
+        Assert.Equal("net/ipv4/icmp_echo_ignore_all=1\n", trial.Read("/etc/ufw/sysctl.conf"));
+    }
 }

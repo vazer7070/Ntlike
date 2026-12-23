@@ -97,6 +97,10 @@ ntl_firewalld_rule() {
 }
 
 ntl_firewall_end() {
+    local key value
+    if [ "$NTL_FW" = ufw ] && [ -f /etc/sysctl.d/zz-ntlike.conf ]; then
+        while IFS=' =' read -r key value; do ntl_sysctl_ufw "$key" "$value"; done < <(grep -E '^[a-z].*=' /etc/sysctl.d/zz-ntlike.conf || true)
+    fi
     case $NTL_FW:$NTL_FW_ENABLED in
         ufw:1)
             if ntl_live; then ufw --force enable; else sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf; fi

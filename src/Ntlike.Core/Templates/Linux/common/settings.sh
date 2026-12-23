@@ -124,6 +124,13 @@ ntl_setting_if() {
 ntl_setting_sysctl() {
     NTL_SETTING_DONE=1
     ntl_value /etc/sysctl.d/zz-ntlike.conf '' "$1" "$1 = $2"
+    ntl_sysctl_ufw "$1" "$2"
+}
+
+# ntl_sysctl_ufw CLÉ VALEUR : ufw applique ses propres valeurs après celles du système ; celle qu'il a déjà est remplacée.
+ntl_sysctl_ufw() {
+    local file=/etc/ufw/sysctl.conf key=${1//./\/}
+    if [ -f "$NTL_TARGET$file" ] && grep -q "^$key *=" "$NTL_TARGET$file"; then ntl_value "$file" '' "$key" "$key=$2"; fi
 }
 
 # ntl_setting_file CHEMIN DROITS CONTENU
