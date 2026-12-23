@@ -29,6 +29,37 @@ public sealed class ArchinstallWriterTests
         Assert.StartsWith("$6$", (string?)root["users"]![0]!["enc_password"]);
     }
 
+    /// <summary>archinstall n'active que l'écran de connexion que nomment ses réponses.</summary>
+    [Theory]
+    [InlineData("gnome", null, "gdm")]
+    [InlineData("kde", null, "sddm")]
+    [InlineData("Desktop:Budgie,GNOME", null, "lightdm-slick-greeter")]
+    [InlineData("Desktop:xfce", null, "lightdm-gtk-greeter")]
+    [InlineData("cosmic", null, "cosmic-greeter")]
+    [InlineData("gnome", "kde", "sddm")]
+    [InlineData("gnome", "sway", "gdm")]
+    [InlineData("Absent", null, null)]
+    [InlineData("server", null, null)]
+    [InlineData("xorg", null, null)]
+    public void Login_screen_is_the_one_of_the_first_desktop(string variant, string? environment, string? greeter)
+    {
+        var profile = JsonNode.Parse(Of(LinuxSamples.Arch(), o =>
+        {
+            Account(o);
+            o.Install.Variant = variant;
+            o.Desktop.Environment = environment;
+        }))!["profile_config"]!;
+        Assert.Equal(greeter, (string?)profile["greeter"]);
+    }
+
+    /// <summary>archinstall 3.0.9 s'arrête sur un écran de connexion dont il ignore le nom.</summary>
+    [Fact]
+    public void Old_images_do_not_receive_a_login_screen_they_ignore()
+    {
+        var root = JsonNode.Parse(Of(LinuxSamples.Arch() with { Version = "2025.08.01" }, o => { Account(o); o.Install.Variant = "cosmic"; }))!;
+        Assert.Null(root["profile_config"]!["greeter"]);
+    }
+
     [Fact]
     public void Script_prepares_the_disks_then_installs()
     {

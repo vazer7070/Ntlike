@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
@@ -29,6 +30,16 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
     };
 
     private static readonly string[] Mains = ["Minimal", "Server", "Desktop", "Xorg"];
+
+    private const string Lightdm = "lightdm-gtk-greeter";
+
+    /// <summary>Écran de connexion de chaque bureau, sous un nom que connaissent toutes les versions d'archinstall : un nom inconnu l'arrêterait.</summary>
+    private static readonly Dictionary<string, string> Greeters = new(StringComparer.Ordinal)
+    {
+        ["GNOME"] = "gdm", ["KDE Plasma"] = "sddm", ["Lxqt"] = "sddm", ["Hyprland"] = "sddm", ["Cutefish"] = "sddm", ["Budgie"] = "lightdm-slick-greeter", ["Cosmic"] = "cosmic-greeter",
+        ["Xfce4"] = Lightdm, ["Cinnamon"] = Lightdm, ["Mate"] = Lightdm, ["Deepin"] = Lightdm, ["Enlightenment"] = Lightdm, ["Awesome"] = Lightdm, ["Bspwm"] = Lightdm, ["i3-wm"] = Lightdm,
+        ["Labwc"] = Lightdm, ["Niri"] = Lightdm, ["niri"] = Lightdm, ["niri - DankMaterialShell"] = Lightdm, ["Qtile"] = Lightdm, ["River"] = Lightdm, ["Sway"] = Lightdm, ["Xmonad"] = Lightdm,
+    };
 
     public override IReadOnlyList<LinuxInstaller> Installers { get; } = [LinuxInstaller.Archinstall];
 
@@ -63,9 +74,14 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             root["mirror_config"] = new JsonObject { ["mirror_regions"] = new JsonObject(), ["custom_servers"] = new JsonArray(new JsonObject { ["url"] = Server(mirror) }) };
         }
 
-        if (Profile(install.Variant) is { } profile)
+        if (Profile(install.Variant) is var (main, details))
         {
-            root["profile_config"] = new JsonObject { ["profile"] = profile, ["gfx_driver"] = null, ["greeter"] = null };
+            root["profile_config"] = new JsonObject
+            {
+                ["profile"] = new JsonObject { ["main"] = main, ["details"] = AnswerJson.Array(details), ["custom_settings"] = new JsonObject() },
+                ["gfx_driver"] = null,
+                ["greeter"] = main == "Desktop" ? Greeter(details, answers) : null,
+            };
         }
 
         if (answers.RootHash() is { } hash && identity.LockRoot != true)
@@ -117,6 +133,11 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
         if (install.Offline == true)
         {
             context.Warn("NTL-LINS-161", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
+        }
+
+        if (Profile(install.Variant) is ("Desktop", var desktops) && desktops.FirstOrDefault(d => !Knows(context.Image, d)) is { } desktop)
+        {
+            context.Warn("NTL-LINS-163", "linux.install.variant", $"Bureau « {ShortText.Cut(desktop, 40)} » inconnu de l'installeur de cette image.", "archinstall l'ignore et installe le reste.");
         }
 
         if (!string.IsNullOrWhiteSpace(install.Extra) && AnswerJson.Parse(install.Extra) is null)
@@ -327,25 +348,42 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
     }
 
     /// <summary>« gnome », « server », « Desktop:GNOME,Sway » ; null pour l'installation minimale.</summary>
-    private static JsonObject? Profile(string? variant)
+    private static (string Main, List<string> Details)? Profile(string? variant)
     {
         if (variant?.Trim() is not { Length: > 0 } text)
         {
             return null;
         }
 
-        var (main, details) = (text, AnswerJson.Array([]));
-        if (text.Split(':', 2, StringSplitOptions.TrimEntries) is [var first, var second])
+        var parts = text.Split(':', 2, StringSplitOptions.TrimEntries);
+        var main = Mains.FirstOrDefault(m => m.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+        if (parts.Length == 1)
         {
-            (main, details) = (first, AnswerJson.Array(second.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)));
-        }
-        else if (Mains.FirstOrDefault(m => m.Equals(text, StringComparison.OrdinalIgnoreCase)) is null)
-        {
-            (main, details) = ("Desktop", AnswerJson.Array(text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(n => Desktops.GetValueOrDefault(n, n))));
+            return main is null ? ("Desktop", Names(text)) : (main, []);
         }
 
-        return new JsonObject { ["main"] = Mains.FirstOrDefault(m => m.Equals(main, StringComparison.OrdinalIgnoreCase)) ?? main, ["details"] = details, ["custom_settings"] = new JsonObject() };
+        return (main ?? parts[0], main == "Desktop" ? Names(parts[1]) : Split(parts[1]));
+
+        static List<string> Names(string text) => Split(text).ConvertAll(n => Desktops.GetValueOrDefault(n, n));
+
+        static List<string> Split(string text) => [.. text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
     }
+
+    /// <summary>
+    /// Écran de connexion : archinstall n'en active aucun de lui-même. Un bureau de <c>linux.desktop</c> apporte le sien, le seul alors ; sinon celui
+    /// du premier bureau de la variante.
+    /// </summary>
+    private static string? Greeter(List<string> desktops, LinuxAnswers answers) => answers.Options.Desktop.Environment?.Trim() switch
+    {
+        "gnome" => "gdm",
+        "kde" or "lxqt" => "sddm",
+        "xfce" or "cinnamon" or "mate" or "budgie" => Lightdm,
+        _ => desktops.FirstOrDefault(d => Knows(answers.Image, d)) is { } first ? Greeters[first] : null,
+    };
+
+    /// <summary>L'archinstall de l'image a ce bureau : Cosmic n'y est que depuis la fin de 2025.</summary>
+    private static bool Knows(LinuxImageInfo? image, string desktop) =>
+        Greeters.ContainsKey(desktop) && (desktop != "Cosmic" || image?.Version is not { } version || string.CompareOrdinal(version, "2026") >= 0);
 
     /// <summary>Adresse pour pacman : la racine d'un miroir est complétée par ses dossiers.</summary>
     private static string Server(string mirror) => mirror.Contains("$repo", StringComparison.Ordinal) ? mirror : mirror.TrimEnd('/') + "/$repo/os/$arch";
