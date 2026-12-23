@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Unattend;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Unattend;
@@ -420,7 +421,7 @@ public class UnattendViewModelTests
     }
 
     [Fact]
-    public async Task Un_fragment_est_controle_pendant_la_saisie()
+    public void Un_fragment_est_controle_pendant_la_saisie() => UiThread.Run(async () =>
     {
         using var host = new UnattendHost();
         var page = await host.OpenUnattendAsync();
@@ -443,7 +444,7 @@ public class UnattendViewModelTests
         fragment.Enabled = false;
         var stored = Assert.Single(host.Unattend.Fragments);
         Assert.Equal(("Fuseau", UnattendPass.OobeSystem, false, Component), (stored.Name, stored.Pass, stored.Enabled, stored.Xml));
-    }
+    });
 
     [Fact]
     public async Task Un_fichier_XML_s_importe_comme_fragment()

@@ -90,7 +90,7 @@ public sealed class LinuxWorkTests
         }
     }
 
-    /// <summary>Le réseau est attendu une fois ; les autres étapes ont lieu et l'écran de connexion est rendu.</summary>
+    /// <summary>Le réseau est attendu une fois, puis plus du tout ; les autres étapes ont lieu et l'écran de connexion est rendu.</summary>
     [Fact]
     public void First_boot_steps_do_not_wait_again_for_an_absent_network()
     {
@@ -101,20 +101,19 @@ public sealed class LinuxWorkTests
 
         using var trial = new LinuxStepTrial();
         var preset = new Preset { System = PresetSystem.Linux };
-        preset.Linux.FirstBoot.NetworkTimeoutSeconds = 5;
-        LinuxStep Step(string name, bool needsNetwork) => new() { Name = name, Title = name, NeedsNetwork = needsNetwork, ContinueOnError = true, Body = needsNetwork ? "ntl_network_wait || ntl_fail 'Réseau absent.'" : "echo fait >>\"$TEMOIN\"" };
+        preset.Linux.FirstBoot.NetworkTimeoutSeconds = 3;
+        LinuxStep Step(string name, bool needsNetwork) => new() { Name = name, Title = name, NeedsNetwork = needsNetwork, ContinueOnError = true, Body = needsNetwork ? "echo \"délai $NTL_NETWORK_TIMEOUT\" >>\"$TEMOIN\"\nntl_network_wait || ntl_fail 'Réseau absent.'" : "echo fait >>\"$TEMOIN\"" };
         foreach (var file in LinuxPayload.Files(Context(preset), [Step("a", true), Step("b", true), Step("c", false), Step("d", true)]).Where(f => f.Content is not null))
         {
             trial.WithFile("/ntlike/" + file.Path, file.Content!);
         }
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
         var (code, text) = LinuxMachine.Run(
             $"TEMOIN={trial.In("/temoin")} NTL_MOMENT=firstboot NTL_HOLD=0 unshare --net --mount --propagation private -- bash {trial.In("/ntlike/run.sh")} {trial.In("/journaux")}");
 
         Assert.Equal(1, code);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(14), $"{watch.Elapsed}\n{text}");
         Assert.True(File.Exists(trial.In("/temoin")), text);
+        Assert.Equal(["délai 0", "délai 0", "fait", "délai 0"], File.ReadAllLines(trial.In("/temoin")));
         Assert.Contains("Terminé avec des échecs.", text, StringComparison.Ordinal);
         Assert.False(Directory.Exists(trial.In("/ntlike")));
     }
