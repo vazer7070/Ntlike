@@ -208,7 +208,9 @@ sans effet. Il fait l'objet du réglage `system.allow-upgrade-unsupported-hardwa
 
 - **Copies** (`Settings.Files`) : source avec jetons (`{media}`, `{preset}`…), chemin relatif résolu depuis le dossier du
   preset ; destination relative à la racine de l'image (ou absolue sous le dossier de montage). Une destination terminée
-  par `\` désigne un dossier dans lequel la source est copiée sous son nom.
+  par `\` désigne un dossier dans lequel la source est copiée sous son nom. Sans `\`, un fichier va aussi dans la destination
+  si c'est un dossier de l'image (`CopyAction.IntoExistingFolder`, exécuteur et script exporté) ; sinon il en prend le nom, ce
+  que `NTL-FILE-007` signale quand la source a une extension et la destination aucune. Même règle pour `media.files`.
 - **Destinations refusées** (`NTL-FILE-002`) : vide, racine de l'image, sortie par `..`, absolue hors de l'image, chemin
   réseau, caractères interdits, segment terminé par un point ou une espace.
 - **Emplacements critiques** (`NTL-FILE-003`, avertissement) : `Windows\System32\config`, `WinSxS`, `servicing`, `CatRoot`,
@@ -338,6 +340,7 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 | `NTL-FILE-004` | Erreur | Source introuvable (copie, menu Démarrer, logo). |
 | `NTL-FILE-005` | Avertissement | Destination produite par NTLike. |
 | `NTL-FILE-006` | Avertissement | Copie non vérifiable vers un dossier contenant des fichiers critiques. |
+| `NTL-FILE-007` | Avertissement | Fichier renommé si le dossier de destination n'existe pas (pas de `\` final). |
 | `NTL-FILE-010` | Erreur | Dossier `$OEM$` introuvable. |
 | `NTL-FILE-011` | Avertissement | Élément de `$OEM$` non pris en charge. |
 | `NTL-FILE-012` | Information | `$OEM$` examiné à l'exécution. |

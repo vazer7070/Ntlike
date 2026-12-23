@@ -123,6 +123,9 @@ public static class RegistryIssueCodes
     /// <summary>Copie d'un dossier dans un emplacement qui contient des fichiers critiques, non vérifiable sans lecture des entrées (avertissement).</summary>
     public const string FileDestinationUnverified = "NTL-FILE-006";
 
+    /// <summary>Fichier copié vers une destination sans extension ni séparateur final : renommé si ce dossier n'existe pas (avertissement).</summary>
+    public const string FileDestinationAmbiguous = "NTL-FILE-007";
+
     /// <summary>Dossier <c>$OEM$</c> introuvable (erreur).</summary>
     public const string OemFolderNotFound = "NTL-FILE-010";
 

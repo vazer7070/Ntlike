@@ -98,6 +98,12 @@ public sealed record CopyAction(string Source, string Destination) : PlanAction
 
     public bool Overwrite { get; init; } = true;
 
+    /// <summary>
+    /// Fichier : si <see cref="Destination"/> est un dossier existant, la source y est copiée sous son nom (destination saisie par
+    /// l'utilisateur). Sinon, une telle destination est une erreur.
+    /// </summary>
+    public bool IntoExistingFolder { get; init; }
+
     /// <summary>Contenu sensible (mots de passe) : signalé dans l'aperçu et l'export PowerShell ; le contenu n'est jamais journalisé.</summary>
     public bool Sensitive { get; init; }
 }

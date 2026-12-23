@@ -256,6 +256,22 @@ public sealed class PlanExecutorActionTests
         Assert.False(_files.DirectoryExists(@"C:\NTLike\Temp\old"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task File_copied_to_an_existing_folder_keeps_its_name(bool overwrite)
+    {
+        _files.AddFile(@"C:\Payload\a.jpg", "neuf").AddFile(@"C:\NTLike\Mount\Web\a.jpg", "ancien");
+
+        var result = await Execute(
+            new CopyAction(@"C:\Payload\a.jpg", @"C:\NTLike\Mount\Web") { IntoExistingFolder = true, Overwrite = overwrite },
+            new CopyAction(@"C:\Payload\a.jpg", @"C:\NTLike\Mount\Autre") { IntoExistingFolder = true });
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(overwrite ? "neuf" : "ancien", _files.Files[@"C:\NTLike\Mount\Web\a.jpg"].Content);
+        Assert.Equal("neuf", _files.Files[@"C:\NTLike\Mount\Autre"].Content);
+    }
+
     [Fact]
     public async Task Sensitive_copy_is_copied_unchanged_and_flagged_in_the_log()
     {

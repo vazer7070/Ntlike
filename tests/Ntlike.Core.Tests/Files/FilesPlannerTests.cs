@@ -87,6 +87,55 @@ public class FilesPlannerTests
         Assert.Empty(context.Issues);
     }
 
+    [Theory]
+    [InlineData(@"D:\Fonds\a.jpg", @"Windows\Web\Wallpaper", true, true)]
+    [InlineData(@"D:\Fonds\hosts.txt", @"Windows\System32\drivers\etc\hosts", true, false)]
+    [InlineData(@"D:\Fonds\hosts", @"Windows\System32\drivers\etc\hosts", true, false)]
+    [InlineData(@"D:\Fonds\a.jpg", @"Windows\Web\Wallpaper\b.jpg", true, false)]
+    [InlineData(@"D:\Fonds\a.jpg", @"Windows\Web\Wallpaper\", false, false)]
+    [InlineData(@"D:\Fonds", @"Windows\Web\Wallpaper", false, false)]
+    public void File_goes_into_the_destination_when_the_image_has_that_folder(string source, string destination, bool intoExisting, bool warned)
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\Fonds\a.jpg", [1]).AddBytes(@"D:\Fonds\hosts", [1]).AddBytes(@"D:\Fonds\hosts.txt", [1]);
+        var context = Install(Copies(new FileCopy { Source = source, Destination = destination }), inputs: inputs);
+
+        var copy = Assert.Single(FilesPlanner.CopyFiles(context).ToList().ActionsOf<CopyAction>());
+
+        Assert.Equal(intoExisting, copy.IntoExistingFolder);
+        Assert.Equal(warned, copy.Description!.EndsWith("(dans ce dossier s'il existe)", StringComparison.Ordinal));
+        Assert.Equal(warned ? [RegistryIssueCodes.FileDestinationAmbiguous] : [], context.Issues.Select(i => i.Code));
+        Assert.All(context.Issues, i => Assert.True(i.Message.Length <= 120, i.Message));
+    }
+
+    [Fact]
+    public void File_goes_into_a_folder_created_by_an_earlier_copy()
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\a.jpg", [1]).AddBytes(@"D:\b.jpg", [1]);
+        var context = Install(
+            Copies(
+                new FileCopy { Source = @"D:\a.jpg", Destination = @"Windows\Web\Entreprise\" },
+                new FileCopy { Source = @"D:\b.jpg", Destination = @"Windows\Web\Entreprise" }),
+            inputs: inputs);
+
+        var copies = FilesPlanner.CopyFiles(context).ToList().ActionsOf<CopyAction>().ToList();
+
+        Assert.Equal(Mount + @"\Windows\Web\Entreprise\b.jpg", copies[1].Destination);
+        Assert.Empty(context.Issues);
+    }
+
+    [Fact]
+    public void Protected_file_is_found_when_the_destination_is_its_folder()
+    {
+        var context = Install(
+            Copies(new FileCopy { Source = @"D:\ntoskrnl.exe", Destination = @"Windows\System32" }),
+            inputs: new InMemoryPlanInputs().AddBytes(@"D:\ntoskrnl.exe", [1]));
+
+        var steps = FilesPlanner.CopyFiles(context).ToList();
+
+        Assert.Single(steps.ActionsOf<PowerShellAction>());
+        Assert.Contains(context.Issues, i => i.Code == RegistryIssueCodes.FileDestinationCritical && i.Message.Contains("ntoskrnl.exe", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Folder_copies_target_the_given_folder()
     {
