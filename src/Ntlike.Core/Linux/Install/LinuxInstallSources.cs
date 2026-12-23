@@ -17,8 +17,11 @@ public static class LinuxInstallSources
 
         var isUbuntu = image.Distribution == "ubuntu";
         var isMain = !isUbuntu || image.Architecture is "amd64" or "i386" or null;
-        var mirror = First(options.Install.Mirror, options.Repositories.Mirror) ?? (isUbuntu ? isMain ? "http://archive.ubuntu.com/ubuntu" : "http://ports.ubuntu.com/ubuntu-ports" : "http://deb.debian.org/debian");
-        var security = First(options.Repositories.SecurityMirror) ?? (isUbuntu ? isMain ? "http://security.ubuntu.com/ubuntu" : mirror : "http://security.debian.org/debian-security");
+        var own = First(options.Install.Mirror, options.Repositories.Mirror);
+        var mirror = own ?? (isUbuntu ? isMain ? "http://archive.ubuntu.com/ubuntu" : "http://ports.ubuntu.com/ubuntu-ports" : "http://deb.debian.org/debian");
+
+        // Un miroir d'Ubuntu porte aussi la suite de sécurité ; celle de Debian est une autre archive.
+        var security = First(options.Repositories.SecurityMirror) ?? (!isUbuntu ? "http://security.debian.org/debian-security" : own is null && isMain ? "http://security.ubuntu.com/ubuntu" : mirror);
         var isOld = !isUbuntu && PreseedWriter.Major(image) < 11;
         var components = isUbuntu ? "main restricted universe multiverse" : PreseedWriter.Major(image) < 12 ? "main contrib non-free" : "main contrib non-free non-free-firmware";
         return

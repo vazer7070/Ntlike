@@ -16,7 +16,11 @@ internal static class AutoinstallStorage
     internal const string FirmwareCommand = @"[ ! -d /sys/firmware/efi ] || sed -i 's/^\( *\)flag: boot$/&\n\1grub_device: true/' /autoinstall.yaml";
 
     /// <summary>Les partitions existantes ne se connaissent que sur le poste : <c>storage.py</c> complète la liste avant l'installation.</summary>
-    public static bool NeedsHelper(LinuxStorage storage) => storage is { IsAsked: false, KeepsExisting: true, IsPlain: false };
+    /// <remarks>
+    /// Subiquity sait seul prendre une place libre, mais pas sur un disque dont les partitions de démarrage sont celles de l'autre micrologiciel ;
+    /// il garde ZFS, qu'une liste d'actions ne sait pas décrire.
+    /// </remarks>
+    public static bool NeedsHelper(LinuxStorage storage) => storage is { IsAsked: false, KeepsExisting: true } && !(storage.IsPlain && storage.Volumes.Any(v => v.FileSystem == "zfs"));
 
     /// <summary>La place de GRUB dépend du micrologiciel du poste (<see cref="FirmwareCommand"/>) ; <c>storage.py</c> s'en charge aussi.</summary>
     public static bool NeedsFirmware(LinuxAnswers answers) => answers is { Storage: { IsAsked: false, IsPlain: false }, Install.Firmware: LinuxFirmware.Automatic }
@@ -34,7 +38,7 @@ internal static class AutoinstallStorage
             return new JsonObject { ["layout"] = new JsonObject { ["name"] = "hybrid", ["encrypted"] = true, ["match"] = Match(storage.Disks[0]) } };
         }
 
-        if (storage.IsPlain)
+        if (storage.IsPlain && !NeedsHelper(storage))
         {
             var isLvm = storage.HasGroup && install.FileSystem != "zfs";
             var layout = new JsonObject { ["name"] = install.FileSystem == "zfs" ? "zfs" : isLvm ? "lvm" : "direct" };
@@ -127,7 +131,6 @@ internal static class AutoinstallStorage
                     ["match"] = Match(_storage.Disks[i - 1]),
                     ["ptable"] = "gpt",
                     ["preserve"] = _storage.KeepsExisting,
-                    
 
                     // Subiquity refuse une liste sans place pour GRUB : ce disque en BIOS, la partition EFI en UEFI.
                     ["grub_device"] = isBios && (i == 1 || _storage.Raid != LinuxRaid.None),

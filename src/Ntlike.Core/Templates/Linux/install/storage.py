@@ -21,6 +21,9 @@ FLAGS = {
     "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f": "swap",
     "ef": "boot",
     "82": "swap",
+    "5": "extended",
+    "f": "extended",
+    "85": "extended",
 }
 
 
@@ -41,12 +44,15 @@ def disks():
     return found
 
 
-def choose(found, match):
+def choose(found, match, by_room):
+    """Disque du preset ; « le plus grand » est celui qui a le plus de place libre, si aucune partition n'est désignée."""
     kept = [
         d for d in found
         if fnmatch.fnmatchcase(d["path"], match.get("path", "*")) and fnmatch.fnmatchcase(d["serial"], match.get("serial", "*")) and match.get("ssd", d["ssd"]) == d["ssd"]
     ]
-    if "size" in match:
+    if match.get("size") == "largest" and by_room:
+        kept.sort(key=lambda d: largest_gap(existing(d["path"])[1], d["size"] - MIB)[1], reverse=True)
+    elif "size" in match:
         kept.sort(key=lambda d: d["size"], reverse=match["size"] == "largest")
     if not kept:
         sys.exit("storage.py : aucun disque ne correspond à " + json.dumps(match))
@@ -86,36 +92,48 @@ def largest_gap(parts, end):
     return best
 
 
+def boot_actions(wanted, table):
+    """Partitions de démarrage à ne pas créer : celles de l'autre micrologiciel si le preset les laisse au choix, le code de GRUB sans GPT."""
+    is_uefi = os.path.isdir("/sys/firmware/efi")
+    flags = {a["flag"]: a for a in wanted if a.get("flag") in ("boot", "bios_grub")}
+    if is_uefi and "boot" in flags:
+        flags["boot"]["grub_device"] = True
+    dropped = [flags["bios_grub" if is_uefi else "boot"]] if len(flags) == 2 else []
+    if table == "msdos" and "bios_grub" in flags and flags["bios_grub"] not in dropped:
+        dropped.append(flags["bios_grub"])
+    return dropped
+
+
+def flag_of(part, table):
+    flag = "logical" if table == "msdos" and part["number"] > 4 else FLAGS.get(part["type"])
+    return {"flag": flag} if flag else {}
+
+
 def main(path):
     with open(path, encoding="utf-8") as file:
         document = yaml.safe_load(file)
     storage = document.get("autoinstall", document)["storage"]
     storage.pop("ntlike", None)
     config, found = storage["config"], disks()
-    formats = {a["volume"]: a for a in config if a["type"] == "format"}
     for disk in [a for a in config if a["type"] == "disk" and "match" in a]:
-        chosen = choose(found, disk.pop("match"))
+        wanted, position = [a for a in config if a["type"] == "partition" and a["device"] == disk["id"]], config.index(disk) + 1
+        chosen = choose(found, disk.pop("match"), not any("ntlike" in a for a in wanted))
         disk["path"] = chosen["path"]
         table, parts = existing(chosen["path"])
         if table is None:
             disk["preserve"] = False
         else:
             disk["ptable"] = {"dos": "msdos"}.get(table, table)
-        wanted, position = [a for a in config if a["type"] == "partition" and a["device"] == disk["id"]], config.index(disk) + 1
-        taken, new = {}, []
+        for action in boot_actions(wanted, disk["ptable"]):
+            wanted.remove(action)
+            for other in [a for a in config if a is action or a.get("volume") == action["id"] or a.get("device") == "format-" + action["id"]]:
+                config.remove(other)
+        formats = {a["volume"]: a for a in config if a["type"] == "format"}
+        taken, new = set(), []
         for action in wanted:
             asked = action.pop("ntlike", None)
-            if action.get("flag") == "boot" and os.path.isdir("/sys/firmware/efi"):
-                action["grub_device"] = True
-            # La partition EFI et le code de GRUB déjà là servent aussi au nouveau système.
-            if asked is None and action.get("flag") in ("boot", "bios_grub"):
-                part = next((p for p in parts if FLAGS.get(p["type"]) == action["flag"] and p["number"] not in taken), None)
-                if part is not None and action["flag"] == "boot":
-                    if part["fstype"] == "vfat":
-                        formats[action["id"]]["preserve"] = True
-            elif asked is None:
-                part = None
-            else:
+            part = None
+            if asked is not None:
                 part = next((p for p in parts if str(asked["device"]).lower() in p["names"]), None)
                 if part is None:
                     sys.exit(f"storage.py : partition {asked['device']} introuvable sur {chosen['path']}")
@@ -123,23 +141,33 @@ def main(path):
                     formats[action["id"]].update(preserve=True, fstype=part["fstype"].replace("vfat", "fat32"))
                 else:
                     action["wipe"] = "superblock"
+            elif action.get("flag") in ("boot", "bios_grub"):
+                # La partition EFI et le code de GRUB déjà là servent aussi au nouveau système.
+                part = next((p for p in parts if FLAGS.get(p["type"]) == action["flag"] and p["number"] not in taken), None)
+                if part is not None and part["fstype"] == "vfat":
+                    formats[action["id"]]["preserve"] = True
             if part is None:
                 new.append(action)
             else:
-                taken[part["number"]] = True
+                taken.add(part["number"])
                 action.update(number=part["number"], offset=part["offset"], size=part["size"], preserve=True)
+                action.update(flag_of(part, disk["ptable"]))
         others = [{
             "type": "partition", "id": f"{disk['id']}-existing-{p['number']}", "device": disk["id"], "number": p["number"], "offset": p["offset"], "size": p["size"],
-            "preserve": True, **({"flag": FLAGS[p["type"]]} if p["type"] in FLAGS else {}),
+            "preserve": True, **flag_of(p, disk["ptable"]),
         } for p in parts if p["number"] not in taken]
         start, free = largest_gap(parts, chosen["size"] - MIB)
-        numbers = iter(n for n in range(1, 129) if n not in {p["number"] for p in parts})
+        numbers = [n for n in range(1, 5 if disk["ptable"] == "msdos" else 129) if n not in {p["number"] for p in parts}]
+        if len(new) > len(numbers):
+            sys.exit(f"storage.py : table de partitions pleine sur {chosen['path']}")
         for action in new:
             size = size_of(action["size"])
+            # Le reste du disque : moins d'un Gio ne peut pas recevoir un système.
+            is_short = size > free or (size == -1 and free < 1024 * MIB)
             size = free if size == -1 else size
-            if size > free or size <= 0:
+            if is_short:
                 sys.exit(f"storage.py : place libre insuffisante sur {chosen['path']}")
-            action.update(number=next(numbers), offset=start, size=size, preserve=False)
+            action.update(number=numbers.pop(0), offset=start, size=size, preserve=False)
             start, free = start + size, free - size
         for action in wanted:
             config.remove(action)

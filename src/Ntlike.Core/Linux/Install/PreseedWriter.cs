@@ -124,7 +124,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         var layout = string.IsNullOrWhiteSpace(identity.KeyboardLayout) ? "us" : identity.KeyboardLayout.Trim();
         var variant = identity.KeyboardVariant?.Trim() ?? string.Empty;
         text.Line("console-setup/ask_detect", false);
-        text.Line("keyboard-configuration/xkb-keymap", "select", variant.Length > 0 ? $"{layout}({variant})" : layout);
+        text.Line("keyboard-configuration/xkb-keymap", "select", Keymap(layout, variant));
         foreach (var owner in new[] { "d-i", "keyboard-configuration" })
         {
             text.Line("keyboard-configuration/modelcode", "string", "pc105", owner);
@@ -146,6 +146,19 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             text.Line("clock-setup/ntp-server", "string", server.Trim());
         }
     }
+
+    /// <summary>Clavier de l'installeur, qui n'a qu'une partie des variantes : la même, sinon la disposition, sinon sa première variante.</summary>
+    internal static string Keymap(string layout, string variant)
+    {
+        var full = variant.Length > 0 ? $"{layout}({variant})" : layout;
+        return Keymaps.Contains(full) ? full
+            : Keymaps.Contains(layout) ? layout
+            : Keymaps.FirstOrDefault(k => k.StartsWith(layout + "(", StringComparison.Ordinal)) ?? full;
+    }
+
+    /// <summary>Choix de <c>keyboard-configuration/xkb-keymap</c> (console-setup 1.194).</summary>
+    private static readonly string[] Keymaps = ("us al ara es(ast) bd by in(ben) be ba br gb bg bg(phonetic) mm ca ca(multi) es(cat) cn hr cz dk nl us(dvorak) bt epo ee et fi fr(latin9) ge de gr in(guj) in(jhelum) il in hu is ie it jp "
+        + "in(kan) kz kh kg kr(kr104) tr(ku_f) tr(ku) la latam lv lt mk in(mal) np no(smi) no ir ph pl pt in(guru) ro ru rs pk(snd) lk sk si es se ch(fr) ch tj in(tam) in(tel) th cn(tib) tr(f) tr ua cn(ug) vn").Split(' ');
 
     private static void Network(PreseedText text, LinuxAnswers answers)
     {
@@ -235,6 +248,19 @@ public sealed class PreseedWriter : LinuxAnswerWriter
                 text.Line("apt-setup/non-free-firmware", components.Count == 0 || components.Contains("non-free-firmware"));
             }
 
+            if (isUbuntu)
+            {
+                text.Line("apt-setup/backports", suites.Any(s => s.EndsWith("-backports", StringComparison.Ordinal)));
+            }
+
+            // Un miroir d'Ubuntu porte aussi la suite de sécurité ; celle de Debian est une autre archive.
+            var own = string.IsNullOrWhiteSpace(options.SecurityMirror) ? isUbuntu ? answers.Mirror : null : options.SecurityMirror.Trim();
+            if (Uri.TryCreate(own, UriKind.Absolute, out var security))
+            {
+                text.Line("apt-setup/security_host", "string", security.Authority);
+                text.Line("apt-setup/security_path", "string", security.AbsolutePath.TrimEnd('/'));
+            }
+
             services = ["security", .. suites.Count == 0 || suites.Any(s => s.EndsWith("-updates", StringComparison.Ordinal)) ? ["updates"] : Array.Empty<string>(), .. suites.Any(s => s.EndsWith("-backports", StringComparison.Ordinal)) ? ["backports"] : Array.Empty<string>()];
             text.Line("apt-setup/disable-cdrom-entries", true);
         }
@@ -243,7 +269,8 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             text.Line("apt-setup/no_mirror", true);
         }
 
-        text.Line("apt-setup/services-select", "multiselect", string.Join(", ", services));
+        // Vide sans miroir : l'installeur chercherait le serveur de sécurité et s'arrêterait sur son absence.
+        text.Line(isUbuntu ? "apt-setup/services-select-ubuntu" : "apt-setup/services-select", "multiselect", string.Join(", ", isUbuntu ? services.Where(s => s == "security") : services));
         text.Line("apt-setup/enable-source-repositories", false);
         text.Line("apt-setup/cdrom/set-first", false);
     }

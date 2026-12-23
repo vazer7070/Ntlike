@@ -86,6 +86,15 @@ public sealed class LinuxInstallModuleTests
     }
 
     [Fact]
+    public void Own_mirror_serves_every_suite_of_ubuntu()
+    {
+        var options = new LinuxOptions();
+        options.Install.Mirror = "http://miroir/ubuntu/";
+        Assert.All(LinuxInstallSources.Of(LinuxSamples.UbuntuLegacy(), options), l => Assert.StartsWith("http://miroir/ubuntu focal", l, StringComparison.Ordinal));
+        Assert.StartsWith("http://security.debian.org/debian-security ", LinuxInstallSources.Of(LinuxSamples.DebianInstaller(), options)[2], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Requested_iso_path_wins()
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };

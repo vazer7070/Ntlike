@@ -29,6 +29,32 @@ public sealed class PreseedWriterTests
         Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Un serveur de sécurité sans réponse arrête l'installeur, même sans question.</summary>
+    [Fact]
+    public void Security_server_is_only_asked_with_a_mirror()
+    {
+        Assert.Contains("d-i apt-setup/services-select-ubuntu multiselect\n", Of(LinuxSamples.UbuntuLegacy(), Account));
+
+        var own = Of(LinuxSamples.UbuntuLegacy(), o => { Account(o); o.Install.Mirror = "http://miroir:8080/ubuntu/"; });
+        Assert.Contains("d-i apt-setup/services-select-ubuntu multiselect security\n", own);
+        Assert.Contains("d-i apt-setup/backports boolean false\n", own);
+        Assert.Contains("d-i apt-setup/security_host string miroir:8080\nd-i apt-setup/security_path string /ubuntu\n", own);
+
+        var debian = Of(LinuxSamples.DebianInstaller(), o => { Account(o); o.Install.Mirror = "http://miroir/debian"; });
+        Assert.Contains("d-i apt-setup/services-select multiselect security, updates\n", debian);
+        Assert.DoesNotContain("security_host", debian);
+    }
+
+    [Theory]
+    [InlineData("us", "", "us")]
+    [InlineData("fr", "", "fr(latin9)")]
+    [InlineData("fr", "latin9", "fr(latin9)")]
+    [InlineData("fr", "oss", "fr(latin9)")]
+    [InlineData("de", "nodeadkeys", "de")]
+    [InlineData("ch", "fr", "ch(fr)")]
+    [InlineData("xx", "yy", "xx(yy)")]
+    public void Installer_keyboard_is_the_nearest_it_has(string layout, string variant, string expected) => Assert.Equal(expected, PreseedWriter.Keymap(layout, variant));
+
     [Fact]
     public void Lvm_recipe_names_volumes_and_group()
     {
