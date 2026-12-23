@@ -106,6 +106,11 @@ if (Test-Path -LiteralPath $iso) {
         $failures += $LASTEXITCODE
     }
     if ($Install) {
+        $snapins = Join-Path $workspace 'Output\FOG\Snapins'
+        if (Test-Path -LiteralPath $snapins) {
+            & (Join-Path $PSScriptRoot 'Test-Snapins.ps1') -Directory $snapins -ReportDirectory $report
+            $failures += $LASTEXITCODE
+        }
         $machine = @{ Preset = $preset; ReportDirectory = $report; WorkDirectory = (Join-Path $WorkDirectory 'machine'); TimeoutMinutes = $InstallTimeoutMinutes; MemoryMegabytes = $(if ($Domain) { 3584 } else { 4096 }) }
         & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -Iso $iso
         $failures += $LASTEXITCODE
