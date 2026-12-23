@@ -15,6 +15,10 @@
     Image FOG qui recevra la capture.
 .PARAMETER AllowInsecureHttp
     Autorise l'envoi du jeton d'API en HTTP (déconseillé ; FOG 1.8 le refuse sauf configuration du serveur).
+.PARAMETER CaFingerprint
+    Empreinte SHA-256 de l'autorité de FOG (FOG Configuration > Certificates, ligne Root), si Windows ne la reconnaît pas.
+.PARAMETER IgnoreCertificateErrors
+    Accepte tout certificat du serveur FOG (déconseillé ; sans effet avec une autorité).
 .PARAMETER Reboot
     Redémarre au lieu d'arrêter la machine après sysprep (démarrage PXE en premier requis).
 .PARAMETER SkipSysprep
@@ -30,6 +34,8 @@ param(
     [string]$FogServer = @@FOG_SERVER@@,
     [string]$ImageName = @@FOG_IMAGE@@,
     [switch]$AllowInsecureHttp = @@ALLOW_HTTP@@,
+    [string]$CaFingerprint = @@CA_FINGERPRINT@@,
+    [switch]$IgnoreCertificateErrors = @@IGNORE_CERTIFICATE@@,
     [switch]$Reboot,
     [switch]$SkipSysprep,
     [string]$AnswerFile = ''
@@ -40,6 +46,7 @@ $PresetName = @@PRESET_NAME@@
 $DelayClient = @@DELAY_CLIENT@@
 $AnswerFileIsSensitive = @@ANSWER_SENSITIVE@@
 $CleanAnswerFiles = @@CLEAN_ANSWER_FILES@@
+$CaFile = @@CA_FILE@@
 
 # Copies connues d'un fichier de réponses (programme d'installation de Windows, sysprep).
 $AnswerFileCopies = @(
@@ -98,29 +105,53 @@ function ConvertFrom-NtlikeSecureString {
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 }
 
+@@SERVER_CERTIFICATE@@
+
+function Read-NtlikeFogResponse {
+    param([Parameter(Mandatory = $true)][Net.WebResponse]$Response)
+    try {
+        $reader = New-Object IO.StreamReader($Response.GetResponseStream(), [Text.Encoding]::UTF8)
+        return $reader.ReadToEnd()
+    }
+    finally { $Response.Close() }
+}
+
 function Invoke-NtlikeFogApi {
     param(
         [Parameter(Mandatory = $true)][string]$Method,
         [Parameter(Mandatory = $true)][string]$Route,
         [object]$Body = $null
     )
-    $headers = @{ Authorization = 'Bearer ' + $script:FogToken; Accept = 'application/json, application/problem+json' }
-    $parameters = @{ Method = $Method; Uri = ($script:FogApiBase + $Route); Headers = $headers; UseBasicParsing = $true }
-    if ($null -ne $Body) {
-        if ($Method -eq 'Post') { $headers['Idempotency-Key'] = [Guid]::NewGuid().ToString() }
-        $parameters.Body = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 8 -Compress))
-        $parameters.ContentType = 'application/json; charset=utf-8'
-    }
+    $request = New-NtlikeFogRequest -Uri ($script:FogApiBase + $Route) -Check $script:FogCheck
+    $request.Method = $Method.ToUpperInvariant()
+    $request.Accept = 'application/json, application/problem+json'
+    $request.Headers['Authorization'] = 'Bearer ' + $script:FogToken
     try {
-        return Invoke-RestMethod @parameters
+        if ($null -ne $Body) {
+            if ($Method -eq 'Post') { $request.Headers['Idempotency-Key'] = [Guid]::NewGuid().ToString() }
+            $bytes = [Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Depth 8 -Compress))
+            $request.ContentType = 'application/json; charset=utf-8'
+            $request.ContentLength = $bytes.Length
+            $stream = $request.GetRequestStream()
+            try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Close() }
+        }
+        $text = Read-NtlikeFogResponse $request.GetResponse()
+        if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+        return ($text | ConvertFrom-Json)
     }
     catch {
-        $message = $_.Exception.Message
-        $response = $_.Exception.Response
+        # PowerShell enveloppe les exceptions de .NET : la réponse du serveur est dans la WebException.
+        $message = $_.Exception.GetBaseException().Message
+        $response = $null
+        for ($failure = $_.Exception; $null -ne $failure; $failure = $failure.InnerException) {
+            if ($failure -is [Security.Authentication.AuthenticationException]) {
+                $message = 'certificat du serveur refusé ; donnez l''empreinte de l''autorité de FOG avec -CaFingerprint (FOG Configuration > Certificates, ligne Root).'
+            }
+            if ($failure -is [Net.WebException] -and $null -ne $failure.Response) { $response = $failure.Response }
+        }
         if ($null -ne $response) {
             try {
-                $reader = New-Object IO.StreamReader($response.GetResponseStream())
-                $problem = $reader.ReadToEnd() | ConvertFrom-Json
+                $problem = Read-NtlikeFogResponse $response | ConvertFrom-Json
                 if ($null -ne $problem -and $problem.title) { $message = '{0} ({1}) : {2}' -f $problem.title, $problem.code, $problem.detail }
             }
             catch {
@@ -144,6 +175,18 @@ function New-NtlikeFogCaptureTask {
 
     $script:FogApiBase = $server + '/api/v1/'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $script:FogCheck = $null
+    if ($server -match '^https://') {
+        $authority = ''
+        if ($CaFile) { $authority = Join-Path $PSScriptRoot $CaFile }
+        if ($CaFingerprint -or $authority) {
+            $script:FogCheck = New-NtlikeFogCertificateCheck -Server $server -Fingerprint $CaFingerprint -CertificateFile $authority
+        }
+        elseif ($IgnoreCertificateErrors) {
+            Write-NtlikeStep 'Certificat du serveur FOG non vérifié.' -Level Warning
+            $script:FogCheck = New-NtlikeFogCertificateCheck -Server $server -AcceptAny
+        }
+    }
     $script:FogToken = $env:NTLIKE_FOG_TOKEN
     if ([string]::IsNullOrWhiteSpace($script:FogToken)) {
         $script:FogToken = ConvertFrom-NtlikeSecureString (Read-Host -AsSecureString 'Jeton d''API FOG (Administration > API > API Tokens)')

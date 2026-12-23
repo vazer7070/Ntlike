@@ -18,7 +18,7 @@ Ce module relie l'image produite par NTLike aux outils de déploiement :
 | `src/Ntlike.Core/Deployment/Fog/Publishing/*` | Publication du preset sur le serveur FOG (section 3.6). |
 | `src/Ntlike.Core/Deployment/Wds/WdsPlanner.cs` | Scripts WDS, mode d'emploi et étapes d'exécution. |
 | `src/Ntlike.Core/Deployment/Network/*` | Kit de déploiement réseau : `NetworkKitInfo` (kit tel qu'il sera produit), `NetworkKitScripts` (.cmd et diskpart), `NetworkKitPlanner`. |
-| `src/Ntlike.Core/Templates/Deployment/*.ps1` | Modèles Windows PowerShell 5.1 : `Fog-PrepareCapture.ps1`, `Wds-*.ps1` (lus par `EmbeddedTemplates.ReadText("Deployment/<fichier>")`). |
+| `src/Ntlike.Core/Templates/Deployment/*.ps1` | Modèles Windows PowerShell 5.1 : `Fog-PrepareCapture.ps1`, `Fog-ServerCertificate.ps1` (contrôle du serveur FOG par son autorité), `Wds-*.ps1` (lus par `EmbeddedTemplates.ReadText("Deployment/<fichier>")`). |
 | `src/Ntlike.Core/Presets/DeploymentOptions.cs` | Options du preset : `Deployment.Fog`, `Deployment.Wds`, `Deployment.Network`. |
 | `tests/Ntlike.Core.Tests/Deployment/**` | Tests : serveur FOG simulé, planificateurs, scripts générés, encodages, secrets. |
 | `tests/EndToEnd/fog/*`, `FogLiveServerTests`, `FogPublisherLiveTests` | Mêmes opérations contre un vrai serveur FOG 1.8.1 jetable (tests ignorés sans les variables `NTLIKE_FOG_*`). |
@@ -70,7 +70,7 @@ UTF-8 avec BOM.
 ```
 {output}\
   FOG\
-    CaptureKit\  prepare-capture.ps1, unattend-sysprep.xml, fog-image.json, README.md
+    CaptureKit\  prepare-capture.ps1, unattend-sysprep.xml, fog-image.json, fog-ca.crt, README.md
     Ipxe\        ntlike-winpe.ipxe, pxemenuoptions.json, README.md
     Snapins\     <logiciel>\ (fichier, ntlike-install.cmd), <logiciel>.zip, snapins.json, README.md
   WDS\           Import-NtlikeInstallImage.ps1, Import-NtlikeBootImage.ps1, Set-NtlikeWdsClientUnattend.ps1,
@@ -159,7 +159,8 @@ Pour les recréer côté CLI : `FogImageDefinition.FromOptions(...)`, `FogPxeMen
 Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 
 - **Source du MSI** : `ClientMsiPath` (copié dans `Windows\Setup\NTLike\Deploy\FOG`) ou `ClientDownloadUrl`
-  (téléchargé pendant la post-installation ; empreinte `ClientMsiSha256` vérifiée, obligatoire en HTTP).
+  (téléchargé pendant la post-installation ; empreinte `ClientMsiSha256` vérifiée, obligatoire en HTTP). Pris en HTTPS sur le serveur FOG lui-même, il est
+  téléchargé en contrôlant l'autorité de FOG (`CaFingerprint` ou `CaCertificatePath`), comme dans le kit de capture.
 - **Agent FOG** (`ClientKind = Agent`, MSI x64, service `fog-agent`) : propriétés MSI `SERVER`, `CA` (certificat copié
   dans l'image) et/ou `CAFINGERPRINT`, `TOKEN` (jeton d'inscription `AgentEnrollmentToken`, facultatif).
   **Client historique** (`Legacy`, service `FOGService`) : `WEBADDRESS`, `WEBROOT`, `HTTPS`, `USETRAY`.
@@ -186,7 +187,10 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 1. vérifications : droits d'administrateur, compte (voir ci-dessous), BitLocker, fichier de réponses ;
 2. avec `-CreateCaptureTask` : hôte retrouvé par son adresse MAC, image associée ou créée d'après `fog-image.json`,
    aucune tâche active, puis création de la tâche de capture (type 2). Le jeton d'API est demandé (ou lu dans la
-   variable d'environnement `NTLIKE_FOG_TOKEN`) et n'est jamais écrit sur disque ;
+   variable d'environnement `NTLIKE_FOG_TOKEN`) et n'est jamais écrit sur disque. Un certificat que Windows ne reconnaît
+   pas est contrôlé d'après l'autorité de FOG : `fog-ca.crt` (copie de `CaCertificatePath`) ou celle que le serveur publie,
+   comparée à `-CaFingerprint` (`CaFingerprint` par défaut). La racine et le nom du serveur doivent correspondre ; rien
+   n'entre dans le magasin de certificats de Windows. `-IgnoreCertificateErrors` ne sert que sans autorité ;
 3. client FOG : arrêt du service, suppression de l'identité de l'agent (chaque clone se réinscrit) et, avec
    `DelayClientUntilSetupComplete`, désactivation du service et réactivation depuis `SetupComplete.cmd`, avec le type de
    démarrage d'origine (`start= auto` pour `fog-agent`, `start= delayed-auto` pour `FOGService`). L'agent attend lui-même la
@@ -549,7 +553,7 @@ jonction des fichiers de réponses de tous les artefacts. Aucun test n'exige Win
   `DriverPlanner`, `ImagePlanner`) ; ce module ne fait que les placer.
 - Le client de l'API et la publication ont été essayés sur un serveur FOG 1.8.1, sauf l'enregistrement final d'un WinPE et le
   démarrage de postes par le réseau. Rien n'a été exécuté contre un serveur WDS ou un WinPE ; `prepare-capture.ps1` l'a été avec
-  des commandes simulées. Le comportement de wimboot (BCD, boot.sdi) et de `bcdboot /bootex` suit la documentation.
+  des commandes simulées, sa tâche de capture avec un serveur FOG 1.8.1 (sous pwsh, pas sous Windows PowerShell 5.1). Le comportement de wimboot (BCD, boot.sdi) et de `bcdboot /bootex` suit la documentation.
 - L'interface web de FOG n'est pas une API stable : `FogWebSession` vise FOG 1.8.1.
 - FOG n'enregistre à l'inscription que la clé de produit du firmware, et l'inscription rapide n'accepte qu'un groupe.
 - `startnet.cmd` reconnaît une adresse par le nom « IPv4 » dans la sortie d'`ipconfig`, le reste de la ligne étant traduit

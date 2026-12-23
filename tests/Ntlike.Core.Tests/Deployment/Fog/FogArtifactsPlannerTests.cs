@@ -187,6 +187,7 @@ public class FogArtifactsPlannerTests
         }))).ToList();
 
         Deploy.AssertPowerShell51(
+            ("capture-ca", DeploymentPlanner.CreateArtifacts(Deploy.Global(FogPreset(p => p.Deployment.Fog.CaFingerprint = new string('a', 64)))).ToList().OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content),
             ("capture", plain.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content),
             ("capture-http", delayed.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content));
     }

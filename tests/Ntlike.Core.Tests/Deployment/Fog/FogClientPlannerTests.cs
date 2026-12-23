@@ -1,8 +1,10 @@
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
 
@@ -199,7 +201,7 @@ public class FogClientPlannerTests
         var context = TestContexts.Create(FogPreset(f =>
         {
             f.ClientMsiPath = null;
-            f.ClientDownloadUrl = "https://fog.example.test/fog/client/fog-agent.msi";
+            f.ClientDownloadUrl = "https://download.example.test/fog-agent.msi";
             f.ClientMsiSha256 = hash;
         }));
 
@@ -208,9 +210,63 @@ public class FogClientPlannerTests
         Assert.Empty(steps);
         var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
         Assert.Contains("Wait-NtlikeNetwork -TimeoutSeconds", hook.PowerShell, StringComparison.Ordinal);
-        Assert.Contains("Invoke-WebRequest -Uri 'https://fog.example.test/fog/client/fog-agent.msi' -OutFile $fogMsi -UseBasicParsing", hook.PowerShell, StringComparison.Ordinal);
+        Assert.Contains("Invoke-WebRequest -Uri 'https://download.example.test/fog-agent.msi' -OutFile $fogMsi -UseBasicParsing", hook.PowerShell, StringComparison.Ordinal);
         Assert.Contains("-ne '" + hash.ToUpperInvariant() + "'", hook.PowerShell, StringComparison.Ordinal);
         Assert.Contains("if ($fogDownloaded) { Remove-Item", hook.PowerShell, StringComparison.Ordinal);
+    }
+
+    /// <summary>Le paquet pris sur le serveur FOG passe par le certificat de son autorité, que Windows ne connaît pas.</summary>
+    [Theory]
+    [InlineData(FogClientKind.Agent, true)]
+    [InlineData(FogClientKind.Legacy, true)]
+    [InlineData(FogClientKind.Agent, false)]
+    public void Download_FromTheFogServer_IsCheckedWithItsAuthority(FogClientKind kind, bool genuine)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var other = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = new FakeFogTlsServer(authority, genuine ? null : other);
+        server.Routes["GET client/client.msi"] = "contenu du paquet";
+        var context = TestContexts.Create(FogPreset(f =>
+        {
+            f.ClientKind = kind;
+            f.ServerUrl = server.Url;
+            f.CaFingerprint = FogCertificatePinning.ComputeFingerprint(authority);
+            f.ClientMsiPath = null;
+            f.ClientDownloadUrl = server.Url + "/client/client.msi";
+        }));
+        _ = DeploymentPlanner.ApplyToImage(context).ToList();
+
+        var run = PowerShellRunner.Run(
+            """
+            $ErrorActionPreference = 'Stop'
+            $env:TEMP = $PSScriptRoot
+            $env:SystemRoot = $PSScriptRoot
+            $NtlikeRoot = $PSScriptRoot
+            $NtlikeLogDir = $PSScriptRoot
+            function Wait-NtlikeNetwork { return $true }
+            function Write-NtlikeLog { }
+            function Request-NtlikeReboot { }
+            function Get-Service { return 'service' }
+            function Start-Service { }
+            function Invoke-NtlikeProcess { if (Test-Path -LiteralPath $fogMsi) { Write-Host ('MSI|' + [IO.File]::ReadAllText($fogMsi)) } return 0 }
+            try {
+
+            """ + Assert.Single(context.Contributions.SetupCompleteHooks).PowerShell + """
+
+            }
+            catch { Write-Host ('THROW|' + $_.Exception.Message) }
+            """,
+            new Dictionary<string, string> { ["NO_PROXY"] = "localhost", ["no_proxy"] = "localhost" });
+
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        Assert.Equal(genuine, run.StandardOutput.Contains("MSI|contenu du paquet", StringComparison.Ordinal));
+        Assert.Equal(!genuine, run.StandardOutput.Contains("THROW|", StringComparison.Ordinal));
+        Assert.DoesNotContain("NTL-FOG-013", context.Codes());
     }
 
     [Fact]

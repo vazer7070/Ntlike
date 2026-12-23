@@ -1,7 +1,10 @@
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.PostSetup;
@@ -33,6 +36,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         $env:SystemDrive = 'Z:'
         function Test-NtlikeAdministrator { return $true }
         function Test-NtlikeLocalSystem { return ($env:NTL_TEST_SYSTEM -eq '1') }
+        function Get-NtlikeLocalMacs { return @('00:15:5d:aa:bb:cc') }
         function Get-CimInstance { param($Namespace, $ClassName, $Filter, $ErrorAction) }
         function Get-Service { param([string]$Name, $ErrorAction) if (($env:NTL_TEST_SERVICES -split ',') -contains $Name) { return $Name } }
         function Stop-Service { param([string]$Name, [switch]$Force, $ErrorAction) Write-Host "STOP|$Name" }
@@ -337,6 +341,101 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         }
     }
 
+    // ----- Tâche de capture -----
+
+    /// <summary>Le certificat de FOG vient de sa propre autorité, que Windows ne connaît pas.</summary>
+    [Theory]
+    [InlineData("empreinte")]
+    [InlineData("fichier")]
+    [InlineData("sans contrôle")]
+    public void Capture_task_trusts_the_authority_of_the_preset(string trust)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        File.WriteAllBytes(Path.Combine(_root.FullName, "fog-ca.crt"), authority.RawData);
+
+        var lines = Run(arguments: "-CreateCaptureTask -SkipSysprep", configure: p =>
+        {
+            var fog = p.Deployment.Fog;
+            fog.ServerUrl = server.Url;
+            fog.CaFingerprint = trust == "empreinte" ? "sha256:" + FogCertificatePinning.ComputeFingerprint(authority) : null;
+            fog.CaCertificatePath = trust == "fichier" ? @"D:\FOG\ca.cert.der" : null;
+            fog.IgnoreCertificateErrors = trust == "sans contrôle";
+        });
+
+        Assert.True(lines.Any(l => l.Contains("Tâche de capture créée (n° 9)", StringComparison.Ordinal)), string.Join('\n', lines));
+        Assert.Equal(trust == "sans contrôle", lines.Contains("WARN|Certificat du serveur FOG non vérifié."));
+        var created = Assert.Single(server.Requests, r => r.StartsWith("POST /fog/api/v1/image ", StringComparison.Ordinal));
+        Assert.Contains("Authorization: Bearer fog_essai", created, StringComparison.Ordinal);
+        Assert.Contains("\"osID\"", created, StringComparison.Ordinal);
+        Assert.DoesNotContain(server.Requests, r => r.Contains("/management/other/", StringComparison.Ordinal) && r.Contains("Bearer", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("inconnue", "donnez l'empreinte de l'autorité de FOG avec -CaFingerprint")]
+    [InlineData("autre signataire", "donnez l'empreinte de l'autorité de FOG avec -CaFingerprint")]
+    [InlineData("autre nom", "donnez l'empreinte de l'autorité de FOG avec -CaFingerprint")]
+    [InlineData("autre empreinte", "n'a pas l'empreinte attendue")]
+    public void Capture_task_never_sends_the_token_to_another_server(string problem, string message)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var other = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority, problem == "autre signataire" ? other : null, problem == "autre nom" ? "autre.example.test" : "localhost");
+
+        var lines = Run(arguments: "-CreateCaptureTask -SkipSysprep", configure: p =>
+        {
+            p.Deployment.Fog.ServerUrl = server.Url;
+            p.Deployment.Fog.CaFingerprint = problem == "inconnue" ? null : FogCertificatePinning.ComputeFingerprint(problem == "autre empreinte" ? other : authority);
+        });
+
+        Assert.Contains(message, Assert.Single(lines, l => l.StartsWith("THROW|", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.DoesNotContain(server.Requests, r => r.Contains("fog_essai", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Capture_task_shows_the_problem_that_FOG_reports()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        server.Routes.Remove("POST api/v1/host/5/task");
+
+        var lines = Run(arguments: "-CreateCaptureTask -SkipSysprep", configure: p =>
+        {
+            p.Deployment.Fog.ServerUrl = server.Url;
+            p.Deployment.Fog.CaFingerprint = FogCertificatePinning.ComputeFingerprint(authority);
+        });
+
+        Assert.Contains("THROW|API FOG, POST host/5/task : Introuvable (route.not_found) : rien ici", lines);
+    }
+
+    private static FakeFogTlsServer CaptureServer(X509Certificate2 authority, X509Certificate2? issuer = null, string name = "localhost")
+    {
+        var server = new FakeFogTlsServer(authority, issuer, name);
+        server.Routes["GET api/v1/macaddressassociation"] = """{"data":[{"hostID":"5","pending":"0"}]}""";
+        server.Routes["GET api/v1/host/5"] = """{"id":5,"name":"REFERENCE","imageID":0}""";
+        server.Routes["GET api/v1/image"] = """{"data":[]}""";
+        server.Routes["POST api/v1/image"] = """{"id":7,"name":"Poste NTLike","isEnabled":"1"}""";
+        server.Routes["PUT api/v1/host/5"] = string.Empty;
+        server.Routes["GET api/v1/task/current"] = """{"data":[]}""";
+        server.Routes["POST api/v1/host/5/task"] = """{"tasks":[{"id":9}]}""";
+        return server;
+    }
+
     /// <summary>Exécute le script du kit (commandes simulées) ; renvoie les lignes de sortie, avertissements préfixés par « WARN| ».</summary>
     private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null)
     {
@@ -347,12 +446,18 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             p.Deployment.Fog.InstallClient = false;
             configure?.Invoke(p);
         }));
-        var script = DeploymentPlanner.CreateArtifacts(context).ToList().OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content;
+        var steps = DeploymentPlanner.CreateArtifacts(context).ToList();
+        var script = steps.OutputFile(@"FOG\CaptureKit\prepare-capture.ps1").Content;
         var body = script.IndexOf(BodyStart, StringComparison.Ordinal);
         Assert.True(body > 0, "Début de l'exécution introuvable dans prepare-capture.ps1.");
         var kit = Directory.CreateDirectory(Path.Combine(_root.FullName, "Kit"));
         File.WriteAllText(Path.Combine(kit.FullName, "prepare-capture.ps1"), script[..body] + Mocks + script[body..], new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         File.WriteAllText(Path.Combine(kit.FullName, "unattend-sysprep.xml"), answerFile);
+        File.WriteAllText(Path.Combine(kit.FullName, "fog-image.json"), steps.OutputFile(@"FOG\CaptureKit\fog-image.json").Content);
+        if (steps.ActionsOf<CopyAction>().SingleOrDefault(a => a.Destination.EndsWith(@"\CaptureKit\fog-ca.crt", StringComparison.Ordinal)) is not null)
+        {
+            File.Copy(Path.Combine(_root.FullName, "fog-ca.crt"), Path.Combine(kit.FullName, "fog-ca.crt"));
+        }
 
         var run = PowerShellRunner.Run(
             $$"""
@@ -368,6 +473,9 @@ public sealed partial class FogCaptureScriptTests : IDisposable
                 ["NTL_TEST_ROOT"] = _root.FullName,
                 ["NTL_TEST_SERVICES"] = services,
                 ["NTL_TEST_SYSTEM"] = system ? "1" : "0",
+                ["NTLIKE_FOG_TOKEN"] = "fog_essai",
+                ["NO_PROXY"] = "localhost",
+                ["no_proxy"] = "localhost",
             });
         Assert.True(run.ExitCode == 0, run.StandardError);
         return run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
