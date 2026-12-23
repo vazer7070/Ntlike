@@ -1,0 +1,126 @@
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Images.Disks;
+using Ntlike.Core.Linux.Media;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Linux.Output;
+
+/// <summary>Résultats demandés pour une image et chemins de leurs fichiers.</summary>
+internal static class LinuxOutputFiles
+{
+    /// <summary>
+    /// Archives à faire. Un système racine ouvert seul garde son format quand le preset ne demande ni archive ni disque : c'est lui, modifié,
+    /// que l'utilisateur attend.
+    /// </summary>
+    public static IReadOnlyList<LinuxArchiveFormat> Archives(LinuxImageInfo image, LinuxOutputOptions options, string source) =>
+        options.Archive.Enabled ? options.Archive.Formats
+        : image.Kind == LinuxImageKind.RootFileSystem && !options.Disk.Enabled ? [ArchiveOf(image, source)]
+        : [];
+
+    /// <summary>Formats de disque à faire ; ceux d'un disque ouvert sont les siens quand rien n'est demandé.</summary>
+    public static IReadOnlyList<LinuxDiskFormat> Disks(LinuxImageInfo image, LinuxOutputOptions options) =>
+        options.Disk.Enabled ? options.Disk.Formats
+        : image.Kind == LinuxImageKind.Disk && !options.Archive.Enabled ? [DiskOf(image)]
+        : [];
+
+    /// <summary>Le résultat est une copie modifiée du disque ouvert, avec ses partitions.</summary>
+    public static bool IsCopy(LinuxImageInfo image, LinuxOutputOptions options) => image.Kind == LinuxImageKind.Disk && !(options.Disk is { Enabled: true, Rebuild: true });
+
+    public static string DiskPath(LinuxPlanContext context, LinuxTarget target, LinuxDiskFormat format)
+    {
+        var formats = Disks(context.Image, context.Options.Output);
+        var extension = format switch
+        {
+            LinuxDiskFormat.Vhdx => ".vhdx",
+            LinuxDiskFormat.Vmdk => ".vmdk",
+            LinuxDiskFormat.Vdi => ".vdi",
+            LinuxDiskFormat.Raw => ".raw",
+            LinuxDiskFormat.Vhd => ".vhd",
+            LinuxDiskFormat.VhdFixed => formats.Contains(LinuxDiskFormat.Vhd) ? "-fixe.vhd" : ".vhd",
+            _ => ".qcow2",
+        };
+        return Path(context, target, context.Options.Output.Disk.Path, extension, formats.Count);
+    }
+
+    public static string ArchivePath(LinuxPlanContext context, LinuxTarget target, LinuxArchiveFormat format) => Path(
+        context, target, context.Options.Output.Archive.Path, Extension(format), Archives(context.Image, context.Options.Output, context.Common.Request.SourcePath).Count);
+
+    public static string Extension(LinuxArchiveFormat format) => format switch
+    {
+        LinuxArchiveFormat.TarXz => ".tar.xz",
+        LinuxArchiveFormat.TarZst => ".tar.zst",
+        LinuxArchiveFormat.Tar => ".tar",
+        LinuxArchiveFormat.Wsl => ".wsl",
+        LinuxArchiveFormat.SquashFs => ".squashfs",
+        LinuxArchiveFormat.Folder => ".rootfs",
+        _ => ".tar.gz",
+    };
+
+    /// <summary>
+    /// Un chemin choisi pour un seul fichier est gardé tel quel. Avec plusieurs formats, l'extension suit le format ; avec plusieurs systèmes,
+    /// leur identifiant s'ajoute au nom.
+    /// </summary>
+    private static string Path(LinuxPlanContext context, LinuxTarget target, string? chosen, string extension, int formats)
+    {
+        var path = LinuxMedia.OutputPath(context, chosen, extension);
+        var isOne = Targets(context).Count < 2;
+        if (string.IsNullOrEmpty(chosen))
+        {
+            return isOne ? path : path[..^extension.Length] + "-" + target.Id + extension;
+        }
+
+        if (isOne && formats < 2)
+        {
+            return path;
+        }
+
+        var name = WinPath.GetFileName(path);
+        var known = Extensions.FirstOrDefault(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase) && name.Length > e.Length);
+        var stem = known is null ? path : path[..^known.Length];
+        return $"{stem}{(isOne ? string.Empty : "-" + target.Id)}{(formats < 2 ? known ?? string.Empty : extension)}";
+    }
+
+    private static readonly string[] Extensions =
+        [".tar.gz", ".tar.xz", ".tar.zst", ".tar", ".tgz", ".txz", ".wsl", ".squashfs", ".sfs", ".rootfs", ".qcow2", ".vhdx", ".vhd", ".vmdk", ".vdi", ".raw", ".img"];
+
+    /// <summary>Systèmes mis en disque et en archive.</summary>
+    public static IReadOnlyList<LinuxTarget> Targets(LinuxPlanContext context)
+    {
+        var names = context.Options.Output.Variants;
+        return context.Targets.Where(t => t.Kind == LinuxTargetKind.Installed && (t.Layers.Count > 0 || context.Image.Kind == LinuxImageKind.Disk) && IsNamed(t, names)).ToList();
+    }
+
+    public static bool IsNamed(LinuxTarget target, IReadOnlyCollection<string> names) => names.Count == 0 || names.Any(name =>
+        string.Equals(target.Id, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(target.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)
+        || (target.Variant is { } variant && LinuxTargets.IsNamed(variant, name.Trim())));
+
+    /// <summary>Format d'un système racine ouvert seul.</summary>
+    public static LinuxArchiveFormat ArchiveOf(LinuxImageInfo image, string source)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        var name = WinPath.GetFileName(source ?? string.Empty);
+        return image.Layers.FirstOrDefault()?.Format switch
+        {
+            LinuxLayerFormat.Archive => image.Edition == "wsl" ? LinuxArchiveFormat.Wsl
+                : EndsWith("xz") ? LinuxArchiveFormat.TarXz
+                : EndsWith("zst") ? LinuxArchiveFormat.TarZst
+                : EndsWith("tar") ? LinuxArchiveFormat.Tar
+                : LinuxArchiveFormat.TarGz,
+            LinuxLayerFormat.Directory => LinuxArchiveFormat.Folder,
+            _ => LinuxArchiveFormat.SquashFs,
+        };
+
+        bool EndsWith(string extension) => name.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static LinuxDiskFormat DiskOf(LinuxImageInfo image) => image.Disk?.Format switch
+    {
+        DiskFormat.Vhdx => LinuxDiskFormat.Vhdx,
+        DiskFormat.Vhd => LinuxDiskFormat.Vhd,
+        DiskFormat.Vmdk => LinuxDiskFormat.Vmdk,
+        DiskFormat.Vdi => LinuxDiskFormat.Vdi,
+        DiskFormat.Raw => LinuxDiskFormat.Raw,
+        _ => LinuxDiskFormat.Qcow2,
+    };
+}

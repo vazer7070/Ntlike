@@ -5,6 +5,11 @@ namespace Ntlike.Core.Linux.Images;
 /// <summary>Systèmes de l'image à modifier et à garder (<c>linux.image</c>).</summary>
 public sealed class LinuxImageModule : LinuxModule
 {
+    /// <summary>Usage du secret <see cref="LinuxImageOptions.Passphrase"/>, pour sa saisie.</summary>
+    public const string PassphrasePurpose = "Phrase de passe de l'image de disque";
+
+    internal const string PassphrasePath = "linux.image.passphrase";
+
     private const string NoLanguage = "no-languages";
 
     public override string Section => "image";
@@ -21,6 +26,8 @@ public sealed class LinuxImageModule : LinuxModule
             .. image.ModifyLive ? ["session live modifiée"] : Array.Empty<string>(),
         ];
     }
+
+    public override string? DescribeSecret(LinuxOptions options, string path) => string.Equals(path, PassphrasePath, StringComparison.OrdinalIgnoreCase) ? PassphrasePurpose : null;
 
     public override void Check(LinuxCheckContext context)
     {

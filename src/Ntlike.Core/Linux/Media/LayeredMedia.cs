@@ -23,7 +23,13 @@ public abstract class LayeredMedia : LinuxMedia
     public override IEnumerable<PlanStep> Plan(LinuxPlanContext context, LinuxWork work)
     {
         var arrangement = Arrange(context, work);
-        yield return Open(context, [.. Tools.Concat(LinuxRootOutputs.Tools(context)).Distinct()], Space(context, arrangement));
+        var space = Space(context, arrangement);
+        if (LinuxRootOutputs.Space(context) is > 0 and var disks)
+        {
+            space = (space ?? (3 * context.Image.Layers.Sum(l => l.Size))) + disks;
+        }
+
+        yield return Open(context, [.. Tools.Concat(LinuxRootOutputs.Tools(context)).Distinct()], space);
         foreach (var step in arrangement.First)
         {
             yield return step;
