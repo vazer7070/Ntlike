@@ -272,12 +272,16 @@ priority != "" && /^priority *=/ { next }
 # Le nom du dépôt est celui de sa base ; avec une priorité, il passe avant ceux de la distribution.
 # shellcheck disable=SC2154
 ntl_repository_arch() {
-    local level='' text print
+    local level='' text print code
     if [ -s "$work/key" ]; then
-        [ -e /etc/pacman.d/gnupg/pubring.gpg ] || [ -e /etc/pacman.d/gnupg/pubring.kbx ] || { pacman-key --init; pacman-key --populate; }
-        pacman-key --add "$work/key"
-        while IFS= read -r print; do pacman-key --lsign-key "$print"; done < <(ntl_key_fingerprints "$work/key")
+        # La clé propre au poste, qui signe les autres, manque dans certaines images.
+        code=0
+        if [ -e /etc/pacman.d/gnupg/pubring.gpg ] || [ -e /etc/pacman.d/gnupg/pubring.kbx ]; then pacman-key --init || code=$?
+        else pacman-key --init && pacman-key --populate || code=$?; fi
+        [ "$code" != 0 ] || pacman-key --add "$work/key" || code=$?
+        while [ "$code" = 0 ] && IFS= read -r print; do pacman-key --lsign-key "$print" || code=$?; done < <(ntl_key_fingerprints "$work/key")
         gpgconf --homedir /etc/pacman.d/gnupg --kill all || true
+        [ "$code" = 0 ] || ntl_fail "$name : pacman-key a refusé la clé."
     fi
     case $signature in
         required) level=Required ;;
