@@ -566,8 +566,8 @@ ntl_network_unplan() {
     done < <(ntl_network_planned "$root/theirs")
     set +f
     if [ -n "$changed" ]; then
-        if [ -e "$root/theirs$file" ] && grep -Eq '^ *(ethernets|wifis|modems|bonds|bridges|vlans|tunnels|renderer) *:' "$root/theirs$file"; then
-            cat "$root/theirs$file" >"$file"
+        if [ -e "$root/theirs/etc/netplan/$1.yaml" ] && grep -Eq '^ *(ethernets|wifis|modems|bonds|bridges|vlans|tunnels|renderer) *:' "$root/theirs/etc/netplan/$1.yaml"; then
+            cat "$root/theirs/etc/netplan/$1.yaml" >"$file"
         else rm -f -- "$file"
         fi
     fi
