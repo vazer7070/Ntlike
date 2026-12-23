@@ -4,7 +4,6 @@
 # KEYTAB, JOINFILE : fichier de clés ou de djoin, en base64. Tous trois sont des secrets de l'étape.
 
 declare -gA NTL_DOM=()
-NTL_DOM_ALLOW=() NTL_DOM_ADMINS=() NTL_DOM_LINES=() NTL_DOM_JOIN=() NTL_DOM_DNS=() NTL_DOM_SEARCH=()
 
 # ntl_domain CLÉ=VALEUR…
 #   domain=, netbios=, server=, unit=DN, path=UNITÉ/SOUS-UNITÉ, client=sssd|winbind, method=account|oneTimePassword|keytab, account=
@@ -13,6 +12,7 @@ NTL_DOM_ALLOW=() NTL_DOM_ADMINS=() NTL_DOM_LINES=() NTL_DOM_JOIN=() NTL_DOM_DNS=
 ntl_domain() {
     local option
     NTL_DOM=([client]=sssd [retries]=1 [delay]=0)
+    NTL_DOM_ALLOW=() NTL_DOM_ADMINS=() NTL_DOM_LINES=() NTL_DOM_JOIN=() NTL_DOM_DNS=() NTL_DOM_SEARCH=()
     for option in "$@"; do
         case $option in
             allow=*) NTL_DOM_ALLOW+=("${option#*=}") ;;
@@ -281,7 +281,7 @@ ${line}a auth       [success=1 default=bad]     pam_$module.so           use_fir
 s/^(-auth[[:space:]]+\[success=)2( .*pam_systemd_home)/\13\2/
 /^account[[:space:]].*pam_unix\.so/a account    [default=bad success=ok user_unknown=ignore authinfo_unavail=ignore] pam_$module.so
 /^session[[:space:]].*pam_unix\.so/a session    optional                    pam_$module.so
-s/^password[[:space:]]+required([[:space:]]+pam_unix\.so.*)/password   [success=1 default=ignore]  pam_$module.so           use_authtok\n&/" "$file"
+s/^password[[:space:]]+required([[:space:]]+pam_unix\.so.*)/password   [success=1 user_unknown=ignore default=die] \1\npassword   required                    pam_$module.so/" "$file"
             fi
             if ntl_domain_is homes && ! grep -q pam_mkhomedir "$file"; then
                 sed -i -E '0,/^session[[:space:]].*pam_unix\.so/s//session    required                    pam_mkhomedir.so     umask=0077\n&/' "$file"
@@ -294,7 +294,7 @@ ntl_domain_nss() {
     local file=/etc/nsswitch.conf
     if [ ! -e "$file" ] && [ -e /usr/etc/nsswitch.conf ]; then cp /usr/etc/nsswitch.conf "$file"; fi
     [ -e "$file" ] || ntl_write "$file" 0644 $'passwd: files\ngroup: files\nshadow: files\nhosts: files dns\n'
-    sed -i -E "/^(passwd|group):/{/[[:space:]]$1([[:space:]]|\$)/!s/[[:space:]]*\$/ $1/}" "$file"
+    sed -i -E --follow-symlinks "/^(passwd|group):/{/[[:space:]]$1([[:space:]]|\$)/!s/[[:space:]]*\$/ $1/}" "$file"
 }
 
 # Administrateurs : sudo, et polkit pour les fenêtres du bureau.
@@ -340,7 +340,8 @@ ntl_domain_dns() {
 # Un domaine en « .local » est aussi cherché par le DNS, et non seulement sur le réseau local (mDNS).
 ntl_domain_multicast() {
     [[ ${NTL_DOM[domain],,} == *.local ]] || return 0
-    if [ -e /etc/nsswitch.conf ]; then sed -i -E '/^hosts:/s/(mdns[a-z0-9_]*)[[:space:]]+\[NOTFOUND=return\]/\1/' /etc/nsswitch.conf; fi
+    # authselect fait un lien de ce fichier.
+    if [ -e /etc/nsswitch.conf ]; then sed -i -E --follow-symlinks '/^hosts:/s/(mdns[a-z0-9_]*)[[:space:]]+\[NOTFOUND=return\]/\1/' /etc/nsswitch.conf; fi
 }
 
 # Les contrôleurs annoncent souvent une précision que ces clients refusent d'origine.
@@ -356,10 +357,12 @@ ntl_domain_time() {
 ntl_domain_clock() {
     local host=${NTL_DOM[server]:-${NTL_DOM[domain]}} text now gap
     ntl_live || return 0
+    # Le contrôleur garde la liaison ouverte : la lecture s'arrête d'elle-même.
     # shellcheck disable=SC2016
     text=$(timeout 10 bash -c 'exec 3<>"/dev/tcp/$1/389" &&
         printf "\x30\x32\x02\x01\x01\x63\x2d\x04\x00\x0a\x01\x00\x0a\x01\x00\x02\x01\x00\x02\x01\x00\x01\x01\x00\x87\x0bobjectClass\x30\x0d\x04\x0bcurrentTime" >&3 &&
-        timeout 3 cat <&3' _ "$host" 2>/dev/null | tr -c '0-9Z.' '\n' | grep -m 1 -oE '^[0-9]{14}\.0Z') || return 0
+        { timeout 2 cat <&3 || true; }' _ "$host" 2>/dev/null | tr -c '0-9Z.' '\n' | sed -nE 's/^([0-9]{14})\.0Z.*/\1/p') || return 0
+    [ -n "$text" ] || return 0
     now=$(date -u -d "${text:0:8} ${text:8:2}:${text:10:2}:${text:12:2}" +%s) || return 0
     gap=$((now - $(date +%s)))
     if [ "${gap#-}" -lt 60 ]; then return 0; fi
