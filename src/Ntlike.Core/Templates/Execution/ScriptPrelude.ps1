@@ -307,7 +307,7 @@ function Stop-NtlProcessTree {
 }
 
 function Receive-NtlProcessLine {
-    param([AllowEmptyString()][string]$Line, [hashtable]$Run, [string]$OutputKind, [switch]$Quiet)
+    param([AllowEmptyString()][string]$Line, [hashtable]$Run, [string]$OutputKind, [switch]$PowerShell, [switch]$Quiet)
     $Run['Lines'].Add($Line)
     if ($OutputKind -eq 'Dism') {
         $progress = [regex]::Match($Line, '^\s*\[[=\s]*(\d{1,3}(?:[.,]\d+)?)\s*%[=\s]*\]\s*$')
@@ -331,6 +331,10 @@ function Receive-NtlProcessLine {
     $text = $Line.TrimEnd()
     if ($text.StartsWith('AVERTISSEMENT : ', [System.StringComparison]::Ordinal)) {
         Add-NtlWarning -Message $text.Substring(16)
+        return
+    }
+    if ($PowerShell -and $text.StartsWith('WARNING: ', [System.StringComparison]::Ordinal)) {
+        Add-NtlWarning -Message $text.Substring(9)
         return
     }
     $Run['Tail'].Add($text)
@@ -509,7 +513,7 @@ function Start-NtlProcessCore {
                     $stream['Task'] = $null
                 }
                 foreach ($line in $lines) {
-                    Receive-NtlProcessLine -Line $line -Run $run -OutputKind $OutputKind -Quiet:$Quiet
+                    Receive-NtlProcessLine -Line $line -Run $run -OutputKind $OutputKind -PowerShell:($FileName -eq $script:NtlPowerShell) -Quiet:$Quiet
                 }
                 # Un programme bavard ne doit empêcher ni l'annulation ni le délai maximal.
                 if ([DateTime]::UtcNow -lt $nextCheck) {
@@ -699,6 +703,7 @@ function New-NtlTemporaryPath {
 # l'exécuteur natif (exit, variables et préférences isolés). -NewLine rétablit
 # les fins de ligne d'origine du texte transmis par ici-chaîne. -OutputKind Dism :
 # progression et lignes « Error: 0x... » de dism.exe lues dans la sortie du script.
+# NtlScriptOpen et NtlScriptClose : avertissements du script sur une ligne chacun.
 function Invoke-NtlPowerShellScript {
     param(
         [Parameter(Mandatory = $true)][string]$StepId,
@@ -719,8 +724,9 @@ function Invoke-NtlPowerShellScript {
     else {
         $Text = $Text -replace "`r?`n", "`r`n"
     }
+    $lineEnd = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $path = New-NtlTemporaryPath -Prefix $StepId -Extension '.ps1'
-    [System.IO.File]::WriteAllText($path, $Text, $script:NtlUtf8Bom)
+    [System.IO.File]::WriteAllText($path, $script:NtlScriptOpen + $Text + $lineEnd + $script:NtlScriptClose, $script:NtlUtf8Bom)
     $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (ConvertTo-NtlArgument -Value $path)
     $script:NtlLastProcessOk = $false
     try {

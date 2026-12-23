@@ -123,7 +123,7 @@ public sealed class PlanExecutorEdgeTests
                 @"C:\NTLike\Temp\Scripts\" + new string('x', 80) + ".ps1",
             ],
             paths);
-        Assert.Equal(["1", "2", "3", "4", "5", "6"], paths.Select(p => scripts[p].Content));
+        Assert.Equal(new[] { "1", "2", "3", "4", "5", "6" }.Select(ScriptWarnings.Wrap), paths.Select(p => scripts[p].Content));
     }
 
     [Fact]

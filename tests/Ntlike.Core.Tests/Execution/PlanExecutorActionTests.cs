@@ -179,7 +179,7 @@ public sealed class PlanExecutorActionTests
             ],
             _runner.CommandLines);
         Assert.Equal(TimeSpan.FromSeconds(60), _runner.Requests[0].Timeout);
-        Assert.Equal(new MemoryFile("Write-Output 'é'", TextFileEncoding.Utf8Bom), scripts[@"C:\NTLike\Temp\Scripts\install_1_post_setup.ps1"]);
+        Assert.Equal(new MemoryFile(ScriptWarnings.Wrap("Write-Output 'é'"), TextFileEncoding.Utf8Bom), scripts[@"C:\NTLike\Temp\Scripts\install_1_post_setup.ps1"]);
         Assert.False(_files.FileExists(@"C:\NTLike\Temp\Scripts\install_1_post_setup.ps1"));
     }
 
