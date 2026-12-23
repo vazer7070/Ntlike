@@ -39,6 +39,22 @@ public static partial class XamlInspector
             .Select(e => (string?)e.Attribute(XamlNs + "Key"))
             .OfType<string>();
 
+    /// <summary>Dictionnaires fusionnés dans un fichier, et ceux que ces dictionnaires fusionnent à leur tour.</summary>
+    public static IReadOnlyCollection<string> AllMergedFiles(string file)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var next = new Stack<string>([file]);
+        while (next.TryPop(out var current))
+        {
+            foreach (var merged in MergedFiles(current, Load(current)).Where(found.Add))
+            {
+                next.Push(merged);
+            }
+        }
+
+        return found;
+    }
+
     /// <summary>Dictionnaires de ressources du projet fusionnés dans un fichier (<c>&lt;ResourceDictionary Source="Autre.xaml" /&gt;</c>).</summary>
     public static IEnumerable<string> MergedFiles(string file, XDocument document) =>
         document.Descendants()

@@ -26,7 +26,7 @@ public class LinuxPackageModuleTests
             "packages-upgrade",
             "packages-install", "packages-files", "packages-languages", "snaps-install", "flatpaks-install",
             "packages-hold", "packages-automatic-updates",
-            "repositories-finish", "packages-remove-last",
+            "repositories-finish", "packages-remove-last", "kernel-initramfs",
         ],
         steps.Select(s => s.Name));
     }

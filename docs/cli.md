@@ -411,7 +411,7 @@ ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --json -o plan.json
 | `editions`, `linuxImage` | Éditions ou image Linux de la source, comme dans [`info`](#ntlike-info) ; `editions` est vide si elles n'ont pas été lues. |
 | `stepCount`, `steps` | Étapes, dans l'ordre d'exécution. |
 | `steps[].number`, `id`, `title`, `target` | Numéro, identifiant (pour `--start-at`), titre et image concernée. |
-| `steps[].phase` | `prepare`, `mount`, `removeComponents`, `updates`, `enableFeatures`, `drivers`, `registry`, `settings`, `files`, `domain`, `postSetup`, `unattend`, `deployment`, `cleanup`, `unmount`, `export`, `bootImage`, `media`, `iso`, `artifacts`, `commands` ou `publish`. |
+| `steps[].phase` | `prepare`, `mount`, `removeComponents`, `updates`, `enableFeatures`, `drivers`, `registry`, `settings`, `files`, `domain`, `software`, `postSetup`, `unattend`, `deployment`, `cleanup`, `unmount`, `export`, `bootImage`, `media`, `iso`, `artifacts`, `commands` ou `publish`. |
 | `steps[].longRunning`, `optional` | Opération longue ; étape dont l'échec n'arrête pas le plan. |
 | `steps[].opensScope`, `closesScope` | Portée (image montée) ouverte ou fermée par l'étape. |
 | `steps[].actions`, `finally`, `rollback` | Actions, actions toujours exécutées, retours arrière. |
