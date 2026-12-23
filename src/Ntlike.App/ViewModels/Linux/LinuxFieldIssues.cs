@@ -22,6 +22,8 @@ internal sealed class LinuxFieldIssues(ProjectSession session, string prefix)
         return field;
     }
 
+    public void Track(string property, Action<FieldIssue?> show) => _targets.Add(property, show);
+
     public IssueSlot Slot(string property)
     {
         var slot = new IssueSlot();

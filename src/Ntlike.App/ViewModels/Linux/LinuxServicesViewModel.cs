@@ -200,6 +200,12 @@ public sealed partial class LinuxServicesViewModel : AdditionPageViewModel
         {
             await Task.Delay(EditDelay, token);
             ShowChoices();
+
+            // Un doublon concerne aussi les autres éléments.
+            foreach (var list in Lists)
+            {
+                list.InspectAll();
+            }
         });
     }
 

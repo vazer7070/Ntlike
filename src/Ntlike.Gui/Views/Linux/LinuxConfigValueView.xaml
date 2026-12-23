@@ -1,0 +1,26 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxConfigValueView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Valeur d'un fichier de configuration (DataContext : LinuxConfigValueViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding File}" />
+    <post:TextFieldView DataContext="{Binding ConfigSection}" />
+    <post:TextFieldView DataContext="{Binding Key}" />
+    <CheckBox Content="Retirer la clé" Style="{StaticResource DetailCheck}" IsChecked="{Binding IsRemoval}" />
+    <post:TextFieldView DataContext="{Binding Value}" />
+    <TextBlock Text="{Binding CurrentText}" Style="{StaticResource CaptionText}" Margin="0,4,0,0" Visibility="{Binding CurrentText, Converter={StaticResource NullToVisibility}}" />
+    <TextBlock Text="Écriture" Style="{StaticResource LabelText}" />
+    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Separators}" SelectedValue="{Binding Separator}" AutomationProperties.Name="Écriture" />
+    <post:FieldIssueLine DataContext="{Binding SeparatorIssue.Issue}" />
+  </StackPanel>
+</UserControl>
