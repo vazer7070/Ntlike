@@ -124,7 +124,7 @@ jobs:
     name: Images Linux avec WSL 2
     if: inputs.mode == 'linux'
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -134,9 +134,11 @@ jobs:
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Essai
         shell: pwsh
+        env:
+          VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          ./tests/EndToEnd/linux/Test-Wsl.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wsl -ReportDirectory D:\ntlike\rapport -Force
+          ./tests/EndToEnd/linux/Test-Wsl.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wsl -ReportDirectory D:\ntlike\rapport -Force -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
       - name: Upload report
         if: always()

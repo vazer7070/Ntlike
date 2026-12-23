@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Media;
 using Ntlike.Core.Linux.Images;
@@ -16,7 +17,7 @@ namespace Ntlike.App.Tests.ViewModels.Linux;
 public sealed class LinuxMediaViewModelTests
 {
     [Fact]
-    public async Task Entries_of_the_menu_are_removed_one_by_one_or_with_a_pattern()
+    public void Entries_of_the_menu_are_removed_one_by_one_or_with_a_pattern() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
         var page = await bench.OpenAsync();
@@ -35,10 +36,10 @@ public sealed class LinuxMediaViewModelTests
         page.Entries[0].IsRemoved = false;
         Assert.Equal(titles.Skip(1), bench.Media.RemoveEntries);
         Assert.Contains(page.MenuDefault.Choices, c => c.Value == titles[0]);
-    }
+    });
 
     [Fact]
-    public async Task Every_property_is_written_at_once()
+    public void Every_property_is_written_at_once() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
         var page = await bench.OpenAsync();
@@ -73,10 +74,10 @@ public sealed class LinuxMediaViewModelTests
         page.MenuTimeout.Text = "abc";
         Assert.Equal("Nombre entier attendu.", page.MenuTimeout.Issue?.Message);
         Assert.Equal(-1, media.MenuTimeout);
-    }
+    });
 
     [Fact]
-    public async Task Embedding_is_offered_when_the_installer_applies_the_changes()
+    public void Embedding_is_offered_when_the_installer_applies_the_changes() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
         var page = await bench.OpenAsync();
@@ -86,10 +87,10 @@ public sealed class LinuxMediaViewModelTests
         Assert.True(page.HasEmbedding);
         bench.Host.Session.LinuxImage = null;
         Assert.True(page.HasEmbedding);
-    }
+    });
 
     [Fact]
-    public async Task Remarks_stand_next_to_their_field()
+    public void Remarks_stand_next_to_their_field() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
         var page = await bench.OpenAsync();
@@ -102,10 +103,10 @@ public sealed class LinuxMediaViewModelTests
         Assert.Equal("Fichier introuvable.", page.Packages.Rows[0].Issue?.Message);
         Assert.Equal(IssueSeverity.Error, page.Packages.Rows[1].Issue?.Severity);
         Assert.Equal(IssueSeverity.Warning, page.MenuDefault.Field.Issue?.Severity);
-    }
+    });
 
     [Fact]
-    public async Task The_tree_shows_and_edits_what_the_preset_does()
+    public void The_tree_shows_and_edits_what_the_preset_does() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
         var page = await bench.OpenAsync();
@@ -135,10 +136,10 @@ public sealed class LinuxMediaViewModelTests
 
         page.Removals.RemoveCommand.Execute(page.Removals.Rows[0]);
         Assert.False(Row(explorer, "/pool/main/a.deb").IsRemoved);
-    }
+    });
 
     [Fact]
-    public async Task Additions_take_their_place_in_the_tree()
+    public void Additions_take_their_place_in_the_tree() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
         var page = await bench.OpenAsync();
@@ -158,10 +159,10 @@ public sealed class LinuxMediaViewModelTests
         explorer.RestoreCommand.Execute(null);
         Assert.Empty(bench.Media.Copy);
         Assert.Null(Row(explorer, "/md5sum.txt").Choice);
-    }
+    });
 
     [Fact]
-    public async Task A_search_crosses_the_folders()
+    public void A_search_crosses_the_folders() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
         var explorer = (await bench.OpenAsync()).Explorer;
@@ -169,10 +170,10 @@ public sealed class LinuxMediaViewModelTests
         Assert.Equal(["/pool/main/a.deb", "/pool/main/b.deb"], explorer.Rows.Select(r => r.Path));
         explorer.Search = string.Empty;
         Assert.Equal(3, explorer.Rows.Count);
-    }
+    });
 
     [Fact]
-    public async Task Another_image_or_preset_is_read_again()
+    public void Another_image_or_preset_is_read_again() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
         var page = await bench.OpenAsync();
@@ -193,10 +194,10 @@ public sealed class LinuxMediaViewModelTests
         await page.Inspection;
         Assert.Equal((false, "Aucune image"), (page.HasEntries, page.Explorer.EmptyText));
         Assert.Empty(page.Explorer.Rows);
-    }
+    });
 
     [Fact]
-    public async Task A_failed_reading_is_shown_and_a_missing_image_is_not_an_error()
+    public void A_failed_reading_is_shown_and_a_missing_image_is_not_an_error() => UiThread.Run(async () =>
     {
         using var bench = new Bench { Failure = new InvalidDataException("Image abîmée.") };
         var explorer = (await bench.OpenAsync()).Explorer;
@@ -206,7 +207,7 @@ public sealed class LinuxMediaViewModelTests
         using var missing = new Bench { Failure = new FileNotFoundException() };
         explorer = (await missing.OpenAsync()).Explorer;
         Assert.Equal((null, "Image introuvable"), (explorer.Error, explorer.EmptyText));
-    }
+    });
 
     private static LinuxMediaRow Row(LinuxMediaExplorerViewModel explorer, string path) => explorer.Rows.Single(r => r.Path == path);
 

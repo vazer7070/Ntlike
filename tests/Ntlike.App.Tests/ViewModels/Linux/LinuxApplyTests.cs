@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Tests.ViewModels.Finish;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Execution;
@@ -14,7 +15,7 @@ namespace Ntlike.App.Tests.ViewModels.Linux;
 public sealed class LinuxApplyTests
 {
     [Fact]
-    public async Task The_plan_is_shown_run_and_exported_without_windows()
+    public void The_plan_is_shown_run_and_exported_without_windows() => UiThread.Run(async () =>
     {
         var linux = new FakeLinuxHost();
         using var host = Open(linux);
@@ -42,10 +43,10 @@ public sealed class LinuxApplyTests
         await page.ExportScriptCommand.ExecuteAsync(null);
         Assert.StartsWith("#!/bin/bash", await File.ReadAllTextAsync(page.ExportedScript!.Path));
         Assert.StartsWith("essai ", page.ExportedScript.LaunchCommand);
-    }
+    });
 
     [Fact]
-    public async Task A_missing_host_and_a_wrong_name_open_their_pages()
+    public void A_missing_host_and_a_wrong_name_open_their_pages() => UiThread.Run(async () =>
     {
         using var host = Open(new FakeLinuxHost { Problem = "WSL 2 n'est pas installé" });
         host.Session.Preset.Linux.Packages.Remove.Add("paquet interdit");
@@ -57,7 +58,7 @@ public sealed class LinuxApplyTests
         Assert.True(page.SimulateCommand.CanExecute(null));
         var issue = page.IssueGroups.SelectMany(g => g.Issues).Single(i => i.Code == "NTL-LPKG-101");
         Assert.Equal(nameof(LinuxPackagesViewModel), issue.Page!.PageTypeName);
-    }
+    });
 
     private static FinishHost Open(ILinuxHost linux)
     {

@@ -110,7 +110,7 @@ function Write-Preset([string] $Path) {
     $preset = [ordered]@{
         schemaVersion = 1; name = 'Essai WSL'; system = 'linux'
         linux = [ordered]@{
-            packages = @{ remove = @('snapd') }
+            packages = [ordered]@{ install = @('tree'); remove = @('snapd') }
             files = [ordered]@{ write = @(@{ path = '/etc/ntlike-essai'; content = "$text`n" }); remove = @('/usr/share/doc') }
         }
     }
@@ -124,7 +124,7 @@ function Get-Result([string] $Workspace) {
     $result.FullName
 }
 
-# Lit le résultat avec les outils de Linux : le fichier demandé est dans une couche, à l'octet près.
+# Lit le résultat avec les outils de Linux : le fichier et le paquet demandés sont dans une couche.
 function Confirm-Result([string] $LinuxPath) {
     $check = Invoke-Linux @"
 set -euo pipefail
@@ -139,7 +139,10 @@ if [[ `$result == *.iso ]]; then
     xorriso -indev "`$result" -report_el_torito plain 2>/dev/null | grep -i 'boot img' | head -4 || true
 fi
 for layer in "`${layers[@]}"; do
-    if [[ `$(unsquashfs -cat "`$layer" etc/ntlike-essai 2>/dev/null) == "`$expected" ]]; then echo "fichier lu dans `${layer##*/}"; exit 0; fi
+    [[ `$(unsquashfs -cat "`$layer" etc/ntlike-essai 2>/dev/null) == "`$expected" ]] || continue
+    [[ `$(unsquashfs -l "`$layer" usr/bin/tree 2>/dev/null) == *usr/bin/tree* ]] || { echo "paquet tree absent de `${layer##*/}"; exit 1; }
+    echo "fichier et paquet lus dans `${layer##*/}"
+    exit 0
 done
 echo "fichier absent de `${#layers[@]} couche(s)"
 exit 1
