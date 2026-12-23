@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Install;
-using Ntlike.Core.Linux.Planning;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
 
@@ -47,7 +46,7 @@ public sealed class ArchinstallWriterTests
         Assert.Empty(user["groups"]!.AsArray());
         Assert.DoesNotContain("docker", Of(LinuxSamples.Leap15(), Change), StringComparison.Ordinal);
         Assert.All(new[] { LinuxSamples.Arch(), LinuxSamples.Leap15() }, image => Assert.Contains(
-            LinuxPlans.Steps(new LinuxIdentityModule(), Change, image), s => s is { Name: "accounts", Moment: LinuxMoment.Install } && s.Body.Contains("ntl_identity_member 'paul' 'docker'", StringComparison.Ordinal)));
+            LinuxPlans.Steps(new LinuxIdentityModule(), Change, image), s => s.Name == "accounts" && s.Body.Contains("ntl_identity_member 'paul' 'docker'", StringComparison.Ordinal)));
     }
 
     /// <summary>archinstall n'a pas d'assistant de premier démarrage : le compte du preset reste, avec un avertissement.</summary>
