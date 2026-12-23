@@ -9,12 +9,12 @@ using Ntlike.Tests.Shared;
 namespace Ntlike.Core.Tests.Linux.Images;
 
 /// <summary>
-/// Systèmes de fichiers et disques lus sans montage. Les images de <c>TestData/linux</c> viennent des outils officiels (squashfs-tools 4.6,
+/// Systèmes de fichiers et disques lus sans montage. Les images de <c>TestData/Linux/images</c> viennent des outils officiels (squashfs-tools 4.6,
 /// erofs-utils, e2fsprogs, qemu-img), toutes à partir du même contenu, dont la liste et les empreintes ont été relevées par le noyau Linux.
 /// </summary>
 public sealed class ImageFileSystemTests
 {
-    private static readonly string Data = Path.Combine(AppContext.BaseDirectory, "TestData", "linux");
+    private static readonly string Data = Path.Combine(AppContext.BaseDirectory, "TestData", "Linux", "images");
 
     public static TheoryData<string> Images => [.. Directory.GetFiles(Data).Select(f => Path.GetFileName(f)[..^3]).Where(f => !f.StartsWith("disk-", StringComparison.Ordinal))];
 

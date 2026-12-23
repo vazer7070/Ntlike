@@ -293,7 +293,7 @@ public sealed class LinuxImageProbeTests : IDisposable
         }
     }
 
-    /// <summary>Fichier .xz sans compression ni contrôle, pour essayer le découpage du format ; les vraies données sont dans <c>TestData/linux</c>.</summary>
+    /// <summary>Fichier .xz sans compression ni contrôle, pour essayer le découpage du format ; les vraies données sont dans <c>TestData/Linux/images</c>.</summary>
     private static void WriteStoredXz(byte[] data, Stream output)
     {
         byte[] flags = [0, 0];
