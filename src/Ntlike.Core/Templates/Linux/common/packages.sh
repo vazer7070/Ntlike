@@ -42,7 +42,7 @@ ntl_packages_remove() {
         if grep -q '^last	yes$' "$work/request"; then ntl_postpone_base "$work"; else ntl_warn "Des paquets de base partent avec cette demande."; fi
     fi
     ntl_apply_effect "$work"
-    rm -rf -- "$work"
+    rm -rf -- "${work:?}"
 }
 
 # Retraits que ntl_packages_remove a remis à la fin.
@@ -55,7 +55,7 @@ ntl_packages_remove_last() {
     ntl_packages_table >"$work/table"
     ntl_packages_effect "$work/table" <"$work/request" >"$work/effect"
     ntl_apply_effect "$work"
-    rm -rf -- "$work" 2>/dev/null || true
+    rm -rf -- "${work:?}" 2>/dev/null || true
 }
 
 ntl_reaches_base() { ntl_awk -F '\t' 'NR == FNR { base[$1] = 1; next } $1 != "idle" && $1 != "absent" && $2 in base { found = 1 } END { exit !found }' "$2" "$1"; }
@@ -197,7 +197,7 @@ ntl_empty_debian() {
     done
     ntl_dpkg --purge --force-depends "$@" || ntl_warn "Retrait incomplet : $*"
     if dpkg --install "$work"/*.deb >/dev/null; then apt-mark hold "$@" >/dev/null; else ntl_warn "Dépendances non remplacées : $*"; fi
-    rm -rf -- "$work"
+    rm -rf -- "${work:?}"
 }
 
 # rpm et pacman : les fichiers partent, l'entrée de la base reste ; le paquet est gardé à sa version pour ne pas revenir.
@@ -220,9 +220,9 @@ ntl_empty_files() {
         if [ -d "$path" ] && [ ! -L "$path" ]; then rmdir -- "$path" 2>/dev/null || true; continue; fi
         [ -e "$path" ] || [ -L "$path" ] || continue
         if [ "$1" = rpm ]; then owners=$(rpm -qf "$path" 2>/dev/null | wc -l); else owners=1; fi
-        [ "$owners" -gt 1 ] || rm -f -- "$path"
+        [ "$owners" -gt 1 ] || rm -f -- "${path:?}"
     done <"$work"
-    rm -f -- "$work"
+    rm -f -- "${work:?}"
 }
 
 # ntl_paths_remove MOTIF… : fichiers et dossiers effacés après le retrait d'un groupe ; « * » accepté.
@@ -233,7 +233,7 @@ ntl_paths_remove() {
             [ -e "$path" ] || [ -L "$path" ] || continue
             mounted=$(ntl_awk -v path="$path/" 'index($5 "/", path) == 1 { print $5 }' /proc/self/mountinfo)
             if [ -n "$mounted" ]; then ntl_warn "Dossier occupé : $path"; continue; fi
-            rm -rf --one-file-system -- "$path"
+            rm -rf --one-file-system -- "${path:?}"
         done < <(compgen -G "$pattern" || true)
     done
 }

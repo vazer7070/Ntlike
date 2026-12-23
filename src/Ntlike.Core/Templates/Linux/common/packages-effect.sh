@@ -185,7 +185,7 @@ END {
         printf "%s\t%s%s%s\t%s\t%s\t%s\t%s\t\n", p, ("A", p) in mark ? "a" : "", ("E", p) in mark ? "e" : "", ("H", p) in mark ? "h" : "", size[p], section[p], depends[p], recommends[p]
     }
 }' "$work/all" "$work/marks"
-    rm -rf -- "$work"
+    rm -rf -- "${work:?}"
 }
 
 ntl_table_arch() {

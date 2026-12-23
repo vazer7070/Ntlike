@@ -45,7 +45,7 @@ ntl_apt_update() {
     log=$(mktemp)
     if apt-get -q -o Acquire::Languages=none update --error-on=any 2>&1 | tee "$log"; then : >"$stamp"
     else grep -E '^(E|Err|W):?' "$log" | sort -u | head -n 5 | while IFS= read -r line; do ntl_warn "$line"; done; fi
-    rm -f -- "$log"
+    rm -f -- "${log:?}"
 }
 
 ntl_packages_refresh() {
@@ -80,7 +80,7 @@ ntl_packages_install() {
     recommended=$(ntl_values recommended "$work/request")
     ntl_packages_refresh
     "ntl_install_$NTL_FAMILY" "$work" "$recommended"
-    rm -rf -- "$work"
+    rm -rf -- "${work:?}"
     ntl_packages_check
 }
 
@@ -196,7 +196,7 @@ ntl_packages_upgrade() {
             printf 'Package: *\nPin: release a=*-security\nPin-Priority: 500\n\nPackage: *\nPin: release *\nPin-Priority: 50\n' >"$pins/security"
             if [ -e /etc/apt/preferences.d/ntlike-packages ]; then { echo; cat /etc/apt/preferences.d/ntlike-packages; } >>"$pins/security"; fi
             apt-get -y -q -o Dir::Etc::Preferences="$pins/security" -o Dir::Etc::PreferencesParts="$pins/none" --with-new-pkgs upgrade
-            rm -rf -- "$pins" ;;
+            rm -rf -- "${pins:?}" ;;
         redhat:all) ntl_dnf upgrade ;;
         redhat:security) ntl_dnf --security upgrade ;;
         suse:all) if [ "$NTL_ID" = opensuse-tumbleweed ]; then ntl_zypper dist-upgrade --auto-agree-with-licenses; else ntl_zypper update --auto-agree-with-licenses; fi ;;
@@ -221,8 +221,7 @@ skip && $0 == "# fin " key { skip = 0; next }
 skip { next }
 { print }
 $0 == section && ENVIRON["NTL_TEXT"] != "" && !done++ { print "# ntlike " key "\n" ENVIRON["NTL_TEXT"] "\n# fin " key }' "$file" >"$file.new"
-    cat "$file.new" >"$file"
-    rm -f "$file.new"
+    ntl_replace "$file"
 }
 
 ntl_joined() { local separator=$1; shift; ntl_lines "$@" | ntl_awk -v separator="$separator" '{ printf "%s%s", (NR > 1 ? separator : ""), $0 }'; }
@@ -235,7 +234,7 @@ ntl_packages_rules() {
     mapfile -t held < <(ntl_values hold "$work" | grep -v = || true)
     mapfile -t versions < <(ntl_values hold "$work" | grep '=' || true)
     mapfile -t blocked < <(ntl_values block "$work")
-    rm -f "$work"
+    rm -f "${work:?}"
     case $NTL_FAMILY in
         debian)
             {
@@ -322,8 +321,7 @@ ntl_versionlock() {
                 ntl_lock_condition '<' "$(printf '%s' "$version" | ntl_awk '{ match($0, /[0-9]+$/); print substr($0, 1, RSTART - 1) (substr($0, RSTART) + 1) }')" >>"$file.new" ;;
             *) ntl_lock_condition '=' "$version" >>"$file.new" ;;
         esac
-        cat "$file.new" >"$file"
-        rm -f "$file.new"
+        ntl_replace "$file"
         return 0
     fi
     file=/etc/dnf/plugins/versionlock.list
@@ -335,8 +333,7 @@ ntl_versionlock() {
     case $version in *:*-*) ;; *) version="$version-*" ;; esac
     ntl_awk -v name="$name-" 'index($0, name) != 1 || substr($0, length(name) + 1, 1) !~ /[0-9*]/' "$file" >"$file.new"
     printf '%s-%s.*\n' "$name" "$version" >>"$file.new"
-    cat "$file.new" >"$file"
-    rm -f "$file.new"
+    ntl_replace "$file"
 }
 
 ntl_lock_condition() { printf '[[packages.conditions]]\nkey = "evr"\ncomparator = "%s"\nvalue = "%s"\n' "$1" "$2"; }
@@ -349,7 +346,7 @@ ntl_zypper_lock() {
         [ -z "$2" ] || printf 'version: != %s\n' "$2"
     } >"$file.new"
     ntl_store "$file" <"$file.new"
-    rm -f "$file.new"
+    rm -f "${file:?}.new"
 }
 
 # ---- Fichiers refusés
@@ -380,7 +377,7 @@ ntl_files_exclude() {
     while IFS= read -r pattern; do
         while IFS= read -r path; do ntl_exclude_delete "$path" "${kept[@]}"; done < <(compgen -G "$pattern" || true)
     done <"$work/exclude"
-    rm -rf -- "$work"
+    rm -rf -- "${work:?}"
 }
 
 # ntl_exclude_delete CHEMIN MOTIF… : efface un élément, sauf ce que désignent les motifs gardés.
@@ -393,11 +390,11 @@ ntl_exclude_delete() {
         # Un motif gardé peut désigner un élément de ce dossier.
         if [[ $pattern == "$path"/* ]]; then below=1; fi
     done
-    if [ -z "$below" ] || [ ! -d "$path" ]; then rm -rf --one-file-system -- "$path"; return 0; fi
+    if [ -z "$below" ] || [ ! -d "$path" ]; then rm -rf --one-file-system -- "${path:?}"; return 0; fi
     while IFS= read -r file; do
         # shellcheck disable=SC2053
         for pattern in "$@"; do if [[ $file == $pattern || $file == $pattern/* ]]; then continue 2; fi; done
-        rm -f -- "$file"
+        rm -f -- "${file:?}"
     done < <(find "$path" ! -type d)
     find "$path" -depth -type d -empty -delete
 }
@@ -493,7 +490,7 @@ ntl_install_known() {
             mapfile -t known < <(while IFS= read -r name; do if pacman -Si "$name" >/dev/null 2>&1; then printf '%s\n' "$name"; fi; done <"$all")
             [ "${#known[@]}" -eq 0 ] || ntl_pacman_add -S --needed "${known[@]}" ;;
     esac
-    rm -f "$all"
+    rm -f "${all:?}"
 }
 
 # ---- Mises à jour faites seules par le poste
@@ -543,7 +540,7 @@ ntl_updates_timer() {
     local command=$3 unit=/etc/systemd/system/ntlike-updates
     if [ "$1" = none ]; then
         systemctl disable ntlike-updates.timer >/dev/null 2>&1 || true
-        rm -f "$unit.service" "$unit.timer"
+        rm -f "${unit:?}.service" "$unit.timer"
         return 0
     fi
     [ "$1" != security ] || command=$2
