@@ -29,7 +29,7 @@ public sealed class LinuxAnswers
         OwnHostName = First(profile?.HostName);
         HostName = LinuxAccounts.InstallerHostName(OwnHostName ?? identity.HostName);
         Account = install.Oem ? null : identity.Accounts.FirstOrDefault(LinuxAccounts.IsOrdinary);
-        Storage = LinuxStorage.Of(Install);
+        Storage = LinuxStorage.Of(Install, context.Image.Installer);
         Questions = install.Questions.Where(q => !string.IsNullOrWhiteSpace(q)).Select(q => q.Trim()).Distinct(StringComparer.Ordinal).ToList();
     }
 

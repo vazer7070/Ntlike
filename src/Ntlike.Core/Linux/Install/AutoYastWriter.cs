@@ -342,8 +342,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         // YaST ajoute les partitions de démarrage que le poste exige ; elles ne sont écrites que si le preset en donne la taille.
         foreach (var volume in storage.Volumes.Where(v => !v.IsLogical && v.Kind != LinuxVolumeKind.BiosBoot && (v.Kind != LinuxVolumeKind.Efi || v.Partition is not null || install.EfiMegabytes is not null)))
         {
-            var isLocked = volume.Kind is LinuxVolumeKind.Data or LinuxVolumeKind.Swap;
-            (level is null || volume.Kind == LinuxVolumeKind.Efi ? lists[volume.Disk] : array).Add(Volume(volume, isLocked ? passphrase : null, null));
+            (level is null || volume.Kind == LinuxVolumeKind.Efi ? lists[volume.Disk] : array).Add(Volume(volume, volume.IsEncrypted ? passphrase : null, null));
         }
 
         if (storage.HasGroup)

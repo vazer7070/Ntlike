@@ -274,7 +274,7 @@ public sealed partial class LinuxInstallViewModel : AdditionPageViewModel
     protected override void OnSessionChanged()
     {
         base.OnSessionChanged();
-        Variant.Choices = Variants();
+        Show();
         if (IsActive)
         {
             _ = _fields.CheckAsync(TimeSpan.Zero);
@@ -287,7 +287,7 @@ public sealed partial class LinuxInstallViewModel : AdditionPageViewModel
     private void Show()
     {
         Variant.Choices = Variants();
-        Disks = LinuxDiskBarViewModel.Of(Model);
+        Disks = LinuxDiskBarViewModel.Of(Model, Session.LinuxImage?.Installer ?? LinuxInstaller.None);
         OnPropertyChanged(nameof(IsCustom));
     }
 

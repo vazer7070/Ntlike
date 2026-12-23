@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
@@ -167,7 +168,8 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var mounts = new HashSet<string>(StringComparer.Ordinal);
-        var count = LinuxStorage.Of(install).Disks.Count;
+        var storage = LinuxStorage.Of(install, context.Image?.Installer ?? LinuxInstaller.None);
+        var count = storage.Disks.Count;
         for (var i = 0; i < partitions.Count; i++)
         {
             var (partition, place) = (partitions[i], PresetPath.Index(list, i));
@@ -204,11 +206,19 @@ public sealed partial class LinuxInstallModule : LinuxModule
             CheckFileSystem(context, partition.FileSystem, place + ".fileSystem");
         }
 
-        foreach (var group in LinuxStorage.Of(install).Volumes
-            .Where(v => v.Megabytes is null && v.Partition is not null && string.IsNullOrWhiteSpace(v.Partition.Device))
-            .GroupBy(v => v.IsLogical ? 0 : v.Disk).Where(g => g.Count() > 1))
+        foreach (var volume in storage.Volumes.Where(v => storage.IsEncrypted && v is { IsEncrypted: false, Kind: LinuxVolumeKind.Data or LinuxVolumeKind.Swap }))
         {
-            context.Error("NTL-LINS-116", PresetPath.Index(list, partitions.IndexOf(group.Last().Partition!)) + ".megabytes", "Une seule partition peut prendre tout le reste.");
+            context.Warn("NTL-LINS-118", PresetPath.Index(list, partitions.IndexOf(volume.Partition!)) + ".keep", $"Partition « {ShortText.Cut(volume.Mount.Length > 0 ? volume.Mount : "swap", 40)} » gardée : elle ne sera pas chiffrée.");
+        }
+
+        // Le groupe LVM prend aussi le reste de chacun de ses disques : le premier, ou tous s'il y en a plusieurs. Un RAID n'en fait qu'un.
+        foreach (var group in storage.Volumes
+            .Where(v => v.Megabytes is null && v.Partition is not null && string.IsNullOrWhiteSpace(v.Partition.Device))
+            .GroupBy(v => v.IsLogical ? 0 : storage.Raid != LinuxRaid.None ? 1 : v.Disk).Where(g => g.Count() > 1 || (g.Key > 0 && storage.HasGroup)))
+        {
+            context.Error(
+                "NTL-LINS-116", PresetPath.Index(list, partitions.IndexOf(group.Last().Partition!)) + ".megabytes", "Une seule partition peut prendre tout le reste.",
+                group.Count() == 1 ? "Le groupe LVM le prend déjà sur ce disque." : null);
         }
     }
 

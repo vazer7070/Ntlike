@@ -30,6 +30,11 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-114 installeur"] = LinuxRuleCase.Of("NTL-LINS-114", Warning, "install.enabled", l => Enable(l), new() { Kind = LinuxSamples.UbuntuDesktop().Kind }),
         ["LINS-115 disque"] = LinuxRuleCase.Of("NTL-LINS-115", Warning, "install.partitions[1].disk", l => { Partition(l, "/"); Partition(l, "/home").Disk = 2; }),
         ["LINS-116 deux fois le reste"] = LinuxRuleCase.Of("NTL-LINS-116", Error, "install.partitions[1].megabytes", l => { Partition(l, "/"); Partition(l, "/home"); }),
+        ["LINS-116 à côté du groupe LVM"] = LinuxRuleCase.Of(
+            "NTL-LINS-116", Error, "install.partitions[1].megabytes", l => { Partition(l, "/").Lvm = true; l.Install.Partitions[0].Megabytes = 9000; Partition(l, "/srv").Lvm = false; }),
+        ["LINS-118 partition gardée"] = LinuxRuleCase.Of(
+            "NTL-LINS-118", Warning, "install.partitions[1].keep",
+            l => { l.Install.DiskPassphrase = Secret(); Partition(l, "/"); Partition(l, "/home").Keep = true; l.Install.Partitions[1].Device = "donnees"; }),
         ["LINS-117 système de fichiers"] = LinuxRuleCase.Of("NTL-LINS-117", Warning, "install.fileSystem", l => l.Install.FileSystem = "reiserfs"),
         ["LINS-120 question gardée"] = LinuxRuleCase.Of(
             "NTL-LINS-120", Warning, "install.keepExisting", l => { Enable(l).KeepExisting = true; l.Install.Layout = LinuxDiskLayout.Lvm; }, LinuxSamples.DebianInstaller()),

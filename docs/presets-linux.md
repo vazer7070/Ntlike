@@ -492,7 +492,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `partitions[].label` | Étiquette du système de fichiers. |
 | `partitions[].options` | Options de montage (`noatime,nodev`). |
 | `partitions[].disk` | Numéro du disque choisi, à partir de 1 : le principal, puis les autres dans l'ordre ; par défaut `1`. |
-| `partitions[].lvm` | Dans le groupe LVM ; null = oui si le disque est chiffré ou si `volumeGroup` est donné. |
+| `partitions[].lvm` | Dans le groupe LVM ; null = oui si le disque est chiffré ou si `volumeGroup` est donné. Hors du groupe, elle est chiffrée à part ; les installeurs de Debian et de Mint l'y laissent. |
 | `updates` | Installe les mises à jour pendant l'installation ; null = choix de l'installeur. |
 | `thirdParty` | Installe les pilotes propriétaires et les codecs. |
 | `mirror` | Miroir employé par l'installeur ; null = celui de `linux.repositories`, sinon le choix de l'installeur. |
@@ -508,7 +508,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `extra` | Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image) ; objet JSON pour Agama et archinstall, sections XML pour AutoYaST. |
 | `profiles` | Autres installations proposées dans le menu, chacune avec ses différences. |
 | `profiles[].name` | Titre dans le menu. |
-| `profiles[].hostName` | Nom de l'ordinateur. |
+| `profiles[].hostName` | Nom de l'ordinateur, avec les mêmes jetons ; null = celui de `linux.identity`. |
 | `profiles[].variant` | Variante installée ; null = celle de la première installation. |
 | `profiles[].layout` | Partitionnement du disque ; null = celui de la première installation. |
 | `profiles[].disk` | Disque ; null = celui de la première installation. |
@@ -691,8 +691,9 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-113` | Avertissement | Aucun compte : personne ne pourra ouvrir de session. |
 | `NTL-LINS-114` | Avertissement | L'installeur de cette image n'accepte pas de réponses de NTLike. |
 | `NTL-LINS-115` | Avertissement | Partition sur un disque qui n'est pas choisi. |
-| `NTL-LINS-116` | Erreur | Deux partitions prennent tout le reste. |
+| `NTL-LINS-116` | Erreur | Deux partitions, ou une partition et le groupe LVM, prennent tout le reste d'un disque. |
 | `NTL-LINS-117` | Avertissement | Système de fichiers inconnu de NTLike. |
+| `NTL-LINS-118` | Avertissement | Partition gardée d'un disque chiffré : elle reste en clair. |
 | `NTL-LINS-120` | Avertissement | L'installeur demandera où s'installer. |
 | `NTL-LINS-121` | Avertissement | L'installeur Debian ne partitionne que le premier disque. |
 | `NTL-LINS-122` | Erreur | L'installeur Debian ne sait pas créer de volume ZFS. |

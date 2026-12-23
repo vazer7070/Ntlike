@@ -426,9 +426,8 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         var array = new JsonArray();
         foreach (var volume in volumes)
         {
-            var isLocked = volume.Kind is LinuxVolumeKind.Data or LinuxVolumeKind.Swap;
             var place = level is null || volume.Kind == LinuxVolumeKind.Efi ? partitions[volume.Disk] : array;
-            place.Add((JsonNode)Volume(volume, isLocked ? passphrase : null, isPartition: true));
+            place.Add((JsonNode)Volume(volume, volume.IsEncrypted ? passphrase : null, isPartition: true));
         }
 
         var groups = new JsonArray();

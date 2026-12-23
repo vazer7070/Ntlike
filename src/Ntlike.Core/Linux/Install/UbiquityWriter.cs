@@ -95,7 +95,7 @@ public sealed class UbiquityWriter : LinuxAnswerWriter
     {
         ArgumentNullException.ThrowIfNull(context);
         var install = context.Options.Install;
-        var storage = LinuxStorage.Of(install);
+        var storage = LinuxStorage.Of(install, context.Image!.Installer);
         if (storage.Raid != LinuxRaid.None)
         {
             context.Error("NTL-LINS-123", "linux.install.raid", "L'installeur de cette image ne sait pas créer de RAID.");

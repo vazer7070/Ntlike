@@ -3,6 +3,7 @@ using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Install;
 using Ntlike.App.ViewModels.Linux.Rows;
 using Ntlike.App.ViewModels.PostSetup;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -152,6 +153,10 @@ public sealed class LinuxInstallViewModelTests
         Assert.Contains(bars[0].Parts, p => p is { Title: "/", Size: "1,5 Go" });
 
         Assert.Empty(LinuxDiskBarViewModel.Of(new LinuxInstallOptions { Layout = LinuxDiskLayout.Ask }));
+
+        var encrypted = new LinuxInstallOptions { DiskPassphrase = new() { Storage = SecretStorage.Prompt }, Layout = LinuxDiskLayout.Custom, Partitions = { new() { Mount = "/", Megabytes = 9000 }, new() { Mount = "/srv", Lvm = false } } };
+        Assert.Equal("ext4, chiffré", LinuxDiskBarViewModel.Of(encrypted)[0].Parts.Single(p => p.Title == "/srv").ToolTip);
+        Assert.Equal("ext4, LVM, chiffré", LinuxDiskBarViewModel.Of(encrypted, LinuxInstaller.DebianInstaller)[0].Parts.Single(p => p.Title == "/srv").ToolTip);
         Assert.All(LinuxDiskBarViewModel.Of(new LinuxInstallOptions { Layout = LinuxDiskLayout.Lvm })[0].Parts.Where(p => p.Title == "/"), p => Assert.True(p.IsLogical));
     }
 

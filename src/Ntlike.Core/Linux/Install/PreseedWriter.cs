@@ -69,7 +69,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
     {
         ArgumentNullException.ThrowIfNull(context);
         var install = context.Options.Install;
-        var storage = LinuxStorage.Of(install);
+        var storage = LinuxStorage.Of(install, context.Image!.Installer);
         if (PreseedStorage.MustAsk(storage))
         {
             context.Warn("NTL-LINS-120", "linux.install.keepExisting", "L'installeur Debian demandera où s'installer.", "Il ne garde des partitions sans question que pour une installation simple : sans LVM, RAID, chiffrement ni partition choisie.");
