@@ -34,6 +34,7 @@ public static class PresetSummary
                 fog.Enabled ? "préparation pour FOG" : null,
                 fog is { Enabled: true, InstallClient: true } ? "client FOG installé" : null,
                 fog is { Enabled: true, Publish.Enabled: true } ? "publication sur le serveur" : null,
+                fog is { Enabled: true, Menu.Enabled: true } ? "réglages du menu PXE" : null,
                 fog is { Enabled: true, Registration.Enabled: true } ? "inscription automatique" : null,
                 fog is { Enabled: true, ModelDrivers.Enabled: true } ? "pilotes par modèle" : null,
                 fog is { Enabled: true, Capture.Enabled: true } ? "capture automatique" : null);
@@ -85,6 +86,7 @@ public static class PresetSummary
         Add(
             IssuePages.Drivers,
             Count(drivers.Sources.Count(s => s is { Enabled: true }), "source de pilotes ajoutée", "sources de pilotes ajoutées"),
+            Count(drivers.Packs.Count(p => p is { Enabled: true }), "pack de pilotes ajouté", "packs de pilotes ajoutés"),
             Count(Filled(drivers.RemoveDrivers) + Filled(drivers.RemoveInboxDrivers), "pilote retiré", "pilotes retirés"));
 
         var features = preset.Features;
