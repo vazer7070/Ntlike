@@ -64,8 +64,32 @@ public sealed class FogOperationCommandTests : IDisposable
     {
         _server.On("GET image", """{"data":[]}""").Fails("POST image", HttpStatusCode.Forbidden, "auth.forbidden", "image.create");
         var result = _host.Run("fog", "publish", PresetFile(), "--yes");
-        Assert.Equal(ExitCodes.RemoteServiceFailed, result.ExitCode);
+        Assert.Equal(ExitCodes.CompletedWithErrors, result.ExitCode);
         Assert.Contains("échec", result.Output);
+    }
+
+    [Fact]
+    public void Publish_FailureOfThePreviewFailsTheCommandWithTheSameCode()
+    {
+        _server.Fails("GET image", HttpStatusCode.Forbidden, "auth.forbidden", "image.view");
+        _host.Interactive = true;
+
+        Assert.Equal(ExitCodes.CompletedWithErrors, _host.Run("fog", "publish", PresetFile()).ExitCode);
+        Assert.Equal(ExitCodes.CompletedWithErrors, _host.Run("fog", "publish", PresetFile(), "--what-if").ExitCode);
+    }
+
+    [Fact]
+    public void Publish_RefusedOrMissingTokenStopsBeforeTheFirstItem()
+    {
+        _server.On("GET image", """{"data":[]}""").Fails("GET whoami", HttpStatusCode.Unauthorized, "auth.token_invalid", "jeton");
+
+        var refused = _host.Run("fog", "publish", PresetFile(), "--yes");
+        var missing = _host.Run("fog", "publish", PresetFile(), "--yes", "--token-env", "NTL_JETON_ABSENT");
+
+        Assert.Equal(ExitCodes.RemoteServiceFailed, refused.ExitCode);
+        Assert.Equal(ExitCodes.ValidationFailed, missing.ExitCode);
+        Assert.Contains("NTL_JETON_ABSENT", missing.Errors);
+        Assert.DoesNotContain("GET image", _server.Calls);
     }
 
     [Fact]

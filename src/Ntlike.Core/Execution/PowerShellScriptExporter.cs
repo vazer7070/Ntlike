@@ -1297,7 +1297,7 @@ public sealed class PowerShellScriptExporter
                 _ => "Info",
             };
             var path = string.IsNullOrWhiteSpace(issue.Path) ? string.Empty : $" ({issue.Path})";
-            return Mask($"[{severity}] {issue.Code} : {issue.Message}{path}");
+            return $"[{severity}] {issue.Code} : {Mask(issue.Message + path)}";
         }
     }
 }

@@ -64,7 +64,7 @@ internal static class ExceptionHandler
         OperationCanceledException => (ExitCodes.Cancelled, "Annulation", "Opération annulée.", null),
         DismException dism => (ExitCodes.ExecutionFailed, $"DISM a échoué ({dism.ErrorCode ?? "code " + dism.ExitCode.ToString(CultureInfo.InvariantCulture)})", dism.Message, dism.Explanation),
         PresetFormatException format => (ExitCodes.ValidationFailed, $"Preset illisible ({format.Code})", format.Message, null),
-        SecretResolutionException secret => (ExitCodes.Error, "Secret indisponible", secret.Message, null),
+        SecretResolutionException secret => (ExitCodes.ValidationFailed, "Secret indisponible", secret.Message, null),
         FogApiException fog => (ExitCodes.RemoteServiceFailed, "Serveur FOG", fog.Message, null),
         FogPreconditionException precondition => (ExitCodes.RemoteServiceFailed, "Serveur FOG", precondition.Message, null),
         FogServerShellException shell => (ExitCodes.RemoteServiceFailed, "Serveur FOG", shell.Message, null),
@@ -94,7 +94,7 @@ internal static class ExceptionHandler
     {
         DownloadErrorKind.InvalidAddress or DownloadErrorKind.InvalidCatalog => ExitCodes.InvalidArguments,
         DownloadErrorKind.NotFound or DownloadErrorKind.Forbidden or DownloadErrorKind.ProxyAuthentication or DownloadErrorKind.Server
-            or DownloadErrorKind.Network or DownloadErrorKind.ResumeNotSupported => ExitCodes.RemoteServiceFailed,
+            or DownloadErrorKind.Network or DownloadErrorKind.ResumeNotSupported or DownloadErrorKind.ChecksumMismatch or DownloadErrorKind.SizeMismatch => ExitCodes.RemoteServiceFailed,
         DownloadErrorKind.Disk or DownloadErrorKind.DiskFull or DownloadErrorKind.InUse => ExitCodes.Error,
         _ => ExitCodes.ExecutionFailed,
     };
