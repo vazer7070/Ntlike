@@ -107,12 +107,12 @@ public partial class PresetDocumentationTests
         var paths = SecretPaths();
 
         Assert.Contains("domain.password", paths);
-        Assert.Empty(paths.Where(p => !documented.Contains(p)));
+        Assert.DoesNotContain(paths, p => !documented.Contains(p));
     }
 
     [Fact]
     public void EverySecretOfAWindowsPreset_HasItsOwnLabel() =>
-        Assert.Empty(SecretPaths().Where(p => PresetSecrets.Describe(new Preset(), p.Replace("[]", "[0]", StringComparison.Ordinal)).Contains(p.Split('[')[0], StringComparison.Ordinal)));
+        Assert.DoesNotContain(SecretPaths(), p => PresetSecrets.Describe(new Preset(), p.Replace("[]", "[0]", StringComparison.Ordinal)).Contains(p.Split('[')[0], StringComparison.Ordinal));
 
     [Fact]
     public void Documentation_ListsEveryCodeOnce()

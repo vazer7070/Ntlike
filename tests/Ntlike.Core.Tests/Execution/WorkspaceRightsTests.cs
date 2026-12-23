@@ -201,6 +201,21 @@ public sealed class WorkspaceRightsTests : IDisposable
         Assert.Contains(Sid(WellKnownSidType.AuthenticatedUserSid), Granted(_directory.FullName).Keys);
     }
 
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void A_download_creates_a_restricted_workspace_and_leaves_other_folders_alone()
+    {
+        Open(_directory.FullName);
+        var chosen = _directory.Combine("Partage");
+
+        WorkspaceFolders.Prepare(Path.Combine(Root, "Images", "Windows 11"), Root);
+        WorkspaceFolders.Prepare(chosen, Root);
+
+        AssertRestricted(Root);
+        AssertRestricted(Path.Combine(Root, "Images"));
+        Assert.False(Directory.Exists(chosen));
+    }
+
     private PlanAction[] ExistingWorkspace()
     {
         foreach (var file in new[] { @"Media\sources\install.wim", @"Temp\Scripts\ancien.ps1", @"Documents\note.txt", @"Mount\Install\Windows\explorer.exe" })

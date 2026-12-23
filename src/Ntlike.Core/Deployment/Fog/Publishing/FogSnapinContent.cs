@@ -113,7 +113,7 @@ internal sealed class FogSnapinContent : IDisposable
 
         var stream = new FileStream(
             Path.Combine(Path.GetTempPath(), "ntlike-" + Guid.NewGuid().ToString("N") + ".zip"),
-            new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Options = FileOptions.DeleteOnClose | FileOptions.Asynchronous });
+            FileOptionsFor(FileMode.CreateNew, FileOptions.DeleteOnClose | FileOptions.Asynchronous));
         try
         {
             await WriteAsync(stream, null, cancellationToken).ConfigureAwait(false);
@@ -142,13 +142,7 @@ internal sealed class FogSnapinContent : IDisposable
         var temporary = path + ".tmp";
         try
         {
-            var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.ReadWrite, Options = FileOptions.Asynchronous };
-            if (_package.SecretPurpose is not null && !OperatingSystem.IsWindows())
-            {
-                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            }
-
-            var stream = new FileStream(temporary, options);
+            var stream = new FileStream(temporary, FileOptionsFor(FileMode.Create, FileOptions.Asynchronous));
             await using (stream.ConfigureAwait(false))
             {
                 await WriteAsync(stream, progress, cancellationToken).ConfigureAwait(false);
@@ -170,6 +164,18 @@ internal sealed class FogSnapinContent : IDisposable
         var hash = await SHA512.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
         stream.Position = 0;
         return Convert.ToHexStringLower(hash);
+    }
+
+    /// <summary>Un paquet à secrets n'est lisible que de son auteur.</summary>
+    private FileStreamOptions FileOptionsFor(FileMode mode, FileOptions options)
+    {
+        var result = new FileStreamOptions { Mode = mode, Access = FileAccess.ReadWrite, Options = options };
+        if (_package.SecretPurpose is not null && !OperatingSystem.IsWindows())
+        {
+            result.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        return result;
     }
 
     private async Task WriteAsync(Stream stream, Action<double>? progress, CancellationToken cancellationToken)

@@ -273,6 +273,9 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
   implémentation par défaut sans effet : une doublure ou une autre implémentation reste compatible.
 - `EnumerateFiles` : motif `*`/`?` insensible à la casse (`*.*` ou vide = tous), chemins complets triés, dossier absent →
   liste vide.
+- `WriteHeldText` : fichier neuf, relu puis tenu ouvert en lecture seule jusqu'à sa libération. Le script d'une étape ne peut donc
+  pas être remplacé entre son écriture et sa lecture par `powershell.exe` ; le script exporté fait de même (`Open-NtlHeldFile`).
+- `RestrictDirectory` : voir les droits de l'espace de travail, §9.
 
 ## 4. Export PowerShell : `PowerShellScriptExporter`
 
@@ -519,6 +522,15 @@ Les tests qui exigent Windows, DISM ou les droits d'administrateur sont ignorés
 - Les scripts PowerShell temporaires sont supprimés après succès ; après échec ils sont conservés pour le diagnostic
   (ils peuvent contenir ce que le planificateur y a mis : ne pas y placer de secret).
 - Les liens symboliques et jonctions ne sont jamais suivis par la copie ni par la suppression.
+- **Droits de l'espace de travail** (Windows, disque local) : SYSTEM et Administrateurs en accès complet, compte en cours en lecture
+  (complet s'il n'est pas élevé), rien d'hérité de la racine du disque, où tout compte peut écrire.
+  - `WorkspaceFolders.Names` liste les dossiers de NTLike. L'espace entier est réservé quand NTLike le crée ; s'il existait, ses seuls
+    dossiers le sont, avec leur contenu, avant la première étape. Le dossier des montages l'est sans son contenu : les droits des
+    fichiers d'une image montée font partie de l'image.
+  - Un dossier créé par un téléchargement (`WorkspaceFolders.Prepare`) ou pour le contenu sensible d'un script exporté l'est aussi. Un
+    dossier choisi ailleurs par l'utilisateur garde ses droits.
+  - `Templates/Execution/FolderRights.cs` est compilé avec NTLike et, par `Add-Type`, dans le script exporté : C# 5 seulement.
+  - Un disque sans droits, un lien ou un élément qui appartient à un autre compte donne une seule ligne dans le journal.
 - Le script exporté exige les droits d'administrateur par défaut et refuse un plan en erreur ; un script exporté avec
   `IncludeSensitiveContent`, ou signalant des données sensibles dans son aide, doit être protégé (droits d'accès) et
   supprimé après usage. Le Base64 n'est pas un chiffrement.

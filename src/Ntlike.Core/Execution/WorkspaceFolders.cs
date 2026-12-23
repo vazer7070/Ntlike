@@ -26,6 +26,27 @@ public static class WorkspaceFolders
         }
     }
 
+    /// <summary>
+    /// Crée, avant un téléchargement, le dossier de NTLike qui contiendra ce chemin ; sans effet hors de l'espace de travail, où l'utilisateur
+    /// choisit ses droits. Un échec n'est pas signalé : l'écriture qui suit en donne la raison.
+    /// </summary>
+    public static void Prepare(string path, string workspaceRoot)
+    {
+        if (!OperatingSystem.IsWindows() || FolderOf(new WorkspaceLayout(workspaceRoot), path) is not { } folder)
+        {
+            return;
+        }
+
+        try
+        {
+            FolderRights.Create(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Voir l'écriture qui suit.
+        }
+    }
+
     /// <summary>Dossier de NTLike qui contient ce chemin, ou null (<c>C:\NTLike\Temp</c> pour <c>C:\NTLike\Temp\Scripts\a.ps1</c>).</summary>
     internal static string? FolderOf(WorkspaceLayout layout, string path) =>
         Names.Select(name => WinPath.Combine(layout.Root, name)).FirstOrDefault(folder => WinPath.IsUnder(path, folder));

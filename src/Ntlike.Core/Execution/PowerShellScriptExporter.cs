@@ -141,7 +141,7 @@ public sealed class PowerShellScriptExporter
         }
 
         var root = Path.GetFullPath(directory);
-        Directory.CreateDirectory(root);
+        WorkspaceFolders.Create(root);
         foreach (var item in items)
         {
             var path = Path.Combine(root, item.Parameter.FileName);

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.App.Services.Source;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Execution;
 
 namespace Ntlike.App.Services.Downloads;
 
@@ -85,9 +86,7 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     public ObservableCollection<DownloadItem> Items { get; } = new();
 
     /// <summary>Dossier des images.</summary>
-    public string Folder => string.IsNullOrWhiteSpace(_settings.ImagesFolder)
-        ? Path.Combine(string.IsNullOrWhiteSpace(_settings.WorkspaceRoot) ? new AppSettings().WorkspaceRoot : _settings.WorkspaceRoot, "Images")
-        : _settings.ImagesFolder;
+    public string Folder => string.IsNullOrWhiteSpace(_settings.ImagesFolder) ? Path.Combine(WorkspaceRoot, "Images") : _settings.ImagesFolder;
 
     /// <summary>Bibliothèque du dossier actuel.</summary>
     public ImageLibrary Library => new(Folder);
@@ -211,8 +210,11 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     private DownloadItem? Find(LibraryEntry entry) =>
         Items.FirstOrDefault(i => string.Equals(i.Entry.Name, entry.Name, StringComparison.OrdinalIgnoreCase) && i.Library?.Folder == Folder);
 
+    private string WorkspaceRoot => string.IsNullOrWhiteSpace(_settings.WorkspaceRoot) ? new AppSettings().WorkspaceRoot : _settings.WorkspaceRoot;
+
     private DownloadItem Enqueue(ImageLibrary library, Func<ImageLibrary, LibraryEntry> add)
     {
+        WorkspaceFolders.Prepare(library.Folder, WorkspaceRoot);
         var entry = add(library);
         if (Find(entry) is { } existing)
         {

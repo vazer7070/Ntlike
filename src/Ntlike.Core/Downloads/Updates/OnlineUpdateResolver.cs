@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -91,6 +92,11 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         if (FindTarget(request, issues) is not { } target || Root(online, request) is not { } root)
         {
             return new OnlineUpdateResult { Preset = preset, Issues = issues };
+        }
+
+        if (mode == OnlineUpdateMode.Download)
+        {
+            WorkspaceFolders.Prepare(root, request.WorkspaceRoot);
         }
 
         var kinds = UsefulKinds(preset, request, online, target, issues);

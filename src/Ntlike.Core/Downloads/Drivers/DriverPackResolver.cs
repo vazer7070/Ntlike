@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -66,6 +67,11 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
         }
 
         var run = new Run(mode, DriverPackStore.DefaultRoot(request.WorkspaceRoot), OsOf(request), progress);
+        if (mode == OnlineUpdateMode.Download)
+        {
+            WorkspaceFolders.Prepare(run.Root, request.WorkspaceRoot);
+        }
+
         await Task.Run(() => run.Stored = DriverPackStore.Read(run.Root), cancellationToken).ConfigureAwait(false);
         var copy = PresetSerializer.Load(PresetSerializer.Save(preset)).Preset;
         foreach (var entry in wanted)

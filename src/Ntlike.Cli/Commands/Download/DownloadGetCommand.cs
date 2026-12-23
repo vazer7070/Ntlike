@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -170,7 +171,9 @@ internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, Err
     {
         if (string.IsNullOrWhiteSpace(settings.Output))
         {
-            var images = WinPath.Combine(@"C:\NTLike", "Images");
+            const string workspace = @"C:\NTLike";
+            var images = WinPath.Combine(workspace, "Images");
+            WorkspaceFolders.Prepare(images, workspace);
             return (host.ToLocalPath(images) ?? Environment.CurrentDirectory, null);
         }
 
