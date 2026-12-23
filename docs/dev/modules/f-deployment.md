@@ -400,6 +400,7 @@ bloqué sur un serveur à jour) :
 (boot.wim d'un support), que WDS bloque pour Windows 11 (`NTL-WDS-013`).
 
 `RunImport` ajoute en fin de plan une étape `wds-run` par script (`& '<script>' -Replace`), en `OnFailure = Continue`.
+`-SetAsDefault` change l'image de démarrage par défaut de tout le serveur : il reste un choix de l'administrateur, dit par le README.
 Un `Server` sans `UseRemoting` est alors atteint par PowerShell à distance (`NTL-WDS-007`). Sans `RunImport`, le README décrit
 la commande à lancer sur le serveur.
 
