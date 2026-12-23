@@ -180,6 +180,9 @@ public sealed record LinuxImageInfo
     /// <summary>Étiquette du volume ISO, que les chargeurs de démarrage recherchent parfois.</summary>
     public string? Label { get; init; }
 
+    /// <summary>Système live de l'installeur Agama, que NTLike ne modifie pas ; null pour les autres images.</summary>
+    public string? InstallerPath { get; init; }
+
     /// <summary>Couches présentes dans l'image.</summary>
     public IReadOnlyList<LinuxLayer> Layers { get; init; } = [];
 

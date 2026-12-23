@@ -367,24 +367,25 @@ internal static partial class MediaProbe
 
     private static LinuxImageInfo? ReadSuse(ImageMedia media)
     {
-        var architecture = media.List("boot").FirstOrDefault(i => i.IsDirectory && media.HasFolder(i.Path + "/loader") | media.HasFile(i.Path + "/linux") && RootIdentity.Architecture(i.Name) is not null);
+        var architecture = media.List("boot").FirstOrDefault(i => i.IsDirectory && (media.HasFolder(i.Path + "/loader") || media.HasFile(i.Path + "/linux")) && RootIdentity.Architecture(i.Name) is not null);
         if (architecture is null)
         {
             return null;
         }
 
         var label = media.Label ?? string.Empty;
-        var isLive = media.HasFile("LiveOS/squashfs.img");
-        if (!isLive && !media.HasFolder("media.1") && !media.HasFile(architecture.Path + "/root"))
+        // Agama 26 range le système de l'installeur sous « boot/x86_64/ ».
+        var live = new[] { "LiveOS/squashfs.img", architecture.Path + "/LiveOS/squashfs.img" }.Select(media.Find).FirstOrDefault(i => i is { IsDirectory: false });
+        if (live is null && !media.HasFolder("media.1") && !media.HasFile(architecture.Path + "/root"))
         {
             return null;
         }
 
         var image = new LinuxImageInfo { Kind = LinuxImageKind.SuseInstaller, Family = LinuxFamily.Suse, Architecture = RootIdentity.Architecture(architecture.Name) };
-        if (isLive)
+        if (live is not null)
         {
             // Le même support sert à l'installeur Agama et aux sessions live.
-            var layer = ReadLayer(media, media.Find("LiveOS/squashfs.img")!, "squashfs");
+            var layer = ReadLayer(media, live, "squashfs");
             image = image with { Layers = [layer], LiveLayers = [layer.Name] };
             var agama = ReadRoot(media, image, image.LiveLayers, root => new[] { "/usr/bin/agama", "/usr/bin/agama-web-server", "/usr/share/agama" }.Any(p => root.Find(p) is not null) ? "agama" : "live", null);
             if (agama == "live" || agama is null && label.Contains("live", StringComparison.OrdinalIgnoreCase))
@@ -393,7 +394,7 @@ internal static partial class MediaProbe
             }
 
             image = Complete(media, image, image.LiveLayers);
-            return Name(image with { Layers = [], LiveLayers = [], Installer = LinuxInstaller.Agama, Edition = media.HasFolder("install") ? "offline" : "online" });
+            return Name(image with { Layers = [], LiveLayers = [], InstallerPath = live.Path, Installer = LinuxInstaller.Agama, Edition = media.HasFolder("install") ? "offline" : "online" });
         }
 
         // media.1/media : éditeur, puis « openSUSE-Leap-15.6-x86_64-Build710.3 ».
