@@ -1,9 +1,90 @@
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Planning;
 
 namespace Ntlike.Core.Linux.Media;
 
-/// <summary>Fedora, RHEL et dérivées : kickstart et étapes jointes au support.</summary>
+/// <summary>
+/// Installeur Anaconda (Fedora, RHEL et dérivées) : l'ISO refaite porte les étapes, que l'installeur lance lui-même à la fin de toute
+/// installation, même manuelle, par son <c>images/product.img</c> ; les kickstarts ; les paquets ajoutés, avec leurs dépendances.
+/// </summary>
 public sealed class AnacondaMedia : InstallerMedia
 {
+    /// <summary>Section de kickstart qui lance les étapes jointes au support.</summary>
+    private static string Section => "%post --nochroot --interpreter=/bin/bash --log=/mnt/sysimage/var/log/ntlike-install.log\nexport NTL_ROOT=/mnt/sysimage\n"
+        + LinuxShell.Template("install/media.sh").TrimEnd('\n') + "\n%end\n";
+
     public override IReadOnlyList<LinuxImageKind> Kinds { get; } = [LinuxImageKind.Anaconda];
+
+    public override IEnumerable<PlanStep> Plan(LinuxPlanContext context, LinuxWork work)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(work);
+        var content = work.Content;
+        List<LinuxStep> steps = [.. work.Targets[0].Steps, .. work.Install];
+        steps = [.. steps.OrderBy(s => s.Stage)];
+        var pool = RpmMediaPool.Of(context, content, KickstartWriter.Selections(context.Options.Install.Variant));
+        yield return Open(context, ["xorriso", "python3", "mcopy", "cpio", "implantisomd5", .. pool is null ? Array.Empty<string>() : ["dnf", "createrepo_c"]]);
+
+        if (LiveMedia.Initrd(context, work) is { } initrd)
+        {
+            yield return initrd;
+        }
+
+        var tasks = new List<(string Name, string Title, LinuxScript Script, IReadOnlyList<string> Lines)>();
+        if (pool is not null)
+        {
+            tasks.Add(("pool", "Paquets du support", pool.Script(context), pool.Packages));
+        }
+
+        var body = steps.Count > 0 ? "ntl_anaconda_hook \"$SOURCE\" " + LinuxShell.Quote(Section) + "\n" : string.Empty;
+        foreach (var step in Rebuild(context, [.. LinuxBootMenus.Apply(context.Image, content, context.Options.Media), .. content.Files, .. LinuxInstallPayload.Files(context, steps)], content.Remove, tasks, body, "ntl_treeinfo \"$SOURCE\""))
+        {
+            yield return step;
+        }
+
+        yield return Close(context);
+    }
+
+    public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return [("ISO", IsoPath(context))];
+    }
+
+    /// <summary>
+    /// Refait l'ISO d'une distribution rpm ou d'Arch : contenu, menus de la partition EFI, nom du volume, somme inscrite dans l'image.
+    /// </summary>
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="files">Fichiers du support.</param>
+    /// <param name="remove">Chemins et motifs retirés.</param>
+    /// <param name="tasks">Étapes placées après la copie des fichiers.</param>
+    /// <param name="before">Instructions exécutées avant les menus.</param>
+    /// <param name="after">Instructions exécutées une fois tous les fichiers en place.</param>
+    internal static IEnumerable<PlanStep> Rebuild(
+        LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove,
+        IReadOnlyList<(string Name, string Title, LinuxScript Script, IReadOnlyList<string> Lines)> tasks, string before, string after)
+    {
+        var (old, label) = (context.Image.Label ?? string.Empty, MediaLabel.Of(context.Image, context.Options));
+        var iso = RebuildIso(context, files, remove, "mkdir -p -- \"$NTL_SESSION/media\"", label == old ? null : label).ToList();
+        yield return iso[0];
+        foreach (var (name, title, script, lines) in tasks)
+        {
+            yield return Host(context, null, name, title, PlanPhase.Media, script, lines);
+        }
+
+        var source = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath };
+        var names = $"{LinuxShell.Quote(old)} {LinuxShell.Quote(label)}";
+        yield return Host(
+            context, null, "boot", "Démarrage du support", PlanPhase.Media,
+            context.HostScript("boot", $"{before}ntl_media_list \"$SOURCE\"\nntl_media_label \"$SOURCE\" {names}\nntl_efi_menus \"$SOURCE\" {names}\n{after}", source),
+            label == old ? [] : ["Nom du volume : " + label]);
+        yield return iso[1];
+        yield return Host(
+            context, null, "sum", "Somme de l'ISO", PlanPhase.Iso,
+            context.HostScript("sum", "ntl_media_sum \"$SOURCE\" \"$OUTPUT.partial\"", new Dictionary<string, string>(source) { ["OUTPUT"] = IsoPath(context) }));
+        yield return iso[2];
+    }
 }
