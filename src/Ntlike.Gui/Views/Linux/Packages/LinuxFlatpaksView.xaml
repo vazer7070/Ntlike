@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:packages="clr-namespace:Ntlike.Gui.Views.Linux.Packages"
+             xmlns:shared="clr-namespace:Ntlike.Gui.Views.Shared"
              Focusable="False">
   <!-- Applications Flatpak (DataContext : LinuxFlatpaksViewModel). -->
   <UserControl.Resources>
@@ -71,7 +72,7 @@
     <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
       <StackPanel Margin="0,0,10,0">
         <ContentControl Content="{Binding Added}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-        <packages:PackageFileList DataContext="{Binding Files}" Margin="0,14,0,0" />
+        <shared:PathListEditorView DataContext="{Binding Files}" Margin="0,14,0,0" />
         <packages:CompactAdditionList DataContext="{Binding Remotes}" Margin="0,14,0,0" />
       </StackPanel>
     </ScrollViewer>
