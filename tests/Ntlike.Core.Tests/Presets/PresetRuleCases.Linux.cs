@@ -2,7 +2,6 @@ using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
-using static Ntlike.Core.Validation.IssueSeverity;
 
 namespace Ntlike.Core.Tests.Presets;
 
@@ -24,13 +23,4 @@ internal static class LinuxRuleCase
         },
         "linux." + path,
         image is null ? null : new PresetValidationContext { LinuxImage = image });
-}
-
-/// <summary>Règles des fichiers.</summary>
-internal sealed class LinuxFileRuleCases : IRuleCaseSource
-{
-    public IReadOnlyDictionary<string, RuleCase> Cases { get; } = new Dictionary<string, RuleCase>
-    {
-        ["LFIC-101 chemin"] = LinuxRuleCase.Of("NTL-LFIC-101", Error, "files.remove[0]", l => l.Files.Remove.Add("etc/motd")),
-    };
 }

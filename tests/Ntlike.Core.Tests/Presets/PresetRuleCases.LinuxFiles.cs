@@ -7,6 +7,7 @@ internal sealed class LinuxFileRuleCases : IRuleCaseSource
 {
     public IReadOnlyDictionary<string, RuleCase> Cases { get; } = new Dictionary<string, RuleCase>
     {
+        ["LFIC-101 chemin"] = LinuxRuleCase.Of("NTL-LFIC-101", Error, "files.remove[0]", l => l.Files.Remove.Add("etc/motd")),
         ["LFIC-101 nom de fichier absent"] = LinuxRuleCase.Of("NTL-LFIC-101", Error, "files.write[0].path", l => l.Files.Write.Add(new() { Path = "/etc/" })),
         ["LFIC-102 essentiel"] = LinuxRuleCase.Of("NTL-LFIC-102", Warning, "files.remove[0]", l => l.Files.Remove.Add("/usr")),
         ["LFIC-103 sans effet"] = LinuxRuleCase.Of("NTL-LFIC-103", Warning, "files.remove[0]", l => l.Files.Remove.AddRange(["!/opt/a", "/opt"])),
