@@ -75,11 +75,12 @@ public sealed class LinuxNetworkMedia : IDisposable
 
     /// <summary>Entrées du menu, prêtes pour iPXE.</summary>
     /// <exception cref="InvalidDataException">Aucun menu lisible.</exception>
-    public IReadOnlyList<LinuxNetworkEntry> Entries(LinuxNetworkOptions options, string? nfs) =>
-        LinuxNetworkBoot.Entries(Image, options, nfs) is { Count: > 0 } entries ? entries : throw new InvalidDataException("Aucune entrée du menu de l'image ne démarre un noyau.");
+    public IReadOnlyList<LinuxNetworkEntry> Entries(LinuxNetworkOptions options, string? nfs, LinuxNetworkMirror? mirror = null) =>
+        LinuxNetworkBoot.Entries(Image, options, nfs, mirror) is { Count: > 0 } entries ? entries : throw new InvalidDataException("Aucune entrée du menu de l'image ne démarre un noyau.");
 
     /// <summary>Script iPXE de l'image.</summary>
-    public string Script(string url, LinuxNetworkOptions options, string? nfs) => LinuxNetworkScript.Write(Image.Name ?? "Linux", url, Entries(options, nfs), Shim, options);
+    public string Script(string url, LinuxNetworkOptions options, string? nfs, LinuxNetworkMirror? mirror = null) =>
+        LinuxNetworkScript.Write(Image.Name ?? "Linux", url, Entries(options, nfs, mirror), Shim, options);
 
     /// <summary>Mémoire à prévoir sur le poste, en octets.</summary>
     public long Memory(LinuxNetworkOptions options)
@@ -104,7 +105,8 @@ public sealed class LinuxNetworkMedia : IDisposable
     /// <param name="options">Choix de <c>deployment.pxe.linux</c>.</param>
     /// <param name="nfs">Partage <c>serveur:/dossier</c>, avec NFS.</param>
     /// <param name="bootFiles">Noyau et initrd du réseau de l'installeur Debian, quand <see cref="NeedsBootFiles"/>.</param>
-    public LinuxNetworkFolder WebFolder(string url, LinuxNetworkOptions options, string? nfs, (string Kernel, string Initrd)? bootFiles = null)
+    /// <param name="mirror">Miroir et proxy du preset, pour l'installeur Debian.</param>
+    public LinuxNetworkFolder WebFolder(string url, LinuxNetworkOptions options, string? nfs, (string Kernel, string Initrd)? bootFiles = null, LinuxNetworkMirror? mirror = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         var files = new Dictionary<string, LinuxNetworkFile>(StringComparer.Ordinal);
@@ -138,7 +140,7 @@ public sealed class LinuxNetworkMedia : IDisposable
             Add(Bytes(LinuxNetworkBoot.BootFolder + "/" + LinuxNetworkBoot.PayloadName, Payload()));
         }
 
-        var entries = Entries(options, nfs);
+        var entries = Entries(options, nfs, mirror);
         foreach (var path in entries.SelectMany(e => e.Initrds.Prepend(e.Kernel)).Append(Shim).OfType<string>().Where(p => !p.StartsWith(LinuxNetworkBoot.BootFolder + "/", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal))
         {
             if (!files.ContainsKey(path))

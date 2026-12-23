@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -27,6 +29,17 @@ public enum LinuxNetworkFiles
 /// <param name="Installed">Paramètres donnés au système installé, après « --- ».</param>
 /// <param name="IsDefault">Entrée que l'image démarre seule.</param>
 public sealed record LinuxNetworkEntry(string Title, string Kernel, IReadOnlyList<string> Initrds, IReadOnlyList<string> Arguments, IReadOnlyList<string> Installed, bool IsDefault);
+
+/// <summary>Miroir et proxy du preset, que l'installeur Debian doit employer aussi par le réseau.</summary>
+/// <remarks>Classe et non enregistrement : <c>ToString</c> ne montre pas le mot de passe du proxy.</remarks>
+/// <param name="url">Adresse du miroir ; null = celui de la distribution.</param>
+/// <param name="proxy">Adresse complète du proxy, ou null.</param>
+public sealed class LinuxNetworkMirror(string? url, string? proxy)
+{
+    public string? Url { get; } = url;
+
+    public string? Proxy { get; } = proxy;
+}
 
 /// <summary>Traduit les menus de démarrage d'une image pour une installation par le réseau, sans rien lire ni écrire.</summary>
 public static partial class LinuxNetworkBoot
@@ -71,7 +84,8 @@ public static partial class LinuxNetworkBoot
     /// <param name="image">Image servie, avec ses menus.</param>
     /// <param name="options">Choix de <c>deployment.pxe.linux</c>.</param>
     /// <param name="nfs">Partage <c>serveur:/dossier</c>, avec NFS.</param>
-    public static IReadOnlyList<LinuxNetworkEntry> Entries(LinuxImageInfo image, LinuxNetworkOptions options, string? nfs)
+    /// <param name="mirror">Miroir et proxy du preset, pour l'installeur Debian.</param>
+    public static IReadOnlyList<LinuxNetworkEntry> Entries(LinuxImageInfo image, LinuxNetworkOptions options, string? nfs, LinuxNetworkMirror? mirror = null)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(options);
@@ -85,10 +99,10 @@ public static partial class LinuxNetworkBoot
             ? entries.FirstOrDefault(e => Wildcard.IsMatch(e.Title, name.Trim()))
             : entries.FirstOrDefault(e => e.IsDefault);
         wanted ??= entries[0];
-        return entries.Select(e => Adapt(image, e, options, nfs) with { IsDefault = ReferenceEquals(e, wanted) }).ToList();
+        return entries.Select(e => Adapt(image, e, options, nfs, mirror) with { IsDefault = ReferenceEquals(e, wanted) }).ToList();
     }
 
-    private static LinuxNetworkEntry Adapt(LinuxImageInfo image, LinuxMenuEntry entry, LinuxNetworkOptions options, string? nfs)
+    private static LinuxNetworkEntry Adapt(LinuxImageInfo image, LinuxMenuEntry entry, LinuxNetworkOptions options, string? nfs, LinuxNetworkMirror? mirror)
     {
         var words = entry.Parameters.Where(p => !p.StartsWith("initrd=", StringComparison.Ordinal) && !p.StartsWith("BOOT_IMAGE=", StringComparison.Ordinal)).ToList();
         var (kernel, initrds) = (Trim(entry.Kernel!), entry.Initrds.Select(Trim).ToList());
@@ -104,13 +118,22 @@ public static partial class LinuxNetworkBoot
                 break;
             case LinuxImageKind.DebianLive:
                 added.AddRange(isNfs ? ["ip=dhcp", "netboot=nfs", "nfsroot=" + nfs] : ["ip=dhcp", $"fetch={Url}/{LiveFile(image) ?? "live/filesystem.squashfs"}"]);
+                if (!isNfs)
+                {
+                    // Seul le système est téléchargé : live-config prend à son adresse le programme que le support aurait montré.
+                    for (var i = 0; i < words.Count; i++)
+                    {
+                        words[i] = words[i] is "hooks=medium" or "live-config.hooks=medium" ? $"{Key(words[i])}={Url}/{DebianLiveMedia.StartHook}" : words[i];
+                    }
+                }
+
                 break;
             case LinuxImageKind.DebianInstaller:
                 // L'initrd du support ne sait pas lire le réseau ; celui du réseau reçoit les réponses et les étapes en plus.
                 kernel = BootFolder + "/linux";
                 initrds = [BootFolder + "/initrd.gz", .. initrds.Skip(1), BootFolder + "/" + PayloadName];
                 Remove(words, ["cdrom-detect/*", "file=/cdrom/*", "preseed/file=/cdrom/*"]);
-                added.AddRange(DebianMirror(image));
+                added.AddRange(DebianMirror(image, mirror));
                 break;
             case LinuxImageKind.Anaconda:
                 Remove(words, ["inst.stage2=*", "inst.repo=*", "repo=*", "method=*"]);
@@ -160,16 +183,27 @@ public static partial class LinuxNetworkBoot
     public const string PayloadName = "ntlike.gz";
 
     /// <summary>Le miroir du réseau remplace le dépôt du support, que l'installeur ne voit pas.</summary>
-    private static IEnumerable<string> DebianMirror(LinuxImageInfo image)
+    /// <remarks>Ces paramètres l'emportent sur les réponses : ils doivent dire la même chose qu'elles.</remarks>
+    private static IEnumerable<string> DebianMirror(LinuxImageInfo image, LinuxNetworkMirror? mirror)
     {
-        var isUbuntu = image.Distribution == "ubuntu";
+        var url = LinuxInstallSources.Mirror(image, mirror?.Url);
         yield return "interface=auto";
         yield return "apt-setup/use_mirror=true";
         yield return "apt-setup/no_mirror=false";
         yield return "mirror/country=manual";
-        yield return "mirror/http/hostname=" + (isUbuntu ? "archive.ubuntu.com" : "deb.debian.org");
-        yield return "mirror/http/directory=/" + (isUbuntu ? "ubuntu" : "debian");
-        yield return "mirror/http/proxy=";
+        if (mirror?.Url is not null)
+        {
+            yield return "mirror/protocol=" + url.Scheme;
+        }
+
+        yield return $"mirror/{url.Scheme}/hostname={url.Authority}";
+        yield return $"mirror/{url.Scheme}/directory={url.AbsolutePath}";
+
+        // Le mot de passe d'un proxy reste dans les réponses ; sans elles, l'installeur demande l'adresse.
+        if (mirror?.Proxy is not { } proxy || !Uri.TryCreate(proxy, UriKind.Absolute, out var address) || address.UserInfo.Length == 0)
+        {
+            yield return $"mirror/{url.Scheme}/proxy={mirror?.Proxy}";
+        }
     }
 
     private static string FromMedia(string word)

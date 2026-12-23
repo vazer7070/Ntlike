@@ -242,7 +242,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         List<string> services = [];
         if (usesMirror)
         {
-            var url = Uri.TryCreate(answers.Mirror ?? (isUbuntu ? "http://archive.ubuntu.com/ubuntu" : "http://deb.debian.org/debian"), UriKind.Absolute, out var parsed) ? parsed : new Uri("http://deb.debian.org/debian");
+            var url = LinuxInstallSources.Mirror(answers.Image, answers.Mirror);
             text.Line("mirror/country", "string", "manual");
             text.Line("mirror/protocol", isUbuntu ? "select" : "string", url.Scheme);
             text.Line($"mirror/{url.Scheme}/hostname", "string", url.Authority);
@@ -280,6 +280,11 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         else
         {
             text.Line("apt-setup/no_mirror", true);
+            if (answers.Proxy is { } proxy)
+            {
+                // Démarré par le réseau, l'installeur prend quand même un miroir (LinuxNetworkBoot).
+                text.Line($"mirror/{LinuxInstallSources.Mirror(answers.Image, answers.Mirror).Scheme}/proxy", "string", proxy);
+            }
         }
 
         // Vide sans miroir : l'installeur chercherait le serveur de sécurité et s'arrêterait sur son absence.

@@ -45,14 +45,15 @@ public sealed class LinuxNetworkModule : LinuxModule
     {
         ArgumentNullException.ThrowIfNull(context);
         return LinuxNetworkSettings.IsRequested(context.Preset) && LinuxNetworkBoot.IsSupported(context.Image)
-            ? CreateSteps(context.Common, context.Options.Output.Iso.Enabled ? null : context.Common.Request.SourcePath)
+            ? CreateSteps(context.Common, context.Options.Output.Iso.Enabled ? null : context.Common.Request.SourcePath, context.Options.Output.Iso.Enabled)
             : [];
     }
 
     /// <summary>Les mêmes étapes, sans construction (<c>ntlike pxe linux</c>) ; vide si le serveur est inconnu.</summary>
     /// <param name="context">Contexte.</param>
     /// <param name="iso">ISO à servir ; null = celle que produit le preset.</param>
-    public static IReadOnlyList<PlanStep> CreateSteps(PlanContext context, string? iso)
+    /// <param name="isRebuilt">Vrai si le plan fait cette ISO avant ces étapes.</param>
+    public static IReadOnlyList<PlanStep> CreateSteps(PlanContext context, string? iso, bool isRebuilt = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (LinuxNetworkSettings.FromPreset(context.Preset, DeploymentLayout.PxeDirectory(context.Layout), context.ExpandTokens) is not { } settings)
@@ -84,7 +85,7 @@ public sealed class LinuxNetworkModule : LinuxModule
                 Phase = PlanPhase.Publish,
                 IsLongRunning = true,
                 OnFailure = FailurePolicy.Continue,
-                Actions = [new PublishLinuxNetworkAction(iso, settings, context.Secrets) { Work = work }],
+                Actions = [new PublishLinuxNetworkAction(iso, settings, context.Secrets) { Work = work, IsRebuilt = isRebuilt }],
             });
         }
 

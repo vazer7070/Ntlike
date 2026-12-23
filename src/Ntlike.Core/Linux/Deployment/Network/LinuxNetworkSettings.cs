@@ -2,6 +2,7 @@ using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Pxe;
+using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -27,6 +28,9 @@ public sealed record LinuxNetworkSettings(string Name, LinuxNetworkOptions Optio
 
     /// <summary>Dossier de l'ordinateur ou partage ; null quand tout part par SSH.</summary>
     public string? Folder { get; init; }
+
+    /// <summary>Miroir et proxy du preset.</summary>
+    public LinuxNetworkMirror? Mirror { get; init; }
 
     /// <summary>Dossier exporté par NFS, sur le serveur.</summary>
     public string? NfsFolder => Nfs?[(Nfs.IndexOf(":/", StringComparison.Ordinal) + 1)..];
@@ -64,6 +68,7 @@ public sealed record LinuxNetworkSettings(string Name, LinuxNetworkOptions Optio
             Nfs = options.Source != LinuxNetworkSource.Nfs ? null : Clean(options.NfsPath)?.TrimEnd('/') ?? $"{host}:/images/ntlike/{name}",
             Ssh = ssh,
             ServerFolder = Clean(options.ServerFolder)?.TrimEnd('/'),
+            Mirror = new LinuxNetworkMirror(LinuxAnswers.MirrorOf(preset.Linux), LinuxAnswers.ProxyOf(preset.Linux)),
             Folder = Clean(options.Folder) is { } chosen ? expand(chosen) : ssh is null ? WinPath.Combine(folder, name) : null,
         };
     }

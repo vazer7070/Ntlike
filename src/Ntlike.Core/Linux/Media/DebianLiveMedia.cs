@@ -33,10 +33,13 @@ public sealed class DebianLiveMedia : LiveMedia
         arrangement.Jobs.Add(job);
     }
 
+    /// <summary>Commandes au démarrage, sur le support.</summary>
+    internal const string StartHook = "live/config-hooks/0900-ntlike";
+
     /// <summary>live-config exécute à chaque démarrage les programmes que le support range dans <c>live/config-hooks</c>.</summary>
     private protected override void Start(LinuxWork work, Arrangement arrangement, string commands)
     {
-        arrangement.Files.Add(new LinuxFile { Path = "live/config-hooks/0900-ntlike", Content = commands, Mode = "0755" });
+        arrangement.Files.Add(new LinuxFile { Path = StartHook, Content = commands, Mode = "0755" });
         work.Content.KernelParameters.Add("hooks=medium");
     }
 }
