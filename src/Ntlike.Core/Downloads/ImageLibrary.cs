@@ -371,7 +371,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
         if (File.Exists(path))
         {
             File.SetAttributes(path, FileAttributes.Normal);
-            File.Delete(path);
+            FileTree.DeleteFile(path);
         }
     }
 

@@ -3,6 +3,7 @@ using Ntlike.App.Services.Source;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Source;
 
@@ -406,7 +407,7 @@ public sealed class PresetFilesTests : IDisposable
     public void Dispose()
     {
         _bench.Dispose();
-        Directory.Delete(_directory, recursive: true);
+        TestFolder.Delete(_directory);
     }
 
     [Fact]

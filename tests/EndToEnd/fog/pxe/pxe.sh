@@ -190,22 +190,22 @@ dhcp() { # sert la configuration générée ; la précédente est arrêtée
 boot() {
     local name=$1 firmware=$2 expected=$3 limit=$4 serial="$work/screens/$1.serial" web="$work/fog/run/nginx-access.log" start code=1
     shift 4
-    local machine=(-machine q35,accel=tcg) nic=(-device virtio-net-pci,netdev=lan,mac="${MAC:-52:54:00:77:00:01}",bootindex=1,romfile=) files=/usr/share/OVMF vars="$work/screens/$name.vars"
+    local machine=(-machine q35) nic=(-device virtio-net-pci,netdev=lan,mac="${MAC:-52:54:00:77:00:01}",bootindex=1,romfile=) files=/usr/share/OVMF vars="$work/screens/$name.vars"
     case $firmware in
         # La console SeaBIOS est recopiée sur le port série ; la carte porte l'iPXE de QEMU.
-        bios) machine=(-machine pc,accel=tcg,graphics=off); nic=(-device e1000,netdev=lan,mac="${MAC:-52:54:00:77:00:01}",bootindex=1) ;;
+        bios) machine=(-machine pc,graphics=off); nic=(-device e1000,netdev=lan,mac="${MAC:-52:54:00:77:00:01}",bootindex=1) ;;
         uefi | uefi-http) cp $files/OVMF_VARS_4M.fd "$vars"
             machine+=(-drive if=pflash,format=raw,readonly=on,file=$files/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file="$vars")
             [ "$firmware" = uefi ] || for option in IPv4PXESupport IPv6PXESupport IPv6Support; do
                 machine+=(-fw_cfg "name=opt/org.tianocore/$option,string=n")
             done ;;
         uefi-sb) cp $files/OVMF_VARS_4M.ms.fd "$vars"
-            machine=(-machine q35,accel=tcg,smm=on -global driver=cfi.pflash01,property=secure,value=on
+            machine=(-machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on
                 -drive if=pflash,format=raw,readonly=on,file=$files/OVMF_CODE_4M.ms.fd -drive if=pflash,format=raw,file="$vars") ;;
     esac
     : > "$serial"
     start=$(wc -l < "$web")
-    inside nice -n 10 qemu-system-x86_64 "${machine[@]}" -name "$name" -cpu "${CPU:-Nehalem}" -smp 1 -m "${MEMORY:-1536}" -display none -vga std \
+    inside nice -n 10 qemu-system-x86_64 "${machine[@]}" -accel tcg,tb-size=256 -name "$name" -cpu "${CPU:-Nehalem}" -smp 1 -m "${MEMORY:-1536}" -display none -vga std \
         -netdev tap,id=lan,ifname=tap0,script=no,downscript=no "${nic[@]}" -device virtio-rng-pci \
         -serial "file:$serial" -monitor "unix:$run/monitor,server,nowait" -no-reboot "$@" &
     local client=$! clock=$SECONDS

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Security;
 using Ntlike.Core.Serialization;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Presets;
@@ -172,7 +173,7 @@ public static class PresetSerializer
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporary, fullPath, overwrite: true);
+            FileTree.Replace(temporary, fullPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

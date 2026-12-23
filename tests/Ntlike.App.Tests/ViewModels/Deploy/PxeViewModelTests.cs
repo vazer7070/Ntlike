@@ -134,7 +134,7 @@ public class PxeViewModelTests
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            TestFolder.Delete(folder);
         }
     });
 

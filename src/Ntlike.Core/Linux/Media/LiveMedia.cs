@@ -1,5 +1,6 @@
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Linux.Kernel;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
@@ -67,7 +68,7 @@ public abstract class LiveMedia : LayeredMedia
             [
                 .. arrangement.Files,
                 .. LinuxBootMenus.Apply(context.Image, work.Content, context.Options.Media),
-                .. work.Install.Count > 0 ? Payload(context, work.Install) : [],
+                .. LinuxInstallPayload.Files(context, work.Install),
                 .. work.Content.Files,
             ],
             [.. arrangement.Remove, .. work.Content.Remove],

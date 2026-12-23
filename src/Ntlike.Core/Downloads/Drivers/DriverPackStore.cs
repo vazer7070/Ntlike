@@ -161,7 +161,7 @@ public sealed class DriverPackStore
                 {
                     folder = FolderOf(root, pack);
                     FileTree.Delete(folder);
-                    Directory.Move(temporary, folder);
+                    FileTree.Move(temporary, folder);
                     WriteNote(root, folder, pack, folder);
                 }
             }
