@@ -92,11 +92,11 @@ public sealed class MainWindowTests : IDisposable
             return new LoadedPreset(new Preset { Name = "Ligne de commande" }, [], 1, false);
         };
 
-        _main.OpenStartupPreset([]);
-        _main.OpenStartupPreset(["--option", " "]);
+        _main.OpenStartupFile([]);
+        _main.OpenStartupFile(["--option", " "]);
         Assert.Empty(opened);
 
-        _main.OpenStartupPreset(["--option", "poste.ntlike.json", "autre.ntlike.json"]);
+        _main.OpenStartupFile(["--option", "poste.ntlike.json", "autre.ntlike.json"]);
         Assert.Equal([Path.GetFullPath("poste.ntlike.json")], opened);
         Assert.Equal("Ligne de commande", _main.PresetName);
     }
@@ -104,7 +104,7 @@ public sealed class MainWindowTests : IDisposable
     [Fact]
     public void AWrongStartupPathIsReported()
     {
-        _main.OpenStartupPreset(["absent\0.json"]);
+        _main.OpenStartupFile(["absent\0.json"]);
 
         Assert.Equal("error", Assert.Single(_bench.Dialogs.Messages).Kind);
         Assert.Null(_bench.Session.PresetPath);

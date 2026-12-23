@@ -105,6 +105,9 @@ internal sealed record PlanJson
 
     public required IReadOnlyList<EditionJson> Editions { get; init; }
 
+    /// <summary>Image Linux de la source.</summary>
+    public LinuxImageJson? LinuxImage { get; init; }
+
     public required int StepCount { get; init; }
 
     public required IReadOnlyList<PlanStepJson> Steps { get; init; }
@@ -131,6 +134,7 @@ internal static class PlanReport
             Issues = IssueReport.ToJson(plan.Issues, masker),
             Notes = prepared.Notes,
             Editions = prepared.Request.KnownImages.Select(EditionJson.Of).ToList(),
+            LinuxImage = prepared.Request.LinuxImage is { } linux ? LinuxImageJson.Of(prepared.Request.SourcePath, linux) : null,
             StepCount = plan.Steps.Count,
             Steps = plan.Steps.Select((step, i) => StepToJson(step, i + 1, includeCommands, masker)).ToList(),
         };

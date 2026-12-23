@@ -44,11 +44,11 @@
           <ColumnDefinition Width="*" MaxWidth="980" />
         </Grid.ColumnDefinitions>
         <StackPanel>
-          <Border Style="{StaticResource WarningBanner}" Visibility="{Binding HostWarning, Converter={StaticResource NullToVisibility}}">
+          <Border Style="{StaticResource WarningBanner}" Visibility="{Binding HostBanner, Converter={StaticResource NullToVisibility}}">
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="Relancer en administrateur" Margin="16,0,0,0" VerticalAlignment="Center" Command="{Binding RestartElevatedCommand}"
                       Visibility="{Binding CanRestartElevated, Converter={StaticResource BoolToVisibility}}" />
-              <TextBlock Text="{Binding HostWarning}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding HostBanner}" TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
           </Border>
 
@@ -70,8 +70,8 @@
                 <Button Grid.Column="1" Content="Ouvrir" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" MinWidth="96" Command="{Binding LoadCommand}" />
               </Grid>
               <WrapPanel Margin="0,8,0,0">
-                <Button Content="Fichier…" Margin="0,0,8,4" Command="{Binding ChooseFileCommand}" ToolTip="ISO, WIM, ESD ou SWM" />
-                <Button Content="Dossier…" Margin="0,0,8,4" Command="{Binding ChooseFolderCommand}" ToolTip="Support Windows extrait" />
+                <Button Content="Fichier…" Margin="0,0,8,4" Command="{Binding ChooseFileCommand}" ToolTip="ISO, WIM, ESD, disque, SquashFS, tar ou WSL" />
+                <Button Content="Dossier…" Margin="0,0,8,4" Command="{Binding ChooseFolderCommand}" ToolTip="Support extrait ou système racine" />
                 <Button Content="Télécharger" Margin="0,0,0,4" Command="{Binding DownloadCommand}" />
               </WrapPanel>
 
@@ -105,6 +105,20 @@
                     <TextBlock Grid.Row="1" Text="{Binding InstallImageText}" Style="{StaticResource FactValue}"
                                Visibility="{Binding InstallImageText, Converter={StaticResource NullToVisibility}}" />
                   </Grid>
+                  <ItemsControl ItemsSource="{Binding Linux.Facts}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Label}" Style="{StaticResource FactLabel}" />
+                          <TextBlock Text="{Binding Value}" Style="{StaticResource FactValue}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                   <Button Content="Ouvrir le support complet" Style="{StaticResource LinkButton}" Margin="-5,6,0,0" ToolTip="{Binding ContainingMedia}"
                           Command="{Binding OpenPathCommand}" CommandParameter="{Binding ContainingMedia}"
                           Visibility="{Binding ContainingMedia, Converter={StaticResource NullToVisibility}}" />
@@ -113,6 +127,9 @@
               </Border>
             </StackPanel>
           </Border>
+
+          <!-- ===== Systèmes d'une image Linux ===== -->
+          <ContentControl Content="{Binding Linux}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
           <!-- ===== Éditions ===== -->
           <Border Style="{StaticResource CardBorder}" Visibility="{Binding HasEditions, Converter={StaticResource BoolToVisibility}}">

@@ -4,6 +4,7 @@ using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -208,6 +209,10 @@ internal sealed class BuildCommand(
         if (prepared.Request.LinuxImage is { } image)
         {
             table.AddTextRow("Image", image.Name ?? image.Label ?? image.Kind.ToString());
+            if (image.Variants.Count > 0)
+            {
+                table.AddTextRow("Systèmes", string.Join(", ", LinuxTargets.Of(image, prepared.Loaded.Preset.Linux.Image).Select(t => t.Name)));
+            }
         }
         else
         {

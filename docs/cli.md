@@ -108,8 +108,8 @@ ntlike fog publish poste.ntlike.json --yes
 | [`wds status`](#ntlike-wds-status) | Affiche l'état et les images d'un serveur WDS. | Windows |
 | [`wds scripts`](#ntlike-wds-scripts) | Génère les scripts et fichiers de réponses WDS d'un preset. | tous |
 | [`network-kit generate`](#ntlike-network-kit-generate) | Génère le partage et les scripts du kit d'un preset. | tous |
-| [`info`](#ntlike-info) | Affiche les éditions d'une source. | Windows, administrateur |
-| [`image list`](#ntlike-image-list) | Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX. | Windows, administrateur |
+| [`info`](#ntlike-info) | Affiche les éditions d'une source, ou le système et les variantes d'une image Linux. | Windows, administrateur ; tous pour Linux |
+| [`image list`](#ntlike-image-list) | Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX, ou les couches d'une image Linux. | Windows, administrateur ; tous pour Linux |
 | [`image mount`](#ntlike-image-mount) | Monte une image dans un dossier vide. | Windows, administrateur |
 | [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'une image montée : applications, services, tâches, pilotes, paquets. | tous |
 | [`image unmount`](#ntlike-image-unmount) | Démonte une image, avec (`--commit`) ou sans (`--discard`) ses modifications. | Windows, administrateur |
@@ -217,8 +217,8 @@ Le script exporté par `export-script` a ses propres codes :
 | Élément | Description |
 |---|---|
 | `<preset>` | Fichier preset (`*.ntlike.json`). |
-| `-s`, `--source <CHEMIN>` | ISO, dossier de support, ou fichier `.wim`, `.esd` ou `.swm`. Obligatoire pour `plan`, `build` et `export-script`. |
-| `-i`, `--index <INDEX>` | Édition à traiter ; répétable. Par défaut : toutes. |
+| `-s`, `--source <CHEMIN>` | ISO, dossier de support, fichier `.wim`, `.esd` ou `.swm`, ou image Linux. Obligatoire pour `plan`, `build` et `export-script`. |
+| `-i`, `--index <INDEX>` | Édition à traiter ; répétable. Linux : numéro, identifiant ou nom de la variante. Par défaut : toutes. |
 | `-w`, `--workspace <DOSSIER>` | Espace de travail, sur un disque local NTFS. Par défaut : `C:\NTLike`. |
 | `--preset-dir <DOSSIER>` | Dossier du preset sur l'ordinateur de construction (jeton [`{preset}`](presets.md#chemins-et-jetons)). |
 | `--in-place` | Modifie le dossier de support sur place, sans le copier. |
@@ -387,7 +387,7 @@ ntlike plan poste.ntlike.json --source D:\ISO\Win11.iso --json -o plan.json
 |---|---|
 | `title`, `preset`, `presetFile`, `source`, `workspace`, `createdAt` | Origine du plan. |
 | `hasErrors`, `issueCounts`, `issues`, `notes` | Problèmes, comme dans [`validate`](#ntlike-validate). |
-| `editions` | Éditions de la source, comme dans [`info`](#ntlike-info) ; vide si elles n'ont pas été lues. |
+| `editions`, `linuxImage` | Éditions ou image Linux de la source, comme dans [`info`](#ntlike-info) ; `editions` est vide si elles n'ont pas été lues. |
 | `stepCount`, `steps` | Étapes, dans l'ordre d'exécution. |
 | `steps[].number`, `id`, `title`, `target` | Numéro, identifiant (pour `--start-at`), titre et image concernée. |
 | `steps[].phase` | `prepare`, `mount`, `removeComponents`, `updates`, `enableFeatures`, `drivers`, `registry`, `settings`, `files`, `domain`, `postSetup`, `unattend`, `deployment`, `cleanup`, `unmount`, `export`, `bootImage`, `media`, `iso`, `artifacts`, `commands` ou `publish`. |
@@ -1438,20 +1438,23 @@ ntlike network-kit generate poste.ntlike.json -o kit
 
 ## Sources et images
 
-Windows et administrateur, sauf mention contraire.
+Windows et administrateur, sauf mention contraire et images Linux.
 
 ### `ntlike info`
 
-Affiche les éditions d'un ISO, d'un dossier de support, d'un `.wim`, `.esd` ou `.swm`.
+Affiche les éditions d'un ISO, d'un dossier de support, d'un `.wim`, `.esd` ou `.swm`, ou décrit une image Linux : ISO,
+dossier, disque (`.img`, `.qcow2`, `.vhdx`, `.vmdk`), squashfs, archive tar ou `.wsl`. Une image Linux se lit sur tous les
+systèmes, sans droits.
 
 | Option | Description |
 |---|---|
-| `-i`, `--index <INDEX>` | Ne détaille que cette édition ; option répétable. Par défaut : toutes. |
-| `--json` | Sortie JSON (nature de la source, fichier image, éditions). |
+| `-i`, `--index <INDEX>` | Ne détaille que cette édition ; option répétable. Linux : numéro, identifiant ou nom. |
+| `--json` | Sortie JSON. |
 
 ```powershell
 ntlike info D:\ISO\Win11.iso
 ntlike info E:\ --index 6 --json
+ntlike info D:\ISO\ubuntu-26.04.1-live-server-amd64.iso
 ```
 
 | Propriété JSON | Contenu |
@@ -1465,19 +1468,36 @@ ntlike info E:\ --index 6 --json
 | `editions[].languages`, `defaultLanguage` | Langues. |
 | `editions[].sizeBytes`, `created`, `modified` | Taille et dates. |
 
+Image Linux :
+
+| Propriété JSON | Contenu |
+|---|---|
+| `source`, `system` | Source et `linux`. |
+| `kind` | `casper`, `debianLive`, `debianInstaller`, `anaconda`, `liveOs`, `suseInstaller`, `archiso`, `rootFileSystem` ou `disk`. |
+| `family` | `debian`, `redHat`, `suse`, `arch` ou `unknown`. |
+| `distribution`, `name`, `version`, `codename`, `edition` | Système. |
+| `architecture`, `date`, `isoLabel` | Architecture (`amd64`, `arm64`…), date (AAAAMMJJ) et étiquette de l'ISO. |
+| `installer` | `subiquity`, `desktopProvision`, `ubiquity`, `calamares`, `debianInstaller`, `anaconda`, `yast`, `agama`, `archinstall` ou `none`. |
+| `disk` | Disque : `format` (`raw`, `qcow2`, `vhdx`, `vhd`, `vmdk`, `vdi`), `sizeBytes` et nombre de `partitions`. |
+| `variants` | Variantes : `index`, `id`, `name`, `description`, `sizeBytes`, `isDefault`, `layers` et `languages`. |
+| `layers`, `liveLayers` | Couches ou partitions, et noms de celles de la session live. |
+| `layers[].path`, `offset`, `sizeBytes` | Fichier sur le support, position dans l'image et taille. |
+| `layers[].format` | `squashFs`, `erofs`, `fileSystem`, `archive` ou `directory`. |
+
 ### `ntlike image list`
 
 | Option | Description |
 |---|---|
-| `--details` | Édition, architecture, version et langues de chaque index. |
+| `--details` | Édition, architecture, version et langues de chaque index ; couches d'une image Linux. |
 | `-i`, `--index <INDEX>` | N'affiche que cet index, avec ses détails ; option répétable. |
-| `--json` | Sortie JSON (fichier image, éditions). |
+| `--json` | Sortie JSON. |
 
 ```powershell
 ntlike image list D:\Support\sources\boot.wim --details
+ntlike image list D:\ISO\ubuntu-24.04.5.1-desktop-amd64.iso --index ubuntu-desktop
 ```
 
-JSON : `source`, `imageFile` et `editions`, comme dans [`info`](#ntlike-info).
+JSON : `source`, `imageFile` et `editions`, ou une image Linux, comme dans [`info`](#ntlike-info).
 
 ### `ntlike image mount`
 

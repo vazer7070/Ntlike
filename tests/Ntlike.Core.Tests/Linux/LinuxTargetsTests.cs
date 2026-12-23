@@ -1,4 +1,8 @@
+using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Linux;
 
@@ -42,5 +46,62 @@ public sealed class LinuxTargetsTests
 
         Assert.Equal(("system", "Debian", LinuxTargetKind.Installed), (target.Id, target.Name, target.Kind));
         Assert.Empty(target.Layers);
+    }
+
+    [Theory]
+    [InlineData("", "", "")]
+    [InlineData("ubuntu-desktop-minimal", "", "minimal.standard.fr minimal.tpm.standard")]
+    [InlineData("ubuntu-desktop", "", "minimal.fr minimal.tpm minimal.tpm.fr")]
+    [InlineData("", "de", "")]
+    [InlineData("ubuntu-desktop", "fr", "minimal.fr minimal.tpm minimal.tpm.fr")]
+    [InlineData("autre", "", "minimal.fr minimal.standard.fr minimal.tpm minimal.tpm.fr minimal.tpm.standard")]
+    public void Layers_that_no_kept_system_uses_can_go(string variant, string language, string expected)
+    {
+        var image = Desktop with
+        {
+            Layers = [.. Desktop.Layers, .. new[] { "minimal.tpm", "minimal.tpm.fr", "minimal.tpm.standard", "autre" }.Select(n => new LinuxLayer(n, 0, 1))],
+            Variants = [Desktop.Variants[0] with { Alternates = ["minimal", "minimal.tpm"] }, Desktop.Variants[1] with { Alternates = ["minimal.tpm.standard"] }],
+        };
+        var options = new LinuxImageOptions { RemoveOthers = true };
+        options.Variants.AddRange(variant.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        options.Languages.AddRange(language.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Equal(expected, string.Join(' ', LinuxTargets.Removed(image, options).Select(l => l.Name).Order(StringComparer.Ordinal)));
+        options.RemoveOthers = false;
+        Assert.Empty(LinuxTargets.Removed(image, options));
+    }
+
+    [Fact]
+    public void The_module_says_what_it_does()
+    {
+        var options = new Ntlike.Core.Linux.LinuxOptions { Image = { RemoveOthers = true, ModifyLive = true, Variants = { "ubuntu-server" }, Languages = { "fr", "de" } } };
+        Assert.Equal(["ubuntu-server", "langue fr, de", "autres systèmes retirés", "session live modifiée"], new LinuxImageModule().Describe(options));
+        Assert.Empty(new LinuxImageModule().Describe(new Ntlike.Core.Linux.LinuxOptions()));
+    }
+
+    [Fact]
+    public void A_variant_is_named_by_its_id_or_its_name_and_none_leaves_the_live_session()
+    {
+        var image = LinuxSamples.UbuntuServer();
+
+        Assert.Equal("ubuntu-server", Assert.Single(LinuxTargets.Of(image, new LinuxImageOptions { Variants = ["Ubuntu server"] })).Id);
+        Assert.Empty(LinuxTargets.Of(image, new LinuxImageOptions { Variants = [LinuxTargets.None] }));
+        Assert.Equal(LinuxTargetKind.Live, Assert.Single(LinuxTargets.Of(image, new LinuxImageOptions { Variants = ["None"], ModifyLive = true })).Kind);
+
+        var preset = new Preset { System = PresetSystem.Linux, Linux = { Image = { Variants = { "none" }, ModifyLive = true } } };
+        var issues = new List<ValidationIssue>();
+        new LinuxImageModule().Check(new LinuxCheckContext(preset, image, issues.Add));
+        Assert.Empty(issues);
+        Assert.Equal(["aucune variante", "session live modifiée"], new LinuxImageModule().Describe(preset.Linux));
+    }
+
+    [Fact]
+    public void A_live_session_that_is_the_installed_system_is_not_treated_twice()
+    {
+        var image = new LinuxImageInfo { Kind = LinuxImageKind.LiveOs, Name = "Fedora", Layers = [new LinuxLayer("squashfs", 0, 1)], LiveLayers = ["squashfs"] };
+        var options = new LinuxImageOptions { ModifyLive = true };
+
+        Assert.False(LinuxTargets.HasLive(image));
+        Assert.Equal(LinuxTargetKind.Installed, Assert.Single(LinuxTargets.Of(image, options)).Kind);
     }
 }

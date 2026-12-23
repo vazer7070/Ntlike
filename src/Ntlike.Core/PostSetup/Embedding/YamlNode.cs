@@ -81,7 +81,15 @@ internal sealed class YamlNode
             }
             else if (pair.Value.Length > 0)
             {
-                node.Map[pair.Key] = Value(pair.Value);
+                // Un texte se poursuit sur les lignes plus en retrait que sa clé.
+                var value = pair.Value;
+                while (Next(lines, ref position) is { } more && more.Indent > line.Indent)
+                {
+                    value += " " + more.Text;
+                    position++;
+                }
+
+                node.Map[pair.Key] = Value(value);
             }
             else if (Next(lines, ref position) is { } next
                 && (next.Indent > line.Indent || (next.Indent == line.Indent && next.Text.StartsWith('-'))))

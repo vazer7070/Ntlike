@@ -35,10 +35,10 @@
                      StrokeDashArray="4 3" />
           <StackPanel Margin="16,28" HorizontalAlignment="Center">
             <TextBlock Text="&#xE958;" Style="{StaticResource IconText}" FontSize="36" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
-            <TextBlock Text="Déposez une image Windows" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,16" />
+            <TextBlock Text="Déposez une image Windows ou Linux" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,16" />
             <WrapPanel HorizontalAlignment="Center">
-              <Button Content="Ouvrir un fichier…" Style="{StaticResource PrimaryButton}" Margin="4" Command="{Binding OpenSourceFileCommand}" ToolTip="ISO, WIM, ESD ou SWM" />
-              <Button Content="Ouvrir un dossier…" Margin="4" Command="{Binding OpenSourceFolderCommand}" ToolTip="Support Windows extrait" />
+              <Button Content="Ouvrir un fichier…" Style="{StaticResource PrimaryButton}" Margin="4" Command="{Binding OpenSourceFileCommand}" ToolTip="ISO, WIM, ESD, disque, SquashFS, tar ou WSL" />
+              <Button Content="Ouvrir un dossier…" Margin="4" Command="{Binding OpenSourceFolderCommand}" ToolTip="Support extrait ou système racine" />
               <Button Content="Télécharger" Margin="4" Command="{Binding DownloadCommand}" />
             </WrapPanel>
           </StackPanel>

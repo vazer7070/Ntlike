@@ -12,6 +12,15 @@
 - L'export d'une image montée n'est confirmé que si la place risque de manquer.
 - La relance en administrateur (`ElevatedRestart`) rouvre le preset enregistré, pas la source choisie.
 
+## Images Linux
+
+- `LinuxSource.ReadAsync` reconnaît l'image (tout sauf `.wim`, `.esd` et `.swm`) sans rien changer ; `OpenAsync` en fait la source.
+  Une image non reconnue suit le chemin de Windows. Les tests remplacent la lecture par un `LinuxImageRead`.
+- `LinuxImageChoicesViewModel` (`ViewModels/Linux/Source`) montre l'image et écrit `linux.image`. Liste vide = tout ; `none` = aucune
+  variante, la session live seule.
+- `LinuxTargetPickerViewModel` choisit le système que les pages lisent (`LinuxContents.Target`) : à placer sur toute page qui lit
+  l'image, avec `ViewLocator`. Il se cache s'il n'y a qu'un système.
+
 ## Styles partagés ajoutés
 
 `NoticeTemplate`, `OperationTemplate`, `ValidationIssueTemplate`, `IconButton` (`Themes/Controls.xaml`) et le convertisseur
