@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Catalog.Linux;
@@ -23,6 +24,9 @@ public sealed partial class LinuxPackageModule : LinuxModule
     /// <summary>Paquet retenu : <c>nom</c> ou <c>nom=1.2*</c>.</summary>
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9+._:-]*(=[A-Za-z0-9+._:~*-]+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Held();
+
+    /// <summary>Avertissements du catalogue, préparés une fois par distribution.</summary>
+    private static readonly ConcurrentDictionary<(LinuxFamily, string?), List<(LinuxPackageWarning Warning, List<(string Name, LinuxPackagePattern Pattern)> Packages)>> KnownDangers = new();
 
     [GeneratedRegex(@"^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?(\.[A-Za-z0-9-]+)?(@[A-Za-z]+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Language();
@@ -359,8 +363,13 @@ public sealed partial class LinuxPackageModule : LinuxModule
     {
         ArgumentNullException.ThrowIfNull(line);
         var asked = new LinuxPackagePattern(line);
-        return LinuxPackageCatalog.Default.Warnings.Where(w => w.Risk is RiskLevel.Dangerous or RiskLevel.Risky && !string.IsNullOrEmpty(w.Notes)
-            && !asked.IsSection && w.Packages.For(family, distribution).Any(p => asked.Matches(p) || new LinuxPackagePattern(p).Matches(line)));
+        var isWildcard = LinuxPackagePattern.IsWildcard(line);
+        return asked.IsSection ? [] : KnownDangers.GetOrAdd((family, distribution), Compile)
+            .Where(w => w.Packages.Any(p => p.Pattern.Matches(line) || (isWildcard && asked.Matches(p.Name)))).Select(w => w.Warning);
+
+        static List<(LinuxPackageWarning, List<(string, LinuxPackagePattern)>)> Compile((LinuxFamily Family, string? Distribution) image) => LinuxPackageCatalog.Default.Warnings
+            .Where(w => w.Risk is RiskLevel.Dangerous or RiskLevel.Risky && !string.IsNullOrEmpty(w.Notes))
+            .Select(w => (w, w.Packages.For(image.Family, image.Distribution).Select(p => (p, new LinuxPackagePattern(p))).ToList())).ToList();
     }
 
     private static void CheckFile(LinuxCheckContext context, string? file, string path)

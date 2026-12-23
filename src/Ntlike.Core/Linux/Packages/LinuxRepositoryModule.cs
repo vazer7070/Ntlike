@@ -25,7 +25,7 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
     private static partial Regex Fingerprint();
 
     /// <summary>Suite ou section : un mot, avec « / » pour une suite qui est un chemin.</summary>
-    [GeneratedRegex(@"^[A-Za-z0-9.{][A-Za-z0-9+._:/{}-]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z0-9./{][A-Za-z0-9+._:/{}-]*$", RegexOptions.CultureInvariant)]
     private static partial Regex Word();
 
     public override string Section => "repositories";

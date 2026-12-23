@@ -51,7 +51,8 @@
         "/usr/lib/firmware/qcom", "/usr/lib/firmware/meson", "/usr/lib/firmware/arm", "/usr/lib/firmware/rcar_gen4*",
         "/usr/lib/firmware/r8a779x*", "/usr/lib/firmware/s5p-mfc*", "/usr/lib/firmware/mediatek/mt8*"
       ],
-      "architectures": ["amd64", "x86_64"]
+      "architectures": ["amd64", "x86_64"],
+      "source": "chemins vérifiés dans les index Contents d'Ubuntu 24.04 et 26.04 ; par fichiers et non par paquets, car le retrait d'un linux-firmware-* d'Ubuntu 26.04 emporterait tous les autres ; noms rpm et pacman non vérifiés dans un dépôt"
     },
     {
       "id": "asian-input",
@@ -315,7 +316,8 @@
         "arch": ["flatpak"]
       },
       "flatpaks": ["*"],
-      "files": ["/var/lib/flatpak"]
+      "files": ["/var/lib/flatpak"],
+      "source": "dossier d'installation de flatpak(1) ; retrait essayé avec un dépôt local dans ubuntu-server-26.04"
     },
     {
       "id": "games",
@@ -592,7 +594,8 @@
         "suse": ["kernel-firmware-nvidia"],
         "arch": ["linux-firmware-nvidia"]
       },
-      "exclude": ["/usr/lib/firmware/nvidia"]
+      "exclude": ["/usr/lib/firmware/nvidia"],
+      "source": "chemins vérifiés dans les index Contents d'Ubuntu 24.04 et 26.04 ; par fichiers et non par paquets, car le retrait d'un linux-firmware-* d'Ubuntu 26.04 emporterait tous les autres ; noms rpm et pacman non vérifiés dans un dépôt"
     },
     {
       "id": "organizer",
@@ -656,7 +659,8 @@
       "notes": "Les licences restent.",
       "packages": {},
       "exclude": ["/usr/share/doc", "/usr/share/doc-base", "/usr/share/gtk-doc"],
-      "include": ["/usr/share/doc/*/copyright", "/usr/share/licenses"]
+      "include": ["/usr/share/doc/*/copyright", "/usr/share/licenses"],
+      "source": "dossiers des paquets doc-base et gtk-doc ; copyright gardé comme dans les images réduites d'Ubuntu (/etc/dpkg/dpkg.cfg.d/excludes)"
     },
     {
       "id": "photos",
@@ -776,7 +780,8 @@
         "/usr/lib/firmware/mellanox", "/usr/lib/firmware/mrvl/prestera", "/usr/lib/firmware/netronome", "/usr/lib/firmware/qed",
         "/usr/lib/firmware/qlogic", "/usr/lib/firmware/ql2*", "/usr/lib/firmware/liquidio", "/usr/lib/firmware/cxgb3",
         "/usr/lib/firmware/cxgb4", "/usr/lib/firmware/dpaa2"
-      ]
+      ],
+      "source": "chemins vérifiés dans les index Contents d'Ubuntu 24.04 et 26.04 ; par fichiers et non par paquets, car le retrait d'un linux-firmware-* d'Ubuntu 26.04 emporterait tous les autres ; noms rpm et pacman non vérifiés dans un dépôt"
     },
     {
       "id": "snapd",
@@ -997,7 +1002,8 @@
         "/usr/lib/firmware/mediatek/mt7*", "/usr/lib/firmware/mediatek/WIFI*", "/usr/lib/firmware/mediatek/BT*", "/usr/lib/firmware/mt76*",
         "/usr/lib/firmware/rt2*", "/usr/lib/firmware/rt3*", "/usr/lib/firmware/rt73*", "/usr/lib/firmware/rtlwifi", "/usr/lib/firmware/rtl_bt",
         "/usr/lib/firmware/rtw88", "/usr/lib/firmware/rtw89", "/usr/lib/firmware/ti-connectivity"
-      ]
+      ],
+      "source": "chemins vérifiés dans les index Contents d'Ubuntu 24.04 et 26.04 ; par fichiers et non par paquets, car le retrait d'un linux-firmware-* d'Ubuntu 26.04 emporterait tous les autres ; noms rpm et pacman non vérifiés dans un dépôt"
     }
   ],
   "add": [

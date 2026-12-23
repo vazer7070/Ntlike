@@ -417,7 +417,8 @@
         "fedora": ["akmod-nvidia", "xorg-x11-drv-nvidia*", "kmod-nvidia*"],
         "suse": ["nvidia-*", "x11-video-nvidia*"],
         "arch": ["nvidia", "nvidia-open", "nvidia-dkms", "nvidia-utils"]
-      }
+      },
+      "source": "paquets de ubuntu-drivers ; absents des images mesurées"
     },
     {
       "id": "package-manager",
@@ -539,7 +540,8 @@
         "fedora": ["openssh-server"],
         "suse": ["openssh-server"],
         "arch": ["openssh"]
-      }
+      },
+      "source": "paquet openssh-server ; installé au choix par subiquity"
     },
     {
       "id": "sudo",
