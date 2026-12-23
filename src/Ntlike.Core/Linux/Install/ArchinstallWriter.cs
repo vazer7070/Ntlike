@@ -278,7 +278,7 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             // Une partition sans taille et un groupe LVM sur le même disque se partagent le reste.
             var size = volume.Megabytes is { } megabytes ? megabytes.ToString(CultureInfo.InvariantCulture) : logical.Count > 0 ? "half" : string.Empty;
             Call("volume", kind, volume.Mount.Length == 0 ? "-" : volume.Mount, size, volume.FileSystem, level, isLocked && storage.IsEncrypted ? "1" : string.Empty, volume.Disk.ToString(CultureInfo.InvariantCulture),
-                volume.Partition?.Device?.Trim(), volume.Partition?.Keep == true ? "1" : string.Empty, volume.Partition?.Label?.Trim(), volume.Partition?.Options?.Trim(), volume.Kind == LinuxVolumeKind.Efi ? "efi" : volume.Name);
+                volume.Partition?.Device?.Trim(), volume.Partition?.Keep == true ? "1" : string.Empty, volume.Partition?.Label?.Trim(), volume.Partition?.Options?.Trim(), volume.Kind switch { LinuxVolumeKind.Efi => "efi", LinuxVolumeKind.BiosBoot => "bios", _ => volume.Name });
         }
 
         if (logical.Count > 0)

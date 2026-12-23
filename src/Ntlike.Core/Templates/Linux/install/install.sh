@@ -80,12 +80,6 @@ if [ -n "$found" ]; then rm -rf "$root$found" "$root"/var/cache/dnf/ntlike-media
 if mounted "$root$media"; then umount "$root$media" 2>/dev/null || umount -l "$root$media"; fi
 rmdir "$root$media" 2>/dev/null
 
-# Les fichiers écrits ici n'ont pas les étiquettes de SELinux.
-if [ -f "$root/etc/selinux/config" ]; then
-    # shellcheck disable=SC2016
-    inside env NTL_DIR="$place" NTL_TARGET= NTL_MOMENT=install bash -c '. "$NTL_DIR/common.sh"; ntl_labels "$NTL_DIR"' || :
-fi
-
 # Le premier démarrage n'a pas à refaire ces étapes.
 if [ -d "$root/var/lib/ntlike" ]; then : >"$root/var/lib/ntlike/installed"; fi
 
@@ -95,6 +89,12 @@ else
     say "échec (code $code) : $logs/ntlike.log"
     mkdir -p "$root/etc/motd.d"
     echo "NTLike : des étapes de l'installation ont échoué (/var/log/ntlike/install/ntlike.log)." >"$root/etc/motd.d/ntlike"
+fi
+
+# Les fichiers écrits ici n'ont pas les étiquettes de SELinux.
+if [ -f "$root/etc/selinux/config" ]; then
+    # shellcheck disable=SC2016
+    inside env NTL_DIR="$place" NTL_TARGET= NTL_MOMENT=install bash -c '. "$NTL_DIR/common.sh"; ntl_labels "$NTL_DIR"' || :
 fi
 
 # Jamais d'effacement à travers un montage resté actif : le contenu d'une clé USB disparaîtrait.
