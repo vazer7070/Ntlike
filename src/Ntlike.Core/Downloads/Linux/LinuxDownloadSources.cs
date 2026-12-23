@@ -110,6 +110,9 @@ public sealed class LinuxSite
     /// <summary>Fichiers proposés quand le site ne donne aucune liste lisible.</summary>
     public List<LinuxKnownFile> Files { get; set; } = new();
 
+    /// <summary>Images de tous les jours : une version pas encore sortie y est proposée aussi.</summary>
+    public bool Unreleased { get; set; }
+
     /// <summary>Contenu qui ne change plus : relu une fois par mois.</summary>
     public bool Archive { get; set; }
 

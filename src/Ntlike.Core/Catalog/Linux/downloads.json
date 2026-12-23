@@ -27,6 +27,15 @@
         ],
         "archive": true,
         "source": "Lu et vérifié le 2026-12-22."
+      },
+      {
+        "index": "https://cdimage.ubuntu.com/{id}/",
+        "match": "^(?<codename>[a-z]+)$",
+        "unreleased": true,
+        "folders": [
+          "{name}/daily-live/current/"
+        ],
+        "source": "Lu et vérifié le 2026-12-23."
       }
     ]
   },
@@ -86,12 +95,17 @@
       ],
       "editions": [
         {
+          "match": "/daily-|^/[a-z]+/current/",
+          "name": "Quotidienne"
+        },
+        {
           "match": "-(?:beta|rc|alpha)[-.\\d]",
           "name": "Version d'essai"
         },
         { "match": "netboot", "name": "Démarrage réseau" },
         { "match": "mini-iso", "name": "Mini" },
         { "match": "\\.wsl$|-wsl-|wsl\\.rootfs", "name": "WSL" },
+        { "match": "-minimal-cloudimg-", "name": "Cloud minimal" },
         { "match": "-cloudimg-|/cloud-images|-uec-|disk1", "name": "Cloud" },
         { "match": "ubuntu-base-|-core-(?:amd64|arm64|armhf|i386|powerpc|ppc64el)\\.tar", "name": "Base" },
         { "match": "preinstalled-server", "name": "Serveur préinstallé" },
@@ -108,7 +122,7 @@
         { "match": "-wubi-", "name": "Wubi" },
         { "match": "-snappy-", "name": "Snappy" }
       ],
-      "order": ["Bureau", "Serveur", "WSL", "Cloud", "Mini", "Démarrage réseau", "Base", "Installeur texte", "Session live", "DVD", "Mobile", "Bureau préinstallé", "Serveur préinstallé"],
+      "order": ["Bureau", "Serveur", "WSL", "Cloud", "Cloud minimal", "Mini", "Démarrage réseau", "Base", "Installeur texte", "Session live", "Mobile", "Bureau préinstallé", "Serveur préinstallé", "Préinstallée", "DVD", "Wubi", "Snappy", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-live-server-amd64\\.iso$", "-(?:live|install)-i386\\.iso$"],
       "sites": [
         {
@@ -146,6 +160,15 @@
           "source": "Lu et vérifié le 2026-12-22."
         },
         {
+          "index": "https://cloud-images.ubuntu.com/minimal/releases/",
+          "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
+          "folders": [
+            "{name}/release/"
+          ],
+          "exclude": "-lxd\\.tar\\.xz$",
+          "source": "Lu et vérifié le 2026-12-23."
+        },
+        {
           "index": "https://cdimage.ubuntu.com/ubuntu-base/releases/",
           "match": "^(?:(?<version>\\d+\\.\\d\\d)|(?<codename>[a-z]+))$",
           "folders": [
@@ -169,6 +192,69 @@
           ],
           "archive": true,
           "source": "Lu et vérifié le 2026-12-22."
+        },
+        {
+          "index": "https://cdimage.ubuntu.com/ubuntu/",
+          "match": "^(?<codename>[a-z]+)$",
+          "unreleased": true,
+          "folders": [
+            "{name}/daily-live/current/"
+          ],
+          "source": "Lu et vérifié le 2026-12-23."
+        },
+        {
+          "index": "https://cdimage.ubuntu.com/ubuntu-server/",
+          "match": "^(?<codename>[a-z]+)$",
+          "unreleased": true,
+          "folders": [
+            "{name}/daily-live/current/",
+            "{name}/daily-preinstalled/current/"
+          ],
+          "source": "Lu et vérifié le 2026-12-23."
+        },
+        {
+          "index": "https://cdimage.ubuntu.com/ubuntu-wsl/",
+          "match": "^(?<codename>[a-z]+)$",
+          "unreleased": true,
+          "folders": [
+            "{name}/daily-live/current/"
+          ],
+          "source": "Lu et vérifié le 2026-12-23."
+        },
+        {
+          "index": "https://cloud-images.ubuntu.com/",
+          "match": "^(?<codename>[a-z]+)$",
+          "unreleased": true,
+          "folders": [
+            "{name}/current/"
+          ],
+          "exclude": "-lxd\\.tar\\.xz$",
+          "source": "Lu et vérifié le 2026-12-23."
+        }
+      ]
+    },
+    {
+      "id": "ubuntu-core",
+      "name": "Ubuntu Core",
+      "page": "https://ubuntu.com/core",
+      "editions": [
+        {
+          "match": "\\+raspi|pi[234]|cm3|dragonboard|snapdragon",
+          "name": "Carte ARM"
+        },
+        { "match": ".", "name": "Standard" }
+      ],
+      "order": ["Standard"],
+      "prefer": ["-amd64\\.img\\.xz$"],
+      "sites": [
+        {
+          "index": "https://cdimage.ubuntu.com/ubuntu-core/",
+          "match": "^(?<version>\\d+)$",
+          "folders": [
+            "{name}/stable/current/"
+          ],
+          "exclude": "[.-]lxd\\.tar\\.xz$",
+          "source": "Lu et vérifié le 2026-12-23."
         }
       ]
     },
@@ -179,6 +265,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -190,7 +277,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -200,6 +287,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -211,7 +299,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -221,6 +309,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -232,7 +321,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -242,6 +331,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -253,7 +343,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -263,6 +353,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -274,7 +365,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -284,6 +375,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -295,7 +387,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -305,6 +397,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -316,7 +409,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -326,6 +419,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -337,7 +431,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -347,6 +441,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -358,7 +453,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -368,6 +463,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -379,7 +475,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -389,6 +485,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -400,7 +497,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {
@@ -410,6 +507,7 @@
       "versionsOf": "ubuntu",
       "use": "ubuntu",
       "editions": [
+        { "match": "/daily-", "name": "Quotidienne" },
         { "match": "-(?:beta|rc|alpha)", "name": "Version d'essai" },
         { "match": "preinstalled-desktop", "name": "Bureau préinstallé" },
         { "match": "-desktop", "name": "Bureau" },
@@ -421,7 +519,7 @@
         { "match": "-netbook|-mobile|-active", "name": "Mobile" },
         { "match": "-addon-", "name": "Complément" }
       ],
-      "order": ["Bureau", "Minimale"],
+      "order": ["Bureau", "Minimale", "Installeur texte", "Session live", "Mobile", "Complément", "Bureau préinstallé", "Quotidienne"],
       "prefer": ["-desktop-amd64\\.iso$", "-amd64\\.iso$"]
     },
     {

@@ -45,9 +45,15 @@ internal static partial class FolderListing
             }
 
             var (date, size, approximate) = Describe(text);
-            entries[name] = entries.TryGetValue(name, out var known)
-                ? known with { Date = known.Date ?? date, Size = known.Size ?? size, ApproximateSize = known.ApproximateSize ?? approximate }
-                : new FolderEntry(name, new Uri(address.GetLeftPart(UriPartial.Path)), rest.EndsWith('/'), date, size, approximate);
+            if (!entries.TryGetValue(name, out var known))
+            {
+                entries[name] = new FolderEntry(name, new Uri(address.GetLeftPart(UriPartial.Path)), rest.EndsWith('/'), date, size, approximate);
+            }
+            else if (known.Date is null && (date is not null || (known.Size ?? known.ApproximateSize) is null))
+            {
+                // Seule une ligne datée décrit le fichier : la présentation du dossier peut citer « 256M » de mémoire.
+                entries[name] = known with { Date = date, Size = size, ApproximateSize = approximate };
+            }
         }
 
         return [.. entries.Values];

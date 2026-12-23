@@ -104,6 +104,9 @@ public sealed record LinuxDownloadVersion(string Version, string Name)
 
     public bool IsLongTerm { get; init; }
 
+    /// <summary>Pas encore sortie : seules ses images quotidiennes existent.</summary>
+    public bool IsInDevelopment { get; init; }
+
     /// <summary>La maintenance standard est terminée.</summary>
     public bool IsEnded(DateOnly today) => EndOfSupport < today;
 
@@ -128,8 +131,9 @@ public sealed record LinuxDownloadSystem(string Id, string Name, string Page, bo
 /// <param name="Errors">Sites qui n'ont pas répondu, une phrase chacun.</param>
 public sealed record LinuxVersionList(LinuxDownloadSystem System, IReadOnlyList<LinuxDownloadVersion> Versions, DateTimeOffset? Date, IReadOnlyList<string> Errors)
 {
-    /// <summary>Version proposée d'abord : la dernière maintenue longtemps, sinon la plus récente.</summary>
-    public LinuxDownloadVersion? Default => Versions.FirstOrDefault(v => v.IsLongTerm) ?? Versions.FirstOrDefault();
+    /// <summary>Version proposée d'abord : la dernière maintenue longtemps, sinon la plus récente déjà sortie.</summary>
+    public LinuxDownloadVersion? Default =>
+        Versions.FirstOrDefault(v => v is { IsLongTerm: true, IsInDevelopment: false }) ?? Versions.FirstOrDefault(v => !v.IsInDevelopment) ?? Versions.FirstOrDefault();
 }
 
 /// <summary>Fichiers d'une version, le plus récent d'abord dans chaque édition.</summary>

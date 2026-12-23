@@ -62,6 +62,35 @@ public sealed class LinuxDownloadServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task File_cited_but_absent_of_the_list_is_not_proposed()
+    {
+        _server.Serve("https://cdimage.ubuntu.com/kubuntu/releases/", Apache(("noble/", "-")));
+        _server.Serve("https://cdimage.ubuntu.com/kubuntu/releases/noble/release/", "<a href='kubuntu-24.04.4-desktop-amd64.iso'>PC</a>" + Apache(("kubuntu-24.04.5-desktop-amd64.iso", "4.1G")));
+        var files = (await Service().GetFilesAsync("kubuntu", "24.04")).Files;
+        Assert.Equal("kubuntu-24.04.5-desktop-amd64.iso", Assert.Single(files).FileName);
+    }
+
+    [Fact]
+    public async Task Daily_images_come_last_and_open_the_version_in_development()
+    {
+        const string Daily = "https://cdimage.ubuntu.com/ubuntu/";
+        ServeUbuntu();
+        _server.Serve(Daily, Apache(("noble/", "-"), ("releases/", "-"), ("tenacious/", "-")));
+        _server.Serve(Daily + "noble/daily-live/current/", Apache(("noble-desktop-amd64.iso", "6.1G")));
+        _server.Serve(Daily + "tenacious/daily-live/current/", Apache(("tenacious-desktop-amd64.iso", "6.3G")));
+        var service = Service();
+
+        var versions = await service.GetVersionsAsync("ubuntu");
+        Assert.Equal(("27.04", "27.04 (en développement)", true), (versions.Versions[0].Version, versions.Versions[0].Name, versions.Versions[0].IsInDevelopment));
+        Assert.Equal("26.04", versions.Default!.Version);
+
+        var noble = await service.GetFilesAsync("ubuntu", "24.04");
+        Assert.Equal("ubuntu-24.04.5.1-desktop-amd64.iso", noble.Default!.FileName);
+        Assert.Equal("Quotidienne", noble.Files.Single(f => f.FileName == "noble-desktop-amd64.iso").Edition);
+        Assert.Equal("tenacious-desktop-amd64.iso", (await service.FindAsync("ubuntu/tenacious"))!.FileName);
+    }
+
+    [Fact]
     public async Task First_ubuntu_is_checked_with_md5()
     {
         ServeUbuntu();

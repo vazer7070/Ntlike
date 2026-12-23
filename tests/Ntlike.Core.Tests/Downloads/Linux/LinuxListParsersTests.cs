@@ -26,6 +26,15 @@ public sealed class LinuxListParsersTests
     }
 
     [Fact]
+    public void Text_above_the_list_does_not_give_a_size()
+    {
+        const string Html = "<a href='a.iso'>PC</a> <p>At least 256M of RAM.</p> <a href='b.iso'>b</a> 700M "
+            + "<a href='a.iso'>a.iso</a></td><td>2009-10-27 18:31 </td><td>691M</td> <a href='a.iso'>a.iso</a> 12M";
+        var entries = FolderListing.Read(Html, new Uri("https://example.org/iso/"));
+        Assert.Equal([("a.iso", 691L << 20, new DateOnly(2009, 10, 27)), ("b.iso", 700L << 20, null)], entries.Select(e => (e.Name, e.ApproximateSize!.Value, e.Date)));
+    }
+
+    [Fact]
     public void Nginx_gives_exact_sizes()
     {
         var entries = FolderListing.Read(Nginx(("x86_64/", "-"), ("a%2Bb.iso", "365953024")), new Uri("https://example.org/iso"));

@@ -48,7 +48,7 @@ public sealed class LinuxDownloadSourcesTests
                 _ = new Regex(pattern);
             }
 
-            Assert.True(site.Match is null || site.Match.Contains("(?<version>", StringComparison.Ordinal));
+            Assert.True(site.Match is null || site.Match.Contains("(?<version>", StringComparison.Ordinal) || site.Match.Contains("(?<codename>", StringComparison.Ordinal));
             Assert.True(site.Kind is not (LinuxSiteKind.Folders or LinuxSiteKind.Files) || (site.Index is null) == (site.Match is null));
         }
 

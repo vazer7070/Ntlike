@@ -191,7 +191,7 @@ public sealed class LinuxDownloadService
     private async Task<List<FoundVersion>> FindVersionsAsync(LinuxSystemSource source, bool refresh, ReadReport report, CancellationToken cancellationToken)
     {
         var reads = source.Sites.Select(site => ReadVersionsAsync(source, site, refresh, report, cancellationToken)).ToList();
-        return (await Task.WhenAll(reads).ConfigureAwait(false)).SelectMany(v => v).Where(v => !IsFuture(source, v.Version)).ToList();
+        return (await Task.WhenAll(reads).ConfigureAwait(false)).SelectMany(v => v).Where(v => v.Site.Unreleased || !IsFuture(source, v.Version)).ToList();
     }
 
     private bool IsFuture(LinuxSystemSource source, string version) => source.Known(version)?.Date > Today;
@@ -395,6 +395,12 @@ public sealed class LinuxDownloadService
         var entries = FolderListing.Read(page.Text, page.Address);
         var images = entries.Where(e => !e.IsFolder).Select(e => new ListedFile(null, e.Address) { Date = e.Date, Size = e.Size, ApproximateSize = e.ApproximateSize })
             .Where(f => IsWanted(context.Site, f)).ToList();
+        if (images.Exists(f => f.Date is not null))
+        {
+            // La présentation du dossier peut encore citer un fichier retiré, absent de la liste datée.
+            images.RemoveAll(f => f.Date is null);
+        }
+
         var inner = context.Site.Into is null || depth >= MaxDepth
             ? []
             : entries.Where(e => e.IsFolder && LinuxDownloadSources.IsMatch(context.Site.Into, e.Name))
@@ -477,18 +483,20 @@ public sealed class LinuxDownloadService
         return source.Prefer.Select(p => candidates.Find(f => LinuxDownloadSources.IsMatch(p, f.FileName))).FirstOrDefault(f => f is not null) ?? candidates.FirstOrDefault();
     }
 
-    private static List<LinuxDownloadVersion> Sort(LinuxSystemSource source, IEnumerable<string> versions) =>
+    private List<LinuxDownloadVersion> Sort(LinuxSystemSource source, IEnumerable<string> versions) =>
         versions.OrderByDescending(v => source.Known(v)?.Order ?? 0)
             .ThenByDescending(v => v, Names)
             .Select(v => Describe(source, v))
             .ToList();
 
-    private static LinuxDownloadVersion Describe(LinuxSystemSource source, string version)
+    private LinuxDownloadVersion Describe(LinuxSystemSource source, string version)
     {
         var known = source.Known(version);
         var isExact = known is not null && known.Version.Equals(version, StringComparison.OrdinalIgnoreCase);
-        return new LinuxDownloadVersion(version, isExact ? known!.Name ?? version : version)
+        var isFuture = known?.Date > Today;
+        return new LinuxDownloadVersion(version, (isExact ? known!.Name ?? version : version) + (isFuture ? " (en développement)" : string.Empty))
         {
+            IsInDevelopment = isFuture,
             Codename = known?.Codename,
             Date = isExact ? known!.Date : null,
             EndOfSupport = known?.End,
