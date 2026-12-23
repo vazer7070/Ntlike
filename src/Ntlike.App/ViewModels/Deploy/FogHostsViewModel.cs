@@ -137,9 +137,12 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
 
     private bool CanUseServer => Connection.IsConnected && Operation.IsIdle;
 
-    /// <summary>Relit les postes, leurs adresses et leur modèle.</summary>
+    /// <summary>Relit tout ce que la section montre, images, groupes et snapins compris.</summary>
     [RelayCommand(CanExecute = nameof(CanUseServer))]
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => ReadAsync(withLists: true);
+
+    /// <summary>Relit les postes, leurs adresses et leur modèle.</summary>
+    private async Task ReadAsync(bool withLists = false)
     {
         var client = Connection.Client;
         IReadOnlyList<FogHost> hosts = [];
@@ -160,6 +163,11 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
             catch (FogApiException)
             {
                 // Sans droit sur les inventaires, la colonne reste vide.
+            }
+
+            if (withLists)
+            {
+                await Connection.ReloadListsAsync(token);
             }
         });
         if (!done || !ReferenceEquals(client, Connection.Client))
@@ -229,7 +237,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
             await Connection.ReloadListsAsync();
         }
 
-        await RefreshAsync();
+        await ReadAsync();
     }
 
     [RelayCommand(CanExecute = nameof(CanUseTargets))]
@@ -304,7 +312,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
     {
         // La relecture effacerait l'erreur de l'opération qui précède.
         var (error, detail) = (Operation.Error, Operation.Detail);
-        await RefreshAsync();
+        await ReadAsync();
         if (error is not null && Operation.Error is null)
         {
             Operation.Error = error;
@@ -316,7 +324,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
     {
         if (isVisible && !IsLoaded && CanUseServer)
         {
-            _ = RefreshAsync();
+            _ = ReadAsync();
         }
     }
 
