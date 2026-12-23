@@ -48,6 +48,9 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   (`DisplayMemberPath="Label" SelectedValuePath="Value"`).
 - `ImageStatusViewModel(Session, messenger)` : ligne « Aucune image montée » avec un lien vers la page Source, pour les pages
   qui lisent le contenu de l'image ; rien n'est affiché quand une image est montée.
+- `TypedTexts` : WPF relit une propriété `UpdateSourceTrigger=PropertyChanged` après chaque frappe. Si l'accesseur nettoie la valeur
+  (espaces retirés, liste séparée par « ; »), il rend `Show(valeur du preset)` et l'affecteur écrit `Keep(texte tapé, valeur)` :
+  le champ garde ce qui est tapé tant que le preset garde la valeur qui en est tirée.
 - `Ntlike.Gui.Infrastructure.BindingProxy` : liaisons depuis les colonnes de `DataGrid` (hors arbre visuel).
 
 ## Services et navigation propres à un domaine
@@ -77,6 +80,9 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
 - Convertisseurs : `BoolToVisibility`, `InverseBool`, `NullToVisibility`, `IsNull`, `EnumToBool` (boutons radio,
   `ConverterParameter=NomDeValeur`), `BytesToSize`, `RiskToBrush`, `RiskToLabel`, `SeverityToBrush`, `NavGroupTitle`,
   `CountToVisibility` ; `ConverterParameter=Invert` inverse les convertisseurs de visibilité.
+- Champ écrit à la sortie (`LostFocus`) : `MainWindow` écrit celui qui a le focus avant tout raccourci, tout bouton et la fermeture.
+- Styles des tableaux (`TrimmedCell`, `MonoCell`, `RowCheckBox`, `BusyLine`) : `Views/Shared/GridStyles.xaml`, repris par
+  `RegistryStyles.xaml` et `RemoveStyles.xaml`.
 - Mots de passe : `PasswordBox` + `infra:PasswordBoxAssistant.BoundPassword` (`xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"`),
   converti aussitôt en `SecretValue` dans le ViewModel (proposer le stockage DPAPI par défaut).
 - Liaisons vers la fenêtre (commandes globales) : `RelativeSource={RelativeSource AncestorType=Window}` ;
@@ -162,6 +168,8 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
   premier élément sélectionné dans les listes sans sélection.
 - Le test échoue sur : vue absente, erreur de liaison (modèles, styles et colonnes compris), ressource introuvable, exception,
   erreur écrite au journal ou montrée dans une boîte de dialogue pendant le chargement.
+- `TypingTests` tape « ab cd, e; f » dans chaque champ lié visible, caractère par caractère : le champ doit encore le montrer. Un
+  champ qui n'accepte qu'un autre texte se déclare dans `OtherTexts`.
 - À la taille minimale (1000 × 620), aucun texte ni contrôle ne doit être coupé ou hors de portée. Un élément accessible par
   défilement est accepté, un texte coupé volontairement (`TextTrimming`) aussi.
 - Mode « captures » : `Ntlike.Gui.Tests.exe --snapshots DOSSIER [--pages Source,Apply] [--scenarios vide,image]
