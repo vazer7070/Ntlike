@@ -36,6 +36,7 @@ public sealed partial class SecretInputViewModel : ObservableObject
     private readonly Action _changed;
     private SecretKeeping _keeping;
     private string _text = string.Empty;
+    private readonly TypedTexts _typed = new();
 
     [ObservableProperty]
     private string _label;
@@ -91,6 +92,10 @@ public sealed partial class SecretInputViewModel : ObservableObject
             {
                 StoreText();
             }
+            else if (value == SecretKeeping.Protected && _read() is { Storage: SecretStorage.Plain, Data: { Length: > 0 } plain } && _store.Protect(plain) is { } secret)
+            {
+                Store(secret);
+            }
 
             Refresh();
         }
@@ -122,11 +127,11 @@ public sealed partial class SecretInputViewModel : ObservableObject
     /// <summary>Nom de la variable d'environnement.</summary>
     public string Variable
     {
-        get => _read() is { Storage: SecretStorage.Environment } secret ? secret.Data ?? string.Empty : string.Empty;
+        get => _typed.Show(StoredVariable);
         set
         {
-            var name = (value ?? string.Empty).Trim();
-            if (name != Variable)
+            var name = _typed.Keep(value, (value ?? string.Empty).Trim());
+            if (name != StoredVariable)
             {
                 Store(name.Length == 0 ? null : SecretValue.FromEnvironment(name));
                 OnPropertyChanged();
@@ -134,13 +139,15 @@ public sealed partial class SecretInputViewModel : ObservableObject
         }
     }
 
+    private string StoredVariable => _read() is { Storage: SecretStorage.Environment } secret ? secret.Data ?? string.Empty : string.Empty;
+
     /// <summary>Sans chiffrement disponible, la saisie n'apparaît qu'après le choix de « En clair ».</summary>
     public bool ShowText => _keeping is SecretKeeping.Protected or SecretKeeping.Plain || (_keeping == SecretKeeping.None && _store.CanProtect);
 
     public bool ShowVariable => _keeping == SecretKeeping.Environment;
 
     /// <summary>Un secret enregistré reste en place tant que rien n'est saisi.</summary>
-    public bool IsStored => _text.Length == 0 && _read() is { IsEmpty: false, Storage: SecretStorage.Plain or SecretStorage.Protected };
+    public bool IsStored => _keeping is SecretKeeping.Protected or SecretKeeping.Plain && _text.Length == 0 && KeepingOf(_read()) == _keeping;
 
     private static SecretKeeping KeepingOf(SecretValue? secret) => secret is null || secret.IsEmpty ? SecretKeeping.None : secret.Storage switch
     {

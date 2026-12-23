@@ -5,6 +5,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -95,6 +96,9 @@ public abstract partial class FogSectionViewModel : ObservableObject
     public event EventHandler? PresetChanged;
 
     protected FogContext Context { get; }
+
+    /// <summary>Textes en cours de frappe des champs dont le preset ne garde pas les espaces.</summary>
+    private protected TypedTexts Typed { get; } = new();
 
     protected ProjectSession Session => Context.Session;
 

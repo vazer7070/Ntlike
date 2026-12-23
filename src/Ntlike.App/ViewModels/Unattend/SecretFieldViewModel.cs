@@ -37,6 +37,7 @@ public sealed partial class SecretFieldViewModel : ObservableObject
     private readonly Action _changed;
     private SecretKind _kind;
     private string _password = string.Empty;
+    private readonly TypedTexts _typed = new();
 
     [ObservableProperty]
     private FieldIssue? _issue;
@@ -96,6 +97,10 @@ public sealed partial class SecretFieldViewModel : ObservableObject
                 case SecretKind.Protected or SecretKind.Plain when _password.Length > 0:
                     StorePassword();
                     break;
+
+                case SecretKind.Protected when _read() is { Storage: SecretStorage.Plain, Data: { Length: > 0 } plain } && _store.Protect(plain) is { } secret:
+                    Store(secret);
+                    break;
             }
 
             RefreshState();
@@ -127,11 +132,11 @@ public sealed partial class SecretFieldViewModel : ObservableObject
     /// <summary>Nom de la variable d'environnement.</summary>
     public string Variable
     {
-        get => _read() is { Storage: SecretStorage.Environment } secret ? secret.Data ?? string.Empty : string.Empty;
+        get => _typed.Show(StoredVariable);
         set
         {
-            var name = (value ?? string.Empty).Trim();
-            if (name != Variable)
+            var name = _typed.Keep(value, (value ?? string.Empty).Trim());
+            if (name != StoredVariable)
             {
                 Store(name.Length == 0 ? null : SecretValue.FromEnvironment(name));
                 OnPropertyChanged();
@@ -139,13 +144,15 @@ public sealed partial class SecretFieldViewModel : ObservableObject
         }
     }
 
+    private string StoredVariable => _read() is { Storage: SecretStorage.Environment } secret ? secret.Data ?? string.Empty : string.Empty;
+
     /// <summary>Champ de saisie du mot de passe. Sans chiffrement disponible, il n'apparaît qu'après le choix de « En clair ».</summary>
     public bool ShowPassword => _kind is SecretKind.Protected or SecretKind.Plain || (_kind == SecretKind.None && _store.CanProtect);
 
     public bool ShowVariable => _kind == SecretKind.Environment;
 
     /// <summary>Un mot de passe enregistré reste en place tant que rien n'est saisi.</summary>
-    public bool IsStored => _password.Length == 0 && _read() is { IsEmpty: false, Storage: SecretStorage.Plain or SecretStorage.Protected };
+    public bool IsStored => _kind is SecretKind.Protected or SecretKind.Plain && _password.Length == 0 && KindOf(_read()) == _kind;
 
     /// <summary>Relit le preset et oublie la saisie.</summary>
     public void Reload()

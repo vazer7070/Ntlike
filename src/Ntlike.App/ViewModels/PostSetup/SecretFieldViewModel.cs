@@ -88,6 +88,9 @@ public sealed class SecretFieldViewModel : ObservableObject
                 case SecretMode.Protected or SecretMode.Plain when _password.Length > 0:
                     WritePassword();
                     break;
+                case SecretMode.Protected when _read() is { Storage: SecretStorage.Plain, Data: { Length: > 0 } plain }:
+                    Protect(plain);
+                    break;
             }
 
             Refresh();
@@ -175,6 +178,11 @@ public sealed class SecretFieldViewModel : ObservableObject
             return;
         }
 
+        Protect(_password);
+    }
+
+    private void Protect(string text)
+    {
         if (_protector is null)
         {
             _error = new FieldIssue(IssueSeverity.Error, "Chiffrement indisponible sur cet ordinateur.");
@@ -183,7 +191,7 @@ public sealed class SecretFieldViewModel : ObservableObject
 
         try
         {
-            Write(SecretValue.FromProtected(_protector.Id, _protector.Protect(_password)));
+            Write(SecretValue.FromProtected(_protector.Id, _protector.Protect(text)));
         }
         catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException or InvalidOperationException)
         {
