@@ -199,9 +199,11 @@ ntl_packages_upgrade() {
             apt-get -y -q -o Dir::Etc::Preferences="$pins/security" -o Dir::Etc::PreferencesParts="$pins/none" --with-new-pkgs upgrade
             rm -rf -- "${pins:?}" ;;
         redhat:all) ntl_dnf upgrade ;;
-        redhat:security) ntl_dnf --security upgrade ;;
+        redhat:security) ntl_dnf upgrade --security ;;
         suse:all) if [ "$NTL_ID" = opensuse-tumbleweed ]; then ntl_zypper dist-upgrade --auto-agree-with-licenses; else ntl_zypper update --auto-agree-with-licenses; fi ;;
-        suse:security) ntl_zypper patch --auto-agree-with-licenses --category security ;;
+        suse:security)
+            if [ "$NTL_ID" = opensuse-tumbleweed ]; then ntl_warn "Tumbleweed ne distingue pas les correctifs de sécurité."
+            else ntl_zypper patch --auto-agree-with-licenses --category security; fi ;;
         arch:all) ntl_pacman_add -Su ;;
         arch:security) ntl_warn "Arch ne distingue pas les correctifs de sécurité." ;;
     esac
@@ -501,7 +503,13 @@ ntl_updates_automatic() {
     case $NTL_FAMILY in
         debian) ntl_updates_debian "$1" ;;
         redhat) ntl_updates_redhat "$1" ;;
-        suse) ntl_updates_timer "$1" 'zypper --non-interactive patch --auto-agree-with-licenses --category security' "zypper --non-interactive $([ "$NTL_ID" = opensuse-tumbleweed ] && echo dist-upgrade || echo update) --auto-agree-with-licenses" ;;
+        suse)
+            if [ "$NTL_ID" = opensuse-tumbleweed ]; then
+                [ "$1" != security ] || ntl_warn "Tumbleweed ne distingue pas les correctifs de sécurité : tout sera mis à jour."
+                ntl_updates_timer "$1" 'zypper --non-interactive dist-upgrade --auto-agree-with-licenses' 'zypper --non-interactive dist-upgrade --auto-agree-with-licenses'
+            else
+                ntl_updates_timer "$1" 'zypper --non-interactive patch --auto-agree-with-licenses --category security' 'zypper --non-interactive update --auto-agree-with-licenses'
+            fi ;;
         arch)
             [ "$1" != security ] || ntl_warn "Arch ne distingue pas les correctifs de sécurité : tout sera mis à jour."
             ntl_updates_timer "$1" 'pacman -Syu --noconfirm' 'pacman -Syu --noconfirm' ;;

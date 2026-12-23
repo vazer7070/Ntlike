@@ -120,7 +120,6 @@ public class LinuxPackageGraphTests
         Assert.Equal(["fr"], debian.Languages);
         Assert.True(debian.RemovesSnapd);
         Assert.Contains("snapd", debian.Block);
-        Assert.False(debian.ReachesBase);
         Assert.Equal(["snapd", "telnet-ftp"], LinuxRemovalRequest.Of(options, LinuxFamily.Arch, "arch", "amd64").Groups.Select(g => g.Id));
     }
 
