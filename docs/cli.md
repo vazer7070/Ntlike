@@ -1920,14 +1920,15 @@ ntlike usb list --all --json
 
 ### `ntlike usb create`
 
-Efface un disque et y copie un ISO ou un dossier de support : dossier `Media` de l'espace de travail, contenu d'un ISO
-d'installation, ou `NetworkKit\Media` pour le WinPE du kit réseau. La source n'est jamais modifiée.
+Efface un disque et y copie un ISO, de Windows ou de Linux, ou un dossier de support : dossier `Media` de l'espace de travail,
+contenu d'un ISO d'installation, ou `NetworkKit\Media` pour le WinPE du kit réseau. La source n'est jamais modifiée.
 
 | Option | Description |
 |---|---|
 | `--disk <NUMERO>` | Disque à effacer (`ntlike usb list`). Obligatoire. |
 | `--label <ETIQUETTE>` | Étiquette du volume, `WINDOWS` par défaut : 11 caractères au plus. |
 | `--layout <PARTITIONS>` | Partitions : voir ci-dessous. |
+| `--persistent` | La session live d'Ubuntu garde ses changements sur la clé. |
 | `-w`, `--workspace <DOSSIER>` | Espace de travail (fichiers temporaires, journaux). Par défaut : `C:\NTLike`. |
 | `-y`, `--yes` | Efface le disque sans confirmation. |
 | `--what-if` | Simule la création ; Windows seulement, car le disque est lu. |
@@ -1936,9 +1937,10 @@ d'installation, ou `NetworkKit\Media` pour le WinPE du kit réseau. La source n'
 
 | `--layout` | Partitions | Démarrage |
 |---|---|---|
-| `mbr` (par défaut) | MBR, une partition FAT32 | UEFI et BIOS |
+| `mbr` (par défaut) | MBR, une partition FAT32 | UEFI et BIOS ; UEFI pour Linux |
 | `gpt` | GPT, une partition FAT32 | UEFI |
 | `ntfs` | MBR, une partition FAT32 de démarrage et une partition NTFS avec tout le contenu | UEFI et BIOS |
+| `raw` (par défaut pour une ISO Linux) | celles de l'image, copiée telle quelle | UEFI et BIOS |
 
 Une partition FAT32 a 32 Go au plus, et ses fichiers 4 Go au plus : un `install.wim` plus grand est découpé en `.swm` sur
 la clé (`dism /Split-Image`). Un `install.esd` ne se découpe pas : prenez `--layout ntfs`.
@@ -1946,6 +1948,8 @@ la clé (`dism /Split-Image`). Un `install.esd` ne se découpe pas : prenez `--l
 ```powershell
 ntlike usb create D:\ISO\Win11.iso --disk 2
 ntlike usb create C:\NTLike\Media --disk 2 --layout ntfs --label WIN11 --yes
+ntlike usb create D:\ISO\ubuntu-26.04-desktop-amd64.iso --disk 2
+ntlike usb create D:\ISO\ubuntu-26.04-desktop-amd64.iso --disk 2 --layout gpt --persistent
 ```
 
 La place, la taille des fichiers et l'identité du disque (modèle, taille, numéro de série) sont contrôlées avant

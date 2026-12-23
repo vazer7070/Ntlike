@@ -107,7 +107,7 @@ public sealed class LinuxOutputViewModelTests
         using var bench = new Bench();
         var page = await bench.OpenAsync();
         page.HasDisk.IsChecked = true;
-        page.DiskSize.Text = "2";
+        page.DiskSize.Text = "1";
         page.IsoLabel.Text = "ÉTIQUETTE";
         await page.Inspection;
 

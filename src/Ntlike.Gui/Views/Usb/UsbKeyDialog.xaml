@@ -132,12 +132,16 @@
       </DockPanel>
 
       <TextBlock Grid.Row="2" Text="Partitions" Style="{StaticResource FieldLabel}" Margin="0,12,12,0" />
-      <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Layouts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Layout}"
-                Width="320" HorizontalAlignment="Left" Margin="0,12,0,0" AutomationProperties.Name="Partitions" />
+      <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,12,0,0">
+        <ComboBox ItemsSource="{Binding Layouts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Layout}"
+                  Width="320" AutomationProperties.Name="Partitions" />
+        <CheckBox Content="Garder les changements" IsChecked="{Binding IsPersistent}" VerticalAlignment="Center" Margin="16,0,0,0"
+                  Visibility="{Binding CanPersist, Converter={StaticResource BoolToVisibility}}" />
+      </StackPanel>
 
-      <TextBlock Grid.Row="3" Text="Étiquette" Style="{StaticResource FieldLabel}" Margin="0,8,12,0" />
+      <TextBlock Grid.Row="3" Text="Étiquette" Style="{StaticResource FieldLabel}" Margin="0,8,12,0" Visibility="{Binding HasLabel, Converter={StaticResource BoolToVisibility}}" />
       <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="11" Width="160" HorizontalAlignment="Left"
-               Margin="0,8,0,0" AutomationProperties.Name="Étiquette" />
+               Margin="0,8,0,0" AutomationProperties.Name="Étiquette" Visibility="{Binding HasLabel, Converter={StaticResource BoolToVisibility}}" />
 
       <ItemsControl Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" Margin="0,2,0,0"
                     Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibility}}" />

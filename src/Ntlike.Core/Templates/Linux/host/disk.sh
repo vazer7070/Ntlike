@@ -350,7 +350,7 @@ ntl_disk_encrypt() {
     ntl_disk_state "$1"
     read -r start size <"$disk/crypt"
     ntl_loop "$file" "$start" "$size"
-    printf '%s' "$2" | cryptsetup reencrypt --encrypt --type luks2 --uuid "$crypt_uuid" --reduce-device-size 32M --resilience none --sector-size 4096 --pbkdf-memory 524288 --batch-mode --key-file - "$NTL_LOOP" 2>&1 | tail -n 1
+    printf '%s' "$2" | cryptsetup reencrypt --encrypt --type luks2 --uuid "$crypt_uuid" --reduce-device-size 32M --resilience none --sector-size 512 --pbkdf-memory 524288 --batch-mode --key-file - "$NTL_LOOP" 2>&1 | tail -n 1
     if [ -n "${3:-}" ]; then
         # La phrase existante arrive par un descripteur, la nouvelle par l'entrée standard.
         printf '%s' "$3" | cryptsetup luksAddKey --pbkdf-memory 524288 --batch-mode --key-file <(printf '%s' "$2") "$NTL_LOOP" -
