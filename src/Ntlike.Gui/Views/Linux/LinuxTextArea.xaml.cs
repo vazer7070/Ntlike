@@ -2,9 +2,9 @@ using System.Windows.Controls;
 
 namespace Ntlike.Gui.Views.Linux;
 
-public partial class LinuxTextAreaView : UserControl
+public partial class LinuxTextArea : UserControl
 {
-    public LinuxTextAreaView()
+    public LinuxTextArea()
     {
         InitializeComponent();
     }

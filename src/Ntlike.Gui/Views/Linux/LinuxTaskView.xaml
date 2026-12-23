@@ -17,7 +17,7 @@
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
     <post:TextFieldView DataContext="{Binding TaskName}" />
     <unattend:SuggestedFieldView DataContext="{Binding Schedule}" />
-    <linux:LinuxTextAreaView DataContext="{Binding Command}" MinHeight="110" />
+    <linux:LinuxTextArea DataContext="{Binding Command}" MinHeight="110" />
     <post:TextFieldView DataContext="{Binding User}" />
     <CheckBox Content="Active" Style="{StaticResource DetailCheck}" IsChecked="{Binding Starts}" />
     <CheckBox Content="Rattraper au démarrage une exécution manquée" Style="{StaticResource DetailCheck}" IsChecked="{Binding Persistent}" />

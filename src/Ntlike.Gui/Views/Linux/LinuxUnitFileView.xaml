@@ -17,6 +17,6 @@
     <post:TextFieldView DataContext="{Binding UnitName}" />
     <CheckBox Content="Démarre avec le système" Style="{StaticResource DetailCheck}" IsChecked="{Binding Starts}"
               Visibility="{Binding IsOverride, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-    <linux:LinuxTextAreaView DataContext="{Binding Content}" MinHeight="220" />
+    <linux:LinuxTextArea DataContext="{Binding Content}" MinHeight="220" />
   </StackPanel>
 </UserControl>

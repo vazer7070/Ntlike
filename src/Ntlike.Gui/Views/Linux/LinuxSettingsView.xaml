@@ -181,7 +181,7 @@
       <ContentControl Content="{Binding Limits}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
     <TabItem Header="{Binding TemporaryFilesHeader}" Style="{StaticResource NarrowTab}">
-      <linux:LinuxTextAreaView DataContext="{Binding TemporaryFiles}" />
+      <linux:LinuxTextArea DataContext="{Binding TemporaryFiles}" />
     </TabItem>
   </TabControl>
 </UserControl>
