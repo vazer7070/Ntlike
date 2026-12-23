@@ -3,6 +3,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Tests.ViewModels.Finish;
 
@@ -66,6 +67,23 @@ public class ExecutionPreconditionsTests
         Assert.DoesNotContain(checks.CheckHost(), p => p.Title == "DISM");
 
         Precondition Dism(int? build) => checks.CheckHost(build).Single(p => p.Title == "DISM");
+    }
+
+    [Fact]
+    public void FogImageOfWindows_NeedsLinux()
+    {
+        using var host = new FinishHost();
+        host.OpenSource(@"D:\ISO\Win11.iso", 2);
+        Assert.DoesNotContain(Checks(), p => p.Title == "Linux");
+
+        var fog = host.Session.Preset.Deployment.Fog;
+        (fog.Enabled, fog.Capture.Enabled, fog.Capture.Method) = (true, true, FogCaptureMethod.Direct);
+        Assert.Single(Checks(), p => p.Title == "Linux");
+
+        fog.Capture.Method = FogCaptureMethod.Machine;
+        Assert.DoesNotContain(Checks(), p => p.Title == "Linux");
+
+        IReadOnlyList<Precondition> Checks() => host.Get<ExecutionPreconditions>().Check(host.Get<BuildService>().CreateRequest());
     }
 
     [Theory]

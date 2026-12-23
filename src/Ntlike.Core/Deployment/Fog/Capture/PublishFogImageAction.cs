@@ -1,4 +1,3 @@
-using System.Globalization;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Execution;
@@ -66,6 +65,12 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
         if (client is not null)
         {
             await RegisterAsync(client, existing, path, cancellationToken).ConfigureAwait(false);
+            if (existing?.Extra?.TryGetValue("generation", out var generation) == true && generation.ToString() is not ("0" or ""))
+            {
+                // Seule une capture par FOS change ce numéro, auquel FOG rattache ses empreintes.
+                context.Warn("Cette image remplace une capture de FOS : le contrôle d'intégrité de FOG la dira différente.");
+            }
+
             context.Report($"Image « {Image.Name} » prête à déployer.");
         }
     }
@@ -89,16 +94,11 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
             IsEnabled = true,
             Size = File.Exists(size) ? (await File.ReadAllTextAsync(size, cancellationToken).ConfigureAwait(false)).Trim() : null,
             SectorSize = 512,
-            Generation = existing is null ? null : Generation(existing) + 1,
         };
         var id = existing?.Id ?? (await client.CreateImageAsync(Image, cancellationToken).ConfigureAwait(false)).Id
             ?? throw new InvalidOperationException("FOG n'a pas donné l'identifiant de l'image créée.");
         await client.UpdateImageAsync(id, content, cancellationToken).ConfigureAwait(false);
     }
-
-    /// <summary>Numéro de la capture en place ; null si ce serveur n'en tient pas.</summary>
-    private static int? Generation(FogImage image) =>
-        image.Extra?.TryGetValue("generation", out var value) == true && int.TryParse(value.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : null;
 
     /// <summary>Racine des images du nœud maître, celui où FOG range une capture.</summary>
     private async Task<string> RootAsync(FogApiClient client, CancellationToken cancellationToken)

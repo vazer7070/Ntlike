@@ -227,9 +227,6 @@ public sealed class FogImageDefinition
     /// <summary>Taille logique des secteurs du disque d'origine, en octets.</summary>
     public int? SectorSize { get; init; }
 
-    /// <summary>Numéro de capture : l'augmenter périme les contrôles d'intégrité faits sur les fichiers précédents.</summary>
-    public int? Generation { get; init; }
-
     /// <summary>Messages d'erreur (vide si la définition est valide pour une création).</summary>
     public IReadOnlyList<string> ValidateForCreate()
     {
@@ -374,7 +371,6 @@ public sealed class FogImageDefinition
         FogRequestJson.Add(json, "protected", Protected);
         FogRequestJson.Add(json, "size", Size);
         FogRequestJson.Add(json, "sectorsize", SectorSize);
-        FogRequestJson.Add(json, "generation", Generation);
         FogRequestJson.AddIds(json, "storagegroups", StorageGroups);
         return json;
     }

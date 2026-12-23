@@ -114,7 +114,7 @@ public static class FogCapturePlanner
             PresetFile = plan.PresetFile,
             CreatedAt = plan.CreatedAt,
             Layout = plan.Layout,
-            Steps = plan.Steps.Where(s => s.Phase == PlanPhase.Publish && s.Id.Contains(':' + StepPrefix, StringComparison.Ordinal)).ToList(),
+            Steps = plan.Steps.Where(s => s.Phase == PlanPhase.Publish && (s.Id.Contains(':' + StepPrefix, StringComparison.Ordinal) || s.Id.Contains(':' + FogDirectImagePlanner.StepPrefix, StringComparison.Ordinal))).ToList(),
             Issues = plan.Issues,
         };
     }

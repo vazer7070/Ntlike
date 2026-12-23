@@ -273,6 +273,24 @@ public sealed class FogOperationCommandTests : IDisposable
     }
 
     [Fact]
+    public void Capture_WindowsImageWithoutAMachine()
+    {
+        var preset = FogPreset();
+        preset.Deployment.Fog.Capture.Method = FogCaptureMethod.Direct;
+        var file = _directory.Save(preset, "direct.ntlike.json");
+
+        Assert.Contains("(2/2)", Run().Output);
+        Assert.Contains("(1/1) Image FOG de NTLIKE-CAPTURE.vhdx", Run("--no-send").Output);
+
+        // Image déjà faite, plus récente que son disque : il ne reste que l'envoi.
+        _directory.Write(Path.Combine("Output", "FOG", "Images", "Poste-avec-secrets", "d1.mbr"), "mbr");
+        Assert.Contains("(1/1)", Run().Output);
+        Assert.Contains("(2/2)", Run("--recreate").Output);
+
+        CliResult Run(params string[] more) => _host.Run(["fog", "capture", file, "--what-if", "--workspace", _directory.Path, "--host-key", FakeFogShells.HostKey, .. more]);
+    }
+
+    [Fact]
     public void HostName_InstallsTheScript()
     {
         var result = _host.Run("fog", "hostname", LinuxPreset(), "--yes", "--workspace", _directory.Path, "--host-key", FakeFogShells.HostKey);

@@ -2,6 +2,7 @@ using System.Globalization;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -42,10 +43,10 @@ internal static class PresetSummary
             Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
             Section("media", "Support d'installation", DescribeMedia(preset.Media)),
             Section("output", "Image et support produits", DescribeOutput(preset.Output)),
-            Section("deployment.fog", "Intégration FOG", DescribeFog(preset.Deployment.Fog)),
+            Section("deployment.fog", "Intégration FOG", DescribeFog(preset, preset.Deployment.Fog)),
             Section("deployment.wds", "Intégration WDS", DescribeWds(preset.Deployment.Wds)),
             Section("deployment.network", "Kit de déploiement réseau", DescribeNetwork(preset.Deployment.Network)),
-            Section("deployment.pxe", "Démarrage réseau", DescribePxe(preset.Deployment.Pxe)),
+            Section("deployment.pxe", "Démarrage réseau", DescribePxe(preset, preset.Deployment.Pxe)),
         ];
         return sections.Where(s => s.Groups.Count > 0).ToList();
     }
@@ -252,7 +253,7 @@ internal static class PresetSummary
         yield return Statement(options.VirtualDisk.Enabled, $"Disque virtuel créé : {options.VirtualDisk.Path ?? "dossier de sortie"} ({Number(options.VirtualDisk.SizeGb)} Go)");
     }
 
-    private static IEnumerable<PresetSummaryGroup?> DescribeFog(FogOptions options)
+    private static IEnumerable<PresetSummaryGroup?> DescribeFog(Preset preset, FogOptions options)
     {
         if (!options.Enabled)
         {
@@ -278,7 +279,7 @@ internal static class PresetSummary
             yield return Statement(true, "Publication sur le serveur à la fin de la construction" + (items.Count == 0 ? string.Empty : " : " + string.Join(", ", items)));
         }
 
-        yield return Statement(options.Capture.Enabled, "Capture automatique par une machine virtuelle");
+        yield return Statement(options.Capture.Enabled, FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "Image FOG faite et envoyée à la fin de la construction" : "Capture automatique par une machine virtuelle");
         yield return Statement(options.Registration.Enabled, $"Inscription des postes inconnus : {options.Registration.NameMask}{(options.Registration.DeployImmediately ? ", déploiement immédiat" : string.Empty)}");
         yield return Statement(options.Menu.Enabled, "Menu PXE réglé");
         yield return options.ModelDrivers.Enabled ? List("Pilotes par modèle", options.ModelDrivers.Models.Where(m => m.Enabled).Select(m => $"{m.Model} — {(m.Pack is { } pack ? "pack " + PackName(pack) : m.Path)}")) : null;
@@ -317,8 +318,9 @@ internal static class PresetSummary
         yield return Statement(options.PublishToShare, "Kit publié sur le partage à la fin de la construction");
     }
 
-    private static IEnumerable<PresetSummaryGroup?> DescribePxe(PxeOptions options)
+    private static IEnumerable<PresetSummaryGroup?> DescribePxe(Preset preset, PxeOptions options)
     {
+        yield return Statement(preset.System == PresetSystem.Linux && options.Linux.Enabled, "Installation par le réseau");
         yield return Statement(options.Enabled, $"Configurations DHCP produites : {options.DhcpServers}");
     }
 

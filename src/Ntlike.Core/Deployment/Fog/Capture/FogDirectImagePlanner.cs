@@ -164,7 +164,7 @@ public static class FogDirectImagePlanner
             Phase = PlanPhase.Publish,
             IsLongRunning = true,
             Actions = [CreateSave(context)],
-            Finally = isOurs ? [new DeletePathAction(WinPath.GetDirectoryName(disk)!) { Description = "Suppression du disque provisoire" }] : [],
+            Finally = isOurs && capture.RemoveWhenDone ? [new DeletePathAction(WinPath.GetDirectoryName(disk)!) { Description = "Suppression du disque provisoire" }] : [],
         });
         return [.. steps, .. Send(context)];
     }
@@ -261,6 +261,13 @@ public static class FogDirectImagePlanner
             string.IsNullOrEmpty(name) ? "Cette image installe son système : aucune image FOG n'en est faite." : $"Variante « {name} » absente de l'image : aucune image FOG n'est faite.",
             Property + (string.IsNullOrEmpty(name) ? string.Empty : ".variant"));
         return false;
+    }
+
+    /// <summary>La construction d'un Windows en fait l'image FOG sans machine : elle a besoin d'un système Linux.</summary>
+    public static bool IsWindowsRequested(Preset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        return preset is { System: PresetSystem.Windows, Deployment.Fog: { Enabled: true, Capture.Enabled: true } } && Method(preset) == FogCaptureMethod.Direct;
     }
 
     internal static bool IsRequested(Preset preset) => preset is { System: PresetSystem.Linux, Deployment.Fog: { Enabled: true, Capture.Enabled: true } };

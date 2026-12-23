@@ -113,12 +113,14 @@ ntl_fog_shrink() {
             if [ "$slack" -lt $((500 * 1048576)) ]; then slack=$((500 * 1048576)); fi
             # Une réduction trop forte peut échouer faute de place pour déplacer les fichiers : la marge est doublée.
             while [ $((bytes + slack)) -lt $((sectors * 512)) ]; do
-                if yes | ntfsresize -fs $(((bytes + slack) / 1024))k "$device" >"$log" 2>&1; then
+                # -f deux fois : aucune question.
+                if ntfsresize -f -f -s $(((bytes + slack) / 1024))k "$device" >"$log" 2>&1; then
                     NTL_SMALL=$((((bytes + slack) / 1024 * 1024 + 1048575) / 512))
                     break
                 fi
                 slack=$((slack * 2))
             done
+            if [ "$NTL_SMALL" = "$sectors" ]; then ntl_warn "Volume NTFS gardé à sa taille : $(tail -n 1 "$log")"; fi
             ntfsfix -b -d "$device" >/dev/null 2>&1 || true
             ;;
         *) ;;   # FOS les étire, mais ils ne se réduisent pas hors ligne

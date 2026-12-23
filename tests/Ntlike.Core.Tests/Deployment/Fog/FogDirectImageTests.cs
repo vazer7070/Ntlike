@@ -145,7 +145,7 @@ public sealed class FogDirectImageTests : IDisposable
         Assert.Equal(["d1.mbr", "d1.partitions", "d1p4.img"], Directory.EnumerateFiles(Images() + "/salle12").Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(staging + "/d1p4.img", context.Shell!.Uploaded);
         var image = server.Named("image", "Postes Linux");
-        Assert.Equal(("salle12", "50", "1", "5", "4"), (Text(image, "path"), Text(image, "osID"), Text(image, "imageTypeID"), Text(image, "format"), Text(image, "generation")));
+        Assert.Equal(("salle12", "50", "1", "5", "3"), (Text(image, "path"), Text(image, "osID"), Text(image, "imageTypeID"), Text(image, "format"), Text(image, "generation")));
     }
 
     [Fact]

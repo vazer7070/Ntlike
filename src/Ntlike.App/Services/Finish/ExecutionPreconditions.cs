@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -88,11 +89,11 @@ public sealed class ExecutionPreconditions
         }
 
         var editions = request is null ? [] : PlanBuilder.ResolveEditions(request);
-        return [CheckSource(request, editions), .. CheckHost(editions.Max(e => e.Info?.Build)), .. CheckMountedImage(request)];
+        return [CheckSource(request, editions), .. CheckHost(editions.Max(e => e.Info?.Build)), .. CheckFogImage(), .. CheckMountedImage(request)];
     }
 
     /// <summary>Prérequis de la reprise d'un plan déjà construit : la source n'est plus à choisir.</summary>
-    public IReadOnlyList<Precondition> CheckResume(BuildRequest? request) => [.. CheckHost(), .. CheckMountedImage(request)];
+    public IReadOnlyList<Precondition> CheckResume(BuildRequest? request) => [.. CheckHost(), .. CheckFogImage(), .. CheckMountedImage(request)];
 
     /// <summary>Prérequis qui ne dépendent que de l'ordinateur : système, droits, DISM et espace libre.</summary>
     /// <param name="imageBuild">Build de l'image à modifier, s'il est connu.</param>
@@ -166,13 +167,16 @@ public sealed class ExecutionPreconditions
     }
 
     /// <summary>Système qui exécute les étapes ; ses programmes sont contrôlés juste avant la première.</summary>
-    private Precondition CheckLinux()
+    private Precondition CheckLinux(string title = "Système")
     {
-        const string title = "Système";
         return _linux.Host.Problem is { } problem
             ? new Precondition(PreconditionStatus.Missing, title, $"{_linux.Host.Name} : {problem}") { Action = PreconditionAction.OpenPage, Page = IssuePages.Workspace }
             : new Precondition(PreconditionStatus.Ok, title, _linux.Host.Name);
     }
+
+    /// <summary>Image FOG d'un Windows faite sans machine : le système Linux en fait la dernière partie.</summary>
+    private IEnumerable<Precondition> CheckFogImage() =>
+        FogDirectImagePlanner.IsWindowsRequested(_session.Preset) ? [CheckLinux("Linux")] : [];
 
     private Precondition CheckSystem()
     {

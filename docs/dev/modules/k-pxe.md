@@ -32,7 +32,11 @@ chaque type, lit les réponses de tous les serveurs, puis lit les fichiers annon
 - La clé du serveur est comparée à `hostKeyFingerprint` avant tout identifiant. Sans empreinte, l'envoi s'arrête en montrant celle
   du serveur (`FogServerShell.ReadHostKeyAsync`).
 
-## 4. Capture automatique (`Deployment/Fog/Capture`)
+## 4. Contenu de l'image FOG (`Deployment/Fog/Capture`)
+
+`capture.method` : `machine` (Windows par défaut) ou `direct` (Linux par défaut).
+
+### 4.1 Machine
 
 1. l'image produite est appliquée sur un disque virtuel (`VirtualDiskPlanner.CreateDisk`) ;
 2. une machine Hyper-V de deuxième génération est créée, sans Secure Boot, carte réseau en premier ;
@@ -41,6 +45,50 @@ chaque type, lit les réponses de tous les serveurs, puis lit les fichiers annon
 5. la machine, son disque et l'hôte sont supprimés (`removeWhenDone`).
 
 Windows n'a jamais démarré : sysprep est inutile. `FogCapturePlanner.CaptureOnly` garde du plan les seules étapes de la capture.
+
+### 4.2 Directe
+
+`FogDirectImagePlanner` fait les fichiers que FOS écrirait, sur le système Linux qui construit, puis `PublishFogImageAction` les envoie.
+
+- **Linux** : `ntl_disk_open` partage un disque creux (BIOS de 1 Mio, EFI, échange, racine en dernier), y copie le système ouvert, joue les
+  étapes de fin d'installation, et `ntl_disk_close` écrit `fstab` par UUID et GRUB pour le BIOS et l'UEFI (chemin amovible).
+- **Windows** : `SaveFogWindowsImageAction` lit le disque virtuel (celui de `output.virtualDisk` s'il porte la même édition, sinon un disque
+  provisoire). L'action ouvre et ferme sa propre session Linux : le reste du plan est celui de Windows.
+- `ntl_fog_image` (`Templates/Linux/host/fog.sh`) réduit chaque système de fichiers, le lit avec partclone, le compresse avec zstd et écrit
+  `d1.mbr`, `d1.partitions`, `d1.minimum.partitions`, `d1.shrunken.partitions`, `d1.fixed_size_partitions`, `d1.original.fstypes`,
+  `d1.original.swapuuids` et `d1pN.img`. Un volume BitLocker ou à moitié éteint est refusé.
+- `FogImagePublisher` envoie dans `/images/dev`, compare les tailles, puis remplace le dossier : un envoi interrompu ne touche pas l'image en
+  place, et reprend.
+- FOG garde pour lui le champ `generation` (`Route::$serverOwnedFields`). Une image qui en remplace une capturée par FOS échoue donc à son
+  contrôle d'intégrité, sans effet sur le déploiement tant que `IMAGEVERIFYDEPLOYPOLICY` n'est pas `require`.
+
+### 4.3 Nom du poste
+
+FOS n'écrit le nom que dans Windows. `FogHostName` ajoute au serveur `ntlike.hostname`, lu par `fog.postdownload` après chaque déploiement :
+il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec le nom que FOS a reçu.
+
+### 4.4 Installation par le réseau (`Linux/Deployment/Network`)
+
+`deployment.pxe.linux`. L'ISO produite est servie telle quelle, ou ses fichiers ; rien n'y est refait.
+
+| Classe | Rôle |
+|---|---|
+| `LinuxNetworkBoot` | Traduit les menus de l'image : noyau, initrd et paramètres de chaque famille. |
+| `LinuxNetworkScript` | `boot.ipxe` : menu, entrée, nom et paramètres par adresse MAC, `shim` pour Secure Boot. |
+| `LinuxNetworkMedia` | Fichiers à envoyer, lus dans l'ISO sans l'extraire. |
+| `LinuxNetworkPublisher` | Envoi par SSH vers le serveur de FOG ou un autre, ou copie dans un dossier. |
+| `network-name.sh` | Au premier démarrage : `ntlike.name=`, sinon l'hôte que FOG connaît à cette adresse MAC. |
+
+| Famille | Par le web | Par NFS |
+|---|---|---|
+| Casper (Ubuntu, Mint) | `url=…/image.iso`, l'ISO entière en mémoire | `netboot=nfs nfsroot=` |
+| Debian live | `fetch=…/filesystem.squashfs` | `netboot=nfs nfsroot=` |
+| Installeur Debian | noyau et initrd du réseau, réponses jointes à l'initrd, paquets d'un miroir | — |
+| Anaconda | `inst.repo=` ou `inst.stage2=` | — |
+| Fedora live | `root=live:…` | — |
+| AutoYaST | `install=` | — |
+| Agama | `root=live:…`, `inst.install_url=` | — |
+| Archiso | `archiso_http_srv=` | `archiso_nfs_srv=` |
 
 ## 5. Tests
 
@@ -71,7 +119,7 @@ mot de passe que si cette clé est approuvée : première connexion dans les 24 
 ## 6. Limites
 
 - Les pilotes de `/images/drivers` ne sont pas recopiés par FOG sur les autres nœuds de stockage.
-- La capture exige Hyper-V sur l'ordinateur de construction et un commutateur externe relié au réseau de FOG.
+- La capture par une machine exige Hyper-V sur l'ordinateur de construction et un commutateur externe relié au réseau de FOG.
 - Sous Windows, le pare-feu doit laisser entrer les réponses DHCP (UDP 68) pendant le diagnostic.
 - `httpBootUrl` exige que le serveur web publie le dossier TFTP : l'installeur de FOG ne le fait pas.
 

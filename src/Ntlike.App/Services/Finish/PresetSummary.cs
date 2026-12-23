@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Linux;
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Presets;
 
@@ -37,7 +38,7 @@ public static class PresetSummary
                 fog is { Enabled: true, Menu.Enabled: true } ? "réglages du menu PXE" : null,
                 fog is { Enabled: true, Registration.Enabled: true } ? "inscription automatique" : null,
                 fog is { Enabled: true, ModelDrivers.Enabled: true } ? "pilotes par modèle" : null,
-                fog is { Enabled: true, Capture.Enabled: true } ? "capture automatique" : null);
+                fog is { Enabled: true, Capture.Enabled: true } ? FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "image FOG" : "capture automatique" : null);
         }
 
         if (preset.System == PresetSystem.Linux)
@@ -48,7 +49,7 @@ public static class PresetSummary
             }
 
             AddFog();
-            Add(IssuePages.Pxe, preset.Deployment.Pxe.Enabled ? "configuration DHCP" : null);
+            Add(IssuePages.Pxe, preset.Deployment.Pxe.Linux.Enabled ? "installation par le réseau" : null, preset.Deployment.Pxe.Enabled ? "configuration DHCP" : null);
             return lines;
         }
 

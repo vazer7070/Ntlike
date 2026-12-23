@@ -59,6 +59,13 @@ hôte sont supprimés ensuite.
 Il faut Hyper-V sur l'ordinateur de construction et un commutateur externe relié au réseau de FOG. Valeurs par défaut : 4096 Mo, disque de
 40 Go, 120 minutes au plus. `ntlike fog capture` relance la capture seule.
 
+### Sans machine
+
+**Capture**, **Méthode**, **Directe**. NTLike écrit lui-même les fichiers de l'image, les envoie dans `/images` par SSH et crée sa définition.
+C'est la méthode des images Linux. Pour Windows, il faut un système Linux (**Espace de travail**, **Linux**), mais ni Hyper-V ni commutateur.
+
+Un disque Linux a sa racine en dernier : FOG l'agrandit à la taille du disque du poste. Il démarre en BIOS et en UEFI.
+
 ### Avec une machine de référence
 
 Pour une image personnalisée à la main ou des logiciels qui doivent déjà être installés :
@@ -147,8 +154,10 @@ administrateurs du serveur FOG.
 
 ## Client FOG
 
-**Client** installe l'agent dans Windows. Fournir le `.msi` téléchargé depuis le serveur FOG, ou son adresse. Le client sert au nom, au domaine,
-aux snapins et aux redémarrages.
+**Client** installe l'agent dans l'image. Fournir le fichier téléchargé depuis le serveur FOG, ou son adresse : `.msi` pour Windows,
+programme de l'agent pour Linux. Le client sert au nom, au domaine, aux snapins et aux redémarrages.
+
+Sans client, un poste Linux prend quand même son nom dans FOG : **Image**, **Donner au système le nom du poste**.
 
 ## Menu PXE
 
@@ -186,6 +195,17 @@ Avec Secure Boot, le menu de FOG s'affiche sans préparation. Le système de cap
 une fois sa clé sur chaque poste, par l'entrée Secure Boot du menu de FOG, ou désactiver Secure Boot le temps du déploiement.
 
 Le démarrage HTTP des postes UEFI demande une adresse web qui publie le dossier TFTP. L'installation de FOG n'en crée pas.
+
+### Installer Linux par le réseau
+
+Page **PXE**, **Installation**. La construction, ou **Préparer maintenant** avec une ISO déjà faite, copie l'image sur le serveur et écrit `boot.ipxe`, que le menu
+de FOG, un serveur DHCP ou une clé iPXE enchaîne. Un tableau donne à chaque poste, par son adresse MAC, un nom, une entrée et des paramètres.
+
+Ubuntu et Mint chargent l'ISO entière en mémoire par le web : prévoir sa taille plus 2 Go. Par NFS, 2 Go suffisent.
+
+```powershell
+ntlike pxe linux serveur.ntlike.json --iso C:\NTLike\Output\serveur.iso
+```
 
 ### Diagnostic
 
