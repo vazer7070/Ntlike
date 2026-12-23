@@ -362,6 +362,26 @@ public sealed partial class LinuxDiskStepTests : IDisposable
     }
 
     [Fact]
+    public void A_split_file_read_at_start_is_said()
+    {
+        if (!IsUsable)
+        {
+            return;
+        }
+
+        var text = Run("""
+            ntl_iso_extract() { mkdir -p "$3/casper" "$3/docs"; truncate -s 3M "$3/casper/filesystem.squashfs" "$3/docs/film.mp4"; echo court >"$3/casper/vmlinuz"; }
+            echo iso >"$dir/a.iso"
+            ntl_content_save "$dir/a.iso" folder "$dir/contenu" 2 | sort
+            (cd "$dir/contenu" && find . -type f | sort)
+            """);
+        Assert.Equal(
+            "##ntlike warning Découpé, à réunir avant usage : /casper/filesystem.squashfs\nDécoupé : /casper/filesystem.squashfs\nDécoupé : /docs/film.mp4\n"
+            + "./casper/filesystem.squashfs.001\n./casper/filesystem.squashfs.002\n./casper/vmlinuz\n./docs/film.mp4.001\n./docs/film.mp4.002\n",
+            text);
+    }
+
+    [Fact]
     public void A_fixed_vhd_has_whole_mebibytes()
     {
         if (!IsUsable)
