@@ -315,7 +315,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `items[].sha256` | Empreinte SHA-256 attendue ; null = aucune vérification. |
 | `items[].copyWholeFolder` | Copie aussi le dossier qui contient le fichier : installateur en plusieurs fichiers. |
 | `items[].arguments` | Arguments du programme d'installation ou du gestionnaire de paquets ; commande lancée dans le dossier pour une archive. |
-| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. |
+| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, comme une seule valeur quels que soient ses caractères, ou s'ajoutent à la fin. |
 | `items[].destination` | Dossier de destination d'une archive ou d'une AppImage (`/opt/outil`). |
 | `items[].moment` | Moment de l'installation : `image` (à la construction de l'image ; à la fin de l'installation pour un installeur sans système racine) (par défaut), `install` (à la fin de l'installation, dans le système installé, disques en place), `firstBoot` (au premier démarrage de chaque poste : jonction au domaine, matériel, réseau). |
 | `items[].embed` | Télécharge pendant la construction ; le poste n'a plus besoin du réseau ; par défaut `true`. |
