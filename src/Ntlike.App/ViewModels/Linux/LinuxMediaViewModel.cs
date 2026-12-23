@@ -110,7 +110,7 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
         Compact = _fields.Check("output.compact", "Alléger les couches partagées", () => Output.Compact, v => Output.Compact = v, "Image plus petite, construction plus longue");
         CreateIso = _fields.Check("output.iso.enabled", "Créer l'ISO", () => Output.Iso.Enabled, v => Output.Iso.Enabled = v);
         Lists = [Copies, InitrdFiles];
-        Explorer = new LinuxMediaExplorerViewModel(services, read, Copies, OnRemovalsChanged);
+        Explorer = new LinuxMediaExplorerViewModel(services, read, Copies, path => inputs.IsAvailable && inputs.FileExists(path), OnRemovalsChanged);
         contents.Invalidated += (_, _) => ShowSource();
         Load();
     }

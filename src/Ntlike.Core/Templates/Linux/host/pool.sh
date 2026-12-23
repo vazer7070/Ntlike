@@ -1,15 +1,31 @@
 # Dépôt du support (pool/ et dists/) : paquets ajoutés ou retirés, index refaits.
 #
 # $NTL_SESSION/pool/added   paquets à ajouter ; ceux que les étapes laissent dans $NTL_OUT/pool les rejoignent.
-# $NTL_SESSION/pool/key.asc clé publique de ce support : la clé privée ne sert qu'une fois et disparaît avec la session.
+# $NTL_SESSION/pool/key.asc clé publique de ce support : la clé privée ne sert qu'une fois et ne quitte pas la mémoire.
+# $NTL_SESSION/pool/home    dossier de la clé privée ; la fin de la session retire ce qu'il en reste.
 
 # ntl_pool_key : à appeler avant d'ouvrir un système, qui reçoit alors la clé en se fermant (ntl_pool_trust).
 ntl_pool_key() {
-    local pool=$NTL_SESSION/pool
+    local pool=$NTL_SESSION/pool home
     mkdir -p -- "$pool/added"
-    mkdir -m 0700 -- "$pool/gpg"
-    gpg --homedir "$pool/gpg" --batch --quiet --passphrase '' --quick-generate-key 'Support NTLike' ed25519 sign never 2>"$pool/journal" || { cat -- "$pool/journal" >&2; return 1; }
-    gpg --homedir "$pool/gpg" --batch --armor --export >"$pool/key.asc"
+    # Chemin court : gpg-agent y place une prise, dont le nom ne dépasse pas 107 octets.
+    home=$(mktemp -d /tmp/ntl.XXXXXX)
+    printf '%s' "$home" >"$pool/home"
+    mount -t tmpfs -o mode=0700 ntlike "$home"
+    gpg --homedir "$home" --batch --quiet --passphrase '' --quick-generate-key 'Support NTLike' ed25519 sign never 2>"$pool/journal" || { cat -- "$pool/journal" >&2; return 1; }
+    gpg --homedir "$home" --batch --armor --export >"$pool/key.asc"
+    gpgconf --homedir "$home" --kill all
+}
+
+# ntl_pool_forget : la clé privée disparaît.
+ntl_pool_forget() {
+    local file=$NTL_SESSION/pool/home home
+    if [ ! -f "$file" ]; then return 0; fi
+    home=$(<"$file")
+    gpgconf --homedir "$home" --kill all
+    umount -l -- "$home"
+    rmdir -- "$home"
+    rm -f -- "$file"
 }
 
 # ntl_upper_folder SYSTÈME DOSSIER : crée un dossier dans la couche des modifications, avec les droits qu'il a plus bas.
@@ -57,12 +73,13 @@ ntl_pool_trust() {
 # ntl_pool_build IMAGE [--unsigned] : refait dists/ dans $NTL_SESSION/media, sans les paquets que désigne media/.remove, avec ceux de pool/added et
 # ceux déjà placés dans media/pool. --unsigned : sans signature, que l'installeur de Debian ne demande pas à un support local.
 ntl_pool_build() {
-    local source=$1 pool=$NTL_SESSION/pool media=$NTL_SESSION/media file lists
+    local source=$1 pool=$NTL_SESSION/pool media=$NTL_SESSION/media file lists home
     mkdir -p -- "$pool/added" "$media"
     if [ -d "$NTL_OUT/pool" ]; then find "$NTL_OUT/pool" -maxdepth 1 -name '*.*deb' -exec mv -f -t "$pool/added" -- {} +; fi
     rm -rf -- "$pool/dists"
     ntl_iso_extract "$source" /dists "$pool/dists"
     if [ ! -d "$pool/dists" ]; then
+        ntl_pool_forget
         if [ -n "$(ls -A "$pool/added")" ]; then ntl_warn "Paquets non joints : ce support n'a pas de dépôt."; fi
         return 0
     fi
@@ -177,14 +194,16 @@ with open(remove, 'a', encoding='utf-8', errors='surrogateescape') as f: f.write
 open(pool + '/suites', 'w').writelines(s + '\n' for s in suites)
 print(f'Dépôt du support : {total} paquets, {len(fresh)} ajoutés')
 PY
-    if [ "${2:-}" = --unsigned ] || [ ! -f "$pool/suites" ]; then return 0; fi
+    if [ "${2:-}" = --unsigned ] || [ ! -f "$pool/suites" ]; then ntl_pool_forget; return 0; fi
+    home=$(<"$pool/home")
     while IFS= read -r file; do
         file=$media/dists/$file/Release
-        gpg --homedir "$pool/gpg" --batch --yes --armor --digest-algo SHA512 --detach-sign -o "$file.gpg" "$file"
+        gpg --homedir "$home" --batch --yes --armor --digest-algo SHA512 --detach-sign -o "$file.gpg" "$file"
         if [ -f "$pool/dists/${file#"$media/dists/"}" ] && [ -f "$pool/dists/$(basename -- "$(dirname -- "$file")")/InRelease" ]; then
-            gpg --homedir "$pool/gpg" --batch --yes --digest-algo SHA512 --clearsign -o "$(dirname -- "$file")/InRelease" "$file"
+            gpg --homedir "$home" --batch --yes --digest-algo SHA512 --clearsign -o "$(dirname -- "$file")/InRelease" "$file"
         fi
     done <"$pool/suites"
+    ntl_pool_forget
     # Les signatures refaites restent sur le support.
     grep -vxF -f <(cd "$media" && find dists -type f -printf '/%p\n') -- "$media/.remove" >"$pool/remove" || true
     mv -f -- "$pool/remove" "$media/.remove"

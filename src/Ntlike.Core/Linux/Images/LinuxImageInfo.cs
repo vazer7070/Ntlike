@@ -201,6 +201,9 @@ public sealed record LinuxImageInfo
     /// </summary>
     public IReadOnlyList<string> BootFiles { get; init; } = [];
 
+    /// <summary>Dossiers du support, sans « / » au début (<c>casper</c>, <c>pool/main</c>) : un fichier copié au nom de l'un d'eux va dedans.</summary>
+    public IReadOnlyList<string> Folders { get; init; } = [];
+
     /// <summary>Disque, pour une image de cette nature ; les couches sont alors des partitions, placées par rapport au début du disque.</summary>
     public LinuxDiskInfo? Disk { get; init; }
 

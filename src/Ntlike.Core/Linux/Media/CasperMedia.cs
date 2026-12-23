@@ -121,7 +121,7 @@ public sealed class CasperMedia : LiveMedia
                 }
                 else if (options.RemoveOthers && languages.Count > 1)
                 {
-                    item.Languages = item.Languages.Where(languages.Contains).ToList();
+                    item.Languages = item.Languages.Where(l => languages.Contains(l.Length > 0 ? l : LinuxImageModule.NoLanguage)).ToList();
                 }
 
                 parts = parts.Where(HasWork).ToList();
@@ -348,7 +348,7 @@ public sealed class CasperMedia : LiveMedia
 
                     foreach (var language in item.Languages)
                     {
-                        yield return [.. stack, $"{path}.{(language.Length > 0 ? language : "no-languages")}"];
+                        yield return [.. stack, $"{path}.{(language.Length > 0 ? language : LinuxImageModule.NoLanguage)}"];
                     }
                 }
             }

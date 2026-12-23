@@ -85,6 +85,7 @@ public sealed partial class LinuxMediaExplorerViewModel : ObservableObject
     private readonly AdditionServices _services;
     private readonly LinuxMediaRead _read;
     private readonly AdditionListViewModel _copies;
+    private readonly Func<string, bool> _isFile;
     private readonly Action _changed;
     private readonly LatestTask _reading = new();
     private IReadOnlyList<LinuxMediaEntry> _entries = [];
@@ -92,10 +93,11 @@ public sealed partial class LinuxMediaExplorerViewModel : ObservableObject
     private string? _source;
 
     /// <param name="copies">Copies du preset, complétées par les ajouts faits ici.</param>
+    /// <param name="isFile">Vrai si ce chemin de l'ordinateur est un fichier.</param>
     /// <param name="changed">Appelé après chaque modification des retraits.</param>
-    internal LinuxMediaExplorerViewModel(AdditionServices services, LinuxMediaRead read, AdditionListViewModel copies, Action changed)
+    internal LinuxMediaExplorerViewModel(AdditionServices services, LinuxMediaRead read, AdditionListViewModel copies, Func<string, bool> isFile, Action changed)
     {
-        (_services, _read, _copies, _changed) = (services, read, copies, changed);
+        (_services, _read, _copies, _isFile, _changed) = (services, read, copies, isFile, changed);
     }
 
     /// <summary>Lignes visibles : arborescence, ou résultats de la recherche.</summary>
@@ -295,15 +297,21 @@ public sealed partial class LinuxMediaExplorerViewModel : ObservableObject
     /// <summary>Une copie vers l'élément retiré, ou rétabli, n'a plus lieu d'être.</summary>
     private void Forget(IReadOnlyList<string> paths)
     {
-        var copies = _copies.Items.Where(i => i.Model is LinuxMediaCopy copy && paths.Any(p => LinuxFileText.IsUnder(LinuxMediaModule.Destination(copy), p))).ToList();
+        var gone = Copies().Where(c => paths.Any(p => LinuxFileText.IsUnder(c.Path, p))).Select(c => c.Copy).ToHashSet();
+        var copies = _copies.Items.Where(i => i.Model is LinuxMediaCopy copy && gone.Contains(copy)).ToList();
         if (copies.Count > 0)
         {
             _copies.RemoveRows(copies);
         }
     }
 
-    private List<(string Path, LinuxMediaCopy Copy)> Copies() => _services.Session.Preset.Linux.Media.Copy
-        .Select(c => (Path: LinuxMediaModule.Destination(c), Copy: c)).Where(c => c.Path.Length > 1).ToList();
+    /// <summary>Copies du preset, à leur place sur le support.</summary>
+    private List<(string Path, LinuxMediaCopy Copy)> Copies()
+    {
+        var copies = _services.Session.Preset.Linux.Media.Copy;
+        return LinuxMediaModule.Destinations(copies, _entries.Where(e => e.IsFolder).Select(e => e.Path), c => _services.Paths.TryResolve(c.Source) is { } source && _isFile(source))
+            .Zip(copies, (path, copy) => (Path: path, Copy: copy)).Where(c => c.Path.Length > 1).ToList();
+    }
 
     /// <summary>La copie et les dossiers qui y mènent.</summary>
     private static IEnumerable<LinuxMediaEntry> Added(string path)
