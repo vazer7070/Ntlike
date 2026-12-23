@@ -224,7 +224,10 @@ public sealed class LinuxPartition
     /// <summary>Garde le contenu existant ; <see cref="Device"/> dit de quelle partition.</summary>
     public bool Keep { get; set; }
 
-    /// <summary>Partition existante employée : numéro (<c>3</c>), étiquette ou UUID ; null = nouvelle.</summary>
+    /// <summary>
+    /// Partition existante employée : numéro (<c>3</c>) sur son disque ; étiquette, UUID ou chemin (<c>/dev/sdb1</c>), sur n'importe lequel ;
+    /// null = nouvelle.
+    /// </summary>
     public string? Device { get; set; }
 
     /// <summary>Nom du volume logique ; null = d'après le point de montage.</summary>

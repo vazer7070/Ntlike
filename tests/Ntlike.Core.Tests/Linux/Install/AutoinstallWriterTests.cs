@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
@@ -177,6 +179,78 @@ public sealed class AutoinstallWriterTests
         var text = media.Files.Single(f => f.Path == "ntlike/auto.yaml").Content!;
         Assert.Contains("early-commands:", text);
         Assert.Contains("python3 /cdrom/ntlike/storage.py /autoinstall.yaml", text);
+    }
+
+    /// <summary>Un numéro vaut pour le disque du preset ; une étiquette, un UUID ou un chemin trouvent leur partition sur n'importe quel disque.</summary>
+    [Fact]
+    public async Task Kept_partitions_are_found_on_every_disk()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const string linux = "0fc63daf-8483-4772-8e79-3d69d8477de4";
+        var tools = new Dictionary<string, string>
+        {
+            ["lsblk"] = """echo '{"blockdevices":[{"name":"/dev/vda","type":"disk","size":42949672960,"rota":true,"ro":false},{"name":"/dev/vdb","type":"disk","size":21474836480,"rota":true,"ro":false},{"name":"/dev/vdc","type":"disk","size":10737418240,"rota":true,"ro":false}]}'""",
+            ["udevadm"] = "echo ID_SERIAL=serie",
+            ["sfdisk"] = $$$"""
+                case $2 in
+                    /dev/vda) echo '{"partitiontable":{"label":"gpt","partitions":[{"node":"/dev/vda3","start":2048,"size":8388608,"type":"{{{linux}}}","uuid":"A3"}]}}' ;;
+                    /dev/vdb) echo '{"partitiontable":{"label":"gpt","partitions":[{"node":"/dev/vdb1","start":2048,"size":8388608,"type":"{{{linux}}}","uuid":"B1"}]}}' ;;
+                    *) echo '{"partitiontable":{"label":"dos","partitions":[{"node":"/dev/vdc1","start":2048,"size":2097152,"type":"83"},{"node":"/dev/vdc2","start":2099200,"size":8388608,"type":"83"}]}}' ;;
+                esac
+                """,
+            ["blkid"] = "echo TYPE=ext4; case $4 in /dev/vdb1) echo LABEL=DONNEES ;; esac",
+        };
+        var folder = Directory.CreateTempSubdirectory("ntlike-storage-").FullName;
+        try
+        {
+            foreach (var (name, body) in tools)
+            {
+                var file = Path.Combine(folder, name);
+                await File.WriteAllTextAsync(file, "#!/bin/sh\n" + body.ReplaceLineEndings("\n") + "\n");
+                File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            var answers = Path.Combine(folder, "auto.yaml");
+            await File.WriteAllTextAsync(answers, Of(LinuxSamples.UbuntuServer(), o =>
+            {
+                Account(o);
+                o.Install.Layout = LinuxDiskLayout.Custom;
+                o.Install.Partitions.Add(new() { Mount = "/", Megabytes = 20000 });
+                o.Install.Partitions.Add(new() { Mount = "/home", Device = "donnees", Keep = true });
+                o.Install.Partitions.Add(new() { Mount = "/srv", Device = "/dev/vdc2" });
+                o.Install.Partitions.Add(new() { Mount = "/var", Device = "3" });
+            }));
+            var script = Path.Combine(folder, "storage.py");
+            await File.WriteAllTextAsync(script, LinuxShell.Template("install/storage.py"));
+            // Une machine sans PyYAML ne peut pas faire cet essai.
+            const string command = "export PATH=\"$1:$PATH\"; python3 -c 'import yaml' 2>/dev/null || exit 77; python3 \"$1/storage.py\" \"$1/auto.yaml\"";
+            using var process = Process.Start(new ProcessStartInfo("bash", ["-c", command, "bash", folder]) { RedirectStandardError = true })!;
+            var errors = await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            if (process.ExitCode == 77)
+            {
+                return;
+            }
+
+            Assert.Equal((0, string.Empty), (process.ExitCode, errors));
+            var actions = Yaml(await File.ReadAllTextAsync(answers))["storage"]!["config"]!.AsArray();
+            var disks = actions.Where(a => (string?)a!["type"] == "disk").ToDictionary(a => (string)a!["id"]!, a => (string)a!["path"]!);
+            var formats = actions.Where(a => (string?)a!["type"] == "format").ToDictionary(a => (string)a!["id"]!, a => (string)a!["volume"]!);
+            var partitions = actions.Where(a => (string?)a!["type"] == "partition").ToDictionary(a => (string)a!["id"]!, a => $"{disks[(string)a!["device"]!]} {a["number"]} {a["preserve"]}");
+            Assert.Equal(
+                ["/ /dev/vda 2 false", "/home /dev/vdb 1 true", "/srv /dev/vdc 2 true", "/var /dev/vda 3 true"],
+                actions.Where(a => (string?)a!["type"] == "mount" && (string?)a["path"] != "/boot/efi").Select(a => $"{a!["path"]} {partitions[formats[(string)a["device"]!]]}").Order(StringComparer.Ordinal));
+            // Ce qui reste du troisième disque est gardé.
+            Assert.Contains("/dev/vdc 1 true", partitions.Values);
+        }
+        finally
+        {
+            TestFolder.Delete(folder);
+        }
     }
 
     [Fact]

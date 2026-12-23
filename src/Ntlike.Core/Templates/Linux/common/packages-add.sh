@@ -7,6 +7,8 @@ NTL_PACKAGE_CACHE=/var/tmp/ntlike
 
 ntl_dnf() {
     local options=(-y)
+    # Avec les paquets du support, un dépôt injoignable n'arrête pas l'installation.
+    [ ! -e /etc/yum.repos.d/ntlike-media.repo ] || options+=('--setopt=*.skip_if_unavailable=1')
     if [ -x /usr/bin/dnf5 ]; then
         [ "$NTL_MOMENT" != image ] || options+=("--setopt=system_cachedir=$NTL_PACKAGE_CACHE/dnf" "--setopt=cachedir=$NTL_PACKAGE_CACHE/dnf")
         dnf5 "${options[@]}" "$@"

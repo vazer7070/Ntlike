@@ -49,10 +49,12 @@ internal static class LinuxAnswerTexts
     }
 
     /// <summary>Le même fichier YAML, en JSON : tables et listes comparables.</summary>
-    public static JsonNode Yaml(LinuxImageInfo image, Action<LinuxOptions> change)
+    public static JsonNode Yaml(LinuxImageInfo image, Action<LinuxOptions> change) => Yaml(Of(image, change));
+
+    public static JsonNode Yaml(string text)
     {
         var stream = new YamlStream();
-        stream.Load(new StringReader(Of(image, change)));
+        stream.Load(new StringReader(text));
         return Json(stream.Documents[0].RootNode)!;
     }
 

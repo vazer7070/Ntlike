@@ -4,7 +4,7 @@
 Usage : storage.py /autoinstall.yaml     (early-commands : Subiquity relit ensuite le fichier)
 
 Les partitions existantes entrent dans storage.config avec leur place exacte et « preserve » ; une partition du preset qui en désigne une
-(numéro, étiquette ou UUID) prend sa place, les autres vont dans la plus grande place libre de leur disque.
+(numéro, étiquette, UUID ou chemin) prend sa place, les autres vont dans la plus grande place libre de leur disque.
 """
 import fnmatch
 import json
@@ -109,6 +109,26 @@ def flag_of(part, table):
     return {"flag": flag} if flag else {}
 
 
+def rejoin(config, picked, others):
+    """Une étiquette, un UUID ou un chemin désigne une partition où qu'elle soit : elle passe sous son propre disque, ajouté s'il manque."""
+    for action in [a for a in config if a["type"] == "partition" and "ntlike" in a]:
+        asked = str(action["ntlike"]["device"]).lower()
+        homes = [p for p in picked if any(asked in part["names"] for part in p[3])]
+        if asked.isdigit() or any(p[0]["id"] == action["device"] for p in homes):
+            continue
+        for other in others if not homes else []:
+            table, parts = existing(other["path"])
+            if any(asked in part["names"] for part in parts):
+                disk = {"type": "disk", "id": f"disk-other-{len(picked) + 1}", "path": other["path"], "preserve": True}
+                config.insert(config.index(picked[-1][0]) + 1, disk)
+                homes = [(disk, other, table, parts)]
+                picked += homes
+                others.remove(other)
+                break
+        if homes:
+            action["device"] = homes[0][0]["id"]
+
+
 def main(path):
     with open(path, encoding="utf-8") as file:
         document = yaml.safe_load(file)
@@ -117,12 +137,14 @@ def main(path):
         # Section donnée par l'utilisateur : rien à compléter.
         return
     storage.pop("ntlike", None)
-    config, found = storage["config"], disks()
+    config, found, picked = storage["config"], disks(), []
     for disk in [a for a in config if a["type"] == "disk" and "match" in a]:
-        wanted, position = [a for a in config if a["type"] == "partition" and a["device"] == disk["id"]], config.index(disk) + 1
-        chosen = choose(found, disk.pop("match"), not any("ntlike" in a for a in wanted))
+        chosen = choose(found, disk.pop("match"), not any("ntlike" in a for a in config if a["type"] == "partition" and a["device"] == disk["id"]))
         disk["path"] = chosen["path"]
-        table, parts = existing(chosen["path"])
+        picked.append((disk, chosen, *existing(chosen["path"])))
+    rejoin(config, picked, found)
+    for disk, chosen, table, parts in picked:
+        wanted, position = [a for a in config if a["type"] == "partition" and a["device"] == disk["id"]], config.index(disk) + 1
         if table is None:
             disk["preserve"] = False
         else:
@@ -139,7 +161,7 @@ def main(path):
             if asked is not None:
                 part = next((p for p in parts if str(asked["device"]).lower() in p["names"]), None)
                 if part is None:
-                    sys.exit(f"storage.py : partition {asked['device']} introuvable sur {chosen['path']}")
+                    sys.exit(f"storage.py : partition {asked['device']} introuvable" + (f" sur {chosen['path']}" if str(asked["device"]).isdigit() else ""))
                 if asked["keep"]:
                     formats[action["id"]].update(preserve=True, fstype=part["fstype"].replace("vfat", "fat32"))
                 else:

@@ -108,24 +108,16 @@ public sealed record LinuxScriptAction(LinuxScript Script) : HostedAction
     {
         ArgumentNullException.ThrowIfNull(context);
         var session = OpenLinuxSessionAction.Sessions(context).Current ?? throw new LinuxHostException("Aucune session Linux n'est ouverte.");
-        string? last = null;
-        var isFull = false;
-        var code = await session.RunAsync(
-            Script,
-            line =>
-            {
-                last = Show(context, line) ?? last;
-                isFull |= line.Contains("No space left on device", StringComparison.Ordinal);
-            },
-            cancellationToken).ConfigureAwait(false);
+        var failure = new LinuxFailure();
+        var code = await session.RunAsync(Script, line => failure.Add(line, Show(context, line)), cancellationToken).ConfigureAwait(false);
         if (code != 0)
         {
-            throw new InvalidOperationException((isFull ? "Disque plein. " : string.Empty) + (last is null ? string.Empty : last + " ") + $"(code {code.ToString(CultureInfo.InvariantCulture)})");
+            throw new InvalidOperationException(failure.Explain(code));
         }
     }
 
-    /// <summary>Progression, avertissement ou simple ligne ; rend la ligne si elle peut expliquer un échec.</summary>
-    private static string? Show(IHostedActionContext context, string line)
+    /// <summary>Progression, avertissement ou simple ligne ; vrai pour une ligne de l'étape elle-même.</summary>
+    private static bool Show(IHostedActionContext context, string line)
     {
         const string progress = "##ntlike progress ", warning = "##ntlike warning ";
         if (line.StartsWith(progress, StringComparison.Ordinal))
@@ -135,16 +127,16 @@ public sealed record LinuxScriptAction(LinuxScript Script) : HostedAction
                 context.ReportProgress(percent);
             }
 
-            return null;
+            return false;
         }
 
         if (line.StartsWith(warning, StringComparison.Ordinal))
         {
             context.Warn(line[warning.Length..]);
-            return null;
+            return false;
         }
 
         context.Report(line);
-        return string.IsNullOrWhiteSpace(line) ? null : line;
+        return true;
     }
 }

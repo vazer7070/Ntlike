@@ -487,7 +487,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `partitions[].megabytes` | Taille en Mo ; null = tout le reste. |
 | `partitions[].fileSystem` | Système de fichiers ; null = celui de la racine. |
 | `partitions[].keep` | Garde le contenu existant ; `device` dit de quelle partition. |
-| `partitions[].device` | Partition existante employée : numéro (`3`), étiquette ou UUID ; null = nouvelle. |
+| `partitions[].device` | Partition existante employée : numéro (`3`) sur son disque ; étiquette, UUID ou chemin (`/dev/sdb1`), sur n'importe lequel ; null = nouvelle. |
 | `partitions[].name` | Nom du volume logique ; null = d'après le point de montage. |
 | `partitions[].label` | Étiquette du système de fichiers. |
 | `partitions[].options` | Options de montage (`noatime,nodev`). |
