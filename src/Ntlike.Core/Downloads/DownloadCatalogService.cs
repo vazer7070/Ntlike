@@ -29,6 +29,9 @@ public sealed record DownloadVersion(string Version, bool IsAvailable, string? P
 {
     /// <summary>Annoncée par l'index des versions anciennes ; ses images se lisent par <see cref="DownloadCatalogService.LoadVersionAsync"/>.</summary>
     public bool IsAnnounced { get; init; }
+
+    /// <summary>Aucune image connue, mais une page d'évaluation reste à lire (<see cref="DownloadCatalogService.LoadEvaluationsAsync"/>).</summary>
+    public bool HasUnreadEvaluation { get; init; }
 }
 
 /// <summary>Images proposées pour une famille.</summary>
@@ -36,11 +39,15 @@ public sealed record DownloadVersion(string Version, bool IsAvailable, string? P
 /// <param name="images">Images, de la plus récente à la plus ancienne.</param>
 /// <param name="catalogs">État de chaque catalogue.</param>
 /// <param name="announced">Versions citées par l'index des versions anciennes.</param>
+/// <param name="evaluated">Versions couvertes par une page d'évaluation, avec cette page.</param>
+/// <param name="unreadEvaluations">Versions dont une page d'évaluation reste à lire.</param>
 public sealed class DownloadCatalog(
     WindowsFamily family,
     IReadOnlyList<DownloadableImage> images,
     IReadOnlyList<MediaCatalogState> catalogs,
-    IReadOnlyList<string>? announced = null)
+    IReadOnlyList<string>? announced = null,
+    IReadOnlyList<(string Version, string? Page)>? evaluated = null,
+    IReadOnlyList<string>? unreadEvaluations = null)
 {
     public WindowsFamily Family { get; } = family;
 
@@ -57,13 +64,13 @@ public sealed class DownloadCatalog(
     public bool HasOlderVersions { get; init; }
 
     /// <summary>Versions dont une page d'évaluation reste à lire (<see cref="DownloadCatalogService.LoadEvaluationsAsync"/>).</summary>
-    public IReadOnlyList<string> UnreadEvaluations { get; init; } = [];
+    public IReadOnlyList<string> UnreadEvaluations { get; } = unreadEvaluations ?? [];
 
     /// <summary>État des pages d'évaluation déjà demandées, par version.</summary>
     public IReadOnlyList<MediaCatalogState> Evaluations { get; init; } = [];
 
     /// <summary>Versions, de la plus récente à la plus ancienne ; une version au catalogue injoignable reste listée.</summary>
-    public IReadOnlyList<DownloadVersion> Versions { get; } = ListVersions(family, images, catalogs, announced ?? []);
+    public IReadOnlyList<DownloadVersion> Versions { get; } = ListVersions(family, images, catalogs, announced ?? [], evaluated ?? [], unreadEvaluations ?? []);
 
     /// <summary>Images répondant à une demande, la meilleure d'abord.</summary>
     public IReadOnlyList<DownloadableImage> Find(DownloadQuery query)
@@ -82,18 +89,22 @@ public sealed class DownloadCatalog(
         WindowsFamily family,
         IReadOnlyList<DownloadableImage> images,
         IReadOnlyList<MediaCatalogState> catalogs,
-        IReadOnlyList<string> announced)
+        IReadOnlyList<string> announced,
+        IReadOnlyList<(string Version, string? Page)> evaluated,
+        IReadOnlyList<string> unreadEvaluations)
     {
         var missing = catalogs.Where(c => c is { Version: not null, IsAvailable: false }).ToList();
         return images.Select(i => i.Version)
             .Concat(catalogs.Select(c => c.Version).OfType<string>())
             .Concat(announced)
+            .Concat(evaluated.Select(e => e.Version))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(v => new DownloadVersion(
                 v,
                 images.Any(i => Same(i.Version, v)),
-                images.Any(i => Same(i.Version, v)) ? null : missing.Find(c => Same(c.Version, v))?.PageAddress)
+                images.Any(i => Same(i.Version, v)) ? null : missing.Find(c => Same(c.Version, v))?.PageAddress ?? evaluated.FirstOrDefault(e => Same(e.Version, v)).Page)
             {
+                HasUnreadEvaluation = !images.Any(i => Same(i.Version, v)) && unreadEvaluations.Contains(v, StringComparer.OrdinalIgnoreCase),
                 IsAnnounced = announced.Contains(v, StringComparer.OrdinalIgnoreCase) && !HasMediaCatalog(images, v),
             })
             .OrderByDescending(v => ReleaseOrder(family, v.Version))
@@ -283,11 +294,24 @@ public sealed class DownloadCatalogService
             return await LoadVersionAsync(family, version, refresh, cancellationToken).ConfigureAwait(false);
         }
 
-        version ??= catalog.Versions.FirstOrDefault(v => _sources.EvaluationsOf(family).Any(e => e.Versions.Contains(v.Version, StringComparer.OrdinalIgnoreCase)))?.Version;
-        var isKnown = !string.IsNullOrWhiteSpace(wanted.Language) && catalog.Find(wanted with { Version = version }).Any(i => i is { IsDownloadable: true, HasChecksum: true });
-        return isEvaluation && version is not null && (refresh || !isKnown)
-            ? await LoadEvaluationsAsync(family, version, refresh, cancellationToken).ConfigureAwait(false)
-            : catalog;
+        if (!isEvaluation)
+        {
+            return catalog;
+        }
+
+        // Sans version, toutes les pages de la famille sont lues.
+        var versions = version is not null ? [version] : _sources.EvaluationsOf(family).SelectMany(e => e.Versions).Distinct(StringComparer.OrdinalIgnoreCase);
+        var pages = versions.Where(v => refresh || !IsKnown(v)).SelectMany(v => EvaluationsOf(family, v)).DistinctBy(s => s.Id).ToList();
+        if (pages.Count == 0)
+        {
+            return catalog;
+        }
+
+        var state = await GetStateAsync(family, cancellationToken).ConfigureAwait(false);
+        await ReadEvaluationsAsync(pages, state, refresh, cancellationToken).ConfigureAwait(false);
+        return Compose(family, state);
+
+        bool IsKnown(string v) => !string.IsNullOrWhiteSpace(wanted.Language) && catalog.Find(wanted with { Version = v }).Any(i => i is { IsDownloadable: true, HasChecksum: true });
     }
 
     /// <summary>Ajoute aux versions d'une famille cliente celles de l'index public des versions anciennes, sans lire leurs catalogues.</summary>
@@ -342,13 +366,19 @@ public sealed class DownloadCatalogService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
         var state = await GetStateAsync(family, cancellationToken).ConfigureAwait(false);
-        foreach (var source in EvaluationsOf(family, version).ToList())
-        {
-            if (!refresh && IsFresh(ReadEvaluation(source)))
-            {
-                continue;
-            }
+        await ReadEvaluationsAsync(EvaluationsOf(family, version).ToList(), state, refresh, cancellationToken).ConfigureAwait(false);
+        return Compose(family, state);
+    }
 
+    /// <summary>Lit des pages d'évaluation, quelques-unes à la fois ; celles du jour ne sont pas relues.</summary>
+    private async Task ReadEvaluationsAsync(IReadOnlyList<EvaluationSource> sources, FamilyState state, bool refresh, CancellationToken cancellationToken)
+    {
+        using var slots = new SemaphoreSlim(ParallelReads);
+        await Task.WhenAll(sources.Where(s => refresh || !IsFresh(ReadEvaluation(s))).Select(ReadPageAsync).ToList()).ConfigureAwait(false);
+
+        async Task ReadPageAsync(EvaluationSource source)
+        {
+            await slots.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 using var timeout = new CancellationTokenSource(ReadTimeout, _time);
@@ -368,9 +398,11 @@ public sealed class DownloadCatalogService
             {
                 state.Evaluations[source.Id] = "Le Centre d'évaluation ne répond pas.";
             }
+            finally
+            {
+                slots.Release();
+            }
         }
-
-        return Compose(family, state);
     }
 
     /// <summary>Image d'un identifiant, y compris parmi les versions anciennes et les évaluations ; null si elle est introuvable.</summary>
@@ -432,8 +464,7 @@ public sealed class DownloadCatalogService
                 throw new DownloadException(DownloadErrorKind.InvalidAddress, "Un catalogue doit venir d'une adresse https de Microsoft.");
             }
 
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            data = await DownloadHttp.GetBytesAsync(_http, request, MaxDownloadSize, cancellationToken).ConfigureAwait(false);
+            data = await FetchAsync(uri.AbsoluteUri, "Le serveur de catalogues ne répond pas.", cancellationToken).ConfigureAwait(false);
         }
         else
         {
@@ -474,13 +505,15 @@ public sealed class DownloadCatalogService
             .OrderBy(m => m.Version, StringComparer.Ordinal)
             .ToList());
         var announced = state.Announced?.Where(v => !state.Missing.ContainsKey(v)).ToList();
-        var versions = images.Select(i => i.Version).Concat(catalogs.Select(c => c.Version).OfType<string>()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return new DownloadCatalog(family, images, catalogs, announced)
+        var evaluated = sources.SelectMany(s => s.Versions.Select(v => (Version: v, s.Page))).ToList();
+        var versions = images.Select(i => i.Version).Concat(catalogs.Select(c => c.Version).OfType<string>()).Concat(evaluated.Select(e => e.Version))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var unread = versions
+            .Where(v => EvaluationsOf(family, v).Any(s => !state.Evaluations.ContainsKey(s.Id) && !IsFresh(ReadEvaluation(s))))
+            .ToList();
+        return new DownloadCatalog(family, images, catalogs, announced, evaluated, unread)
         {
             HasOlderVersions = state.Announced is null && _sources.Index is not null && family != WindowsFamily.Server,
-            UnreadEvaluations = versions
-                .Where(v => EvaluationsOf(family, v).Any(s => !state.Evaluations.ContainsKey(s.Id) && !IsFresh(ReadEvaluation(s))))
-                .ToList(),
             Evaluations = versions
                 .SelectMany(v => EvaluationsOf(family, v)
                     .Where(s => state.Evaluations.ContainsKey(s.Id))

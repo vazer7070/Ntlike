@@ -133,6 +133,22 @@ public sealed class DownloadCommandTests : IDisposable
     }
 
     [Fact]
+    public void List_NamesInOneLineTheEvaluationPagesNotRead()
+    {
+        _sources.Evaluations = [Evaluation("2016"), Evaluation("2012")];
+
+        var list = _host.Run("download", "list", "server", "--language", "fr-FR");
+        var versions = _host.Run("download", "list", "server", "--versions");
+
+        Assert.Equal(ExitCodes.Success, list.ExitCode);
+        Assert.Contains("Windows Server 2016, 2012 : Fichier introuvable sur le serveur (404).", list.Errors);
+        Assert.Contains("2016", versions.Output);
+
+        static EvaluationSource Evaluation(string version) =>
+            new() { Id = version, Family = WindowsFamily.Server, Versions = [version], Address = Server + "eval/" + version, Page = "https://pages.exemple.local/" + version };
+    }
+
+    [Fact]
     public void List_KeepsTheEvaluationsOnly()
     {
         var evaluations = _host.Run("download", "list", "--evaluation");

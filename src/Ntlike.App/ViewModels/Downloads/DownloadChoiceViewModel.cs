@@ -197,7 +197,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
             var current = Catalog?.Catalogs.FirstOrDefault(s => s.Version is null && s.Error is not null)?.Error;
             return IsLoading ? null
                 : Error is not null ? Error
-                : _version is { Value: { IsAvailable: false, IsAnnounced: false } } ? MissingCatalog?.Error ?? "Aucun fichier connu pour cette version."
+                : _version is { Value: { IsAvailable: false, IsAnnounced: false } } ? MissingCatalog?.Error ?? EvaluationError ?? "Aucun fichier connu pour cette version."
                 : Image is { IsEncrypted: true } ? "Fichier chiffré par Microsoft : inutilisable."
                 : Image is { Address: null } ? "Collez ci-dessous l'adresse obtenue sur la page Microsoft."
                 : _lacksEvaluation ? EvaluationError ?? "Aucune évaluation dans cette langue."
@@ -223,7 +223,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         Catalog?.Evaluations.FirstOrDefault(s => s.Error is not null && s.Version == _version?.Value.Version)?.Error;
 
     /// <summary>La version choisie est connue de nom seulement, ou ses langues restent à lire sur la page du Centre d'évaluation.</summary>
-    private bool NeedsDetails => _version is { Value: { } version } && (version.IsAnnounced || (_family.Value == WindowsFamily.Server && HasUnreadEvaluation));
+    private bool NeedsDetails => _version is { Value: { } version } && (version.IsAnnounced || version.HasUnreadEvaluation || (_family.Value == WindowsFamily.Server && HasUnreadEvaluation));
 
     private bool HasUnreadEvaluation => _version is { Value.Version: { } version } && Catalog?.UnreadEvaluations.Contains(version) == true;
 
@@ -380,7 +380,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         _isRebuilding = true;
         try
         {
-            Versions = Replace(Versions, (Catalog?.Versions ?? []).Select(v => new Choice<DownloadVersion>(v, v.IsAvailable || v.IsAnnounced ? v.Version : v.Version + " (indisponible)"))
+            Versions = Replace(Versions, (Catalog?.Versions ?? []).Select(v => new Choice<DownloadVersion>(v, v.IsAvailable || v.IsAnnounced || v.HasUnreadEvaluation ? v.Version : v.Version + " (indisponible)"))
                 .Concat(Catalog is { HasOlderVersions: true } ? [OlderVersions] : []), nameof(Versions));
             _version = Versions.FirstOrDefault(v => v.Value.Version == _wantedVersion) ?? Versions.FirstOrDefault(v => v.Value.IsAvailable) ?? Versions.FirstOrDefault(v => v != OlderVersions);
 

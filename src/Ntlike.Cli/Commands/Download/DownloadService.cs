@@ -211,8 +211,8 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
 
     private static List<string> Problems(DownloadCatalog catalog, string? version) => catalog.Catalogs.Concat(catalog.Evaluations)
         .Where(c => c.Error is not null && (string.IsNullOrWhiteSpace(version) || c.Version is null || c.Version.Equals(version.Trim(), StringComparison.OrdinalIgnoreCase)))
-        .Select(c => $"{WindowsReleases.NameOf(catalog.Family)}{(c.Version is null ? string.Empty : " " + c.Version)} : {c.Error}")
-        .Distinct()
+        .GroupBy(c => c.Error)
+        .Select(g => $"{WindowsReleases.NameOf(catalog.Family)} {string.Join(", ", g.Select(c => c.Version).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))}".TrimEnd() + $" : {g.Key}")
         .ToList();
 
     /// <summary>Empreinte de six chiffres qui distingue deux fichiers d'un ancien catalogue.</summary>

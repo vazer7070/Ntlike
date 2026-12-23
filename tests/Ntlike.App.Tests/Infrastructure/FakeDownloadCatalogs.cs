@@ -33,6 +33,9 @@ public sealed class FakeDownloadCatalogs : IDownloadCatalogs
     /// <summary>Versions dont la page d'évaluation reste à lire.</summary>
     public List<string> UnreadEvaluations { get; } = [];
 
+    /// <summary>Versions couvertes par une page d'évaluation.</summary>
+    public List<(WindowsFamily Family, string Version)> Evaluated { get; } = [];
+
     /// <summary>Raison de l'échec des pages d'évaluation.</summary>
     public string? EvaluationError { get; set; }
 
@@ -108,10 +111,11 @@ public sealed class FakeDownloadCatalogs : IDownloadCatalogs
             family,
             Images.Where(i => i.Family == family).ToList(),
             is11 ? States.ToList() : [],
-            is11 && IsOlderRead ? Older.Where(v => States.TrueForAll(s => s.Version != v)).ToList() : null)
+            is11 && IsOlderRead ? Older.Where(v => States.TrueForAll(s => s.Version != v)).ToList() : null,
+            Evaluated.Where(e => e.Family == family).Select(e => (e.Version, (string?)EvaluationPage)).ToList(),
+            UnreadEvaluations.ToList())
         {
             HasOlderVersions = is11 && Older.Count > 0 && !IsOlderRead,
-            UnreadEvaluations = UnreadEvaluations.ToList(),
             Evaluations = evaluated is null ? [] : [new MediaCatalogState("eval", evaluated, null, EvaluationError, EvaluationPage)],
         };
     }
