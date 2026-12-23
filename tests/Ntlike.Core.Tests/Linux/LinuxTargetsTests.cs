@@ -43,4 +43,35 @@ public sealed class LinuxTargetsTests
         Assert.Equal(("system", "Debian", LinuxTargetKind.Installed), (target.Id, target.Name, target.Kind));
         Assert.Empty(target.Layers);
     }
+
+    [Theory]
+    [InlineData("", "", "")]
+    [InlineData("ubuntu-desktop-minimal", "", "minimal.standard.fr minimal.tpm.standard")]
+    [InlineData("ubuntu-desktop", "", "minimal.fr minimal.tpm minimal.tpm.fr")]
+    [InlineData("", "de", "")]
+    [InlineData("ubuntu-desktop", "fr", "minimal.fr minimal.tpm minimal.tpm.fr")]
+    [InlineData("autre", "", "minimal.fr minimal.standard.fr minimal.tpm minimal.tpm.fr minimal.tpm.standard")]
+    public void Layers_that_no_kept_system_uses_can_go(string variant, string language, string expected)
+    {
+        var image = Desktop with
+        {
+            Layers = [.. Desktop.Layers, .. new[] { "minimal.tpm", "minimal.tpm.fr", "minimal.tpm.standard", "autre" }.Select(n => new LinuxLayer(n, 0, 1))],
+            Variants = [Desktop.Variants[0] with { Alternates = ["minimal", "minimal.tpm"] }, Desktop.Variants[1] with { Alternates = ["minimal.tpm.standard"] }],
+        };
+        var options = new LinuxImageOptions { RemoveOthers = true };
+        options.Variants.AddRange(variant.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        options.Languages.AddRange(language.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Equal(expected, string.Join(' ', LinuxTargets.Removed(image, options).Select(l => l.Name).Order(StringComparer.Ordinal)));
+        options.RemoveOthers = false;
+        Assert.Empty(LinuxTargets.Removed(image, options));
+    }
+
+    [Fact]
+    public void The_module_says_what_it_does()
+    {
+        var options = new Ntlike.Core.Linux.LinuxOptions { Image = { RemoveOthers = true, ModifyLive = true, Variants = { "ubuntu-server" }, Languages = { "fr", "de" } } };
+        Assert.Equal(["ubuntu-server", "langue fr, de", "autres systèmes retirés", "session live modifiée"], new LinuxImageModule().Describe(options));
+        Assert.Empty(new LinuxImageModule().Describe(new Ntlike.Core.Linux.LinuxOptions()));
+    }
 }

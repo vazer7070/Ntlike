@@ -130,6 +130,9 @@ public sealed record LinuxVariant
     /// <summary>Langues livrées dans une couche à part, avec le nom de cette couche ; vide si l'image n'en a pas.</summary>
     public IReadOnlyDictionary<string, string> Languages { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>Couches que l'installeur emploie à la place de <see cref="Layers"/> dans certains cas (chiffrement par TPM), sans celles des langues.</summary>
+    public IReadOnlyList<string> Alternates { get; init; } = [];
+
     /// <summary>Taille du système déplié, en octets.</summary>
     public long? Size { get; init; }
 

@@ -405,6 +405,13 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Code | Gravité | Problème |
 |---|---|---|
+| `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
+| `NTL-LIMG-101` | Avertissement | Variante absente de l'image. |
+| `NTL-LIMG-102` | Avertissement | Langue absente de l'image. |
+| `NTL-LIMG-103` | Avertissement | Image sans session live. |
+| `NTL-LIMG-104` | Avertissement | Aucun système de l'image n'est choisi. |
+| `NTL-LIMG-105` | Avertissement | Toutes les variantes seraient retirées. |
+| `NTL-LIMG-106` | Avertissement | La couche des autres langues est retirée : l'installation dans une autre langue échouera. |
+| `NTL-LIMG-107` | Information | Couche d'une variante retirée, gardée pour la session live. |
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
-| `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |

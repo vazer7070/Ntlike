@@ -79,6 +79,7 @@ public sealed class LinuxImageProbeTests : IDisposable
         Assert.Equal("Toutes les applications, sur plusieurs lignes.", full.Description);
         Assert.Equal(["minimal", "minimal.standard"], full.Layers);
         Assert.Equal(["fr=minimal.standard.fr", "no-languages=minimal.standard.no-languages"], full.Languages.Select(l => $"{l.Key}={l.Value}"));
+        Assert.Equal(["minimal", "minimal.standard.enhanced-secureboot"], full.Alternates);
         Assert.Equal(6_521_954_304, full.Size);
         Assert.Equal((true, false), (image.Variants[0].IsDefault, full.IsDefault));
         Assert.Equal(["minimal", "minimal.standard", "minimal.standard.live"], image.LiveLayers);
@@ -387,7 +388,16 @@ public sealed class LinuxImageProbeTests : IDisposable
                           size: 6521954304
                           type: fsimage-layered
                           variant: desktop
+                          variations:
+                            standard:
+                              path: minimal.standard.squashfs
+                              size: 6521954304
+                            standard-enhanced-secureboot:
+                              path: minimal.standard.enhanced-secureboot.squashfs
+                              size: 6621954304
+                              snapd_system_label: enhanced-secureboot-desktop
                         """)
+                    .File("casper/minimal.standard.enhanced-secureboot.squashfs", small)
                     .File(Grub, "linux\t/casper/vmlinuz layerfs-path=minimal.standard.live.squashfs --- quiet splash\n").File("boot/grub/x86_64-efi/grub.cfg", "source /boot/grub/grub.cfg\n");
             case "casper-server-20":
                 return Iso("Ubuntu-Server 20.04.6 LTS amd64").File(".disk/info", "Ubuntu-Server 20.04.6 LTS \"Focal Fossa\" - Release amd64 (20230314)")

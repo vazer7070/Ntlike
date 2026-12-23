@@ -88,4 +88,34 @@ public static class LinuxTargets
         ArgumentNullException.ThrowIfNull(options);
         return options.Variants.Count == 0 || options.Variants.Contains(variant.Id, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>Couches qu'aucun système gardé n'emploie, à retirer de l'image ; vide sans <see cref="LinuxImageOptions.RemoveOthers"/>.</summary>
+    /// <remarks>La session live garde les siennes, et ce qui n'appartient à aucune variante reste en place.</remarks>
+    public static IReadOnlyList<LinuxLayer> Removed(LinuxImageInfo image, LinuxImageOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(options);
+        if (!options.RemoveOthers)
+        {
+            return [];
+        }
+
+        var kept = new HashSet<string>(image.LiveLayers, StringComparer.Ordinal);
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var variant in image.Variants)
+        {
+            var languages = variant.Languages.Keys.Where(l => options.Languages.Contains(l, StringComparer.OrdinalIgnoreCase)).ToList();
+            known.UnionWith(LayersOf(variant, variant.Languages.Keys));
+            if (IsChosen(variant, options))
+            {
+                kept.UnionWith(LayersOf(variant, languages.Count > 0 ? languages : variant.Languages.Keys));
+            }
+        }
+
+        return image.Layers.Where(l => known.Contains(l.Name) && !kept.Contains(l.Name)).ToList();
+
+        // Les couches de remplacement ont leurs propres langues, au même nom.
+        static IEnumerable<string> LayersOf(LinuxVariant variant, IEnumerable<string> languages) =>
+            variant.Layers.Concat(variant.Alternates).Concat(languages.SelectMany(l => variant.Alternates.Select(a => $"{a}.{l}").Append(variant.Languages[l])));
+    }
 }

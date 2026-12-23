@@ -162,6 +162,9 @@ internal static partial class MediaProbe
                 Description = source["description"]["en"].Text ?? source["description"].Text,
                 Layers = names.Contains(layer) ? Stack(layer, names) : [],
                 Languages = languages,
+                Alternates = source["variations"].Map.Values.Select(v => v["path"].Text).OfType<string>()
+                    .Select(p => Path.GetFileNameWithoutExtension(p)).Where(names.Contains).SelectMany(n => Stack(n, names))
+                    .Where(n => n != layer).Distinct(StringComparer.Ordinal).ToList(),
                 Size = long.TryParse(source["size"].Text, NumberStyles.None, CultureInfo.InvariantCulture, out var size) ? size : null,
                 IsDefault = string.Equals(source["default"].Text, "true", StringComparison.OrdinalIgnoreCase),
             });
