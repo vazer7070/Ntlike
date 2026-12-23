@@ -13,7 +13,7 @@ public static class ExitCodes
     /// <summary>Arguments invalides.</summary>
     public const int InvalidArguments = 2;
 
-    /// <summary>Le preset ou le plan contient des erreurs de validation.</summary>
+    /// <summary>Le preset ou le plan contient des erreurs de validation, ou un secret est indisponible.</summary>
     public const int ValidationFailed = 3;
 
     /// <summary>Une étape de l'exécution a échoué.</summary>
@@ -25,7 +25,7 @@ public static class ExitCodes
     /// <summary>Opération réservée à Windows (DISM, DPAPI, WDS, montage d'un ISO).</summary>
     public const int WindowsRequired = 6;
 
-    /// <summary>Le plan est allé jusqu'au bout, mais au moins une étape a échoué (<c>--continue-on-error</c>).</summary>
+    /// <summary>Le plan est allé jusqu'au bout, mais au moins une étape ou un élément a échoué.</summary>
     public const int CompletedWithErrors = 7;
 
     /// <summary>Un service distant (serveur FOG) est injoignable, a refusé la requête ou une tâche surveillée n'a pas abouti.</summary>

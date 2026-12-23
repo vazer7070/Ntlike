@@ -47,6 +47,15 @@ public class FogApiClientTests
     // ----- En-têtes, HTTPS -----
 
     [Fact]
+    public async Task Empty_token_is_an_unavailable_secret()
+    {
+        using var client = Client(new FogBearerTokenCredentials { Token = SecretValue.FromPlain(" ") });
+
+        await Assert.ThrowsAsync<SecretResolutionException>(() => client.WhoAmIAsync());
+        Assert.Empty(_server.Requests);
+    }
+
+    [Fact]
     public async Task BearerToken_IsSentWithJsonAcceptHeaders_ButNotOnPublicRoutes()
     {
         _server.OnJson(HttpMethod.Get, "system/info", """{"version":"1.8.0"}""")
