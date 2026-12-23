@@ -182,8 +182,10 @@ modifier l'original :
 
 - les motifs s'ajoutent sans doublon à ceux des listes ; un motif `!` de l'utilisateur protège aussi de l'ensemble ;
 - `requires` est suivi récursivement ; un identifiant inconnu est signalé et ignoré ;
-- les services désactivés ne remplacent pas un `services.changes` du preset ;
-- les opérations de registre précèdent celles du preset, qui ont donc le dernier mot.
+- un service dont `services.changes` règle le démarrage (autre que désactivé) n'est ni supprimé, ni désactivé, sauf si
+  `services.remove` le désigne ;
+- les valeurs de registre (`BundleExpansion.RegistryOperations`) sont écrites par `RegistryPlanner` avant les réglages, les
+  fichiers .reg et les opérations du preset, qui ont donc le dernier mot.
 
 Pour ajouter un ensemble : noms relevés dans une image, motifs précis (aucun autre composant touché), description d'une phrase
 (conséquence), risque, puis `RemovalBundleTests`.

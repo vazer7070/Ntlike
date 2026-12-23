@@ -657,8 +657,8 @@ l'ordinateur.
 | `wallpapers` | Fonds d'écran et thèmes | Seul le fond d'écran par défaut reste proposé. |
 | `demo-content` | Contenu de démonstration | Plus de mode magasin, de vidéos de test ni d'écrans de veille 3D. |
 
-Les réglages du preset priment sur ceux d'un ensemble : un service de `services.changes`, une valeur de `registry` ou un motif `!`
-est respecté.
+Les réglages du preset priment sur ceux d'un ensemble : un service de `services.changes`, une valeur de `registry` (réglage,
+fichier .reg ou opération) ou un motif `!` est respecté.
 
 ## Secrets
 
