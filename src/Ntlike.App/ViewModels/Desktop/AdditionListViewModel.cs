@@ -62,6 +62,9 @@ public sealed partial class AdditionListViewModel : ObservableObject
 
     public bool HasExtra => ExtraHeader is not null;
 
+    /// <summary>Faux si aucun élément ne se désactive : la colonne des cases disparaît.</summary>
+    public bool CanDisable { get; init; } = true;
+
     public IReadOnlyList<ListAction> Actions { get; init; } = [];
 
     /// <summary>Éléments courants à ajouter d'un clic.</summary>

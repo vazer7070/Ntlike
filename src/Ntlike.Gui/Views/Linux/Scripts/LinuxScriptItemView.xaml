@@ -1,0 +1,51 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Scripts.LinuxScriptItemView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Propriétés d'un script (DataContext : LinuxScriptItemViewModel). -->
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding NameField}" />
+    <TextBlock Text="Moment" Style="{StaticResource LabelText}" />
+    <ComboBox ItemsSource="{Binding Moments}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Moment}"
+              infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Moment" />
+    <post:FieldIssueLine DataContext="{Binding StageIssue}" />
+    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+      <RadioButton Content="Texte" Margin="0,0,16,0" IsChecked="{Binding UseText}" />
+      <RadioButton Content="Fichier" IsChecked="{Binding UseFile}" />
+    </StackPanel>
+    <StackPanel Visibility="{Binding UseText, Converter={StaticResource BoolToVisibility}}">
+      <TextBox Style="{StaticResource CodeTextBox}" MinHeight="190" MaxHeight="420" Margin="0,8,0,0" DataContext="{Binding Content}"
+               Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Texte du script" />
+      <post:FieldIssueLine DataContext="{Binding Content.Issue}" />
+    </StackPanel>
+    <post:TextFieldView DataContext="{Binding File}" />
+    <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Content="Copier le texte dans le preset" Command="{Binding EmbedCommand}"
+            Visibility="{Binding UseFile, Converter={StaticResource BoolToVisibility}}" />
+    <post:TextFieldView DataContext="{Binding Arguments}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding SuccessExitCodes}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Timeout}" />
+    </Grid>
+    <StackPanel Visibility="{Binding ShowRestart, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Redémarrage" Style="{StaticResource LabelText}" />
+      <ComboBox ItemsSource="{Binding Restarts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding RestartAfter}"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Redémarrage" />
+    </StackPanel>
+    <CheckBox Content="Attendre le réseau" Margin="0,10,0,0" IsChecked="{Binding NeedsNetwork}" />
+    <CheckBox Content="Continuer en cas d'échec" Margin="0,8,0,0" IsChecked="{Binding ContinueOnError}" />
+    <Expander Header="{Binding Conditions.Header}" Margin="0,12,0,0">
+      <post:ConditionsView DataContext="{Binding Conditions}" Margin="0,-8,0,0" />
+    </Expander>
+    <Expander Header="Arguments secrets">
+      <post:SecretFieldView DataContext="{Binding SecretArguments}" Margin="0,-8,0,4" />
+    </Expander>
+  </StackPanel>
+</UserControl>

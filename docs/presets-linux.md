@@ -467,3 +467,4 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LSCR-107` | Avertissement | Script du système qui construit, pour une image sans système racine : non exécuté. |
 | `NTL-LSCR-108` | Erreur | Code de sortie impossible. |
 | `NTL-LSCR-109` | Avertissement | `{secret}` dans les arguments, sans arguments secrets. |
+| `NTL-LSCR-110` | Avertissement | Condition sur le numéro de build d'un script : propre à Windows, ignorée. |

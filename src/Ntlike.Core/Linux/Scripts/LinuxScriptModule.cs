@@ -63,6 +63,11 @@ public sealed class LinuxScriptModule : LinuxModule
                 context.Warn("NTL-LSCR-104", path + ".conditions", $"Script « {name} » : conditions sans effet à ce moment.", "Elles sont évaluées sur le poste, à la fin de l'installation ou au premier démarrage.");
             }
 
+            if (item.Conditions is { MinimumBuild: not null } or { MaximumBuild: not null })
+            {
+                context.Warn("NTL-LSCR-110", path + ".conditions", $"Script « {name} » : condition sur le numéro de build ignorée, propre à Windows.");
+            }
+
             if (item.RestartAfter != RestartBehavior.AtEnd && item.Moment != LinuxScriptMoment.FirstBoot)
             {
                 context.Warn("NTL-LSCR-105", path + ".restartAfter", $"Script « {name} » : redémarrage sans effet à ce moment.", "Seul le premier démarrage peut être suivi d'un autre.");

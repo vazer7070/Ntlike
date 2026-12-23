@@ -15,6 +15,7 @@ internal sealed class LinuxScriptRuleCases : IRuleCaseSource
         ["LSCR-102 guillemet"] = Case("NTL-LSCR-102", Error, "arguments", s => s.Arguments = "'a"),
         ["LSCR-103 secret lisible"] = Case("NTL-LSCR-103", Error, "secretArguments", s => (s.Moment, s.SecretArguments) = (LinuxScriptMoment.FirstLogin, SecretValue.PromptAtBuild())),
         ["LSCR-104 conditions"] = Case("NTL-LSCR-104", Warning, "conditions", s => s.Conditions = new DeploymentConditions()),
+        ["LSCR-110 build"] = Case("NTL-LSCR-110", Warning, "conditions", s => (s.Moment, s.Conditions) = (LinuxScriptMoment.FirstBoot, new DeploymentConditions { MinimumBuild = 22000 })),
         ["LSCR-105 redémarrage"] = Case("NTL-LSCR-105", Warning, "restartAfter", s => s.RestartAfter = RestartBehavior.Always),
         ["LSCR-106 délai"] = Case("NTL-LSCR-106", Error, "timeoutMinutes", s => s.TimeoutMinutes = -1),
         ["LSCR-107 sans racine"] = Case("NTL-LSCR-107", Warning, "moment", s => s.Moment = LinuxScriptMoment.Build, new() { Kind = LinuxImageKind.Anaconda, Family = LinuxFamily.RedHat }),

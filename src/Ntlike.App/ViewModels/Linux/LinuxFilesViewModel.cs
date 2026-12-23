@@ -30,16 +30,19 @@ public sealed partial class LinuxFilesViewModel : AdditionPageViewModel
             KindHeader = "Source",
             ExtraHeader = "Droits",
             Actions = [new("Fichiers…", new RelayCommand(AddFiles)), new("Dossier…", new RelayCommand(AddFolder)), new("Ajouter", new RelayCommand(() => Copies!.Add([new LinuxFileCopy()])))],
+            CanDisable = false,
             AddPaths = paths => Copies!.Add(paths.Select(p => new LinuxFileCopy { Source = services.Paths.ToPortablePath(p), Path = "/" + LinuxFileText.HostName(p) })),
         };
         Texts = new AdditionListViewModel("Textes", "Aucun texte", TextSource.For(services), OnChanged)
         {
+            CanDisable = false,
             NameHeader = "Fichier",
             KindHeader = "Droits",
             Actions = [new("Ajouter", new RelayCommand(() => Texts!.Add([new LinuxTextFile()])))],
         };
         Edits = new AdditionListViewModel("Remplacements", "Aucun remplacement", EditSource.For(services), OnChanged)
         {
+            CanDisable = false,
             NameHeader = "Fichier",
             KindHeader = "Texte cherché",
             ExtraHeader = "Remplacé par",
@@ -47,12 +50,14 @@ public sealed partial class LinuxFilesViewModel : AdditionPageViewModel
         };
         Links = new AdditionListViewModel("Liens", "Aucun lien", LinkSource.For(services), OnChanged)
         {
+            CanDisable = false,
             NameHeader = "Lien",
             KindHeader = "Destination",
             Actions = [new("Ajouter", new RelayCommand(() => Links!.Add([new LinuxFileLink()])))],
         };
         Permissions = new AdditionListViewModel("Droits", "Aucun changement", PermissionSource.For(services), OnChanged)
         {
+            CanDisable = false,
             NameHeader = "Chemin",
             KindHeader = "Droits",
             ExtraHeader = "Propriétaire",
