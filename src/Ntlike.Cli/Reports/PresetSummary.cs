@@ -92,7 +92,8 @@ internal static class PresetSummary
     {
         yield return List("Pilotes intégrés", options.Sources.Where(s => s.Enabled).Select(s =>
             s.Path + (string.IsNullOrWhiteSpace(s.Label) ? string.Empty : $" — {s.Label}") + Targets(s.Targets)));
-        yield return Statement(options.ForceUnsigned && options.Sources.Exists(s => s.Enabled), "Pilotes non signés acceptés");
+        yield return List("Packs de pilotes", options.Packs.Where(p => p.Enabled).Select(p => PackName(p) + Targets(p.Targets)));
+        yield return Statement(options.ForceUnsigned && (options.Sources.Exists(s => s.Enabled) || options.Packs.Exists(p => p.Enabled)), "Pilotes non signés acceptés");
         yield return List("Pilotes supprimés", options.RemoveDrivers.Select(d => d + Targets(options.RemoveDriverTargets)));
         yield return List("Pilotes de Windows supprimés", options.RemoveInboxDrivers);
     }
@@ -111,10 +112,13 @@ internal static class PresetSummary
             var name = ServiceCatalog.Default.FindByServiceName(c.Name)?.Name;
             return $"{c.Name} : {CatalogShowCommand.StartModeLabel(c.StartMode)}{(name is null ? string.Empty : $" — {name}")}";
         }));
+        yield return List("Services supprimés", options.Remove.Select(s => ServiceCatalog.Default.FindByServiceName(s)?.Name is { } name ? $"{s} — {name}" : s));
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeSettings(SystemSettingsOptions options)
     {
+        yield return Value("Édition de l'image", options.Edition);
+        yield return Statement(!string.IsNullOrWhiteSpace(options.ProductKey), "Clé de produit indiquée");
         yield return Value("Langue, région et clavier", options.AllIntl);
         yield return Value("Langue d'interface", options.UILanguage);
         yield return Value("Paramètres régionaux du système", options.SystemLocale);
@@ -125,10 +129,13 @@ internal static class PresetSummary
         yield return Value("Disposition du menu Démarrer", options.StartLayout);
         if (options.Oem is { } oem)
         {
-            var values = new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.LogoPath }.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+            var values = new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.LogoPath }.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
             yield return Statement(values.Count > 0, "Informations OEM : " + string.Join(", ", values));
         }
 
+        yield return Value("Fond d'écran", options.Appearance.Wallpaper);
+        yield return Value("Écran de verrouillage", options.Appearance.LockScreen);
+        yield return Value("Image de compte", options.Appearance.UserPicture);
         yield return List("Fichiers copiés dans l'image", options.Files.Where(f => f.Enabled).Select(f => $"{f.Source} -> {f.Destination}{(f.Overwrite ? string.Empty : " (sans remplacer)")}"));
         yield return Value("Dossier $OEM$ fusionné", options.OemFolder);
     }
@@ -158,10 +165,13 @@ internal static class PresetSummary
             yield break;
         }
 
+        yield return Statement(true, $"Langue {options.UILanguage}, clavier {options.InputLocale}, fuseau horaire {options.TimeZone}");
         yield return Value("Édition", options.EditionIndex is { } index ? "index " + Number(index) : options.EditionName);
         yield return Statement(!string.IsNullOrWhiteSpace(options.ProductKey), "Clé de produit indiquée");
         yield return Statement(options.DiskLayout != DiskLayoutKind.None, $"Partitionnement automatique du disque {Number(options.DiskId)} : {DiskLayoutLabel(options.DiskLayout)}{(options.WipeDisk ? " (le disque est effacé)" : string.Empty)}");
         yield return Statement(options.BypassHardwareRequirements, "Contournement des vérifications matérielles de Windows 11");
+        yield return Statement(options.DisableDynamicUpdate, "Sans mise à jour pendant l'installation");
+        yield return List("Pilotes chargés dans Windows PE", options.WinPEDriverPaths);
         yield return Statement(true, options.ComputerNameMode switch
         {
             ComputerNameMode.Fixed => $"Nom de l'ordinateur : {options.ComputerName}",
@@ -173,10 +183,15 @@ internal static class PresetSummary
         yield return Statement(options.EnableBuiltInAdministrator, "Compte Administrateur intégré activé");
         yield return Statement(options.AutoLogon.Enabled, $"Ouverture de session automatique : {options.AutoLogon.Username} ({Number(options.AutoLogon.LogonCount)} fois)");
         yield return Statement(options.EnableRemoteDesktop, "Bureau à distance activé");
+        yield return Statement(options.BypassNetworkRequirement, "Installation possible sans Internet");
+        yield return Statement(options.CopyProfile, "Profil Administrateur copié dans le profil par défaut");
+        yield return Value("Propriétaire", options.RegisteredOwner);
+        yield return Value("Organisation", options.RegisteredOrganization);
         yield return Statement(options.DisableUac, "Contrôle de compte d'utilisateur (UAC) désactivé");
         yield return Commands("Commandes de Windows PE", options.WinPECommands);
         yield return Commands("Commandes de la passe specialize", options.SpecializeCommands);
         yield return Commands("Commandes de première ouverture de session", options.FirstLogonCommands);
+        yield return List("Fragments XML", options.Fragments.Where(f => f.Enabled).Select(f => $"{f.Name} ({f.Pass})"));
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeDomain(DomainJoinOptions options)
@@ -250,11 +265,23 @@ internal static class PresetSummary
         yield return Statement(options.GenerateCaptureKit, "Kit de capture");
         yield return Statement(options.GenerateIpxeMenu, "Menu iPXE");
         yield return Statement(options.GenerateSnapins, "Snapins");
-        yield return Statement(options.Publish.Enabled, "Publication sur le serveur à la fin de la construction");
+        if (options.Publish is { Enabled: true } publish)
+        {
+            var items = new[]
+            {
+                publish.CreateImage ? "image" : null,
+                publish.UploadSnapins ? "snapins" : null,
+                publish.UploadWinPE ? "WinPE" : null,
+                publish.ActiveDirectoryDefaults ? "réglages Active Directory" : null,
+                publish.Groups.Count > 0 ? "groupes " + string.Join(", ", publish.Groups) : null,
+            }.OfType<string>().ToList();
+            yield return Statement(true, "Publication sur le serveur à la fin de la construction" + (items.Count == 0 ? string.Empty : " : " + string.Join(", ", items)));
+        }
+
         yield return Statement(options.Capture.Enabled, "Capture automatique par une machine virtuelle");
         yield return Statement(options.Registration.Enabled, $"Inscription des postes inconnus : {options.Registration.NameMask}{(options.Registration.DeployImmediately ? ", déploiement immédiat" : string.Empty)}");
         yield return Statement(options.Menu.Enabled, "Menu PXE réglé");
-        yield return options.ModelDrivers.Enabled ? List("Pilotes par modèle", options.ModelDrivers.Models.Where(m => m.Enabled).Select(m => $"{m.Model} — {m.Path}")) : null;
+        yield return options.ModelDrivers.Enabled ? List("Pilotes par modèle", options.ModelDrivers.Models.Where(m => m.Enabled).Select(m => $"{m.Model} — {(m.Pack is { } pack ? "pack " + PackName(pack) : m.Path)}")) : null;
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeWds(WdsOptions options)
@@ -355,8 +382,15 @@ internal static class PresetSummary
             RegistryOperationKind.DeleteValue => $"suppression de la valeur {target}",
             RegistryOperationKind.DeleteKey => $"suppression de la clé {operation.Key}",
             RegistryOperationKind.CreateKey => $"création de la clé {operation.Key}",
-            _ => $"{target} = {(SecretMasker.IsSensitiveName(operation.Name) ? SecretMasker.Mask : Shorten(operation.Data))} ({operation.Type})",
+            _ => $"{target} = {(operation.Sensitive || SecretMasker.IsSensitiveName(operation.Name) ? SecretMasker.Mask : Shorten(operation.Data))} ({operation.Type})",
         };
+    }
+
+    /// <summary>Constructeur et modèle d'un pack ; à défaut, ses identifiants ou son adresse.</summary>
+    private static string PackName(DriverPackReference pack)
+    {
+        var name = string.Join(' ', new[] { pack.Manufacturer, pack.Model }.Where(t => !string.IsNullOrWhiteSpace(t)));
+        return name.Length > 0 ? name : pack.Identifiers.Count > 0 ? string.Join(", ", pack.Identifiers) : pack.Address ?? string.Empty;
     }
 
     private static string Shorten(string? value)
