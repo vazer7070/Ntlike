@@ -176,6 +176,37 @@ public sealed class LinuxDomainModuleTests
         Assert.Equal(expected, output.Trim() + " " + trial.Read("/etc/krb5.keytab"));
     }
 
+    /// <summary>Un compte qui a le seul droit de créer des ordinateurs joint aussi le poste avec net, sans le nom du système.</summary>
+    [Theory]
+    [InlineData("Failed to join domain: failed to set machine os attributes: Insufficient access", "0 osName osVer | sans système |")]
+    [InlineData("Failed to join domain: failed to lookup DC info", "1 osName osVer |")]
+    [InlineData("", "0 osName osVer |")]
+    public void AnAccountThatOnlyCreatesComputersJoinsWithNet(string answer, string expected)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/appels");
+        var output = LinuxStepTrial.Functions(
+            $$"""
+            net() {
+                if [[ $* != *osName=* ]]; then printf 'sans système | ' >>{{trial.In("/appels")}}; return; fi
+                printf 'osName osVer | ' >>{{trial.In("/appels")}}
+                [ -z "{{answer}}" ] || { echo "{{answer}}"; return 255; }
+            }
+            """,
+            """
+            NTL_DOM_JOIN=()
+            declare -A NTL_DOM=([method]=account [client]=winbind [account]=delegue [fqdn]=pc01.exemple.lan [realm]=EXEMPLE.LAN [domain]=exemple.lan)
+            if PASSWORD=x ntl_domain_enroll >/dev/null; then printf 0; else printf 1; fi
+            """);
+
+        Assert.Equal(expected, output.Trim() + " " + trial.Read("/appels").Trim());
+    }
+
     [Fact]
     public void ListsAndFreeLinesReachTheStep()
     {
