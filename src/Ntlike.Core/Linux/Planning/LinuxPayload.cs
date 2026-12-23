@@ -56,7 +56,7 @@ public static class LinuxPayload
             files.AddRange(script.Inputs.Select(i => new LinuxFile { Path = $"files/{script.Name}/{i.Name}", Source = i.HostPath }));
             if (script.Secrets.Count > 0)
             {
-                files.Add(new LinuxFile { Path = "secrets/" + script.Name, Content = LinuxShell.Secrets(script.Secrets), Mode = "0600", Sensitive = true });
+                files.Add(new LinuxFile { Path = "secrets/" + script.Name, Content = LinuxSecretFile.Write(script.Secrets), Mode = "0600", Sensitive = true });
             }
         }
 

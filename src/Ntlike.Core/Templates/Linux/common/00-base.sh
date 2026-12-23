@@ -37,3 +37,14 @@ ntl_secrets() {
     done
 }
 
+# ntl_write_secrets CHEMIN DROITS NOM=VARIABLE… : fichier que lira ntl_secrets, avec le contenu de ces variables.
+ntl_write_secrets() {
+    local path=$1 mode=$2 pair name text=''
+    shift 2
+    for pair in "$@"; do
+        name=${pair#*=}
+        text+=${pair%%=*}=$(printf '%s' "${!name}" | base64 -w0)$'\n'
+    done
+    ntl_write "$path" "$mode" "$text"
+}
+

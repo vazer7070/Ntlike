@@ -165,7 +165,17 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
 
         await CleanAsync(cancellationToken).ConfigureAwait(false);
         var host = Hosts.Current;
-        await host.ExecuteAsync($"rm -rf --one-file-system -- {LinuxShell.Quote(host.WorkDirectory)}", cancellationToken).ConfigureAwait(false);
+
+        // Le cache et les restes de NTLike, puis son dossier s'il est vide : le reste n'est pas à lui.
+        await host.ExecuteAsync(
+            $$"""
+            work={{LinuxShell.Quote(host.WorkDirectory)}}
+            [ -d "$work" ] && exec 9<"$work" && flock -n 9 || exit 0
+            {{Leftovers}} -exec rm -rf --one-file-system -- {} +
+            rm -rf --one-file-system -- "$work/cache"
+            rmdir -- "$work" 2>/dev/null || true
+            """.ReplaceLineEndings("\n"),
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<long> CleanAsync(CancellationToken cancellationToken = default)
@@ -230,6 +240,9 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         }
     }
 
+    /// <summary>Dossiers de sessions et de scripts exportés tués, à leur nom exact ; les mêmes que dans <c>session.sh</c> et <c>export.sh</c>.</summary>
+    private const string Leftovers = """find "$work" -regextype posix-extended -mindepth 1 -maxdepth 1 -type d -regex '.*/(session-n[0-9a-f]{12}|export\.[0-9]+)'""";
+
     private static string StatusScript(string workDirectory) => $$"""
         work={{LinuxShell.Quote(workDirectory)}}
         [ ! -r /etc/os-release ] || . /etc/os-release
@@ -239,7 +252,7 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         printf 'free=%s\n' "$(df --output=avail -B1 -- "$folder" | tail -n 1 | tr -d ' ')"
         if [ -d "$work/cache" ]; then printf 'cache=%s\n' "$(du -sx -B1 -- "$work/cache" | cut -f1)"; fi
         if [ -d "$work" ] && exec 9<"$work" && flock -n 9; then
-          printf 'left=%s\n' "$(find "$work" -mindepth 1 -maxdepth 1 -type d \( -name 'session-*' -o -name 'export.*' \) -print0 | du -scx -B1 --files0-from=- | tail -n 1 | cut -f1)"
+          printf 'left=%s\n' "$({{Leftovers}} -print0 | du -scx -B1 --files0-from=- | tail -n 1 | cut -f1)"
         fi
         for name in {{string.Join(' ', LinuxTools.Programs)}}; do command -v "$name" >/dev/null || printf 'missing=%s\n' "$name"; done
         """.ReplaceLineEndings("\n");

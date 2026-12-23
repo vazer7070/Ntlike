@@ -3,6 +3,7 @@ using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Linux.Hosts;
 using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Linux;
@@ -43,8 +44,79 @@ public sealed class LinuxWorkTests
         Assert.Contains("/var/lib/ntlike/run.sh", step.Body, StringComparison.Ordinal);
         Assert.Contains("ntl_first_boot_enable", step.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("très secret", step.Body, StringComparison.Ordinal);
-        var (_, secret) = Assert.Single(step.Secrets);
-        Assert.Equal("MOT=" + Convert.ToBase64String("très secret"u8) + "\n", secret);
+        Assert.Equal(KeyValuePair.Create("MOT_jonction", "très secret"), Assert.Single(step.Secrets));
+        Assert.Contains("ntl_write_secrets '/var/lib/ntlike/secrets/001-jonction' 0600 MOT=MOT_jonction", step.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Long_or_strange_names_stay_valid_step_names()
+    {
+        var context = Context(new Preset { System = PresetSystem.Linux });
+
+        Assert.Equal("001-" + new string('a', 60), context.Script(new LinuxStep { Name = new string('a', 300), Title = "x", Body = "true" }).Name);
+        Assert.Equal("002-l-agent-d--t", context.Script(new LinuxStep { Name = "l'agent d'été", Title = "x", Body = "true" }).Name);
+    }
+
+    /// <summary>L'image d'un support d'essai est aussi celle du poste installé : ses étapes n'y sont ni exécutées ni effacées.</summary>
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("/run/live", 0)]
+    [InlineData("/run/initramfs/live", 0)]
+    [InlineData("/run/archiso", 0)]
+    public void First_boot_steps_wait_for_the_installed_system(string live, int executed)
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        var files = LinuxPayload.Files(Context(new Preset { System = PresetSystem.Linux }), [new LinuxStep { Name = "a", Title = "A", Body = "echo fait >>\"$TEMOIN\"" }]);
+        foreach (var file in files.Where(f => f.Content is not null))
+        {
+            trial.WithFile("/ntlike/" + file.Path, file.Content!);
+        }
+
+        var before = Directory.GetFileSystemEntries(trial.In("/ntlike"), "*", SearchOption.AllDirectories);
+        var (code, text) = LinuxMachine.Run(
+            $"TEMOIN={trial.In("/temoin")} NTL_MOMENT=firstboot NTL_HOLD=0 unshare --mount --propagation private -- bash -c 'mount -t tmpfs essai /run && mkdir -p /run/x{live} {live} && bash {trial.In("/ntlike/run.sh")} {trial.In("/journaux")}'");
+
+        Assert.True(code == 0, text);
+        Assert.Equal(executed == 1, File.Exists(trial.In("/temoin")));
+        Assert.Equal(executed == 1, Directory.Exists(trial.In("/journaux")));
+        if (executed == 0)
+        {
+            Assert.Equal(before, Directory.GetFileSystemEntries(trial.In("/ntlike"), "*", SearchOption.AllDirectories));
+        }
+    }
+
+    /// <summary>Le réseau est attendu une fois ; les autres étapes ont lieu et l'écran de connexion est rendu.</summary>
+    [Fact]
+    public void First_boot_steps_do_not_wait_again_for_an_absent_network()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        var preset = new Preset { System = PresetSystem.Linux };
+        preset.Linux.FirstBoot.NetworkTimeoutSeconds = 5;
+        LinuxStep Step(string name, bool needsNetwork) => new() { Name = name, Title = name, NeedsNetwork = needsNetwork, ContinueOnError = true, Body = needsNetwork ? "ntl_network_wait || ntl_fail 'Réseau absent.'" : "echo fait >>\"$TEMOIN\"" };
+        foreach (var file in LinuxPayload.Files(Context(preset), [Step("a", true), Step("b", true), Step("c", false), Step("d", true)]).Where(f => f.Content is not null))
+        {
+            trial.WithFile("/ntlike/" + file.Path, file.Content!);
+        }
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (code, text) = LinuxMachine.Run(
+            $"TEMOIN={trial.In("/temoin")} NTL_MOMENT=firstboot NTL_HOLD=0 unshare --net --mount --propagation private -- bash {trial.In("/ntlike/run.sh")} {trial.In("/journaux")}");
+
+        Assert.Equal(1, code);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(14), $"{watch.Elapsed}\n{text}");
+        Assert.True(File.Exists(trial.In("/temoin")), text);
+        Assert.Contains("Terminé avec des échecs.", text, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(trial.In("/ntlike")));
     }
 
     private static LinuxPlanContext Context(Preset preset) => new(TestContexts.Create(preset, kind: null), Image);

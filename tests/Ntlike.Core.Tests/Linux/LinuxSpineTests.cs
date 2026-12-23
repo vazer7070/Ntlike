@@ -207,7 +207,7 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>Dossiers restés sur le système qui construit ; seul le cache est gardé d'une session à l'autre.</summary>
-    private IEnumerable<string?> Left() => Directory.EnumerateDirectories(Path.Combine(_directory, "travail")).Select(Path.GetFileName);
+    private IEnumerable<string?> Left() => Directory.EnumerateDirectories(Path.Combine(_directory, "travail", "ntlike")).Select(Path.GetFileName);
 
     /// <summary>Nom donné par le module, au milieu de l'identifiant (<c>global:linux-open:001</c>).</summary>
     private static string Name(PlanStep step) => step.Id.Split(':')[1];

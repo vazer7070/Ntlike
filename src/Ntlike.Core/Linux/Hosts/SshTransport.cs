@@ -50,12 +50,17 @@ internal sealed class SshTransport : ILinuxTransport
 
     /// <summary>
     /// Ferme l'entrée, puis arrête la commande si elle ne finit pas d'elle-même. Un signal envoyé à une commande qui vient de finir
-    /// ferait couper toute la liaison par le serveur : d'où l'attente.
+    /// ferait couper toute la liaison par le serveur, comme une fin d'entrée : d'où l'attente, et rien si elle est finie.
     /// </summary>
     private void Kill(TimeSpan patience)
     {
         try
         {
+            if (Exit.IsCompleted)
+            {
+                return;
+            }
+
             Input.Dispose();
             if (!Exit.Wait(patience))
             {

@@ -24,6 +24,7 @@ ntl_steps() {
 
 # shellcheck source=/dev/null
 . "$NTL_DIR/common.sh"
+if [ "$NTL_MOMENT" = firstboot ] && ntl_live_session; then exit 0; fi   # les étapes attendent le poste installé
 logs=${1:-/var/log/ntlike} counting=1 total=0 number=0 failed=0 restart_now='' network_absent=''
 mkdir -p -- "$logs"
 if [ "$NTL_MOMENT" = firstboot ]; then
@@ -151,6 +152,7 @@ run_step() {
         [ ! -f "$NTL_DIR/secrets/$name" ] || secrets=$NTL_DIR/secrets/$name
         if [ -n "$network" ] && [ -z "$network_absent" ] && ! ntl_network_wait; then
             network_absent=1
+            export NTL_NETWORK_TIMEOUT=0   # déjà attendu : les étapes n'attendent pas à leur tour, l'écran de connexion non plus
             say '    réseau absent'
         fi
         : >"$log"

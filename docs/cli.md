@@ -579,8 +579,8 @@ ntlike linux repair --yes
 
 ### `ntlike linux remove`
 
-Retire la distribution NTLike et son disque ; WSL et les autres distributions restent. Sur un autre système, efface le dossier de travail ;
-les programmes restent. `--yes` : sans confirmation.
+Retire la distribution NTLike et son disque ; WSL et les autres distributions restent. Sur un autre système, efface le cache et le dossier
+de travail, sauf ce qui n'est pas de NTLike ; les programmes restent. `--yes` : sans confirmation.
 
 ```powershell
 ntlike linux remove --yes
@@ -610,7 +610,7 @@ réglage facultatif.
 | Option | Description |
 |---|---|
 | `--linux-password-env <VARIABLE>` | Variable d'environnement qui contient le mot de passe SSH ; sans elle, il est demandé. |
-| `--work-dir <DOSSIER>` | Dossier de travail sur le système Linux. Par défaut : `/var/tmp/ntlike`. |
+| `--work-dir <DOSSIER>` | Dossier de travail sur le système Linux ; un dossier `ntlike` y est créé s'il a un autre nom. Par défaut : `/var/tmp/ntlike`. |
 | `--cache-limit <GO>` | Taille maximale du cache, en gigaoctets ; 0 : aucune limite. Par défaut : 20. |
 | `--wsl-dir <DOSSIER>` | Dossier Windows du disque de la distribution, avant son installation. |
 | `--mirror <ADRESSE>` | Dépôt Ubuntu des programmes de la distribution. |

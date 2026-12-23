@@ -1,3 +1,6 @@
+using System.Globalization;
+using Ntlike.Core.Linux.Hosts;
+
 namespace Ntlike.Core.Linux.Images;
 
 /// <summary>Nature d'un système modifié.</summary>
@@ -16,7 +19,10 @@ public enum LinuxTargetKind
 /// </summary>
 public sealed record LinuxTarget
 {
-    /// <summary>Identifiant unique dans l'image, en minuscules (<c>ubuntu-server</c>, <c>ubuntu-desktop-fr</c>, <c>live</c>) : nom de la couche ajoutée.</summary>
+    /// <summary>
+    /// Identifiant unique dans l'image (<c>ubuntu-server</c>, <c>ubuntu-desktop-fr</c>, <c>live</c>) : nom de la couche ajoutée, des dossiers et des
+    /// étapes. Tiré de l'image, il est réduit à des caractères sans effet dans un script ; <see cref="LinuxVariant.Id"/> garde l'original.
+    /// </summary>
     public required string Id { get; init; }
 
     /// <summary>Nom montré à l'utilisateur.</summary>
@@ -46,6 +52,7 @@ public static class LinuxTargets
         ArgumentNullException.ThrowIfNull(options);
         var layers = image.Layers.ToDictionary(l => l.Name, StringComparer.Ordinal);
         var targets = new List<LinuxTarget>();
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var variant in image.Variants.Where(v => IsChosen(v, options)))
         {
             var name = variant.Name ?? variant.Id;
@@ -53,14 +60,14 @@ public static class LinuxTargets
             var languages = variant.Languages.Where(l => options.Languages.Contains(l.Key, StringComparer.OrdinalIgnoreCase)).ToList();
             if (languages.Count == 0)
             {
-                targets.Add(new LinuxTarget { Id = variant.Id, Name = name, Variant = variant, Layers = stack });
+                targets.Add(new LinuxTarget { Id = Id(variant.Id), Name = name, Variant = variant, Layers = stack });
             }
 
             foreach (var (language, layer) in languages)
             {
                 targets.Add(new LinuxTarget
                 {
-                    Id = $"{variant.Id}-{language.ToLowerInvariant()}",
+                    Id = Id($"{variant.Id}-{language.ToLowerInvariant()}"),
                     Name = $"{name} ({language})",
                     Variant = variant,
                     Language = language,
@@ -76,10 +83,22 @@ public static class LinuxTargets
 
         if (options.ModifyLive && HasLive(image))
         {
-            targets.Add(new LinuxTarget { Id = "live", Name = "Session live", Kind = LinuxTargetKind.Live, Layers = Stack(image.LiveLayers) });
+            targets.Add(new LinuxTarget { Id = Id("live"), Name = "Session live", Kind = LinuxTargetKind.Live, Layers = Stack(image.LiveLayers) });
         }
 
         return targets;
+
+        string Id(string text)
+        {
+            var slug = LinuxShell.Slug(text);
+            var id = slug;
+            for (var n = 2; !known.Add(id); n++)
+            {
+                id = string.Create(CultureInfo.InvariantCulture, $"{slug}-{n}");
+            }
+
+            return id;
+        }
 
         List<LinuxLayer> Stack(IEnumerable<string> names) => names.Select(n => layers.GetValueOrDefault(n)).OfType<LinuxLayer>().ToList();
     }

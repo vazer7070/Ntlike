@@ -42,6 +42,7 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
         {
             Name = Number(step.Name),
             Place = place,
+            UsesImageFiles = step.Stage == LinuxStage.Files,
             Body = step.Body,
             Arguments = step.Arguments,
             Inputs = step.Inputs,
@@ -87,5 +88,6 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
         }
     }
 
-    private string Number(string name) => $"{(++_scripts).ToString("D3", CultureInfo.InvariantCulture)}-{name}";
+    /// <summary>Le numéro rend le nom unique ; le reste, tiré d'un logiciel ou d'une image, est réduit à ce qu'un script accepte.</summary>
+    private string Number(string name) => $"{(++_scripts).ToString("D3", CultureInfo.InvariantCulture)}-{LinuxShell.Slug(name)}";
 }

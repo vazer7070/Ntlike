@@ -180,7 +180,7 @@ while IFS= read -r line <&3; do
       work=$rest; printf '%s' "$work" >"$folder/work"
       # Restes de sessions et de scripts tués : le verrou garantit que personne ne s'en sert.
       detach_loops "$work"
-      find "$work" -mindepth 1 -maxdepth 1 -type d \( -name 'session-*' -o -name 'export.*' \) -exec rm -rf --one-file-system -- {} +
+      find "$work" -regextype posix-extended -mindepth 1 -maxdepth 1 -type d -regex '.*/(session-n[0-9a-f]{12}|export\.[0-9]+)' -exec rm -rf --one-file-system -- {} +
       say work ;;
     file | secret)
       name=${rest% *} size=${rest##* }

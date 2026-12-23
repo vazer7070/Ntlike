@@ -6,7 +6,7 @@
 #   --secrets DOSSIER           un fichier par secret demandé, nommé comme lui ; sans cette option, ils sont demandés
 #   --map 'ANCIEN=NOUVEAU'      remplace un dossier de l'ordinateur d'origine (ex. 'D:\ISO=/srv/iso') ; répétable
 #   --workspace DOSSIER         espace de travail et résultats ; par défaut @@WORKSPACE_HELP@@
-#   --work DOSSIER              dossier temporaire et cache ; par défaut /var/tmp/ntlike
+#   --work DOSSIER              dossier temporaire et cache ; par défaut /var/tmp/ntlike ; un dossier « ntlike » y est créé s'il a un autre nom
 #   --preset FICHIER            preset donné aux commandes de ntlike
 #   --ntlike PROGRAMME          programme ntlike, s'il n'est pas dans le PATH
 # shellcheck disable=SC2317 # fonctions qu'une construction n'emploie pas
@@ -18,10 +18,12 @@ ntl_list() {
 @@LIST@@
 }
 
-# Secret demandé au lancement, ou lu dans le dossier de --secrets ; transmis aux étapes par leur entrée standard.
+# ntl_ask NOM [fichier] : secret demandé au lancement, ou lu dans le dossier de --secrets ; transmis aux étapes par leur entrée standard.
+# « fichier » : il a plusieurs lignes, le chemin d'un fichier qui le contient est demandé.
 ntl_ask() {
-    local value
-    if [ -n "$NTL_SECRETS" ]; then value=$(cat -- "$NTL_SECRETS/$1") || return 1; else read -rs -p "$1 : " value </dev/tty; echo >/dev/tty; fi
+    local value path=$NTL_SECRETS/$1
+    if [ -z "$NTL_SECRETS" ] && [ -n "${2:-}" ]; then IFS= read -r -p "Fichier de $1 : " path </dev/tty || return 1; fi
+    if [ -n "$NTL_SECRETS${2:-}" ]; then value=$(cat -- "$path") || return 1; else IFS= read -rs -p "$1 : " value </dev/tty || return 1; echo >/dev/tty; fi
     printf -v "secret_$1" '%s' "$(printf '%s' "$value" | base64 -w0)"
 }
 
@@ -35,9 +37,18 @@ ntl_send() {
 declare -A NTL_SECRET_FILES
 ntl_ask_file() {
     local path
-    if [ -n "$NTL_SECRETS" ]; then path=$NTL_SECRETS/$1; else read -r -p "Fichier à écrire dans $2 ($1) : " path </dev/tty; fi
+    if [ -n "$NTL_SECRETS" ]; then path=$NTL_SECRETS/$1; else IFS= read -r -p "Fichier à écrire dans $2 ($1) : " path </dev/tty; fi
     [ -r "$path" ] || { printf 'Fichier illisible : %s\n' "$path" >&2; return 1; }
     NTL_SECRET_FILES[$1]=$path
+}
+
+# ntl_write_step_secrets CHEMIN VARIABLE:SECRET… : fichier des secrets d'une étape jointe à un support.
+ntl_write_step_secrets() {
+    local path=$1
+    shift
+    mkdir -p -- "$(dirname -- "$path")"
+    (umask 077; { echo '@@SECRETS_HEADER@@'; ntl_send "$@"; } >"$path")
+    ntl_give "$path"
 }
 
 # ntl_write_secret NOM CHEMIN
@@ -82,10 +93,11 @@ ntl_others() {
 
 # ntl_step NUMÉRO TITRE continuer|arreter
 ntl_step() {
-    local line code=1 end="##ntlike end $RANDOM$RANDOM$RANDOM" shown='' i
+    local line code=1 end="##ntlike end $RANDOM$RANDOM$RANDOM" shown='' full='' i
     printf '[%s/@@COUNT@@] %s\n' "$1" "$2"
     # Lu jusqu'à la marque de fin, pas jusqu'à la fin du tube : un démon laissé par l'étape la tiendrait ouverte.
-    exec 6< <("step_$1" </dev/null 2>&1; printf '\n%s %s\n' "$end" "$?")
+    # Une commande qui échoue arrête l'étape, comme dans une construction.
+    exec 6< <( (set -e; "step_$1") </dev/null 2>&1; printf '\n%s %s\n' "$end" "$?")
     while IFS= read -r line <&6; do
         case $line in
             "$end "*) code=${line##* }; break ;;
@@ -94,7 +106,9 @@ ntl_step() {
                 if [ -t 1 ] && [ "$line" != "$shown" ]; then printf '\r  %3s %%\r' "${line%%.*}"; shown=$line; fi
                 continue ;;
             '##ntlike warning '*) printf 'AVERTISSEMENT : %s\n' "${line#\#\#ntlike warning }" >&2 ;;
-            *) if [ -n "$line" ]; then printf '  %s\n' "$line"; fi ;;
+            *)
+                if [ -n "$line" ]; then printf '  %s\n' "$line"; fi
+                [[ $line != *'No space left on device'* ]] || full=' : disque plein' ;;
         esac
     done
     exec 6<&-
@@ -104,7 +118,7 @@ ntl_step() {
         kill -KILL -1 2>/dev/null
     fi
     if [ "$code" -ne 0 ]; then
-        printf '[%s] ÉCHEC\n' "$1" >&2
+        printf '[%s] ÉCHEC%s\n' "$1" "$full" >&2
         if [ "$3" = continuer ]; then NTL_FAILED=1; else exit 1; fi
     fi
 }
@@ -113,11 +127,13 @@ ntl_main() {
     local pair
     NTL_FAILED=0 NTL_MISSING=''
     trap 'exit 130' INT TERM HUP
+    set -e
     ntl_dirs "$1" "$1/share"
     mkdir -p -- "$NTL_SHARE"
     for pair in "${NTL_MAPS[@]}"; do printf '%s\t%s\n' "${pair%%=*}" "${pair#*=}"; done >"$NTL_SHARE/maps"
-    ntl_open || exit 1
+    ntl_open
     ntl_files
+    set +e
 @@CHECK@@
     [ -z "$NTL_MISSING" ] || exit 1
 @@RUN@@
@@ -156,13 +172,16 @@ if [ -n "$NTL_WORKSPACE" ]; then NTL_MAPS+=("$workspace=$(realpath -m -- "$NTL_W
 if [ -n "$inner" ]; then ntl_main "$inner"; fi
 [ "$(id -u)" = 0 ] || { echo 'Droits administrateur (root) nécessaires.' >&2; exit 77; }
 if [ -n "${SUDO_UID:-}" ]; then export NTLIKE_OWNER="$SUDO_UID:${SUDO_GID:-$SUDO_UID}"; fi
+# Le dossier de NTLike se nomme toujours « ntlike » : ce qui y est vidé n'est qu'à lui.
+NTL_WORK=$(realpath -m -- "$NTL_WORK") || exit 1
+[ "${NTL_WORK##*/}" = ntlike ] || NTL_WORK=${NTL_WORK%/}/ntlike
 directory=$NTL_WORK/export.$$
 mkdir -p -- "$NTL_WORK" && exec 4<"$NTL_WORK" || exit 1
 if ! flock -n 4; then
     printf 'Une autre construction se sert de %s : attente de sa fin.\n' "$NTL_WORK"
     flock 4 || exit 1
 fi
-find "$NTL_WORK" -mindepth 1 -maxdepth 1 -type d \( -name 'session-*' -o -name 'export.*' \) -exec rm -rf --one-file-system -- {} +
+find "$NTL_WORK" -regextype posix-extended -mindepth 1 -maxdepth 1 -type d -regex '.*/(session-n[0-9a-f]{12}|export\.[0-9]+)' -exec rm -rf --one-file-system -- {} +
 mkdir -m 0700 -- "$directory" || exit 1
 # Hors de l'espace privé : le dossier est effacé quand tous les montages ont disparu.
 trap 'rm -rf --one-file-system -- "$directory"' EXIT

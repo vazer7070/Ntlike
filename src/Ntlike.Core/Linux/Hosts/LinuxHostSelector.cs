@@ -108,7 +108,7 @@ public sealed class LinuxHostSelector(IWslMachine machine, ISecretResolver secre
 
     private LinuxShellHost Create(LinuxHostKind kind, LinuxHostSettings options)
     {
-        var folder = string.IsNullOrWhiteSpace(options.WorkDirectory) ? "/var/tmp/ntlike" : options.WorkDirectory.Trim();
+        var folder = options.WorkDirectory;
         return kind switch
         {
             LinuxHostKind.Local => new LocalLinuxHost(folder) { CacheLimit = options.CacheLimitBytes },
