@@ -21,14 +21,23 @@ ntl_zypper() {
     local code=0 options=(--non-interactive --gpg-auto-import-keys)
     [ "$NTL_MOMENT" != image ] || options+=(--cache-dir "$NTL_PACKAGE_CACHE/zypp")
     zypper "${options[@]}" "$@" || code=$?
-    case $code in
+    [ "$code" != 104 ] || ntl_fail "Paquets introuvables dans les dépôts."
+    ntl_zypper_code "$code"
+}
+
+# ntl_zypper_code CODE : rend ce code, ou 0 si zypper a fait ce qui est demandé.
+ntl_zypper_code() {
+    case $1 in
         0 | 100 | 101 | 102 | 103) ;;
-        104) ntl_fail "Paquets introuvables dans les dépôts." ;;
         106) ntl_warn "Un dépôt n'a pas pu être lu." ;;
         107) ntl_warn "Un script de paquet a échoué." ;;
-        *) return "$code" ;;
+        *) return "$1" ;;
     esac
 }
+
+# Fichiers rpm dont rien ne manque : ils s'installent sans dépôt.
+ntl_rpm_complete() { rpm -U --test --replacepkgs --oldpackage --nosignature "$@" >/dev/null 2>&1; }
+ntl_rpm_files() { rpm -Uvh --replacepkgs --oldpackage --nosignature "$@"; }
 
 ntl_pacman_add() {
     if [ "$NTL_MOMENT" = image ]; then
@@ -163,10 +172,10 @@ ntl_packages_files() {
             if ! apt-get -s install "${files[@]}" >/dev/null 2>&1; then ntl_apt_update; fi
             apt-get -y -q --allow-downgrades install "${files[@]}" ;;
         redhat)
-            if rpm -U --test --replacepkgs --oldpackage --nosignature "${files[@]}" >/dev/null 2>&1; then rpm -Uvh --replacepkgs --oldpackage --nosignature "${files[@]}"
+            if ntl_rpm_complete "${files[@]}"; then ntl_rpm_files "${files[@]}"
             else ntl_dnf install --nogpgcheck "${files[@]}"; fi ;;
         suse)
-            if rpm -U --test --replacepkgs --oldpackage --nosignature "${files[@]}" >/dev/null 2>&1; then rpm -Uvh --replacepkgs --oldpackage --nosignature "${files[@]}"
+            if ntl_rpm_complete "${files[@]}"; then ntl_rpm_files "${files[@]}"
             else ntl_zypper install --auto-agree-with-licenses --allow-unsigned-rpm "${files[@]}"; fi ;;
         arch) ntl_pacman_add -U "${files[@]}" ;;
     esac
