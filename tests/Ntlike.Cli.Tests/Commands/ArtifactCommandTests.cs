@@ -108,11 +108,11 @@ public sealed class ArtifactCommandTests : IDisposable
         var absent = Run("fog", "artifacts", preset, "--item", "3");
 
         Assert.Equal(ExitCodes.InvalidArguments, none.ExitCode);
-        Assert.Contains("aucun snapin", none.Output);
-        Assert.True(second.ExitCode == ExitCodes.Success, second.Output);
+        Assert.Contains("aucun snapin", none.Errors);
+        Assert.True(second.ExitCode == ExitCodes.Success, second.All);
         using var package = ZipFile.OpenRead(Assert.Single(Files(), f => f.EndsWith(".zip", StringComparison.Ordinal)));
         Assert.Contains(package.Entries, e => e.Name == "ntlike-install.sh");
-        Assert.Contains(package.Entries, e => e.Name == "second.sh");
+        Assert.Contains(package.Entries, e => e.FullName == "files/001-software-second/logiciel");
         Assert.Equal(ExitCodes.InvalidArguments, absent.ExitCode);
     }
 

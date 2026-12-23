@@ -242,6 +242,9 @@ Serveur FOG 1.8.1 et machines virtuelles QEMU :
 | ISC dhcpd, Kea, dnsmasq en proxyDHCP | BIOS, UEFI x64, UEFI HTTP |
 | Secure Boot, clés de Microsoft | jusqu'au menu de FOG |
 | Capture puis déploiement | en BIOS, par NFS |
+| Image FOG d'un Ubuntu Server 26.04 faite par NTLike | déployée par FOS sur un disque plus grand, en UEFI et en BIOS ; démarre avec le nom de l'hôte |
+| Image FOG d'un disque Windows virtuel | déployée par FOS sur un disque plus grand (GPT, UEFI) ; NTFS agrandi, fichiers identiques. Windows de remplacement, jamais démarré |
+| Agent FOG sous Linux | inscrit seul, snapin installé avec ses arguments, code de retour reçu par FOG |
 | Pilotes par modèle | modèle reconnu, fichiers copiés |
 
 Le reste est dans [limites.md](limites.md#fog-et-démarrage-réseau).
