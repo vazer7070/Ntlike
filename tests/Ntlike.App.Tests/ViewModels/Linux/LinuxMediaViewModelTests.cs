@@ -6,7 +6,6 @@ using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Media;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
-using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
@@ -56,20 +55,11 @@ public sealed class LinuxMediaViewModelTests
         bench.AssertWritten(() => page.StartCommands.Add(["true"]));
         bench.AssertWritten(() => page.InstalledKernel.IsChecked = true);
         bench.AssertWritten(() => page.Whitelabel.Text = @"{preset}\w.yaml");
-        bench.AssertWritten(() => page.CreateIso.IsChecked = false);
-        bench.AssertWritten(() => page.IsoPath.Text = @"D:\a.iso");
-        bench.AssertWritten(() => page.IsoLabel.Text = "POSTES");
-        bench.AssertWritten(() => page.Compression = LinuxCompression.Zstd);
-        bench.AssertWritten(() => page.Compact.IsChecked = true);
-        bench.AssertWritten(() => page.CheckIso.IsChecked = false);
 
         var media = bench.Media;
         Assert.Equal((-1, "2", false, true, @"{preset}\w.yaml"), (media.MenuTimeout, media.MenuDefault, media.EmbedPackages, media.InstalledKernel, media.Whitelabel));
         Assert.Equal(["nomodeset", "quiet", "/doc", "tree", "true"], [.. media.KernelParameters, .. media.RemoveKernelParameters, .. media.Remove, .. media.Packages, .. media.StartCommands]);
         Assert.Equal(("/b", "/d"), (media.Copy[0].Path, media.InitrdFiles[0].Path));
-        var output = bench.Session.Preset.Linux.Output;
-        Assert.Equal((false, @"D:\a.iso", "POSTES", false), (output.Iso.Enabled, output.Iso.Path, output.Iso.Label, output.Iso.Check));
-        Assert.Equal((LinuxCompression.Zstd, true), (output.Compression, output.Compact));
 
         page.MenuTimeout.Text = "abc";
         Assert.Equal("Nombre entier attendu.", page.MenuTimeout.Issue?.Message);
@@ -94,12 +84,10 @@ public sealed class LinuxMediaViewModelTests
     {
         using var bench = new Bench();
         var page = await bench.OpenAsync();
-        page.IsoLabel.Text = "ÉTIQUETTE";
         page.Packages.Add([@"{preset}\absent.deb", "deux mots"]);
         page.MenuDefault.Field.Text = "Absente";
         await page.Inspection;
 
-        Assert.Equal(IssueSeverity.Error, page.IsoLabel.Issue?.Severity);
         Assert.Equal("Fichier introuvable.", page.Packages.Rows[0].Issue?.Message);
         Assert.Equal(IssueSeverity.Error, page.Packages.Rows[1].Issue?.Severity);
         Assert.Equal(IssueSeverity.Warning, page.MenuDefault.Field.Issue?.Severity);

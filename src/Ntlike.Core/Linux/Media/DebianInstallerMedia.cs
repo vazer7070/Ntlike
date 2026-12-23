@@ -2,6 +2,7 @@ using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 
@@ -23,9 +24,15 @@ public sealed class DebianInstallerMedia : InstallerMedia
         List<LinuxStep> steps = [.. work.Targets[0].Steps, .. work.Install];
         steps = [.. steps.OrderBy(s => s.Stage)];
         var pool = Pool(context, content);
-        yield return Open(context, ["xorriso", "cpio", "python3", .. pool.Count > 0 ? ["curl"] : Array.Empty<string>()]);
+        yield return Open(context, ["xorriso", "cpio", "python3", .. pool.Count > 0 ? ["curl"] : Array.Empty<string>(), .. LinuxRootOutputs.Tools(context)]);
 
         var iso = RebuildIso(context, [.. LinuxBootMenus.Apply(context.Image, content, context.Options.Media), .. content.Files, .. LinuxInstallPayload.Files(context, steps)], content.Remove).ToList();
+        if (iso.Count == 0)
+        {
+            yield return Close(context);
+            yield break;
+        }
+
         yield return iso[0];
 
         var body = new List<string>();
@@ -60,14 +67,18 @@ public sealed class DebianInstallerMedia : InstallerMedia
                 [.. Pairs(pool).Where(p => p.Kind != "source").Select(p => p.Kind == "remove" ? "Retirer " + p.Value : p.Value)]);
         }
 
-        yield return iso[1];
+        foreach (var step in iso.Skip(1))
+        {
+            yield return step;
+        }
+
         yield return Close(context);
     }
 
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [("ISO", IsoPath(context))];
+        return IsoOutputs(context);
     }
 
     private static Dictionary<string, string> Source(LinuxPlanContext context) => new() { ["SOURCE"] = context.Common.Request.SourcePath };

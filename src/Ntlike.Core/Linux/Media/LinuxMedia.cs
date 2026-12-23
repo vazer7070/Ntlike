@@ -1,6 +1,7 @@
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -40,6 +41,20 @@ public abstract class LinuxMedia
     /// <summary>ISO produite : chemin demandé pour cette construction, sinon celui du preset, sinon son nom.</summary>
     protected internal static string IsoPath(LinuxPlanContext context) =>
         OutputPath(context, context.Common.Request.IsoOutputPath is { Length: > 0 } path ? path : context.Options.Output.Iso.Path, ".iso");
+
+    /// <summary>Contenu de l'ISO livré à part.</summary>
+    protected internal static string ContentPath(LinuxPlanContext context)
+    {
+        var extension = context.Options.Output.Content.Format switch { LinuxContentFormat.TarGz => ".tar.gz", LinuxContentFormat.TarZst => ".tar.zst", LinuxContentFormat.Zip => ".zip", _ => string.Empty };
+        return OutputPath(context, context.Options.Output.Content.Path, "-contenu" + extension);
+    }
+
+    /// <summary>ISO et son contenu, quand ils sont demandés.</summary>
+    protected static IReadOnlyList<(string Label, string Path)> IsoOutputs(LinuxPlanContext context) =>
+    [
+        .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", IsoPath(context)) } : [],
+        .. context.Options.Output.Content.Enabled ? new[] { ("Contenu de l'ISO", ContentPath(context)) } : [],
+    ];
 
     /// <summary>Ouvre la session, puis exécute les scripts d'ouverture ; un échec ou une annulation plus loin referme tout.</summary>
     protected static PlanStep Open(LinuxPlanContext context, IReadOnlyList<string> tools, params IReadOnlyList<LinuxScriptAction> scripts) => Open(context, tools, null, scripts);
@@ -100,6 +115,12 @@ public abstract class LinuxMedia
     /// <param name="script">Instructions exécutées une fois les fichiers en place, avant l'ISO.</param>
     protected static IEnumerable<PlanStep> RebuildIso(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove, string? script = null)
     {
+        var (iso, extra) = (context.Options.Output.Iso, context.Options.Output.Content);
+        if (iso is { Enabled: false } && !extra.Enabled)
+        {
+            yield break;
+        }
+
         var list = files.ToList();
         var removed = remove.Where(r => r.Trim().Length > 0).Select(r => r.Trim() is ['!', .. var kept] ? "!/" + kept.TrimStart('/') : "/" + r.Trim().TrimStart('/')).Distinct(StringComparer.Ordinal).ToList();
         var source = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath };
@@ -114,13 +135,19 @@ public abstract class LinuxMedia
                 [.. list.Select(f => "/" + f.Path), .. removed.Select(r => r[0] == '!' ? "gardé : " + r[1..] : "retrait de " + r)]);
         }
 
-        var iso = context.Options.Output.Iso;
+        // Sans ISO à livrer, son contenu passe quand même par une image, contrôlée comme elle.
         var path = IsoPath(context);
-        var paths = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath, ["OUTPUT"] = path };
+        var paths = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath };
+        var output = "$NTL_SESSION/content.iso";
+        if (iso.Enabled)
+        {
+            (paths["OUTPUT"], output) = (path, "$OUTPUT");
+        }
+
         var step = Host(
             context, null, "iso", "Création de l'ISO", PlanPhase.Iso,
-            context.HostScript("iso", $"ntl_build_iso \"$SOURCE\" \"$OUTPUT\" {LinuxShell.Quote(iso.Label)}", paths),
-            path);
+            context.HostScript("iso", $"ntl_build_iso \"$SOURCE\" \"{output}\" {LinuxShell.Quote(iso.Label)}", new Dictionary<string, string>(paths)),
+            iso.Enabled ? [path] : []);
         yield return new PlanStep
         {
             Id = step.Id,
@@ -128,12 +155,19 @@ public abstract class LinuxMedia
             Phase = step.Phase,
             IsLongRunning = true,
             Actions = step.Actions,
-            DiskSpace = context.Image.Layers.Sum(l => l.Size) is > 0 and var size ? [new DiskSpaceNeed(path, size)] : [],
+            DiskSpace = iso.Enabled && context.Image.Layers.Sum(l => l.Size) is > 0 and var size ? [new DiskSpaceNeed(path, size)] : [],
         };
-        yield return Host(
-            context, null, "check", "Contrôle de l'ISO", PlanPhase.Iso,
-            context.HostScript("check", $"ntl_deliver_iso \"$SOURCE\" \"$OUTPUT\"{(iso.Check ? string.Empty : " --unchecked")}", paths),
-            iso.Check ? ["Démarrage, sommes, systèmes, menus, dépôt"] : ["Sans contrôle"]);
+        var deliver = $"ntl_deliver_iso \"$SOURCE\" \"{output}\"{(iso.Check ? string.Empty : " --unchecked")}";
+        IReadOnlyList<string> lines = iso.Check ? ["Démarrage, sommes, systèmes, menus, dépôt"] : ["Sans contrôle"];
+        if (extra.Enabled)
+        {
+            paths["OUTPUT_CONTENT"] = ContentPath(context);
+            deliver += $"\nntl_content_save \"{output}\" {extra.Format.ToString().ToLowerInvariant()} \"$OUTPUT_CONTENT\" {Math.Max(0, extra.SplitMegabytes)}"
+                + string.Concat((extra.NetworkOnly ? LinuxOutputFiles.NetworkPaths(context.Image) : []).Select(p => " " + LinuxShell.Quote(p)));
+            lines = [.. lines, ContentPath(context)];
+        }
+
+        yield return Host(context, null, "check", iso.Enabled ? "Contrôle de l'ISO" : "Contenu de l'ISO", PlanPhase.Iso, context.HostScript("check", deliver, paths), lines);
     }
 
     /// <summary>Écrit des fichiers dans un dossier de l'ordinateur.</summary>

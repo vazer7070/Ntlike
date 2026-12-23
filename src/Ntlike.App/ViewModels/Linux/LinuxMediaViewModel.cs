@@ -9,9 +9,7 @@ using Ntlike.App.ViewModels.Linux.Rows;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Linux.Media;
-using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Scripts;
-using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -34,7 +32,7 @@ public sealed class LinuxMenuEntryRow(LinuxMediaViewModel page, LinuxMenuEntry e
     internal void Refresh() => OnPropertyChanged(nameof(IsRemoved));
 }
 
-/// <summary>Menu de démarrage, contenu du support, session live et ISO (<c>linux.media</c>, <c>linux.output.iso</c>).</summary>
+/// <summary>Menu de démarrage, contenu du support et session live (<c>linux.media</c>).</summary>
 public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
 {
     private const string PackageFilter = "Paquets (*.deb)|*.deb|" + AdditionServices.AllFiles;
@@ -42,7 +40,7 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
     private readonly AdditionServices _services;
     private readonly LinuxFieldSet _fields;
 
-    /// <summary>Onglet : 0 menu, 1 contenu, 2 ajouts, 3 retraits, 4 paquets, 5 session live, 6 initramfs, 7 ISO.</summary>
+    /// <summary>Onglet : 0 menu, 1 contenu, 2 ajouts, 3 retraits, 4 paquets, 5 session live, 6 initramfs.</summary>
     [ObservableProperty]
     private int _selectedTab;
 
@@ -104,11 +102,6 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
             Actions = [new("Fichiers…", new RelayCommand(() => AddFiles(InitrdFiles!))), new("Dossier…", new RelayCommand(() => AddFolder(InitrdFiles!))), new("Ajouter", new RelayCommand(() => InitrdFiles!.Add([new LinuxMediaCopy()])))],
             AddPaths = paths => InitrdFiles!.Add(paths.Select(p => NewCopy(services.Paths.ToPortablePath(p)))),
         };
-        IsoPath = _fields.Output("output.iso.path", "Fichier", () => Output.Iso.Path, v => Output.Iso.Path = v, "Image ISO (*.iso)|*.iso", () => IsoOutputPath.DefaultFileName(Session.Preset.Name));
-        IsoLabel = _fields.Text("output.iso.label", "Étiquette", () => Output.Iso.Label, v => Output.Iso.Label = v, "Inchangée");
-        CheckIso = _fields.Check("output.iso.check", "Contrôler l'ISO avant de la livrer", () => Output.Iso.Check, v => Output.Iso.Check = v);
-        Compact = _fields.Check("output.compact", "Alléger les couches partagées", () => Output.Compact, v => Output.Compact = v, "Image plus petite, construction plus longue");
-        CreateIso = _fields.Check("output.iso.enabled", "Créer l'ISO", () => Output.Iso.Enabled, v => Output.Iso.Enabled = v);
         Lists = [Copies, InitrdFiles];
         Explorer = new LinuxMediaExplorerViewModel(services, read, Copies, OnRemovalsChanged);
         contents.Invalidated += (_, _) => ShowSource();
@@ -162,39 +155,6 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
 
     public AdditionListViewModel InitrdFiles { get; }
 
-    public RowCheck CreateIso { get; }
-
-    public TextFieldViewModel IsoPath { get; }
-
-    public TextFieldViewModel IsoLabel { get; }
-
-    public IReadOnlyList<Choice<LinuxCompression>> Compressions { get; } =
-    [
-        new(LinuxCompression.Same, "Celle de l'image"),
-        new(LinuxCompression.Xz, "xz (la plus petite)"),
-        new(LinuxCompression.Zstd, "zstd"),
-        new(LinuxCompression.Gzip, "gzip"),
-    ];
-
-    /// <summary>Compression des systèmes refaits.</summary>
-    public LinuxCompression Compression
-    {
-        get => Output.Compression;
-        set
-        {
-            if (Output.Compression != value)
-            {
-                Output.Compression = value;
-                OnPropertyChanged();
-                OnChanged();
-            }
-        }
-    }
-
-    public RowCheck Compact { get; }
-
-    public RowCheck CheckIso { get; }
-
     internal override Task Inspection => Task.WhenAll(base.Inspection, _fields.Checking, Explorer.Loading);
 
     protected override IReadOnlyList<AdditionListViewModel> Lists { get; }
@@ -215,8 +175,6 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
     private static RowSource<LinuxMediaCopy> InitrdSource { get; } = Source("media.initrdFiles", l => l.Media.InitrdFiles, "Destination dans l'initramfs", "/scripts/casper-bottom/99entreprise");
 
     private LinuxMediaOptions Media => Session.Preset.Linux.Media;
-
-    private LinuxOutputOptions Output => Session.Preset.Linux.Output;
 
     public override async Task OnActivatedAsync()
     {
@@ -262,7 +220,6 @@ public sealed partial class LinuxMediaViewModel : AdditionPageViewModel
     {
         base.Load();
         _fields.Load();
-        OnPropertyChanged(nameof(Compression));
         Refresh();
         if (IsActive)
         {

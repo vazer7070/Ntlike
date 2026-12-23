@@ -95,6 +95,15 @@ internal static class LinuxOutputFiles
         string.Equals(target.Id, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(target.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)
         || (target.Variant is { } variant && LinuxTargets.IsNamed(variant, name.Trim())));
 
+    /// <summary>Dossiers et fichiers du support qui servent au démarrage par le réseau : noyaux, initramfs et systèmes.</summary>
+    public static IReadOnlyList<string> NetworkPaths(LinuxImageInfo image)
+    {
+        var paths = LinuxBootMenus.Read(image).SelectMany(e => e.Initrds.Append(e.Kernel ?? string.Empty)).Concat(image.Layers.Select(l => l.Path ?? string.Empty))
+            .Select(p => p.TrimStart('/')).Where(p => p.Length > 0)
+            .Select(p => p.LastIndexOf('/') is > 0 and var at ? p[..at] : p).Append(".disk").Append(".treeinfo").Distinct(StringComparer.Ordinal).ToList();
+        return [.. paths.Where(p => !paths.Any(o => o != p && p.StartsWith(o + "/", StringComparison.Ordinal))).Order(StringComparer.Ordinal)];
+    }
+
     /// <summary>Format d'un système racine ouvert seul.</summary>
     public static LinuxArchiveFormat ArchiveOf(LinuxImageInfo image, string source)
     {

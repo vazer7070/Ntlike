@@ -44,7 +44,7 @@ ntl_archive_save() {
             ntl_partial "$output.partial"
             size=$(du -sB1 --apparent-size -- "$root" | cut -f1)
             { ntl_archive_tar "$root" | pv -n -s "$size" 2>&4 | ntl_archive_compress "$format" >"$output.partial"; } 4>&1 |
-                while IFS= read -r percent; do ntl_progress "$percent"; done
+                while IFS= read -r percent; do ntl_progress "$((percent > 100 ? 100 : percent))"; done
             ;;
     esac
     mv -f -- "$output.partial" "$output"
@@ -65,7 +65,7 @@ ntl_archive_read() {
         04224d18*) tool='lz4 -dc' ;;
     esac
     # shellcheck disable=SC2086
-    { pv -n -s "$size" -- "$1" 2>&4 | $tool | sqfstar -comp zstd -Xcompression-level 3 -b 1M -no-progress -quiet -- "$2" >&2; } 4>&1 | while IFS= read -r percent; do ntl_progress "$percent"; done
+    { pv -n -s "$size" -- "$1" 2>&4 | $tool | sqfstar -comp zstd -Xcompression-level 3 -b 1M -no-progress -quiet -- "$2" >&2; } 4>&1 | while IFS= read -r percent; do ntl_progress "$((percent > 100 ? 100 : percent))"; done
 }
 
 # ntl_archive_compression NOM : « compression bloc » d'un squashfs ; same : ceux du squashfs ouvert, zstd pour un autre système.
@@ -101,4 +101,49 @@ ntl_archive_folder() {
     fi
     mkdir -p -- "$2"
     rsync -aHAXS --numeric-ids --delete -- "$1/" "$2/"
+}
+
+# ntl_content_save ISO FORMAT SORTIE MIO [CHEMIN…] : contenu d'une ISO, folder, targz, tarzst ou zip. MIO : un fichier plus grand est découpé en
+# .001, .002… ; 0 = jamais. CHEMIN : seulement ces dossiers et ces fichiers.
+ntl_content_save() {
+    local iso=$1 format=$2 output=$3 limit=$4 folder=$NTL_SESSION/content path name
+    shift 4
+    ntl_keep_source "$iso" "$output"
+    rm -rf --one-file-system -- "$folder"
+    mkdir -p -- "$folder" "$(dirname -- "$output")"
+    if [ $# -eq 0 ]; then set -- /; fi
+    for path in "$@"; do
+        mkdir -p -- "$(dirname -- "$folder/$path")"
+        ntl_iso_extract "$iso" "/${path#/}" "$folder/${path#/}"
+    done
+    if [ -z "$(ls -A -- "$folder")" ]; then ntl_fail 'Aucun fichier lu dans cette ISO.'; fi
+    chmod -R u+rwX,go+rX -- "$folder"
+    if [ "$limit" -gt 0 ]; then
+        while IFS= read -r -d '' path; do
+            printf 'Découpé : %s\n' "${path#"$folder"}"
+            split -b "${limit}M" -a 3 --numeric-suffixes=1 -- "$path" "$path."
+            rm -f -- "$path"
+        done < <(find "$folder" -type f -size +"$((limit * 1024))"k -print0)
+    fi
+    ntl_partial "$output.partial"
+    case $format in
+        folder)
+            # Un dossier qui contient autre chose qu'une ancienne copie n'est pas vidé.
+            for path in "$output"/* "$output"/.[!.]*; do
+                name=${path##*/}
+                if [ -e "$path" ] && [ ! -e "$folder/$name" ]; then ntl_fail "Le dossier contient déjà autre chose : $name"; fi
+            done
+            mkdir -p -- "$output"
+            rsync -rlt --delete -- "$folder/" "$output/"
+            ;;
+        zip)
+            rm -f -- "$output.partial"
+            (cd -- "$folder" && 7z a -tzip -mx=1 -bso0 -bsp0 -- "$output.partial" .)
+            ;;
+        *) tar -C "$folder" --owner=0 --group=0 --numeric-owner --sort=name -cf - . | ntl_archive_compress "$format" >"$output.partial" ;;
+    esac
+    if [ "$format" != folder ]; then mv -f -- "$output.partial" "$output"; fi
+    ntl_partial ''
+    rm -rf --one-file-system -- "$folder"
+    ntl_give "$output"
 }

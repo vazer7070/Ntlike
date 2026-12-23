@@ -1,5 +1,164 @@
 <UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxOutputView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" />
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Rows/RowFields.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="OutputCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+      </Style>
+      <ItemsPanelTemplate x:Key="FormatPanel">
+        <WrapPanel />
+      </ItemsPanelTemplate>
+      <DataTemplate x:Key="FormatTemplate">
+        <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,10,22,0" />
+      </DataTemplate>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid Margin="0,0,8,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="980" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+
+        <!-- ===== ISO ===== -->
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Clé USB…" Command="{Binding CreateUsbKeyCommand}" />
+              <CheckBox Style="{StaticResource OutputCheck}" DataContext="{Binding HasIso}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" />
+            </DockPanel>
+            <Grid Visibility="{Binding HasIso.IsChecked, Converter={StaticResource BoolToVisibility}}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <ContentPresenter Content="{Binding IsoPath}" />
+                <ContentPresenter Content="{Binding IsoLabel}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <ContentPresenter Content="{Binding Compression}" />
+                <ContentPresenter Content="{Binding Compact}" />
+                <ContentPresenter Content="{Binding CheckIso}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- ===== Disque ===== -->
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <CheckBox Style="{StaticResource OutputCheck}" DataContext="{Binding HasDisk}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+            <ContentPresenter Content="{Binding Passphrase}" Visibility="{Binding HasPassphrase, Converter={StaticResource BoolToVisibility}}" />
+            <StackPanel Visibility="{Binding HasDisk.IsChecked, Converter={StaticResource BoolToVisibility}}">
+              <ItemsControl ItemsSource="{Binding DiskFormats}" ItemTemplate="{StaticResource FormatTemplate}" ItemsPanel="{StaticResource FormatPanel}" Focusable="False" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="24" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                  <ContentPresenter Content="{Binding DiskPath}" />
+                  <ContentPresenter Content="{Binding DiskSize}" />
+                  <ContentPresenter Content="{Binding DiskRebuild}" Visibility="{Binding IsDiskImage, Converter={StaticResource BoolToVisibility}}" />
+                  <ContentPresenter Content="{Binding DiskGrow}" Visibility="{Binding IsNewDisk, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Visibility="{Binding IsNewDisk, Converter={StaticResource BoolToVisibility}}">
+                  <ContentPresenter Content="{Binding DiskBoot}" />
+                  <ContentPresenter Content="{Binding DiskPartitions}" />
+                  <StackPanel Visibility="{Binding IsSimple, Converter={StaticResource BoolToVisibility}}">
+                    <ContentPresenter Content="{Binding DiskFileSystem}" />
+                    <ContentPresenter Content="{Binding DiskSwap}" />
+                  </StackPanel>
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- ===== Archive ===== -->
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <CheckBox Style="{StaticResource OutputCheck}" DataContext="{Binding HasArchive}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+            <StackPanel Visibility="{Binding HasArchive.IsChecked, Converter={StaticResource BoolToVisibility}}">
+              <ItemsControl ItemsSource="{Binding ArchiveFormats}" ItemTemplate="{StaticResource FormatTemplate}" ItemsPanel="{StaticResource FormatPanel}" Focusable="False" />
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="24" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                  <ContentPresenter Content="{Binding ArchivePath}" />
+                  <StackPanel Visibility="{Binding IsWsl, Converter={StaticResource BoolToVisibility}}">
+                    <ContentPresenter Content="{Binding WslName}" />
+                    <ContentPresenter Content="{Binding WslIcon}" />
+                  </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Visibility="{Binding IsWsl, Converter={StaticResource BoolToVisibility}}">
+                  <ContentPresenter Content="{Binding WslUser}" />
+                  <ContentPresenter Content="{Binding WslSystemd}" />
+                  <ContentPresenter Content="{Binding WslAskAccount}" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- ===== Systèmes des disques et des archives ===== -->
+        <Border Style="{StaticResource CardBorder}" Visibility="{Binding HasSystems, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel>
+            <TextBlock Text="Disques et archives" Style="{StaticResource SectionTitleText}" Margin="0" />
+            <ContentPresenter Content="{Binding Generalize}" />
+            <ContentPresenter Content="{Binding Variants}" />
+          </StackPanel>
+        </Border>
+
+        <!-- ===== Contenu de l'ISO ===== -->
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <CheckBox Style="{StaticResource OutputCheck}" DataContext="{Binding HasContent}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+            <Grid Visibility="{Binding HasContent.IsChecked, Converter={StaticResource BoolToVisibility}}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="24" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <ContentPresenter Content="{Binding ContentPath}" />
+                <ContentPresenter Content="{Binding ContentNetwork}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <ContentPresenter Content="{Binding ContentFormat}" />
+                <ContentPresenter Content="{Binding ContentSplit}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- ===== Dossier de sortie ===== -->
+        <Border Style="{StaticResource CardBorder}">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+              <Button Content="Ouvrir" Command="{Binding OpenOutputDirectoryCommand}" Margin="0,0,8,0" />
+              <Button Content="Changer" Command="{Binding ChangeOutputDirectoryCommand}" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Text="Dossier de sortie" Style="{StaticResource SectionTitleText}" Margin="0,0,0,4" />
+              <TextBlock Text="{Binding OutputDirectory}" Style="{StaticResource MonoText}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding FreeSpaceText}" Style="{StaticResource CaptionText}" Margin="0,2,0,0"
+                         Visibility="{Binding FreeSpaceText, Converter={StaticResource NullToVisibility}}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
 </UserControl>
