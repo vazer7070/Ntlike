@@ -1,16 +1,17 @@
 # Dépôts et applications Flatpak, pour toute la machine.
 
 # ntl_flatpaks_change GENRE VALEUR… : « remote NOM » puis « url ADRESSE », « file ENTRÉE » ; « remove MOTIF »,
-# « group MOTIF » (sans rien dire d'un absent) ; « install [DÉPÔT/]NOM » ;
+# « group MOTIF » (sans rien dire d'un absent), « keep MOTIF » ; « install [DÉPÔT/]NOM » ;
 # « bundle ENTRÉE » (.flatpak ou .flatpakref).
 ntl_flatpaks_change() {
-    local work name url line silent=' ' removed=() installed=() bundles=() remotes=() urls=()
+    local work name url line silent=' ' removed=() kept=() installed=() bundles=() remotes=() urls=()
     while [ $# -gt 1 ]; do
         case $1 in
             remote) remotes+=("$2") urls+=('') ;;
             url) urls[${#urls[@]} - 1]=$2 ;;
             file) urls[${#urls[@]} - 1]=$NTL_DIR/inputs/$2 ;;
             remove) removed+=("$2") ;;
+            keep) kept+=("$2") ;;
             group) removed+=("$2") silent+="$2 " ;;
             install) installed+=("$2") ;;
             bundle) bundles+=("$NTL_DIR/inputs/$2") ;;
@@ -35,6 +36,7 @@ ntl_flatpaks_change() {
         work=$(mktemp)
         flatpak list --system --columns=application,ref | sort -u >"$work"
         while IFS=$'\t' read -r name line; do
+            if ntl_named "$name" "${kept[@]}" || ntl_named "$line" "${kept[@]}"; then continue; fi
             if ntl_named "$name" "${removed[@]}" || ntl_named "$line" "${removed[@]}"; then flatpak uninstall --system -y --noninteractive --force-remove "$line"; fi
         done <"$work"
         for name in "${removed[@]}"; do

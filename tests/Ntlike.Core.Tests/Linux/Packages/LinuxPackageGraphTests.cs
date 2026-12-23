@@ -124,3 +124,20 @@ public class LinuxPackageGraphTests
         Depends = (depends ?? []).Select(d => (IReadOnlyList<string>)d.Split('|')).ToList(),
     };
 }
+
+/// <summary>Place des fichiers refusés.</summary>
+public class LinuxFileSizesTests
+{
+    [Fact]
+    public void Files_are_counted_once_without_exceptions_and_kept_languages()
+    {
+        var root = new FakeLinuxRoot()
+            .File("/usr/share/doc/a/copyright", "12345").File("/usr/share/doc/a/README", "123").File("/usr/share/doc/b/NEWS", "1")
+            .File("/usr/share/locale/fr/LC_MESSAGES/a.mo", "1234567").File("/usr/share/locale/de/LC_MESSAGES/a.mo", "12").File("/usr/share/locale/en/LC_MESSAGES/a.mo", "123")
+            .Link("/usr/share/doc/lien", "a");
+
+        Assert.Equal(4, LinuxFileSizes.Measure(root, ["/usr/share/doc", "/usr/share/doc/a"], ["/usr/share/doc/*/copyright"]));
+        Assert.Equal(2, LinuxFileSizes.Measure(root, ["/usr/share/locale/{l}/LC_MESSAGES"], languages: ["fr_FR"]));
+        Assert.Equal(0, LinuxFileSizes.Measure(root, ["/absent", "/usr/*/absent"]));
+    }
+}

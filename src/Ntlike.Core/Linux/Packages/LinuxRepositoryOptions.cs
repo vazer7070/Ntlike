@@ -21,7 +21,7 @@ public sealed class LinuxRepositoryOptions
     /// <summary>Dépôts ajoutés.</summary>
     public List<LinuxRepository> Add { get; set; } = new();
 
-    /// <summary>Dépôts retirés : nom de leur fichier ou partie de leur adresse, <c>*</c> accepté.</summary>
+    /// <summary>Dépôts retirés : nom de leur fichier ou de leur section, ou partie de leur adresse (avec un point, <c>/</c> ou <c>*</c>).</summary>
     public List<string> Remove { get; set; } = new();
 
     /// <summary>Dépôts gardés mais désactivés, désignés de la même façon.</summary>

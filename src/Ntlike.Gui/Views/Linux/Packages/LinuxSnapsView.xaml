@@ -1,0 +1,76 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Packages.LinuxSnapsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:packages="clr-namespace:Ntlike.Gui.Views.Linux.Packages"
+             Focusable="False">
+  <!-- Snaps (DataContext : LinuxSnapsViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../../Remove/RemoveStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="1.2*" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <DockPanel>
+      <CheckBox DockPanel.Dock="Top" Margin="0,0,0,8" Content="Retirer snapd et tous les snaps" IsChecked="{Binding RemoveSnapd}" />
+      <ScrollViewer DockPanel.Dock="Bottom" MaxHeight="170" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <ContentControl Content="{Binding Removed}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,10,0" />
+      </ScrollViewer>
+      <TextBlock DockPanel.Dock="Bottom" Height="18" Margin="0,6,0,0" Text="{Binding Summary}" Style="{StaticResource CaptionText}" />
+      <Grid>
+        <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" IsReadOnly="True" infra:GridCheckBoxes.KeepSelection="True"
+                  SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Dans l'image">
+          <DataGrid.InputBindings>
+            <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />
+          </DataGrid.InputBindings>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" SortMemberPath="IsRemoved">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Nom" Width="1.3*" Binding="{Binding Name, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="ToolTip" Value="{Binding Id}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="Canal" Width="*" Binding="{Binding Detail, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                  <Setter Property="ToolTip" Value="{Binding Detail}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="Taille" Width="80" Binding="{Binding Size, Mode=OneWay, Converter={StaticResource BytesToSize}}"
+                                SortMemberPath="Size" ElementStyle="{StaticResource RightCell}" />
+            <DataGridTextColumn Header="Choix" Width="100" Binding="{Binding Choice, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                  <Setter Property="ToolTip" Value="{Binding Choice}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                   Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+      </Grid>
+    </DockPanel>
+    <Grid Grid.Column="2">
+      <packages:CompactAdditionListView DataContext="{Binding Added}" />
+    </Grid>
+  </Grid>
+</UserControl>

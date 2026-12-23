@@ -10,7 +10,7 @@ namespace Ntlike.Core.Linux.Packages;
 /// <summary>Snaps retirés et ajoutés ; snapd lui-même part avec les paquets.</summary>
 public sealed partial class LinuxSnapModule : LinuxModule
 {
-    [GeneratedRegex("^[a-z0-9*?-]*[a-z*?][a-z0-9*?-]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^!?[a-z0-9*?-]*[a-z*?][a-z0-9*?-]*$", RegexOptions.CultureInvariant)]
     private static partial Regex Pattern();
 
     [GeneratedRegex("^[a-z0-9-]*[a-z][a-z0-9-]*$", RegexOptions.CultureInvariant)]
@@ -22,7 +22,7 @@ public sealed partial class LinuxSnapModule : LinuxModule
         ? ["snapd retiré", .. LinuxModules.Count(options.Snaps.Install.Count, "snap ajouté", "snaps ajoutés")]
         :
         [
-            .. LinuxModules.Count(options.Snaps.Remove.Count, "snap retiré", "snaps retirés"),
+            .. LinuxModules.Count(options.Snaps.Remove.Count(l => l is not ['!', ..]), "snap retiré", "snaps retirés"),
             .. LinuxModules.Count(options.Snaps.Install.Count, "snap ajouté", "snaps ajoutés"),
         ];
 
@@ -66,7 +66,7 @@ public sealed partial class LinuxSnapModule : LinuxModule
 
         var removed = new List<string>();
         LinuxArguments.Add(removed, "group", removal.GroupSnaps.Except(options.Remove, StringComparer.Ordinal));
-        LinuxArguments.Add(removed, "remove", options.Remove);
+        LinuxArguments.Add(removed, "remove", options.Remove.Where(l => l is not ['!', ..]));
         if (removed.Count > 0)
         {
             yield return new LinuxStep
@@ -77,7 +77,7 @@ public sealed partial class LinuxSnapModule : LinuxModule
                 Stage = LinuxStage.Remove,
                 Lines = [.. options.Remove, .. removal.GroupSnaps.Except(options.Remove, StringComparer.Ordinal)],
                 Body = "ntl_snaps_change \"$@\"",
-                Arguments = removed,
+                Arguments = [.. removed, .. LinuxArguments.Kept(options.Remove)],
                 IsLongRunning = true,
             };
         }

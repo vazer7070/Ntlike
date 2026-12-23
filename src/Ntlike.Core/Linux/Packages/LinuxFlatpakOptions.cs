@@ -3,7 +3,7 @@ namespace Ntlike.Core.Linux.Packages;
 /// <summary>Applications Flatpak (<c>linux.flatpaks</c>).</summary>
 public sealed class LinuxFlatpakOptions
 {
-    /// <summary>Applications à retirer, par identifiant ; <c>*</c> accepté.</summary>
+    /// <summary>Applications à retirer, par identifiant ; <c>*</c> accepté, <c>!</c> devant une exception.</summary>
     public List<string> Remove { get; set; } = new();
 
     /// <summary>Applications à ajouter, par identifiant (<c>org.videolan.VLC</c>), précédé d'un dépôt au besoin (<c>flathub/org.videolan.VLC</c>).</summary>

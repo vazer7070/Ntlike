@@ -3,14 +3,15 @@
 # Dans une racine, « systemctl is-active » répond toujours oui.
 ntl_snap_live() { [ "$NTL_MOMENT" != image ] && ntl_has snap && [ -d /run/systemd/system ] && [ -S /run/snapd.socket ]; }
 
-# ntl_snaps_change GENRE VALEUR… : « remove MOTIF », « group MOTIF » (sans rien dire d'un absent) ; « install NOM » puis, pour ce snap, « channel CANAL », « classic yes », « file ENTRÉE »
+# ntl_snaps_change GENRE VALEUR… : « remove MOTIF », « group MOTIF » (sans rien dire d'un absent), « keep MOTIF » ; « install NOM » puis, pour ce snap, « channel CANAL », « classic yes », « file ENTRÉE »
 # et « assertion ENTRÉE ».
 ntl_snaps_change() {
-    local removed=() silent=' ' names=() channels=() classics=() files=() assertions=() last
+    local removed=() kept=() silent=' ' names=() channels=() classics=() files=() assertions=() last
     while [ $# -gt 1 ]; do
         last=$((${#names[@]} - 1))
         case $1 in
             remove) removed+=("$2") ;;
+            keep) kept+=("$2") ;;
             group) removed+=("$2") silent+="$2 " ;;
             install) names+=("$2") channels+=(stable) classics+=(no) files+=('') assertions+=('') ;;
             channel) channels[last]=$2 ;;
@@ -29,7 +30,7 @@ ntl_snaps_live() {
     # Un socle ne part qu'après les applications qui s'en servent : plusieurs passages.
     for pass in 1 2 3; do
         while IFS= read -r name; do
-            if ntl_named "$name" "${removed[@]}"; then snap remove --purge "$name" || [ "$pass" != 3 ] || ntl_warn "Snap gardé : $name"; fi
+            if ntl_named "$name" "${removed[@]}" && ! ntl_named "$name" "${kept[@]}"; then snap remove --purge "$name" || [ "$pass" != 3 ] || ntl_warn "Snap gardé : $name"; fi
         done < <(snap list --unicode=never 2>/dev/null | ntl_awk 'NR > 1 { print $1 }')
     done
     for i in "${!names[@]}"; do
@@ -52,10 +53,11 @@ ntl_snaps_seed() {
     fi
     ntl_snap_unprepare
     before=$(ntl_seed_needs)
+    ntl_seed_kept
     for pattern in "${removed[@]}"; do
         found=''
         while IFS=$'\t' read -r name file; do
-            if ntl_named "$name" "$pattern"; then ntl_seed_remove "$name" "$file"; found=1; fi
+            if ntl_named "$name" "$pattern" && ! ntl_named "$name" "${kept[@]}"; then ntl_seed_remove "$name" "$file"; found=1; fi
         done < <(ntl_seed_list)
         [ -n "$found" ] || [[ $silent == *" $pattern "* ]] || ntl_warn "Snap absent de l'image : $pattern"
     done
@@ -74,6 +76,18 @@ ntl_snaps_seed() {
         ntl_fail "Snaps incomplets : $(sed -nE 's/^[ -]*//p' "$work/check" | tail -n 1)"
     fi
     rm -rf -- "${work:?}"
+}
+
+# Ce que demande un snap gardé reste aussi ; « kept » est la liste de ntl_snaps_change.
+ntl_seed_kept() {
+    local name file needed count=-1
+    while [ "$count" != "${#kept[@]}" ]; do
+        count=${#kept[@]}
+        while IFS=$'\t' read -r name file; do
+            ntl_named "$name" "${kept[@]}" || continue
+            while IFS= read -r needed; do ntl_named "$needed" "${kept[@]}" || kept+=("$needed"); done < <(ntl_snap_needs "/var/lib/snapd/seed/snaps/$file")
+        done < <(ntl_seed_list)
+    done
 }
 
 # Nom et fichier de chaque snap de la graine.
@@ -156,7 +170,7 @@ ntl_seed_unused() {
         changed=''
         needed=$(ntl_seed_needs)
         while IFS=$'\t' read -r name file; do
-            if grep -qx -- "$name" <<<"$needed"; then continue; fi
+            if ntl_named "$name" "${kept[@]}" || grep -qx -- "$name" <<<"$needed"; then continue; fi
             if ! grep -qx -- "$name" <<<"$before" && ntl_snap_yaml "/var/lib/snapd/seed/snaps/$file" | grep '^apps:' >/dev/null; then continue; fi
             printf 'Snap devenu inutile : %s\n' "$name"
             ntl_seed_remove "$name" "$file"

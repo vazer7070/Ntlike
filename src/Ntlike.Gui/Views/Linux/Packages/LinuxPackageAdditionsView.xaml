@@ -1,0 +1,87 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Packages.LinuxPackageAdditionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             Focusable="False">
+  <!-- Groupes, paquets, fichiers et langues ajoutés (DataContext : LinuxPackageAdditionsViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../../Remove/RemoveStyles.xaml" />
+        <ResourceDictionary Source="../../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="1.5*" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+      <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher"
+               AutomationProperties.Name="Rechercher" />
+    </DockPanel>
+    <Grid>
+        <DataGrid ItemsSource="{Binding Rows}" IsReadOnly="True" AutomationProperties.Name="Groupes">
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" SortMemberPath="IsAdded">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding IsAdded}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Nom" Width="1.6*" Binding="{Binding Name, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="ToolTip" Value="{Binding Packages}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="Catégorie" Width="*" Binding="{Binding Category, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                  <Setter Property="ToolTip" Value="{Binding Category}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTemplateColumn Header="Complet" Width="74" SortMemberPath="IsFull">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding IsFull}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="Version complète"
+                            Visibility="{Binding HasFull, Converter={StaticResource BoolToVisibility}}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Présent" Width="70" SortMemberPath="IsInImage">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Text="&#xE73E;" Style="{StaticResource IconText}" FontSize="12" HorizontalAlignment="Center" Foreground="{StaticResource SuccessBrush}"
+                             Visibility="{Binding IsInImage, Converter={StaticResource BoolToVisibility}}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="Aucun groupe" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                   Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+    </Grid>
+    </DockPanel>
+    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="0,0,10,8">
+        <ContentControl Content="{Binding Packages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0" />
+        <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
+        <ContentControl Content="{Binding Languages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
+        <TextBlock Text="Paquets recommandés" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding RecommendedChoices}" SelectedValue="{Binding Recommended}" AutomationProperties.Name="Paquets recommandés" />
+        <TextBlock Text="Mise à jour pendant la construction" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Upgrades}" SelectedValue="{Binding Upgrade}" AutomationProperties.Name="Mise à jour pendant la construction" />
+        <TextBlock Text="Mises à jour automatiques du poste" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding AutomaticChoices}" SelectedValue="{Binding AutomaticUpdates}" AutomationProperties.Name="Mises à jour automatiques du poste" />
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -23,6 +23,10 @@ internal static class LinuxArguments
         }
     }
 
+    /// <summary>Exceptions « !nom » d'une liste de retraits.</summary>
+    public static IEnumerable<string> Kept(IEnumerable<string?> lines) =>
+        lines.OfType<string>().Where(l => l is ['!', _, ..]).SelectMany(l => new[] { "keep", l[1..].Trim() });
+
     /// <summary>Déclare un fichier de l'ordinateur ; son nom dans l'étape garde l'extension, dont les gestionnaires de paquets ont besoin.</summary>
     public static string Input(List<LinuxInput> inputs, LinuxPlanContext context, string prefix, string path)
     {

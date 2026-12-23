@@ -11,7 +11,7 @@ namespace Ntlike.Core.Linux.Packages;
 public sealed partial class LinuxFlatpakModule : LinuxModule
 {
     /// <summary>Identifiant, référence entière (<c>app/x/x86_64/stable</c>) ou motif.</summary>
-    [GeneratedRegex(@"^[A-Za-z0-9_*?][A-Za-z0-9_.*?/-]*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^!?[A-Za-z0-9_*?][A-Za-z0-9_.*?/-]*$", RegexOptions.CultureInvariant)]
     private static partial Regex Pattern();
 
     [GeneratedRegex(@"^[A-Za-z0-9_][A-Za-z0-9_./-]*$", RegexOptions.CultureInvariant)]
@@ -25,7 +25,7 @@ public sealed partial class LinuxFlatpakModule : LinuxModule
     public override IEnumerable<string> Describe(LinuxOptions options) =>
     [
         .. LinuxModules.Count(options.Flatpaks.Remotes.Count, "dépôt Flatpak", "dépôts Flatpak"),
-        .. LinuxModules.Count(options.Flatpaks.Remove.Count, "Flatpak retiré", "Flatpak retirés"),
+        .. LinuxModules.Count(options.Flatpaks.Remove.Count(l => l is not ['!', ..]), "Flatpak retiré", "Flatpak retirés"),
         .. LinuxModules.Count(options.Flatpaks.Install.Count + options.Flatpaks.Files.Count, "Flatpak ajouté", "Flatpak ajoutés"),
     ];
 
@@ -81,7 +81,7 @@ public sealed partial class LinuxFlatpakModule : LinuxModule
             .Except(options.Remove, StringComparer.Ordinal).ToList();
         var removed = new List<string>();
         LinuxArguments.Add(removed, "group", groups);
-        LinuxArguments.Add(removed, "remove", options.Remove);
+        LinuxArguments.Add(removed, "remove", options.Remove.Where(l => l is not ['!', ..]));
         if (removed.Count > 0)
         {
             yield return new LinuxStep
@@ -92,7 +92,7 @@ public sealed partial class LinuxFlatpakModule : LinuxModule
                 Stage = LinuxStage.Remove,
                 Lines = [.. options.Remove, .. groups],
                 Body = "ntl_flatpaks_change \"$@\"",
-                Arguments = removed,
+                Arguments = [.. removed, .. LinuxArguments.Kept(options.Remove)],
             };
         }
 

@@ -21,7 +21,7 @@ public sealed record LinuxInstalledRepository(string Id, string File, string Add
 
     public bool IsEnabled { get; init; } = true;
 
-    /// <summary>Ligne de <see cref="LinuxRepositoryOptions.Remove"/> qui ne désigne que ce dépôt.</summary>
+    /// <summary>Ligne de <see cref="LinuxRepositoryOptions.Remove"/> qui désigne ce dépôt ; pour rpm, avec ceux du fichier de même nom.</summary>
     public string Pattern { get; init; } = Id;
 
     /// <summary>Vrai si une ligne de <c>remove</c> ou de <c>disable</c> désigne ce dépôt, comme <c>ntl_repositories_change</c>.</summary>
@@ -35,7 +35,7 @@ public sealed record LinuxInstalledRepository(string Id, string File, string Add
         }
 
         var text = line.StartsWith("ppa:", StringComparison.Ordinal) ? $"/{line[4..]}/" : line;
-        return Matches(Id, line, true) || (text.Length > 3 && Matches(Address + "/", text, false));
+        return Matches(Id, line, true) || (text.Length > 3 && text.AsSpan().IndexOfAny("./:*") >= 0 && Matches(Address + "/", text, false));
     }
 
     private static bool Matches(string text, string pattern, bool isWhole)

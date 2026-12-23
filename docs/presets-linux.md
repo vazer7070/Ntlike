@@ -42,7 +42,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `add[].priority` | Priorité ; null = celle de la distribution. Le plus grand nombre l'emporte pour apt (500 d'ordinaire), le plus petit pour dnf et zypper (99 d'ordinaire) ; pour pacman, tout nombre place le dépôt avant les autres. |
 | `add[].buildOnly` | Le dépôt ne sert qu'à la construction et ne reste pas dans l'image. |
 | `add[].enabled` | Pris en compte ; par défaut `true`. |
-| `remove` | Dépôts retirés : nom de leur fichier ou partie de leur adresse, `*` accepté. Un dépôt livré par un paquet (Fedora, AlmaLinux…) est désactivé : son fichier reviendrait à la mise à jour. |
+| `remove` | Dépôts retirés : nom de leur fichier ou de leur section, ou partie de leur adresse (avec un `.`, un `/` ou un `*`). Un dépôt livré par un paquet (Fedora, AlmaLinux…) est désactivé : son fichier reviendrait à la mise à jour. |
 | `disable` | Dépôts gardés mais désactivés, désignés de la même façon. |
 | `mirror` | Adresse du miroir qui remplace celui de la distribution : dossier qui contient `dists` (deb), `releases` ou la version (rpm), `core` (Arch). |
 | `securityMirror` | Miroir des correctifs de sécurité ; null = `mirror` pour Ubuntu, inchangé pour Debian. |
@@ -75,7 +75,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `remove` | Snaps à retirer ; `*` accepté. Ce qui ne servait qu'à eux part aussi. |
+| `remove` | Snaps à retirer ; `*` accepté, `!` devant une exception. Ce qui ne servait qu'à eux part aussi. |
 | `removeSnapd` | Retire tous les snaps, snapd compris, et empêche son retour. |
 | `install` | Snaps à ajouter. |
 | `install[].name` | Nom. |
@@ -88,7 +88,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `remove` | Applications à retirer, par identifiant ; `*` accepté. |
+| `remove` | Applications à retirer, par identifiant ; `*` accepté, `!` devant une exception. |
 | `install` | Applications à ajouter, par identifiant (`org.videolan.VLC`), précédé d'un dépôt au besoin (`flathub/org.videolan.VLC`). |
 | `files` | Fichiers `.flatpak` et `.flatpakref` de l'ordinateur. |
 | `remotes` | Dépôts Flatpak ajoutés. |

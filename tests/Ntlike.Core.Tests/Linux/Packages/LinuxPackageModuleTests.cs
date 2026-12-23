@@ -67,6 +67,14 @@ public class LinuxPackageModuleTests
     }
 
     [Fact]
+    public void Exceptions_protect_snaps_and_flatpaks()
+    {
+        Assert.Contains("remove * keep firefox", Bare(Script("snaps-remove", l => l.Snaps.Remove.AddRange(["*", "!firefox"]))));
+        Assert.Contains("remove org.gnome.* keep org.gnome.Maps", Bare(Script("flatpaks-remove", l => l.Flatpaks.Remove.AddRange(["org.gnome.*", "!org.gnome.Maps"]))));
+        Assert.Empty(Steps(l => l.Snaps.Remove.Add("!firefox")));
+    }
+
+    [Fact]
     public void Repositories_receive_their_key_and_their_fingerprint()
     {
         var script = Script("repositories-add", l => l.Repositories.Add.Add(new LinuxRepository

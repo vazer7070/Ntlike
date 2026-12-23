@@ -304,6 +304,7 @@ ntl_repository_arch() {
 
 # Reconnaît un dépôt par son nom entier ou par une partie de son adresse ; fonctions awk communes.
 # shellcheck disable=SC2016
+# Un mot seul (« fedora ») est un nom, pas une partie d'adresse : il désignerait tous les miroirs de la distribution.
 NTL_REPOSITORY_AWK='
 function expression(glob, whole,    r, i, c) {
     for (i = 1; i <= length(glob); i++) {
@@ -313,7 +314,7 @@ function expression(glob, whole,    r, i, c) {
     return whole ? "^" r "$" : r
 }
 function named(text,    i) { for (i = 1; i <= count; i++) if (text ~ expression(patterns[i], 1)) return 1; return 0 }
-function addressed(text,    i) { for (i = 1; i <= count; i++) if (length(patterns[i]) > 3 && text ~ expression(patterns[i], 0)) return 1; return 0 }
+function addressed(text,    i) { for (i = 1; i <= count; i++) if (length(patterns[i]) > 3 && patterns[i] ~ /[.\/:*]/ && text ~ expression(patterns[i], 0)) return 1; return 0 }
 BEGIN { count = split(ENVIRON["NTL_PATTERNS"], patterns, "\n") }'
 
 # ntl_sections_change FICHIER remove|disable|enable all|section|address MOTIF… : sections d'un fichier .repo ou de pacman.conf.
