@@ -8,6 +8,7 @@ using Ntlike.App.Services.Downloads;
 using Ntlike.App.Services.Integrate;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -404,6 +405,8 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             return false;
         }
 
+        WorkspaceFolders.Prepare(root, WorkspaceRoot);
+
         // Le dossier d'une version sert aux constructions sans réseau : il ne contient que ce qui lui convient.
         var title = row.Title!;
         var isForTarget = target is not null && (row.Advice is not null || title.IsFor(target.Release, target.Architecture));
@@ -428,6 +431,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     {
         var folder = OnlineUpdateDownloader.DriverFolder(WorkspaceRoot, update);
         var preset = _session.Preset;
+        WorkspaceFolders.Prepare(folder, WorkspaceRoot);
         _downloader.AddDriver(update, folder, () =>
         {
             if (!IsCurrent(preset, folder))
@@ -536,6 +540,6 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             return _session.Preset.Drivers.Sources.Any(s => s is not null && WinPath.EqualsPath(s.Path, folder));
         }
 
-        return row.Title?.Kb is { } kb && _session.Preset.Updates.Packages.Any(p => p is { Path: { Length: > 0 } path } && UpdateClassifier.Classify(path).KbNumber == kb);
+        return row.Title?.Kb is { } kb && _session.Preset.Updates.Packages.Any(p => p is not null && UpdateStore.IsFileOf(p.Path, kb));
     }
 }

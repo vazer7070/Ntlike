@@ -133,6 +133,7 @@ public class MountTests
             $@"/Mount-Image /ImageFile:""{work}\winre.wim"" /Index:1 /MountDir:""C:\NTLike\Mount\WinRE"" {Log}",
             Assert.IsType<RunProcessAction>(mount.Actions[1]).Arguments);
         Assert.Equal("winre#1", mount.OpensScope?.ScopeId);
+        Assert.Equal(original, mount.OpensScope!.RequiredFile);
         Assert.Equal(work, Assert.IsType<DeletePathAction>(mount.OpensScope!.Rollback[^1]).Path);
 
         Assert.Equal(

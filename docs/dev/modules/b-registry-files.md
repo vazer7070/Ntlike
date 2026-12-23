@@ -130,7 +130,7 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
 - Analyse du texte déjà décodé par `PlanInputText` (BOM UTF-16/UTF-8, sinon UTF-8 ; un fichier `REGEDIT4` non UTF-8 est
   relu en Windows-1252, information `NTL-REG-025`).
 - Pris en charge : en-têtes `Windows Registry Editor Version 5.00` et `REGEDIT4`, `[CLÉ]`, `[-CLÉ]`, `"nom"=-`, `@=`,
-  chaînes avec `\\` et `\"`, `dword:`, `hex:`, `hex(0)` à `hex(b)` (`hex(2)`/`hex(7)` décodés en UTF-16 LE ou ANSI selon
+  chaînes avec `\\` et `\"`, sur plusieurs lignes si elles contiennent des sauts de ligne (écrits tels quels par regedit), `dword:`, `hex:`, `hex(0)` à `hex(b)` (`hex(2)`/`hex(7)` décodés en UTF-16 LE ou ANSI selon
   le format, `hex(b)` QWORD), lignes de continuation, commentaires `;`, fins de ligne CR/LF/CRLF.
 - Une section sans valeur produit `CreateKey` (comme regedit) ; `hex(5)`, `hex(6)`, `hex(8)` à `hex(a)` et les types
   inconnus ne sont pas représentables : valeur ignorée avec un avertissement.
@@ -208,7 +208,9 @@ sans effet. Il fait l'objet du réglage `system.allow-upgrade-unsupported-hardwa
 
 - **Copies** (`Settings.Files`) : source avec jetons (`{media}`, `{preset}`…), chemin relatif résolu depuis le dossier du
   preset ; destination relative à la racine de l'image (ou absolue sous le dossier de montage). Une destination terminée
-  par `\` désigne un dossier dans lequel la source est copiée sous son nom.
+  par `\` désigne un dossier dans lequel la source est copiée sous son nom. Sans `\`, un fichier va aussi dans la destination
+  si c'est un dossier de l'image (`CopyAction.IntoExistingFolder`, exécuteur et script exporté) ; sinon il en prend le nom, ce
+  que `NTL-FILE-007` signale quand la source a une extension et la destination aucune. Même règle pour `media.files`.
 - **Destinations refusées** (`NTL-FILE-002`) : vide, racine de l'image, sortie par `..`, absolue hors de l'image, chemin
   réseau, caractères interdits, segment terminé par un point ou une espace.
 - **Emplacements critiques** (`NTL-FILE-003`, avertissement) : `Windows\System32\config`, `WinSxS`, `servicing`, `CatRoot`,
@@ -340,6 +342,7 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 | `NTL-FILE-004` | Erreur | Source introuvable (copie, menu Démarrer, logo). |
 | `NTL-FILE-005` | Avertissement | Destination produite par NTLike. |
 | `NTL-FILE-006` | Avertissement | Copie non vérifiable vers un dossier contenant des fichiers critiques. |
+| `NTL-FILE-007` | Avertissement | Fichier renommé si le dossier de destination n'existe pas (pas de `\` final). |
 | `NTL-FILE-010` | Erreur | Dossier `$OEM$` introuvable. |
 | `NTL-FILE-011` | Avertissement | Élément de `$OEM$` non pris en charge. |
 | `NTL-FILE-012` | Information | `$OEM$` examiné à l'exécution. |

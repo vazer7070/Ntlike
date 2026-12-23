@@ -19,13 +19,14 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
     [InlineData(DriverPackSite.LenovoPack, "Lenovo", "ThinkPad T14 Gen 5 Type 21ML 21MM", "Windows 11 23H2", "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=")]
     public async Task Program_IsCheckedThenExtracted(string address, string manufacturer, string model, string os, string arguments)
     {
-        var folder = await _site.Store.GetAsync(_site.Root, await _site.PackAsync(address));
+        var pack = await _site.PackAsync(address);
+        var folder = await _site.Store.GetAsync(_site.Root, pack);
 
         Assert.Equal(Path.Combine(_site.Root, manufacturer, model, os), folder);
         Assert.True(File.Exists(Path.Combine(folder, "network", "e1d.inf")));
         var requests = _site.Runner.Requests.TakeLast(2).ToList();
-        Assert.Contains("Get-AuthenticodeSignature -LiteralPath '" + folder + ".exe'", requests[0].Arguments);
-        Assert.Equal(folder + ".exe", requests[1].FileName);
+        Assert.Contains("Get-AuthenticodeSignature -LiteralPath '" + DriverPackStore.ArchivePath(_site.Root, pack) + "'", requests[0].Arguments);
+        Assert.Equal(DriverPackStore.ArchivePath(_site.Root, pack), requests[1].FileName);
         Assert.StartsWith(arguments, requests[1].Arguments, StringComparison.Ordinal);
         Assert.Equal(TimeSpan.FromMinutes(30), requests[1].Timeout);
 

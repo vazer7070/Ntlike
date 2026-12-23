@@ -543,8 +543,8 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
   Windows (aucun Windows dans l'environnement de test) ; la syntaxe des extraits PowerShell est vérifiée (AST de `pwsh`,
   constructions PowerShell 7 refusées), la jonction et le nom par modèle sont exécutés par `pwsh` avec des commandes simulées,
   jamais sur un vrai domaine.
-- Administrateurs locaux ajoutés juste après la jonction, avant le redémarrage : la résolution des noms du domaine peut
-  échouer ; l'échec est journalisé comme un avertissement et n'annule pas la jonction.
+- Administrateurs locaux non résolus juste après la jonction : la tâche `LocalAdministrators` (§ 4.4) ne réessaie qu'aux
+  démarrages des sept jours suivants ; un nom inexistant n'est signalé que dans son journal.
 - Windows 11 24H2 et suivants : des échecs de `DiskConfiguration`/`InstallTo` sont signalés par la communauté
   (NTL-UNATT-045) ; non reproduits ici.
 - Partition de récupération en tête (exemple Microsoft) : les mises à jour de WinRE ne peuvent pas l'agrandir ; ses

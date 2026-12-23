@@ -1,7 +1,9 @@
+using System.Globalization;
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Updates;
@@ -28,6 +30,12 @@ public static class UpdatePlanner
     /// documente laquelle des deux formes son code de sortie prend.
     /// </summary>
     internal const int CombinedPackageModuleNotFoundWin32 = 126;
+
+    /// <summary>
+    /// Code de sortie de DISM pour 0x800F081E : le paquet ne s'applique pas à l'image (version de .NET absente, paquet déjà remplacé par
+    /// un plus récent).
+    /// </summary>
+    internal const int PackageNotApplicable = unchecked((int)0x800F081E);
 
     /// <summary>Étapes d'intégration des mises à jour (et des capacités placées avant la mise à jour cumulative) pour la cible courante.</summary>
     public static IEnumerable<PlanStep> IntegrateUpdates(PlanContext context)
@@ -84,6 +92,11 @@ public static class UpdatePlanner
         var actions = new List<PlanAction>();
         switch (operation.Kind)
         {
+            case UpdateOperationKind.Packages when operation.Files.All(f => f.Kind is UpdateKind.DotNet or UpdateKind.ServicingStack or UpdateKind.SafeOS):
+                actions.AddRange(operation.Files
+                    .GroupBy(f => WinPath.GetDirectoryName(f.Path) ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => AddApplicablePackages(context, image, g.ToList())));
+                break;
             case UpdateOperationKind.Packages:
                 actions.AddRange(operation.Files.Select(f => AddPackage(context, image, f.Path, $"Ajoute {f.Display}", operation.Tolerant)));
                 break;
@@ -162,6 +175,58 @@ public static class UpdatePlanner
                 Description = description + " (0x8007007E toléré : partie cumulative non applicable)",
             }
             : action;
+    }
+
+    /// <summary>
+    /// Ajout, un à un, des fichiers d'un même dossier dont certains peuvent ne pas s'appliquer : une mise à jour .NET groupée a un fichier
+    /// par version de .NET, une pile de maintenance ou un Safe OS peut être déjà remplacé. Un refus 0x800F081E est noté ; il devient un
+    /// avertissement si aucun fichier ne s'applique. Tout autre échec garde le code de DISM.
+    /// </summary>
+    private static PowerShellAction AddApplicablePackages(PlanContext context, DismImageRef image, List<UpdateFileInfo> files)
+    {
+        var lines = new List<string>
+        {
+            "$ErrorActionPreference = 'Stop'",
+            $"$dism = {PlanningSupport.PowerShellLiteral(context.Tools.DismPath)}",
+            $"$notApplicable = {PackageNotApplicable.ToString(CultureInfo.InvariantCulture)}",
+            "$calls = @(",
+        };
+        lines.AddRange(files.Select((f, i) => "    " + PlanningSupport.PowerShellLiteral(AddPackage(context, image, f.Path, f.Display, tolerant: false).Arguments)
+            + (i < files.Count - 1 ? "," : string.Empty)));
+        lines.AddRange(
+        [
+            ")",
+            "$added = 0",
+            "foreach ($arguments in $calls) {",
+            "    Write-Host ('> dism.exe ' + $arguments)",
+            "    $start = New-Object System.Diagnostics.ProcessStartInfo",
+            "    $start.FileName = $dism",
+            "    $start.Arguments = $arguments",
+            "    $start.UseShellExecute = $false",
+            "    $process = [System.Diagnostics.Process]::Start($start)",
+            "    $process.WaitForExit()",
+            "    $code = $process.ExitCode",
+            "    $process.Dispose()",
+            "    if ($code -eq $notApplicable) {",
+            "        Write-Host 'Paquet non applicable à cette image (0x800F081E) : ignoré.'",
+            "    }",
+            $"    elseif (@({string.Join(", ", DismCommand.SuccessCodes)}) -contains $code) {{",
+            "        $added++",
+            "    }",
+            "    else {",
+            "        exit $code",
+            "    }",
+            "}",
+            "if ($added -eq 0) {",
+            "    Write-Host " + PlanningSupport.PowerShellLiteral(
+                PowerShellAction.WarningPrefix + "Aucun paquet applicable à l'image : " + string.Join(", ", files.Select(f => f.KbNumber is { } kb ? $"KB{kb}" : f.FileName)) + "."),
+            "}",
+        ]);
+        return new PowerShellAction(PlanningSupport.Script(lines))
+        {
+            Description = "Ajoute " + string.Join(", ", files.Select(f => f.Display)),
+            OutputKind = ProcessOutputKind.Dism,
+        };
     }
 
     /// <summary>

@@ -15,6 +15,7 @@ public sealed class DownloadCatalogOnlineTests : IAsyncLifetime
     private const string Link10 = "https://go.microsoft.com/fwlink/?LinkId=841361";
     private const string Index = "https://worproject.com/dldserv/esd/getversions.php";
     private const string Server2025 = "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2025";
+    private const string Server2012 = "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2012";
     private const string Enterprise11 = "https://www.microsoft.com/en-us/evalcenter/download-windows-11-enterprise";
     private const string Microsoft = "https://download.microsoft.com/download/";
 
@@ -355,9 +356,48 @@ public sealed class DownloadCatalogOnlineTests : IAsyncLifetime
         var english = new DownloadQuery { Version = "2025", Language = "en-US" };
         Assert.NotEmpty((await Service().LoadAsync(WindowsFamily.Server, english)).Find(english));
         Assert.Equal(0, _server.Hits(Server2025));
+    }
+
+    [Fact]
+    public async Task Query_without_version_reads_the_evaluations_of_every_version()
+    {
+        ServeEvaluation(Server2025, "en-us", "SERVER_EVAL_x64FRE_fr-fr.iso");
+        ServeEvaluation(Server2012, "fr-fr", "9200.16384.WIN8_RTM.120725-1247_X64FRE_SERVER_EVAL_FR-FR.ISO");
         var french = new DownloadQuery { Language = "fr-FR" };
-        Assert.Single((await Service().LoadAsync(WindowsFamily.Server, french)).Find(french));
-        Assert.Equal(1, _server.Hits(Server2025));
+        var catalog = await Service().LoadAsync(WindowsFamily.Server, french);
+        Assert.Equal(["2025", "2012"], catalog.Find(french).Select(i => i.Version));
+        Assert.Empty(catalog.UnreadEvaluations);
+        Assert.Equal(["2022", "2019", "2016", "2012 R2"], catalog.Evaluations.Where(e => e.Error is not null).Select(e => e.Version).Distinct());
+
+        await Service().LoadAsync(WindowsFamily.Server, french);
+        Assert.Equal((1, 1), (_server.Hits(Server2025), _server.Hits(Server2012)));
+    }
+
+    [Fact]
+    public async Task Version_known_by_its_evaluation_page_only_is_listed()
+    {
+        ServeEvaluation(Server2012, "fr-fr", "9200.16384.WIN8_RTM.120725-1247_X64FRE_SERVER_EVAL_FR-FR.ISO");
+        var service = Service();
+        var catalog = await service.LoadAsync(WindowsFamily.Server);
+        Assert.Equal(["2025", "2022", "2019", "2016", "2012 R2", "2012", "2008 R2 SP1"], catalog.Versions.Select(v => v.Version));
+        var version = catalog.Versions.Single(v => v.Version == "2012");
+        Assert.Equal((false, "https://www.microsoft.com/evalcenter/download-windows-server-2012"), (version.IsAvailable, version.PageAddress));
+        Assert.Contains("2012", catalog.UnreadEvaluations);
+
+        catalog = await service.LoadEvaluationsAsync(WindowsFamily.Server, "2012");
+        Assert.True(catalog.Versions.Single(v => v.Version == "2012").IsAvailable);
+        Assert.Equal("server-2012-fr-fr", Assert.Single(catalog.Find(new DownloadQuery { Version = "2012" })).Id);
+    }
+
+    [Fact]
+    public async Task Silent_server_of_an_imported_catalogue_is_given_up()
+    {
+        const string Address = Microsoft + "muet/products.xml";
+        _server.Serve(Address, Catalog("26300.1000"));
+        _server.Files[TestHttpServer.PathOf(Address)].HangAfter = 10;
+        var service = new DownloadCatalogService(_http, new ProcessRunner(), _sandbox.At("cache"), time: new HastyTime());
+        var error = await Assert.ThrowsAsync<DownloadException>(() => service.ImportAsync(Address).WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Equal("Le serveur de catalogues ne répond pas.", error.Message);
     }
 
     [Theory]
@@ -384,6 +424,13 @@ public sealed class DownloadCatalogOnlineTests : IAsyncLifetime
         Assert.NotEmpty((await service.LoadOlderAsync(WindowsFamily.Windows10)).Find(new DownloadQuery { Version = "1909" }));
         Assert.Equal((1, 1), (_server.Hits(Index), _server.Hits(Link10)));
         Assert.Contains("fr-FR", Languages(await service.LoadEvaluationsAsync(WindowsFamily.Server, "2025")));
+    }
+
+    /// <summary>Horloge dont les délais passent cent fois plus vite.</summary>
+    private sealed class HastyTime : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            System.CreateTimer(callback, state, dueTime > TimeSpan.Zero ? dueTime / 100 : dueTime, period);
     }
 
     private static string[] Languages(DownloadCatalog catalog) =>

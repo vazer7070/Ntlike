@@ -170,6 +170,8 @@ remplace la destination ; le nombre d'éditions exportées est vérifié avant l
   (`/Compress:max /CheckIntegrity`, ce qui récupère l'espace libéré par la maintenance) vers `winre-export.wim`,
   puis `WinReCopyBack.ps1` remet le fichier dans l'édition montée en restaurant ses attributs d'origine. Le retour
   arrière de la portée WinRE supprime aussi le dossier de travail.
+  Une édition sans Winre.wim (image capturée après `reagentc`, WinRE déjà retiré) saute toute la portée, avec un
+  avertissement (`ScopeOpen.RequiredFile`).
 - **WinRE avec plusieurs éditions** : traité une seule fois (NTL-DISM-036), avec la première édition de chaque groupe
   (`WinREGroup`), puis recopié dans les autres par `WinReReuse.ps1`, attributs conservés, comme dans l'exemple Microsoft de
   mise à jour dynamique. Un groupe réunit les éditions de mêmes architecture, build, révision (`ServicePack Build`), type
@@ -181,7 +183,8 @@ remplace la destination ; le nombre d'éditions exportées est vérifié avant l
   - `BuildRequest.ServiceWinREPerEdition` impose un traitement séparé pour chaque édition (plus long), utile justement pour
     ces images.
   - Le fichier traité est conservé dans `Temp\global\winre-<édition>\` et supprimé par la dernière édition du groupe. Après
-    un plan interrompu, il est recréé au plan suivant.
+    un plan interrompu, `dism.workspace` le supprime et il est recréé. S'il manque (première édition sans Winre.wim), les
+    autres éditions gardent le leur, avec un avertissement.
 - **Image déjà montée** : `CheckMounted.ps1` lit `/Get-MountedImageInfo` ; état « Needs Remount » → `/Remount-Image` ;
   état « Invalid » ou montage en lecture seule → erreur explicite ; dossier absent de la liste → avertissement
   (l'enregistrement final échouera si l'image n'a pas été montée par DISM) ; dans tous les cas la ruche

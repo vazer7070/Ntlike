@@ -54,12 +54,12 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
 
         try
         {
-            Directory.CreateDirectory(download.Directory);
+            WorkspaceFolders.Create(download.Directory);
             File.Delete(MarkerPath(download.Directory));
             if (download.Url is null)
             {
                 Directory.Delete(download.Directory, recursive: true);
-                Directory.CreateDirectory(download.Directory);
+                WorkspaceFolders.Create(download.Directory);
             }
 
             if (download.Url is not null)

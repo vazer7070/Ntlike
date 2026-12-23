@@ -49,6 +49,7 @@ public sealed partial class PlanExecutor
                         Copy(copy);
                         break;
                     case CreateDirectoryAction directory:
+                        RestrictFolderOf(directory.Path);
                         Files.CreateDirectory(directory.Path);
                         Log(ExecutionLogLevel.Info, $"Dossier créé : {directory.Path}");
                         break;
@@ -94,6 +95,62 @@ public sealed partial class PlanExecutor
             {
                 throw new ExecutionActionException($"{ActionText.Title(action)} : {DescribeException(ex)}", ex);
             }
+        }
+
+        /// <summary>Dossiers de l'espace de travail laissés par une exécution précédente, avant la première étape.</summary>
+        private void RestrictWorkspace()
+        {
+            if (WhatIf)
+            {
+                return;
+            }
+
+            foreach (var folder in WorkspaceFolders.Names.Select(name => WinPath.Combine(_plan.Layout.Root, name)).Where(Files.DirectoryExists))
+            {
+                RestrictFolderOf(folder);
+            }
+
+            NoteRights(_pendingRightsNote);
+        }
+
+        /// <summary>
+        /// Réserve aux administrateurs le dossier de l'espace de travail qui contient ce chemin, une fois par exécution. Le dossier
+        /// des montages l'est sans son contenu : les droits des fichiers d'une image montée font partie de l'image.
+        /// </summary>
+        private void RestrictFolderOf(string path)
+        {
+            if (WorkspaceFolders.FolderOf(_plan.Layout, path) is not { } folder || !_restricted.Add(folder))
+            {
+                return;
+            }
+
+            try
+            {
+                NoteRights(Files.RestrictDirectory(folder, contents: !WinPath.EqualsPath(folder, _plan.Layout.MountDirectory)));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // L'écriture qui suit dira pourquoi le dossier est inutilisable.
+                NoteRights($"Droits de « {folder} » inchangés : {ex.Message}");
+            }
+        }
+
+        /// <summary>Une seule ligne par exécution : la même réserve vaut souvent pour tous les dossiers (disque sans droits).</summary>
+        private void NoteRights(string? note)
+        {
+            if (note is null || _rightsNoted)
+            {
+                return;
+            }
+
+            if (_log is null)
+            {
+                _pendingRightsNote ??= note;
+                return;
+            }
+
+            _rightsNoted = true;
+            Log(ExecutionLogLevel.Warning, note);
         }
 
         /// <summary>Simulation : description de l'action, sans aucun effet.</summary>
@@ -214,13 +271,12 @@ public sealed partial class PlanExecutor
         private async Task RunPowerShellAsync(StepContext context, PowerShellAction action, CancellationToken token)
         {
             var path = NextScriptPath(context.Step);
-            var directory = ParentOf(path);
-            if (directory is not null)
+            RestrictFolderOf(path);
+            if (ParentOf(path) is { } directory)
             {
                 Files.CreateDirectory(directory);
             }
 
-            Files.WriteAllText(path, ScriptWarnings.Wrap(action.Script), TextFileEncoding.Utf8Bom);
             var process = new RunProcessAction(_owner._tools.PowerShellPath, ActionText.PowerShellArguments + " " + CommandLine.QuoteAlways(path))
             {
                 Description = ActionText.Title(action),
@@ -231,7 +287,10 @@ public sealed partial class PlanExecutor
             var succeeded = false;
             try
             {
-                succeeded = await RunProcessAsync(context, process, token).ConfigureAwait(false);
+                using (Files.WriteHeldText(path, ScriptWarnings.Wrap(action.Script), TextFileEncoding.Utf8Bom))
+                {
+                    succeeded = await RunProcessAsync(context, process, token).ConfigureAwait(false);
+                }
             }
             finally
             {
@@ -287,6 +346,7 @@ public sealed partial class PlanExecutor
                 return;
             }
 
+            RestrictFolderOf(action.Path);
             var parent = ParentOf(action.Path);
             if (parent is not null && !Files.DirectoryExists(parent))
             {
@@ -315,6 +375,11 @@ public sealed partial class PlanExecutor
         {
             if (Files.FileExists(action.Source))
             {
+                if (action.IntoExistingFolder && Files.DirectoryExists(action.Destination))
+                {
+                    action = action with { Destination = WinPath.Combine(action.Destination, WinPath.GetFileName(action.Source)) };
+                }
+
                 if (!action.Overwrite && Files.FileExists(action.Destination))
                 {
                     Note($"Fichier existant conservé : {action.Destination}");

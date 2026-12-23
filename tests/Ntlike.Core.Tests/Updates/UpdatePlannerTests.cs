@@ -3,9 +3,11 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Components;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Validation;
+using TestTools = Ntlike.Core.Tests.TestSupport.TestTools;
 
 namespace Ntlike.Core.Tests.Updates;
 
@@ -571,7 +573,7 @@ public class UpdatePlannerTests
         Assert.Equal(
             [AddPackage(@"D:\Updates\NET\" + DotNet), AddPackage(@"D:\Updates\LCU\" + Checkpoint), AddPackage(@"D:\Updates\LCU\" + Target)],
             steps.DismArguments());
-        Assert.DoesNotContain(steps.Actions(), a => a is PowerShellAction);
+        Assert.DoesNotContain(steps.Actions(), a => a is PowerShellAction script && script.Script.Contains("$destination", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -672,6 +674,55 @@ public class UpdatePlannerTests
 
         Assert.Empty(UpdatePlanner.IntegrateUpdates(context));
         Assert.Contains(context.Issues, i => i.Code == UpdateIssueCodes.ArchitectureMismatch && i.Severity == IssueSeverity.Warning);
+    }
+
+    [Theory]
+    [InlineData("30 0", 0, false)]
+    [InlineData("0 30", 0, false)]
+    [InlineData("3010 30", 0, false)]
+    [InlineData("30 30", 0, true)]
+    [InlineData("30 87", 87, false)]
+    public void GroupedDotNet_ToleratesTheFileOfAnAbsentVersion(string codes, int expected, bool warns)
+    {
+        const string net48 = @"D:\Updates\KB5066746\windows10.0-kb5066130-x64-ndp48.msu";
+        const string net481 = @"D:\Updates\KB5066746\windows10.0-kb5066131-x64-ndp481.msu";
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(Context(
+            Updates(new UpdatePackage { Path = net48, Kind = UpdateKind.DotNet }, new UpdatePackage { Path = net481, Kind = UpdateKind.DotNet }), Files(net48, net481), build: 19045)));
+        var action = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
+        Assert.Equal([AddPackage(net48), AddPackage(net481)], new[] { step }.DismArguments());
+        Assert.Equal(ProcessOutputKind.Dism, action.OutputKind);
+        Assert.Equal(FailurePolicy.Abort, step.OnFailure);
+        Assert.Contains("$notApplicable = -2146498530", action.Script);
+        ScriptChecks.AssertPowerShell51(action.Script);
+        if (OperatingSystem.IsWindows() || !ScriptRuntime.Available())
+        {
+            return;
+        }
+
+        // DISM factice : un code par appel. Un code de sortie ne dépasse pas 255 ici : 30 tient lieu de 0x800F081E, 194 de 3010.
+        using var directory = new TempDirectory();
+        var dism = directory.Combine("dism.sh");
+        File.WriteAllText(directory.Combine("codes"), codes.Replace(' ', '\n') + "\n");
+        File.WriteAllText(dism, $"#!/bin/sh\ncode=$(head -n 1 '{directory.Combine("codes")}')\nsed -i 1d '{directory.Combine("codes")}'\nexit $((code % 256))\n");
+        File.SetUnixFileMode(dism, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var script = action.Script
+            .Replace("$dism = 'dism.exe'", $"$dism = '{dism}'", StringComparison.Ordinal)
+            .Replace("-2146498530", "30", StringComparison.Ordinal)
+            .Replace("@(0, 3010)", "@(0, 194)", StringComparison.Ordinal);
+        var run = ScriptRuntime.Run(script, directory, []);
+        Assert.Equal(expected, run.ExitCode);
+        Assert.Equal(warns, run.Output.Contains("AVERTISSEMENT : Aucun paquet applicable à l'image : KB5066130, KB5066131.", StringComparison.Ordinal));
+        Assert.Equal(codes.Split(' ').Count(c => c == "30"), run.Output.Split("Paquet non applicable").Length - 1);
+    }
+
+    [Theory]
+    [InlineData(UpdateKind.ServicingStack, ImageTargetKind.Install)]
+    [InlineData(UpdateKind.SafeOS, ImageTargetKind.WinRE)]
+    public void ServicingStackAndSafeOS_AlreadyReplaced_DoNotStopTheBuild(UpdateKind kind, ImageTargetKind image)
+    {
+        const string cab = @"D:\Updates\KB5001111\windows10.0-kb5001111-x64.cab";
+        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(Context(Updates(new UpdatePackage { Path = cab, Kind = kind, Targets = ImageTargets.All }), Files(cab), image)));
+        Assert.Contains("$notApplicable", Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script);
     }
 
     [Fact]

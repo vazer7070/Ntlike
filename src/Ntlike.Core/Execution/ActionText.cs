@@ -70,6 +70,7 @@ internal static class ActionText
                 AddIfAny(lines, Options(
                     copy.Recurse ? "récursif" : "sans les sous-dossiers",
                     copy.Overwrite ? "remplace les fichiers existants" : "conserve les fichiers existants",
+                    copy.IntoExistingFolder ? "dans la destination si c'est un dossier" : null,
                     copy.Sensitive ? "contenu sensible, jamais journalisé" : null));
                 break;
             case DeletePathAction delete:

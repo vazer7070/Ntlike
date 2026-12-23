@@ -8,6 +8,7 @@ using Ntlike.App.Services.Downloads;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
 using Ntlike.Core.Downloads.Drivers;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.ViewModels.Integrate;
@@ -185,6 +186,7 @@ public sealed partial class DriverPacksViewModel : ObservableObject
 
         if (!_stored.Any(s => s.Pack.IsSameArchive(pack)))
         {
+            WorkspaceFolders.Prepare(Root, IntegrationPaths.FromSession(_session).WorkspaceRoot);
             _downloader.Add(Root, pack, () =>
             {
                 _log.Success($"Pack de pilotes prêt : {pack.FullName}.");

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -91,6 +92,11 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         if (FindTarget(request, issues) is not { } target || Root(online, request) is not { } root)
         {
             return new OnlineUpdateResult { Preset = preset, Issues = issues };
+        }
+
+        if (mode == OnlineUpdateMode.Download)
+        {
+            WorkspaceFolders.Prepare(root, request.WorkspaceRoot);
         }
 
         var kinds = UsefulKinds(preset, request, online, target, issues);
@@ -192,16 +198,39 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
     private async Task ResolveAsync(Run run, List<UpdateKind> kinds, CancellationToken cancellationToken)
     {
-        var read = run.Mode == OnlineUpdateMode.Offline ? CatalogRead.CacheOnly : CatalogRead.Normal;
-        var advices = await new UpdateAdvisor(catalog).AdviseAsync(
-            run.Target,
-            kinds,
-            run.Online.IncludePreviews,
-            read,
-            run.Progress is null ? null : new Forward(kind => run.Progress.Report(new OnlineUpdateProgress($"Recherche : {UpdateClassifier.KindLabel(kind)}…"))),
-            cancellationToken).ConfigureAwait(false);
-        foreach (var advice in advices)
+        var advisor = new UpdateAdvisor(catalog);
+        IReadOnlyList<UpdateAdvice> advices = [];
+        if (run.Mode != OnlineUpdateMode.Offline)
         {
+            advices = await advisor.AdviseAsync(
+                run.Target,
+                kinds,
+                run.Online.IncludePreviews,
+                CatalogRead.Normal,
+                run.Progress is null ? null : new Forward(kind => run.Progress.Report(new OnlineUpdateProgress($"Recherche : {UpdateClassifier.KindLabel(kind)}…"))),
+                cancellationToken).ConfigureAwait(false);
+            if (run.Mode == OnlineUpdateMode.Download)
+            {
+                run.Store.Remember(run.Target, run.Online.IncludePreviews, advices);
+            }
+        }
+
+        // Catalogue injoignable : ses dernières réponses disent encore ce qui manque à l'image et ce qu'elle a déjà.
+        var isOffline = run.Mode == OnlineUpdateMode.Offline;
+        var last = isOffline || advices.Any(a => a.State == UpdateAdviceState.Failed)
+            ? await advisor.RecallAsync(run.Target, kinds, run.Online.IncludePreviews, run.Store.ReadAnswers(), cancellationToken).ConfigureAwait(false)
+            : [];
+        if (isOffline)
+        {
+            advices = last;
+        }
+
+        foreach (var fresh in advices)
+        {
+            var recalled = isOffline ? fresh : fresh.State == UpdateAdviceState.Failed ? last.FirstOrDefault(a => a.Kind == fresh.Kind && a.State != UpdateAdviceState.Failed) : null;
+            var advice = recalled ?? fresh;
+            var read = recalled is null ? CatalogRead.Normal : CatalogRead.CacheOnly;
+            var failures = run.LastUsed.Count + run.Missing.Count;
             switch (advice.State)
             {
                 case UpdateAdviceState.Included:
@@ -214,17 +243,28 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
                     UseLastFiles(run, advice.Kind, advice.Error!);
                     break;
                 default:
-                    await AddAsync(run, advice, read, cancellationToken).ConfigureAwait(false);
+                    await AddAsync(run, advice, read, fresh.Error, cancellationToken).ConfigureAwait(false);
                     break;
+            }
+
+            if (!isOffline && recalled is not null && failures == run.LastUsed.Count + run.Missing.Count)
+            {
+                run.Error ??= fresh.Error;
+                run.AnsweredAt = run.AnsweredAt is { } known && known <= recalled.ReadAt ? known : recalled.ReadAt;
             }
         }
     }
 
-    private async Task AddAsync(Run run, UpdateAdvice advice, CatalogRead read, CancellationToken cancellationToken)
+    /// <param name="run">Préparation en cours.</param>
+    /// <param name="advice">Mise à jour à ajouter.</param>
+    /// <param name="read">Origine acceptée pour ses fichiers.</param>
+    /// <param name="unreachable">Échec du catalogue, quand le conseil vient d'une réponse gardée.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    private async Task AddAsync(Run run, UpdateAdvice advice, CatalogRead read, UpdateCatalogException? unreachable, CancellationToken cancellationToken)
     {
         var update = advice.Update!;
         var title = advice.Title!;
-        if (title.Kb is { } kb && run.Preset.Updates.Packages.Any(p => p is { Enabled: true } && p.Path?.Contains($"KB{kb}", StringComparison.OrdinalIgnoreCase) == true))
+        if (title.Kb is { } kb && run.Preset.Updates.Packages.Any(p => p is { Enabled: true } && UpdateStore.IsFileOf(p.Path, kb)))
         {
             run.InPreset.Add(Name(advice));
             return;
@@ -232,7 +272,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
         try
         {
-            if (run.Stored.FirstOrDefault(u => u.Id == update.Id) is { } stored && run.Mode != OnlineUpdateMode.Download)
+            if (run.Stored.FirstOrDefault(u => u.Id == update.Id) is { } stored && (run.Mode != OnlineUpdateMode.Download || unreachable is not null))
             {
                 Add(run, stored);
                 return;
@@ -257,14 +297,14 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
                 advice.Kind, title.Kb, update.Title, update.Size, files.Select(f => run.Store.PathOf(update, title, f.Name)).ToList(), IsPresent: false);
             run.Updates.Add(planned);
         }
-        catch (UpdateCatalogException ex) when (ex.Kind == CatalogErrorKind.NotCached)
+        catch (UpdateCatalogException ex) when (ex.Kind == CatalogErrorKind.NotCached && unreachable is null)
         {
             // Aperçu : la mise à jour est connue, pas encore ses fichiers.
             run.ToSearch.Add(Name(advice));
         }
         catch (Exception ex) when (ex is UpdateCatalogException or DownloadException)
         {
-            UseLastFiles(run, advice.Kind, ex);
+            UseLastFiles(run, advice.Kind, unreachable ?? ex);
         }
     }
 
@@ -302,6 +342,15 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         if (run.Missing.Count > 0)
         {
             Add(IssueSeverity.Error, UpdateIssueCodes.OnlineUnavailable, Shorten($"Mises à jour en ligne non obtenues : {Join(run.Missing)}."), $"{reason} {WithoutThem}");
+        }
+
+        if (run.AnsweredAt is { } date)
+        {
+            Add(
+                IssueSeverity.Warning,
+                UpdateIssueCodes.OnlineLastFilesUsed,
+                $"Catalogue Microsoft non relu : réponse {date.LocalDateTime.ToString("'du' dd/MM/yyyy", CultureInfo.InvariantCulture)} utilisée.",
+                reason);
         }
 
         if (run.LastUsed.Count > 0)
@@ -402,6 +451,9 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         public List<string> Missing { get; } = [];
 
         public List<UpdateAdvice> NotFound { get; } = [];
+
+        /// <summary>Date de la plus ancienne réponse gardée qui a servi, faute de catalogue.</summary>
+        public DateTimeOffset? AnsweredAt { get; set; }
 
         public Exception? Error { get; set; }
     }

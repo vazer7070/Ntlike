@@ -128,6 +128,12 @@ public class ApplySettingsTests
     }
 
     [Theory]
+    [InlineData("fr-FR; en-US", "fr-FR;en-US")]
+    [InlineData(" 040c:0000040c ;  0409:00000409 ", "040c:0000040c;0409:00000409")]
+    public void InputLocale_IsOneArgumentWithoutSpaces(string value, string expected) =>
+        Assert.Equal([$"{Image} /Set-InputLocale:{expected} {Log} {Scratch}"], ImagePlanner.ApplySettings(Context(s => s.InputLocale = value)).DismArguments());
+
+    [Theory]
     [InlineData("UTC")]
     [InlineData("UTC+12")]
     [InlineData("Pacific Standard Time (Mexico)")]

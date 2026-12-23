@@ -255,6 +255,10 @@ choisir. Un paquet d'une autre architecture que l'image, quand les deux sont con
    les mises à jour si des fonctionnalités ou capacités sont activées ensuite (`NTL-UPD-012`). Un échec du nettoyage
    (0x800F0806, opérations en attente) est consigné sans interrompre le plan.
 
+Une mise à jour .NET groupée a un fichier par version de .NET, et une pile de maintenance ou un Safe OS peut être déjà remplacé dans
+l'image : pour ces trois types, un script ajoute les fichiers d'un même dossier un à un, note un refus 0x800F081E (non applicable) et
+n'avertit que si aucun ne s'applique. Tout autre échec arrête l'étape avec le code de DISM.
+
 **WinRE** : seule la mise à jour cumulative la plus récente est ajoutée, pour sa pile de maintenance (`updates-cu-ssu`) ;
 l'échec 0x8007007E de sa partie cumulative est toléré (`UpdatePlanner.CombinedPackageModuleNotFound`, ainsi que sa forme
 décimale 126) et l'étape ne bloque pas le plan. Suivent les composants Windows PE, la mise à jour dynamique Safe OS

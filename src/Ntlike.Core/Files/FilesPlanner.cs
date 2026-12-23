@@ -126,7 +126,7 @@ public static class FilesPlanner
             var destination = ImageDestinations.TryNormalize(rawDestination, target.MountDirectory, out var error);
             if (destination is null)
             {
-                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileDestinationInvalid, $"Copie de {ShortText.Cut(WinPath.GetFileName(source), 24)} : {error}", path, $"Destination indiquée : « {copy.Destination} ». Chemin relatif à la racine de l'image attendu (ex. Windows\\Web\\Wallpaper).");
+                context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileDestinationInvalid, $"Copie de {ShortText.Cut(WinPath.GetFileName(source), 24)} : {error}", path, $"Destination indiquée : « {copy.Destination} ». Chemin relatif à la racine de l'image attendu (ex. Windows\\Web\\Wallpaper\\).");
                 continue;
             }
 
@@ -135,13 +135,32 @@ public static class FilesPlanner
                 destination = WinPath.Combine(destination, WinPath.GetFileName(source));
             }
 
-            CheckDestination(context, destination, path, copy.Overwrite);
-
             var checkable = IsCheckable(context, target, source);
-            var isDirectory = false;
+            var isDirectory = checkable && context.Inputs.DirectoryExists(source);
+
+            // Sans séparateur final, un fichier va dans la destination si c'est un dossier de l'image, connu seulement à l'exécution.
+            var inside = intoFolder || (checkable ? isDirectory : WinPath.GetExtension(source).Length == 0)
+                ? null
+                : WinPath.Combine(destination, WinPath.GetFileName(source));
+            if (inside is not null && directories.Contains(destination))
+            {
+                (destination, inside) = (inside, null);
+            }
+
+            CheckDestination(context, destination, path, copy.Overwrite);
+            if (inside is not null && !ImageDestinations.IsCritical(destination))
+            {
+                CheckDestination(context, inside, path, copy.Overwrite);
+            }
+
+            var ambiguous = inside is not null && IsAmbiguousFolder(source, destination);
+            if (ambiguous)
+            {
+                context.AddOnce(AmbiguousFolderIssue(source, destination, path));
+            }
+
             if (checkable)
             {
-                isDirectory = context.Inputs.DirectoryExists(source);
                 if (!isDirectory && !context.Inputs.FileExists(source))
                 {
                     context.AddOnce(IssueSeverity.Error, RegistryIssueCodes.FileSourceNotFound, $"Fichier introuvable : {ShortText.Path(source, 90)}", path, source);
@@ -170,12 +189,13 @@ public static class FilesPlanner
 
             var copyAction = new CopyAction(source, context.InImage(destination))
             {
-                Description = $"Copier {WinPath.GetFileName(source)} vers {destination}",
+                Description = CopyDescription(source, destination, ambiguous),
                 Recurse = true,
                 Overwrite = copy.Overwrite,
+                IntoExistingFolder = inside is not null,
             };
             actions.Add(copyAction);
-            if (copy.Overwrite && MayReplaceProtectedFile(destination))
+            if (copy.Overwrite && (MayReplaceProtectedFile(destination) || (inside is not null && MayReplaceProtectedFile(inside))))
             {
                 protectedCopies.Add(new PsObject(("Source", copyAction.Source), ("Destination", copyAction.Destination)));
             }
@@ -191,6 +211,24 @@ public static class FilesPlanner
             steps.Add(Step(context, target, "files", "Copier des fichiers dans l'image", actions));
         }
     }
+
+    /// <summary>Destination sans extension d'un fichier qui en a une : sans doute un dossier, mais seule l'image le dira.</summary>
+    internal static bool IsAmbiguousFolder(string source, string destination) =>
+        WinPath.GetExtension(source).Length > 0
+        && WinPath.GetExtension(destination).Length == 0
+        && !WinPath.GetFileName(destination).Equals(WinPath.GetFileNameWithoutExtension(source), StringComparison.OrdinalIgnoreCase);
+
+    internal static ValidationIssue AmbiguousFolderIssue(string source, string destination, string path) => new(
+        IssueSeverity.Warning,
+        RegistryIssueCodes.FileDestinationAmbiguous,
+        $"{ShortText.Cut(WinPath.GetFileName(source), 32)} : renommé {ShortText.Quote(WinPath.GetFileName(destination), 32)} si ce dossier n'existe pas.")
+    {
+        Path = path,
+        Detail = $"« {destination} » : terminez la destination d'un dossier par « \\ ».",
+    };
+
+    internal static string CopyDescription(string source, string destination, bool ambiguous) =>
+        $"Copier {WinPath.GetFileName(source)} vers {destination}" + (ambiguous ? " (dans ce dossier s'il existe)" : string.Empty);
 
     private static void AddOemFolder(PlanContext context, ImageTarget target, SystemSettingsOptions settings, List<PlanStep> steps)
     {

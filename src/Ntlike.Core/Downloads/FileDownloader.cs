@@ -32,6 +32,12 @@ public sealed record DownloadRequest
 
     /// <summary>Place libre nécessaire en plus du fichier (préparation).</summary>
     public long ExtraSpace { get; init; }
+
+    /// <summary>
+    /// Contrôle le fichier complet (chemin provisoire, résultat) et rend son chemin final ; null = <see cref="Destination"/>. Un refus sans
+    /// espoir (<see cref="DownloadException.CanRetry"/>) supprime ce qui est reçu ; le fichier remplacé, lui, reste en place.
+    /// </summary>
+    internal Func<string, DownloadResult, string>? Place { get; init; }
 }
 
 /// <summary>Fichier obtenu.</summary>
@@ -99,8 +105,9 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
     {
         try
         {
-            File.Delete(StatePath(destination));
+            // Le fichier d'abord : un autre programme qui le télécharge en interdit la suppression, et garde son état.
             File.Delete(PartialPath(destination));
+            File.Delete(StatePath(destination));
         }
         catch (DirectoryNotFoundException)
         {
@@ -142,6 +149,31 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             : new FileOrigin(LocalPath(request.Address));
         await using var session = new Session(this, request, origin, progress);
         return await session.RunAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// L'adresse sert le fichier commencé pour cette destination : même marque de version (ETag ou date), même taille, reprise acceptée.
+    /// Rien n'est écrit ; un doute ou un échec donne faux.
+    /// </summary>
+    internal async Task<bool> CanContinueAsync(DownloadRequest request, CancellationToken cancellationToken)
+    {
+        var received = ReceivedBytes(request.Destination);
+        if (received == 0 || Check(request) is not null || DownloadHttp.ParseAddress(request.Address) is not { } uri
+            || ReadState(request.Destination) is not { Validator: { } validator, Size: { } size })
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stall = new StallGuard(_options, cancellationToken);
+            await using var content = await stall.RunAsync(token => new HttpOrigin(http, uri, _options.Time).OpenAsync(received, validator, token)).ConfigureAwait(false);
+            return content.Offset == received && content.Total == size && content.Validator == validator;
+        }
+        catch (Exception ex) when (ex is DownloadException or TransientDownloadException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Le texte est un chemin de fichier, local ou réseau.</summary>
@@ -470,7 +502,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             if (_request.Size is { } expected && content.Total is { } announced && announced != expected)
             {
                 throw new DownloadException(
-                    DownloadErrorKind.SizeMismatch, $"Le fichier a changé chez Microsoft : {DownloadText.Size(announced)} au lieu de {DownloadText.Size(expected)}.");
+                    DownloadErrorKind.SizeMismatch, $"Le fichier a changé sur le serveur : {DownloadText.Size(announced)} au lieu de {DownloadText.Size(expected)}.");
             }
 
             var resumed = _position > 0;
@@ -551,21 +583,33 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 throw new DownloadException(DownloadErrorKind.ChecksumMismatch, "Empreinte incorrecte : le fichier reçu est altéré et a été supprimé.");
             }
 
+            var partial = PartialPath(_request.Destination);
+            var result = new DownloadResult(
+                _request.Destination, _position, _algorithm == HashAlgorithmName.SHA256 ? hash : null, _checksum is not null, _fileName);
             try
             {
                 Flush();
                 _part!.Dispose();
                 _part = null;
-                File.Move(PartialPath(_request.Destination), _request.Destination, overwrite: true);
+                if (_request.Place is { } place)
+                {
+                    result = result with { Path = place(partial, result) };
+                }
+
+                AtomicFile.Move(partial, result.Path);
                 File.Delete(StatePath(_request.Destination));
+            }
+            catch (DownloadException ex) when (!ex.CanRetry)
+            {
+                Discard(_request.Destination);
+                throw;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 throw DiskError(ex);
             }
 
-            return new DownloadResult(
-                _request.Destination, _position, _algorithm == HashAlgorithmName.SHA256 ? hash : null, _checksum is not null, _fileName);
+            return result;
         }
 
         private void SaveState()

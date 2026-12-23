@@ -42,6 +42,8 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
     /// <summary>Dossier des catalogues lus.</summary>
     public string CacheFolder { get; init; } = DownloadCatalogService.DefaultCacheFolder;
 
+    private ImageDownloader Downloader => new(new FileDownloader(connection.Client), new MediaPreparer(dism));
+
     private DownloadCatalogService Catalogs => _catalogs ??= new DownloadCatalogService(connection.Client, runner, CacheFolder, Sources, tools, direct: connection.Direct);
 
     /// <summary>Lit <c>windows11</c>, <c>w10</c>, <c>server</c>… ; null si le nom est inconnu.</summary>
@@ -152,19 +154,22 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
     public string? PageOf(DownloadableImage image) => image.PageAddress ?? Catalogs.PageOf(image.Family);
 
     /// <summary>Télécharge, vérifie et prépare une entrée de la bibliothèque.</summary>
-    public Task<LibraryItem> RunAsync(ImageLibrary library, LibraryEntry entry, bool prepare, IProgress<DownloadProgress> progress, CancellationToken cancellationToken) =>
-        new ImageDownloader(new FileDownloader(connection.Client), new MediaPreparer(dism)).RunAsync(
+    public Task<LibraryItem> RunAsync(ImageLibrary library, LibraryEntry entry, ImageDownloaderOptions options, IProgress<DownloadProgress> progress, CancellationToken cancellationToken) =>
+        Downloader.RunAsync(
             library,
             entry,
-            new ImageDownloaderOptions
+            options with
             {
-                Prepare = prepare,
                 PreparationBlocker = () => !host.IsWindows ? "La préparation demande Windows."
                     : !host.Elevation.IsElevated ? "La préparation demande les droits d'administrateur."
                     : null,
             },
             progress,
             cancellationToken);
+
+    /// <summary>Reprend, avec un lien renouvelé, le téléchargement inachevé du même fichier.</summary>
+    public Task RenewAsync(ImageLibrary library, string address, string? sha256, bool allowInsecure, CancellationToken cancellationToken) =>
+        Downloader.RenewAsync(library, address, sha256, allowInsecure, cancellationToken: cancellationToken);
 
     /// <summary>Images d'un identifiant, dans toutes les langues s'il n'en porte pas.</summary>
     /// <param name="name">Identifiant, avec ou sans langue.</param>
@@ -211,8 +216,8 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
 
     private static List<string> Problems(DownloadCatalog catalog, string? version) => catalog.Catalogs.Concat(catalog.Evaluations)
         .Where(c => c.Error is not null && (string.IsNullOrWhiteSpace(version) || c.Version is null || c.Version.Equals(version.Trim(), StringComparison.OrdinalIgnoreCase)))
-        .Select(c => $"{WindowsReleases.NameOf(catalog.Family)}{(c.Version is null ? string.Empty : " " + c.Version)} : {c.Error}")
-        .Distinct()
+        .GroupBy(c => c.Error)
+        .Select(g => $"{WindowsReleases.NameOf(catalog.Family)} {string.Join(", ", g.Select(c => c.Version).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))}".TrimEnd() + $" : {g.Key}")
         .ToList();
 
     /// <summary>Empreinte de six chiffres qui distingue deux fichiers d'un ancien catalogue.</summary>

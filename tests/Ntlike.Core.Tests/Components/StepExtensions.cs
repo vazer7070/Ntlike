@@ -11,8 +11,14 @@ internal static class StepExtensions
 
     /// <summary>Arguments DISM d'une étape, sans les options globales (<c>/English /LogPath /ScratchDir</c>).</summary>
     public static IReadOnlyList<string> DismArguments(this IEnumerable<PlanStep> steps) =>
-        steps.ActionsOf<RunProcessAction>()
-            .Where(a => a.FileName == "dism.exe")
-            .Select(a => a.Arguments.Replace(ComponentPlannerTests.Tail, string.Empty, StringComparison.Ordinal))
+        steps.SelectMany(s => s.Actions)
+            .SelectMany(a => a is RunProcessAction { FileName: "dism.exe" } process ? [process.Arguments] : a is PowerShellAction script ? Calls(script) : [])
+            .Select(a => a.Replace(ComponentPlannerTests.Tail, string.Empty, StringComparison.Ordinal))
             .ToList();
+
+    /// <summary>Commandes d'un script qui ajoute des paquets un à un.</summary>
+    private static IEnumerable<string> Calls(PowerShellAction script) => script.Script
+        .Split("\r\n")
+        .Select(l => l.Trim().TrimEnd(',').Trim('\''))
+        .Where(l => l.StartsWith("/Image:", StringComparison.Ordinal));
 }

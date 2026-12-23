@@ -3,6 +3,7 @@ using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.App.Services.Source;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Execution;
 
 namespace Ntlike.App.Services.Downloads;
 
@@ -85,9 +86,7 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     public ObservableCollection<DownloadItem> Items { get; } = new();
 
     /// <summary>Dossier des images.</summary>
-    public string Folder => string.IsNullOrWhiteSpace(_settings.ImagesFolder)
-        ? Path.Combine(string.IsNullOrWhiteSpace(_settings.WorkspaceRoot) ? new AppSettings().WorkspaceRoot : _settings.WorkspaceRoot, "Images")
-        : _settings.ImagesFolder;
+    public string Folder => string.IsNullOrWhiteSpace(_settings.ImagesFolder) ? Path.Combine(WorkspaceRoot, "Images") : _settings.ImagesFolder;
 
     /// <summary>Bibliothèque du dossier actuel.</summary>
     public ImageLibrary Library => new(Folder);
@@ -106,6 +105,14 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     /// <exception cref="DownloadException">Adresse refusée ou dossier inaccessible.</exception>
     public DownloadItem Add(string address, string? sha256, bool allowInsecure) =>
         Enqueue(Library, library => library.Add(address, sha256, allowInsecure));
+
+    /// <summary>Donne un lien renouvelé au téléchargement inachevé du même fichier ; <see cref="Add(string, string?, bool)"/> le reprend ensuite.</summary>
+    public Task RenewAsync(string address, string? sha256, bool allowInsecure)
+    {
+        var library = Library;
+        var running = _current is { Library: { } current } item && current.Folder == library.Folder ? item.Entry.Name : null;
+        return Task.Run(() => _downloader.RenewAsync(library, address, sha256, allowInsecure, e => e.Name.Equals(running, StringComparison.OrdinalIgnoreCase)));
+    }
 
     /// <summary>Prépare un fichier <c>.esd</c> déjà téléchargé.</summary>
     public DownloadItem Prepare(LibraryEntry entry) => Enqueue(Library, _ => entry);
@@ -203,8 +210,11 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     private DownloadItem? Find(LibraryEntry entry) =>
         Items.FirstOrDefault(i => string.Equals(i.Entry.Name, entry.Name, StringComparison.OrdinalIgnoreCase) && i.Library?.Folder == Folder);
 
+    private string WorkspaceRoot => string.IsNullOrWhiteSpace(_settings.WorkspaceRoot) ? new AppSettings().WorkspaceRoot : _settings.WorkspaceRoot;
+
     private DownloadItem Enqueue(ImageLibrary library, Func<ImageLibrary, LibraryEntry> add)
     {
+        WorkspaceFolders.Prepare(library.Folder, WorkspaceRoot);
         var entry = add(library);
         if (Find(entry) is { } existing)
         {

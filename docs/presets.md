@@ -187,7 +187,7 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 
 - Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes.
 - Une mise à jour déjà contenue dans l'image, ou déjà dans `packages`, n'est pas ajoutée.
-- Sans réseau, les derniers fichiers téléchargés servent, avec un avertissement ; sans aucun fichier, le plan porte une erreur.
+- Sans réseau, la dernière réponse du catalogue et les fichiers déjà téléchargés servent, avec un avertissement ; si un fichier manque, le plan porte une erreur.
   Pour construire sans elles : `enabled` à `false`, ou `ntlike build --no-online-updates`.
 - `ntlike validate` ne cherche rien ; `ntlike plan` et `ntlike build --what-if` nomment ce qui serait téléchargé.
 
@@ -268,7 +268,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
 | `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
 | `appearance` | Apparence : `wallpaper` (fond d'écran), `lockScreen` (écran de verrouillage), `userPicture` (image de compte), `enforce` (l'utilisateur ne peut pas les changer). |
-| `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `overwrite` (faux : un fichier déjà présent est gardé), `enabled`. |
+| `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image ; un dossier se termine par `\`), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `overwrite` (faux : un fichier déjà présent est gardé), `enabled`. |
 | `oemFolder` | Dossier `$OEM$` à fusionner (`$$` : dossier Windows, `$1` : racine du lecteur système). |
 
 ### `additions` : ajouts à Windows
@@ -458,7 +458,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 
 | Propriété | Défaut | Description |
 |---|---|---|
-| `files` | `[]` | Fichiers ou dossiers copiés sur le support : `source`, `destination` (relative à sa racine), `enabled`. |
+| `files` | `[]` | Fichiers ou dossiers copiés sur le support : `source`, `destination` (relative à sa racine ; un dossier se termine par `\`), `enabled`. |
 | `removePaths` | `[]` | Fichiers ou dossiers retirés du support ; jokers dans le dernier élément (`support\*`) ; `!support\logging` garde ce dossier. |
 | `editionConfig` | — | Fichier `sources\ei.cfg` : `editionId` (édition imposée), `channel` (`retail`, `oem`, `volume`), `volumeLicense`. |
 | `setupProductKey` | — | Clé écrite dans `sources\PID.txt`. |
@@ -556,7 +556,7 @@ Selon la propriété, un chemin désigne un emplacement différent :
 | Emplacement | Exemples de propriétés | Forme attendue |
 |---|---|---|
 | Ordinateur de construction | `drivers.sources[].path`, `updates.packages[].path`, `registry.regFiles`, `settings.files[].source`, `postSetup.software[].source`, `output.isoPath` | Chemin absolu (`D:\Pilotes`), chemin réseau (`\\serveur\partage\Pilotes`) ou jeton. Un chemin relatif est signalé (`NTL-PRESET-028`). |
-| Image Windows | `settings.files[].destination`, `components.removePaths` | Relatif à la racine de l'image (`Windows\Web\Wallpaper\Entreprise`) : ni lettre de lecteur, ni chemin réseau, ni `..`. |
+| Image Windows | `settings.files[].destination`, `components.removePaths` | Relatif à la racine de l'image (`Windows\Web\Wallpaper\Entreprise\`) : ni lettre de lecteur, ni chemin réseau, ni `..`. |
 | Partage du kit réseau | `deployment.network.imageFileName` | Relatif au partage (`Images\install.wim`). |
 | Poste installé | `postSetup.logDirectory` | Chemin absolu sur le poste (`C:\Windows\Logs\NTLike`). |
 
@@ -689,9 +689,13 @@ Propriétés qui contiennent un secret :
 | `unattend.autoLogon.password` | Mot de passe de l'ouverture de session automatique. |
 | `domain.password` | Mot de passe du compte de jonction au domaine. |
 | `domain.machinePassword` | Mot de passe d'un compte ordinateur créé à l'avance (avec `domain.unsecureJoin`). |
+| `additions.certificates[].password` | Mot de passe d'un certificat (`.pfx`). |
+| `additions.wifiProfiles[].key` | Clé d'un réseau Wi-Fi. |
+| `postSetup.software[].secretArguments`, `postSetup.scripts[].secretArguments` | Arguments secrets d'un logiciel ou d'un script. |
 | `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
 | `deployment.fog.publish.password` | Mot de passe du compte de l'interface web de FOG. |
+| `deployment.fog.ssh.password` | Mot de passe SSH du serveur FOG, ou phrase secrète de la clé privée. |
 | `deployment.wds.clientPassword` | Mot de passe du client WDS (écrit dans le fichier de réponses du client seulement avec `allowHandsFreeOverride`). |
 | `deployment.network.sharePassword` | Mot de passe du compte de lecture du partage du kit réseau. |
 
@@ -705,7 +709,7 @@ Où se retrouvent les secrets une fois la construction faite :
   nombre d'usages limités.
 - **WDS** : le partage REMINST, qui contient les images et leur fichier de réponses (`ImageUnattend.xml`), est lisible par
   tout utilisateur authentifié du domaine. NTLike n'associe pas à l'image un fichier de réponses qui contient un mot de
-  passe, mais les secrets intégrés à l'image elle-même y sont lisibles.
+  passe, sauf avec `wds.attachUnattendSecrets` ; les secrets intégrés à l'image elle-même y sont lisibles dans tous les cas.
 - **Kit réseau** : le mot de passe du partage n'est stocké dans le kit WinPE qu'avec `embedSharePassword` ; sinon il est
   demandé à chaque démarrage.
 

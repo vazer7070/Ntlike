@@ -54,7 +54,8 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
 - `OpensScope` / `ClosesScope` : une étape de montage ouvre une portée (`ScopeId` de la cible, ex. `install#1`) avec ses
   actions de **retour arrière** (ex. démontage `/Discard`), exécutées une seule fois si le plan est interrompu avant l'étape
   qui la ferme, **y compris au milieu de l'étape d'ouverture** : elles doivent supporter un état partiel (`AllowFailure`).
-  Si le plan continue malgré une ouverture manquée (`ContinueOnError`), les étapes de la portée ne sont pas exécutées.
+  Si le plan continue malgré une ouverture manquée (`ContinueOnError`), les étapes de la portée ne sont pas exécutées ; de
+  même, avec un avertissement, si le fichier `ScopeOpen.RequiredFile` est absent (Winre.wim).
   L'exécuteur enregistre la portée avant d'exécuter les actions de l'étape : une vérification qui peut échouer (dossier
   de montage occupé, par exemple) forme donc une étape séparée, placée avant et sans portée, sinon son échec
   annulerait le montage de quelqu'un d'autre.

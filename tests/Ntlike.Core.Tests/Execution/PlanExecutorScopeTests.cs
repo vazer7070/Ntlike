@@ -52,6 +52,32 @@ public sealed class PlanExecutorScopeTests
             result.Steps.Select(s => s.Outcome));
     }
 
+    /// <summary>Winre.wim retiré de l'image : son traitement est sauté, la construction continue.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Scope_without_its_required_file_is_skipped_with_a_warning(bool present)
+    {
+        var files = new InMemoryFileSystem();
+        if (present)
+        {
+            files.AddFile(@"C:\M\Winre.wim", "x");
+        }
+
+        var plan = TwoImages();
+        var mount = plan.Steps[1];
+        plan.Steps[1] = new PlanStep { Id = mount.Id, Title = mount.Title, TargetLabel = "WinRE", Actions = mount.Actions, OpensScope = mount.OpensScope! with { RequiredFile = @"C:\M\Winre.wim" } };
+
+        var result = await new PlanExecutor(_runner, files, new FakeDismService()).ExecuteAsync(plan, observer: _observer);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(present ? 12 : 7, _runner.CommandLines.Count);
+        Assert.Equal(present ? [] : [@"WinRE ignoré, fichier absent : C:\M\Winre.wim"], result.Warnings);
+        Assert.Equal(
+            [StepOutcome.Succeeded, .. Enumerable.Repeat(present ? StepOutcome.Succeeded : StepOutcome.NotRun, 3), .. Enumerable.Repeat(StepOutcome.Succeeded, 4)],
+            result.Steps.Select(s => s.Outcome));
+    }
+
     [Fact]
     public async Task Cancellation_in_the_middle_of_the_opening_step_rolls_the_scope_back_once()
     {

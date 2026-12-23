@@ -147,7 +147,9 @@ FirstLogon :
   supposé acquis si un redémarrage était prévu, sinon noté en échec.
 - `maximumRestarts` (10) borne chaque phase, redémarrages non prévus compris ; au-delà, la suite continue et le redémarrage a lieu
   à la fin. Si la reprise ne peut pas être armée, la suite continue aussi sans redémarrer.
-- FirstLogon.ps1 attend la fin d'une phase SetupComplete interrompue (240 min au plus).
+- FirstLogon.ps1 attend la fin d'une phase SetupComplete interrompue (240 min au plus). Si la session s'ouvre pendant les 30 s
+  du redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et reprend à l'ouverture de session suivante du même
+  utilisateur ; avec `autoLogon.logonCount` à 1, cette ouverture n'est plus automatique.
 - La phase de chaque utilisateur ne redémarre pas : l'élément est exécuté, le redémarrage seulement journalisé.
 
 Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, état dans `result.json`). Un élément

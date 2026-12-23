@@ -82,6 +82,9 @@ public sealed record UpdateAdvice
     /// <summary>Titre analysé de <see cref="Update"/>.</summary>
     public UpdateTitle? Title { get; init; }
 
+    /// <summary>Date de la réponse du catalogue ; null en cas d'échec.</summary>
+    public DateTimeOffset? ReadAt { get; init; }
+
     /// <summary>Raison d'un échec.</summary>
     public UpdateCatalogException? Error { get; init; }
 
@@ -169,22 +172,24 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             }
 
             progress?.Report(kind);
+            var reading = new Reading();
             try
             {
-                var found = await FindAsync(kind, target, includePreviews, read, cancellationToken).ConfigureAwait(false);
+                var found = await FindAsync(kind, target, includePreviews, read, reading, cancellationToken).ConfigureAwait(false);
                 if (kind == UpdateKind.Cumulative)
                 {
                     cumulatives = found;
                 }
 
                 advices.Add(found.Count == 0
-                    ? new UpdateAdvice { Kind = kind, State = UpdateAdviceState.NotFound, Address = address }
+                    ? new UpdateAdvice { Kind = kind, State = UpdateAdviceState.NotFound, ReadAt = reading.Oldest, Address = address }
                     : new UpdateAdvice
                     {
                         Kind = kind,
                         Update = found[0].Update,
                         Title = found[0].Title,
                         State = IsIncluded(kind, found[0], target, cumulatives) ? UpdateAdviceState.Included : UpdateAdviceState.Missing,
+                        ReadAt = reading.Oldest,
                         Address = address,
                     });
             }
@@ -199,14 +204,55 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         return advices;
     }
 
+    /// <summary>
+    /// Conseils tirés du cache, quel que soit son âge, et des réponses gardées avec les fichiers : la plus récente des deux l'emporte. Un
+    /// type jamais cherché reste en échec (<see cref="CatalogErrorKind.NotCached"/>).
+    /// </summary>
+    internal async Task<IReadOnlyList<UpdateAdvice>> RecallAsync(
+        UpdateTarget target, IReadOnlyList<UpdateKind> kinds, bool includePreviews, IReadOnlyList<StoredAnswer> answers, CancellationToken cancellationToken)
+    {
+        var cached = await AdviseAsync(target, kinds, includePreviews, CatalogRead.CacheOnly, null, cancellationToken).ConfigureAwait(false);
+        return cached.Select(advice =>
+        {
+            var answer = answers
+                .Where(a => a.Kind == advice.Kind && (a.Previews == includePreviews || includePreviews || a.Update is null || !UpdateTitle.Parse(a.Update.Title, a.Update.Products).IsPreview))
+                .OrderByDescending(a => a.Previews == includePreviews)
+                .FirstOrDefault();
+            return answer is null || answer.ReadAt <= advice.ReadAt ? advice : Judge(answer, target, advice.Address);
+        }).ToList();
+    }
+
+    private static UpdateAdvice Judge(StoredAnswer answer, UpdateTarget target, string address)
+    {
+        if (answer.Update is not { } update)
+        {
+            return new UpdateAdvice { Kind = answer.Kind, State = UpdateAdviceState.NotFound, ReadAt = answer.ReadAt, Address = address };
+        }
+
+        // Une image au moins aussi récente que celle qui contenait déjà la mise à jour la contient aussi.
+        var isLater = answer.WasIncluded
+            && (target.Revision is { } revision && answer.ImageRevision is { } known ? revision >= known : target.Date is { } date && answer.ImageDate is { } created && date >= created);
+        var title = UpdateTitle.Parse(update.Title, update.Products);
+        return new UpdateAdvice
+        {
+            Kind = answer.Kind,
+            Update = update,
+            Title = title,
+            State = isLater || IsIncluded(answer.Kind, new Candidate(update, title), target, []) ? UpdateAdviceState.Included : UpdateAdviceState.Missing,
+            ReadAt = answer.ReadAt,
+            Address = address,
+        };
+    }
+
     /// <summary>Mises à jour possibles, la meilleure d'abord.</summary>
-    private async Task<IReadOnlyList<Candidate>> FindAsync(UpdateKind kind, UpdateTarget target, bool includePreviews, CatalogRead read, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<Candidate>> FindAsync(
+        UpdateKind kind, UpdateTarget target, bool includePreviews, CatalogRead read, Reading reading, CancellationToken cancellationToken)
     {
         foreach (var release in Family(target.Release))
         {
             foreach (var withVersion in release.Build is 10240 or 22000 ? new[] { true, false } : [true])
             {
-                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target.Architecture, includePreviews, read, cancellationToken)
+                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target.Architecture, includePreviews, read, reading, cancellationToken)
                     .ConfigureAwait(false);
                 if (found.Count > 0)
                 {
@@ -219,7 +265,14 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
     }
 
     private async Task<IReadOnlyList<Candidate>> SearchAsync(
-        string query, UpdateKind kind, WindowsRelease release, ImageArchitecture architecture, bool includePreviews, CatalogRead read, CancellationToken cancellationToken)
+        string query,
+        UpdateKind kind,
+        WindowsRelease release,
+        ImageArchitecture architecture,
+        bool includePreviews,
+        CatalogRead read,
+        Reading reading,
+        CancellationToken cancellationToken)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var found = new List<Candidate>();
@@ -237,6 +290,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
                 break;
             }
 
+            reading.Add(results.ReadAt);
             var added = 0;
             foreach (var update in results.Updates.Where(u => seen.Add(u.Id)))
             {
@@ -323,6 +377,14 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             _ => release.Family == WindowsFamily.Windows10 ? "Dynamic Update" : "Setup Dynamic Update",
         };
         return $"{name} for {system} for {(architecture == ImageArchitecture.Arm64 ? "Arm64" : UpdateTarget.ArchitectureText(architecture))}";
+    }
+
+    /// <summary>Date de la plus ancienne page lue.</summary>
+    private sealed class Reading
+    {
+        public DateTimeOffset? Oldest { get; private set; }
+
+        public void Add(DateTimeOffset date) => Oldest = Oldest is { } known && known <= date ? known : date;
     }
 
     private sealed record Candidate(CatalogUpdate Update, UpdateTitle Title);

@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Tests.Presets;
@@ -66,6 +67,52 @@ public partial class PresetDocumentationTests
 
     [GeneratedRegex("`([^`\\n]+)`")]
     private static partial Regex InlineCode();
+
+    /// <summary>Chemins des secrets d'un preset Windows (<c>[]</c> pour un élément de liste), lus dans le contrat JSON.</summary>
+    private static List<string> SecretPaths()
+    {
+        var found = new List<string>();
+        Walk(typeof(Preset), string.Empty);
+        return found;
+
+        void Walk(Type type, string path)
+        {
+            if (type == typeof(SecretValue))
+            {
+                found.Add(path);
+                return;
+            }
+
+            var info = PresetContract.TypeInfo(type);
+            if (info.ElementType is { } element)
+            {
+                Walk(element, path + "[]");
+                return;
+            }
+
+            foreach (var property in info.Properties.Where(p => path.Length > 0 || p.Name != "linux"))
+            {
+                Walk(property.PropertyType, path.Length == 0 ? property.Name : path + "." + property.Name);
+            }
+        }
+    }
+
+    [Fact]
+    public void Documentation_ListsEverySecretOfAWindowsPreset()
+    {
+        var section = Documentation.Value[Documentation.Value.IndexOf("Propriétés qui contiennent un secret :", StringComparison.Ordinal)..];
+        section = section[..section.IndexOf("Où se retrouvent les secrets", StringComparison.Ordinal)];
+        var documented = InlineCode().Matches(section).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+
+        var paths = SecretPaths();
+
+        Assert.Contains("domain.password", paths);
+        Assert.DoesNotContain(paths, p => !documented.Contains(p));
+    }
+
+    [Fact]
+    public void EverySecretOfAWindowsPreset_HasItsOwnLabel() =>
+        Assert.DoesNotContain(SecretPaths(), p => PresetSecrets.Describe(new Preset(), p.Replace("[]", "[0]", StringComparison.Ordinal)).Contains(p.Split('[')[0], StringComparison.Ordinal));
 
     [Fact]
     public void Documentation_ListsEveryCodeOnce()

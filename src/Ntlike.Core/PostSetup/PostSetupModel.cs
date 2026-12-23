@@ -203,12 +203,6 @@ internal sealed class PostSetupModel
 
     public IEnumerable<PlannedScript> ScriptsFor(PostSetupPhase phase) => Scripts.Where(s => s.Phase == phase);
 
-    /// <summary>Un élément de la phase peut interrompre celle-ci par un redémarrage.</summary>
-    public bool CanRestart(PostSetupPhase phase) =>
-        MaximumRestarts > 0
-        && (SoftwareFor(phase).Any(s => s.Execution.RestartAfter != RestartBehavior.AtEnd)
-            || ScriptsFor(phase).Any(s => s.Execution.RestartAfter != RestartBehavior.AtEnd));
-
     public bool HasPhase(PostSetupPhase phase) => SoftwareFor(phase).Any() || ScriptsFor(phase).Any();
 
     public bool NeedsFirstLogon => HasPhase(PostSetupPhase.FirstLogon);

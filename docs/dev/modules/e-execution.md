@@ -72,6 +72,8 @@ ExecutionResult result = await executor.ExecuteAsync(plan, options, observer, ca
    espace de travail sont déchargées (voir 1.10), sauf à la reprise dans une portée ouverte.
 6. **Étapes**, dans l'ordre du plan :
    - une portée (`OpensScope`) est ouverte **au début** de son étape : un montage interrompu est lui aussi annulé ;
+   - si le fichier `ScopeOpen.RequiredFile` est absent (Winre.wim retiré de l'image), toutes les étapes de la portée sont
+     `NotRun`, avec un avertissement, et le plan continue (non vérifié en simulation) ;
    - les actions s'exécutent en séquence et s'arrêtent à la première erreur ;
    - le bloc `Finally` s'exécute **toujours**, même après une erreur ou une annulation, chaque action indépendamment et
      sans jeton d'annulation ; une erreur du bloc fait échouer l'étape ;
@@ -167,7 +169,7 @@ reprise impossible) s'appliquent aussi en simulation.
 | `RunProcessAction` | Codes de succès : `SuccessExitCodes` (défaut `0`) ; 3010 positionne `RebootRequired`. `Retries` nouvelles tentatives espacées de `RetryDelaySeconds`. `TimeoutSeconds` : arborescence terminée, échec « délai maximal dépassé ». `AllowFailure` : l'échec devient un avertissement (« échec toléré ») et l'étape continue. `OutputKind = Dism` : lignes de progression envoyées à `Progress` (pas à `Output`), code `Error: 0x…` retenu. Message d'échec : code de sortie en hexadécimal et décimal, erreur DISM éventuelle, trois dernières lignes de sortie. Un `reg load` sous `HKLM\NTLIKE_*` est précédé du déchargement d'une ruche résiduelle de même nom (voir 1.10). |
 | `PowerShellAction` | Script écrit dans `<Temp>\Scripts\<id d'étape assaini>[-n].ps1` (UTF‑8 avec BOM) puis `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "<script>"`. Supprimé après succès (sauf `KeepTemporaryFiles`), conservé après échec (chemin journalisé). Nom assaini : ASCII `[A-Za-z0-9._-]`, 80 caractères au plus, noms réservés (`CON`, `NUL`, `COM1`…) préfixés par `_`, unicité sans tenir compte de la casse. `OutputKind = Dism` (script qui lance dism.exe) : sa sortie est analysée comme celle d'un `RunProcessAction` de même nature (progression, `Error: 0x…`). Une ligne `AVERTISSEMENT : …` devient un avertissement de l'étape ; `ScriptWarnings` enveloppe le script pour que chaque `Write-Warning` et chaque avertissement d'une cmdlet sorte ainsi, sur une seule ligne, quelles que soient la langue de Windows et la largeur de la console. `WARNING: …` est aussi reconnu dans la sortie de powershell.exe (script de l'utilisateur lancé par la construction). |
 | `WriteTextFileAction` | Représentabilité vérifiée **avant** toute écriture (ASCII strict). `Overwrite = false` : fichier existant conservé. Dossier parent créé. `Sensitive` : contenu jamais journalisé ; une erreur d'encodage ne cite pas le caractère fautif. |
-| `CopyAction` | Fichier (destination = chemin complet) ou dossier (contenu copié, sous-dossiers si `Recurse`). `Overwrite = false` : fichiers existants conservés. Source absente : échec. `Sensitive` : copie identique, mais le journal et l'aperçu signalent un contenu sensible, jamais journalisé. |
+| `CopyAction` | Fichier (destination = chemin complet ; avec `IntoExistingFolder`, un dossier existant reçoit le fichier sous son nom, sinon c'est une erreur) ou dossier (contenu copié, sous-dossiers si `Recurse`). `Overwrite = false` : fichiers existants conservés. Source absente : échec. `Sensitive` : copie identique, mais le journal et l'aperçu signalent un contenu sensible, jamais journalisé. |
 | `CreateDirectoryAction` | Création récursive. |
 | `DeletePathAction` | `IgnoreMissing` ; `TakeOwnership` : `takeown /F … /A [/R /D <oui localisé>]` puis `icacls … /grant *S-1-5-32-544:F [/T] /C /Q` (groupe Administrateurs par SID), échecs tolérés. La réponse « oui » de `takeown /D` dépend de la langue : elle est lue une fois dans l'invite de `choice` (`[O,N]?` → `O`), `Y` à défaut. `icacls /T` change les droits du contenu de la cible d'une jonction (vérifié sur Windows Server 2025), or les jonctions d'une image ont une cible absolue (`C:\Users\Public\Music`…), donc un dossier de l'ordinateur de construction : les liens du dossier sont supprimés **avant** (`IFileSystem.DeleteLinks`, avec prise de possession non récursive des seuls dossiers qui refusent) ; s'il en reste un, avertissement et aucune commande récursive. Chemin qui est lui-même un lien : seul le lien est supprimé, sans `takeown` ni `icacls`. |
 | `MessageAction` | `Info` → `Output` ; `Warning` → avertissement de l'étape. |
@@ -271,6 +273,9 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
   implémentation par défaut sans effet : une doublure ou une autre implémentation reste compatible.
 - `EnumerateFiles` : motif `*`/`?` insensible à la casse (`*.*` ou vide = tous), chemins complets triés, dossier absent →
   liste vide.
+- `WriteHeldText` : fichier neuf, relu puis tenu ouvert en lecture seule jusqu'à sa libération. Le script d'une étape ne peut donc
+  pas être remplacé entre son écriture et sa lecture par `powershell.exe` ; le script exporté fait de même (`Open-NtlHeldFile`).
+- `RestrictDirectory` : voir les droits de l'espace de travail, §9.
 
 ## 4. Export PowerShell : `PowerShellScriptExporter`
 
@@ -517,6 +522,15 @@ Les tests qui exigent Windows, DISM ou les droits d'administrateur sont ignorés
 - Les scripts PowerShell temporaires sont supprimés après succès ; après échec ils sont conservés pour le diagnostic
   (ils peuvent contenir ce que le planificateur y a mis : ne pas y placer de secret).
 - Les liens symboliques et jonctions ne sont jamais suivis par la copie ni par la suppression.
+- **Droits de l'espace de travail** (Windows, disque local) : SYSTEM et Administrateurs en accès complet, compte en cours en lecture
+  (complet s'il n'est pas élevé), rien d'hérité de la racine du disque, où tout compte peut écrire.
+  - `WorkspaceFolders.Names` liste les dossiers de NTLike. L'espace entier est réservé quand NTLike le crée ; s'il existait, ses seuls
+    dossiers le sont, avec leur contenu, avant la première étape. Le dossier des montages l'est sans son contenu : les droits des
+    fichiers d'une image montée font partie de l'image.
+  - Un dossier créé par un téléchargement (`WorkspaceFolders.Prepare`) ou pour le contenu sensible d'un script exporté l'est aussi. Un
+    dossier choisi ailleurs par l'utilisateur garde ses droits.
+  - `Templates/Execution/FolderRights.cs` est compilé avec NTLike et, par `Add-Type`, dans le script exporté : C# 5 seulement.
+  - Un disque sans droits, un lien ou un élément qui appartient à un autre compte donne une seule ligne dans le journal.
 - Le script exporté exige les droits d'administrateur par défaut et refuse un plan en erreur ; un script exporté avec
   `IncludeSensitiveContent`, ou signalant des données sensibles dans son aide, doit être protégé (droits d'accès) et
   supprimé après usage. Le Base64 n'est pas un chiffrement.
