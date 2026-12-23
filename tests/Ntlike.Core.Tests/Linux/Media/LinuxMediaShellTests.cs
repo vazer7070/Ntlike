@@ -13,7 +13,7 @@ public sealed class LinuxMediaShellTests : IDisposable
     [Fact]
     public void Added_files_follow_the_links_of_the_initramfs()
     {
-        if (!LinuxStepTrial.IsAvailable)
+        if (!LinuxStepTrial.IsAvailable || !File.Exists("/usr/bin/cpio"))
         {
             return;
         }
@@ -28,7 +28,7 @@ public sealed class LinuxMediaShellTests : IDisposable
     [Fact]
     public void Added_scripts_are_registered_after_those_of_the_image()
     {
-        if (!LinuxStepTrial.IsAvailable)
+        if (!LinuxStepTrial.IsAvailable || !File.Exists("/usr/bin/cpio"))
         {
             return;
         }
@@ -53,7 +53,7 @@ public sealed class LinuxMediaShellTests : IDisposable
     [Fact]
     public void An_unreadable_initramfs_keeps_the_files_as_given()
     {
-        if (!LinuxStepTrial.IsAvailable)
+        if (!LinuxStepTrial.IsAvailable || !File.Exists("/usr/bin/cpio"))
         {
             return;
         }
