@@ -55,6 +55,7 @@ Preset ─► PlanBuilder.Build ─► LinuxPlanBuilder
 | `desktop` | `Desktop` | `NTL-LDSK` | Bureau |
 | `files` | `Files` | `NTL-LFIC` | Fichiers |
 | `domain` | `Domain` | `NTL-LDOM` | Domaine |
+| `printers`, `shares` | `Devices` | `NTL-LDEV` | Bureau, Réseau et sécurité |
 | `software` | `Software` | `NTL-LSOF` | Logiciels |
 | `scripts` | `Scripts` | `NTL-LSCR` | Scripts |
 | `install` | `Install` | `NTL-LINS` | Installation |

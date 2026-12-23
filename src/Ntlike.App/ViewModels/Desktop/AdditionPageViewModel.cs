@@ -86,6 +86,17 @@ public abstract class AdditionPageViewModel : PageViewModel
     /// <summary>Le preset a été modifié par cette page.</summary>
     protected virtual void OnChanged() => Session.MarkDirty();
 
+    /// <summary>Un élément de cette liste a changé : les autres sont examinés aussi, leurs remarques peuvent en dépendre (noms en double).</summary>
+    protected void OnChanged(AdditionListViewModel list)
+    {
+        ArgumentNullException.ThrowIfNull(list);
+        OnChanged();
+        if (IsActive)
+        {
+            list.InspectAll(EditDelay);
+        }
+    }
+
     /// <summary>Le support, l'édition ou l'image montée a changé.</summary>
     protected virtual void OnSessionChanged()
     {

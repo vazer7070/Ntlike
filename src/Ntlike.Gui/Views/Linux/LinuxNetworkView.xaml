@@ -50,6 +50,9 @@
     <TabItem Header="{Binding Wifi.Header}">
       <ContentControl Content="{Binding Wifi}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
+    <TabItem Header="{Binding Shares.Header}">
+      <ContentControl Content="{Binding Shares}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
     <TabItem Header="{Binding Firewall.Header}">
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">

@@ -140,7 +140,7 @@ public sealed partial class AdditionListViewModel : ObservableObject
         return rows;
     }
 
-    internal void InspectAll() => Inspect(_items);
+    internal void InspectAll(TimeSpan delay = default) => Inspect(_items, delay);
 
     internal void CancelInspection() => _items.ForEach(i => i.CancelInspection());
 

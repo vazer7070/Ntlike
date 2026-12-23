@@ -259,7 +259,7 @@ public partial class PresetDocumentationTests
                 continue;
             }
 
-            Visit(node!, string.Empty);
+            Visit(node!["items"] ?? node, string.Empty);
 
             void Visit(JsonNode parent, string prefix)
             {

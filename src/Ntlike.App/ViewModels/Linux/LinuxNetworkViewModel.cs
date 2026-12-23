@@ -3,14 +3,16 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.ViewModels.Desktop;
+using Ntlike.App.ViewModels.Linux.Devices;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Linux.Devices;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Security;
 
 namespace Ntlike.App.ViewModels.Linux;
 
-/// <summary>Réseau, pare-feu, SSH et certificats (<c>linux.network</c>, <c>linux.security</c>).</summary>
+/// <summary>Réseau, partages, pare-feu, SSH et certificats (<c>linux.network</c>, <c>linux.shares</c>, <c>linux.security</c>).</summary>
 public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
 {
     private readonly LinuxSectionCheck _check;
@@ -51,7 +53,18 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
             Templates = LinuxFirewallRuleViewModel.Templates,
             TemplatesText = "Règle courante…",
         };
-        Lists = [Interfaces, Wifi, Firewall];
+        Shares = new AdditionListViewModel(
+            "Partages", "Aucun partage", AdditionSource.Of(() => Session.Preset.Linux.Shares, s => new LinuxShareViewModel(s, services)), () => OnChanged(Shares!))
+        {
+            CanDisable = false,
+            NameHeader = "Partage",
+            KindHeader = "Dossier",
+            ExtraHeader = "Accès",
+            Actions = [new("Ajouter", new RelayCommand(() => Shares!.Add([new LinuxShareOptions()])))],
+            Templates = LinuxShareViewModel.Templates,
+            TemplatesText = "Modèles",
+        };
+        Lists = [Interfaces, Wifi, Firewall, Shares];
 
         DnsServers = Texts("Serveurs DNS", () => Network.DnsServers);
         SearchDomains = Texts("Domaines de recherche", () => Network.SearchDomains);
@@ -96,6 +109,8 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
     public AdditionListViewModel Wifi { get; }
 
     public AdditionListViewModel Firewall { get; }
+
+    public AdditionListViewModel Shares { get; }
 
     public IReadOnlyList<Choice<LinuxNetworkRenderer>> Renderers { get; } = Choices.ForEnum<LinuxNetworkRenderer>(r => r switch
     {

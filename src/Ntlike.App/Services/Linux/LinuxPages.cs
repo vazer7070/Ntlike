@@ -8,6 +8,7 @@ public static class LinuxPages
 {
     private static readonly IssuePage Packages = new(nameof(LinuxPackagesViewModel), "Paquets");
     private static readonly IssuePage Network = new(nameof(LinuxNetworkViewModel), "Réseau et sécurité");
+    private static readonly IssuePage Desktop = new(nameof(LinuxDesktopViewModel), "Bureau");
     private static readonly IssuePage Software = new(nameof(LinuxSoftwareViewModel), "Logiciels");
 
     /// <summary>Une ligne par module, dans l'ordre de <see cref="Core.Linux.LinuxModules.All"/>.</summary>
@@ -24,9 +25,11 @@ public static class LinuxPages
         ("services", "LSVC", new IssuePage(nameof(LinuxServicesViewModel), "Services")),
         ("network", "LNET", Network),
         ("security", "LSEC", Network),
-        ("desktop", "LDSK", new IssuePage(nameof(LinuxDesktopViewModel), "Bureau")),
+        ("desktop", "LDSK", Desktop),
         ("files", "LFIC", new IssuePage(nameof(LinuxFilesViewModel), "Fichiers")),
         ("domain", "LDOM", new IssuePage(nameof(LinuxDomainViewModel), "Domaine")),
+        ("printers", "LDEV", Desktop),
+        ("shares", "LDEV", Network),
         ("software", "LSOF", Software),
         ("scripts", "LSCR", new IssuePage(nameof(LinuxScriptsViewModel), "Scripts")),
         ("firstBoot", "LFBT", Software),
