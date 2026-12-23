@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Serialization;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Downloads;
 
@@ -614,7 +615,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                     result = result with { Path = place(partial, result) };
                 }
 
-                AtomicFile.Move(partial, result.Path);
+                FileTree.Replace(partial, result.Path);
                 File.Delete(StatePath(_request.Destination));
             }
             catch (DownloadException ex) when (!ex.CanRetry)

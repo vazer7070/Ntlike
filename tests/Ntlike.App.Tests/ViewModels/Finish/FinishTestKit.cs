@@ -8,6 +8,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Finish;
 
@@ -99,7 +100,7 @@ internal sealed class FinishHost : IDisposable
             File.Delete(log);
         }
 
-        Directory.Delete(_folder, recursive: true);
+        TestFolder.Delete(_folder);
     }
 }
 

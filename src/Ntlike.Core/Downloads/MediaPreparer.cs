@@ -155,16 +155,16 @@ public sealed class MediaPreparer(IDismService dism)
         var isReplacing = Directory.Exists(mediaFolder);
         if (isReplacing)
         {
-            Directory.Move(mediaFolder, replaced);
+            FileTree.Move(mediaFolder, replaced);
         }
 
         try
         {
-            Directory.Move(work, mediaFolder);
+            FileTree.Move(work, mediaFolder);
         }
         catch when (isReplacing)
         {
-            Directory.Move(replaced, mediaFolder);
+            FileTree.Move(replaced, mediaFolder);
             throw;
         }
 

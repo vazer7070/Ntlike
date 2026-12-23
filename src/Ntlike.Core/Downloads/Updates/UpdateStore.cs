@@ -350,7 +350,7 @@ public sealed class UpdateStore
                     await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
                 }
 
-                File.Move(temporary, path, overwrite: true);
+                FileTree.Replace(temporary, path);
                 return true;
             }
             finally

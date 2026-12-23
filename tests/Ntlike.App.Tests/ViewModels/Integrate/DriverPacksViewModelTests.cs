@@ -5,6 +5,7 @@ using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Integrate;
 
@@ -28,7 +29,7 @@ public sealed class DriverPacksViewModelTests : IDisposable
     public void Dispose()
     {
         _host.Dispose();
-        Directory.Delete(_workspace, recursive: true);
+        TestFolder.Delete(_workspace);
     }
 
     private async Task<DriverPacksViewModel> OpenAsync(int? build = 26100)

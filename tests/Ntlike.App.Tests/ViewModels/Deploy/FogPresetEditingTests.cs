@@ -5,6 +5,7 @@ using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Deploy;
 
@@ -330,7 +331,7 @@ public class FogPresetEditingTests
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            TestFolder.Delete(folder);
         }
     }
 

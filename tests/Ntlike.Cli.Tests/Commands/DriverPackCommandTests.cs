@@ -76,7 +76,9 @@ public sealed class DriverPackCommandTests : IDisposable
     [Fact]
     public void Get_WinPE_OfAManufacturer()
     {
-        var folder = Run("get", "--manufacturer", "Dell", "--os", "PE 11", "-o", _directory.Path).Output.Trim();
+        var result = Run("get", "--manufacturer", "Dell", "--os", "PE 11", "-o", _directory.Path);
+        Assert.True(result.ExitCode == ExitCodes.Success, result.Errors);
+        var folder = result.Output.Trim();
         Assert.True(File.Exists(Path.Combine(folder, "network", "e1d.inf")));
         Assert.Equal(folder, Run("get", "Latitude 5450", "--os", "PE 11", "-o", _directory.Path).Output.Trim());
     }

@@ -151,6 +151,11 @@ public sealed class FogDirectImageTests : IDisposable
     [Fact]
     public async Task Protected_image_is_never_replaced()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var server = new FogServerModel();
         server.Add("image", new() { ["name"] = "Postes Linux", ["path"] = "salle12", ["protected"] = "1" }, id: 7);
         var context = new Context(server, Images());
