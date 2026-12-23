@@ -146,6 +146,10 @@ ntl_kernel_remove_one() {
             arch) pacman -Rdd --noconfirm "${NTL_FOUND[@]}" ;;
         esac
     fi
+    # Entrées du menu (BLS) que le retrait du paquet a laissées.
+    for name in /boot/loader/entries/*.conf /efi/loader/entries/*.conf /boot/efi/loader/entries/*.conf; do
+        if [ -f "$name" ] && grep -qE "^version[[:space:]]+${version//./\\.}[[:space:]]*$" "$name"; then unlink "$name"; fi
+    done
     # Modules construits ou copiés pour cette version, initramfs.
     if [ -d "/usr/lib/modules/${version:?}" ]; then rm -rf --one-file-system -- "/usr/lib/modules/${version:?}"; fi
     for name in "/boot/initrd.img-$version" "/boot/initramfs-$version.img" "/boot/initrd-$version" /boot/{vmlinuz,config,System.map}-"$version"; do if [ -f "$name" ]; then unlink "$name"; fi; done
