@@ -1,4 +1,5 @@
 using Ntlike.Core.Commands;
+using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.Publishing;
@@ -54,11 +55,7 @@ public static class LinuxPlanBuilder
             plan.Steps.AddRange(steps);
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
             plan.Steps.AddRange(LinuxNetworkModule.CreateArtifacts(context));
-            if (preset.Deployment.Fog is { Enabled: true, GenerateSnapins: true })
-            {
-                plan.Steps.AddRange(FogSnapinPlanner.CreateArtifacts(common));
-            }
-
+            plan.Steps.AddRange(DeploymentPlanner.CreateArtifacts(common));
             plan.Steps.AddRange(FogHostName.CreateArtifacts(common));
             plan.Steps.AddRange(FogDirectImagePlanner.Publish(context));
             plan.Steps.AddRange(FogPublishPlanner.Publish(common));

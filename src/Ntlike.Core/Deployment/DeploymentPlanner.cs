@@ -60,11 +60,17 @@ public static class DeploymentPlanner
 
     /// <summary>
     /// Fin du plan (étapes globales) : kit de déploiement réseau (partage, WinPE, ISO), artefacts FOG (kit de capture,
-    /// menu iPXE, snapins), scripts WDS, publication du partage puis, si demandé, import dans WDS.
+    /// menu iPXE, snapins), scripts WDS, publication du partage puis, si demandé, import dans WDS. Pour Linux, les snapins seulement :
+    /// le reste de son plan est dans <see cref="Ntlike.Core.Linux.Planning.LinuxPlanBuilder"/>.
     /// </summary>
     public static IEnumerable<PlanStep> CreateArtifacts(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (context.Preset.System == PresetSystem.Linux)
+        {
+            return context.Preset.Deployment.Fog is { Enabled: true, GenerateSnapins: true } ? FogSnapinPlanner.CreateArtifacts(context) : [];
+        }
+
         var kit = NetworkKitPlanner.Describe(context);
         var network = NetworkKitPlanner.CreateArtifacts(context, kit);
         var steps = new List<PlanStep>(network.Steps);

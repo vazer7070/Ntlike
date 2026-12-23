@@ -1543,7 +1543,7 @@ ntlike fog api delete host 12 --preset poste.ntlike.json
 ### `ntlike fog artifacts`
 
 Écrit les fichiers d'intégration à FOG, sans rien envoyer : `capture-kit` (préparation d'une machine de référence), `ipxe`
-(entrée de menu du WinPE), `snapins`. En plus des [options communes](#preset-source-et-espace-de-travail) :
+(entrée de menu du WinPE), `snapins`. D'un preset Linux, seulement les snapins. En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|

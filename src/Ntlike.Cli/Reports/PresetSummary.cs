@@ -263,7 +263,7 @@ internal static class PresetSummary
         yield return Value("Serveur", options.ServerUrl);
         yield return Value("Image", options.ImageName);
         yield return Statement(options.InstallClient, options.ClientKind == FogClientKind.Agent ? "Agent FOG installé dans l'image" : "Client FOG historique installé dans l'image");
-        yield return Statement(options.GenerateCaptureKit, "Kit de capture");
+        yield return Statement(preset.System == PresetSystem.Windows && options.GenerateCaptureKit, "Kit de capture");
         yield return Statement(options.GenerateIpxeMenu, "Menu iPXE");
         yield return Statement(options.GenerateSnapins, "Snapins");
         if (options.Publish is { Enabled: true } publish)
