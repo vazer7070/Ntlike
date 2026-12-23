@@ -92,17 +92,15 @@ public sealed partial class LinuxPackageModule : LinuxModule
             context.Warn("NTL-LPKG-112", "linux.packages.languages", "Aucune langue choisie : seul l'anglais reste.");
         }
 
-        if (context.Family == LinuxFamily.Arch)
+        if (context.Family == LinuxFamily.Arch && options.Upgrade == LinuxUpgrade.None && options.Install.Count + options.InstallGroups.Count > 0)
         {
-            if (options.Upgrade == LinuxUpgrade.None && options.Install.Count + options.InstallGroups.Count > 0)
-            {
-                context.Warn("NTL-LPKG-110", "linux.packages.upgrade", "Arch : un ajout sans mise à jour complète peut casser d'autres paquets.");
-            }
+            context.Warn("NTL-LPKG-110", "linux.packages.upgrade", "Arch : un ajout sans mise à jour complète peut casser d'autres paquets.");
+        }
 
-            if (options.Upgrade == LinuxUpgrade.Security || options.AutomaticUpdates == LinuxAutomaticUpdates.Security)
-            {
-                context.Warn("NTL-LPKG-111", options.Upgrade == LinuxUpgrade.Security ? "linux.packages.upgrade" : "linux.packages.automaticUpdates", "Arch ne distingue pas les correctifs de sécurité.");
-            }
+        var rolling = context.Family == LinuxFamily.Arch ? "Arch" : context.Image?.Distribution == "opensuse-tumbleweed" ? "Tumbleweed" : null;
+        if (rolling is not null && (options.Upgrade == LinuxUpgrade.Security || options.AutomaticUpdates == LinuxAutomaticUpdates.Security))
+        {
+            context.Warn("NTL-LPKG-111", options.Upgrade == LinuxUpgrade.Security ? "linux.packages.upgrade" : "linux.packages.automaticUpdates", $"{rolling} ne distingue pas les correctifs de sécurité.");
         }
     }
 
@@ -189,14 +187,14 @@ public sealed partial class LinuxPackageModule : LinuxModule
             yield return step;
         }
 
-        if (removal.ReachesBase)
+        if (removal.HasPackages)
         {
             yield return new LinuxStep
             {
                 Name = "packages-remove-last",
-                Title = "Retrait de paquets de base",
+                Title = "Derniers retraits",
                 Phase = PlanPhase.RemoveComponents,
-                Stage = LinuxStage.LastRemovals,
+                Stage = LinuxStage.BasePackages,
                 Body = "ntl_packages_remove_last",
                 IsLongRunning = true,
             };

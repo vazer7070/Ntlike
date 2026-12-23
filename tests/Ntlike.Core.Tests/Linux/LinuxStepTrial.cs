@@ -12,6 +12,10 @@ namespace Ntlike.Core.Tests.Linux;
 /// <summary>Exécute pour de vrai, avec bash, les étapes d'un preset Linux dont les chemins sont dans un dossier temporaire.</summary>
 internal sealed class LinuxStepTrial : IDisposable
 {
+    /// <summary>Un essai ne touche jamais aux paquets de la machine : un vrai gestionnaire l'arrête.</summary>
+    private static readonly string Guard = string.Concat(
+        new[] { "apt", "apt-get", "dnf", "dnf5", "yum", "zypper", "pacman", "snap", "flatpak" }.Select(m => $"{m}() {{ echo 'gestionnaire réel : {m}' >&2; kill $$; }}\n"));
+
     private readonly string _session = Directory.CreateTempSubdirectory("ntlike-etape-").FullName;
 
     /// <summary>Dossier qui tient lieu d'image.</summary>
@@ -58,7 +62,7 @@ internal sealed class LinuxStepTrial : IDisposable
             File.CreateSymbolicLink(Path.Combine(directory, "inputs", input.Name), input.HostPath);
         }
 
-        File.WriteAllText(Path.Combine(directory, "common.sh"), LinuxShell.Common());
+        File.WriteAllText(Path.Combine(directory, "common.sh"), LinuxShell.Common() + "\n" + Guard);
         File.WriteAllText(Path.Combine(directory, "step.sh"), script.Text());
         var secrets = string.Concat(script.Secrets.Select(s => $"{s.Key}={Convert.ToBase64String(Encoding.UTF8.GetBytes(s.Value))}\n"));
         return Bash($"NTL_DIR='{directory}' NTL_MOMENT=install bash '{directory}/step.sh'", secrets);
@@ -96,7 +100,7 @@ internal sealed class LinuxStepTrial : IDisposable
     public static string Functions(string tools, string commands)
     {
         var file = Path.GetTempFileName();
-        File.WriteAllText(file, LinuxShell.Common() + "\nNTL_FAMILY=debian NTL_MOMENT=image\n" + tools + "\n" + commands);
+        File.WriteAllText(file, LinuxShell.Common() + "\nNTL_FAMILY=debian NTL_MOMENT=image\n" + Guard + tools + "\n" + commands);
         var (code, text) = Bash($"bash -eu '{file}'");
         File.Delete(file);
         Assert.True(code == 0, text);

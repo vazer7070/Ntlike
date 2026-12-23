@@ -1,6 +1,8 @@
 # Dépôts de paquets : ajout avec contrôle de la clé, retrait, désactivation, miroirs, suites et sections, dépôts de construction.
 
-# État gardé pendant la construction : /var/lib/ntlike/repositories.
+# État gardé pendant la construction.
+NTL_REPOSITORIES=/var/lib/ntlike/repositories
+
 ntl_repositories_folder() {
     case $NTL_FAMILY in
         debian) echo /etc/apt/sources.list.d ;;
@@ -170,7 +172,7 @@ ntl_key_check() {
 # ntl_repository_add GENRE VALEUR… : name, url, suite, component…, architecture…, key ADRESSE, keyfile ENTRÉE, fingerprint, signature
 # automatic|required|packages|none, priority, enabled no, build yes, emptyfile CHEMIN, debconf RÉPONSE.
 ntl_repository_add() {
-    local work name url key keyfile fingerprint signature priority enabled suite path answer owner
+    local work name url key keyfile fingerprint signature priority enabled build suite path answer owner
     work=$(mktemp -d)
     ntl_pairs "$@" >"$work/request"
     name=$(ntl_values name "$work/request") url=$(ntl_repository_expand "$(ntl_values url "$work/request")")
@@ -198,7 +200,12 @@ ntl_repository_add() {
     elif [ -n "$key" ]; then ntl_repository_get "$key" "$work/key"; fi
     if [ -s "$work/key" ] && [ ! -e "$work/trusted" ]; then ntl_key_check "$name" "$work/key" "$fingerprint"; fi
 
-    if [ "$(ntl_values build "$work/request")" = yes ]; then mkdir -p /var/lib/ntlike/repositories; printf '%s\n' "$name" >>/var/lib/ntlike/repositories/build; fi
+    build=$(ntl_values build "$work/request")
+    if [ "$build" = yes ]; then
+        mkdir -p "$NTL_REPOSITORIES"
+        printf '%s\n' "$name" >>"$NTL_REPOSITORIES/build"
+        if [ ! -e "$NTL_REPOSITORIES/keys" ]; then ntl_keyring >"$NTL_REPOSITORIES/keys"; fi
+    fi
     case $NTL_FAMILY in
         debian) ntl_repository_debian ;;
         redhat | suse) ntl_repository_rpm ;;
@@ -240,7 +247,7 @@ ntl_repository_debian() {
         *.deb)
             case $url in http*) ntl_repository_get "$url" "$work/depot.deb"; url=$work/depot.deb ;; esac
             chmod 0755 "$work"
-            apt-get -y -q install "$url"
+            ntl_repository_package "$url"
             return 0 ;;
     esac
     components=$(ntl_values component "$work/request" | tr '\n' ' ')
@@ -291,9 +298,7 @@ ntl_repository_rpm() {
     case $url in
         *.rpm)
             case $url in http*) ntl_repository_get "$url" "$work/depot.rpm"; url=$work/depot.rpm ;; esac
-            if [ "$NTL_FAMILY" = suse ]; then ntl_zypper install --allow-unsigned-rpm "$url"
-            elif [ -n "$gpgkey" ]; then ntl_dnf install "$url"
-            else ntl_dnf install --nogpgcheck "$url"; fi
+            ntl_repository_package "$url"
             return 0 ;;
         *.repo)
             case $url in http*) ntl_repository_get "$url" "$work/depot.repo"; url=$work/depot.repo ;; esac
@@ -332,6 +337,121 @@ priority != "" && /^priority *=/ { next }
                 [ "$NTL_FAMILY" != suse ] || printf 'autorefresh=1\ntype=rpm-md\n'
             } | ntl_store "$file" ;;
     esac
+    [ "$build" != yes ] || ntl_repository_keys "$file"
+}
+
+# ntl_repository_package FICHIER : installe un paquet qui déclare des dépôts, et leur donne l'état et la priorité demandés. Pour un dépôt de
+# construction, le paquet et ces dépôts sont notés : ntl_repositories_finish les retire.
+# shellcheck disable=SC2154
+ntl_repository_package() {
+    local package file here='' files=()
+    if [ "$NTL_FAMILY" = debian ]; then package=$(dpkg-deb -f "$1" Package); else package=$(rpm -qp --nosignature --qf '%{NAME}\n' "$1"); fi
+    if ntl_installed "$package"; then here=1; fi
+    ntl_repository_files >"$work/before"
+    case $NTL_FAMILY in
+        debian) apt-get -y -q install "$1" ;;
+        suse) ntl_zypper install --allow-unsigned-rpm "$1" ;;
+        *) if [ -n "$gpgkey" ]; then ntl_dnf install "$1"; else ntl_dnf install --nogpgcheck "$1"; fi ;;
+    esac
+    if [ "$NTL_FAMILY" = debian ]; then dpkg -L "$package"; else rpm -ql "$package"; fi >"$work/owned"
+    while IFS= read -r file; do
+        if [ -e "$file" ] && { ! grep -qxF -- "$file" "$work/before" || grep -qxF -- "$file" "$work/owned"; }; then files+=("$file"); fi
+    done < <(ntl_repository_files)
+    [ "${#files[@]}" -gt 0 ] || return 0
+    if [ "$build" = yes ]; then
+        [ "$NTL_FAMILY" = debian ] || ntl_repository_keys "${files[@]}"
+        if [ -z "$here" ]; then
+            printf '%s\n' "$package" >>"$NTL_REPOSITORIES/packages"
+            ntl_lines "${files[@]}" >>"$NTL_REPOSITORIES/created"
+        fi
+    fi
+    if [ -n "$priority" ] && [ "$NTL_FAMILY" = debian ]; then ntl_sources_hosts "${files[@]}" | ntl_sources_priority; fi
+    for file in "${files[@]}"; do
+        case $NTL_FAMILY:$enabled in debian:no) ntl_sources_edit "$file" disable 1 ;; *:no) ntl_repo_option "$file" enabled 0 ;; esac
+        case $NTL_FAMILY:$file in debian:* | *.service) ;; *) [ -z "$priority" ] || ntl_repo_option "$file" priority "$priority" ;; esac
+    done
+}
+
+# ntl_repo_option FICHIER CLÉ VALEUR : même valeur pour tous les dépôts d'un fichier .repo ; ceux de /usr sont réglés à part.
+ntl_repo_option() {
+    local id
+    case $1 in
+        /usr/*) while IFS= read -r id; do ntl_dnf_override "$id" "$2" "$3"; done < <(sed -nE 's/^\[([^]]+)\].*/\1/p' "$1") ;;
+        *)
+            ntl_awk -v key="$2" -v value="$3" '$0 ~ "^" key "[ \t]*=" { next } { print } /^\[/ { print key "=" value }' "$1" >"$1.new"
+            ntl_replace "$1" ;;
+    esac
+}
+
+# Serveurs des dépôts de ces fichiers, une ligne pour chacun, vide pour un dossier.
+ntl_sources_hosts() {
+    ntl_awk '/^[ \t]*#/ { next } { for (i = 1; i <= NF; i++) if ($i ~ /^[a-z+]+:\//) { host = $i; if (!sub(/^[a-z+]+:\/\//, "", host)) host = ""; sub(/[\/:].*/, "", host); if (!(host in seen)) print host; seen[host] = 1 } }' "$@"
+}
+
+# Priorité des dépôts des serveurs lus sur l'entrée.
+# shellcheck disable=SC2154
+ntl_sources_priority() {
+    local host
+    while IFS= read -r host; do printf 'Package: *\nPin: origin "%s"\nPin-Priority: %s\n\n' "$host" "$priority"; done | ntl_store "/etc/apt/preferences.d/$name"
+}
+
+# ---- Clés des dépôts de construction : celles qu'ils ont ajoutées à rpm ou à pacman partent avec eux.
+
+# Clés que rpm ou pacman connaît déjà.
+ntl_keyring() {
+    case $NTL_FAMILY in
+        redhat | suse) rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}\n' 'gpg-pubkey*' ;;
+        arch) if ntl_has gpg && [ -e /etc/pacman.d/gnupg ]; then gpg --homedir /etc/pacman.d/gnupg --no-permission-warning --batch --with-colons --list-keys 2>/dev/null | ntl_awk -F : '$1 == "pub" { main = 1 } $1 == "fpr" && main { print $10; main = 0 }' || true; fi ;;
+    esac
+}
+
+# Adresses des clés que désignent des fichiers .repo, une par ligne.
+ntl_repo_keys() {
+    local base version=$NTL_VERSION
+    base=$(uname -m)
+    # dnf ne connaît que la version majeure ; zypper garde la mineure.
+    [ "$NTL_FAMILY" != redhat ] || version=${version%%.*}
+    ntl_awk -v version="$version" -v base="$base" '
+/^[^ \t#]/ { inside = /^gpgkey[ \t]*=/; sub(/^gpgkey[ \t]*=/, "") }
+inside && !/^[ \t]*#/ {
+    n = split($0, words, /[ \t\r,]+/); major = version; sub(/[.].*/, "", major)
+    for (i = 1; i <= n; i++) if (words[i] ~ /:\//) { gsub(/[$][{]?releasever_major[}]?/, major, words[i]); gsub(/[$][{]?releasever[}]?/, version, words[i]); gsub(/[$][{]?basearch[}]?/, base, words[i]); if (!seen[words[i]]++) print words[i] }
+}' "$@"
+}
+
+# ntl_repository_keys FICHIER… : note l'empreinte des clés de ces dépôts ; le gestionnaire ne les prend qu'au premier paquet.
+# shellcheck disable=SC2154
+ntl_repository_keys() {
+    local address file
+    while IFS= read -r address; do
+        file=${address#file://}
+        case $address in http*) file=$work/used; (ntl_repository_get "$address" "$file") >/dev/null 2>&1 || continue ;; esac
+        if [ -e "$file" ]; then ntl_key_fingerprints "$file"; fi
+    done < <(ntl_repo_keys "$@") >>"$NTL_REPOSITORIES/prints"
+}
+
+# Retire les clés notées, sauf celles d'avant la construction et celles des dépôts qui restent.
+ntl_repository_keys_forget() {
+    local print known address files=() file
+    [ -s "$NTL_REPOSITORIES/prints" ] || return 0
+    if [ "$NTL_FAMILY" != arch ]; then
+        while IFS= read -r file; do [ ! -e "$file" ] || files+=("$file"); done < <(ntl_repository_files)
+        if [ "${#files[@]}" -gt 0 ]; then
+            while IFS= read -r address; do file=${address#file://}; if [ -e "$file" ]; then ntl_key_fingerprints "$file"; fi; done < <(ntl_repo_keys "${files[@]}") >"$NTL_REPOSITORIES/used"
+        fi
+    fi
+    : >>"$NTL_REPOSITORIES/used"
+    while IFS= read -r print; do
+        if grep -qxF -- "$print" "$NTL_REPOSITORIES/used"; then continue; fi
+        while IFS= read -r known; do
+            case $NTL_FAMILY:${known^^} in
+                arch:"$print") pacman-key --delete "$print" >/dev/null 2>&1 || ntl_warn "Clé non retirée : $print" ;;
+                # rpm 6 écrit l'empreinte entière, les précédents ses huit derniers chiffres.
+                *:GPG-PUBKEY-"$print"-* | *:GPG-PUBKEY-"${print: -8}"-*) rpm -e "$known" || ntl_warn "Clé non retirée : $print" ;;
+            esac
+        done < <(ntl_keyring | grep -vxF -f "$NTL_REPOSITORIES/keys" || true)
+    done < <(sort -u "$NTL_REPOSITORIES/prints")
+    if [ "$NTL_FAMILY" = arch ]; then gpgconf --homedir /etc/pacman.d/gnupg --kill all 2>/dev/null || true; fi
 }
 
 # Le nom du dépôt est celui de sa base ; avec une priorité, il passe avant ceux de la distribution.
@@ -343,6 +463,7 @@ ntl_repository_arch() {
         code=0
         if [ -e /etc/pacman.d/gnupg/pubring.gpg ] || [ -e /etc/pacman.d/gnupg/pubring.kbx ]; then pacman-key --init || code=$?
         else pacman-key --init && pacman-key --populate || code=$?; fi
+        [ "$build" != yes ] || ntl_key_fingerprints "$work/key" >>"$NTL_REPOSITORIES/prints"
         [ "$code" != 0 ] || pacman-key --add "$work/key" || code=$?
         while [ "$code" = 0 ] && IFS= read -r print; do pacman-key --lsign-key "$print" || code=$?; done < <(ntl_key_fingerprints "$work/key")
         gpgconf --homedir /etc/pacman.d/gnupg --kill all || true
@@ -417,16 +538,45 @@ END { flush() }' "$file" >"$file.new"
 
 # ntl_repositories_change remove|disable|enable MOTIF…
 ntl_repositories_change() {
-    local mode=$1 before pattern
+    local mode=$1 pattern absent=()
     shift
-    before=$(ntl_repositories_print)
+    # Lu avant tout changement : un motif peut désigner des dépôts qu'un autre motif a déjà retirés.
+    for pattern in "$@"; do ntl_repository_known "$pattern" || absent+=("$pattern"); done
     case $NTL_FAMILY in
         debian) ntl_sources_change "$mode" "$@" ;;
         redhat | suse) ntl_repos_change "$mode" "$@" ;;
         arch) ntl_sections_change /etc/pacman.conf "$mode" address "$@" ;;
     esac
-    [ "$before" = "$(ntl_repositories_print)" ] || return 0
-    for pattern in "$@"; do ntl_warn "Dépôt absent$([ "$mode" != enable ] || echo ' ou déjà actif') : $pattern"; done
+    for pattern in "${absent[@]}"; do ntl_warn "Dépôt absent : $pattern"; done
+}
+
+# ntl_repository_known MOTIF : vrai s'il désigne un dépôt de l'image, actif ou non, par les mêmes règles que les fonctions qui les changent.
+ntl_repository_known() {
+    local file name address=$1
+    case $address in ppa:*) address=/${address#ppa:}/ ;; esac
+    while IFS= read -r file; do
+        [ -e "$file" ] || continue
+        name=${file##*/}
+        case $NTL_FAMILY in
+            debian) if ntl_named "${name%.*}" "$1" || ntl_named "$name" "$1"; then return 0; fi ;;
+            redhat | suse) if ntl_named "${name%.*}" "$1"; then return 0; fi ;;
+        esac
+        if NTL_PATTERNS=$address ntl_awk "$NTL_REPOSITORY_AWK"'
+/^#?\[/ { name = $0; gsub(/^#?\[|\].*$/, "", name); if (name != "options" && name != "main" && named(name)) found = 1 }
+(/^#?(baseurl|mirrorlist|metalink|Server|Include)[ \t]*=/ && addressed($0)) || ((/^[ \t]*#*[ \t]*deb/ || tolower($0) ~ /^uris:/) && addressed($0 "/")) { found = 1 }
+END { exit !found }' "$file"; then return 0; fi
+    done < <(ntl_repository_files)
+    return 1
+}
+
+# Fichiers de dépôts de l'image.
+ntl_repository_files() {
+    case $NTL_FAMILY in
+        debian) ntl_lines /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources ;;
+        redhat) ntl_lines /etc/yum.repos.d/*.repo /usr/share/dnf5/repos.d/*.repo ;;
+        suse) ntl_lines /etc/zypp/repos.d/*.repo /etc/zypp/services.d/*.service ;;
+        arch) ntl_lines /etc/pacman.conf ;;
+    esac
 }
 
 # Noms et contenu de tous les fichiers de dépôts, pour voir si quelque chose a changé.
@@ -449,6 +599,30 @@ ntl_named() {
     return 1
 }
 
+# ntl_sources_edit FICHIER remove|disable|enable 0|1 MOTIF… : dépôts d'un fichier, tous avec 1, sinon ceux dont l'adresse répond.
+ntl_sources_edit() {
+    local file=$1 mode=$2 whole=$3
+    shift 3
+    case $file in
+        *.sources) NTL_PATTERNS=$(ntl_lines "$@") ntl_awk -v mode="$mode" -v whole="$whole" 'BEGIN { RS = ""; ORS = "\n\n" }'"$NTL_REPOSITORY_AWK"'
+{
+    uris = ""; n = split($0, lines, "\n"); text = ""
+    for (i = 1; i <= n; i++) {
+        if (tolower(lines[i]) ~ /^uris:/) uris = lines[i] "/"
+        if (tolower(lines[i]) !~ /^enabled:/) text = text (text == "" ? "" : "\n") lines[i]
+    }
+    if (uris == "" || !(whole + 0 || addressed(uris))) { print; next }
+    if (mode == "disable") print "Enabled: no\n" text
+    if (mode == "enable") print text
+}' "$file" >"$file.new" ;;
+        *) NTL_PATTERNS=$(ntl_lines "$@") ntl_awk -v mode="$mode" -v whole="$whole" "$NTL_REPOSITORY_AWK"'
+mode == "enable" { if (/^[ \t]*#+[ \t]*deb[ \t]/ && !/cdrom:/ && (whole + 0 || addressed($0 "/"))) sub(/^[ \t]*#+[ \t]*/, ""); print; next }
+/^[ \t]*deb/ && (whole + 0 || addressed($0 "/")) { if (mode == "disable") print "# " $0; next }
+{ print }' "$file" >"$file.new" ;;
+    esac
+    ntl_replace "$file"
+}
+
 ntl_sources_change() {
     local mode=$1 file name whole patterns=()
     shift
@@ -464,24 +638,7 @@ ntl_sources_change() {
             rm -f -- "${file:?}" "/etc/apt/preferences.d/${name%.*}"
             continue
         fi
-        case $file in
-            *.sources) NTL_PATTERNS=$(ntl_lines "${patterns[@]}") ntl_awk -v mode="$mode" -v whole="$whole" 'BEGIN { RS = ""; ORS = "\n\n" }'"$NTL_REPOSITORY_AWK"'
-{
-    uris = ""; n = split($0, lines, "\n"); text = ""
-    for (i = 1; i <= n; i++) {
-        if (tolower(lines[i]) ~ /^uris:/) uris = lines[i] "/"
-        if (tolower(lines[i]) !~ /^enabled:/) text = text (text == "" ? "" : "\n") lines[i]
-    }
-    if (uris == "" || !(whole + 0 || addressed(uris))) { print; next }
-    if (mode == "disable") print "Enabled: no\n" text
-    if (mode == "enable") print text
-}' "$file" >"$file.new" ;;
-            *) NTL_PATTERNS=$(ntl_lines "${patterns[@]}") ntl_awk -v mode="$mode" -v whole="$whole" "$NTL_REPOSITORY_AWK"'
-mode == "enable" { if (/^[ \t]*#+[ \t]*deb[ \t]/ && !/cdrom:/ && (whole + 0 || addressed($0 "/"))) sub(/^[ \t]*#+[ \t]*/, ""); print; next }
-/^[ \t]*deb/ && (whole + 0 || addressed($0 "/")) { if (mode == "disable") print "# " $0; next }
-{ print }' "$file" >"$file.new" ;;
-        esac
-        ntl_replace "$file"
+        ntl_sources_edit "$file" "$mode" "$whole" "${patterns[@]}"
         if [ "$mode" = remove ] && [ "$file" != /etc/apt/sources.list ] && ! grep -q '[^[:space:]]' "$file"; then rm -f -- "${file:?}"; fi
     done
 }
@@ -707,28 +864,46 @@ END { flush() }'
 # ---- Ce qui ne sert qu'à la construction
 
 ntl_repositories_save() {
-    local copy=/var/lib/ntlike/repositories/files$1
+    local copy=$NTL_REPOSITORIES/files$1
     if [ -e "$copy" ] || [ -e "$copy.absent" ]; then return 0; fi
     mkdir -p "$(dirname "$copy")"
     if [ -e "$1" ]; then cp -a -- "$1" "$copy"; else : >"$copy.absent"; fi
 }
 
+# Paquets qui déclaraient un dépôt de construction, avec ce qu'ils avaient amené. Un paquet dont un autre a besoin reste, sans ses dépôts.
+ntl_repository_packages_forget() {
+    local work name file
+    [ -e "$NTL_REPOSITORIES/packages" ] || return 0
+    work=$(mktemp -d)
+    while IFS= read -r name; do
+        ntl_installed "$name" || continue
+        printf 'remove\t%s\n' "$name" >"$work/request"
+        ntl_packages_table >"$work/table"
+        ntl_packages_effect "$work/table" <"$work/request" >"$work/effect"
+        if grep -q '^dependent	' "$work/effect"; then ntl_warn "Paquet gardé, d'autres en dépendent : $name"; else ntl_apply_effect "$work"; fi
+    done <"$NTL_REPOSITORIES/packages"
+    while IFS= read -r file; do rm -f -- "${file:?}" "$file.rpmsave"; done <"$NTL_REPOSITORIES/created"
+    rm -rf -- "${work:?}"
+}
+
 # Dernière étape : retire les dépôts de construction et rend au poste les serveurs de sa distribution.
 ntl_repositories_finish() {
     local name file copy
-    [ -d /var/lib/ntlike/repositories ] || return 0
+    [ -d "$NTL_REPOSITORIES" ] || return 0
     while IFS= read -r copy; do
-        file=${copy#/var/lib/ntlike/repositories/files}
+        file=${copy#"$NTL_REPOSITORIES/files"}
         case $file in *.absent) file=${file%.absent}; rm -f -- "/etc/${file#/etc/}" ;; *) cp -a --remove-destination -- "$copy" "$file" ;; esac
-    done < <(shopt -s globstar nullglob dotglob; for copy in /var/lib/ntlike/repositories/files/**; do if [ -f "$copy" ]; then printf '%s\n' "$copy"; fi; done)
-    if [ -e /var/lib/ntlike/repositories/build ]; then
+    done < <(shopt -s globstar nullglob dotglob; for copy in "$NTL_REPOSITORIES"/files/**; do if [ -f "$copy" ]; then printf '%s\n' "$copy"; fi; done)
+    ntl_repository_packages_forget
+    if [ -e "$NTL_REPOSITORIES/build" ]; then
         while IFS= read -r name; do
             [ -n "$name" ] || continue
             rm -f -- "/etc/apt/sources.list.d/${name:?}.sources" "/etc/apt/preferences.d/${name:?}" "/etc/apt/keyrings/${name:?}.asc" "/etc/apt/keyrings/${name:?}.gpg" \
                 "/etc/yum.repos.d/${name:?}.repo" "/etc/zypp/repos.d/${name:?}.repo" "/etc/pki/rpm-gpg/RPM-GPG-KEY-${name:?}"
             if [ "$NTL_FAMILY" = arch ]; then ntl_sections_change /etc/pacman.conf remove section "$name"; fi
-        done </var/lib/ntlike/repositories/build
+        done <"$NTL_REPOSITORIES/build"
+        ntl_repository_keys_forget
     fi
-    rm -rf -- /var/lib/ntlike/repositories
-    rmdir /var/lib/ntlike 2>/dev/null || true
+    rm -rf -- "${NTL_REPOSITORIES:?}"
+    rmdir "${NTL_REPOSITORIES%/*}" 2>/dev/null || true
 }

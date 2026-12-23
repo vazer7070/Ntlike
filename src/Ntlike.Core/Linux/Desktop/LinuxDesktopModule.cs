@@ -179,7 +179,6 @@ public sealed partial class LinuxDesktopModule : LinuxModule
             lines.AddRange(options.DefaultApplications.Select(a => $"Ouvrir {a.Type} avec {a.Application}"));
         }
 
-        Shortcuts(context, options, body, inputs, lines);
         if (options.Fonts.Count > 0)
         {
             var fonts = options.Fonts.Select((f, i) => (Input: Input(context, Number("desktop-font", i), f, PresetPath.Index("linux.desktop.fonts", i)), File: f)).ToList();
@@ -217,6 +216,11 @@ public sealed partial class LinuxDesktopModule : LinuxModule
                 Lines = lines,
                 Inputs = inputs,
             };
+        }
+
+        if (options.Shortcuts.Count > 0)
+        {
+            yield return Shortcuts(context, options);
         }
     }
 
@@ -286,8 +290,12 @@ public sealed partial class LinuxDesktopModule : LinuxModule
         }
     }
 
-    private static void Shortcuts(LinuxPlanContext context, LinuxDesktopOptions options, List<string> body, List<LinuxInput> inputs, List<string> lines)
+    /// <summary>Raccourcis, après les fichiers, les logiciels et les scripts : leur commande dépend de ce qu'est la cible.</summary>
+    private static LinuxStep Shortcuts(LinuxPlanContext context, LinuxDesktopOptions options)
     {
+        var body = new List<string>();
+        var inputs = new List<LinuxInput>();
+        var lines = new List<string>();
         var known = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < options.Shortcuts.Count; i++)
         {
@@ -307,13 +315,20 @@ public sealed partial class LinuxDesktopModule : LinuxModule
             }
 
             body.Add(Call("ntl_desktop_shortcut", [file, shortcut.Name, shortcut.Target.Trim(), icon, shortcut.Terminal ? "true" : "false", shortcut.InMenu ? "1" : string.Empty, shortcut.OnDesktop ? "1" : string.Empty]));
-            lines.Add($"Raccourci {shortcut.Name} : {shortcut.Target}");
+            lines.Add($"{shortcut.Name} : {shortcut.Target}");
         }
 
-        if (options.Shortcuts.Count > 0)
+        body.AddRange(["ntl_desktop_shortcuts_end", "ntl_desktop_finish"]);
+        return new LinuxStep
         {
-            body.Add("ntl_desktop_shortcuts_end");
-        }
+            Name = "desktop-shortcuts",
+            Title = "Raccourcis",
+            Phase = PlanPhase.Settings,
+            Stage = LinuxStage.Deployment,
+            Body = string.Join('\n', body),
+            Lines = lines,
+            Inputs = inputs,
+        };
     }
 
     private static void Login(LinuxPlanContext context, LinuxDesktopOptions options, List<string> body, List<string> lines)

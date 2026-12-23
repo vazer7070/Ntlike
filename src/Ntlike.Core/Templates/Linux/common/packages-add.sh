@@ -21,14 +21,23 @@ ntl_zypper() {
     local code=0 options=(--non-interactive --gpg-auto-import-keys)
     [ "$NTL_MOMENT" != image ] || options+=(--cache-dir "$NTL_PACKAGE_CACHE/zypp")
     zypper "${options[@]}" "$@" || code=$?
-    case $code in
+    [ "$code" != 104 ] || ntl_fail "Paquets introuvables dans les dépôts."
+    ntl_zypper_code "$code"
+}
+
+# ntl_zypper_code CODE : rend ce code, ou 0 si zypper a fait ce qui est demandé.
+ntl_zypper_code() {
+    case $1 in
         0 | 100 | 101 | 102 | 103) ;;
-        104) ntl_fail "Paquets introuvables dans les dépôts." ;;
         106) ntl_warn "Un dépôt n'a pas pu être lu." ;;
         107) ntl_warn "Un script de paquet a échoué." ;;
-        *) return "$code" ;;
+        *) return "$1" ;;
     esac
 }
+
+# Fichiers rpm dont rien ne manque : ils s'installent sans dépôt.
+ntl_rpm_complete() { rpm -U --test --replacepkgs --oldpackage --nosignature "$@" >/dev/null 2>&1; }
+ntl_rpm_files() { rpm -Uvh --replacepkgs --oldpackage --nosignature "$@"; }
 
 ntl_pacman_add() {
     if [ "$NTL_MOMENT" = image ]; then
@@ -163,10 +172,10 @@ ntl_packages_files() {
             if ! apt-get -s install "${files[@]}" >/dev/null 2>&1; then ntl_apt_update; fi
             apt-get -y -q --allow-downgrades install "${files[@]}" ;;
         redhat)
-            if rpm -U --test --replacepkgs --oldpackage --nosignature "${files[@]}" >/dev/null 2>&1; then rpm -Uvh --replacepkgs --oldpackage --nosignature "${files[@]}"
+            if ntl_rpm_complete "${files[@]}"; then ntl_rpm_files "${files[@]}"
             else ntl_dnf install --nogpgcheck "${files[@]}"; fi ;;
         suse)
-            if rpm -U --test --replacepkgs --oldpackage --nosignature "${files[@]}" >/dev/null 2>&1; then rpm -Uvh --replacepkgs --oldpackage --nosignature "${files[@]}"
+            if ntl_rpm_complete "${files[@]}"; then ntl_rpm_files "${files[@]}"
             else ntl_zypper install --auto-agree-with-licenses --allow-unsigned-rpm "${files[@]}"; fi ;;
         arch) ntl_pacman_add -U "${files[@]}" ;;
     esac
@@ -199,9 +208,11 @@ ntl_packages_upgrade() {
             apt-get -y -q -o Dir::Etc::Preferences="$pins/security" -o Dir::Etc::PreferencesParts="$pins/none" --with-new-pkgs upgrade
             rm -rf -- "${pins:?}" ;;
         redhat:all) ntl_dnf upgrade ;;
-        redhat:security) ntl_dnf --security upgrade ;;
+        redhat:security) ntl_dnf upgrade --security ;;
         suse:all) if [ "$NTL_ID" = opensuse-tumbleweed ]; then ntl_zypper dist-upgrade --auto-agree-with-licenses; else ntl_zypper update --auto-agree-with-licenses; fi ;;
-        suse:security) ntl_zypper patch --auto-agree-with-licenses --category security ;;
+        suse:security)
+            if [ "$NTL_ID" = opensuse-tumbleweed ]; then ntl_warn "Tumbleweed ne distingue pas les correctifs de sécurité."
+            else ntl_zypper patch --auto-agree-with-licenses --category security; fi ;;
         arch:all) ntl_pacman_add -Su ;;
         arch:security) ntl_warn "Arch ne distingue pas les correctifs de sécurité." ;;
     esac
@@ -435,63 +446,135 @@ ntl_exclude_arch() {
 
 # ntl_languages_add CODE… : traductions de ce qui est installé, dictionnaires et polices.
 ntl_languages_add() {
-    local code short names=() file
+    local code short country pair work kind names name found=() told
     ntl_packages_refresh
+    work=$(mktemp -d)
     for code in "$@"; do
-        short=$(printf '%s' "${code%%[_.@-]*}" | tr '[:upper:]' '[:lower:]')
-        case $NTL_FAMILY in
-            debian)
-                names+=("language-pack-$short" "manpages-$short" "hunspell-$short" "task-$(ntl_language_name "$short")")
-                if ntl_installed gnome-shell; then names+=("language-pack-gnome-$short" "gnome-user-docs-$short"); fi
-                if ntl_installed plasma-workspace; then names+=("language-pack-kde-$short" "kde-l10n-$short"); fi
-                if ntl_installed libreoffice-common; then names+=("libreoffice-l10n-$short" "libreoffice-help-$short"); fi
-                if ntl_installed firefox-esr; then names+=("firefox-esr-l10n-$short"); fi
-                if ntl_installed thunderbird; then names+=("thunderbird-l10n-$short" "thunderbird-locale-$short"); fi
-                if ntl_has check-language-support; then
-                    while IFS= read -r file; do names+=("$file"); done < <(check-language-support -l "$code" 2>/dev/null | tr ' ' '\n' | grep . || true)
-                fi ;;
-            redhat) names+=("langpacks-$short" "glibc-langpack-$short") ;;
-            suse) if ntl_zypper addlocale "$short"; then ntl_zypper install-new-recommends --auto-agree-with-licenses || true; fi; names+=("hunspell-$short" "myspell-$short") ;;
-            arch)
-                names+=("hunspell-$short" "man-pages-$short")
-                for file in firefox thunderbird; do if ntl_installed "$file"; then names+=("$file-i18n-$(printf '%s' "$code" | tr 'A-Z_' 'a-z-')" "$file-i18n-$short"); fi; done
-                for file in libreoffice-fresh libreoffice-still; do if ntl_installed "$file"; then names+=("$file-$short"); fi; done ;;
-        esac
+        code=${code%%[.@]*}; code=${code//-/_}
+        short=${code%%_*}; short=${short,,}
+        country=${code##*_}; country=${country,,}
+        # Le chinois s'écrit de deux façons : sans pays, il est simplifié.
+        case $short:$country in zh:zh | zh:hans) country=cn ;; zh:hant) country=tw ;; esac
+        if [ "$country" = "$short" ] && [[ $code != *_* ]]; then country=''; fi
+        pair=$short${country:+_${country^^}}
+        "ntl_languages_$NTL_FAMILY" | sed "s/^/$pair /" >>"$work/wanted"
+        [ "$NTL_FAMILY" != suse ] || ntl_zypper addlocale "$pair" || ntl_warn "Traductions non ajoutées : $pair"
     done
-    ntl_install_known "${names[@]}"
+    [ "$NTL_FAMILY" != suse ] || ntl_zypper install-new-recommends --auto-agree-with-licenses || true
+    ntl_packages_known < <(cut -d ' ' -f 3- "$work/wanted" | tr ' ' '\n' | grep . | LC_ALL=C sort -u) >"$work/known"
+    # Chaque ligne : langue, genre, puis des noms du plus précis au plus général ; le premier que les dépôts connaissent est pris.
+    while read -r pair kind names; do
+        for name in $names; do
+            if ! grep -qxF -- "$name" "$work/known"; then continue; fi
+            found+=("$name")
+            [ "$kind" != text ] || printf '%s\n' "$pair" >>"$work/translated"
+            break
+        done
+    done <"$work/wanted"
+    [ "${#found[@]}" -eq 0 ] || ntl_languages_install "${found[@]}"
+    : >>"$work/translated"
+    while read -r pair; do
+        # L'anglais est la langue d'origine.
+        case $pair in en | en_*) continue ;; esac
+        told=''
+        if [ "$NTL_FAMILY" = suse ]; then ! ntl_languages_known_suse "$pair" || told=1; fi
+        [ -n "$told" ] || grep -qxF -- "$pair" "$work/translated" || ntl_warn "Aucune traduction trouvée : $pair"
+    done < <(cut -d ' ' -f 1 "$work/wanted" | sort -u)
+    rm -rf -- "${work:?}"
 }
 
-# Nom anglais d'une langue, pour les tâches de Debian.
+# ntl_languages_names GENRE SÉPARATEUR PRÉFIXE… : une ligne pour chaque préfixe, « text » pour une traduction, « word » pour le reste.
+ntl_languages_names() {
+    local kind=$1 mark=$2 prefix end ends=()
+    shift 2
+    [ -z "$country" ] || ends+=("$short$mark$country")
+    case $short:$country in
+        zh:tw | zh:hk | zh:mo) ends+=("zh${mark}hant" "zh${mark}tw") ;;
+        zh:*) ends+=("zh${mark}hans" "zh${mark}cn") ;;
+    esac
+    ends+=("$short")
+    # Pays pris quand rien n'existe pour la langue seule ; les mots du Portugal ne sont pas ceux du Brésil.
+    case $short:$country in
+        en:*) ends+=("en${mark}us") ;;
+        sv:*) ends+=("sv${mark}se") ;;
+        zh:* | pt:?*) ;;
+        *) ends+=("$short$mark$short") ;;
+    esac
+    for prefix in "$@"; do
+        printf '%s' "$kind"
+        for end in "${ends[@]}"; do printf ' %s-%s' "$prefix" "$end"; done
+        echo
+    done
+}
+
+ntl_languages_debian() {
+    local name
+    ntl_languages_names text - language-pack
+    printf 'text'; for name in $(ntl_language_name "$short" "$country"); do printf ' task-%s' "$name"; done; echo
+    ntl_languages_names word - manpages hunspell
+    if ntl_installed gnome-shell; then ntl_languages_names text - language-pack-gnome gnome-user-docs; fi
+    if ntl_installed plasma-workspace; then ntl_languages_names text - language-pack-kde kde-l10n; fi
+    if ntl_installed libreoffice-common; then ntl_languages_names text - libreoffice-l10n libreoffice-help; fi
+    if ntl_installed firefox-esr; then ntl_languages_names text - firefox-esr-l10n; fi
+    if ntl_installed thunderbird; then ntl_languages_names text - thunderbird-l10n thunderbird-locale; fi
+    if ntl_has check-language-support; then
+        for name in $(check-language-support -l "$pair" 2>/dev/null || true); do printf 'word %s\n' "$name"; done
+    fi
+}
+
+ntl_languages_redhat() {
+    printf 'text langpacks-%s langpacks-%s\n' "$pair" "$short"
+    printf 'word glibc-langpack-%s\n' "$short"
+}
+
+ntl_languages_suse() {
+    printf 'word myspell-%s myspell-%s hunspell-%s\n' "$pair" "$short" "$short"
+}
+
+ntl_languages_arch() {
+    local name
+    ntl_languages_names text _ man-pages
+    ntl_languages_names word _ hunspell
+    for name in firefox thunderbird; do if ntl_installed "$name"; then ntl_languages_names text - "$name-i18n"; fi; done
+    for name in libreoffice-fresh libreoffice-still; do if ntl_installed "$name"; then ntl_languages_names text - "$name"; fi; done
+}
+
+# Vrai si les dépôts ont des paquets pour cette langue.
+ntl_languages_known_suse() {
+    zypper -q --non-interactive --no-refresh locales --packages "$1" "${1%%_*}" 2>/dev/null | ntl_awk '/^-+[+]/ { rows = 1; next } /^[ \t]*$/ { rows = 0 } rows { found = 1 } END { exit !found }'
+}
+
+ntl_languages_install() {
+    case $NTL_FAMILY in
+        debian) apt-get -y -q install "$@" ;;
+        redhat) ntl_dnf install "$@" ;;
+        suse) ntl_zypper install --auto-agree-with-licenses "$@" ;;
+        arch) ntl_pacman_add -S --needed "$@" ;;
+    esac
+}
+
+# Noms anglais d'une langue, pour les tâches de Debian.
 ntl_language_name() {
+    case $1:$2 in pt:br) echo brazilian-portuguese; return 0 ;; zh:tw | zh:hk | zh:mo) echo chinese-t; return 0 ;; zh:*) echo chinese-s; return 0 ;; en:gb) echo british-english ;; esac
     case $1 in
-        ar) echo arabic ;; bg) echo bulgarian ;; ca) echo catalan ;; cs) echo czech ;; da) echo danish ;; de) echo german ;; el) echo greek ;; es) echo spanish ;;
+        ar) echo arabic ;; bg) echo bulgarian ;; ca) echo catalan ;; cs) echo czech ;; da) echo danish ;; de) echo german ;; el) echo greek ;; en) echo english ;; es) echo spanish ;;
         eu) echo basque ;; fi) echo finnish ;; fr) echo french ;; he) echo hebrew ;; hu) echo hungarian ;; it) echo italian ;; ja) echo japanese ;; ko) echo korean ;;
         nl) echo dutch ;; nb | no) echo norwegian ;; pl) echo polish ;; pt) echo portuguese ;; ro) echo romanian ;; ru) echo russian ;; sk) echo slovak ;;
         sl) echo slovenian ;; sv) echo swedish ;; tr) echo turkish ;; uk) echo ukrainian ;; vi) echo vietnamese ;; *) echo "$1" ;;
     esac
 }
 
-# Ajoute ceux des paquets qui existent dans les dépôts, sans rien dire des autres.
-ntl_install_known() {
-    local name known=() all
-    [ $# -gt 0 ] || return 0
-    all=$(mktemp)
-    ntl_lines "$@" | sort -u >"$all"
+# Lit des noms triés, un par ligne, et rend ceux que les dépôts ou le système connaissent.
+ntl_packages_known() {
+    local name names=()
+    mapfile -t names
+    [ "${#names[@]}" -gt 0 ] || return 0
     case $NTL_FAMILY in
-        debian)
-            mapfile -t known < <(apt-cache pkgnames | sort -u | comm -12 "$all" - | while IFS= read -r name; do if apt-cache show --no-all-versions "$name" >/dev/null 2>&1; then printf '%s\n' "$name"; fi; done)
-            [ "${#known[@]}" -eq 0 ] || apt-get -y -q install "${known[@]}" ;;
-        redhat)
-            mapfile -t known <"$all"
-            ntl_dnf install "$([ -x /usr/bin/dnf5 ] && echo --skip-unavailable || echo --setopt=strict=0)" "${known[@]}" ;;
-        suse)
-            mapfile -t known < <(while IFS= read -r name; do if zypper -q --non-interactive --no-refresh search --match-exact "$name" >/dev/null 2>&1; then printf '%s\n' "$name"; fi; done <"$all")
-            [ "${#known[@]}" -eq 0 ] || ntl_zypper install --auto-agree-with-licenses "${known[@]}" ;;
-        arch)
-            mapfile -t known < <(while IFS= read -r name; do if pacman -Si "$name" >/dev/null 2>&1; then printf '%s\n' "$name"; fi; done <"$all")
-            [ "${#known[@]}" -eq 0 ] || ntl_pacman_add -S --needed "${known[@]}" ;;
+        debian) apt-cache pkgnames | LC_ALL=C sort -u | grep -xF -f <(ntl_lines "${names[@]}") | while IFS= read -r name; do if apt-cache show --no-all-versions "$name" >/dev/null 2>&1; then printf '%s\n' "$name"; fi; done || true ;;
+        redhat) { ntl_dnf -q repoquery --qf '%{name}\n' "${names[@]}" || true; for name in "${names[@]}"; do if rpm -q --quiet "$name"; then printf '%s\n' "$name"; fi; done; } | grep . | sort -u || true ;;
+        suse) for name in "${names[@]}"; do if zypper -q --non-interactive --no-refresh search --match-exact "$name" >/dev/null 2>&1; then printf '%s\n' "$name"; fi; done ;;
+        arch) for name in "${names[@]}"; do if pacman -Si "$name" >/dev/null 2>&1; then printf '%s\n' "$name"; fi; done ;;
     esac
-    rm -f "${all:?}"
 }
 
 # ---- Mises à jour faites seules par le poste
@@ -501,7 +584,13 @@ ntl_updates_automatic() {
     case $NTL_FAMILY in
         debian) ntl_updates_debian "$1" ;;
         redhat) ntl_updates_redhat "$1" ;;
-        suse) ntl_updates_timer "$1" 'zypper --non-interactive patch --auto-agree-with-licenses --category security' "zypper --non-interactive $([ "$NTL_ID" = opensuse-tumbleweed ] && echo dist-upgrade || echo update) --auto-agree-with-licenses" ;;
+        suse)
+            if [ "$NTL_ID" = opensuse-tumbleweed ]; then
+                [ "$1" != security ] || ntl_warn "Tumbleweed ne distingue pas les correctifs de sécurité : tout sera mis à jour."
+                ntl_updates_timer "$1" 'zypper --non-interactive dist-upgrade --auto-agree-with-licenses' 'zypper --non-interactive dist-upgrade --auto-agree-with-licenses'
+            else
+                ntl_updates_timer "$1" 'zypper --non-interactive patch --auto-agree-with-licenses --category security' 'zypper --non-interactive update --auto-agree-with-licenses'
+            fi ;;
         arch)
             [ "$1" != security ] || ntl_warn "Arch ne distingue pas les correctifs de sécurité : tout sera mis à jour."
             ntl_updates_timer "$1" 'pacman -Syu --noconfirm' 'pacman -Syu --noconfirm' ;;

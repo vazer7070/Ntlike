@@ -2,24 +2,37 @@
 
 # ntl_install PAQUET… : installe des paquets des dépôts ou des fichiers .deb, .rpm, .pkg.tar.zst, avec leurs dépendances.
 ntl_install() {
+    local code=0
+    case $1 in /*) if ntl_install_files "$@"; then return 0; fi ;; esac
     ntl_network_wait || ntl_warn 'Réseau absent.'
     case $NTL_FAMILY in
         debian)
-            local apt=(env DEBIAN_FRONTEND=noninteractive apt-get -y -q -o DPkg::Lock::Timeout=600 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dpkg::Options::=--force-confold)
-            # Un fichier sans dépendance absente s'installe sans dépôt : les listes ne sont relues qu'après un échec.
-            if [ -n "$(find /var/lib/apt/lists -maxdepth 1 -name '*Packages*' -print -quit 2>/dev/null)" ] || [ "${1#/}" != "$1" ]; then
-                if "${apt[@]}" install "$@"; then return 0; fi
+            if [ -n "$(find /var/lib/apt/lists -maxdepth 1 -name '*Packages*' -print -quit 2>/dev/null)" ]; then
+                if ntl_install_apt install "$@"; then return 0; fi
             fi
-            ntl_retry 3 "${apt[@]}" update || true
-            ntl_retry 3 "${apt[@]}" -o Acquire::Retries=3 install "$@" ;;
+            ntl_retry 3 ntl_install_apt update || true
+            ntl_retry 3 ntl_install_apt -o Acquire::Retries=3 install "$@" ;;
         redhat) dnf -y install "$@" ;;
-        suse) zypper --non-interactive --no-gpg-checks install --auto-agree-with-licenses --no-recommends "$@" ;;
+        suse)
+            zypper --non-interactive --no-gpg-checks install --auto-agree-with-licenses --no-recommends "$@" || code=$?
+            ntl_zypper_code "$code" ;;
         arch)
             case $1 in
                 /*) pacman -U --noconfirm --needed "$@" ;;
                 *) pacman -Sy --noconfirm --needed "$@" ;;
             esac ;;
         *) printf 'Gestionnaire de paquets inconnu.\n' >&2; return 1 ;;
+    esac
+}
+
+ntl_install_apt() { env DEBIAN_FRONTEND=noninteractive apt-get -y -q -o DPkg::Lock::Timeout=600 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dpkg::Options::=--force-confold "$@"; }
+
+# Des fichiers sans dépendance absente s'installent sans dépôt ni réseau ; échoue s'il leur manque quelque chose.
+ntl_install_files() {
+    case $NTL_FAMILY in
+        debian) ntl_install_apt --no-download install "$@" ;;
+        redhat | suse) ntl_rpm_complete "$@" && ntl_rpm_files "$@" ;;
+        *) return 1 ;;
     esac
 }
 

@@ -96,6 +96,24 @@ public sealed class LinuxScriptModuleTests
             scripts);
     }
 
+    [Theory]
+    [InlineData("/absent", "1\n")]
+    [InlineData("/etc", "")]
+    public void Scripts_of_the_first_session_wait_for_the_installed_system(string live, string output)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/usr/local/lib/ntlike/first-login/01-a").WithFile("/usr/local/lib/ntlike/first-login/01-a.conf", $"minutes=0 codes=0 tolerate=\nset --\nprogram=(sed -i 1a1 {trial.In("/vu")})\n").WithFile("/vu", "\n");
+        LinuxStepTrial.Functions(
+            $"NTL_TARGET={trial.Root} NTL_LIVE_PATHS=(/absente {live}) HOME={trial.Root}",
+            "ntl_script_login_enable\nXDG_STATE_HOME=$HOME/etat bash \"$NTL_TARGET/usr/local/lib/ntlike/first-login/run\"");
+        Assert.Equal("\n" + output, trial.Read("/vu"));
+    }
+
     [Fact]
     public void Images_without_root_skip_the_scripts_of_the_building_system()
     {

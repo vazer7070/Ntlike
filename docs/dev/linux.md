@@ -84,6 +84,7 @@ yield return new LinuxStep
 - Le corps est court : il appelle des fonctions de `Templates/Linux/common/<sujet>.sh`. Les données passent par `Arguments` ou `LinuxShell.Quote`, jamais par
   une concaténation. Les fichiers de l'ordinateur passent par `Inputs`, les secrets par `Secrets` (entrée standard, `ntl_secrets` en fait des variables).
 - Une étape réussit deux fois de suite (idempotente) et ne suppose pas de réseau, sauf `NeedsNetwork`.
+- `LinuxStage.BasePackages` passe après la remise en ordre : une étape placée là ne compte plus sur aucun outil du système, pas même son gestionnaire de paquets.
 - `set -euo pipefail` est actif. Une fonction qui ne trouve pas sa cible appelle `ntl_warn` et continue ; une demande impossible à satisfaire appelle `ntl_fail`.
 
 | Variable | Contenu |
@@ -119,6 +120,8 @@ protocole (mots et marques en anglais) est décrit au début du fichier ; les é
 - Fichiers prêtés (`ntl_lend_files`) : le temps de chaque étape, `/etc/resolv.conf` est une copie de celui de la machine, jamais un montage. Celui de l'image
   (fichier, lien ou absence) revient ensuite, sauf si l'étape l'a changé ou retiré : son résultat reste. Les étapes de `LinuxStage.Files` voient toujours les
   fichiers de l'image (`UsesImageFiles`), donc sans noms de domaine.
+- Domaine en « .local » sans serveur DNS choisi (`ntl_network_local`) : systemd-resolved ne demande pas ces noms aux serveurs reçus par les cartes.
+  `/etc/resolv.conf` mène alors à `/run/systemd/resolve/resolv.conf`, à la construction, à l'installation et au premier démarrage.
 - Entrées (`ntl_input`) : démontées à la fin de l'étape ; un nom peut resservir. Un nom d'étape n'a que des lettres, des chiffres, « - », « . » et « _ »
   (`LinuxShell.Slug`) ; tout autre texte lu dans une image passe par `LinuxShell.Quote`.
 - Dossier de travail (`LinuxHostSettings.WorkFolder`) : toujours nommé « ntlike », dans celui qui est choisi s'il a un autre nom. Une seule construction à la fois
@@ -184,8 +187,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 
 ## 7. Premier démarrage
 
-Dans une session d'essai (casper, live-boot, dracut, archiso), l'unité et `run.sh` ne font rien : l'image y est la même que celle du poste installé. Casper est
-essayé sur Xubuntu 20.04 ; les autres chemins viennent de leur documentation.
+Dans une session d'essai (casper, live-boot, dracut, archiso), l'unité, `run.sh` et les scripts de première session ne font rien : l'image
+y est la même que celle du poste installé. Casper est essayé sur Xubuntu 20.04 ; les autres chemins viennent de leur documentation.
 
 Les secrets d'une étape sont dans `secrets/NOM`, écrit par `LinuxSecretFile.Write`. Où que ce contenu soit copié, le script exporté reconnaît sa première ligne et
 demande chaque secret (`MOT_etape`), jamais le fichier.
@@ -211,5 +214,6 @@ pour Windows (`DeploymentConditions`, `RestartBehavior`).
 - `tests/Shared/` : images d'exemple (`LinuxSamples`), système racine en mémoire (`FakeLinuxRoot`), communs aux quatre projets d'essais.
 - Règles du validateur : `tests/Ntlike.Core.Tests/Presets/PresetRuleCases.Linux<Section>.cs`, une classe par domaine.
 - Exécution réelle (root, Linux) : essais qui ne font rien sans `NTLIKE_LINUX_ISO`, le chemin d'une image `ubuntu-…-live-server`.
+- Fonctions bash : `LinuxStepTrial.Functions` les exécute sur la machine des essais. Les gestionnaires de paquets y sont remplacés, sinon ils agiraient pour de vrai.
 - `fake-wsl.sh` tient lieu de `wsl.exe` ; `NTLIKE_LINUX_BASE=1` y installe la vraie distribution (téléchargement et dépôt Ubuntu, 2 minutes).
 - Vrai WSL 2 : `tests/EndToEnd/linux/Test-Wsl.ps1`, à lancer à la main sous Windows.

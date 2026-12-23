@@ -122,6 +122,91 @@ public sealed class LinuxDomainModuleTests
         Assert.Equal("NTL-LDOM-002", Assert.Single(Plan(change).Issues).Code);
     }
 
+    [Theory]
+    [InlineData("exemple.local", "", "", "", "exemple.local", true)]
+    [InlineData("Exemple.LOCAL.", "", "salle.local exemple.fr", "", "salle.local exemple.local", true)]
+    [InlineData("exemple.local", "192.0.2.1", "", "", "", false)]
+    [InlineData("exemple.local", "", "salle.local", "192.0.2.1", "", false)]
+    [InlineData("exemple.fr", "", "", "", "", false)]
+    public void ALocalDomainWithoutDnsServersAsksThoseOfTheNetwork(string domain, string domainServer, string search, string server, string expected, bool isLocal)
+    {
+        var plan = LinuxStepTrial.Plan(l =>
+        {
+            (l.Domain.Enabled, l.Domain.Domain, l.Domain.Account, l.Domain.Password) = (true, domain, "jonction", SecretValue.FromPlain(Password));
+            l.Domain.DnsServers.AddRange(domainServer.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            l.Network.SearchDomains.AddRange(search.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            l.Network.DnsServers.AddRange(server.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        });
+        var scripts = LinuxStepTrial.Scripts(plan);
+        var step = scripts.SingleOrDefault(s => s.Name.EndsWith("network-local", StringComparison.Ordinal));
+
+        Assert.Equal(expected, string.Join(' ', step?.Arguments ?? []));
+        Assert.True(step?.UsesImageFiles ?? true);
+        Assert.Equal(isLocal, Assert.Single(scripts, s => s.Name.EndsWith("-domain", StringComparison.Ordinal)).Arguments.Contains("local=1"));
+    }
+
+    /// <summary>Un mot de passe à usage unique ne sert qu'une fois : une jonction reprise garde les clés que le poste a déjà.</summary>
+    [Theory]
+    [InlineData("", "0 propres")]
+    [InlineData("kinit: Preauthentication failed while getting initial credentials", "0 neuves")]
+    [InlineData("kinit: Cannot contact any KDC for realm 'EXEMPLE.LAN' while getting initial credentials", "1 propres")]
+    public void AJoinThatStartsAgainKeepsTheKeysOfTheComputer(string answer, string expected)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/etc/krb5.keytab", "propres");
+        var output = LinuxStepTrial.Functions(
+            $$"""
+            klist() { echo '   2 PC01$@EXEMPLE.LAN'; }
+            kinit() { [ -z "{{answer}}" ] || { echo "{{answer}}" >&2; return 1; }; }
+            ktutil() { cat >/dev/null; printf neuves >{{trial.In("/etc/krb5.keytab")}}; }
+            eval "$(declare -f ntl_domain_once ntl_domain_known ntl_domain_joined | sed 's|/etc/|{{trial.In("/etc/")}}|g')"
+            """,
+            """
+            ntl_domain_renew() { :; }
+            declare -A NTL_DOM=([computer]=PC01 [realm]=EXEMPLE.LAN [domain]=exemple.lan)
+            code=0; PASSWORD=unique ntl_domain_once >/dev/null || code=$?
+            printf '%s ' "$code"
+            """);
+
+        Assert.Equal(expected, output.Trim() + " " + trial.Read("/etc/krb5.keytab"));
+    }
+
+    /// <summary>Un compte qui a le seul droit de créer des ordinateurs joint aussi le poste avec net, sans le nom du système.</summary>
+    [Theory]
+    [InlineData("Failed to join domain: failed to set machine os attributes: Insufficient access", "0 osName osVer | sans système |")]
+    [InlineData("Failed to join domain: failed to lookup DC info", "1 osName osVer |")]
+    [InlineData("", "0 osName osVer |")]
+    public void AnAccountThatOnlyCreatesComputersJoinsWithNet(string answer, string expected)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/appels");
+        var output = LinuxStepTrial.Functions(
+            $$"""
+            net() {
+                if [[ $* != *osName=* ]]; then printf 'sans système | ' >>{{trial.In("/appels")}}; return; fi
+                printf 'osName osVer | ' >>{{trial.In("/appels")}}
+                [ -z "{{answer}}" ] || { echo "{{answer}}"; return 255; }
+            }
+            """,
+            """
+            NTL_DOM_JOIN=()
+            declare -A NTL_DOM=([method]=account [client]=winbind [account]=delegue [fqdn]=pc01.exemple.lan [realm]=EXEMPLE.LAN [domain]=exemple.lan)
+            if PASSWORD=x ntl_domain_enroll >/dev/null; then printf 0; else printf 1; fi
+            """);
+
+        Assert.Equal(expected, output.Trim() + " " + trial.Read("/appels").Trim());
+    }
+
     [Fact]
     public void ListsAndFreeLinesReachTheStep()
     {

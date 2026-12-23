@@ -669,11 +669,11 @@
       "risk": "safe",
       "packages": {
         "debian": [
-          "shotwell*", "gthumb*", "gimp", "gimp-data", "gimp-help-*", "inkscape*", "darktable", "digikam*", "showfoto", "pix*", "kolourpaint*",
-          "drawing", "gnome-photos", "krita*"
+          "shotwell*", "gthumb*", "gimp", "gimp-data", "gimp-help-*", "inkscape*", "darktable", "digikam*", "showfoto", "pix", "pix-data",
+          "pix-dbg", "kolourpaint*", "drawing", "gnome-photos", "krita*"
         ],
         "fedora": [
-          "shotwell*", "gthumb*", "gimp", "gimp-help*", "gimp-data-extras", "inkscape*", "darktable", "digikam*", "pix*", "kolourpaint*",
+          "shotwell*", "gthumb*", "gimp", "gimp-help*", "gimp-data-extras", "inkscape*", "darktable", "digikam*", "kolourpaint*",
           "gnome-photos", "drawing", "krita*"
         ],
         "suse": ["shotwell*", "gthumb*", "gimp", "gimp-help*", "inkscape*", "darktable", "digikam*", "kolourpaint*", "gnome-photos", "krita*"],
@@ -1368,6 +1368,7 @@
       "id": "kde-plasma",
       "name": "KDE Plasma",
       "category": "Bureaux",
+      "notes": "Ubuntu, version complète : systemd-coredump remplace Apport.",
       "packages": {
         "ubuntu": ["kde-plasma-desktop"],
         "debian": ["kde-plasma-desktop"],
@@ -1411,8 +1412,8 @@
       "id": "lxd",
       "name": "LXD",
       "category": "Serveur",
-      "notes": "Installé par snap.",
-      "packages": {"ubuntu": ["snapd"]},
+      "notes": "Installé par snap à la première commande.",
+      "packages": {"ubuntu": ["lxd-installer"]},
       "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
     },
     {

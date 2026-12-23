@@ -320,6 +320,17 @@ ntl_kernel_modules() {
             done | ntl_kernel_file /etc/modprobe.d/ntlike-options.conf
             ;;
     esac
+    if [ "$action" != load ] && ntl_kernel_dracut; then ntl_kernel_dracut_items; fi
+}
+
+ntl_kernel_dracut() { [ -d /etc/dracut.conf.d ] || command -v dracut >/dev/null; }
+
+# dracut ne copie /etc/modprobe.d que dans un initramfs propre au poste (« hostonly ») : ces fichiers sont nommés.
+ntl_kernel_dracut_items() {
+    local file=/etc/dracut.conf.d/90-ntlike.conf name items=''
+    for name in /etc/modprobe.d/ntlike-block.conf /etc/modprobe.d/ntlike-options.conf; do if [ -e "$name" ]; then items+=" $name"; fi; done
+    if [ -e "$file" ]; then sed -i '/^install_items+=/d' "$file"; fi
+    ntl_kernel_line "$file" "install_items+=\"$items \""
 }
 
 ntl_kernel_file() {
@@ -328,7 +339,7 @@ ntl_kernel_file() {
     chmod 0644 "$1"
 }
 
-# ntl_kernel_initramfs MODULE… : modules présents dès l'initramfs, quel que soit l'outil qui le fait.
+# ntl_kernel_initramfs MODULE… : modules chargés dès l'initramfs, quel que soit l'outil qui le fait.
 ntl_kernel_initramfs() {
     local name found=''
     [ $# -gt 0 ] || return 0
@@ -337,9 +348,10 @@ ntl_kernel_initramfs() {
         touch /etc/initramfs-tools/modules
         for name in "$@"; do grep -qxF -- "$name" /etc/initramfs-tools/modules || printf '%s\n' "$name" >>/etc/initramfs-tools/modules; done
     fi
-    if [ -d /etc/dracut.conf.d ] || command -v dracut >/dev/null; then
+    if ntl_kernel_dracut; then
         found=1
-        ntl_kernel_line /etc/dracut.conf.d/90-ntlike.conf "add_drivers+=\" $* \""
+        # « add_drivers » les copierait sans les charger.
+        ntl_kernel_line /etc/dracut.conf.d/90-ntlike.conf "force_drivers+=\" $* \""
     fi
     if [ -f /etc/mkinitcpio.conf ]; then
         found=1
@@ -624,14 +636,16 @@ ntl_kernel_finish() {
         if [ -z "$initramfs" ] && [ "$NTL_MOMENT" = image ]; then continue; fi
         if [ "$NTL_FAMILY" = debian ]; then
             if command -v update-initramfs >/dev/null; then env -u INITRD update-initramfs -c -k "$version"; fi
-        elif command -v mkinitcpio >/dev/null; then
+        elif command -v mkinitcpio >/dev/null || ! command -v dracut >/dev/null; then
             :
         elif [ "$NTL_FAMILY" = suse ]; then
             dracut --force --no-hostonly --kver "$version" "/boot/initrd-$version"
-        elif command -v dracut >/dev/null; then
+        else
             dracut --force --no-hostonly --kver "$version" "/boot/initramfs-$version.img"
         fi
     done
+    # L'outil est parti avec un retrait demandé : l'initramfs d'avant reste.
+    if [ -n "$initramfs" ] && ! command -v update-initramfs >/dev/null && ! command -v mkinitcpio >/dev/null && ! command -v dracut >/dev/null; then ntl_warn 'Initramfs non refait : son outil est absent.'; fi
     if command -v mkinitcpio >/dev/null && { [ -n "$initramfs" ] || [ "$NTL_MOMENT" != image ]; }; then mkinitcpio -P; fi
     ntl_kernel_menu
 }

@@ -1,5 +1,6 @@
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Desktop;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Tests.Shared;
 
@@ -71,6 +72,32 @@ public sealed class LinuxDesktopModuleTests
         Assert.Equal(kept.Split(' ').Order(StringComparer.Ordinal), text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l["garde ".Length..]).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData("rien", "gnome-shell gnome-control-center", "")]
+    [InlineData("gnome-control-center", "gnome-shell", "##ntlike warning Gardés, un paquet protégé en dépend : gnome-control-center")]
+    public void Dnf_removes_the_protected_packages_that_were_asked_for_and_no_other(string needed, string removed, string warning)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Tools = """
+            set -o pipefail
+            rpm() { return 0; }
+            dnf() {
+                if [ "$1" = --dump-main-config ]; then echo 'protected_packages = dnf5,glob:/etc/dnf/protected.d/*.conf,gnome-shell,sudo'; return; fi
+                case ,${2#--setopt=protected_packages=,}, in *,gnome-shell,*) echo 'protected packages: gnome-shell'; return 1 ;; *,sudo,*) ;; *) echo 'sudo sans protection'; return 2 ;; esac
+                shift 3
+                case " $* " in *" $needed "*) echo "protected packages: outil"; return 1 ;; esac
+                echo "retirés : $*"
+            }
+            """;
+        var text = LinuxStepTrial.Functions($"needed={needed}\n" + Tools, "ntl_desktop_dnf_remove gnome-shell gnome-control-center");
+        Assert.Contains($"retirés : {removed}\n", text, StringComparison.Ordinal);
+        Assert.Equal(warning, text.Split('\n').FirstOrDefault(l => l.StartsWith("##", StringComparison.Ordinal)) ?? string.Empty);
+    }
+
     [Fact]
     public void Images_of_the_system_are_not_copied()
     {
@@ -112,6 +139,63 @@ public sealed class LinuxDesktopModuleTests
 
         Assert.Contains("ntl_desktop_shortcut 'ntlike-ete-co' 'Été & co' 'https://x' 'entrée:desktop-icon-1.png' 'false' '1' '1'", step.Body, StringComparison.Ordinal);
         Assert.Contains("ntl_desktop_shortcut 'ntlike-ete-co-2' 'ete co' 'top' '' 'true' '1' ''", step.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Shortcuts_come_after_what_the_preset_brings()
+    {
+        var plan = LinuxStepTrial.Plan(l =>
+        {
+            l.Desktop.Dark = true;
+            l.Desktop.Shortcuts.Add(new() { Name = "Charte", Target = "/srv/Charte.pdf" });
+            l.Files.Write.Add(new() { Path = "/srv/Charte.pdf", Content = "x" });
+            l.Scripts.Items.Add(new() { Name = "fin", Content = "true" });
+            l.Files.Remove.Add("/srv/x");
+        });
+        var names = LinuxStepTrial.Scripts(plan).Select(s => s.Name[(s.Name.IndexOf('-', StringComparison.Ordinal) + 1)..]).ToList();
+
+        Assert.Equal(["desktop", "files", "script-01", "desktop-shortcuts", "files-remove"], names);
+    }
+
+    [Theory]
+    [InlineData("top -d 2", "top -d 2")]
+    [InlineData("/bin/bash -l", "/bin/bash -l")]
+    [InlineData("/absent/simple", "OUVRE \"/absent/simple\"")]
+    [InlineData("/absent/Mon outil/x.sh", "OUVRE \"/absent/Mon outil/x.sh\" /absent/Mon outil/x.sh")]
+    [InlineData("/absent/x --nom \"a b\" %U", "OUVRE \"/absent/x --nom \\\\\"a b\\\\\" %%U\" /absent/x --nom \"a b\" %U")]
+    [InlineData("/absent/l'été $x 100%", "OUVRE \"/absent/l'été \\\\$x 100%%\"")]
+    public void A_shortcut_to_an_absent_path_decides_when_it_is_opened(string target, string command)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        var text = LinuxStepTrial.Functions(
+            $"target={LinuxShell.Quote(target)} NTL_DESKTOP_OPEN={trial.In("/ouvrir")}",
+            $$"""
+            eval "$(declare -f ntl_desktop_shortcut | sed 's|/usr/local/share|{{trial.Root}}|g')"
+            ntl_desktop_shortcut a A "$target" '' false 1 ''
+            sed -n 's/^Exec=//p' {{trial.Root}}/applications/a.desktop
+            """);
+        Assert.Equal(command, text.Trim().Replace(trial.In("/ouvrir"), "OUVRE", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Shortcuts_keep_the_other_actions_of_the_first_session()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/s.d/actions", "xfce_theme Ancien\nshortcut /a\n");
+        var text = LinuxStepTrial.Functions(
+            $"NTL_DESKTOP_SESSION={trial.In("/s")}",
+            "( ntl_desktop_session_line xfce_theme Nouveau )\n( ntl_desktop_session_line shortcut /b )\ncat \"$NTL_DESKTOP_SESSION.d/actions\"");
+        Assert.Equal("shortcut /a\nxfce_theme Nouveau\nshortcut /b\n", text);
     }
 
     [Fact]

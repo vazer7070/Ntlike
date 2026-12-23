@@ -25,7 +25,10 @@ public enum LinuxSoftwareMethod
 /// <summary>Logiciel connu du catalogue Linux.</summary>
 public sealed class LinuxSoftwareEntry : CatalogEntry
 {
-    /// <summary>Paquets par distribution ou famille : <c>ubuntu</c>, <c>debian</c>, <c>fedora</c>, <c>rhel</c>, <c>suse</c>, <c>arch</c>.</summary>
+    /// <summary>
+    /// Paquets par distribution ou famille : <c>ubuntu</c>, <c>debian</c>, <c>fedora</c>, <c>rhel</c>, <c>suse</c>, <c>arch</c>. Un système de
+    /// <see cref="LinuxVendorRepository.Versions"/> (<c>ubuntu 24.04</c>) passe avant ; sa liste est vide si cette version ne les fournit pas.
+    /// </summary>
     public Dictionary<string, List<string>> Packages { get; set; } = new();
 
     /// <summary>Dépôt de l'éditeur (<see cref="LinuxPackageCatalog.Repositories"/>).</summary>
@@ -101,6 +104,12 @@ public static class LinuxSoftwareCatalog
     {
         ArgumentNullException.ThrowIfNull(entry);
         var distribution = Distribution(image);
+        var (name, release) = LinuxVendorRepository.VendorSystem(Family(image), distribution, image?.Version);
+        if (release is not null && entry.Packages.GetValueOrDefault($"{name} {release}") is { } versioned)
+        {
+            return versioned;
+        }
+
         string[] keys = Family(image) switch
         {
             LinuxFamily.RedHat => [distribution == "fedora" ? "fedora" : "rhel"],

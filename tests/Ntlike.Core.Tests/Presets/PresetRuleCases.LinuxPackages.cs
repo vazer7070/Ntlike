@@ -1,3 +1,4 @@
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Validation.IssueSeverity;
@@ -24,6 +25,8 @@ internal sealed class LinuxPackageRuleCases : IRuleCaseSource
         ["LPKG-109 langue"] = LinuxRuleCase.Of("NTL-LPKG-109", Error, "packages.languages[0]", l => l.Packages.Languages.Add("français")),
         ["LPKG-110 Arch"] = LinuxRuleCase.Of("NTL-LPKG-110", Warning, "packages.upgrade", l => l.Packages.Install.Add("htop"), LinuxSamples.Arch()),
         ["LPKG-111 Arch"] = LinuxRuleCase.Of("NTL-LPKG-111", Warning, "packages.automaticUpdates", l => l.Packages.AutomaticUpdates = LinuxAutomaticUpdates.Security, LinuxSamples.Arch()),
+        ["LPKG-111 Tumbleweed"] = LinuxRuleCase.Of("NTL-LPKG-111", Warning, "packages.upgrade", l => l.Packages.Upgrade = LinuxUpgrade.Security,
+            new() { Kind = LinuxImageKind.SuseInstaller, Family = LinuxFamily.Suse, Distribution = "opensuse-tumbleweed" }),
         ["LPKG-112 langue"] = LinuxRuleCase.Of("NTL-LPKG-112", Warning, "packages.languages", l => l.Packages.RemoveGroups.Add("other-languages")),
     };
 }

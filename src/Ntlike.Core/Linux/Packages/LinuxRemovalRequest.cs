@@ -64,9 +64,6 @@ public sealed record LinuxRemovalRequest
     /// <summary>Vrai si des paquets sont demandés.</summary>
     public bool HasPackages => GroupLines.Count + Lines.Count + Alone.Count > 0;
 
-    /// <summary>Vrai si l'utilisateur demande lui-même un paquet de base : son retrait se fait après toutes les autres étapes.</summary>
-    public bool ReachesBase => Lines.Concat(Alone).Select(l => new LinuxPackagePattern(l, Languages)).Any(p => !p.IsExcluded && !p.IsSection && BasePackages.Any(p.Matches));
-
     /// <summary>Demande d'un preset pour une image ; une valeur inconnue convient à tous les groupes.</summary>
     public static LinuxRemovalRequest Of(LinuxOptions options, LinuxFamily family, string? distribution = null, string? architecture = null)
     {
@@ -122,7 +119,9 @@ public sealed record LinuxRemovalRequest
         LinuxArguments.Add(arguments, "language", Languages);
         LinuxArguments.Add(arguments, "unused", RemoveUnused ? null : "no");
         LinuxArguments.Add(arguments, "configuration", keepConfiguration ? "keep" : null);
-        LinuxArguments.Add(arguments, "last", ReachesBase ? "yes" : null);
+
+        // Seule l'image dit ce qu'emporte un retrait : python3 part avec dnf. Ce qui atteint un paquet de base attend la dernière étape.
+        LinuxArguments.Add(arguments, "last", "yes");
         return arguments;
     }
 

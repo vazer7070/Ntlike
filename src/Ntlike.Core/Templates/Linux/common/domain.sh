@@ -7,7 +7,7 @@ declare -gA NTL_DOM=()
 
 # ntl_domain CLÉ=VALEUR…
 #   domain=, netbios=, server=, unit=DN, path=UNITÉ/SOUS-UNITÉ, client=sssd|winbind, method=account|oneTimePassword|keytab, account=
-#   host=NOM_OU_MODÈLE short=1 homes=1 home=MODÈLE shell= offline=1 directoryIds=1 gpo=1 dynamicDns=1 time=1 keep=1 passwordless=1
+#   host=NOM_OU_MODÈLE short=1 homes=1 home=MODÈLE shell= offline=1 directoryIds=1 gpo=1 dynamicDns=1 time=1 keep=1 passwordless=1 local=1
 #   retries= delay= allow=user:NOM allow=group:NOM[@DOMAINE] admin=… line=LIGNE join=ARGUMENT dns=SERVEUR search=DOMAINE
 ntl_domain() {
     local option
@@ -337,12 +337,14 @@ ntl_domain_dns() {
     ntl_network_dns "${NTL_DOM_DNS[*]}" "${NTL_DOM_SEARCH[*]}"
 }
 
-# Un domaine en « .local » est aussi cherché par le DNS, et non seulement sur le réseau local (mDNS).
+# Un domaine en « .local » est aussi cherché par le DNS, et non seulement sur le réseau local (mDNS). « local » : aucun serveur DNS choisi.
 ntl_domain_multicast() {
-    [[ ${NTL_DOM[domain],,} == *.local ]] || return 0
-    # authselect fait un lien de ce fichier.
-    if [ -e /etc/nsswitch.conf ]; then sed -i -E --follow-symlinks '/^hosts:/s/(mdns[a-z0-9_]*)[[:space:]]+\[NOTFOUND=return\]/\1/' /etc/nsswitch.conf; fi
+    if ntl_domain_is local; then ntl_network_local "${NTL_DOM[domain]}"
+    elif [[ ${NTL_DOM[domain],,} == *.local ]]; then ntl_network_multicast; fi
 }
+
+# Serveurs DNS reçus par les cartes, une ligne « nameserver » par serveur : fichier de systemd-resolved, celui de l'installeur compris.
+ntl_domain_received() { grep -s '^nameserver' /run/systemd/resolve/resolv.conf || true; }
 
 # Les contrôleurs annoncent souvent une précision que ces clients refusent d'origine.
 ntl_domain_time() {
@@ -430,17 +432,20 @@ ntl_domain_refusal() {
 
 # ntl_domain_start join|renew|check : au poste lui-même, ou à la construction (join) pour un nom fixe.
 ntl_domain_start() {
-    local mode=$1 try log refusal='' resolv=''
+    local mode=$1 try log refusal='' resolv='' servers=''
     ntl_domain_host
-    if [ "$NTL_MOMENT" = image ]; then
-        # Le nom d'un contrôleur est demandé aux serveurs du domaine, le temps de l'étape.
-        if [ "${#NTL_DOM_DNS[@]}" -gt 0 ]; then
-            resolv=$(mktemp)
-            cat /etc/resolv.conf >"$resolv" 2>/dev/null || true
-            { printf 'nameserver %s\n' "${NTL_DOM_DNS[@]}"; cat "$resolv"; } >/etc/resolv.conf
-        fi
-    else
+    if [ "$NTL_MOMENT" != image ]; then
         ntl_domain_dns
+        # L'installeur a pu réécrire ces fichiers après la construction.
+        ntl_domain_multicast
+        if ntl_domain_is local && [ -f /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ] && grep -q '^nameserver 127\.0\.0\.53' /etc/resolv.conf; then servers=$(ntl_domain_received); fi
+    elif [ "${#NTL_DOM_DNS[@]}" -gt 0 ]; then servers=$(printf 'nameserver %s\n' "${NTL_DOM_DNS[@]}")
+    fi
+    if [ -n "$servers" ]; then
+        # Le nom d'un contrôleur est demandé à ces serveurs, le temps de l'étape.
+        resolv=$(mktemp)
+        cat /etc/resolv.conf >"$resolv" 2>/dev/null || true
+        { printf '%s\n' "$servers"; cat "$resolv"; } >/etc/resolv.conf
     fi
     if [ "$mode" != join ]; then
         # Le poste a ses clés : sans contrôleur, il attendra celui-ci tout seul.
@@ -473,7 +478,7 @@ ntl_domain_start() {
 
 # Une tentative.
 ntl_domain_enroll() {
-    local options=() configuration='' code=0
+    local options=() configuration='' text code=0
     if ntl_domain_is method oneTimePassword; then ntl_domain_once; return; fi
     if ntl_domain_is client winbind || ! command -v adcli >/dev/null; then
         # Sous SSSD, net a sa propre configuration : smb.conf reste celui de l'image.
@@ -483,17 +488,24 @@ ntl_domain_enroll() {
             options+=("--configfile=$configuration")
         fi
         [ -z "${NTL_DOM[server]:-}" ] || options+=(-S "${NTL_DOM[server]}")
-        options+=(-U "${NTL_DOM[account]}" dnshostname="${NTL_DOM[fqdn]}" osName="$(ntl_domain_system NAME)" osVer="$(ntl_domain_system VERSION_ID)")
+        options+=(-U "${NTL_DOM[account]}" dnshostname="${NTL_DOM[fqdn]}")
         [ -z "${NTL_DOM[path]:-}" ] || options+=(createcomputer="${NTL_DOM[path]}")
         if ! ntl_domain_is dynamicDns; then options+=(--no-dns-updates); fi
-        # net relit le mot de passe à chaque connexion, dans le descripteur nommé par PASSWD_FD.
-        # shellcheck disable=SC2153
-        PASSWD_FD=3 LC_ALL=C net ads join "${options[@]}" "${NTL_DOM_JOIN[@]}" 3< <(while printf '%s\n' "$PASSWORD"; do :; done 2>/dev/null) || code=$?
+        text=$(ntl_domain_net "${options[@]}" osName="$(ntl_domain_system NAME)" osVer="$(ntl_domain_system VERSION_ID)" 2>&1) || code=$?
+        printf '%s\n' "$text"
+        # Un compte qui a le seul droit de créer des ordinateurs n'écrit pas le nom du système dans l'annuaire.
+        if [ "$code" -ne 0 ] && [[ $text == *'os attributes'* ]]; then code=0; ntl_domain_net "${options[@]}" || code=$?; fi
         [ -z "$configuration" ] || rm -f -- "$configuration"
         return "$code"
     fi
     [ -z "${NTL_DOM[unit]:-}" ] || options+=(--domain-ou="${NTL_DOM[unit]}")
+    # shellcheck disable=SC2153
     printf '%s' "$PASSWORD" | ntl_domain_adcli join --login-type=user --login-user="${NTL_DOM[account]}" --stdin-password "${options[@]}"
+}
+
+# ntl_domain_net ARGUMENT… : net relit le mot de passe à chaque connexion, dans le descripteur nommé par PASSWD_FD.
+ntl_domain_net() {
+    PASSWD_FD=3 LC_ALL=C net ads join "$@" "${NTL_DOM_JOIN[@]}" 3< <(while printf '%s\n' "$PASSWORD"; do :; done 2>/dev/null)
 }
 
 ntl_domain_system() { sed -nE "s/^$1=\"?([^\"]*)\"?\$/\1/p" /etc/os-release | head -n 1; }
@@ -511,9 +523,12 @@ ntl_domain_adcli() {
 # Mot de passe à usage unique : il devient une clé, que le poste remplace aussitôt par la sienne. adcli ne le lirait que sur sa ligne de
 # commande. Vide : celui d'un compte réinitialisé, le nom de l'ordinateur en minuscules.
 ntl_domain_once() {
-    local password=${PASSWORD:-} principal="${NTL_DOM[computer]}\$@${NTL_DOM[realm]}" type
+    local password=${PASSWORD:-} principal="${NTL_DOM[computer]}\$@${NTL_DOM[realm]}" type code=0
     [ -n "$password" ] || password=${NTL_DOM[computer],,}
     if ! command -v ktutil >/dev/null; then echo 'ktutil absent : mot de passe à usage unique impossible'; return 1; fi
+    # Jonction reprise après une coupure : le poste a déjà ses clés, et ce mot de passe ne vaut plus rien.
+    ntl_domain_known || code=$?
+    case $code in 0) ntl_domain_renew; return ;; 2) return 1 ;; esac
     rm -f -- /etc/krb5.keytab
     {
         for type in aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96; do
@@ -522,7 +537,22 @@ ntl_domain_once() {
         printf 'wkt /etc/krb5.keytab\nquit\n'
     } | LC_ALL=C ktutil >/dev/null
     chmod 0600 /etc/krb5.keytab
-    if ! ntl_domain_renew; then rm -f -- /etc/krb5.keytab; return 1; fi
+    if ntl_domain_renew; then return 0; fi
+    code=0; ntl_domain_known || code=$?
+    [ "$code" -ne 1 ] || rm -f -- /etc/krb5.keytab
+    return 1
+}
+
+# Les clés du poste ouvrent-elles une session de l'ordinateur ? 1 : absentes ou refusées, 2 : le contrôleur n'a pas répondu.
+ntl_domain_known() {
+    local principal="${NTL_DOM[computer]}\$@${NTL_DOM[realm]}" cache answer code=0
+    ntl_domain_joined && command -v kinit >/dev/null && LC_ALL=C klist -k /etc/krb5.keytab 2>/dev/null | grep -F -- " $principal" >/dev/null || return 1
+    cache=$(mktemp)
+    answer=$(KRB5CCNAME=$cache LC_ALL=C kinit -k "$principal" 2>&1) || code=$?
+    rm -f -- "$cache"
+    if [ "$code" -eq 0 ]; then return 0; fi
+    if grep -E 'Cannot (contact|find|resolve)|Clock skew|unavailable|timed out' <<<"$answer"; then return 2; fi
+    return 1
 }
 
 # Nouveau mot de passe de l'ordinateur : celui que l'image portait ne vaut plus rien.

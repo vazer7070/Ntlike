@@ -26,7 +26,7 @@ public class LinuxPackageModuleTests
             "packages-upgrade",
             "packages-install", "packages-files", "packages-languages", "snaps-install", "flatpaks-install",
             "packages-hold", "packages-automatic-updates",
-            "repositories-finish", "packages-remove-last", "kernel-initramfs",
+            "repositories-finish", "kernel-initramfs", "packages-remove-last",
         ],
         steps.Select(s => s.Name));
     }
@@ -50,6 +50,17 @@ public class LinuxPackageModuleTests
 
         Assert.Contains("remove vlc* remove !vlc-data alone perl-base keep jeu language fr_FR.UTF-8 unused no configuration keep last yes", script);
         Assert.Contains("group telnet", script);
+    }
+
+    /// <summary>Le nom demandé ne dit rien de ce qu'il emporte : python3 part avec dnf, et l'image seule le sait.</summary>
+    [Fact]
+    public void Removals_that_reach_the_base_wait_for_the_last_step()
+    {
+        var steps = Steps(l => l.Packages.Remove.Add("python3"), LinuxFamily.RedHat, "almalinux");
+
+        Assert.Equal(["packages-remove", "packages-remove-last"], steps.Select(s => s.Name));
+        Assert.Contains("remove python3 last yes", Bare(steps[0].Text));
+        Assert.DoesNotContain(Steps(l => l.Packages.RemoveGroups.Add("package-documentation")), s => s.Name == "packages-remove-last");
     }
 
     [Fact]

@@ -21,9 +21,10 @@
                   <DataTemplate>
                     <DockPanel Margin="0,4,0,0">
                       <CheckBox DockPanel.Dock="Right" Margin="12,0,0,0" Content="Retirer" IsChecked="{Binding IsRemoved}" VerticalAlignment="Center" />
-                      <StackPanel>
+                      <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
-                        <TextBlock Text="{Binding Parameters}" ToolTip="{Binding Parameters}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Parameters}" ToolTip="{Binding Parameters}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding Parameters, Converter={StaticResource NullToVisibility}}" />
                       </StackPanel>
                     </DockPanel>
                   </DataTemplate>

@@ -217,6 +217,29 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
     }
 
     [Theory]
+    [InlineData("salle.local", "../run/systemd/resolve/stub-resolv.conf", "files myhostname mdns4_minimal dns", "../run/systemd/resolve/resolv.conf")]
+    [InlineData("salle.local", "/run/connman/resolv.conf", "files myhostname mdns4_minimal dns", "/run/connman/resolv.conf")]
+    [InlineData("salle.fr", "../run/systemd/resolve/stub-resolv.conf", "files myhostname mdns4_minimal [NOTFOUND=return] resolve [!UNAVAIL=return] dns", "../run/systemd/resolve/stub-resolv.conf")]
+    public async Task Local_names_reach_the_servers_of_the_network(string domain, string link, string hosts, string target)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var etc = Directory.CreateDirectory(Path.Combine(_directory, "etc")).FullName;
+        var file = Path.Combine(etc, "nsswitch.conf");
+        File.WriteAllText(file, "passwd: files\nhosts: files myhostname mdns4_minimal [NOTFOUND=return] resolve [!UNAVAIL=return] dns\nnetworks: files\n");
+        File.CreateSymbolicLink(Path.Combine(etc, "resolv.conf"), link);
+        LinuxStepTrial.Functions(
+            "systemctl() { return 0; }",
+            $"eval \"$(declare -f ntl_network_local ntl_network_switch | sed 's|/etc/|{etc}/|g')\"\nntl_network_local {domain}\nntl_network_local {domain}");
+
+        Assert.Equal($"passwd: files\nhosts: {hosts}\nnetworks: files\n", await File.ReadAllTextAsync(file));
+        Assert.Equal(target, new FileInfo(Path.Combine(etc, "resolv.conf")).LinkTarget);
+    }
+
+    [Theory]
     [InlineData("ubuntu", LinuxFamily.Debian, "24.04.5", "noble", "microsoft.asc", "https://packages.microsoft.com/{id}/{version}/prod")]
     [InlineData("ubuntu", LinuxFamily.Debian, "26.04.1", "resolute", "microsoft-2025.asc", "https://packages.microsoft.com/{id}/{version}/prod")]
     [InlineData("almalinux", LinuxFamily.RedHat, "10.0", null, "microsoft-2025.asc", "https://packages.microsoft.com/{id}/{version}/prod/")]
@@ -243,13 +266,30 @@ public sealed class LinuxNetworkPlanTests(ITestOutputHelper output) : IDisposabl
     public void Publisher_is_offered_where_its_packages_exist(string id, string distribution, LinuxFamily family, string version, bool expected) =>
         Assert.Equal(expected, LinuxSoftwareCatalog.Methods(LinuxSoftwareCatalog.Find(id)!, Image(distribution, family, version)).Contains(LinuxSoftwareMethod.Publisher));
 
+    /// <summary>Un paquet absent d'une version arrêterait la construction : l'entrée ne le demande pas à cette version.</summary>
+    [Fact]
+    public void Packages_follow_the_version_of_the_image()
+    {
+        var vpn = LinuxSoftwareCatalog.Find("openconnect")!;
+        var zabbix = LinuxSoftwareCatalog.Find("zabbix-agent")!;
+        string[] shorter = ["openconnect", "openfortivpn", "network-manager-openconnect-gnome"];
+
+        Assert.Equal(shorter, LinuxSoftwareCatalog.Packages(vpn, Image("ubuntu", LinuxFamily.Debian, "26.04")));
+        Assert.Contains("network-manager-fortisslvpn-gnome", LinuxSoftwareCatalog.Packages(vpn, Image("ubuntu", LinuxFamily.Debian, "24.04")));
+        Assert.Equal([LinuxSoftwareMethod.Publisher], LinuxSoftwareCatalog.Methods(zabbix, Image("ubuntu", LinuxFamily.Debian, "24.04")));
+        Assert.Equal([LinuxSoftwareMethod.Publisher], LinuxSoftwareCatalog.Methods(zabbix, Image("linuxmint", LinuxFamily.Debian, "22.1")));
+        Assert.Contains(LinuxSoftwareMethod.Distribution, LinuxSoftwareCatalog.Methods(zabbix, Image("ubuntu", LinuxFamily.Debian, "26.04")));
+        Assert.Equal([LinuxSoftwareMethod.Distribution], LinuxSoftwareCatalog.Methods(zabbix, Image("fedora", LinuxFamily.RedHat, "44")));
+        Assert.Equal([LinuxSoftwareMethod.Distribution, LinuxSoftwareMethod.Publisher], LinuxSoftwareCatalog.Methods(zabbix, null));
+    }
+
     [Fact]
     public void Catalogue_entries_are_complete_and_installable()
     {
         Assert.Equal(75, LinuxSoftwareCatalog.Entries.Count);
         Assert.Equal(LinuxSoftwareCatalog.Entries.Count, LinuxSoftwareCatalog.Entries.Select(e => e.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         var repositories = LinuxPackageCatalog.Default.Repositories.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-        LinuxImageInfo?[] images = [null, Image("debian", LinuxFamily.Debian, "13"), Image("fedora", LinuxFamily.RedHat, "44"), Image("opensuse-leap", LinuxFamily.Suse, "16.0"), Image("arch", LinuxFamily.Arch, "")];
+        LinuxImageInfo?[] images = [null, Image("debian", LinuxFamily.Debian, "13"), Image("ubuntu", LinuxFamily.Debian, "24.04"), Image("ubuntu", LinuxFamily.Debian, "26.04"), Image("fedora", LinuxFamily.RedHat, "44"), Image("opensuse-leap", LinuxFamily.Suse, "16.0"), Image("arch", LinuxFamily.Arch, "")];
         Assert.All(LinuxSoftwareCatalog.Entries, entry =>
         {
             Assert.False(string.IsNullOrWhiteSpace(entry.Name) || string.IsNullOrWhiteSpace(entry.Category));

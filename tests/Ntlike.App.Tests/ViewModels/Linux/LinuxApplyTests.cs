@@ -29,14 +29,14 @@ public sealed class LinuxApplyTests
             page.PreconditionRows.Take(2).Select(r => (r.Status, r.Text)));
         Assert.Equal([("Paquets", "1 paquet retiré")], page.Summary.Select(l => (l.Page.Title, l.Text)));
         Assert.Equal(
-            ["Ouverture du système Linux", "Ouverture de l'image", "Retrait d'un paquet", "Système de fichiers", "Contenu du support", "Création de l'ISO", "Contrôle de l'ISO", "Fermeture du système Linux"],
+            ["Ouverture du système Linux", "Ouverture de l'image", "Retrait d'un paquet", "Derniers retraits", "Système de fichiers", "Contenu du support", "Création de l'ISO", "Contrôle de l'ISO", "Fermeture du système Linux"],
             page.Plan!.Steps.Select(s => s.Title));
         Assert.DoesNotContain(page.IssueGroups, g => g.Severity == Ntlike.Core.Validation.IssueSeverity.Error);
 
         await page.ApplyCommand.ExecuteAsync(null);
 
         Assert.True(page.Run!.Result!.Success, string.Join('\n', host.Dialogs.Messages));
-        Assert.Equal(["tools", "001-mount-sys-system", "002-packages-remove", "003-pack-sys-system", "004-media", "005-iso", "006-check"], linux.Scripts);
+        Assert.Equal(["tools", "001-mount-sys-system", "002-packages-remove", "003-packages-remove-last", "004-pack-sys-system", "005-media", "006-iso", "007-check"], linux.Scripts);
         Assert.Equal(linux.Opened, linux.Closed);
 
         host.Dialogs.FilesToSave.Enqueue(Path.Combine(host.Workspace, "construction.sh"));

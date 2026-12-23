@@ -37,7 +37,7 @@
     </Grid>
     <Grid>
       <Grid.RowDefinitions>
-        <RowDefinition Height="*" MinHeight="70" />
+        <RowDefinition Height="*" MinHeight="92" />
         <RowDefinition Height="Auto" MaxHeight="330" />
       </Grid.RowDefinitions>
       <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" CanUserSortColumns="False" IsReadOnly="True"

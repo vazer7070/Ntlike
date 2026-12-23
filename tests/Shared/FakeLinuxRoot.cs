@@ -19,6 +19,17 @@ internal sealed class FakeLinuxRoot : LinuxRoot
 
     public FakeLinuxRoot Link(string path, string target) => Add(path, new LinuxEntry(Name(path), LinuxEntryType.Link, 0) { LinkTarget = target }, []);
 
+    /// <summary>Ajoute tout le contenu d'un autre système ; un fichier déjà présent est remplacé.</summary>
+    public FakeLinuxRoot Include(FakeLinuxRoot other)
+    {
+        foreach (var (path, item) in other._items)
+        {
+            _items[path] = item;
+        }
+
+        return this;
+    }
+
     protected override LinuxEntry? FindDirect(string path) => _items.TryGetValue(path, out var item) ? item.Entry : null;
 
     protected override IReadOnlyList<LinuxEntry> ListDirect(string directory)
