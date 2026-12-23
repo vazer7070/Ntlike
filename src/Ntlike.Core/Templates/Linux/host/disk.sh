@@ -10,11 +10,17 @@ ntl_disk_state() {
     disk=$NTL_SESSION/disks/$1
 }
 
-# ntl_loop FICHIER DÉBUT TAILLE [OPTION…] : boucle sur une partie d'un fichier, en octets ; son nom dans NTL_LOOP.
+# ntl_loop FICHIER DÉBUT TAILLE [OPTION…] : boucle sur une partie d'un fichier, en octets ; son nom dans NTL_LOOP. Jamais /dev/loop0 à loop9 : le
+# 10_linux de GRUB ne met aucun noyau au menu d'une racine qui porte un de ces noms.
 ntl_loop() {
-    local file=$1 start=$2 size=$3
+    local file=$1 start=$2 size=$3 short=() code=0
     shift 3
-    NTL_LOOP=$(losetup --find --show --offset "$start" --sizelimit "$size" "$@" -- "$file")
+    while true; do
+        NTL_LOOP=$(losetup --find --show --offset "$start" --sizelimit "$size" "$@" -- "$file") || { code=$?; break; }
+        case $NTL_LOOP in /dev/loop[0-9]) short+=("$NTL_LOOP") ;; *) break ;; esac
+    done
+    if [ "${#short[@]}" -gt 0 ]; then losetup -d "${short[@]}"; fi
+    return "$code"
 }
 
 # ntl_disk_open NOM FICHIER TAILLE SYSTÈME_DE_FICHIERS ÉCHANGE : partitions (amorçage BIOS, UEFI, échange, et la racine en dernier, qui pourra

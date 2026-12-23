@@ -190,6 +190,7 @@ ntl_disk_loaders() {
         printf 'search.fs_uuid %s root\nset prefix=($root)%s\nconfigfile $prefix/grub.cfg\n' "$1" "$prefix" >"$out/efi.cfg"
     }
     "$grub-mkconfig" -o "$folder/grub.cfg"
+    if ! grep -qE '^[[:space:]]*(linux|linuxefi|linux16|blscfg)([[:space:]]|$)' "$folder/grub.cfg"; then ntl_warn 'Le menu de GRUB ne démarre aucun noyau.'; fi
 
     for source in "/usr/lib/$grub" "/usr/share/$grub" /usr/lib/grub; do
         if [ ! -f "$source/i386-pc/boot.img" ]; then continue; fi
