@@ -257,8 +257,9 @@
       "recommended": true,
       "operations": [
         {"op": "file", "desktops": ["gnome"], "path": "/etc/skel/.config/gnome-initial-setup-done", "content": "yes\n"},
-        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "InitialSetupEnable", "value": "False"},
-        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "InitialSetupEnable", "value": "False"},
+        {"op": "ini", "families": ["ubuntu"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "InitialSetupEnable", "value": "False"},
+        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3/daemon.conf", "file": "/etc/gdm3/daemon.conf", "section": "daemon", "key": "InitialSetupEnable", "value": "False"},
+        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "exists": "/etc/gdm", "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "InitialSetupEnable", "value": "False"},
         {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "welcome-dialog-last-shown-version", "value": "'999'"},
         {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/plasma-welcomerc", "section": "General", "key": "LastSeenVersion", "value": "99.0.0"}
       ],
@@ -312,11 +313,13 @@
         {"op": "package", "families": ["debian"], "install": ["unattended-upgrades"]},
         {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::Update-Package-Lists", "format": "apt", "value": "1"},
         {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::Unattended-Upgrade", "format": "apt", "value": "1"},
-        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Unattended-Upgrade::Origins-Pattern::", "format": "apt", "value": "origin=${distro_id},archive=${distro_codename}-updates"},
+        {"op": "keyValue", "families": ["ubuntu"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Unattended-Upgrade::Origins-Pattern::", "format": "apt", "value": "origin=${distro_id},archive=${distro_codename}-updates"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Unattended-Upgrade::Origins-Pattern::", "format": "apt", "value": "origin=${distro_id},codename=${distro_codename}-updates"},
         {"op": "package", "families": ["fedora", "rhel"], "install": ["dnf-automatic"]},
         {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "upgrade_type", "value": "default"},
         {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "apply_updates", "value": "yes"},
-        {"op": "unit", "families": ["fedora", "rhel"], "name": "dnf-automatic.timer", "state": "enabled"}
+        {"op": "unit", "families": ["fedora", "rhel"], "missing": "/usr/lib/systemd/system/dnf5-automatic.timer", "name": "dnf-automatic.timer", "state": "enabled"},
+        {"op": "unit", "families": ["fedora"], "name": "dnf5-automatic.timer", "state": "enabled"}
       ],
       "source": "unattended-upgrades (Origins-Pattern) ; dnf-automatic"
     },
@@ -332,7 +335,8 @@
         {"op": "package", "families": ["fedora", "rhel"], "install": ["dnf-automatic"]},
         {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "upgrade_type", "value": "security"},
         {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "apply_updates", "value": "yes"},
-        {"op": "unit", "families": ["fedora", "rhel"], "name": "dnf-automatic.timer", "state": "enabled"}
+        {"op": "unit", "families": ["fedora", "rhel"], "missing": "/usr/lib/systemd/system/dnf5-automatic.timer", "name": "dnf-automatic.timer", "state": "enabled"},
+        {"op": "unit", "families": ["fedora"], "name": "dnf5-automatic.timer", "state": "enabled"}
       ],
       "source": "unattended-upgrades ; dnf-automatic (documentation dnf)"
     },
@@ -1394,10 +1398,12 @@
       "notes": "Le trousseau de clés reste fermé et demande son mot de passe.",
       "input": {"type": "text", "example": "eleve", "pattern": "^[a-z_][a-z0-9_-]{0,31}$"},
       "operations": [
-        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "AutomaticLoginEnable", "value": "True"},
-        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "AutomaticLogin", "value": "{}"},
-        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "AutomaticLoginEnable", "value": "True"},
-        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "AutomaticLogin", "value": "{}"},
+        {"op": "ini", "families": ["ubuntu"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "AutomaticLoginEnable", "value": "True"},
+        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3/daemon.conf", "file": "/etc/gdm3/daemon.conf", "section": "daemon", "key": "AutomaticLoginEnable", "value": "True"},
+        {"op": "ini", "families": ["ubuntu"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "AutomaticLogin", "value": "{}"},
+        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3/daemon.conf", "file": "/etc/gdm3/daemon.conf", "section": "daemon", "key": "AutomaticLogin", "value": "{}"},
+        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "exists": "/etc/gdm", "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "AutomaticLoginEnable", "value": "True"},
+        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "exists": "/etc/gdm", "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "AutomaticLogin", "value": "{}"},
         {"op": "ini", "exists": "/usr/sbin/lightdm", "file": "/etc/lightdm/lightdm.conf.d/zz-ntlike.conf", "section": "Seat:*", "key": "autologin-user", "value": "{}"},
         {"op": "ini", "desktops": ["kde"], "file": "/etc/sddm.conf.d/zz-ntlike.conf", "section": "Autologin", "key": "User", "value": "{}"},
         {"op": "ini", "desktops": ["kde"], "file": "/etc/sddm.conf.d/zz-ntlike.conf", "section": "Autologin", "key": "Session", "value": "plasma"}
@@ -1540,7 +1546,8 @@
       "risk": "caution",
       "notes": "Ubuntu 25.10 et GNOME 49 n'ont plus de session Xorg.",
       "operations": [
-        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/usr/share/xsessions/ubuntu.desktop", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "WaylandEnable", "value": "false"},
+        {"op": "ini", "families": ["ubuntu"], "desktops": ["gnome"], "exists": "/usr/share/xsessions/ubuntu.desktop", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "WaylandEnable", "value": "false"},
+        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/usr/share/xsessions/gnome.desktop", "missing": "/etc/gdm3/custom.conf", "file": "/etc/gdm3/daemon.conf", "section": "daemon", "key": "WaylandEnable", "value": "false"},
         {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "exists": "/usr/share/xsessions/gnome.desktop", "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "WaylandEnable", "value": "false"}
       ],
       "source": "custom.conf de GDM 46 ; absent de GDM 50"
@@ -1878,7 +1885,7 @@
       "risk": "caution",
       "input": {"type": "choice", "default": "opportunistic", "choices": [{"value": "opportunistic", "label": "Si le serveur le permet"}, {"value": "yes", "label": "Toujours"}]},
       "operations": [
-        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSOverTLS", "value": "{}"}
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-resolved", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSOverTLS", "value": "{}"}
       ],
       "source": "man resolved.conf"
     },
@@ -1890,10 +1897,11 @@
       "notes": "Les noms propres au réseau local ne sont plus trouvés.",
       "input": {"type": "text", "example": "9.9.9.9 149.112.112.112", "pattern": "^[0-9A-Fa-f.:#%a-z -]+$"},
       "operations": [
-        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNS", "value": "{}"},
-        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "Domains", "value": "~."}
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-resolved", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNS", "value": "{}"},
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-resolved", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "Domains", "value": "~."},
+        {"op": "command", "run": "systemctl is-enabled --quiet systemd-resolved.service 2>/dev/null || ntl_network_dns {} ''"}
       ],
-      "source": "man resolved.conf"
+      "source": "man resolved.conf ; man NetworkManager.conf"
     },
     {
       "id": "network.dnssec",
@@ -1902,7 +1910,7 @@
       "risk": "caution",
       "input": {"type": "choice", "default": "allow-downgrade", "choices": [{"value": "allow-downgrade", "label": "Si le serveur le permet"}, {"value": "yes", "label": "Toujours"}]},
       "operations": [
-        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSSEC", "value": "{}"}
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-resolved", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSSEC", "value": "{}"}
       ],
       "source": "man resolved.conf"
     },
@@ -1970,7 +1978,7 @@
       "category": "Réseau",
       "risk": "safe",
       "operations": [
-        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "LLMNR", "value": "no"}
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-resolved", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "LLMNR", "value": "no"}
       ],
       "source": "man resolved.conf"
     },
@@ -1981,7 +1989,7 @@
       "risk": "caution",
       "notes": "Pour installer un serveur DNS sur la machine.",
       "operations": [
-        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSStubListener", "value": "no"},
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-resolved", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSStubListener", "value": "no"},
         {"op": "link", "exists": "/usr/lib/systemd/systemd-resolved", "path": "/etc/resolv.conf", "target": "/run/systemd/resolve/resolv.conf"}
       ],
       "source": "man systemd-resolved"
@@ -1993,7 +2001,7 @@
       "risk": "caution",
       "notes": "Imprimantes et partages ne sont plus trouvés seuls.",
       "operations": [
-        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "MulticastDNS", "value": "no"},
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-resolved", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "MulticastDNS", "value": "no"},
         {"op": "unit", "name": "avahi-daemon.service", "state": "masked"},
         {"op": "unit", "name": "avahi-daemon.socket", "state": "masked"}
       ],
@@ -2131,8 +2139,8 @@
       "operations": [
         {"op": "package", "families": ["debian", "fedora", "rhel"], "install": ["openssh-server"]},
         {"op": "package", "families": ["arch", "suse"], "install": ["openssh"]},
-        {"op": "unit", "families": ["debian"], "name": "ssh.socket", "state": "enabled"},
-        {"op": "unit", "families": ["debian"], "name": "ssh.service", "state": "enabled"},
+        {"op": "unit", "families": ["debian"], "exists": "/usr/lib/systemd/system-generators/sshd-socket-generator", "name": "ssh.socket", "state": "enabled"},
+        {"op": "unit", "families": ["debian"], "missing": "/usr/lib/systemd/system-generators/sshd-socket-generator", "name": "ssh.service", "state": "enabled"},
         {"op": "unit", "families": ["fedora", "rhel", "suse", "arch"], "name": "sshd.service", "state": "enabled"}
       ],
       "source": "paquet openssh-server"
@@ -2416,7 +2424,8 @@
       "notes": "Déjà le cas sur Fedora et Debian 13 ; un gros fichier temporaire remplit la mémoire.",
       "operations": [
         {"op": "link", "exists": "/usr/share/systemd/tmp.mount", "path": "/etc/systemd/system/tmp.mount", "target": "/usr/share/systemd/tmp.mount"},
-        {"op": "link", "exists": "/usr/share/systemd/tmp.mount", "path": "/etc/systemd/system/local-fs.target.wants/tmp.mount", "target": "/usr/share/systemd/tmp.mount"}
+        {"op": "link", "exists": "/usr/share/systemd/tmp.mount", "path": "/etc/systemd/system/local-fs.target.wants/tmp.mount", "target": "/usr/share/systemd/tmp.mount"},
+        {"op": "link", "exists": "/usr/lib/systemd/system/tmp.mount", "path": "/etc/systemd/system/local-fs.target.wants/tmp.mount", "target": "/usr/lib/systemd/system/tmp.mount"}
       ],
       "source": "tmp.mount de systemd"
     },
@@ -2632,7 +2641,8 @@
       "input": {"type": "integer", "default": "5", "min": 1, "max": 60, "unit": "secondes"},
       "operations": [
         {"op": "grub", "key": "GRUB_TIMEOUT_STYLE", "value": "menu"},
-        {"op": "grub", "key": "GRUB_TIMEOUT", "value": "{}"}
+        {"op": "grub", "key": "GRUB_TIMEOUT", "value": "{}"},
+        {"op": "command", "families": ["fedora"], "exists": "/usr/bin/grub2-editenv", "run": "grub2-editenv - unset menu_auto_hide", "firstBoot": true}
       ],
       "source": "manuel de GRUB"
     },
