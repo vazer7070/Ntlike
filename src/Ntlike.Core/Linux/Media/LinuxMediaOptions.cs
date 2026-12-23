@@ -26,6 +26,27 @@ public sealed class LinuxMediaOptions
 
     /// <summary>Joint au support les paquets que les modifications téléchargeraient : l'installation se passe du réseau.</summary>
     public bool EmbedPackages { get; set; } = true;
+
+    /// <summary>
+    /// Paquets ajoutés au dépôt du support avec ce qui leur manque, pour une installation sans réseau : noms, fichiers <c>.deb</c> ou
+    /// dossiers de l'ordinateur.
+    /// </summary>
+    public List<string> Packages { get; set; } = new();
+
+    /// <summary>Le support démarre aussi avec le noyau ajouté au système (<c>linux.kernel.install</c>), quand sa session live est à part.</summary>
+    public bool InstalledKernel { get; set; }
+
+    /// <summary>Fichiers ajoutés à l'initramfs du support ; chemin depuis la racine de l'initramfs.</summary>
+    public List<LinuxMediaCopy> InitrdFiles { get; set; } = new();
+
+    /// <summary>Commandes exécutées en root au démarrage de la session live, une par ligne.</summary>
+    public List<string> StartCommands { get; set; } = new();
+
+    /// <summary>
+    /// Présentation du programme d'installation d'Ubuntu Desktop : fichier <c>whitelabel.yaml</c>, ou dossier copié dans
+    /// <c>/usr/share/desktop-provision</c>.
+    /// </summary>
+    public string? Whitelabel { get; set; }
 }
 
 /// <summary>Copie sur le support.</summary>

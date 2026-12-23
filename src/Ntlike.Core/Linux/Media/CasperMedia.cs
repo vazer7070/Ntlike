@@ -1,6 +1,5 @@
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
-using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Validation;
@@ -12,62 +11,52 @@ namespace Ntlike.Core.Linux.Media;
 /// Avec un catalogue (<see cref="InstallSources"/>), chaque système modifié reçoit une couche de plus, <c>X.ntlike.squashfs</c>, que le catalogue
 /// nomme : les couches de l'image restent telles quelles. Sans catalogue, l'installeur copie un fichier au nom fixe : il est refait.
 /// </remarks>
-public sealed class CasperMedia : LayeredMedia
+public sealed class CasperMedia : LiveMedia
 {
     /// <summary>Fin du nom des couches ajoutées.</summary>
     internal const string Added = ".ntlike";
 
     public override IReadOnlyList<LinuxImageKind> Kinds { get; } = [LinuxImageKind.Casper];
 
-    protected override IReadOnlyList<string> Tools => ["mksquashfs", "unsquashfs", "xorriso", "python3"];
-
-    protected override Arrangement Arrange(LinuxPlanContext context, LinuxWork work)
+    private protected override void Systems(LinuxPlanContext context, LinuxWork work, Arrangement arrangement, bool isRepositoryChanged)
     {
-        var arrangement = new Arrangement();
-        if (!context.Options.Output.Iso.Enabled)
-        {
-            // Les systèmes ne sont ouverts que pour les autres sorties.
-            arrangement.Jobs.AddRange(work.Targets.Where(t => LinuxRootOutputs.Plan(context, t.Target).Any()).Select(t => new LayerJob(t, ":")));
-            return arrangement;
-        }
-
-        var builder = new Builder(context, work, arrangement);
+        var builder = new Builder(context, work, arrangement, isRepositoryChanged);
         builder.Installed();
         builder.Live();
-        if (arrangement.Jobs.Count > 0)
+        builder.Compact();
+        if (arrangement.Jobs.Count > 0 || arrangement.Remove.Count > 0)
         {
             // Sommes signées par Ubuntu : fausses dès qu'une couche change, et rien ne les refait.
             arrangement.Remove.Add(builder.Root + "/SHA256SUMS*");
         }
-
-        return arrangement;
     }
 
-    protected override IEnumerable<PlanStep> Rebuild(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) => context.Options.Output.Iso.Enabled
-        ? RebuildIso(
-            context,
-            [
-                .. arrangement.Files,
-                .. LinuxBootMenus.Apply(context.Image, work.Content, context.Options.Media),
-                .. work.Install.Count > 0 ? Payload(context, work.Install) : [],
-                .. work.Content.Files,
-            ],
-            [.. arrangement.Remove, .. work.Content.Remove],
-            arrangement.Script.Count > 0 ? string.Join('\n', arrangement.Script) : null)
-        : [];
-
-    public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context) =>
-    [
-        .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", OutputPath(context, context.Options.Output.Iso.Path, ".iso")) } : [],
-        .. LinuxRootOutputs.Describe(context),
-    ];
+    /// <summary>casper exécute cette commande dans l'initramfs, la session live montée sous <c>/root</c> ; une unité lance le reste une fois le système démarré.</summary>
+    private protected override void Start(LinuxWork work, Arrangement arrangement, string commands)
+    {
+        arrangement.Files.Add(new LinuxFile { Path = "ntlike/live-start.sh", Content = commands, Mode = "0755" });
+        arrangement.Files.Add(new LinuxFile
+        {
+            Path = "ntlike/live.service",
+            Content = "[Unit]\nDescription=Commandes du support\nAfter=basic.target\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/bash /cdrom/ntlike/live-start.sh\n",
+        });
+        arrangement.Files.Add(new LinuxFile
+        {
+            Path = "ntlike/live.seed",
+            Content = "d-i preseed/early_command string cp /root/cdrom/ntlike/live.service /root/etc/systemd/system/ntlike-live.service && "
+                + "mkdir -p /root/etc/systemd/system/sysinit.target.wants && ln -sf ../ntlike-live.service /root/etc/systemd/system/sysinit.target.wants/ntlike-live.service\n",
+        });
+        work.Content.KernelParameters.Add("preseed/file=/cdrom/ntlike/live.seed");
+    }
 
     /// <summary>Calcul du nouveau contenu du support.</summary>
-    private sealed class Builder(LinuxPlanContext context, LinuxWork work, Arrangement arrangement)
+    private sealed class Builder(LinuxPlanContext context, LinuxWork work, Arrangement arrangement, bool isRepositoryChanged)
     {
         private readonly LinuxImageInfo _image = context.Image;
         private readonly string _compression = Compression(context.Options.Output.Compression);
         private readonly HashSet<string> _rebuilt = new(StringComparer.Ordinal);
+        private InstallSources? _sources;
+        private string? _liveTop;
 
         /// <summary>Dossier des couches sur le support (<c>casper</c>).</summary>
         public string Root { get; } = context.Image.Layers.Select(l => l.Path).OfType<string>().FirstOrDefault(p => p.Contains('/', StringComparison.Ordinal)) is { } path
@@ -81,6 +70,7 @@ public sealed class CasperMedia : LayeredMedia
             if (InstallSources.Read(_image.Texts.GetValueOrDefault(catalogue)) is { } sources)
             {
                 var before = sources.ToString();
+                _sources = sources;
                 Catalogue(sources, installed);
                 if (sources.ToString() is var after && after != before)
                 {
@@ -114,6 +104,11 @@ public sealed class CasperMedia : LayeredMedia
                     if (options.RemoveOthers)
                     {
                         sources.Items.Remove(item);
+                    }
+                    else if (isRepositoryChanged)
+                    {
+                        context.Common.Warn("NTL-LMED-004", $"« {variant.Name ?? item.Id} » : installation sans réseau impossible, le dépôt du support a changé.", "linux.image.variants",
+                            "Ce système n'est pas modifié : il ne reçoit pas la clé du nouveau dépôt.");
                     }
 
                     continue;
@@ -186,7 +181,7 @@ public sealed class CasperMedia : LayeredMedia
             if (item.Variations.Count > 0)
             {
                 item.Remove("variations");
-                context.Common.AddIssue(IssueSeverity.Warning, "NTL-LMED-001", $"« {item.Id} » : l'installation avec chiffrement par TPM n'est plus proposée.", "linux.image",
+                context.Common.Warn("NTL-LMED-001", $"« {item.Id} » : l'installation avec chiffrement par TPM n'est plus proposée.", "linux.image",
                     "Ce mode installe un autre système de l'image, que les modifications n'atteignent pas.");
             }
 
@@ -200,6 +195,7 @@ public sealed class CasperMedia : LayeredMedia
         {
             var id = Folder(part.Target);
             var below = part.Target.Layers.Count > 0 ? part.Target.Layers[^1].Name : name;
+            _rebuilt.Add($"{PathOf(name)}.squashfs");
             arrangement.Jobs.Add(new LayerJob(part, $"ntl_pack_layer {id} {_compression}\n{Place(id, below, name)}")
             {
                 IsReplaced = isReplaced,
@@ -228,12 +224,27 @@ public sealed class CasperMedia : LayeredMedia
 
             _rebuilt.UnionWith(names.Select(n => PathOf(n) + ".squashfs"));
             arrangement.Remove.AddRange(names.Select(n => PathOf(n) + ".squashfs.gpg"));
-            arrangement.Jobs.Add(new LayerJob(part, string.Join('\n', body)) { IsReplaced = layers.Count > 1, Extra = Kernel(part), Lines = [.. names.Select(n => $"/{PathOf(n)}.squashfs")] });
+            var job = new LayerJob(part, string.Join('\n', body)) { IsReplaced = layers.Count > 1, Lines = [.. names.Select(n => $"/{PathOf(n)}.squashfs")] };
+            if (!LinuxTargets.HasLive(_image))
+            {
+                Kernel(context, job);
+            }
+
+            arrangement.Jobs.Add(job);
         }
 
         public void Live()
         {
-            if (work.Targets.FirstOrDefault(t => t.Target.Kind == LinuxTargetKind.Live) is not { } part || !HasWork(part) || part.Target.Layers.Count == 0)
+            var whitelabel = context.Options.Media.Whitelabel is { Length: > 0 } brand ? context.HostPath(brand) : null;
+            var part = work.Targets.FirstOrDefault(t => t.Target.Kind == LinuxTargetKind.Live)
+                ?? (LinuxTargets.HasLive(_image) ? new LinuxTargetWork(LinuxTargets.Of(_image, new LinuxImageOptions { Variants = [LinuxTargets.None], ModifyLive = true })[^1], []) : null);
+            if (part is not { Target: { Kind: LinuxTargetKind.Live, Layers.Count: > 0 } })
+            {
+                return;
+            }
+
+            var kernel = LiveKernel(context);
+            if (part.Steps.Count == 0 && kernel is null && whitelabel is null)
             {
                 return;
             }
@@ -249,34 +260,92 @@ public sealed class CasperMedia : LayeredMedia
                 var main = LinuxBootMenus.Main(_image);
                 foreach (var entry in LinuxBootMenus.Read(_image).Where(e => e.StartsImage && e.Kernel != main?.Kernel))
                 {
-                    context.Common.AddIssue(IssueSeverity.Warning, "NTL-LMED-003", $"« {entry.Title} » démarre la session live d'origine.", "linux.image.modifyLive",
-                        "Cette entrée emploie un autre noyau et d'autres couches de l'image.");
+                    context.Common.Warn("NTL-LMED-003", $"« {entry.Title} » démarre la session live d'origine.", "linux.image.modifyLive", "Cette entrée emploie un autre noyau et d'autres couches de l'image.");
                 }
             }
 
-            arrangement.Jobs.Add(new LayerJob(part, $"ntl_pack_layer {id} {_compression}\n{Place(id, top, name)}")
+            _liveTop = $"{PathOf(name)}.squashfs";
+            var job = new LayerJob(part, $"ntl_pack_layer {id} {_compression}\n{Place(id, top, name)}") { Rebuilt = _rebuilt, Lines = [$"/{Root}/{name}.squashfs"] };
+            if (kernel is not null)
             {
-                Rebuilt = _rebuilt,
-                Extra = Kernel(part),
-                Lines = [$"/{Root}/{name}.squashfs"],
-            });
-        }
-
-        /// <summary>Le noyau et l'initrd du support suivent ceux du système qu'il démarre.</summary>
-        private IReadOnlyList<PlanStep> Kernel(LinuxTargetWork part)
-        {
-            if (part.Steps.All(s => s.Stage != LinuxStage.Kernel && s.Name != "kernel-initramfs") || LinuxBootMenus.Main(_image) is not { Kernel: { } kernel, Initrds: [var initrd, ..] })
-            {
-                return [];
+                job.Extra.Add(Inside(context, part.Target, kernel));
             }
 
-            return
-            [
-                Host(
-                    context, part.Target, "live-kernel", "Noyau du support", PlanPhase.Media,
-                    context.HostScript($"live-kernel-{Folder(part.Target)}", $"ntl_casper_kernel {Folder(part.Target)} \"$SOURCE\" {LinuxShell.Quote(kernel)} {LinuxShell.Quote(initrd)}", new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath }),
-                    kernel, initrd),
-            ];
+            if (whitelabel is not null)
+            {
+                job.Extra.Add(Inside(context, part.Target, new LinuxStep
+                {
+                    Name = "live-whitelabel",
+                    Title = "Présentation de l'installeur",
+                    Phase = PlanPhase.Media,
+                    Body = "ntl_media_whitelabel whitelabel",
+                    Lines = [whitelabel],
+                    Inputs = [new LinuxInput("whitelabel", whitelabel)],
+                }));
+            }
+
+            if (part.Steps.Count > 0)
+            {
+                job.Extra.Add(Inside(context, part.Target, new LinuxStep { Name = "live-seed", Title = "Snaps de la session live", Phase = PlanPhase.Cleanup, Body = "ntl_media_seed" }));
+            }
+
+            Kernel(context, job, isForced: kernel is not null);
+            arrangement.Jobs.Add(job);
+        }
+
+        /// <summary>Refait les couches partagées sans ce que tous les systèmes qui les emploient ont retiré.</summary>
+        public void Compact()
+        {
+            if (!context.Options.Output.Compact || _sources is null || _rebuilt.Count == 0)
+            {
+                return;
+            }
+
+            var layers = _image.Layers.ToDictionary(l => l.Name, StringComparer.Ordinal);
+            var stacks = _sources.Items.SelectMany(i => Stacks(i)).ToList();
+            var live = _image.LiveLayers.Where(layers.ContainsKey).Select(Part).ToList();
+            if (_liveTop is not null)
+            {
+                live.Add(LinuxShell.Quote("@" + _liveTop));
+            }
+
+            foreach (var layer in stacks.SelectMany(s => s).Distinct(StringComparer.Ordinal).Where(l => layers.ContainsKey(l) && !_rebuilt.Contains(PathOf(l) + ".squashfs")).ToList())
+            {
+                var above = stacks.Where(s => s.Contains(layer)).Select(s => s.SkipWhile(l => l != layer).Skip(1).ToList()).ToList();
+                // Un système tel quel montre tout le contenu de sa dernière couche.
+                if (above.Any(a => !a.Any(l => _rebuilt.Contains(PathOf(l) + ".squashfs"))))
+                {
+                    continue;
+                }
+
+                var groups = string.Concat(above.Select(a => " -- " + string.Join(' ', a.Select(Part))));
+                arrangement.Last.Add(Host(
+                    context, null, "compact", $"Allègement de {layer}", PlanPhase.Export,
+                    context.HostScript("compact", $"ntl_casper_compact \"$SOURCE\" {_compression} {LinuxShell.Quote(PathOf(layer))} {Part(layer)} {string.Join(' ', live)}{groups}", Source(context)),
+                    $"/{PathOf(layer)}.squashfs"));
+            }
+
+            string Part(string name) => layers.TryGetValue(name, out var layer) && !_rebuilt.Contains(PathOf(name) + ".squashfs")
+                ? LayeredMedia.Part(layer, [])
+                : LinuxShell.Quote($"@{PathOf(name)}.squashfs");
+
+            // Toutes les piles que l'installeur peut poser pour ce système.
+            static IEnumerable<List<string>> Stacks(InstallSource item)
+            {
+                foreach (var path in new[] { item.Path ?? string.Empty }.Concat(item.Variations))
+                {
+                    var stack = item.IsLayered ? InstallSource.Stack(path).ToList() : [path];
+                    if (item.Languages.Count == 0)
+                    {
+                        yield return stack;
+                    }
+
+                    foreach (var language in item.Languages)
+                    {
+                        yield return [.. stack, $"{path}.{(language.Length > 0 ? language : "no-languages")}"];
+                    }
+                }
+            }
         }
 
         private string PathOf(string name) => $"{Root}/{name}";
@@ -284,6 +353,6 @@ public sealed class CasperMedia : LayeredMedia
         private string Place(string id, string below, string name, string option = "") =>
             $"ntl_casper_place {id} \"$SOURCE\" {LinuxShell.Quote(PathOf(below))} {LinuxShell.Quote(PathOf(name))} {option}".TrimEnd();
 
-        private static bool HasWork(LinuxTargetWork part) => part.Steps.Count > 0;
+        private bool HasWork(LinuxTargetWork part) => part.Steps.Count > 0 || isRepositoryChanged;
     }
 }

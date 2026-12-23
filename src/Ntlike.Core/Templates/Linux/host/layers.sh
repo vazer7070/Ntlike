@@ -86,10 +86,12 @@ ntl_close_layers() {
     if [ -z "$kept" ] && [ "${2:-}" != --keep-initrd ]; then
         for file in "$base/upper/boot"/initrd.img-*; do if [ -f "$file" ]; then rm -f -- "$file"; fi; done
     fi
+    ntl_pool_trust "$1"
     ntl_slim_layer "$base/upper" "$lower"
     mount -t overlay overlay -o "ro,lowerdir=$base/upper:$lower" -- "$base/merged"
     ntl_root_size "$base/merged" >"$base/size"
     ntl_root_packages "$base/merged" >"$base/packages"
+    if [ -f "$base/merged/var/lib/dpkg/status" ]; then cp -- "$base/merged/var/lib/dpkg/status" "$base/status"; fi
 }
 
 # ntl_drop_layers SYSTÈME : démonte ce que ntl_close_layers a laissé monté.
@@ -111,7 +113,7 @@ ntl_root_size() {
 ntl_root_packages() {
     if [ -f "$1/var/lib/dpkg/status" ]; then
         awk '/^Package: / { name = $2; arch = "" } /^Architecture: / { arch = $2 } /^Multi-Arch: same/ { name = name ":" arch } /^Status: / { ok = $4 == "installed" }
-            /^Version: / { version = $2 } /^$/ { if (ok) print name "\t" version; ok = 0 } END { if (ok) print name "\t" version }' "$1/var/lib/dpkg/status" | LC_ALL=C sort
+            /^Version: / { version = $2 } /^$/ { if (ok) print name "\t" version; ok = 0 } END { if (ok) print name "\t" version }' "$1/var/lib/dpkg/status" | LC_ALL=C sort -t : -k 1,1 -s
     fi
     if [ -f "$1/var/lib/snapd/seed/seed.yaml" ]; then
         awk '{ sub(/^ *-? */, "") } /^name:/ { name = $2 } /^channel:/ { channel = $2 } /^file:/ { rev = $2; sub(/\.snap$/, "", rev); sub(/.*_/, "", rev); print "snap:" name "\t" channel "\t" rev }' \

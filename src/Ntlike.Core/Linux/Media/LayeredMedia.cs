@@ -33,8 +33,8 @@ public abstract class LayeredMedia : LinuxMedia
             var id = Folder(target);
             yield return Host(
                 context, target, "mount", "Ouverture de l'image", PlanPhase.Mount,
-                context.HostScript($"mount-{id}", $"ntl_open_layers {(job.IsReplaced ? "--into " : string.Empty)}{id} \"$SOURCE\" {string.Join(' ', target.Layers.Select(l => Part(l, job.Rebuilt)))}", source),
-                [.. target.Layers.Select(l => $"{l.Name}, {FrenchFormat.Size(l.Size)}")]);
+                context.HostScript($"mount-{id}", $"ntl_open_layers {(job.IsReplaced ? "--into " : string.Empty)}{id} \"$SOURCE\" {string.Join(' ', job.Layers.Select(l => Part(l, job.Rebuilt)))}", source),
+                [.. job.Layers.Select(l => $"{l.Name}, {FrenchFormat.Size(l.Size)}")]);
             foreach (var step in Edit(context, job.Work))
             {
                 yield return step;
@@ -56,6 +56,11 @@ public abstract class LayeredMedia : LinuxMedia
                 job.Lines);
         }
 
+        foreach (var step in arrangement.Last)
+        {
+            yield return step;
+        }
+
         foreach (var step in Rebuild(context, work, arrangement))
         {
             yield return step;
@@ -69,6 +74,9 @@ public abstract class LayeredMedia : LinuxMedia
     /// <param name="Pack">Instructions qui paquettent le système fermé.</param>
     protected sealed record LayerJob(LinuxTargetWork Work, string Pack)
     {
+        /// <summary>Couches ouvertes.</summary>
+        public IReadOnlyList<LinuxLayer> Layers { get; init; } = Work.Target.Layers;
+
         /// <summary>La dernière couche est refaite, au lieu d'en recevoir une autre au-dessus d'elle.</summary>
         public bool IsReplaced { get; init; }
 
@@ -76,7 +84,7 @@ public abstract class LayeredMedia : LinuxMedia
         public IReadOnlyCollection<string> Rebuilt { get; init; } = [];
 
         /// <summary>Étapes du type d'image, après celles des modules.</summary>
-        public IReadOnlyList<PlanStep> Extra { get; init; } = [];
+        public List<PlanStep> Extra { get; } = [];
 
         /// <summary>Détails de l'aperçu du paquetage.</summary>
         public IReadOnlyList<string> Lines { get; init; } = [];
@@ -89,6 +97,9 @@ public abstract class LayeredMedia : LinuxMedia
         public List<PlanStep> First { get; } = [];
 
         public List<LayerJob> Jobs { get; } = [];
+
+        /// <summary>Étapes placées après la fermeture du dernier système.</summary>
+        public List<PlanStep> Last { get; } = [];
 
         /// <summary>Fichiers calculés, écrits avant ceux des modules.</summary>
         public List<LinuxFile> Files { get; } = [];
@@ -140,7 +151,7 @@ public abstract class LayeredMedia : LinuxMedia
     }
 
     /// <summary>Couche, telle que l'attend <c>ntl_mount_layer</c>.</summary>
-    private static string Part(LinuxLayer layer, IReadOnlyCollection<string> rebuilt) => layer.Path is { } path && rebuilt.Contains(path)
+    protected static string Part(LinuxLayer layer, IReadOnlyCollection<string> rebuilt) => layer.Path is { } path && rebuilt.Contains(path)
         ? LinuxShell.Quote("@" + path)
         : LinuxShell.Quote(string.Create(CultureInfo.InvariantCulture, $"{layer.Offset}:{layer.Size}:{layer.Format.ToString().ToLowerInvariant()}:{layer.Path}"));
 }

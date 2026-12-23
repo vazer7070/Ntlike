@@ -9,6 +9,7 @@ internal sealed class InstallSources
     private readonly List<string> _before = [];
     private readonly List<string> _after = [];
     private int _indent;
+    private bool _endsWithNewLine;
 
     private InstallSources()
     {
@@ -26,7 +27,7 @@ internal sealed class InstallSources
             return null;
         }
 
-        var sources = new InstallSources { _indent = Indent(lines[start]) };
+        var sources = new InstallSources { _indent = Indent(lines[start]), _endsWithNewLine = lines[^1].Length == 0 };
         sources._before.AddRange(lines[..start]);
         List<string>? item = null;
         var at = start;
@@ -86,7 +87,9 @@ internal sealed class InstallSources
             text.AddRange(lines);
         }
 
-        return string.Join('\n', text.Concat(_after));
+        // Le dernier système portait la fin du texte : elle reste quand il est retiré.
+        var result = string.Join('\n', text.Concat(_after));
+        return _endsWithNewLine && !result.EndsWith('\n') ? result + "\n" : result;
     }
 
     /// <summary>Le catalogue place ses clés par ordre alphabétique : « kernel » peut précéder ou suivre « sources ».</summary>

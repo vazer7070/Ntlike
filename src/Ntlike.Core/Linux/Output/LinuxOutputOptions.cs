@@ -58,6 +58,9 @@ public sealed class LinuxOutputOptions
     /// <summary>Compression du système de fichiers racine.</summary>
     public LinuxCompression Compression { get; set; } = LinuxCompression.Same;
 
+    /// <summary>Retire aussi des couches partagées ce que tous les systèmes gardés ont perdu : image plus petite, construction plus longue.</summary>
+    public bool Compact { get; set; }
+
     public LinuxIsoOutput Iso { get; set; } = new();
 
     public LinuxDiskOutput Disk { get; set; } = new();

@@ -5906,6 +5906,34 @@
             "embedPackages": {
               "type": "boolean",
               "default": true
+            },
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "installedKernel": {
+              "type": "boolean",
+              "default": false
+            },
+            "initrdFiles": {
+              "type": "array",
+              "items": {
+                "$ref": "#/properties/linux/properties/media/properties/copy/items"
+              }
+            },
+            "startCommands": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "whitelabel": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "additionalProperties": false
@@ -5921,6 +5949,10 @@
                 "gzip"
               ],
               "default": "same"
+            },
+            "compact": {
+              "type": "boolean",
+              "default": false
             },
             "iso": {
               "type": "object",
@@ -5940,6 +5972,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "check": {
+                  "type": "boolean",
+                  "default": true
                 }
               },
               "additionalProperties": false
