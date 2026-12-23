@@ -36,6 +36,8 @@ internal sealed class ServedFile
 
     public string? Location { get; set; }
 
+    public string? Disposition { get; set; }
+
     /// <summary>Omet <c>Content-Length</c>.</summary>
     public bool HideLength { get; set; }
 }
@@ -183,6 +185,11 @@ internal sealed class TestHttpServer : IAsyncDisposable
         if (file.ETag is not null)
         {
             extra.Add("ETag: " + file.ETag);
+        }
+
+        if (file.Disposition is not null)
+        {
+            extra.Add("Content-Disposition: " + file.Disposition);
         }
 
         if (file.AcceptRanges && request.Header("Range") is { } range && (request.Header("If-Range") is not { } condition || condition == file.ETag))

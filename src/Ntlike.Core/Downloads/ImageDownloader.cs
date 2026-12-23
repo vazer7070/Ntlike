@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace Ntlike.Core.Downloads;
 
 /// <summary>Réglages de <see cref="ImageDownloader"/>.</summary>
@@ -8,6 +10,12 @@ public sealed record ImageDownloaderOptions
 
     /// <summary>Garde le fichier <c>.esd</c> après la préparation.</summary>
     public bool KeepEsd { get; init; }
+
+    /// <summary>Télécharge de nouveau une image présente ; l'ancienne reste jusqu'à ce que la nouvelle soit complète.</summary>
+    public bool Replace { get; init; }
+
+    /// <summary>Garde l'extension demandée, même si le contenu en appelle une autre.</summary>
+    public bool KeepExtension { get; init; }
 
     /// <summary>
     /// Raison, en une phrase, qui empêche la préparation sur ce poste (hors de Windows, sans droits d'administrateur) ; null si elle
@@ -47,9 +55,9 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
         options ??= new ImageDownloaderOptions();
         var canPrepare = options.Prepare && options.PreparationBlocker() is null;
         var item = library.Describe(entry);
-        if (item.State == LibraryState.Incomplete)
+        if (item.State == LibraryState.Incomplete || options.Replace)
         {
-            entry = await DownloadAsync(library, entry, canPrepare, progress, cancellationToken).ConfigureAwait(false);
+            entry = await DownloadAsync(library, entry, options, canPrepare, progress, cancellationToken).ConfigureAwait(false);
             item = library.Describe(entry);
         }
 
@@ -59,60 +67,179 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
         }
 
         await PrepareAsync(library, entry, options, progress, cancellationToken).ConfigureAwait(false);
-        return library.Describe(entry);
+        return library.Describe(library.Find(entry.Name) ?? entry);
+    }
+
+    /// <summary>
+    /// Donne la nouvelle adresse au téléchargement inachevé du même fichier, quand un lien à durée limitée a été renouvelé : <c>ImageLibrary.Add</c>
+    /// rend alors cette entrée, qui reprend. Sans certitude (chemin, marque de version et taille identiques), rien ne change.
+    /// </summary>
+    /// <param name="library">Bibliothèque.</param>
+    /// <param name="address">Nouvelle adresse.</param>
+    /// <param name="sha256">Empreinte attendue, facultative.</param>
+    /// <param name="allowInsecure">Accepte une adresse http sans empreinte.</param>
+    /// <param name="isBusy">Entrée à laisser : elle est en cours.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public async Task RenewAsync(
+        ImageLibrary library, string address, string? sha256, bool allowInsecure, Func<LibraryEntry, bool>? isBusy = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(library);
+        ArgumentNullException.ThrowIfNull(address);
+        var hash = string.IsNullOrWhiteSpace(sha256) ? null : sha256.Trim().ToLowerInvariant();
+        var source = address.Trim().Trim('"');
+        foreach (var entry in library.FindRenewable(source, hash))
+        {
+            if (isBusy?.Invoke(entry) == true)
+            {
+                continue;
+            }
+
+            var request = new DownloadRequest { Address = source, Destination = library.FilePath(entry), Sha256 = hash, AllowInsecure = allowInsecure };
+            if (await downloader.CanContinueAsync(request, cancellationToken).ConfigureAwait(false))
+            {
+                library.Save(entry with { Address = source, AllowInsecure = allowInsecure });
+                return;
+            }
+        }
+    }
+
+    /// <summary>Compare un fichier présent à l'image demandée ; null s'il est différent ou si aucune empreinte n'est connue.</summary>
+    public static async Task<LibraryEntry?> CheckAsync(string path, LibraryEntry entry, IProgress<DownloadProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if ((entry.Sha256 ?? entry.Sha1) is not { } expected)
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var size = stream.Length;
+            if (entry.Size is { } published && published != size)
+            {
+                return null;
+            }
+
+            using var hash = IncrementalHash.CreateHash(entry.Sha256 is null ? HashAlgorithmName.SHA1 : HashAlgorithmName.SHA256);
+            var buffer = new byte[1024 * 1024];
+            var done = 0L;
+            var shown = 0L;
+            for (int read; (read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0;)
+            {
+                hash.AppendData(buffer, 0, read);
+                done += read;
+                if (done == size || done - shown >= size / 100)
+                {
+                    shown = done;
+                    progress?.Report(new DownloadProgress(DownloadStage.Verify, done, size));
+                }
+            }
+
+            var actual = Convert.ToHexStringLower(hash.GetHashAndReset());
+            return actual.Equals(expected.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? entry with { ReceivedSize = size, ReceivedSha256 = entry.Sha256 is null ? null : actual, IsVerified = true }
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DownloadException(DownloadErrorKind.Disk, "Lecture impossible du fichier présent.", ex);
+        }
     }
 
     private async Task<LibraryEntry> DownloadAsync(
         ImageLibrary library,
         LibraryEntry entry,
+        ImageDownloaderOptions options,
         bool canPrepare,
         IProgress<DownloadProgress>? progress,
         CancellationToken cancellationToken)
     {
-        var path = library.FilePath(entry);
+        var previous = library.FilePath(entry);
         var result = await downloader.DownloadAsync(
             new DownloadRequest
             {
                 Address = entry.Address,
-                Destination = path,
+                Destination = previous,
                 Size = entry.Size,
                 Sha256 = entry.Sha256,
                 Sha1 = entry.Sha1,
                 AllowInsecure = entry.AllowInsecure,
                 Language = entry.Image?.Language,
                 ExtraSpace = entry.NeedsPreparation && canPrepare ? MediaPreparer.EstimateSpace(entry.Size ?? 0) : 0,
+                Place = (partial, received) => library.FilePath(entry = Accept(library, entry, partial, received, options.KeepExtension)),
             },
             progress,
             cancellationToken).ConfigureAwait(false);
 
-        var kind = Identify(path);
-        if (kind == WindowsImageFileKind.EncryptedEsd)
+        if (result.Path != previous)
         {
-            File.Delete(path);
-            throw new DownloadException(DownloadErrorKind.Encrypted, "Fichier chiffré par Microsoft : NTLike ne peut pas l'utiliser.");
-        }
-
-        if (kind == WindowsImageFileKind.Unknown && !result.IsVerified)
-        {
-            File.Delete(path);
-            throw new DownloadException(DownloadErrorKind.NotAnImage, "Le fichier reçu n'est pas une image Windows.");
-        }
-
-        var needsPreparation = entry.NeedsPreparation;
-        if (!needsPreparation && canPrepare && entry.Extension == ".esd" && kind == WindowsImageFileKind.Wim)
-        {
-            needsPreparation = await preparer.IsSetupMediaAsync(path, cancellationToken).ConfigureAwait(false);
+            // Remplacée par un fichier d'une autre nature.
+            TryDelete(previous);
         }
 
         entry = entry with
         {
-            Size = result.Size,
-            Sha256 = entry.Sha256 ?? result.Sha256,
+            ReceivedSize = result.Size,
+            ReceivedSha256 = result.Sha256,
             IsVerified = result.IsVerified,
-            NeedsPreparation = needsPreparation,
+            IsMediaOutdated = entry.NeedsPreparation && ImageLibrary.IsMedia(library.MediaPath(entry)),
         };
         library.Save(entry);
+        if (!entry.NeedsPreparation && canPrepare && entry.Extension == ".esd" && Identify(result.Path) == WindowsImageFileKind.Wim
+            && await preparer.IsSetupMediaAsync(result.Path, cancellationToken).ConfigureAwait(false))
+        {
+            library.Save(entry = entry with { NeedsPreparation = true });
+        }
+
         return entry;
+    }
+
+    /// <summary>Contrôle le contenu reçu, encore sous son nom provisoire ; pour une adresse personnelle, l'extension suit ce contenu.</summary>
+    private static LibraryEntry Accept(ImageLibrary library, LibraryEntry entry, string partial, DownloadResult received, bool keepExtension)
+    {
+        var kind = Identify(partial);
+        if (kind == WindowsImageFileKind.EncryptedEsd)
+        {
+            throw new DownloadException(DownloadErrorKind.Encrypted, "Fichier chiffré par Microsoft : NTLike ne peut pas l'utiliser.");
+        }
+
+        if (kind == WindowsImageFileKind.Unknown && !received.IsVerified)
+        {
+            throw new DownloadException(DownloadErrorKind.NotAnImage, "Le fichier reçu n'est pas une image Windows.");
+        }
+
+        try
+        {
+            if (entry.Image is null && !keepExtension && WindowsImageFile.ExtensionOf(partial, entry.Extension, received.FileName) is var extension && extension != entry.Extension)
+            {
+                entry = library.Retype(entry, extension);
+            }
+
+            var path = library.FilePath(entry);
+            if (File.Exists(path))
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+            }
+
+            return entry;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Ancien fichier encore utilisé : il reste, sans description.
+        }
     }
 
     private async Task PrepareAsync(
@@ -132,7 +259,12 @@ public sealed class ImageDownloader(FileDownloader downloader, MediaPreparer pre
         }
 
         var steps = progress is null ? null : new PreparationRelay(progress);
-        await preparer.PrepareAsync(file, library.MediaPath(entry), steps, cancellationToken).ConfigureAwait(false);
+        await preparer.PrepareAsync(file, library.MediaPath(entry), steps, cancellationToken, entry.IsMediaOutdated).ConfigureAwait(false);
+        if (entry.IsMediaOutdated)
+        {
+            library.Save(entry with { IsMediaOutdated = false });
+        }
+
         if (!options.KeepEsd)
         {
             try

@@ -41,6 +41,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
     private string? _wantedLanguage;
     private ImageArchitecture _wantedArchitecture = ImageArchitecture.Amd64;
     private DownloadEditionFamily? _wantedEdition;
+    private string? _wantedImage;
     private bool _lacksEvaluation;
 
     /// <summary>Lecture d'une source en cours ; ce qui est déjà connu reste utilisable.</summary>
@@ -158,6 +159,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
 
             _edition = value;
             _wantedEdition = value.Value.EditionFamily;
+            _wantedImage = value.Value.Id;
             _lacksEvaluation = false;
             NotifySelection();
         }
@@ -197,7 +199,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
             var current = Catalog?.Catalogs.FirstOrDefault(s => s.Version is null && s.Error is not null)?.Error;
             return IsLoading ? null
                 : Error is not null ? Error
-                : _version is { Value: { IsAvailable: false, IsAnnounced: false } } ? MissingCatalog?.Error ?? "Aucun fichier connu pour cette version."
+                : _version is { Value: { IsAvailable: false, IsAnnounced: false } } ? MissingCatalog?.Error ?? EvaluationError ?? "Aucun fichier connu pour cette version."
                 : Image is { IsEncrypted: true } ? "Fichier chiffré par Microsoft : inutilisable."
                 : Image is { Address: null } ? "Collez ci-dessous l'adresse obtenue sur la page Microsoft."
                 : _lacksEvaluation ? EvaluationError ?? "Aucune évaluation dans cette langue."
@@ -223,7 +225,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         Catalog?.Evaluations.FirstOrDefault(s => s.Error is not null && s.Version == _version?.Value.Version)?.Error;
 
     /// <summary>La version choisie est connue de nom seulement, ou ses langues restent à lire sur la page du Centre d'évaluation.</summary>
-    private bool NeedsDetails => _version is { Value: { } version } && (version.IsAnnounced || (_family.Value == WindowsFamily.Server && HasUnreadEvaluation));
+    private bool NeedsDetails => _version is { Value: { } version } && (version.IsAnnounced || version.HasUnreadEvaluation || (_family.Value == WindowsFamily.Server && HasUnreadEvaluation));
 
     private bool HasUnreadEvaluation => _version is { Value.Version: { } version } && Catalog?.UnreadEvaluations.Contains(version) == true;
 
@@ -242,6 +244,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         _family = Families.First(f => f.Value == image.Family);
         _wantedVersion = image.Version;
         _wantedEdition = null;
+        _wantedImage = null;
         _catalogs.Clear();
         await LoadAsync(refresh: false).ConfigureAwait(true);
     }
@@ -380,7 +383,7 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         _isRebuilding = true;
         try
         {
-            Versions = Replace(Versions, (Catalog?.Versions ?? []).Select(v => new Choice<DownloadVersion>(v, v.IsAvailable || v.IsAnnounced ? v.Version : v.Version + " (indisponible)"))
+            Versions = Replace(Versions, (Catalog?.Versions ?? []).Select(v => new Choice<DownloadVersion>(v, v.IsAvailable || v.IsAnnounced || v.HasUnreadEvaluation ? v.Version : v.Version + " (indisponible)"))
                 .Concat(Catalog is { HasOlderVersions: true } ? [OlderVersions] : []), nameof(Versions));
             _version = Versions.FirstOrDefault(v => v.Value.Version == _wantedVersion) ?? Versions.FirstOrDefault(v => v.Value.IsAvailable) ?? Versions.FirstOrDefault(v => v != OlderVersions);
 
@@ -401,13 +404,14 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
                 ?? Architectures.FirstOrDefault();
 
             images = images.Where(i => i.Architecture == _architecture?.Value).ToList();
-            var repeated = images.GroupBy(i => i.EditionText).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+            var repeated = images.GroupBy(i => i.EditionText).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.Select(i => i.Format).Distinct().Count() > 1);
             Editions = Replace(
                 Editions,
-                images.OrderBy(i => i.EditionFamily).Select(i => new Choice<DownloadableImage>(i, repeated.Contains(i.EditionText) && i.Build is not null ? $"{i.EditionText} · {i.Build}" : i.EditionText))
+                images.OrderBy(i => i.EditionFamily).Select(i => new Choice<DownloadableImage>(i, Label(i)))
                     .Concat(images.Count > 0 && _family.Value != WindowsFamily.Server && HasUnreadEvaluation ? [Evaluations] : []),
                 nameof(Editions));
-            _edition = Editions.FirstOrDefault(e => e.Value.EditionFamily == _wantedEdition)
+            _edition = Editions.FirstOrDefault(e => e.Value.Id == _wantedImage)
+                ?? Editions.FirstOrDefault(e => e.Value.EditionFamily == _wantedEdition)
                 ?? Editions.FirstOrDefault(e => !e.Value.IsEncrypted && e != Evaluations)
                 ?? Editions.FirstOrDefault(e => e != Evaluations);
 
@@ -415,6 +419,10 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
             {
                 OnPropertyChanged(list);
             }
+
+            // Un même texte est complété par ce qui distingue les fichiers.
+            string Label(DownloadableImage image) => !repeated.TryGetValue(image.EditionText, out var differs) ? image.EditionText
+                : string.Join(" · ", new[] { image.EditionText, image.Build, differs ? image.Format.ToString().ToUpperInvariant() : null }.Where(t => t is not null));
         }
         finally
         {

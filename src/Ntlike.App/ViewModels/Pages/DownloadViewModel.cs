@@ -157,7 +157,7 @@ public sealed partial class DownloadViewModel : PageViewModel
             return;
         }
 
-        if (Images.Any(r => r.IsReady && r.Item.Entry?.Image?.Id == image.Id))
+        if (Images.Any(r => r.IsReady && r.Item.Entry?.IsSameFile(image) == true))
         {
             _dialogs.ShowInfo("Télécharger", "Cette image est déjà dans la liste.");
             return;
@@ -190,6 +190,16 @@ public sealed partial class DownloadViewModel : PageViewModel
         var isInsecure = hash is null && address.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
         if (isInsecure && !_dialogs.Confirm("Adresse http", "Sans empreinte SHA-256, le fichier peut être modifié en route. Télécharger ?"))
         {
+            return;
+        }
+
+        try
+        {
+            await _queue.RenewAsync(address, hash, isInsecure).ConfigureAwait(true);
+        }
+        catch (DownloadException ex)
+        {
+            _dialogs.ShowWarning("Télécharger", ex.Message);
             return;
         }
 

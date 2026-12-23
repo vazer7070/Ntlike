@@ -18,6 +18,9 @@ public sealed class MediaPreparer(IDismService dism)
     /// <summary>Extension du dossier en cours de préparation.</summary>
     public const string WorkExtension = ".preparation";
 
+    /// <summary>Extension du dossier remplacé, le temps de le supprimer.</summary>
+    internal const string ReplacedExtension = ".ancien" + WorkExtension;
+
     private const int FirstEditionIndex = 4;
 
     /// <summary>Place à prévoir pour préparer un fichier : <c>install.wim</c> est moins compressé que le <c>.esd</c>.</summary>
@@ -32,15 +35,18 @@ public sealed class MediaPreparer(IDismService dism)
     /// <param name="mediaFolder">Dossier à créer ; il n'apparaît sous ce nom que complet.</param>
     /// <param name="progress">Avancement.</param>
     /// <param name="cancellationToken">Annulation ; le résultat partiel est supprimé.</param>
+    /// <param name="replace">Remplace le dossier existant, une fois le nouveau complet.</param>
     /// <exception cref="DownloadException">Échec.</exception>
-    public async Task PrepareAsync(string esdFile, string mediaFolder, IProgress<PreparationProgress>? progress = null, CancellationToken cancellationToken = default)
+    public async Task PrepareAsync(
+        string esdFile, string mediaFolder, IProgress<PreparationProgress>? progress = null, CancellationToken cancellationToken = default, bool replace = false)
     {
-        if (Directory.Exists(mediaFolder))
+        if (!replace && Directory.Exists(mediaFolder))
         {
             throw new DownloadException(DownloadErrorKind.Preparation, "Le dossier de l'image existe déjà.");
         }
 
         var work = mediaFolder + WorkExtension;
+        using var turn = Lock(work);
         try
         {
             progress?.Report(new PreparationProgress(0, "Lecture du fichier"));
@@ -102,7 +108,7 @@ public sealed class MediaPreparer(IDismService dism)
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            Directory.Move(work, mediaFolder);
+            Install(work, mediaFolder);
             progress?.Report(new PreparationProgress(100, "Terminé"));
         }
         catch (Exception ex)
@@ -122,6 +128,47 @@ public sealed class MediaPreparer(IDismService dism)
                 _ => ex,
             };
         }
+    }
+
+    /// <summary>Réserve le dossier de travail : la page et la ligne de commande peuvent préparer la même image.</summary>
+    private static FileStream Lock(string work)
+    {
+        try
+        {
+            return new FileStream(work + ".verrou", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (IOException ex) when (ex.HResult is unchecked((int)0x80070020) or 11)
+        {
+            throw new DownloadException(DownloadErrorKind.InUse, "Cette image est déjà en préparation.", ex);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex);
+        }
+    }
+
+    /// <summary>Donne son nom au support ; celui qu'il remplace revient en place si ce n'est pas possible.</summary>
+    private static void Install(string work, string mediaFolder)
+    {
+        var replaced = mediaFolder + ReplacedExtension;
+        FileTree.Delete(replaced);
+        var isReplacing = Directory.Exists(mediaFolder);
+        if (isReplacing)
+        {
+            Directory.Move(mediaFolder, replaced);
+        }
+
+        try
+        {
+            Directory.Move(work, mediaFolder);
+        }
+        catch when (isReplacing)
+        {
+            Directory.Move(replaced, mediaFolder);
+            throw;
+        }
+
+        TryDeleteFolder(replaced);
     }
 
     private static void TryDeleteFolder(string folder)

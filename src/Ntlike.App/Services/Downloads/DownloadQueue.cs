@@ -107,6 +107,14 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     public DownloadItem Add(string address, string? sha256, bool allowInsecure) =>
         Enqueue(Library, library => library.Add(address, sha256, allowInsecure));
 
+    /// <summary>Donne un lien renouvelé au téléchargement inachevé du même fichier ; <see cref="Add(string, string?, bool)"/> le reprend ensuite.</summary>
+    public Task RenewAsync(string address, string? sha256, bool allowInsecure)
+    {
+        var library = Library;
+        var running = _current is { Library: { } current } item && current.Folder == library.Folder ? item.Entry.Name : null;
+        return Task.Run(() => _downloader.RenewAsync(library, address, sha256, allowInsecure, e => e.Name.Equals(running, StringComparison.OrdinalIgnoreCase)));
+    }
+
     /// <summary>Prépare un fichier <c>.esd</c> déjà téléchargé.</summary>
     public DownloadItem Prepare(LibraryEntry entry) => Enqueue(Library, _ => entry);
 

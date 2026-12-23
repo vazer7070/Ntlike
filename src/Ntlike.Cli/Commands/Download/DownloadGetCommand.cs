@@ -37,7 +37,7 @@ internal abstract class DownloadFileSettings : CommandSettings
 internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, ErrorConsole errors, DownloadService downloads, IHostEnvironment host) : AsyncCommand<TSettings>
     where TSettings : DownloadFileSettings
 {
-    private static readonly string[] FileExtensions = [".iso", ".esd", ".wim", ".swm"];
+    private static readonly string[] FileExtensions = [".iso", ".esd", ".wim", ".swm", ".vhdx", ".vhd"];
 
     protected DownloadService Downloads => downloads;
 
@@ -47,48 +47,116 @@ internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, Err
     protected async Task<int> DownloadAsync(TSettings settings, Func<ImageLibrary, LibraryEntry> add, CancellationToken cancellationToken)
     {
         var (folder, fileName) = Destination(settings);
-        var library = new ImageLibrary(folder);
-        var entry = Register(library, fileName, add);
-        var item = library.Describe(entry);
-        if (settings.Force && item.State != LibraryState.Incomplete)
+        if (fileName is not null)
         {
-            if (!settings.Yes)
-            {
-                var prompts = errors.ForPrompts(console);
-                Confirmation.EnsurePossible(prompts, settings.Yes, "Ajoutez --yes.");
-                if (!await Confirmation.AskAsync(prompts, $"Remplacer {item.Path} ?", cancellationToken).ConfigureAwait(false))
-                {
-                    return ExitCodes.Cancelled;
-                }
-            }
-
-            library.Delete(item);
-            library.Save(entry = entry with { IsVerified = false });
+            return await DownloadFileAsync(settings, folder, fileName, add, cancellationToken).ConfigureAwait(false);
         }
 
-        var prepare = !settings.NoPrepare && fileName is null;
-        item = await DownloadProgressView.RunAsync(
-            settings.Json ? errors.Console : console,
-            progress => downloads.RunAsync(library, entry, prepare, progress, cancellationToken)).ConfigureAwait(false);
-        if (item.State == LibraryState.ToPrepare && prepare)
+        var library = new ImageLibrary(folder);
+        await PrepareLibraryAsync(library, settings, cancellationToken).ConfigureAwait(false);
+        var entry = add(library);
+        var item = library.Describe(entry);
+        var replace = settings.Force && item.State != LibraryState.Incomplete;
+        if (replace && !await ConfirmAsync(settings, item.Path, cancellationToken).ConfigureAwait(false))
+        {
+            return ExitCodes.Cancelled;
+        }
+
+        item = await RunAsync(settings, library, entry, new ImageDownloaderOptions { Prepare = !settings.NoPrepare, Replace = replace }, cancellationToken).ConfigureAwait(false);
+        if (item.State == LibraryState.ToPrepare && !settings.NoPrepare)
         {
             errors.Console.WriteWarning("support d'installation non préparé : relancez la commande sous Windows, en administrateur.");
         }
 
-        entry = item.Entry ?? entry;
-        if (fileName is not null)
+        return Write(settings, item, item.Entry ?? entry);
+    }
+
+    /// <summary>Avant l'ajout à la bibliothèque : lien renouvelé d'un téléchargement inachevé.</summary>
+    protected virtual Task PrepareLibraryAsync(ImageLibrary library, TSettings settings, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Télécharge sous le nom demandé. Un fichier déjà présent n'est rendu que s'il est bien l'image demandée.</summary>
+    private async Task<int> DownloadFileAsync(TSettings settings, string folder, string fileName, Func<ImageLibrary, LibraryEntry> add, CancellationToken cancellationToken)
+    {
+        // La bibliothèque choisit le nom de ses fichiers : l'entrée est créée à part, sa description aussi. La reprise n'en a pas besoin.
+        using var scratch = new ScratchFolder();
+        var wanted = add(new ImageLibrary(scratch.Path));
+        var extension = Path.GetExtension(fileName);
+        var known = wanted.Image is null ? ImageLibrary.ExtensionIn(wanted.Address) : wanted.Extension;
+        if (known is not null && !known.Equals(extension, StringComparison.OrdinalIgnoreCase))
         {
-            // Fichier demandé par son nom : la description n'est utile qu'à la reprise.
-            File.Delete(Path.Combine(folder, entry.Name + ImageLibrary.EntryExtension));
+            throw new CliException(ExitCodes.InvalidArguments, $"Cette image est un fichier {known}.", $"--output {Path.ChangeExtension(fileName, known)}, ou un dossier.");
         }
 
+        var library = new ImageLibrary(folder, descriptions: scratch.Path);
+        var entry = wanted with { Name = Path.GetFileNameWithoutExtension(fileName), Extension = extension, NeedsPreparation = false };
+        var path = library.FilePath(entry);
+        var images = new ImageLibrary(folder);
+        var listed = images.Find(entry.Name) is { } found && images.FilePath(found).Equals(path, StringComparison.OrdinalIgnoreCase) ? found : null;
+        var isPresent = File.Exists(path);
+        if (isPresent && !settings.Force)
+        {
+            var same = listed is not null && IsReceived(listed, wanted, path)
+                ? listed
+                : await DownloadProgressView.RunAsync(settings.Json ? errors.Console : console, progress => ImageDownloader.CheckAsync(path, entry, progress, cancellationToken)).ConfigureAwait(false);
+            return same is not null
+                ? Write(settings, library.Describe(same with { NeedsPreparation = false }), same)
+                : throw new CliException(
+                    ExitCodes.InvalidArguments,
+                    (wanted.Sha256 ?? wanted.Sha1) is null ? $"Fichier déjà présent, sans empreinte pour le contrôler : {path}" : $"Le fichier présent n'est pas l'image demandée : {path}",
+                    "Pour le remplacer : --force");
+        }
+
+        if (isPresent && !await ConfirmAsync(settings, path, cancellationToken).ConfigureAwait(false))
+        {
+            return ExitCodes.Cancelled;
+        }
+
+        var item = await RunAsync(settings, library, entry, new ImageDownloaderOptions { Prepare = false, Replace = isPresent, KeepExtension = true }, cancellationToken).ConfigureAwait(false);
+        entry = item.Entry ?? entry;
+        if (listed is not null)
+        {
+            // Le fichier est aussi une image de la bibliothèque : sa description suit.
+            images.Save(entry with { Extension = listed.Extension });
+        }
+
+        if (WindowsImageFile.ExtensionOf(path, extension) is var actual && !actual.Equals(extension, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Console.WriteWarning($"le contenu est celui d'un fichier {actual}.");
+        }
+
+        return Write(settings, item, entry);
+    }
+
+    /// <summary>NTLike a lui-même reçu ce fichier, de cette adresse et avec cette empreinte.</summary>
+    private static bool IsReceived(LibraryEntry listed, LibraryEntry wanted, string path) =>
+        listed.Address == wanted.Address && listed.ReceivedSize == new FileInfo(path).Length
+        && ((wanted.Sha256 ?? wanted.Sha1) is not { } hash || (listed.IsVerified && hash == (listed.Sha256 ?? listed.Sha1)));
+
+    private Task<LibraryItem> RunAsync(TSettings settings, ImageLibrary library, LibraryEntry entry, ImageDownloaderOptions options, CancellationToken cancellationToken) =>
+        DownloadProgressView.RunAsync(settings.Json ? errors.Console : console, progress => downloads.RunAsync(library, entry, options, progress, cancellationToken));
+
+    private async Task<bool> ConfirmAsync(TSettings settings, string path, CancellationToken cancellationToken)
+    {
+        if (settings.Yes)
+        {
+            return true;
+        }
+
+        var prompts = errors.ForPrompts(console);
+        Confirmation.EnsurePossible(prompts, settings.Yes, "Ajoutez --yes.");
+        return await Confirmation.AskAsync(prompts, $"Remplacer {path} ?", cancellationToken).ConfigureAwait(false);
+    }
+
+    private int Write(TSettings settings, LibraryItem item, LibraryEntry entry)
+    {
+        // Seule l'empreinte calculée est celle du fichier.
         if (settings.Json)
         {
-            console.WriteJson(new DownloadResultJson(item.Path, item.State, item.Size, entry.Sha256, entry.IsVerified));
+            console.WriteJson(new DownloadResultJson(item.Path, item.State, item.Size, entry.ReceivedSha256, entry.IsVerified));
             return ExitCodes.Success;
         }
 
-        if (!entry.IsVerified && entry.Sha256 is { } computed)
+        if (!entry.IsVerified && entry.ReceivedSha256 is { } computed)
         {
             console.WriteRawLine("SHA-256 (non publié) : " + computed);
         }
@@ -110,33 +178,6 @@ internal abstract class DownloadFileCommand<TSettings>(IAnsiConsole console, Err
         return !Directory.Exists(path) && FileExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
             ? (Path.GetDirectoryName(path)!, Path.GetFileName(path))
             : (path, null);
-    }
-
-    private static LibraryEntry Register(ImageLibrary library, string? fileName, Func<ImageLibrary, LibraryEntry> add)
-    {
-        if (fileName is null)
-        {
-            return add(library);
-        }
-
-        // La bibliothèque choisit le nom de ses fichiers : l'entrée est créée à part, puis enregistrée sous le nom demandé.
-        var name = Path.GetFileNameWithoutExtension(fileName);
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
-        using var scratch = new ScratchFolder();
-        var wanted = add(new ImageLibrary(scratch.Path));
-        if (wanted.Extension != extension)
-        {
-            throw new CliException(ExitCodes.InvalidArguments, $"Cette image est un fichier {wanted.Extension}.", $"--output {Path.ChangeExtension(fileName, wanted.Extension)}, ou un dossier.");
-        }
-
-        if (library.Find(name) is { } known && known.Address == wanted.Address)
-        {
-            return known;
-        }
-
-        var entry = wanted with { Name = name, NeedsPreparation = false };
-        library.Save(entry);
-        return entry;
     }
 
     private sealed class ScratchFolder : IDisposable
@@ -208,4 +249,7 @@ internal sealed class DownloadUrlCommand(IAnsiConsole console, ErrorConsole erro
 
     public override Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) =>
         DownloadAsync(settings, library => library.Add(settings.Address, settings.Sha256, settings.AllowHttp), cancellationToken);
+
+    protected override Task PrepareLibraryAsync(ImageLibrary library, Settings settings, CancellationToken cancellationToken) =>
+        Downloads.RenewAsync(library, settings.Address, settings.Sha256, settings.AllowHttp, cancellationToken);
 }

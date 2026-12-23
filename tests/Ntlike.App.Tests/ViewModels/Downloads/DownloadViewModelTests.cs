@@ -462,6 +462,27 @@ public class DownloadViewModelTests
         Assert.Equal(["Windows11", "Server", "Server 2025 évaluations", "Server+", "Server 2025 évaluations+"], bench.Catalogs.Reads);
     });
 
+    [Theory]
+    [InlineData(null, "2012", "Télécharger", null)]
+    [InlineData("Fichier introuvable sur le serveur (404).", "2012 (indisponible)", "Ouvrir la page Microsoft", "Fichier introuvable sur le serveur (404).")]
+    public void Version_known_by_its_evaluation_page_only_can_be_chosen(string? error, string label, string action, string? notice) => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop);
+        bench.Catalogs.Evaluated.Add((WindowsFamily.Server, "2012"));
+        bench.Catalogs.UnreadEvaluations.Add("2012");
+        bench.Catalogs.EvaluationError = error;
+        await bench.Page.OnActivatedAsync();
+        var choice = bench.Page.Choice;
+        choice.SelectedFamily = choice.Families[2];
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.Equal(["2025", "2012"], choice.Versions.Select(v => v.Label));
+        choice.SelectedVersion = choice.Versions[1];
+        await UiLoop.UntilAsync(() => !choice.IsLoading);
+        Assert.Equal((label, action, notice), (choice.SelectedVersion.Label, choice.ActionText, choice.Notice));
+        Assert.Equal(FakeDownloadCatalogs.EvaluationPage, choice.PageAddress);
+        Assert.Equal("Server 2012 évaluations", bench.Catalogs.Reads[^1]);
+    });
+
     [Fact]
     public void Unreadable_server_page_is_told_beside_the_known_languages() => UiLoop.Run(async loop =>
     {

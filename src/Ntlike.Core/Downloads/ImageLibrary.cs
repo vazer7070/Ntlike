@@ -36,11 +36,20 @@ public sealed record LibraryEntry
     /// <summary>Extension du fichier téléchargé (<c>.iso</c>, <c>.esd</c>, <c>.wim</c>).</summary>
     public string Extension { get; init; } = ".iso";
 
+    /// <summary>Taille publiée ; null si elle est inconnue.</summary>
     public long? Size { get; init; }
 
+    /// <summary>Empreinte publiée ou fournie ; jamais celle calculée.</summary>
     public string? Sha256 { get; init; }
 
+    /// <summary>Empreinte publiée, utilisée seulement sans <see cref="Sha256"/>.</summary>
     public string? Sha1 { get; init; }
+
+    /// <summary>Taille du fichier reçu ; null tant qu'il n'est pas complet.</summary>
+    public long? ReceivedSize { get; init; }
+
+    /// <summary>Empreinte calculée du fichier reçu.</summary>
+    public string? ReceivedSha256 { get; init; }
 
     /// <summary>L'utilisateur accepte une adresse http sans empreinte.</summary>
     public bool AllowInsecure { get; init; }
@@ -48,10 +57,23 @@ public sealed record LibraryEntry
     /// <summary>Le fichier doit être préparé avant usage.</summary>
     public bool NeedsPreparation { get; init; }
 
+    /// <summary>Le dossier de support vient d'un fichier plus ancien : il est remplacé à la prochaine préparation.</summary>
+    public bool IsMediaOutdated { get; init; }
+
     /// <summary>Le contenu correspond à une empreinte publiée ou fournie.</summary>
     public bool IsVerified { get; init; }
 
     public DateTimeOffset Date { get; init; }
+
+    /// <summary>L'entrée décrit ce même fichier, et non une autre build du même produit.</summary>
+    public bool IsSameFile(DownloadableImage image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return Image?.Id == image.Id
+            && (Sha256 is not null && image.Sha256 is not null ? Sha256.Equals(image.Sha256, StringComparison.OrdinalIgnoreCase)
+                : Sha1 is not null && image.Sha1 is not null ? Sha1.Equals(image.Sha1, StringComparison.OrdinalIgnoreCase)
+                : Address == image.Address);
+    }
 }
 
 /// <summary>Image présente dans le dossier.</summary>
@@ -77,12 +99,18 @@ public sealed record LibraryItem(string Name, string Path, LibraryState State, l
 }
 
 /// <summary>Images téléchargées dans un dossier ; tout l'état est sur le disque.</summary>
-public sealed class ImageLibrary(string folder, TimeProvider? time = null)
+/// <param name="folder">Dossier des images.</param>
+/// <param name="time">Horloge.</param>
+/// <param name="descriptions">Dossier des descriptions ; null = celui des images.</param>
+public sealed class ImageLibrary(string folder, TimeProvider? time = null, string? descriptions = null)
 {
     /// <summary>Extension des descriptions.</summary>
     public const string EntryExtension = ".image.json";
 
     private static readonly string[] ImageExtensions = [".iso", ".wim", ".esd", ".swm"];
+
+    /// <summary>Extensions acceptées dans une adresse ; un disque virtuel copié à la main n'est pas listé.</summary>
+    private static readonly string[] FileExtensions = [.. ImageExtensions, ".vhdx", ".vhd"];
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -178,7 +206,9 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
             ? Uri.UnescapeDataString(uri.Segments[^1])
             : source[(source.LastIndexOfAny(['\\', '/']) + 1)..];
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
-        var isKnown = ImageExtensions.Contains(extension);
+
+        // Extension inconnue : le contenu reçu décidera.
+        var isKnown = FileExtensions.Contains(extension);
         return Add(new LibraryEntry
         {
             Name = SafeFileName.From(isKnown ? Path.GetFileNameWithoutExtension(fileName) : fileName, "image"),
@@ -198,7 +228,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
         ArgumentNullException.ThrowIfNull(entry);
         var file = new FileInfo(FilePath(entry));
         var media = MediaPath(entry);
-        if (entry.NeedsPreparation && IsMedia(media))
+        if (entry.NeedsPreparation && IsMedia(media) && !(entry.IsMediaOutdated && file.Exists))
         {
             return new LibraryItem(entry.Name, media, LibraryState.Ready, FolderSize(media), entry.Date, entry);
         }
@@ -215,11 +245,59 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
         try
         {
             Directory.CreateDirectory(Folder);
-            AtomicFile.Write(EntryPath(entry.Name), Encoding.UTF8.GetBytes(NtlikeJson.Serialize(entry)));
+            AtomicFile.Write(EntryPath(entry.Name), ToJson(entry));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            throw new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex);
+            throw WriteError(ex);
+        }
+    }
+
+    /// <summary>Extension d'une image nommée par une adresse ; null si elle n'en nomme aucune.</summary>
+    public static string? ExtensionIn(string address)
+    {
+        var extension = Path.GetExtension(DownloadHttp.ParseAddress(address)?.AbsolutePath ?? address?.Trim().Trim('"') ?? string.Empty).ToLowerInvariant();
+        return FileExtensions.Contains(extension) ? extension : null;
+    }
+
+    /// <summary>Même entrée avec une autre extension, sous un autre nom si le fichier existe déjà.</summary>
+    internal LibraryEntry Retype(LibraryEntry entry, string extension)
+    {
+        var typed = entry with { Extension = extension };
+        for (var n = 2; File.Exists(FilePath(typed)); n++)
+        {
+            var candidate = typed with { Name = $"{entry.Name}_{n}" };
+            if (IsFree(candidate) && TryCreate(candidate))
+            {
+                DeleteFile(EntryPath(entry.Name));
+                return candidate;
+            }
+        }
+
+        return typed;
+    }
+
+    /// <summary>
+    /// Téléchargements inachevés dont l'adresse ne diffère que par sa partie après « ? » (lien renouvelé). Le chemin doit nommer une image :
+    /// ailleurs, cette partie peut désigner un autre fichier.
+    /// </summary>
+    internal IReadOnlyList<LibraryEntry> FindRenewable(string address, string? sha256)
+    {
+        if (DownloadHttp.ParseAddress(address) is not { } wanted || ExtensionIn(address) is null || !Directory.Exists(Folder))
+        {
+            return [];
+        }
+
+        try
+        {
+            return Directory.EnumerateFiles(Folder, "*" + EntryExtension).Select(ReadEntry).OfType<LibraryEntry>()
+                .Where(e => e.Image is null && e.Address != address && e.Sha256 == sha256 && !File.Exists(FilePath(e))
+                    && DownloadHttp.ParseAddress(e.Address) is { } known && known.GetLeftPart(UriPartial.Path) == wanted.GetLeftPart(UriPartial.Path))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
         }
     }
 
@@ -241,6 +319,7 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
             if (entry.NeedsPreparation)
             {
                 FileTree.Delete(MediaPath(entry) + MediaPreparer.WorkExtension);
+                FileTree.Delete(MediaPath(entry) + MediaPreparer.ReplacedExtension);
                 FileTree.Delete(MediaPath(entry));
             }
 
@@ -282,38 +361,71 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
     private LibraryEntry Add(LibraryEntry entry)
     {
         var baseName = SafeFileName.From(entry.Name, "image");
-        for (var n = 1; ; n++)
+        for (var n = 1; ;)
         {
             var name = n == 1 ? baseName : $"{baseName}_{n}";
             var candidate = entry with { Name = name, Date = _time.GetUtcNow() };
             if (Find(name) is { } existing)
             {
-                var isSame = existing.Address == entry.Address && existing.Extension == entry.Extension
-                    && ((entry.Sha256 ?? entry.Sha1) is null || (existing.Sha256 ?? existing.Sha1) == (entry.Sha256 ?? entry.Sha1));
+                // L'extension peut différer : elle suit le contenu reçu.
+                var isSame = existing.Address == entry.Address
+                    && ((entry.Sha256 ?? entry.Sha1) is null || (existing.Sha256 ?? existing.Sha1 ?? existing.ReceivedSha256) == (entry.Sha256 ?? entry.Sha1));
                 if (!isSame)
                 {
+                    n++;
                     continue;
                 }
 
-                if (existing.AllowInsecure != entry.AllowInsecure)
+                var updated = existing with { AllowInsecure = entry.AllowInsecure };
+                if (existing.Sha256 is null && existing.Sha1 is null && entry.Sha256 is not null)
                 {
-                    existing = existing with { AllowInsecure = entry.AllowInsecure };
-                    Save(existing);
+                    // L'empreinte fournie après coup est celle du fichier reçu.
+                    updated = updated with { Sha256 = entry.Sha256, IsVerified = true };
                 }
 
-                return existing;
+                if (updated != existing)
+                {
+                    Save(updated);
+                }
+
+                return updated;
             }
 
             // Un fichier du même nom copié à la main n'est jamais écrasé.
-            if (!File.Exists(FilePath(candidate)) && !Directory.Exists(MediaPath(candidate)))
+            if (IsFree(candidate) && TryCreate(candidate))
             {
-                Save(candidate);
                 return candidate;
+            }
+
+            // Un autre programme vient peut-être de prendre ce nom : sa description est alors comparée.
+            if (Find(name) is null)
+            {
+                n++;
             }
         }
     }
 
-    private string EntryPath(string name) => Path.Combine(Folder, name + EntryExtension);
+    private bool IsFree(LibraryEntry entry) =>
+        !File.Exists(FilePath(entry)) && !Directory.Exists(MediaPath(entry)) && !File.Exists(EntryPath(entry.Name));
+
+    private bool TryCreate(LibraryEntry entry)
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            return AtomicFile.TryCreate(EntryPath(entry.Name), ToJson(entry));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw WriteError(ex);
+        }
+    }
+
+    private static DownloadException WriteError(Exception ex) => new(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex);
+
+    private static byte[] ToJson(LibraryEntry entry) => Encoding.UTF8.GetBytes(NtlikeJson.Serialize(entry));
+
+    private string EntryPath(string name) => Path.Combine(descriptions ?? Folder, name + EntryExtension);
 
     private static LibraryEntry? ReadEntry(string path)
     {
@@ -326,8 +438,8 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
 
             // Le nom vient du fichier : une description modifiée ne peut pas désigner un autre dossier.
             var name = Path.GetFileName(path)[..^EntryExtension.Length];
-            return NtlikeJson.Deserialize<LibraryEntry>(File.ReadAllText(path)) is { } entry && ImageExtensions.Contains(entry.Extension)
-                ? entry with { Name = name }
+            return NtlikeJson.Deserialize<LibraryEntry>(File.ReadAllText(path)) is { } entry && FileExtensions.Contains(entry.Extension.ToLowerInvariant())
+                ? Upgrade(entry with { Name = name })
                 : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
@@ -335,4 +447,12 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null)
             return null;
         }
     }
+
+    /// <summary>Anciennes descriptions : la taille et l'empreinte calculées y prenaient la place de celles attendues.</summary>
+    private static LibraryEntry Upgrade(LibraryEntry entry) =>
+        entry is { Image: null, Size: { } size }
+            ? entry with { Size = null, ReceivedSize = size, ReceivedSha256 = entry.Sha256, Sha256 = entry.IsVerified ? entry.Sha256 : null }
+            : entry.Image is { Sha256: null, Sha1: null } image && entry.Sha256 is not null
+                ? entry with { Size = image.Size, ReceivedSize = entry.Size, ReceivedSha256 = entry.Sha256, Sha256 = null }
+                : entry;
 }
