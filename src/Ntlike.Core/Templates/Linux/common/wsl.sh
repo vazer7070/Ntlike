@@ -3,7 +3,7 @@
 # ntl_wsl_system NOM COMPTE DEMANDE SYSTEMD ICÔNE : NOM sous lequel elle s'enregistre, COMPTE ouvert par défaut, DEMANDE=1 : le premier lancement crée
 # un compte s'il n'y en a pas, SYSTEMD=true|false, ICÔNE=1 : entrée wsl-icon. Vide : ce que dit déjà le système, sinon le choix habituel.
 ntl_wsl_system() {
-    local file=/etc/wsl-distribution.conf name=$1 user=$2 ask=$3 systemd=$4 icon=$5 version uid='' existing=''
+    local file=/etc/wsl-distribution.conf name=$1 user=$2 ask=$3 systemd=$4 icon=$5 version path uid='' existing=''
     if [ -e "$file" ]; then existing=1; fi
     if [ -z "$name" ] && ! grep -qsi '^[[:space:]]*defaultName[[:space:]]*=' "$file"; then
         name=${NTL_ID^}${NTL_VERSION:+-$NTL_VERSION}
@@ -37,8 +37,9 @@ ntl_wsl_system() {
     if ! grep -qsi '^\[windowsterminal\]' "$file"; then ntl_desktop_ini "$file" windowsterminal enabled true; fi
     if [ -z "$systemd" ] && ! grep -qsi '^[[:space:]]*systemd[[:space:]]*=' /etc/wsl.conf && [ -x /usr/lib/systemd/systemd ]; then systemd=true; fi
     if [ -n "$systemd" ]; then ntl_desktop_ini /etc/wsl.conf boot systemd "$systemd"; fi
-    chown 0:0 -- "$file" /etc/wsl.conf
-    chmod 0644 -- "$file" /etc/wsl.conf
+    for path in "$file" /etc/wsl.conf; do
+        if [ -e "$path" ]; then chown 0:0 -- "$path"; chmod 0644 -- "$path"; fi
+    done
 
     # WSL apporte son noyau.
     ntl_kernel_versions
