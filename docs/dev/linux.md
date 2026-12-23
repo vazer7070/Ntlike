@@ -215,7 +215,7 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - `extra` : les commandes et les scripts s'ajoutent à ceux de NTLike, une autre clé remplace la sienne (`AutoinstallWriter.Merge`, `PreseedText.Commands`,
   `AnswerJson.Merge`, `AutoYastWriter.AddScripts`).
 - `PlanMedia` relit chaque fichier (`Validate`, `NTL-LINS-002`) : une erreur si NTLike l'a écrit, un avertissement si c'est celui de l'utilisateur.
-- `NTL-LINS-119` nomme les étapes de fin d'installation dont les secrets restent sur le support.
+- `NTL-LINS-003` nomme les étapes de fin d'installation dont les secrets restent sur le support.
 - Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
   montage de ses listes : une commande de fin les met toutes dans `fstab`.
 - Nom propre à un profil : le modèle voyage dans `NTL_HOST` jusqu'à `run.sh`, qui calcule le nom avant les étapes ; `/var/lib/ntlike/host` le garde pour le premier démarrage.

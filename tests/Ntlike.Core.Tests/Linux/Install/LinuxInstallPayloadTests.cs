@@ -100,6 +100,8 @@ public sealed class LinuxInstallPayloadTests
         )"
         cat $r/var/log/ntlike/install/*.log
         echo "installation : $(cat $r/etc/hostname) $(cat $r/jonction)"
+        mount --rbind /dev $r/dev
+        mount -t proc proc $r/proc
         chroot $r env NTL_MOMENT=firstboot NTL_HOLD=0 bash /var/lib/ntlike/run.sh
         echo "démarrage : $(cat $r/etc/hostname) $(ls $r/var/lib/ntlike 2>/dev/null)"
         """;

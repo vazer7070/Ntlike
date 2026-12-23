@@ -46,7 +46,7 @@ public static class LinuxInstallPayload
         if (steps.Where(s => s.Secrets.Count > 0 && s.Name is not ("accounts" or "disk-recovery")).Select(s => s.Title).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } titles)
         {
             context.Common.AddIssue(
-                IssueSeverity.Warning, "NTL-LINS-119", "Secrets de la fin d'installation lisibles sur le support.", "linux.install",
+                IssueSeverity.Warning, "NTL-LINS-003", "Secrets de la fin d'installation lisibles sur le support.", "linux.install",
                 "Quiconque tient le support ou lit le dossier PXE peut les lire : " + string.Join(", ", titles));
         }
     }

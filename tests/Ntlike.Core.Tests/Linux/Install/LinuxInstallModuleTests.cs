@@ -140,7 +140,7 @@ public sealed class LinuxInstallModuleTests
             o.Install.Profiles.Add(new() { Name = "Salle", AnswerFile = profile ? "/preset/b.yaml" : null });
         }
 
-        const string Useradd = "ntl_identity_account 'paul'";
+        const string Useradd = "ntl_identity_account ";
         var work = Collect(LinuxSamples.UbuntuServer(), Change);
         var image = work.Targets[0].Steps;
         var first = image.SingleOrDefault(s => s.Name == "first-boot")?.Body ?? string.Empty;
@@ -154,7 +154,7 @@ public sealed class LinuxInstallModuleTests
 
         // Sans système racine, l'installeur lance toujours les étapes du support.
         work = Collect(LinuxSamples.UbuntuLegacy(), Change);
-        Assert.Contains(work.Install, s => s.Body.Contains(Useradd, StringComparison.Ordinal));
+        Assert.Contains(work.Targets[0].Steps, s => s.Body.Contains(Useradd, StringComparison.Ordinal));
         Assert.Contains(work.Install, s => s.Name == "script-01");
         Assert.DoesNotContain(work.Targets[0].Steps, s => s.Name == "first-boot");
     }

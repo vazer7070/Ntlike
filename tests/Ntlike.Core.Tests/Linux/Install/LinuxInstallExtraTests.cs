@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
@@ -183,11 +184,21 @@ public sealed class LinuxInstallExtraTests
             Account(o);
             o.Scripts.Items.Add(new() { Name = "clé", Moment = LinuxScriptMoment.Install, Content = "echo", SecretArguments = Plain("valeur"), Arguments = "{secret}" });
         };
-        var issue = Assert.Single(Issues(LinuxSamples.UbuntuServer(), change), i => i.Code == "NTL-LINS-119");
+        var issue = Assert.Single(Issues(LinuxSamples.UbuntuServer(), change), i => i.Code == "NTL-LINS-003");
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
         Assert.Contains("Script « clé »", issue.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Compte", issue.Detail, StringComparison.Ordinal);
-        Assert.DoesNotContain(Issues(LinuxSamples.UbuntuServer(), Account), i => i.Code == "NTL-LINS-119");
+        Assert.All(EveryImage(), image => Assert.DoesNotContain(Issues(image, Account), i => i.Code == "NTL-LINS-003"));
+
+        // Sans système racine, la jonction voyage aussi sur le support.
+        issue = Assert.Single(
+            Issues(LinuxSamples.UbuntuLegacy(), o =>
+            {
+                (o.Domain.Enabled, o.Domain.Domain, o.Domain.Account, o.Domain.Password) = (true, "contoso.com", "jonction", Plain("secret-domaine"));
+                o.Domain.When = LinuxDomainTime.Install;
+            }),
+            i => i.Code == "NTL-LINS-003");
+        Assert.Contains("Jonction", issue.Detail, StringComparison.Ordinal);
     }
 
     private static List<ValidationIssue> Issues(LinuxImageInfo image, Action<LinuxOptions> change, IPlanInputs? inputs = null)
