@@ -201,6 +201,23 @@ public sealed class LinuxOutputPlanTests
         }
     }
 
+    /// <summary>Le 10_linux de GRUB rend un menu sans noyau quand la racine est /dev/loop0 à loop9.</summary>
+    [Fact]
+    public void Root_never_has_a_short_loop_name()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Tools = """
+            n=$(mktemp)
+            losetup() { if [ "$1" = -d ]; then printf 'rendues : %s\n' "${*:2}"; return 0; fi; echo x >>"$n"; printf '/dev/loop%s\n' $((7 + $(wc -l <"$n"))); }
+            """;
+        var text = LinuxStepTrial.Bash($"{LinuxShell.Host()}\n{Tools}\nntl_loop disque 0 512; echo \"$NTL_LOOP\"; rm -f \"$n\"").Text;
+        Assert.Equal("rendues : /dev/loop8 /dev/loop9\n/dev/loop10\n", text);
+    }
+
     private static void Accounts(LinuxOptions linux) => linux.Identity.Accounts.Add(new() { Name = "marie", Password = SecretValue.FromPlain("essai") });
 
     private static LinuxImageInfo Disk(DiskFormat format) => new()
