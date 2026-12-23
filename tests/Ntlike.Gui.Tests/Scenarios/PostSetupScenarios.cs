@@ -53,6 +53,7 @@ internal sealed class PostSetupScenarios : IGuiScenarioSource
             MinimumBuild = 22000,
         };
         var preset = new Preset { Name = "Postes d'atelier" };
+        preset.Deployment.Fog.Enabled = true;
         preset.PostSetup.Software.AddRange(
         [
             new()
