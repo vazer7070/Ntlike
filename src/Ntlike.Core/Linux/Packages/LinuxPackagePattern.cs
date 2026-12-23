@@ -4,10 +4,10 @@ using System.Text.RegularExpressions;
 namespace Ntlike.Core.Linux.Packages;
 
 /// <summary>
-/// Choix de paquets écrit dans un preset : nom exact, motif (<c>libreoffice-*</c>), section (<c>section:games</c>) ou groupe d'une seule
+/// Choix de paquets écrit dans un preset : nom exact, motif (<c>libreoffice-*</c>, <c>gcc-[0-9]*</c>), section (<c>section:games</c>) ou groupe d'une seule
 /// langue (<c>hunspell-{l}</c>). Un <c>!</c> devant sort du choix ce que les lignes précédentes y ont mis.
 /// </summary>
-/// <remarks>Mêmes règles que <c>Templates/Linux/common/packages.awk</c>, qui les applique dans l'image.</remarks>
+/// <remarks>Mêmes règles que <c>Templates/Linux/common/packages-effect.sh</c>, qui les applique dans l'image.</remarks>
 public sealed class LinuxPackagePattern
 {
     private const string SectionPrefix = "section:";
@@ -50,7 +50,7 @@ public sealed class LinuxPackagePattern
     public static bool IsWildcard(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Contains('*', StringComparison.Ordinal) || text.Contains('?', StringComparison.Ordinal) || text.Contains(AnyLanguage, StringComparison.Ordinal);
+        return text.AsSpan().IndexOfAny("*?[") >= 0 || text.Contains(AnyLanguage, StringComparison.Ordinal);
     }
 
     /// <summary>Vrai si la ligne désigne ce paquet, sans tenir compte de <see cref="IsExcluded"/>.</summary>
@@ -76,6 +76,11 @@ public sealed class LinuxPackagePattern
             {
                 expression.Append("(?:").Append(languages).Append(")(?:[-_@][A-Za-z0-9]+)?");
                 i += AnyLanguage.Length - 1;
+            }
+            else if (text[i] == '[' && text.IndexOf(']', i + 1) is var end && end > i + 1)
+            {
+                expression.Append('[').Append(text, i + 1, end - i - 1).Append(']');
+                i = end;
             }
             else
             {

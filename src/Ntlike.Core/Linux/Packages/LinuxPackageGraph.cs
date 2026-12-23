@@ -30,7 +30,7 @@ public sealed record LinuxRemovalEffect
 /// Dépendances des paquets d'une image : calcule sans l'image ni son gestionnaire ce qu'un retrait emporte, comme <c>apt-get purge</c> et
 /// <c>--autoremove</c>. Seule différence : un métapaquet retiré par son nom emporte tout ce qu'il était seul à demander.
 /// </summary>
-/// <remarks>Même calcul que <c>Templates/Linux/common/packages.awk</c>, qui l'applique dans l'image.</remarks>
+/// <remarks>Même calcul que <c>Templates/Linux/common/packages-effect.sh</c>, qui l'applique dans l'image.</remarks>
 public sealed partial class LinuxPackageGraph
 {
     private readonly Dictionary<string, LinuxPackage> _packages;

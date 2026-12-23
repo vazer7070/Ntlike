@@ -1,11 +1,15 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Ntlike.Core.Linux.Packages.Databases;
 
 /// <summary>Lecture de tables SQLite 3 : bases de rpm et de dnf. Le journal « -wal », jamais fusionné dans une image, est pris en compte.</summary>
-internal sealed class SqliteFile
+internal sealed partial class SqliteFile
 {
+    [GeneratedRegex(@"/\*.*?\*/|--[^\n]*", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+    private static partial Regex Comment();
+
     /// <summary>Profondeur maximale d'un arbre ; au-delà, le fichier est abîmé.</summary>
     private const int MaximumDepth = 20;
 
@@ -262,7 +266,7 @@ internal sealed class SqliteFile
         var key = -1;
         var depth = 0;
         var definition = new StringBuilder();
-        foreach (var c in sql)
+        foreach (var c in Comment().Replace(sql, " "))
         {
             if (c == '(' && depth++ == 0)
             {
