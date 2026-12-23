@@ -95,18 +95,19 @@ internal sealed class GuiSession : IDisposable
     /// ouvertes, listes déroulantes dépliées une fois, premier élément sélectionné dans les listes sans sélection).
     /// La fenêtre reste dans l'état décrit jusqu'à la demande du rapport suivant : c'est le moment de prendre une capture.
     /// </summary>
-    public IEnumerable<PageReport> Show(PageViewModel page)
+    /// <param name="audit">Faux : ni mesure de la mise en page ni listes déroulantes dépliées, pour un parcours trois fois plus court.</param>
+    public IEnumerable<PageReport> Show(PageViewModel page, bool audit = true)
     {
         ArgumentNullException.ThrowIfNull(page);
         Host.Main.SelectedPage = page;
-        yield return Inspect(page, string.Empty);
+        yield return Inspect(page, string.Empty, audit);
 
         var tabs = FindView(page) is { } view ? LayoutAudit.VisibleElements(view).OfType<TabControl>().FirstOrDefault() : null;
         if (tabs is null)
         {
-            if (OpenDetails(page))
+            if (OpenDetails(page, audit))
             {
-                yield return Inspect(page, "details");
+                yield return Inspect(page, "details", audit);
             }
 
             yield break;
@@ -123,20 +124,20 @@ internal sealed class GuiSession : IDisposable
             if (tabs.SelectedIndex != i)
             {
                 tabs.SelectedIndex = i;
-                yield return Inspect(page, name);
+                yield return Inspect(page, name, audit);
             }
 
-            if (OpenDetails(page))
+            if (OpenDetails(page, audit))
             {
-                yield return Inspect(page, name + "-details");
+                yield return Inspect(page, name + "-details", audit);
             }
         }
     }
 
     /// <summary>Attend la fin des chargements de la page puis relève les erreurs survenues depuis le rapport précédent.</summary>
-    private PageReport Inspect(PageViewModel page, string state)
+    private PageReport Inspect(PageViewModel page, string state, bool audit)
     {
-        WpfHost.Pump(TimeSpan.FromMilliseconds(120));
+        WpfHost.Pump(TimeSpan.FromMilliseconds(audit ? 120 : 20));
         var errors = new List<string>();
         if (!WpfHost.PumpWhile(() => page.IsBusy || Host.Main.Busy.IsBusy, TimeSpan.FromSeconds(10)))
         {
@@ -155,7 +156,7 @@ internal sealed class GuiSession : IDisposable
         _logErrors.Clear();
         errors.AddRange(Host.Dialogs.Messages.Where(m => m.Kind == "error").Select(m => $"message d'erreur : {m.Title} — {m.Message}"));
         Host.Dialogs.Messages.Clear();
-        return new PageReport(ShortName(page), state, errors, LayoutAudit.Inspect((FrameworkElement)_window.Content));
+        return new PageReport(ShortName(page), state, errors, audit ? LayoutAudit.Inspect((FrameworkElement)_window.Content) : []);
     }
 
     /// <summary>Exceptions non gérées depuis le dernier appel.</summary>
@@ -233,7 +234,7 @@ internal sealed class GuiSession : IDisposable
     }
 
     /// <summary>Révèle ce qui n'est créé qu'à la demande ; renvoie faux si l'affichage n'a pas changé.</summary>
-    private bool OpenDetails(PageViewModel page)
+    private bool OpenDetails(PageViewModel page, bool dropDowns)
     {
         if (FindView(page) is not { } view)
         {
@@ -248,7 +249,7 @@ internal sealed class GuiSession : IDisposable
         }
 
         WpfHost.Pump(TimeSpan.FromMilliseconds(30));
-        foreach (var combo in LayoutAudit.VisibleElements(view).OfType<ComboBox>().Where(c => c.IsEnabled && c.HasItems).ToList())
+        foreach (var combo in LayoutAudit.VisibleElements(view).OfType<ComboBox>().Where(c => dropDowns && c.IsEnabled && c.HasItems).ToList())
         {
             combo.IsDropDownOpen = true;
             WpfHost.Pump(TimeSpan.FromMilliseconds(30));

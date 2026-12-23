@@ -70,7 +70,7 @@ public sealed partial class SecretInputViewModel : ObservableObject
 
     /// <summary>
     /// Façon de conserver. « Chiffré », « En clair » et « Variable » n'écrivent le preset qu'une fois la valeur saisie : le secret
-    /// déjà enregistré n'est pas perdu entre-temps.
+    /// déjà enregistré n'est pas perdu entre-temps. « Chiffré » chiffre aussitôt un secret enregistré en clair.
     /// </summary>
     public SecretKeeping Keeping
     {
