@@ -20,6 +20,9 @@ public sealed record OpenLinuxSessionAction : HostedAction
     /// <summary>Image source, dont la taille donne la place nécessaire à la construction.</summary>
     public string? Source { get; init; }
 
+    /// <summary>Place nécessaire sur le système qui construit, en octets ; null = environ trois fois la source.</summary>
+    public long? Space { get; init; }
+
     /// <summary>Système présent, droits, programmes, place : tout est contrôlé avant la première étape.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
@@ -42,17 +45,19 @@ public sealed record OpenLinuxSessionAction : HostedAction
             context.Fail($"{host.Name} : {(missing.Count == 1 ? "programme absent" : "programmes absents")} ({string.Join(", ", missing)}).");
         }
 
-        // Couches dépliées, modifiées, compressées, puis nouvelle image : environ trois fois la source.
+        // Couches dépliées, modifiées, compressées, puis nouvelle image : environ trois fois la source, sauf avis du plan.
         var free = Values("free=").Select(v => long.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var size) ? size : (long?)null).FirstOrDefault();
         if (host.DiskFreeSpace is { } disk)
         {
             free = Math.Min(free ?? long.MaxValue, disk);
         }
 
-        if (free is { } available && Source is not null && new FileInfo(OperatingSystem.IsWindows() ? Source : Source.Replace('\\', '/')) is { Exists: true } source && available < source.Length * 3)
+        if (free is { } available && (Space ?? Tripled()) is { } needed && available < needed)
         {
-            context.Warn($"{host.Name} : {DownloadText.Size(available)} libres, environ {DownloadText.Size(source.Length * 3)} nécessaires.");
+            context.Warn($"{host.Name} : {DownloadText.Size(available)} libres, environ {DownloadText.Size(needed)} nécessaires.");
         }
+
+        long? Tripled() => Source is not null && new FileInfo(OperatingSystem.IsWindows() ? Source : Source.Replace('\\', '/')) is { Exists: true } source ? source.Length * 3 : null;
 
         IEnumerable<string> Values(string name) => lines.Where(l => l.StartsWith(name, StringComparison.Ordinal)).Select(l => l[name.Length..].Trim());
     }
