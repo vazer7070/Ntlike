@@ -24,7 +24,7 @@ public sealed class LinuxDownloadViewModelTests
 
         await ChooseAsync(bench, "Ubuntu");
         Assert.Equal((true, "Page officielle", "Télécharger"), (page.IsLinux, page.PageText, page.ActionText));
-        Assert.Equal("6 Go", page.SizeText);
+        Assert.Equal("6,0 Go", page.SizeText);
         Assert.Equal("Liste du 01/12/2026 · Maintenance jusqu'au 29/05/2099", page.DateText);
         Assert.Null(page.Notice);
 

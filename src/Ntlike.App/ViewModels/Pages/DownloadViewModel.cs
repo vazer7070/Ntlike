@@ -619,7 +619,7 @@ public sealed partial class DownloadViewModel : PageViewModel
 
     private void OnChoiceChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (sender == (IsLinux ? Choice : LinuxChoice))
+        if (ReferenceEquals(sender, IsLinux ? (object)Choice : LinuxChoice))
         {
             return;
         }
