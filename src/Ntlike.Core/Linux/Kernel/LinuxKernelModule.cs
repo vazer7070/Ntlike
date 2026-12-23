@@ -438,6 +438,9 @@ public sealed partial class LinuxKernelModule : LinuxModule
     private static IReadOnlyList<string> ParameterLines(LinuxKernelOptions options) =>
         [.. Words(options.Parameters).Select(p => "Ajouter " + p), .. Words(options.RemoveParameters).Select(p => "Retirer " + p)];
 
+    /// <summary>Vrai si un noyau à ajouter est un fichier de l'ordinateur, et non un paquet des dépôts.</summary>
+    public static bool IsFile(string entry) => KindOf(entry) is not null;
+
     /// <summary>Paquet qu'un installeur d'Ubuntu doit nommer pour garder le noyau ajouté ; null pour des modules, des en-têtes, des outils.</summary>
     private static string? KernelPackage(string entry)
     {

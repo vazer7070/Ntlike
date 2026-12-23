@@ -1,5 +1,102 @@
 <UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxKernelView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" />
+  <UserControl.Resources>
+    <ResourceDictionary Source="Rows/RowFields.xaml" />
+  </UserControl.Resources>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" TextWrapping="Wrap"
+               Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+    <TabControl>
+      <TabItem Header="Noyaux">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MaxWidth="760" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <StackPanel Visibility="{Binding HasKernels, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Noyaux de l'image" Style="{StaticResource LabelText}" />
+                <ItemsControl ItemsSource="{Binding Kernels}" Focusable="False">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel Margin="0,4,0,0">
+                        <CheckBox DockPanel.Dock="Right" Content="Retirer" IsChecked="{Binding IsRemoved}" />
+                        <TextBlock Text="{Binding Version}" Style="{StaticResource MonoText}" VerticalAlignment="Center" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <ContentPresenter Content="{Binding Install}" />
+              <ContentPresenter Content="{Binding Remove}" />
+              <ContentPresenter Content="{Binding Headers}" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{Binding Drivers.Header}">
+        <DockPanel>
+          <ContentPresenter DockPanel.Dock="Top" Content="{Binding RecommendedDrivers}" Margin="0,-6,0,10" />
+          <ContentControl Content="{Binding Drivers}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Microprogrammes">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MaxWidth="760" />
+            </Grid.ColumnDefinitions>
+            <ContentPresenter Content="{Binding Firmware}" />
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Modules">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ContentPresenter Content="{Binding LoadModules}" />
+            <ContentPresenter Grid.Column="2" Content="{Binding InitramfsModules}" />
+            <ContentPresenter Grid.Column="4" Content="{Binding BlockModules}" />
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{Binding Options.Header}">
+        <ContentControl Content="{Binding Options}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Paramètres">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ContentPresenter Content="{Binding Parameters}" />
+            <ContentPresenter Grid.Column="2" Content="{Binding RemoveParameters}" />
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Signature">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MaxWidth="760" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <ContentPresenter Content="{Binding KeyFile}" />
+              <ContentPresenter Content="{Binding CertificateFile}" />
+              <ContentPresenter Content="{Binding EnrollmentPassword}" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
 </UserControl>

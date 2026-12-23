@@ -37,7 +37,7 @@ internal static class LinuxSystemSample
             .Directory("/tmp")
             .File("/usr/share/backgrounds/warty-final-ubuntu.png", new byte[2_400_000])
             .File("/usr/share/backgrounds/ubuntu-wallpaper-d.png", new byte[1_900_000])
-            .File("/usr/share/wayland-sessions/ubuntu.desktop", "[Desktop Entry]\nName=Ubuntu\nExec=gnome-session\n")
+            .File("/usr/share/wayland-sessions/ubuntu.desktop", "[Desktop Entry]\nName=Ubuntu\nExec=gnome-session\nDesktopNames=ubuntu;GNOME\n")
             .File("/usr/share/xsessions/ubuntu-xorg.desktop", "[Desktop Entry]\nName=Ubuntu on Xorg\nExec=gnome-session\n")
             .File("/usr/bin/gnome-shell", "", 493)
             .File("/usr/share/themes/Yaru/index.theme", "[Desktop Entry]\nName=Yaru\n")
@@ -57,6 +57,20 @@ internal static class LinuxSystemSample
             root.File($"/usr/share/applications/{file}.desktop", $"[Desktop Entry]\nType=Application\nName={name}\nName[fr]={name switch { "Files" => "Fichiers", "Text Editor" => "Éditeur de texte", "Settings" => "Paramètres", _ => name }}\nExec=x\n");
         }
 
+        root.File("/usr/share/applications/org.gnome.Papers.desktop", "[Desktop Entry]\nName=Papers\nMimeType=application/pdf;image/vnd.djvu;\n[Desktop Action new]\nName=New\n");
+        root.File("/usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml", """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <schemalist>
+              <enum id="org.gnome.desktop.GDesktopClockFormat"><value nick="24h" value="0"/><value nick="12h" value="1"/></enum>
+              <schema path="/org/gnome/desktop/interface/" id="org.gnome.desktop.interface">
+                <key name="clock-format" enum="org.gnome.desktop.GDesktopClockFormat"><default>'24h'</default><summary>Whether the clock displays in 24h or 12h format</summary></key>
+                <key name="clock-show-seconds" type="b"><default>false</default><summary>Whether the clock shows seconds</summary></key>
+                <key name="gtk-theme" type="s"><default>'Adwaita'</default><summary>Gtk+ Theme</summary></key>
+              </schema>
+              <schema id="org.gnome.desktop.relocatable"><key name="x" type="b"><default>true</default></key></schema>
+            </schemalist>
+            """.ReplaceLineEndings("\n"));
+        root.File("/usr/share/glib-2.0/schemas/10_ubuntu-settings.gschema.override", "[org.gnome.desktop.interface]\ngtk-theme = 'Clearlooks'\n[org.gnome.desktop.interface:ubuntu]\ngtk-theme = 'Yaru'\n[org.gnome.desktop.interface:Unity]\nclock-show-seconds = true\n");
         root.File("/usr/share/applications/gcr-prompter.desktop", "[Desktop Entry]\nType=Application\nName=Prompter\nNoDisplay=true\n");
         return root;
     }

@@ -11,6 +11,11 @@
       <ComboBox DockPanel.Dock="Right" Width="32" Margin="4,0,0,0" MaxDropDownHeight="340" ItemsSource="{Binding Choices}" SelectionChanged="OnPicked"
                 infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Valeurs proposées"
                 Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisibility}}">
+        <ComboBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ComboBox.ItemsPanel>
         <ComboBox.ItemTemplate>
           <DataTemplate>
             <StackPanel>

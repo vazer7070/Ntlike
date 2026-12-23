@@ -19,6 +19,12 @@
   <DataTemplate DataType="{x:Type rows:RowSuggestion}">
     <views:RowSuggestionBox />
   </DataTemplate>
+  <DataTemplate DataType="{x:Type rows:RowNames}">
+    <views:RowNamesBox />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type rows:RowSecret}">
+    <ContentPresenter Content="{Binding Input}" />
+  </DataTemplate>
   <DataTemplate DataType="{x:Type rows:RowBlock}">
     <StackPanel DataContext="{Binding Field}">
       <TextBlock Text="{Binding Label}" Style="{StaticResource LabelText}" />
@@ -28,7 +34,10 @@
     </StackPanel>
   </DataTemplate>
   <DataTemplate DataType="{x:Type rows:RowCheck}">
-    <CheckBox Style="{StaticResource DetailCheck}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" ToolTip="{Binding ToolTip}" />
+    <StackPanel>
+      <CheckBox Style="{StaticResource DetailCheck}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" ToolTip="{Binding ToolTip}" />
+      <post:FieldIssueLine DataContext="{Binding Issue}" />
+    </StackPanel>
   </DataTemplate>
   <DataTemplate DataType="{x:Type rows:RowLink}">
     <Button Style="{StaticResource FieldLink}" Content="{Binding Label}" Command="{Binding Command}" />

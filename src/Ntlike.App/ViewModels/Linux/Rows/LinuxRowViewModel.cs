@@ -36,8 +36,11 @@ public sealed partial class RowSuggestion(TextFieldViewModel field) : Observable
 }
 
 /// <summary>Case d'une propriété du preset.</summary>
-public sealed class RowCheck(string label, Func<bool> read, Action<bool> write, Action changed) : ObservableObject
+public sealed partial class RowCheck(string label, Func<bool> read, Action<bool> write, Action changed) : ObservableObject
 {
+    [ObservableProperty]
+    private FieldIssue? _issue;
+
     public string Label { get; } = label;
 
     public string? ToolTip { get; init; }

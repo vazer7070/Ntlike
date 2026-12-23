@@ -39,6 +39,10 @@ public sealed partial class LinuxDesktopModule : LinuxModule
     /// <summary>Chemin d'un élément de l'image, et non d'un fichier de l'ordinateur.</summary>
     public static bool IsInImage(string? path) => path is ['/', ..] && ImageFolders.Contains(path.Split('/')[1], StringComparer.Ordinal);
 
+    /// <summary>Extension d'une image de fond, diaporama <c>.xml</c> de GNOME compris.</summary>
+    public static bool IsPicture(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".webp" or ".svg" or ".jxl" or ".avif" or ".bmp" or ".xml";
+
     /// <summary>Nom complet d'une application : <c>firefox</c> et <c>firefox.desktop</c> sont la même.</summary>
     public static string ApplicationId(string name)
     {
@@ -329,8 +333,8 @@ public sealed partial class LinuxDesktopModule : LinuxModule
         }
     }
 
-    /// <summary>Icône qui est un fichier de l'ordinateur ; les autres sont un nom du thème ou un chemin de l'image.</summary>
-    private static bool IsHostFile(string icon) => icon.AsSpan().ContainsAny('/', '\\') && !IsInImage(icon);
+    /// <summary>Vrai si une icône est un fichier de l'ordinateur, et non un nom de thème ou un chemin de l'image.</summary>
+    public static bool IsHostFile(string icon) => icon.AsSpan().ContainsAny('/', '\\') && !IsInImage(icon);
 
     private static bool HasSettings(LinuxDesktopOptions options) =>
         options is { Wallpaper: not null } or { LockScreen: not null } or { LoginScreen: not null } or { Dark: not null } or { Theme: not null } or { IconTheme: not null } or { Favorites: not null } or { AutoLogin: not null } or { Session: not null };
@@ -366,7 +370,7 @@ public sealed partial class LinuxDesktopModule : LinuxModule
 
     private static void CheckImage(LinuxCheckContext context, string? value, string path)
     {
-        if (value is { Length: > 0 } && Path.GetExtension(FileName(value)).ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png" or ".webp" or ".svg" or ".jxl" or ".avif" or ".bmp" or ".xml"))
+        if (value is { Length: > 0 } && !IsPicture(FileName(value)))
         {
             context.Warn("NTL-LDSK-106", path, $"« {FileName(value)} » n'a pas l'extension d'une image.", ".jpg, .png, .webp, .svg ou .jxl.");
         }
