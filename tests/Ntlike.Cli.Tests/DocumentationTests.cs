@@ -8,6 +8,7 @@ using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
+using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Secret;
@@ -27,6 +28,7 @@ public partial class DocumentationTests
 {
     private const string CommonOptions = "Preset, source et espace de travail";
     private const string FogOptions = "Connexion au serveur FOG";
+    private const string LinuxOptions = "Choix du système Linux";
 
     private static readonly string Document = ReadDocument("cli.md");
 
@@ -47,6 +49,9 @@ public partial class DocumentationTests
         [typeof(SecretCheckJson)] = "secret check",
         [typeof(SecretJson)] = "secret check",
         [typeof(ToolsJson)] = "tools",
+        [typeof(LinuxStatusJson)] = "linux status",
+        [typeof(LinuxSettingsJson)] = "linux set",
+        [typeof(LinuxCleanJson)] = "linux clean",
         [typeof(DismToolJson)] = "tools",
         [typeof(AdkJson)] = "tools",
         [typeof(CatalogItemJson)] = "catalog list, catalog show",
@@ -114,7 +119,7 @@ public partial class DocumentationTests
     {
         var command = CommandModel.Leaves.Single(c => c.Path == path);
         var described = DescribedOptions(CommandSection(path).Text).Select(o => o.Long).ToHashSet(StringComparer.Ordinal);
-        foreach (var (title, marker) in new[] { (CommonOptions, "preset-dir"), (FogOptions, "token-env") })
+        foreach (var (title, marker) in new[] { (CommonOptions, "preset-dir"), (FogOptions, "token-env"), (LinuxOptions, "linux-host") })
         {
             if (command.Options.Any(o => o.Long == marker))
             {
@@ -142,6 +147,7 @@ public partial class DocumentationTests
     public void CommonOptions_AreDescribedAsDeclared()
     {
         AssertShared(CommonOptions, CommandModel.Leaves.Single(c => c.Path == "build").Options);
+        AssertShared(LinuxOptions, CommandModel.Leaves.Single(c => c.Path == "linux status").Options);
         AssertShared(FogOptions, CommandModel.Leaves.Single(c => c.Path == "fog task show").Options);
 
         static void AssertShared(string title, IReadOnlyList<OptionModel> options)
@@ -157,6 +163,9 @@ public partial class DocumentationTests
     {
         var known = CommandModel.Leaves.SelectMany(c => c.Options).Select(o => o.Long).ToHashSet(StringComparer.Ordinal);
         known.UnionWith(["help", "version"]);
+
+        // Options du script bash exporté.
+        known.UnionWith(["list", "secrets", "map", "work", "preset", "ntlike"]);
 
         var mentioned = DescribedOptions(Document).Select(o => o.Long).Distinct().ToList();
 

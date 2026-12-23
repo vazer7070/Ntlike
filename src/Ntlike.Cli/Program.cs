@@ -97,7 +97,7 @@ public static class Program
             .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--what-if");
 
         config.AddCommand<ExportScriptCommand>("export-script")
-            .WithDescription("Exporte le plan d'un preset en script PowerShell autonome.")
+            .WithDescription("Exporte le plan d'un preset en script autonome, PowerShell ou bash.")
             .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1")
             .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--portable", "--preset-dir", @"D:\Presets")
             .WithExample("export-script", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "-o", "construction.ps1", "--sensitive-dir", @"E:\Secrets");

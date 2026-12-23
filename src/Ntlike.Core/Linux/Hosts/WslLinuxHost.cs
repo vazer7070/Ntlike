@@ -39,6 +39,8 @@ public sealed class WslLinuxHost(IWslMachine machine, string distribution = WslL
     public override string ScriptCommand(string path) =>
         CommandLine.Join(["wsl.exe", "--distribution", Distribution, "--user", "root", "--exec", "/bin/bash", LinuxPath.OfWindows(path)]);
 
+    protected override string? PathOf(string path) => LinuxPath.OfWindows(path);
+
     /// <summary>Arrête la distribution : ses processus et ses montages disparaissent.</summary>
     protected internal override async Task TerminateAsync()
     {

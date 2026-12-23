@@ -22,8 +22,20 @@ internal sealed class BuildCommand(
     PlanRunner runner,
     LinuxHostTrust linux) : AsyncCommand<BuildCommand.Settings>
 {
-    internal sealed class Settings : BuildSettings
+    internal sealed class Settings : BuildSettings, ILinuxHostOptions
     {
+        [CommandOption("--linux-host <HOTE>")]
+        [Description(LinuxHostTexts.Host)]
+        public string? LinuxHost { get; set; }
+
+        [CommandOption("--linux-key <FICHIER>")]
+        [Description(LinuxHostTexts.Key)]
+        public string? LinuxKey { get; set; }
+
+        [CommandOption("--linux-host-key <EMPREINTE>")]
+        [Description(LinuxHostTexts.HostKey)]
+        public string? LinuxHostKey { get; set; }
+
         [CommandOption("--what-if")]
         [Description("Simule : aucune action n'est exécutée.")]
         public bool WhatIf { get; set; }

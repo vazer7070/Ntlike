@@ -21,7 +21,7 @@ internal interface ILinuxHostOptions
 /// <summary>Descriptions communes de ces options.</summary>
 internal static class LinuxHostTexts
 {
-    public const string Host = "Système Linux : auto, wsl, local, ssh ou [compte@]machine[:port].";
+    public const string Host = "Système Linux : auto, wsl, local, ssh ou [[compte@]]machine[[:port]].";
     public const string Key = "Clé privée SSH.";
     public const string HostKey = "Empreinte attendue de la machine SSH (SHA256:…).";
 }
@@ -47,7 +47,7 @@ internal sealed class LinuxHostChoice(LinuxHostSettingsFile file)
             }
             else
             {
-                settings.Ssh = settings.Ssh.WithAddress(host) ?? throw new CliException(ExitCodes.InvalidArguments, $"Système Linux incorrect : {host}", LinuxHostTexts.Host);
+                settings.Ssh = settings.Ssh.WithAddress(host) ?? throw new CliException(ExitCodes.InvalidArguments, $"Système Linux incorrect : {host}", "Valeurs : auto, wsl, local, ssh ou [compte@]machine[:port].");
                 settings.Host = LinuxHostKind.Ssh;
             }
         }

@@ -57,6 +57,35 @@ public sealed partial class BashScriptExporter
         return found;
     }
 
+    /// <summary>
+    /// Écrit ces secrets, <b>en clair</b>, dans le dossier à donner à <c>--secrets</c>. Hors de Windows, seul le propriétaire peut les lire ;
+    /// sous Windows, ils ont les droits du dossier.
+    /// </summary>
+    /// <returns>Fichiers écrits.</returns>
+    public static IReadOnlyList<string> WriteSecrets(BuildPlan plan, string directory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        var root = Path.GetFullPath(directory);
+        var written = new List<string>();
+        foreach (var (name, content) in Secrets(plan))
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, name);
+            var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
+            if (!OperatingSystem.IsWindows())
+            {
+                File.Delete(path);
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            using var file = new FileStream(path, options);
+            file.Write(Encoding.UTF8.GetBytes(content));
+            written.Add(path);
+        }
+
+        return written;
+    }
+
     private static IEnumerable<PlanAction> Actions(BuildPlan plan) => plan.Steps.SelectMany(s => s.Actions.Concat(s.Finally));
 
     /// <summary>Nom de chaque secret : sa variable, suivie du nom de l'étape si plusieurs l'emploient, peut-être avec d'autres valeurs.</summary>
@@ -151,7 +180,7 @@ public sealed partial class BashScriptExporter
                 // Le rangement a lieu même après un échec, dont le code est gardé.
                 Line($"actions_{number}; local code=$?");
                 AppendAll(step.Finally, " || true");
-                Line("return $code");
+                Line("return \"$code\"");
                 _steps.Append(CultureInfo.InvariantCulture, $"}}\n\nactions_{number}() {{\n");
                 start = _steps.Length;
             }

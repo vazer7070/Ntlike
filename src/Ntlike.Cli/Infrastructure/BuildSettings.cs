@@ -74,7 +74,7 @@ public abstract class PresetSourceSettings : CommandSettings
 }
 
 /// <summary>Options des commandes qui construisent un plan complet (aperçu, exécution, export de script, contrôle).</summary>
-public class BuildSettings : PresetSourceSettings, ILinuxHostOptions
+public class BuildSettings : PresetSourceSettings
 {
     [CommandOption("--in-place")]
     [Description("Modifie le dossier de support sur place, sans le copier.")]
@@ -98,18 +98,6 @@ public class BuildSettings : PresetSourceSettings, ILinuxHostOptions
     [CommandOption("--winre-per-edition")]
     [Description("Traite winre.wim dans chaque édition au lieu de copier celui de la première.")]
     public bool WinREPerEdition { get; set; }
-
-    [CommandOption("--linux-host <HOTE>")]
-    [Description(LinuxHostTexts.Host)]
-    public string? LinuxHost { get; set; }
-
-    [CommandOption("--linux-key <FICHIER>")]
-    [Description(LinuxHostTexts.Key)]
-    public string? LinuxKey { get; set; }
-
-    [CommandOption("--linux-host-key <EMPREINTE>")]
-    [Description(LinuxHostTexts.HostKey)]
-    public string? LinuxHostKey { get; set; }
 
     public override ValidationResult Validate() => base.Validate() is { Successful: false } error
         ? error

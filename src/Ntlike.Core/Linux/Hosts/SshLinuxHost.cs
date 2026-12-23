@@ -70,6 +70,11 @@ public sealed class SshLinuxHost : LinuxShellHost, IAsyncDisposable
     public override string ScriptCommand(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
+        if (!_settings.IsConfigured)
+        {
+            return "sudo bash " + path.Split('/', '\\')[^1];
+        }
+
         var target = $"{User}@{Host}";
         var port = _settings.Port.ToString(CultureInfo.InvariantCulture);
         var remote = "/tmp/" + path.Split('/', '\\')[^1].Replace(' ', '-');

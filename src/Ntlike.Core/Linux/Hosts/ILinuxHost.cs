@@ -15,6 +15,9 @@ public interface ILinuxHost
     /// <summary>Ligne de commande qui lance un script exporté sur ce système.</summary>
     string ScriptCommand(string path);
 
+    /// <summary>Même commande, avec le dossier des secrets écrits à côté du script, ou null.</summary>
+    string ScriptCommand(string path, string? secrets) => ScriptCommand(path) + (secrets is null ? string.Empty : " --secrets DOSSIER");
+
     /// <summary>Ouvre une session : un seul programme, un espace de montage privé et un dossier de travail, tous effacés à la fin.</summary>
     /// <exception cref="LinuxHostException">Système absent ou droits insuffisants.</exception>
     Task<ILinuxSession> OpenAsync(CancellationToken cancellationToken = default);

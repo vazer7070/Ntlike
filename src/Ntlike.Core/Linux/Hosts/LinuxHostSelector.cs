@@ -58,6 +58,8 @@ public sealed class LinuxHostSelector(IWslMachine machine, ISecretResolver secre
 
     public string ScriptCommand(string path) => Current.ScriptCommand(path);
 
+    public string ScriptCommand(string path, string? secrets) => Current.ScriptCommand(path, secrets);
+
     public Task<ILinuxSession> OpenAsync(CancellationToken cancellationToken = default) => Current.OpenAsync(cancellationToken);
 
     public Task<ILinuxSession> OpenAsync(Action<string>? output, CancellationToken cancellationToken) => Current.OpenAsync(output, cancellationToken);

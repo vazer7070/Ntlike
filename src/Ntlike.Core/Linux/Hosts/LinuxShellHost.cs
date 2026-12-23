@@ -46,6 +46,12 @@ public abstract class LinuxShellHost(string name, string workDirectory) : ILinux
 
     public abstract string ScriptCommand(string path);
 
+    /// <summary>Chemin d'un fichier de cet ordinateur vu du système Linux, ou null s'il n'y est pas.</summary>
+    protected virtual string? PathOf(string path) => null;
+
+    public string ScriptCommand(string path, string? secrets) =>
+        ScriptCommand(path) + (secrets is null ? string.Empty : " --secrets " + (PathOf(secrets) is { } known ? CommandLine.Quote(known) : "DOSSIER"));
+
     public Task<ILinuxSession> OpenAsync(CancellationToken cancellationToken = default) => OpenAsync(null, cancellationToken);
 
     public virtual async Task<ILinuxSession> OpenAsync(Action<string>? output, CancellationToken cancellationToken) =>
@@ -202,6 +208,8 @@ public sealed class LocalLinuxHost(string workDirectory = "/var/tmp/ntlike") : L
     protected internal override LinuxProxy Proxy => LinuxProxy.FromEnvironment();
 
     public override string ScriptCommand(string path) => "sudo bash " + LinuxShell.Quote(path.Replace('\\', '/'));
+
+    protected override string? PathOf(string path) => path.Replace('\\', '/');
 
     protected override Task<ILinuxTransport> ConnectAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
