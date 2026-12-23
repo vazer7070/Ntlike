@@ -1,0 +1,29 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Rows.RowSuggestionBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Champ libre et valeurs à choisir (DataContext : RowSuggestion). -->
+  <StackPanel ToolTip="{Binding Field.ToolTip}">
+    <TextBlock Text="{Binding Field.Label}" Style="{StaticResource LabelText}" />
+    <DockPanel>
+      <ComboBox DockPanel.Dock="Right" Width="32" Margin="4,0,0,0" MaxDropDownHeight="340" ItemsSource="{Binding Choices}" SelectionChanged="OnPicked"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Valeurs proposées"
+                Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisibility}}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel>
+              <TextBlock Text="{Binding Label}" />
+              <TextBlock Text="{Binding Description}" Style="{StaticResource CaptionText}" FontWeight="Normal"
+                         Visibility="{Binding Description, Converter={StaticResource NullToVisibility}}" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBox Text="{Binding Field.Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Field.Placeholder}"
+               AutomationProperties.Name="{Binding Field.Label}" />
+    </DockPanel>
+    <post:FieldIssueLine DataContext="{Binding Field.Issue}" />
+  </StackPanel>
+</UserControl>

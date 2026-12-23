@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:fields="clr-namespace:Ntlike.App.ViewModels.PostSetup;assembly=Ntlike.App"
+                    xmlns:desktop="clr-namespace:Ntlike.App.ViewModels.Desktop;assembly=Ntlike.App"
+                    xmlns:rows="clr-namespace:Ntlike.App.ViewModels.Linux.Rows;assembly=Ntlike.App"
+                    xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+                    xmlns:views="clr-namespace:Ntlike.Gui.Views.Linux.Rows"
+                    xmlns:windows="clr-namespace:Ntlike.Gui.Views.Desktop">
+  <!-- Champs des sections Linux, d'après leur type. -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="../../Desktop/DesktopStyles.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+  <DataTemplate DataType="{x:Type fields:TextFieldViewModel}">
+    <post:TextFieldView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type desktop:SecretInputViewModel}">
+    <windows:SecretInputView />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type rows:RowSuggestion}">
+    <views:RowSuggestionBox />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type rows:RowBlock}">
+    <StackPanel DataContext="{Binding Field}">
+      <TextBlock Text="{Binding Label}" Style="{StaticResource LabelText}" />
+      <TextBox Style="{StaticResource CodeTextBox}" MinHeight="120" MaxHeight="360" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+               AutomationProperties.Name="{Binding Label}" />
+      <post:FieldIssueLine DataContext="{Binding Issue}" />
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type rows:RowCheck}">
+    <CheckBox Style="{StaticResource DetailCheck}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" ToolTip="{Binding ToolTip}" />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type rows:RowLink}">
+    <Button Style="{StaticResource FieldLink}" Content="{Binding Label}" Command="{Binding Command}" />
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type rows:RowPair}">
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <ContentPresenter Content="{Binding Left}" />
+      <ContentPresenter Grid.Column="2" Content="{Binding Right}" />
+    </Grid>
+  </DataTemplate>
+</ResourceDictionary>

@@ -15,5 +15,6 @@ public static class LinuxServices
         services.AddSingleton<LinuxSource>();
         services.AddSingleton<ILinuxRootReader, LinuxRootReader>();
         services.AddSingleton<LinuxContents>();
+        services.AddSingleton<LinuxFileExtractor>();
     }
 }

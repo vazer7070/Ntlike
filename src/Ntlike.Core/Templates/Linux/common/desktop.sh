@@ -79,7 +79,7 @@ ntl_desktop_packages() {
     local text
     case $NTL_FAMILY/$1 in
         debian/gnome) if [ "$NTL_ID" = ubuntu ]; then text='ubuntu-desktop-minimal'; else text='gnome-core gdm3'; fi ;;
-        debian/kde) text='kde-plasma-desktop sddm' ;;
+        debian/kde) text='kde-plasma-desktop sddm sddm-theme-breeze' ;;
         debian/xfce) text='xfce4 lightdm lightdm-gtk-greeter' ;;
         debian/cinnamon) text='cinnamon-core lightdm' ;;
         debian/mate) text='mate-desktop-environment lightdm' ;;
@@ -372,7 +372,6 @@ ntl_desktop_welcome() {
         ntl_desktop_ini /etc/xdg/plasma-welcomerc General LastSeenVersion 999.0.0
         ntl_desktop_ini /etc/xdg/plasma-welcomerc General ShowUpdatePage false
     fi
-    if ntl_desktop_has budgie; then ntl_desktop_dconf_set /com/solus-project/budgie-welcome/hide "true"; fi
 }
 
 # ntl_desktop_image ENTRÉE|CHEMIN NOM : image copiée dans /usr/share/backgrounds/ntlike ; NTL_IMAGE reçoit son chemin.

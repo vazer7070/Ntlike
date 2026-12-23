@@ -1,5 +1,27 @@
 <UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxFilesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" />
+  <TabControl SelectedIndex="{Binding SelectedTab}">
+    <TabItem Header="Image">
+      <ContentControl Content="{Binding Explorer}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Removals.Header}">
+      <ContentControl Content="{Binding Removals}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Copies.Header}">
+      <ContentControl Content="{Binding Copies}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Texts.Header}">
+      <ContentControl Content="{Binding Texts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Edits.Header}">
+      <ContentControl Content="{Binding Edits}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Links.Header}">
+      <ContentControl Content="{Binding Links}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Permissions.Header}">
+      <ContentControl Content="{Binding Permissions}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+  </TabControl>
 </UserControl>
