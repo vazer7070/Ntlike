@@ -652,6 +652,7 @@ public static class FogHostImporter
             Dictionary<string, string> OtherFields(bool isNew)
             {
                 var fields = new Dictionary<string, string>();
+                var modelMissing = false;
                 foreach (var (field, column) in settingColumns)
                 {
                     if (At(column) is not { } value || (!isNew && RegistrationFields.Contains(field)))
@@ -668,6 +669,7 @@ public static class FogHostImporter
 
                         if (Find(items, ByName(items, i => i.Name), value) is not { } id)
                         {
+                            modelMissing |= field == "hardwareModelID";
                             ignored.Add($"{field} « {value} »");
                             continue;
                         }
@@ -689,8 +691,8 @@ public static class FogHostImporter
                     fields[field] = value;
                 }
 
-                // Sans son modèle, un hôte marqué « modèle choisi à la main » n'en recevrait plus jamais.
-                if (!fields.ContainsKey("hardwareModelID"))
+                // Comme FOG : sans son modèle, un hôte marqué « modèle choisi à la main » n'en recevrait plus jamais.
+                if (modelMissing)
                 {
                     fields.Remove("hardwareModelManual");
                 }

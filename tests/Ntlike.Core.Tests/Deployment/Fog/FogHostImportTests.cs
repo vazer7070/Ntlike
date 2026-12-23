@@ -144,14 +144,14 @@ public sealed class FogHostImportTests : IDisposable
         var rows = await CheckAsync(
             "primac,name,useAD,hardwareModelID,hardwareModelManual,siteScopeID,inconnue,vide,deployed,associations\n"
             + "02:00:00:00:00:01,PC-1,1,OptiPlex 7010,1,Siège,x,,0000-00-00 00:00:00,site:Paris;printers:HP\n"
-            + "02:00:00:00:00:02,PC-2,0,,0,Siège,y,,,site:Lyon\n");
+            + "02:00:00:00:00:02,PC-2,0,,1,Siège,y,,,site:Lyon\n");
 
         Assert.All(rows, r => Assert.Equal(FogHostImportAction.Create, r.Action));
         Assert.Equal(
             "Non repris : siteScopeID, inconnue, printers « HP », site, useAD, hardwareModelID « OptiPlex 7010 », deployed « 0000-00-00 00:00:00 ».",
             FogHostImporter.DescribeIgnored(rows));
         Assert.All(await FogHostImporter.ApplyAsync(_client, rows), r => Assert.Null(r.Error));
-        Assert.All(_server.All("host"), h => Assert.NotEqual("1", h["hardwareModelManual"]?.ToString()));
+        Assert.Equal([null, "1"], _server.All("host").Select(h => h["hardwareModelManual"]?.ToString()));
     }
 
     [Fact]
