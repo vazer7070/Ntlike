@@ -3,6 +3,7 @@ using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 
@@ -61,6 +62,19 @@ public static class LinuxRootOutputs
         ];
 
         string Label(string kind, LinuxTarget target) => targets.Count > 1 ? $"{kind}, {target.Name}" : kind;
+    }
+
+    /// <summary>Résultats demandés qu'une clé USB peut recevoir tels quels, l'ISO d'abord : chemins sur l'ordinateur, présents ou non.</summary>
+    public static IReadOnlyList<string> KeySources(LinuxPlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var output = context.Options.Output;
+        return
+        [
+            .. output.Iso.Enabled ? [LinuxMedia.IsoPath(context)] : Array.Empty<string>(),
+            .. output.Disk.Enabled && output.Disk.Formats.Contains(LinuxDiskFormat.Raw)
+                ? LinuxOutputFiles.Targets(context).Select(t => LinuxOutputFiles.DiskPath(context, t, LinuxDiskFormat.Raw)) : [],
+        ];
     }
 
     /// <summary>Programmes nécessaires sur le système qui construit, image FOG comprise.</summary>
