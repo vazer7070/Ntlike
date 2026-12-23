@@ -669,11 +669,11 @@
       "risk": "safe",
       "packages": {
         "debian": [
-          "shotwell*", "gthumb*", "gimp", "gimp-data", "gimp-help-*", "inkscape*", "darktable", "digikam*", "showfoto", "pix*", "kolourpaint*",
-          "drawing", "gnome-photos", "krita*"
+          "shotwell*", "gthumb*", "gimp", "gimp-data", "gimp-help-*", "inkscape*", "darktable", "digikam*", "showfoto", "pix", "pix-data",
+          "pix-dbg", "kolourpaint*", "drawing", "gnome-photos", "krita*"
         ],
         "fedora": [
-          "shotwell*", "gthumb*", "gimp", "gimp-help*", "gimp-data-extras", "inkscape*", "darktable", "digikam*", "pix*", "kolourpaint*",
+          "shotwell*", "gthumb*", "gimp", "gimp-help*", "gimp-data-extras", "inkscape*", "darktable", "digikam*", "kolourpaint*",
           "gnome-photos", "drawing", "krita*"
         ],
         "suse": ["shotwell*", "gthumb*", "gimp", "gimp-help*", "inkscape*", "darktable", "digikam*", "kolourpaint*", "gnome-photos", "krita*"],
