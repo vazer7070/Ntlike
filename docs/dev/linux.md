@@ -114,7 +114,8 @@ yield return new LinuxStep
 ## 5. La machine qui construit
 
 `Templates/Linux/session.sh` tient une session par plan : un espace de montage et de processus privé, piloté par son entrée standard. Montages et processus
-disparaissent avec elle, même tuée. La même session sert sous WSL 2, en local et par SSH ; seul le programme qui la lance change. Son
+disparaissent avec elle, même tuée. Les boucles et les volumes LUKS (`ntlike-*`), eux, sont ceux du noyau : `loops.sh`, inclus dans `session.sh` et `export.sh`
+(`@@LOOPS@@`), libère à chaque fin ceux qui sont sous leur dossier, et eux seuls. La même session sert sous WSL 2, en local et par SSH ; seul le programme qui la lance change. Son
 protocole (mots et marques en anglais) est décrit au début du fichier ; les étapes n'en connaissent que `ntl_progress`, `ntl_warn` et `ntl_fail`.
 
 - Racine ouverte (`ntl_enter_root`) : `/dev` sans aucun disque de la machine, `/run` en mémoire, aucun service démarré (`policy-rc.d`), listes et paquets d'apt
@@ -225,9 +226,16 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - `LinuxDiskScheme` traduit `linux.output.disk` et `linux.install` en partitions ; ce qu'un disque ne reprend pas est `NTL-LOUT-104`.
 - `disk.sh` : `ntl_disk_make` (partitions, LVM, LUKS, systèmes de fichiers), `ntl_disk_install` (contenu, noyau, fstab, GRUB), `ntl_disk_save` (formats).
   Un disque LUKS garde des secteurs de 512 octets : XFS dans LVM refuse un volume dont les disques n'ont pas la même taille de secteur.
+- Un disque neuf ne garde rien de l'ancien : `ntl_disk_fstab` et `ntl_disk_crypttab` retirent les partitions dont le contenu a rejoint la racine et rendent
+  facultatives celles qui manquent ; `ntl_disk_forget` retire l'ancienne racine et l'ancien échange de GRUB, de dracut, d'initramfs-tools et de `/etc/kernel/cmdline`.
+- Les images « minimal » d'Ubuntu n'ont pas d'initramfs : `GRUB_FORCE_PARTUUID` y nomme la nouvelle partition tant que le noyau lit seul la racine ; sinon
+  (`ntl_disk_alone`) `initramfs-tools` est ajouté.
+- `prefix` et `rootflags` : le sous-volume btrfs de la racine et celui d'un `/boot` à part sont deux valeurs.
+- Famille Red Hat : les chargeurs signés viennent de la partition UEFI du disque ouvert (`ntl_disk_copy_esp`).
 - Le même code prépare l'image FOG et le disque (`ntl_disk_identity`) : identifiant, clés SSH, baux, journaux, historiques, cloud-init.
 - `archive.sh` : archives avec attributs étendus et capacités, `.wsl`, dossier ; `ntl_content_save` livre le contenu de l'ISO, découpé au besoin.
 - `image.sh` : une image de disque est travaillée sur une copie brute, agrandie au besoin ; partitions, LVM et LUKS sont retrouvés d'après leur contenu et `fstab`.
+  Un échange placé après la racine est refait à la fin du disque, avec ses identifiants (`ntl_image_swap`) ; une autre partition arrête l'agrandissement.
 - `LinuxMedia.RebuildIso` et `IsoOutputs` produisent l'ISO et son contenu : un support qui les emploie a les deux.
 
 **Clé USB.** `UsbKeyPlanner` fait aussi celles de Linux : copie brute, ou FAT32 dont le menu est adapté (`docs/dev/modules/o-usb.md`).
