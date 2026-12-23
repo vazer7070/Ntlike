@@ -92,7 +92,18 @@ internal sealed class SyslinuxMenu
         {
             var line = Line(label);
             var before = line.ToString();
-            var after = line.Change(changes).ToString();
+            line.Change(changes, label.Kernel);
+            if (changes.Initrds.Count > 0 && Initrds(label) is { Count: > 0 } initrds)
+            {
+                line.Add(["initrd=" + string.Join(',', initrds.Concat(changes.Initrds))]);
+                for (var i = label.Start; i < label.End; i++)
+                {
+                    // Écrite aussi à part, la liste l'emporterait sur celle des paramètres.
+                    result[label.Path][i] = result[label.Path][i] is { } text && First(text, "initrd") ? null : result[label.Path][i];
+                }
+            }
+
+            var after = line.ToString();
             if (after != before)
             {
                 result[label.Path][label.AppendLine] = Replace(label.Lines[label.AppendLine], after);
@@ -195,11 +206,11 @@ internal sealed class SyslinuxMenu
 
     private static string Text(LinuxBootEntry entry, Label main, BootMenuChanges changes, bool isDefault)
     {
-        var line = Line(main).Change(changes);
+        var line = Line(main).Change(changes, main.Kernel);
         line.Remove(entry.Without);
         line.Remove(["initrd=*"]);
         line.Add(entry.Parameters);
-        var initrds = string.Join(',', (entry.Initrd is { } own ? [own] : Initrds(main)).Concat(entry.Initrds));
+        var initrds = string.Join(',', (entry.Initrd is { } own ? [own] : Initrds(main)).Concat(changes.Initrds).Concat(entry.Initrds));
         return $"label {BootMenuChanges.NameOf(entry)}\n\tmenu label {entry.Title}\n{(isDefault ? "\tmenu default\n" : string.Empty)}"
             + $"\tkernel {entry.Kernel ?? main.Kernel}\n\tappend initrd={initrds} {line}".TrimEnd() + "\n";
     }

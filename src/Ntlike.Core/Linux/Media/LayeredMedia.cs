@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
@@ -9,7 +10,7 @@ namespace Ntlike.Core.Linux.Media;
 
 /// <summary>
 /// Image dont le système racine est en couches, lues dans le fichier de l'image : chaque système est ouvert à son tour, modifié, puis
-/// ses modifications sont paquetées dans une couche <c>$NTL_SESSION/layers/ID.squashfs</c>. La classe dérivée refait l'ISO.
+/// paqueté. La classe dérivée dit comment (<see cref="Arrange"/>) et refait l'image (<see cref="Rebuild"/>).
 /// </summary>
 public abstract class LayeredMedia : LinuxMedia
 {
@@ -19,15 +20,27 @@ public abstract class LayeredMedia : LinuxMedia
     public override IEnumerable<PlanStep> Plan(LinuxPlanContext context, LinuxWork work)
     {
         yield return Open(context, [.. Tools.Concat(LinuxRootOutputs.Tools(context.Options.Output)).Distinct()]);
-        foreach (var part in work.Targets)
+        var arrangement = Arrange(context, work);
+        foreach (var step in arrangement.First)
         {
-            var target = part.Target;
-            var ranges = string.Join(' ', target.Layers.Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.Offset}:{l.Size}")));
+            yield return step;
+        }
+
+        var source = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath };
+        foreach (var job in arrangement.Jobs)
+        {
+            var target = job.Work.Target;
+            var id = Folder(target);
             yield return Host(
                 context, target, "mount", "Ouverture de l'image", PlanPhase.Mount,
-                context.HostScript($"mount-{target.Id}", $"ntl_open_layers {target.Id} \"$SOURCE\" {ranges}", new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath }),
+                context.HostScript($"mount-{id}", $"ntl_open_layers {(job.IsReplaced ? "--into " : string.Empty)}{id} \"$SOURCE\" {string.Join(' ', target.Layers.Select(l => Part(l, job.Rebuilt)))}", source),
                 [.. target.Layers.Select(l => $"{l.Name}, {FrenchFormat.Size(l.Size)}")]);
-            foreach (var step in Edit(context, part))
+            foreach (var step in Edit(context, job.Work))
+            {
+                yield return step;
+            }
+
+            foreach (var step in job.Extra)
             {
                 yield return step;
             }
@@ -39,11 +52,11 @@ public abstract class LayeredMedia : LinuxMedia
 
             yield return Host(
                 context, target, "pack", "Système de fichiers", PlanPhase.Export,
-                context.HostScript($"pack-{target.Id}", $"ntl_close_layers {target.Id}\nntl_pack_layer {target.Id} {Compression(context.Options.Output.Compression)}"),
-                "Couche des modifications");
+                context.HostScript($"pack-{id}", $"ntl_close_layers {id}\n{job.Pack}\nntl_drop_layers {id}", source),
+                job.Lines);
         }
 
-        foreach (var step in Rebuild(context, work))
+        foreach (var step in Rebuild(context, work, arrangement))
         {
             yield return step;
         }
@@ -51,8 +64,52 @@ public abstract class LayeredMedia : LinuxMedia
         yield return Close(context);
     }
 
+    /// <summary>Un système à ouvrir et à paqueter.</summary>
+    /// <param name="Work">Système et étapes.</param>
+    /// <param name="Pack">Instructions qui paquettent le système fermé.</param>
+    protected sealed record LayerJob(LinuxTargetWork Work, string Pack)
+    {
+        /// <summary>La dernière couche est refaite, au lieu d'en recevoir une autre au-dessus d'elle.</summary>
+        public bool IsReplaced { get; init; }
+
+        /// <summary>Couches déjà refaites par le plan, par chemin sur le support : ce système emploie les nouvelles.</summary>
+        public IReadOnlyCollection<string> Rebuilt { get; init; } = [];
+
+        /// <summary>Étapes du type d'image, après celles des modules.</summary>
+        public IReadOnlyList<PlanStep> Extra { get; init; } = [];
+
+        /// <summary>Détails de l'aperçu du paquetage.</summary>
+        public IReadOnlyList<string> Lines { get; init; } = [];
+    }
+
+    /// <summary>Façon dont les systèmes sont ouverts et paquetés, et ce qui change sur le support.</summary>
+    protected sealed class Arrangement
+    {
+        /// <summary>Étapes placées avant l'ouverture du premier système.</summary>
+        public List<PlanStep> First { get; } = [];
+
+        public List<LayerJob> Jobs { get; } = [];
+
+        /// <summary>Fichiers calculés, écrits avant ceux des modules.</summary>
+        public List<LinuxFile> Files { get; } = [];
+
+        /// <summary>Chemins et motifs qui n'ont plus d'objet.</summary>
+        public List<string> Remove { get; } = [];
+
+        /// <summary>Instructions exécutées quand le contenu du support est en place.</summary>
+        public List<string> Script { get; } = [];
+    }
+
+    /// <summary>Par défaut, tous les systèmes, chacun avec sa couche <c>$NTL_SESSION/layers/ID.squashfs</c>.</summary>
+    protected virtual Arrangement Arrange(LinuxPlanContext context, LinuxWork work)
+    {
+        var arrangement = new Arrangement();
+        arrangement.Jobs.AddRange(work.Targets.Select(t => new LayerJob(t, $"ntl_pack_layer {Folder(t.Target)} {Compression(context.Options.Output.Compression)}") { Lines = ["Couche des modifications"] }));
+        return arrangement;
+    }
+
     /// <summary>Refait l'image avec les couches paquetées, le contenu demandé par les modules et les étapes de fin d'installation.</summary>
-    protected virtual IEnumerable<PlanStep> Rebuild(LinuxPlanContext context, LinuxWork work) =>
+    protected virtual IEnumerable<PlanStep> Rebuild(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) =>
     [
         Host(
             context, null, "collect", "Résultat", PlanPhase.Export,
@@ -66,11 +123,24 @@ public abstract class LayeredMedia : LinuxMedia
         .. LinuxRootOutputs.Describe(context),
     ];
 
-    /// <summary>Nom de la compression pour <c>mksquashfs</c>.</summary>
+    /// <summary>Nom de la compression pour <c>ntl_pack_layer</c> ; <c>same</c> : celle de l'image.</summary>
     protected static string Compression(LinuxCompression compression) => compression switch
     {
         LinuxCompression.Xz => "xz",
         LinuxCompression.Gzip => "gzip",
-        _ => "zstd",
+        LinuxCompression.Zstd => "zstd",
+        _ => "same",
     };
+
+    /// <summary>Dossier de travail d'un système : son identifiant vient de l'image, il est réduit à des caractères sans effet dans un script.</summary>
+    protected static string Folder(LinuxTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return "sys-" + string.Concat(target.Id.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '-'));
+    }
+
+    /// <summary>Couche, telle que l'attend <c>ntl_mount_layer</c>.</summary>
+    private static string Part(LinuxLayer layer, IReadOnlyCollection<string> rebuilt) => layer.Path is { } path && rebuilt.Contains(path)
+        ? LinuxShell.Quote("@" + path)
+        : LinuxShell.Quote(string.Create(CultureInfo.InvariantCulture, $"{layer.Offset}:{layer.Size}:{layer.Format.ToString().ToLowerInvariant()}:{layer.Path}"));
 }

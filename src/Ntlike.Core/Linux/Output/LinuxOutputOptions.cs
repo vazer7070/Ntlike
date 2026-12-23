@@ -76,6 +76,9 @@ public sealed class LinuxIsoOutput
 
     /// <summary>Étiquette ; null = celle de la source, que les chargeurs de démarrage recherchent.</summary>
     public string? Label { get; set; }
+
+    /// <summary>Contrôle l'ISO avant de la livrer (démarrage, sommes, systèmes, menus, dépôt) ; un défaut arrête la construction.</summary>
+    public bool Check { get; set; } = true;
 }
 
 /// <summary>Disque prêt à démarrer.</summary>
