@@ -94,7 +94,7 @@ internal static class ExceptionHandler
     {
         DownloadErrorKind.InvalidAddress or DownloadErrorKind.InvalidCatalog => ExitCodes.InvalidArguments,
         DownloadErrorKind.NotFound or DownloadErrorKind.Forbidden or DownloadErrorKind.ProxyAuthentication or DownloadErrorKind.Server
-            or DownloadErrorKind.Network or DownloadErrorKind.ResumeNotSupported => ExitCodes.RemoteServiceFailed,
+            or DownloadErrorKind.Network or DownloadErrorKind.ResumeNotSupported or DownloadErrorKind.ChecksumMismatch or DownloadErrorKind.SizeMismatch => ExitCodes.RemoteServiceFailed,
         DownloadErrorKind.Disk or DownloadErrorKind.DiskFull or DownloadErrorKind.InUse => ExitCodes.Error,
         _ => ExitCodes.ExecutionFailed,
     };

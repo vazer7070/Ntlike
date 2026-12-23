@@ -271,7 +271,7 @@ public sealed class DownloadCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Success, good.ExitCode);
         Assert.Equal(_directory.File(Path.Combine("a", "perso.iso")), good.Output.Trim().Split('\n')[^1].Trim());
-        Assert.Equal(ExitCodes.ExecutionFailed, bad.ExitCode);
+        Assert.Equal(ExitCodes.RemoteServiceFailed, bad.ExitCode);
         Assert.False(File.Exists(_directory.File(Path.Combine("b", "perso.iso"))));
         Assert.Equal(ExitCodes.RemoteServiceFailed, absent.ExitCode);
     }
