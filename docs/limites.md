@@ -26,8 +26,7 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 
 | Point | État |
 |---|---|
-| Listes de Windows 10 et 11, versions plus anciennes, évaluations de Windows 11 Entreprise et de Windows Server 2012 R2 à 2022 | lues sur les serveurs de Microsoft le 23 décembre 2026 |
-| Évaluation de Windows Server 2025 dans une autre langue que l'anglais | échec le 23 décembre 2026 ; corrigé depuis, correction non essayée |
+| Listes de Windows 10 et 11, versions plus anciennes, évaluations de Windows 11 Entreprise et de Windows Server 2012 R2 à 2025 | lues sur les serveurs de Microsoft le 23 décembre 2026 |
 | Préparation d'un `.esd` avec le vrai DISM | non essayée |
 | Mises à jour en ligne | non essayées avec une vraie construction |
 | Packs de pilotes Dell, HP et Lenovo | non essayés avec de vrais fichiers |
