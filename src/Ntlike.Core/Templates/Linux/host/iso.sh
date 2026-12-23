@@ -136,9 +136,11 @@ if '/md5sum.txt' in kinds and '/md5sum.txt' not in gone:
     before = [l for l in lines(work + '/before') if l]
     name = lambda l: '/' + re.sub(r'^[0-9a-f]+ [ *]', '', l).removeprefix('./').lstrip('/')
     known = {name(l) for l in before}
+    # xorriso inscrit dans ces fichiers leur place sur le support : leur somme change à chaque image.
+    moved = {'/boot/grub/i386-pc/eltorito.img', '/isolinux/isolinux.bin', '/isolinux/boot.cat', '/boot.catalog'}
     # Un fichier que l'image ne contrôle pas (menus, isolinux) ne l'est pas davantage une fois changé.
-    listed = [n for n in added if (n in known or n not in kinds) and os.path.isfile(folder + n) and not os.path.islink(folder + n)]
-    after = [l for l in before if name(l) not in gone and name(l) not in fresh] + [f'{digest(folder + n)}  .{n}' for n in listed]
+    listed = [n for n in added if (n in known or n not in kinds) and n not in moved and os.path.isfile(folder + n) and not os.path.islink(folder + n)]
+    after = [l for l in before if name(l) not in gone | fresh | moved] + [f'{digest(folder + n)}  .{n}' for n in listed]
     write('md5sum.txt', sorted(after, key=lambda l: l.split(None, 1)[1]))
     sums = work + '/md5sum.txt'
 
