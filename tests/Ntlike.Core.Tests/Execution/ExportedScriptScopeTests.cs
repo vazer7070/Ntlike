@@ -57,6 +57,38 @@ public sealed class ExportedScriptScopeTests
         Assert.Contains("Point de reprise conseillé : -StartAtStep 'workspace'", run.Output);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Scope_without_its_required_file_is_skipped_with_a_warning(bool present)
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var order = directory.Combine("ordre.log");
+        var file = directory.Combine("Winre.wim");
+        if (present)
+        {
+            File.WriteAllText(file, "x");
+        }
+
+        var plan = TwoImages(order, "aucune");
+        var mount = plan.Steps[1];
+        plan.Steps[1] = new PlanStep { Id = mount.Id, Title = mount.Title, TargetLabel = "WinRE", Actions = mount.Actions, OpensScope = mount.OpensScope! with { RequiredFile = file } };
+
+        var run = Export(plan, directory);
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Equal(
+            ["prepare", .. present ? new[] { "check 1", "mount 1", "verify 1", "work 1", "commit 1" } : [], "check 2", "mount 2", "verify 2", "work 2", "commit 2", "finish"],
+            Lines(order));
+        Assert.Equal(!present, run.Output.Contains("AVERTISSEMENT : WinRE ignoré, fichier absent : " + file, StringComparison.Ordinal));
+        Assert.Equal(!present, run.Output.Contains("[non exécutée] Fermer image#1 [unmount#1]", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Continuing_after_a_failed_mount_undoes_it_at_once_and_skips_the_steps_of_the_image()
     {

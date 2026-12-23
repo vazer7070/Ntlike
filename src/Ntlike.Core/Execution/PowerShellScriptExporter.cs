@@ -762,6 +762,10 @@ public sealed class PowerShellScriptExporter
             if (step.OpensScope is { } scope)
             {
                 head.Append(" -OpensScope ").Append(Literal(scope.ScopeId));
+                if (scope.RequiredFile is not null)
+                {
+                    head.Append(" -RequiredFile ").Append(Literal(scope.RequiredFile));
+                }
             }
 
             if (step.ClosesScope is { } close)

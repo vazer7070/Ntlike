@@ -596,8 +596,11 @@ public class DismScriptBehaviorTests
         Assert.Equal("traité", File.ReadAllText(WinRE(ps, "1")));
         Assert.False(Directory.Exists(ps.PathOf("Temp", "winre-6")));
 
-        var tooLate = ReuseWinRE(ps, "1", lastUse: true);
-        Assert.Equal("Winre.wim traité avec l'édition 6 introuvable : " + shared, tooLate.Failure);
+        // Winre.wim retiré de la première édition : rien n'a été traité, les autres gardent le leur.
+        var notServiced = ReuseWinRE(ps, "3", lastUse: true);
+        notServiced.AssertSucceeded();
+        Assert.Equal("autre version", File.ReadAllText(WinRE(ps, "3")));
+        Assert.Contains("Winre.wim de l'édition 6 non traité ou introuvable", notServiced.Output, StringComparison.Ordinal);
     }
 
     [Fact]

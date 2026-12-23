@@ -72,6 +72,8 @@ ExecutionResult result = await executor.ExecuteAsync(plan, options, observer, ca
    espace de travail sont déchargées (voir 1.10), sauf à la reprise dans une portée ouverte.
 6. **Étapes**, dans l'ordre du plan :
    - une portée (`OpensScope`) est ouverte **au début** de son étape : un montage interrompu est lui aussi annulé ;
+   - si le fichier `ScopeOpen.RequiredFile` est absent (Winre.wim retiré de l'image), toutes les étapes de la portée sont
+     `NotRun`, avec un avertissement, et le plan continue (non vérifié en simulation) ;
    - les actions s'exécutent en séquence et s'arrêtent à la première erreur ;
    - le bloc `Finally` s'exécute **toujours**, même après une erreur ou une annulation, chaque action indépendamment et
      sans jeton d'annulation ; une erreur du bloc fait échouer l'étape ;

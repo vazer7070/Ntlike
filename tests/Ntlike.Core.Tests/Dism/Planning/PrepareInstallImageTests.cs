@@ -13,6 +13,19 @@ public class PrepareInstallImageTests
         TestContexts.Create(preset, request, kind: null, tools: tools);
 
     [Fact]
+    public void Serviced_winre_of_an_interrupted_build_is_deleted()
+    {
+        var request = TestContexts.IsoRequest(6, 4);
+        request.KnownImages = Editions();
+        var context = Global(request);
+        context.Preset.BootImage.ServiceWinRE = true;
+
+        var workspace = ImagePlanner.PrepareInstallImage(context).ToList().Step("dism.workspace");
+
+        Assert.Equal(@"C:\NTLike\Temp\global\winre-6", Assert.Single(workspace.Actions.OfType<DeletePathAction>()).Path);
+    }
+
+    [Fact]
     public void Iso_PreparesWorkspaceAndConvertsMediaImageAtRuntime()
     {
         var request = TestContexts.IsoRequest(6);

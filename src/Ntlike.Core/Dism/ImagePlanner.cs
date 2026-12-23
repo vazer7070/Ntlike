@@ -88,6 +88,10 @@ public static partial class ImagePlanner
         ValidateEditions(context);
         CheckDismVersion(context);
 
+        // Winre.wim traité d'une construction interrompue : il ne doit pas servir si celui de l'édition est absent cette fois.
+        var staleWinRE = context.Preset.BootImage?.ServiceWinRE == true
+            ? WinREGroup.Create(request).Where(g => g.IsShared).Select(g => WinPath.GetDirectoryName(SharedWinRE(context, g))!)
+            : [];
         var steps = new List<PlanStep>
         {
             new()
@@ -101,6 +105,7 @@ public static partial class ImagePlanner
                     new CreateDirectoryAction(layout.ScratchDirectory) { Description = "Dossier temporaire de DISM (/ScratchDir)" },
                     new CreateDirectoryAction(layout.TempDirectory) { Description = "Dossier temporaire de NTLike" },
                     new CreateDirectoryAction(layout.MountDirectory) { Description = "Dossier des montages" },
+                    .. staleWinRE.Select(d => new DeletePathAction(d) { Description = "Ancienne copie de Winre.wim" }),
                 ],
             },
         };
@@ -397,7 +402,7 @@ public static partial class ImagePlanner
                     ("NtlShared", target.SharedImageFile)),
                 DismCommand.Create(context, DismArgs.MountImage(copy, target.Index, target.MountDirectory), $"Montage de la copie de {target.Label}"),
             ],
-            OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, work)),
+            OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, work)) { RequiredFile = target.ImageFile },
         };
     }
 
