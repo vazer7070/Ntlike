@@ -145,6 +145,37 @@ public sealed class LinuxDomainModuleTests
         Assert.Equal(isLocal, Assert.Single(scripts, s => s.Name.EndsWith("-domain", StringComparison.Ordinal)).Arguments.Contains("local=1"));
     }
 
+    /// <summary>Un mot de passe à usage unique ne sert qu'une fois : une jonction reprise garde les clés que le poste a déjà.</summary>
+    [Theory]
+    [InlineData("", "0 propres")]
+    [InlineData("kinit: Preauthentication failed while getting initial credentials", "0 neuves")]
+    [InlineData("kinit: Cannot contact any KDC for realm 'EXEMPLE.LAN' while getting initial credentials", "1 propres")]
+    public void AJoinThatStartsAgainKeepsTheKeysOfTheComputer(string answer, string expected)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/etc/krb5.keytab", "propres");
+        var output = LinuxStepTrial.Functions(
+            $$"""
+            klist() { echo '   2 PC01$@EXEMPLE.LAN'; }
+            kinit() { [ -z "{{answer}}" ] || { echo "{{answer}}" >&2; return 1; }; }
+            ktutil() { cat >/dev/null; printf neuves >{{trial.In("/etc/krb5.keytab")}}; }
+            eval "$(declare -f ntl_domain_once ntl_domain_known ntl_domain_joined | sed 's|/etc/|{{trial.In("/etc/")}}|g')"
+            """,
+            """
+            ntl_domain_renew() { :; }
+            declare -A NTL_DOM=([computer]=PC01 [realm]=EXEMPLE.LAN [domain]=exemple.lan)
+            code=0; PASSWORD=unique ntl_domain_once >/dev/null || code=$?
+            printf '%s ' "$code"
+            """);
+
+        Assert.Equal(expected, output.Trim() + " " + trial.Read("/etc/krb5.keytab"));
+    }
+
     [Fact]
     public void ListsAndFreeLinesReachTheStep()
     {

@@ -516,9 +516,12 @@ ntl_domain_adcli() {
 # Mot de passe à usage unique : il devient une clé, que le poste remplace aussitôt par la sienne. adcli ne le lirait que sur sa ligne de
 # commande. Vide : celui d'un compte réinitialisé, le nom de l'ordinateur en minuscules.
 ntl_domain_once() {
-    local password=${PASSWORD:-} principal="${NTL_DOM[computer]}\$@${NTL_DOM[realm]}" type
+    local password=${PASSWORD:-} principal="${NTL_DOM[computer]}\$@${NTL_DOM[realm]}" type code=0
     [ -n "$password" ] || password=${NTL_DOM[computer],,}
     if ! command -v ktutil >/dev/null; then echo 'ktutil absent : mot de passe à usage unique impossible'; return 1; fi
+    # Jonction reprise après une coupure : le poste a déjà ses clés, et ce mot de passe ne vaut plus rien.
+    ntl_domain_known || code=$?
+    case $code in 0) ntl_domain_renew; return ;; 2) return 1 ;; esac
     rm -f -- /etc/krb5.keytab
     {
         for type in aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96; do
@@ -527,7 +530,22 @@ ntl_domain_once() {
         printf 'wkt /etc/krb5.keytab\nquit\n'
     } | LC_ALL=C ktutil >/dev/null
     chmod 0600 /etc/krb5.keytab
-    if ! ntl_domain_renew; then rm -f -- /etc/krb5.keytab; return 1; fi
+    if ntl_domain_renew; then return 0; fi
+    code=0; ntl_domain_known || code=$?
+    [ "$code" -ne 1 ] || rm -f -- /etc/krb5.keytab
+    return 1
+}
+
+# Les clés du poste ouvrent-elles une session de l'ordinateur ? 1 : absentes ou refusées, 2 : le contrôleur n'a pas répondu.
+ntl_domain_known() {
+    local principal="${NTL_DOM[computer]}\$@${NTL_DOM[realm]}" cache answer code=0
+    ntl_domain_joined && command -v kinit >/dev/null && LC_ALL=C klist -k /etc/krb5.keytab 2>/dev/null | grep -F -- " $principal" >/dev/null || return 1
+    cache=$(mktemp)
+    answer=$(KRB5CCNAME=$cache LC_ALL=C kinit -k "$principal" 2>&1) || code=$?
+    rm -f -- "$cache"
+    if [ "$code" -eq 0 ]; then return 0; fi
+    if grep -E 'Cannot (contact|find|resolve)|Clock skew|unavailable|timed out' <<<"$answer"; then return 2; fi
+    return 1
 }
 
 # Nouveau mot de passe de l'ordinateur : celui que l'image portait ne vaut plus rien.
