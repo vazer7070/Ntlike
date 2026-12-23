@@ -116,9 +116,16 @@ public sealed partial class LinuxMediaModule : LinuxModule
         return path.Length == 0 || path.EndsWith('/') ? path + name[(name.LastIndexOfAny(['/', '\\']) + 1)..] : path;
     }
 
+    /// <summary>Chemin de la copie sur le support, qui commence par « / ».</summary>
+    public static string Destination(LinuxMediaCopy copy)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        return "/" + Target(copy).TrimEnd('/');
+    }
+
     /// <summary>Paquet pris sur l'ordinateur, fichier ou dossier, et non dans les dépôts.</summary>
-    internal static bool IsFile(string package) => package.EndsWith(".deb", StringComparison.OrdinalIgnoreCase) || package.IndexOfAny(['\\', '{']) >= 0
-        || package.StartsWith('/') || (package.Length > 1 && package[1] == ':');
+    public static bool IsFile(string package) => package is not null && (package.EndsWith(".deb", StringComparison.OrdinalIgnoreCase) || package.IndexOfAny(['\\', '{']) >= 0
+        || package.StartsWith('/') || (package.Length > 1 && package[1] == ':'));
 
     /// <summary>Vrai si ce motif de retrait peut toucher au contenu d'un dossier du support.</summary>
     internal static bool CanRemove(string pattern, string folder)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Desktop;
@@ -61,6 +62,49 @@ internal sealed class LinuxFieldSet(AdditionServices services, IPlanInputs input
             }),
         });
         _files.Add(() => read() is { Length: > 0 } file && inImage?.Invoke(file) != true ? [(property, file)] : []);
+        return field;
+    }
+
+    /// <summary>Nombre entier facultatif, au moins égal à <paramref name="minimum"/>.</summary>
+    public TextFieldViewModel Number(string property, string label, Func<int?> read, Action<int?> write, int minimum = 0, string? placeholder = null, string? toolTip = null) =>
+        Track(property, new TextFieldViewModel(
+            label,
+            () => read()?.ToString(CultureInfo.InvariantCulture),
+            text =>
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    write(null);
+                    return null;
+                }
+
+                if (!int.TryParse(text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) || value < minimum)
+                {
+                    return "Nombre entier attendu.";
+                }
+
+                write(value);
+                return null;
+            },
+            changed) { Placeholder = placeholder, ToolTip = toolTip });
+
+    /// <summary>Fichier que la construction écrit, avec « Parcourir… ».</summary>
+    /// <param name="name">Nom proposé.</param>
+    public TextFieldViewModel Output(string property, string label, Func<string?> read, Action<string?> write, string filter, Func<string> name)
+    {
+        TextFieldViewModel? field = null;
+        field = Track(property, new TextFieldViewModel(label, read, TextFieldViewModel.Free(text => write(PresetPathResolver.Clean(text))), changed)
+        {
+            Placeholder = @"{output}\image.iso",
+            ActionText = "Parcourir…",
+            ActionCommand = new RelayCommand(() =>
+            {
+                if (services.Dialogs.SaveFile(label, filter, name(), services.Paths.PresetDirectory) is { Length: > 0 } file)
+                {
+                    field!.Text = services.Paths.ToPortablePath(file);
+                }
+            }),
+        });
         return field;
     }
 

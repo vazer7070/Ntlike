@@ -1,0 +1,85 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Media.LinuxMediaExplorerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             Focusable="False">
+  <!-- Contenu du support (DataContext : LinuxMediaExplorerViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary Source="../../Remove/RemoveStyles.xaml" />
+  </UserControl.Resources>
+  <DockPanel Background="Transparent" AllowDrop="{Binding IsReadable}" DragOver="OnDragOver" Drop="OnDrop">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6" IsEnabled="{Binding IsReadable}">
+      <TextBox DockPanel.Dock="Right" Width="240" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=200}" infra:Placeholder.Text="Rechercher"
+               AutomationProperties.Name="Rechercher" />
+      <WrapPanel>
+        <Button Content="Ajouter des fichiers…" Margin="0,0,8,0" Command="{Binding AddFilesCommand}" />
+        <Button Content="Ajouter un dossier…" Margin="0,0,8,0" Command="{Binding AddFolderCommand}" />
+        <Button Content="Remplacer…" Margin="0,0,8,0" Command="{Binding ReplaceCommand}" />
+      </WrapPanel>
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Error, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource ErrorText}" Margin="0,0,0,6"
+               Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+    <ProgressBar DockPanel.Dock="Top" Style="{StaticResource BusyLine}" />
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Rétablir" Command="{Binding RestoreCommand}" />
+        <Button Content="Retirer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <Grid>
+      <DataGrid x:Name="Files" ItemsSource="{Binding Rows}" IsReadOnly="True" CanUserSortColumns="False" infra:GridCheckBoxes.KeepSelection="True"
+                SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Fichiers du support">
+        <DataGrid.InputBindings>
+          <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
+          <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />
+        </DataGrid.InputBindings>
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" ToolTip="Retirer" AutomationProperties.Name="{Binding Name}"
+                          Visibility="{Binding IsInImage, Converter={StaticResource BoolToVisibility}}" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="Nom" Width="*" MinWidth="220">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <DockPanel x:Name="Cell" ToolTip="{Binding Path}" Margin="{Binding Level, Converter={StaticResource LevelToMargin}}">
+                  <Grid x:Name="Chevron" DockPanel.Dock="Left" Width="22" Margin="-4,0,4,0">
+                    <ToggleButton IsChecked="{Binding IsExpanded}" Style="{StaticResource ChevronToggle}" AutomationProperties.Name="Contenu"
+                                  Visibility="{Binding Entry.IsFolder, Converter={StaticResource BoolToVisibility}}" />
+                  </Grid>
+                  <TextBlock DockPanel.Dock="Left" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"
+                             Foreground="{StaticResource TextSecondaryBrush}" Text="{Binding Icon}" />
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" Style="{StaticResource TrimmedCell}" />
+                  <TextBlock x:Name="Folder" Text="{Binding Folder}" Style="{StaticResource TrimmedCell}" Margin="10,0,0,0" Visibility="Collapsed"
+                             Foreground="{StaticResource TextSecondaryBrush}" />
+                </DockPanel>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding DataContext.IsSearching, RelativeSource={RelativeSource AncestorType=DataGrid}}" Value="True">
+                    <Setter TargetName="Cell" Property="Margin" Value="0" />
+                    <Setter TargetName="Chevron" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="Folder" Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="Taille" Width="90" Binding="{Binding Size, Mode=OneWay, Converter={StaticResource BytesToSize}}"
+                              ElementStyle="{StaticResource RightCell}" />
+          <DataGridTextColumn Header="Choix" Width="110" Binding="{Binding Choice, Mode=OneWay}">
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+      <TextBlock Text="{Binding EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Visibility="{Binding EmptyText, Converter={StaticResource NullToVisibility}}" />
+    </Grid>
+  </DockPanel>
+</UserControl>
