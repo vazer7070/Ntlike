@@ -100,7 +100,8 @@ public class UsbKeyDialogTests
             switch (state)
             {
                 case "linux-fichiers":
-                    viewModel.Layout = UsbKeyLayout.MbrFat32;
+                    // Un choix fait pendant la lecture de l'image reste celui de l'utilisateur.
+                    viewModel.Layout = UsbKeyLayout.GptFat32;
                     viewModel.IsPersistent = true;
                     break;
                 case "erreur":

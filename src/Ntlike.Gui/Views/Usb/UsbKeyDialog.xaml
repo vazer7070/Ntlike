@@ -134,8 +134,8 @@
       <TextBlock Grid.Row="2" Text="Partitions" Style="{StaticResource FieldLabel}" Margin="0,12,12,0" />
       <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,12,0,0">
         <ComboBox ItemsSource="{Binding Layouts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Layout}"
-                  Width="320" AutomationProperties.Name="Partitions" />
-        <CheckBox Content="Garder les changements" IsChecked="{Binding IsPersistent}" VerticalAlignment="Center" Margin="16,0,0,0"
+                  Width="304" AutomationProperties.Name="Partitions" />
+        <CheckBox Content="Garder les changements" IsChecked="{Binding IsPersistent}" VerticalAlignment="Center" Margin="12,0,0,0"
                   Visibility="{Binding CanPersist, Converter={StaticResource BoolToVisibility}}" />
       </StackPanel>
 

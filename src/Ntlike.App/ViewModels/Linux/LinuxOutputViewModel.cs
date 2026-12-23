@@ -194,6 +194,9 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
     /// <summary>Les partitions simples laissent le système de fichiers et l'échange à cette page.</summary>
     public bool IsSimple => IsNewDisk && Disk.Partitions == LinuxDiskPartitions.Simple;
 
+    /// <summary>Une ISO, ou son contenu, peut être produite : ni un disque ni un système seul n'en ont.</summary>
+    public bool HasIsoSource => Session.LinuxImage is not { Kind: LinuxImageKind.Disk or LinuxImageKind.RootFileSystem };
+
     public bool HasPassphrase => IsDiskImage || Session.Preset.Linux.Image.Passphrase is { IsEmpty: false };
 
     public bool IsWsl => Archive.Enabled && Archive.Formats.Contains(LinuxArchiveFormat.Wsl);
@@ -303,7 +306,7 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
         HasArchive.Reload();
         foreach (var name in new[]
         {
-            nameof(IsDiskImage), nameof(IsNewDisk), nameof(IsSimple), nameof(HasPassphrase), nameof(IsWsl), nameof(HasSystems), nameof(OutputDirectory), nameof(FreeSpaceText),
+            nameof(IsDiskImage), nameof(IsNewDisk), nameof(IsSimple), nameof(HasPassphrase), nameof(HasIsoSource), nameof(IsWsl), nameof(HasSystems), nameof(OutputDirectory), nameof(FreeSpaceText),
         })
         {
             OnPropertyChanged(name);

@@ -26,7 +26,7 @@
       <StackPanel>
 
         <!-- ===== ISO ===== -->
-        <Border Style="{StaticResource CardBorder}">
+        <Border Style="{StaticResource CardBorder}" Visibility="{Binding HasIsoSource, Converter={StaticResource BoolToVisibility}}">
           <StackPanel>
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="Clé USB…" Command="{Binding CreateUsbKeyCommand}" />
@@ -55,7 +55,9 @@
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
             <CheckBox Style="{StaticResource OutputCheck}" DataContext="{Binding HasDisk}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
-            <ContentPresenter Content="{Binding Passphrase}" Visibility="{Binding HasPassphrase, Converter={StaticResource BoolToVisibility}}" />
+            <Border Visibility="{Binding HasPassphrase, Converter={StaticResource BoolToVisibility}}">
+              <ContentPresenter Content="{Binding Passphrase}" />
+            </Border>
             <StackPanel Visibility="{Binding HasDisk.IsChecked, Converter={StaticResource BoolToVisibility}}">
               <ItemsControl ItemsSource="{Binding DiskFormats}" ItemTemplate="{StaticResource FormatTemplate}" ItemsPanel="{StaticResource FormatPanel}" Focusable="False" />
               <Grid>
@@ -67,8 +69,12 @@
                 <StackPanel>
                   <ContentPresenter Content="{Binding DiskPath}" />
                   <ContentPresenter Content="{Binding DiskSize}" />
-                  <ContentPresenter Content="{Binding DiskRebuild}" Visibility="{Binding IsDiskImage, Converter={StaticResource BoolToVisibility}}" />
-                  <ContentPresenter Content="{Binding DiskGrow}" Visibility="{Binding IsNewDisk, Converter={StaticResource BoolToVisibility}}" />
+                  <Border Visibility="{Binding IsDiskImage, Converter={StaticResource BoolToVisibility}}">
+                    <ContentPresenter Content="{Binding DiskRebuild}" />
+                  </Border>
+                  <Border Visibility="{Binding IsNewDisk, Converter={StaticResource BoolToVisibility}}">
+                    <ContentPresenter Content="{Binding DiskGrow}" />
+                  </Border>
                 </StackPanel>
                 <StackPanel Grid.Column="2" Visibility="{Binding IsNewDisk, Converter={StaticResource BoolToVisibility}}">
                   <ContentPresenter Content="{Binding DiskBoot}" />
@@ -122,7 +128,7 @@
         </Border>
 
         <!-- ===== Contenu de l'ISO ===== -->
-        <Border Style="{StaticResource CardBorder}">
+        <Border Style="{StaticResource CardBorder}" Visibility="{Binding HasIsoSource, Converter={StaticResource BoolToVisibility}}">
           <StackPanel>
             <CheckBox Style="{StaticResource OutputCheck}" DataContext="{Binding HasContent}" Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
             <Grid Visibility="{Binding HasContent.IsChecked, Converter={StaticResource BoolToVisibility}}">

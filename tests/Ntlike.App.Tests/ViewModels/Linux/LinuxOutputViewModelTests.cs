@@ -91,10 +91,12 @@ public sealed class LinuxOutputViewModelTests
         using var bench = new Bench();
         var page = await bench.OpenAsync();
         Assert.Equal((true, true, false, false), (page.IsNewDisk, page.IsSimple, page.HasPassphrase, page.HasSystems));
+        Assert.True(page.HasIsoSource);
 
         bench.Session.LinuxImage = new LinuxImageInfo { Kind = LinuxImageKind.Disk };
         bench.Session.SourcePath = @"D:\nuage.qcow2";
         Assert.Equal((false, false, true, true), (page.IsNewDisk, page.IsSimple, page.HasPassphrase, page.HasSystems));
+        Assert.False(page.HasIsoSource);
         page.DiskRebuild.IsChecked = true;
         Assert.True(page.IsSimple);
         Select(page.DiskPartitions, LinuxDiskPartitions.Install);
