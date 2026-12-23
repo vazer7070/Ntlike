@@ -38,6 +38,9 @@ public sealed partial class SecretInputViewModel : ObservableObject
     private string _text = string.Empty;
 
     [ObservableProperty]
+    private string _label;
+
+    [ObservableProperty]
     private bool _isVisible = true;
 
     [ObservableProperty]
@@ -46,7 +49,7 @@ public sealed partial class SecretInputViewModel : ObservableObject
     /// <param name="changed">Appelé après chaque modification du preset.</param>
     public SecretInputViewModel(string label, SecretStore store, Func<SecretValue?> read, Action<SecretValue?> write, Action changed)
     {
-        Label = label;
+        _label = label;
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _read = read ?? throw new ArgumentNullException(nameof(read));
         _write = write ?? throw new ArgumentNullException(nameof(write));
@@ -61,8 +64,6 @@ public sealed partial class SecretInputViewModel : ObservableObject
             new(SecretKeeping.Plain, "En clair"),
         ];
     }
-
-    public string Label { get; }
 
     public IReadOnlyList<Choice<SecretKeeping>> Keepings { get; }
 

@@ -1,0 +1,28 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxWifiView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:desk="clr-namespace:Ntlike.Gui.Views.Desktop"
+             Focusable="False">
+  <!-- Réseau Wi-Fi (DataContext : LinuxWifiViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
+    <post:TextFieldView DataContext="{Binding Ssid}" />
+    <TextBlock Text="Sécurité" Style="{StaticResource LabelText}" />
+    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Securities}" SelectedValue="{Binding Security}" AutomationProperties.Name="Sécurité" />
+    <post:TextFieldView DataContext="{Binding Identity}" />
+    <post:TextFieldView DataContext="{Binding CertificateFile}" />
+    <desk:SecretInputView DataContext="{Binding Key}" />
+    <post:TextFieldView DataContext="{Binding AuthorityFile}" />
+    <CheckBox Content="Connexion automatique" Style="{StaticResource DetailCheck}" IsChecked="{Binding AutoConnect}" />
+    <CheckBox Content="Réseau masqué" Style="{StaticResource DetailCheck}" IsChecked="{Binding Hidden}" />
+  </StackPanel>
+</UserControl>

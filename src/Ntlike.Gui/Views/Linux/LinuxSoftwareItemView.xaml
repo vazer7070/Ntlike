@@ -1,0 +1,66 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxSoftwareItemView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Propriétés d'un logiciel (DataContext : LinuxSoftwareItemViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding NameField}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Text="Type" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Kinds}" SelectedValue="{Binding Kind}" AutomationProperties.Name="Type" />
+      </StackPanel>
+      <StackPanel Grid.Column="2">
+        <TextBlock Text="Moment" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Moments}" SelectedValue="{Binding Moment}" AutomationProperties.Name="Moment" />
+        <post:FieldIssueLine DataContext="{Binding StageIssue}" />
+      </StackPanel>
+    </Grid>
+    <post:TextFieldView DataContext="{Binding Source}" />
+    <CheckBox Content="Copier tout le dossier" Style="{StaticResource DetailCheck}" IsChecked="{Binding CopyWholeFolder}"
+              Visibility="{Binding LocalSource, Converter={StaticResource BoolToVisibility}}" />
+    <CheckBox Content="Télécharger pendant la construction" Style="{StaticResource DetailCheck}" IsChecked="{Binding Embed}"
+              ToolTip="Le poste n'a plus besoin du réseau pour ce logiciel" Visibility="{Binding RemoteSource, Converter={StaticResource BoolToVisibility}}" />
+    <post:TextFieldView DataContext="{Binding Destination}" />
+    <post:TextFieldView DataContext="{Binding Arguments}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding SuccessExitCodes}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Timeout}" />
+    </Grid>
+    <StackPanel Visibility="{Binding ShowRestart, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock Text="Redémarrage" Style="{StaticResource LabelText}" />
+      <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Restarts}" SelectedValue="{Binding RestartAfter}" AutomationProperties.Name="Redémarrage" />
+    </StackPanel>
+    <CheckBox Content="Continuer en cas d'échec" Style="{StaticResource DetailCheck}" IsChecked="{Binding ContinueOnError}" />
+    <Expander Header="{Binding Conditions.Header}" Margin="0,12,0,0">
+      <post:ConditionsView DataContext="{Binding Conditions}" Margin="0,-8,0,0" />
+    </Expander>
+    <Expander Header="Avancé">
+      <StackPanel Margin="0,-8,0,4">
+        <post:SecretFieldView DataContext="{Binding SecretArguments}" />
+        <post:TextFieldView DataContext="{Binding Detection}" />
+        <post:TextFieldView DataContext="{Binding Sha256}" />
+        <post:TextFieldView DataContext="{Binding CatalogId}" />
+      </StackPanel>
+    </Expander>
+  </StackPanel>
+</UserControl>

@@ -92,7 +92,8 @@ public sealed class ConditionsViewModel : ObservableObject
     private readonly Action<DeploymentConditions?> _write;
     private readonly Action _changed;
 
-    public ConditionsViewModel(Func<DeploymentConditions?> read, Action<DeploymentConditions?> write, Action changed)
+    /// <param name="linux">Élément d'une image Linux : la distribution remplace l'édition, le numéro de build n'existe pas.</param>
+    public ConditionsViewModel(Func<DeploymentConditions?> read, Action<DeploymentConditions?> write, Action changed, bool linux = false)
     {
         _read = read ?? throw new ArgumentNullException(nameof(read));
         _write = write ?? throw new ArgumentNullException(nameof(write));
@@ -106,9 +107,11 @@ public sealed class ConditionsViewModel : ObservableObject
         Manufacturers = List("Fabricants", "Dell* ; HP*", c => c.Manufacturers, (c, v) => c.Manufacturers = v);
         Models = List("Modèles", "Latitude 5* ; EliteBook 8*", c => c.Models, (c, v) => c.Models = v);
         ComputerNames = List("Noms d'ordinateur", "COMPTA-* ; ACCUEIL?", c => c.ComputerNames, (c, v) => c.ComputerNames = v);
-        Editions = List("Éditions", "Professional ; Enterprise*", c => c.Editions, (c, v) => c.Editions = v);
+        Editions = List(linux ? "Distributions" : "Éditions", linux ? "ubuntu-26* ; debian" : "Professional ; Enterprise*", c => c.Editions, (c, v) => c.Editions = v);
         MinimumBuild = Build("Build minimale", "22000", c => c.MinimumBuild, (c, v) => c.MinimumBuild = v);
         MaximumBuild = Build("Build maximale", "26200", c => c.MaximumBuild, (c, v) => c.MaximumBuild = v);
+        MinimumBuild.IsVisible = !linux || read()?.MinimumBuild is not null;
+        MaximumBuild.IsVisible = !linux || read()?.MaximumBuild is not null;
     }
 
     public IReadOnlyList<ConditionChoice> Architectures { get; }

@@ -128,6 +128,7 @@ public sealed class AdditionInspector
         }
 
         var rest = path[itemPath.Length..];
-        return rest.Length == 0 || rest[0] == '.' ? new AdditionIssue(rest.TrimStart('.'), issue) : null;
+        // Un élément de liste (« addresses[1] ») se corrige dans le champ de sa liste.
+        return rest.Length == 0 || rest[0] == '.' ? new AdditionIssue(rest.TrimStart('.').Split('[')[0], issue) : null;
     }
 }
