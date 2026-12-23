@@ -275,7 +275,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | Propriété | Contenu |
 |---|---|
 | `certificates` | Certificats : `path` (.cer, .crt, .pem, .p7b ou .pfx), `store` (`root`, `intermediateAuthority`, `trustedPublisher`, `trustedPeople`, `disallowed`, `personal`), `password` (secret, .pfx), `enabled`. |
-| `wifiProfiles` | Réseaux Wi-Fi : `ssid`, `security` (`open`, `wpa2Personal`, `wpa3Personal`), `key` (secret), `hidden`, `autoConnect`, ou `profileFile` (profil exporté par `netsh wlan export profile`), `enabled`. |
+| `wifiProfiles` | Réseaux Wi-Fi : `ssid`, `security` (`open`, `wpa2Personal`, `wpa3Personal`), `key` (secret), `hidden`, `autoConnect`, ou `profileFile` (profil exporté par `netsh wlan export profile key=clear`), `enabled`. |
 | `hosts` | Lignes du fichier `hosts` : `address`, `names`, `enabled`. |
 | `firewallRules` | Règles du pare-feu : `name`, `direction` (`inbound`, `outbound`), `action` (`allow`, `block`), `protocol` (`any`, `tcp`, `udp`, `icmpV4`, `icmpV6`), `localPorts`, `remotePorts`, `remoteAddresses`, `program`, `service`, `profiles` (`domain`, `private`, `public`, `all`), `enabled`. |
 | `environmentVariables` | Variables de l'ordinateur : `name`, `value`, `mode` (`set`, `append` pour `Path`, `remove`), `enabled`. |
@@ -417,7 +417,7 @@ sans tenir compte de la casse.
 | `manufacturers` | Fabricant du microprogramme (DMI) : `Dell*`, `LENOVO`… |
 | `models` | Modèle, famille, référence et nom du produit du microprogramme : `Latitude 5*`, `ThinkPad X1*`… |
 | `computerKinds` | `laptop`, `desktop` ou `virtualMachine`, d'après le châssis et le modèle. |
-| `computerNames` | Nom de l'ordinateur : `COMPTA-*`. |
+| `computerNames` | Nom de l'ordinateur, un renommage en attente compris : `COMPTA-*`. |
 
 Détection (`detection`) :
 
@@ -721,7 +721,9 @@ n'affiche jamais la valeur d'un secret dans ses journaux ni dans les messages de
 | `pattern` | `PC-{SERIAL:8}` | Nom calculé sur le poste après l'installation à partir de jetons. |
 
 Jetons d'un modèle : `{SERIAL:n}` (numéro de série), `{MAC:n}` (adresse MAC), `{RANDOM:n}` (caractères aléatoires), où
-`n` est le nombre de caractères retenus, de 1 à 15, par exemple `LAB-{MAC:6}` ou `WS-{RANDOM:5}`.
+`n` est le nombre de caractères retenus, de 1 à 15, par exemple `LAB-{MAC:6}` ou `WS-{RANDOM:5}`. Un numéro de série absent ou
+générique (« Default string ») est remplacé par l'adresse MAC, et inversement ; sans aucun des deux, le nom reçoit des
+caractères aléatoires.
 
 Règles vérifiées (celles de Microsoft pour les noms NetBIOS et DNS, communes au preset, au fichier de réponses et à la
 jonction au domaine) :
