@@ -1,0 +1,15 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxImageReadingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             Focusable="False">
+  <!-- Système de l'image dont une page montre le contenu, et échec de lecture (DataContext : LinuxImageReadingViewModel). -->
+  <StackPanel>
+    <DockPanel Margin="0,0,0,8" Visibility="{Binding HasChoice, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock DockPanel.Dock="Left" Text="Contenu affiché" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" />
+      <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Name" MinWidth="240" MaxWidth="420" HorizontalAlignment="Left"
+                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Contenu affiché" />
+    </DockPanel>
+    <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,6" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+  </StackPanel>
+</UserControl>

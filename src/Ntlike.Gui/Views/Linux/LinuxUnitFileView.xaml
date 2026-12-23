@@ -1,0 +1,22 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxUnitFileView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:linux="clr-namespace:Ntlike.Gui.Views.Linux"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Unité systemd ajoutée ou complétée (DataContext : LinuxUnitFileViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding UnitName}" />
+    <CheckBox Content="Démarre avec le système" Style="{StaticResource DetailCheck}" IsChecked="{Binding Starts}"
+              Visibility="{Binding IsOverride, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+    <linux:LinuxTextAreaView DataContext="{Binding Content}" MinHeight="220" />
+  </StackPanel>
+</UserControl>

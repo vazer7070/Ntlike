@@ -1,0 +1,3606 @@
+{
+  "schemaVersion": "1",
+  "settings": [
+    {
+      "id": "privacy.chrome-telemetry",
+      "name": "Désactiver la télémétrie de Chrome",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/UrlKeyedAnonymizedDataCollectionEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/SafeBrowsingExtendedReportingEnabled", "value": false}
+      ],
+      "source": "chromeenterprise.google/policies"
+    },
+    {
+      "id": "privacy.clean-old-files",
+      "name": "Vider la corbeille et les fichiers temporaires",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "30", "min": 1, "max": 365, "unit": "jours"},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "remove-old-trash-files", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "remove-old-temp-files", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "old-files-age", "value": "uint32 {}"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.privacy", "path": "/org/cinnamon/desktop/privacy/", "key": "remove-old-trash-files", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.privacy", "path": "/org/cinnamon/desktop/privacy/", "key": "remove-old-temp-files", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.privacy", "path": "/org/cinnamon/desktop/privacy/", "key": "old-files-age", "value": "uint32 {}"}
+      ],
+      "source": "schémas org.gnome et org.cinnamon.desktop.privacy"
+    },
+    {
+      "id": "privacy.disable-camera",
+      "name": "Interdire la caméra aux applications isolées",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "notes": "Ne concerne que les applications Flatpak et Snap.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "disable-camera", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.privacy", "path": "/org/cinnamon/desktop/privacy/", "key": "disable-camera", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.privacy"
+    },
+    {
+      "id": "privacy.disable-connectivity-check",
+      "name": "Désactiver le test de connexion à Internet",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "notes": "La page des Wi-Fi publics ne s'ouvre plus seule.",
+      "operations": [
+        {"op": "ini", "file": "/etc/NetworkManager/conf.d/zz-ntlike.conf", "section": "connectivity", "key": "enabled", "value": "false"}
+      ],
+      "source": "man NetworkManager.conf"
+    },
+    {
+      "id": "privacy.disable-crash-reports",
+      "name": "Désactiver les rapports d'erreurs",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "notes": "Plus de fenêtre « un problème est survenu ».",
+      "operations": [
+        {"op": "keyValue", "families": ["ubuntu"], "file": "/etc/default/apport", "key": "enabled", "format": "plain", "value": "0"},
+        {"op": "unit", "name": "apport.service", "state": "masked"},
+        {"op": "unit", "name": "apport-autoreport.path", "state": "masked"},
+        {"op": "unit", "name": "apport-autoreport.timer", "state": "masked"},
+        {"op": "unit", "name": "whoopsie.path", "state": "masked"},
+        {"op": "unit", "name": "whoopsie.service", "state": "masked"},
+        {"op": "unit", "name": "kerneloops.service", "state": "masked"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "abrtd.service", "state": "masked"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "abrt-oops.service", "state": "masked"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "abrt-journal-core.service", "state": "masked"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "report-technical-problems", "value": "false"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "com.ubuntu.update-notifier", "path": "/com/ubuntu/update-notifier/", "key": "show-apport-crashes", "value": "false"}
+      ],
+      "source": "/etc/default/apport, unités des deux images ; abrt : documentation Fedora"
+    },
+    {
+      "id": "privacy.disable-file-indexing",
+      "name": "Désactiver l'indexation des fichiers",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "notes": "La recherche dans le contenu des fichiers ne marche plus.",
+      "operations": [
+        {"op": "unit", "name": "tracker-miner-fs-3.service", "state": "masked", "scope": "user"},
+        {"op": "unit", "name": "localsearch-3.service", "state": "masked", "scope": "user"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/baloofilerc", "section": "Basic Settings", "key": "Indexing-Enabled", "value": "false"}
+      ],
+      "source": "unités utilisateur du bureau 24.04 ; baloofilerc (kcfg)"
+    },
+    {
+      "id": "privacy.disable-hardware-report",
+      "name": "Ne pas envoyer la description du matériel",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "unit", "name": "ubuntu-report.path", "state": "masked", "scope": "user"},
+        {"op": "unit", "name": "ubuntu-report.service", "state": "masked", "scope": "user"},
+        {"op": "keyValue", "exists": "/etc/popularity-contest.conf", "file": "/etc/popularity-contest.conf", "key": "PARTICIPATE", "format": "shell", "value": "no"}
+      ],
+      "source": "paquets ubuntu-report et popularity-contest"
+    },
+    {
+      "id": "privacy.disable-location",
+      "name": "Désactiver la géolocalisation",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "notes": "Fuseau horaire et éclairage nocturne automatiques ne suivent plus le lieu.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.system.location", "path": "/org/gnome/system/location/", "key": "enabled", "value": "false"},
+        {"op": "unit", "name": "geoclue.service", "state": "masked"}
+      ],
+      "source": "schéma org.gnome.system.location ; geoclue-2.0"
+    },
+    {
+      "id": "privacy.disable-microphone",
+      "name": "Interdire le micro aux applications isolées",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "notes": "Ne concerne que les applications Flatpak et Snap.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "disable-microphone", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.privacy", "path": "/org/cinnamon/desktop/privacy/", "key": "disable-microphone", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.privacy"
+    },
+    {
+      "id": "privacy.disable-usage-statistics",
+      "name": "Ne pas envoyer de statistiques d'utilisation",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "send-software-usage-stats", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/PlasmaUserFeedback", "section": "Global", "key": "FeedbackLevel", "value": "0"}
+      ],
+      "source": "schéma GNOME 46 et 50 ; PlasmaUserFeedback (kcfg)"
+    },
+    {
+      "id": "privacy.dotnet-powershell-telemetry",
+      "name": "Désactiver la télémétrie de .NET et PowerShell",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "keyValue", "file": "/etc/environment", "key": "DOTNET_CLI_TELEMETRY_OPTOUT", "format": "plain", "value": "1"},
+        {"op": "keyValue", "file": "/etc/environment", "key": "POWERSHELL_TELEMETRY_OPTOUT", "format": "plain", "value": "1"}
+      ],
+      "source": "learn.microsoft.com (.NET CLI, about_Telemetry)"
+    },
+    {
+      "id": "privacy.edge-telemetry",
+      "name": "Désactiver la télémétrie d'Edge",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DiagnosticData", "value": 0},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/PersonalizationReportingEnabled", "value": false}
+      ],
+      "source": "learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "privacy.no-app-usage",
+      "name": "Ne pas retenir les applications utilisées",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "remember-app-usage", "value": "false"}
+      ],
+      "source": "schéma org.gnome.desktop.privacy"
+    },
+    {
+      "id": "privacy.no-external-search",
+      "name": "Chercher seulement des applications",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.search-providers", "path": "/org/gnome/desktop/search-providers/", "key": "disable-external", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.search-providers"
+    },
+    {
+      "id": "privacy.no-recent-files",
+      "name": "Ne pas retenir les fichiers récents",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.privacy", "path": "/org/gnome/desktop/privacy/", "key": "remember-recent-files", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.privacy", "path": "/org/cinnamon/desktop/privacy/", "key": "remember-recent-files", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kactivitymanagerdrc", "section": "Plugins", "key": "org.kde.ActivityManager.ResourceScoringEnabled", "value": "false"},
+        {"op": "ini", "desktops": ["xfce", "mate", "lxqt"], "file": "/etc/gtk-3.0/settings.ini", "section": "Settings", "key": "gtk-recent-files-enabled", "value": "0"}
+      ],
+      "source": "schémas GNOME et Cinnamon ; kactivitymanagerdrc (kcfg)"
+    },
+    {
+      "id": "privacy.no-thumbnails",
+      "name": "Ne pas créer de vignettes",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.thumbnailers", "path": "/org/gnome/desktop/thumbnailers/", "key": "disable-all", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.thumbnailers", "path": "/org/cinnamon/desktop/thumbnailers/", "key": "disable-all", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.thumbnailers", "path": "/org/mate/desktop/thumbnailers/", "key": "disable-all", "value": "true"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "thunar", "property": "/misc-thumbnail-mode", "type": "string", "value": "THUNAR_THUMBNAIL_MODE_NEVER"}
+      ],
+      "source": "schémas thumbnailers ; thunar-preferences.c"
+    },
+    {
+      "id": "privacy.random-wifi-address",
+      "name": "Adresse Wi-Fi différente par réseau",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "notes": "Un filtrage ou un bail par adresse MAC ne reconnaît plus le poste.",
+      "operations": [
+        {"op": "ini", "file": "/etc/NetworkManager/conf.d/zz-ntlike.conf", "section": "connection", "key": "wifi.cloned-mac-address", "value": "stable"}
+      ],
+      "source": "man nm-settings, wifi.cloned-mac-address"
+    },
+    {
+      "id": "ads.login-help-links",
+      "name": "Retirer les liens d'aide à la connexion",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "operations": [
+        {"op": "mode", "families": ["ubuntu"], "path": "/etc/update-motd.d/10-help-text", "mode": "0644"}
+      ],
+      "source": "paquet base-files d'Ubuntu"
+    },
+    {
+      "id": "ads.login-release-notice",
+      "name": "Ne pas annoncer les nouvelles versions à la connexion",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "operations": [
+        {"op": "mode", "families": ["ubuntu"], "path": "/etc/update-motd.d/91-release-upgrade", "mode": "0644"}
+      ],
+      "source": "paquet ubuntu-release-upgrader-core"
+    },
+    {
+      "id": "ads.motd-news",
+      "name": "Retirer les nouvelles du terminal",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "keyValue", "families": ["ubuntu"], "exists": "/etc/default/motd-news", "file": "/etc/default/motd-news", "key": "ENABLED", "format": "plain", "value": "0"},
+        {"op": "unit", "name": "motd-news.timer", "state": "masked"}
+      ],
+      "source": "paquet base-files d'Ubuntu"
+    },
+    {
+      "id": "ads.no-welcome-screen",
+      "name": "Pas d'écran de bienvenue",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "file", "desktops": ["gnome"], "path": "/etc/skel/.config/gnome-initial-setup-done", "content": "yes\n"},
+        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "InitialSetupEnable", "value": "False"},
+        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "InitialSetupEnable", "value": "False"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "welcome-dialog-last-shown-version", "value": "'999'"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/plasma-welcomerc", "section": "General", "key": "LastSeenVersion", "value": "99.0.0"}
+      ],
+      "source": "gnome-initial-setup, GDM ; plasma-welcome (daemon.cpp)"
+    },
+    {
+      "id": "ads.ubuntu-pro-desktop",
+      "name": "Retirer les annonces d'Ubuntu Pro du bureau",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "ini", "exists": "/etc/xdg/autostart/ubuntu-advantage-notification.desktop", "file": "/etc/xdg/autostart/ubuntu-advantage-notification.desktop", "section": "Desktop Entry", "key": "Hidden", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "com.ubuntu.update-notifier", "path": "/com/ubuntu/update-notifier/", "key": "show-livepatch-status-icon", "value": "false"}
+      ],
+      "source": "paquets ubuntu-advantage-desktop-daemon et update-notifier"
+    },
+    {
+      "id": "ads.ubuntu-pro-terminal",
+      "name": "Retirer Ubuntu Pro du terminal",
+      "category": "Contenus et publicités",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "file", "families": ["ubuntu"], "exists": "/etc/apt/apt.conf.d/20apt-esm-hook.conf", "path": "/etc/apt/apt.conf.d/20apt-esm-hook.conf", "content": ""},
+        {"op": "mode", "families": ["ubuntu"], "path": "/etc/update-motd.d/88-esm-announce", "mode": "0644"},
+        {"op": "mode", "families": ["ubuntu"], "path": "/etc/update-motd.d/91-contract-ua-esm-status", "mode": "0644"}
+      ],
+      "source": "paquet ubuntu-pro-client"
+    },
+    {
+      "id": "update.auto-reboot",
+      "name": "Redémarrer seul après une mise à jour",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "notes": "Fedora et RHEL : l'heure est celle de la mise à jour.",
+      "input": {"type": "text", "example": "03:00", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Unattended-Upgrade::Automatic-Reboot", "format": "apt", "value": "true"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Unattended-Upgrade::Automatic-Reboot-Time", "format": "apt", "value": "{}"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "reboot", "value": "when-needed"}
+      ],
+      "source": "50unattended-upgrades ; dnf-automatic"
+    },
+    {
+      "id": "update.automatic-all",
+      "name": "Installer seules toutes les mises à jour",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "operations": [
+        {"op": "package", "families": ["debian"], "install": ["unattended-upgrades"]},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::Update-Package-Lists", "format": "apt", "value": "1"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::Unattended-Upgrade", "format": "apt", "value": "1"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Unattended-Upgrade::Origins-Pattern::", "format": "apt", "value": "origin=${distro_id},archive=${distro_codename}-updates"},
+        {"op": "package", "families": ["fedora", "rhel"], "install": ["dnf-automatic"]},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "upgrade_type", "value": "default"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "apply_updates", "value": "yes"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "dnf-automatic.timer", "state": "enabled"}
+      ],
+      "source": "unattended-upgrades (Origins-Pattern) ; dnf-automatic"
+    },
+    {
+      "id": "update.automatic-security",
+      "name": "Installer seuls les correctifs de sécurité",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "operations": [
+        {"op": "package", "families": ["debian"], "install": ["unattended-upgrades"]},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::Update-Package-Lists", "format": "apt", "value": "1"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::Unattended-Upgrade", "format": "apt", "value": "1"},
+        {"op": "package", "families": ["fedora", "rhel"], "install": ["dnf-automatic"]},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "upgrade_type", "value": "security"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/automatic.conf", "section": "commands", "key": "apply_updates", "value": "yes"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "dnf-automatic.timer", "state": "enabled"}
+      ],
+      "source": "unattended-upgrades ; dnf-automatic (documentation dnf)"
+    },
+    {
+      "id": "update.clean-package-cache",
+      "name": "Vider le cache des paquets chaque semaine",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::AutocleanInterval", "format": "apt", "value": "7"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Keep-Downloaded-Packages", "format": "apt", "value": "false"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/dnf.conf", "section": "main", "key": "keepcache", "value": "False"}
+      ],
+      "source": "man apt.conf ; man dnf.conf"
+    },
+    {
+      "id": "update.disable-automatic",
+      "name": "Désactiver les mises à jour automatiques",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "notes": "Les correctifs de sécurité ne s'installent plus seuls.",
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::Update-Package-Lists", "format": "apt", "value": "0"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Periodic::Unattended-Upgrade", "format": "apt", "value": "0"},
+        {"op": "unit", "name": "apt-daily.timer", "state": "masked"},
+        {"op": "unit", "name": "apt-daily-upgrade.timer", "state": "masked"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "dnf-automatic.timer", "state": "masked"},
+        {"op": "unit", "families": ["fedora"], "name": "dnf5-automatic.timer", "state": "masked"},
+        {"op": "unit", "families": ["suse"], "name": "transactional-update.timer", "state": "masked"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.software", "path": "/org/gnome/software/", "key": "download-updates", "value": "false"}
+      ],
+      "source": "apt.conf(5), unités des images"
+    },
+    {
+      "id": "update.interim-releases",
+      "name": "Proposer toutes les versions d'Ubuntu",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "notes": "Chaque version intermédiaire n'est suivie que neuf mois.",
+      "operations": [
+        {"op": "ini", "families": ["ubuntu"], "file": "/etc/update-manager/release-upgrades", "section": "DEFAULT", "key": "Prompt", "value": "normal"}
+      ],
+      "source": "/etc/update-manager/release-upgrades"
+    },
+    {
+      "id": "update.ipv4-only",
+      "name": "Télécharger les paquets en IPv4 seulement",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Acquire::ForceIPv4", "format": "apt", "value": "true"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/dnf.conf", "section": "main", "key": "ip_resolve", "value": "4"}
+      ],
+      "source": "man apt.conf ; man dnf.conf"
+    },
+    {
+      "id": "update.kernels-kept",
+      "name": "Nombre de noyaux gardés",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "input": {"type": "integer", "default": "2", "min": 2, "max": 10},
+      "operations": [
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/dnf.conf", "section": "main", "key": "installonly_limit", "value": "{}"}
+      ],
+      "source": "man dnf.conf (Debian et Ubuntu en gardent deux ou trois sans réglage)"
+    },
+    {
+      "id": "update.no-firmware-check",
+      "name": "Ne pas chercher les micrologiciels",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "operations": [
+        {"op": "unit", "name": "fwupd-refresh.timer", "state": "masked"}
+      ],
+      "source": "paquet fwupd"
+    },
+    {
+      "id": "update.no-notification",
+      "name": "Ne pas afficher les mises à jour disponibles",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "com.ubuntu.update-notifier", "path": "/com/ubuntu/update-notifier/", "key": "no-show-notifications", "value": "true"},
+        {"op": "ini", "exists": "/etc/xdg/autostart/update-notifier.desktop", "file": "/etc/xdg/autostart/update-notifier.desktop", "section": "Desktop Entry", "key": "Hidden", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.software", "path": "/org/gnome/software/", "key": "download-updates-notify", "value": "false"}
+      ],
+      "source": "schémas com.ubuntu.update-notifier et org.gnome.software"
+    },
+    {
+      "id": "update.no-phased-updates",
+      "name": "Recevoir les mises à jour sans attendre",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "operations": [
+        {"op": "keyValue", "families": ["ubuntu"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Get::Always-Include-Phased-Updates", "format": "apt", "value": "true"},
+        {"op": "keyValue", "families": ["ubuntu"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Update-Manager::Always-Include-Phased-Updates", "format": "apt", "value": "true"}
+      ],
+      "source": "man apt-get ; update-manager"
+    },
+    {
+      "id": "update.no-recommended-packages",
+      "name": "Ne pas installer les paquets recommandés",
+      "category": "Mises à jour",
+      "risk": "risky",
+      "notes": "Un nettoyage des paquets inutiles peut ensuite en retirer beaucoup plus.",
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "APT::Install-Recommends", "format": "apt", "value": "false"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/dnf.conf", "section": "main", "key": "install_weak_deps", "value": "False"},
+        {"op": "ini", "families": ["suse"], "file": "/etc/zypp/zypp.conf", "section": "main", "key": "solver.onlyRequires", "value": "true"}
+      ],
+      "source": "man apt.conf ; mesuré : 22 → 189 paquets sur le bureau 24.04"
+    },
+    {
+      "id": "update.no-release-upgrade",
+      "name": "Ne pas proposer la version suivante d'Ubuntu",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "operations": [
+        {"op": "ini", "families": ["ubuntu"], "file": "/etc/update-manager/release-upgrades", "section": "DEFAULT", "key": "Prompt", "value": "never"}
+      ],
+      "source": "/etc/update-manager/release-upgrades"
+    },
+    {
+      "id": "update.package-proxy",
+      "name": "Télécharger les paquets par un proxy",
+      "category": "Mises à jour",
+      "risk": "caution",
+      "input": {"type": "text", "example": "http://proxy.exemple:3128", "pattern": "^https?://[^ \"]+$"},
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Acquire::http::Proxy", "format": "apt", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Acquire::https::Proxy", "format": "apt", "value": "{}"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/dnf.conf", "section": "main", "key": "proxy", "value": "{}"}
+      ],
+      "source": "man apt-transport-http ; man dnf.conf"
+    },
+    {
+      "id": "update.parallel-downloads",
+      "name": "Télécharger plusieurs paquets à la fois",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "10", "min": 1, "max": 20},
+      "operations": [
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/dnf.conf", "section": "main", "key": "max_parallel_downloads", "value": "{}"},
+        {"op": "ini", "families": ["arch"], "file": "/etc/pacman.conf", "section": "options", "key": "ParallelDownloads", "value": "{}"},
+        {"op": "ini", "families": ["suse"], "file": "/etc/zypp/zypp.conf", "section": "main", "key": "download.max_concurrent_connections", "value": "{}"}
+      ],
+      "source": "man dnf.conf, pacman.conf, zypp.conf"
+    },
+    {
+      "id": "update.remove-unused",
+      "name": "Retirer seuls les paquets devenus inutiles",
+      "category": "Mises à jour",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Unattended-Upgrade::Remove-Unused-Dependencies", "format": "apt", "value": "true"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/dnf.conf", "section": "main", "key": "clean_requirements_on_remove", "value": "True"}
+      ],
+      "source": "50unattended-upgrades ; man dnf.conf"
+    },
+    {
+      "id": "desktop.accent-color",
+      "name": "Couleur d'accentuation",
+      "category": "Bureau",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "blue", "choices": [{"value": "blue", "label": "Bleu"}, {"value": "teal", "label": "Turquoise"}, {"value": "green", "label": "Vert"}, {"value": "yellow", "label": "Jaune"}, {"value": "orange", "label": "Orange"}, {"value": "red", "label": "Rouge"}, {"value": "pink", "label": "Rose"}, {"value": "purple", "label": "Violet"}, {"value": "slate", "label": "Ardoise"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "accent-color", "value": "'{}'"}
+      ],
+      "source": "schéma GNOME 47 et suivants"
+    },
+    {
+      "id": "desktop.accessibility-menu",
+      "name": "Menu d'accessibilité toujours affiché",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.a11y", "path": "/org/gnome/desktop/a11y/", "key": "always-show-universal-access-status", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.a11y"
+    },
+    {
+      "id": "desktop.battery-percentage",
+      "name": "Pourcentage de la batterie",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "show-battery-percentage", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.interface"
+    },
+    {
+      "id": "desktop.clock-format",
+      "name": "Horloge sur 12 ou 24 heures",
+      "category": "Bureau",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "24h", "choices": [{"value": "24h", "label": "24 heures"}, {"value": "12h", "label": "12 heures"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "clock-format", "value": "'{}'"}
+      ],
+      "source": "schéma org.gnome.desktop.interface"
+    },
+    {
+      "id": "desktop.clock-seconds",
+      "name": "Secondes dans l'horloge",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "clock-show-seconds", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.interface", "path": "/org/cinnamon/desktop/interface/", "key": "clock-show-seconds", "value": "true"}
+      ],
+      "source": "schémas interface"
+    },
+    {
+      "id": "desktop.clock-weekday",
+      "name": "Jour de la semaine dans l'horloge",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "clock-show-weekday", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.interface"
+    },
+    {
+      "id": "desktop.cursor-size",
+      "name": "Taille du pointeur",
+      "category": "Bureau",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "32", "choices": [{"value": "24", "label": "Normale"}, {"value": "32", "label": "Moyenne"}, {"value": "48", "label": "Grande"}, {"value": "64", "label": "Très grande"}, {"value": "96", "label": "Maximale"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "cursor-size", "value": "{}"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.interface", "path": "/org/cinnamon/desktop/interface/", "key": "cursor-size", "value": "{}"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.peripherals-mouse", "path": "/org/mate/desktop/peripherals/mouse/", "key": "cursor-size", "value": "{}"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kcminputrc", "section": "Mouse", "key": "cursorSize", "value": "{}"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xsettings", "property": "/Gtk/CursorThemeSize", "type": "int", "value": "{}"}
+      ],
+      "source": "schémas interface ; canal xsettings de xubuntu-default-settings"
+    },
+    {
+      "id": "desktop.dark-theme",
+      "name": "Thème sombre",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "color-scheme", "value": "'prefer-dark'"},
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "exists": "/usr/share/themes/Yaru-dark", "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "gtk-theme", "value": "'Yaru-dark'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.x.apps.portal", "path": "/org/x/apps/portal/", "key": "color-scheme", "value": "'prefer-dark'"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kdeglobals", "section": "KDE", "key": "LookAndFeelPackage", "value": "org.kde.breezedark.desktop"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kdeglobals", "section": "General", "key": "ColorScheme", "value": "BreezeDark"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/plasmarc", "section": "Theme", "key": "name", "value": "breeze-dark"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xsettings", "property": "/Net/ThemeName", "type": "string", "value": "Adwaita-dark"},
+        {"op": "dconf", "desktops": ["mate"], "exists": "/usr/share/themes/Menta-Dark", "schema": "org.mate.interface", "path": "/org/mate/desktop/interface/", "key": "gtk-theme", "value": "'Menta-Dark'"}
+      ],
+      "source": "schéma org.gnome.desktop.interface ; kdeglobals (kcfg)"
+    },
+    {
+      "id": "desktop.do-not-disturb",
+      "name": "Ne pas déranger par défaut",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.notifications", "path": "/org/gnome/desktop/notifications/", "key": "show-banners", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.notifications", "path": "/org/cinnamon/desktop/notifications/", "key": "display-notifications", "value": "false"}
+      ],
+      "source": "schémas notifications"
+    },
+    {
+      "id": "desktop.font-smoothing",
+      "name": "Lissage des polices",
+      "category": "Bureau",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "rgba", "choices": [{"value": "rgba", "label": "Sous-pixels (écran LCD)"}, {"value": "grayscale", "label": "Niveaux de gris"}, {"value": "none", "label": "Aucun"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "font-antialiasing", "value": "'{}'"}
+      ],
+      "source": "schéma org.gnome.desktop.interface"
+    },
+    {
+      "id": "desktop.fractional-scaling",
+      "name": "Mise à l'échelle fractionnaire",
+      "category": "Bureau",
+      "risk": "caution",
+      "notes": "Wayland ; applications X11 floues.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.mutter", "path": "/org/gnome/mutter/", "key": "experimental-features", "value": "'scale-monitor-framebuffer'", "append": true}
+      ],
+      "source": "schéma org.gnome.mutter"
+    },
+    {
+      "id": "desktop.hide-home-icon",
+      "name": "Retirer le dossier personnel du bureau",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.ding", "path": "/org/gnome/shell/extensions/ding/", "key": "show-home", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.nemo.desktop", "path": "/org/nemo/desktop/", "key": "home-icon-visible", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.caja.desktop", "path": "/org/mate/caja/desktop/", "key": "home-icon-visible", "value": "false"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-desktop", "property": "/desktop-icons/file-icons/show-home", "type": "bool", "value": "false"}
+      ],
+      "source": "schémas ding, nemo, caja ; xfdesktop4"
+    },
+    {
+      "id": "desktop.high-contrast",
+      "name": "Contraste élevé",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.a11y.interface", "path": "/org/gnome/desktop/a11y/interface/", "key": "high-contrast", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.interface", "path": "/org/cinnamon/desktop/interface/", "key": "high-contrast", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.a11y.interface"
+    },
+    {
+      "id": "desktop.night-light",
+      "name": "Éclairage nocturne",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.settings-daemon.plugins.color", "path": "/org/gnome/settings-daemon/plugins/color/", "key": "night-light-enabled", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.settings-daemon.plugins.color", "path": "/org/cinnamon/settings-daemon/plugins/color/", "key": "night-light-enabled", "value": "true"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kwinrc", "section": "NightColor", "key": "Active", "value": "true"}
+      ],
+      "source": "schémas plugins.color ; kwinrc [NightColor] : documentation KDE"
+    },
+    {
+      "id": "desktop.no-animations",
+      "name": "Désactiver les animations",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "enable-animations", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon", "path": "/org/cinnamon/", "key": "desktop-effects-workspace", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.interface", "path": "/org/cinnamon/desktop/interface/", "key": "enable-animations", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.interface", "path": "/org/mate/desktop/interface/", "key": "enable-animations", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.interface", "path": "/org/mate/desktop/interface/", "key": "gtk-enable-animations", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kdeglobals", "section": "KDE", "key": "AnimationDurationFactor", "value": "0"}
+      ],
+      "source": "schémas interface ; kdeglobals (kcfg)"
+    },
+    {
+      "id": "desktop.no-hot-corner",
+      "name": "Désactiver le coin actif",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "enable-hot-corners", "value": "false"}
+      ],
+      "source": "schéma org.gnome.desktop.interface"
+    },
+    {
+      "id": "desktop.no-icons",
+      "name": "Bureau sans icônes",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "disabled-extensions", "value": "'ding@rastersoft.com'", "append": true},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.nemo.desktop", "path": "/org/nemo/desktop/", "key": "show-desktop-icons", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.background", "path": "/org/mate/desktop/background/", "key": "show-desktop-icons", "value": "false"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-desktop", "property": "/desktop-icons/style", "type": "int", "value": "0"}
+      ],
+      "source": "extension ding d'Ubuntu ; schémas nemo et mate ; xfdesktop4"
+    },
+    {
+      "id": "desktop.no-middle-click-paste",
+      "name": "Pas de collage au clic du milieu",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "gtk-enable-primary-paste", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.interface", "path": "/org/cinnamon/desktop/interface/", "key": "gtk-enable-primary-paste", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.interface", "path": "/org/mate/desktop/interface/", "key": "gtk-enable-primary-paste", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kwinrc", "section": "Wayland", "key": "EnablePrimarySelection", "value": "false"}
+      ],
+      "source": "schémas interface ; kwinrc (kcfg)"
+    },
+    {
+      "id": "desktop.plain-background",
+      "name": "Fond uni",
+      "category": "Bureau",
+      "risk": "safe",
+      "input": {"type": "text", "example": "#2C2C2C", "pattern": "^#[0-9A-Fa-f]{6}$"},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.background", "path": "/org/gnome/desktop/background/", "key": "picture-options", "value": "'none'"},
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.background", "path": "/org/gnome/desktop/background/", "key": "primary-color", "value": "'{}'"},
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.background", "path": "/org/gnome/desktop/background/", "key": "color-shading-type", "value": "'solid'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.background", "path": "/org/cinnamon/desktop/background/", "key": "picture-options", "value": "'none'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.background", "path": "/org/cinnamon/desktop/background/", "key": "primary-color", "value": "'{}'"}
+      ],
+      "source": "schémas background"
+    },
+    {
+      "id": "desktop.regional-formats",
+      "name": "Formats de date, nombre et monnaie",
+      "category": "Bureau",
+      "risk": "safe",
+      "notes": "La langue doit être installée.",
+      "input": {"type": "text", "example": "fr_FR.UTF-8", "pattern": "^[a-z]{2,3}_[A-Z]{2}\\.UTF-8$"},
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/locale", "key": "LC_NUMERIC", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/locale", "key": "LC_TIME", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/locale", "key": "LC_MONETARY", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/locale", "key": "LC_PAPER", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/locale", "key": "LC_NAME", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/locale", "key": "LC_ADDRESS", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/locale", "key": "LC_TELEPHONE", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/locale", "key": "LC_MEASUREMENT", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse", "arch"], "file": "/etc/locale.conf", "key": "LC_NUMERIC", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse", "arch"], "file": "/etc/locale.conf", "key": "LC_TIME", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse", "arch"], "file": "/etc/locale.conf", "key": "LC_MONETARY", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse", "arch"], "file": "/etc/locale.conf", "key": "LC_PAPER", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse", "arch"], "file": "/etc/locale.conf", "key": "LC_NAME", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse", "arch"], "file": "/etc/locale.conf", "key": "LC_ADDRESS", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse", "arch"], "file": "/etc/locale.conf", "key": "LC_TELEPHONE", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse", "arch"], "file": "/etc/locale.conf", "key": "LC_MEASUREMENT", "format": "plain", "value": "{}"}
+      ],
+      "source": "man locale.conf"
+    },
+    {
+      "id": "desktop.screen-keyboard",
+      "name": "Clavier à l'écran",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.a11y.applications", "path": "/org/gnome/desktop/a11y/applications/", "key": "screen-keyboard-enabled", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.a11y.applications"
+    },
+    {
+      "id": "desktop.screen-reader",
+      "name": "Lecteur d'écran",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.a11y.applications", "path": "/org/gnome/desktop/a11y/applications/", "key": "screen-reader-enabled", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.desktop.a11y.applications", "path": "/org/gnome/desktop/a11y/applications/", "key": "screen-reader-enabled", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.a11y.applications"
+    },
+    {
+      "id": "desktop.text-size",
+      "name": "Taille du texte",
+      "category": "Bureau",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "1.25", "choices": [{"value": "0.9", "label": "90 %"}, {"value": "1.1", "label": "110 %"}, {"value": "1.25", "label": "125 %"}, {"value": "1.5", "label": "150 %"}, {"value": "1.75", "label": "175 %"}, {"value": "2.0", "label": "200 %"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "text-scaling-factor", "value": "{}"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.interface", "path": "/org/cinnamon/desktop/interface/", "key": "text-scaling-factor", "value": "{}"}
+      ],
+      "source": "schémas interface"
+    },
+    {
+      "id": "desktop.tray-icons",
+      "name": "Icônes de notification sous GNOME",
+      "category": "Bureau",
+      "risk": "safe",
+      "notes": "Déjà présentes sur Ubuntu.",
+      "operations": [
+        {"op": "package", "families": ["debian", "fedora"], "desktops": ["gnome"], "install": ["gnome-shell-extension-appindicator"]},
+        {"op": "dconf", "families": ["debian", "fedora"], "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "enabled-extensions", "value": "'appindicatorsupport@rgcjonas.gmail.com'", "append": true}
+      ],
+      "source": "paquet gnome-shell-extension-appindicator"
+    },
+    {
+      "id": "desktop.visible-scrollbars",
+      "name": "Barres de défilement toujours visibles",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "overlay-scrolling", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.interface", "path": "/org/cinnamon/desktop/interface/", "key": "gtk-overlay-scrollbars", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.interface", "path": "/org/mate/desktop/interface/", "key": "gtk-overlay-scrolling", "value": "false"}
+      ],
+      "source": "schémas interface"
+    },
+    {
+      "id": "desktop.wallpaper",
+      "name": "Fond d'écran",
+      "category": "Bureau",
+      "risk": "safe",
+      "input": {"type": "text", "example": "/usr/share/backgrounds/fond.jpg", "pattern": "^/[^'\"]+$"},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.background", "path": "/org/gnome/desktop/background/", "key": "picture-uri", "value": "'file://{}'"},
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.background", "path": "/org/gnome/desktop/background/", "key": "picture-uri-dark", "value": "'file://{}'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.background", "path": "/org/cinnamon/desktop/background/", "key": "picture-uri", "value": "'file://{}'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.background", "path": "/org/mate/desktop/background/", "key": "picture-filename", "value": "'{}'"}
+      ],
+      "source": "schémas background"
+    },
+    {
+      "id": "desktop.week-numbers",
+      "name": "Numéros de semaine dans le calendrier",
+      "category": "Bureau",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.calendar", "path": "/org/gnome/desktop/calendar/", "key": "show-weekdate", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.calendar"
+    },
+    {
+      "id": "desktop.yaru-color",
+      "name": "Couleur du thème d'Ubuntu",
+      "category": "Bureau",
+      "risk": "safe",
+      "notes": "Ubuntu 22.04 à 24.04.",
+      "input": {"type": "choice", "default": "blue", "choices": [{"value": "blue", "label": "Bleu"}, {"value": "prussiangreen", "label": "Vert de Prusse"}, {"value": "viridian", "label": "Viride"}, {"value": "sage", "label": "Sauge"}, {"value": "olive", "label": "Olive"}, {"value": "bark", "label": "Écorce"}, {"value": "red", "label": "Rouge"}, {"value": "magenta", "label": "Magenta"}, {"value": "purple", "label": "Violet"}]},
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "exists": "/usr/share/themes/Yaru-blue", "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "gtk-theme", "value": "'Yaru-{}'"},
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "exists": "/usr/share/themes/Yaru-blue", "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "icon-theme", "value": "'Yaru-{}'"}
+      ],
+      "source": "paquet yaru-theme-gtk 24.04"
+    },
+    {
+      "id": "dock.all-monitors",
+      "name": "Dock sur tous les écrans",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "multi-monitor", "value": "true"}
+      ],
+      "source": "schéma du dock d'Ubuntu"
+    },
+    {
+      "id": "dock.apps-button-first",
+      "name": "Bouton des applications en premier",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "show-apps-at-top", "value": "true"}
+      ],
+      "source": "schéma du dock d'Ubuntu"
+    },
+    {
+      "id": "dock.autohide",
+      "name": "Masquer le dock",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "dock-fixed", "value": "false"},
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "autohide", "value": "true"},
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "intellihide", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon", "path": "/org/cinnamon/", "key": "panels-autohide", "value": "['1:true']"}
+      ],
+      "source": "schémas du dock d'Ubuntu et de Cinnamon"
+    },
+    {
+      "id": "dock.click-to-minimize",
+      "name": "Un clic dans le dock réduit la fenêtre",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "click-action", "value": "'minimize'"}
+      ],
+      "source": "schéma du dock d'Ubuntu"
+    },
+    {
+      "id": "dock.compact",
+      "name": "Dock réduit à ses icônes",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "extend-height", "value": "false"}
+      ],
+      "source": "schéma du dock d'Ubuntu"
+    },
+    {
+      "id": "dock.icon-size",
+      "name": "Taille des icônes du dock",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "32", "min": 16, "max": 64, "unit": "pixels"},
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "dash-max-icon-size", "value": "{}"}
+      ],
+      "source": "schéma du dock d'Ubuntu"
+    },
+    {
+      "id": "dock.no-drives",
+      "name": "Disques absents du dock",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "show-mounts", "value": "false"}
+      ],
+      "source": "schéma du dock d'Ubuntu"
+    },
+    {
+      "id": "dock.no-trash",
+      "name": "Corbeille absente du dock",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "show-trash", "value": "false"}
+      ],
+      "source": "schéma du dock d'Ubuntu"
+    },
+    {
+      "id": "dock.pinned-apps",
+      "name": "Applications épinglées",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "input": {"type": "list", "example": "org.gnome.Nautilus.desktop", "pattern": "^[A-Za-z0-9._-]+\\.desktop$"},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "favorite-apps", "value": "[{}]"}
+      ],
+      "source": "schéma org.gnome.shell"
+    },
+    {
+      "id": "dock.position",
+      "name": "Position du dock",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "BOTTOM", "choices": [{"value": "LEFT", "label": "À gauche"}, {"value": "BOTTOM", "label": "En bas"}, {"value": "RIGHT", "label": "À droite"}]},
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.dash-to-dock", "path": "/org/gnome/shell/extensions/dash-to-dock/", "key": "dock-position", "value": "'{}'"}
+      ],
+      "source": "schéma du dock d'Ubuntu"
+    },
+    {
+      "id": "dock.remove",
+      "name": "Retirer le dock d'Ubuntu",
+      "category": "Dock et barre des tâches",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "disabled-extensions", "value": "'ubuntu-dock@ubuntu.com'", "append": true}
+      ],
+      "source": "extension ubuntu-dock"
+    },
+    {
+      "id": "dock.taskbar",
+      "name": "Barre des tâches en bas de l'écran",
+      "category": "Dock et barre des tâches",
+      "risk": "caution",
+      "operations": [
+        {"op": "package", "families": ["debian", "fedora"], "desktops": ["gnome"], "install": ["gnome-shell-extension-dash-to-panel"]},
+        {"op": "dconf", "families": ["debian", "fedora"], "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "enabled-extensions", "value": "'dash-to-panel@jderose9.github.com'", "append": true},
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "disabled-extensions", "value": "'ubuntu-dock@ubuntu.com'", "append": true}
+      ],
+      "source": "paquet gnome-shell-extension-dash-to-panel"
+    },
+    {
+      "id": "windows.alt-tab-windows",
+      "name": "Alt+Tab passe d'une fenêtre à l'autre",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "notes": "Au lieu de passer d'une application à l'autre.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.wm.keybindings", "path": "/org/gnome/desktop/wm/keybindings/", "key": "switch-windows", "value": "['<Alt>Tab']"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.wm.keybindings", "path": "/org/gnome/desktop/wm/keybindings/", "key": "switch-windows-backward", "value": "['<Shift><Alt>Tab']"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.wm.keybindings", "path": "/org/gnome/desktop/wm/keybindings/", "key": "switch-applications", "value": "['<Super>Tab']"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.wm.keybindings", "path": "/org/gnome/desktop/wm/keybindings/", "key": "switch-applications-backward", "value": "['<Shift><Super>Tab']"}
+      ],
+      "source": "schéma org.gnome.desktop.wm.keybindings"
+    },
+    {
+      "id": "windows.buttons-left",
+      "name": "Boutons de fenêtre à gauche",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.wm.preferences", "path": "/org/gnome/desktop/wm/preferences/", "key": "button-layout", "value": "'close,minimize,maximize:'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.wm.preferences", "path": "/org/cinnamon/desktop/wm/preferences/", "key": "button-layout", "value": "'close,minimize,maximize:'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.Marco.general", "path": "/org/mate/marco/general/", "key": "button-layout", "value": "'close,minimize,maximize:'"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kwinrc", "section": "org.kde.kdecoration2", "key": "ButtonsOnLeft", "value": "XIA"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kwinrc", "section": "org.kde.kdecoration2", "key": "ButtonsOnRight", "value": ""},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfwm4", "property": "/general/button_layout", "type": "string", "value": "CHM|"}
+      ],
+      "source": "schémas wm.preferences ; kwinrc (kcfg) ; xfwm4 (settings.c)"
+    },
+    {
+      "id": "windows.center-new",
+      "name": "Ouvrir les fenêtres au centre",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.mutter", "path": "/org/gnome/mutter/", "key": "center-new-windows", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.muffin", "path": "/org/cinnamon/muffin/", "key": "placement-mode", "value": "'center'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.Marco.general", "path": "/org/mate/marco/general/", "key": "center-new-windows", "value": "true"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kwinrc", "section": "Windows", "key": "Placement", "value": "Centered"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfwm4", "property": "/general/placement_mode", "type": "string", "value": "center"}
+      ],
+      "source": "schémas mutter, muffin, marco ; xfwm4 (settings.c)"
+    },
+    {
+      "id": "windows.fixed-workspaces",
+      "name": "Nombre fixe d'espaces de travail",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "4", "min": 1, "max": 36},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.mutter", "path": "/org/gnome/mutter/", "key": "dynamic-workspaces", "value": "false"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.wm.preferences", "path": "/org/gnome/desktop/wm/preferences/", "key": "num-workspaces", "value": "{}"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.wm.preferences", "path": "/org/cinnamon/desktop/wm/preferences/", "key": "num-workspaces", "value": "{}"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.Marco.general", "path": "/org/mate/marco/general/", "key": "num-workspaces", "value": "{}"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kwinrc", "section": "Desktops", "key": "Number", "value": "{}"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfwm4", "property": "/general/workspace_count", "type": "int", "value": "{}"}
+      ],
+      "source": "schémas mutter et wm.preferences"
+    },
+    {
+      "id": "windows.focus-follows-mouse",
+      "name": "La fenêtre sous la souris devient active",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.wm.preferences", "path": "/org/gnome/desktop/wm/preferences/", "key": "focus-mode", "value": "'sloppy'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.wm.preferences", "path": "/org/cinnamon/desktop/wm/preferences/", "key": "focus-mode", "value": "'sloppy'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.Marco.general", "path": "/org/mate/marco/general/", "key": "focus-mode", "value": "'sloppy'"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kwinrc", "section": "Windows", "key": "FocusPolicy", "value": "FocusFollowsMouse"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfwm4", "property": "/general/click_to_focus", "type": "bool", "value": "false"}
+      ],
+      "source": "schémas wm.preferences ; xfwm4 (settings.c) ; kwinrc : documentation KDE"
+    },
+    {
+      "id": "windows.minimize-buttons",
+      "name": "Boutons réduire et agrandir sous GNOME",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "notes": "Déjà présents sur Ubuntu.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.wm.preferences", "path": "/org/gnome/desktop/wm/preferences/", "key": "button-layout", "value": "'appmenu:minimize,maximize,close'"}
+      ],
+      "source": "schéma org.gnome.desktop.wm.preferences"
+    },
+    {
+      "id": "windows.no-edge-tiling",
+      "name": "Ne pas accoler les fenêtres aux bords",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.mutter", "path": "/org/gnome/mutter/", "key": "edge-tiling", "value": "false"},
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.tiling-assistant", "path": "/org/gnome/shell/extensions/tiling-assistant/", "key": "enable-tiling-popup", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.muffin", "path": "/org/cinnamon/muffin/", "key": "edge-tiling", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.Marco.general", "path": "/org/mate/marco/general/", "key": "allow-tiling", "value": "false"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfwm4", "property": "/general/tile_on_move", "type": "bool", "value": "false"}
+      ],
+      "source": "schémas mutter, muffin, marco ; xfwm4 (settings.c)"
+    },
+    {
+      "id": "windows.no-tiling-popup",
+      "name": "Pas de suggestion au moment d'accoler une fenêtre",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.shell.extensions.tiling-assistant", "path": "/org/gnome/shell/extensions/tiling-assistant/", "key": "enable-tiling-popup", "value": "false"}
+      ],
+      "source": "extension tiling-assistant d'Ubuntu"
+    },
+    {
+      "id": "windows.title-double-click",
+      "name": "Double-clic sur la barre de titre",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "minimize", "choices": [{"value": "toggle-maximize", "label": "Agrandir"}, {"value": "minimize", "label": "Réduire"}, {"value": "lower", "label": "Mettre derrière"}, {"value": "none", "label": "Rien"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.wm.preferences", "path": "/org/gnome/desktop/wm/preferences/", "key": "action-double-click-titlebar", "value": "'{}'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.wm.preferences", "path": "/org/cinnamon/desktop/wm/preferences/", "key": "action-double-click-titlebar", "value": "'{}'"}
+      ],
+      "source": "schémas wm.preferences"
+    },
+    {
+      "id": "windows.workspaces-all-monitors",
+      "name": "Espaces de travail sur tous les écrans",
+      "category": "Fenêtres",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.mutter", "path": "/org/gnome/mutter/", "key": "workspaces-only-on-primary", "value": "false"}
+      ],
+      "source": "schéma org.gnome.mutter"
+    },
+    {
+      "id": "files.double-click",
+      "name": "Ouvrir par un double-clic",
+      "category": "Fichiers",
+      "risk": "safe",
+      "notes": "Déjà le cas partout sauf Plasma 5.",
+      "operations": [
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kdeglobals", "section": "KDE", "key": "SingleClick", "value": "false"}
+      ],
+      "source": "kdeglobals (kcfg de Plasma 5.27)"
+    },
+    {
+      "id": "files.folders-first",
+      "name": "Dossiers avant les fichiers",
+      "category": "Fichiers",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gtk.gtk4.Settings.FileChooser", "path": "/org/gtk/gtk4/settings/file-chooser/", "key": "sort-directories-first", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gtk.Settings.FileChooser", "path": "/org/gtk/settings/file-chooser/", "key": "sort-directories-first", "value": "true"}
+      ],
+      "source": "schémas des boîtes de dialogue GTK 3 et 4"
+    },
+    {
+      "id": "files.full-path",
+      "name": "Chemin complet dans la barre d'adresse",
+      "category": "Fichiers",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.nautilus.preferences", "path": "/org/gnome/nautilus/preferences/", "key": "always-use-location-entry", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.nemo.preferences", "path": "/org/nemo/preferences/", "key": "show-location-entry", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.caja.preferences", "path": "/org/mate/caja/preferences/", "key": "always-use-location-entry", "value": "true"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/dolphinrc", "section": "General", "key": "ShowFullPath", "value": "true"}
+      ],
+      "source": "schémas nautilus, nemo, caja ; dolphinrc (kcfg)"
+    },
+    {
+      "id": "files.list-view",
+      "name": "Affichage en liste",
+      "category": "Fichiers",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.nautilus.preferences", "path": "/org/gnome/nautilus/preferences/", "key": "default-folder-viewer", "value": "'list-view'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.nemo.preferences", "path": "/org/nemo/preferences/", "key": "default-folder-viewer", "value": "'list-view'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.caja.preferences", "path": "/org/mate/caja/preferences/", "key": "default-folder-viewer", "value": "'list-view'"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "thunar", "property": "/default-view", "type": "string", "value": "ThunarDetailsView"}
+      ],
+      "source": "schémas nautilus, nemo, caja ; thunar-preferences.c"
+    },
+    {
+      "id": "files.no-automount",
+      "name": "Ne pas ouvrir seuls les disques branchés",
+      "category": "Fichiers",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.media-handling", "path": "/org/gnome/desktop/media-handling/", "key": "automount", "value": "false"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.media-handling", "path": "/org/gnome/desktop/media-handling/", "key": "automount-open", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.media-handling", "path": "/org/cinnamon/desktop/media-handling/", "key": "automount", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.media-handling", "path": "/org/cinnamon/desktop/media-handling/", "key": "automount-open", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.media-handling", "path": "/org/mate/desktop/media-handling/", "key": "automount", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.media-handling", "path": "/org/mate/desktop/media-handling/", "key": "automount-open", "value": "false"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "thunar-volman", "property": "/automount-drives/enabled", "type": "bool", "value": "false"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "thunar-volman", "property": "/automount-media/enabled", "type": "bool", "value": "false"}
+      ],
+      "source": "schémas media-handling ; canal thunar-volman"
+    },
+    {
+      "id": "files.no-autorun",
+      "name": "Ne rien lancer depuis un support amovible",
+      "category": "Fichiers",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.media-handling", "path": "/org/gnome/desktop/media-handling/", "key": "autorun-never", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.media-handling", "path": "/org/cinnamon/desktop/media-handling/", "key": "autorun-never", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.media-handling", "path": "/org/mate/desktop/media-handling/", "key": "autorun-never", "value": "true"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "thunar-volman", "property": "/autorun/enabled", "type": "bool", "value": "false"}
+      ],
+      "source": "schémas media-handling"
+    },
+    {
+      "id": "files.permanent-delete",
+      "name": "Commande « Supprimer définitivement »",
+      "category": "Fichiers",
+      "risk": "caution",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.nautilus.preferences", "path": "/org/gnome/nautilus/preferences/", "key": "show-delete-permanently", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.caja.preferences", "path": "/org/mate/caja/preferences/", "key": "enable-delete", "value": "true"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "thunar", "property": "/misc-show-delete-action", "type": "bool", "value": "true"}
+      ],
+      "source": "schémas nautilus et caja ; thunar-preferences.c"
+    },
+    {
+      "id": "files.show-hidden",
+      "name": "Afficher les fichiers cachés",
+      "category": "Fichiers",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gtk.gtk4.Settings.FileChooser", "path": "/org/gtk/gtk4/settings/file-chooser/", "key": "show-hidden", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.nautilus.preferences", "path": "/org/gnome/nautilus/preferences/", "key": "show-hidden-files", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.nemo.preferences", "path": "/org/nemo/preferences/", "key": "show-hidden-files", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.caja.preferences", "path": "/org/mate/caja/preferences/", "key": "show-hidden-files", "value": "true"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "thunar", "property": "/last-show-hidden", "type": "bool", "value": "true"}
+      ],
+      "source": "schémas nautilus, nemo, caja ; thunar-preferences.c"
+    },
+    {
+      "id": "files.single-click",
+      "name": "Ouvrir par un simple clic",
+      "category": "Fichiers",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.nautilus.preferences", "path": "/org/gnome/nautilus/preferences/", "key": "click-policy", "value": "'single'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.nemo.preferences", "path": "/org/nemo/preferences/", "key": "click-policy", "value": "'single'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.caja.preferences", "path": "/org/mate/caja/preferences/", "key": "click-policy", "value": "'single'"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kdeglobals", "section": "KDE", "key": "SingleClick", "value": "true"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "thunar", "property": "/misc-single-click", "type": "bool", "value": "true"}
+      ],
+      "source": "schémas nautilus, nemo, caja ; kdeglobals (kcfg) ; thunar-preferences.c"
+    },
+    {
+      "id": "power.button-action",
+      "name": "Bouton d'alimentation",
+      "category": "Énergie",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "interactive", "choices": [{"value": "interactive", "label": "Demander"}, {"value": "suspend", "label": "Veille"}, {"value": "hibernate", "label": "Veille prolongée"}, {"value": "nothing", "label": "Rien"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.settings-daemon.plugins.power", "path": "/org/gnome/settings-daemon/plugins/power/", "key": "power-button-action", "value": "'{}'"}
+      ],
+      "source": "schéma plugins.power"
+    },
+    {
+      "id": "power.button-ignored",
+      "name": "Ignorer le bouton d'alimentation",
+      "category": "Énergie",
+      "risk": "caution",
+      "notes": "Un appui long éteint toujours la machine.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.settings-daemon.plugins.power", "path": "/org/gnome/settings-daemon/plugins/power/", "key": "power-button-action", "value": "'nothing'"},
+        {"op": "ini", "file": "/etc/systemd/logind.conf.d/zz-ntlike.conf", "section": "Login", "key": "HandlePowerKey", "value": "ignore"}
+      ],
+      "source": "man logind.conf"
+    },
+    {
+      "id": "power.disable-sleep",
+      "name": "Interdire la veille",
+      "category": "Énergie",
+      "risk": "caution",
+      "notes": "Un portable fermé reste allumé.",
+      "operations": [
+        {"op": "unit", "name": "sleep.target", "state": "masked"},
+        {"op": "unit", "name": "suspend.target", "state": "masked"},
+        {"op": "unit", "name": "hibernate.target", "state": "masked"},
+        {"op": "unit", "name": "hybrid-sleep.target", "state": "masked"},
+        {"op": "unit", "name": "suspend-then-hibernate.target", "state": "masked"}
+      ],
+      "source": "man systemd-sleep ; wiki.debian.org/Suspend"
+    },
+    {
+      "id": "power.lid-does-nothing",
+      "name": "Fermer le capot ne fait rien",
+      "category": "Énergie",
+      "risk": "caution",
+      "notes": "Un portable fermé dans un sac chauffe.",
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/logind.conf.d/zz-ntlike.conf", "section": "Login", "key": "HandleLidSwitch", "value": "ignore"},
+        {"op": "ini", "file": "/etc/systemd/logind.conf.d/zz-ntlike.conf", "section": "Login", "key": "HandleLidSwitchExternalPower", "value": "ignore"},
+        {"op": "ini", "file": "/etc/systemd/logind.conf.d/zz-ntlike.conf", "section": "Login", "key": "HandleLidSwitchDocked", "value": "ignore"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "AC][SuspendAndShutdown", "key": "LidAction", "value": "0"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "Battery][SuspendAndShutdown", "key": "LidAction", "value": "0"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.settings-daemon.plugins.power", "path": "/org/cinnamon/settings-daemon/plugins/power/", "key": "lid-close-ac-action", "value": "'nothing'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.settings-daemon.plugins.power", "path": "/org/cinnamon/settings-daemon/plugins/power/", "key": "lid-close-battery-action", "value": "'nothing'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.power-manager", "path": "/org/mate/power-manager/", "key": "button-lid-ac", "value": "'nothing'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.power-manager", "path": "/org/mate/power-manager/", "key": "button-lid-battery", "value": "'nothing'"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-power-manager", "property": "/xfce4-power-manager/logind-handle-lid-switch", "type": "bool", "value": "true"}
+      ],
+      "source": "man logind.conf ; schémas power"
+    },
+    {
+      "id": "power.no-automatic-brightness",
+      "name": "Luminosité fixe",
+      "category": "Énergie",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.settings-daemon.plugins.power", "path": "/org/gnome/settings-daemon/plugins/power/", "key": "ambient-enabled", "value": "false"}
+      ],
+      "source": "schéma plugins.power"
+    },
+    {
+      "id": "power.no-dimming",
+      "name": "Ne pas baisser la luminosité au repos",
+      "category": "Énergie",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.settings-daemon.plugins.power", "path": "/org/gnome/settings-daemon/plugins/power/", "key": "idle-dim", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.settings-daemon.plugins.power", "path": "/org/cinnamon/settings-daemon/plugins/power/", "key": "idle-dim-battery", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.power-manager", "path": "/org/mate/power-manager/", "key": "idle-dim-battery", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "AC][Display", "key": "DimDisplayWhenIdle", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "Battery][Display", "key": "DimDisplayWhenIdle", "value": "false"}
+      ],
+      "source": "schémas power ; powerdevil 6 (kcfg)"
+    },
+    {
+      "id": "power.no-sleep-on-ac",
+      "name": "Jamais de veille sur secteur",
+      "category": "Énergie",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.settings-daemon.plugins.power", "path": "/org/gnome/settings-daemon/plugins/power/", "key": "sleep-inactive-ac-type", "value": "'nothing'"},
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.settings-daemon.plugins.power", "path": "/org/gnome/settings-daemon/plugins/power/", "key": "sleep-inactive-ac-type", "value": "'nothing'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.settings-daemon.plugins.power", "path": "/org/cinnamon/settings-daemon/plugins/power/", "key": "sleep-inactive-ac-timeout", "value": "0"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.power-manager", "path": "/org/mate/power-manager/", "key": "sleep-computer-ac", "value": "0"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "AC][SuspendAndShutdown", "key": "AutoSuspendAction", "value": "0"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-power-manager", "property": "/xfce4-power-manager/inactivity-on-ac", "type": "uint", "value": "0"}
+      ],
+      "source": "schémas power ; powerdevil 6 (kcfg) ; xfce4-power-manager"
+    },
+    {
+      "id": "power.screen-always-on",
+      "name": "Ne jamais éteindre l'écran",
+      "category": "Énergie",
+      "risk": "caution",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.session", "path": "/org/gnome/desktop/session/", "key": "idle-delay", "value": "uint32 0"},
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.desktop.session", "path": "/org/gnome/desktop/session/", "key": "idle-delay", "value": "uint32 0"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.session", "path": "/org/cinnamon/desktop/session/", "key": "idle-delay", "value": "uint32 0"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "AC][Display", "key": "TurnOffDisplayWhenIdle", "value": "false"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-power-manager", "property": "/xfce4-power-manager/dpms-enabled", "type": "bool", "value": "false"}
+      ],
+      "source": "schémas session ; powerdevil 6 (kcfg) ; xfce4-power-manager"
+    },
+    {
+      "id": "power.screen-off",
+      "name": "Éteindre l'écran après",
+      "category": "Énergie",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "600", "choices": [{"value": "60", "label": "1 min"}, {"value": "300", "label": "5 min"}, {"value": "600", "label": "10 min"}, {"value": "900", "label": "15 min"}, {"value": "1800", "label": "30 min"}, {"value": "3600", "label": "1 h"}, {"value": "7200", "label": "2 h"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.session", "path": "/org/gnome/desktop/session/", "key": "idle-delay", "value": "uint32 {}"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.session", "path": "/org/cinnamon/desktop/session/", "key": "idle-delay", "value": "uint32 {}"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.session", "path": "/org/mate/desktop/session/", "key": "idle-delay", "value": "{/60}"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "AC][Display", "key": "TurnOffDisplayIdleTimeoutSec", "value": "{}"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-power-manager", "property": "/xfce4-power-manager/dpms-on-ac-off", "type": "uint", "value": "{/60}"}
+      ],
+      "source": "schémas session ; powerdevil 6 (kcfg) ; xfce4-power-manager"
+    },
+    {
+      "id": "power.sleep-on-battery",
+      "name": "Veille sur batterie après",
+      "category": "Énergie",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "1800", "choices": [{"value": "600", "label": "10 min"}, {"value": "900", "label": "15 min"}, {"value": "1800", "label": "30 min"}, {"value": "3600", "label": "1 h"}, {"value": "7200", "label": "2 h"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.settings-daemon.plugins.power", "path": "/org/gnome/settings-daemon/plugins/power/", "key": "sleep-inactive-battery-type", "value": "'suspend'"},
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.settings-daemon.plugins.power", "path": "/org/gnome/settings-daemon/plugins/power/", "key": "sleep-inactive-battery-timeout", "value": "{}"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.settings-daemon.plugins.power", "path": "/org/cinnamon/settings-daemon/plugins/power/", "key": "sleep-inactive-battery-timeout", "value": "{}"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.power-manager", "path": "/org/mate/power-manager/", "key": "sleep-computer-battery", "value": "{}"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "Battery][SuspendAndShutdown", "key": "AutoSuspendAction", "value": "1"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/powerdevilrc", "section": "Battery][SuspendAndShutdown", "key": "AutoSuspendIdleTimeoutSec", "value": "{}"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-power-manager", "property": "/xfce4-power-manager/inactivity-on-battery", "type": "uint", "value": "{/60}"}
+      ],
+      "source": "schémas power ; powerdevil 6 (kcfg) ; xfce4-power-manager"
+    },
+    {
+      "id": "power.tuned-profile",
+      "name": "Profil de performances (tuned)",
+      "category": "Énergie",
+      "risk": "caution",
+      "input": {"type": "choice", "default": "throughput-performance", "choices": [{"value": "balanced", "label": "Équilibré"}, {"value": "throughput-performance", "label": "Débit"}, {"value": "latency-performance", "label": "Latence"}, {"value": "virtual-guest", "label": "Machine virtuelle"}, {"value": "virtual-host", "label": "Hôte de virtualisation"}, {"value": "powersave", "label": "Économie d'énergie"}]},
+      "operations": [
+        {"op": "file", "families": ["fedora", "rhel"], "path": "/etc/tuned/active_profile", "content": "{}\n"},
+        {"op": "file", "families": ["fedora", "rhel"], "path": "/etc/tuned/profile_mode", "content": "manual\n"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "tuned.service", "state": "enabled"}
+      ],
+      "source": "documentation RHEL (tuned)"
+    },
+    {
+      "id": "power.wifi-always-on",
+      "name": "Wi-Fi sans économie d'énergie",
+      "category": "Énergie",
+      "risk": "safe",
+      "notes": "Moins de coupures, un peu moins d'autonomie.",
+      "operations": [
+        {"op": "ini", "file": "/etc/NetworkManager/conf.d/zz-ntlike.conf", "section": "connection", "key": "wifi.powersave", "value": "2"}
+      ],
+      "source": "man NetworkManager.conf (2 = désactivée)"
+    },
+    {
+      "id": "logon.automatic",
+      "name": "Ouvrir une session sans mot de passe",
+      "category": "Ouverture de session",
+      "risk": "risky",
+      "notes": "Le trousseau de clés reste fermé et demande son mot de passe.",
+      "input": {"type": "text", "example": "eleve", "pattern": "^[a-z_][a-z0-9_-]{0,31}$"},
+      "operations": [
+        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "AutomaticLoginEnable", "value": "True"},
+        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/etc/gdm3", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "AutomaticLogin", "value": "{}"},
+        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "AutomaticLoginEnable", "value": "True"},
+        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "AutomaticLogin", "value": "{}"},
+        {"op": "ini", "exists": "/usr/sbin/lightdm", "file": "/etc/lightdm/lightdm.conf.d/zz-ntlike.conf", "section": "Seat:*", "key": "autologin-user", "value": "{}"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/sddm.conf.d/zz-ntlike.conf", "section": "Autologin", "key": "User", "value": "{}"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/sddm.conf.d/zz-ntlike.conf", "section": "Autologin", "key": "Session", "value": "plasma"}
+      ],
+      "source": "custom.conf de GDM ; LightDM ; SDDM (Configuration.h)"
+    },
+    {
+      "id": "logon.banner",
+      "name": "Message sur l'écran de connexion",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "input": {"type": "text", "example": "Poste réservé au personnel", "pattern": "^[^'\\n]{1,500}$"},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.login-screen", "path": "/org/gnome/login-screen/", "key": "banner-message-enable", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.login-screen", "path": "/org/gnome/login-screen/", "key": "banner-message-text", "value": "'{}'"}
+      ],
+      "source": "schéma org.gnome.login-screen"
+    },
+    {
+      "id": "logon.console-automatic",
+      "name": "Session automatique sur la console",
+      "category": "Ouverture de session",
+      "risk": "risky",
+      "input": {"type": "text", "example": "admin", "pattern": "^[a-z_][a-z0-9_-]{0,31}$"},
+      "operations": [
+        {"op": "file", "path": "/etc/systemd/system/getty@tty1.service.d/ntlike.conf", "content": "[Service]\nExecStart=\nExecStart=-/sbin/agetty -o '-p -f -- \\\\u' --noclear --autologin {} %I $TERM\n"}
+      ],
+      "source": "man agetty ; getty@.service"
+    },
+    {
+      "id": "logon.hide-users",
+      "name": "Ne pas montrer la liste des comptes",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.login-screen", "path": "/org/gnome/login-screen/", "key": "disable-user-list", "value": "true"},
+        {"op": "ini", "exists": "/usr/sbin/lightdm", "file": "/etc/lightdm/lightdm.conf.d/zz-ntlike.conf", "section": "Seat:*", "key": "greeter-hide-users", "value": "true"}
+      ],
+      "source": "schéma org.gnome.login-screen ; LightDM"
+    },
+    {
+      "id": "logon.lock-delay",
+      "name": "Verrouiller après l'extinction de l'écran",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "0", "choices": [{"value": "0", "label": "Tout de suite"}, {"value": "60", "label": "1 min"}, {"value": "300", "label": "5 min"}, {"value": "900", "label": "15 min"}, {"value": "1800", "label": "30 min"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.screensaver", "path": "/org/gnome/desktop/screensaver/", "key": "lock-enabled", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.screensaver", "path": "/org/gnome/desktop/screensaver/", "key": "lock-delay", "value": "uint32 {}"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.screensaver", "path": "/org/cinnamon/desktop/screensaver/", "key": "lock-delay", "value": "uint32 {}"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kscreenlockerrc", "section": "Daemon", "key": "LockGrace", "value": "{}"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-screensaver", "property": "/lock/saver-activation/delay", "type": "int", "value": "{/60}"}
+      ],
+      "source": "schémas screensaver ; kscreenlockerrc (kcfg)"
+    },
+    {
+      "id": "logon.no-fingerprint",
+      "name": "Pas de connexion par empreinte",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.login-screen", "path": "/org/gnome/login-screen/", "key": "enable-fingerprint-authentication", "value": "false"}
+      ],
+      "source": "schéma org.gnome.login-screen"
+    },
+    {
+      "id": "logon.no-guest",
+      "name": "Pas de session invité",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {"op": "ini", "exists": "/usr/sbin/lightdm", "file": "/etc/lightdm/lightdm.conf.d/zz-ntlike.conf", "section": "Seat:*", "key": "allow-guest", "value": "false"}
+      ],
+      "source": "LightDM"
+    },
+    {
+      "id": "logon.no-logo",
+      "name": "Retirer le logo de l'écran de connexion",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.login-screen", "path": "/org/gnome/login-screen/", "key": "logo", "value": "''"}
+      ],
+      "source": "schéma org.gnome.login-screen ; /etc/gdm3/greeter.dconf-defaults"
+    },
+    {
+      "id": "logon.no-notifications-when-locked",
+      "name": "Pas de notification sur l'écran verrouillé",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.notifications", "path": "/org/gnome/desktop/notifications/", "key": "show-in-lock-screen", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.screensaver", "path": "/org/cinnamon/desktop/screensaver/", "key": "show-notifications", "value": "false"}
+      ],
+      "source": "schéma org.gnome.desktop.notifications"
+    },
+    {
+      "id": "logon.no-restart-buttons",
+      "name": "Retirer les boutons d'arrêt de l'écran de connexion",
+      "category": "Ouverture de session",
+      "risk": "caution",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.login-screen", "path": "/org/gnome/login-screen/", "key": "disable-restart-buttons", "value": "true"}
+      ],
+      "source": "schéma org.gnome.login-screen"
+    },
+    {
+      "id": "logon.no-screen-lock",
+      "name": "Ne pas verrouiller l'écran",
+      "category": "Ouverture de session",
+      "risk": "caution",
+      "notes": "La session reste ouverte à qui passe devant le poste.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.screensaver", "path": "/org/gnome/desktop/screensaver/", "key": "lock-enabled", "value": "false"},
+        {"op": "dconf", "families": ["ubuntu"], "desktops": ["gnome"], "schema": "org.gnome.desktop.screensaver", "path": "/org/gnome/desktop/screensaver/", "key": "ubuntu-lock-on-suspend", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.screensaver", "path": "/org/cinnamon/desktop/screensaver/", "key": "lock-enabled", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.screensaver", "path": "/org/mate/screensaver/", "key": "lock-enabled", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kscreenlockerrc", "section": "Daemon", "key": "Autolock", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kscreenlockerrc", "section": "Daemon", "key": "LockOnResume", "value": "false"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xfce4-screensaver", "property": "/lock/enabled", "type": "bool", "value": "false"}
+      ],
+      "source": "schémas screensaver ; kscreenlockerrc (kcfg) ; xfce4-screensaver (gs-prefs.h)"
+    },
+    {
+      "id": "logon.no-user-switching",
+      "name": "Interdire le changement d'utilisateur",
+      "category": "Ouverture de session",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.lockdown", "path": "/org/gnome/desktop/lockdown/", "key": "disable-user-switching", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.lockdown", "path": "/org/cinnamon/desktop/lockdown/", "key": "disable-user-switching", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.lockdown", "path": "/org/mate/desktop/lockdown/", "key": "disable-user-switching", "value": "true"}
+      ],
+      "source": "schémas lockdown"
+    },
+    {
+      "id": "logon.no-wayland",
+      "name": "Session Xorg plutôt que Wayland",
+      "category": "Ouverture de session",
+      "risk": "caution",
+      "notes": "Ubuntu 25.10 et GNOME 49 n'ont plus de session Xorg.",
+      "operations": [
+        {"op": "ini", "families": ["debian"], "desktops": ["gnome"], "exists": "/usr/share/xsessions/ubuntu.desktop", "file": "/etc/gdm3/custom.conf", "section": "daemon", "key": "WaylandEnable", "value": "false"},
+        {"op": "ini", "families": ["fedora", "rhel", "arch"], "desktops": ["gnome"], "exists": "/usr/share/xsessions/gnome.desktop", "file": "/etc/gdm/custom.conf", "section": "daemon", "key": "WaylandEnable", "value": "false"}
+      ],
+      "source": "custom.conf de GDM 46 ; absent de GDM 50"
+    },
+    {
+      "id": "input.fast-key-repeat",
+      "name": "Répétition rapide des touches",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.peripherals.keyboard", "path": "/org/gnome/desktop/peripherals/keyboard/", "key": "delay", "value": "uint32 250"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.peripherals.keyboard", "path": "/org/gnome/desktop/peripherals/keyboard/", "key": "repeat-interval", "value": "uint32 20"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.peripherals.keyboard", "path": "/org/cinnamon/desktop/peripherals/keyboard/", "key": "delay", "value": "uint32 250"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.peripherals.keyboard", "path": "/org/cinnamon/desktop/peripherals/keyboard/", "key": "repeat-interval", "value": "uint32 20"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "keyboards", "property": "/Default/KeyRepeat/Delay", "type": "int", "value": "250"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "keyboards", "property": "/Default/KeyRepeat/Rate", "type": "int", "value": "50"}
+      ],
+      "source": "schémas peripherals.keyboard ; canal keyboards de Xfce"
+    },
+    {
+      "id": "input.keyboard-option",
+      "name": "Touche spéciale du clavier",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "compose:ralt", "choices": [{"value": "compose:ralt", "label": "Alt droite : touche Compose"}, {"value": "compose:menu", "label": "Menu : touche Compose"}, {"value": "ctrl:nocaps", "label": "Verr. maj. : Ctrl"}, {"value": "caps:escape", "label": "Verr. maj. : Échap"}, {"value": "caps:none", "label": "Verr. maj. désactivée"}, {"value": "terminate:ctrl_alt_bksp", "label": "Ctrl+Alt+Retour arrière ferme la session"}]},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.input-sources", "path": "/org/gnome/desktop/input-sources/", "key": "xkb-options", "value": "'{}'", "append": true},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/default/keyboard", "key": "XKBOPTIONS", "format": "shell", "value": "{}"},
+        {"op": "keyValue", "families": ["fedora", "arch", "suse"], "file": "/etc/vconsole.conf", "key": "XKBOPTIONS", "format": "plain", "value": "{}"}
+      ],
+      "source": "xkeyboard-config (base.lst) ; man keyboard(5)"
+    },
+    {
+      "id": "input.left-handed",
+      "name": "Souris pour gaucher",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.peripherals.mouse", "path": "/org/gnome/desktop/peripherals/mouse/", "key": "left-handed", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.peripherals.mouse", "path": "/org/cinnamon/desktop/peripherals/mouse/", "key": "left-handed", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.peripherals-mouse", "path": "/org/mate/desktop/peripherals/mouse/", "key": "left-handed", "value": "true"}
+      ],
+      "source": "schémas peripherals.mouse"
+    },
+    {
+      "id": "input.locate-pointer",
+      "name": "Ctrl montre le pointeur",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.interface", "path": "/org/gnome/desktop/interface/", "key": "locate-pointer", "value": "true"}
+      ],
+      "source": "schéma org.gnome.desktop.interface"
+    },
+    {
+      "id": "input.mouse-natural-scroll",
+      "name": "Défilement inversé de la souris",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.peripherals.mouse", "path": "/org/gnome/desktop/peripherals/mouse/", "key": "natural-scroll", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.peripherals.mouse", "path": "/org/cinnamon/desktop/peripherals/mouse/", "key": "natural-scroll", "value": "true"}
+      ],
+      "source": "schémas peripherals.mouse"
+    },
+    {
+      "id": "input.no-mouse-acceleration",
+      "name": "Souris sans accélération",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.peripherals.mouse", "path": "/org/gnome/desktop/peripherals/mouse/", "key": "accel-profile", "value": "'flat'"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.peripherals.mouse", "path": "/org/cinnamon/desktop/peripherals/mouse/", "key": "accel-profile", "value": "'flat'"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.peripherals-mouse", "path": "/org/mate/desktop/peripherals/mouse/", "key": "accel-profile", "value": "'flat'"}
+      ],
+      "source": "schémas peripherals.mouse"
+    },
+    {
+      "id": "input.numlock",
+      "name": "Verr. num. allumé à l'ouverture",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.peripherals.keyboard", "path": "/org/gnome/desktop/peripherals/keyboard/", "key": "numlock-state", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.desktop.peripherals.keyboard", "path": "/org/gnome/desktop/peripherals/keyboard/", "key": "numlock-state", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.peripherals.keyboard", "path": "/org/cinnamon/desktop/peripherals/keyboard/", "key": "numlock-state", "value": "true"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kcminputrc", "section": "Keyboard", "key": "NumLock", "value": "0"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/sddm.conf.d/zz-ntlike.conf", "section": "General", "key": "Numlock", "value": "on"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "keyboards", "property": "/Default/Numlock", "type": "bool", "value": "true"}
+      ],
+      "source": "schémas peripherals.keyboard ; SDDM (Configuration.h) ; documentation KDE et Xfce"
+    },
+    {
+      "id": "input.tap-to-click",
+      "name": "Taper pour cliquer",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.peripherals.touchpad", "path": "/org/gnome/desktop/peripherals/touchpad/", "key": "tap-to-click", "value": "true"},
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.desktop.peripherals.touchpad", "path": "/org/gnome/desktop/peripherals/touchpad/", "key": "tap-to-click", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.peripherals.touchpad", "path": "/org/cinnamon/desktop/peripherals/touchpad/", "key": "tap-to-click", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.peripherals-touchpad", "path": "/org/mate/desktop/peripherals/touchpad/", "key": "tap-to-click", "value": "true"}
+      ],
+      "source": "schémas peripherals.touchpad"
+    },
+    {
+      "id": "input.touchpad-classic-scroll",
+      "name": "Défilement classique du pavé tactile",
+      "category": "Clavier et souris",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.peripherals.touchpad", "path": "/org/gnome/desktop/peripherals/touchpad/", "key": "natural-scroll", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.peripherals.touchpad", "path": "/org/cinnamon/desktop/peripherals/touchpad/", "key": "natural-scroll", "value": "false"}
+      ],
+      "source": "schémas peripherals.touchpad"
+    },
+    {
+      "id": "sound.native-rates",
+      "name": "Fréquences du son sans conversion",
+      "category": "Son",
+      "risk": "safe",
+      "operations": [
+        {"op": "file", "exists": "/usr/bin/pipewire", "path": "/etc/pipewire/pipewire.conf.d/ntlike-frequences.conf", "content": "context.properties = {\n    default.clock.allowed-rates = [ 44100 48000 88200 96000 176400 192000 ]\n}\n"}
+      ],
+      "source": "man pipewire.conf"
+    },
+    {
+      "id": "sound.no-bell",
+      "name": "Désactiver le bip",
+      "category": "Son",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.wm.preferences", "path": "/org/gnome/desktop/wm/preferences/", "key": "audible-bell", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.wm.preferences", "path": "/org/cinnamon/desktop/wm/preferences/", "key": "audible-bell", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.Marco.general", "path": "/org/mate/marco/general/", "key": "audible-bell", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kaccessrc", "section": "Bell", "key": "SystemBell", "value": "false"},
+        {"op": "keyValue", "file": "/etc/inputrc", "key": "set bell-style", "format": "space", "value": "none"},
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-bip.conf", "content": "blacklist pcspkr\n"}
+      ],
+      "source": "schémas wm.preferences ; kaccessrc (kcfg) ; man readline"
+    },
+    {
+      "id": "sound.no-codec-sleep",
+      "name": "Carte son toujours active",
+      "category": "Son",
+      "risk": "safe",
+      "notes": "Supprime le claquement au début d'un son.",
+      "operations": [
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-son.conf", "content": "options snd_hda_intel power_save=0 power_save_controller=N\n"}
+      ],
+      "source": "documentation du noyau (sound/designs/powersave)"
+    },
+    {
+      "id": "sound.no-event-sounds",
+      "name": "Désactiver les sons du bureau",
+      "category": "Son",
+      "risk": "safe",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.sound", "path": "/org/gnome/desktop/sound/", "key": "event-sounds", "value": "false"},
+        {"op": "dconf", "desktops": ["gnome"], "db": "greeter", "schema": "org.gnome.desktop.sound", "path": "/org/gnome/desktop/sound/", "key": "event-sounds", "value": "false"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.sound", "path": "/org/cinnamon/desktop/sound/", "key": "event-sounds", "value": "false"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.sound", "path": "/org/mate/desktop/sound/", "key": "event-sounds", "value": "false"},
+        {"op": "ini", "desktops": ["kde"], "file": "/etc/xdg/kdeglobals", "section": "Sounds", "key": "Enable", "value": "false"},
+        {"op": "xfconf", "desktops": ["xfce"], "channel": "xsettings", "property": "/Net/EnableEventSounds", "type": "bool", "value": "false"}
+      ],
+      "source": "schémas sound ; canal xsettings ; kdeglobals : documentation KDE"
+    },
+    {
+      "id": "sound.over-amplification",
+      "name": "Volume au-delà de 100 %",
+      "category": "Son",
+      "risk": "safe",
+      "notes": "Le son peut saturer.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.sound", "path": "/org/gnome/desktop/sound/", "key": "allow-volume-above-100-percent", "value": "true"},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.sound", "path": "/org/cinnamon/desktop/sound/", "key": "allow-amplified-volume", "value": "true"},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.sound", "path": "/org/mate/desktop/sound/", "key": "volume-overamplifiable", "value": "true"}
+      ],
+      "source": "schémas sound"
+    },
+    {
+      "id": "terminal.case-insensitive-completion",
+      "name": "Complétion sans tenir compte des majuscules",
+      "category": "Terminal",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/inputrc", "key": "set completion-ignore-case", "format": "space", "value": "on"}
+      ],
+      "source": "man readline"
+    },
+    {
+      "id": "terminal.color-prompt",
+      "name": "Invite en couleur",
+      "category": "Terminal",
+      "risk": "safe",
+      "notes": "Pour les comptes créés ensuite.",
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/skel/.bashrc", "key": "force_color_prompt", "format": "plain", "value": "yes"}
+      ],
+      "source": "/etc/skel/.bashrc"
+    },
+    {
+      "id": "terminal.console-message",
+      "name": "Message avant la connexion en console",
+      "category": "Terminal",
+      "risk": "safe",
+      "input": {"type": "text", "example": "Poste réservé au personnel"},
+      "operations": [
+        {"op": "file", "path": "/etc/issue", "content": "{}\n"},
+        {"op": "file", "path": "/etc/issue.net", "content": "{}\n"}
+      ],
+      "source": "man issue"
+    },
+    {
+      "id": "terminal.editor",
+      "name": "Éditeur de texte par défaut",
+      "category": "Terminal",
+      "risk": "safe",
+      "notes": "L'éditeur doit être installé.",
+      "input": {"type": "choice", "default": "nano", "choices": [{"value": "nano", "label": "nano"}, {"value": "vim", "label": "Vim"}, {"value": "vi", "label": "vi"}, {"value": "emacs", "label": "Emacs"}]},
+      "operations": [
+        {"op": "keyValue", "file": "/etc/environment", "key": "EDITOR", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "file": "/etc/environment", "key": "VISUAL", "format": "plain", "value": "{}"}
+      ],
+      "source": "man environment(5)"
+    },
+    {
+      "id": "terminal.history-search",
+      "name": "Flèches : chercher dans l'historique",
+      "category": "Terminal",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/inputrc", "key": "\"\\e[A\"", "format": "colon", "value": "history-search-backward"},
+        {"op": "keyValue", "file": "/etc/inputrc", "key": "\"\\e[B\"", "format": "colon", "value": "history-search-forward"}
+      ],
+      "source": "man readline"
+    },
+    {
+      "id": "terminal.history-size",
+      "name": "Lignes gardées dans l'historique",
+      "category": "Terminal",
+      "risk": "safe",
+      "notes": "Pour les comptes créés ensuite.",
+      "input": {"type": "integer", "default": "100000", "min": 100, "max": 10000000},
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/skel/.bashrc", "key": "HISTSIZE", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/skel/.bashrc", "key": "HISTFILESIZE", "format": "plain", "value": "{}"},
+        {"op": "file", "families": ["fedora", "rhel", "suse", "arch"], "path": "/etc/profile.d/ntlike-historique.sh", "content": "HISTSIZE={}\nHISTFILESIZE={}\n"}
+      ],
+      "source": "/etc/skel/.bashrc ; man bash"
+    },
+    {
+      "id": "terminal.idle-logout",
+      "name": "Fermer un terminal inactif",
+      "category": "Terminal",
+      "risk": "caution",
+      "notes": "Sessions de connexion et SSH.",
+      "input": {"type": "choice", "default": "900", "choices": [{"value": "300", "label": "5 min"}, {"value": "600", "label": "10 min"}, {"value": "900", "label": "15 min"}, {"value": "1800", "label": "30 min"}, {"value": "3600", "label": "1 h"}, {"value": "7200", "label": "2 h"}]},
+      "operations": [
+        {"op": "file", "path": "/etc/profile.d/ntlike-inactivite.sh", "content": "TMOUT={}\nreadonly TMOUT\nexport TMOUT\n"}
+      ],
+      "source": "man bash (TMOUT)"
+    },
+    {
+      "id": "terminal.no-system-summary",
+      "name": "Ne pas afficher l'état du système à la connexion",
+      "category": "Terminal",
+      "risk": "safe",
+      "operations": [
+        {"op": "mode", "families": ["ubuntu"], "path": "/etc/update-motd.d/50-landscape-sysinfo", "mode": "0644"}
+      ],
+      "source": "paquet landscape-common"
+    },
+    {
+      "id": "terminal.silent-login",
+      "name": "Connexion silencieuse",
+      "category": "Terminal",
+      "risk": "safe",
+      "notes": "Pour les comptes créés ensuite.",
+      "operations": [
+        {"op": "file", "path": "/etc/skel/.hushlogin", "content": ""}
+      ],
+      "source": "man login (hushlogin)"
+    },
+    {
+      "id": "terminal.welcome-message",
+      "name": "Message après la connexion",
+      "category": "Terminal",
+      "risk": "safe",
+      "input": {"type": "text", "example": "Serveur de production"},
+      "operations": [
+        {"op": "file", "path": "/etc/motd", "content": "{}\n"}
+      ],
+      "source": "man motd"
+    },
+    {
+      "id": "network.bbr",
+      "name": "Contrôle de congestion BBR",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {"op": "sysctl", "key": "net.core.default_qdisc", "value": "fq"},
+        {"op": "sysctl", "key": "net.ipv4.tcp_congestion_control", "value": "bbr"},
+        {"op": "file", "path": "/etc/modules-load.d/ntlike-bbr.conf", "content": "tcp_bbr\n"}
+      ],
+      "source": "docs.kernel.org ; config du noyau d'Ubuntu (module tcp_bbr)"
+    },
+    {
+      "id": "network.classic-interface-names",
+      "name": "Noms d'interface classiques (eth0)",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "L'ordre peut changer avec plusieurs cartes.",
+      "operations": [
+        {"op": "kernelArgument", "add": "net.ifnames=0"},
+        {"op": "kernelArgument", "add": "biosdevname=0"}
+      ],
+      "source": "man systemd.net-naming-scheme"
+    },
+    {
+      "id": "network.disable-ipv6",
+      "name": "Désactiver IPv6",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Quelques logiciels attendent IPv6 sur la machine elle-même.",
+      "operations": [
+        {"op": "kernelArgument", "add": "ipv6.disable=1"}
+      ],
+      "source": "docs.kernel.org (networking/ipv6)"
+    },
+    {
+      "id": "network.dns-over-tls",
+      "name": "Chiffrer les requêtes DNS",
+      "category": "Réseau",
+      "risk": "caution",
+      "input": {"type": "choice", "default": "opportunistic", "choices": [{"value": "opportunistic", "label": "Si le serveur le permet"}, {"value": "yes", "label": "Toujours"}]},
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSOverTLS", "value": "{}"}
+      ],
+      "source": "man resolved.conf"
+    },
+    {
+      "id": "network.dns-servers",
+      "name": "Serveurs DNS",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Les noms propres au réseau local ne sont plus trouvés.",
+      "input": {"type": "text", "example": "9.9.9.9 149.112.112.112", "pattern": "^[0-9A-Fa-f.:#%a-z -]+$"},
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNS", "value": "{}"},
+        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "Domains", "value": "~."}
+      ],
+      "source": "man resolved.conf"
+    },
+    {
+      "id": "network.dnssec",
+      "name": "Vérifier les réponses DNS (DNSSEC)",
+      "category": "Réseau",
+      "risk": "caution",
+      "input": {"type": "choice", "default": "allow-downgrade", "choices": [{"value": "allow-downgrade", "label": "Si le serveur le permet"}, {"value": "yes", "label": "Toujours"}]},
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSSEC", "value": "{}"}
+      ],
+      "source": "man resolved.conf"
+    },
+    {
+      "id": "network.ignore-ping",
+      "name": "Ne pas répondre au ping",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Une supervision par ping croit la machine arrêtée.",
+      "operations": [
+        {"op": "sysctl", "key": "net.ipv4.icmp_echo_ignore_all", "value": "1"},
+        {"op": "sysctl", "key": "net.ipv6.icmp.echo_ignore_all", "value": "1"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl)"
+    },
+    {
+      "id": "network.large-buffers",
+      "name": "Grands tampons réseau",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {"op": "sysctl", "key": "net.core.rmem_max", "value": "16777216"},
+        {"op": "sysctl", "key": "net.core.wmem_max", "value": "16777216"},
+        {"op": "sysctl", "key": "net.ipv4.tcp_rmem", "value": "4096 131072 16777216"},
+        {"op": "sysctl", "key": "net.ipv4.tcp_wmem", "value": "4096 65536 16777216"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl)"
+    },
+    {
+      "id": "network.low-ports",
+      "name": "Ports sous 1024 sans droit d'administrateur",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Utile à Podman sans root.",
+      "operations": [
+        {"op": "sysctl", "key": "net.ipv4.ip_unprivileged_port_start", "value": "80"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl)"
+    },
+    {
+      "id": "network.mtu-probing",
+      "name": "Trouver seul la taille des paquets (VPN)",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {"op": "sysctl", "key": "net.ipv4.tcp_mtu_probing", "value": "1"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl)"
+    },
+    {
+      "id": "network.no-boot-wait",
+      "name": "Ne pas attendre le réseau au démarrage",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Un partage réseau monté au démarrage peut manquer.",
+      "operations": [
+        {"op": "unit", "name": "systemd-networkd-wait-online.service", "state": "masked"},
+        {"op": "unit", "name": "NetworkManager-wait-online.service", "state": "masked"}
+      ],
+      "source": "unités des images"
+    },
+    {
+      "id": "network.no-llmnr",
+      "name": "Désactiver LLMNR",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "LLMNR", "value": "no"}
+      ],
+      "source": "man resolved.conf"
+    },
+    {
+      "id": "network.no-local-resolver",
+      "name": "Libérer le port DNS local",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Pour installer un serveur DNS sur la machine.",
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "DNSStubListener", "value": "no"},
+        {"op": "link", "exists": "/usr/lib/systemd/systemd-resolved", "path": "/etc/resolv.conf", "target": "/run/systemd/resolve/resolv.conf"}
+      ],
+      "source": "man systemd-resolved"
+    },
+    {
+      "id": "network.no-mdns",
+      "name": "Désactiver la découverte du réseau local (mDNS)",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Imprimantes et partages ne sont plus trouvés seuls.",
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/resolved.conf.d/zz-ntlike.conf", "section": "Resolve", "key": "MulticastDNS", "value": "no"},
+        {"op": "unit", "name": "avahi-daemon.service", "state": "masked"},
+        {"op": "unit", "name": "avahi-daemon.socket", "state": "masked"}
+      ],
+      "source": "man resolved.conf ; paquet avahi-daemon"
+    },
+    {
+      "id": "network.prefer-ipv4",
+      "name": "Préférer IPv4",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/gai.conf", "key": "precedence ::ffff:0:0/96", "format": "space", "value": "100"}
+      ],
+      "source": "man gai.conf"
+    },
+    {
+      "id": "network.proxy",
+      "name": "Proxy du système",
+      "category": "Réseau",
+      "risk": "caution",
+      "input": {"type": "text", "example": "http://proxy.exemple:3128", "pattern": "^https?://[^ \"]+$"},
+      "operations": [
+        {"op": "keyValue", "file": "/etc/environment", "key": "http_proxy", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "file": "/etc/environment", "key": "https_proxy", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "file": "/etc/environment", "key": "HTTP_PROXY", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "file": "/etc/environment", "key": "HTTPS_PROXY", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "file": "/etc/environment", "key": "no_proxy", "format": "plain", "value": "localhost,127.0.0.1,::1"},
+        {"op": "keyValue", "file": "/etc/environment", "key": "NO_PROXY", "format": "plain", "value": "localhost,127.0.0.1,::1"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Acquire::http::Proxy", "format": "apt", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/apt/apt.conf.d/zz-ntlike", "key": "Acquire::https::Proxy", "format": "apt", "value": "{}"},
+        {"op": "ini", "families": ["fedora", "rhel"], "file": "/etc/dnf/dnf.conf", "section": "main", "key": "proxy", "value": "{}"}
+      ],
+      "source": "man apt.conf ; man dnf.conf"
+    },
+    {
+      "id": "network.proxy-script",
+      "name": "Proxy par script automatique (PAC)",
+      "category": "Réseau",
+      "risk": "caution",
+      "input": {"type": "text", "example": "http://wpad.exemple/proxy.pac", "pattern": "^https?://[^ '\"]+$"},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.system.proxy", "path": "/system/proxy/", "key": "mode", "value": "'auto'"},
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.system.proxy", "path": "/system/proxy/", "key": "autoconfig-url", "value": "'{}'"},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/Proxy/Mode", "value": "autoConfig"},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/Proxy/AutoConfigURL", "value": "{}"}
+      ],
+      "source": "schéma org.gnome.system.proxy ; stratégies de Firefox"
+    },
+    {
+      "id": "network.routing",
+      "name": "Faire suivre les paquets entre interfaces",
+      "category": "Réseau",
+      "risk": "caution",
+      "operations": [
+        {"op": "sysctl", "key": "net.ipv4.ip_forward", "value": "1"},
+        {"op": "sysctl", "key": "net.ipv6.conf.all.forwarding", "value": "1"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl)"
+    },
+    {
+      "id": "network.stable-ipv6-address",
+      "name": "Adresse IPv6 fixe",
+      "category": "Réseau",
+      "risk": "safe",
+      "notes": "Sans adresse temporaire : utile à un serveur, moins discret.",
+      "operations": [
+        {"op": "sysctl", "key": "net.ipv6.conf.all.use_tempaddr", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv6.conf.default.use_tempaddr", "value": "0"},
+        {"op": "ini", "file": "/etc/NetworkManager/conf.d/zz-ntlike.conf", "section": "connection", "key": "ipv6.ip6-privacy", "value": "0"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl) ; man nm-settings"
+    },
+    {
+      "id": "network.tcp-fast-open",
+      "name": "Ouverture rapide des connexions TCP",
+      "category": "Réseau",
+      "risk": "safe",
+      "operations": [
+        {"op": "sysctl", "key": "net.ipv4.tcp_fastopen", "value": "3"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl)"
+    },
+    {
+      "id": "network.wifi-country",
+      "name": "Pays du Wi-Fi",
+      "category": "Réseau",
+      "risk": "safe",
+      "notes": "Ouvre les canaux autorisés dans le pays.",
+      "input": {"type": "text", "example": "FR", "pattern": "^[A-Z]{2}$"},
+      "operations": [
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-wifi.conf", "content": "options cfg80211 ieee80211_regdom={}\n"}
+      ],
+      "source": "wireless.docs.kernel.org (regulatory)"
+    },
+    {
+      "id": "ssh.allowed-groups",
+      "name": "Groupes autorisés en SSH",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "notes": "Les autres comptes n'entrent plus.",
+      "input": {"type": "text", "example": "sudo", "pattern": "^[A-Za-z0-9_.@\\\\ -]+$"},
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "AllowGroups", "format": "space", "value": "{}"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.banner",
+      "name": "Message avant la connexion SSH",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "input": {"type": "text", "example": "Accès réservé"},
+      "operations": [
+        {"op": "file", "path": "/etc/ssh/ntlike-message", "content": "{}\n"},
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "Banner", "format": "space", "value": "/etc/ssh/ntlike-message"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.drop-dead-sessions",
+      "name": "Fermer les connexions perdues",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "ClientAliveInterval", "format": "space", "value": "60"},
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "ClientAliveCountMax", "format": "space", "value": "3"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.enable",
+      "name": "Serveur SSH",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "operations": [
+        {"op": "package", "families": ["debian", "fedora", "rhel"], "install": ["openssh-server"]},
+        {"op": "package", "families": ["arch", "suse"], "install": ["openssh"]},
+        {"op": "unit", "families": ["debian"], "name": "ssh.socket", "state": "enabled"},
+        {"op": "unit", "families": ["debian"], "name": "ssh.service", "state": "enabled"},
+        {"op": "unit", "families": ["fedora", "rhel", "suse", "arch"], "name": "sshd.service", "state": "enabled"}
+      ],
+      "source": "paquet openssh-server"
+    },
+    {
+      "id": "ssh.fewer-attempts",
+      "name": "Limiter les essais de connexion",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "MaxAuthTries", "format": "space", "value": "3"},
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "LoginGraceTime", "format": "space", "value": "30"},
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "MaxStartups", "format": "space", "value": "10:30:60"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.keys-only",
+      "name": "Clés seulement, pas de mot de passe",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "notes": "Sans clé enregistrée, plus d'accès à distance.",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "PasswordAuthentication", "format": "space", "value": "no"},
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "KbdInteractiveAuthentication", "format": "space", "value": "no"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.no-forwarding",
+      "name": "Interdire les tunnels SSH",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "notes": "VS Code à distance et ProxyJump ne marchent plus.",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "DisableForwarding", "format": "space", "value": "yes"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.no-root",
+      "name": "Interdire root en SSH",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "PermitRootLogin", "format": "space", "value": "no"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.no-x11",
+      "name": "Pas de fenêtres à distance (X11)",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "X11Forwarding", "format": "space", "value": "no"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.port",
+      "name": "Port SSH",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "notes": "À ouvrir aussi dans le pare-feu, et dans SELinux sur Fedora et RHEL.",
+      "input": {"type": "integer", "default": "2222", "min": 1, "max": 65535},
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "Port", "format": "space", "value": "{}"}
+      ],
+      "source": "man sshd_config ; sshd-socket-generator d'Ubuntu"
+    },
+    {
+      "id": "ssh.root-by-key",
+      "name": "Root en SSH par clé seulement",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "PermitRootLogin", "format": "space", "value": "prohibit-password"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "ssh.strong-algorithms",
+      "name": "Chiffrement SSH récent seulement",
+      "category": "Accès à distance",
+      "risk": "caution",
+      "notes": "Les clients anciens sont refusés.",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "Ciphers", "format": "space", "value": "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr"},
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "MACs", "format": "space", "value": "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com"},
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "KexAlgorithms", "format": "space", "value": "sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512"}
+      ],
+      "source": "ssh -Q cipher, mac, kex sur les deux versions"
+    },
+    {
+      "id": "ssh.verbose-log",
+      "name": "Journal SSH détaillé",
+      "category": "Accès à distance",
+      "risk": "safe",
+      "notes": "Note l'empreinte de la clé utilisée.",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/ssh/sshd_config.d/00-ntlike.conf", "key": "LogLevel", "format": "space", "value": "VERBOSE"}
+      ],
+      "source": "man sshd_config"
+    },
+    {
+      "id": "kernel.disk-scheduler",
+      "name": "Ordonnanceur des disques SSD",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "none", "choices": [{"value": "none", "label": "Aucun"}, {"value": "mq-deadline", "label": "mq-deadline"}, {"value": "bfq", "label": "BFQ"}, {"value": "kyber", "label": "Kyber"}]},
+      "operations": [
+        {"op": "file", "path": "/etc/udev/rules.d/60-ntlike-disques.rules", "content": "ACTION==\"add|change\", KERNEL==\"sd[a-z]*|nvme[0-9]*n[0-9]*|vd[a-z]*\", ENV{DEVTYPE}==\"disk\", ATTR{queue/rotational}==\"0\", ATTR{queue/scheduler}=\"{}\"\n"}
+      ],
+      "source": "docs.kernel.org (block/switching-sched)"
+    },
+    {
+      "id": "kernel.early-writeback",
+      "name": "Écrire plus tôt sur le disque",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "notes": "Évite les blocages à la copie vers une clé USB.",
+      "operations": [
+        {"op": "sysctl", "key": "vm.dirty_background_bytes", "value": "67108864"},
+        {"op": "sysctl", "key": "vm.dirty_bytes", "value": "268435456"}
+      ],
+      "source": "docs.kernel.org (sysctl/vm)"
+    },
+    {
+      "id": "kernel.file-watches",
+      "name": "Surveiller plus de fichiers à la fois",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "notes": "Outils de développement, synchronisation.",
+      "operations": [
+        {"op": "sysctl", "key": "fs.inotify.max_user_watches", "value": "1048576"},
+        {"op": "sysctl", "key": "fs.inotify.max_user_instances", "value": "1024"}
+      ],
+      "source": "man inotify"
+    },
+    {
+      "id": "kernel.huge-pages",
+      "name": "Grandes pages transparentes",
+      "category": "Mémoire et noyau",
+      "risk": "caution",
+      "input": {"type": "choice", "default": "madvise", "choices": [{"value": "always", "label": "Toujours"}, {"value": "madvise", "label": "À la demande"}, {"value": "never", "label": "Jamais"}]},
+      "operations": [
+        {"op": "kernelArgument", "add": "transparent_hugepage={}"}
+      ],
+      "source": "docs.kernel.org (admin-guide/mm/transhuge)"
+    },
+    {
+      "id": "kernel.keep-file-cache",
+      "name": "Garder plus longtemps la liste des fichiers en mémoire",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "operations": [
+        {"op": "sysctl", "key": "vm.vfs_cache_pressure", "value": "50"}
+      ],
+      "source": "docs.kernel.org (sysctl/vm)"
+    },
+    {
+      "id": "kernel.memory-maps",
+      "name": "Zones de mémoire par programme",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "notes": "Jeux, Elasticsearch.",
+      "operations": [
+        {"op": "sysctl", "key": "vm.max_map_count", "value": "1048576"}
+      ],
+      "source": "docs.kernel.org (sysctl/vm)"
+    },
+    {
+      "id": "kernel.no-early-kill",
+      "name": "Ne pas fermer d'application quand la mémoire manque",
+      "category": "Mémoire et noyau",
+      "risk": "caution",
+      "notes": "Le poste peut se figer avant que le noyau n'agisse.",
+      "operations": [
+        {"op": "unit", "name": "systemd-oomd.service", "state": "masked"},
+        {"op": "unit", "name": "systemd-oomd.socket", "state": "masked"}
+      ],
+      "source": "man systemd-oomd"
+    },
+    {
+      "id": "kernel.no-mitigations",
+      "name": "Retirer les protections du processeur",
+      "category": "Mémoire et noyau",
+      "risk": "dangerous",
+      "notes": "Plus rapide, mais un programme peut lire la mémoire des autres.",
+      "operations": [
+        {"op": "kernelArgument", "add": "mitigations=off"}
+      ],
+      "source": "docs.kernel.org (kernel-parameters, mitigations)"
+    },
+    {
+      "id": "kernel.no-nmi-watchdog",
+      "name": "Arrêter la surveillance NMI",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "notes": "Un peu moins de consommation.",
+      "operations": [
+        {"op": "sysctl", "key": "kernel.nmi_watchdog", "value": "0"}
+      ],
+      "source": "docs.kernel.org (sysctl/kernel)"
+    },
+    {
+      "id": "kernel.no-zram",
+      "name": "Désactiver la mémoire compressée",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "operations": [
+        {"op": "file", "path": "/etc/systemd/zram-generator.conf", "content": ""}
+      ],
+      "source": "man zram-generator.conf (un fichier vide désactive)"
+    },
+    {
+      "id": "kernel.open-files",
+      "name": "Fichiers ouverts par programme",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "notes": "Bases de données, serveurs Web.",
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/system.conf.d/zz-ntlike.conf", "section": "Manager", "key": "DefaultLimitNOFILE", "value": "65536:1048576"},
+        {"op": "ini", "file": "/etc/systemd/user.conf.d/zz-ntlike.conf", "section": "Manager", "key": "DefaultLimitNOFILE", "value": "65536:1048576"},
+        {"op": "file", "path": "/etc/security/limits.d/ntlike-fichiers.conf", "content": "* soft nofile 65536\n* hard nofile 1048576\nroot soft nofile 65536\nroot hard nofile 1048576\n"}
+      ],
+      "source": "man systemd-system.conf ; man limits.conf"
+    },
+    {
+      "id": "kernel.preemption",
+      "name": "Réactivité du noyau",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "full", "choices": [{"value": "full", "label": "Réactif"}, {"value": "voluntary", "label": "Équilibré"}, {"value": "none", "label": "Débit"}]},
+      "operations": [
+        {"op": "kernelArgument", "add": "preempt={}"}
+      ],
+      "source": "docs.kernel.org (kernel-parameters, preempt)"
+    },
+    {
+      "id": "kernel.reboot-on-panic",
+      "name": "Redémarrer après une erreur du noyau",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "10", "min": 1, "max": 300, "unit": "secondes"},
+      "operations": [
+        {"op": "sysctl", "key": "kernel.panic", "value": "{}"},
+        {"op": "sysctl", "key": "kernel.panic_on_oops", "value": "1"}
+      ],
+      "source": "docs.kernel.org (sysctl/kernel)"
+    },
+    {
+      "id": "kernel.swappiness",
+      "name": "Usage de la mémoire d'échange",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "notes": "60 par défaut ; 10 garde les programmes en mémoire, 180 convient à zram.",
+      "input": {"type": "integer", "default": "10", "min": 0, "max": 200},
+      "operations": [
+        {"op": "sysctl", "key": "vm.swappiness", "value": "{}"}
+      ],
+      "source": "docs.kernel.org (sysctl/vm)"
+    },
+    {
+      "id": "kernel.sysrq",
+      "name": "Touches magiques (SysRq)",
+      "category": "Mémoire et noyau",
+      "risk": "caution",
+      "input": {"type": "choice", "default": "1", "choices": [{"value": "0", "label": "Désactivées"}, {"value": "176", "label": "Synchroniser et redémarrer"}, {"value": "1", "label": "Toutes"}]},
+      "operations": [
+        {"op": "sysctl", "key": "kernel.sysrq", "value": "{}"}
+      ],
+      "source": "docs.kernel.org (admin-guide/sysrq)"
+    },
+    {
+      "id": "kernel.tmp-in-memory",
+      "name": "/tmp en mémoire",
+      "category": "Mémoire et noyau",
+      "risk": "caution",
+      "notes": "Déjà le cas sur Fedora et Debian 13 ; un gros fichier temporaire remplit la mémoire.",
+      "operations": [
+        {"op": "link", "exists": "/usr/share/systemd/tmp.mount", "path": "/etc/systemd/system/tmp.mount", "target": "/usr/share/systemd/tmp.mount"},
+        {"op": "link", "exists": "/usr/share/systemd/tmp.mount", "path": "/etc/systemd/system/local-fs.target.wants/tmp.mount", "target": "/usr/share/systemd/tmp.mount"}
+      ],
+      "source": "tmp.mount de systemd"
+    },
+    {
+      "id": "kernel.tmp-on-disk",
+      "name": "/tmp sur le disque",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "operations": [
+        {"op": "unit", "name": "tmp.mount", "state": "masked"}
+      ],
+      "source": "tmp.mount de systemd"
+    },
+    {
+      "id": "kernel.weekly-trim",
+      "name": "Nettoyer les SSD chaque semaine",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "unit", "name": "fstrim.timer", "state": "enabled"}
+      ],
+      "source": "paquet util-linux"
+    },
+    {
+      "id": "kernel.zram",
+      "name": "Mémoire compressée (zram)",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "notes": "Déjà active sur Fedora et Ubuntu 26.04.",
+      "operations": [
+        {"op": "package", "families": ["debian"], "install": ["systemd-zram-generator"]},
+        {"op": "package", "families": ["fedora", "rhel", "arch", "suse"], "install": ["zram-generator"]},
+        {"op": "ini", "file": "/etc/systemd/zram-generator.conf", "section": "zram0", "key": "zram-size", "value": "min(ram / 2, 8192)"},
+        {"op": "ini", "file": "/etc/systemd/zram-generator.conf", "section": "zram0", "key": "compression-algorithm", "value": "zstd"}
+      ],
+      "source": "man zram-generator.conf"
+    },
+    {
+      "id": "kernel.zswap",
+      "name": "Compresser avant d'écrire dans l'échange (zswap)",
+      "category": "Mémoire et noyau",
+      "risk": "safe",
+      "operations": [
+        {"op": "kernelArgument", "add": "zswap.enabled=1"}
+      ],
+      "source": "docs.kernel.org (admin-guide/mm/zswap)"
+    },
+    {
+      "id": "boot.find-other-systems",
+      "name": "Trouver les autres systèmes installés",
+      "category": "Démarrage",
+      "risk": "safe",
+      "operations": [
+        {"op": "grub", "key": "GRUB_DISABLE_OS_PROBER", "value": "false"},
+        {"op": "package", "families": ["debian", "fedora", "rhel", "arch"], "install": ["os-prober"]}
+      ],
+      "source": "manuel de GRUB"
+    },
+    {
+      "id": "boot.flat-menu",
+      "name": "Tous les noyaux dans le premier menu",
+      "category": "Démarrage",
+      "risk": "safe",
+      "operations": [
+        {"op": "grub", "key": "GRUB_DISABLE_SUBMENU", "value": "true"}
+      ],
+      "source": "/etc/grub.d/10_linux"
+    },
+    {
+      "id": "boot.graphical-mode",
+      "name": "Démarrer sur l'interface graphique",
+      "category": "Démarrage",
+      "risk": "safe",
+      "operations": [
+        {"op": "link", "path": "/etc/systemd/system/default.target", "target": "/usr/lib/systemd/system/graphical.target"}
+      ],
+      "source": "man systemctl (set-default)"
+    },
+    {
+      "id": "boot.kernel-arguments",
+      "name": "Paramètres du noyau",
+      "category": "Démarrage",
+      "risk": "risky",
+      "input": {"type": "text", "example": "nomodeset", "pattern": "^[^\"'`$\\\\]+$"},
+      "operations": [
+        {"op": "kernelArgument", "add": "{}"}
+      ],
+      "source": "docs.kernel.org (kernel-parameters)"
+    },
+    {
+      "id": "boot.menu-delay",
+      "name": "Attente du menu de démarrage",
+      "category": "Démarrage",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "3", "min": 0, "max": 60, "unit": "secondes"},
+      "operations": [
+        {"op": "grub", "key": "GRUB_TIMEOUT", "value": "{}"}
+      ],
+      "source": "manuel de GRUB"
+    },
+    {
+      "id": "boot.no-crash-kernel",
+      "name": "Ne pas réserver de mémoire pour l'analyse des pannes",
+      "category": "Démarrage",
+      "risk": "safe",
+      "notes": "Rend de 200 Mo à 4 Go selon la mémoire.",
+      "operations": [
+        {"op": "unit", "name": "kdump-tools.service", "state": "masked"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "kdump.service", "state": "masked"},
+        {"op": "kernelArgument", "remove": "crashkernel"}
+      ],
+      "source": "/etc/default/grub.d/kdump-tools.cfg (serveur 26.04)"
+    },
+    {
+      "id": "boot.no-recovery-entries",
+      "name": "Pas d'entrée de dépannage",
+      "category": "Démarrage",
+      "risk": "caution",
+      "operations": [
+        {"op": "grub", "key": "GRUB_DISABLE_RECOVERY", "value": "true"}
+      ],
+      "source": "manuel de GRUB"
+    },
+    {
+      "id": "boot.no-splash",
+      "name": "Pas d'image de démarrage",
+      "category": "Démarrage",
+      "risk": "safe",
+      "operations": [
+        {"op": "kernelArgument", "remove": "splash"},
+        {"op": "kernelArgument", "remove": "rhgb"}
+      ],
+      "source": "/etc/default/grub des deux images"
+    },
+    {
+      "id": "boot.no-wait-after-failure",
+      "name": "Attente après un démarrage raté",
+      "category": "Démarrage",
+      "risk": "safe",
+      "notes": "Sans ce réglage, Ubuntu attend 30 secondes.",
+      "input": {"type": "integer", "default": "5", "min": 0, "max": 60, "unit": "secondes"},
+      "operations": [
+        {"op": "grub", "families": ["ubuntu"], "key": "GRUB_RECORDFAIL_TIMEOUT", "value": "{}"}
+      ],
+      "source": "/etc/grub.d/00_header d'Ubuntu"
+    },
+    {
+      "id": "boot.quick-stop",
+      "name": "Attente avant de forcer l'arrêt d'un service",
+      "category": "Démarrage",
+      "risk": "caution",
+      "notes": "Une base de données peut avoir besoin de plus de temps.",
+      "input": {"type": "choice", "default": "15s", "choices": [{"value": "5s", "label": "5 s"}, {"value": "15s", "label": "15 s"}, {"value": "30s", "label": "30 s"}, {"value": "90s", "label": "90 s"}]},
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/system.conf.d/zz-ntlike.conf", "section": "Manager", "key": "DefaultTimeoutStopSec", "value": "{}"},
+        {"op": "ini", "file": "/etc/systemd/user.conf.d/zz-ntlike.conf", "section": "Manager", "key": "DefaultTimeoutStopSec", "value": "{}"}
+      ],
+      "source": "man systemd-system.conf"
+    },
+    {
+      "id": "boot.remember-last",
+      "name": "Reprendre le dernier choix du menu",
+      "category": "Démarrage",
+      "risk": "safe",
+      "notes": "Sans effet si /boot est sur LVM ou Btrfs.",
+      "operations": [
+        {"op": "grub", "key": "GRUB_DEFAULT", "value": "saved"},
+        {"op": "grub", "key": "GRUB_SAVEDEFAULT", "value": "true"}
+      ],
+      "source": "manuel de GRUB"
+    },
+    {
+      "id": "boot.repair-disk",
+      "name": "Réparer le disque sans question",
+      "category": "Démarrage",
+      "risk": "safe",
+      "operations": [
+        {"op": "kernelArgument", "add": "fsck.repair=yes"}
+      ],
+      "source": "man systemd-fsck@.service"
+    },
+    {
+      "id": "boot.resolution",
+      "name": "Résolution du menu de démarrage",
+      "category": "Démarrage",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "1920x1080", "choices": [{"value": "1024x768", "label": "1024 × 768"}, {"value": "1280x720", "label": "1280 × 720"}, {"value": "1920x1080", "label": "1920 × 1080"}, {"value": "2560x1440", "label": "2560 × 1440"}]},
+      "operations": [
+        {"op": "grub", "key": "GRUB_GFXMODE", "value": "{},auto"},
+        {"op": "grub", "key": "GRUB_GFXPAYLOAD_LINUX", "value": "keep"}
+      ],
+      "source": "manuel de GRUB"
+    },
+    {
+      "id": "boot.serial-console",
+      "name": "Console sur le port série",
+      "category": "Démarrage",
+      "risk": "safe",
+      "operations": [
+        {"op": "grub", "key": "GRUB_TERMINAL", "value": "console serial"},
+        {"op": "grub", "key": "GRUB_SERIAL_COMMAND", "value": "serial --speed=115200 --unit=0 --word=8 --parity=no --stop=1"},
+        {"op": "kernelArgument", "add": "console=tty0"},
+        {"op": "kernelArgument", "add": "console=ttyS0,115200n8"}
+      ],
+      "source": "manuel de GRUB ; docs.kernel.org (serial-console)"
+    },
+    {
+      "id": "boot.show-menu",
+      "name": "Toujours montrer le menu de démarrage",
+      "category": "Démarrage",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "5", "min": 1, "max": 60, "unit": "secondes"},
+      "operations": [
+        {"op": "grub", "key": "GRUB_TIMEOUT_STYLE", "value": "menu"},
+        {"op": "grub", "key": "GRUB_TIMEOUT", "value": "{}"}
+      ],
+      "source": "manuel de GRUB"
+    },
+    {
+      "id": "boot.show-messages",
+      "name": "Afficher les messages du démarrage",
+      "category": "Démarrage",
+      "risk": "safe",
+      "operations": [
+        {"op": "kernelArgument", "remove": "quiet"},
+        {"op": "kernelArgument", "remove": "splash"},
+        {"op": "kernelArgument", "remove": "rhgb"}
+      ],
+      "source": "docs.kernel.org (kernel-parameters, quiet)"
+    },
+    {
+      "id": "boot.silent",
+      "name": "Démarrage sans aucun message",
+      "category": "Démarrage",
+      "risk": "safe",
+      "operations": [
+        {"op": "kernelArgument", "add": "quiet"},
+        {"op": "kernelArgument", "add": "loglevel=3"},
+        {"op": "kernelArgument", "add": "rd.udev.log_level=3"},
+        {"op": "kernelArgument", "add": "vt.global_cursor_default=0"}
+      ],
+      "source": "docs.kernel.org (kernel-parameters) ; man systemd-udevd"
+    },
+    {
+      "id": "boot.text-mode",
+      "name": "Démarrer sans interface graphique",
+      "category": "Démarrage",
+      "risk": "caution",
+      "operations": [
+        {"op": "link", "path": "/etc/systemd/system/default.target", "target": "/usr/lib/systemd/system/multi-user.target"}
+      ],
+      "source": "man systemctl (set-default)"
+    },
+    {
+      "id": "logs.in-memory",
+      "name": "Journal en mémoire seulement",
+      "category": "Journaux",
+      "risk": "caution",
+      "notes": "Perdu à chaque redémarrage.",
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/journald.conf.d/zz-ntlike.conf", "section": "Journal", "key": "Storage", "value": "volatile"}
+      ],
+      "source": "man journald.conf"
+    },
+    {
+      "id": "logs.keep-for",
+      "name": "Durée du journal",
+      "category": "Journaux",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "1month", "choices": [{"value": "1week", "label": "1 semaine"}, {"value": "1month", "label": "1 mois"}, {"value": "3month", "label": "3 mois"}, {"value": "1year", "label": "1 an"}]},
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/journald.conf.d/zz-ntlike.conf", "section": "Journal", "key": "MaxRetentionSec", "value": "{}"}
+      ],
+      "source": "man journald.conf"
+    },
+    {
+      "id": "logs.maximum-size",
+      "name": "Taille maximale du journal",
+      "category": "Journaux",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "200M", "choices": [{"value": "50M", "label": "50 Mo"}, {"value": "200M", "label": "200 Mo"}, {"value": "500M", "label": "500 Mo"}, {"value": "1G", "label": "1 Go"}, {"value": "4G", "label": "4 Go"}]},
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/journald.conf.d/zz-ntlike.conf", "section": "Journal", "key": "SystemMaxUse", "value": "{}"}
+      ],
+      "source": "man journald.conf"
+    },
+    {
+      "id": "logs.no-activity-record",
+      "name": "Ne pas relever l'activité du système",
+      "category": "Journaux",
+      "risk": "safe",
+      "operations": [
+        {"op": "keyValue", "exists": "/etc/default/sysstat", "file": "/etc/default/sysstat", "key": "ENABLED", "format": "shell", "value": "false"},
+        {"op": "unit", "name": "sysstat-collect.timer", "state": "masked"},
+        {"op": "unit", "name": "sysstat-summary.timer", "state": "masked"}
+      ],
+      "source": "paquet sysstat"
+    },
+    {
+      "id": "logs.no-core-dumps",
+      "name": "Ne pas garder les images mémoire des plantages",
+      "category": "Journaux",
+      "risk": "safe",
+      "operations": [
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-coredump", "file": "/etc/systemd/coredump.conf.d/zz-ntlike.conf", "section": "Coredump", "key": "Storage", "value": "none"},
+        {"op": "ini", "exists": "/usr/lib/systemd/systemd-coredump", "file": "/etc/systemd/coredump.conf.d/zz-ntlike.conf", "section": "Coredump", "key": "ProcessSizeMax", "value": "0"},
+        {"op": "sysctl", "key": "fs.suid_dumpable", "value": "0"},
+        {"op": "file", "path": "/etc/security/limits.d/ntlike-plantages.conf", "content": "* hard core 0\n"}
+      ],
+      "source": "man coredump.conf ; man limits.conf"
+    },
+    {
+      "id": "logs.no-rsyslog",
+      "name": "Ne garder que le journal de systemd",
+      "category": "Journaux",
+      "risk": "safe",
+      "notes": "/var/log/syslog et auth.log ne sont plus remplis ; Fail2ban doit lire le journal.",
+      "operations": [
+        {"op": "unit", "name": "rsyslog.service", "state": "masked"},
+        {"op": "unit", "name": "syslog.socket", "state": "masked"},
+        {"op": "ini", "file": "/etc/systemd/journald.conf.d/zz-ntlike.conf", "section": "Journal", "key": "ForwardToSyslog", "value": "no"}
+      ],
+      "source": "unités des images ; man journald.conf"
+    },
+    {
+      "id": "logs.persistent",
+      "name": "Garder le journal après un redémarrage",
+      "category": "Journaux",
+      "risk": "safe",
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/journald.conf.d/zz-ntlike.conf", "section": "Journal", "key": "Storage", "value": "persistent"}
+      ],
+      "source": "man journald.conf"
+    },
+    {
+      "id": "logs.remote-server",
+      "name": "Envoyer les journaux à un serveur",
+      "category": "Journaux",
+      "risk": "safe",
+      "input": {"type": "text", "example": "journaux.exemple.fr", "pattern": "^[A-Za-z0-9.:-]+$"},
+      "operations": [
+        {"op": "package", "install": ["rsyslog"]},
+        {"op": "file", "path": "/etc/rsyslog.d/zz-ntlike.conf", "content": "*.* action(type=\"omfwd\" target=\"{}\" port=\"514\" protocol=\"tcp\" action.resumeRetryCount=\"-1\" queue.type=\"linkedList\" queue.size=\"50000\")\n"}
+      ],
+      "source": "rsyslog (omfwd)"
+    },
+    {
+      "id": "logs.rotation",
+      "name": "Semaines de journaux gardées",
+      "category": "Journaux",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "4", "min": 1, "max": 520},
+      "operations": [
+        {"op": "keyValue", "exists": "/etc/logrotate.conf", "file": "/etc/logrotate.conf", "key": "rotate", "format": "space", "value": "{}"}
+      ],
+      "source": "man logrotate"
+    },
+    {
+      "id": "flatpak.flathub",
+      "name": "Ajouter Flathub",
+      "category": "Snap et Flatpak",
+      "risk": "safe",
+      "operations": [
+        {"op": "package", "install": ["flatpak"]},
+        {"op": "command", "run": "flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo", "network": true}
+      ],
+      "source": "flathub.org/setup"
+    },
+    {
+      "id": "flatpak.host-files",
+      "name": "Les applications Flatpak voient le dossier personnel",
+      "category": "Snap et Flatpak",
+      "risk": "caution",
+      "operations": [
+        {"op": "ini", "file": "/var/lib/flatpak/overrides/global", "section": "Context", "key": "filesystems", "value": "home;"}
+      ],
+      "source": "man flatpak-override"
+    },
+    {
+      "id": "snap.block",
+      "name": "Empêcher l'installation de snapd",
+      "category": "Snap et Flatpak",
+      "risk": "caution",
+      "notes": "Sur Ubuntu, les paquets firefox et chromium-browser ne font qu'appeler snap.",
+      "operations": [
+        {"op": "file", "families": ["debian"], "path": "/etc/apt/preferences.d/ntlike-snapd", "content": "Package: snapd\nPin: release a=*\nPin-Priority: -10\n"}
+      ],
+      "source": "man apt_preferences"
+    },
+    {
+      "id": "snap.hold-updates",
+      "name": "Suspendre les mises à jour des snaps",
+      "category": "Snap et Flatpak",
+      "risk": "caution",
+      "notes": "Navigateur compris.",
+      "operations": [
+        {"op": "command", "families": ["ubuntu"], "exists": "/usr/bin/snap", "run": "snap refresh --hold", "firstBoot": true}
+      ],
+      "source": "man snap ; snapcraft.io/docs"
+    },
+    {
+      "id": "snap.update-window",
+      "name": "Heure des mises à jour des snaps",
+      "category": "Snap et Flatpak",
+      "risk": "safe",
+      "input": {"type": "text", "example": "sun,03:00-05:00", "pattern": "^[a-z0-9,:~/-]+$"},
+      "operations": [
+        {"op": "command", "families": ["ubuntu"], "exists": "/usr/bin/snap", "run": "snap set system refresh.timer={}", "firstBoot": true}
+      ],
+      "source": "snapcraft.io/docs/managing-updates"
+    },
+    {
+      "id": "firefox.ad-blocker",
+      "name": "Installer uBlock Origin",
+      "category": "Firefox",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/ExtensionSettings/uBlock0@raymondhill.net/installation_mode", "value": "normal_installed"},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/ExtensionSettings/uBlock0@raymondhill.net/install_url", "value": "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"}
+      ],
+      "source": "stratégies de Firefox (ExtensionSettings) ; addons.mozilla.org"
+    },
+    {
+      "id": "firefox.clear-on-close",
+      "name": "Tout effacer à la fermeture",
+      "category": "Firefox",
+      "risk": "caution",
+      "notes": "Sessions et historique compris.",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/SanitizeOnShutdown", "value": true}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.homepage",
+      "name": "Page d'accueil",
+      "category": "Firefox",
+      "risk": "safe",
+      "input": {"type": "text", "example": "https://intranet.exemple/", "pattern": "^https?://[^ \"]+$"},
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/Homepage/URL", "value": "{}"},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/Homepage/StartPage", "value": "homepage"}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.lock-settings",
+      "name": "Interdire about:config et les outils de développement",
+      "category": "Firefox",
+      "risk": "caution",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/BlockAboutConfig", "value": true},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DisableDeveloperTools", "value": true}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.network-dns",
+      "name": "Garder le DNS du réseau",
+      "category": "Firefox",
+      "risk": "safe",
+      "notes": "Nécessaire aux noms internes et au filtrage par DNS.",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DNSOverHTTPS/Enabled", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DNSOverHTTPS/Locked", "value": true}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-accounts",
+      "name": "Pas de compte Firefox ni de synchronisation",
+      "category": "Firefox",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DisableFirefoxAccounts", "value": true}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-ai",
+      "name": "Retirer les fonctions d'IA",
+      "category": "Firefox",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/GenerativeAI/Enabled", "value": false}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-extensions",
+      "name": "Interdire l'ajout d'extensions",
+      "category": "Firefox",
+      "risk": "caution",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/InstallAddonsPermission/Default", "value": false}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-pocket-screenshots",
+      "name": "Retirer les captures d'écran de Firefox",
+      "category": "Firefox",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DisableFirefoxScreenshots", "value": true}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-private-browsing",
+      "name": "Interdire la navigation privée",
+      "category": "Firefox",
+      "risk": "caution",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DisablePrivateBrowsing", "value": true}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-saved-passwords",
+      "name": "Ne pas proposer d'enregistrer les mots de passe",
+      "category": "Firefox",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/OfferToSaveLogins", "value": false}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-sponsored-content",
+      "name": "Retirer les contenus sponsorisés",
+      "category": "Firefox",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/FirefoxHome/SponsoredTopSites", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/FirefoxHome/SponsoredStories", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/FirefoxHome/Stories", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/FirefoxHome/Locked", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/FirefoxSuggest/SponsoredSuggestions", "value": false}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-telemetry",
+      "name": "Désactiver la télémétrie",
+      "category": "Firefox",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DisableTelemetry", "value": true},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DisableFirefoxStudies", "value": true},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/DisableDefaultBrowserAgent", "value": true}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "firefox.no-welcome-pages",
+      "name": "Pas de page de bienvenue ni de conseil",
+      "category": "Firefox",
+      "risk": "safe",
+      "recommended": true,
+      "operations": [
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/OverrideFirstRunPage", "value": ""},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/OverridePostUpdatePage", "value": ""},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/UserMessaging/ExtensionRecommendations", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/UserMessaging/FeatureRecommendations", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/UserMessaging/UrlbarInterventions", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/UserMessaging/SkipOnboarding", "value": true},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/UserMessaging/MoreFromMozilla", "value": false},
+        {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/UserMessaging/FirefoxLabs", "value": false}
+      ],
+      "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "security.allow-user-namespaces",
+      "name": "Autoriser les bacs à sable des applications téléchargées",
+      "category": "Sécurité",
+      "risk": "caution",
+      "notes": "AppImage et navigateurs hors dépôt sur Ubuntu 24.04 et suivants.",
+      "operations": [
+        {"op": "sysctl", "families": ["ubuntu"], "key": "kernel.apparmor_restrict_unprivileged_userns", "value": "0"}
+      ],
+      "source": "/usr/lib/sysctl.d/10-apparmor.conf d'Ubuntu"
+    },
+    {
+      "id": "security.cron-root-only",
+      "name": "Réserver cron à root",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {"op": "file", "path": "/etc/cron.allow", "mode": "0640", "content": "root\n"}
+      ],
+      "source": "man crontab"
+    },
+    {
+      "id": "security.crypto-policy",
+      "name": "Niveau de chiffrement du système",
+      "category": "Sécurité",
+      "risk": "caution",
+      "input": {"type": "choice", "default": "DEFAULT", "choices": [{"value": "DEFAULT", "label": "Normal"}, {"value": "LEGACY", "label": "Compatible avec les vieux serveurs"}, {"value": "FUTURE", "label": "Strict"}]},
+      "operations": [
+        {"op": "command", "families": ["fedora", "rhel"], "exists": "/usr/bin/update-crypto-policies", "run": "update-crypto-policies --set {}"}
+      ],
+      "source": "man update-crypto-policies"
+    },
+    {
+      "id": "security.debug-any-process",
+      "name": "Déboguer n'importe quel processus",
+      "category": "Sécurité",
+      "risk": "caution",
+      "notes": "gdb et strace s'attachent sans sudo.",
+      "operations": [
+        {"op": "sysctl", "key": "kernel.yama.ptrace_scope", "value": "0"}
+      ],
+      "source": "docs.kernel.org (LSM/Yama)"
+    },
+    {
+      "id": "security.firewall",
+      "name": "Pare-feu",
+      "category": "Sécurité",
+      "risk": "caution",
+      "notes": "Connexions entrantes refusées, SSH compris sur Debian et Ubuntu.",
+      "operations": [
+        {"op": "package", "families": ["debian"], "install": ["ufw"]},
+        {"op": "keyValue", "families": ["debian"], "file": "/etc/ufw/ufw.conf", "key": "ENABLED", "format": "plain", "value": "yes"},
+        {"op": "unit", "families": ["debian"], "name": "ufw.service", "state": "enabled"},
+        {"op": "package", "families": ["fedora", "rhel", "suse"], "install": ["firewalld"]},
+        {"op": "unit", "families": ["fedora", "rhel", "suse"], "name": "firewalld.service", "state": "enabled"}
+      ],
+      "source": "man ufw ; documentation firewalld"
+    },
+    {
+      "id": "security.firewall-ssh",
+      "name": "Laisser passer SSH dans le pare-feu",
+      "category": "Sécurité",
+      "risk": "safe",
+      "notes": "Déjà ouvert sur Fedora et RHEL.",
+      "operations": [
+        {"op": "command", "families": ["debian"], "exists": "/usr/sbin/ufw", "run": "ntl_setting_ufw limit 22/tcp"}
+      ],
+      "source": "man ufw (essais limités à 6 en 30 secondes)"
+    },
+    {
+      "id": "security.kernel-hardening",
+      "name": "Durcir le noyau",
+      "category": "Sécurité",
+      "risk": "caution",
+      "notes": "Analyse de performances et débogage du noyau réservés à root.",
+      "operations": [
+        {"op": "sysctl", "key": "kernel.kptr_restrict", "value": "2"},
+        {"op": "sysctl", "key": "kernel.dmesg_restrict", "value": "1"},
+        {"op": "sysctl", "key": "kernel.unprivileged_bpf_disabled", "value": "1"},
+        {"op": "sysctl", "key": "net.core.bpf_jit_harden", "value": "2"},
+        {"op": "sysctl", "key": "dev.tty.ldisc_autoload", "value": "0"},
+        {"op": "sysctl", "key": "kernel.perf_event_paranoid", "value": "3"},
+        {"op": "sysctl", "key": "fs.protected_fifos", "value": "2"},
+        {"op": "sysctl", "key": "fs.protected_regular", "value": "2"}
+      ],
+      "source": "docs.kernel.org (sysctl/kernel, sysctl/fs)"
+    },
+    {
+      "id": "security.kernel-lockdown",
+      "name": "Verrouiller le noyau",
+      "category": "Sécurité",
+      "risk": "risky",
+      "notes": "Un pilote non signé ne se charge plus.",
+      "operations": [
+        {"op": "kernelArgument", "add": "lockdown=integrity"}
+      ],
+      "source": "docs.kernel.org ; man kernel_lockdown"
+    },
+    {
+      "id": "security.login-lockout",
+      "name": "Bloquer un compte après des essais ratés",
+      "category": "Sécurité",
+      "risk": "caution",
+      "notes": "Débloqué après 15 minutes.",
+      "input": {"type": "integer", "default": "5", "min": 3, "max": 20, "unit": "essais"},
+      "operations": [
+        {"op": "ini", "file": "/etc/security/faillock.conf", "section": "", "key": "deny", "value": "{}"},
+        {"op": "ini", "file": "/etc/security/faillock.conf", "section": "", "key": "unlock_time", "value": "900"},
+        {"op": "file", "families": ["debian"], "path": "/usr/share/pam-configs/ntlike-faillock", "content": "Name: Blocage après des essais ratés\nDefault: no\nPriority: 0\nAuth-Type: Primary\nAuth:\n\t[default=die]\tpam_faillock.so authfail\n\tsufficient\tpam_faillock.so authsucc\n"},
+        {"op": "file", "families": ["debian"], "path": "/usr/share/pam-configs/ntlike-faillock-avant", "content": "Name: Contrôle des essais ratés\nDefault: no\nPriority: 1024\nAuth-Type: Primary\nAuth:\n\trequisite\tpam_faillock.so preauth\nAccount-Type: Primary\nAccount:\n\trequired\tpam_faillock.so\n"},
+        {"op": "command", "families": ["debian"], "run": "pam-auth-update --enable ntlike-faillock ntlike-faillock-avant"},
+        {"op": "package", "families": ["fedora", "rhel"], "install": ["authselect"]},
+        {"op": "command", "families": ["fedora", "rhel"], "run": "authselect current >/dev/null 2>&1 || for p in local minimal; do if [ -d /usr/share/authselect/default/$p ]; then authselect select $p --force --nobackup; break; fi; done; authselect enable-feature with-faillock"}
+      ],
+      "source": "man pam_faillock ; man pam-auth-update ; man authselect"
+    },
+    {
+      "id": "security.network-hardening",
+      "name": "Durcir le réseau",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {"op": "sysctl", "key": "net.ipv4.conf.all.accept_redirects", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv4.conf.default.accept_redirects", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv4.conf.all.send_redirects", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv4.conf.default.send_redirects", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv4.conf.all.accept_source_route", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv4.conf.default.accept_source_route", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv4.conf.all.secure_redirects", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv4.conf.default.secure_redirects", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv6.conf.all.accept_redirects", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv6.conf.default.accept_redirects", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv6.conf.all.accept_source_route", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv6.conf.default.accept_source_route", "value": "0"},
+        {"op": "sysctl", "key": "net.ipv4.tcp_syncookies", "value": "1"},
+        {"op": "sysctl", "key": "net.ipv4.icmp_echo_ignore_broadcasts", "value": "1"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl) ; recommandations CIS"
+    },
+    {
+      "id": "security.no-ctrl-alt-del",
+      "name": "Ignorer Ctrl+Alt+Suppr en console",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {"op": "unit", "name": "ctrl-alt-del.target", "state": "masked"},
+        {"op": "ini", "file": "/etc/systemd/system.conf.d/zz-ntlike.conf", "section": "Manager", "key": "CtrlAltDelBurstAction", "value": "none"}
+      ],
+      "source": "man systemd.special ; man systemd-system.conf"
+    },
+    {
+      "id": "security.no-dma-ports",
+      "name": "Bloquer FireWire et Thunderbolt",
+      "category": "Sécurité",
+      "risk": "caution",
+      "notes": "Les stations d'accueil Thunderbolt ne marchent plus.",
+      "operations": [
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-dma.conf", "content": "install firewire-core /bin/false\ninstall thunderbolt /bin/false\n"}
+      ],
+      "source": "man modprobe.d"
+    },
+    {
+      "id": "security.no-firewall",
+      "name": "Désactiver le pare-feu",
+      "category": "Sécurité",
+      "risk": "risky",
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "exists": "/etc/ufw/ufw.conf", "file": "/etc/ufw/ufw.conf", "key": "ENABLED", "format": "plain", "value": "no"},
+        {"op": "unit", "families": ["fedora", "rhel", "suse"], "name": "firewalld.service", "state": "masked"}
+      ],
+      "source": "man ufw ; documentation firewalld"
+    },
+    {
+      "id": "security.no-module-loading",
+      "name": "Interdire tout nouveau module après le démarrage",
+      "category": "Sécurité",
+      "risk": "risky",
+      "notes": "Tout matériel branché ensuite reste sans pilote.",
+      "operations": [
+        {"op": "sysctl", "key": "kernel.modules_disabled", "value": "1"}
+      ],
+      "source": "docs.kernel.org (sysctl/kernel)"
+    },
+    {
+      "id": "security.no-rare-filesystems",
+      "name": "Refuser les systèmes de fichiers rares",
+      "category": "Sécurité",
+      "risk": "safe",
+      "notes": "Dont les disques de Mac anciens (HFS).",
+      "operations": [
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-systemes-de-fichiers.conf", "content": "install cramfs /bin/false\ninstall freevxfs /bin/false\ninstall hfs /bin/false\ninstall hfsplus /bin/false\ninstall jffs2 /bin/false\n"}
+      ],
+      "source": "man modprobe.d ; recommandations CIS"
+    },
+    {
+      "id": "security.no-rare-protocols",
+      "name": "Refuser les protocoles réseau rares",
+      "category": "Sécurité",
+      "risk": "safe",
+      "operations": [
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-protocoles.conf", "content": "install dccp /bin/false\ninstall rds /bin/false\ninstall sctp /bin/false\ninstall tipc /bin/false\n"}
+      ],
+      "source": "man modprobe.d ; recommandations CIS"
+    },
+    {
+      "id": "security.no-usb-storage",
+      "name": "Refuser les clés et disques USB",
+      "category": "Sécurité",
+      "risk": "caution",
+      "notes": "Clavier et souris continuent de marcher.",
+      "operations": [
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-usb.conf", "content": "install usb-storage /bin/false\ninstall uas /bin/false\n"}
+      ],
+      "source": "man modprobe.d"
+    },
+    {
+      "id": "security.no-webcam",
+      "name": "Désactiver la webcam",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-webcam.conf", "content": "install uvcvideo /bin/false\n"}
+      ],
+      "source": "man modprobe.d (module uvcvideo)"
+    },
+    {
+      "id": "security.password-expiry",
+      "name": "Changer de mot de passe tous les",
+      "category": "Sécurité",
+      "risk": "caution",
+      "notes": "Pour les comptes créés ensuite.",
+      "input": {"type": "integer", "default": "365", "min": 1, "max": 99999, "unit": "jours"},
+      "operations": [
+        {"op": "keyValue", "file": "/etc/login.defs", "key": "PASS_MAX_DAYS", "format": "space", "value": "{}"},
+        {"op": "keyValue", "file": "/etc/login.defs", "key": "PASS_WARN_AGE", "format": "space", "value": "14"}
+      ],
+      "source": "man login.defs"
+    },
+    {
+      "id": "security.password-length",
+      "name": "Longueur minimale des mots de passe",
+      "category": "Sécurité",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "12", "min": 6, "max": 64},
+      "operations": [
+        {"op": "package", "families": ["debian"], "install": ["libpam-pwquality"]},
+        {"op": "ini", "file": "/etc/security/pwquality.conf.d/zz-ntlike.conf", "section": "", "key": "minlen", "value": "{}"}
+      ],
+      "source": "man pwquality.conf"
+    },
+    {
+      "id": "security.password-variety",
+      "name": "Mots de passe variés",
+      "category": "Sécurité",
+      "risk": "safe",
+      "notes": "Trois sortes parmi minuscules, majuscules, chiffres et signes.",
+      "operations": [
+        {"op": "package", "families": ["debian"], "install": ["libpam-pwquality"]},
+        {"op": "ini", "file": "/etc/security/pwquality.conf.d/zz-ntlike.conf", "section": "", "key": "minclass", "value": "3"}
+      ],
+      "source": "man pwquality.conf"
+    },
+    {
+      "id": "security.private-home",
+      "name": "Dossiers personnels privés",
+      "category": "Sécurité",
+      "risk": "safe",
+      "notes": "Pour les comptes créés ensuite.",
+      "operations": [
+        {"op": "keyValue", "file": "/etc/login.defs", "key": "HOME_MODE", "format": "space", "value": "0700"},
+        {"op": "keyValue", "families": ["debian"], "exists": "/etc/adduser.conf", "file": "/etc/adduser.conf", "key": "DIR_MODE", "format": "plain", "value": "0700"}
+      ],
+      "source": "man login.defs ; man adduser.conf"
+    },
+    {
+      "id": "security.private-new-files",
+      "name": "Nouveaux fichiers illisibles par les autres",
+      "category": "Sécurité",
+      "risk": "caution",
+      "input": {"type": "choice", "default": "027", "choices": [{"value": "027", "label": "Lisibles par le groupe"}, {"value": "077", "label": "Seulement par leur propriétaire"}]},
+      "operations": [
+        {"op": "keyValue", "file": "/etc/login.defs", "key": "UMASK", "format": "space", "value": "{}"}
+      ],
+      "source": "man login.defs ; man pam_umask"
+    },
+    {
+      "id": "security.restrict-su",
+      "name": "Réserver su aux administrateurs",
+      "category": "Sécurité",
+      "risk": "caution",
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "exists": "/etc/pam.d/su", "file": "/etc/pam.d/su", "key": "auth       required   pam_wheel.so", "format": "space", "value": "group=sudo"},
+        {"op": "keyValue", "families": ["fedora", "rhel"], "exists": "/etc/pam.d/su", "file": "/etc/pam.d/su", "key": "auth            required        pam_wheel.so", "format": "space", "value": "use_uid"}
+      ],
+      "source": "/etc/pam.d/su ; man pam_wheel"
+    },
+    {
+      "id": "security.selinux",
+      "name": "Mode de SELinux",
+      "category": "Sécurité",
+      "risk": "caution",
+      "input": {"type": "choice", "default": "permissive", "choices": [{"value": "enforcing", "label": "Bloquer"}, {"value": "permissive", "label": "Noter sans bloquer"}]},
+      "operations": [
+        {"op": "keyValue", "families": ["fedora", "rhel", "suse"], "file": "/etc/selinux/config", "key": "SELINUX", "format": "plain", "value": "{}"}
+      ],
+      "source": "man selinux_config"
+    },
+    {
+      "id": "security.sudo-log",
+      "name": "Journal des commandes sudo",
+      "category": "Sécurité",
+      "risk": "safe",
+      "notes": "Ubuntu 25.10 et suivants : sudo-rs ne le permet pas, le journal système garde les commandes.",
+      "operations": [
+        {"op": "file", "missing": "/usr/lib/cargo/bin/sudo", "path": "/etc/sudoers.d/zz-ntlike-journal", "mode": "0440", "content": "Defaults logfile=/var/log/sudo.log\n"}
+      ],
+      "source": "man sudoers ; refusé par sudo-rs 0.2.13"
+    },
+    {
+      "id": "security.sudo-memory",
+      "name": "Durée de validité de sudo",
+      "category": "Sécurité",
+      "risk": "safe",
+      "input": {"type": "integer", "default": "15", "min": 0, "max": 600, "unit": "minutes"},
+      "operations": [
+        {"op": "file", "path": "/etc/sudoers.d/zz-ntlike-duree", "mode": "0440", "content": "Defaults timestamp_timeout={}\n"}
+      ],
+      "source": "man sudoers ; accepté par sudo-rs 0.2.13"
+    },
+    {
+      "id": "security.sudo-without-password",
+      "name": "sudo sans mot de passe",
+      "category": "Sécurité",
+      "risk": "risky",
+      "operations": [
+        {"op": "file", "families": ["debian"], "path": "/etc/sudoers.d/zz-ntlike-sans-mot-de-passe", "mode": "0440", "content": "%sudo ALL=(ALL:ALL) NOPASSWD: ALL\n"},
+        {"op": "file", "families": ["fedora", "rhel", "suse", "arch"], "path": "/etc/sudoers.d/zz-ntlike-sans-mot-de-passe", "mode": "0440", "content": "%wheel ALL=(ALL:ALL) NOPASSWD: ALL\n"}
+      ],
+      "source": "man sudoers"
+    },
+    {
+      "id": "security.users-install-packages",
+      "name": "Installer des logiciels sans mot de passe",
+      "category": "Sécurité",
+      "risk": "risky",
+      "operations": [
+        {"op": "file", "path": "/etc/polkit-1/rules.d/40-ntlike-paquets.rules", "content": "polkit.addRule(function(action, subject) {\n  if (action.id.indexOf(\"org.freedesktop.packagekit.\") == 0 || action.id == \"io.snapcraft.snapd.manage\" || action.id.indexOf(\"org.freedesktop.Flatpak.\") == 0) {\n    if (subject.local && subject.active) return polkit.Result.YES;\n  }\n});\n"}
+      ],
+      "source": "man polkit ; actions des paquets packagekit, snapd et flatpak"
+    },
+    {
+      "id": "devices.bluetooth-off-at-start",
+      "name": "Bluetooth éteint au démarrage",
+      "category": "Périphériques",
+      "risk": "safe",
+      "operations": [
+        {"op": "ini", "exists": "/etc/bluetooth/main.conf", "file": "/etc/bluetooth/main.conf", "section": "Policy", "key": "AutoEnable", "value": "false"}
+      ],
+      "source": "/etc/bluetooth/main.conf"
+    },
+    {
+      "id": "devices.no-bluetooth",
+      "name": "Désactiver le Bluetooth",
+      "category": "Périphériques",
+      "risk": "caution",
+      "notes": "Clavier, souris et casque Bluetooth ne marchent plus.",
+      "operations": [
+        {"op": "unit", "name": "bluetooth.service", "state": "masked"},
+        {"op": "file", "path": "/etc/modprobe.d/ntlike-bluetooth.conf", "content": "install btusb /bin/false\ninstall bluetooth /bin/false\n"}
+      ],
+      "source": "paquet bluez ; man modprobe.d"
+    },
+    {
+      "id": "devices.no-network-printers",
+      "name": "Ne pas ajouter seules les imprimantes du réseau",
+      "category": "Périphériques",
+      "risk": "safe",
+      "operations": [
+        {"op": "unit", "name": "cups-browsed.service", "state": "masked"}
+      ],
+      "source": "paquet cups-browsed"
+    },
+    {
+      "id": "devices.no-printing",
+      "name": "Désactiver l'impression",
+      "category": "Périphériques",
+      "risk": "caution",
+      "operations": [
+        {"op": "unit", "name": "cups.service", "state": "masked"},
+        {"op": "unit", "name": "cups.socket", "state": "masked"},
+        {"op": "unit", "name": "cups.path", "state": "masked"},
+        {"op": "unit", "name": "cups-browsed.service", "state": "masked"}
+      ],
+      "source": "paquet cups-daemon"
+    },
+    {
+      "id": "devices.paper-size",
+      "name": "Format de papier",
+      "category": "Périphériques",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "a4", "choices": [{"value": "a4", "label": "A4"}, {"value": "letter", "label": "Letter"}]},
+      "operations": [
+        {"op": "file", "path": "/etc/papersize", "content": "{}\n"}
+      ],
+      "source": "man papersize"
+    },
+    {
+      "id": "devices.usb-always-powered",
+      "name": "Ne jamais endormir l'USB",
+      "category": "Périphériques",
+      "risk": "safe",
+      "notes": "Pour un périphérique USB qui se déconnecte.",
+      "operations": [
+        {"op": "kernelArgument", "add": "usbcore.autosuspend=-1"}
+      ],
+      "source": "docs.kernel.org (driver-api/usb/power-management)"
+    },
+    {
+      "id": "accounts.create-home-at-login",
+      "name": "Créer le dossier personnel à la première connexion",
+      "category": "Comptes",
+      "risk": "safe",
+      "notes": "Nécessaire aux comptes d'un domaine.",
+      "operations": [
+        {"op": "command", "families": ["debian"], "run": "pam-auth-update --enable mkhomedir"},
+        {"op": "package", "families": ["fedora", "rhel"], "install": ["authselect", "oddjob-mkhomedir"]},
+        {"op": "command", "families": ["fedora", "rhel"], "run": "authselect current >/dev/null 2>&1 || for p in local minimal; do if [ -d /usr/share/authselect/default/$p ]; then authselect select $p --force --nobackup; break; fi; done; authselect enable-feature with-mkhomedir"},
+        {"op": "unit", "families": ["fedora", "rhel"], "name": "oddjobd.service", "state": "enabled"},
+        {"op": "package", "families": ["suse"], "install": ["pam-config"]},
+        {"op": "command", "families": ["suse"], "run": "pam-config --add --mkhomedir"}
+      ],
+      "source": "man pam-auth-update ; man authselect ; man pam-config"
+    },
+    {
+      "id": "accounts.default-shell",
+      "name": "Interpréteur de commandes des nouveaux comptes",
+      "category": "Comptes",
+      "risk": "safe",
+      "notes": "À installer s'il manque.",
+      "input": {"type": "choice", "default": "/bin/bash", "choices": [{"value": "/bin/bash", "label": "bash"}, {"value": "/usr/bin/zsh", "label": "zsh"}, {"value": "/usr/bin/fish", "label": "fish"}]},
+      "operations": [
+        {"op": "keyValue", "file": "/etc/default/useradd", "key": "SHELL", "format": "plain", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "exists": "/etc/adduser.conf", "file": "/etc/adduser.conf", "key": "DSHELL", "format": "plain", "value": "{}"}
+      ],
+      "source": "man useradd ; man adduser.conf"
+    },
+    {
+      "id": "accounts.extra-groups",
+      "name": "Groupes des nouveaux comptes",
+      "category": "Comptes",
+      "risk": "safe",
+      "input": {"type": "text", "example": "cdrom audio video plugdev", "pattern": "^[a-z0-9_ -]+$"},
+      "operations": [
+        {"op": "keyValue", "families": ["debian"], "exists": "/etc/adduser.conf", "file": "/etc/adduser.conf", "key": "EXTRA_GROUPS", "format": "shell", "value": "{}"},
+        {"op": "keyValue", "families": ["debian"], "exists": "/etc/adduser.conf", "file": "/etc/adduser.conf", "key": "ADD_EXTRA_GROUPS", "format": "plain", "value": "1"}
+      ],
+      "source": "man adduser.conf"
+    },
+    {
+      "id": "shared.lock-dock",
+      "name": "Applications épinglées non modifiables",
+      "category": "Postes partagés",
+      "risk": "caution",
+      "input": {"type": "list", "example": "org.gnome.Nautilus.desktop", "pattern": "^[A-Za-z0-9._-]+\\.desktop$"},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.shell", "path": "/org/gnome/shell/", "key": "favorite-apps", "value": "[{}]", "lock": true}
+      ],
+      "source": "schéma org.gnome.shell ; verrou dconf"
+    },
+    {
+      "id": "shared.lock-wallpaper",
+      "name": "Fond d'écran imposé",
+      "category": "Postes partagés",
+      "risk": "caution",
+      "input": {"type": "text", "example": "/usr/share/backgrounds/fond.jpg", "pattern": "^/[^'\"]+$"},
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.background", "path": "/org/gnome/desktop/background/", "key": "picture-uri", "value": "'file://{}'", "lock": true},
+        {"op": "dconf", "desktops": ["gnome", "budgie"], "schema": "org.gnome.desktop.background", "path": "/org/gnome/desktop/background/", "key": "picture-uri-dark", "value": "'file://{}'", "lock": true},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.background", "path": "/org/cinnamon/desktop/background/", "key": "picture-uri", "value": "'file://{}'", "lock": true}
+      ],
+      "source": "schémas background ; verrou dconf"
+    },
+    {
+      "id": "shared.no-account-changes",
+      "name": "Interdire la gestion des comptes",
+      "category": "Postes partagés",
+      "risk": "caution",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.lockdown", "path": "/org/gnome/desktop/lockdown/", "key": "user-administration-disabled", "value": "true", "lock": true}
+      ],
+      "source": "schéma org.gnome.desktop.lockdown"
+    },
+    {
+      "id": "shared.no-command-line",
+      "name": "Interdire la ligne de commande",
+      "category": "Postes partagés",
+      "risk": "caution",
+      "notes": "Masque Alt+F2, pas un terminal déjà installé.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.lockdown", "path": "/org/gnome/desktop/lockdown/", "key": "disable-command-line", "value": "true", "lock": true},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.lockdown", "path": "/org/cinnamon/desktop/lockdown/", "key": "disable-command-line", "value": "true", "lock": true},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.lockdown", "path": "/org/mate/desktop/lockdown/", "key": "disable-command-line", "value": "true", "lock": true}
+      ],
+      "source": "schémas lockdown"
+    },
+    {
+      "id": "shared.no-printing",
+      "name": "Interdire l'impression",
+      "category": "Postes partagés",
+      "risk": "caution",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.lockdown", "path": "/org/gnome/desktop/lockdown/", "key": "disable-printing", "value": "true", "lock": true},
+        {"op": "dconf", "desktops": ["cinnamon"], "schema": "org.cinnamon.desktop.lockdown", "path": "/org/cinnamon/desktop/lockdown/", "key": "disable-printing", "value": "true", "lock": true},
+        {"op": "dconf", "desktops": ["mate"], "schema": "org.mate.lockdown", "path": "/org/mate/desktop/lockdown/", "key": "disable-printing", "value": "true", "lock": true}
+      ],
+      "source": "schémas lockdown"
+    },
+    {
+      "id": "shared.no-shutdown",
+      "name": "Interdire l'arrêt du poste aux utilisateurs",
+      "category": "Postes partagés",
+      "risk": "caution",
+      "operations": [
+        {"op": "file", "path": "/etc/polkit-1/rules.d/40-ntlike-arret.rules", "content": "polkit.addRule(function(action, subject) {\n  if (/^org\\.freedesktop\\.login1\\.(power-off|reboot|halt|suspend|hibernate)/.test(action.id) && !subject.isInGroup(\"sudo\") && !subject.isInGroup(\"wheel\")) return polkit.Result.NO;\n});\n"}
+      ],
+      "source": "man polkit ; actions de systemd-logind"
+    },
+    {
+      "id": "shared.read-only-usb",
+      "name": "Clés USB en lecture seule",
+      "category": "Postes partagés",
+      "risk": "caution",
+      "notes": "Seulement depuis le bureau GNOME.",
+      "operations": [
+        {"op": "dconf", "desktops": ["gnome"], "schema": "org.gnome.desktop.lockdown", "path": "/org/gnome/desktop/lockdown/", "key": "mount-removable-storage-devices-as-read-only", "value": "true", "lock": true}
+      ],
+      "source": "schéma org.gnome.desktop.lockdown"
+    },
+    {
+      "id": "server.connection-queue",
+      "name": "Accepter plus de connexions à la fois",
+      "category": "Serveur",
+      "risk": "safe",
+      "operations": [
+        {"op": "sysctl", "key": "net.core.somaxconn", "value": "16384"},
+        {"op": "sysctl", "key": "net.ipv4.tcp_max_syn_backlog", "value": "16384"}
+      ],
+      "source": "docs.kernel.org (ip-sysctl)"
+    },
+    {
+      "id": "server.docker-log-limit",
+      "name": "Limiter les journaux de Docker",
+      "category": "Serveur",
+      "risk": "safe",
+      "notes": "Par conteneur, trois fichiers.",
+      "input": {"type": "choice", "default": "10m", "choices": [{"value": "10m", "label": "10 Mo"}, {"value": "50m", "label": "50 Mo"}, {"value": "100m", "label": "100 Mo"}]},
+      "operations": [
+        {"op": "json", "file": "/etc/docker/daemon.json", "pointer": "/log-driver", "value": "json-file"},
+        {"op": "json", "file": "/etc/docker/daemon.json", "pointer": "/log-opts/max-size", "value": "{}"},
+        {"op": "json", "file": "/etc/docker/daemon.json", "pointer": "/log-opts/max-file", "value": "3"}
+      ],
+      "source": "docs.docker.com (json-file)"
+    },
+    {
+      "id": "server.kubernetes",
+      "name": "Préparer pour Kubernetes",
+      "category": "Serveur",
+      "risk": "caution",
+      "operations": [
+        {"op": "file", "path": "/etc/modules-load.d/ntlike-kubernetes.conf", "content": "overlay\nbr_netfilter\n"},
+        {"op": "sysctl", "key": "net.bridge.bridge-nf-call-iptables", "value": "1"},
+        {"op": "sysctl", "key": "net.bridge.bridge-nf-call-ip6tables", "value": "1"},
+        {"op": "sysctl", "key": "net.ipv4.ip_forward", "value": "1"}
+      ],
+      "source": "kubernetes.io (container runtimes)"
+    },
+    {
+      "id": "server.no-cloud-init",
+      "name": "Désactiver cloud-init",
+      "category": "Serveur",
+      "risk": "caution",
+      "notes": "Nom, réseau et clés fournis par un hébergeur ne sont plus appliqués.",
+      "operations": [
+        {"op": "file", "exists": "/etc/cloud", "path": "/etc/cloud/cloud-init.disabled", "content": ""}
+      ],
+      "source": "documentation cloud-init (cloud-init.disabled)"
+    },
+    {
+      "id": "server.restart-services",
+      "name": "Redémarrer les services après une mise à jour",
+      "category": "Serveur",
+      "risk": "safe",
+      "input": {"type": "choice", "default": "a", "choices": [{"value": "a", "label": "Toujours"}, {"value": "l", "label": "Seulement les nommer"}, {"value": "i", "label": "Demander"}]},
+      "operations": [
+        {"op": "file", "exists": "/etc/needrestart", "path": "/etc/needrestart/conf.d/zz-ntlike.conf", "content": "$nrconf{restart} = '{}';\n"}
+      ],
+      "source": "man needrestart ; /etc/needrestart/needrestart.conf"
+    },
+    {
+      "id": "server.watchdog",
+      "name": "Redémarrer si la machine se fige",
+      "category": "Serveur",
+      "risk": "safe",
+      "notes": "Demande une minuterie matérielle.",
+      "input": {"type": "choice", "default": "60s", "choices": [{"value": "30s", "label": "30 s"}, {"value": "60s", "label": "60 s"}, {"value": "5min", "label": "5 min"}]},
+      "operations": [
+        {"op": "ini", "file": "/etc/systemd/system.conf.d/zz-ntlike.conf", "section": "Manager", "key": "RuntimeWatchdogSec", "value": "{}"}
+      ],
+      "source": "man systemd-system.conf"
+    }
+  ]
+}

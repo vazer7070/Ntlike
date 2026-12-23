@@ -1,0 +1,36 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxRemovalsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Comptes ou groupes à retirer (DataContext : LinuxRemovalsViewModel). -->
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Title}" Style="{StaticResource LabelText}" />
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+      <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddCommand}" />
+      <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Rechercher, ou nom à ajouter" AutomationProperties.Name="{Binding Title}">
+        <TextBox.InputBindings>
+          <KeyBinding Key="Enter" Command="{Binding AddCommand}" />
+        </TextBox.InputBindings>
+      </TextBox>
+    </DockPanel>
+    <post:FieldIssueLine DockPanel.Dock="Bottom" DataContext="{Binding Issue.Issue}" />
+    <ListBox ItemsSource="{Binding Rows}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{Binding Title}">
+      <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+          <Setter Property="Focusable" Value="False" />
+        </Style>
+      </ListBox.ItemContainerStyle>
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <DockPanel ToolTip="{Binding Detail}" Background="Transparent">
+            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsRemoved}" />
+            <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}" Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+          </DockPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>

@@ -1,5 +1,133 @@
 <UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxServicesView"
+             x:Name="Root"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" />
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Registry/RegistryStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <!-- Les colonnes d'une grille ne font pas partie de l'arbre visuel : ces relais leur donnent la page et sa largeur. -->
+      <infra:BindingProxy x:Key="PageWidth" Data="{Binding ActualWidth, ElementName=Root}" />
+      <infra:BindingProxy x:Key="Page" Data="{Binding}" />
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <TabControl SelectedIndex="{Binding SelectedTab}">
+    <TabItem Header="Services">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ContentControl Content="{Binding Reading}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+        <DockPanel Grid.Row="1" Margin="0,0,0,6">
+          <ComboBox DockPanel.Dock="Right" Width="145" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                    SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
+          <ComboBox DockPanel.Dock="Right" Width="180" Margin="8,0,0,0" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
+                    infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Catégorie" />
+          <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddUnitCommand}" ToolTip="Ajoute cette unité ou ce motif (snap*) à la liste" />
+          <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher, ou unité à ajouter"
+                   AutomationProperties.Name="Rechercher">
+            <TextBox.InputBindings>
+              <KeyBinding Key="Enter" Command="{Binding AddUnitCommand}" />
+            </TextBox.InputBindings>
+          </TextBox>
+        </DockPanel>
+        <ProgressBar Grid.Row="2" Style="{StaticResource BusyLine}" />
+
+        <DataGrid x:Name="Units" Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True"
+                  infra:SelectionScroll.IsEnabled="True" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Services">
+          <DataGrid.InputBindings>
+            <KeyBinding Key="Delete" Command="{Binding DisableCommand}" />
+          </DataGrid.InputBindings>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="Nom" Width="2.4*" MinWidth="160" SortMemberPath="Name">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <DockPanel ToolTip="{Binding ToolTip}" Background="Transparent">
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource WarningGlyph}" Margin="6,0,2,0" ToolTip="{Binding Warning}"
+                               Visibility="{Binding Warning, Converter={StaticResource NullToVisibility}}" />
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource TrimmedCell}" />
+                  </DockPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Unité" Width="2*" MinWidth="120" Binding="{Binding Unit, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource QuietCell}">
+                  <Setter Property="ToolTip" Value="{Binding Unit}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="Catégorie" Width="1.3*" Binding="{Binding Category, Mode=OneWay}" ElementStyle="{StaticResource QuietCell}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
+            <DataGridTextColumn Header="Dans l'image" Width="104" Binding="{Binding ImageLabel, Mode=OneWay}" ElementStyle="{StaticResource QuietCell}"
+                                Visibility="{Binding Data.HasImage, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
+            <DataGridTemplateColumn Header="Risque" Width="88" SortMemberPath="Risk">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <!-- Un ContentPresenter prend son contenu pour contexte : la visibilité se règle autour de lui. -->
+                  <Border Visibility="{Binding Risk, Converter={StaticResource NullToVisibility}}">
+                    <ContentPresenter Content="{Binding Risk}" ContentTemplate="{StaticResource RiskBadgeTemplate}" />
+                  </Border>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Au démarrage" Width="136" SortMemberPath="Choice">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Options}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedChoice}"
+                            infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="{Binding Unit}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Grid.Row="3" Text="Aucune unité" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+
+        <DockPanel Grid.Row="4" Margin="0,8,0,0">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="Déclencheurs" Command="{Binding DisableStartersCommand}" ToolTip="Désactive aussi ce qui démarre ces services"
+                    Visibility="{Binding HasStarters, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="Conseillés" Command="{Binding ApplyAdviceCommand}" ToolTip="Arrête ce qui est inutile sur la plupart des postes"
+                    Visibility="{Binding HasStarters, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+            <Button Content="Rétablir" Margin="8,0,0,0" Command="{Binding ResetCommand}" />
+            <Button Content="Activer" Margin="8,0,0,0" Command="{Binding EnableCommand}" />
+            <Button Content="Bloquer" Margin="8,0,0,0" Command="{Binding MaskCommand}" />
+            <Button Content="Désactiver" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding DisableCommand}" />
+          </StackPanel>
+          <TextBlock DockPanel.Dock="Left" Text="{Binding DefaultTarget.Field.Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox DockPanel.Dock="Left" Width="150" IsEditable="True" ItemsSource="{Binding DefaultTarget.Choices}" TextSearch.TextPath="Value"
+                    Text="{Binding DefaultTarget.Field.Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding DefaultTarget.Field.Placeholder}"
+                    ToolTip="{Binding DefaultTarget.Field.Issue.Message}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="{Binding DefaultTarget.Field.Label}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Label}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock DockPanel.Dock="Left" Text="{Binding DefaultTarget.Field.Issue.Glyph}" Style="{StaticResource IconText}" FontSize="14" VerticalAlignment="Center" Margin="4,0,0,0"
+                     Foreground="{Binding DefaultTarget.Field.Issue.Severity, Converter={StaticResource SeverityToBrush}}" ToolTip="{Binding DefaultTarget.Field.Issue.Message}"
+                     Visibility="{Binding DefaultTarget.Field.Issue, Converter={StaticResource NullToVisibility}}" />
+          <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="16,0,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                     Visibility="{Binding ActualWidth, ElementName=Root, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
+        </DockPanel>
+      </Grid>
+    </TabItem>
+    <TabItem Header="{Binding Added.Header}">
+      <ContentControl Content="{Binding Added}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Overrides.Header}">
+      <ContentControl Content="{Binding Overrides}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Tasks.Header}">
+      <ContentControl Content="{Binding Tasks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+  </TabControl>
 </UserControl>

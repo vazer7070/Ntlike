@@ -4102,6 +4102,10 @@
                 "type": "string"
               }
             },
+            "languagePacks": {
+              "type": "boolean",
+              "default": true
+            },
             "keyboardLayout": {
               "type": [
                 "string",
@@ -4109,6 +4113,12 @@
               ]
             },
             "keyboardVariant": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "keyboardOptions": {
               "type": [
                 "string",
                 "null"
@@ -4250,6 +4260,12 @@
                 "additionalProperties": false
               }
             },
+            "removeGroups": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "rootPassword": {
               "type": [
                 "object",
@@ -4370,6 +4386,39 @@
                 },
                 "additionalProperties": false
               }
+            },
+            "limits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "domain": {
+                    "type": "string",
+                    "default": "*"
+                  },
+                  "kind": {
+                    "enum": [
+                      "both",
+                      "soft",
+                      "hard"
+                    ],
+                    "default": "both"
+                  },
+                  "item": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "temporaryFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "additionalProperties": false
@@ -4424,6 +4473,36 @@
               "type": "array",
               "items": {
                 "$ref": "#/properties/linux/properties/services/properties/add/items"
+              }
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "schedule": {
+                    "type": "string"
+                  },
+                  "command": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string",
+                    "default": "root"
+                  },
+                  "persistent": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "defaultTarget": {

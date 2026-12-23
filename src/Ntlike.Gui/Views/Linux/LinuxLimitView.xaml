@@ -1,0 +1,23 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxLimitView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
+             Focusable="False">
+  <!-- Limite des processus (DataContext : LinuxLimitViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding Domain}" />
+    <unattend:SuggestedFieldView DataContext="{Binding Resource}" />
+    <post:TextFieldView DataContext="{Binding Value}" />
+    <TextBlock Text="Limite" Style="{StaticResource LabelText}" />
+    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Limits}" SelectedValue="{Binding Limit}" AutomationProperties.Name="Limite" />
+  </StackPanel>
+</UserControl>
