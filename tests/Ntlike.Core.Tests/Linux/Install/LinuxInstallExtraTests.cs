@@ -62,7 +62,7 @@ public sealed class LinuxInstallExtraTests
             Account(o);
             o.Install.Extra = "<scripts><chroot-scripts config:type=\"list\"><script><filename>a.sh</filename></script></chroot-scripts><init-scripts config:type=\"list\"><script><filename>b.sh</filename></script></init-scripts></scripts>";
         })).Root!.Element(y + "scripts")!;
-        Assert.Equal(["ntlike.sh", "a.sh"], scripts.Element(y + "chroot-scripts")!.Elements().Select(s => (string?)s.Element(y + "filename")));
+        Assert.Equal(["ntlike.sh", "a.sh", "ntlike-end.sh"], scripts.Element(y + "chroot-scripts")!.Elements().Select(s => (string?)s.Element(y + "filename")));
         Assert.Single(scripts.Element(y + "init-scripts")!.Elements());
 
         var arch = JsonNode.Parse(Of(LinuxSamples.Arch(), o => { Account(o); o.Install.Extra = """{"packages": ["vim"]}"""; }))!["packages"]!.AsArray().Select(p => (string?)p).ToList();

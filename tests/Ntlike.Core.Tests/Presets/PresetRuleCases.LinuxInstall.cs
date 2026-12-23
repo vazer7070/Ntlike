@@ -68,6 +68,7 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-153 pilotes"] = LinuxRuleCase.Of("NTL-LINS-153", Warning, "install.thirdParty", l => Enable(l).ThirdParty = true, LinuxSamples.Leap16()),
         ["LINS-160 ZFS"] = LinuxRuleCase.Of("NTL-LINS-160", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.Arch()),
         ["LINS-161 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-161", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.Arch()),
+        ["LINS-154 enregistrement"] = LinuxRuleCase.Of("NTL-LINS-154", Warning, "install.updates", l => Enable(l).Updates = true, LinuxSamples.Leap15() with { Distribution = "sles" }),
         ["LINS-163 bureau"] = LinuxRuleCase.Of("NTL-LINS-163", Warning, "install.variant", l => Enable(l).Variant = "cosmic", LinuxSamples.Arch() with { Version = "2025.08.01" }),
         ["LINS-162 JSON"] = LinuxRuleCase.Of("NTL-LINS-162", Error, "install.extra", l => Enable(l).Extra = "[]", LinuxSamples.Arch()),
     };

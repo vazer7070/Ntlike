@@ -146,11 +146,21 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-151", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
         }
 
+        if (install.Updates == true && context.Image?.Distribution is "sles" or "sled" or "sles_sap" && !IsSupplied(context.Options))
+        {
+            context.Warn("NTL-LINS-154", "linux.install.updates", "SUSE Linux Enterprise ne reçoit de mises à jour qu'une fois enregistré.");
+        }
+
         if (install.ThirdParty)
         {
             context.Warn("NTL-LINS-153", "linux.install.thirdParty", "L'installeur d'openSUSE et de SUSE n'a ni pilotes propriétaires ni codecs.", "Ajoutez le dépôt Packman ou celui du constructeur et les paquets voulus dans le preset.");
         }
     }
+
+    /// <summary>Le poste aura des dépôts : un miroir, des dépôts ajoutés ou un enregistrement.</summary>
+    private static bool IsSupplied(LinuxOptions options) =>
+        !string.IsNullOrWhiteSpace(options.Install.Mirror) || options.Repositories.Add.Any(r => r is { Enabled: true, BuildOnly: false })
+        || (options.Install.Extra is { } extra && (extra.Contains("suse_register", StringComparison.Ordinal) || extra.Contains("registrationCode", StringComparison.Ordinal)));
 
     /// <summary>Agama lit aussi des profils Jsonnet et AutoYaST.</summary>
     public override bool Reads(string path) => Path.GetExtension(path) is not (".jsonnet" or ".xml" or ".erb");
@@ -341,7 +351,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         var scripts = new JsonArray(Script("ntlike.sh", Hook, false));
         if (answers.Install.Updates == true)
         {
-            scripts.Add((JsonNode)Script("ntlike-updates.sh", "zypper --non-interactive update --no-confirm || true\n", true));
+            scripts.Add((JsonNode)Script("ntlike-updates.sh", Update, true));
         }
 
         if (answers.Install.Oem)
@@ -361,6 +371,9 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
     /// <summary>Étapes du support, puis retour sans erreur : un échec est noté dans le système installé.</summary>
     internal static string Hook => "export NTL_ROOT=/mnt\n" + LinuxShell.Template("install/media.sh");
+
+    /// <summary>Mises à jour des paquets installés, dans le système en place.</summary>
+    internal const string Update = "zypper --non-interactive update --no-confirm || true\n";
 
     /// <summary>Questions du premier démarrage : langue, clavier, mot de passe.</summary>
     internal const string OemScript = "mkdir -p /var/lib/YaST2\n: >/var/lib/YaST2/reconfig_system\nsystemctl enable jeos-firstboot.service\n";
