@@ -79,9 +79,10 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         var inRoot = Plan(Preset(), Casper);
         var onMedia = Plan(Preset(), new LinuxImageInfo { Kind = LinuxImageKind.Anaconda, Family = LinuxFamily.RedHat });
 
-        var written = onMedia.Steps.Single().Actions.OfType<WriteTextFileAction>().Skip(2).Select(a => a.Content);
-        var executed = inRoot.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Where(a => a.Script.Place == LinuxPlace.Root).Select(a => a.Script.Text());
-        Assert.Equal(executed, written);
+        var written = onMedia.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().First(a => a.Script.Body.Contains("/ntlike/run.sh", StringComparison.Ordinal)).Script.Body;
+        var executed = inRoot.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Where(a => a.Script.Place == LinuxPlace.Root).Select(a => a.Script.Text()).ToList();
+        Assert.NotEmpty(executed);
+        Assert.All(executed, text => Assert.Contains(LinuxShell.Quote(text), written, StringComparison.Ordinal));
     }
 
     [Fact]
