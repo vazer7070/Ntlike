@@ -66,7 +66,8 @@
           <KeyBinding Key="D" Modifiers="Control" Command="{Binding DuplicateCommand}" />
         </DataGrid.InputBindings>
         <DataGrid.Columns>
-          <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
+          <DataGridTemplateColumn Header="" Width="34" CanUserResize="False"
+                                  Visibility="{Binding Data.CanDisable, Source={StaticResource Owner}, Converter={StaticResource BoolToVisibility}}">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
                 <CheckBox IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}"

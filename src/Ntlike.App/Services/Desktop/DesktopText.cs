@@ -12,13 +12,15 @@ internal static partial class DesktopText
     /// <summary>Une erreur sur un champ vide : la valeur manque.</summary>
     public const string Missing = "À indiquer.";
 
+    public const string FileNotFound = "Fichier introuvable.";
+
     private static readonly Dictionary<string, string> Short = new(StringComparer.Ordinal)
     {
-        [AdditionIssues.FileNotFound] = "Fichier introuvable.",
+        [AdditionIssues.FileNotFound] = FileNotFound,
         [AdditionIssues.FileNotRead] = "Lecture impossible.",
         [AdditionIssues.NothingFound] = "Rien à ajouter dans ce dossier.",
         [AdditionIssues.WifiKeyUnreadable] = "Clé illisible sur un autre poste.",
-        [MediaIssues.ContentSourceNotFound] = "Fichier introuvable.",
+        [MediaIssues.ContentSourceNotFound] = FileNotFound,
         ["NTL-PRESET-024"] = "En clair dans le preset.",
     };
 

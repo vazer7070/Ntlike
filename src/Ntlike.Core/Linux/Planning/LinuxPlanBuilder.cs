@@ -45,7 +45,9 @@ public static class LinuxPlanBuilder
         {
             var context = new LinuxPlanContext(common, image);
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.BeforeBuild));
-            plan.Steps.AddRange(media.Plan(context, Collect(context, LinuxModules.All)));
+            var steps = media.Plan(context, Collect(context, LinuxModules.All)).ToList();
+            plan.Steps.AddRange(context.Downloads.Steps());
+            plan.Steps.AddRange(steps);
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
             plan.Steps.AddRange(FogPublishPlanner.Publish(common));
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.AfterBuild));

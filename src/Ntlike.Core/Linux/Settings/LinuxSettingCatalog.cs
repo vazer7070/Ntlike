@@ -255,7 +255,7 @@ public readonly record struct LinuxSettingChoiceText(string Id, string? Value)
 /// <summary>Catalogue des réglages Linux (<c>Catalog/Linux/settings.json</c>). Les identifiants sont stables.</summary>
 public sealed class LinuxSettingCatalog
 {
-    public const string FileName = "Linux/settings.json";
+    public const string FileName = "Linux.settings.json";
 
     private static readonly Lazy<LinuxSettingCatalog> DefaultCatalog = new(() => FromJson(EmbeddedCatalog.ReadText(FileName)));
 

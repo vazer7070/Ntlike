@@ -108,7 +108,10 @@ public sealed class LinuxStep
     /// <summary>L'étape a besoin d'Internet.</summary>
     public bool NeedsNetwork { get; init; }
 
-    /// <summary>Un échec est signalé et la suite continue.</summary>
+    /// <summary>
+    /// Un échec est signalé et la suite continue. Sur le poste, seul l'échec d'un logiciel ou d'un script de l'utilisateur
+    /// (<see cref="LinuxStage.Software"/>, <see cref="LinuxStage.Scripts"/>) arrête ceux qui le suivent ; les autres étapes s'exécutent toujours.
+    /// </summary>
     public bool ContinueOnError { get; init; }
 
     public bool IsLongRunning { get; init; }
@@ -118,4 +121,10 @@ public sealed class LinuxStep
 
     /// <summary>Redémarrage du poste après une étape du premier démarrage ; la suite reprend ensuite.</summary>
     public RestartBehavior Restart { get; init; }
+
+    /// <summary>Délai maximal en minutes, sur le poste ; 0 = illimité.</summary>
+    public int TimeoutMinutes { get; init; }
+
+    /// <summary>Nombre d'essais sur le poste, quand l'étape échoue.</summary>
+    public int Attempts { get; init; } = 1;
 }

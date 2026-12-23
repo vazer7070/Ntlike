@@ -1,0 +1,35 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxFirewallRuleView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Règle du pare-feu (DataContext : LinuxFirewallRuleViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <TextBlock Text="Action" Style="{StaticResource LabelText}" />
+    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Actions}" SelectedValue="{Binding Block}" AutomationProperties.Name="Action" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding Port}" />
+      <StackPanel Grid.Column="2">
+        <TextBlock Text="Protocole" Style="{StaticResource LabelText}" />
+        <ComboBox ItemsSource="{Binding Protocols}" DisplayMemberPath="Label" SelectedItem="{Binding Protocol}" infra:ComboBoxWheel.PassThrough="True"
+                  AutomationProperties.Name="Protocole" />
+        <post:FieldIssueLine DataContext="{Binding ProtocolIssue.Issue}" />
+      </StackPanel>
+    </Grid>
+    <post:TextFieldView DataContext="{Binding Source}" />
+  </StackPanel>
+</UserControl>

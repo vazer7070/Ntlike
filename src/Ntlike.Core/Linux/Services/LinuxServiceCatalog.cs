@@ -35,7 +35,7 @@ public sealed class LinuxServiceInfo : CatalogEntry
 /// <summary>Catalogue des services Linux (<c>Catalog/Linux/services.json</c>). Les identifiants sont stables.</summary>
 public sealed class LinuxServiceCatalog
 {
-    public const string FileName = "Linux/services.json";
+    public const string FileName = "Linux.services.json";
 
     private static readonly Lazy<LinuxServiceCatalog> DefaultCatalog = new(() => FromJson(EmbeddedCatalog.ReadText(FileName)));
 

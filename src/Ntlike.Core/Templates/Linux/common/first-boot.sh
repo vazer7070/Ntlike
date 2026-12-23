@@ -1,23 +1,72 @@
+# Premier démarrage, et ce dont les étapes ont besoin sur le poste.
+#
+# NTL_ASKED : fichier qui note un redémarrage demandé ; absent pendant la construction.
 
-# Premier démarrage.
-
-# Active l'unité qui exécute une fois, au premier démarrage, les étapes déposées dans /var/lib/ntlike.
+# ntl_first_boot_enable ATTENDRE : active l'unité qui exécute une fois, au premier démarrage, les étapes déposées dans /var/lib/ntlike.
+# ATTENDRE=1 : l'écran de connexion n'apparaît qu'à la fin. L'unité et le dossier sont retirés par run.sh.
 ntl_first_boot_enable() {
-    ntl_write /etc/systemd/system/ntlike-first-boot.service 0644 '[Unit]
+    local hold='' type=exec
+    if [ "${1:-1}" = 1 ]; then
+        # systemd-user-sessions ouvre les sessions : consoles et écran de connexion viennent après lui.
+        hold='Before=systemd-user-sessions.service display-manager.service
+' type=oneshot
+    fi
+    ntl_write /etc/systemd/system/ntlike-first-boot.service 0644 "[Unit]
 Description=NTLike, premier démarrage
-Wants=network-online.target
-After=network-online.target
-ConditionPathExists=/var/lib/ntlike/run.sh
+After=network.target dbus.service dbus-broker.service systemd-tmpfiles-setup.service systemd-hostnamed.service cloud-config.service
+${hold}ConditionPathExists=/var/lib/ntlike/run.sh
 
 [Service]
-Type=oneshot
-Environment=NTL_MOMENT=firstboot
+Type=$type
+Environment=NTL_MOMENT=firstboot NTL_HOLD=${1:-1}
 ExecStart=/bin/bash /var/lib/ntlike/run.sh
-ExecStartPost=/bin/rm -rf /var/lib/ntlike
 TimeoutStartSec=infinity
+KillMode=mixed
 
 [Install]
 WantedBy=multi-user.target
-'
+"
     systemctl --root="${NTL_TARGET:-/}" enable ntlike-first-boot.service
+}
+
+# Demande le redémarrage du poste après l'étape, ou à la fin, selon son réglage. Sans effet pendant la construction.
+ntl_restart() {
+    if [ -n "${NTL_ASKED:-}" ]; then : >"$NTL_ASKED"; fi
+}
+
+# Une route par défaut existe, en IPv4 ou en IPv6.
+ntl_network_ready() {
+    awk '$2 == "00000000" && $8 == "00000000" && $1 != "lo" { found = 1 } END { exit !found }' /proc/net/route 2>/dev/null ||
+        awk '$1 ~ /^0+$/ && $2 == "00" && $10 != "lo" { found = 1 } END { exit !found }' /proc/net/ipv6_route 2>/dev/null
+}
+
+# ntl_network_wait [SECONDES] : attend une route par défaut ; échoue au bout du délai. Immédiat pendant la construction.
+ntl_network_wait() {
+    local end=$((SECONDS + ${1:-${NTL_NETWORK_TIMEOUT:-300}}))
+    if [ "$NTL_MOMENT" = image ]; then return 0; fi
+    until ntl_network_ready; do
+        if [ "$SECONDS" -ge "$end" ]; then return 1; fi
+        sleep 2
+    done
+}
+
+# ntl_retry ESSAIS COMMANDE… : recommence une commande qui échoue, en attendant 5, 10, 15 secondes…
+ntl_retry() {
+    local count=$1 try=1 code
+    shift
+    while :; do
+        code=0
+        "$@" || code=$?
+        if [ "$code" = 0 ] || [ "$try" -ge "$count" ]; then return "$code"; fi
+        printf 'Essai %s sur %s : code %s\n' "$try" "$count" "$code"
+        sleep $((try * 5))
+        try=$((try + 1))
+    done
+}
+
+# ntl_timeout MINUTES COMMANDE… : arrête une commande trop longue (code 124) ; 0 = sans limite. COMMANDE est un programme, pas une fonction.
+ntl_timeout() {
+    local minutes=$1
+    shift
+    if [ "$minutes" -gt 0 ]; then timeout -k 30 "${minutes}m" "$@"; else "$@"; fi
 }

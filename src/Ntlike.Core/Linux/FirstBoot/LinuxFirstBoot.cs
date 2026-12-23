@@ -1,5 +1,6 @@
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Linux.FirstBoot;
 
@@ -17,7 +18,14 @@ public static class LinuxFirstBoot
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(steps);
-        var files = LinuxFileScript.For(LinuxPayload.Files(steps.Select(s => context.Script(s))), Folder, "first-boot");
+        if (steps.Where(s => s.Secrets.Count > 0).Select(s => s.Title).Distinct().ToList() is { Count: > 0 } secrets)
+        {
+            context.Common.AddIssue(
+                IssueSeverity.Warning, "NTL-LFBT-001", "Secrets lisibles dans l'image jusqu'au premier démarrage.",
+                detail: "Effacés dès qu'ils ont servi : " + string.Join(", ", secrets));
+        }
+
+        var files = LinuxFileScript.For(LinuxPayload.Files(context, steps), Folder, "first-boot");
         return new LinuxStep
         {
             Name = "first-boot",
@@ -25,7 +33,7 @@ public static class LinuxFirstBoot
             Phase = PlanPhase.PostSetup,
             Stage = LinuxStage.Deployment,
             Lines = steps.Select(s => s.Title).ToList(),
-            Body = files.Body + "\nntl_first_boot_enable",
+            Body = $"rm -rf -- {Folder}\nmkdir -p -m 0700 -- {Folder}\n{files.Body}\nntl_first_boot_enable {(context.Options.FirstBoot.HoldLogin ? 1 : 0)}",
             Inputs = files.Inputs,
             Secrets = files.Secrets,
         };

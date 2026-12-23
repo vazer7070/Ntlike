@@ -235,6 +235,11 @@ public sealed partial class BashScriptExporter
                     Line($"if [ -d \"$source\" ]; then mkdir -p -- \"$target\" && cp -R -- \"$source/.\" \"$target\"; else mkdir -p -- \"$(dirname -- \"$target\")\" && cp -- \"$source\" \"$target\"; fi{orElse}");
                     break;
 
+                case LinuxDownloadAction download:
+                    _produced.Add(download.Path);
+                    Line(download.Bash + orElse);
+                    break;
+
                 case DeletePathAction delete:
                     Line($"rm -rf -- {LinuxShell.HostPath(delete.Path)}{orElse}");
                     break;

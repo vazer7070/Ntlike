@@ -31,6 +31,9 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
     /// <summary>Le système en cours est le premier du plan : moment de faire ce qui ne doit l'être qu'une fois.</summary>
     public bool IsFirstTarget => _target is not null && ReferenceEquals(_target, Targets[0]);
 
+    /// <summary>Fichiers https téléchargés avant l'ouverture de l'image.</summary>
+    public LinuxDownloads Downloads { get; } = new(common);
+
     /// <summary>Script exécuté dans l'image ou le système qui construit, numéroté dans l'ordre du plan.</summary>
     public LinuxScript Script(LinuxStep step, LinuxPlace place = LinuxPlace.Root)
     {

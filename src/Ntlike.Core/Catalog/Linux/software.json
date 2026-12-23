@@ -1,0 +1,2227 @@
+{
+  "repositories": [
+    {
+      "id": "1password",
+      "name": "1Password",
+      "deb": {
+        "url": "https://downloads.1password.com/linux/debian/amd64",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "keys": [
+          {
+            "address": "https://downloads.1password.com/linux/keys/1password.asc",
+            "fingerprint": "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://downloads.1password.com/linux/rpm/stable/$basearch",
+        "keys": [
+          {
+            "address": "https://downloads.1password.com/linux/keys/1password.asc"
+          }
+        ]
+      },
+      "source": "https://support.1password.com/install-linux/"
+    },
+    {
+      "id": "anydesk",
+      "name": "AnyDesk",
+      "deb": {
+        "url": "https://deb.anydesk.com",
+        "suite": "all",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64",
+          "armhf",
+          "i386"
+        ],
+        "keys": [
+          {
+            "address": "https://keys.anydesk.com/repos/DEB-GPG-KEY"
+          }
+        ]
+      },
+      "source": "https://support.anydesk.com/docs/install-anydesk"
+    },
+    {
+      "id": "brave",
+      "name": "Brave Software",
+      "deb": {
+        "url": "https://brave-browser-apt-release.s3.brave.com",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo",
+        "keys": [
+          {
+            "address": "https://brave-browser-rpm-release.s3.brave.com/brave-core.asc"
+          }
+        ]
+      },
+      "source": "https://brave.com/linux/"
+    },
+    {
+      "id": "docker",
+      "name": "Docker",
+      "deb": {
+        "url": "https://download.docker.com/linux/{id}",
+        "suite": "{codename}",
+        "components": [
+          "stable"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://download.docker.com/linux/{id}/gpg"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://download.docker.com/linux/{id}/docker-ce.repo",
+        "keys": []
+      },
+      "source": "https://docs.docker.com/engine/install/ubuntu/"
+    },
+    {
+      "id": "element",
+      "name": "Element",
+      "deb": {
+        "url": "https://packages.element.io/debian/",
+        "suite": "default",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://packages.element.io/debian/element-io-archive-keyring.gpg"
+          }
+        ]
+      },
+      "source": "https://element.io/download"
+    },
+    {
+      "id": "github-cli",
+      "name": "GitHub",
+      "deb": {
+        "url": "https://cli.github.com/packages",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://cli.github.com/packages/githubcli-archive-keyring.gpg"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://cli.github.com/packages/rpm/gh-cli.repo",
+        "keys": []
+      },
+      "source": "https://cli.github.com/"
+    },
+    {
+      "id": "google-chrome",
+      "name": "Google",
+      "deb": {
+        "url": "https://dl.google.com/linux/chrome-stable/deb/",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "keys": [
+          {
+            "address": "https://dl.google.com/linux/linux_signing_key.pub"
+          }
+        ],
+        "addedByPackage": true
+      },
+      "rpm": {
+        "url": "https://dl.google.com/linux/chrome/rpm/stable/x86_64",
+        "keys": [
+          {
+            "address": "https://dl.google.com/linux/linux_signing_key.pub"
+          }
+        ]
+      },
+      "source": "https://www.google.com/linuxrepositories/"
+    },
+    {
+      "id": "grafana",
+      "name": "Grafana Labs",
+      "deb": {
+        "url": "https://apt.grafana.com",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://apt.grafana.com/gpg-full.key"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://rpm.grafana.com",
+        "keys": [
+          {
+            "address": "https://rpm.grafana.com/gpg-full.key"
+          }
+        ]
+      },
+      "source": "https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/"
+    },
+    {
+      "id": "hashicorp",
+      "name": "HashiCorp",
+      "deb": {
+        "url": "https://apt.releases.hashicorp.com",
+        "suite": "{codename}",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://apt.releases.hashicorp.com/gpg"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://rpm.releases.hashicorp.com/{id}/hashicorp.repo",
+        "keys": []
+      },
+      "source": "https://www.hashicorp.com/en/official-packaging-guide"
+    },
+    {
+      "id": "kubernetes",
+      "name": "Kubernetes",
+      "deb": {
+        "url": "https://pkgs.k8s.io/core:/stable:/v1.38/deb/",
+        "suite": "/",
+        "components": [],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://pkgs.k8s.io/core:/stable:/v1.38/deb/Release.key"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://pkgs.k8s.io/core:/stable:/v1.38/rpm/",
+        "keys": [
+          {
+            "address": "https://pkgs.k8s.io/core:/stable:/v1.38/rpm/repodata/repomd.xml.key"
+          }
+        ]
+      },
+      "source": "https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/"
+    },
+    {
+      "id": "mariadb",
+      "name": "MariaDB",
+      "deb": {
+        "url": "https://deb.mariadb.org/11.8/{id}",
+        "suite": "{codename}",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://mariadb.org/mariadb_release_signing_key.pgp",
+            "fingerprint": "177F4010FE56CA3336300305F1656F24C74CD1D8"
+          }
+        ]
+      },
+      "source": "https://mariadb.com/docs/server/server-management/install-and-upgrade-mariadb/"
+    },
+    {
+      "id": "microsoft-azure-cli",
+      "name": "Microsoft",
+      "deb": {
+        "url": "https://packages.microsoft.com/repos/azure-cli",
+        "suite": "{codename}",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+          }
+        ]
+      },
+      "source": "packages.microsoft.com/repos/azure-cli"
+    },
+    {
+      "id": "microsoft-code",
+      "name": "Microsoft",
+      "deb": {
+        "url": "https://packages.microsoft.com/repos/code",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64",
+          "armhf"
+        ],
+        "keys": [
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://packages.microsoft.com/yumrepos/vscode/",
+        "keys": [
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+          }
+        ]
+      },
+      "source": "https://code.visualstudio.com/docs/setup/linux"
+    },
+    {
+      "id": "microsoft-edge",
+      "name": "Microsoft",
+      "deb": {
+        "url": "https://packages.microsoft.com/repos/edge-stable",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "keys": [
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+          }
+        ],
+        "addedByPackage": true
+      },
+      "rpm": {
+        "url": "https://packages.microsoft.com/yumrepos/edge/",
+        "keys": [
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+          }
+        ]
+      },
+      "source": "packages.microsoft.com/repos/edge-stable"
+    },
+    {
+      "id": "microsoft-prod",
+      "name": "Microsoft",
+      "deb": {
+        "url": "https://packages.microsoft.com/{id}/{version}/prod",
+        "suite": "{codename}",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft-2025.asc",
+            "fingerprint": "AA86F75E427A19DD33346403EE4D7792F748182B",
+            "systems": [
+              "ubuntu 26.04",
+              "debian 13"
+            ]
+          },
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF",
+            "systems": [
+              "ubuntu 24.04",
+              "debian 12"
+            ]
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://packages.microsoft.com/{id}/{version}/prod/",
+        "keys": [
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft-2025.asc",
+            "fingerprint": "AA86F75E427A19DD33346403EE4D7792F748182B",
+            "systems": [
+              "rhel 10",
+              "fedora 43",
+              "opensuse 16"
+            ]
+          },
+          {
+            "address": "https://packages.microsoft.com/keys/microsoft.asc",
+            "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF",
+            "systems": [
+              "rhel 9"
+            ]
+          }
+        ]
+      },
+      "source": "packages.microsoft.com"
+    },
+    {
+      "id": "mozilla",
+      "name": "Mozilla",
+      "deb": {
+        "url": "https://packages.mozilla.org/apt",
+        "suite": "mozilla",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://packages.mozilla.org/apt/repo-signing-key.gpg",
+            "fingerprint": "35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3"
+          }
+        ],
+        "priority": 1000
+      },
+      "rpm": {
+        "url": "https://packages.mozilla.org/rpm/firefox",
+        "keys": [
+          {
+            "address": "https://packages.mozilla.org/rpm/firefox/signing-key.gpg"
+          }
+        ]
+      },
+      "source": "https://support.mozilla.org/en-US/kb/install-firefox-linux"
+    },
+    {
+      "id": "nodesource",
+      "name": "NodeSource",
+      "deb": {
+        "url": "https://deb.nodesource.com/node_24.x",
+        "suite": "nodistro",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://deb.nodesource.com/gpgkey/nodesource.gpg.key"
+          }
+        ]
+      },
+      "source": "https://nodesource.com/products/distributions"
+    },
+    {
+      "id": "onlyoffice",
+      "name": "ONLYOFFICE",
+      "deb": {
+        "url": "https://download.onlyoffice.com/repo/debian",
+        "suite": "squeeze",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://download.onlyoffice.com/GPG-KEY-ONLYOFFICE"
+          }
+        ]
+      },
+      "source": "https://helpcenter.onlyoffice.com/desktop/installation/desktop-install-ubuntu.aspx"
+    },
+    {
+      "id": "postgresql",
+      "name": "PostgreSQL",
+      "deb": {
+        "url": "https://apt.postgresql.org/pub/repos/apt",
+        "suite": "{codename}-pgdg",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://www.postgresql.org/media/keys/ACCC4CF8.asc",
+            "fingerprint": "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8"
+          }
+        ]
+      },
+      "source": "https://www.postgresql.org/download/linux/ubuntu/"
+    },
+    {
+      "id": "signal",
+      "name": "Signal",
+      "deb": {
+        "url": "https://updates.signal.org/desktop/apt",
+        "suite": "xenial",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "keys": [
+          {
+            "address": "https://updates.signal.org/desktop/apt/keys.asc"
+          }
+        ]
+      },
+      "source": "https://signal.org/download/linux/"
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "deb": {
+        "url": "https://repository.spotify.com",
+        "suite": "stable",
+        "components": [
+          "non-free"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "keys": [
+          {
+            "address": "https://download.spotify.com/debian/pubkey_5384CE82BA52C83A.gpg"
+          }
+        ]
+      },
+      "source": "https://www.spotify.com/download/linux/"
+    },
+    {
+      "id": "sublime",
+      "name": "Sublime HQ",
+      "deb": {
+        "url": "https://download.sublimetext.com/",
+        "suite": "apt/stable/",
+        "components": [],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://download.sublimetext.com/sublimehq-pub.gpg"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://download.sublimetext.com/rpm/stable/x86_64/sublime-text.repo",
+        "keys": [
+          {
+            "address": "https://download.sublimetext.com/sublimehq-rpm-pub.gpg"
+          }
+        ]
+      },
+      "source": "https://www.sublimetext.com/docs/linux_repositories.html"
+    },
+    {
+      "id": "tailscale",
+      "name": "Tailscale",
+      "deb": {
+        "url": "https://pkgs.tailscale.com/stable/{id}",
+        "suite": "{codename}",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://pkgs.tailscale.com/stable/{id}/{codename}.noarmor.gpg"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://pkgs.tailscale.com/stable/{id}/tailscale.repo",
+        "keys": []
+      },
+      "source": "https://pkgs.tailscale.com/stable/"
+    },
+    {
+      "id": "teamviewer",
+      "name": "TeamViewer",
+      "deb": {
+        "url": "https://linux.teamviewer.com/deb",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "keys": [
+          {
+            "address": "https://linux.teamviewer.com/pubkey/currentkey.asc"
+          }
+        ],
+        "addedByPackage": true
+      },
+      "source": "https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-remote/download-and-installation/linux/"
+    },
+    {
+      "id": "virtualbox",
+      "name": "Oracle",
+      "deb": {
+        "url": "https://download.virtualbox.org/virtualbox/debian",
+        "suite": "{codename}",
+        "components": [
+          "contrib"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "keys": [
+          {
+            "address": "https://www.virtualbox.org/download/oracle_vbox_2016.asc",
+            "fingerprint": "B9F8D658297AF3EFC18D5CDFA2F683C52980AECF"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://download.virtualbox.org/virtualbox/rpm/el/virtualbox.repo",
+        "keys": [
+          {
+            "address": "https://www.virtualbox.org/download/oracle_vbox_2016.asc"
+          }
+        ]
+      },
+      "source": "https://www.virtualbox.org/wiki/Linux_Downloads"
+    },
+    {
+      "id": "wazuh",
+      "name": "Wazuh",
+      "deb": {
+        "url": "https://packages.wazuh.com/4.x/apt/",
+        "suite": "stable",
+        "components": [
+          "main"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "keys": [
+          {
+            "address": "https://packages.wazuh.com/key/GPG-KEY-WAZUH"
+          }
+        ]
+      },
+      "rpm": {
+        "url": "https://packages.wazuh.com/4.x/yum/",
+        "keys": [
+          {
+            "address": "https://packages.wazuh.com/key/GPG-KEY-WAZUH"
+          }
+        ]
+      },
+      "source": "https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-linux.html"
+    }
+  ],
+  "software": [
+    {
+      "id": "1password",
+      "name": "1Password",
+      "category": "Sécurité",
+      "repository": "1password",
+      "repositoryPackages": [
+        "1password"
+      ],
+      "flatpak": "com.onepassword.OnePassword",
+      "source": "https://support.1password.com/install-linux/"
+    },
+    {
+      "id": "7zip",
+      "name": "7-Zip",
+      "category": "Outils",
+      "packages": {
+        "debian": [
+          "7zip"
+        ],
+        "fedora": [
+          "7zip"
+        ],
+        "rhel": [
+          "p7zip",
+          "p7zip-plugins"
+        ],
+        "suse": [
+          "7zip"
+        ],
+        "arch": [
+          "7zip"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "anydesk",
+      "name": "AnyDesk",
+      "category": "Accès à distance",
+      "repository": "anydesk",
+      "repositoryPackages": [
+        "anydesk"
+      ],
+      "flatpak": "com.anydesk.Anydesk",
+      "source": "https://support.anydesk.com/docs/install-anydesk"
+    },
+    {
+      "id": "audacity",
+      "name": "Audacity",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "audacity"
+        ],
+        "fedora": [
+          "audacity"
+        ],
+        "suse": [
+          "audacity"
+        ],
+        "arch": [
+          "audacity"
+        ]
+      },
+      "flatpak": "org.audacityteam.Audacity",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "azure-cli",
+      "name": "Azure CLI",
+      "category": "Développement",
+      "packages": {
+        "fedora": [
+          "azure-cli"
+        ],
+        "arch": [
+          "azure-cli"
+        ]
+      },
+      "repository": "microsoft-azure-cli",
+      "repositoryPackages": [
+        "azure-cli"
+      ],
+      "source": "packages.microsoft.com/repos/azure-cli"
+    },
+    {
+      "id": "bitwarden",
+      "name": "Bitwarden",
+      "category": "Sécurité",
+      "packages": {
+        "arch": [
+          "bitwarden"
+        ]
+      },
+      "flatpak": "com.bitwarden.desktop",
+      "snap": {
+        "name": "bitwarden"
+      },
+      "source": "https://bitwarden.com/download/"
+    },
+    {
+      "id": "bleachbit",
+      "name": "BleachBit",
+      "category": "Outils",
+      "packages": {
+        "debian": [
+          "bleachbit"
+        ],
+        "fedora": [
+          "bleachbit"
+        ],
+        "suse": [
+          "bleachbit"
+        ],
+        "arch": [
+          "bleachbit"
+        ]
+      },
+      "flatpak": "org.bleachbit.BleachBit",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "blender",
+      "name": "Blender",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "blender"
+        ],
+        "fedora": [
+          "blender"
+        ],
+        "suse": [
+          "blender"
+        ],
+        "arch": [
+          "blender"
+        ]
+      },
+      "flatpak": "org.blender.Blender",
+      "snap": {
+        "name": "blender",
+        "classic": true
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "brave",
+      "name": "Brave",
+      "category": "Navigateurs",
+      "repository": "brave",
+      "repositoryPackages": [
+        "brave-browser"
+      ],
+      "flatpak": "com.brave.Browser",
+      "source": "https://brave.com/linux/"
+    },
+    {
+      "id": "chromium",
+      "name": "Chromium",
+      "category": "Navigateurs",
+      "notes": "Ubuntu : le paquet n'installe que le snap. RHEL : dépôt EPEL.",
+      "packages": {
+        "debian": [
+          "chromium"
+        ],
+        "ubuntu": [
+          "chromium-browser"
+        ],
+        "fedora": [
+          "chromium"
+        ],
+        "rhel": [
+          "chromium"
+        ],
+        "suse": [
+          "chromium"
+        ],
+        "arch": [
+          "chromium"
+        ]
+      },
+      "flatpak": "org.chromium.Chromium",
+      "snap": {
+        "name": "chromium"
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "darktable",
+      "name": "darktable",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "darktable"
+        ],
+        "fedora": [
+          "darktable"
+        ],
+        "suse": [
+          "darktable"
+        ],
+        "arch": [
+          "darktable"
+        ]
+      },
+      "flatpak": "org.darktable.Darktable",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "defender",
+      "name": "Microsoft Defender",
+      "category": "Sécurité",
+      "notes": "Demande un fichier d'inscription (mdatp_onboard.json).",
+      "repository": "microsoft-prod",
+      "repositoryPackages": [
+        "mdatp"
+      ],
+      "source": "packages.microsoft.com"
+    },
+    {
+      "id": "deja-dup",
+      "name": "Sauvegardes (Déjà Dup)",
+      "category": "Outils",
+      "packages": {
+        "debian": [
+          "deja-dup"
+        ],
+        "fedora": [
+          "deja-dup"
+        ],
+        "suse": [
+          "deja-dup"
+        ],
+        "arch": [
+          "deja-dup"
+        ]
+      },
+      "flatpak": "org.gnome.DejaDup",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "category": "Communication",
+      "packages": {
+        "arch": [
+          "discord"
+        ]
+      },
+      "flatpak": "com.discordapp.Discord",
+      "download": {
+        "deb": "https://discord.com/api/download?platform=linux&format=deb"
+      },
+      "source": "https://discord.com/download"
+    },
+    {
+      "id": "docker-ce",
+      "name": "Docker CE",
+      "category": "Virtualisation et conteneurs",
+      "repository": "docker",
+      "repositoryPackages": [
+        "docker-ce",
+        "docker-ce-cli",
+        "containerd.io",
+        "docker-buildx-plugin",
+        "docker-compose-plugin"
+      ],
+      "source": "https://docs.docker.com/engine/install/ubuntu/"
+    },
+    {
+      "id": "dotnet",
+      "name": "SDK .NET",
+      "category": "Développement",
+      "notes": "Debian et openSUSE : dépôt de Microsoft ; Ubuntu, Fedora et RHEL le fournissent.",
+      "packages": {
+        "ubuntu": [
+          "dotnet-sdk-10.0"
+        ],
+        "fedora": [
+          "dotnet-sdk-10.0"
+        ],
+        "rhel": [
+          "dotnet-sdk-10.0"
+        ],
+        "arch": [
+          "dotnet-sdk"
+        ]
+      },
+      "repository": "microsoft-prod",
+      "repositoryPackages": [
+        "dotnet-sdk-10.0"
+      ],
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "element",
+      "name": "Element",
+      "category": "Communication",
+      "packages": {
+        "arch": [
+          "element-desktop"
+        ]
+      },
+      "repository": "element",
+      "repositoryPackages": [
+        "element-desktop"
+      ],
+      "flatpak": "im.riot.Riot",
+      "source": "https://element.io/download"
+    },
+    {
+      "id": "evolution",
+      "name": "Evolution",
+      "category": "Communication",
+      "notes": "Exchange et Microsoft 365 par evolution-ews.",
+      "packages": {
+        "debian": [
+          "evolution",
+          "evolution-ews"
+        ],
+        "fedora": [
+          "evolution",
+          "evolution-ews"
+        ],
+        "rhel": [
+          "evolution",
+          "evolution-ews"
+        ],
+        "suse": [
+          "evolution",
+          "evolution-ews"
+        ],
+        "arch": [
+          "evolution",
+          "evolution-ews"
+        ]
+      },
+      "flatpak": "org.gnome.Evolution",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "filezilla",
+      "name": "FileZilla",
+      "category": "Accès à distance",
+      "packages": {
+        "debian": [
+          "filezilla"
+        ],
+        "fedora": [
+          "filezilla"
+        ],
+        "rhel": [
+          "filezilla"
+        ],
+        "suse": [
+          "filezilla"
+        ],
+        "arch": [
+          "filezilla"
+        ]
+      },
+      "flatpak": "org.filezillaproject.Filezilla",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "firefox",
+      "name": "Firefox",
+      "category": "Navigateurs",
+      "notes": "Ubuntu : le paquet n'installe que le snap ; le dépôt de Mozilla donne le vrai paquet.",
+      "packages": {
+        "debian": [
+          "firefox-esr"
+        ],
+        "ubuntu": [
+          "firefox"
+        ],
+        "fedora": [
+          "firefox"
+        ],
+        "rhel": [
+          "firefox"
+        ],
+        "suse": [
+          "MozillaFirefox"
+        ],
+        "arch": [
+          "firefox"
+        ]
+      },
+      "repository": "mozilla",
+      "repositoryPackages": [
+        "firefox",
+        "firefox-l10n-fr"
+      ],
+      "flatpak": "org.mozilla.firefox",
+      "snap": {
+        "name": "firefox"
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "flameshot",
+      "name": "Flameshot",
+      "category": "Outils",
+      "notes": "Captures d'écran.",
+      "packages": {
+        "debian": [
+          "flameshot"
+        ],
+        "fedora": [
+          "flameshot"
+        ],
+        "rhel": [
+          "flameshot"
+        ],
+        "suse": [
+          "flameshot"
+        ],
+        "arch": [
+          "flameshot"
+        ]
+      },
+      "flatpak": "org.flameshot.Flameshot",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "gimp",
+      "name": "GIMP",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "gimp"
+        ],
+        "fedora": [
+          "gimp"
+        ],
+        "rhel": [
+          "gimp"
+        ],
+        "suse": [
+          "gimp"
+        ],
+        "arch": [
+          "gimp"
+        ]
+      },
+      "flatpak": "org.gimp.GIMP",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "category": "Développement",
+      "packages": {
+        "debian": [
+          "git",
+          "git-lfs"
+        ],
+        "fedora": [
+          "git",
+          "git-lfs"
+        ],
+        "rhel": [
+          "git",
+          "git-lfs"
+        ],
+        "suse": [
+          "git",
+          "git-lfs"
+        ],
+        "arch": [
+          "git",
+          "git-lfs"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "github-cli",
+      "name": "GitHub CLI",
+      "category": "Développement",
+      "packages": {
+        "debian": [
+          "gh"
+        ],
+        "fedora": [
+          "gh"
+        ],
+        "suse": [
+          "gh"
+        ],
+        "arch": [
+          "github-cli"
+        ]
+      },
+      "repository": "github-cli",
+      "repositoryPackages": [
+        "gh"
+      ],
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "glpi-agent",
+      "name": "Agent GLPI",
+      "category": "Supervision",
+      "notes": "Debian et Ubuntu : préférer l'installeur de l'éditeur.",
+      "packages": {
+        "debian": [
+          "fusioninventory-agent"
+        ],
+        "fedora": [
+          "glpi-agent"
+        ],
+        "suse": [
+          "glpi-agent"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "google-chrome",
+      "name": "Google Chrome",
+      "category": "Navigateurs",
+      "repository": "google-chrome",
+      "repositoryPackages": [
+        "google-chrome-stable"
+      ],
+      "flatpak": "com.google.Chrome",
+      "download": {
+        "deb": "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb",
+        "rpm": "https://dl.google.com/linux/direct/google-chrome-stable_current_x86_64.rpm"
+      },
+      "source": "https://www.google.com/linuxrepositories/"
+    },
+    {
+      "id": "gparted",
+      "name": "GParted",
+      "category": "Outils",
+      "packages": {
+        "debian": [
+          "gparted"
+        ],
+        "fedora": [
+          "gparted"
+        ],
+        "rhel": [
+          "gparted"
+        ],
+        "suse": [
+          "gparted"
+        ],
+        "arch": [
+          "gparted"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "grafana",
+      "name": "Grafana",
+      "category": "Supervision",
+      "packages": {
+        "fedora": [
+          "grafana"
+        ],
+        "suse": [
+          "grafana"
+        ],
+        "arch": [
+          "grafana"
+        ]
+      },
+      "repository": "grafana",
+      "repositoryPackages": [
+        "grafana"
+      ],
+      "source": "https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/"
+    },
+    {
+      "id": "handbrake",
+      "name": "HandBrake",
+      "category": "Image, son et vidéo",
+      "notes": "Fedora : RPM Fusion ; openSUSE : Packman.",
+      "packages": {
+        "debian": [
+          "handbrake"
+        ],
+        "fedora": [
+          "HandBrake-gui"
+        ],
+        "suse": [
+          "handbrake-gtk"
+        ],
+        "arch": [
+          "handbrake"
+        ]
+      },
+      "flatpak": "fr.handbrake.ghb",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "inkscape",
+      "name": "Inkscape",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "inkscape"
+        ],
+        "fedora": [
+          "inkscape"
+        ],
+        "rhel": [
+          "inkscape"
+        ],
+        "suse": [
+          "inkscape"
+        ],
+        "arch": [
+          "inkscape"
+        ]
+      },
+      "flatpak": "org.inkscape.Inkscape",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "intune",
+      "name": "Portail d'entreprise (Intune)",
+      "category": "Supervision",
+      "notes": "Ubuntu et RHEL seulement ; tire Edge.",
+      "repository": "microsoft-prod",
+      "repositoryPackages": [
+        "intune-portal",
+        "microsoft-identity-broker"
+      ],
+      "source": "packages.microsoft.com"
+    },
+    {
+      "id": "java",
+      "name": "Java (OpenJDK 21)",
+      "category": "Développement",
+      "packages": {
+        "debian": [
+          "openjdk-21-jdk"
+        ],
+        "fedora": [
+          "java-21-openjdk-devel"
+        ],
+        "rhel": [
+          "java-21-openjdk-devel"
+        ],
+        "suse": [
+          "java-21-openjdk-devel"
+        ],
+        "arch": [
+          "jdk21-openjdk"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "kdenlive",
+      "name": "Kdenlive",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "kdenlive"
+        ],
+        "fedora": [
+          "kdenlive"
+        ],
+        "suse": [
+          "kdenlive"
+        ],
+        "arch": [
+          "kdenlive"
+        ]
+      },
+      "flatpak": "org.kde.kdenlive",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "keepassxc",
+      "name": "KeePassXC",
+      "category": "Sécurité",
+      "notes": "RHEL : EPEL.",
+      "packages": {
+        "debian": [
+          "keepassxc"
+        ],
+        "fedora": [
+          "keepassxc"
+        ],
+        "rhel": [
+          "keepassxc"
+        ],
+        "suse": [
+          "keepassxc"
+        ],
+        "arch": [
+          "keepassxc"
+        ]
+      },
+      "flatpak": "org.keepassxc.KeePassXC",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "krita",
+      "name": "Krita",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "krita"
+        ],
+        "fedora": [
+          "krita"
+        ],
+        "suse": [
+          "krita"
+        ],
+        "arch": [
+          "krita"
+        ]
+      },
+      "flatpak": "org.kde.krita",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "kubectl",
+      "name": "kubectl",
+      "category": "Virtualisation et conteneurs",
+      "packages": {
+        "arch": [
+          "kubectl"
+        ]
+      },
+      "repository": "kubernetes",
+      "repositoryPackages": [
+        "kubectl"
+      ],
+      "snap": {
+        "name": "kubectl",
+        "classic": true
+      },
+      "source": "https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/"
+    },
+    {
+      "id": "libreoffice",
+      "name": "LibreOffice",
+      "category": "Bureautique",
+      "notes": "RHEL 10 ne le fournit plus : flatpak.",
+      "packages": {
+        "debian": [
+          "libreoffice",
+          "libreoffice-l10n-fr",
+          "libreoffice-help-fr",
+          "hunspell-fr",
+          "hyphen-fr",
+          "mythes-fr"
+        ],
+        "fedora": [
+          "libreoffice",
+          "libreoffice-langpack-fr",
+          "hunspell-fr"
+        ],
+        "rhel": [
+          "libreoffice-writer",
+          "libreoffice-calc",
+          "libreoffice-impress",
+          "libreoffice-langpack-fr"
+        ],
+        "suse": [
+          "libreoffice",
+          "libreoffice-l10n-fr",
+          "myspell-fr"
+        ],
+        "arch": [
+          "libreoffice-fresh",
+          "libreoffice-fresh-fr",
+          "hunspell-fr"
+        ]
+      },
+      "flatpak": "org.libreoffice.LibreOffice",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "microsoft-edge",
+      "name": "Microsoft Edge",
+      "category": "Navigateurs",
+      "repository": "microsoft-edge",
+      "repositoryPackages": [
+        "microsoft-edge-stable"
+      ],
+      "flatpak": "com.microsoft.Edge",
+      "source": "packages.microsoft.com/repos/edge-stable"
+    },
+    {
+      "id": "mpv",
+      "name": "mpv",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "mpv"
+        ],
+        "fedora": [
+          "mpv"
+        ],
+        "rhel": [
+          "mpv"
+        ],
+        "suse": [
+          "mpv"
+        ],
+        "arch": [
+          "mpv"
+        ]
+      },
+      "flatpak": "io.mpv.Mpv",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "nextcloud",
+      "name": "Nextcloud",
+      "category": "Bureautique",
+      "notes": "Gestionnaire de fichiers : nautilus-nextcloud, dolphin-nextcloud. RHEL : EPEL.",
+      "packages": {
+        "debian": [
+          "nextcloud-desktop"
+        ],
+        "fedora": [
+          "nextcloud-client"
+        ],
+        "rhel": [
+          "nextcloud-client"
+        ],
+        "suse": [
+          "nextcloud-desktop"
+        ],
+        "arch": [
+          "nextcloud-client"
+        ]
+      },
+      "flatpak": "com.nextcloud.desktopclient.nextcloud",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "nodejs",
+      "name": "Node.js",
+      "category": "Développement",
+      "packages": {
+        "debian": [
+          "nodejs",
+          "npm"
+        ],
+        "fedora": [
+          "nodejs",
+          "npm"
+        ],
+        "rhel": [
+          "nodejs",
+          "npm"
+        ],
+        "suse": [
+          "nodejs24",
+          "npm24"
+        ],
+        "arch": [
+          "nodejs",
+          "npm"
+        ]
+      },
+      "repository": "nodesource",
+      "repositoryPackages": [
+        "nodejs"
+      ],
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "obs-studio",
+      "name": "OBS Studio",
+      "category": "Image, son et vidéo",
+      "packages": {
+        "debian": [
+          "obs-studio"
+        ],
+        "fedora": [
+          "obs-studio"
+        ],
+        "suse": [
+          "obs-studio"
+        ],
+        "arch": [
+          "obs-studio"
+        ]
+      },
+      "flatpak": "com.obsproject.Studio",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "okular",
+      "name": "Okular",
+      "category": "Bureautique",
+      "packages": {
+        "debian": [
+          "okular"
+        ],
+        "fedora": [
+          "okular"
+        ],
+        "rhel": [
+          "okular"
+        ],
+        "suse": [
+          "okular"
+        ],
+        "arch": [
+          "okular"
+        ]
+      },
+      "flatpak": "org.kde.okular",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "onlyoffice",
+      "name": "ONLYOFFICE",
+      "category": "Bureautique",
+      "repository": "onlyoffice",
+      "repositoryPackages": [
+        "onlyoffice-desktopeditors"
+      ],
+      "flatpak": "org.onlyoffice.desktopeditors",
+      "source": "https://helpcenter.onlyoffice.com/desktop/installation/desktop-install-ubuntu.aspx"
+    },
+    {
+      "id": "openconnect",
+      "name": "VPN Cisco et Fortinet",
+      "category": "Accès à distance",
+      "packages": {
+        "debian": [
+          "openconnect",
+          "openfortivpn",
+          "network-manager-openconnect-gnome",
+          "network-manager-fortisslvpn-gnome"
+        ],
+        "fedora": [
+          "openconnect",
+          "openfortivpn",
+          "NetworkManager-openconnect-gnome",
+          "NetworkManager-fortisslvpn-gnome"
+        ],
+        "rhel": [
+          "openconnect",
+          "NetworkManager-openconnect-gnome"
+        ],
+        "suse": [
+          "openconnect",
+          "openfortivpn",
+          "NetworkManager-openconnect-gnome"
+        ],
+        "arch": [
+          "openconnect",
+          "openfortivpn",
+          "networkmanager-openconnect"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "powershell",
+      "name": "PowerShell",
+      "category": "Développement",
+      "repository": "microsoft-prod",
+      "repositoryPackages": [
+        "powershell"
+      ],
+      "snap": {
+        "name": "powershell",
+        "classic": true
+      },
+      "source": "packages.microsoft.com"
+    },
+    {
+      "id": "prometheus-node-exporter",
+      "name": "Mesures pour Prometheus",
+      "category": "Supervision",
+      "notes": "RHEL : EPEL.",
+      "packages": {
+        "debian": [
+          "prometheus-node-exporter"
+        ],
+        "fedora": [
+          "node-exporter"
+        ],
+        "suse": [
+          "golang-github-prometheus-node_exporter"
+        ],
+        "arch": [
+          "prometheus-node-exporter"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "putty",
+      "name": "PuTTY",
+      "category": "Accès à distance",
+      "packages": {
+        "debian": [
+          "putty"
+        ],
+        "fedora": [
+          "putty"
+        ],
+        "rhel": [
+          "putty"
+        ],
+        "suse": [
+          "putty"
+        ],
+        "arch": [
+          "putty"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "remmina",
+      "name": "Remmina",
+      "category": "Accès à distance",
+      "notes": "RHEL : EPEL.",
+      "packages": {
+        "debian": [
+          "remmina",
+          "remmina-plugin-rdp",
+          "remmina-plugin-vnc",
+          "remmina-plugin-secret"
+        ],
+        "fedora": [
+          "remmina",
+          "remmina-plugins-rdp",
+          "remmina-plugins-vnc",
+          "remmina-plugins-secret"
+        ],
+        "rhel": [
+          "remmina",
+          "remmina-plugins-rdp"
+        ],
+        "suse": [
+          "remmina",
+          "remmina-plugin-rdp",
+          "remmina-plugin-vnc"
+        ],
+        "arch": [
+          "remmina",
+          "freerdp"
+        ]
+      },
+      "flatpak": "org.remmina.Remmina",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "scribus",
+      "name": "Scribus",
+      "category": "Bureautique",
+      "packages": {
+        "debian": [
+          "scribus"
+        ],
+        "fedora": [
+          "scribus"
+        ],
+        "suse": [
+          "scribus"
+        ],
+        "arch": [
+          "scribus"
+        ]
+      },
+      "flatpak": "net.scribus.Scribus",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "signal",
+      "name": "Signal",
+      "category": "Communication",
+      "packages": {
+        "arch": [
+          "signal-desktop"
+        ]
+      },
+      "repository": "signal",
+      "repositoryPackages": [
+        "signal-desktop"
+      ],
+      "flatpak": "org.signal.Signal",
+      "source": "https://signal.org/download/linux/"
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "category": "Communication",
+      "flatpak": "com.slack.Slack",
+      "snap": {
+        "name": "slack",
+        "classic": true
+      },
+      "source": "https://slack.com/downloads/linux"
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "category": "Image, son et vidéo",
+      "repository": "spotify",
+      "repositoryPackages": [
+        "spotify-client"
+      ],
+      "flatpak": "com.spotify.Client",
+      "snap": {
+        "name": "spotify"
+      },
+      "source": "https://www.spotify.com/download/linux/"
+    },
+    {
+      "id": "steam",
+      "name": "Steam",
+      "category": "Image, son et vidéo",
+      "notes": "Demande l'architecture i386 (dpkg --add-architecture i386) ou le dépôt multilib d'Arch.",
+      "packages": {
+        "debian": [
+          "steam-installer"
+        ],
+        "ubuntu": [
+          "steam-installer"
+        ],
+        "fedora": [
+          "steam"
+        ],
+        "suse": [
+          "steam"
+        ],
+        "arch": [
+          "steam"
+        ]
+      },
+      "flatpak": "com.valvesoftware.Steam",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "sublime-text",
+      "name": "Sublime Text",
+      "category": "Développement",
+      "repository": "sublime",
+      "repositoryPackages": [
+        "sublime-text"
+      ],
+      "flatpak": "com.sublimetext.three",
+      "source": "https://www.sublimetext.com/docs/linux_repositories.html"
+    },
+    {
+      "id": "tailscale",
+      "name": "Tailscale",
+      "category": "Accès à distance",
+      "packages": {
+        "fedora": [
+          "tailscale"
+        ],
+        "suse": [
+          "tailscale"
+        ],
+        "arch": [
+          "tailscale"
+        ]
+      },
+      "repository": "tailscale",
+      "repositoryPackages": [
+        "tailscale"
+      ],
+      "source": "https://pkgs.tailscale.com/stable/"
+    },
+    {
+      "id": "teams",
+      "name": "Microsoft Teams",
+      "category": "Communication",
+      "notes": "Plus de version Linux de Microsoft : site Web dans Edge ou Chrome, ou client libre teams-for-linux.",
+      "flatpak": "com.github.IsmaelMartinez.teams_for_linux",
+      "source": "https://flathub.org"
+    },
+    {
+      "id": "teamviewer",
+      "name": "TeamViewer",
+      "category": "Accès à distance",
+      "repository": "teamviewer",
+      "repositoryPackages": [
+        "teamviewer"
+      ],
+      "flatpak": "com.teamviewer.TeamViewer",
+      "download": {
+        "deb": "https://download.teamviewer.com/download/linux/teamviewer_amd64.deb",
+        "rpm": "https://download.teamviewer.com/download/linux/teamviewer.x86_64.rpm"
+      },
+      "source": "https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-remote/download-and-installation/linux/"
+    },
+    {
+      "id": "terraform",
+      "name": "Terraform",
+      "category": "Développement",
+      "packages": {
+        "arch": [
+          "terraform"
+        ]
+      },
+      "repository": "hashicorp",
+      "repositoryPackages": [
+        "terraform"
+      ],
+      "source": "https://www.hashicorp.com/en/official-packaging-guide"
+    },
+    {
+      "id": "thunderbird",
+      "name": "Thunderbird",
+      "category": "Communication",
+      "notes": "Ubuntu : le paquet n'installe que le snap.",
+      "packages": {
+        "debian": [
+          "thunderbird",
+          "thunderbird-l10n-fr"
+        ],
+        "ubuntu": [
+          "thunderbird"
+        ],
+        "fedora": [
+          "thunderbird"
+        ],
+        "rhel": [
+          "thunderbird"
+        ],
+        "suse": [
+          "MozillaThunderbird"
+        ],
+        "arch": [
+          "thunderbird",
+          "thunderbird-i18n-fr"
+        ]
+      },
+      "flatpak": "org.mozilla.Thunderbird",
+      "snap": {
+        "name": "thunderbird"
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "timeshift",
+      "name": "Timeshift",
+      "category": "Outils",
+      "notes": "Retour en arrière du système.",
+      "packages": {
+        "debian": [
+          "timeshift"
+        ],
+        "fedora": [
+          "timeshift"
+        ],
+        "suse": [
+          "timeshift"
+        ],
+        "arch": [
+          "timeshift"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "ventoy-usb",
+      "name": "Écriture de clés USB (Impression Media Writer)",
+      "category": "Outils",
+      "packages": {
+        "debian": [
+          "usb-creator-gtk"
+        ],
+        "ubuntu": [
+          "usb-creator-gtk"
+        ],
+        "fedora": [
+          "mediawriter"
+        ],
+        "suse": [
+          "imagewriter"
+        ],
+        "arch": [
+          "mediawriter"
+        ]
+      },
+      "flatpak": "org.fedoraproject.MediaWriter",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "veracrypt",
+      "name": "VeraCrypt",
+      "category": "Sécurité",
+      "packages": {
+        "suse": [
+          "veracrypt"
+        ],
+        "arch": [
+          "veracrypt"
+        ]
+      },
+      "source": "https://veracrypt.jp/en/Downloads.html"
+    },
+    {
+      "id": "virt-manager",
+      "name": "Gestionnaire de machines virtuelles",
+      "category": "Virtualisation et conteneurs",
+      "packages": {
+        "debian": [
+          "virt-manager"
+        ],
+        "fedora": [
+          "virt-manager"
+        ],
+        "rhel": [
+          "virt-manager"
+        ],
+        "suse": [
+          "virt-manager"
+        ],
+        "arch": [
+          "virt-manager"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "virtualbox",
+      "name": "VirtualBox",
+      "category": "Virtualisation et conteneurs",
+      "notes": "Modules du noyau à signer si Secure Boot est actif.",
+      "packages": {
+        "ubuntu": [
+          "virtualbox",
+          "virtualbox-qt"
+        ],
+        "arch": [
+          "virtualbox"
+        ]
+      },
+      "repository": "virtualbox",
+      "repositoryPackages": [
+        "virtualbox-7.2"
+      ],
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "visual-studio-code",
+      "name": "Visual Studio Code",
+      "category": "Développement",
+      "notes": "Arch : code est la version libre.",
+      "packages": {
+        "arch": [
+          "code"
+        ]
+      },
+      "repository": "microsoft-code",
+      "repositoryPackages": [
+        "code"
+      ],
+      "flatpak": "com.visualstudio.code",
+      "snap": {
+        "name": "code",
+        "classic": true
+      },
+      "source": "https://code.visualstudio.com/docs/setup/linux"
+    },
+    {
+      "id": "vlc",
+      "name": "VLC",
+      "category": "Image, son et vidéo",
+      "notes": "Fedora et openSUSE : codecs limités sans RPM Fusion ou Packman.",
+      "packages": {
+        "debian": [
+          "vlc"
+        ],
+        "fedora": [
+          "vlc"
+        ],
+        "rhel": [
+          "vlc"
+        ],
+        "suse": [
+          "vlc"
+        ],
+        "arch": [
+          "vlc"
+        ]
+      },
+      "flatpak": "org.videolan.VLC",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "vscodium",
+      "name": "VSCodium",
+      "category": "Développement",
+      "flatpak": "com.vscodium.codium",
+      "snap": {
+        "name": "codium",
+        "classic": true
+      },
+      "source": "https://vscodium.com"
+    },
+    {
+      "id": "wazuh-agent",
+      "name": "Agent Wazuh",
+      "category": "Supervision",
+      "repository": "wazuh",
+      "repositoryPackages": [
+        "wazuh-agent"
+      ],
+      "source": "https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-linux.html"
+    },
+    {
+      "id": "wine",
+      "name": "Wine (programmes Windows)",
+      "category": "Outils",
+      "notes": "Bottles par Flathub.",
+      "packages": {
+        "debian": [
+          "wine"
+        ],
+        "fedora": [
+          "wine"
+        ],
+        "suse": [
+          "wine"
+        ],
+        "arch": [
+          "wine"
+        ]
+      },
+      "flatpak": "com.usebottles.bottles",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "wireguard",
+      "name": "WireGuard",
+      "category": "Accès à distance",
+      "packages": {
+        "debian": [
+          "wireguard-tools"
+        ],
+        "fedora": [
+          "wireguard-tools"
+        ],
+        "rhel": [
+          "wireguard-tools"
+        ],
+        "suse": [
+          "wireguard-tools"
+        ],
+        "arch": [
+          "wireguard-tools"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "xournalpp",
+      "name": "Xournal++",
+      "category": "Bureautique",
+      "notes": "Annoter et signer des PDF.",
+      "packages": {
+        "debian": [
+          "xournalpp"
+        ],
+        "fedora": [
+          "xournalpp"
+        ],
+        "rhel": [
+          "xournalpp"
+        ],
+        "suse": [
+          "xournalpp"
+        ],
+        "arch": [
+          "xournalpp"
+        ]
+      },
+      "flatpak": "com.github.xournalpp.xournalpp",
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "zabbix-agent",
+      "name": "Agent Zabbix",
+      "category": "Supervision",
+      "packages": {
+        "debian": [
+          "zabbix-agent"
+        ],
+        "fedora": [
+          "zabbix-agent"
+        ],
+        "rhel": [
+          "zabbix-agent"
+        ],
+        "suse": [
+          "zabbix-agent"
+        ],
+        "arch": [
+          "zabbix-agent2"
+        ]
+      },
+      "source": "index Ubuntu"
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "category": "Communication",
+      "flatpak": "us.zoom.Zoom",
+      "download": {
+        "deb": "https://zoom.us/client/latest/zoom_amd64.deb",
+        "rpm": "https://zoom.us/client/latest/zoom_x86_64.rpm",
+        "suse": "https://zoom.us/client/latest/zoom_openSUSE_x86_64.rpm"
+      },
+      "source": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0063458"
+    },
+    {
+      "id": "zotero",
+      "name": "Zotero",
+      "category": "Bureautique",
+      "flatpak": "org.zotero.Zotero",
+      "source": "https://flathub.org"
+    }
+  ]
+}
