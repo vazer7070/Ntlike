@@ -1,21 +1,239 @@
-# Paquets.
+# Paquets : retrait, ajout, mise à jour, retenue. Chaque fonction accepte les quatre familles.
 
-ntl_apt_remove() {
-    local name known=()
-    for name in "$@"; do
-        if dpkg-query -W -f '${db:Status-Status}\n' "$name" 2>/dev/null | grep -qx installed; then
-            known+=("$name")
-        else
-            ntl_warn "Paquet absent : $name"
-        fi
+# Programmes dont les étapes ont besoin : leur retrait attend la fin.
+NTL_BASE_PACKAGES='bash bash-sh dash coreutils coreutils-from-uutils rust-coreutils coreutils-single coreutils-systemd grep sed gawk mawk findutils util-linux tar gzip xz
+    dpkg apt debconf perl-base dnf dnf5 yum rpm zypper libzypp pacman systemd passwd login shadow shadow-utils sudo ca-certificates locales glibc libc6 filesystem base-files'
+
+# Vrai si tous les programmes existent.
+ntl_has() { while [ $# -gt 0 ]; do command -v "$1" >/dev/null || return 1; shift; done; }
+
+ntl_lines() { [ $# -eq 0 ] || printf '%s\n' "$@"; }
+
+# Suite « genre valeur genre valeur… » en lignes « genre<TAB>valeur ».
+ntl_pairs() { while [ $# -gt 1 ]; do printf '%s\t%s\n' "$1" "$2"; shift 2; done; }
+
+# Valeurs d'un genre, une par ligne, dans un fichier « genre<TAB>valeur… ».
+ntl_values() { ntl_awk -F '\t' -v kind="$1" '$1 == kind { print $2 }' "$2"; }
+
+# Compte les lignes de l'entrée qui répondent au motif : progression sur un total. Le reste passe au journal, sauf les attentes de services
+# qui ne tournent pas ici.
+ntl_count_progress() {
+    ntl_awk -v total="$1" -v pattern="$2" '/^(Running in chroot, ignoring|Waiting until unit)/ { next } { print } $0 ~ pattern && total > 0 { if (++n > total) n = total; percent = int(n * 100 / total); if (percent != last) print "##ntlike progression " percent; last = percent }'
+}
+
+# Activations de services dont l'unité est partie.
+ntl_links_clean() { find /etc/systemd/system -xtype l -path '*.wants/*' -delete 2>/dev/null || true; }
+
+# ---- Retrait
+
+# ntl_packages_remove GENRE VALEUR… : « remove MOTIF », « group MOTIF », « alone MOTIF », « keep MOTIF », « language CODE », « unused no »,
+# « configuration keep », « last yes » (les paquets de base attendent ntl_packages_remove_last). Rien d'autre que l'effet calculé ne part.
+ntl_packages_remove() {
+    local work name
+    work=$(mktemp -d)
+    ntl_pairs "$@" >"$work/request"
+    ntl_packages_table >"$work/table"
+    ntl_packages_effect "$work/table" <"$work/request" >"$work/effect"
+    ntl_values absent "$work/effect" >"$work/absent"
+    while IFS= read -r name; do ntl_warn "Paquet absent : $name"; done <"$work/absent"
+    # shellcheck disable=SC2086
+    ntl_lines $NTL_BASE_PACKAGES >"$work/base"
+    if ntl_reaches_base "$work/effect" "$work/base"; then
+        if grep -q '^last	yes$' "$work/request"; then ntl_postpone_base "$work"; else ntl_warn "Des paquets de base partent avec cette demande."; fi
+    fi
+    ntl_apply_effect "$work"
+    rm -rf -- "$work"
+}
+
+# Retraits que ntl_packages_remove a remis à la fin.
+ntl_packages_remove_last() {
+    local work request=/var/lib/ntlike/packages-last
+    [ -s "$request" ] || return 0
+    work=$(mktemp -d)
+    mv -- "$request" "$work/request"
+    rmdir /var/lib/ntlike 2>/dev/null || true
+    ntl_packages_table >"$work/table"
+    ntl_packages_effect "$work/table" <"$work/request" >"$work/effect"
+    ntl_apply_effect "$work"
+    rm -rf -- "$work" 2>/dev/null || true
+}
+
+ntl_reaches_base() { ntl_awk -F '\t' 'NR == FNR { base[$1] = 1; next } $1 != "idle" && $1 != "absent" && $2 in base { found = 1 } END { exit !found }' "$2" "$1"; }
+
+# Sépare la demande : ce qui n'emporte aucun paquet de base part maintenant, le reste est noté pour la fin.
+ntl_postpone_base() {
+    local work=$1 kind name
+    grep -E '^(keep|language|unused|configuration)	' "$work/request" >"$work/options" || true
+    cp -- "$work/options" "$work/now"
+    cp -- "$work/options" "$work/later"
+    ntl_awk -F '\t' '$1 == "asked" { print "remove\t" $2 } $1 == "alone" { print "alone\t" $2 }' "$work/effect" >"$work/asked"
+    while IFS=$'\t' read -r kind name; do
+        { cat -- "$work/options"; printf '%s\t%s\n' "$kind" "$name"; } | ntl_packages_effect "$work/table" >"$work/one"
+        if ntl_reaches_base "$work/one" "$work/base"; then printf '%s\t%s\n' "$kind" "$name" >>"$work/later"; else printf '%s\t%s\n' "$kind" "$name" >>"$work/now"; fi
+    done <"$work/asked"
+    ntl_packages_effect "$work/table" <"$work/now" >"$work/effect"
+    if ntl_reaches_base "$work/effect" "$work/base"; then
+        cat -- "$work/options" "$work/asked" >"$work/later"
+        cp -- "$work/options" "$work/now"
+        ntl_packages_effect "$work/table" <"$work/now" >"$work/effect"
+    fi
+    mkdir -p /var/lib/ntlike
+    cp -- "$work/later" /var/lib/ntlike/packages-last
+    ntl_warn "Retrait remis à la fin, des paquets de base en dépendent : $(sed -nE 's/^(remove|alone)\t//p' "$work/later" | tr '\n' ' ')"
+    cp -- "$work/now" "$work/request"
+}
+
+# Retire la liste de DOSSIER/effect, sans solveur : le gestionnaire pourrait refuser ou installer un remplaçant.
+ntl_apply_effect() {
+    local work=$1 kind label text list=() alone=() idle=()
+    for kind in 'asked Demandés' 'dependent Dépendants' 'unused Inutiles' 'alone Seuls'; do
+        label=${kind#* } kind=${kind%% *}
+        text=$(ntl_values "$kind" "$work/effect" | tr '\n' ' ')
+        [ -z "$text" ] || printf '%s : %s\n' "$label" "$text"
     done
-    [ "${#known[@]}" -eq 0 ] || apt-get -y -q purge --auto-remove "${known[@]}"
+    mapfile -t list < <(ntl_awk -F '\t' '$1 == "asked" || $1 == "dependent" || $1 == "unused" { print $2 }' "$work/effect")
+    mapfile -t alone < <(ntl_values alone "$work/effect")
+    [ $((${#list[@]} + ${#alone[@]})) -gt 0 ] || return 0
+    ntl_values idle "$work/effect" >"$work/before"
+    NTL_KEEP_CONFIGURATION=$(ntl_values configuration "$work/request")
+    if [ "${#list[@]}" -gt 0 ]; then "ntl_remove_$(ntl_backend)" "${list[@]}"; fi
+    if [ "${#alone[@]}" -gt 0 ]; then "ntl_empty_$(ntl_backend)" "${alone[@]}"; fi
+    # Un retrait des outils eux-mêmes ne laisse plus de quoi vérifier la suite.
+    ntl_has awk grep sort comm cat || return 0
+    ntl_links_clean
+    ntl_packages_table >"$work/table" 2>/dev/null || return 0
+    ntl_packages_effect "$work/table" </dev/null >"$work/after"
+    mapfile -t idle < <(ntl_values idle "$work/after" | LC_ALL=C sort | LC_ALL=C comm -13 "$work/before" -)
+    if [ "${#idle[@]}" -gt 0 ]; then ntl_packages_wanted "${idle[@]}"; fi
+    ntl_awk -F '\t' '$1 != "idle" && $1 != "absent" { n++; size += $3 } END { printf "%d paquets retirés, %.1f Mo\n", n, size / 1e6 }' "$work/effect"
 }
 
-ntl_apt_install() {
-    apt-get -q update
-    apt-get -y -q install "$@"
+ntl_backend() { case $NTL_FAMILY in redhat | suse) printf rpm ;; *) printf '%s' "$NTL_FAMILY" ;; esac; }
+
+# Marque des paquets comme demandés : le prochain nettoyage du poste ne les emportera pas.
+ntl_packages_wanted() {
+    case $NTL_FAMILY in
+        debian) if ntl_has apt-mark; then apt-mark manual "$@" >/dev/null || true; fi ;;
+        redhat)
+            if [ -x /usr/bin/dnf5 ]; then dnf5 -y mark user --skip-unavailable "$@" >/dev/null 2>&1 || true
+            elif ntl_has dnf; then dnf -y -q mark install "$@" >/dev/null 2>&1 || true; fi ;;
+        suse)
+            if [ -e /var/lib/zypp/AutoInstalled ]; then
+                ntl_lines "$@" | ntl_awk 'NR == FNR { wanted[$0] = 1; next } !($0 in wanted)' - /var/lib/zypp/AutoInstalled >/var/lib/zypp/AutoInstalled.new
+                cat /var/lib/zypp/AutoInstalled.new >/var/lib/zypp/AutoInstalled
+                rm -f /var/lib/zypp/AutoInstalled.new
+            fi ;;
+        arch) pacman -D --asexplicit "$@" >/dev/null || true ;;
+    esac
 }
 
-ntl_dnf_remove() { dnf -y remove "$@"; }
-ntl_dnf_install() { dnf -y install "$@"; }
+# ntl_dpkg OPTIONS… : sudo refuse de partir sans mot de passe root, sauf demande expresse.
+ntl_dpkg() { SUDO_FORCE_REMOVE=yes dpkg --force-remove-essential --force-remove-protected --force-remove-reinstreq --force-hold "$@"; }
+
+# Ceux de la liste qui sont encore là, entiers ou à moitié.
+ntl_dpkg_left() { dpkg-query -W -f '${db:Status-Status}|${binary:Package}\n' "$@" 2>/dev/null | sed -nE '/^(not-installed|config-files)\|/!s/^[^|]*\|//p' || true; }
+
+ntl_remove_debian() {
+    local names=() left=() name script action=--purge
+    [ "${NTL_KEEP_CONFIGURATION:-}" != keep ] || action=--remove
+    # Un nom présent dans deux architectures doit être précisé.
+    if [ -n "$(dpkg --print-foreign-architectures)" ]; then
+        for name in "$@"; do
+            case $name in *:*) names+=("$name") ;; *) if [ "$(dpkg-query -W -f '.' "$name" 2>/dev/null)" = . ]; then names+=("$name"); else names+=("$name:$(dpkg --print-architecture)"); fi ;; esac
+        done
+    else
+        names=("$@")
+    fi
+    ntl_dpkg "$action" "${names[@]}" 2>&1 | ntl_count_progress "$#" '^Removing ' || true
+    ntl_has sed dpkg-query || return 0
+    mapfile -t left < <(ntl_dpkg_left "${names[@]}")
+    if [ "${#left[@]}" -gt 0 ]; then
+        # Un script du paquet refuse ou échoue : second passage sans les scripts de ce qui reste.
+        ntl_warn "Scripts de retrait ignorés : ${left[*]}"
+        for name in "${left[@]}"; do for script in prerm postrm; do rm -f -- "/var/lib/dpkg/info/$name.$script"; done; done
+        ntl_dpkg "$action" "${left[@]}" 2>&1 || true
+        mapfile -t left < <(ntl_dpkg_left "${names[@]}")
+        if [ "${#left[@]}" -gt 0 ]; then ntl_warn "Paquets non retirés : ${left[*]}"; fi
+    fi
+}
+
+ntl_remove_rpm() {
+    local left=()
+    rpm -e -v --nodeps --allmatches "$@" 2>&1 | ntl_count_progress "$#" '^[^ ]+-[^ ]+$' || true
+    ntl_has rpm grep sort || return 0
+    mapfile -t left < <(rpm -q --qf '%{NAME}\n' "$@" 2>/dev/null | grep -Fx "$(ntl_lines "$@")" | sort -u || true)
+    if [ "${#left[@]}" -gt 0 ]; then
+        ntl_warn "Scripts de retrait ignorés : ${left[*]}"
+        rpm -e --nodeps --allmatches --noscripts --notriggers "${left[@]}" || ntl_warn "Paquets non retirés : ${left[*]}"
+    fi
+}
+
+# Configuration de pacman pour la construction : aucun paquet refusé, pas de calcul de place dans une racine sans montage.
+ntl_pacman() {
+    local config=/run/ntlike-pacman.conf
+    sed -E 's/^[ \t]*(HoldPkg|CheckSpace|DownloadUser)/#\1/' /etc/pacman.conf >"$config"
+    pacman --config "$config" --noconfirm "$@"
+}
+
+ntl_remove_arch() {
+    local options=(-Rdd)
+    [ "${NTL_KEEP_CONFIGURATION:-}" = keep ] || options+=(-n)
+    ntl_pacman "${options[@]}" "$@" 2>&1 | ntl_count_progress "$#" 'removing ' || {
+        ntl_warn "Scripts de retrait ignorés."
+        ntl_pacman "${options[@]}" --noscriptlet "$@"
+    }
+}
+
+# Remplace des paquets par un paquet vide de même nom et de même version, gelé : ce qui dépend d'eux reste, et apt continue de marcher.
+ntl_empty_debian() {
+    local work name folder
+    work=$(mktemp -d)
+    for name in "$@"; do
+        folder=$work/${name//:/_}
+        mkdir -p "$folder/DEBIAN"
+        dpkg-query -s "$name" | ntl_awk '/^[A-Z]/ { keep = /^(Package|Version|Architecture|Multi-Arch|Provides|Priority|Section):/ } keep' >"$folder/DEBIAN/control"
+        printf 'Maintainer: NTLike <ntlike@localhost>\nDescription: paquet vide, contenu retiré de cette image\n' >>"$folder/DEBIAN/control"
+        dpkg-deb --root-owner-group -b "$folder" "$folder.deb" >/dev/null
+    done
+    ntl_dpkg --purge --force-depends "$@" || ntl_warn "Retrait incomplet : $*"
+    if dpkg --install "$work"/*.deb >/dev/null; then apt-mark hold "$@" >/dev/null; else ntl_warn "Dépendances non remplacées : $*"; fi
+    rm -rf -- "$work"
+}
+
+# rpm et pacman : les fichiers partent, l'entrée de la base reste ; le paquet est gardé à sa version pour ne pas revenir.
+ntl_empty_rpm() {
+    ntl_hold_early "$@"
+    rpm -q --qf '[%{=NAME}\t%{FILENAMES}\n]' "$@" | ntl_empty_files rpm
+}
+
+ntl_empty_arch() {
+    ntl_hold_early "$@"
+    pacman -Ql "$@" | sed -E 's/^([^ ]+) /\1\t/; s|/$||' | ntl_empty_files pacman
+}
+
+# Lignes « paquet<TAB>chemin » : efface les fichiers, sauf ceux qu'un autre paquet fournit aussi, puis les dossiers devenus vides.
+ntl_empty_files() {
+    local work path owners
+    work=$(mktemp)
+    LC_ALL=C sort -t "$(printf '\t')" -k 2 -r >"$work"
+    while IFS=$'\t' read -r _ path; do
+        if [ -d "$path" ] && [ ! -L "$path" ]; then rmdir -- "$path" 2>/dev/null || true; continue; fi
+        [ -e "$path" ] || [ -L "$path" ] || continue
+        if [ "$1" = rpm ]; then owners=$(rpm -qf "$path" 2>/dev/null | wc -l); else owners=1; fi
+        [ "$owners" -gt 1 ] || rm -f -- "$path"
+    done <"$work"
+    rm -f -- "$work"
+}
+
+# ntl_paths_remove MOTIF… : fichiers et dossiers effacés après le retrait d'un groupe ; « * » accepté.
+ntl_paths_remove() {
+    local pattern path mounted
+    for pattern in "$@"; do
+        while IFS= read -r path; do
+            [ -e "$path" ] || [ -L "$path" ] || continue
+            mounted=$(ntl_awk -v path="$path/" 'index($5 "/", path) == 1 { print $5 }' /proc/self/mountinfo)
+            if [ -n "$mounted" ]; then ntl_warn "Dossier occupé : $path"; continue; fi
+            rm -rf --one-file-system -- "$path"
+        done < <(compgen -G "$pattern" || true)
+    done
+}
