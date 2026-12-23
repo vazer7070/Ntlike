@@ -1,3 +1,5 @@
+using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Media;
 using Ntlike.Core.Validation;
@@ -17,6 +19,17 @@ public static partial class PresetValidator
             }
 
             const string root = "deployment.fog.capture";
+            if (P.System == PresetSystem.Linux)
+            {
+                CheckLinuxFogImage(capture, root);
+            }
+
+            if (FogDirectImagePlanner.Method(P) == FogCaptureMethod.Direct)
+            {
+                CheckDirectFogImage(capture, root);
+                return;
+            }
+
             var name = FogCapturePlanner.HostName(capture.HostName);
             if (!string.Equals(name, capture.HostName?.Trim(), StringComparison.Ordinal))
             {
@@ -42,6 +55,45 @@ public static partial class PresetValidator
             if (capture.TimeoutMinutes < 1)
             {
                 Error("NTL-FOG-136", root + ".timeoutMinutes", $"Délai de {Number(capture.TimeoutMinutes)} min : 1 ou plus attendu.");
+            }
+        }
+
+        /// <summary>Disque d'une image Linux.</summary>
+        private void CheckLinuxFogImage(FogCaptureOptions capture, string root)
+        {
+            if (capture.FileSystem?.Trim().ToLowerInvariant() is not ("ext4" or "xfs" or "btrfs"))
+            {
+                Error("NTL-FOG-146", root + ".fileSystem", $"Système de fichiers {Show(capture.FileSystem)} : ext4, xfs ou btrfs attendu.");
+            }
+
+            if (capture.SwapMb is < 0 or > 1024 * 1024)
+            {
+                Error("NTL-FOG-147", root + ".swapMb", $"Échange de {Number(capture.SwapMb)} Mo : 0 à 1 048 576 attendus.");
+            }
+
+            var identity = P.Linux?.Identity;
+            if (identity is not null && Items(identity.Accounts).All(a => a.Item.System) && !DeploymentSupport.HasSecret(identity.RootPassword)
+                && identity.RootSshKeys is not { Count: > 0 } && P.Linux?.Domain?.Enabled != true)
+            {
+                Report(IssueSeverity.Warning, "NTL-FOG-149", "linux.identity.accounts", "Aucun compte : personne n'ouvrira de session sur un poste déployé par FOG.", "Sauf si l'image, un script ou le premier démarrage en crée un.");
+            }
+        }
+
+        /// <summary>Image faite sans FOS : toujours « disque unique, redimensionnable ».</summary>
+        private void CheckDirectFogImage(FogCaptureOptions capture, string root)
+        {
+            if (P.Deployment.Fog.ImageTypeId is { } type && type != FogImageTypes.SingleDiskResizable)
+            {
+                Warning("NTL-FOG-148", "deployment.fog.imageTypeId", $"Type d'image FOG {Number(type)} remplacé par 1 (disque redimensionnable), celui de l'image faite par NTLike.");
+            }
+
+            if (P.System == PresetSystem.Windows)
+            {
+                CheckDiskSize(capture.DiskSizeGb, VirtualDiskPlanner.MaximumSizeGb, root + ".diskSizeGb", "NTL-FOG-133", "NTL-FOG-134");
+                if (capture.EditionIndex is < 1)
+                {
+                    Error("NTL-FOG-135", root + ".editionIndex", $"Index d'édition {Number(capture.EditionIndex.Value)} : 1 ou plus attendu.");
+                }
             }
         }
     }

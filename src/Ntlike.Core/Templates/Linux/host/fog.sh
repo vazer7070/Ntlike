@@ -6,12 +6,14 @@
 # d1.fixed_size_partitions               numéros des partitions qui gardent leur taille
 # d1.original.fstypes, .swapuuids        systèmes de fichiers étirés ; identifiants des partitions d'échange, refaites par FOS
 # d1pN.img                               partclone, compressé par zstd
+# ntlike.size                            octets occupés par chaque partition, pour la définition de l'image ; reste sur l'ordinateur
 
 # ntl_fog_image DISQUE DOSSIER NIVEAU : le disque, qui n'est qu'une copie, est modifié (ses systèmes de fichiers sont réduits).
 ntl_fog_image() {
     local disk=$1 folder=$2 level=$3 work=$NTL_SESSION/tmp/fog-image code=0
     rm -rf -- "$work" "$folder"/d1*
     mkdir -p -- "$work" "$folder"
+    : >"$folder/ntlike.size"
     ntl_fog_table "$disk" "$folder" "$work" && ntl_fog_partitions "$disk" "$folder" "$work" "$level" || code=$?
     rm -rf -- "$work"
     if [ "$code" != 0 ]; then return "$code"; fi
@@ -73,6 +75,7 @@ ntl_fog_partitions() {
         fi
         ntl_fog_save "$NTL_LOOP" "$fs" "$folder/d1p$number.img" "$level" || { losetup -d "$NTL_LOOP"; return 1; }
         losetup -d "$NTL_LOOP"
+        if [ "$fs" != swap ]; then ntl_fog_used >>"$folder/ntlike.size"; fi
         # Partitions rapprochées, chacune à un multiple de 1 Mio.
         if [ "$next" -eq 0 ]; then next=$start; fi
         printf '%s %s %s\n' "$number" "$next" "$small" >>"$work/small"
@@ -123,6 +126,11 @@ ntl_fog_shrink() {
     NTL_SMALL=$(((NTL_SMALL + 2047) / 2048 * 2048))
     if [ "$NTL_SMALL" -gt "$sectors" ]; then NTL_SMALL=$sectors; fi
     rm -f -- "$log"
+}
+
+# Octets copiés par le dernier partclone, d'après son journal : « Space in use:   7.9 GB = 1927168 Blocks », « Block size:   4096 Byte ».
+ntl_fog_used() {
+    awk '/^Space in use:/ { for (i = 2; i <= NF; i++) if ($i ~ /^Blocks?$/) blocks = $(i - 1) } /^Block size:/ { size = $3 } END { printf "%.0f:", blocks * size }' "$NTL_SESSION/tmp/partclone.log"
 }
 
 # ntl_fog_save PÉRIPHÉRIQUE SYSTÈME_DE_FICHIERS FICHIER NIVEAU

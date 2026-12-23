@@ -203,7 +203,7 @@ public static partial class PresetValidator
             {
                 if (!FogOsIds.Contains(osId))
                 {
-                    Error("NTL-FOG-113", "deployment.fog.osId", $"Système FOG {Number(osId)} inconnu (9 = Windows 10, 10 = Windows 11, 11 = Windows Server).");
+                    Error("NTL-FOG-113", "deployment.fog.osId", $"Système FOG {Number(osId)} inconnu (9 = Windows 10, 10 = Windows 11, 11 = Windows Server, 50 = Linux).");
                 }
                 else if (osId == FogOtherOsId)
                 {
@@ -275,6 +275,11 @@ public static partial class PresetValidator
                 && f.Publish?.Enabled != true && f.Capture?.Enabled != true && f.ModelDrivers?.Enabled != true)
             {
                 Warning("NTL-FOG-118", "deployment.fog", "Intégration FOG activée sans rien à produire ni à publier.");
+            }
+
+            if (P.System == PresetSystem.Linux)
+            {
+                return;
             }
 
             if (f.GenerateCaptureKit && !Items(P.Registry?.Tweaks).Any(t => string.Equals(t.Item.Trim(), "system.prevent-device-encryption", StringComparison.OrdinalIgnoreCase)))

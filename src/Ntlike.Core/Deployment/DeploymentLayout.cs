@@ -87,6 +87,9 @@ public static class DeploymentLayout
     /// <summary><c>{output}\FOG\Drivers</c> : pilotes par modèle et scripts du serveur FOG.</summary>
     public static string FogDriversDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "Drivers");
 
+    /// <summary><c>{output}\FOG\Images</c> : images FOG faites sans FOS, un dossier par image.</summary>
+    public static string FogImagesDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "Images");
+
     /// <summary><c>{output}\PXE</c>.</summary>
     public static string PxeDirectory(WorkspaceLayout layout) => Under(layout, PxeFolder);
 

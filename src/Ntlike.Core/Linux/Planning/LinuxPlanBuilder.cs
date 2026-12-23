@@ -1,4 +1,5 @@
 using Ntlike.Core.Commands;
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Linux.FirstBoot;
@@ -49,6 +50,7 @@ public static class LinuxPlanBuilder
             plan.Steps.AddRange(context.Downloads.Steps());
             plan.Steps.AddRange(steps);
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
+            plan.Steps.AddRange(FogDirectImagePlanner.Publish(context));
             plan.Steps.AddRange(FogPublishPlanner.Publish(common));
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.AfterBuild));
         }
@@ -92,6 +94,7 @@ public static class LinuxPlanBuilder
             }
         }
 
+        context.InstallSteps = install;
         return new LinuxWork(targets, install, content);
     }
 }

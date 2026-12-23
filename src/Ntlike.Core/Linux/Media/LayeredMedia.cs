@@ -19,7 +19,7 @@ public abstract class LayeredMedia : LinuxMedia
 
     public override IEnumerable<PlanStep> Plan(LinuxPlanContext context, LinuxWork work)
     {
-        yield return Open(context, [.. Tools.Concat(LinuxRootOutputs.Tools(context.Options.Output)).Distinct()]);
+        yield return Open(context, [.. Tools.Concat(LinuxRootOutputs.Tools(context)).Distinct()]);
         foreach (var part in work.Targets)
         {
             var target = part.Target;
