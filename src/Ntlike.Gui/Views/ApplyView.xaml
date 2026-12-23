@@ -356,7 +356,7 @@
                   <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Copier" Command="{Binding CopyLaunchLineCommand}" Margin="8,0,0,0" VerticalAlignment="Top" />
                     <TextBox Text="{Binding ExportedScript.LaunchCommand, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" FontSize="12"
-                             ToolTip="À lancer dans une console administrateur" AutomationProperties.Name="Commande de lancement" />
+                             ToolTip="{Binding ExportedScript.LaunchHint}" AutomationProperties.Name="Commande de lancement" />
                   </DockPanel>
                 </StackPanel>
               </StackPanel>

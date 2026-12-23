@@ -177,6 +177,9 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     /// <summary>Faux pendant une opération : changer de dossier au milieu d'un montage serait dangereux.</summary>
     public bool CanEditRoot => Operation.IsIdle;
 
+    /// <summary>Le preset vise une image Windows : les outils de Microsoft et les montages ne servent qu'à elle, le bloc Linux qu'aux autres.</summary>
+    public bool IsWindowsImage => Session.Preset.System != PresetSystem.Linux;
+
     /// <summary>Système des constructions Linux.</summary>
     public LinuxHostViewModel Linux { get; }
 
@@ -203,7 +206,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     public ObservableCollection<LeftoverRowViewModel> Leftovers { get; } = new();
 
     /// <summary>Ce qui manque à la machine pour utiliser DISM, ou null ; une image Linux s'en passe.</summary>
-    public string? HostWarning => Session.Preset.System == PresetSystem.Linux ? null : DismProblem;
+    public string? HostWarning => IsWindowsImage ? DismProblem : null;
 
     private string? DismProblem => HostRequirements.ExplainMissing(_host);
 
@@ -246,15 +249,18 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         ShowRoot(_checker.Check(_rootInput));
         OnPropertyChanged(nameof(Elevation));
         OnPropertyChanged(nameof(HostWarning));
+        OnPropertyChanged(nameof(IsWindowsImage));
         OnPropertyChanged(nameof(ConfirmRiskyRemovals));
         OnPropertyChanged(nameof(ReadOnlyBrowse));
         NotifyCommands();
-        if (DismProblem is null && Operation.IsIdle)
+        if (!IsWindowsImage)
+        {
+            await Linux.OnActivatedAsync().ConfigureAwait(true);
+        }
+        else if (DismProblem is null && Operation.IsIdle)
         {
             await SearchLeftoversAsync().ConfigureAwait(true);
         }
-
-        await Linux.OnActivatedAsync().ConfigureAwait(true);
     }
 
     // ----- Commandes : dossier de travail -----
@@ -493,15 +499,23 @@ public sealed partial class WorkspaceViewModel : PageViewModel
     {
         var layout = new WorkspaceLayout(EffectiveRoot);
         Folders.Clear();
-        Add(layout.MediaDirectory, "Copie du support, personnalisée par NTLike");
-        Add(layout.MountDirectory, "Images montées");
+        AddForWindows(layout.MediaDirectory, "Copie du support, personnalisée par NTLike");
+        AddForWindows(layout.MountDirectory, "Images montées");
         Add(layout.OutputDirectory, "Fichiers produits : ISO, images, scripts");
         Add(layout.TempDirectory, "Fichiers temporaires de NTLike");
-        Add(layout.ScratchDirectory, "Dossier temporaire de DISM");
-        Add(layout.LogDirectory, "Journaux de DISM et de NTLike");
+        AddForWindows(layout.ScratchDirectory, "Dossier temporaire de DISM");
+        Add(layout.LogDirectory, IsWindowsImage ? "Journaux de DISM et de NTLike" : "Journaux de NTLike");
 
         void Add(string path, string description) =>
             Folders.Add(new WorkspaceFolder(WinPath.GetFileName(path), path, description, FolderExists(path)));
+
+        void AddForWindows(string path, string description)
+        {
+            if (IsWindowsImage)
+            {
+                Add(path, description);
+            }
+        }
     }
 
     private bool FolderExists(string path)

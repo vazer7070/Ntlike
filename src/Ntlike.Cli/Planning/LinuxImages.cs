@@ -15,8 +15,8 @@ internal static class LinuxImages
             return null;
         }
 
-        // Ailleurs, l'ouverture par DISM l'explique ; ici, « réservé à Windows » cacherait la vraie raison.
-        if (!host.IsWindows && !File.Exists(path) && !Directory.Exists(path))
+        // Un administrateur de Windows l'apprend à l'ouverture ; sans lui, « droits d'administrateur » cacherait la vraie raison.
+        if (!(host.IsWindows && host.Elevation.IsElevated) && !File.Exists(path) && !Directory.Exists(path))
         {
             throw new CliException(ExitCodes.InvalidArguments, $"Source introuvable : {source}");
         }

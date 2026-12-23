@@ -30,7 +30,6 @@ public sealed partial class LinuxHostViewModel : ObservableObject
     private readonly IProcessRunner _processes;
     private readonly IAppSettingsStore _store;
     private readonly ActivityLog _log;
-    private bool _checked;
 
     /// <summary>État lu, ou null tant qu'il ne l'a pas été avec ces réglages.</summary>
     [ObservableProperty]
@@ -270,9 +269,6 @@ public sealed partial class LinuxHostViewModel : ObservableObject
         }
     }
 
-    /// <summary>Les réglages servent à une image Linux ; pour les autres, ils attendent la première vérification.</summary>
-    public bool ShowSettings => _session.Preset.System == PresetSystem.Linux || _checked;
-
     // ----- État -----
 
     public bool HasStatus => Status is not null;
@@ -326,13 +322,13 @@ public sealed partial class LinuxHostViewModel : ObservableObject
 
     public bool CanExport => Status is { Kind: LinuxHostKind.Wsl, IsReady: true };
 
-    /// <summary>Page affichée : l'état est lu si l'image est une image Linux et si rien n'est à demander.</summary>
+    /// <summary>Page affichée pour une image Linux : l'état est lu si rien n'est à demander.</summary>
     public async Task OnActivatedAsync()
     {
         OnPropertyChanged(string.Empty);
         Password.Reload();
         KeyPassphrase.Reload();
-        if (Status is null && Operation.IsIdle && _session.Preset.System == PresetSystem.Linux && !AsksPassword)
+        if (Status is null && Operation.IsIdle && !AsksPassword)
         {
             await CheckAsync().ConfigureAwait(true);
         }
@@ -347,8 +343,6 @@ public sealed partial class LinuxHostViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private async Task CheckAsync()
     {
-        _checked = true;
-        OnPropertyChanged(nameof(ShowSettings));
         var (done, status) = await RunAsync("Lecture de l'état…", "Système Linux", (_, token) => _manager.StatusAsync(token)).ConfigureAwait(true);
         if (done)
         {

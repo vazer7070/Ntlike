@@ -113,10 +113,9 @@ public sealed class LinuxImageCommandTests : IDisposable
         Assert.Equal(ExitCodes.Error, truncated.ExitCode);
         Assert.Contains("Image incomplète", truncated.Errors);
 
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Contains("Source introuvable", _host.Run("info", _directory.File("absente.iso")).Errors);
-        }
+        using var user = CliTestHost.Windows(elevated: false);
+        Assert.Contains("Source introuvable", _host.Run("info", _directory.File("absente.iso")).Errors);
+        Assert.Contains("Source introuvable", user.Run("info", _directory.File("absente.iso")).Errors);
     }
 
     [Fact]

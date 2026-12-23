@@ -46,12 +46,13 @@ public sealed class LinuxHostViewModelTests
         using var windows = Bench(linux: false);
         Assert.False((await ActivatedAsync(windows)).HasStatus);
         Assert.Empty(windows.Host.Linux.Calls);
-        Assert.False(Block(windows).ShowSettings);
-        await Block(windows).CheckCommand.ExecuteAsync(null);
-        Assert.True(Block(windows).ShowSettings);
+        Assert.True(windows.Host.Get<WorkspaceViewModel>().IsWindowsImage);
 
         using var bench = Bench();
         var block = await ActivatedAsync(bench);
+        var page = bench.Host.Get<WorkspaceViewModel>();
+        Assert.False(page.IsWindowsImage);
+        Assert.Equal(["Output", "Temp", "Logs"], page.Folders.Select(f => f.Name));
         Assert.Equal(["status"], bench.Host.Linux.Calls);
         Assert.Equal(
             ("WSL 2 : Prêt", null, "Ubuntu 26.04.1 LTS, WSL 2.6.3.0", "Cache : 3,0 Go, 200 Go libres", IssueSeverity.Info),

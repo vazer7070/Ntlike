@@ -68,7 +68,7 @@
       </Border>
 
       <!-- ===== Réglages ===== -->
-      <StackPanel IsEnabled="{Binding CanEdit}" Visibility="{Binding ShowSettings, Converter={StaticResource BoolToVisibility}}">
+      <StackPanel IsEnabled="{Binding CanEdit}">
         <deploy:FogField Header="Système">
           <ComboBox ItemsSource="{Binding Kinds}" SelectedValue="{Binding Kind}" Style="{StaticResource ChoiceBox}" />
         </deploy:FogField>

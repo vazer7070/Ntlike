@@ -77,7 +77,11 @@ public enum SensitiveContentMode
 }
 
 /// <summary>Script exporté pendant cette session.</summary>
-/// <param name="Path">Fichier .ps1.</param>
-/// <param name="LaunchCommand">Commande à saisir dans une console ouverte en administrateur.</param>
+/// <param name="Path">Fichier .ps1, ou .sh pour une image Linux.</param>
+/// <param name="LaunchCommand">Commande à saisir dans une console.</param>
 /// <param name="SensitiveFolder">Dossier des contenus sensibles, s'il a été demandé.</param>
-public sealed record ExportedScript(string Path, string LaunchCommand, string? SensitiveFolder);
+/// <param name="NeedsAdministrator">La console doit être ouverte en administrateur (DISM).</param>
+public sealed record ExportedScript(string Path, string LaunchCommand, string? SensitiveFolder, bool NeedsAdministrator)
+{
+    public string LaunchHint => NeedsAdministrator ? "À lancer dans une console administrateur" : "À lancer dans une console";
+}

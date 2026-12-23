@@ -86,7 +86,7 @@
           </Border>
 
           <!-- ===== Outils ===== -->
-          <Border Style="{StaticResource CardBorder}">
+          <Border Style="{StaticResource CardBorder}" Visibility="{Binding IsWindowsImage, Converter={StaticResource BoolToVisibility}}">
             <StackPanel>
               <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" Content="Actualiser" Style="{StaticResource LinkButton}" Command="{Binding RefreshToolsCommand}" />
@@ -132,10 +132,11 @@
             </StackPanel>
           </Border>
 
-          <ContentControl Content="{Binding Linux}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          <ContentControl Content="{Binding Linux}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                          Visibility="{Binding IsWindowsImage, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
 
           <!-- ===== Anciens montages ===== -->
-          <Border Style="{StaticResource CardBorder}">
+          <Border Style="{StaticResource CardBorder}" Visibility="{Binding IsWindowsImage, Converter={StaticResource BoolToVisibility}}">
             <StackPanel>
               <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" Content="Rechercher" Style="{StaticResource LinkButton}" Command="{Binding RefreshLeftoversCommand}" />
@@ -183,7 +184,8 @@
             <StackPanel>
               <TextBlock Text="Préférences" Style="{StaticResource SectionTitleText}" />
               <CheckBox Content="Confirmer les choix risqués" IsChecked="{Binding ConfirmRiskyRemovals}" />
-              <CheckBox Content="Toujours monter en lecture seule" IsChecked="{Binding ReadOnlyBrowse}" Margin="0,8,0,0" />
+              <CheckBox Content="Toujours monter en lecture seule" IsChecked="{Binding ReadOnlyBrowse}" Margin="0,8,0,0"
+                        Visibility="{Binding IsWindowsImage, Converter={StaticResource BoolToVisibility}}" />
               <Button Content="Effacer l'historique" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding ClearHistoryCommand}"
                       ToolTip="Images et presets récents ; aucun fichier n'est supprimé" />
             </StackPanel>

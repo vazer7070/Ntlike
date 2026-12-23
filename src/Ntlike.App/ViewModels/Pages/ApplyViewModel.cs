@@ -231,12 +231,22 @@ public sealed partial class ApplyViewModel : PageViewModel
 
     public bool HasSensitiveFiles => SensitiveFiles.Count > 0;
 
-    public IReadOnlyList<Choice<SensitiveContentMode>> SensitiveModes { get; } =
+    private static readonly IReadOnlyList<Choice<SensitiveContentMode>> WindowsSensitiveModes =
     [
         new(SensitiveContentMode.AskAtLaunch, "Demandés au lancement", "Au clavier, ou lus dans -SensitiveContentDirectory"),
         new(SensitiveContentMode.SeparateFolder, "Dans un dossier à côté du script", "En clair : limitez l'accès à ce dossier."),
         new(SensitiveContentMode.InsideScript, "Dans le script", "Encodés, pas chiffrés : limitez l'accès au script."),
     ];
+
+    /// <summary>Un script bash ne contient jamais de secret.</summary>
+    private static readonly IReadOnlyList<Choice<SensitiveContentMode>> LinuxSensitiveModes =
+    [
+        new(SensitiveContentMode.AskAtLaunch, "Demandés au lancement", "Au clavier, ou lus dans le dossier de --secrets"),
+        new(SensitiveContentMode.SeparateFolder, "Dans un dossier à côté du script", "En clair : limitez l'accès à ce dossier."),
+    ];
+
+    [ObservableProperty]
+    private IReadOnlyList<Choice<SensitiveContentMode>> _sensitiveModes = WindowsSensitiveModes;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SensitiveModeDescription))]
@@ -582,7 +592,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                 });
             }
 
-            ExportedScript = new ExportedScript(path, _build.ScriptCommand(plan, path, folder), folder);
+            ExportedScript = new ExportedScript(path, _build.ScriptCommand(plan, path, folder), folder, NeedsAdministrator: plan.System != PresetSystem.Linux);
             _log.Success($"Script exporté : {path}");
         });
     }
@@ -746,6 +756,7 @@ public sealed partial class ApplyViewModel : PageViewModel
 
         _planError = error;
         Plan = plan;
+        ShowSensitiveModes();
         SensitiveFiles = plan is null ? [] : BuildService.GetSensitiveParameters(plan);
         IssueGroups = GroupIssues(issues, plan is null ? SecretMasker.Default : BuildService.GetMasker(plan));
         await ShowPlanAsync();
@@ -754,6 +765,22 @@ public sealed partial class ApplyViewModel : PageViewModel
             IsChecking = false;
             UpdateHeadline();
         }
+    }
+
+    private void ShowSensitiveModes()
+    {
+        var modes = Session.Preset.System == PresetSystem.Linux ? LinuxSensitiveModes : WindowsSensitiveModes;
+        if (ReferenceEquals(modes, SensitiveModes))
+        {
+            return;
+        }
+
+        // La liste déroulante perd sa sélection en changeant de choix : le mode est redonné après eux.
+        var mode = modes.Any(m => m.Value == SensitiveMode) ? SensitiveMode : SensitiveContentMode.AskAtLaunch;
+        SensitiveModes = modes;
+        SensitiveMode = mode;
+        OnPropertyChanged(nameof(SensitiveMode));
+        OnPropertyChanged(nameof(SensitiveModeDescription));
     }
 
     private void ShowPreconditions(IReadOnlyList<Precondition> preconditions) =>

@@ -795,6 +795,20 @@ public class ApplyViewModelTests
     }
 
     [Fact]
+    public async Task Script_OfALinuxImage_NeverHoldsItsSecrets()
+    {
+        using var host = Ready();
+        var page = await OpenAsync(host);
+        page.SensitiveMode = SensitiveContentMode.InsideScript;
+
+        host.Session.LoadPreset(new Preset { System = PresetSystem.Linux }, null);
+        await page.OnActivatedAsync();
+
+        Assert.Equal([SensitiveContentMode.AskAtLaunch, SensitiveContentMode.SeparateFolder], page.SensitiveModes.Select(m => m.Value));
+        Assert.Equal(SensitiveContentMode.AskAtLaunch, page.SensitiveMode);
+    }
+
+    [Fact]
     public async Task Script_OfAPlanWithErrors_IsLaunchedDespiteThem()
     {
         using var host = Ready();
