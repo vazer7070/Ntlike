@@ -66,16 +66,11 @@
               </TextBlock.Style>
             </TextBlock>
             <post:TextFieldView DataContext="{Binding Account}" />
-            <StackPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel Visibility="{Binding ShowsPassword, Converter={StaticResource BoolToVisibility}}">
               <desk:SecretInputView DataContext="{Binding Password}" />
               <post:FieldIssueLine DataContext="{Binding PasswordIssue.Issue}" />
             </StackPanel>
-            <StackPanel Visibility="{Binding IsOffline, Converter={StaticResource BoolToVisibility}}">
-              <post:TextFieldView DataContext="{Binding KeytabFile}" />
-              <Expander Header="Créer le fichier de jonction" Margin="0,12,0,0">
-                <unattend:OfflineJoinView DataContext="{Binding Offline}" />
-              </Expander>
-            </StackPanel>
+            <post:TextFieldView DataContext="{Binding KeytabFile}" />
             <post:TextFieldView DataContext="{Binding HostName}" />
             <post:TextFieldView DataContext="{Binding OrganizationalUnit}" />
           </StackPanel>
@@ -90,6 +85,9 @@
             <CheckBox Content="Ouvrir les sessions hors connexion" Style="{StaticResource DetailCheck}" IsChecked="{Binding OfflineLogin}" ToolTip="Pour les comptes déjà venus sur le poste" />
           </StackPanel>
         </Grid>
+        <Expander Header="Créer le fichier de jonction" Margin="0,16,0,0" Visibility="{Binding IsOffline, Converter={StaticResource BoolToVisibility}}">
+          <unattend:OfflineJoinView DataContext="{Binding Offline}" />
+        </Expander>
         <Expander Header="Avancé" Margin="0,16,0,0">
           <Grid>
             <Grid.ColumnDefinitions>

@@ -98,6 +98,26 @@ public sealed class LinuxDomainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Un_champ_sans_objet_reste_visible_tant_qu_il_est_rempli()
+    {
+        Load(Joined);
+        await OpenAsync();
+        Assert.False(_page.KeytabFile.IsVisible);
+
+        _page.Method = _page.Methods[3];
+        Assert.True(_page.KeytabFile.IsVisible);
+        Assert.True(_page.Account.IsVisible);
+        Assert.True(_page.OrganizationalUnit.IsVisible);
+        Assert.True(_page.ShowsPassword);
+
+        _page.Account.Text = _page.OrganizationalUnit.Text = string.Empty;
+        _page.Password.Keeping = SecretKeeping.None;
+        Assert.False(_page.Account.IsVisible);
+        Assert.False(_page.OrganizationalUnit.IsVisible);
+        Assert.False(_page.ShowsPassword);
+    }
+
+    [Fact]
     public async Task Les_remarques_sont_sous_leurs_champs()
     {
         Load(l =>

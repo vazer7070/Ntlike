@@ -128,6 +128,8 @@ public sealed partial class LinuxDomainViewModel : AdditionPageViewModel
 
     public bool IsOnline => Model.Method != LinuxDomainMethod.Keytab;
 
+    public bool ShowsPassword => IsOnline || Model.Password is not null;
+
     public bool IsOffline => !IsOnline;
 
     private bool IsWithAccount => Model.Method == LinuxDomainMethod.Account;
@@ -358,9 +360,10 @@ public sealed partial class LinuxDomainViewModel : AdditionPageViewModel
 
         // Un champ sans objet reste visible tant qu'il est rempli.
         Account.IsVisible = IsWithAccount || Model.Account is not null;
+        KeytabFile.IsVisible = IsOffline || Model.KeytabFile is not null;
         OrganizationalUnit.IsVisible = IsWithAccount || Model.OrganizationalUnit is not null;
         HomeFolder.Placeholder = Model.ShortNames ? "/home/%u" : "/home/%u@%d";
-        Password.Label = IsWithAccount ? "Mot de passe" : "Mot de passe à usage unique";
+        Password.Label = Model.Method == LinuxDomainMethod.OneTimePassword ? "Mot de passe à usage unique" : "Mot de passe";
         Offline.Refresh();
         OnPropertyChanged(string.Empty);
     }
