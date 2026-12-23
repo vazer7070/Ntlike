@@ -255,6 +255,12 @@ copié ensuite dans l'image comme un installateur local : le poste n'a plus beso
 - Une version ou une empreinte imposée est gardée d'une construction à l'autre ; sinon le contenu est repris une fois par construction.
 - Un échec arrête la construction, sauf avec `continueOnError` : le poste revient alors au téléchargement ou à winget.
 
+### Un logiciel seul (snapins de FOG)
+
+`PostSetupAnalyzer.AnalyzeStandalone` et `PostSetupScriptGenerator.StandaloneScript` donnent le même moteur pour un seul élément : conditions,
+détection, arguments secrets, dossier de travail, délai, codes de retour, vue du registre. Le module Déploiement en fait un snapin
+([f-deployment.md](f-deployment.md) § 3.5) ; `Templates/PostSetup/Snapin.ps1` remplace la reprise après redémarrage par un code de sortie.
+
 ### Catalogue (`software.json`, `SoftwareCatalog`)
 
 168 entrées en 13 catégories. Chaque entrée donne les identifiants winget et Chocolatey, la page d'accueil (https) et,
