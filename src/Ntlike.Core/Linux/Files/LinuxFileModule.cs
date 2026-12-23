@@ -34,8 +34,13 @@ public sealed partial class LinuxFileModule : LinuxModule
     public static string Destination(LinuxFileCopy copy)
     {
         ArgumentNullException.ThrowIfNull(copy);
+        return copy.Path is ['/', _, ..] && copy.Path.EndsWith('/') ? copy.Path + SourceName(copy) : copy.Path;
+    }
+
+    private static string SourceName(LinuxFileCopy copy)
+    {
         var source = copy.Source.Replace('\\', '/').TrimEnd('/');
-        return copy.Path is ['/', _, ..] && copy.Path.EndsWith('/') ? copy.Path + source[(source.LastIndexOf('/') + 1)..] : copy.Path;
+        return source[(source.LastIndexOf('/') + 1)..];
     }
 
     public override IEnumerable<string> Describe(LinuxOptions options) =>
@@ -144,7 +149,7 @@ public sealed partial class LinuxFileModule : LinuxModule
 
             var name = string.Create(CultureInfo.InvariantCulture, $"file-{i + 1}");
             inputs.Add(new LinuxInput(name, source));
-            body.Add(Call("ntl_file_copy", name, Destination(copy), copy.Mode, copy.Owner));
+            body.Add(Call("ntl_file_copy", name, Destination(copy), copy.Mode, copy.Owner, SourceName(copy)));
         }
 
         body.AddRange(options.Write.Select(f => Call(f.Append ? "ntl_file_append" : "ntl_file_write", f.Path, f.Mode, f.Owner, f.Content)));

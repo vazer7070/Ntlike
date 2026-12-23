@@ -39,6 +39,15 @@ internal static class LinuxMachine
     public static string Isolated(string directory, string script) =>
         $"unshare --mount --propagation private -- /bin/bash -c 'mount --bind {DecoyOf(directory)} /etc/resolv.conf && exec bash \"$@\"' - {script}";
 
+    /// <summary>Couche que NTLike a ajoutée à ce système dans l'ISO produite, copiée dans ce dossier.</summary>
+    public static string AddedLayer(string iso, string system, string folder)
+    {
+        var layer = Path.Combine(folder, system + ".squashfs");
+        var (code, text) = Run($"xorriso -osirrox on -indev '{iso}' -extract '/casper/{system}.ntlike.squashfs' '{layer}'");
+        Assert.True(code == 0 && File.Exists(layer), text);
+        return layer;
+    }
+
     public static (int Code, string Text) Run(string command, string? input = null)
     {
         using var process = Process.Start(new ProcessStartInfo("/bin/bash", ["-c", command + " 2>&1"]) { RedirectStandardOutput = true, RedirectStandardInput = true })!;

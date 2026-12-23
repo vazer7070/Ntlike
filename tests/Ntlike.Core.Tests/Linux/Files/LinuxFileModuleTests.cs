@@ -116,6 +116,49 @@ public sealed class LinuxFileModuleTests
         Assert.DoesNotContain("Introuvable", text);
     }
 
+    /// <summary>Comme « cp » : le fichier garde son nom, et non celui de l'entrée qui le montre à l'étape.</summary>
+    [Fact]
+    public void Files_copied_onto_a_folder_go_into_it()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/source/logo.png", "neuf").WithFile("/image/pixmaps/autre.png", "autre").WithFile("/image/pixmaps/logo.png", "vieux");
+        var text = trial.Run(LinuxStepTrial.Plan(l =>
+        {
+            l.Files.Copy.Add(new() { Source = trial.In("/source/logo.png"), Path = trial.In("/image/pixmaps"), Owner = LinuxStepTrial.Owner });
+            l.Files.Copy.Add(new() { Source = trial.In("/source/logo.png"), Path = trial.In("/image/neuf"), Owner = LinuxStepTrial.Owner });
+        }));
+
+        Assert.Equal(
+            ["/image", "/image/neuf", "/image/pixmaps", "/image/pixmaps/autre.png", "/image/pixmaps/logo.png"],
+            trial.All().Where(p => p.StartsWith("/image", StringComparison.Ordinal)));
+        Assert.Equal(("neuf", "autre", "neuf"), (trial.Read("/image/pixmaps/logo.png"), trial.Read("/image/pixmaps/autre.png"), trial.Read("/image/neuf")));
+        Assert.DoesNotContain("Un dossier", text);
+    }
+
+    /// <summary>Un fichier d'une autre partie du preset ne prend jamais la place d'un dossier, ni un nom interne dans celui-ci.</summary>
+    [Fact]
+    public void Files_of_other_modules_never_land_in_a_folder()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/source", "copie").WithFile("/image/opt/logo/x");
+        var script = LinuxFileScript.For([new LinuxFile { Path = "opt/logo", Source = trial.In("/source") }], string.Empty, "essai");
+        var (code, text) = trial.Run(new LinuxScript { Name = "001-essai", Body = $"NTL_TARGET={LinuxShell.Quote(trial.In("/image"))}\n{script.Body}", Inputs = script.Inputs });
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("Un dossier porte ce nom : /opt/logo", text);
+        Assert.Equal(["/image", "/image/opt", "/image/opt/logo", "/image/opt/logo/x"], trial.All().Where(p => p.StartsWith("/image", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Lines_are_added_once()
     {

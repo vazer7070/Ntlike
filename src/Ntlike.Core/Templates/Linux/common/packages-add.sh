@@ -54,7 +54,7 @@ ntl_apt_update() {
     log=$(mktemp)
     # Réglage de « --error-on=any », option que les anciens apt refusent ; ils ne signalent une source illisible que dans leur texte.
     if apt-get -q -o Acquire::Languages=none -o APT::Update::Error-Mode=any update 2>&1 | tee "$log" && ! grep -q '^W: Some index files' "$log"; then : >"$stamp"
-    else grep -E '^(E|Err|W):?' "$log" | sort -u | head -n 5 | while IFS= read -r line; do ntl_warn "$line"; done; fi
+    else grep -E '^(E|Err|W):?' "$log" | sort -u | sed -n 1,5p | while IFS= read -r line; do ntl_warn "$line"; done; fi
     rm -f -- "${log:?}"
 }
 
@@ -287,7 +287,7 @@ ntl_hold_early() {
 
 ntl_installed() {
     case $NTL_FAMILY in
-        debian) dpkg-query -W -f '${db:Status-Status}\n' "$1" 2>/dev/null | grep -qx installed ;;
+        debian) grep -qx installed <<<"$(dpkg-query -W -f '${db:Status-Status}\n' "$1" 2>/dev/null)" ;;
         redhat | suse) rpm -q "$1" >/dev/null 2>&1 ;;
         arch) pacman -Qq "$1" >/dev/null 2>&1 ;;
     esac
@@ -305,7 +305,7 @@ ntl_packages_hold() {
         redhat)
             # dnf 4 n'a pas d'autre moyen sans greffon : un paquet exclu reste tel qu'il est.
             if [ ! -x /usr/bin/dnf5 ]; then ntl_dnf_exclude "${known[@]}"; return 0; fi
-            for name in "${known[@]}"; do ntl_versionlock "$name" "$(rpm -q --qf '%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' "$name" | head -n 1)"; done ;;
+            for name in "${known[@]}"; do ntl_versionlock "$name" "$(rpm -q --qf '%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' "$name" | sed -n 1p)"; done ;;
         suse) for name in "${known[@]}"; do ntl_zypper_lock "$name" ''; done ;;
         arch) ntl_section_add /etc/pacman.conf options retenus "IgnorePkg = ${known[*]}" ;;
     esac

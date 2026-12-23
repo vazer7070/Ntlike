@@ -1,8 +1,8 @@
-using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -33,14 +33,25 @@ public abstract class LinuxMedia
     /// <summary>Support d'un type d'image, ou null s'il n'est pas encore pris en charge.</summary>
     public static LinuxMedia? For(LinuxImageKind kind) => LinuxMedias.All.FirstOrDefault(m => m.Kinds.Contains(kind));
 
-    /// <summary>Fichier produit dans le dossier de sortie : chemin du preset, ou nom du preset et extension.</summary>
-    protected internal static string OutputPath(LinuxPlanContext context, string? path, string extension) => path is { Length: > 0 }
-        ? context.HostPath(path)
-        : WinPath.Combine(context.Common.Layout.OutputDirectory, SafeFileName.From(context.Preset.Name, "image") + extension);
+    /// <summary>Fichier produit : le chemin choisi, sinon le nom du preset dans le dossier de sortie, ou dans le dossier choisi (« / » ou « \ » à la fin).</summary>
+    protected internal static string OutputPath(LinuxPlanContext context, string? path, string extension)
+    {
+        var name = IsoOutputPath.SanitizeFileName(context.Preset.Name) + extension;
+        if (path is not { Length: > 0 })
+        {
+            return WinPath.Combine(context.Common.Layout.OutputDirectory, name);
+        }
+
+        var chosen = context.HostPath(path);
+        return chosen.EndsWith('/') || chosen.EndsWith('\\') ? chosen + name : chosen;
+    }
 
     /// <summary>ISO produite : chemin demandé pour cette construction, sinon celui du preset, sinon son nom.</summary>
-    protected internal static string IsoPath(LinuxPlanContext context) =>
-        OutputPath(context, context.Common.Request.IsoOutputPath is { Length: > 0 } path ? path : context.Options.Output.Iso.Path, ".iso");
+    protected internal static string IsoPath(LinuxPlanContext context)
+    {
+        var path = OutputPath(context, context.Common.Request.IsoOutputPath is { Length: > 0 } asked ? asked : context.Options.Output.Iso.Path, ".iso");
+        return WinPath.GetExtension(path).Length > 0 ? path : path + ".iso";
+    }
 
     /// <summary>Contenu de l'ISO livré à part.</summary>
     protected internal static string ContentPath(LinuxPlanContext context)
@@ -113,26 +124,41 @@ public abstract class LinuxMedia
     /// « ! » devant ceux à garder). La nouvelle image est contrôlée, puis prend son nom.
     /// </summary>
     /// <param name="script">Instructions exécutées une fois les fichiers en place, avant l'ISO.</param>
-    protected static IEnumerable<PlanStep> RebuildIso(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove, string? script = null)
+    protected static IEnumerable<PlanStep> RebuildIso(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove, string? script = null) =>
+        [.. PlaceContent(context, files, remove, script), .. BuildIso(context)];
+
+    /// <summary>Première partie de <see cref="RebuildIso"/> : le contenu du support ; aucune étape s'il ne change pas.</summary>
+    protected static IEnumerable<PlanStep> PlaceContent(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove, string? script = null)
     {
-        var (iso, extra) = (context.Options.Output.Iso, context.Options.Output.Content);
-        if (iso is { Enabled: false } && !extra.Enabled)
+        if (IsoOutputs(context).Count == 0)
         {
             yield break;
         }
 
         var list = files.ToList();
         var removed = remove.Where(r => r.Trim().Length > 0).Select(r => r.Trim() is ['!', .. var kept] ? "!/" + kept.TrimStart('/') : "/" + r.Trim().TrimStart('/')).Distinct(StringComparer.Ordinal).ToList();
-        var source = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath };
-        if (list.Count + removed.Count > 0 || script is not null)
+        if (list.Count + removed.Count == 0 && script is null)
         {
-            var content = LinuxFileScript.For(list, string.Empty, "media");
-            var body = new List<string> { "NTL_TARGET=$NTL_SESSION/media\nmkdir -p -- \"$NTL_TARGET\"" };
-            body.AddRange(new[] { content.Body, removed.Count > 0 ? "ntl_write /.remove 0644 " + LinuxShell.Quote(string.Join('\n', removed) + "\n") : string.Empty, script ?? string.Empty }.Where(b => b.Length > 0));
-            yield return Host(
-                context, null, "media", "Contenu du support", PlanPhase.Media,
-                context.HostScript("media", string.Join('\n', body), source, content.Inputs, content.Secrets),
-                [.. list.Select(f => "/" + f.Path), .. removed.Select(r => r[0] == '!' ? "gardé : " + r[1..] : "retrait de " + r)]);
+            yield break;
+        }
+
+        var source = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath };
+        var content = LinuxFileScript.For(list, string.Empty, "media");
+        var body = new List<string> { "NTL_TARGET=$NTL_SESSION/media\nmkdir -p -- \"$NTL_TARGET\"" };
+        body.AddRange(new[] { content.Body, removed.Count > 0 ? "ntl_write /.remove 0644 " + LinuxShell.Quote(string.Join('\n', removed) + "\n") : string.Empty, script ?? string.Empty }.Where(b => b.Length > 0));
+        yield return Host(
+            context, null, "media", "Contenu du support", PlanPhase.Media,
+            context.HostScript("media", string.Join('\n', body), source, content.Inputs, content.Secrets),
+            [.. list.Select(f => "/" + f.Path), .. removed.Select(r => r[0] == '!' ? "gardé : " + r[1..] : "retrait de " + r)]);
+    }
+
+    /// <summary>Seconde partie de <see cref="RebuildIso"/> : l'ISO sous un nom provisoire, puis son contrôle, qui lui donne son nom.</summary>
+    protected static IEnumerable<PlanStep> BuildIso(LinuxPlanContext context)
+    {
+        var (iso, extra) = (context.Options.Output.Iso, context.Options.Output.Content);
+        if (!iso.Enabled && !extra.Enabled)
+        {
+            yield break;
         }
 
         // Sans ISO à livrer, son contenu passe quand même par une image, contrôlée comme elle.

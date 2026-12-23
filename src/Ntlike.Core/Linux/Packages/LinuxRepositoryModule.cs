@@ -92,9 +92,9 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
             yield return Step("repositories-mirror", "Miroir de la distribution", body[0], [.. mirrors.Where(m => m.Length > 0)]);
         }
 
-        foreach (var repository in options.Add)
+        foreach (var step in options.Add.Select((r, i) => Add(context, r, i + 1)))
         {
-            yield return Add(context, repository);
+            yield return step;
         }
 
         if (options.Add.Any(IsBuildOnly) || (options.MirrorBuildOnly && mirrors.Any(m => m.Length > 0)))
@@ -135,13 +135,25 @@ public sealed partial class LinuxRepositoryModule : LinuxModule
         }
     }
 
-    private static LinuxStep Add(LinuxPlanContext context, LinuxRepository repository)
+    private static LinuxStep Add(LinuxPlanContext context, LinuxRepository repository, int number)
     {
         var arguments = new List<string>();
         var inputs = new List<LinuxInput>();
         var url = repository.Url.Trim();
         LinuxArguments.Add(arguments, "name", repository.Name);
-        LinuxArguments.Add(arguments, "url", LinuxArguments.IsHostPath(url) ? "input:" + LinuxArguments.Input(inputs, context, "depot", url) : url);
+        if (LinuxArguments.IsHostPath(url))
+        {
+            // Un dossier est lu par les étapes qui posent des paquets : il leur reste visible, sous un nom qu'aucun autre dépôt n'emploie.
+            var extension = LinuxArguments.Extension(url);
+            var input = new LinuxInput($"depot-{number}{extension}", context.HostPath(url)) { Stays = extension.Length == 0 };
+            inputs.Add(input);
+            LinuxArguments.Add(arguments, "url", "input:" + input.Name);
+        }
+        else
+        {
+            LinuxArguments.Add(arguments, "url", url);
+        }
+
         LinuxArguments.Add(arguments, "suite", repository.Suite);
         LinuxArguments.Add(arguments, "component", repository.Components);
         LinuxArguments.Add(arguments, "architecture", repository.Architectures);

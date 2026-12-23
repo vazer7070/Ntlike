@@ -50,7 +50,7 @@ public sealed class LinuxFileCopy
     /// <summary>Chemin sur l'ordinateur de construction (jetons <c>{preset}</c>, <c>{workspace}</c>…).</summary>
     public string Source { get; set; } = string.Empty;
 
-    /// <summary>Chemin absolu dans l'image ; terminé par « / », dossier qui reçoit la source. Un dossier copié rejoint celui qui existe.</summary>
+    /// <summary>Chemin absolu dans l'image ; terminé par « / », ou dossier de l'image, il reçoit la source. Un dossier copié rejoint celui qui existe.</summary>
     public string Path { get; set; } = string.Empty;
 
     /// <summary>Droits des fichiers, en octal ; null = 0644, ou 0755 pour un programme.</summary>

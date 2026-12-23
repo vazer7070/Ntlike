@@ -34,6 +34,20 @@ public sealed class LiveMediaTests
         Assert.Contains("ntl_casper_sizes 'casper'", media);
     }
 
+    /// <summary>L'ISO est construite sous un nom provisoire : sans l'étape qui la contrôle, elle n'est jamais livrée.</summary>
+    [Fact]
+    public void Every_iso_built_is_delivered()
+    {
+        LinuxImageInfo[] images =
+            [LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuDesktop(), LinuxSamples.UbuntuLegacy(), LinuxSamples.DebianInstaller(), LinuxSamples.Mint(), LinuxSamples.AlmaLinux(), LinuxSamples.Arch()];
+        foreach (var image in images)
+        {
+            var plan = Plan(image, l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }));
+            var calls = plan.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().SelectMany(a => a.Script.Body.Split('\n')).Select(l => l.Split(' ')[0]).Where(l => l is "ntl_build_iso" or "ntl_deliver_iso");
+            Assert.True(calls.ToList() is [] or ["ntl_build_iso", "ntl_deliver_iso"], image.Name);
+        }
+    }
+
     [Fact]
     public void Nothing_asked_changes_nothing()
     {
@@ -293,7 +307,7 @@ public sealed class LiveMediaTests
     public void A_packed_root_never_replaces_its_source()
     {
         var root = Single(LinuxImageKind.RootFileSystem, "x");
-        Assert.Contains(PlanWith(root, "/travail/Output/system.squashfs", _ => { }).Issues, i => i is { Code: "NTL-ISO-006", Severity: IssueSeverity.Error });
+        Assert.Contains(PlanWith(root, "/travail/Output/Essai.squashfs", _ => { }).Issues, i => i is { Code: "NTL-ISO-006", Severity: IssueSeverity.Error });
         Assert.False(PlanWith(root, "/images/system.squashfs", _ => { }).HasErrors);
     }
 

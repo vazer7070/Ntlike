@@ -26,14 +26,16 @@ public sealed class DebianInstallerMedia : InstallerMedia
         var pool = Pool(context, content);
         yield return Open(context, ["xorriso", "cpio", "python3", .. pool.Count > 0 ? ["curl"] : Array.Empty<string>(), .. LinuxRootOutputs.Tools(context)]);
 
-        var iso = RebuildIso(context, [.. LinuxBootMenus.Apply(context.Image, content, context.Options.Media), .. content.Files, .. LinuxInstallPayload.Files(context, steps)], content.Remove).ToList();
-        if (iso.Count == 0)
+        if (IsoOutputs(context).Count == 0)
         {
             yield return Close(context);
             yield break;
         }
 
-        yield return iso[0];
+        foreach (var step in PlaceContent(context, [.. LinuxBootMenus.Apply(context.Image, content, context.Options.Media), .. content.Files, .. LinuxInstallPayload.Files(context, steps)], content.Remove))
+        {
+            yield return step;
+        }
 
         var body = new List<string>();
         var lines = new List<string>();
@@ -67,7 +69,7 @@ public sealed class DebianInstallerMedia : InstallerMedia
                 [.. Pairs(pool).Where(p => p.Kind != "source").Select(p => p.Kind == "remove" ? "Retirer " + p.Value : p.Value)]);
         }
 
-        foreach (var step in iso.Skip(1))
+        foreach (var step in BuildIso(context))
         {
             yield return step;
         }

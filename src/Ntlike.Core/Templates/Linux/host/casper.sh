@@ -299,8 +299,8 @@ ntl_casper_compact() {
     if [ "${#names[@]}" -gt 0 ]; then
         ntl_overlay "$base/upper" "$base/work" "$lower" "$NTL_ROOT"
         ntl_enter_root
-        if ! ntl_purge_with "${names[@]}" | grep -Exq "$protected"; then cp -- "$base/gone" "$base/packages"
-        else for name in "${names[@]}"; do if ! ntl_purge_with "$name" | grep -Exq "$protected"; then printf '%s\n' "$name" >>"$base/packages"; fi; done; fi
+        if ! grep -Exq "$protected" <<<"$(ntl_purge_with "${names[@]}")"; then cp -- "$base/gone" "$base/packages"
+        else for name in "${names[@]}"; do if ! grep -Exq "$protected" <<<"$(ntl_purge_with "$name")"; then printf '%s\n' "$name" >>"$base/packages"; fi; done; fi
         ntl_leave_root
         umount -- "$NTL_ROOT"
     fi

@@ -213,7 +213,7 @@ ntl_ssh() {
             # Ubuntu : le socket suit le port de sshd_config grâce à un générateur.
             if [ -e /usr/lib/systemd/system-generators/sshd-socket-generator ] && [ -e /usr/lib/systemd/system/ssh.socket ]; then unit=ssh.socket
             else
-                for option in ssh.service sshd.service; do if ntl_ssh_units | grep -qx "$option"; then unit=$option; break; fi; done
+                for option in ssh.service sshd.service; do if grep -qx "$option" <<<"$(ntl_ssh_units)"; then unit=$option; break; fi; done
             fi
             [ -n "$unit" ] || ntl_fail 'Service SSH introuvable.'
             systemctl unmask "$unit" 2>/dev/null || true
@@ -372,7 +372,7 @@ ntl_access_control() {
     if [ -e "$config" ] || compgen -G '/etc/selinux/*/policy' >/dev/null; then
         known=1
         [ -e "$config" ] || ntl_write "$config" 0644 "SELINUX=permissive
-SELINUXTYPE=$(basename "$(dirname "$(compgen -G '/etc/selinux/*/policy' | head -n 1)")")
+SELINUXTYPE=$(basename "$(dirname "$(compgen -G '/etc/selinux/*/policy' | sed -n 1p)")")
 "
         before=$(sed -n 's/^SELINUX=//p' "$config" | tail -n 1)
         if grep -q '^SELINUX=' "$config"; then sed -i "s/^SELINUX=.*/SELINUX=$state/" "$config"; else echo "SELINUX=$state" >>"$config"; fi

@@ -137,6 +137,82 @@ public sealed partial class LinuxStepRunTests(ITestOutputHelper output) : IDispo
         Assert.Equal("du dossier", File.ReadAllText(_directory + "/dossier/a"));
     }
 
+    /// <summary>Un dossier de paquets, ajouté comme dépôt par une étape, est lu par celles qui la suivent.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_input_can_stay_for_the_following_steps(bool isExported)
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        foreach (var name in new[] { "depot", "autre" })
+        {
+            Directory.CreateDirectory(_directory + "/" + name);
+            File.WriteAllText($"{_directory}/{name}/Packages", "liste " + name);
+        }
+
+        const string read = "echo \"= $(cat /run/ntlike/inputs/depot-1/Packages) : $(ls /run/ntlike/inputs)\"";
+        LinuxInput Folder(string source, bool stays) => new("depot-1", $"{_directory}/{source}") { Stays = stays };
+        LinuxScript Add(string name, string source) => new() { Name = name, Body = "true", Inputs = [Folder(source, true), new LinuxInput("cle", _directory + "/depot/Packages")] };
+        LinuxScript Read(string name, params LinuxInput[] inputs) => new() { Name = name, Body = read, Inputs = inputs };
+
+        var lines = await RunAsync(
+            [
+                Host("ouvrir", OpenRoot),
+                Add("a", "depot"), Read("b"), Read("c"),
+                Add("d", "autre"), Read("e"),
+                Read("f", Folder("depot", false)),
+                Host("fin", "echo \"= reste $(find \"$NTL_SHARE/inputs\" \"$NTL_SESSION/sources\" \"$NTL_SESSION/stays\" -mindepth 1 | wc -l)\"\nntl_leave_root"),
+            ],
+            isExported);
+
+        Assert.Equal(
+            ["= liste depot : depot-1", "= liste depot : depot-1", "= liste autre : depot-1", "= liste depot : depot-1", "= reste 0"],
+            lines.Where(l => l.StartsWith("= ", StringComparison.Ordinal)));
+        Assert.Equal("liste depot", File.ReadAllText(_directory + "/depot/Packages"));
+    }
+
+    /// <summary>Les clés SSH de la machine qui construit partent à la fermeture ; le service qui en fait sur chaque poste est écrit dans l'image.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_image_is_closed_with_a_service_that_makes_its_host_keys(bool isExported)
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var image = _directory + "/image";
+        foreach (var folder in new[] { "etc/ssh", "usr", "var" })
+        {
+            Directory.CreateDirectory(image + "/" + folder);
+        }
+
+        var open = $$"""
+            for name in bin sbin lib lib64; do ln -s "usr/$name" '{{image}}'/"$name"; done
+            ntl_open_layers essai '{{image}}' 0:0:directory:
+            mkdir "$NTL_SESSION/haut" "$NTL_SESSION/travail"
+            mount -t overlay -o "lowerdir=/usr,upperdir=$NTL_SESSION/haut,workdir=$NTL_SESSION/travail" essai "$NTL_ROOT/usr"
+            mkdir -p "$NTL_ROOT/usr/lib/systemd/system"
+            : >"$NTL_ROOT/usr/lib/systemd/system/ssh.service"
+            for name in ssh-keygen systemctl; do printf '#!/bin/sh\necho "= %s $*"\n' "$name" >"$NTL_ROOT/usr/bin/$name.essai"; chmod 755 "$NTL_ROOT/usr/bin/$name.essai"; mv -f "$NTL_ROOT/usr/bin/$name.essai" "$NTL_ROOT/usr/bin/$name"; done
+            """;
+        var lines = await RunAsync(
+            [
+                Host("ouvrir", open),
+                new LinuxScript { Name = "cles", Body = "for name in rsa ed25519; do echo secret >/etc/ssh/ssh_host_${name}_key; echo \"ssh-$name AAAA root@$(uname -n)\" >/etc/ssh/ssh_host_${name}_key.pub; done" },
+                Host("fermer", "ntl_close_layers essai\n(cd \"$NTL_SESSION/essai/upper\" && find . -type f -printf '= %P\\n' | sort)\nntl_drop_layers essai"),
+            ],
+            isExported);
+
+        Assert.Equal(["= systemctl enable ntlike-ssh-keys.service", "= etc/systemd/system/ntlike-ssh-keys.service"], lines.Where(l => l.StartsWith("= ", StringComparison.Ordinal)));
+        Assert.DoesNotContain(lines, l => l.Contains("Clés SSH", StringComparison.Ordinal));
+    }
+
     /// <summary>Le script exporté s'arrête où une construction s'arrête, même au milieu d'une fonction.</summary>
     [Fact]
     public void An_exported_step_stops_at_its_first_error()

@@ -216,7 +216,7 @@ ntl_disk_loaders() {
     elif ls /usr/lib/grub/*-efi-signed/"grub$short.efi.signed" >/dev/null 2>&1; then
         source=$(ls /usr/lib/grub/*-efi-signed/"grub$short.efi.signed")
         brand=$NTL_ID
-        kept=$(LC_ALL=C grep -aoE '/EFI/(ubuntu|debian)' "$source" | head -n 1)
+        kept=$(LC_ALL=C grep -aoE '/EFI/(ubuntu|debian)' "$source" | sed -n 1p)
         if [ -n "$kept" ]; then brand=${kept##*/}; fi
         mkdir -p -- "$out/efi/EFI/$brand"
         for name in BOOT "$brand"; do
@@ -311,7 +311,7 @@ size() { cat "/sys/class/block/$(basename "$(readlink -f "$1")")/size"; }
 part=$(echo "$stack" | awk "\$2 == \"part\" { print \$1; exit }")
 [ -n "$part" ] || exit 0
 number=$(cat "/sys/class/block/$(basename "$part")/partition")
-disk=$(lsblk -nrpo PKNAME "$part" | head -n 1)
+disk=$(lsblk -nrpo PKNAME "$part" | sed -n 1p)
 start=$(cat "/sys/class/block/$(basename "$part")/start")
 # Une autre partition la suit : rien à prendre.
 for other in "/sys/class/block/$(basename "$disk")"/*/start; do [ "$(cat "$other")" -le "$start" ] || exit 0; done

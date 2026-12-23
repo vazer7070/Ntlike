@@ -165,7 +165,7 @@ run_step() {
             sleep $((try * 10))
         done
         if [ "$secrets" != /dev/null ]; then mask "$log" "$secrets"; fi
-        message=$(sed -n 's/^##ntlike warning //p' "$log" | head -n 5 | paste -sd ' ')
+        message=$(sed -n 's/^##ntlike warning //p' "$log" | sed -n 1,5p | paste -sd ' ')
     fi
     if [ "$code" != 0 ]; then
         failed=1

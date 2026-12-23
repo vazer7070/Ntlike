@@ -18,6 +18,8 @@ ntl_copy() {
         mkdir -p -- "$path"
         cp -R --preserve=mode,timestamps,links -- "$from/." "$path/"
     else
+        # Sinon, « cp » le poserait dans le dossier, sous le nom de l'entrée.
+        [ ! -d "$path" ] || ntl_fail "Un dossier porte ce nom : $2"
         cp --preserve=mode,timestamps -- "$from" "$path"
     fi
 }
@@ -191,14 +193,15 @@ ntl_files_mode() {
     case $first in '#!'* | $'\177ELF') NTL_MODE=0755 ;; *) NTL_MODE=0644 ;; esac
 }
 
-# ntl_file_copy ENTRÉE CHEMIN DROITS|'' PROPRIÉTAIRE : fichier ou dossier de l'ordinateur. Un dossier rejoint celui qui existe ; ce qui y
-# est déjà et n'est pas copié ne change pas.
+# ntl_file_copy ENTRÉE CHEMIN DROITS|'' PROPRIÉTAIRE [NOM] : fichier ou dossier de l'ordinateur. Un dossier rejoint celui qui existe ; ce qui
+# y est déjà et n'est pas copié ne change pas. Un fichier va, sous son NOM, dans le dossier qui porte ce chemin.
 ntl_file_copy() {
     local from=$NTL_DIR/inputs/$1 path=${2%/} mode=$3 owner=$4
     if [ -d "$from" ]; then
         ntl_files_copy_folder "$from" "$path" "$mode" "$owner"
         return
     fi
+    if [ -n "${5:-}" ] && [ -d "${path:-/}" ]; then path=$path/$5; fi
     [ ! -d "$path" ] || ntl_fail "Un dossier porte ce nom : $path"
     ntl_files_parents "$path" "$owner"
     ntl_files_uncover "$path"

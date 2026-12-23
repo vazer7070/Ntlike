@@ -14,7 +14,13 @@ public enum LinuxPlace
 }
 
 /// <summary>Fichier ou dossier de l'ordinateur montré aux étapes sous <c>$NTL_DIR/inputs/NOM</c>, en lecture seule.</summary>
-public sealed record LinuxInput(string Name, string HostPath);
+public sealed record LinuxInput(string Name, string HostPath)
+{
+    /// <summary>Les étapes suivantes le voient aussi (dépôt de paquets) ; sinon, il disparaît à la fin de la sienne.</summary>
+    public bool Stays { get; init; }
+
+    internal string Call => $"ntl_input {(Stays ? "--stay " : string.Empty)}{LinuxShell.Quote(Name)} {LinuxShell.Quote(HostPath)}";
+}
 
 /// <summary>Étape prête à exécuter : un fichier bash autonome, ses entrées et ses secrets.</summary>
 /// <remarks>Classe et non enregistrement : <c>ToString</c> ne montre ni le texte ni les secrets.</remarks>
