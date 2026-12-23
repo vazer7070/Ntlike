@@ -1,3 +1,4 @@
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Rows;
 using Ntlike.Core.Linux.Desktop;
@@ -10,7 +11,7 @@ namespace Ntlike.App.Tests.ViewModels.Linux;
 public sealed class LinuxDesktopViewModelTests
 {
     [Fact]
-    public async Task The_image_proposes_its_environments_sessions_themes_and_accounts()
+    public void The_image_proposes_its_environments_sessions_themes_and_accounts() => UiThread.Run(async () =>
     {
         var preset = LinuxSystemSample.Preset();
         preset.Linux.Identity.Accounts.Add(new LinuxAccount { Name = "alice" });
@@ -42,10 +43,10 @@ public sealed class LinuxDesktopViewModelTests
         Assert.True(bench.TakeDirty());
         page.Appearance = 0;
         Assert.Null(desktop.Dark);
-    }
+    });
 
     [Fact]
-    public async Task Pictures_come_from_the_computer_or_from_the_image()
+    public void Pictures_come_from_the_computer_or_from_the_image() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         bench.Inputs.AddBytes(@"C:\Presets\fond.bmp", [0x42, 0x4D, .. new byte[12], 40, 0, 0, 0, 0, 5, 0, 0, 0xD0, 2, 0, 0, 1, 0, 24, 0]);
@@ -75,10 +76,10 @@ public sealed class LinuxDesktopViewModelTests
         Assert.Equal("Fichier introuvable.", page.Wallpaper.File.Field.Issue?.Message);
         page.Wallpaper.ClearCommand.Execute(null);
         Assert.Null(bench.Linux.Desktop.Wallpaper);
-    }
+    });
 
     [Fact]
-    public async Task Pinned_applications_start_from_those_of_the_distribution()
+    public void Pinned_applications_start_from_those_of_the_distribution() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxDesktopViewModel>();
@@ -98,10 +99,10 @@ public sealed class LinuxDesktopViewModelTests
         Assert.Null(bench.Linux.Desktop.Favorites);
         Assert.False(page.Favorites.IsVisible);
         Assert.Empty(page.Favorites.Rows);
-    }
+    });
 
     [Fact]
-    public async Task Every_property_of_the_lists_is_editable()
+    public void Every_property_of_the_lists_is_editable() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxDesktopViewModel>();
@@ -131,10 +132,10 @@ public sealed class LinuxDesktopViewModelTests
         var key = bench.Linux.Desktop.Dconf[0];
         Assert.Equal(("/org/gnome/desktop/interface/clock-format", "'12h'", true, true), (key.Key, key.Value, key.Locked, key.LoginScreen));
         Assert.Equal(["'24h'", "'12h'"], ((LinuxRowViewModel)page.Dconf.Items[0]).Fields.OfType<RowSuggestion>().Single().Choices.Select(c => c.Value));
-    }
+    });
 
     [Fact]
-    public async Task Keys_of_the_image_are_searched_and_added_once()
+    public void Keys_of_the_image_are_searched_and_added_once() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxDesktopViewModel>();
@@ -150,10 +151,10 @@ public sealed class LinuxDesktopViewModelTests
         page.Catalog.AddCommand.Execute(null);
         Assert.Single(bench.Linux.Desktop.Dconf);
         Assert.Equal(5, page.SelectedTab);
-    }
+    });
 
     [Fact]
-    public async Task A_new_preset_is_shown_and_the_page_works_without_an_image()
+    public void A_new_preset_is_shown_and_the_page_works_without_an_image() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench(withImage: false);
         var page = await bench.OpenAsync<LinuxDesktopViewModel>();
@@ -172,5 +173,5 @@ public sealed class LinuxDesktopViewModelTests
         Assert.Equal("/usr/share/backgrounds/a.png", page.Wallpaper.File.Field.Text);
         Assert.Equal("a.desktop", Assert.Single(page.Favorites.Rows).Value);
         Assert.False(bench.Session.IsDirty);
-    }
+    });
 }

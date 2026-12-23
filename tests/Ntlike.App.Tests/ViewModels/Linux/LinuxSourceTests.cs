@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux.Source;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Linux.Images;
@@ -27,7 +28,7 @@ public sealed class LinuxSourceTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     [Fact]
-    public async Task An_image_opens_from_the_page_and_closes()
+    public void An_image_opens_from_the_page_and_closes() => UiThread.Run(async () =>
     {
         _read = path => path == Iso ? LinuxSamples.UbuntuServer() : null;
         var page = _host.Get<SourceViewModel>();
@@ -52,12 +53,12 @@ public sealed class LinuxSourceTests : IDisposable
         Assert.Null(_host.Session.SourcePath);
         Assert.Empty(page.Linux.Facts);
         Assert.Equal(PresetSystem.Linux, _host.Session.Preset.System);
-    }
+    });
 
     [Theory]
     [InlineData(true, "Image incomplète : ubuntu-26.04.1-live-server-amd64.iso")]
     [InlineData(false, "Image illisible : ubuntu-26.04.1-live-server-amd64.iso")]
-    public async Task A_damaged_image_is_explained(bool truncated, string expected)
+    public void A_damaged_image_is_explained(bool truncated, string expected) => UiThread.Run(async () =>
     {
         _read = _ => throw (truncated ? new EndOfStreamException() : new InvalidDataException("Table abîmée."));
 
@@ -66,10 +67,10 @@ public sealed class LinuxSourceTests : IDisposable
         Assert.Contains(expected, Assert.Single(_host.Dialogs.Messages).Message, StringComparison.Ordinal);
         Assert.Null(_host.Session.LinuxImage);
         Assert.Equal(PresetSystem.Windows, _host.Session.Preset.System);
-    }
+    });
 
     [Fact]
-    public async Task A_cancellation_received_as_the_reading_ends_stops_the_opening()
+    public void A_cancellation_received_as_the_reading_ends_stops_the_opening() => UiThread.Run(async () =>
     {
         var page = _host.Get<SourceViewModel>();
         _read = _ =>
@@ -84,20 +85,20 @@ public sealed class LinuxSourceTests : IDisposable
         Assert.Null(_host.Session.SourcePath);
         Assert.Empty(_host.Dialogs.Messages);
         Assert.False(page.Operation.IsRunning);
-    }
+    });
 
     [Fact]
-    public async Task Windows_images_are_not_probed()
+    public void Windows_images_are_not_probed() => UiThread.Run(async () =>
     {
         _read = _ => throw new InvalidOperationException();
         Assert.False(LinuxSource.CanRead(@"D:\install.wim"));
         Assert.True(LinuxSource.CanRead(@"D:\sans-extension"));
         _read = _ => throw new FileNotFoundException();
         Assert.Null(await _host.Get<LinuxSource>().ReadAsync(Iso));
-    }
+    });
 
     [Fact]
-    public async Task The_command_line_and_a_drop_open_an_image()
+    public void The_command_line_and_a_drop_open_an_image() => UiThread.Run(async () =>
     {
         _read = _ => LinuxSamples.UbuntuServer();
 
@@ -110,7 +111,7 @@ public sealed class LinuxSourceTests : IDisposable
         _host.Get<HomeViewModel>().Drop([Iso]);
         await _host.Get<SourceViewModel>().OpenPathCommand.ExecutionTask!;
         Assert.NotNull(_host.Session.LinuxImage);
-    }
+    });
 
     [Theory]
     [InlineData("*.iso")]

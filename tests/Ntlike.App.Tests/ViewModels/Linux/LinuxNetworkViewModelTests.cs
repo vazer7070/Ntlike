@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Desktop;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Linux;
@@ -42,7 +43,7 @@ public class LinuxNetworkViewModelTests
     }
 
     [Fact]
-    public async Task Chaque_reglage_du_reseau_est_ecrit()
+    public void Chaque_reglage_du_reseau_est_ecrit() => UiThread.Run(async () =>
     {
         var (bench, page) = await OpenAsync();
         using var _ = bench;
@@ -60,10 +61,10 @@ public class LinuxNetworkViewModelTests
 
         page.Renderer = LinuxNetworkRenderer.NetworkManager;
         Assert.False(bench.TakeDirty());
-    }
+    });
 
     [Fact]
-    public async Task Chaque_reglage_d_une_carte_est_ecrit()
+    public void Chaque_reglage_d_une_carte_est_ecrit() => UiThread.Run(async () =>
     {
         var (bench, page) = await OpenAsync();
         using var _ = bench;
@@ -86,10 +87,10 @@ public class LinuxNetworkViewModelTests
         card.Mtu.Text = "beaucoup";
         Assert.Equal(IssueSeverity.Error, card.Mtu.Issue?.Severity);
         Assert.Equal(9000, bench.Preset.Linux.Network.Interfaces[0].Mtu);
-    }
+    });
 
     [Fact]
-    public async Task Chaque_reglage_du_Wi_Fi_est_ecrit_et_la_cle_reste_chiffree()
+    public void Chaque_reglage_du_Wi_Fi_est_ecrit_et_la_cle_reste_chiffree() => UiThread.Run(async () =>
     {
         var (bench, page) = await OpenAsync();
         using var _ = bench;
@@ -117,10 +118,10 @@ public class LinuxNetworkViewModelTests
         wifi.CertificateFile.Text = "absent.p12";
         await page.Inspection;
         Assert.Equal(IssueSeverity.Warning, wifi.Attention?.Severity);
-    }
+    });
 
     [Fact]
-    public async Task Chaque_reglage_de_securite_est_ecrit()
+    public void Chaque_reglage_de_securite_est_ecrit() => UiThread.Run(async () =>
     {
         var (bench, page) = await OpenAsync();
         using var _ = bench;
@@ -144,10 +145,10 @@ public class LinuxNetworkViewModelTests
         Assert.Equal(IssueSeverity.Warning, page.AuthoritiesIssue.Issue?.Severity);
 
         Check(bench, () => page.SshState = page.SshStates.Single(s => s.Value is null), l => l.Security.Ssh.Enabled is null);
-    }
+    });
 
     [Fact]
-    public async Task Une_valeur_libre_est_gardee_et_signalee_a_sa_place()
+    public void Une_valeur_libre_est_gardee_et_signalee_a_sa_place() => UiThread.Run(async () =>
     {
         var preset = Empty();
         preset.Linux.Network.DnsServers.Add("dns.contoso.com");
@@ -170,10 +171,10 @@ public class LinuxNetworkViewModelTests
         await page.Inspection;
         Assert.Null(page.DnsIssue.Issue);
         Assert.Null(rule.Attention);
-    }
+    });
 
     [Fact]
-    public async Task Un_autre_preset_remplace_tout()
+    public void Un_autre_preset_remplace_tout() => UiThread.Run(async () =>
     {
         var (bench, page) = await OpenAsync();
         using var _ = bench;
@@ -196,10 +197,10 @@ public class LinuxNetworkViewModelTests
         Assert.Equal(["contoso.com"], page.SearchDomains.Items);
         Assert.Equal("Invités", Assert.Single(page.Wifi.Rows).Name);
         Assert.False(bench.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task Une_carte_se_deplace_se_duplique_et_se_retire()
+    public void Une_carte_se_deplace_se_duplique_et_se_retire() => UiThread.Run(async () =>
     {
         var preset = Empty();
         preset.Linux.Network.Interfaces.AddRange([new() { Match = "a" }, new() { Match = "b" }]);
@@ -215,5 +216,5 @@ public class LinuxNetworkViewModelTests
         page.Interfaces.RemoveCommand.Execute(null);
         Assert.Equal(2, bench.Preset.Linux.Network.Interfaces.Count);
         Assert.False(page.Interfaces.CanDisable);
-    }
+    });
 }

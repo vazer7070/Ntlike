@@ -101,11 +101,14 @@ internal sealed partial class BindingErrorListener : TraceListener
     private static partial Regex HashCodes();
 
     /// <summary>
-    /// Les styles par défaut de WPF lient l'alignement des conteneurs (ListBoxItem, ComboBoxItem…) à leur ItemsControl : WPF signale
-    /// une source introuvable quand un conteneur est recyclé, sans conséquence.
+    /// Les styles par défaut de WPF lient l'alignement des conteneurs (ListBoxItem, ComboBoxItem…) à leur ItemsControl, et l'en-tête et
+    /// les détails d'une ligne à son DataGrid : WPF signale une source introuvable quand un conteneur est recyclé, sans conséquence.
     /// </summary>
     private static bool IsHarmless(string message) =>
-        message.Contains("AncestorType='System.Windows.Controls.ItemsControl'", StringComparison.Ordinal)
-        && (message.Contains("HorizontalContentAlignment", StringComparison.Ordinal)
-            || message.Contains("VerticalContentAlignment", StringComparison.Ordinal));
+        (message.Contains("AncestorType='System.Windows.Controls.ItemsControl'", StringComparison.Ordinal)
+            && (message.Contains("HorizontalContentAlignment", StringComparison.Ordinal)
+                || message.Contains("VerticalContentAlignment", StringComparison.Ordinal)))
+        || (message.Contains("AncestorType='System.Windows.Controls.DataGrid'", StringComparison.Ordinal)
+            && (message.Contains("target element is 'DataGridDetailsPresenter'", StringComparison.Ordinal)
+                || message.Contains("target element is 'DataGridRowHeader'", StringComparison.Ordinal)));
 }

@@ -11,6 +11,26 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Unattend;
 
+/// <summary>Preset qui reçoit un fichier de jonction : ce que la page en lit, et ce qu'elle y écrit après la création.</summary>
+/// <param name="Domain">Domaine.</param>
+/// <param name="Machine">Nom fixe du poste, ou null.</param>
+/// <param name="Unit">Unité d'organisation.</param>
+/// <param name="Apply">Écrit le nom du poste et le fichier créé.</param>
+public sealed record OfflineJoinTarget(Func<string?> Domain, Func<string?> Machine, Func<string?> Unit, Action<string, string> Apply)
+{
+    /// <summary>Jonction de Windows (<c>domain</c>, <c>unattend</c>).</summary>
+    public static OfflineJoinTarget Windows(ProjectSession session) => new(
+        () => session.Preset.Domain.Domain,
+        () => session.Preset.Unattend is { ComputerNameMode: ComputerNameMode.Fixed } options ? options.ComputerName : null,
+        () => session.Preset.Domain.OrganizationalUnit,
+        (machine, file) =>
+        {
+            session.Preset.Domain.OfflineBlobFile = file;
+            session.Preset.Unattend.ComputerNameMode = ComputerNameMode.Fixed;
+            session.Preset.Unattend.ComputerName = machine;
+        });
+}
+
 /// <summary>
 /// Création du compte ordinateur et du fichier de jonction hors ligne avec djoin, depuis cet ordinateur. Ces choix ne sont pas
 /// enregistrés dans le preset ; le fichier et le nom du poste y sont écrits après la création.
@@ -27,6 +47,7 @@ public sealed partial class OfflineJoinViewModel : ObservableObject
     private readonly IHostEnvironment _host;
     private readonly BusyService _busy;
     private readonly Action _created;
+    private readonly OfflineJoinTarget _target;
     private CancellationTokenSource? _running;
     private string _machine = string.Empty;
     private string _unit = string.Empty;
@@ -55,7 +76,15 @@ public sealed partial class OfflineJoinViewModel : ObservableObject
 
     /// <param name="created">Appelé quand le preset a reçu le fichier et le nom du poste.</param>
     public OfflineJoinViewModel(ProjectSession session, OfflineJoinService service, IDialogService dialogs, IClipboardService clipboard, IHostEnvironment host, BusyService busy, Action created)
+        : this(session, service, dialogs, clipboard, host, busy, created, OfflineJoinTarget.Windows(session))
     {
+    }
+
+    /// <param name="target">Preset lu et écrit.</param>
+    public OfflineJoinViewModel(
+        ProjectSession session, OfflineJoinService service, IDialogService dialogs, IClipboardService clipboard, IHostEnvironment host, BusyService busy, Action created, OfflineJoinTarget target)
+    {
+        _target = target ?? throw new ArgumentNullException(nameof(target));
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
@@ -101,7 +130,7 @@ public sealed partial class OfflineJoinViewModel : ObservableObject
     /// <summary>Pourquoi la création est impossible ici, ou null.</summary>
     public string? CreateToolTip => _host.IsWindows ? null : "Windows nécessaire";
 
-    private DomainJoinOptions Domain => _session.Preset.Domain;
+    private string? Domain => _target.Domain();
 
     private IntegrationPaths Paths => IntegrationPaths.FromSession(_session);
 
@@ -114,7 +143,7 @@ public sealed partial class OfflineJoinViewModel : ObservableObject
         }
     }
 
-    private bool CanCreate => !IsRunning && !_busy.IsBusy && _host.IsWindows && _machine.Length > 0 && !string.IsNullOrWhiteSpace(Domain.Domain)
+    private bool CanCreate => !IsRunning && !_busy.IsBusy && _host.IsWindows && _machine.Length > 0 && !string.IsNullOrWhiteSpace(Domain)
         && Paths.Resolve(FileOrDefault) is not null;
 
     private string FileOrDefault => _file.Length == 0 ? DefaultFile : _file;
@@ -122,9 +151,8 @@ public sealed partial class OfflineJoinViewModel : ObservableObject
     /// <summary>Reprend le nom du poste et l'unité d'organisation du preset.</summary>
     public void Load()
     {
-        var options = _session.Preset.Unattend;
-        _machine = options.ComputerNameMode == ComputerNameMode.Fixed ? options.ComputerName?.Trim() ?? string.Empty : _machine;
-        _unit = string.IsNullOrWhiteSpace(Domain.OrganizationalUnit) ? _unit : Domain.OrganizationalUnit.Trim();
+        _machine = _target.Machine() is { } machine ? machine.Trim() : _machine;
+        _unit = _target.Unit() is { } unit && !string.IsNullOrWhiteSpace(unit) ? unit.Trim() : _unit;
         Machine.Reload();
         Unit.Reload();
         Result = null;
@@ -155,7 +183,7 @@ public sealed partial class OfflineJoinViewModel : ObservableObject
     private OfflineJoinRequest CreateRequest(bool display)
     {
         string Shown(string? value, string missing) => !string.IsNullOrWhiteSpace(value) ? value.Trim() : display ? missing : string.Empty;
-        return new OfflineJoinRequest(Shown(Domain.Domain, "DOMAINE"), Shown(_machine, "NOM"), Paths.Resolve(FileOrDefault) ?? FileOrDefault)
+        return new OfflineJoinRequest(Shown(Domain, "DOMAINE"), Shown(_machine, "NOM"), Paths.Resolve(FileOrDefault) ?? FileOrDefault)
         {
             OrganizationalUnit = _unit,
             DomainController = _controller,
@@ -191,9 +219,7 @@ public sealed partial class OfflineJoinViewModel : ObservableObject
                 }
 
                 // Le compte ne vaut que pour ce nom.
-                Domain.OfflineBlobFile = Paths.MakePortable(file);
-                _session.Preset.Unattend.ComputerNameMode = ComputerNameMode.Fixed;
-                _session.Preset.Unattend.ComputerName = request.Machine;
+                _target.Apply(request.Machine, Paths.MakePortable(file));
                 _created();
                 Success = outcome.Message;
             }

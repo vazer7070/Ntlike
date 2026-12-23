@@ -1,3 +1,4 @@
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Units;
 using Ntlike.Core.Linux.Services;
@@ -16,7 +17,7 @@ public sealed class LinuxServicesViewModelTests : IDisposable
     public void Dispose() => _bench.Dispose();
 
     [Fact]
-    public async Task The_units_of_the_image_and_their_state_are_shown()
+    public void The_units_of_the_image_and_their_state_are_shown() => UiThread.Run(async () =>
     {
         Assert.False(Page.HasImage);
         await _bench.OpenImageAsync();
@@ -29,14 +30,14 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         Assert.Equal("À la demande", Row("systemd-tmpfiles-clean.timer").ImageLabel);
         Page.Filter = LinuxUnitFilter.Started;
         Assert.All(Page.Rows, r => Assert.True(r.IsStarted));
-    }
+    });
 
     [Theory]
     [InlineData(LinuxUnitChoice.Enable)]
     [InlineData(LinuxUnitChoice.Disable)]
     [InlineData(LinuxUnitChoice.Mask)]
     [InlineData(LinuxUnitChoice.Unmask)]
-    public async Task A_choice_goes_to_its_list_only(LinuxUnitChoice choice)
+    public void A_choice_goes_to_its_list_only(LinuxUnitChoice choice) => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
         var row = Row("cron.service");
@@ -56,10 +57,10 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         _bench.Session.IsDirty = false;
         row.SelectedChoice = null;
         Assert.False(_bench.Session.IsDirty);
-    }
+    });
 
     [Fact]
-    public async Task An_alias_or_a_short_name_designates_the_unit()
+    public void An_alias_or_a_short_name_designates_the_unit() => UiThread.Run(async () =>
     {
         _bench.Load(p => p.Linux.Services.Disable.AddRange(["cups", "dbus-org.freedesktop.timesync1.service"]));
         await _bench.OpenImageAsync();
@@ -68,10 +69,10 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         Assert.Equal(LinuxUnitChoice.Disable, Row("systemd-timesyncd.service").Choice);
         Row("systemd-timesyncd.service").SelectedChoice = LinuxUnitRow.AllChoices[0];
         Assert.Equal(["cups"], Services.Disable);
-    }
+    });
 
     [Fact]
-    public async Task Changing_one_unit_of_a_pattern_keeps_the_others()
+    public void Changing_one_unit_of_a_pattern_keeps_the_others() => UiThread.Run(async () =>
     {
         _bench.Load(p => p.Linux.Services.Mask.Add("cups.*"));
         await _bench.OpenImageAsync();
@@ -82,10 +83,10 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         Assert.Equal(["cups.service", "cups.socket"], Services.Mask.Order(StringComparer.Ordinal));
         Assert.Equal(LinuxUnitChoice.None, Row("cups.path").Choice);
         Assert.DoesNotContain(Page.Rows, r => r.Unit == "cups.*");
-    }
+    });
 
     [Fact]
-    public async Task What_still_starts_a_disabled_service_is_said_and_can_be_disabled()
+    public void What_still_starts_a_disabled_service_is_said_and_can_be_disabled() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
         var row = Row("cups.service");
@@ -98,10 +99,10 @@ public sealed class LinuxServicesViewModelTests : IDisposable
 
         Assert.Equal(["cups.path", "cups.service", "cups.socket"], Services.Disable.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("Encore démarré", row.Warning ?? string.Empty, StringComparison.Ordinal);
-    }
+    });
 
     [Fact]
-    public async Task An_essential_unit_is_disabled_with_a_warning()
+    public void An_essential_unit_is_disabled_with_a_warning() => UiThread.Run(async () =>
     {
         _bench.Load(p => p.Linux.Services.Disable.Add("dbus"));
         await _bench.OpenImageAsync();
@@ -109,10 +110,10 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         var row = Row("dbus.service");
         Assert.Equal(LinuxUnitChoice.Disable, row.Choice);
         Assert.NotNull(row.Warning);
-    }
+    });
 
     [Fact]
-    public async Task Any_unit_or_pattern_can_be_typed()
+    public void Any_unit_or_pattern_can_be_typed() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
         Page.SearchText = "cron";
@@ -125,10 +126,10 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         Assert.Equal([LinuxUnitName.Full("agent-*")], Services.Disable);
         Assert.Equal(LinuxUnitName.Full("agent-*"), Page.SelectedRow?.Unit);
         Assert.Equal(string.Empty, Page.SearchText);
-    }
+    });
 
     [Fact]
-    public async Task Commands_change_the_selection()
+    public void Commands_change_the_selection() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
         Assert.False(Page.MaskCommand.CanExecute(null));
@@ -141,10 +142,10 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         Assert.Equal((0, 2), (Services.Enable.Count, Services.Disable.Count));
         Page.ResetCommand.Execute(null);
         Assert.Empty(Services.Disable);
-    }
+    });
 
     [Fact]
-    public async Task The_advice_of_the_catalogue_spares_the_choices_already_made()
+    public void The_advice_of_the_catalogue_spares_the_choices_already_made() => UiThread.Run(async () =>
     {
         _bench.Load(p => p.Linux.Services.Enable.Add("cups.service"));
         await _bench.OpenImageAsync();
@@ -155,7 +156,7 @@ public sealed class LinuxServicesViewModelTests : IDisposable
 
         Assert.Equal(["cups.service"], Services.Enable);
         Assert.All(advised, r => Assert.Equal(r.Entry!.Mask ? LinuxUnitChoice.Mask : LinuxUnitChoice.Disable, r.Choice));
-    }
+    });
 
     [Fact]
     public void Units_overrides_tasks_and_the_target_are_written()
@@ -188,7 +189,7 @@ public sealed class LinuxServicesViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task An_unreadable_image_leaves_the_catalogue_usable()
+    public void An_unreadable_image_leaves_the_catalogue_usable() => UiThread.Run(async () =>
     {
         using var bench = new LinuxPageBench<LinuxServicesViewModel>(_ => throw new IOException("squashfs abîmé"));
         await bench.OpenImageAsync();
@@ -196,10 +197,10 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         Assert.Contains("squashfs abîmé", bench.Page.Reading.Error, StringComparison.Ordinal);
         Assert.False(bench.Page.HasImage);
         Assert.NotEmpty(bench.Page.Rows);
-    }
+    });
 
     [Fact]
-    public async Task Another_preset_replaces_every_choice()
+    public void Another_preset_replaces_every_choice() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
         Page.Selection = [Row("cron.service")];
@@ -210,7 +211,7 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         Assert.Equal(LinuxUnitChoice.None, Row("cron.service").Choice);
         Assert.Single(Page.Tasks.Rows);
         Assert.False(_bench.Session.IsDirty);
-    }
+    });
 
     private LinuxUnitRow Row(string unit)
     {

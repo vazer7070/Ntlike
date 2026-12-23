@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Packages;
 using Ntlike.Core.Linux.Images;
@@ -23,7 +24,7 @@ public sealed class LinuxRepositoriesViewModelTests : IDisposable
     public void Dispose() => _host.Dispose();
 
     [Fact]
-    public async Task Repositories_of_the_image_are_listed()
+    public void Repositories_of_the_image_are_listed() => UiThread.Run(async () =>
     {
         var page = await OpenAsync();
         Assert.Equal(["google-chrome", "ubuntu", "ubuntu"], page.AllRows.Select(r => r.Name).Order(StringComparer.Ordinal));
@@ -33,10 +34,10 @@ public sealed class LinuxRepositoriesViewModelTests : IDisposable
 
         page.SearchText = "GOOGLE";
         Assert.Equal("google-chrome", Assert.Single(page.Rows).Name);
-    }
+    });
 
     [Fact]
-    public async Task Each_state_writes_the_list_the_engine_reads()
+    public void Each_state_writes_the_list_the_engine_reads() => UiThread.Run(async () =>
     {
         var page = await OpenAsync();
         Row("dl.google.com").State = LinuxRepositoryState.Enabled;
@@ -56,10 +57,10 @@ public sealed class LinuxRepositoriesViewModelTests : IDisposable
         Row("security.").State = LinuxRepositoryState.Disabled;
         Assert.Equal(["http://security.ubuntu.com/ubuntu/"], Options.Disable);
         Assert.Equal(LinuxRepositoryState.Enabled, Row("archive.").State);
-    }
+    });
 
     [Fact]
-    public async Task A_pattern_is_replaced_by_the_other_repositories_it_names()
+    public void A_pattern_is_replaced_by_the_other_repositories_it_names() => UiThread.Run(async () =>
     {
         var page = await OpenAsync(o => o.Disable.Add("ubuntu.com"));
         Assert.Equal(LinuxRepositoryState.Disabled, Row("archive.").State);
@@ -70,10 +71,10 @@ public sealed class LinuxRepositoriesViewModelTests : IDisposable
 
         page.Removed.Editor.AddRange(["*google*"]);
         Assert.Equal(LinuxRepositoryState.Removed, Row("dl.google.com").State);
-    }
+    });
 
     [Fact]
-    public async Task Vendor_repositories_and_every_property_are_written()
+    public void Vendor_repositories_and_every_property_are_written() => UiThread.Run(async () =>
     {
         var page = await OpenAsync();
         page.Added.AddTemplateCommand.Execute(page.Added.Templates.Single(t => t.Label == "PostgreSQL"));
@@ -108,27 +109,27 @@ public sealed class LinuxRepositoriesViewModelTests : IDisposable
         Assert.Equal(-1, item.Priority);
         row.Priority.Text = string.Empty;
         Assert.Null(item.Priority);
-    }
+    });
 
     [Fact]
-    public async Task A_repository_without_key_is_accepted_with_a_warning()
+    public void A_repository_without_key_is_accepted_with_a_warning() => UiThread.Run(async () =>
     {
         var page = await OpenAsync();
         var row = page.Added.Add([new LinuxRepository { Name = "interne", Url = "https://paquets.example.lan/deb" }])[0];
         await page.Completion;
         Assert.Equal(IssueSeverity.Warning, row.Attention?.Severity);
-    }
+    });
 
     [Fact]
-    public async Task Dropped_folders_and_files_become_repositories()
+    public void Dropped_folders_and_files_become_repositories() => UiThread.Run(async () =>
     {
         var page = await OpenAsync();
         page.Added.AddPaths!([@"D:\Paquets locaux", @"D:\vendor.deb"]);
         Assert.Equal([("Paquets-locaux", @"D:\Paquets locaux"), ("vendor", @"D:\vendor.deb")], Options.Add.Select(r => (r.Name, r.Url)));
-    }
+    });
 
     [Fact]
-    public async Task Vendor_repositories_follow_the_image()
+    public void Vendor_repositories_follow_the_image() => UiThread.Run(async () =>
     {
         var page = await OpenAsync();
         Assert.Contains(page.Added.Templates, t => t.Label.StartsWith("Docker", StringComparison.Ordinal));
@@ -137,10 +138,10 @@ public sealed class LinuxRepositoriesViewModelTests : IDisposable
         Assert.DoesNotContain(page.Added.Templates, t => t.Label.StartsWith("Docker", StringComparison.Ordinal));
         var row = (LinuxRepositoryViewModel)page.Added.Add([new LinuxRepository { Suite = "stable" }])[0];
         Assert.Equal((true, false), (row.Suite.IsVisible, row.Components.IsVisible));
-    }
+    });
 
     [Fact]
-    public async Task Mirror_and_suites_are_written_and_reloaded()
+    public void Mirror_and_suites_are_written_and_reloaded() => UiThread.Run(async () =>
     {
         var page = await OpenAsync();
         page.Mirror.Text = "http://miroir.example.lan/ubuntu";
@@ -155,10 +156,10 @@ public sealed class LinuxRepositoriesViewModelTests : IDisposable
         _host.Session.LoadPreset(new Preset { System = PresetSystem.Linux }, null);
         await page.Completion;
         Assert.Equal((string.Empty, string.Empty, false, 0), (page.Mirror.Text, page.SecurityMirror.Text, page.MirrorBuildOnly, page.Suites.Editor.Items.Count));
-    }
+    });
 
     [Fact]
-    public async Task Without_image_the_page_stays_editable()
+    public void Without_image_the_page_stays_editable() => UiThread.Run(async () =>
     {
         _host.Session.LoadPreset(new Preset { System = PresetSystem.Linux }, null);
         await Page.OnActivatedAsync();
@@ -166,7 +167,7 @@ public sealed class LinuxRepositoriesViewModelTests : IDisposable
         Page.Removed.Editor.AddRange(["google-chrome"]);
         Assert.Equal(["google-chrome"], Options.Remove);
         Assert.NotEmpty(Page.Added.Templates);
-    }
+    });
 
     private LinuxRepositoryRow Row(string address) => Page.AllRows.Single(r => r.Address.Contains(address, StringComparison.Ordinal));
 

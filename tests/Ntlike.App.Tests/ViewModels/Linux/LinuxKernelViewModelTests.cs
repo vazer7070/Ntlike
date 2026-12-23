@@ -1,3 +1,4 @@
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Rows;
@@ -11,7 +12,7 @@ namespace Ntlike.App.Tests.ViewModels.Linux;
 public sealed class LinuxKernelViewModelTests
 {
     [Fact]
-    public async Task The_kernels_of_the_image_are_removed_one_by_one_or_with_a_pattern()
+    public void The_kernels_of_the_image_are_removed_one_by_one_or_with_a_pattern() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxKernelViewModel>();
@@ -32,10 +33,10 @@ public sealed class LinuxKernelViewModelTests
         page.Kernels[0].IsRemoved = false;
         Assert.Equal(["6.14.0-37-generic"], bench.Linux.Kernel.Remove);
         Assert.Equal("6.14.0-37-generic", Assert.Single(page.Remove.Rows).Value);
-    }
+    });
 
     [Fact]
-    public async Task Names_are_free_and_each_line_shows_its_remark()
+    public void Names_are_free_and_each_line_shows_its_remark() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         bench.Inputs.AddText(@"C:\Presets\linux-image.deb", "x");
@@ -59,10 +60,10 @@ public sealed class LinuxKernelViewModelTests
         page.Install.RemoveCommand.Execute(page.Install.Rows[2]);
         Assert.Equal(3, bench.Linux.Kernel.Install.Count);
         Assert.False(page.Install.AddCommand.CanExecute(null));
-    }
+    });
 
     [Fact]
-    public async Task Modules_and_parameters_are_proposed_by_the_image()
+    public void Modules_and_parameters_are_proposed_by_the_image() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxKernelViewModel>();
@@ -91,10 +92,10 @@ public sealed class LinuxKernelViewModelTests
         Assert.Contains(module.Choices, c => c.Value == "iwlwifi");
         LinuxFilesViewModelTests.Fill(page.Options.Items[0], "iwlwifi", "power_save=0");
         Assert.Equal(("iwlwifi", "power_save=0"), (bench.Linux.Kernel.ModuleOptions[0].Module, bench.Linux.Kernel.ModuleOptions[0].Options));
-    }
+    });
 
     [Fact]
-    public async Task A_driver_is_a_file_or_a_package()
+    public void A_driver_is_a_file_or_a_package() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxKernelViewModel>();
@@ -114,10 +115,10 @@ public sealed class LinuxKernelViewModelTests
         page.RecommendedDrivers.IsChecked = true;
         page.Headers.IsChecked = true;
         Assert.True(bench.Linux.Kernel is { RecommendedDrivers: true, Headers: true });
-    }
+    });
 
     [Fact]
-    public async Task The_signing_password_is_never_clear_and_a_new_preset_is_reloaded()
+    public void The_signing_password_is_never_clear_and_a_new_preset_is_reloaded() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxKernelViewModel>();
@@ -141,10 +142,10 @@ public sealed class LinuxKernelViewModelTests
         page.CertificateFile.Text = string.Empty;
         await page.Inspection;
         Assert.Null(page.CertificateFile.Issue);
-    }
+    });
 
     [Fact]
-    public async Task The_kernels_are_those_of_the_chosen_system()
+    public void The_kernels_are_those_of_the_chosen_system() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench(reader: new FakeLinuxRootReader(t => t.Id == "ubuntu-minimal" ? new FakeLinuxRoot().Directory("/usr") : LinuxSystemSample.Create()));
         bench.Session.LinuxImage = LinuxSystemSample.TwoSystems;
@@ -155,10 +156,10 @@ public sealed class LinuxKernelViewModelTests
         page.Reading.Target = page.Reading.Targets[1];
         await page.Inspection;
         Assert.False(page.HasKernels);
-    }
+    });
 
     [Fact]
-    public async Task Without_an_image_everything_stays_editable_and_a_broken_image_is_said()
+    public void Without_an_image_everything_stays_editable_and_a_broken_image_is_said() => UiThread.Run(async () =>
     {
         using (var bench = new LinuxBench(withImage: false))
         {
@@ -174,5 +175,5 @@ public sealed class LinuxKernelViewModelTests
         broken.Session.LinuxImage = null;
         await other.Inspection;
         Assert.Null(other.Reading.Error);
-    }
+    });
 }

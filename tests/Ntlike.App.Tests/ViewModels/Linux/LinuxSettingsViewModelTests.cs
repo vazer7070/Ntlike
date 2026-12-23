@@ -1,3 +1,4 @@
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Tuning;
 using Ntlike.Core.Linux.Settings;
@@ -57,7 +58,7 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task The_state_in_the_image_is_shown()
+    public void The_state_in_the_image_is_shown() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
 
@@ -68,10 +69,10 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         Page.Filter = LinuxSettingFilter.All;
         Assert.Equal(LinuxSettingCatalog.Default.Settings.Count, Page.Rows.Count);
         Assert.True(relevant < Page.Rows.Count);
-    }
+    });
 
     [Fact]
-    public async Task Settings_of_other_distributions_are_hidden()
+    public void Settings_of_other_distributions_are_hidden() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync(LinuxSamples.AlmaLinux());
         Assert.DoesNotContain(Page.Rows, r => r.Entry!.Families.Count > 0 && !r.Entry.Concerns(["rhel"]) && r.Entry.Families.All(f => f is "ubuntu"));
@@ -80,10 +81,10 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         var hidden = LinuxSettingCatalog.Default.Settings.First(s => Page.Rows.All(r => r.Id != s.Id));
         Page.SearchText = hidden.Id;
         Assert.Contains(Page.Rows, r => r.Id == hidden.Id);
-    }
+    });
 
     [Fact]
-    public async Task An_unreadable_image_leaves_the_catalogue_usable()
+    public void An_unreadable_image_leaves_the_catalogue_usable() => UiThread.Run(async () =>
     {
         using var bench = new LinuxPageBench<LinuxSettingsViewModel>(_ => throw new IOException("squashfs abîmé"));
         await bench.OpenImageAsync();
@@ -92,10 +93,10 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         Assert.False(bench.Page.HasImage);
         Assert.NotEmpty(bench.Page.Rows);
         bench.AssertWritten(() => bench.Page.Rows[0].IsApplied = true);
-    }
+    });
 
     [Fact]
-    public async Task Leaving_the_page_stops_the_reading_and_coming_back_starts_it_again()
+    public void Leaving_the_page_stops_the_reading_and_coming_back_starts_it_again() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
         _bench.Page.OnDeactivated();
@@ -106,7 +107,7 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         await Page.OnActivatedAsync();
         await _bench.SettleAsync();
         Assert.Equal(opened + 1, _bench.Reader.Opened.Count);
-    }
+    });
 
     [Fact]
     public void Commands_change_the_selection()
@@ -156,7 +157,7 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task A_wrong_value_is_shown_on_its_row()
+    public void A_wrong_value_is_shown_on_its_row() => UiThread.Run(async () =>
     {
         Row("security.password-length").Text = "beaucoup";
         await _bench.SettleAsync();
@@ -165,7 +166,7 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         Row("security.password-length").Text = "12";
         await _bench.SettleAsync();
         Assert.Null(Row("security.password-length").Warning);
-    }
+    });
 
     [Fact]
     public void The_details_show_what_is_written()
@@ -201,7 +202,7 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task Every_field_of_a_value_is_written_in_the_preset()
+    public void Every_field_of_a_value_is_written_in_the_preset() => UiThread.Run(async () =>
     {
         await _bench.OpenImageAsync();
         _bench.AssertWritten(() => Page.Values.Actions[0].Command.Execute(null));
@@ -226,7 +227,7 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         // La valeur suivante commence dans le même fichier.
         Page.Values.Actions[0].Command.Execute(null);
         Assert.Equal(("/etc/systemd/logind.conf", "Login", " = "), (Settings.Values[1].File, Settings.Values[1].Section, Settings.Values[1].Separator));
-    }
+    });
 
     [Fact]
     public void An_unusual_separator_is_kept()

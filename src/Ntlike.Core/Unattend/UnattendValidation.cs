@@ -376,7 +376,7 @@ public static partial class UnattendValidation
     private static readonly char[] JoinUserForbiddenCharacters = ['"', '/', '[', ']', ':', ';', '|', '=', ',', '+', '*', '?', '<', '>'];
 
     /// <summary>Découpe un nom distinctif en composants (virgules échappées <c>\,</c> prises en compte) ; null si mal formé.</summary>
-    private static List<(string Type, string Value)>? SplitDistinguishedName(string dn)
+    internal static List<(string Type, string Value)>? SplitDistinguishedName(string dn)
     {
         var result = new List<(string, string)>();
         var current = new System.Text.StringBuilder();
