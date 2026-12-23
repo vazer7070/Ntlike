@@ -25,7 +25,11 @@ public abstract class LiveMedia : LayeredMedia
             return arrangement;
         }
 
-        Initrd(context, work, arrangement);
+        if (Initrd(context, work) is { } initrd)
+        {
+            arrangement.First.Add(initrd);
+        }
+
         Start(context, work, arrangement);
         Systems(context, work, arrangement, HasRepositoryWork(context, work));
         Repository(context, work, arrangement);
@@ -93,35 +97,41 @@ public abstract class LiveMedia : LayeredMedia
     }
 
     /// <summary>Étape propre au type d'image, dans un système ouvert.</summary>
-    private protected static PlanStep Inside(LinuxPlanContext context, LinuxTarget target, LinuxStep step) => Edit(context, new LinuxTargetWork(target, [step])).Single();
+    internal static PlanStep Inside(LinuxPlanContext context, LinuxTarget target, LinuxStep step) => Edit(context, new LinuxTargetWork(target, [step])).Single();
 
-    private protected static Dictionary<string, string> Source(LinuxPlanContext context) => new() { ["SOURCE"] = context.Common.Request.SourcePath };
+    internal static Dictionary<string, string> Source(LinuxPlanContext context) => new() { ["SOURCE"] = context.Common.Request.SourcePath };
 
-    private static void Initrd(LinuxPlanContext context, LinuxWork work, Arrangement arrangement)
+    /// <summary>Fichiers à ajouter à l'initramfs du support, ou null.</summary>
+    internal static PlanStep? Initrd(LinuxPlanContext context, LinuxWork work)
     {
         var files = context.Options.Media.InitrdFiles.Where(f => !string.IsNullOrWhiteSpace(f.Source)).ToList();
         if (files.Count == 0)
         {
-            return;
+            return null;
         }
 
         var inputs = files.Select((f, i) => new LinuxInput($"initrd-{i + 1}", context.HostPath(f.Source.Trim()))).ToList();
         var paths = files.Select(LinuxMediaModule.Target).ToList();
         work.Content.Initrds.Add(AddedInitrd);
-        arrangement.First.Add(Host(
+        return Host(
             context, null, "initrd-files", "Initramfs du support", PlanPhase.Media,
             context.HostScript("initrd-files", "ntl_initrd_files " + string.Join(' ', inputs.Select((n, i) => $"{n.Name} {LinuxShell.Quote("/" + paths[i])}")), inputs: inputs),
-            [.. paths.Select(p => "/" + p)]));
+            [.. paths.Select(p => "/" + p)]);
     }
 
     /// <summary>Des commandes sont à lancer au démarrage de la session live.</summary>
     private protected static bool HasStart(LinuxPlanContext context) => context.Options.Media.StartCommands.Any(c => !string.IsNullOrWhiteSpace(c));
 
+    /// <summary>Ces commandes, en un script, ou null.</summary>
+    internal static string? StartScript(LinuxPlanContext context) => HasStart(context)
+        ? "#!/bin/bash\n" + string.Join('\n', context.Options.Media.StartCommands.Where(c => !string.IsNullOrWhiteSpace(c))).ReplaceLineEndings("\n") + "\n"
+        : null;
+
     private void Start(LinuxPlanContext context, LinuxWork work, Arrangement arrangement)
     {
         if (HasStart(context))
         {
-            Start(work, arrangement, "#!/bin/bash\n" + string.Join('\n', context.Options.Media.StartCommands.Where(c => !string.IsNullOrWhiteSpace(c))).ReplaceLineEndings("\n") + "\n");
+            Start(work, arrangement, StartScript(context)!);
         }
     }
 

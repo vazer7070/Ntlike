@@ -25,6 +25,19 @@ ntl_mount_layer() {
     ntl_fail "Couche illisible : ${path:-$2}"
 }
 
+# ntl_mount_inner DOSSIER NOTE : le système d'une image live de Fedora ou de Red Hat est souvent un disque ext4 rangé dans le squashfs ; il prend
+# sa place. NOTE reçoit « fichier octets nom », pour le refaire de même.
+ntl_mount_inner() {
+    local file
+    for file in "$1"/LiveOS/rootfs.img "$1"/LiveOS/ext3fs.img; do
+        [ -f "$file" ] || continue
+        printf '%s %s %s\n' "${file##*/}" "$(stat -c %s -- "$file")" "$(blkid -p -o value -s LABEL -- "$file" || true)" >"$2"
+        # Un journal non rejoué empêcherait la lecture seule.
+        mount -o loop,ro -- "$file" "$1" 2>/dev/null || mount -t ext4 -o loop,ro,noload -- "$file" "$1"
+        return
+    done
+}
+
 # ntl_overlay HAUT TRAVAIL BAS DESTINATION : sans ces options, la couche pourrait contenir des dossiers renommés par référence ou des
 # fichiers sans contenu.
 ntl_overlay() { mount -t overlay overlay -o "lowerdir=$3,upperdir=$1,workdir=$2,redirect_dir=off,metacopy=off,index=off" -- "$4"; }
@@ -44,6 +57,7 @@ ntl_open_layers() {
             cp -a --preserve=all -- "$base/into/." "$base/upper/"
         else
             ntl_mount_layer "$source" "$part" "$base/lower/$index"
+            ntl_mount_inner "$base/lower/$index" "$base/inner"
             lower=$base/lower/$index${lower:+:$lower}
         fi
     done
@@ -99,7 +113,7 @@ ntl_close_layers() {
 ntl_drop_layers() {
     local layer
     for layer in "$NTL_SESSION/$1/merged" "$NTL_SESSION/$1/into" "$NTL_SESSION/$1/lower"/*; do
-        if mountpoint -q -- "$layer"; then umount -- "$layer"; fi
+        while mountpoint -q -- "$layer"; do umount -- "$layer"; done
     done
 }
 

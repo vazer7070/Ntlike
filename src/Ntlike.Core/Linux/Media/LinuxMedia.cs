@@ -98,7 +98,8 @@ public abstract class LinuxMedia
     /// « ! » devant ceux à garder). La nouvelle image est contrôlée, puis prend son nom.
     /// </summary>
     /// <param name="script">Instructions exécutées une fois les fichiers en place, avant l'ISO.</param>
-    protected static IEnumerable<PlanStep> RebuildIso(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove, string? script = null)
+    /// <param name="label">Nom du volume ; null = celui du preset.</param>
+    protected static IEnumerable<PlanStep> RebuildIso(LinuxPlanContext context, IEnumerable<LinuxFile> files, IEnumerable<string> remove, string? script = null, string? label = null)
     {
         var list = files.ToList();
         var removed = remove.Where(r => r.Trim().Length > 0).Select(r => r.Trim() is ['!', .. var kept] ? "!/" + kept.TrimStart('/') : "/" + r.Trim().TrimStart('/')).Distinct(StringComparer.Ordinal).ToList();
@@ -119,7 +120,7 @@ public abstract class LinuxMedia
         var paths = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath, ["OUTPUT"] = path };
         var step = Host(
             context, null, "iso", "Création de l'ISO", PlanPhase.Iso,
-            context.HostScript("iso", $"ntl_build_iso \"$SOURCE\" \"$OUTPUT\" {LinuxShell.Quote(iso.Label)}", paths),
+            context.HostScript("iso", $"ntl_build_iso \"$SOURCE\" \"$OUTPUT\" {LinuxShell.Quote(label ?? iso.Label)}", paths),
             path);
         yield return new PlanStep
         {

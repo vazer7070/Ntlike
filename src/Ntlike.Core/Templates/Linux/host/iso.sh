@@ -60,7 +60,7 @@ ntl_partial() {
 # les seuls fichiers ajoutés ou changés ; DOSSIER/.remove (facultatif) : un chemin ou un motif à retirer par ligne, « ! » devant ceux à
 # garder. Le démarrage (BIOS, UEFI, Secure Boot, clé USB) est repris à l'identique ; md5sum.txt suit les changements.
 ntl_rebuild_iso() {
-    local iso=$1 folder=$2 output=$3 volume=${4:-} work=$NTL_SESSION/iso options
+    local iso=$1 folder=$2 output=$3 volume=${4:-} work=$NTL_SESSION/iso options uuid
     rm -rf --one-file-system -- "$work"
     mkdir -p -- "$work" "$(dirname -- "$output")"
     ntl_iso_table "$iso" >"$work/table"
@@ -74,8 +74,19 @@ ntl_rebuild_iso() {
     else
         options=(-abort_on FAILURE -return_with SORRY 32 -indev "$iso" -outdev "$output" -joliet on -compliance joliet_long_names)
         if [ -n "$volume" ]; then options+=(-volid "$volume"); fi
+        # Les menus d'Arch et certains GRUB cherchent leur support par cet identifiant, qui est une date.
+        uuid=$(blkid -p -o value -s UUID -- "$iso" | tr -d -)
+        if [[ $uuid =~ ^[0-9]{16}$ ]]; then options+=(-volume_date uuid "$uuid"); fi
         # Des milliers d'ordres ne tiendraient pas sur la ligne de commande.
-        options+=(-options_from_file "$work/orders" -boot_image any replay -commit)
+        options+=(-options_from_file "$work/orders" -boot_image any replay)
+        # Une image de démarrage remplacée n'est plus reconnue par « replay » : ses réglages sont écrits en toutes lettres.
+        if xorriso -indev "$iso" -report_el_torito plain 2>/dev/null | sed -nE 's/^El Torito img path +: +[0-9]+ +//p' | grep -qxF -f - -- "$work/added"; then
+            xorriso -indev "$iso" -report_system_area cmd 2>/dev/null | grep '^-boot_image ' >>"$work/orders"
+            unset "options[-1]" "options[-1]" "options[-1]"
+        fi
+        # Partition EFI refaite (ntl_efi_menus) : elle prend la place de celle de l'image.
+        if [ -f "$NTL_SESSION/efi.img" ]; then options+=(-append_partition 2 0xef "$NTL_SESSION/efi.img"); fi
+        options+=(-commit)
     fi
     # « xorriso : UPDATE : … 45.2% done » devient la progression de l'étape.
     xorriso "${options[@]}" 2>&1 |
