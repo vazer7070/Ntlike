@@ -81,6 +81,8 @@ ntl_script_login_enable() {
     ntl_write /usr/local/lib/ntlike/first-login/run 0755 '#!/bin/bash
 # Scripts de la première session de chaque utilisateur ; un script manqué est repris à la session suivante.
 set -uo pipefail
+# En session live, les scripts attendent le poste installé.
+for path in '"${NTL_LIVE_PATHS[*]}"'; do if [ -e "$path" ]; then exit 0; fi; done
 user=$(id -u)
 # Ni les comptes du système, ni ceux des écrans de connexion.
 if [ "$user" -gt 0 ] && [ "$user" -lt 1000 ]; then exit 0; fi

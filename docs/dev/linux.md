@@ -119,6 +119,8 @@ protocole (mots et marques en anglais) est décrit au début du fichier ; les é
 - Fichiers prêtés (`ntl_lend_files`) : le temps de chaque étape, `/etc/resolv.conf` est une copie de celui de la machine, jamais un montage. Celui de l'image
   (fichier, lien ou absence) revient ensuite, sauf si l'étape l'a changé ou retiré : son résultat reste. Les étapes de `LinuxStage.Files` voient toujours les
   fichiers de l'image (`UsesImageFiles`), donc sans noms de domaine.
+- Domaine en « .local » sans serveur DNS choisi (`ntl_network_local`) : systemd-resolved ne demande pas ces noms aux serveurs reçus par les cartes.
+  `/etc/resolv.conf` mène alors à `/run/systemd/resolve/resolv.conf`, à la construction, à l'installation et au premier démarrage.
 - Entrées (`ntl_input`) : démontées à la fin de l'étape ; un nom peut resservir. Un nom d'étape n'a que des lettres, des chiffres, « - », « . » et « _ »
   (`LinuxShell.Slug`) ; tout autre texte lu dans une image passe par `LinuxShell.Quote`.
 - Dossier de travail (`LinuxHostSettings.WorkFolder`) : toujours nommé « ntlike », dans celui qui est choisi s'il a un autre nom. Une seule construction à la fois
@@ -184,8 +186,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 
 ## 7. Premier démarrage
 
-Dans une session d'essai (casper, live-boot, dracut, archiso), l'unité et `run.sh` ne font rien : l'image y est la même que celle du poste installé. Casper est
-essayé sur Xubuntu 20.04 ; les autres chemins viennent de leur documentation.
+Dans une session d'essai (casper, live-boot, dracut, archiso), l'unité, `run.sh` et les scripts de première session ne font rien : l'image
+y est la même que celle du poste installé. Casper est essayé sur Xubuntu 20.04 ; les autres chemins viennent de leur documentation.
 
 Les secrets d'une étape sont dans `secrets/NOM`, écrit par `LinuxSecretFile.Write`. Où que ce contenu soit copié, le script exporté reconnaît sa première ligne et
 demande chaque secret (`MOT_etape`), jamais le fichier.

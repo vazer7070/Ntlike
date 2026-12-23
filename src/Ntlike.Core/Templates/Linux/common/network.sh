@@ -454,6 +454,8 @@ ${dns:+DNS=$dns
 }Domains=$search${dns:+ ~.}
 "
         if ntl_live; then systemctl try-restart systemd-resolved.service || true; fi
+        # shellcheck disable=SC2086
+        [ -n "$dns" ] || ntl_network_local $search
     elif ntl_network_has networkManager; then
         text='[global-dns]
 '
@@ -499,6 +501,34 @@ ntl_network_resolv() {
     local server
     [ -z "$2" ] || printf 'search %s\n' "$2"
     for server in $1; do printf 'nameserver %s\n' "$server"; done
+}
+
+# ntl_network_local DOMAINE… : pour un domaine en « .local », sans serveur DNS choisi. systemd-resolved garde ces noms pour le réseau local
+# (mDNS) et ne les demande jamais aux serveurs reçus par les cartes : les programmes s'adressent alors à eux par /etc/resolv.conf, que
+# systemd-resolved tient à jour. Pendant la construction, seule une étape qui voit les fichiers de l'image change ce lien.
+ntl_network_local() {
+    local file=/etc/resolv.conf
+    case " ${*,,} " in *[.\ ]local' '*) ;; *) return 0 ;; esac
+    ntl_network_multicast
+    systemctl is-enabled --quiet systemd-resolved.service 2>/dev/null || return 0
+    ntl_network_switch 's/[[:space:]]+resolve([[:space:]]+\[[^]]*\])?([[:space:]]|$)/\2/;/[[:space:]]dns([[:space:]]|$)/!s/[[:space:]]*$/ dns/'
+    case $(readlink "$file") in
+        */run/systemd/resolve/stub-resolv.conf | */lib/systemd/resolv.conf) ;;
+        *) if [ -e "$file" ] || [ -L "$file" ]; then return 0; fi ;;   # absent : systemd-resolved poserait son lien au démarrage
+    esac
+    ln -sfn ../run/systemd/resolve/resolv.conf "$file"
+}
+
+# Un nom que mDNS ne trouve pas est aussi demandé au DNS.
+ntl_network_multicast() { ntl_network_switch 's/(mdns[a-z0-9_]*)[[:space:]]+\[NOTFOUND=return\]/\1/'; }
+
+# ntl_network_switch COMMANDE_SED : change la ligne « hosts » de nsswitch.conf, et de celui dont authselect le refait.
+ntl_network_switch() {
+    local file
+    if [ ! -e /etc/nsswitch.conf ] && [ -e /usr/etc/nsswitch.conf ]; then cp /usr/etc/nsswitch.conf /etc/nsswitch.conf; fi
+    for file in /etc/nsswitch.conf /etc/authselect/user-nsswitch.conf; do
+        if [ -e "$file" ]; then sed -i -E --follow-symlinks "/^hosts:/{$1}" "$file"; fi
+    done
 }
 
 # ntl_network_hosts LIGNE… : ajoutées une seule fois.

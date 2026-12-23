@@ -105,6 +105,26 @@ public sealed class LinuxKernelModuleTests
     }
 
     [Fact]
+    public void Dracut_loads_the_modules_and_knows_those_that_are_blocked()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/etc/dracut.conf.d/x.conf");
+        var functions = "ntl_kernel_modules ntl_kernel_initramfs ntl_kernel_dracut ntl_kernel_dracut_items";
+        LinuxStepTrial.Functions(
+            $"eval \"$(declare -f {functions} | sed 's|/etc/|{trial.In("/etc/")}|g')\"",
+            "ntl_kernel_modules block nouveau\nntl_kernel_modules options nvme_core io_timeout=99\nntl_kernel_initramfs vfio-pci dm_snapshot");
+
+        Assert.Equal(
+            $"install_items+=\" {trial.In("/etc/modprobe.d/ntlike-block.conf")} {trial.In("/etc/modprobe.d/ntlike-options.conf")} \"\nforce_drivers+=\" vfio-pci dm_snapshot \"\n",
+            trial.Read("/etc/dracut.conf.d/90-ntlike.conf"));
+    }
+
+    [Fact]
     public void Changed_packages_refresh_the_initramfs_once()
     {
         var plan = LinuxStepTrial.Plan(l => l.Packages.Upgrade = Core.Linux.Packages.LinuxUpgrade.All);

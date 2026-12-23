@@ -280,7 +280,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `defaultApplications[].application` | Application (`firefox.desktop`). |
 | `shortcuts` | Raccourcis du menu ou du bureau. |
 | `shortcuts[].name` | Nom. |
-| `shortcuts[].target` | Commande, dossier ou adresse. |
+| `shortcuts[].target` | Commande, dossier, fichier ou adresse ; ceux que le preset ajoute conviennent. |
 | `shortcuts[].icon` | Icône : nom du thème, chemin de l'image ou fichier de l'ordinateur. |
 | `shortcuts[].onDesktop` | Le raccourci est aussi sur le bureau ; par défaut `true`. |
 | `shortcuts[].inMenu` | Le raccourci est dans le menu des applications ; par défaut `true`. |

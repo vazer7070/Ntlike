@@ -107,6 +107,7 @@ public sealed partial class LinuxNetworkModule : LinuxModule
             Wifi(context, network),
             Connections(context, network),
             Names(network),
+            LocalNames(context),
             Settle(context, network),
             Proxy(network.Proxy),
         };
@@ -271,6 +272,41 @@ public sealed partial class LinuxNetworkModule : LinuxModule
         }
 
         return body.Count == 0 ? null : new LinuxStep { Name = "network-names", Title = "DNS et noms", Stage = LinuxStage.Network, Body = string.Join('\n', body), Lines = lines };
+    }
+
+    /// <summary>
+    /// Vrai si le domaine à joindre est en <c>.local</c> sans qu'aucun serveur DNS soit choisi : systemd-resolved ne le demanderait pas à ceux
+    /// que le réseau annonce.
+    /// </summary>
+    internal static bool IsLocalDomain(LinuxOptions options) =>
+        options.Domain.Enabled && IsLocal(options.Domain.Domain) && Clean(options.Domain.DnsServers).Count + Clean(options.Network.DnsServers).Count == 0;
+
+    private static bool IsLocal(string name) => name.Trim().TrimEnd('.') is var text && (text.Equals("local", StringComparison.OrdinalIgnoreCase) || text.EndsWith(".local", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// <c>/etc/resolv.conf</c> de l'image, que la construction remplace le temps des autres étapes : seules celles de
+    /// <see cref="LinuxStage.Files"/> le voient.
+    /// </summary>
+    private static LinuxStep? LocalNames(LinuxPlanContext context)
+    {
+        var network = context.Options.Network;
+        var domains = Clean(network.DnsServers).Count > 0 ? [] : Clean(network.SearchDomains).Where(IsLocal).ToList();
+        if (context.Target.Kind == LinuxTargetKind.Installed && IsLocalDomain(context.Options))
+        {
+            domains.Add(context.Options.Domain.Domain.Trim().TrimEnd('.').ToLowerInvariant());
+        }
+
+        return domains.Count == 0
+            ? null
+            : new LinuxStep
+            {
+                Name = "network-local",
+                Title = "Noms en .local",
+                Stage = LinuxStage.Files,
+                Body = "ntl_network_local \"$@\"",
+                Arguments = domains.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                Lines = domains.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            };
     }
 
     /// <summary>
