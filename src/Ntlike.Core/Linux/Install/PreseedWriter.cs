@@ -417,10 +417,19 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         }
 
         text.Line("partman-basicfilesystems/no_swap", false);
+        if (isUbuntu && version >= 18 && (install.SwapMegabytes == 0 || Root() is "btrfs" or "zfs"))
+        {
+            // Sinon l'installeur d'Ubuntu crée un fichier d'échange, même sur Btrfs où il ne peut pas servir.
+            text.Line("partman-swapfile/percentage", "string", "0");
+            text.Line("partman-swapfile/size", "string", "0");
+        }
+
         if (!isUbuntu || version >= 18)
         {
             text.Line("partman-efi/non_efi_system", true);
         }
+
+        string? Root() => storage.Volumes.FirstOrDefault(v => v.Mount == "/")?.FileSystem ?? install.FileSystem?.Trim();
     }
 
     private static void Packages(PreseedText text, LinuxAnswers answers, bool isUbuntu, int version)
