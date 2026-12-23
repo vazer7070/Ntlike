@@ -25,8 +25,10 @@ public static class LinuxShell
     /// </summary>
     public static string HostPath(string path) => $"\"$(ntl_path {Quote(path)})\"";
 
-    /// <summary>Modèle de <c>Templates/Linux</c>, toujours en fins de ligne LF.</summary>
-    internal static string Template(string name) => EmbeddedTemplates.ReadText("Linux/" + name).ReplaceLineEndings("\n");
+    /// <summary>Modèle de <c>Templates/Linux</c>, toujours en fins de ligne LF. <c>@@LOOPS@@</c> y tient la place de <c>loops.sh</c>.</summary>
+    internal static string Template(string name) => Read(name).Replace("@@LOOPS@@", Read("loops.sh").TrimEnd(), StringComparison.Ordinal);
+
+    private static string Read(string name) => EmbeddedTemplates.ReadText("Linux/" + name).ReplaceLineEndings("\n");
 
     /// <summary>Fonctions des étapes, le fichier <c>common.sh</c> : <c>common/00-base.sh</c>, puis un fichier par module, dans l'ordre des noms.</summary>
     internal static string Common() => Folder("common/");
