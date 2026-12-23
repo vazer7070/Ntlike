@@ -84,6 +84,7 @@ yield return new LinuxStep
 - Le corps est court : il appelle des fonctions de `Templates/Linux/common/<sujet>.sh`. Les données passent par `Arguments` ou `LinuxShell.Quote`, jamais par
   une concaténation. Les fichiers de l'ordinateur passent par `Inputs`, les secrets par `Secrets` (entrée standard, `ntl_secrets` en fait des variables).
 - Une étape réussit deux fois de suite (idempotente) et ne suppose pas de réseau, sauf `NeedsNetwork`.
+- `LinuxStage.BasePackages` passe après la remise en ordre : une étape placée là ne compte plus sur aucun outil du système, pas même son gestionnaire de paquets.
 - `set -euo pipefail` est actif. Une fonction qui ne trouve pas sa cible appelle `ntl_warn` et continue ; une demande impossible à satisfaire appelle `ntl_fail`.
 
 | Variable | Contenu |
@@ -193,5 +194,6 @@ pour Windows (`DeploymentConditions`, `RestartBehavior`).
 - `tests/Shared/` : images d'exemple (`LinuxSamples`), système racine en mémoire (`FakeLinuxRoot`), communs aux quatre projets d'essais.
 - Règles du validateur : `tests/Ntlike.Core.Tests/Presets/PresetRuleCases.Linux<Section>.cs`, une classe par domaine.
 - Exécution réelle (root, Linux) : essais qui ne font rien sans `NTLIKE_LINUX_ISO`, le chemin d'une image `ubuntu-…-live-server`.
+- Fonctions bash : `LinuxStepTrial.Functions` les exécute sur la machine des essais. Les gestionnaires de paquets y sont remplacés, sinon ils agiraient pour de vrai.
 - `fake-wsl.sh` tient lieu de `wsl.exe` ; `NTLIKE_LINUX_BASE=1` y installe la vraie distribution (téléchargement et dépôt Ubuntu, 2 minutes).
 - Vrai WSL 2 : `tests/EndToEnd/linux/Test-Wsl.ps1`, à lancer à la main sous Windows.
