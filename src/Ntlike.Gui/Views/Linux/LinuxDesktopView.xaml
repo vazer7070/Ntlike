@@ -1,5 +1,87 @@
 <UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxDesktopView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" />
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <UserControl.Resources>
+    <ResourceDictionary Source="Rows/RowFields.xaml" />
+  </UserControl.Resources>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8" TextWrapping="Wrap"
+               Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+    <TabControl SelectedIndex="{Binding SelectedTab}">
+      <TabItem Header="Environnement">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MaxWidth="760" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <ContentPresenter Content="{Binding Environment}" />
+              <ContentPresenter Content="{Binding RemoveEnvironments}" />
+              <ContentPresenter Content="{Binding DefaultSession}" />
+              <ContentPresenter Content="{Binding AutoLogin}" />
+              <ContentPresenter Content="{Binding SkipWelcome}" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Apparence">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,0,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="16" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <ContentControl Content="{Binding Wallpaper}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <ContentControl Grid.Column="2" Content="{Binding LockScreen}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <ContentControl Grid.Column="4" Content="{Binding LoginScreen}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <StackPanel Grid.Row="1">
+              <TextBlock Text="Apparence" Style="{StaticResource LabelText}" />
+              <ComboBox SelectedIndex="{Binding Appearance}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Apparence">
+                <ComboBoxItem Content="Inchangée" />
+                <ComboBoxItem Content="Claire" />
+                <ComboBoxItem Content="Sombre" />
+              </ComboBox>
+            </StackPanel>
+            <ContentPresenter Grid.Row="1" Grid.Column="2" Content="{Binding Theme}" />
+            <ContentPresenter Grid.Row="1" Grid.Column="4" Content="{Binding IconTheme}" />
+            <ContentPresenter Grid.Row="2" Grid.ColumnSpan="5" Content="{Binding Fonts}" />
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Épinglées">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+          <Grid Margin="0,-6,12,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MaxWidth="760" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+              <ContentPresenter Content="{Binding ReplaceFavorites}" />
+              <ContentPresenter Content="{Binding Favorites}" />
+            </StackPanel>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{Binding DefaultApplications.Header}">
+        <ContentControl Content="{Binding DefaultApplications}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="{Binding Shortcuts.Header}">
+        <ContentControl Content="{Binding Shortcuts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="{Binding Dconf.Header}">
+        <ContentControl Content="{Binding Dconf}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Clés">
+        <ContentControl Content="{Binding Catalog}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+    </TabControl>
+  </DockPanel>
 </UserControl>

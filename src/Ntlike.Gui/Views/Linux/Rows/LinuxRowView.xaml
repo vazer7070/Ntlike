@@ -1,0 +1,15 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Rows.LinuxRowView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Élément d'une liste Linux (DataContext : LinuxRowViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary Source="RowFields.xaml" />
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <ItemsControl ItemsSource="{Binding Fields}" Focusable="False" />
+    <post:FieldIssueLine DataContext="{Binding FactIssue}" />
+  </StackPanel>
+</UserControl>

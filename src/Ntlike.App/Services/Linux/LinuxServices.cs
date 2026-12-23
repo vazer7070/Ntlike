@@ -36,6 +36,7 @@ public static class LinuxServices
         services.AddSingleton<LinuxTargetPickerViewModel>();
         services.AddSingleton<ILinuxRootReader, LinuxRootReader>();
         services.AddSingleton<LinuxContents>();
+        services.AddSingleton<LinuxFileExtractor>();
         services.AddSingleton<LinuxPackageChoices>();
     }
 }

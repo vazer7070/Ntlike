@@ -3,7 +3,10 @@ namespace Ntlike.Core.Linux.Desktop;
 /// <summary>Bureau (<c>linux.desktop</c>). Les réglages valent pour tous les nouveaux comptes.</summary>
 public sealed class LinuxDesktopOptions
 {
-    /// <summary>Environnement installé et choisi (<c>gnome</c>, <c>kde</c>, <c>xfce</c>, <c>cinnamon</c>, <c>mate</c>, <c>lxqt</c>, <c>budgie</c>) ; null = celui de l'image.</summary>
+    /// <summary>
+    /// Environnement installé et choisi (<c>gnome</c>, <c>kde</c>, <c>xfce</c>, <c>cinnamon</c>, <c>mate</c>, <c>lxqt</c>, <c>budgie</c>, ou
+    /// un paquet des dépôts) ; null = celui de l'image.
+    /// </summary>
     public string? Environment { get; set; }
 
     /// <summary>Environnements retirés.</summary>
@@ -18,7 +21,7 @@ public sealed class LinuxDesktopOptions
     /// <summary>Passe l'assistant de première ouverture de session.</summary>
     public bool SkipWelcome { get; set; }
 
-    /// <summary>Image de fond : fichier de l'ordinateur ou chemin de l'image.</summary>
+    /// <summary>Image de fond : fichier de l'ordinateur, ou chemin de l'image sous <c>/usr</c>, <c>/opt</c>, <c>/srv</c> ou <c>/var</c>.</summary>
     public string? Wallpaper { get; set; }
 
     /// <summary>Image de l'écran de verrouillage ; null = celle du fond.</summary>
@@ -94,4 +97,7 @@ public sealed class LinuxDconfValue
 
     /// <summary>L'utilisateur ne peut pas la changer.</summary>
     public bool Locked { get; set; }
+
+    /// <summary>La clé vaut pour l'écran de connexion (GDM), pas pour les comptes.</summary>
+    public bool LoginScreen { get; set; }
 }

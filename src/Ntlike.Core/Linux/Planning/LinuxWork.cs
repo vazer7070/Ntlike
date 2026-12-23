@@ -29,6 +29,12 @@ public sealed class LinuxMediaContent
     /// <summary>Paramètres que le système installé ne reprend pas de l'image (<c>splash</c>) ; <c>*</c> accepté.</summary>
     public List<string> RemovedInstalledKernelParameters { get; } = [];
 
+    /// <summary>
+    /// Paquet du noyau que les modifications posent dans chaque système (<c>linux-virtual</c>), ou null : celui que le catalogue des
+    /// variantes (<c>kernel: default:</c>) et les réponses doivent nommer, sinon l'installeur d'Ubuntu le remplace par le sien.
+    /// </summary>
+    public string? InstalledKernel { get; set; }
+
     /// <summary>Chemins et motifs retirés du support.</summary>
     public List<string> Remove { get; } = [];
 }

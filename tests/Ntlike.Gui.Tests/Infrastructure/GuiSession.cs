@@ -48,6 +48,7 @@ internal sealed class GuiSession : IDisposable
         var dism = SampleImage.CreateDism();
         Host = new TestHost(services =>
         {
+            services.AddSingleton<ILinuxRootReader>(new FakeLinuxRootReader(_ => null));
             services.AddSingleton<IUiDispatcher, WpfDispatcher>();
             services.AddSingleton<IDismService>(dism);
             services.AddSingleton<IImageInventory>(SampleInventory.Create());

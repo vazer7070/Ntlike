@@ -100,10 +100,11 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `install` | Paquets de noyaux à ajouter (`linux-generic-hwe-24.04`). |
-| `remove` | Noyaux à retirer : version ou motif. |
-| `parameters` | Paramètres du noyau du système installé. |
-| `removeParameters` | Paramètres retirés de ceux de la distribution (`splash`). |
+| `install` | Noyaux à ajouter : paquets des dépôts (`linux-generic-hwe-24.04`) ou fichiers de l'ordinateur (`.deb`, `.rpm`…). |
+| `remove` | Noyaux à retirer : version, paquet ou motif (`*-generic`). Ceux que `install` ajoute restent. |
+| `headers` | Ajoute les en-têtes de chaque noyau, pour construire des modules sur le poste. |
+| `parameters` | Paramètres du noyau du système installé ; « clé=valeur » remplace la même clé. |
+| `removeParameters` | Paramètres retirés de ceux de la distribution (`splash`) ; `*` accepté. |
 | `loadModules` | Modules chargés au démarrage. |
 | `blockModules` | Modules jamais chargés. |
 | `moduleOptions` | Options des modules. |
@@ -111,9 +112,14 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `moduleOptions[].options` | Options, séparées par des espaces (`power_save=0`). |
 | `drivers` | Pilotes ajoutés : paquets, sources DKMS, modules compilés. |
 | `drivers[].path` | Fichier ou dossier de l'ordinateur : `.deb`, `.rpm`, `.ko`, archive ou dossier de sources DKMS. |
+| `drivers[].package` | Paquet des dépôts (`nvidia-driver-580`) ; ignoré si `path` est renseigné. |
 | `drivers[].inInitramfs` | Charge le module dès l'initramfs (contrôleur de disque, réseau d'un démarrage PXE). |
-| `firmware` | Microprogrammes ajoutés : fichiers ou dossiers de l'ordinateur. |
+| `initramfsModules` | Modules chargés dès l'initramfs. |
+| `firmware` | Microprogrammes ajoutés : fichiers de l'ordinateur, ou dossiers dont le contenu rejoint `/usr/lib/firmware`. |
 | `recommendedDrivers` | Installe au premier démarrage les pilotes que la distribution recommande pour le matériel. |
+| `signing.keyFile` | Clé privée au format PEM : fichier de l'ordinateur. Elle ne reste ni dans l'image ni sur le support. |
+| `signing.certificateFile` | Certificat de cette clé, DER ou PEM : fichier de l'ordinateur. |
+| `signing.enrollmentPassword` | Mot de passe à saisir sur le poste, au redémarrage qui suit le premier démarrage, pour y inscrire le certificat ; null = certificat non inscrit. |
 
 #### `linux.identity` : nom, langue, clavier, heure, comptes
 
@@ -257,12 +263,12 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Propriété | Rôle |
 |---|---|
-| `environment` | Environnement installé et choisi (`gnome`, `kde`, `xfce`, `cinnamon`, `mate`, `lxqt`, `budgie`) ; null = celui de l'image. |
+| `environment` | Environnement installé et choisi (`gnome`, `kde`, `xfce`, `cinnamon`, `mate`, `lxqt`, `budgie`, ou un paquet des dépôts) ; null = celui de l'image. |
 | `removeEnvironments` | Environnements retirés. |
 | `session` | Session proposée par défaut (`ubuntu`, `plasma`) ; null = celle de l'environnement. |
 | `autoLogin` | Compte dont la session s'ouvre sans mot de passe. |
 | `skipWelcome` | Passe l'assistant de première ouverture de session. |
-| `wallpaper` | Image de fond : fichier de l'ordinateur ou chemin de l'image. |
+| `wallpaper` | Image de fond : fichier de l'ordinateur, ou chemin de l'image sous `/usr`, `/opt`, `/srv` ou `/var`. |
 | `lockScreen` | Image de l'écran de verrouillage ; null = celle du fond. |
 | `loginScreen` | Image de l'écran de connexion. |
 | `dark` | Apparence sombre (`true`) ou claire (`false`) ; null = inchangée. |
@@ -284,6 +290,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `dconf[].key` | Clé complète (`/org/gnome/desktop/interface/clock-show-seconds`). |
 | `dconf[].value` | Valeur au format GVariant (`true`, `'texte'`, `uint32 5`). |
 | `dconf[].locked` | L'utilisateur ne peut pas la changer. |
+| `dconf[].loginScreen` | La clé vaut pour l'écran de connexion (GDM), pas pour les comptes. |
 
 #### `linux.files` : fichiers ajoutés, retirés, modifiés
 
@@ -291,27 +298,28 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 |---|---|
 | `write` | Fichiers texte écrits dans l'image. |
 | `write[].path` | Chemin absolu dans l'image, sensible à la casse. |
-| `write[].content` | Contenu. |
-| `write[].mode` | Droits en octal (`0644`) ; par défaut `0644`. |
+| `write[].content` | Contenu, écrit avec des fins de ligne LF. |
+| `write[].mode` | Droits en octal (`0644`) ; par défaut `0644`. Un fichier complété garde les siens. |
 | `write[].owner` | Propriétaire et groupe (`root:root`) ; par défaut `root:root`. |
-| `write[].append` | Ajoute le contenu à la fin du fichier au lieu de le remplacer. |
+| `write[].append` | Ajoute le contenu à la fin du fichier au lieu de le remplacer, sauf s'il y est déjà. |
 | `copy` | Fichiers et dossiers copiés depuis l'ordinateur de construction. |
 | `copy[].source` | Chemin sur l'ordinateur de construction (jetons `{preset}`, `{workspace}`…). |
-| `copy[].path` | Chemin absolu dans l'image. |
+| `copy[].path` | Chemin absolu dans l'image ; terminé par `/`, dossier qui reçoit la source. Un dossier copié rejoint celui qui existe, ou le remplace s'il est aussi dans `remove`. |
 | `copy[].mode` | Droits des fichiers, en octal ; null = 0644, ou 0755 pour un programme. |
 | `copy[].owner` | Propriétaire et groupe (`root:root`) ; par défaut `root:root`. |
-| `remove` | Chemins retirés de l'image ; `*` accepté, et `!` devant un chemin à garder. |
+| `remove` | Chemins retirés de l'image : `*` et `?` valent pour un nom, `**` pour tous les niveaux, `!` devant un chemin le garde. La dernière ligne qui désigne un élément l'emporte. |
 | `edit` | Textes remplacés dans des fichiers de l'image. |
-| `edit[].path` | Chemin absolu dans l'image. |
-| `edit[].find` | Texte recherché. |
+| `edit[].path` | Chemin absolu dans l'image ; `*` accepté. |
+| `edit[].find` | Texte recherché, d'une ou de plusieurs lignes ; toutes ses occurrences sont remplacées. |
 | `edit[].replace` | Texte qui le remplace. |
-| `edit[].regex` | `find` est une expression régulière. |
+| `edit[].regex` | `find` est une expression régulière étendue (`sed -E`) et `replace` reprend ses groupes (`\1`, `&`). Elle s'applique à chaque ligne, ou au fichier entier si elle contient `\n`. |
 | `links` | Liens symboliques créés. |
 | `links[].path` | Chemin du lien dans l'image. |
 | `links[].target` | Destination. |
 | `permissions` | Droits et propriétaires changés. |
 | `permissions[].path` | Chemin absolu dans l'image ; `*` accepté. |
-| `permissions[].mode` | Droits en octal ; null = inchangés. |
+| `permissions[].mode` | Droits en octal (`0640`) ou en lettres (`u+rwX,o-w`) ; null = inchangés. |
+| `permissions[].folderMode` | Droits des dossiers ; null = ceux de `mode`, avec le droit d'entrer là où il donne celui de lire. |
 | `permissions[].owner` | Propriétaire et groupe ; null = inchangés. |
 | `permissions[].recursive` | S'applique aussi à tout le contenu du dossier. |
 
@@ -367,12 +375,12 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `items[].moment` | Moment d'un script de l'utilisateur : `imageStart` (dans l'image, avant toute modification), `image` (dans l'image, après toutes les modifications) (par défaut), `build` (sur le système Linux qui construit, racine de l'image ouverte (`$NTL_TARGET`)), `install` (à la fin de l'installation, dans le système installé), `firstBoot` (au premier démarrage du poste), `firstLogin` (à la première ouverture de session de chaque utilisateur). |
 | `items[].content` | Contenu ; le programme est celui de la première ligne (`#!/usr/bin/python3`), `bash` par défaut. |
 | `items[].path` | Fichier de l'ordinateur ; ignoré si `content` est renseigné. |
-| `items[].arguments` | Arguments. |
-| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. |
+| `items[].arguments` | Arguments, découpés comme par un shell, sans développer variables ni motifs. |
+| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, tels quels, ou s'ajoutent à la fin, découpés. |
 | `items[].conditions` | [Conditions](presets.md) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. |
 | `items[].restartAfter` | Redémarrage après le script, au premier démarrage seulement : `atEnd` (aucun redémarrage après l'élément ; celui qu'il demande (3010, 1641) a lieu à la fin de SetupComplete) (par défaut), `whenRequested` (redémarre après l'élément s'il le demande (codes 3010 et 1641)), `always` (redémarre toujours après l'élément, sauf s'il échoue ou s'il est ignoré). |
 | `items[].needsNetwork` | Le script a besoin d'Internet. |
-| `items[].successExitCodes` | Codes de sortie d'un succès. |
+| `items[].successExitCodes` | Codes de sortie d'un succès. Au premier démarrage, `3010`, `1641` et la création de `/run/reboot-required` demandent un redémarrage. |
 | `items[].timeoutMinutes` | Délai maximal en minutes ; 0 = illimité ; par défaut `60`. |
 | `items[].continueOnError` | Un échec n'interrompt pas la suite. |
 | `items[].enabled` | Pris en compte ; par défaut `true`. |
@@ -447,9 +455,36 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 | Code | Gravité | Problème |
 |---|---|---|
+| `NTL-LDSK-101` | Erreur | Environnement de bureau impossible. |
+| `NTL-LDSK-102` | Avertissement | Environnement installé et retiré. |
+| `NTL-LDSK-103` | Erreur | Session impossible. |
+| `NTL-LDSK-104` | Erreur | Compte de la session automatique impossible. |
+| `NTL-LDSK-105` | Avertissement | Compte de la session automatique retiré par le preset. |
+| `NTL-LDSK-106` | Avertissement | Fichier sans extension d'image. |
+| `NTL-LDSK-107` | Erreur | Nom de thème impossible. |
+| `NTL-LDSK-108` | Erreur | Nom d'application impossible. |
+| `NTL-LDSK-109` | Erreur | Type de fichier incorrect. |
+| `NTL-LDSK-110` | Erreur | Raccourci sans nom, ou cible incorrecte. |
+| `NTL-LDSK-111` | Avertissement | Raccourci ni dans le menu ni sur le bureau. |
+| `NTL-LDSK-112` | Erreur | Police non indiquée. |
+| `NTL-LDSK-113` | Erreur | Clé dconf incorrecte. |
+| `NTL-LDSK-114` | Erreur | Valeur dconf que GVariant ne sait pas lire : elle empêcherait de compiler toute la base. |
+| `NTL-LDSK-115` | Avertissement | Clé dconf donnée plusieurs fois. |
+| `NTL-LDSK-116` | Avertissement | Réglages du bureau pour une image de serveur sans environnement à installer. |
 | `NTL-LFBT-101` | Erreur | Attente du réseau négative. |
 | `NTL-LFBT-102` | Erreur | Nombre de redémarrages négatif. |
 | `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
+| `NTL-LFIC-102` | Avertissement | Élément essentiel au système retiré. |
+| `NTL-LFIC-103` | Avertissement | Ligne « ! » sans effet : aucune ligne placée avant elle ne retire ce qu'elle garde. |
+| `NTL-LFIC-104` | Erreur | Droits incorrects. |
+| `NTL-LFIC-105` | Erreur | Propriétaire incorrect. |
+| `NTL-LFIC-106` | Erreur | Fichier à copier non indiqué. |
+| `NTL-LFIC-107` | Avertissement | Chemin sous `/proc`, `/sys`, `/dev` ou `/run` : il disparaît au démarrage. |
+| `NTL-LFIC-108` | Erreur | Texte recherché non indiqué. |
+| `NTL-LFIC-109` | Erreur | Expression régulière incorrecte. |
+| `NTL-LFIC-110` | Erreur | Destination de lien absente, ou lien vers lui-même. |
+| `NTL-LFIC-111` | Avertissement | Ni droits ni propriétaire à changer. |
+| `NTL-LFIC-112` | Avertissement | Même chemin ajouté plusieurs fois. |
 | `NTL-LFLT-101` | Erreur | Identifiant Flatpak impossible. |
 | `NTL-LFLT-102` | Erreur | Dépôt Flatpak sans nom ou sans adresse. |
 | `NTL-LFLT-103` | Avertissement | Application Flatpak retirée et ajoutée. |
@@ -463,6 +498,21 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LIMG-105` | Avertissement | Toutes les variantes seraient retirées. |
 | `NTL-LIMG-106` | Avertissement | La couche des autres langues est retirée : l'installation dans une autre langue échouera. |
 | `NTL-LIMG-107` | Information | Couche d'une variante retirée, gardée pour la session live. |
+| `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
+| `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |
+| `NTL-LKRN-103` | Erreur | Paramètre du noyau vide, sur plusieurs lignes ou avec un guillemet non fermé. |
+| `NTL-LKRN-104` | Avertissement | Paramètre du noyau ajouté et retiré. |
+| `NTL-LKRN-105` | Erreur | Nom de module impossible. |
+| `NTL-LKRN-106` | Avertissement | Module chargé et bloqué. |
+| `NTL-LKRN-107` | Erreur | Options d'un module vides ou sur plusieurs lignes. |
+| `NTL-LKRN-108` | Erreur | Pilote sans fichier ni paquet, ou paquet impossible. |
+| `NTL-LKRN-109` | Avertissement | Paquet d'une autre famille de distributions. |
+| `NTL-LKRN-110` | Avertissement | Pilotes recommandés demandés hors d'Ubuntu et de ses dérivées. |
+| `NTL-LKRN-111` | Erreur | Clé ou mot de passe d'inscription sans certificat. |
+| `NTL-LKRN-112` | Erreur | Microprogramme non indiqué. |
+| `NTL-LKRN-113` | Avertissement | Programme d'installation ou pilote Windows donné comme pilote. |
+| `NTL-LKRN-114` | Avertissement | Clé de signature et image sans système racine : les pilotes ne sont pas signés. |
+| `NTL-LKRN-115` | Information | Clé de signature sans pilote à signer. |
 | `NTL-LNET-101` | Erreur | Carte réseau sans nom. |
 | `NTL-LNET-102` | Erreur | Nom de carte impossible. |
 | `NTL-LNET-103` | Avertissement | Carte réglée deux fois. |
@@ -508,6 +558,16 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LREP-109` | Avertissement | Clé de dépôt acceptée sans empreinte attendue. |
 | `NTL-LREP-110` | Erreur | Suite, section ou architecture impossible. |
 | `NTL-LREP-111` | Avertissement | Sections demandées pour une image sans dépôt deb. |
+| `NTL-LSCR-101` | Erreur | Script sans contenu ni fichier. |
+| `NTL-LSCR-102` | Erreur | Guillemet ou apostrophe non fermé dans les arguments d'un script. |
+| `NTL-LSCR-103` | Erreur | Arguments secrets d'un script de première session : chaque utilisateur du poste pourrait les lire. |
+| `NTL-LSCR-104` | Avertissement | Conditions sans effet au moment choisi. |
+| `NTL-LSCR-105` | Avertissement | Redémarrage sans effet au moment choisi. |
+| `NTL-LSCR-106` | Erreur | Délai négatif. |
+| `NTL-LSCR-107` | Avertissement | Script du système qui construit, pour une image sans système racine : non exécuté. |
+| `NTL-LSCR-108` | Erreur | Code de sortie impossible. |
+| `NTL-LSCR-109` | Avertissement | `{secret}` dans les arguments, sans arguments secrets. |
+| `NTL-LSCR-110` | Avertissement | Condition sur le numéro de build d'un script : propre à Windows, ignorée. |
 | `NTL-LSEC-101` | Erreur | Port du pare-feu invalide. |
 | `NTL-LSEC-102` | Erreur | Protocole inconnu. |
 | `NTL-LSEC-103` | Erreur | Origine d'une règle invalide. |

@@ -90,6 +90,12 @@ public sealed class LinuxStep
 
     public LinuxStage Stage { get; init; } = LinuxStage.Settings;
 
+    /// <summary>
+    /// Où l'étape s'exécute pendant la construction ; sur le système qui construit, <c>$NTL_TARGET</c> est la racine de l'image. Une étape
+    /// jointe à un support s'exécute toujours dans le système installé.
+    /// </summary>
+    public LinuxPlace Place { get; init; } = LinuxPlace.Root;
+
     /// <summary>Instructions bash : appels des fonctions de <c>Templates/Linux/common</c>. Jamais de secret.</summary>
     public required string Body { get; init; }
 
