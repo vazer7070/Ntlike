@@ -3,6 +3,7 @@ using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
@@ -77,7 +78,7 @@ public static class FogDirectImagePlanner
         }
 
         yield return Step(
-            context, target, "boot", "Image FOG : démarrage", PlanPhase.Export, context.HostScript(StepPrefix + "-boot", $"ntl_disk_close {Disk}"), "GRUB, BIOS et UEFI");
+            context, target, "boot", "Image FOG : démarrage", PlanPhase.Export, context.HostScript(StepPrefix + "-boot", $"ntl_disk_close {Disk}{LinuxRootOutputs.Keep(context)}"), "GRUB, BIOS et UEFI");
 
         if (isDirect)
         {
@@ -241,7 +242,7 @@ public static class FogDirectImagePlanner
     internal static LinuxTarget? Target(LinuxPlanContext context)
     {
         var name = context.Preset.Deployment.Fog.Capture.Variant?.Trim();
-        var systems = context.Targets.Where(t => t.Kind == LinuxTargetKind.Installed && t.Layers.Count > 0);
+        var systems = context.Targets.Where(t => t.Kind == LinuxTargetKind.Installed && (t.Layers.Count > 0 || context.Image.Kind == LinuxImageKind.Disk));
         return string.IsNullOrEmpty(name)
             ? systems.FirstOrDefault()
             : systems.FirstOrDefault(t => string.Equals(t.Id, name, StringComparison.OrdinalIgnoreCase) || (t.Variant is { } variant && LinuxTargets.IsNamed(variant, name)));

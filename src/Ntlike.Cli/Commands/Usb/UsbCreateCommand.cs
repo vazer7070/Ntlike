@@ -35,9 +35,12 @@ internal sealed class UsbCreateCommand(
         public string Label { get; set; } = UsbVolumeLabel.Fallback;
 
         [CommandOption("--layout <PARTITIONS>")]
-        [Description("mbr (FAT32, UEFI et BIOS), gpt (FAT32, UEFI) ou ntfs (FAT32 et NTFS, UEFI et BIOS, fichiers de plus de 4 Go).")]
-        [DefaultValue("mbr")]
-        public string Layout { get; set; } = "mbr";
+        [Description("mbr (FAT32, UEFI et BIOS), gpt (FAT32, UEFI), ntfs (FAT32 et NTFS, UEFI et BIOS, fichiers de plus de 4 Go) ou raw (copie de l'ISO telle quelle, pour Linux). Par défaut : raw pour une ISO Linux, sinon mbr.")]
+        public string? Layout { get; set; }
+
+        [CommandOption("--persistent")]
+        [Description("La session live d'Ubuntu garde ses changements sur la clé.")]
+        public bool Persistent { get; set; }
 
         [CommandOption("-w|--workspace <DOSSIER>")]
         [Description("Espace de travail (fichiers temporaires, journaux).")]
@@ -60,11 +63,13 @@ internal sealed class UsbCreateCommand(
         [Description("Journal de l'exécution. Par défaut : Logs\\ntlike-<date>.log dans l'espace de travail ; aucun pour une simulation.")]
         public string? LogFile { get; set; }
 
+        /// <summary>Partitions demandées ; null si l'option est absente ou inconnue.</summary>
         internal UsbKeyLayout? KeyLayout => Layout?.Trim().ToLowerInvariant() switch
         {
             "mbr" => UsbKeyLayout.MbrFat32,
             "gpt" => UsbKeyLayout.GptFat32,
             "ntfs" => UsbKeyLayout.Fat32Ntfs,
+            "raw" => UsbKeyLayout.Raw,
             _ => null,
         };
 
@@ -85,9 +90,9 @@ internal sealed class UsbCreateCommand(
                 return ValidationResult.Error(problem);
             }
 
-            if (KeyLayout is null)
+            if (Layout is not null && KeyLayout is null)
             {
-                return ValidationResult.Error($"Partitions inconnues : « {Layout} ». Valeurs : mbr, gpt, ntfs.");
+                return ValidationResult.Error($"Partitions inconnues : « {Layout} ». Valeurs : mbr, gpt, ntfs, raw.");
             }
 
             return string.IsNullOrWhiteSpace(Workspace)
@@ -109,13 +114,17 @@ internal sealed class UsbCreateCommand(
             ?? throw new CliException(ExitCodes.InvalidArguments, $"Disque {settings.Disk} introuvable.", "Numéros des disques : ntlike usb list --all");
 
         var image = HostPaths.ToAbsolute(settings.Image);
+        var linux = LinuxImages.Read(host, image, cancellationToken);
+        var isIso = image.EndsWith(".iso", StringComparison.OrdinalIgnoreCase);
         var plan = UsbKeyPlanner.BuildPlan(
             new UsbKeyRequest
             {
                 Source = image,
                 Disk = disk,
                 Label = settings.Label,
-                Layout = settings.KeyLayout!.Value,
+                Layout = settings.KeyLayout ?? (linux is not null && isIso ? UsbKeyLayout.Raw : UsbKeyLayout.MbrFat32),
+                Linux = linux,
+                Persistent = settings.Persistent,
                 WorkspaceRoot = HostPaths.ToAbsolute(settings.Workspace),
                 Timestamp = host.Now,
             },

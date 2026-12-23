@@ -1,10 +1,27 @@
 # Système d'un disque prêt à démarrer, fait sans installeur : ce que celui-ci aurait posé (noyau, chargeurs, réseau, clés, menu).
 # Exécuté dans la racine du disque ; la partie qui écrit le disque est dans host/disk.sh.
 
-# ntl_disk_packages : noyau et chargeurs absents, pris dans les dépôts de l'image.
+# ntl_disk_packages [OUTIL…] : noyau et chargeurs absents, pris dans les dépôts de l'image, et ce que demandent les partitions du disque :
+# xfs, btrfs, lvm2, cryptsetup, grow.
 ntl_disk_packages() {
-    local names=() machine kernel bios=''
+    local names=() machine kernel bios='' tool
     machine=$(uname -m)
+    for tool in "$@"; do
+        case $tool in
+            xfs) command -v mkfs.xfs >/dev/null || names+=(xfsprogs) ;;
+            btrfs) command -v btrfs >/dev/null || case $NTL_FAMILY in suse) names+=(btrfsprogs) ;; *) names+=(btrfs-progs) ;; esac ;;
+            lvm2) command -v lvm >/dev/null || names+=(lvm2) ;;
+            cryptsetup)
+                if [ "$NTL_FAMILY" = debian ]; then
+                    # Seul ce paquet met cryptsetup dans l'initramfs d'initramfs-tools ; dracut s'en passe.
+                    if [ -d /etc/initramfs-tools ] || ! command -v dracut >/dev/null; then [ -e /usr/share/initramfs-tools/hooks/cryptroot ] || names+=(cryptsetup-initramfs); fi
+                fi
+                command -v cryptsetup >/dev/null || names+=(cryptsetup)
+                ;;
+            # sfdisk est dans un paquet à part.
+            grow) command -v sfdisk >/dev/null || case $NTL_FAMILY in debian) names+=(fdisk) ;; *) names+=(util-linux) ;; esac ;;
+        esac
+    done
     if [ "$machine" = x86_64 ]; then bios=1; fi
     ntl_kernel_versions
     if [ "${#NTL_KERNELS[@]}" -eq 0 ]; then kernel=$(ntl_disk_kernel); names+=("$kernel"); fi
@@ -62,10 +79,26 @@ ntl_disk_kernel() {
     esac
 }
 
-# ntl_disk_identity : ce qui doit être propre à chaque poste est retiré, et refait au démarrage.
+# ntl_disk_identity : ce qui doit être propre à chaque poste est retiré, et refait au démarrage ; ce que cette machine a laissé (journaux, baux,
+# historiques) est effacé.
 ntl_disk_identity() {
+    local path
+    # Vide, et non absent : sans ce fichier, systemd croirait à un premier démarrage et changerait des services.
     : >/etc/machine-id
-    rm -f -- /var/lib/dbus/machine-id /var/lib/systemd/random-seed /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
+    rm -f -- /var/lib/dbus/machine-id /var/lib/systemd/random-seed /var/lib/systemd/credential.secret /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub \
+        /var/lib/dhcp/*.lease* /var/lib/dhclient/*.lease* /var/lib/dhcpcd/*.lease* /var/lib/NetworkManager/*.lease /var/lib/NetworkManager/{secret_key,seen-bssids,timestamps} \
+        /etc/udev/rules.d/70-persistent-*.rules /etc/lvm/devices/system.devices /etc/lvm/archive/* /etc/lvm/backup/*
+    # cloud-init recommence ; les réponses déposées dans l'image (seed) restent. Ce réseau, il l'a écrit pour la carte d'une autre machine.
+    if [ -d /var/lib/cloud/instances ] || [ -e /var/lib/cloud/instance ]; then
+        if grep -qsi '^[[:space:]]*macaddress:' /etc/netplan/50-cloud-init.yaml; then rm -f -- /etc/netplan/50-cloud-init.yaml; fi
+        rm -rf -- /var/lib/cloud/{instances,instance,data,sem}
+    fi
+    for path in /var/log/journal /var/crash /var/lib/systemd/coredump; do if [ -d "$path" ]; then find "$path" -mindepth 1 -delete; fi; done
+    # Les journaux partent, leurs dossiers restent : des services ne démarrent pas sans le leur. Celui des étapes de NTLike aussi.
+    if [ -d /var/log ]; then find /var/log -type f ! -path '/var/log/ntlike/*' -delete; fi
+    for path in /root /home/*; do
+        if [ -d "$path" ]; then rm -f -- "$path"/.{bash,zsh,python,mysql,psql,node_repl}_history "$path"/.{lesshst,viminfo,wget-hsts}; fi
+    done
     ntl_ssh_keys
 }
 
@@ -99,21 +132,31 @@ DHCP=yes
     fi
 }
 
-# ntl_disk_grub : réglages du menu, avant de l'écrire.
+# ntl_disk_grub [RACINE] [PARAMÈTRES] : réglages du menu, avant de l'écrire. RACINE : périphérique d'un volume LVM, que GRUB ne peut pas trouver
+# ici.
 ntl_disk_grub() {
+    local file=/etc/default/grub text
     if [ "$NTL_FAMILY" = debian ]; then
         # Ubuntu laisse 30 s de menu après un arrêt brutal, et à chaque démarrage si GRUB ne peut pas écrire dans /boot.
-        ntl_write /etc/default/grub.d/60-ntlike-disk.cfg 0644 $'GRUB_DISABLE_OS_PROBER=true\nGRUB_RECORDFAIL_TIMEOUT=5\n'
-        return 0
+        text=$'GRUB_DISABLE_OS_PROBER=true\nGRUB_RECORDFAIL_TIMEOUT=5\n'
+        if [ -n "${2:-}" ]; then text+="GRUB_CMDLINE_LINUX=\"\$GRUB_CMDLINE_LINUX $2\""$'\n'; fi
+        ntl_write /etc/default/grub.d/60-ntlike-disk.cfg 0644 "$text"
+        file=/etc/default/grub.d/60-ntlike-disk.cfg
+    else
+        if [ ! -f "$file" ]; then
+            ntl_write "$file" 0644 $'GRUB_TIMEOUT=5\nGRUB_DEFAULT=saved\nGRUB_CMDLINE_LINUX=""\n'
+            if [ "$NTL_FAMILY" = redhat ]; then printf 'GRUB_ENABLE_BLSCFG=true\n' >>"$file"; fi
+        fi
+        grep -q '^GRUB_DISABLE_OS_PROBER=' "$file" || printf 'GRUB_DISABLE_OS_PROBER=true\n' >>"$file"
+        if [ -n "${2:-}" ]; then
+            grep -q '^GRUB_CMDLINE_LINUX="' "$file" || printf 'GRUB_CMDLINE_LINUX=""\n' >>"$file"
+            sed -i -E "/^GRUB_CMDLINE_LINUX=\"/ { s|\"[[:space:]]*\$| $2\"|; s|=\" |=\"| }" "$file"
+        fi
     fi
-    if [ ! -f /etc/default/grub ]; then
-        ntl_write /etc/default/grub 0644 $'GRUB_TIMEOUT=5\nGRUB_DEFAULT=saved\nGRUB_CMDLINE_LINUX=""\n'
-        if [ "$NTL_FAMILY" = redhat ]; then printf 'GRUB_ENABLE_BLSCFG=true\n' >>/etc/default/grub; fi
-    fi
-    grep -q '^GRUB_DISABLE_OS_PROBER=' /etc/default/grub || printf 'GRUB_DISABLE_OS_PROBER=true\n' >>/etc/default/grub
+    if [[ ${1:-} == /dev/* ]]; then printf 'GRUB_DEVICE=%s\nGRUB_DISABLE_LINUX_UUID=true\n' "$1" >>"$file"; fi
 }
 
-# ntl_disk_entries UUID : entrées de démarrage (BLS) de Fedora et de RHEL. Sans /etc/kernel/cmdline, elles recevraient la ligne du noyau
+# ntl_disk_entries RACINE : entrées de démarrage (BLS) de Fedora et de RHEL. Sans /etc/kernel/cmdline, elles recevraient la ligne du noyau
 # de cette machine ; au nom de machine-id, elles donneraient le même identifiant à tous les clones.
 ntl_disk_entries() {
     local version line=''
@@ -121,7 +164,7 @@ ntl_disk_entries() {
     # shellcheck disable=SC1091
     line=$(set +eu; . /etc/default/grub >/dev/null 2>&1; printf '%s' "${GRUB_CMDLINE_LINUX:-}${GRUB_CMDLINE_LINUX_DEFAULT:+ $GRUB_CMDLINE_LINUX_DEFAULT}")
     mkdir -p /etc/kernel /boot/loader/entries
-    printf 'root=UUID=%s ro%s\n' "$1" "${line:+ $line}" >/etc/kernel/cmdline
+    printf 'root=%s ro%s\n' "$1" "${line:+ $line}" >/etc/kernel/cmdline
     printf 'ntlike\n' >/etc/kernel/entry-token
     find /boot/loader/entries -name '*.conf' -delete
     printf 'uninitialized\n' >/etc/machine-id
@@ -132,26 +175,28 @@ ntl_disk_entries() {
     : >/etc/machine-id
 }
 
-# ntl_disk_loaders UUID MODULE : chargeurs du disque dans /tmp/ntlike-disk : boot.img et core.img (BIOS), efi (partition UEFI). UUID est celui de
-# la racine, MODULE le module de GRUB qui la lit.
+# ntl_disk_loaders UUID MODULE PRÉFIXE : chargeurs du disque dans /tmp/ntlike-disk : boot.img et core.img (BIOS), efi (partition UEFI). UUID est
+# celui du système de fichiers qui contient /boot, MODULE le module de GRUB qui le lit, PRÉFIXE le chemin de /boot dans celui-ci.
 ntl_disk_loaders() {
-    local out=/tmp/ntlike-disk grub=grub folder=/boot/grub source path name short brand machine kept
+    local out=/tmp/ntlike-disk grub=grub folder=/boot/grub prefix source path name short brand machine kept
     rm -rf -- "$out"
     mkdir -p -- "$out/efi/EFI/BOOT"
     if command -v grub2-mkconfig >/dev/null; then grub=grub2 folder=/boot/grub2; fi
     mkdir -p -- "$folder"
+    prefix=$3/${folder##*/}
     # shellcheck disable=SC2016
     {
-        printf 'search.fs_uuid %s root\nset prefix=($root)%s\n' "$1" "$folder" >"$out/bios.cfg"
-        printf 'search.fs_uuid %s root\nset prefix=($root)%s\nconfigfile $prefix/grub.cfg\n' "$1" "$folder" >"$out/efi.cfg"
+        printf 'search.fs_uuid %s root\nset prefix=($root)%s\n' "$1" "$prefix" >"$out/bios.cfg"
+        printf 'search.fs_uuid %s root\nset prefix=($root)%s\nconfigfile $prefix/grub.cfg\n' "$1" "$prefix" >"$out/efi.cfg"
     }
     "$grub-mkconfig" -o "$folder/grub.cfg"
+    if ! grep -qE '^[[:space:]]*(linux|linuxefi|linux16|blscfg)([[:space:]]|$)' "$folder/grub.cfg"; then ntl_warn 'Le menu de GRUB ne démarre aucun noyau.'; fi
 
     for source in "/usr/lib/$grub" "/usr/share/$grub" /usr/lib/grub; do
         if [ ! -f "$source/i386-pc/boot.img" ]; then continue; fi
         mkdir -p -- "$folder/i386-pc"
         cp -- "$source"/i386-pc/*.{mod,lst} "$folder/i386-pc/"
-        "$grub-mkimage" -d "$source/i386-pc" -O i386-pc -c "$out/bios.cfg" -p "$folder" -o "$out/core.img" biosdisk part_gpt part_msdos search_fs_uuid normal configfile "$2"
+        "$grub-mkimage" -d "$source/i386-pc" -O i386-pc -c "$out/bios.cfg" -p "$prefix" -o "$out/core.img" biosdisk part_gpt part_msdos search_fs_uuid normal configfile "$2"
         cp -- "$source/i386-pc/boot.img" "$out/"
         cp -- "$out/core.img" "$folder/i386-pc/"
         break
@@ -182,8 +227,11 @@ ntl_disk_loaders() {
         cp -L -- "/usr/lib/shim/shim$short.efi.signed" "$out/efi/EFI/BOOT/BOOT${short^^}.EFI"
         cp -L -- "/usr/lib/shim/shim$short.efi.signed" "$out/efi/EFI/$brand/shim$short.efi"
         # Sans ce fichier ni ces réponses, une mise à jour de GRUB ou de shim n'atteindrait jamais le disque.
-        mkdir -p -- "$folder/$machine-efi"
-        : >"$folder/$machine-efi/core.efi"
+        path=$folder/${machine/aarch64/arm64}-efi
+        mkdir -p -- "$path"
+        : >"$path/core.efi"
+        # Le menu charge quelques modules, comme après grub-install.
+        find "/usr/lib/grub/${path##*/}" -maxdepth 1 \( -name '*.mod' -o -name '*.lst' \) -exec cp -t "$path" -- {} + 2>/dev/null || true
         printf 'grub-pc grub-%s/cloud_style_installation boolean true\n' pc efi | debconf-set-selections 2>/dev/null || true
     elif [ -f "/usr/share/efi/$machine/shim.efi" ] && [ -f "/usr/share/efi/$machine/grub.efi" ]; then
         brand=$NTL_ID
@@ -216,20 +264,99 @@ ntl_disk_loader() {
     ntl_warn 'Chargeur sans signature : Secure Boot est à désactiver.'
 }
 
-# ntl_disk_system : tout ce qui précède la copie des chargeurs. ntl_disk_boot UUID MODULE : menu et chargeurs.
+# ntl_disk_system [OUTIL…] : tout ce qui précède la copie des chargeurs ; OUTIL : voir ntl_disk_packages.
 ntl_disk_system() {
-    ntl_disk_packages
+    ntl_disk_packages "$@"
     ntl_disk_network
 }
 
+# ntl_disk_boot UUID TYPE [prefix=CHEMIN] [root=RACINE] [crypt=UUID] [args=PARAMÈTRES] [grow=1] [keep] : menu et chargeurs. UUID et TYPE : système de
+# fichiers de /boot ; « keep » : l'identité et les journaux restent.
 ntl_disk_boot() {
-    ntl_disk_grub
+    local option prefix=/boot root=UUID=$1 crypt='' args='' keep='' type=${2/ext4/ext2}
+    for option in "${@:3}"; do
+        case $option in
+            prefix=*) prefix=${option#*=} ;;
+            root=*) root=${option#*=} ;;
+            crypt=?*) crypt=${option#*=} ;;
+            args=*) args=${option#*=} ;;
+            grow=1) ntl_disk_grow ;;
+            keep) keep=1 ;;
+        esac
+    done
+    ntl_disk_grub "$root" "$args"
+    if [ -n "$crypt" ]; then
+        if [ -f /etc/crypttab ]; then sed -i '/^crypt[[:space:]]/d' /etc/crypttab; fi
+        printf 'crypt UUID=%s none luks,discard%s\n' "$crypt" "$([ "$NTL_FAMILY" != debian ] || printf ',initramfs')" >>/etc/crypttab
+    fi
     # L'initramfs doit servir sur un autre ordinateur que celui-ci.
     if command -v dracut >/dev/null; then ntl_write /etc/dracut.conf.d/60-ntlike.conf 0644 $'hostonly="no"\n'; fi
+    if command -v mkinitcpio >/dev/null; then
+        ntl_write /etc/mkinitcpio.conf.d/60-ntlike.conf 0644 "HOOKS=(base systemd modconf kms keyboard sd-vconsole block${crypt:+ sd-encrypt} $([ ! -x /usr/bin/lvm ] || printf 'lvm2 ')filesystems fsck)"$'\n'
+    fi
     NTL_MOMENT=install ntl_kernel_finish
-    ntl_disk_entries "$1"
-    ntl_disk_loaders "$1" "$2"
-    ntl_disk_identity
+    ntl_disk_entries "$root${args:+ $args}"
+    ntl_disk_loaders "$1" "$type" "$prefix"
+    if [ -n "$keep" ]; then ntl_ssh_keys; else ntl_disk_identity; fi
     # Fichiers créés hors du système : sans étiquette, SELinux refuserait des connexions.
     if [ -f /etc/selinux/config ] && grep -qs '^SELINUX=\(enforcing\|permissive\)' /etc/selinux/config; then : >/.autorelabel; fi
+}
+
+# ntl_disk_grow : au démarrage, la dernière partition, si le système y est, prend la place ajoutée au disque ; LUKS et LVM suivent, puis le système de
+# fichiers (x-systemd.growfs ne s'occupe que de lui). Rien ne change quand il n'y a rien à prendre.
+ntl_disk_grow() {
+    # shellcheck disable=SC2016
+    ntl_write /usr/local/lib/ntlike/grow.sh 0755 '#!/bin/sh
+set -eu
+root=$(findmnt -nro SOURCE / | sed "s/\[.*//")
+type=$(findmnt -nro FSTYPE /)
+stack=$(lsblk -srnpo NAME,TYPE "$root")
+size() { cat "/sys/class/block/$(basename "$(readlink -f "$1")")/size"; }
+part=$(echo "$stack" | awk "\$2 == \"part\" { print \$1; exit }")
+[ -n "$part" ] || exit 0
+number=$(cat "/sys/class/block/$(basename "$part")/partition")
+disk=$(lsblk -nrpo PKNAME "$part" | sed -n 1p)
+start=$(cat "/sys/class/block/$(basename "$part")/start")
+# Une autre partition la suit : rien à prendre.
+for other in "/sys/class/block/$(basename "$disk")"/*/start; do [ "$(cat "$other")" -le "$start" ] || exit 0; done
+end=$(size "$disk")
+# Table MBR : 2 Tio au plus.
+[ "$(blkid -p -s PTTYPE -o value "$disk")" != dos ] || [ "$end" -le 4294967295 ] || end=4294967295
+# En Mio entiers : un volume LUKS a besoin d un multiple de 4 Kio.
+mib=$(((end - start) / 2048 - 1))
+if [ $((mib * 2048)) -gt "$(size "$part")" ]; then
+    echo ", ${mib}MiB" | sfdisk --no-reread --no-tell-kernel --quiet -N "$number" "$disk" || true
+    partx --update --nr "$number" "$disk" || true
+fi
+for name in $(echo "$stack" | awk "\$2 == \"crypt\" { print \$1 }"); do
+    # Sans la phrase, LUKS2 ne prend sa nouvelle taille qu a la prochaine ouverture.
+    cryptsetup resize "$(basename "$name")" </dev/null 2>/dev/null || true
+done
+name=$(echo "$stack" | awk "\$2 == \"lvm\" { print \$1; exit }")
+if [ -n "$name" ]; then
+    group=$(lvs --noheadings -o vg_name "$name" | tr -d " ")
+    pvs --noheadings -o pv_name -S "vg_name=$group" | while read -r volume; do pvresize "$volume"; done
+    if [ "$(vgs --noheadings -o vg_free_count "$group" | tr -d " ")" != 0 ]; then lvextend -l +100%FREE "$name"; fi
+fi
+case $type in
+    ext?) resize2fs "$root" ;;
+    xfs) xfs_growfs / ;;
+    btrfs) btrfs filesystem resize max / ;;
+esac
+'
+    ntl_write /etc/systemd/system/ntlike-grow.service 0644 '[Unit]
+Description=Place ajoutée au disque
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/ntlike/grow.sh
+
+[Install]
+WantedBy=sysinit.target
+'
+    systemctl enable ntlike-grow.service
 }

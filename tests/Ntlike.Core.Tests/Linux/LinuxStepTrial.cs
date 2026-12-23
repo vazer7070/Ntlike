@@ -30,11 +30,11 @@ internal sealed partial class LinuxStepTrial : IDisposable
 
     public static readonly LinuxImageInfo Image = new() { Kind = LinuxImageKind.Casper, Family = LinuxFamily.Debian, Layers = [new LinuxLayer("minimal", 2048, 4096)] };
 
-    public static BuildPlan Plan(Action<LinuxOptions> change, LinuxImageInfo? image = null)
+    public static BuildPlan Plan(Action<LinuxOptions> change, LinuxImageInfo? image = null, string source = "/images/x.iso")
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
         change(preset.Linux);
-        return new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image ?? Image });
+        return new PlanBuilder().Build(preset, new BuildRequest { SourcePath = source, WorkspaceRoot = "/travail", LinuxImage = image ?? Image });
     }
 
     /// <summary>Scripts des modules, sans l'ouverture ni la fermeture de l'image.</summary>

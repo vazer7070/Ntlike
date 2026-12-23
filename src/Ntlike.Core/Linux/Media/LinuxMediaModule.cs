@@ -115,7 +115,7 @@ public sealed partial class LinuxMediaModule : LinuxModule
     private static void CheckFiles(LinuxPlanContext context)
     {
         var options = context.Options.Media;
-        if (!context.Options.Output.Iso.Enabled || context.Image.Kind is LinuxImageKind.RootFileSystem or LinuxImageKind.Disk)
+        if (context.Options.Output is { Iso.Enabled: false, Content.Enabled: false } || context.Image.Kind is LinuxImageKind.RootFileSystem or LinuxImageKind.Disk)
         {
             return;
         }
@@ -308,9 +308,9 @@ public sealed partial class LinuxMediaModule : LinuxModule
             }
         }
 
-        if (output is { Iso.Enabled: false, Disk.Enabled: false, Archive.Enabled: false } && context.Image is not { Kind: LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
+        if (output is { Iso.Enabled: false, Disk.Enabled: false, Archive.Enabled: false, Content.Enabled: false } && context.Image is not { Kind: LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
         {
-            context.Warn("NTL-LMED-116", "linux.output.iso.enabled", "Aucun résultat : ni ISO, ni disque, ni archive.");
+            context.Warn("NTL-LMED-116", "linux.output.iso.enabled", "Aucun résultat demandé.");
         }
     }
 

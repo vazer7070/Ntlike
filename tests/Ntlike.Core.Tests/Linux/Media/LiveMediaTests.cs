@@ -307,7 +307,7 @@ public sealed class LiveMediaTests
     public void A_packed_root_never_replaces_its_source()
     {
         var root = Single(LinuxImageKind.RootFileSystem, "x");
-        Assert.Contains(PlanWith(root, "/travail/Output/system.squashfs", _ => { }).Issues, i => i is { Code: "NTL-ISO-006", Severity: IssueSeverity.Error });
+        Assert.Contains(PlanWith(root, "/travail/Output/Essai.squashfs", _ => { }).Issues, i => i is { Code: "NTL-ISO-006", Severity: IssueSeverity.Error });
         Assert.False(PlanWith(root, "/images/system.squashfs", _ => { }).HasErrors);
     }
 

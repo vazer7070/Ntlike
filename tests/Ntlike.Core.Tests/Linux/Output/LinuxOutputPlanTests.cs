@@ -1,0 +1,244 @@
+using Ntlike.Core.Execution;
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Images.Disks;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Output;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
+
+namespace Ntlike.Core.Tests.Linux.Output;
+
+/// <summary>Disques, archives, distributions WSL et contenu d'ISO : étapes, partitions, noms des fichiers.</summary>
+public sealed class LinuxOutputPlanTests
+{
+    [Fact]
+    public void Several_results_share_the_open_system_next_to_the_iso()
+    {
+        var plan = Plan(LinuxSamples.UbuntuServer(), l =>
+        {
+            Accounts(l);
+            l.Output.Variants.Add("ubuntu-server");
+            (l.Output.Disk.Enabled, l.Output.Disk.Format, l.Output.Disk.MoreFormats) = (true, LinuxDiskFormat.Vhdx, [LinuxDiskFormat.Qcow2, LinuxDiskFormat.Vhdx]);
+            (l.Output.Archive.Enabled, l.Output.Archive.MoreFormats) = (true, [LinuxArchiveFormat.Wsl]);
+        });
+
+        var names = Names(plan).ToList();
+        var mount = names.LastIndexOf("linux-mount");
+        Assert.Equal(
+            ["linux-output-disk", "linux-output-boot", "linux-output-convert", "linux-output-convert", "linux-output-archive", "linux-output-save", "linux-output-wsl", "linux-output-save"],
+            names.Where(n => n.StartsWith("linux-output-", StringComparison.Ordinal)));
+        Assert.InRange(names.IndexOf("linux-output-disk"), mount, names.LastIndexOf("linux-pack"));
+        Assert.Contains("linux-iso", names);
+
+        var disk = Script(plan, "linux-output-disk");
+        Assert.Contains("ntl_disk_make disk '' '' grow=1 <<<'bios|1||||\nesp|512|vfat|/boot/efi|", disk.Body);
+        Assert.Contains("\npart||ext4|/|", disk.Body);
+        Assert.Equal("ntl_disk_close disk", Script(plan, "linux-output-boot").Body.Trim());
+        var saves = Scripts(plan, "linux-output-convert").ToList();
+        Assert.EndsWith("Essai.vhdx", saves[0].HostPaths["OUTPUT"]);
+        Assert.EndsWith("Essai.qcow2", saves[1].HostPaths["OUTPUT"]);
+        Assert.DoesNotContain("rm -f", saves[0].Body);
+        Assert.Contains("rm -f -- \"$NTL_SESSION/disks/disk/disk.raw\"", saves[1].Body);
+        Assert.Contains("ntl_wsl_system '' '' '1' '' ''", Script(plan, "linux-output-wsl").Body.Replace("'\\''", "'", StringComparison.Ordinal));
+        Assert.Contains("ntl_archive_save wsl wsl \"$OUTPUT\" \"$SOURCE\"", Scripts(plan, "linux-output-save").Last().Body);
+        Assert.DoesNotContain(plan.Issues, i => i.Severity >= IssueSeverity.Warning && i.Code != "NTL-PRESET-024");
+    }
+
+    [Fact]
+    public void Each_system_has_its_own_files()
+    {
+        var plan = Plan(LinuxSamples.UbuntuServer(), l =>
+        {
+            Accounts(l);
+            l.Output.Iso.Enabled = false;
+            (l.Output.Disk.Enabled, l.Output.Disk.Path) = (true, @"D:\Images\poste.qcow2");
+            l.Output.Archive.Enabled = true;
+        });
+
+        Assert.Equal([@"D:\Images\poste-ubuntu-server-minimal.qcow2", @"D:\Images\poste-ubuntu-server.qcow2"], Scripts(plan, "linux-output-convert").Select(s => s.HostPaths["OUTPUT"]).OrderByDescending(p => p.Length));
+        Assert.All(Scripts(plan, "linux-output-save"), s => Assert.EndsWith(".tar.gz", s.HostPaths["OUTPUT"]));
+        Assert.DoesNotContain("linux-iso", Names(plan));
+    }
+
+    [Fact]
+    public void Partitions_of_the_installation_are_followed_and_their_secrets_stay_secret()
+    {
+        var plan = Plan(LinuxSamples.UbuntuServer(), l =>
+        {
+            Accounts(l);
+            l.Output.Variants.Add("ubuntu-server");
+            l.Output.Generalize = false;
+            (l.Output.Disk.Enabled, l.Output.Disk.Partitions, l.Output.Disk.Boot, l.Output.Disk.Gigabytes) = (true, LinuxDiskPartitions.Install, LinuxDiskBoot.Uefi, 40);
+            l.Install.Layout = LinuxDiskLayout.Custom;
+            l.Install.VolumeGroup = "postes";
+            l.Install.DiskPassphrase = SecretValue.FromPlain("phrase-secrete");
+            l.Install.RecoveryPassphrase = SecretValue.FromPlain("phrase-secours");
+            l.Install.Partitions.AddRange([new() { Mount = "/", Megabytes = 20000 }, new() { Mount = "/srv", FileSystem = "xfs", Options = "noatime,nodev" }, new() { Mount = "swap", FileSystem = "swap", Megabytes = 2048 }]);
+        });
+
+        var disk = Script(plan, "linux-output-disk").Body;
+        Assert.Contains("ntl_disk_make disk '' 40960 vg=postes crypt=1 grow=1", disk);
+        Assert.DoesNotContain("bios|", disk);
+        Assert.Contains("part|1024|ext4|/boot|", disk);
+        Assert.Contains("lv|20000|ext4|/|", disk);
+        Assert.Contains("lv||xfs|/srv|noatime,nodev|", disk);
+        Assert.Equal("ntl_disk_close disk keep", Script(plan, "linux-output-boot").Body.Trim());
+        var encrypt = Script(plan, "linux-output-encrypt");
+        Assert.Equal("ntl_disk_encrypt disk \"$PASSPHRASE\" \"$RECOVERY\"", encrypt.Body.Trim());
+        Assert.Equal(["phrase-secrete", "phrase-secours"], encrypt.Secrets.Values);
+        Assert.DoesNotContain("phrase-sec", PlanTextRenderer.Render(plan));
+    }
+
+    [Theory]
+    [InlineData(LinuxLayerFormat.Archive, "wsl", @"D:\ubuntu.wsl", "wsl", ".wsl")]
+    [InlineData(LinuxLayerFormat.Archive, null, @"D:\racine.tar.xz", "tarxz", ".tar.xz")]
+    [InlineData(LinuxLayerFormat.Archive, null, @"D:\racine.tar.zst", "tarzst", ".tar.zst")]
+    [InlineData(LinuxLayerFormat.SquashFs, null, @"D:\racine.squashfs", "squashfs", ".squashfs")]
+    [InlineData(LinuxLayerFormat.Directory, null, @"D:\racine", "folder", ".rootfs")]
+    public void A_root_opened_alone_keeps_its_format(LinuxLayerFormat format, string? edition, string source, string word, string extension)
+    {
+        var plan = Plan(new LinuxImageInfo { Kind = LinuxImageKind.RootFileSystem, Family = LinuxFamily.Debian, Edition = edition, Layers = [new("racine", 0, 1000) { Format = format, Path = string.Empty }] }, l => l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" }), source);
+
+        var names = Names(plan).ToList();
+        Assert.Equal(format == LinuxLayerFormat.Archive, names.Contains("linux-convert"));
+        Assert.True(names.IndexOf("files") < names.IndexOf("linux-output-save"));
+        var save = Script(plan, "linux-output-save");
+        Assert.Contains($" {word} \"$OUTPUT\" \"$SOURCE\"", save.Body);
+        Assert.EndsWith("Essai" + extension, save.HostPaths["OUTPUT"]);
+        Assert.Contains("mksquashfs", plan.Steps[0].Actions.OfType<OpenLinuxSessionAction>().Single().Tools);
+    }
+
+    [Fact]
+    public void A_disk_is_changed_in_a_copy_that_keeps_its_partitions_and_its_format()
+    {
+        var plan = Plan(Disk(DiskFormat.Vmdk), l =>
+        {
+            Accounts(l);
+            l.Image.Passphrase = SecretValue.FromPlain("ouvre-toi");
+            l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" });
+        });
+
+        Assert.Equal(["linux-open", "linux-mount", "files", "linux-pack", "linux-output-convert", "linux-close"], Names(plan).Where(n => n.StartsWith("linux-", StringComparison.Ordinal) || n == "files"));
+        var mount = Script(plan, "linux-mount");
+        Assert.Equal("ntl_image_open \"$SOURCE\" '' \"$PASSPHRASE\"", mount.Body.Trim());
+        Assert.Equal(["ouvre-toi"], mount.Secrets.Values);
+        Assert.Equal("ntl_image_close", Script(plan, "linux-pack").Body.Trim());
+        var save = Script(plan, "linux-output-convert");
+        Assert.Contains("disks/image/disk.raw\" vmdk", save.Body);
+        Assert.EndsWith("Essai.vmdk", save.HostPaths["OUTPUT"]);
+        Assert.DoesNotContain("ouvre-toi", PlanTextRenderer.Render(plan));
+    }
+
+    [Fact]
+    public void A_disk_grows_changes_its_format_or_is_made_again()
+    {
+        var grown = Plan(Disk(DiskFormat.Qcow2), l =>
+        {
+            Accounts(l);
+            (l.Output.Disk.Enabled, l.Output.Disk.Format, l.Output.Disk.Gigabytes) = (true, LinuxDiskFormat.Vhdx, 30);
+        });
+        Assert.Contains("ntl_image_open \"$SOURCE\" 30720", Script(grown, "linux-mount").Body);
+        Assert.Contains("disks/image/disk.raw\" vhdx", Script(grown, "linux-output-convert").Body);
+
+        var made = Plan(Disk(DiskFormat.Qcow2), l =>
+        {
+            Accounts(l);
+            (l.Output.Disk.Enabled, l.Output.Disk.Rebuild) = (true, true);
+        });
+        Assert.Contains("linux-output-disk", Names(made));
+        Assert.Contains("ntl_image_close\nrm -f", Script(made, "linux-pack").Body);
+
+        var archive = Plan(Disk(DiskFormat.Qcow2), l => l.Output.Archive.Enabled = true);
+        Assert.DoesNotContain("linux-output-convert", Names(archive));
+        Assert.Contains("linux-output-save", Names(archive));
+    }
+
+    [Fact]
+    public void The_content_of_the_iso_is_delivered_with_or_without_it()
+    {
+        var both = Plan(LinuxSamples.UbuntuServer(), l => l.Output.Content.Enabled = true);
+        var script = Script(both, "linux-check");
+        Assert.Contains("ntl_content_save \"$OUTPUT\" folder \"$OUTPUT_CONTENT\" 0", script.Body);
+        Assert.EndsWith("Essai-contenu", script.HostPaths["OUTPUT_CONTENT"]);
+
+        var alone = Plan(LinuxSamples.UbuntuServer(), l =>
+        {
+            l.Output.Iso.Enabled = false;
+            l.Output.Content = new() { Enabled = true, Format = LinuxContentFormat.TarZst, NetworkOnly = true, SplitMegabytes = 4000 };
+        });
+        script = Script(alone, "linux-check");
+        Assert.Contains("ntl_content_save \"$NTL_SESSION/content.iso\" tarzst \"$OUTPUT_CONTENT\" 4000 '.disk'", script.Body);
+        Assert.Contains("'casper'", script.Body);
+        Assert.False(script.HostPaths.ContainsKey("OUTPUT"));
+        Assert.EndsWith("Essai-contenu.tar.zst", script.HostPaths["OUTPUT_CONTENT"]);
+
+        var installer = Plan(LinuxSamples.DebianInstaller(), l => l.Output.Content.Enabled = true);
+        Assert.Contains("ntl_content_save", Script(installer, "linux-check").Body);
+    }
+
+    [Fact]
+    public void Paths_and_names_are_quoted()
+    {
+        const string Name = "a'b$(touch /tmp/x)";
+        var plan = Plan(LinuxSamples.UbuntuServer(), l =>
+        {
+            l.Output.Variants.Add("ubuntu-server");
+            (l.Output.Archive.Enabled, l.Output.Archive.Format) = (true, LinuxArchiveFormat.Wsl);
+            (l.Output.Archive.Wsl.Name, l.Output.Archive.Wsl.User) = (Name, Name);
+        });
+
+        if (LinuxStepTrial.IsAvailable)
+        {
+            var command = Script(plan, "linux-output-wsl").Body.Split("<<<", 2)[1];
+            var text = LinuxStepTrial.Bash($"ntl_wsl_system() {{ printf '%s|' \"$@\"; }}\neval {command}").Text;
+            Assert.StartsWith($"{Name}|{Name}|1|", text);
+        }
+    }
+
+    /// <summary>Le 10_linux de GRUB rend un menu sans noyau quand la racine est /dev/loop0 à loop9.</summary>
+    [Fact]
+    public void Root_never_has_a_short_loop_name()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Tools = """
+            n=$(mktemp)
+            losetup() { if [ "$1" = -d ]; then printf 'rendues : %s\n' "${*:2}"; return 0; fi; echo x >>"$n"; printf '/dev/loop%s\n' $((7 + $(wc -l <"$n"))); }
+            """;
+        var text = LinuxStepTrial.Bash($"{LinuxShell.Host()}\n{Tools}\nntl_loop disque 0 512; echo \"$NTL_LOOP\"; rm -f \"$n\"").Text;
+        Assert.Equal("rendues : /dev/loop8 /dev/loop9\n/dev/loop10\n", text);
+    }
+
+    private static void Accounts(LinuxOptions linux) => linux.Identity.Accounts.Add(new() { Name = "marie", Password = SecretValue.FromPlain("essai") });
+
+    private static LinuxImageInfo Disk(DiskFormat format) => new()
+    {
+        Kind = LinuxImageKind.Disk,
+        Family = LinuxFamily.Debian,
+        Disk = new LinuxDiskInfo(format, 4L << 30) { Partitions = [new DiskPartition(1, 1 << 20, 3L << 30)] },
+    };
+
+    private static BuildPlan Plan(LinuxImageInfo image, Action<LinuxOptions> change, string source = "/images/x.iso")
+    {
+        var plan = LinuxStepTrial.Plan(change, image, source);
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
+        return plan;
+    }
+
+    private static string Name(PlanStep step) => step.Id.Split(':')[1];
+
+    private static IEnumerable<string> Names(BuildPlan plan) => plan.Steps.Select(Name);
+
+    private static IEnumerable<LinuxScript> Scripts(BuildPlan plan, string name) => plan.Steps.Where(s => Name(s) == name).SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Select(a => a.Script);
+
+    private static LinuxScript Script(BuildPlan plan, string name) => Scripts(plan, name).First();
+}

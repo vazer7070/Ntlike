@@ -190,7 +190,17 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - Une entrée par défaut dans un menu qui attendait sans fin démarre après 10 secondes.
 - `md5sum.txt` est remis à jour par `ntl_build_iso`. Restent aux classes des supports : la copie d'un `grub.cfg` dans une image FAT (`images/efiboot.img`), les entrées de systemd-boot.
 
-`LinuxRootOutputs` ajoute à une cible ouverte les autres sorties : disque (VHDX, qcow2…), archive, distribution WSL, image FOG.
+**Sorties d'un système.** `LinuxRootOutputs.Plan` prend une racine ouverte (couches, archive ou disque) et ajoute disques, archives et distribution WSL.
+- La racine à livrer est une vue par-dessus le système ouvert : préparation générale, noyau et GRUB n'y changent que le résultat, jamais l'ISO.
+- `LinuxDiskScheme` traduit `linux.output.disk` et `linux.install` en partitions ; ce qu'un disque ne reprend pas est `NTL-LOUT-104`.
+- `disk.sh` : `ntl_disk_make` (partitions, LVM, LUKS, systèmes de fichiers), `ntl_disk_install` (contenu, noyau, fstab, GRUB), `ntl_disk_save` (formats).
+  Un disque LUKS garde des secteurs de 512 octets : XFS dans LVM refuse un volume dont les disques n'ont pas la même taille de secteur.
+- Le même code prépare l'image FOG et le disque (`ntl_disk_identity`) : identifiant, clés SSH, baux, journaux, historiques, cloud-init.
+- `archive.sh` : archives avec attributs étendus et capacités, `.wsl`, dossier ; `ntl_content_save` livre le contenu de l'ISO, découpé au besoin.
+- `image.sh` : une image de disque est travaillée sur une copie brute, agrandie au besoin ; partitions, LVM et LUKS sont retrouvés d'après leur contenu et `fstab`.
+- `LinuxMedia.RebuildIso` et `IsoOutputs` produisent l'ISO et son contenu : un support qui les emploie a les deux.
+
+**Clé USB.** `UsbKeyPlanner` fait aussi celles de Linux : copie brute, ou FAT32 dont le menu est adapté (`docs/dev/modules/o-usb.md`).
 
 ## 7. Premier démarrage
 

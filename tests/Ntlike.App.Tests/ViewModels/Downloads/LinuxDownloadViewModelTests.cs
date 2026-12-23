@@ -143,7 +143,7 @@ public sealed class LinuxDownloadViewModelTests
         await UiLoop.UntilAsync(() => bench.Page.Images.Count == 1);
 
         var row = Assert.Single(bench.Page.Images);
-        Assert.Equal(("Ubuntu 26.04 LTS", true, false, false), (row.Title, row.IsReady, row.CanCreateUsbKey, row.CanCreateIso));
+        Assert.Equal(("Ubuntu 26.04 LTS", true, true, false), (row.Title, row.IsReady, row.CanCreateUsbKey, row.CanCreateIso));
         Assert.StartsWith("Bureau · amd64 · ubuntu-26.04.1-desktop-amd64.iso · ", row.Details, StringComparison.Ordinal);
         Assert.True(row.Item.Entry!.IsVerified);
         Assert.Contains("Image prête : Ubuntu 26.04 LTS.", bench.LogText, StringComparison.Ordinal);

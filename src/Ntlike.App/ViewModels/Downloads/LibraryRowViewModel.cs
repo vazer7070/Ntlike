@@ -42,5 +42,5 @@ public sealed class LibraryRowViewModel
     public bool CanCreateIso { get; }
 
     /// <summary>Dossier de support ou ISO de Windows : l'image peut être mise sur une clé USB.</summary>
-    public bool CanCreateUsbKey => IsReady && Item.Entry?.Linux is null && (CanCreateIso || Path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase));
+    public bool CanCreateUsbKey => IsReady && (CanCreateIso || Path.EndsWith(".iso", StringComparison.OrdinalIgnoreCase));
 }

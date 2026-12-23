@@ -23,4 +23,10 @@ public static class UsbIssues
 
     /// <summary>Avertissement : le disque n'est ni une clé USB ni une carte SD.</summary>
     public const string NotRemovable = "NTL-USB-007";
+
+    /// <summary>Erreur : la copie brute part d'un fichier.</summary>
+    public const string RawNeedsFile = "NTL-USB-008";
+
+    /// <summary>Avertissement : cette image ne garde pas ses changements sur une clé.</summary>
+    public const string NoPersistence = "NTL-USB-009";
 }
