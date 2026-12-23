@@ -125,8 +125,9 @@ public static partial class PresetValidator
                 takesMore ? "NTL-COMP-123" : code,
                 path,
                 takesMore
-                    ? $"{Brief(name)} est {added}, mais l'ensemble « {bundle.Name} » retire ce qu'il lui faut."
-                    : $"{Brief(name)} est {removed} par l'ensemble « {bundle.Name} », puis {added}.");
+                    ? $"{Brief(name)} est {added}, mais un ensemble retire ce qu'il lui faut."
+                    : $"{Brief(name)} est {removed} par un ensemble, puis {added}.",
+                $"Ensemble « {bundle.Name} ».");
         }
 
         /// <summary>Composants utiles que retirent les listes : mêmes phrases que le planificateur (<see cref="RemovalAdvice"/>).</summary>

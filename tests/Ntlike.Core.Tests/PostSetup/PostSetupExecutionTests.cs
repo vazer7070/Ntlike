@@ -763,6 +763,98 @@ public class PostSetupExecutionTests
         Assert.Empty(sandbox.FilesContaining(Secret));
     }
 
+    /// <summary>
+    /// Personne n'est devant le poste : malgré les redémarrages des deux phases, la session s'ouvre toute seule jusqu'à la fin de la
+    /// première, puis le nombre d'ouvertures choisi est rendu. Le poste est renommé pendant l'installation.
+    /// </summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(3, false)]
+    public void AutoLogon_LastsUntilTheEndOfTheFirstSession(int logons, bool sessionOpensDuringPostSetup)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p =>
+            {
+                p.Unattend.Enabled = true;
+                p.Unattend.LocalAccounts.Add(new LocalAccount { Name = "Testeur", IsAdministrator = true, Password = SecretValue.FromPlain(Secret) });
+                p.Unattend.AutoLogon = new AutoLogonOptions { Enabled = true, Username = "testeur", LogonCount = logons };
+                p.PostSetup.Software.Add(With(Installer("Machine"), i => i.RestartAfter = RestartBehavior.Always));
+                p.PostSetup.Software.Add(With(Installer("Encore"), i => i.RestartAfter = RestartBehavior.Always));
+                p.PostSetup.Software.Add(With(Installer("Session"), i => (i.Phase, i.RestartAfter) = (PostSetupPhase.FirstLogon, RestartBehavior.Always)));
+                p.PostSetup.Software.Add(With(Installer("Ensuite"), i => (i.Phase, i.RestartAfter) = (PostSetupPhase.FirstLogon, RestartBehavior.Always)));
+                p.PostSetup.Software.Add(With(Installer("Fin"), i => i.Phase = PostSetupPhase.FirstLogon));
+            },
+            [("machine", Record), ("encore", Record), ("session", Record), ("ensuite", Record), ("fin", Record)],
+            """
+            $env:COMPUTERNAME = 'WIN-7Q2KD81LP0A'
+            function Test-NtlikeElevated { return $true }
+            function Get-NtlikeCurrentUser { if ($script:NtlikeContext -eq 'System') { return 'AUTORITE NT\Système' } return 'PC-01\Testeur' }
+            function Get-NtlikeRegistryValue {
+                param([string]$Key, $Name, [int]$View = 64)
+                if ($Key -like '*\Control\ComputerName\ComputerName') { return @{ Exists = $true; Data = 'PC-01' } }
+                return $null
+            }
+            """);
+
+        // Pendant l'OOBE, Windows ouvre la session d'un compte à lui.
+        sandbox.SetWinlogon("AutoAdminLogon", "1");
+        sandbox.SetWinlogon("DefaultUserName", "defaultuser0");
+        sandbox.Run();
+        Assert.Equal((1, "defaultuser0", null), (sandbox.Restarts, sandbox.Winlogon("DefaultUserName"), sandbox.Winlogon("DefaultDomainName")));
+
+        // À la fin de l'OOBE, Windows applique le fichier de réponses, avec une ouverture de plus que LogonCount.
+        sandbox.SetWinlogon("DefaultUserName", "Testeur");
+        sandbox.SetWinlogon("DefaultDomainName", "WIN-7Q2KD81LP0A");
+        sandbox.SetWinlogon("DefaultPassword", Secret);
+        sandbox.SetWinlogon("AutoLogonCount", (Math.Max(1, logons - 1) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (sessionOpensDuringPostSetup)
+        {
+            Assert.True(sandbox.OpenSession("WIN-7Q2KD81LP0A"));
+            FirstCommand();
+        }
+
+        sandbox.Run(resume: true);
+        Assert.Equal(2, sandbox.Restarts);
+        Assert.True(sandbox.OpenSession("PC-01"));
+        FirstCommand();
+        sandbox.Run(resume: true);
+        for (var restart = 3; restart <= 4; restart++)
+        {
+            sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: restart > 3);
+            Assert.Equal(restart, sandbox.Restarts);
+            Assert.True(sandbox.OpenSession("PC-01"), $"Session fermée après le redémarrage {restart}.");
+        }
+
+        var last = sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true);
+
+        Assert.True(last.ExitCode == 0, last.StandardOutput + last.StandardError);
+        Assert.Equal(["machine.ps1", "encore.ps1", "session.ps1", "ensuite.ps1", "fin.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.Equal((logons - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), sandbox.Winlogon("AutoLogonCount"));
+        Assert.Null(sandbox.Winlogon(PostSetupPaths.AutoLogonValueName));
+        Assert.Equal(logons > 1, sandbox.OpenSession("PC-01"));
+        Assert.DoesNotContain("[AVERTISSEMENT]", string.Join('\n', sandbox.AllLogs()));
+        Assert.All(sandbox.AllLogs(), log => Assert.DoesNotContain(Secret, log));
+        if (logons == 1)
+        {
+            Assert.Null(sandbox.Winlogon("DefaultPassword"));
+        }
+
+        // Première commande de session du fichier de réponses, pour une seule ouverture.
+        void FirstCommand()
+        {
+            if (logons == 1 && sandbox.Winlogon(PostSetupPaths.AutoLogonValueName) is null)
+            {
+                sandbox.SetWinlogon("AutoLogonCount", "0");
+            }
+        }
+    }
+
     /// <summary>La première session s'ouvre pendant les 30 secondes du redémarrage final : rien n'y est commencé, tout est repris ensuite.</summary>
     [Theory]
     [InlineData(10)]

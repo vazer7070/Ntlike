@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -59,6 +60,7 @@ internal static partial class PostSetupAnalyzer
             DeletePayload = options.DeletePayloadWhenDone,
             RebootWhenDone = rebootWhenDone,
             MaximumRestarts = Math.Max(0, options.MaximumRestarts),
+            AutoLogon = UnattendAccounts.AutomaticAdministrator(unattend) is { } administrator ? (administrator, Math.Max(1, unattend.AutoLogon.LogonCount)) : null,
             WingetUseClientModule = options.WingetUseClientModule,
             ChocolateyBootstrapUrl = (options.ChocolateyBootstrapUrl ?? string.Empty).Trim(),
             HasCandidates = hasCandidates,

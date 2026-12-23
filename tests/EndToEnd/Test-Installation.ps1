@@ -72,6 +72,23 @@ function Invoke-Guest([scriptblock] $Block, [object[]] $Arguments = @()) {
     throw $refusal
 }
 
+# État du poste, lu dans la machine : fin de la première session, session ouverte, réglage de l'ouverture automatique (sans mot de passe).
+$readState = {
+    $ProgressPreference = 'SilentlyContinue'
+    # Écrit à chaque passage : la première session n'est terminée que si aucun redémarrage n'est en attente.
+    $result = 'C:\Windows\Logs\NTLike\FirstLogon.result.json'
+    $logon = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    [pscustomobject]@{
+        Done = (Test-Path -LiteralPath $result) -and -not ([IO.File]::ReadAllText($result) | ConvertFrom-Json).restartPending
+        User = "$((Get-CimInstance Win32_ComputerSystem).UserName)"
+        Uptime = ((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).TotalMinutes
+        Setup = [bool](Get-ItemProperty 'HKLM:\SYSTEM\Setup').OOBEInProgress -or (Test-Path 'C:\Windows\Setup\NTLike\State\PostSetup.resume.json')
+        Count = $logon.AutoLogonCount
+        Kept = $logon.NTLikeAutoLogonCount
+        AutoLogon = 'actif {0}, reste {1}, mis de côté {2}, compte {3}\{4}, mot de passe {5}' -f $logon.AutoAdminLogon, $logon.AutoLogonCount, $logon.NTLikeAutoLogonCount, $logon.DefaultDomainName, $logon.DefaultUserName, $(if ($logon.PSObject.Properties['DefaultPassword']) { 'présent' } else { 'absent' })
+    }
+}
+
 # Ce que Windows dit de lui-même à Hyper-V, sans ouvrir de session : nom, version, adresse.
 function Get-GuestIdentity {
     $identity = [ordered]@{}
@@ -138,6 +155,8 @@ try {
     $done = $false
     $lastPicture = [datetime]::MinValue
     $lastState = ''
+    $lastLogon = ''
+    $closed = New-Object System.Collections.Generic.List[string]
     $withoutAddress = $null
     while ((Get-Date) -lt $limit) {
         Start-Sleep -Seconds 15
@@ -149,14 +168,28 @@ try {
         if (((Get-Date) - $lastPicture).TotalSeconds -ge 150) { Show-Screen ('{0:000}-min' -f [int]$minutes); $lastPicture = Get-Date }
         if ("$($vm.Heartbeat)" -notlike 'Ok*') { continue }
         try {
-            $done = Invoke-Guest {
-                # Écrit à chaque passage : la première session n'est terminée que si aucun redémarrage n'est en attente.
-                $result = 'C:\Windows\Logs\NTLike\FirstLogon.result.json'
-                (Test-Path -LiteralPath $result) -and -not ([IO.File]::ReadAllText($result) | ConvertFrom-Json).restartPending
-            }
+            $guest = Invoke-Guest $readState
+            $done = $guest.Done
             $lastSession = Get-Date
+            $logon = "utilisateur « $($guest.User) », ouverture automatique : $($guest.AutoLogon)"
+            if ($logon -ne $lastLogon) { Write-Host ('{0,5:N1} min : {1}' -f $minutes, $logon); $lastLogon = $logon }
             if (-not $session) { $session = $true; Write-Host ('{0,5:N1} min : session PowerShell ouverte avec le compte {1}' -f $minutes, $account); Show-Screen 'session' -Always }
             if ($done) { Write-Host ('{0,5:N1} min : première ouverture de session terminée' -f $minutes); break }
+            if (-not ($guest.User -or $guest.Setup) -and $guest.Uptime -ge 5) {
+                # Un poste sans personne resterait là : l'échec est noté, puis l'essai fait ouvrir la session pour contrôler la suite.
+                Write-Host ('{0,5:N1} min : aucune session ouverte 5 minutes après le démarrage' -f $minutes)
+                Show-Screen 'session-fermee' -Always
+                $closed.Add(('{0:N1} min ({1})' -f $minutes, $guest.AutoLogon))
+                if ($closed.Count -gt 3) { break }
+                Invoke-Guest {
+                    param([string] $User, [string] $Secret)
+                    $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+                    $values = @{ AutoAdminLogon = '1'; DefaultUserName = $User; DefaultDomainName = $env:COMPUTERNAME; DefaultPassword = $Secret }
+                    foreach ($value in $values.Keys) { Set-ItemProperty -LiteralPath $key -Name $value -Value $values[$value] }
+                    Set-ItemProperty -LiteralPath $key -Name AutoLogonCount -Value 5 -Type DWord
+                    Restart-Computer -Force
+                } @($account, $env:NTLIKE_ESSAI_MOTDEPASSE)
+            }
         }
         catch {
             if (-not $session) {
@@ -174,6 +207,7 @@ try {
     }
     Show-Screen 'fin' -Always
     Confirm-That 'Windows est installé et la première session est terminée' { [bool]$done } ('en {0:N0} min' -f ((Get-Date) - $started).TotalMinutes)
+    Confirm-That 'Session ouverte sans personne après chaque redémarrage' { if ($closed.Count) { $closed -join ' ; ' } else { $true } }
     Show-GuestIdentity
     try { [void](Invoke-Guest { $env:COMPUTERNAME }) }
     catch {
@@ -196,6 +230,9 @@ try {
 
     Write-Section 'Redémarrage'
     Start-Sleep -Seconds 60
+    $guest = Invoke-Guest $readState
+    Write-Host "Ouverture automatique : $($guest.AutoLogon)"
+    Confirm-Equal 'Ouvertures automatiques restantes' "$($options.unattend.autoLogon.logonCount - 1)|" "$($guest.Count)|$($guest.Kept)"
     $bootTime = { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('s') }
     $before = "$(Invoke-Guest $bootTime)"
     Restart-VM -Name $name -Force
@@ -211,6 +248,9 @@ try {
 
     Write-Section 'Contrôle du poste'
     Start-Sleep -Seconds 60
+    $guest = Invoke-Guest $readState
+    Write-Host "Ouverture automatique : $($guest.AutoLogon)"
+    Confirm-That 'Session ouverte par la dernière ouverture automatique' { if ($guest.User -like "*\$account") { $true } else { "utilisateur « $($guest.User) »" } }
     $json = Invoke-Guest {
         param([string] $Account)
         $ProgressPreference = 'SilentlyContinue'

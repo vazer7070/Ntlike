@@ -893,6 +893,7 @@ function Complete-NtlikeSession {
     }
     else {
         Clear-NtlikeProgress
+        if ($script:NtlikeContext -eq 'FirstLogon') { Unprotect-NtlikeAutoLogon }
     }
 
     $steps = $script:NtlikeSteps.ToArray()

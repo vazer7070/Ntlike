@@ -19,12 +19,25 @@ internal sealed class PostSetupSandbox : IDisposable
 
     /// <summary>
     /// Doublures communes : les processus « Windows PowerShell » sont lancés avec <c>pwsh</c>, le redémarrage intermédiaire ajoute
-    /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume.
+    /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume, la clé Winlogon est le dossier winlogon.
     /// </summary>
     private const string CommonDoubles = """
         function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }
         function Get-NtlikePowerShellPath { return (Get-Process -Id $PID).Path }
-        function Invoke-NtlikeShutdown { param([string]$Comment) [System.IO.File]::AppendAllText((Join-Path $TestRoot 'restarts.txt'), $script:NtlikeScriptName + "`n") }
+        function Invoke-NtlikeShutdown { param([string]$Comment) Protect-NtlikeAutoLogon -BeforeRestart; [System.IO.File]::AppendAllText((Join-Path $TestRoot 'restarts.txt'), $script:NtlikeScriptName + "`n") }
+        function Get-NtlikeLogonValue {
+            param([string]$Name)
+            $path = Join-Path (Join-Path $TestRoot 'winlogon') $Name
+            if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllText($path) }
+            return $null
+        }
+        function Set-NtlikeLogonValue {
+            param([string]$Name, $Value)
+            $path = Join-Path (Join-Path $TestRoot 'winlogon') $Name
+            if ($null -eq $Value) { [System.IO.File]::Delete($path); return }
+            if (($Value -is [int]) -ne ($Name -like '*Count')) { throw ('Type de la valeur {0}' -f $Name) }
+            [System.IO.File]::WriteAllText($path, [string]$Value)
+        }
         function Register-NtlikeResume { [System.IO.File]::WriteAllText((Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')), 'x') }
         function Unregister-NtlikeResume { Remove-Item -LiteralPath (Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')) -ErrorAction SilentlyContinue }
         """;
@@ -89,6 +102,47 @@ internal sealed class PostSetupSandbox : IDisposable
         while (Restarts > before);
 
         return runs;
+    }
+
+    /// <summary>Valeur de la clé Winlogon ; null si elle est absente.</summary>
+    public string? Winlogon(string name) => File.Exists(WinlogonPath(name)) ? File.ReadAllText(WinlogonPath(name)) : null;
+
+    public void SetWinlogon(string name, string? value)
+    {
+        Create("winlogon");
+        if (value is null)
+        {
+            File.Delete(WinlogonPath(name));
+        }
+        else
+        {
+            File.WriteAllText(WinlogonPath(name), value);
+        }
+    }
+
+    private string WinlogonPath(string name) => Path.Combine(Root, "winlogon", name);
+
+    /// <summary>
+    /// Écran d'ouverture de session d'un démarrage : ouvre la session comme Winlogon, au sens le plus strict de sa documentation (le
+    /// nombre baisse à chaque ouverture ; à zéro, tout s'arrête et le mot de passe est oublié). False : l'écran attend quelqu'un.
+    /// </summary>
+    public bool OpenSession(string computer)
+    {
+        var domain = Winlogon("DefaultDomainName");
+        var opened = Winlogon("AutoAdminLogon") == "1" && Winlogon("AutoLogonCount") != "0" && Winlogon("DefaultPassword") is not null
+            && (string.IsNullOrEmpty(domain) || domain == "." || domain == computer);
+        if (Winlogon("AutoLogonCount") is { } count)
+        {
+            var left = Math.Max(0, int.Parse(count, System.Globalization.CultureInfo.InvariantCulture) - 1);
+            SetWinlogon("AutoLogonCount", left.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (left == 0)
+            {
+                SetWinlogon("AutoAdminLogon", "0");
+                SetWinlogon("DefaultPassword", null);
+            }
+        }
+
+        return opened;
     }
 
     public PowerShellRun Run(string script = PostSetupPaths.PostSetupScriptName, bool resume = false)

@@ -344,9 +344,8 @@ public class PresetValidatorRuleTests
         ["POST-130 redémarrage par utilisateur"] = new("NTL-POST-130", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Profil", Content = "Write-Output 1", Phase = PostSetupPhase.EveryUserFirstLogon, RestartAfter = RestartBehavior.Always }), "postSetup.scripts[0].restartAfter"),
         ["POST-131 ouvertures automatiques"] = new("NTL-POST-131", Warning, p =>
         {
-            Unattended(p);
-            p.Unattend.AutoLogon.Enabled = true;
-            p.Unattend.AutoLogon.LogonCount = 1;
+            AutoLogon(p, "Accueil");
+            p.Unattend.LocalAccounts.Add(Account("Accueil", admin: false));
             p.PostSetup.Scripts.Add(new ScriptItem { Name = "Session", Content = "Write-Output 1", Phase = PostSetupPhase.FirstLogon, RestartAfter = RestartBehavior.Always });
         }, "unattend.autoLogon.logonCount"),
         ["POST-132 dossier de travail"] = new("NTL-POST-132", Error, p => { var s = Msi("Lecteur"); s.WorkingDirectory = "C:\\Outils?"; p.PostSetup.Software.Add(s); }, "postSetup.software[0].workingDirectory"),

@@ -25,6 +25,9 @@ internal static partial class PostSetupScriptGenerator
     /// <summary>Reprise armée au début de la phase : une coupure de courant ne l'arrête pas.</summary>
     private const string ArmResume = "$null = Enable-NtlikeResume -Certain";
 
+    /// <summary>Un redémarrage de la phase ne consomme pas d'ouverture de session automatique.</summary>
+    private const string KeepAutoLogon = "Protect-NtlikeAutoLogon";
+
     private static readonly Lazy<string> Library = new(LoadLibrary);
 
     private static readonly Lazy<string> GeneratedHeader = new(() =>
@@ -125,7 +128,8 @@ internal static partial class PostSetupScriptGenerator
         sb.Append(Indent).Append("$mutex = Enter-NtlikeMutex -Name ").Append(PowerShellLiteral.Quote(PostSetupMutex)).Append(" -TimeoutMinutes 1").Append(NewLine);
         sb.Append(Indent).Append("$owner = $true").Append(NewLine);
         AppendResume(sb);
-        sb.Append(Indent).Append(ArmResume).Append(NewLine).Append(NewLine);
+        sb.Append(Indent).Append(ArmResume).Append(NewLine);
+        sb.Append(Indent).Append(KeepAutoLogon).Append(NewLine).Append(NewLine);
 
         AppendHookStage(sb, model.SystemHooks, PostSetupHookStage.Early, "1. Extraits « début »", removeSecretFiles: true);
 
@@ -214,6 +218,7 @@ internal static partial class PostSetupScriptGenerator
 
         var inner = new StringBuilder();
         inner.Append(Indent).Append(Indent).Append(ArmResume).Append(NewLine);
+        inner.Append(Indent).Append(Indent).Append(KeepAutoLogon).Append(NewLine);
         AppendComment(inner, "Attente de la phase SetupComplete, si elle n'est pas terminée", Indent + Indent);
         AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup", repeat: true, level: Indent + Indent);
 
@@ -479,6 +484,12 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("$script:NtlikeChocolateyBootstrapUrl = ").Append(PowerShellLiteral.Quote(model.ChocolateyBootstrapUrl)).Append(NewLine);
         sb.Append("$script:NtlikeDeferredMaxAttempts = ").Append(PowerShellLiteral.Int(PostSetupPlanner.DeferredMaxAttempts)).Append(NewLine);
         sb.Append("$script:NtlikeFirstLogonGraceHours = ").Append(PowerShellLiteral.Int(PostSetupPlanner.AnswerFileCleanupGraceHours)).Append(NewLine);
+        if (context is "System" or "FirstLogon")
+        {
+            sb.Append("$script:NtlikeAutoLogonUser = ").Append(PowerShellLiteral.Quote(model.AutoLogon?.User)).Append(NewLine);
+            sb.Append("$script:NtlikeAutoLogonCount = ").Append(PowerShellLiteral.Int(model.AutoLogon?.Count ?? 0)).Append(NewLine);
+        }
+
         sb.Append("$script:NtlikeRunMarker = [Environment]::ExpandEnvironmentVariables(").Append(PowerShellLiteral.Quote(marker)).Append(')').Append(NewLine);
         sb.Append("$script:NtlikeFirstLogonMarker = [Environment]::ExpandEnvironmentVariables(").Append(PowerShellLiteral.Quote(PostSetupPaths.FirstLogonMarkerOnTarget)).Append(')').Append(NewLine).Append(NewLine);
     }

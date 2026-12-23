@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Files;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using static Ntlike.Core.Unattend.UnattendXml;
 
@@ -9,12 +10,14 @@ namespace Ntlike.Core.Unattend;
 /// <summary>Passe oobeSystem : comptes, connexion automatique, pages de l'OOBE, commandes de première ouverture de session.</summary>
 public sealed partial class UnattendGenerator
 {
-    /// <summary>Remet à zéro le compteur de connexions automatiques après la première ouverture de session.</summary>
-    internal const string ResetAutoLogonCountCommand =
-        "reg.exe add \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\" /v AutoLogonCount /t REG_DWORD /d 0 /f";
+    private const string WinlogonKey = "\"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\"";
 
-    /// <summary>Nom du compte Administrateur intégré dans un fichier de réponses.</summary>
-    private const string BuiltInAdministrator = "Administrator";
+    /// <summary>
+    /// Remet à zéro le compteur de connexions automatiques après la première ouverture de session, sauf si la post-installation le
+    /// garde jusqu'à la fin de la phase FirstLogon : elle s'en charge alors (Restart.ps1).
+    /// </summary>
+    internal const string ResetAutoLogonCountCommand =
+        $"cmd.exe /d /s /c \"reg query {WinlogonKey} /v {PostSetupPaths.AutoLogonValueName} & if errorlevel 1 reg add {WinlogonKey} /v AutoLogonCount /t REG_DWORD /d 0 /f\"";
 
     private sealed record ResolvedAccount(string Name, string? DisplayName, string? Description, bool IsAdministrator, string? Password);
 
@@ -218,7 +221,7 @@ public sealed partial class UnattendGenerator
 
         var domain = string.IsNullOrWhiteSpace(autoLogon.Domain) ? null : autoLogon.Domain.Trim();
         var account = accounts.FirstOrDefault(a => string.Equals(a.Name, username, StringComparison.OrdinalIgnoreCase));
-        var isAdministrator = string.Equals(username, BuiltInAdministrator, StringComparison.OrdinalIgnoreCase);
+        var isAdministrator = string.Equals(username, UnattendAccounts.BuiltInAdministrator, StringComparison.OrdinalIgnoreCase);
         if (domain is null && account is null && !isAdministrator)
         {
             s.Issues.Warn(
@@ -234,12 +237,14 @@ public sealed partial class UnattendGenerator
             password = account?.Password ?? (isAdministrator ? adminPassword : null);
         }
 
+        // Windows ajoute une ouverture à ce nombre (documentation de LogonCount) ; pour une seule, la première commande de
+        // session remet le compteur à zéro.
         var element = El(
             "AutoLogon",
             Text("Username", username),
             domain is null ? null : Text("Domain", domain),
             Bool("Enabled", true),
-            Int("LogonCount", count),
+            Int("LogonCount", Math.Max(1, count - 1)),
             El("Password", PasswordContent(s, password ?? string.Empty, UnattendPasswordKind.Password, forcePlainText: domain is not null)));
         return (element, count);
     }

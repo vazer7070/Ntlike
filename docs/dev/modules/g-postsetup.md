@@ -153,8 +153,17 @@ FirstLogon :
   tant que la phase n'est pas terminée.
 - FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue (240 min au plus, 15 min si elle ne tourne
   plus). Si la session s'ouvre pendant les 30 s du redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et
-  reprend à l'ouverture de session suivante du même utilisateur ; avec `autoLogon.logonCount` à 1, cette ouverture n'est plus
-  automatique. Les commandes `unattend.firstLogonCommands`, lancées par Windows, n'ont pas cette protection (`NTL-POST-049`).
+  reprend à l'ouverture de session suivante du même utilisateur. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
+  n'ont pas cette protection (`NTL-POST-049`).
+- L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon (`Protect-NtlikeAutoLogon`, au début de chaque
+  passage des deux scripts et avant chaque redémarrage) : le nombre à rendre (`logonCount` du preset moins la première
+  ouverture ; à défaut, ce qui reste au premier passage de FirstLogon.ps1) attend dans la valeur `NTLikeAutoLogonCount` de la clé
+  Winlogon, et `AutoLogonCount` garde trois unités d'avance. Avant un redémarrage, `DefaultDomainName` prend le nom que le poste
+  va porter ; après la jonction, les valeurs que Windows aurait changées sont remises (`Restore-NtlikeAutoLogon`). À la fin,
+  `Unprotect-NtlikeAutoLogon` rend le nombre et, s'il est nul, efface le mot de passe du registre. Une ouverture automatique sans
+  nombre, ou choisie entre-temps par un script pour un autre compte, n'est pas touchée. Limites : un utilisateur standard ne peut
+  rien écrire dans cette clé (`NTL-POST-131`), une jonction faite plus tard par le client FOG n'est pas suivie, et une coupure de
+  courant avant le premier passage de FirstLogon.ps1 consomme une ouverture.
 - La phase de chaque utilisateur ne redémarre pas : l'élément est exécuté, le redémarrage seulement journalisé.
 
 Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, état dans `result.json`). Un élément

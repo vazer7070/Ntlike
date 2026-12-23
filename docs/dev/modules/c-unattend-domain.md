@@ -146,8 +146,10 @@ les passes effectivement écrites.
 **oobeSystem**
 - `International-Core` ; `Shell-Setup/OOBE` (pages masquées, `ProtectYourPC`, NTL-UNATT-084) ; `UserAccounts`
   (comptes locaux, mot de passe de l'administrateur intégré, comptes du domaine ajoutés aux administrateurs locaux pour
-  une jonction par le fichier) ; `AutoLogon` (compteur remis à zéro après la première ouverture de session quand
-  `LogonCount = 1`) ; `FirstLogonCommands`.
+  une jonction par le fichier) ; `AutoLogon` ; `FirstLogonCommands`. Windows ajoute une ouverture à `LogonCount`
+  ([documentation](https://learn.microsoft.com/en-us/windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-autologon-logoncount)) :
+  le fichier contient donc `logonCount - 1` ; pour une seule ouverture, il contient 1 et la première commande de session remet
+  le compteur à zéro, sauf si la post-installation le garde (docs/dev/modules/g-postsetup.md, § 3).
 
 ### 3.5 Disque
 
@@ -302,6 +304,8 @@ d'outil n'est lue : ni `nltest`, ni `netdom`, dont les textes sont traduits) :
 3. Erreurs : `Add-Computer` ne donne que le texte traduit du code. L'extrait le compare aux textes que le même processus
    obtient pour les codes connus (`Win32Exception`) ; à défaut, il lit le code dans les lignes ajoutées à
    `%SystemRoot%\debug\netsetup.log`, qui n'est jamais traduit.
+4. Ouverture de session automatique : ses valeurs sont lues avant la jonction et remises si Windows les a changées
+   (`Restore-NtlikeAutoLogon`).
 
 | Code | Traitement |
 |---|---|
