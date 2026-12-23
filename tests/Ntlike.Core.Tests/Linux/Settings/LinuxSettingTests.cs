@@ -1,0 +1,179 @@
+using System.Diagnostics;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Services;
+using Ntlike.Core.Linux.Settings;
+using Ntlike.Tests.Shared;
+
+namespace Ntlike.Core.Tests.Linux.Settings;
+
+public sealed class LinuxSettingTests
+{
+    private static readonly LinuxSettingModule Module = new();
+
+    private static readonly LinuxSettingCatalog Catalog = LinuxSettingCatalog.Default;
+
+    [Fact]
+    public void Empty_options_plan_nothing() => Assert.Empty(LinuxPlans.Steps(Module, _ => { }));
+
+    [Fact]
+    public void Catalogue_is_complete()
+    {
+        Assert.InRange(Catalog.Settings.Count, 250, 1000);
+        Assert.Equal(Catalog.Settings.Count, Catalog.Settings.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(Catalog.Settings, s =>
+        {
+            Assert.InRange(s.Name.Length, 1, 70);
+            Assert.False(string.IsNullOrEmpty(s.Source), s.Id);
+            Assert.True(s.Input is not { Type: LinuxSettingInputType.Choice } input || (input.Choices.Count > 1 && input.Choices.Any(c => c.Value == input.Default)), s.Id);
+        });
+    }
+
+    /// <summary>Les appels de tous les réglages sont du bash valide, avec des valeurs qui contiennent des signes du langage.</summary>
+    [Fact]
+    public void Every_setting_gives_valid_bash()
+    {
+        var items = Catalog.Settings.Select(s =>
+        {
+            const string hostile = "a'b\"c$(d)`e`";
+            return new LinuxSettingScript.Item(s, s.Input is { Type: LinuxSettingInputType.Text, Pattern: null } ? hostile : LinuxSettingCatalog.Value(s, null));
+        }).ToList();
+        var script = string.Join('\n', [.. LinuxSettingScript.Apply(items), LinuxSettingScript.Packages(items), .. LinuxSettingScript.FirstBoot(items)]);
+
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var bash = Process.Start(new ProcessStartInfo("bash", ["-n"]) { RedirectStandardInput = true, RedirectStandardError = true })!;
+        bash.StandardInput.Write(script + "\n");
+        bash.StandardInput.Close();
+        Assert.Equal(string.Empty, bash.StandardError.ReadToEnd());
+        bash.WaitForExit();
+        Assert.Equal(0, bash.ExitCode);
+    }
+
+    [Theory]
+    [InlineData("a.b", "a.b", null)]
+    [InlineData(" a.b=1 ", "a.b", "1")]
+    [InlineData("a.b=x=y", "a.b", "x=y")]
+    [InlineData("a.b=", "a.b", "")]
+    public void Choices_are_read(string text, string id, string? value) => Assert.Equal(new LinuxSettingChoiceText(id, value), LinuxSettingChoiceText.Parse(text));
+
+    [Fact]
+    public void Last_value_of_a_setting_counts()
+    {
+        var item = Assert.Single(LinuxSettingScript.Items(["boot.menu-delay=3", "absent", "boot.menu-delay=7", "boot.menu-delay=x"]));
+
+        Assert.Equal("7", item.Value);
+    }
+
+    [Theory]
+    [InlineData(LinuxKeyFormat.Plain, "K=a \"$b\"")]
+    [InlineData(LinuxKeyFormat.Shell, "K=\"a \\\"\\$b\\\"\"")]
+    [InlineData(LinuxKeyFormat.Spaced, "K = a \"$b\"")]
+    [InlineData(LinuxKeyFormat.Space, "K a \"$b\"")]
+    [InlineData(LinuxKeyFormat.Colon, "K: a \"$b\"")]
+    [InlineData(LinuxKeyFormat.Apt, "K \"a \"$b\"\";")]
+    public void Lines(LinuxKeyFormat format, string expected) => Assert.Equal(expected, LinuxSettingScript.Line("K", "a \"$b\"", format));
+
+    /// <summary>JSON : tous les réglages d'un même fichier en une écriture.</summary>
+    [Fact]
+    public void Settings_of_one_json_file_are_written_once()
+    {
+        var firefox = Catalog.Settings.Where(s => s.Id.StartsWith("firefox.", StringComparison.Ordinal)).Select(s => s.Id).ToList();
+        var step = Assert.Single(LinuxPlans.Steps(Module, l => l.Settings.Apply.AddRange(firefox)), s => s.Moment == LinuxMoment.Image);
+
+        Assert.True(firefox.Count > 5);
+        Assert.Single(step.Body.Split('\n'), l => l.StartsWith("ntl_setting_json '/etc/firefox/policies/policies.json'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Free_values()
+    {
+        var step = Assert.Single(LinuxPlans.Steps(Module, l =>
+        {
+            l.Settings.Sysctl.Add(new() { Name = "vm.swappiness", Value = "10" });
+            l.Settings.Environment.Add(new() { Name = "EDITOR", Value = "vim" });
+            l.Settings.Limits.AddRange([new() { Item = "nofile", Value = "65536" }, new() { Domain = "@salle", Kind = LinuxLimitKind.Hard, Item = "nproc", Value = "unlimited" }]);
+            l.Settings.TemporaryFiles.Add("d /srv/echange 1777 root root 7d");
+            l.Settings.Values.AddRange(
+            [
+                new() { File = "/etc/a.ini", Section = "S", Key = "K", Value = "1" },
+                new() { File = "/etc/a.ini", Section = "S", Key = "K", Value = "2" },
+                new() { File = "/etc/b.conf", Key = "Port", Value = "22", Separator = " " },
+                new() { File = "/etc/b.conf", Key = "Retiré", Value = null },
+            ]);
+        }));
+
+        Assert.Equal(
+            """
+            ntl_setting_sysctl 'vm.swappiness' '10'
+            ntl_setting_environment 'EDITOR' 'vim'
+            ntl_write /etc/security/limits.d/zz-ntlike.conf 0644 '* - nofile 65536
+            @salle hard nproc unlimited
+            '
+            ntl_write /etc/tmpfiles.d/zz-ntlike.conf 0644 'd /srv/echange 1777 root root 7d
+            '
+            ntl_value '/etc/a.ini' 'S' 'K' 'K=1
+            K=2'
+            ntl_value '/etc/b.conf' '' 'Port' 'Port 22'
+            ntl_value '/etc/b.conf' '' 'Retiré' ''
+            ntl_setting_finish
+            """.ReplaceLineEndings("\n"),
+            step.Body);
+    }
+
+    /// <summary>Ce que l'installeur réécrit est refait après lui ; le reste, dans l'image seulement.</summary>
+    [Fact]
+    public void Files_of_the_installer_are_written_again()
+    {
+        var steps = LinuxPlans.Steps(Module, l =>
+        {
+            l.Install.Enabled = true;
+            l.Settings.Values.AddRange([new() { File = "/etc/fstab", Key = "tmpfs", Value = "/tmp tmpfs defaults 0 0", Separator = " " }, new() { File = "/etc/a.ini", Key = "K", Value = "1" }]);
+        });
+
+        Assert.Equal([LinuxMoment.Image, LinuxMoment.Install], steps.Select(s => s.Moment));
+        Assert.Contains("/etc/a.ini", steps[0].Body, StringComparison.Ordinal);
+        Assert.Contains("/etc/fstab", steps[1].Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("/etc/a.ini", steps[1].Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("# K=0\nK = 1\nK=2\n[S]\nK=3", null, false, "2")]
+    [InlineData("K=1\n[S]\n;K=9\n K: \"trois\" \n[T]\nK=4", "S", false, "trois")]
+    [InlineData("Clé \"a b\";", null, false, null)]
+    [InlineData("k 1\nK 2\nMatch User x\n K 3", null, true, "1")]
+    [InlineData("KK=1", null, false, null)]
+    [InlineData(null, null, false, null)]
+    public void Values_of_a_file(string? text, string? section, bool ssh, string? expected) => Assert.Equal(expected, LinuxConfigFile.Value(text, section, "K", ssh));
+
+    [Fact]
+    public void Value_of_apt() => Assert.Equal("a b", LinuxConfigFile.Value("APT::X \"a b\";", null, "APT::X"));
+
+    [Fact]
+    public void State_of_the_settings_is_read_in_the_image()
+    {
+        using var root = LinuxRootSamples.Services()
+            .File("/etc/os-release", "ID=ubuntu\nID_LIKE=debian\nVERSION_ID=\"24.04\"\n")
+            .File("/etc/default/grub", "GRUB_TIMEOUT=0\nGRUB_CMDLINE_LINUX_DEFAULT=\"quiet splash\"\n")
+            .File("/etc/default/grub.d/zz-ntlike-settings.cfg", "GRUB_TIMEOUT=\"3\"\nntlike_sans 'splash'\nGRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT mitigations=off\"\n")
+            .File("/usr/lib/sysctl.d/10-magic.conf", "kernel.sysrq = 176\n")
+            .File("/usr/bin/gnome-shell")
+            .File("/usr/share/glib-2.0/schemas/org.gnome.shell.gschema.xml", "<schemalist><schema path=\"/org/gnome/shell/\" id=\"org.gnome.shell\"></schema></schemalist>")
+            .File("/etc/dconf/db/local.d/90-ntlike", "[org/gnome/shell]\ndisabled-extensions=['ding@rastersoft.com', 'x']\n");
+        var reader = new LinuxSettingReader(root, LinuxServiceInventory.Read(root));
+
+        Assert.Equal(new(LinuxSettingState.Applied, "3"), Read("boot.menu-delay"));
+        Assert.Equal(new(LinuxSettingState.Applied, "176"), Read("kernel.sysrq"));
+        Assert.Equal(LinuxSettingState.Applied, Read("boot.no-splash").State);
+        Assert.Equal(LinuxSettingState.Applied, Read("kernel.no-mitigations").State);
+        Assert.Equal(LinuxSettingState.Applied, Read("desktop.no-icons").State);
+        Assert.Equal(LinuxSettingState.NotApplied, Read("dock.remove").State);
+        Assert.Equal(LinuxSettingState.NotApplied, Read("network.disable-ipv6").State);
+        Assert.Equal(LinuxSettingState.Unknown, Read("boot.kernel-arguments").State);
+        Assert.Equal(LinuxSettingState.Irrelevant, Read("security.crypto-policy").State);
+
+        LinuxSettingReading Read(string id) => reader.Read(Catalog.Find(id)!);
+    }
+}
