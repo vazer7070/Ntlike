@@ -27,6 +27,7 @@ internal sealed class LinuxSoftwareRuleCases : IRuleCaseSource
         ["LSOF-111 conditions"] = Of("NTL-LSOF-111", Warning, "conditions", i => i.Conditions = new DeploymentConditions { Models = ["Latitude*"] }),
         ["LSOF-112 build"] = Of("NTL-LSOF-112", Warning, "conditions", i => { i.Moment = LinuxMoment.FirstBoot; i.Conditions = new DeploymentConditions { MinimumBuild = 1 }; }),
         ["LSOF-113 secret"] = Of("NTL-LSOF-113", Warning, "secretArguments", i => { i.Kind = LinuxSoftwareKind.AppImage; i.Source = "outil.AppImage"; i.SecretArguments = SecretValue.FromPlain("x"); }),
+        ["LSOF-114 snapin seulement"] = Of("NTL-LSOF-114", Warning, "snapin", i => i.Snapin = SoftwareSnapin.Only),
     };
 
     private static RuleCase Of(string code, IssueSeverity severity, string property, Action<LinuxSoftwareItem> change) =>

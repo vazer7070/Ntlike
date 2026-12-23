@@ -72,9 +72,9 @@ internal static class FogSnapinPlanner
 
         foreach (var package in packages)
         {
-            var path = $"postSetup.software[{ScriptText.Int(package.Index)}]";
+            var path = package.Path;
             Report(context, package.Issues);
-            if (package.Software.Phase != PostSetupPhase.SetupComplete)
+            if (package.IgnoresPhase)
             {
                 context.Report(IssueSeverity.Warning, "NTL-FOG-035", $"Snapin {ShortText.Quote(package.Name, 40)} : installé une fois par le compte SYSTEM, sans session ouverte.", path + ".phase", "Un snapin ne connaît pas les phases de la post-installation.");
             }
@@ -114,7 +114,7 @@ internal static class FogSnapinPlanner
         Actions =
         [
             new FogSnapinPackAction(
-                new FogSnapinPackJob(package, package.SecretPurpose is null ? null : package.Planned.Execution.SecretText ?? string.Empty),
+                new FogSnapinPackJob(package, package.SecretPurpose is null ? null : package.SecretText ?? string.Empty),
                 WinPath.Combine(root, package.ZipFileName)),
         ],
     };
@@ -122,7 +122,7 @@ internal static class FogSnapinPlanner
     /// <summary>Le fichier d'installation est lisible à cette étape : l'image est alors démontée.</summary>
     private static bool IsAvailable(PlanContext context, FogSnapinPackage package) =>
         package.Source is null
-        || DeploymentSupport.ExpandPath(context, package.Software.Source!, "NTL-FOG-025", $"postSetup.software[{ScriptText.Int(package.Index)}].source") is not null;
+        || DeploymentSupport.ExpandPath(context, package.SourceText!, "NTL-FOG-025", package.Path + ".source") is not null;
 
     private static void Report(PlanContext context, IEnumerable<ValidationIssue> issues)
     {

@@ -364,6 +364,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `items[].successExitCodes` | Codes de sortie d'un succès. |
 | `items[].timeoutMinutes` | Délai maximal en minutes ; 0 = illimité ; par défaut `30`. |
 | `items[].continueOnError` | Un échec n'interrompt pas la suite ; par défaut `true`. |
+| `items[].snapin` | Snapin FOG, si [`deployment.fog`](presets.md#fog) en demande : `withImage` (image et snapin) (par défaut), `only` (snapin seulement), `never` (image seulement). |
 | `items[].enabled` | Pris en compte ; par défaut `true`. |
 
 #### `linux.scripts` : scripts de l'utilisateur
@@ -609,6 +610,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LSOF-111` | Avertissement | Conditions sans effet pendant la construction. |
 | `NTL-LSOF-112` | Avertissement | Condition sur le numéro de build de Windows. |
 | `NTL-LSOF-113` | Avertissement | Arguments secrets lisibles dans l'image. |
+| `NTL-LSOF-114` | Avertissement | Logiciel en snapin seulement, sans snapin demandé dans l'intégration FOG. |
 | `NTL-LSVC-101` | Erreur | Nom d'unité impossible. |
 | `NTL-LSVC-102` | Avertissement | Unité activée et désactivée ou bloquée. |
 | `NTL-LSVC-103` | Avertissement | Service essentiel désactivé ou bloqué. |

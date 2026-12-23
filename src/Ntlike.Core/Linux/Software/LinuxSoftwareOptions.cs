@@ -83,5 +83,8 @@ public sealed class LinuxSoftwareItem
     /// <summary>Un échec n'interrompt pas la suite.</summary>
     public bool ContinueOnError { get; set; } = true;
 
+    /// <summary>Installation par un snapin FOG, si le preset en demande (<c>deployment.fog</c>).</summary>
+    public SoftwareSnapin Snapin { get; set; } = SoftwareSnapin.WithImage;
+
     public bool Enabled { get; set; } = true;
 }

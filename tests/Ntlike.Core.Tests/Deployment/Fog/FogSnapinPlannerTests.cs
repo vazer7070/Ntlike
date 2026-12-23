@@ -109,7 +109,7 @@ public class FogSnapinPlannerTests
 
         Assert.Equal(Script(Deploy.Global(preset)), Script(Deploy.Global(preset, later)));
 
-        static byte[] Script(PlanContext context) => Assert.Single(FogSnapinPackage.List(context)).GeneratedFiles(null).Single(f => f.Name == FogSnapinPackage.ScriptFileName).Content;
+        static byte[] Script(PlanContext context) => Assert.Single(FogSnapinPackage.List(context)).GeneratedFiles(null).Single(f => f.Name == FogWindowsSnapin.ScriptFileName).Content;
     }
 
     [Fact]

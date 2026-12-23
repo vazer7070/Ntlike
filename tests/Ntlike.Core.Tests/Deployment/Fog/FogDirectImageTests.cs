@@ -25,7 +25,12 @@ public sealed class FogDirectImageTests : IDisposable
     [Fact]
     public void Plan_makes_the_disk_and_the_image_while_the_system_is_open_then_sends_it()
     {
-        var plan = Plan(p => p.Linux.Identity.Accounts.Add(new() { Name = "marie", Administrator = true, Password = SecretValue.FromPlain("mot de passe de marie") }));
+        var plan = Plan(p =>
+        {
+            // Le compte de l'installeur n'est pas dans l'image : l'image FOG le reçoit des étapes de fin d'installation.
+            p.Linux.Install.Enabled = true;
+            p.Linux.Identity.Accounts.Add(new() { Name = "marie", Administrator = true, Password = SecretValue.FromPlain("mot de passe de marie") });
+        });
 
         Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
         var names = plan.Steps.Select(Name).ToList();
@@ -39,7 +44,7 @@ public sealed class FogDirectImageTests : IDisposable
         var install = Script(plan, "fog-image-install");
         Assert.Contains("ntl_disk_install fog", install.Body);
         Assert.DoesNotContain("mot de passe de marie", install.Body + string.Join('\n', plan.Steps.SelectMany(s => s.Actions).OfType<HostedAction>().SelectMany(a => a.Details)));
-        Assert.Contains("mot de passe de marie", install.Secrets.Values);
+        Assert.Contains(install.Secrets.Values, v => v.StartsWith("$6$", StringComparison.Ordinal));
         var save = Script(plan, "fog-image-save");
         Assert.Contains("ntl_fog_image \"$NTL_SESSION/disks/fog/disk.raw\" \"$OUTPUT\" 6", save.Body);
         Assert.EndsWith(@"FOG\Images\Postes-Linux", save.HostPaths["OUTPUT"]);
@@ -50,7 +55,7 @@ public sealed class FogDirectImageTests : IDisposable
         var send = plan.Steps.SelectMany(s => s.Actions).OfType<PublishFogImageAction>().Single();
         Assert.Equal("fog capture", send.Command);
         Assert.Equal((FogOperatingSystems.Linux, 1, "5", "Postes-Linux"), (send.Image.OsId, send.Image.ImageTypeId, send.Image.Format, send.Image.Path));
-        Assert.DoesNotContain("secret", send.ToString() + string.Join('\n', send.Details), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("mot-secret", send.ToString() + string.Join('\n', send.Details), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -197,6 +202,7 @@ public sealed class FogDirectImageTests : IDisposable
         var preset = new Preset { Name = "Postes Linux", System = PresetSystem.Linux };
         var fog = preset.Deployment.Fog;
         (fog.Enabled, fog.ServerUrl, fog.ApiToken) = (true, FakeFogServer.ServerUrl, SecretValue.FromPlain("fog_" + new string('a', 128)));
+        fog.InstallClient = false;
         (fog.Ssh.Enabled, fog.Ssh.UserName, fog.Ssh.Password) = (true, "fogadmin", SecretValue.FromPlain("mot-secret"));
         fog.Capture.Enabled = true;
         change(preset);

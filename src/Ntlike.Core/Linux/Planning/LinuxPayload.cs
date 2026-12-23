@@ -24,7 +24,10 @@ public static class LinuxPayload
     }
 
     /// <summary>Fichiers du dossier, avec les conditions, délais, essais et redémarrages des étapes.</summary>
-    public static IReadOnlyList<LinuxFile> Files(LinuxPlanContext context, IEnumerable<LinuxStep> steps)
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="steps">Étapes, dans l'ordre.</param>
+    /// <param name="options">Délais et redémarrages ; null = ceux du premier démarrage du preset.</param>
+    public static IReadOnlyList<LinuxFile> Files(LinuxPlanContext context, IEnumerable<LinuxStep> steps, LinuxFirstBootOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(steps);
@@ -34,7 +37,7 @@ public static class LinuxPayload
                 var script = context.Script(step);
                 return (script, Step(script.Name, step.Title, Options(step)));
             }),
-            context.Options.FirstBoot);
+            options ?? context.Options.FirstBoot);
     }
 
     private static List<LinuxFile> Files(IEnumerable<(LinuxScript Script, string Line)> steps, LinuxFirstBootOptions options)

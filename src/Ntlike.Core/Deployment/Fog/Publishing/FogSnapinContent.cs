@@ -18,7 +18,6 @@ namespace Ntlike.Core.Deployment.Fog.Publishing;
 /// </remarks>
 internal sealed class FogSnapinContent : IDisposable
 {
-    private const string FilesPrefix = PostSetupPaths.StandaloneFilesFolder + "/";
     private const string CommentPrefix = "ntlike:1:";
     private const int BufferSize = 1 << 20;
 
@@ -67,7 +66,7 @@ internal sealed class FogSnapinContent : IDisposable
         try
         {
             var installer = Installer(package, sources, previous);
-            if (installer is null && package.Planned.LocalSource is not null)
+            if (installer is null && package.Source is not null)
             {
                 previous?.Dispose();
                 return null;
@@ -208,21 +207,20 @@ internal sealed class FogSnapinContent : IDisposable
     /// <summary>Fichiers de l'installateur ; vide s'il n'y en a pas, null s'ils manquent.</summary>
     private static List<Entry>? Installer(FogSnapinPackage package, FogSnapinSources sources, ZipArchive? previous)
     {
-        var software = package.Planned;
-        if (software.LocalSource is not null)
+        if (package.Source is not null)
         {
             if (sources.Source is { } source && File.Exists(source))
             {
-                return software.CopyFolder && Path.GetDirectoryName(Path.GetFullPath(source)) is { } folder
-                    ? Folder(folder)
-                    : [FileEntry(software.FileName!, new FileInfo(source))];
+                return package.CopyFolder && Path.GetDirectoryName(Path.GetFullPath(source)) is { } folder
+                    ? Folder(package, folder)
+                    : [FileEntry(package, package.FileName, new FileInfo(source))];
             }
         }
-        else if (software.Download is { } download)
+        else if (package.Download is { } download)
         {
             if (sources.DownloadDirectory is { } directory && SoftwareDownloader.IsComplete(download, directory))
             {
-                return Folder(directory);
+                return package.CopiesDownloadFolder ? Folder(package, directory) : [FileEntry(package, package.FileName, new FileInfo(Path.Combine(directory, download.FileName!)))];
             }
         }
         else
@@ -233,20 +231,20 @@ internal sealed class FogSnapinContent : IDisposable
         return FromPrevious(package, previous);
     }
 
-    private static List<Entry> Folder(string folder)
+    private static List<Entry> Folder(FogSnapinPackage package, string folder)
     {
         var root = new DirectoryInfo(folder);
         var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None, IgnoreInaccessible = false };
-        var entries = root.EnumerateFiles("*", options).Select(f => FileEntry(Relative(f.FullName), f)).ToList();
+        var entries = root.EnumerateFiles("*", options).Select(f => FileEntry(package, Relative(f.FullName), f)).ToList();
         entries.AddRange(root.EnumerateDirectories("*", options)
             .Where(d => !d.EnumerateFileSystemInfos().Any())
-            .Select(d => new Entry(FilesPrefix + Relative(d.FullName) + "/", 0, null)));
+            .Select(d => new Entry(package.FilesPrefix + Relative(d.FullName) + "/", 0, null)));
         return entries;
 
         string Relative(string path) => Path.GetRelativePath(root.FullName, path).Replace('\\', '/');
     }
 
-    private static Entry FileEntry(string name, FileInfo file) => new(FilesPrefix + name, file.Length, () => OpenShared(file.FullName));
+    private static Entry FileEntry(FogSnapinPackage package, string name, FileInfo file) => new(package.FilesPrefix + name, file.Length, () => OpenShared(file.FullName));
 
     private static List<Entry>? FromPrevious(FogSnapinPackage package, ZipArchive? previous)
     {
@@ -256,7 +254,7 @@ internal sealed class FogSnapinContent : IDisposable
         }
 
         var entries = previous.Entries
-            .Where(e => e.FullName.StartsWith(FilesPrefix, StringComparison.Ordinal))
+            .Where(e => e.FullName.StartsWith(package.FilesPrefix, StringComparison.Ordinal))
             .Select(e => new Entry(e.FullName, e.Length, e.FullName.EndsWith('/') ? null : e.Open))
             .ToList();
         return entries.Count == 0 ? null : entries;

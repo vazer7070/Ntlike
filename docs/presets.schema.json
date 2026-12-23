@@ -3178,6 +3178,27 @@
                   "type": "boolean",
                   "default": false
                 },
+                "method": {
+                  "enum": [
+                    "machine",
+                    "direct",
+                    null
+                  ]
+                },
+                "variant": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fileSystem": {
+                  "type": "string",
+                  "default": "ext4"
+                },
+                "swapMb": {
+                  "type": "integer",
+                  "default": 0
+                },
                 "virtualSwitch": {
                   "type": [
                     "string",
@@ -5533,6 +5554,14 @@
                   "continueOnError": {
                     "type": "boolean",
                     "default": true
+                  },
+                  "snapin": {
+                    "enum": [
+                      "withImage",
+                      "only",
+                      "never"
+                    ],
+                    "default": "withImage"
                   },
                   "enabled": {
                     "type": "boolean",

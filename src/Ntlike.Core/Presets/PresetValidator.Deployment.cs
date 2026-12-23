@@ -234,20 +234,25 @@ public static partial class PresetValidator
                 Error("NTL-FOG-115", "deployment.fog.storageGroupId", $"Groupe de stockage FOG {Number(storageGroup)} invalide : 1 ou plus attendu.");
             }
 
+            if (f.InstallClient)
+            {
+                CheckFogClient(f);
+            }
+
+            if (f.GenerateSnapins && !HasSnapin)
+            {
+                Warning("NTL-FOG-117", "deployment.fog.generateSnapins", "Snapins FOG : aucun logiciel à proposer.");
+            }
+
             if (P.System == PresetSystem.Windows)
             {
                 CheckFogWindows(f);
             }
         }
 
-        /// <summary>Client MSI, kit réseau, snapins et capture : propres aux images Windows.</summary>
+        /// <summary>Kit réseau et kit de capture : propres aux images Windows.</summary>
         private void CheckFogWindows(FogOptions f)
         {
-            if (f.InstallClient)
-            {
-                CheckFogClient(f);
-            }
-
             if (f.GenerateIpxeMenu && !NetworkEnabled)
             {
                 Warning("NTL-FOG-116", "deployment.fog.generateIpxeMenu", "L'entrée du menu FOG démarre le kit de déploiement réseau, qui n'est pas activé.");
@@ -266,20 +271,10 @@ public static partial class PresetValidator
                 }
             }
 
-            if (f.GenerateSnapins && !HasSnapin)
-            {
-                Warning("NTL-FOG-117", "deployment.fog.generateSnapins", "Snapins FOG : aucun logiciel à proposer.");
-            }
-
             if (!f.InstallClient && !f.GenerateCaptureKit && !f.GenerateIpxeMenu && !f.GenerateSnapins
                 && f.Publish?.Enabled != true && f.Capture?.Enabled != true && f.ModelDrivers?.Enabled != true)
             {
                 Warning("NTL-FOG-118", "deployment.fog", "Intégration FOG activée sans rien à produire ni à publier.");
-            }
-
-            if (P.System == PresetSystem.Linux)
-            {
-                return;
             }
 
             if (f.GenerateCaptureKit && !Items(P.Registry?.Tweaks).Any(t => string.Equals(t.Item.Trim(), "system.prevent-device-encryption", StringComparison.OrdinalIgnoreCase)))
@@ -369,9 +364,17 @@ public static partial class PresetValidator
                 Error("NTL-FOG-107", "deployment.fog.clientServerAddress", $"Adresse du client {Show(f.ClientServerAddress)} : nom d'hôte ou adresse IP seul attendu.");
             }
 
+            var isLinux = P.System == PresetSystem.Linux;
             if (Has(f.ClientMsiPath))
             {
-                if (!WinPath.GetExtension(f.ClientMsiPath.Trim()).Equals(".msi", StringComparison.OrdinalIgnoreCase))
+                if (isLinux)
+                {
+                    if (WinPath.GetExtension(f.ClientMsiPath.Trim()).ToLowerInvariant() is ".msi" or ".deb" or ".rpm" or ".zip")
+                    {
+                        Error("NTL-FOG-108", msi, $"Client FOG {Show(f.ClientMsiPath)} : {FogClientFile(f)} attendu.");
+                    }
+                }
+                else if (!WinPath.GetExtension(f.ClientMsiPath.Trim()).Equals(".msi", StringComparison.OrdinalIgnoreCase))
                 {
                     Error("NTL-FOG-108", msi, $"Client FOG {Show(f.ClientMsiPath)} : paquet .msi attendu.");
                 }
@@ -381,7 +384,8 @@ public static partial class PresetValidator
                 Error(
                     "NTL-FOG-125",
                     msi,
-                    "Client FOG à installer sans paquet : indiquez le fichier MSI ou son adresse.");
+                    isLinux ? "Client FOG à installer sans programme : indiquez son fichier ou son adresse." : "Client FOG à installer sans paquet : indiquez le fichier MSI ou son adresse.",
+                    isLinux ? "Attendu : " + FogClientFile(f) : null);
             }
             else if (!IsHttpUrl(f.ClientDownloadUrl, out var address))
             {
@@ -402,6 +406,9 @@ public static partial class PresetValidator
                 Error("NTL-FOG-127", "deployment.fog.caFingerprint", "Empreinte de l'autorité de FOG invalide : 64 caractères hexadécimaux attendus (SHA-256).");
             }
         }
+
+        /// <summary>Fichier attendu pour le client d'un système Linux.</summary>
+        private static string FogClientFile(FogOptions f) => f.ClientKind == FogClientKind.Agent ? "programme fog-agent-linux-…" : "SmartInstaller.exe du serveur FOG";
 
         private void CheckFogToken(SecretValue? token, string path, string what)
         {

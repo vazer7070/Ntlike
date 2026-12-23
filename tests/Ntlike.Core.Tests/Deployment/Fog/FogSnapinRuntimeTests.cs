@@ -134,7 +134,7 @@ public sealed class FogSnapinRuntimeTests : IDisposable
         preset.PostSetup.Software.Add(item);
         var package = Assert.Single(FogSnapinPackage.List(Deploy.Global(preset)));
         var zip = _temp.Combine(package.ZipFileName);
-        var secret = package.SecretPurpose is null ? null : package.Planned.Execution.SecretText;
+        var secret = package.SecretPurpose is null ? null : package.SecretText;
         await new FogSnapinPackAction(new FogSnapinPackJob(package, secret), zip).WriteAsync(Local, zip);
 
         // Le client de FOG extrait le paquet dans un dossier du nom du snapin, sous « C:\Program Files (x86)\FOG\tmp ».
@@ -183,7 +183,7 @@ public sealed class FogSnapinRuntimeTests : IDisposable
 
     private (int ExitCode, string Output) RunScript(string folder)
     {
-        var script = Path.Combine(folder, FogSnapinPackage.ScriptFileName);
+        var script = Path.Combine(folder, FogWindowsSnapin.ScriptFileName);
         File.WriteAllText(script, PostSetupSandbox.Redirect(File.ReadAllText(script), null, Logs, _temp.FullName, Doubles.ReplaceLineEndings("\r\n")), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         var temp = Directory.CreateDirectory(_temp.Combine("temp")).FullName;
         var run = PowerShellRunner.RunFile(script, new Dictionary<string, string>

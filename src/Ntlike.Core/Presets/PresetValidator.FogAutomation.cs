@@ -62,7 +62,7 @@ public static partial class PresetValidator
         }
 
         /// <summary>Au moins un logiciel activé peut devenir un snapin.</summary>
-        private bool HasSnapin => Items(P.PostSetup?.Software).Any(s => s.Item is { Enabled: true } and not { Snapin: SoftwareSnapin.Never });
+        private bool HasSnapin => FogSnapinPackage.Any(P);
 
         /// <summary>Le preset demande des snapins : fichiers ou envoi sur le serveur.</summary>
         private bool MakesSnapins => P.Deployment?.Fog is { Enabled: true } fog && (fog.GenerateSnapins || fog.Publish is { Enabled: true, UploadSnapins: true });

@@ -31,13 +31,12 @@ public sealed record FogSnapinPackAction : HostedAction
         get
         {
             var package = _job.Package;
-            var installer = package.Planned switch
+            var installer = package switch
             {
-                { LocalSource: not null, CopyFolder: true } => "Dossier : " + WinPath.GetDirectoryName(package.Source!),
-                { LocalSource: not null } => "Fichier : " + package.Source,
+                { Source: not null, CopyFolder: true } => "Dossier : " + WinPath.GetDirectoryName(package.Source),
+                { Source: not null } => "Fichier : " + package.Source,
                 { Download: { } download } => $"Dossier : {download.Directory} ({download.Origin})",
-                { DisplayUrl: { } url } => "Téléchargé par le poste : " + url,
-                { Item.PackageId: { Length: > 0 } id } => "Téléchargé par le poste : " + id.Trim(),
+                { RemoteSource: { } remote } => "Téléchargé par le poste : " + remote,
                 _ => null,
             };
             return installer is null ? ["Paquet : " + Destination] : ["Paquet : " + Destination, installer];
