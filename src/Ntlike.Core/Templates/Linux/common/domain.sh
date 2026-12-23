@@ -478,7 +478,7 @@ ntl_domain_start() {
 
 # Une tentative.
 ntl_domain_enroll() {
-    local options=() configuration='' code=0
+    local options=() configuration='' text code=0
     if ntl_domain_is method oneTimePassword; then ntl_domain_once; return; fi
     if ntl_domain_is client winbind || ! command -v adcli >/dev/null; then
         # Sous SSSD, net a sa propre configuration : smb.conf reste celui de l'image.
@@ -488,17 +488,24 @@ ntl_domain_enroll() {
             options+=("--configfile=$configuration")
         fi
         [ -z "${NTL_DOM[server]:-}" ] || options+=(-S "${NTL_DOM[server]}")
-        options+=(-U "${NTL_DOM[account]}" dnshostname="${NTL_DOM[fqdn]}" osName="$(ntl_domain_system NAME)" osVer="$(ntl_domain_system VERSION_ID)")
+        options+=(-U "${NTL_DOM[account]}" dnshostname="${NTL_DOM[fqdn]}")
         [ -z "${NTL_DOM[path]:-}" ] || options+=(createcomputer="${NTL_DOM[path]}")
         if ! ntl_domain_is dynamicDns; then options+=(--no-dns-updates); fi
-        # net relit le mot de passe à chaque connexion, dans le descripteur nommé par PASSWD_FD.
-        # shellcheck disable=SC2153
-        PASSWD_FD=3 LC_ALL=C net ads join "${options[@]}" "${NTL_DOM_JOIN[@]}" 3< <(while printf '%s\n' "$PASSWORD"; do :; done 2>/dev/null) || code=$?
+        text=$(ntl_domain_net "${options[@]}" osName="$(ntl_domain_system NAME)" osVer="$(ntl_domain_system VERSION_ID)" 2>&1) || code=$?
+        printf '%s\n' "$text"
+        # Un compte qui a le seul droit de créer des ordinateurs n'écrit pas le nom du système dans l'annuaire.
+        if [ "$code" -ne 0 ] && [[ $text == *'os attributes'* ]]; then code=0; ntl_domain_net "${options[@]}" || code=$?; fi
         [ -z "$configuration" ] || rm -f -- "$configuration"
         return "$code"
     fi
     [ -z "${NTL_DOM[unit]:-}" ] || options+=(--domain-ou="${NTL_DOM[unit]}")
+    # shellcheck disable=SC2153
     printf '%s' "$PASSWORD" | ntl_domain_adcli join --login-type=user --login-user="${NTL_DOM[account]}" --stdin-password "${options[@]}"
+}
+
+# ntl_domain_net ARGUMENT… : net relit le mot de passe à chaque connexion, dans le descripteur nommé par PASSWD_FD.
+ntl_domain_net() {
+    PASSWD_FD=3 LC_ALL=C net ads join "$@" "${NTL_DOM_JOIN[@]}" 3< <(while printf '%s\n' "$PASSWORD"; do :; done 2>/dev/null)
 }
 
 ntl_domain_system() { sed -nE "s/^$1=\"?([^\"]*)\"?\$/\1/p" /etc/os-release | head -n 1; }
