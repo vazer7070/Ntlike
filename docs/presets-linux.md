@@ -360,7 +360,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `items[].embed` | Télécharge pendant la construction ; le poste n'a plus besoin du réseau ; par défaut `true`. |
 | `items[].conditions` | [Conditions](presets.md) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. |
 | `items[].detection` | Commande qui réussit si le logiciel est déjà présent (`command -v outil`). |
-| `items[].restartAfter` | Redémarrage après l'installation, au premier démarrage seulement : `atEnd` (aucun redémarrage après l'élément ; celui qu'il demande (3010, 1641) a lieu à la fin de SetupComplete) (par défaut), `whenRequested` (redémarre après l'élément s'il le demande (codes 3010 et 1641)), `always` (redémarre toujours après l'élément, sauf s'il échoue ou s'il est ignoré). |
+| `items[].restartAfter` | Redémarrage après l'installation, au premier démarrage seulement : `atEnd` (après toutes les étapes, si l'une d'elles le demande) (par défaut), `whenRequested` (aussitôt, si l'installation crée `/run/reboot-required`), `always` (aussitôt, sauf si l'installation échoue ou est ignorée). La suite reprend après le redémarrage. |
 | `items[].successExitCodes` | Codes de sortie d'un succès. |
 | `items[].timeoutMinutes` | Délai maximal en minutes ; 0 = illimité ; par défaut `30`. |
 | `items[].continueOnError` | Un échec n'interrompt pas la suite ; par défaut `true`. |
@@ -378,7 +378,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `items[].arguments` | Arguments, découpés comme par un shell, sans développer variables ni motifs. |
 | `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, tels quels, ou s'ajoutent à la fin, découpés. |
 | `items[].conditions` | [Conditions](presets.md) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. |
-| `items[].restartAfter` | Redémarrage après le script, au premier démarrage seulement : `atEnd` (aucun redémarrage après l'élément ; celui qu'il demande (3010, 1641) a lieu à la fin de SetupComplete) (par défaut), `whenRequested` (redémarre après l'élément s'il le demande (codes 3010 et 1641)), `always` (redémarre toujours après l'élément, sauf s'il échoue ou s'il est ignoré). |
+| `items[].restartAfter` | Redémarrage après le script, au premier démarrage seulement : `atEnd` (après toutes les étapes, si l'une d'elles le demande) (par défaut), `whenRequested` (aussitôt, si le script le demande), `always` (aussitôt, sauf si le script échoue ou est ignoré). La suite reprend après le redémarrage. |
 | `items[].needsNetwork` | Le script a besoin d'Internet. |
 | `items[].successExitCodes` | Codes de sortie d'un succès. Au premier démarrage, `3010`, `1641` et la création de `/run/reboot-required` demandent un redémarrage. |
 | `items[].timeoutMinutes` | Délai maximal en minutes ; 0 = illimité ; par défaut `60`. |

@@ -92,6 +92,17 @@ internal sealed class LinuxStepTrial : IDisposable
         return (process.ExitCode, text);
     }
 
+    /// <summary>Exécute des fonctions des étapes avec de faux outils, donnés avant elles.</summary>
+    public static string Functions(string tools, string commands)
+    {
+        var file = Path.GetTempFileName();
+        File.WriteAllText(file, LinuxShell.Common() + "\nNTL_FAMILY=debian NTL_MOMENT=image\n" + tools + "\n" + commands);
+        var (code, text) = Bash($"bash -eu '{file}'");
+        File.Delete(file);
+        Assert.True(code == 0, text);
+        return text;
+    }
+
     public void Dispose()
     {
         Directory.Delete(_session, recursive: true);

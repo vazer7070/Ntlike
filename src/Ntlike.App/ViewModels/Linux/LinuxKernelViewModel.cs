@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ntlike.App.Services;
 using Ntlike.App.Services.Desktop;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.ViewModels.Desktop;
@@ -42,8 +43,8 @@ public sealed partial class LinuxKernelViewModel : LinuxSectionViewModel<LinuxKe
     [NotifyPropertyChangedFor(nameof(HasKernels))]
     private IReadOnlyList<LinuxKernelRow> _kernels = [];
 
-    public LinuxKernelViewModel(AdditionServices services, LinuxContents contents, IPlanInputs inputs)
-        : base(services, contents, inputs, "linux.kernel")
+    public LinuxKernelViewModel(AdditionServices services, LinuxContents contents, IPlanInputs inputs, ActivityLog log)
+        : base(services, contents, inputs, log, "linux.kernel")
     {
         Install = Fields.Names("install", new RowNames("Noyaux à ajouter", () => Kernel.Install, OnChanged)
         {

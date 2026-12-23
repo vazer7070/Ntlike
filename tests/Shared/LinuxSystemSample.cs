@@ -17,6 +17,12 @@ internal static class LinuxSystemSample
         Variants = [new LinuxVariant { Id = "ubuntu-desktop", Name = "Ubuntu Desktop", Layers = ["minimal"], IsDefault = true }],
     };
 
+    /// <summary>La même image, avec deux systèmes.</summary>
+    public static LinuxImageInfo TwoSystems { get; } = Image with
+    {
+        Variants = [.. Image.Variants, new LinuxVariant { Id = "ubuntu-minimal", Name = "Ubuntu minimal", Layers = ["minimal"] }],
+    };
+
     public static FakeLinuxRoot Create()
     {
         var root = new FakeLinuxRoot()

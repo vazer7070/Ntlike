@@ -71,7 +71,7 @@ ntl_kernel_owned() {
                     *-"$version" | *-"$version"-common) NTL_FOUND+=("$name") ;;
                     *-"${base:-?}" | *-"${base:-?}"-common) NTL_FOUND+=("$name") ;;
                 esac
-            done < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'linux-*' 2>/dev/null | sed -nE 's/^installed (linux-(image|modules|main-modules|headers|tools|cloud-tools|buildinfo|kbuild)-.*)$/\1/p')
+            done < <(dpkg-query -W -f '${db:Status-Status} ${Package}\n' 'linux-*' 2>/dev/null | sed -nE 's/^installed (linux-([a-z0-9.]+-)*(image|modules|main-modules|headers|tools|cloud-tools|buildinfo|kbuild)-.*)$/\1/p')
             ;;
         redhat | suse)
             while IFS= read -r name; do NTL_FOUND+=("$name"); done < <(
@@ -146,6 +146,10 @@ ntl_kernel_remove_one() {
             arch) pacman -Rdd --noconfirm "${NTL_FOUND[@]}" ;;
         esac
     fi
+    # Entrées du menu (BLS) que le retrait du paquet a laissées.
+    for name in /boot/loader/entries/*.conf /efi/loader/entries/*.conf /boot/efi/loader/entries/*.conf; do
+        if [ -f "$name" ] && grep -qE "^version[[:space:]]+${version//./\\.}[[:space:]]*$" "$name"; then unlink "$name"; fi
+    done
     # Modules construits ou copiés pour cette version, initramfs.
     if [ -d "/usr/lib/modules/${version:?}" ]; then rm -rf --one-file-system -- "/usr/lib/modules/${version:?}"; fi
     for name in "/boot/initrd.img-$version" "/boot/initramfs-$version.img" "/boot/initrd-$version" /boot/{vmlinuz,config,System.map}-"$version"; do if [ -f "$name" ]; then unlink "$name"; fi; done
@@ -326,14 +330,22 @@ ntl_kernel_file() {
 
 # ntl_kernel_initramfs MODULE… : modules présents dès l'initramfs, quel que soit l'outil qui le fait.
 ntl_kernel_initramfs() {
-    local name
+    local name found=''
     [ $# -gt 0 ] || return 0
     if [ -d /etc/initramfs-tools ]; then
+        found=1
         touch /etc/initramfs-tools/modules
         for name in "$@"; do grep -qxF -- "$name" /etc/initramfs-tools/modules || printf '%s\n' "$name" >>/etc/initramfs-tools/modules; done
     fi
-    if [ -d /etc/dracut.conf.d ] || command -v dracut >/dev/null; then ntl_kernel_line /etc/dracut.conf.d/90-ntlike.conf "add_drivers+=\" $* \""; fi
-    if [ -f /etc/mkinitcpio.conf ]; then ntl_kernel_line /etc/mkinitcpio.conf.d/ntlike.conf "MODULES+=($*)"; fi
+    if [ -d /etc/dracut.conf.d ] || command -v dracut >/dev/null; then
+        found=1
+        ntl_kernel_line /etc/dracut.conf.d/90-ntlike.conf "add_drivers+=\" $* \""
+    fi
+    if [ -f /etc/mkinitcpio.conf ]; then
+        found=1
+        ntl_kernel_line /etc/mkinitcpio.conf.d/ntlike.conf "MODULES+=($*)"
+    fi
+    [ -n "$found" ] || ntl_warn "Aucun outil d'initramfs dans ce système : modules non ajoutés"
 }
 
 # ntl_kernel_line FICHIER LIGNE : ajoutée si elle n'y est pas.
