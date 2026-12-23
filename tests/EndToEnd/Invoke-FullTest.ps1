@@ -117,7 +117,7 @@ if (Test-Path -LiteralPath $iso) {
             $failures += $LASTEXITCODE
         }
         $machine = @{ Preset = $preset; ReportDirectory = $report; WorkDirectory = (Join-Path $WorkDirectory 'machine'); TimeoutMinutes = $InstallTimeoutMinutes; MemoryMegabytes = $(if ($Domain) { 3584 } else { 4096 }) }
-        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -Iso $iso
+        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -Iso $iso -LateNetwork
         $failures += $LASTEXITCODE
         $virtualDisk = Join-Path $workspace 'Output\essai.vhdx'
         if (Test-Path -LiteralPath $virtualDisk) {

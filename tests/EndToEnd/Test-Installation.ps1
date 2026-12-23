@@ -2,7 +2,8 @@
 .SYNOPSIS
   Installe l'ISO produite dans une machine virtuelle Hyper-V, sans intervention, puis contrôle le poste obtenu.
   Avec -VirtualDisk, la machine démarre directement sur le disque virtuel produit (ouvert en lecture seule).
-  Avec -WithoutNetwork, elle n'a aucune carte réseau raccordée : seule la fin de l'installation, sans personne, est contrôlée.
+  Avec -LateNetwork, sa carte réseau n'est raccordée qu'à la fin de la configuration de Windows : aucune page ne doit réclamer Internet.
+  Avec -WithoutNetwork, elle n'est jamais raccordée : seule la fin de l'installation, sans personne, est contrôlée.
 .DESCRIPTION
   La machine n'a ni TPM ni démarrage sécurisé exigé : le contournement des vérifications de Windows 11 est donc essayé pour de vrai.
   Le poste est interrogé par PowerShell Direct avec le compte créé par le fichier de réponses.
@@ -18,6 +19,7 @@ param(
     [Parameter(Mandatory)] [string] $ReportDirectory,
     [int] $TimeoutMinutes = 60,
     [int] $MemoryMegabytes = 4096,
+    [switch] $LateNetwork,
     [switch] $WithoutNetwork,
     [switch] $KeepMachine
 )
@@ -82,7 +84,8 @@ $readState = {
         Done = (Test-Path -LiteralPath $result) -and -not ([IO.File]::ReadAllText($result) | ConvertFrom-Json).restartPending
         User = "$((Get-CimInstance Win32_ComputerSystem).UserName)"
         Uptime = ((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).TotalMinutes
-        Setup = [bool](Get-ItemProperty 'HKLM:\SYSTEM\Setup').OOBEInProgress -or (Test-Path 'C:\Windows\Setup\NTLike\State\PostSetup.resume.json')
+        Configuring = [bool](Get-ItemProperty 'HKLM:\SYSTEM\Setup').OOBEInProgress
+        Setup = Test-Path -LiteralPath 'C:\Windows\Setup\NTLike\State\PostSetup.resume.json'
         Count = $logon.AutoLogonCount
         Kept = $logon.NTLikeAutoLogonCount
         AutoLogon = 'actif {0}, reste {1}, mis de côté {2}, compte {3}\{4}, mot de passe {5}' -f $logon.AutoAdminLogon, $logon.AutoLogonCount, $logon.NTLikeAutoLogonCount, $logon.DefaultDomainName, $logon.DefaultUserName, $(if ($logon.PSObject.Properties['DefaultPassword']) { 'présent' } else { 'absent' })
@@ -141,7 +144,8 @@ try {
     if (Test-Path -LiteralPath $disk) { Remove-Item -LiteralPath $disk -Force }
     if ($VirtualDisk) { New-VHD -Path $disk -ParentPath $VirtualDisk -Differencing | Out-Null } else { New-VHD -Path $disk -SizeBytes 100GB -Dynamic | Out-Null }
     $MemoryMegabytes = Get-VmMemory $MemoryMegabytes
-    $network = if ($WithoutNetwork) { @{} } else { @{ SwitchName = $script:NetworkName } }
+    $network = if ($WithoutNetwork -or $LateNetwork) { @{} } else { @{ SwitchName = $script:NetworkName } }
+    $unplugged = [bool]$LateNetwork -and -not $WithoutNetwork
     New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -Path $WorkDirectory @network | Out-Null
     Set-VM -Name $name -ProcessorCount ([Environment]::ProcessorCount) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
     if (-not $VirtualDisk) { Add-VMDvdDrive -VMName $name -Path $Iso }
@@ -156,6 +160,7 @@ try {
     $lastPicture = [datetime]::MinValue
     $lastState = ''
     $lastLogon = ''
+    $lastRefusal = ''
     $closed = New-Object System.Collections.Generic.List[string]
     $withoutAddress = $null
     while ((Get-Date) -lt $limit) {
@@ -173,9 +178,16 @@ try {
             $lastSession = Get-Date
             $logon = "utilisateur « $($guest.User) », ouverture automatique : $($guest.AutoLogon)"
             if ($logon -ne $lastLogon) { Write-Host ('{0,5:N1} min : {1}' -f $minutes, $logon); $lastLogon = $logon }
-            if (-not $session) { $session = $true; Write-Host ('{0,5:N1} min : session PowerShell ouverte avec le compte {1}' -f $minutes, $account); Show-Screen 'session' -Always }
+            if (-not $session) { $session = $true; $firstSession = $minutes; Write-Host ('{0,5:N1} min : session PowerShell ouverte avec le compte {1}' -f $minutes, $account); Show-Screen 'session' -Always }
+            if ($unplugged -and ($minutes - $firstSession -ge 10 -or -not $guest.Configuring)) {
+                Show-Screen 'raccordement' -Always
+                Connect-VMNetworkAdapter -VMName $name -SwitchName $script:NetworkName
+                $unplugged = $false
+                Write-Host ('{0,5:N1} min : carte réseau raccordée' -f $minutes)
+                Confirm-That 'Configuration de Windows terminée sans réseau' { if ($guest.Configuring) { 'encore en cours après 10 minutes' } else { $true } }
+            }
             if ($done) { Write-Host ('{0,5:N1} min : première ouverture de session terminée' -f $minutes); break }
-            if (-not ($guest.User -or $guest.Setup) -and $guest.Uptime -ge 5) {
+            if (-not ($guest.User -or $guest.Configuring -or $guest.Setup) -and $guest.Uptime -ge 5) {
                 # Un poste sans personne resterait là : l'échec est noté, puis l'essai fait ouvrir la session pour contrôler la suite.
                 Write-Host ('{0,5:N1} min : aucune session ouverte 5 minutes après le démarrage' -f $minutes)
                 Show-Screen 'session-fermee' -Always
@@ -193,6 +205,7 @@ try {
         }
         catch {
             if (-not $session) {
+                if ($_.Exception.Message -ne $lastRefusal) { $lastRefusal = $_.Exception.Message; Write-Host ('{0,5:N1} min : pas encore de session ({1})' -f $minutes, $lastRefusal) }
                 # Une adresse 169.254 signale un réseau d'essai en panne : inutile d'attendre la fin du délai.
                 $address = try { "$((Get-GuestIdentity).NetworkAddressIPv4)" } catch { '' }
                 if ($WithoutNetwork -or $address -notlike '*169.254.*') { $withoutAddress = $null; continue }
