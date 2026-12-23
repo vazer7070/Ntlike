@@ -1,0 +1,1775 @@
+{
+  "schemaVersion": 1,
+  "remove": [
+    {
+      "id": "accessibility",
+      "name": "Accessibilité",
+      "category": "Bureau",
+      "risk": "caution",
+      "notes": "Plus de lecteur d'écran, de plage braille ni de clavier à l'écran.",
+      "packages": {
+        "debian": [
+          "orca", "brltty*", "xbrlapi", "speech-dispatcher*", "espeak-ng*", "espeakup*", "onboard*", "magnus", "mousetweaks", "kmouth",
+          "kmousetool", "kmag", "gnome-accessibility-themes", "sound-icons"
+        ],
+        "fedora": ["orca", "brltty*", "speech-dispatcher*", "espeak-ng", "espeakup", "onboard", "magnus", "mousetweaks", "kmouth", "kmousetool", "kmag"],
+        "suse": ["orca", "brltty*", "speech-dispatcher*", "espeak-ng", "onboard", "mousetweaks", "kmouth", "kmousetool", "kmag"],
+        "arch": ["orca", "brltty", "speech-dispatcher", "espeak-ng", "espeakup", "onboard", "mousetweaks", "kmouth", "kmousetool", "kmag"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 307 Mo au plus"
+    },
+    {
+      "id": "app-store",
+      "name": "Magasin d'applications",
+      "category": "Mises à jour et magasins",
+      "risk": "caution",
+      "notes": "Les logiciels s'installent en ligne de commande.",
+      "packages": {
+        "debian": [
+          "gnome-software", "gnome-software-common", "gnome-software-plugin-*", "plasma-discover", "plasma-discover-common",
+          "plasma-discover-backend-*", "mintinstall", "software-boutique"
+        ],
+        "fedora": ["gnome-software", "gnome-software-*", "plasma-discover", "plasma-discover-*"],
+        "suse": ["gnome-software", "gnome-software-*", "discover", "discover-lang", "discover-backend-*", "discover6*"],
+        "arch": ["gnome-software", "discover"]
+      },
+      "snaps": ["snap-store", "firmware-updater"],
+      "source": "présent dans 7 images Ubuntu mesurées, 13 Mo au plus"
+    },
+    {
+      "id": "arm-firmware",
+      "name": "Micrologiciels d'ordinateurs ARM",
+      "category": "Matériel",
+      "risk": "safe",
+      "packages": {
+        "debian": ["firmware-qcom-soc"],
+        "fedora": ["qcom-firmware"],
+        "suse": ["kernel-firmware-qcom", "kernel-firmware-media"],
+        "arch": ["linux-firmware-qcom"]
+      },
+      "exclude": [
+        "/usr/lib/firmware/qcom", "/usr/lib/firmware/meson", "/usr/lib/firmware/arm", "/usr/lib/firmware/rcar_gen4*",
+        "/usr/lib/firmware/r8a779x*", "/usr/lib/firmware/s5p-mfc*", "/usr/lib/firmware/mediatek/mt8*"
+      ],
+      "architectures": ["amd64", "x86_64"],
+      "source": "chemins vérifiés dans les index Contents d'Ubuntu 24.04 et 26.04 ; par fichiers et non par paquets, car le retrait d'un linux-firmware-* d'Ubuntu 26.04 emporterait tous les autres ; noms rpm et pacman non vérifiés dans un dépôt"
+    },
+    {
+      "id": "asian-input",
+      "name": "Saisie du chinois, du japonais et du coréen",
+      "category": "Langues et documentation",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "ibus-libpinyin", "ibus-chewing", "ibus-table*", "ibus-mozc", "ibus-hangul", "ibus-anthy", "ibus-m17n", "ibus-unikey", "mozc-*",
+          "fcitx", "fcitx-*", "fcitx5", "fcitx5-*", "libpinyin*", "m17n-db", "anthy*", "libchewing3*", "libopencc*"
+        ],
+        "fedora": ["ibus-libpinyin", "ibus-chewing", "ibus-table*", "ibus-anthy", "ibus-hangul", "ibus-m17n", "ibus-typing-booster", "fcitx5*"],
+        "suse": ["ibus-libpinyin", "ibus-chewing", "ibus-table*", "ibus-mozc", "ibus-hangul", "ibus-m17n", "fcitx5*", "mozc*"],
+        "arch": ["ibus-libpinyin", "ibus-chewing", "ibus-table*", "ibus-hangul", "ibus-anthy", "fcitx5*"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 11 images Ubuntu mesurées, 360 Mo au plus"
+    },
+    {
+      "id": "automatic-updates",
+      "name": "Mises à jour automatiques",
+      "category": "Mises à jour et magasins",
+      "risk": "risky",
+      "notes": "Les correctifs de sécurité ne s'installent plus seuls.",
+      "packages": {
+        "debian": ["unattended-upgrades"],
+        "fedora": ["dnf-automatic", "dnf5-plugin-automatic", "PackageKit-cron"],
+        "suse": ["yast2-online-update-configuration"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 0 Mo au plus"
+    },
+    {
+      "id": "backup",
+      "name": "Sauvegarde",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["deja-dup*", "duplicity", "timeshift", "backintime*", "mintbackup", "kup-backup"],
+        "fedora": ["deja-dup*", "duplicity", "timeshift", "backintime*", "kup"],
+        "suse": ["deja-dup*", "duplicity", "backintime*", "kup"],
+        "arch": ["deja-dup", "duplicity", "timeshift", "kup"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 13 images Ubuntu mesurées, 43 Mo au plus"
+    },
+    {
+      "id": "bittorrent",
+      "name": "BitTorrent",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["transmission*", "ktorrent*", "qbittorrent*", "deluge*"],
+        "fedora": ["transmission*", "ktorrent*", "qbittorrent*", "deluge*"],
+        "suse": ["transmission*", "ktorrent*", "qbittorrent*", "deluge*"],
+        "arch": ["transmission-*", "ktorrent", "qbittorrent", "deluge*"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 13 images Ubuntu mesurées, 16 Mo au plus"
+    },
+    {
+      "id": "bluetooth",
+      "name": "Bluetooth",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Souris, claviers et casques Bluetooth ne fonctionnent plus.",
+      "packages": {
+        "debian": [
+          "bluez", "bluez-cups", "bluez-firmware", "bluez-obexd", "bluez-tools", "gnome-bluetooth-sendto", "blueman*", "bluedevil",
+          "pulseaudio-module-bluetooth", "indicator-bluetooth", "ayatana-indicator-bluetooth"
+        ],
+        "fedora": ["bluez", "bluez-cups", "bluez-obexd", "bluez-tools", "blueman*", "bluedevil*", "pulseaudio-module-bluetooth"],
+        "suse": ["bluez", "bluez-cups", "bluez-auto-enable-devices", "blueman*", "bluedevil*"],
+        "arch": ["bluez", "bluez-utils", "bluez-cups", "blueman", "bluedevil"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 1334 Mo au plus ; emporte kubuntu-desktop, budgie-desktop, nemo, update-manager"
+    },
+    {
+      "id": "boot-usb-creator",
+      "name": "Création de clés de démarrage",
+      "category": "Bureau",
+      "risk": "safe",
+      "packages": {
+        "debian": ["usb-creator-gtk", "usb-creator-kde", "usb-creator-common", "mintstick", "gnome-multi-writer"],
+        "fedora": ["mediawriter", "gnome-multi-writer"],
+        "suse": ["imagewriter", "gnome-multi-writer"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 12 images Ubuntu mesurées, 1 Mo au plus"
+    },
+    {
+      "id": "camera",
+      "name": "Caméra",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["cheese", "gnome-snapshot", "kamoso", "guvcview", "webcamoid*"],
+        "fedora": ["cheese", "snapshot", "kamoso", "guvcview"],
+        "suse": ["cheese", "snapshot", "kamoso", "guvcview"],
+        "arch": ["cheese", "snapshot", "kamoso", "guvcview"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 8 images Ubuntu mesurées, 42 Mo au plus"
+    },
+    {
+      "id": "chat",
+      "name": "Discussion et partage avec le téléphone",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["pidgin", "hexchat*", "neochat", "polari", "konversation", "kdeconnect", "gnome-shell-extension-gsconnect*", "warpinator*"],
+        "fedora": ["pidgin", "hexchat*", "neochat", "polari", "konversation", "kde-connect*", "kdeconnectd", "gnome-shell-extension-gsconnect"],
+        "suse": ["pidgin", "hexchat*", "neochat", "polari", "konversation", "kdeconnect-kde*"],
+        "arch": ["pidgin", "hexchat", "neochat", "polari", "konversation", "kdeconnect"]
+      },
+      "source": "présent dans 7 images Ubuntu mesurées, 57 Mo au plus"
+    },
+    {
+      "id": "cloud-init",
+      "name": "cloud-init",
+      "category": "Système",
+      "risk": "risky",
+      "notes": "Les clés SSH et les réglages donnés à l'installateur ne s'appliquent plus au premier démarrage.",
+      "packages": {
+        "debian": [
+          "cloud-init", "cloud-init-base", "cloud-guest-utils", "cloud-initramfs-copymods", "cloud-initramfs-dyn-netconf", "cloud-image-utils",
+          "ec2-hibinit-agent"
+        ],
+        "fedora": ["cloud-init", "cloud-utils-growpart"],
+        "suse": ["cloud-init*", "growpart*"],
+        "arch": ["cloud-init", "cloud-guest-utils"]
+      },
+      "files": ["/etc/cloud", "/var/lib/cloud"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 16 images Ubuntu mesurées, 46 Mo au plus ; emporte ubuntu-server"
+    },
+    {
+      "id": "desktop-help",
+      "name": "Aide du bureau",
+      "category": "Langues et documentation",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "gnome-user-docs*", "ubuntu-docs", "yelp", "yelp-xsl", "khelpcenter", "libreoffice-help-*", "kubuntu-docs", "xubuntu-docs",
+          "gnome-user-guide", "example-content*", "mate-user-guide*"
+        ],
+        "fedora": ["gnome-user-docs", "yelp", "yelp-xsl", "khelpcenter", "libreoffice-help-*"],
+        "suse": ["gnome-user-docs*", "yelp*", "khelpcenter*", "opensuse-manuals*"],
+        "arch": ["gnome-user-docs", "yelp", "yelp-xsl", "khelpcenter"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 557 Mo au plus ; emporte ubuntu-desktop-minimal, ubuntu-desktop"
+    },
+    {
+      "id": "development",
+      "name": "Outils de développement",
+      "category": "Système",
+      "risk": "caution",
+      "notes": "Les pilotes DKMS ne se compilent plus.",
+      "packages": {
+        "debian": [
+          "gcc", "gcc-[0-9]*", "g++", "g++-[0-9]*", "make", "build-essential", "dpkg-dev", "git", "git-man", "dkms", "sysprof", "d-spy",
+          "lintian", "devscripts"
+        ],
+        "fedora": ["gcc", "gcc-c++", "make", "git", "git-core*", "dkms", "sysprof", "d-spy", "cmake", "autoconf", "automake", "rpm-build"],
+        "suse": ["gcc", "gcc[0-9]*", "make", "git", "git-*", "dkms", "sysprof", "patterns-devel-*"],
+        "arch": ["base-devel", "gcc", "make", "git", "dkms", "sysprof"]
+      },
+      "keep": ["gcc-*-base"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04 ; présent dans 18 images Ubuntu mesurées, 687 Mo au plus ; emporte ubuntu-server"
+    },
+    {
+      "id": "directory-sssd",
+      "name": "Connexion à un domaine (SSSD)",
+      "category": "Réseau",
+      "risk": "risky",
+      "notes": "Plus de jonction à Active Directory ni à LDAP.",
+      "packages": {
+        "debian": ["sssd", "sssd-*", "libpam-sss", "libnss-sss", "libsss-sudo", "adcli", "realmd", "ldap-utils", "adsys", "winbind"],
+        "fedora": ["sssd", "sssd-*", "adcli", "realmd", "openldap-clients", "samba-winbind*"],
+        "suse": ["sssd", "sssd-*", "adcli", "realmd", "openldap2-client", "samba-winbind"],
+        "arch": ["sssd"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 9 images Ubuntu mesurées, 11 Mo au plus"
+    },
+    {
+      "id": "disc-burning",
+      "name": "Gravure de disques",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["brasero", "k3b*", "xfburn"],
+        "fedora": ["brasero", "k3b*", "xfburn"],
+        "suse": ["brasero", "k3b*", "xfburn"],
+        "arch": ["brasero", "k3b", "xfburn"]
+      },
+      "source": "présent dans 5 images Ubuntu mesurées, 18 Mo au plus"
+    },
+    {
+      "id": "error-reports",
+      "name": "Rapports d'erreurs et statistiques",
+      "category": "Confidentialité",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "apport", "apport-gtk", "apport-kde", "apport-noui", "apport-symptoms", "apport-core-dump-handler", "whoopsie", "ubuntu-report",
+          "kerneloops", "popularity-contest", "reportbug", "mintreport"
+        ],
+        "fedora": ["abrt*", "gnome-abrt", "reportd"],
+        "arch": ["pkgstats"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 33 Mo au plus ; emporte ubuntu-server, kubuntu-desktop, update-manager"
+    },
+    {
+      "id": "file-sharing",
+      "name": "Partages Windows et NFS",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Les partages ne se montent plus par fstab ; ce poste ne partage plus de dossiers.",
+      "packages": {
+        "debian": [
+          "samba", "samba-common-bin", "smbclient", "cifs-utils", "nautilus-share", "caja-share", "nemo-share", "kdenetwork-filesharing",
+          "nfs-common", "nfs-kernel-server", "rygel", "rygel-*", "minidlna"
+        ],
+        "fedora": ["samba", "samba-client", "cifs-utils", "nfs-utils", "rygel", "minidlna", "kdenetwork-filesharing"],
+        "suse": ["samba", "samba-client", "cifs-utils", "nfs-client", "nfs-kernel-server", "rygel", "kdenetwork-filesharing"],
+        "arch": ["samba", "smbclient", "cifs-utils", "nfs-utils", "rygel", "kdenetwork-filesharing"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 82 Mo au plus"
+    },
+    {
+      "id": "fingerprint-smartcard",
+      "name": "Lecteur d'empreintes et carte à puce",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Plus d'ouverture de session par empreinte ou par carte.",
+      "packages": {
+        "debian": ["fprintd", "libpam-fprintd", "pcscd", "opensc", "opensc-pkcs11", "libccid"],
+        "fedora": ["fprintd", "fprintd-pam", "pcsc-lite", "pcsc-lite-ccid", "opensc"],
+        "suse": ["fprintd", "fprintd-pam", "pcsc-lite", "pcsc-ccid", "opensc"],
+        "arch": ["fprintd", "pcsclite", "opensc", "ccid"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 7 images Ubuntu mesurées, 2 Mo au plus"
+    },
+    {
+      "id": "firmware-update",
+      "name": "Mise à jour du BIOS et des micrologiciels",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Plus de mise à jour du BIOS depuis Linux.",
+      "packages": {
+        "debian": ["fwupd", "fwupd-signed", "fwupd-unsigned", "gnome-firmware*", "plasma-discover-backend-fwupd", "gnome-software-plugin-fwupd"],
+        "fedora": ["fwupd", "fwupd-efi", "fwupd-plugin-*", "gnome-firmware"],
+        "suse": ["fwupd", "fwupd-lang", "fwupd-efi", "gnome-firmware"],
+        "arch": ["fwupd", "fwupd-efi", "gnome-firmware"]
+      },
+      "snaps": ["firmware-updater"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 52 Mo au plus"
+    },
+    {
+      "id": "flatpak",
+      "name": "Flatpak et ses applications",
+      "category": "Mises à jour et magasins",
+      "risk": "caution",
+      "packages": {
+        "debian": ["flatpak", "gnome-software-plugin-flatpak", "plasma-discover-backend-flatpak"],
+        "fedora": ["flatpak", "plasma-discover-flatpak"],
+        "suse": ["flatpak", "discover-backend-flatpak", "discover6-backend-flatpak"],
+        "arch": ["flatpak"]
+      },
+      "flatpaks": ["*"],
+      "files": ["/var/lib/flatpak"],
+      "source": "dossier d'installation de flatpak(1) ; retrait essayé avec un dépôt local dans ubuntu-server-26.04"
+    },
+    {
+      "id": "games",
+      "name": "Jeux",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "aisleriot", "gnome-2048", "gnome-chess", "gnome-klotski", "gnome-mahjongg", "gnome-mines", "gnome-nibbles", "gnome-robots",
+          "gnome-sudoku", "gnome-taquin", "gnome-tetravex", "four-in-a-row", "five-or-more", "hitori", "iagno", "lightsoff", "quadrapassel",
+          "swell-foop", "tali", "kmahjongg", "kmines", "kpat", "ksudoku", "kshisen", "sgt-launcher", "sgt-puzzles", "2048-qt", "gnome-games",
+          "kdegames", "gamemode*"
+        ],
+        "fedora": [
+          "aisleriot", "gnome-2048", "gnome-chess", "gnome-klotski", "gnome-mahjongg", "gnome-mines", "gnome-nibbles", "gnome-robots",
+          "gnome-sudoku", "gnome-taquin", "gnome-tetravex", "four-in-a-row", "five-or-more", "hitori", "iagno", "lightsoff", "quadrapassel",
+          "swell-foop", "tali", "kmahjongg", "kmines", "kpat", "ksudoku", "kshisen", "sgt-puzzles", "gamemode*"
+        ],
+        "suse": [
+          "aisleriot", "gnome-2048", "gnome-chess", "gnome-klotski", "gnome-mahjongg", "gnome-mines", "gnome-nibbles", "gnome-robots",
+          "gnome-sudoku", "gnome-taquin", "gnome-tetravex", "four-in-a-row", "five-or-more", "hitori", "iagno", "lightsoff", "quadrapassel",
+          "swell-foop", "tali", "kmahjongg", "kmines", "kpat", "ksudoku", "kshisen", "kreversi", "patterns-games-games",
+          "patterns-gnome-gnome_games", "patterns-kde-kde_games", "gamemode*"
+        ],
+        "arch": [
+          "aisleriot", "gnome-2048", "gnome-chess", "gnome-klotski", "gnome-mahjongg", "gnome-mines", "gnome-nibbles", "gnome-robots",
+          "gnome-sudoku", "gnome-taquin", "gnome-tetravex", "four-in-a-row", "five-or-more", "hitori", "iagno", "lightsoff", "quadrapassel",
+          "swell-foop", "tali", "kmahjongg", "kmines", "kpat", "ksudoku", "kshisen", "gamemode"
+        ]
+      },
+      "sections": ["games"],
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 17 images Ubuntu mesurées, 414 Mo au plus"
+    },
+    {
+      "id": "graphical-tools",
+      "name": "Outils système graphiques",
+      "category": "Système",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "gnome-logs", "gnome-disk-utility", "gnome-font-viewer", "gnome-system-monitor", "resources", "baobab", "gnome-power-manager",
+          "gparted", "partitionmanager", "ksystemlog", "filelight", "mate-system-monitor", "xfce4-taskmanager", "font-manager", "qps"
+        ],
+        "fedora": [
+          "gnome-logs", "gnome-disk-utility", "gnome-font-viewer", "gnome-system-monitor", "resources", "baobab", "gparted",
+          "kde-partitionmanager", "ksystemlog", "filelight", "mate-system-monitor", "xfce4-taskmanager"
+        ],
+        "suse": [
+          "gnome-logs", "gnome-disk-utility", "gnome-font-viewer", "gnome-system-monitor", "resources", "baobab", "gparted",
+          "partitionmanager", "ksystemlog", "filelight", "xfce4-taskmanager"
+        ],
+        "arch": [
+          "gnome-logs", "gnome-disk-utility", "gnome-font-viewer", "gnome-system-monitor", "resources", "baobab", "gparted",
+          "partitionmanager", "ksystemlog", "filelight", "xfce4-taskmanager"
+        ]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 38 Mo au plus"
+    },
+    {
+      "id": "international-fonts",
+      "name": "Polices chinoises, japonaises, arabes, indiennes…",
+      "category": "Langues et documentation",
+      "risk": "caution",
+      "notes": "Ces écritures s'affichent en carrés.",
+      "packages": {
+        "debian": [
+          "fonts-noto-cjk*", "fonts-noto-extra", "fonts-noto-unhinted", "fonts-noto-ui-extra", "fonts-droid-fallback", "fonts-beng*",
+          "fonts-deva*", "fonts-gujr*", "fonts-guru*", "fonts-indic", "fonts-knda*", "fonts-lohit*", "fonts-mlym*", "fonts-orya*",
+          "fonts-pagul", "fonts-samyak*", "fonts-sarai", "fonts-smc*", "fonts-taml*", "fonts-telu*", "fonts-gargi", "fonts-gubbi",
+          "fonts-kacst*", "fonts-kalapi", "fonts-lao", "fonts-lklug-sinhala", "fonts-nakula", "fonts-navilu", "fonts-sahadeva", "fonts-sil-*",
+          "fonts-thai-tlwg", "fonts-tlwg*", "fonts-tibetan-machine", "fonts-khmeros*", "fonts-yrsa-rasa", "fonts-arphic-*", "fonts-wqy-*",
+          "fonts-takao*", "fonts-nanum*", "fonts-unfonts*"
+        ],
+        "fedora": [
+          "google-noto-sans-cjk*", "google-noto-serif-cjk*", "default-fonts-cjk*", "default-fonts-other*", "lohit-*", "paktype-*", "sil-*",
+          "thai-*", "khmer-*", "vazirmatn-*"
+        ],
+        "suse": [
+          "google-noto-sans-cjk*", "noto-sans-cjk*", "google-droid-fonts", "indic-fonts", "khmeros-fonts", "thai-fonts", "arphic-*",
+          "sazanami-fonts", "un-fonts"
+        ],
+        "arch": ["noto-fonts-cjk", "noto-fonts-extra"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 1061 Mo au plus"
+    },
+    {
+      "id": "kernel-diagnostics",
+      "name": "Diagnostic et vidage du noyau",
+      "category": "Système",
+      "risk": "safe",
+      "notes": "Rend la mémoire réservée au vidage : 320 Mo et plus.",
+      "packages": {
+        "debian": [
+          "kdump-tools", "makedumpfile", "crash", "linux-crashdump", "kexec-tools", "bpftrace", "bpfcc-tools", "bpftool", "trace-cmd",
+          "linux-perf", "linux-tools-*", "linux-*-tools-*", "sysstat", "sosreport", "sos", "ubuntu-kernel-accessories"
+        ],
+        "fedora": ["kdump-utils", "kexec-tools", "makedumpfile", "crash", "perf", "bpftrace", "bcc", "bcc-tools", "bpftool", "trace-cmd", "sysstat", "sos"],
+        "suse": ["kdump", "kexec-tools", "makedumpfile", "crash", "perf", "bpftrace", "bcc-tools", "bpftool", "trace-cmd", "sysstat", "supportutils"],
+        "arch": ["kexec-tools", "makedumpfile", "crash", "perf", "bpftrace", "bcc-tools", "bpf", "trace-cmd", "sysstat", "sos"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 476 Mo au plus ; emporte ubuntu-server"
+    },
+    {
+      "id": "kernel-headers",
+      "name": "En-têtes du noyau",
+      "category": "Système",
+      "risk": "caution",
+      "notes": "Les pilotes DKMS ne se compilent plus.",
+      "packages": {
+        "debian": ["linux-headers-*", "linux-*-headers-*"],
+        "fedora": ["kernel-devel", "kernel-devel-*", "kernel-headers"],
+        "suse": ["kernel-*-devel", "kernel-devel", "kernel-macros"],
+        "arch": ["linux-headers", "linux-lts-headers", "linux-zen-headers", "linux-hardened-headers"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04 ; présent dans 21 images Ubuntu mesurées, 127 Mo au plus ; emporte linux-generic, linux-generic-hwe-24.04, linux-generic-hwe-26.04"
+    },
+    {
+      "id": "landscape",
+      "name": "Landscape",
+      "category": "Système",
+      "risk": "safe",
+      "notes": "Plus de résumé du système à la connexion.",
+      "packages": {"debian": ["landscape-common", "landscape-client"]},
+      "only": ["ubuntu"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04 ; présent dans 2 images Ubuntu mesurées, 17 Mo au plus"
+    },
+    {
+      "id": "libreoffice",
+      "name": "LibreOffice",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["libreoffice*", "ure", "ure-java", "uno-libs-private", "python3-uno", "fonts-opensymbol", "mythes-*", "hyphen-*"],
+        "fedora": ["libreoffice*"],
+        "suse": ["libreoffice*"],
+        "arch": ["libreoffice-fresh*", "libreoffice-still*"]
+      },
+      "flatpaks": ["org.libreoffice.LibreOffice"],
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 1088 Mo au plus"
+    },
+    {
+      "id": "lxd",
+      "name": "LXD",
+      "category": "Système",
+      "risk": "safe",
+      "packages": {"debian": ["lxd-installer", "lxd-agent-loader"]},
+      "snaps": ["lxd"],
+      "only": ["ubuntu"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04 ; présent dans 2 images Ubuntu mesurées, 0 Mo au plus ; emporte ubuntu-server"
+    },
+    {
+      "id": "mail",
+      "name": "Messagerie",
+      "category": "Applications",
+      "risk": "safe",
+      "notes": "Plus de logiciel de courrier.",
+      "packages": {
+        "debian": [
+          "thunderbird*", "evolution", "evolution-ews", "evolution-plugin*", "evolution-common", "geary", "kmail", "kontact", "korganizer",
+          "kaddressbook", "akregator", "claws-mail*", "sylpheed", "trojita"
+        ],
+        "fedora": [
+          "thunderbird*", "evolution", "evolution-ews*", "evolution-help", "geary", "kmail*", "kontact*", "korganizer*", "kaddressbook*",
+          "akregator*", "claws-mail*"
+        ],
+        "suse": ["MozillaThunderbird*", "evolution", "evolution-ews", "geary", "kmail", "kontact", "korganizer", "kaddressbook", "akregator", "claws-mail*"],
+        "arch": ["thunderbird*", "evolution", "evolution-ews", "geary", "kmail", "kontact", "korganizer", "kaddressbook", "akregator", "claws-mail"]
+      },
+      "snaps": ["thunderbird"],
+      "flatpaks": ["org.mozilla.Thunderbird", "org.gnome.Evolution", "org.gnome.Geary"],
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 13 images Ubuntu mesurées, 54 Mo au plus"
+    },
+    {
+      "id": "man-pages",
+      "name": "Pages de manuel",
+      "category": "Langues et documentation",
+      "risk": "safe",
+      "notes": "La commande « man » n'affiche plus rien.",
+      "packages": {
+        "debian": ["manpages", "manpages-*"],
+        "fedora": ["man-pages", "man-pages-*"],
+        "suse": ["man-pages", "man-pages-*"],
+        "arch": ["man-pages", "man-pages-*"]
+      },
+      "exclude": ["/usr/share/man", "/usr/share/info"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 6 Mo au plus"
+    },
+    {
+      "id": "media-players",
+      "name": "Lecteurs audio et vidéo",
+      "category": "Applications",
+      "risk": "safe",
+      "notes": "Plus de lecteur de musique ni de vidéos.",
+      "packages": {
+        "debian": [
+          "totem", "totem-common", "totem-plugins", "showtime", "rhythmbox*", "celluloid", "mpv", "vlc", "parole", "elisa", "haruna",
+          "dragonplayer", "kaffeine", "juk", "cantata", "lollypop", "goodvibes", "gpodder", "gnome-music", "decibels", "hypnotix", "pragha",
+          "audacious*", "smplayer", "sound-juicer", "quodlibet", "amberol"
+        ],
+        "fedora": [
+          "totem", "totem-video-thumbnailer", "showtime", "rhythmbox*", "celluloid", "mpv", "vlc", "parole", "elisa-player", "haruna",
+          "dragon", "kaffeine", "juk", "gnome-music", "decibels", "pragha", "audacious*"
+        ],
+        "suse": [
+          "totem", "totem-lang", "totem-plugins", "showtime", "rhythmbox*", "celluloid", "mpv", "vlc", "vlc-qt", "parole", "elisa", "haruna",
+          "dragonplayer", "kaffeine", "juk", "gnome-music", "decibels", "amarok"
+        ],
+        "arch": [
+          "totem", "showtime", "rhythmbox", "celluloid", "mpv", "vlc", "parole", "elisa", "haruna", "dragon", "kaffeine", "juk", "gnome-music",
+          "decibels", "pragha", "audacious"
+        ]
+      },
+      "flatpaks": ["org.videolan.VLC", "org.gnome.Showtime", "org.gnome.Rhythmbox3", "org.gnome.Decibels"],
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 296 Mo au plus"
+    },
+    {
+      "id": "memory-test",
+      "name": "Test de la mémoire au démarrage",
+      "category": "Matériel",
+      "risk": "safe",
+      "packages": {"debian": ["memtest86+"], "fedora": ["memtest86+"], "suse": ["memtest86+"], "arch": ["memtest86+", "memtest86+-efi"]},
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 13 Mo au plus ; emporte grub-common"
+    },
+    {
+      "id": "modem",
+      "name": "Modem et clé 3G, 4G ou 5G",
+      "category": "Matériel",
+      "risk": "safe",
+      "packages": {
+        "debian": ["modemmanager", "usb-modeswitch*", "wvdial", "modem-manager-gui*"],
+        "fedora": ["ModemManager", "NetworkManager-wwan", "usb_modeswitch*", "wvdial"],
+        "suse": ["ModemManager", "NetworkManager-wwan", "usb_modeswitch*"],
+        "arch": ["modemmanager", "usb_modeswitch"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 17 Mo au plus ; emporte kubuntu-desktop"
+    },
+    {
+      "id": "network-discovery",
+      "name": "Découverte des appareils du réseau",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Imprimantes réseau et adresses en « .local » non trouvées.",
+      "packages": {
+        "debian": ["avahi-daemon", "avahi-autoipd", "avahi-utils", "libnss-mdns", "ipp-usb"],
+        "fedora": ["avahi", "avahi-autoipd", "avahi-tools", "nss-mdns"],
+        "suse": ["avahi", "avahi-autoipd", "avahi-utils", "nss-mdns"],
+        "arch": ["avahi", "nss-mdns"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 15 Mo au plus"
+    },
+    {
+      "id": "network-storage",
+      "name": "Disques iSCSI et multi-chemins",
+      "category": "Réseau",
+      "risk": "caution",
+      "notes": "Ces disques ne sont plus vus.",
+      "packages": {
+        "debian": ["open-iscsi", "multipath-tools*", "sg3-utils", "sg3-utils-udev"],
+        "fedora": ["iscsi-initiator-utils*", "device-mapper-multipath*", "sg3_utils"],
+        "suse": ["open-iscsi", "multipath-tools", "sg3_utils"],
+        "arch": ["open-iscsi", "multipath-tools", "sg3_utils"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04 ; présent dans 2 images Ubuntu mesurées, 7 Mo au plus ; emporte ubuntu-server"
+    },
+    {
+      "id": "nvidia-firmware",
+      "name": "Micrologiciels NVIDIA",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Le pilote libre des cartes NVIDIA ne démarre plus.",
+      "packages": {
+        "debian": ["firmware-nvidia-graphics", "firmware-nvidia-gsp"],
+        "fedora": ["nvidia-gpu-firmware"],
+        "suse": ["kernel-firmware-nvidia"],
+        "arch": ["linux-firmware-nvidia"]
+      },
+      "exclude": ["/usr/lib/firmware/nvidia"],
+      "source": "chemins vérifiés dans les index Contents d'Ubuntu 24.04 et 26.04 ; par fichiers et non par paquets, car le retrait d'un linux-firmware-* d'Ubuntu 26.04 emporterait tous les autres ; noms rpm et pacman non vérifiés dans un dépôt"
+    },
+    {
+      "id": "organizer",
+      "name": "Agenda, contacts, météo, cartes",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "gnome-calendar", "gnome-contacts", "gnome-clocks", "gnome-weather", "gnome-maps", "gnome-todo", "endeavour", "bijiben", "gnote",
+          "sticky", "xfce4-notes*", "merkuro", "kclock", "kweather"
+        ],
+        "fedora": ["gnome-calendar", "gnome-contacts", "gnome-clocks", "gnome-weather", "gnome-maps", "gnome-todo", "endeavour", "bijiben", "gnote", "merkuro"],
+        "suse": ["gnome-calendar", "gnome-contacts", "gnome-clocks", "gnome-weather", "gnome-maps", "gnome-todo", "endeavour", "bijiben", "gnote", "merkuro"],
+        "arch": ["gnome-calendar", "gnome-contacts", "gnome-clocks", "gnome-weather", "gnome-maps", "endeavour", "gnote", "merkuro"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 7 images Ubuntu mesurées, 150 Mo au plus"
+    },
+    {
+      "id": "other-languages",
+      "name": "Autres langues",
+      "category": "Langues et documentation",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "language-pack-{l}", "language-pack-{l}-base", "language-pack-gnome-{l}", "language-pack-gnome-{l}-base", "language-pack-kde-{l}",
+          "hunspell-{l}", "hunspell-{l}-*", "aspell-{l}", "hyphen-{l}", "mythes-{l}", "libreoffice-l10n-{l}", "libreoffice-help-{l}",
+          "firefox-locale-{l}", "firefox-esr-l10n-{l}", "thunderbird-locale-{l}", "thunderbird-l10n-{l}", "gnome-user-docs-{l}",
+          "manpages-{l}", "manpages-{l}-dev", "gimp-help-{l}"
+        ],
+        "fedora": [
+          "langpacks-{l}", "langpacks-core-{l}", "langpacks-fonts-{l}", "glibc-langpack-{l}", "hunspell-{l}", "hyphen-{l}", "mythes-{l}",
+          "libreoffice-langpack-{l}", "libreoffice-help-{l}", "man-pages-{l}", "aspell-{l}", "tesseract-langpack-{l}"
+        ],
+        "suse": ["aspell-{l}", "myspell-{l}", "libreoffice-l10n-{l}", "hyphen-{l}", "mythes-{l}", "man-pages-{l}", "translation-update-{l}"],
+        "arch": [
+          "firefox-i18n-{l}", "thunderbird-i18n-{l}", "libreoffice-fresh-{l}", "libreoffice-still-{l}", "hunspell-{l}", "hyphen-{l}",
+          "mythes-{l}", "man-pages-{l}", "aspell-{l}"
+        ]
+      },
+      "exclude": ["/usr/share/locale/{l}/LC_MESSAGES", "/usr/share/locale-langpack/{l}", "/usr/share/help/{l}", "/usr/share/man/{l}"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04 ; présent dans 21 images Ubuntu mesurées, 599 Mo au plus"
+    },
+    {
+      "id": "other-office",
+      "name": "Calligra, Gnumeric, AbiWord",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["calligra*", "gnumeric*", "abiword*"],
+        "fedora": ["calligra*", "gnumeric*", "abiword"],
+        "suse": ["calligra*", "gnumeric*", "abiword"],
+        "arch": ["calligra", "gnumeric", "abiword"]
+      },
+      "source": "présent dans 1 images Ubuntu mesurées, 70 Mo au plus"
+    },
+    {
+      "id": "package-documentation",
+      "name": "Documentation des paquets",
+      "category": "Langues et documentation",
+      "risk": "safe",
+      "notes": "Les licences restent.",
+      "packages": {},
+      "exclude": ["/usr/share/doc", "/usr/share/doc-base", "/usr/share/gtk-doc"],
+      "include": ["/usr/share/doc/*/copyright", "/usr/share/licenses"],
+      "source": "dossiers des paquets doc-base et gtk-doc ; copyright gardé comme dans les images réduites d'Ubuntu (/etc/dpkg/dpkg.cfg.d/excludes)"
+    },
+    {
+      "id": "photos",
+      "name": "Photos et dessin",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "shotwell*", "gthumb*", "gimp", "gimp-data", "gimp-help-*", "inkscape*", "darktable", "digikam*", "showfoto", "pix*", "kolourpaint*",
+          "drawing", "gnome-photos", "krita*"
+        ],
+        "fedora": [
+          "shotwell*", "gthumb*", "gimp", "gimp-help*", "gimp-data-extras", "inkscape*", "darktable", "digikam*", "pix*", "kolourpaint*",
+          "gnome-photos", "drawing", "krita*"
+        ],
+        "suse": ["shotwell*", "gthumb*", "gimp", "gimp-help*", "inkscape*", "darktable", "digikam*", "kolourpaint*", "gnome-photos", "krita*"],
+        "arch": ["shotwell", "gthumb", "gimp", "inkscape", "darktable", "digikam", "kolourpaint", "gnome-photos", "drawing", "krita"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 15 images Ubuntu mesurées, 631 Mo au plus"
+    },
+    {
+      "id": "printing",
+      "name": "Impression",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Plus d'impression.",
+      "packages": {
+        "debian": [
+          "cups", "cups-browsed", "cups-bsd", "cups-client", "cups-common", "cups-core-drivers", "cups-daemon", "cups-filters*",
+          "cups-ipp-utils", "cups-ppdc", "cups-server-common", "bluez-cups", "printer-driver-*", "hplip*", "system-config-printer*",
+          "foomatic-db*", "openprinting-ppds", "ipp-usb", "indicator-printers", "ayatana-indicator-printersmenu"
+        ],
+        "fedora": [
+          "cups", "cups-browsed", "cups-client", "cups-filesystem", "cups-filters*", "cups-ipptool", "hplip*", "gutenprint*", "foomatic*",
+          "system-config-printer", "splix", "c2esp", "ipp-usb", "bluez-cups", "pnm2ppa", "ptouch-driver", "paps", "mpage"
+        ],
+        "suse": [
+          "cups", "cups-client", "cups-config", "cups-filters", "cups-browsed", "hplip*", "gutenprint", "OpenPrintingPPDs*",
+          "manufacturer-PPDs", "system-config-printer", "splix", "ipp-usb", "bluez-cups", "patterns-server-printing"
+        ],
+        "arch": [
+          "cups", "cups-browsed", "cups-filters", "cups-pdf", "hplip", "gutenprint", "foomatic-db*", "system-config-printer", "splix",
+          "ipp-usb", "bluez-cups", "print-manager"
+        ]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 77 Mo au plus ; emporte ubuntu-desktop-minimal, ubuntu-desktop, kubuntu-desktop"
+    },
+    {
+      "id": "raid-lvm",
+      "name": "RAID et LVM",
+      "category": "Système",
+      "risk": "dangerous",
+      "notes": "Le système ne démarre plus si son disque les utilise.",
+      "packages": {
+        "debian": ["mdadm", "lvm2", "thin-provisioning-tools", "bcache-tools", "zfsutils-linux", "zfs-zed", "zfs-initramfs", "zfs-dracut"],
+        "fedora": ["mdadm", "lvm2", "bcache-tools"],
+        "suse": ["mdadm", "lvm2", "bcache-tools"],
+        "arch": ["mdadm", "lvm2"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04 ; présent dans 21 images Ubuntu mesurées, 20 Mo au plus ; emporte ubuntu-server"
+    },
+    {
+      "id": "remote-desktop-client",
+      "name": "Bureau à distance (se connecter ailleurs)",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["remmina*", "vinagre", "gnome-connections", "krdc*", "tigervnc-viewer", "xtightvncviewer"],
+        "fedora": ["remmina*", "vinagre", "gnome-connections", "krdc*", "tigervnc"],
+        "suse": ["remmina*", "vinagre", "gnome-connections", "krdc*", "tigervnc"],
+        "arch": ["remmina", "vinagre", "gnome-connections", "krdc"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 9 images Ubuntu mesurées, 9 Mo au plus"
+    },
+    {
+      "id": "remote-desktop-server",
+      "name": "Bureau à distance (être contrôlé)",
+      "category": "Réseau",
+      "risk": "safe",
+      "packages": {
+        "debian": ["gnome-remote-desktop", "vino", "krfb", "krdp", "xrdp", "xorgxrdp", "x11vnc", "tigervnc-standalone-server"],
+        "fedora": ["gnome-remote-desktop", "vino", "krfb", "krdp", "xrdp", "xorgxrdp", "x11vnc", "tigervnc-server*"],
+        "suse": ["gnome-remote-desktop", "vino", "krfb", "krdp", "krdp6", "xrdp", "xorgxrdp", "x11vnc", "xorg-x11-Xvnc*"],
+        "arch": ["gnome-remote-desktop", "krfb", "krdp", "xrdp", "xorgxrdp", "x11vnc"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 8 images Ubuntu mesurées, 6 Mo au plus"
+    },
+    {
+      "id": "scanning",
+      "name": "Numériseurs",
+      "category": "Matériel",
+      "risk": "safe",
+      "packages": {
+        "debian": ["simple-scan", "skanlite", "skanpage", "sane", "sane-utils", "sane-airscan", "xsane*"],
+        "fedora": ["simple-scan", "skanlite", "skanpage", "sane-backends-drivers-scanners", "sane-airscan", "xsane*"],
+        "suse": ["simple-scan", "skanlite", "skanpage", "sane-airscan", "xsane"],
+        "arch": ["simple-scan", "skanlite", "skanpage", "sane-airscan", "xsane"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 13 Mo au plus"
+    },
+    {
+      "id": "server-firmware",
+      "name": "Micrologiciels de cartes réseau et stockage de serveur",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "À garder sur un serveur équipé de ces cartes.",
+      "packages": {
+        "debian": ["firmware-qlogic", "firmware-netronome", "firmware-bnx2*", "firmware-cavium"],
+        "fedora": ["mlxsw_spectrum-firmware", "mrvlprestera-firmware", "netronome-firmware", "qed-firmware", "liquidio-firmware"],
+        "suse": [
+          "kernel-firmware-mellanox", "kernel-firmware-prestera", "kernel-firmware-nfp", "kernel-firmware-qlogic", "kernel-firmware-liquidio",
+          "kernel-firmware-chelsio", "kernel-firmware-bnx2"
+        ],
+        "arch": ["linux-firmware-mellanox", "linux-firmware-nfp", "linux-firmware-qlogic", "linux-firmware-liquidio"]
+      },
+      "exclude": [
+        "/usr/lib/firmware/mellanox", "/usr/lib/firmware/mrvl/prestera", "/usr/lib/firmware/netronome", "/usr/lib/firmware/qed",
+        "/usr/lib/firmware/qlogic", "/usr/lib/firmware/ql2*", "/usr/lib/firmware/liquidio", "/usr/lib/firmware/cxgb3",
+        "/usr/lib/firmware/cxgb4", "/usr/lib/firmware/dpaa2"
+      ],
+      "source": "chemins vérifiés dans les index Contents d'Ubuntu 24.04 et 26.04 ; par fichiers et non par paquets, car le retrait d'un linux-firmware-* d'Ubuntu 26.04 emporterait tous les autres ; noms rpm et pacman non vérifiés dans un dépôt"
+    },
+    {
+      "id": "snapd",
+      "name": "Snap et tous les snaps",
+      "category": "Mises à jour et magasins",
+      "risk": "caution",
+      "notes": "Firefox, Thunderbird et le centre d'applications d'Ubuntu partent aussi.",
+      "packages": {
+        "debian": ["snapd", "plasma-discover-backend-snap", "gnome-software-plugin-snap"],
+        "fedora": ["snapd", "snapd-selinux", "snap-confine"],
+        "suse": ["snapd"],
+        "arch": ["snapd"]
+      },
+      "block": ["snapd"],
+      "snaps": ["*"],
+      "files": ["/var/lib/snapd", "/var/cache/snapd", "/var/snap", "/snap"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 90 Mo au plus ; emporte firefox, thunderbird"
+    },
+    {
+      "id": "telnet-ftp",
+      "name": "telnet et ftp",
+      "category": "Réseau",
+      "risk": "safe",
+      "packages": {
+        "debian": ["telnet", "inetutils-telnet", "ftp", "tnftp", "lftp"],
+        "fedora": ["telnet", "ftp", "lftp"],
+        "suse": ["telnet", "ftp", "lftp"],
+        "arch": ["lftp"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 1 Mo au plus ; emporte ubuntu-standard"
+    },
+    {
+      "id": "thunderbolt",
+      "name": "Thunderbolt",
+      "category": "Matériel",
+      "risk": "caution",
+      "notes": "Les stations d'accueil Thunderbolt ne sont plus autorisées seules.",
+      "packages": {
+        "debian": ["bolt", "plasma-thunderbolt"],
+        "fedora": ["bolt", "plasma-thunderbolt"],
+        "suse": ["bolt", "plasma6-thunderbolt"],
+        "arch": ["bolt", "plasma-thunderbolt"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 1 Mo au plus"
+    },
+    {
+      "id": "ubuntu-extensions",
+      "name": "Extensions d'Ubuntu : dock, icônes du bureau, mosaïque",
+      "category": "Bureau",
+      "risk": "caution",
+      "notes": "Le bureau devient celui de GNOME, sans dock permanent.",
+      "packages": {
+        "debian": [
+          "gnome-shell-extension-ubuntu-dock", "gnome-shell-extension-desktop-icons-ng", "gnome-shell-extension-ubuntu-tiling-assistant",
+          "gnome-shell-extension-appindicator", "gnome-shell-ubuntu-extensions"
+        ]
+      },
+      "only": ["ubuntu"],
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 5 images Ubuntu mesurées, 14 Mo au plus ; emporte ubuntu-desktop-minimal, ubuntu-desktop, ubuntu-session"
+    },
+    {
+      "id": "ubuntu-pro",
+      "name": "Ubuntu Pro",
+      "category": "Confidentialité",
+      "risk": "caution",
+      "notes": "Le gestionnaire de mises à jour et « Logiciels et mises à jour » partent aussi.",
+      "packages": {
+        "debian": [
+          "ubuntu-pro-client", "ubuntu-pro-client-l10n", "ubuntu-advantage-tools", "ubuntu-advantage-desktop-daemon", "ubuntu-advantage-pro",
+          "motd-news-config"
+        ]
+      },
+      "only": ["ubuntu"],
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 22 Mo au plus ; emporte ubuntu-minimal, update-manager, software-properties-gtk, ubuntu-desktop-minimal, ubuntu-desktop, ubuntu-server"
+    },
+    {
+      "id": "update-manager",
+      "name": "Fenêtre et notification des mises à jour",
+      "category": "Mises à jour et magasins",
+      "risk": "caution",
+      "packages": {
+        "debian": ["update-notifier", "update-manager", "ubuntu-release-upgrader-gtk", "mintupdate"],
+        "fedora": ["dnfdragora*"],
+        "suse": ["gnome-packagekit"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 14 images Ubuntu mesurées, 8 Mo au plus ; emporte ubuntu-desktop-minimal, ubuntu-desktop"
+    },
+    {
+      "id": "vim",
+      "name": "Vim complet",
+      "category": "Système",
+      "risk": "safe",
+      "notes": "Vi réduit et Nano restent.",
+      "packages": {
+        "debian": ["vim", "vim-runtime", "vim-gtk3", "vim-nox"],
+        "fedora": ["vim-enhanced", "vim-X11"],
+        "suse": ["vim", "vim-data", "gvim"],
+        "arch": ["vim", "gvim", "vim-runtime"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04 ; présent dans 6 images Ubuntu mesurées, 44 Mo au plus ; emporte ubuntu-server"
+    },
+    {
+      "id": "vm-guest-tools",
+      "name": "Outils de machine virtuelle",
+      "category": "Système",
+      "risk": "caution",
+      "notes": "À garder si l'image sert dans une machine virtuelle.",
+      "packages": {
+        "debian": [
+          "open-vm-tools", "open-vm-tools-desktop", "qemu-guest-agent", "spice-vdagent", "spice-webdavd", "virtualbox-guest-*",
+          "hyperv-daemons", "linux-cloud-tools-*", "linux-virtual-cloud-tools*", "xe-guest-utilities"
+        ],
+        "fedora": ["open-vm-tools*", "qemu-guest-agent", "spice-vdagent", "spice-webdavd", "virtualbox-guest-additions", "hyperv-*"],
+        "suse": ["open-vm-tools*", "qemu-guest-agent", "spice-vdagent", "virtualbox-guest-*", "hyper-v"],
+        "arch": ["open-vm-tools", "qemu-guest-agent", "spice-vdagent", "virtualbox-guest-utils*", "hyperv"]
+      },
+      "source": "retiré pour de vrai de ubuntu-server-26.04, ubuntu-desktop-24.04 ; présent dans 21 images Ubuntu mesurées, 36 Mo au plus ; emporte ubuntu-desktop-minimal, ubuntu-desktop, kubuntu-desktop"
+    },
+    {
+      "id": "vpn",
+      "name": "VPN",
+      "category": "Réseau",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "openvpn", "network-manager-openvpn*", "network-manager-vpnc*", "network-manager-strongswan*", "network-manager-openconnect*",
+          "network-manager-pptp*", "network-manager-l2tp*", "pptp-linux", "wireguard-tools", "vpnc", "openconnect", "strongswan"
+        ],
+        "fedora": [
+          "openvpn", "NetworkManager-openvpn*", "NetworkManager-vpnc*", "NetworkManager-openconnect*", "NetworkManager-l2tp*",
+          "NetworkManager-libreswan*", "NetworkManager-strongswan*", "NetworkManager-pptp*", "NetworkManager-ssh*", "wireguard-tools", "vpnc",
+          "openconnect"
+        ],
+        "suse": [
+          "openvpn", "NetworkManager-openvpn*", "NetworkManager-vpnc*", "NetworkManager-openconnect*", "NetworkManager-pptp*",
+          "wireguard-tools", "vpnc", "openconnect"
+        ],
+        "arch": ["openvpn", "networkmanager-openvpn", "networkmanager-vpnc", "networkmanager-openconnect", "wireguard-tools", "vpnc", "openconnect"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 48 Mo au plus"
+    },
+    {
+      "id": "wallpapers",
+      "name": "Fonds d'écran supplémentaires",
+      "category": "Bureau",
+      "risk": "safe",
+      "packages": {
+        "debian": [
+          "xubuntu-community-wallpapers*", "ubuntu-mate-wallpapers-photos", "ubuntu-mate-wallpapers-legacy", "plasma-workspace-wallpapers",
+          "mate-backgrounds", "ubuntu-gnome-wallpapers*", "mint-backgrounds-*"
+        ],
+        "fedora": ["f[0-9]*-backgrounds-extras*", "gnome-backgrounds*", "plasma-workspace-wallpapers", "fedora-workstation-backgrounds"],
+        "suse": ["gnome-backgrounds", "plasma6-workspace-wallpapers", "mate-backgrounds"],
+        "arch": ["gnome-backgrounds", "plasma-workspace-wallpapers"]
+      },
+      "exclude": ["/usr/share/backgrounds/*_by_*", "/usr/share/backgrounds/gnome/*"],
+      "include": ["/usr/share/backgrounds/gnome/adwaita-*"],
+      "source": "présent dans 5 images Ubuntu mesurées, 228 Mo au plus"
+    },
+    {
+      "id": "web-browser",
+      "name": "Navigateur Web",
+      "category": "Applications",
+      "risk": "caution",
+      "notes": "Plus de navigateur tant qu'un autre n'est pas ajouté.",
+      "packages": {
+        "debian": [
+          "firefox*", "chromium", "chromium-browser*", "chromium-common", "chromium-sandbox", "chromium-l10n", "epiphany-browser", "falkon",
+          "konqueror"
+        ],
+        "fedora": ["firefox*", "mozilla-ublock-origin", "chromium*", "epiphany", "falkon", "konqueror"],
+        "suse": ["MozillaFirefox*", "chromium*", "epiphany", "falkon", "konqueror"],
+        "arch": ["firefox*", "chromium", "epiphany", "falkon", "konqueror"]
+      },
+      "snaps": ["firefox", "chromium"],
+      "flatpaks": ["org.mozilla.firefox", "org.chromium.Chromium", "org.gnome.Epiphany"],
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 19 images Ubuntu mesurées, 0 Mo au plus"
+    },
+    {
+      "id": "welcome",
+      "name": "Visite guidée et configuration initiale",
+      "category": "Applications",
+      "risk": "safe",
+      "packages": {
+        "debian": ["gnome-initial-setup", "gnome-tour", "plasma-welcome", "mintwelcome", "ubuntu-mate-welcome", "ubuntu-mate-guide"],
+        "fedora": ["gnome-tour", "plasma-welcome*", "gnome-initial-setup"],
+        "suse": ["gnome-tour", "gnome-initial-setup", "plasma-welcome*", "opensuse-welcome*"],
+        "arch": ["gnome-tour", "gnome-initial-setup", "plasma-welcome"]
+      },
+      "source": "retiré pour de vrai de ubuntu-desktop-24.04 ; présent dans 7 images Ubuntu mesurées, 11 Mo au plus"
+    },
+    {
+      "id": "wifi-firmware",
+      "name": "Micrologiciels Wi-Fi et Bluetooth",
+      "category": "Matériel",
+      "risk": "risky",
+      "notes": "La plupart des cartes Wi-Fi ne fonctionnent plus.",
+      "packages": {
+        "debian": [
+          "firmware-iwlwifi", "firmware-atheros", "firmware-brcm80211", "firmware-realtek", "firmware-libertas", "firmware-mediatek",
+          "firmware-ti-connectivity"
+        ],
+        "fedora": [
+          "iwlwifi-*-firmware", "iwl*-firmware", "iwlegacy-firmware", "atheros-firmware", "brcmfmac-firmware", "realtek-firmware",
+          "mt7xxx-firmware", "libertas-firmware", "tiwilink-firmware", "nxpwireless-firmware"
+        ],
+        "suse": [
+          "kernel-firmware-iwlwifi", "kernel-firmware-ath1*", "kernel-firmware-atheros", "kernel-firmware-brcm", "kernel-firmware-bluetooth",
+          "kernel-firmware-realtek", "kernel-firmware-mediatek", "kernel-firmware-marvell", "kernel-firmware-mwifiex", "kernel-firmware-ti"
+        ],
+        "arch": ["linux-firmware-atheros", "linux-firmware-broadcom", "linux-firmware-mediatek", "linux-firmware-realtek", "linux-firmware-marvell"]
+      },
+      "exclude": [
+        "/usr/lib/firmware/iwlwifi*", "/usr/lib/firmware/intel/iwlwifi", "/usr/lib/firmware/intel/ibt-*", "/usr/lib/firmware/ath3k-1.fw*",
+        "/usr/lib/firmware/ath6k", "/usr/lib/firmware/ath9k_htc", "/usr/lib/firmware/ath10k", "/usr/lib/firmware/ath11k",
+        "/usr/lib/firmware/ath12k", "/usr/lib/firmware/ar3k", "/usr/lib/firmware/qca", "/usr/lib/firmware/wil6210*", "/usr/lib/firmware/brcm",
+        "/usr/lib/firmware/cypress", "/usr/lib/firmware/mrvl/*8*", "/usr/lib/firmware/libertas", "/usr/lib/firmware/mwl8k",
+        "/usr/lib/firmware/mediatek/mt7*", "/usr/lib/firmware/mediatek/WIFI*", "/usr/lib/firmware/mediatek/BT*", "/usr/lib/firmware/mt76*",
+        "/usr/lib/firmware/rt2*", "/usr/lib/firmware/rt3*", "/usr/lib/firmware/rt73*", "/usr/lib/firmware/rtlwifi", "/usr/lib/firmware/rtl_bt",
+        "/usr/lib/firmware/rtw88", "/usr/lib/firmware/rtw89", "/usr/lib/firmware/ti-connectivity"
+      ],
+      "source": "chemins vérifiés dans les index Contents d'Ubuntu 24.04 et 26.04 ; par fichiers et non par paquets, car le retrait d'un linux-firmware-* d'Ubuntu 26.04 emporterait tous les autres ; noms rpm et pacman non vérifiés dans un dépôt"
+    }
+  ],
+  "add": [
+    {
+      "id": "admin-tools",
+      "name": "Outils d'administration",
+      "category": "Administration",
+      "packages": {
+        "debian": [
+          "htop", "tmux", "curl", "wget", "rsync", "nano", "vim", "jq", "unzip", "zip", "tree", "ncdu", "lsof", "strace", "bash-completion",
+          "ca-certificates", "man-db"
+        ],
+        "fedora": ["htop", "tmux", "curl", "wget", "rsync", "nano", "vim-enhanced", "jq", "unzip", "zip", "tree", "ncdu", "lsof", "strace", "bash-completion"],
+        "rhel": ["tmux", "curl", "wget", "rsync", "nano", "vim-enhanced", "jq", "unzip", "zip", "tree", "lsof", "strace", "bash-completion"],
+        "suse": ["htop", "tmux", "curl", "wget", "rsync", "nano", "vim", "jq", "unzip", "zip", "tree", "ncdu", "lsof", "strace", "bash-completion"],
+        "arch": ["htop", "tmux", "curl", "wget", "rsync", "nano", "vim", "jq", "unzip", "zip", "tree", "ncdu", "lsof", "strace", "bash-completion"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "ansible",
+      "name": "Ansible",
+      "category": "Administration",
+      "packages": {"debian": ["ansible"], "fedora": ["ansible"], "rhel": ["ansible-core"], "suse": ["ansible"], "arch": ["ansible"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "automatic-updates",
+      "name": "Mises à jour automatiques",
+      "category": "Matériel et système",
+      "packages": {"debian": ["unattended-upgrades"], "fedora": ["dnf5-plugin-automatic"], "rhel": ["dnf-automatic"]},
+      "services": {"fedora": ["dnf5-automatic.timer"], "rhel": ["dnf-automatic-install.timer"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "bluetooth",
+      "name": "Bluetooth",
+      "category": "Matériel et système",
+      "packages": {"debian": ["bluez"], "fedora": ["bluez"], "suse": ["bluez"], "arch": ["bluez", "bluez-utils"]},
+      "services": {"debian": ["bluetooth"], "fedora": ["bluetooth"], "suse": ["bluetooth"], "arch": ["bluetooth"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "budgie",
+      "name": "Budgie",
+      "category": "Bureaux",
+      "packages": {
+        "ubuntu": ["budgie-desktop", "lightdm"],
+        "debian": ["budgie-desktop", "lightdm"],
+        "fedora": ["@budgie-desktop", "lightdm"],
+        "suse": ["budgie-desktop", "lightdm"],
+        "arch": ["budgie", "lightdm", "lightdm-gtk-greeter"]
+      },
+      "full": {
+        "ubuntu": ["ubuntu-budgie-desktop"],
+        "debian": ["budgie-desktop", "lightdm"],
+        "fedora": ["@budgie-desktop-environment"],
+        "arch": ["budgie", "lightdm", "lightdm-gtk-greeter", "mate-terminal", "nemo"]
+      },
+      "services": {"debian": ["lightdm"], "fedora": ["lightdm"], "suse": ["display-manager"], "arch": ["lightdm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "build-tools",
+      "name": "Outils de compilation",
+      "category": "Développement",
+      "packages": {
+        "debian": ["build-essential", "cmake", "ninja-build", "pkg-config", "autoconf", "automake", "libtool", "gdb", "git"],
+        "fedora": ["@development-tools", "gcc", "gcc-c++", "make", "cmake", "ninja-build", "autoconf", "automake", "libtool", "gdb", "git"],
+        "suse": ["patterns-devel-base-devel_basis", "gcc-c++", "cmake", "ninja", "gdb", "git"],
+        "arch": ["base-devel", "cmake", "ninja", "gdb", "git"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "cinnamon",
+      "name": "Cinnamon",
+      "category": "Bureaux",
+      "packages": {
+        "ubuntu": ["cinnamon-core", "lightdm"],
+        "debian": ["cinnamon-core"],
+        "fedora": ["@cinnamon-desktop", "lightdm"],
+        "suse": ["cinnamon", "lightdm"],
+        "arch": ["cinnamon", "lightdm", "lightdm-gtk-greeter", "gnome-terminal"]
+      },
+      "full": {
+        "ubuntu": ["ubuntucinnamon-desktop"],
+        "debian": ["task-cinnamon-desktop"],
+        "fedora": ["@cinnamon-desktop-environment"],
+        "suse": ["patterns-cinnamon-cinnamon"],
+        "arch": ["cinnamon", "lightdm", "lightdm-gtk-greeter", "system-config-printer", "gnome-keyring", "gnome-terminal", "xed"]
+      },
+      "services": {"debian": ["lightdm"], "fedora": ["lightdm"], "suse": ["display-manager"], "arch": ["lightdm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "cockpit",
+      "name": "Administration par navigateur (Cockpit)",
+      "category": "Serveur",
+      "packages": {
+        "debian": ["cockpit", "cockpit-storaged", "cockpit-networkmanager", "cockpit-packagekit"],
+        "fedora": ["cockpit", "cockpit-storaged", "cockpit-packagekit"],
+        "suse": ["patterns-cockpit-cockpit"],
+        "arch": ["cockpit", "cockpit-storaged", "cockpit-packagekit"]
+      },
+      "services": {"debian": ["cockpit.socket"], "fedora": ["cockpit.socket"], "suse": ["cockpit.socket"], "arch": ["cockpit.socket"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "codecs",
+      "name": "Codecs audio et vidéo",
+      "category": "Multimédia",
+      "notes": "Sous Fedora et openSUSE, une partie vient d'un dépôt tiers (RPM Fusion, Packman).",
+      "packages": {
+        "ubuntu": [
+          "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly", "gstreamer1.0-libav", "gstreamer1.0-vaapi",
+          "ffmpeg", "libavcodec-extra"
+        ],
+        "debian": ["gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly", "gstreamer1.0-libav", "ffmpeg", "libavcodec-extra"],
+        "fedora": ["@multimedia", "gstreamer1-plugin-openh264", "mozilla-openh264", "ffmpeg-free"],
+        "suse": ["gstreamer-plugins-good", "gstreamer-plugins-bad", "gstreamer-plugins-ugly", "gstreamer-plugins-libav", "ffmpeg"],
+        "arch": ["gst-plugins-good", "gst-plugins-bad", "gst-plugins-ugly", "gst-libav", "ffmpeg"]
+      },
+      "full": {
+        "ubuntu": [
+          "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly", "gstreamer1.0-libav", "gstreamer1.0-vaapi",
+          "ffmpeg", "libavcodec-extra", "ubuntu-restricted-extras"
+        ]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "dhcp",
+      "name": "Serveur DHCP",
+      "category": "Serveur",
+      "packages": {"debian": ["kea"], "fedora": ["kea"], "suse": ["kea"], "arch": ["kea"]},
+      "services": {"debian": ["kea-dhcp4-server"], "fedora": ["kea-dhcp4"], "suse": ["kea"], "arch": ["kea-dhcp4"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "disk-tools",
+      "name": "Outils de disque et de dépannage",
+      "category": "Administration",
+      "packages": {
+        "debian": [
+          "parted", "gdisk", "smartmontools", "nvme-cli", "hdparm", "testdisk", "gddrescue", "partclone", "ntfs-3g", "exfatprogs",
+          "dosfstools", "btrfs-progs", "xfsprogs"
+        ],
+        "fedora": [
+          "parted", "gdisk", "smartmontools", "nvme-cli", "hdparm", "testdisk", "ddrescue", "partclone", "ntfs-3g", "ntfsprogs", "exfatprogs",
+          "dosfstools", "btrfs-progs", "xfsprogs"
+        ],
+        "suse": [
+          "parted", "gptfdisk", "smartmontools", "nvme-cli", "hdparm", "testdisk", "ddrescue", "partclone", "ntfs-3g", "ntfsprogs",
+          "exfatprogs", "dosfstools", "btrfsprogs", "xfsprogs"
+        ],
+        "arch": [
+          "parted", "gptfdisk", "smartmontools", "nvme-cli", "hdparm", "testdisk", "ddrescue", "partclone", "ntfs-3g", "exfatprogs",
+          "dosfstools", "btrfs-progs", "xfsprogs"
+        ]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "dkms",
+      "name": "Compilation de pilotes (DKMS)",
+      "category": "Développement",
+      "packages": {
+        "ubuntu": ["dkms", "linux-headers-generic"],
+        "debian": ["dkms", "linux-headers-amd64"],
+        "fedora": ["dkms", "kernel-devel"],
+        "suse": ["dkms", "kernel-default-devel"],
+        "arch": ["dkms", "linux-headers"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "dns",
+      "name": "Serveur DNS",
+      "category": "Serveur",
+      "packages": {"debian": ["bind9", "bind9-utils"], "fedora": ["bind", "bind-utils"], "suse": ["bind", "bind-utils"], "arch": ["bind"]},
+      "services": {"debian": ["named"], "fedora": ["named"], "suse": ["named"], "arch": ["named"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "dnsmasq",
+      "name": "DHCP, DNS et PXE léger (dnsmasq)",
+      "category": "Serveur",
+      "notes": "Entre en conflit avec systemd-resolved sur le port 53.",
+      "packages": {"debian": ["dnsmasq"], "fedora": ["dnsmasq"], "suse": ["dnsmasq"], "arch": ["dnsmasq"]},
+      "services": {"debian": ["dnsmasq"], "fedora": ["dnsmasq"], "suse": ["dnsmasq"], "arch": ["dnsmasq"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "docker",
+      "name": "Docker",
+      "category": "Serveur",
+      "packages": {
+        "ubuntu": ["docker.io", "docker-compose-v2", "docker-buildx"],
+        "debian": ["docker.io", "docker-compose"],
+        "fedora": ["moby-engine", "docker-compose"],
+        "suse": ["docker", "docker-compose"],
+        "arch": ["docker", "docker-compose", "docker-buildx"]
+      },
+      "services": {"debian": ["docker"], "fedora": ["docker"], "suse": ["docker"], "arch": ["docker"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "domain-join",
+      "name": "Client Active Directory",
+      "category": "Serveur",
+      "packages": {
+        "debian": [
+          "sssd-ad", "sssd-tools", "realmd", "adcli", "krb5-user", "libnss-sss", "libpam-sss", "libsss-sudo", "oddjob", "oddjob-mkhomedir",
+          "packagekit", "samba-common-bin"
+        ],
+        "fedora": ["sssd", "sssd-ad", "sssd-tools", "realmd", "adcli", "krb5-workstation", "oddjob", "oddjob-mkhomedir", "samba-common-tools"],
+        "suse": ["sssd", "sssd-ad", "sssd-tools", "realmd", "adcli", "krb5-client", "samba-client"],
+        "arch": ["sssd", "krb5", "samba"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "dotnet",
+      "name": "SDK .NET",
+      "category": "Développement",
+      "packages": {"ubuntu": ["dotnet-sdk-10.0"], "fedora": ["dotnet-sdk-10.0"], "arch": ["dotnet-sdk"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "firewall",
+      "name": "Pare-feu",
+      "category": "Administration",
+      "packages": {"debian": ["ufw"], "fedora": ["firewalld"], "suse": ["firewalld"], "arch": ["firewalld"]},
+      "full": {"debian": ["ufw", "gufw"], "fedora": ["firewalld", "firewall-config"], "suse": ["firewalld", "firewall-config"], "arch": ["firewalld"]},
+      "services": {"debian": ["ufw"], "fedora": ["firewalld"], "suse": ["firewalld"], "arch": ["firewalld"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "firmware",
+      "name": "Micrologiciels de tout le matériel",
+      "category": "Matériel et système",
+      "packages": {
+        "ubuntu": ["linux-firmware"],
+        "debian": [
+          "firmware-linux", "firmware-iwlwifi", "firmware-atheros", "firmware-realtek", "firmware-brcm80211", "firmware-mediatek",
+          "firmware-misc-nonfree"
+        ],
+        "fedora": ["linux-firmware"],
+        "suse": ["kernel-firmware-all"],
+        "arch": ["linux-firmware"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "flatpak",
+      "name": "Flatpak",
+      "category": "Matériel et système",
+      "packages": {"debian": ["flatpak"], "fedora": ["flatpak"], "suse": ["flatpak"], "arch": ["flatpak"]},
+      "full": {"debian": ["flatpak", "gnome-software-plugin-flatpak"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "fonts",
+      "name": "Polices supplémentaires",
+      "category": "Multimédia",
+      "packages": {
+        "debian": [
+          "fonts-noto", "fonts-noto-cjk", "fonts-noto-color-emoji", "fonts-liberation", "fonts-dejavu", "fonts-crosextra-carlito",
+          "fonts-crosextra-caladea", "fonts-firacode"
+        ],
+        "fedora": [
+          "google-noto-sans-fonts", "google-noto-serif-fonts", "google-noto-sans-cjk-vf-fonts", "google-noto-color-emoji-fonts",
+          "liberation-fonts", "dejavu-sans-fonts", "google-carlito-fonts", "google-crosextra-caladea-fonts", "fira-code-fonts"
+        ],
+        "suse": [
+          "google-noto-fonts", "google-noto-sans-cjk-fonts", "google-noto-coloremoji-fonts", "liberation-fonts", "dejavu-fonts",
+          "google-carlito-fonts", "google-caladea-fonts", "fira-code-fonts"
+        ],
+        "arch": ["noto-fonts", "noto-fonts-cjk", "noto-fonts-emoji", "ttf-liberation", "ttf-dejavu", "ttf-carlito", "ttf-caladea", "ttf-fira-code"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "gnome",
+      "name": "GNOME",
+      "category": "Bureaux",
+      "packages": {
+        "ubuntu": ["ubuntu-desktop-minimal"],
+        "debian": ["gnome-core"],
+        "fedora": ["@gnome-desktop", "gdm"],
+        "rhel": ["@graphical-server-environment"],
+        "suse": ["patterns-gnome-gnome_basis", "gdm"],
+        "arch": ["gnome"]
+      },
+      "full": {
+        "ubuntu": ["ubuntu-desktop"],
+        "debian": ["task-gnome-desktop"],
+        "fedora": ["@workstation-product-environment"],
+        "rhel": ["@workstation-product-environment"],
+        "suse": ["patterns-gnome-gnome"],
+        "arch": ["gnome", "gnome-tweaks"]
+      },
+      "services": {"debian": ["gdm3"], "fedora": ["gdm"], "suse": ["display-manager"], "arch": ["gdm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "go-rust",
+      "name": "Go et Rust",
+      "category": "Développement",
+      "packages": {"debian": ["golang-go", "rustc", "cargo"], "fedora": ["golang", "rust", "cargo"], "suse": ["go", "rust", "cargo"], "arch": ["go", "rust"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "hardware-tools",
+      "name": "Informations sur le matériel",
+      "category": "Administration",
+      "packages": {
+        "debian": ["lshw", "inxi", "dmidecode", "pciutils", "usbutils", "lm-sensors", "read-edid"],
+        "fedora": ["lshw", "inxi", "dmidecode", "pciutils", "usbutils", "lm_sensors"],
+        "suse": ["lshw", "inxi", "dmidecode", "pciutils", "usbutils", "sensors"],
+        "arch": ["lshw", "inxi", "dmidecode", "pciutils", "usbutils", "lm_sensors"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "hyperv-guest",
+      "name": "Invité Hyper-V",
+      "category": "Machine virtuelle",
+      "notes": "Le noyau contient déjà les pilotes ; ces outils ajoutent l'échange avec l'hôte.",
+      "packages": {
+        "ubuntu": ["linux-tools-virtual", "linux-cloud-tools-virtual"],
+        "debian": ["hyperv-daemons"],
+        "fedora": ["hyperv-daemons"],
+        "suse": ["hyper-v"],
+        "arch": ["hyperv"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "intrusion-prevention",
+      "name": "Blocage des attaques par mot de passe (Fail2ban)",
+      "category": "Administration",
+      "packages": {"debian": ["fail2ban"], "fedora": ["fail2ban"], "suse": ["fail2ban"], "arch": ["fail2ban"]},
+      "services": {"debian": ["fail2ban"], "fedora": ["fail2ban"], "suse": ["fail2ban"], "arch": ["fail2ban"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "java",
+      "name": "Java (JDK)",
+      "category": "Développement",
+      "packages": {
+        "debian": ["default-jdk"],
+        "fedora": ["java-latest-openjdk-devel"],
+        "rhel": ["java-21-openjdk-devel"],
+        "suse": ["java-21-openjdk-devel"],
+        "arch": ["jdk-openjdk"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "kde-plasma",
+      "name": "KDE Plasma",
+      "category": "Bureaux",
+      "packages": {
+        "ubuntu": ["kde-plasma-desktop"],
+        "debian": ["kde-plasma-desktop"],
+        "fedora": ["@kde-desktop", "sddm"],
+        "suse": ["patterns-kde-kde_plasma", "sddm"],
+        "arch": ["plasma-meta", "konsole", "dolphin"]
+      },
+      "full": {
+        "ubuntu": ["kubuntu-desktop"],
+        "debian": ["task-kde-desktop"],
+        "fedora": ["@kde-desktop-environment"],
+        "suse": ["patterns-kde-kde"],
+        "arch": ["plasma-meta", "kde-applications-meta"]
+      },
+      "services": {"debian": ["sddm"], "fedora": ["sddm"], "suse": ["display-manager"], "arch": ["sddm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "kvm",
+      "name": "Hyperviseur KVM",
+      "category": "Serveur",
+      "packages": {
+        "debian": ["qemu-system-x86", "qemu-utils", "libvirt-daemon-system", "virtinst", "ovmf", "swtpm-tools", "dnsmasq-base"],
+        "fedora": ["@virtualization"],
+        "rhel": ["qemu-kvm", "libvirt", "virt-install"],
+        "suse": ["patterns-server-kvm_server", "patterns-server-kvm_tools"],
+        "arch": ["qemu-desktop", "libvirt", "virt-install", "edk2-ovmf", "swtpm", "dnsmasq"]
+      },
+      "services": {"debian": ["libvirtd"], "fedora": ["libvirtd"], "suse": ["libvirtd"], "arch": ["libvirtd"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "load-balancer",
+      "name": "Répartiteur HAProxy",
+      "category": "Serveur",
+      "packages": {"debian": ["haproxy"], "fedora": ["haproxy"], "suse": ["haproxy"], "arch": ["haproxy"]},
+      "services": {"debian": ["haproxy"], "fedora": ["haproxy"], "suse": ["haproxy"], "arch": ["haproxy"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "lxd",
+      "name": "LXD",
+      "category": "Serveur",
+      "notes": "Installé par snap.",
+      "packages": {"ubuntu": ["snapd"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "lxqt",
+      "name": "LXQt",
+      "category": "Bureaux",
+      "packages": {
+        "ubuntu": ["lxqt-core", "sddm"],
+        "debian": ["lxqt-core", "sddm"],
+        "fedora": ["@lxqt-desktop", "sddm"],
+        "suse": ["patterns-lxqt-lxqt"],
+        "arch": ["lxqt", "breeze-icons", "sddm"]
+      },
+      "full": {
+        "ubuntu": ["lubuntu-desktop"],
+        "debian": ["task-lxqt-desktop"],
+        "fedora": ["@lxqt-desktop-environment"],
+        "suse": ["patterns-lxqt-lxqt"],
+        "arch": ["lxqt", "breeze-icons", "sddm"]
+      },
+      "services": {"debian": ["sddm"], "fedora": ["sddm"], "suse": ["display-manager"], "arch": ["sddm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "mail-server",
+      "name": "Serveur de messagerie",
+      "category": "Serveur",
+      "packages": {
+        "debian": ["postfix", "dovecot-imapd", "dovecot-lmtpd"],
+        "fedora": ["postfix", "dovecot"],
+        "suse": ["patterns-server-mail_server"],
+        "arch": ["postfix", "dovecot"]
+      },
+      "services": {"debian": ["postfix", "dovecot"], "fedora": ["postfix", "dovecot"], "suse": ["postfix", "dovecot"], "arch": ["postfix", "dovecot"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "mariadb",
+      "name": "Base MariaDB",
+      "category": "Serveur",
+      "packages": {"debian": ["mariadb-server"], "fedora": ["mariadb-server"], "suse": ["mariadb"], "arch": ["mariadb"]},
+      "services": {"debian": ["mariadb"], "fedora": ["mariadb"], "suse": ["mariadb"], "arch": ["mariadb"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "mate",
+      "name": "MATE",
+      "category": "Bureaux",
+      "packages": {
+        "ubuntu": ["mate-desktop-environment", "lightdm"],
+        "debian": ["mate-desktop-environment", "lightdm"],
+        "fedora": ["@mate-desktop", "lightdm"],
+        "suse": ["patterns-mate-mate_basis"],
+        "arch": ["mate", "lightdm", "lightdm-gtk-greeter"]
+      },
+      "full": {
+        "ubuntu": ["ubuntu-mate-desktop"],
+        "debian": ["task-mate-desktop"],
+        "fedora": ["@mate-desktop-environment"],
+        "suse": ["patterns-mate-mate"],
+        "arch": ["mate", "mate-extra", "lightdm", "lightdm-gtk-greeter"]
+      },
+      "services": {"debian": ["lightdm"], "fedora": ["lightdm"], "suse": ["display-manager"], "arch": ["lightdm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "microcode",
+      "name": "Correctifs des processeurs Intel et AMD",
+      "category": "Matériel et système",
+      "packages": {
+        "debian": ["intel-microcode", "amd64-microcode"],
+        "fedora": ["microcode_ctl", "amd-ucode-firmware"],
+        "suse": ["ucode-intel", "ucode-amd"],
+        "arch": ["intel-ucode", "amd-ucode"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "microsoft-fonts",
+      "name": "Polices Microsoft (Arial, Times…)",
+      "category": "Multimédia",
+      "notes": "Téléchargées par le paquet pendant l'installation ; licence à accepter.",
+      "packages": {"ubuntu": ["ttf-mscorefonts-installer"], "debian": ["ttf-mscorefonts-installer"], "suse": ["fetchmsttfonts"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "monitoring",
+      "name": "Supervision",
+      "category": "Administration",
+      "packages": {
+        "debian": ["prometheus-node-exporter"],
+        "fedora": ["golang-github-prometheus-node-exporter"],
+        "suse": ["golang-github-prometheus-node_exporter"],
+        "arch": ["prometheus-node-exporter"]
+      },
+      "services": {
+        "debian": ["prometheus-node-exporter"],
+        "fedora": ["prometheus-node-exporter"],
+        "suse": ["prometheus-node_exporter"],
+        "arch": ["prometheus-node-exporter"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "network-tools",
+      "name": "Outils réseau",
+      "category": "Administration",
+      "packages": {
+        "debian": [
+          "nmap", "tcpdump", "iperf3", "mtr-tiny", "traceroute", "whois", "bind9-dnsutils", "net-tools", "ethtool", "netcat-openbsd", "ipcalc",
+          "arp-scan"
+        ],
+        "fedora": ["nmap", "tcpdump", "iperf3", "mtr", "traceroute", "whois", "bind-utils", "net-tools", "ethtool", "nmap-ncat", "ipcalc", "arp-scan"],
+        "suse": ["nmap", "tcpdump", "iperf", "mtr", "traceroute", "whois", "bind-utils", "net-tools", "ethtool", "netcat-openbsd", "ipcalc", "arp-scan"],
+        "arch": ["nmap", "tcpdump", "iperf3", "mtr", "traceroute", "whois", "bind", "net-tools", "ethtool", "openbsd-netcat", "ipcalc", "arp-scan"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "networkmanager",
+      "name": "NetworkManager",
+      "category": "Matériel et système",
+      "packages": {"debian": ["network-manager"], "fedora": ["NetworkManager", "NetworkManager-wifi"], "suse": ["NetworkManager"], "arch": ["networkmanager"]},
+      "services": {"debian": ["NetworkManager"], "fedora": ["NetworkManager"], "suse": ["NetworkManager"], "arch": ["NetworkManager"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "nfs-shares",
+      "name": "Partage de fichiers NFS",
+      "category": "Serveur",
+      "packages": {"debian": ["nfs-kernel-server"], "fedora": ["nfs-utils"], "suse": ["nfs-kernel-server"], "arch": ["nfs-utils"]},
+      "services": {"debian": ["nfs-server"], "fedora": ["nfs-server"], "suse": ["nfs-server"], "arch": ["nfs-server"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "nodejs",
+      "name": "Node.js",
+      "category": "Développement",
+      "packages": {"debian": ["nodejs", "npm"], "fedora": ["nodejs", "nodejs-npm"], "suse": ["nodejs-default", "npm-default"], "arch": ["nodejs", "npm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "php",
+      "name": "PHP",
+      "category": "Serveur",
+      "packages": {
+        "debian": ["php-fpm", "php-mysql", "php-xml", "php-mbstring", "php-curl", "php-gd", "php-zip"],
+        "fedora": ["php-fpm", "php-mysqlnd", "php-xml", "php-mbstring", "php-gd", "php-pecl-zip"],
+        "suse": ["php8-fpm", "php8-mysql", "php8-mbstring", "php8-curl", "php8-gd", "php8-zip"],
+        "arch": ["php-fpm", "php-gd"]
+      },
+      "services": {"fedora": ["php-fpm"], "suse": ["php-fpm"], "arch": ["php-fpm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "podman",
+      "name": "Podman",
+      "category": "Serveur",
+      "packages": {"debian": ["podman"], "fedora": ["podman"], "suse": ["podman"], "arch": ["podman"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "postgresql",
+      "name": "Base PostgreSQL",
+      "category": "Serveur",
+      "packages": {"debian": ["postgresql"], "fedora": ["postgresql-server"], "suse": ["postgresql-server"], "arch": ["postgresql"]},
+      "services": {"debian": ["postgresql"], "fedora": ["postgresql"], "suse": ["postgresql"], "arch": ["postgresql"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "print-server",
+      "name": "Serveur d'impression",
+      "category": "Serveur",
+      "packages": {
+        "debian": ["cups", "cups-browsed", "printer-driver-all"],
+        "fedora": ["cups", "cups-browsed", "cups-filters", "gutenprint-cups"],
+        "suse": ["patterns-server-printing"],
+        "arch": ["cups", "cups-browsed", "cups-filters", "gutenprint"]
+      },
+      "services": {"debian": ["cups"], "fedora": ["cups"], "suse": ["cups"], "arch": ["cups"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "printing",
+      "name": "Impression et numérisation",
+      "category": "Matériel et système",
+      "packages": {
+        "debian": ["cups", "cups-browsed", "system-config-printer", "printer-driver-all", "sane-utils", "sane-airscan", "ipp-usb", "hplip"],
+        "fedora": ["cups", "cups-browsed", "system-config-printer", "gutenprint-cups", "sane-airscan", "ipp-usb", "hplip"],
+        "suse": ["cups", "cups-browsed", "system-config-printer", "gutenprint", "sane-airscan", "ipp-usb", "hplip"],
+        "arch": ["cups", "cups-browsed", "system-config-printer", "gutenprint", "sane-airscan", "ipp-usb", "hplip"]
+      },
+      "services": {"debian": ["cups"], "fedora": ["cups"], "suse": ["cups"], "arch": ["cups"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "proxy",
+      "name": "Proxy Squid",
+      "category": "Serveur",
+      "packages": {"debian": ["squid"], "fedora": ["squid"], "suse": ["squid"], "arch": ["squid"]},
+      "services": {"debian": ["squid"], "fedora": ["squid"], "suse": ["squid"], "arch": ["squid"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "category": "Développement",
+      "packages": {
+        "debian": ["python3", "python3-pip", "python3-venv", "pipx", "python3-dev"],
+        "fedora": ["python3", "python3-pip", "pipx", "python3-devel"],
+        "suse": ["python3", "python3-pip", "python3-pipx", "python3-devel"],
+        "arch": ["python", "python-pip", "python-pipx"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "qemu-guest",
+      "name": "Invité QEMU, KVM ou Proxmox",
+      "category": "Machine virtuelle",
+      "packages": {"debian": ["qemu-guest-agent"], "fedora": ["qemu-guest-agent"], "suse": ["qemu-guest-agent"], "arch": ["qemu-guest-agent"]},
+      "full": {
+        "debian": ["qemu-guest-agent", "spice-vdagent"],
+        "fedora": ["qemu-guest-agent", "spice-vdagent"],
+        "suse": ["qemu-guest-agent", "spice-vdagent"],
+        "arch": ["qemu-guest-agent", "spice-vdagent"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "redis",
+      "name": "Cache Redis ou Valkey",
+      "category": "Serveur",
+      "packages": {"ubuntu": ["valkey-server"], "debian": ["redis-server"], "fedora": ["valkey"], "suse": ["valkey"], "arch": ["valkey"]},
+      "services": {"ubuntu": ["valkey-server"], "debian": ["redis-server"], "fedora": ["valkey"], "suse": ["valkey@default"], "arch": ["valkey"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "smb-shares",
+      "name": "Partage de fichiers Windows (Samba)",
+      "category": "Serveur",
+      "packages": {"debian": ["samba"], "fedora": ["samba"], "suse": ["samba"], "arch": ["samba"]},
+      "services": {"debian": ["smbd", "nmbd"], "fedora": ["smb", "nmb"], "suse": ["smb", "nmb"], "arch": ["smb", "nmb"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "snap",
+      "name": "Snap",
+      "category": "Matériel et système",
+      "packages": {"debian": ["snapd"], "fedora": ["snapd"]},
+      "services": {"debian": ["snapd.socket"], "fedora": ["snapd.socket"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "snmp",
+      "name": "SNMP",
+      "category": "Administration",
+      "packages": {"debian": ["snmpd", "snmp"], "fedora": ["net-snmp", "net-snmp-utils"], "suse": ["net-snmp"], "arch": ["net-snmp"]},
+      "services": {"debian": ["snmpd"], "fedora": ["snmpd"], "suse": ["snmpd"], "arch": ["snmpd"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "ssh-server",
+      "name": "Serveur SSH",
+      "category": "Serveur",
+      "packages": {"debian": ["openssh-server"], "fedora": ["openssh-server"], "suse": ["openssh-server"], "arch": ["openssh"]},
+      "services": {"debian": ["ssh"], "fedora": ["sshd"], "suse": ["sshd"], "arch": ["sshd"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "virtualbox-guest",
+      "name": "Invité VirtualBox",
+      "category": "Machine virtuelle",
+      "packages": {
+        "ubuntu": ["virtualbox-guest-utils"],
+        "fedora": ["virtualbox-guest-additions"],
+        "suse": ["virtualbox-guest-tools"],
+        "arch": ["virtualbox-guest-utils-nox"]
+      },
+      "full": {"ubuntu": ["virtualbox-guest-utils", "virtualbox-guest-x11"], "arch": ["virtualbox-guest-utils"]},
+      "services": {"ubuntu": ["virtualbox-guest-utils"], "fedora": ["vboxservice"], "suse": ["vboxservice"], "arch": ["vboxservice"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "vmware-guest",
+      "name": "Invité VMware",
+      "category": "Machine virtuelle",
+      "packages": {"debian": ["open-vm-tools"], "fedora": ["open-vm-tools"], "suse": ["open-vm-tools"], "arch": ["open-vm-tools"]},
+      "full": {
+        "debian": ["open-vm-tools", "open-vm-tools-desktop"],
+        "fedora": ["open-vm-tools", "open-vm-tools-desktop"],
+        "suse": ["open-vm-tools", "open-vm-tools-desktop"],
+        "arch": ["open-vm-tools", "gtkmm3"]
+      },
+      "services": {"debian": ["open-vm-tools"], "fedora": ["vmtoolsd"], "suse": ["vmtoolsd"], "arch": ["vmtoolsd"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "vpn",
+      "name": "VPN (OpenVPN, WireGuard)",
+      "category": "Matériel et système",
+      "packages": {
+        "debian": ["openvpn", "wireguard-tools"],
+        "fedora": ["openvpn", "wireguard-tools"],
+        "suse": ["openvpn", "wireguard-tools"],
+        "arch": ["openvpn", "wireguard-tools"]
+      },
+      "full": {
+        "debian": ["network-manager-openvpn-gnome", "wireguard-tools"],
+        "fedora": ["NetworkManager-openvpn-gnome", "wireguard-tools"],
+        "suse": ["NetworkManager-openvpn-gnome", "wireguard-tools"],
+        "arch": ["networkmanager-openvpn", "wireguard-tools"]
+      },
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "web-apache",
+      "name": "Web Apache",
+      "category": "Serveur",
+      "packages": {"debian": ["apache2"], "fedora": ["httpd", "mod_ssl"], "suse": ["apache2"], "arch": ["apache"]},
+      "services": {"debian": ["apache2"], "fedora": ["httpd"], "suse": ["apache2"], "arch": ["httpd"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "web-nginx",
+      "name": "Web Nginx",
+      "category": "Serveur",
+      "packages": {"debian": ["nginx"], "fedora": ["nginx"], "suse": ["nginx"], "arch": ["nginx"]},
+      "services": {"debian": ["nginx"], "fedora": ["nginx"], "suse": ["nginx"], "arch": ["nginx"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "xfce",
+      "name": "Xfce",
+      "category": "Bureaux",
+      "packages": {
+        "ubuntu": ["xfce4", "lightdm", "lightdm-gtk-greeter"],
+        "debian": ["xfce4", "lightdm"],
+        "fedora": ["@xfce-desktop", "lightdm"],
+        "suse": ["patterns-xfce-xfce_basis"],
+        "arch": ["xfce4", "lightdm", "lightdm-gtk-greeter"]
+      },
+      "full": {
+        "ubuntu": ["xubuntu-desktop"],
+        "debian": ["task-xfce-desktop"],
+        "fedora": ["@xfce-desktop-environment"],
+        "suse": ["patterns-xfce-xfce"],
+        "arch": ["xfce4", "xfce4-goodies", "lightdm", "lightdm-gtk-greeter", "pavucontrol", "gvfs", "xarchiver"]
+      },
+      "services": {"debian": ["lightdm"], "fedora": ["lightdm"], "suse": ["display-manager"], "arch": ["lightdm"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    },
+    {
+      "id": "zram",
+      "name": "Mémoire compressée (zram)",
+      "category": "Matériel et système",
+      "packages": {"debian": ["systemd-zram-generator"], "fedora": ["zram-generator-defaults"], "suse": ["zram-generator"], "arch": ["zram-generator"]},
+      "source": "installation simulée : ubuntu-server-26.04, ubuntu-desktop-24.04"
+    }
+  ]
+}

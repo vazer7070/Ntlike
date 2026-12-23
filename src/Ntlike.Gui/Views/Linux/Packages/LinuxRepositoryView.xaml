@@ -1,0 +1,33 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Packages.LinuxRepositoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Dépôt ajouté (DataContext : LinuxRepositoryViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <post:TextFieldView DataContext="{Binding RepositoryName}" />
+    <post:TextFieldView DataContext="{Binding Url}" />
+    <post:TextFieldView DataContext="{Binding Suite}" />
+    <post:TextFieldView DataContext="{Binding Components}" />
+    <post:TextFieldView DataContext="{Binding Key}" />
+    <post:TextFieldView DataContext="{Binding Fingerprint}" />
+    <CheckBox Content="Pendant la construction seulement" Style="{StaticResource DetailCheck}" IsChecked="{Binding BuildOnly}" />
+    <CheckBox Content="Actif dans l'image" Style="{StaticResource DetailCheck}" IsChecked="{Binding IsActive}" />
+    <Expander Header="Avancé" Margin="0,10,0,0">
+      <StackPanel>
+        <TextBlock Text="Signatures" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Signatures}" SelectedValue="{Binding Signature}" AutomationProperties.Name="Signatures" />
+        <post:TextFieldView DataContext="{Binding Priority}" />
+        <post:TextFieldView DataContext="{Binding Architectures}" />
+      </StackPanel>
+    </Expander>
+  </StackPanel>
+</UserControl>

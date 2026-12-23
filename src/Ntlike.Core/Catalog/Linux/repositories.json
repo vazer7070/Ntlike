@@ -1,0 +1,427 @@
+{
+  "schemaVersion": 1,
+  "repositories": [
+    {
+      "id": "1password",
+      "name": "1Password",
+      "source": "https://support.1password.com/install-linux/ ; documenté ; à vérifier : deb.uri",
+      "deb": {
+        "url": "https://downloads.1password.com/linux/debian/amd64",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64"],
+        "key": "https://downloads.1password.com/linux/keys/1password.asc",
+        "fingerprint": "3FEF9748469ADBE15DA7CA80AC2D62742012EA22"
+      },
+      "rpm": {"url": "https://downloads.1password.com/linux/rpm/stable/$basearch", "key": "https://downloads.1password.com/linux/keys/1password.asc"}
+    },
+    {
+      "id": "anydesk",
+      "name": "AnyDesk",
+      "source": "https://support.anydesk.com/docs/install-anydesk ; documenté",
+      "deb": {
+        "url": "https://deb.anydesk.com",
+        "suite": "all",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64", "armhf", "i386"],
+        "key": "https://keys.anydesk.com/repos/DEB-GPG-KEY"
+      }
+    },
+    {
+      "id": "brave",
+      "name": "Brave Software",
+      "source": "https://brave.com/linux/ ; documenté ; à vérifier : deb.uri",
+      "deb": {
+        "url": "https://brave-browser-apt-release.s3.brave.com",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg"
+      },
+      "rpm": {
+        "url": "https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo",
+        "key": "https://brave-browser-rpm-release.s3.brave.com/brave-core.asc"
+      }
+    },
+    {
+      "id": "docker",
+      "name": "Docker",
+      "notes": "Retirer d'abord docker.io, containerd et runc.",
+      "source": "https://docs.docker.com/engine/install/ubuntu/ ; documenté",
+      "deb": {
+        "url": "https://download.docker.com/linux/{id}",
+        "suite": "{codename}",
+        "components": ["stable"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://download.docker.com/linux/{id}/gpg"
+      },
+      "rpm": {"url": "https://download.docker.com/linux/{id}/docker-ce.repo"}
+    },
+    {
+      "id": "element",
+      "name": "Element",
+      "source": "https://element.io/download ; documenté",
+      "deb": {
+        "url": "https://packages.element.io/debian/",
+        "suite": "default",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://packages.element.io/debian/element-io-archive-keyring.gpg"
+      }
+    },
+    {
+      "id": "flathub",
+      "name": "Flathub",
+      "source": "https://flathub.org/setup ; documenté ; flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo ; déjà proposé par Fedora.",
+      "flatpak": "https://dl.flathub.org/repo/flathub.flatpakrepo"
+    },
+    {
+      "id": "github-cli",
+      "name": "GitHub CLI",
+      "source": "https://cli.github.com/ ; de mémoire ; Trousseau renouvelé en avril 2026 : le reprendre à chaque construction.",
+      "deb": {
+        "url": "https://cli.github.com/packages",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://cli.github.com/packages/githubcli-archive-keyring.gpg"
+      },
+      "rpm": {"url": "https://cli.github.com/packages/rpm/gh-cli.repo"}
+    },
+    {
+      "id": "google-chrome",
+      "name": "Google Chrome",
+      "source": "https://www.google.com/linuxrepositories/ ; de mémoire ; Ancienne adresse : linux/chrome/deb/.",
+      "deb": {
+        "url": "https://dl.google.com/linux/chrome-stable/deb/",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64"],
+        "key": "https://dl.google.com/linux/linux_signing_key.pub",
+        "emptyFile": "/etc/default/google-chrome"
+      },
+      "rpm": {"url": "https://dl.google.com/linux/chrome/rpm/stable/x86_64", "key": "https://dl.google.com/linux/linux_signing_key.pub"}
+    },
+    {
+      "id": "grafana",
+      "name": "Grafana Labs",
+      "source": "https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/ ; documenté ; Clé changée : gpg-full.key remplace gpg.key.",
+      "deb": {
+        "url": "https://apt.grafana.com",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://apt.grafana.com/gpg-full.key"
+      },
+      "rpm": {"url": "https://rpm.grafana.com", "key": "https://rpm.grafana.com/gpg-full.key"}
+    },
+    {
+      "id": "hashicorp",
+      "name": "HashiCorp",
+      "source": "https://www.hashicorp.com/en/official-packaging-guide ; documenté ; Clé changée en septembre 2026.",
+      "deb": {
+        "url": "https://apt.releases.hashicorp.com",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://apt.releases.hashicorp.com/gpg"
+      },
+      "rpm": {"url": "https://rpm.releases.hashicorp.com/{id}/hashicorp.repo"}
+    },
+    {
+      "id": "kubernetes",
+      "name": "Kubernetes",
+      "notes": "Un dépôt par version mineure.",
+      "source": "https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/ ; documenté",
+      "deb": {
+        "url": "https://pkgs.k8s.io/core:/stable:/v1.38/deb/",
+        "suite": "/",
+        "architectures": ["amd64", "arm64"],
+        "key": "https://pkgs.k8s.io/core:/stable:/v1.38/deb/Release.key"
+      },
+      "rpm": {"url": "https://pkgs.k8s.io/core:/stable:/v1.38/rpm/", "key": "https://pkgs.k8s.io/core:/stable:/v1.38/rpm/repodata/repomd.xml.key"}
+    },
+    {
+      "id": "mariadb",
+      "name": "MariaDB",
+      "source": "https://mariadb.com/docs/server/server-management/install-and-upgrade-mariadb/ ; documenté ; à vérifier : deb.uri, deb.key",
+      "deb": {
+        "url": "https://deb.mariadb.org/11.8/{id}",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://mariadb.org/mariadb_release_signing_key.pgp",
+        "fingerprint": "177F4010FE56CA3336300305F1656F24C74CD1D8"
+      }
+    },
+    {
+      "id": "microsoft-azure-cli",
+      "name": "Microsoft Azure CLI",
+      "source": "packages.microsoft.com/repos/azure-cli ; essayé",
+      "deb": {
+        "url": "https://packages.microsoft.com/repos/azure-cli",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://packages.microsoft.com/keys/microsoft.asc",
+        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+      }
+    },
+    {
+      "id": "microsoft-code",
+      "name": "Microsoft Visual Studio Code",
+      "source": "https://code.visualstudio.com/docs/setup/linux ; essayé",
+      "deb": {
+        "url": "https://packages.microsoft.com/repos/code",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64", "armhf"],
+        "key": "https://packages.microsoft.com/keys/microsoft.asc",
+        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF",
+        "debconf": "code code/add-microsoft-repo boolean false"
+      },
+      "rpm": {
+        "url": "https://packages.microsoft.com/yumrepos/vscode/",
+        "key": "https://packages.microsoft.com/keys/microsoft.asc",
+        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+      }
+    },
+    {
+      "id": "microsoft-edge",
+      "name": "Microsoft Edge",
+      "source": "packages.microsoft.com/repos/edge-stable ; essayé",
+      "deb": {
+        "url": "https://packages.microsoft.com/repos/edge-stable",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64"],
+        "key": "https://packages.microsoft.com/keys/microsoft.asc",
+        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF",
+        "emptyFile": "/etc/default/microsoft-edge"
+      },
+      "rpm": {
+        "url": "https://packages.microsoft.com/yumrepos/edge/",
+        "key": "https://packages.microsoft.com/keys/microsoft.asc",
+        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+      }
+    },
+    {
+      "id": "microsoft-prod",
+      "name": "Microsoft (.NET, PowerShell, SQL Server)",
+      "source": "packages.microsoft.com ; essayé ; Deux clés : l'ancienne (RSA 2048, 2015) signe les dépôts ouverts avant 2025, la nouvelle (RSA 4096, 2023) les suivants. Donner les deux clés au dépôt évite l'erreur.",
+      "versions": ["ubuntu 24.04", "debian 12", "rhel 9"],
+      "deb": {
+        "url": "https://packages.microsoft.com/{id}/{version}/prod",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://packages.microsoft.com/keys/microsoft.asc",
+        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+      },
+      "rpm": {
+        "url": "https://packages.microsoft.com/{id}/{version}/prod/",
+        "key": "https://packages.microsoft.com/keys/microsoft.asc",
+        "fingerprint": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+      }
+    },
+    {
+      "id": "microsoft-prod-2025",
+      "name": "Microsoft (.NET, PowerShell, SQL Server)",
+      "source": "packages.microsoft.com ; essayé ; Deux clés : l'ancienne (RSA 2048, 2015) signe les dépôts ouverts avant 2025, la nouvelle (RSA 4096, 2023) les suivants. Donner les deux clés au dépôt évite l'erreur.",
+      "versions": ["ubuntu 26.04", "debian 13", "rhel 10", "fedora 43", "opensuse 16"],
+      "deb": {
+        "url": "https://packages.microsoft.com/{id}/{version}/prod",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://packages.microsoft.com/keys/microsoft-2025.asc",
+        "fingerprint": "AA86F75E427A19DD33346403EE4D7792F748182B"
+      },
+      "rpm": {
+        "url": "https://packages.microsoft.com/{id}/{version}/prod/",
+        "key": "https://packages.microsoft.com/keys/microsoft-2025.asc",
+        "fingerprint": "AA86F75E427A19DD33346403EE4D7792F748182B"
+      }
+    },
+    {
+      "id": "mozilla",
+      "name": "Mozilla",
+      "notes": "Priorité 1000 : sans elle, Ubuntu installe le snap.",
+      "source": "https://support.mozilla.org/en-US/kb/install-firefox-linux ; documenté ; à vérifier : rpm.key",
+      "deb": {
+        "url": "https://packages.mozilla.org/apt",
+        "suite": "mozilla",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://packages.mozilla.org/apt/repo-signing-key.gpg",
+        "fingerprint": "35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3",
+        "priority": 1000
+      },
+      "rpm": {"url": "https://packages.mozilla.org/rpm/firefox", "key": "https://packages.mozilla.org/rpm/firefox/signing-key.gpg"}
+    },
+    {
+      "id": "nodesource",
+      "name": "NodeSource",
+      "source": "https://nodesource.com/products/distributions ; documenté ; à vérifier : deb.key",
+      "deb": {
+        "url": "https://deb.nodesource.com/node_24.x",
+        "suite": "nodistro",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://deb.nodesource.com/gpgkey/nodesource.gpg.key"
+      }
+    },
+    {
+      "id": "onlyoffice",
+      "name": "ONLYOFFICE",
+      "source": "https://helpcenter.onlyoffice.com/desktop/installation/desktop-install-ubuntu.aspx ; documenté ; à vérifier : deb.key ; « squeeze » est un nom fixe.",
+      "deb": {
+        "url": "https://download.onlyoffice.com/repo/debian",
+        "suite": "squeeze",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://download.onlyoffice.com/GPG-KEY-ONLYOFFICE"
+      },
+      "rpm": {"url": "https://download.onlyoffice.com/repo/centos/main/noarch/onlyoffice-repo.noarch.rpm"}
+    },
+    {
+      "id": "postgresql",
+      "name": "PostgreSQL",
+      "source": "https://www.postgresql.org/download/linux/ubuntu/ ; documenté",
+      "deb": {
+        "url": "https://apt.postgresql.org/pub/repos/apt",
+        "suite": "{codename}-pgdg",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://www.postgresql.org/media/keys/ACCC4CF8.asc",
+        "fingerprint": "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8"
+      },
+      "rpm": {"url": "https://download.postgresql.org/pub/repos/yum/reporpms/EL-{version}-x86_64/pgdg-redhat-repo-latest.noarch.rpm"}
+    },
+    {
+      "id": "rpmfusion",
+      "name": "RPM Fusion (libre)",
+      "source": "https://rpmfusion.org/Configuration/ ; documenté",
+      "versions": ["fedora"],
+      "rpm": {"url": "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-{version}.noarch.rpm"}
+    },
+    {
+      "id": "rpmfusion-el",
+      "name": "RPM Fusion (libre)",
+      "notes": "RHEL et dérivées : EPEL et le dépôt crb d'abord.",
+      "source": "https://rpmfusion.org/Configuration/ ; documenté",
+      "versions": ["rhel"],
+      "rpm": {"url": "https://mirrors.rpmfusion.org/free/el/rpmfusion-free-release-{version}.noarch.rpm"}
+    },
+    {
+      "id": "rpmfusion-nonfree",
+      "name": "RPM Fusion (non libre)",
+      "source": "https://rpmfusion.org/Configuration/ ; documenté",
+      "versions": ["fedora"],
+      "rpm": {"url": "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-{version}.noarch.rpm"}
+    },
+    {
+      "id": "rpmfusion-nonfree-el",
+      "name": "RPM Fusion (non libre)",
+      "notes": "RHEL et dérivées : EPEL et le dépôt crb d'abord.",
+      "source": "https://rpmfusion.org/Configuration/ ; documenté",
+      "versions": ["rhel"],
+      "rpm": {"url": "https://mirrors.rpmfusion.org/nonfree/el/rpmfusion-nonfree-release-{version}.noarch.rpm"}
+    },
+    {
+      "id": "signal",
+      "name": "Signal",
+      "source": "https://signal.org/download/linux/ ; documenté ; « xenial » est un nom fixe, valable pour toutes les versions.",
+      "deb": {
+        "url": "https://updates.signal.org/desktop/apt",
+        "suite": "xenial",
+        "components": ["main"],
+        "architectures": ["amd64"],
+        "key": "https://updates.signal.org/desktop/apt/keys.asc"
+      }
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "source": "https://www.spotify.com/download/linux/ ; documenté ; La clé change souvent : lire l'adresse sur la page au moment de construire.",
+      "deb": {
+        "url": "https://repository.spotify.com",
+        "suite": "stable",
+        "components": ["non-free"],
+        "architectures": ["amd64"],
+        "key": "https://download.spotify.com/debian/pubkey_5384CE82BA52C83A.gpg"
+      }
+    },
+    {
+      "id": "sublime",
+      "name": "Sublime Text",
+      "source": "https://www.sublimetext.com/docs/linux_repositories.html ; documenté",
+      "deb": {
+        "url": "https://download.sublimetext.com/",
+        "suite": "apt/stable/",
+        "architectures": ["amd64", "arm64"],
+        "key": "https://download.sublimetext.com/sublimehq-pub.gpg"
+      },
+      "rpm": {"url": "https://download.sublimetext.com/rpm/stable/x86_64/sublime-text.repo", "key": "https://download.sublimetext.com/sublimehq-rpm-pub.gpg"},
+      "pacman": {"url": "https://download.sublimetext.com/arch/stable/x86_64", "key": "https://download.sublimetext.com/sublimehq-pub.gpg"}
+    },
+    {
+      "id": "tailscale",
+      "name": "Tailscale",
+      "source": "https://pkgs.tailscale.com/stable/ ; documenté",
+      "deb": {
+        "url": "https://pkgs.tailscale.com/stable/{id}",
+        "suite": "{codename}",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://pkgs.tailscale.com/stable/{id}/{codename}.noarmor.gpg"
+      },
+      "rpm": {"url": "https://pkgs.tailscale.com/stable/{id}/tailscale.repo"}
+    },
+    {
+      "id": "teamviewer",
+      "name": "TeamViewer",
+      "source": "https://www.teamviewer.com/en/global/support/knowledge-base/teamviewer-remote/download-and-installation/linux/ ; de mémoire ; Adresse du dépôt confirmée seulement par le forum de l'éditeur ; le paquet ajoute lui-même dépôt et clé.",
+      "deb": {
+        "url": "https://linux.teamviewer.com/deb",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64"],
+        "key": "https://linux.teamviewer.com/pubkey/currentkey.asc"
+      }
+    },
+    {
+      "id": "virtualbox",
+      "name": "Oracle VirtualBox",
+      "source": "https://www.virtualbox.org/wiki/Linux_Downloads ; documenté ; à vérifier : deb.uri",
+      "deb": {
+        "url": "https://download.virtualbox.org/virtualbox/debian",
+        "suite": "{codename}",
+        "components": ["contrib"],
+        "architectures": ["amd64"],
+        "key": "https://www.virtualbox.org/download/oracle_vbox_2016.asc",
+        "fingerprint": "B9F8D658297AF3EFC18D5CDFA2F683C52980AECF"
+      },
+      "rpm": {"url": "https://download.virtualbox.org/virtualbox/rpm/el/virtualbox.repo", "key": "https://www.virtualbox.org/download/oracle_vbox_2016.asc"}
+    },
+    {
+      "id": "wazuh",
+      "name": "Wazuh",
+      "source": "https://documentation.wazuh.com/current/installation-guide/wazuh-agent/wazuh-agent-package-linux.html ; documenté ; à vérifier : deb.key, rpm.key ; Version 5 : packages.wazuh.com/production/5.x/apt/. WAZUH_MANAGER se donne à l'installation.",
+      "deb": {
+        "url": "https://packages.wazuh.com/4.x/apt/",
+        "suite": "stable",
+        "components": ["main"],
+        "architectures": ["amd64", "arm64"],
+        "key": "https://packages.wazuh.com/key/GPG-KEY-WAZUH"
+      },
+      "rpm": {"url": "https://packages.wazuh.com/4.x/yum/", "key": "https://packages.wazuh.com/key/GPG-KEY-WAZUH"}
+    },
+    {
+      "id": "zabbix",
+      "name": "Zabbix",
+      "source": "https://www.zabbix.com/documentation/current/en/manual/installation/upgrade/packages/debian_ubuntu ; documenté ; Même disposition pour 7.0 (longue durée), non confirmée.",
+      "deb": {"url": "https://repo.zabbix.com/zabbix/8.0/release/ubuntu/pool/main/z/zabbix-release/zabbix-release_latest_8.0+ubuntu{version}_all.deb"}
+    }
+  ]
+}

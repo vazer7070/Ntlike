@@ -1,0 +1,113 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Packages.LinuxInstalledView"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             Focusable="False">
+  <!-- Paquets de l'image (DataContext : LinuxInstalledViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../../Remove/RemoveStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <infra:BindingProxy x:Key="PageWidth" Data="{Binding ActualWidth, ElementName=Root}" />
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+      <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
+      <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher"
+               AutomationProperties.Name="Rechercher" />
+    </DockPanel>
+    <ProgressBar DockPanel.Dock="Top" Style="{StaticResource BusyLine}" />
+    <Expander DockPanel.Dock="Bottom" Header="Avancé" Margin="0,6,0,0">
+      <StackPanel Orientation="Horizontal">
+        <CheckBox Content="Retirer aussi ce qui devient inutile" Margin="0,0,24,0" IsChecked="{Binding RemoveUnused}" />
+        <CheckBox Content="Garder les réglages des paquets retirés" IsChecked="{Binding KeepConfiguration}" />
+      </StackPanel>
+    </Expander>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Tout sélectionner" Click="OnSelectAll" />
+        <Button Content="Rétablir" Margin="8,0,0,0" Command="{Binding RestoreCommand}" />
+        <Button Content="Garder" Margin="8,0,0,0" Command="{Binding KeepCommand}" ToolTip="Ne part jamais avec un autre paquet" />
+        <Button Content="Retirer seul" Margin="8,0,0,0" Command="{Binding RemoveAloneCommand}" ToolTip="Ce qui dépend de lui reste" />
+        <Button Content="Retirer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <!-- Deux lignes de hauteur fixe : la liste ne bouge pas quand la sélection change. -->
+    <TextBlock DockPanel.Dock="Bottom" Height="18" Text="{Binding Danger}" Style="{StaticResource WarningText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+               ToolTip="{Binding Danger}" />
+    <TextBlock DockPanel.Dock="Bottom" Height="18" Margin="0,6,0,0" Text="{Binding Preview}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PreviewDetail}" />
+    <Grid>
+        <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" IsReadOnly="True" infra:GridCheckBoxes.KeepSelection="True" EnableRowVirtualization="True"
+                  SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Paquets">
+          <DataGrid.InputBindings>
+            <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
+            <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />
+          </DataGrid.InputBindings>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" SortMemberPath="IsRemoved">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Nom" Width="1.2*" MinWidth="150" SortMemberPath="Name">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <DockPanel ToolTip="{Binding ToolTip}" ToolTipService.InitialShowDelay="600">
+                    <TextBlock DockPanel.Dock="Right" Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="12" Margin="6,0,0,0"
+                               Foreground="{Binding Danger.Risk, Converter={StaticResource RiskToBrush}, FallbackValue=Transparent}"
+                               Visibility="{Binding Danger, Converter={StaticResource NullToVisibility}}" />
+                    <TextBlock Text="{Binding Name}" Style="{StaticResource TrimmedCell}" />
+                  </DockPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Description" Width="2*" Binding="{Binding Description, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                  <Setter Property="ToolTip" Value="{Binding Description}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="Version" Width="130" Binding="{Binding Version, Mode=OneWay}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=1000}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                  <Setter Property="ToolTip" Value="{Binding Version}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="Section" Width="100" Binding="{Binding Section, Mode=OneWay}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=800}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                  <Setter Property="ToolTip" Value="{Binding Section}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="Taille" Width="80" Binding="{Binding Size, Mode=OneWay, Converter={StaticResource BytesToSize}}"
+                                SortMemberPath="Size" ElementStyle="{StaticResource RightCell}" />
+            <DataGridTextColumn Header="Choix" Width="130" Binding="{Binding Choice, Mode=OneWay}">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+                  <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                  <Setter Property="ToolTip" Value="{Binding Choice}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="{Binding EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                   Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+    </Grid>
+  </DockPanel>
+</UserControl>

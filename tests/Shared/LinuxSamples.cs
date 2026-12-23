@@ -153,5 +153,19 @@ internal static class LinuxSamples
         Label = "AlmaLinux-10-1-x86_64-dvd",
     };
 
+    /// <summary>Image live d'Arch Linux.</summary>
+    public static LinuxImageInfo Arch() => new()
+    {
+        Kind = LinuxImageKind.Archiso,
+        Family = LinuxFamily.Arch,
+        Distribution = "arch",
+        Name = "Arch Linux",
+        Version = "2026.12.01",
+        Architecture = "amd64",
+        Installer = LinuxInstaller.Archinstall,
+        Label = "ARCH_202612",
+        Layers = [new LinuxLayer("airootfs", 0, 1_000_000_000) { Path = "arch/x86_64/airootfs.sfs" }],
+    };
+
     private static LinuxLayer Layer(string name, long offset, long size) => new(name, offset, size) { Path = $"casper/{name}.squashfs" };
 }

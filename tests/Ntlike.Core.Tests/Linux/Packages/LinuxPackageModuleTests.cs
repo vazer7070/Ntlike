@@ -1,0 +1,208 @@
+using System.Diagnostics;
+using Ntlike.Core.Catalog.Linux;
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Execution;
+using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.Core.Tests.Linux.Packages;
+
+/// <summary>Étapes faites pour les dépôts, les paquets, les snaps et les applications Flatpak.</summary>
+public class LinuxPackageModuleTests
+{
+    [Fact]
+    public void Everything_asked_gives_its_steps_in_order()
+    {
+        var steps = Steps(Everything());
+
+        Assert.Equal(
+        [
+            "repositories-remove", "repositories-suites", "repositories-mirror", "repositories-add", "repositories-add", "packages-rules", "packages-files-refused",
+            "packages-remove", "snaps-remove", "flatpaks-remove",
+            "packages-upgrade",
+            "packages-install", "packages-files", "packages-languages", "snaps-install", "flatpaks-install",
+            "packages-hold", "packages-automatic-updates",
+            "repositories-finish", "packages-remove-last",
+        ],
+        steps.Select(s => s.Name));
+    }
+
+    [Fact]
+    public void An_empty_preset_changes_nothing() => Assert.Empty(Steps(_ => { }));
+
+    [Fact]
+    public void Removals_carry_every_choice()
+    {
+        var script = Script("packages-remove", l =>
+        {
+            l.Packages.RemoveGroups.Add("telnet-ftp");
+            l.Packages.Remove.AddRange(["vlc*", "!vlc-data"]);
+            l.Packages.RemoveOnly.Add("perl-base");
+            l.Packages.Keep.Add("jeu");
+            l.Packages.RemoveUnused = false;
+            l.Packages.KeepConfiguration = true;
+            l.Identity.Language = "fr_FR.UTF-8";
+        });
+
+        Assert.Contains("remove vlc* remove !vlc-data alone perl-base keep jeu language fr_FR.UTF-8 unused no configuration keep last yes", script);
+        Assert.Contains("group telnet", script);
+    }
+
+    [Fact]
+    public void Removing_snapd_takes_the_snaps_with_it()
+    {
+        var steps = Steps(l =>
+        {
+            l.Snaps.RemoveSnapd = true;
+            l.Snaps.Remove.Add("firefox");
+        });
+
+        Assert.DoesNotContain(steps, s => s.Name == "snaps-remove");
+        Assert.Contains("block snapd", Bare(steps.Single(s => s.Name == "packages-rules").Text));
+        Assert.Contains("ntl_paths_remove", steps.Single(s => s.Name == "packages-remove").Text);
+    }
+
+    [Fact]
+    public void Exceptions_protect_snaps_and_flatpaks()
+    {
+        Assert.Contains("remove * keep firefox", Bare(Script("snaps-remove", l => l.Snaps.Remove.AddRange(["*", "!firefox"]))));
+        Assert.Contains("remove org.gnome.* keep org.gnome.Maps", Bare(Script("flatpaks-remove", l => l.Flatpaks.Remove.AddRange(["org.gnome.*", "!org.gnome.Maps"]))));
+        Assert.Empty(Steps(l => l.Snaps.Remove.Add("!firefox")));
+    }
+
+    [Fact]
+    public void Repositories_receive_their_key_and_their_fingerprint()
+    {
+        var script = Script("repositories-add", l => l.Repositories.Add.Add(new LinuxRepository
+        {
+            Name = "interne",
+            Url = "https://depot.example/deb",
+            Suite = "stable",
+            Components = ["main", "extra"],
+            Architectures = ["amd64"],
+            Key = "https://depot.example/cle.asc",
+            Fingerprint = "BC52 8686 B50D 79E3 39D3 721C EB3E 94AD BE12 29CF",
+            Priority = 600,
+            Enabled = false,
+        }));
+
+        Assert.Contains(
+            "name interne url https://depot.example/deb suite stable component main component extra architecture amd64 key https://depot.example/cle.asc "
+            + "fingerprint BC528686B50D79E339D3721CEB3E94ADBE1229CF signature automatic priority 600 enabled no",
+            script);
+    }
+
+    [Fact]
+    public void A_repository_of_the_computer_only_serves_the_build()
+    {
+        var steps = Steps(l => l.Repositories.Add.Add(new LinuxRepository { Name = "local", Url = @"D:\Depots\depot-1.0", Key = @"D:\cle.asc" }));
+
+        Assert.Equal(["repositories-add", "repositories-finish"], steps.Select(s => s.Name));
+        Assert.Contains("url input:depot-1 keyfile cle-2.asc signature automatic build yes", Bare(steps[0].Text));
+    }
+
+    [Fact]
+    public void A_vendor_repository_is_not_added_twice_by_its_packages()
+    {
+        var vendor = LinuxPackageCatalog.Default.Repositories.First(r => r.Deb?.EmptyFile is not null);
+
+        Assert.Contains("emptyfile " + vendor.Deb!.EmptyFile, Script("repositories-add", l => l.Repositories.Add.Add(vendor.Create(LinuxFamily.Debian)!)));
+    }
+
+    [Fact]
+    public void Desktops_start_their_services()
+    {
+        var script = Script("packages-install", l => l.Packages.InstallGroups.Add("gnome:full"));
+
+        Assert.Contains("ntl_units_enable", script);
+        Assert.Contains("graphical", script);
+    }
+
+    [Theory]
+    [InlineData(true, "recommended yes")]
+    [InlineData(false, "recommended no")]
+    public void Recommended_packages_follow_the_choice(bool recommended, string expected) =>
+        Assert.Contains("package htop=3.4 " + expected, Script("packages-install", l =>
+        {
+            l.Packages.Install.Add("htop=3.4");
+            l.Packages.Recommended = recommended;
+        }));
+
+    [Theory]
+    [InlineData(LinuxFamily.Debian, "ubuntu")]
+    [InlineData(LinuxFamily.Debian, "debian")]
+    [InlineData(LinuxFamily.RedHat, "almalinux")]
+    [InlineData(LinuxFamily.Suse, "opensuse-leap")]
+    [InlineData(LinuxFamily.Arch, "arch")]
+    public void Generated_scripts_are_valid_bash(LinuxFamily family, string distribution)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var steps = Steps(l =>
+        {
+            Everything()(l);
+            l.Packages.RemoveGroups.AddRange(LinuxPackageCatalog.Default.RemovalGroups.Select(g => g.Id).Except(["snapd"]));
+            l.Packages.InstallGroups.AddRange(LinuxPackageCatalog.Default.InstallGroups.Select(g => g.Id));
+            l.Packages.Remove.Add("l'apostrophe $(reboot)");
+        }, family, distribution);
+
+        Assert.All(steps, step =>
+        {
+            using var bash = Process.Start(new ProcessStartInfo("bash", ["-n"]) { RedirectStandardInput = true, RedirectStandardError = true })!;
+            bash.StandardInput.Write(step.Text);
+            bash.StandardInput.Close();
+            var error = bash.StandardError.ReadToEnd();
+            bash.WaitForExit();
+            Assert.True(bash.ExitCode == 0, step.Name + " : " + error);
+        });
+    }
+
+    private static Action<LinuxOptions> Everything() => l =>
+    {
+        l.Repositories.Remove.Add("*pro*");
+        l.Repositories.Disable.Add("security");
+        l.Repositories.Enable.Add("google-chrome");
+        l.Repositories.Suites.Add("backports");
+        l.Repositories.Components.Add("universe");
+        l.Repositories.Mirror = "http://miroir.example/ubuntu";
+        l.Repositories.Add.Add(new LinuxRepository { Name = "a", Url = "https://a.example/deb" });
+        l.Repositories.Add.Add(new LinuxRepository { Name = "b", Url = "ppa:a/b", BuildOnly = true });
+        l.Packages.Hold.AddRange(["htop", "vlc=3*"]);
+        l.Packages.ExcludeFiles.Add("/usr/share/man");
+        l.Packages.Remove.Add("bash");
+        l.Packages.Upgrade = LinuxUpgrade.Security;
+        l.Packages.Install.Add("htop");
+        l.Packages.Files.Add("/paquets/x.deb");
+        l.Packages.Languages.Add("de");
+        l.Packages.AutomaticUpdates = LinuxAutomaticUpdates.Security;
+        l.Snaps.Remove.Add("firefox");
+        l.Snaps.Install.Add(new LinuxSnap { Name = "code", Classic = true, Channel = "latest/edge" });
+        l.Flatpaks.Remove.Add("org.a.B");
+        l.Flatpaks.Remotes.Add(new LinuxFlatpakRemote { Name = "flathub", Url = "https://dl.flathub.org/repo/flathub.flatpakrepo" });
+        l.Flatpaks.Install.Add("org.videolan.VLC");
+    };
+
+    /// <summary>Texte d'une étape, sans ses apostrophes.</summary>
+    private static string Script(string name, Action<LinuxOptions> change) => Bare(Steps(change).Single(s => s.Name == name).Text);
+
+    private static string Bare(string text) => text.Replace("'", string.Empty, StringComparison.Ordinal);
+
+    /// <summary>Étapes faites dans l'image, avec le texte exécuté.</summary>
+    private static List<(string Name, string Text)> Steps(Action<LinuxOptions> change, LinuxFamily family = LinuxFamily.Debian, string distribution = "ubuntu")
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        change(preset.Linux);
+        var image = new LinuxImageInfo { Kind = LinuxImageKind.Casper, Family = family, Distribution = distribution, Architecture = "amd64", Layers = [new LinuxLayer("minimal", 2048, 4096)] };
+        var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image });
+        return plan.Steps
+            .Select(s => (Name: s.Id.Split(':')[1], Script: s.Actions.OfType<LinuxScriptAction>().Select(a => a.Script).FirstOrDefault(a => a.Place == LinuxPlace.Root)))
+            .Where(s => s.Script is not null).Select(s => (s.Name, s.Script!.Text())).ToList();
+    }
+}

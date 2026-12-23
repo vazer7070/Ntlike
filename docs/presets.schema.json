@@ -3804,11 +3804,32 @@
                       "type": "string"
                     }
                   },
+                  "architectures": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "key": {
                     "type": [
                       "string",
                       "null"
                     ]
+                  },
+                  "fingerprint": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "signature": {
+                    "enum": [
+                      "automatic",
+                      "required",
+                      "packages",
+                      "none"
+                    ],
+                    "default": "automatic"
                   },
                   "priority": {
                     "type": [
@@ -3840,11 +3861,33 @@
                 "type": "string"
               }
             },
+            "enable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "mirror": {
               "type": [
                 "string",
                 "null"
               ]
+            },
+            "securityMirror": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mirrorBuildOnly": {
+              "type": "boolean",
+              "default": false
+            },
+            "suites": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             },
             "components": {
               "type": "array",
@@ -3886,6 +3929,28 @@
               "type": "boolean",
               "default": true
             },
+            "keepConfiguration": {
+              "type": "boolean",
+              "default": false
+            },
+            "block": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "excludeFiles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "installGroups": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "install": {
               "type": "array",
               "items": {
@@ -3911,6 +3976,21 @@
                 "all"
               ],
               "default": "none"
+            },
+            "automaticUpdates": {
+              "enum": [
+                "unchanged",
+                "none",
+                "security",
+                "all"
+              ],
+              "default": "unchanged"
+            },
+            "languages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             },
             "hold": {
               "type": "array",
@@ -3957,6 +4037,12 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "assertion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -3975,6 +4061,12 @@
               }
             },
             "install": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "files": {
               "type": "array",
               "items": {
                 "type": "string"

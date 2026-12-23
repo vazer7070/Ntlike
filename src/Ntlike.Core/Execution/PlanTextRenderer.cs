@@ -99,6 +99,7 @@ public static class PlanTextRenderer
         PlanPhase.Artifacts => "Fichiers produits",
         PlanPhase.Commands => "Commandes",
         PlanPhase.Publish => "Publication",
+        PlanPhase.Software => "Logiciels",
         _ => phase.ToString(),
     };
 

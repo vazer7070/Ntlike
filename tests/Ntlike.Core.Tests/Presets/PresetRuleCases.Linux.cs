@@ -26,13 +26,11 @@ internal static class LinuxRuleCase
         image is null ? null : new PresetValidationContext { LinuxImage = image });
 }
 
-/// <summary>Règles des paquets et des fichiers.</summary>
-internal sealed class LinuxPackageRuleCases : IRuleCaseSource
+/// <summary>Règles des fichiers.</summary>
+internal sealed class LinuxFileRuleCases : IRuleCaseSource
 {
     public IReadOnlyDictionary<string, RuleCase> Cases { get; } = new Dictionary<string, RuleCase>
     {
-        ["LPKG-101 nom"] = LinuxRuleCase.Of("NTL-LPKG-101", Error, "packages.remove[0]", l => l.Packages.Remove.Add("-x")),
-        ["LPKG-102 retiré et ajouté"] = LinuxRuleCase.Of("NTL-LPKG-102", Warning, "packages.install", l => { l.Packages.Remove.Add("htop"); l.Packages.Install.Add("htop"); }),
         ["LFIC-101 chemin"] = LinuxRuleCase.Of("NTL-LFIC-101", Error, "files.remove[0]", l => l.Files.Remove.Add("etc/motd")),
     };
 }

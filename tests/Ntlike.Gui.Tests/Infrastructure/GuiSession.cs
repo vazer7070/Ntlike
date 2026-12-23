@@ -54,6 +54,7 @@ internal sealed class GuiSession : IDisposable
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
             services.AddSingleton<IHostEnvironment>(new HostEnvironment(() => true));
             services.AddSingleton<ILinuxRootReader>(new FakeLinuxRootReader(_ => LinuxRootSamples.System()));
+            scenario.Services?.Invoke(services);
         });
         Host.Main.Log.EntryAdded += (_, entry) =>
         {
