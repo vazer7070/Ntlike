@@ -211,11 +211,11 @@ public sealed class LinuxInstallViewModelTests
         Assert.False(page.Preview.HasSeveral);
         Assert.Null(page.Preview.Error);
 
-        page.Extra.Text = "apt: [";
+        page.Extra.Field.Text = "apt: [";
         await page.Inspection;
         Assert.StartsWith("Ligne ", page.Preview.Error, StringComparison.Ordinal);
         Assert.NotNull(page.Preview.Text);
-        page.Extra.Text = string.Empty;
+        page.Extra.Field.Text = string.Empty;
 
         page.Preview.Format = Ntlike.Core.Linux.Images.LinuxInstaller.DebianInstaller;
         await page.Inspection;
