@@ -9,6 +9,7 @@ NTL_DESKTOP_SESSION=/usr/local/lib/ntlike/desktop-session
 # ntl_desktop_ini FICHIER SECTION CLÉ VALEUR : clé écrite ou remplacée ; SECTION sans les crochets extérieurs (« A][B » pour KDE).
 ntl_desktop_ini() {
     local file=$1 section=$2 key=$3 value=$4 line current='' done='' name text=()
+    ntl_vendor "$file"
     mkdir -p -- "${file%/*}"
     if [ -f "$file" ]; then
         while IFS= read -r line || [ -n "$line" ]; do
@@ -396,11 +397,11 @@ ntl_desktop_sddm_drop() {
 # ntl_desktop_welcome [comptes] : assistants de première session passés ; « comptes » : le preset crée un compte, celui de GDM est inutile.
 ntl_desktop_welcome() {
     local file name config
-    for file in /etc/xdg/autostart/*.desktop; do
+    for file in /etc/xdg/autostart/*.desktop /usr/etc/xdg/autostart/*.desktop; do
         name=${file##*/}
         case $name in
             gnome-initial-setup-* | mintwelcome.desktop | ubuntu-mate-welcome* | budgie-welcome* | *opensuse*[Ww]elcome* | lxqt-welcome* | manjaro-hello* | welcome.desktop | eos-welcome* | zorin-*welcome* | *plasma-welcome* | fedora-welcome* | cachyos-hello* | garuda-welcome* | io.elementary.onboarding.desktop)
-                ntl_desktop_ini "$file" 'Desktop Entry' Hidden true
+                ntl_desktop_ini "/etc/xdg/autostart/$name" 'Desktop Entry' Hidden true
                 ;;
         esac
     done

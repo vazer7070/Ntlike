@@ -201,6 +201,7 @@ pour Windows (`DeploymentConditions`, `RestartBehavior`).
 **Réseau.** `ntl_network_interface` retient les cartes, `ntl_network_end` les écrit : une carte une seule fois, avec ses adresses et tous ses VLAN. cloud-init ne
 perd la main que si le preset décrit une carte. Service `networkd` seul : DHCP par défaut (`zz-ntlike-*`, `89-ntlike.network`), effacé par toute autre description.
 Au premier démarrage, `ntl_network_settle` retire des fichiers netplan de l'installeur les seules cartes que le preset décrit.
+Domaines de recherche sans serveur DNS : `[global-dns]` à partir de NetworkManager 1.44, qui l'ignorait avant ; un script de `dispatcher.d` les ajoute alors aux connexions.
 
 **SSH.** Les clés faites pendant la construction (commentaire `root@machine`) quittent l'image, celles d'origine ou copiées y restent ;
 `ntlike-ssh-keys.service` crée celles qui manquent sur chaque poste.

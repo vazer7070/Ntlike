@@ -292,7 +292,7 @@ s/^password[[:space:]]+required([[:space:]]+pam_unix\.so.*)/password   [success=
 # ntl_domain_nss MODULE : ajouté à la fin des utilisateurs et des groupes de nsswitch.conf.
 ntl_domain_nss() {
     local file=/etc/nsswitch.conf
-    if [ ! -e "$file" ] && [ -e /usr/etc/nsswitch.conf ]; then cp /usr/etc/nsswitch.conf "$file"; fi
+    ntl_vendor "$file"
     [ -e "$file" ] || ntl_write "$file" 0644 $'passwd: files\ngroup: files\nshadow: files\nhosts: files dns\n'
     sed -i -E --follow-symlinks "/^(passwd|group):/{/[[:space:]]$1([[:space:]]|\$)/!s/[[:space:]]*\$/ $1/}" "$file"
 }
