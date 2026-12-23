@@ -83,6 +83,12 @@ foreach ($command in @('version'), @('tools'), @('info', $Image)) {
     $code = Invoke-Logged $Program $command
     if ($code -eq 0) { Add-Check "ntlike $($command[0])" 'OK' } else { Add-Check "ntlike $($command[0])" 'ECHEC' "code $code" }
 }
+# Le même fichier sous un nom à crochets, apostrophe et accents, que PowerShell pourrait prendre pour un motif.
+$named = Join-Path $WorkDirectory "image [1] d'été.iso"
+& "$env:SystemRoot\System32\fsutil.exe" hardlink create $named $Image | Out-Null
+$code = Invoke-Logged $Program @('info', $named)
+Add-Check "ISO nommée « $(Split-Path -Leaf $named) »" $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) "code $code"
+Remove-Item -LiteralPath $named -Force -ErrorAction SilentlyContinue
 $common = @($preset, '--source', $Image, '--index', "$Index", '--workspace', $workspace)
 $code = Invoke-Logged $Program (@('validate') + $common)
 Add-Check 'ntlike validate' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) "code $code"
