@@ -14,11 +14,11 @@ Pages du groupe « Alléger ». Sections écrites : `components`, `additions.tas
 - L'explorateur lit un dossier à son ouverture. Une copie du preset y apparaît (« Ajouté », « Remplacé ») si elle est active et vise
   l'image d'installation. Un chemin complet collé (`C:\…`, dossier de montage) est rendu relatif à l'image.
 - Un fichier ajouté à la racine est écrit avec son nom : la racine seule n'est pas une destination valable.
+- Un fichier caché ou système a un nom grisé et ses attributs en infobulle.
 - `BulkCollection` notifie ligne par ligne jusqu'à 300 changements, pour garder la sélection, et en bloc au-delà.
 - `RemoveStyles.xaml` réunit les styles des trois pages ; chaque vue le fusionne.
 
 ## Limites
 
 - `FileCopy` n'a pas d'option d'écrasement : une copie remplace toujours.
-- `ImageFileInfo` ne donne pas les attributs « caché » et « système » : ces fichiers sont listés sans signe distinctif.
 - Les tailles viennent de l'image pour les applications système et les ensembles ; DISM ne les donne pas pour le reste.

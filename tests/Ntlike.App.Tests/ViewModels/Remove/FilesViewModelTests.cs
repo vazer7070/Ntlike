@@ -5,6 +5,7 @@ using Ntlike.App.Tests.ViewModels.Registry;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Tests.ViewModels.Remove;
@@ -68,6 +69,20 @@ public class FilesViewModelTests
         windows.IsExpanded = true;
         await page.Explorer.Loading;
         Assert.Equal(2, image.Inventory.Calls.Count(c => c.StartsWith("ListFolder", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(true, true, "\nCaché, système")]
+    [InlineData(true, false, "\nCaché")]
+    [InlineData(false, true, "\nSystème")]
+    [InlineData(false, false, "")]
+    public async Task Les_attributs_cache_et_systeme_se_voient(bool isHidden, bool isSystem, string expected)
+    {
+        using var image = CreateImage();
+        var page = await OpenAsync(image);
+        var row = Row(page, "Windows");
+        row.Info = new ImageFileInfo("Windows") { IsDirectory = true, IsHidden = isHidden, IsSystem = isSystem };
+        Assert.Equal((isHidden || isSystem, "Windows" + expected), (row.IsHidden, row.ToolTip));
     }
 
     [Fact]
