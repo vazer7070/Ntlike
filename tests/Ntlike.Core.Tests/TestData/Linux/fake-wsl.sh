@@ -2,7 +2,7 @@
 # Faux wsl.exe : ses options, et des distributions tenues par des espaces privés et un chroot. Ne prouve rien sur WSL lui-même.
 # Dossier d'état : celui du script, avec « distributions/NOM » (dossier Windows de la distribution), « calls » et « broken ».
 # « var/tmp » est commun à tous les appels : deux vues superposées ne partagent pas leurs verrous.
-# Une archive tar est dépliée ; tout autre fichier donne une vue de cette machine, dont les changements restent dans l'état : c'est un
+# Une archive tar devient la couche basse, sans être dépliée ici ; tout autre fichier donne une vue de cette machine, dont les changements restent dans l'état : c'est un
 # script, lancé avec le dossier de ces changements.
 set -uo pipefail
 state=$(cd "$(dirname "$0")" && pwd)
@@ -29,8 +29,12 @@ case ${1:-} in
   --import)
     [[ ! -e $state/distributions/$2 ]] || fail "Une distribution de ce nom existe déjà." Wsl/Service/RegisterDistro/ERROR_ALREADY_EXISTS
     [[ -r $4 && "$5 $6" == "--version 2" ]] || fail "Fichier introuvable." Wsl/Service/RegisterDistro/ERROR_FILE_NOT_FOUND
-    mkdir -p "$3" "$state/disks/$2/root" "$state/disks/$2/upper" "$state/disks/$2/work" "$state/disks/$2/run" "$state/disks/$2/var"
-    if tar -tf "$4" >/dev/null 2>&1; then tar -xpf "$4" -C "$state/disks/$2/root"; else : >"$state/disks/$2/overlay"; bash "$4" "$state/disks/$2/upper" || exit 1; fi
+    mkdir -p "$3" "$state/disks/$2/root" "$state/disks/$2/upper" "$state/disks/$2/work" "$state/disks/$2/run" "$state/disks/$2/var" "$state/disks/$2/lower"
+    if tar -tf "$4" >/dev/null 2>&1; then
+      if [[ $(head -c 2 "$4" | od -An -tx1) == " 1f 8b" ]]; then gzip -dc "$4"; else cat "$4"; fi | sqfstar -comp zstd -quiet -no-progress "$state/disks/$2/root.squashfs" >/dev/null || exit 1
+    else
+      bash "$4" "$state/disks/$2/upper" || exit 1
+    fi
     : >"$3/ext4.vhdx"
     printf '%s' "$3" >"$state/distributions/$2" ;;
   --terminate) known "$2"; end "$2" ;;
@@ -45,11 +49,13 @@ case ${1:-} in
     # shellcheck disable=SC2016
     exec unshare --mount --propagation private -- /bin/bash -c '
       disk=$0 name=$1; shift
-      if [[ -e $disk/overlay ]]; then mount -t overlay fake -o "lowerdir=/,upperdir=$disk/upper,workdir=$disk/work" "$disk/root" || exit 71; else mount --bind "$disk/root" "$disk/root"; fi
+      lower=/
+      if [[ -e $disk/root.squashfs ]]; then lower=$disk/lower; mount -t squashfs -o loop,ro "$disk/root.squashfs" "$lower" || exit 71; fi
+      mount -t overlay fake -o "lowerdir=$lower,upperdir=$disk/upper,workdir=$disk/work" "$disk/root" || exit 71
       cd "$disk/root" || exit 71
       mount -t proc proc proc; mount --rbind /dev dev; mount --bind "$disk/run" run; mount -t tmpfs tmp tmp
       mount --bind "$disk/var" var/tmp
-      if [[ ! -e $disk/overlay ]]; then rm -f etc/resolv.conf; cat /etc/resolv.conf >etc/resolv.conf; fi
+      if [[ -e $disk/root.squashfs ]]; then rm -f etc/resolv.conf; cat /etc/resolv.conf >etc/resolv.conf; fi
       exec chroot . /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin WSL_DISTRO_NAME="$name" "$@"' "$disk" "$name" "$@" ;;
   *) fail "Argument incorrect : ${1:-}" Wsl/E_INVALIDARG ;;
 esac

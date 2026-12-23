@@ -365,7 +365,7 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         var isWsl = status.Kind == LinuxHostKind.Wsl;
         var text = "Installation des programmes";
         progress?.Report(new LinuxHostProgress(text));
-        string? last = null;
+        string? last = null, error = null;
         await using (var session = await Hosts.Current.OpenShellAsync(line => progress?.Report(new LinuxHostProgress(line)), cancellationToken).ConfigureAwait(false))
         {
             var script = new LinuxScript
@@ -378,7 +378,7 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
             var code = await session.RunAsync(script, Show, cancellationToken).ConfigureAwait(false);
             if (code != 0)
             {
-                throw new LinuxHostException($"Programmes impossibles à installer : {last ?? "code " + code.ToString(CultureInfo.InvariantCulture)}") { State = status.State };
+                throw new LinuxHostException($"Programmes impossibles à installer : {error ?? last ?? "code " + code.ToString(CultureInfo.InvariantCulture)}") { State = status.State };
             }
         }
 
@@ -393,7 +393,9 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
             const string mark = "##ntlike progress ";
             if (!line.StartsWith(mark, StringComparison.Ordinal))
             {
+                // La première erreur est la cause ; les suivantes la répètent en moins précis.
                 last = string.IsNullOrWhiteSpace(line) ? last : line.Trim();
+                error ??= line.StartsWith("dpkg: error", StringComparison.Ordinal) || line.StartsWith("E: ", StringComparison.Ordinal) ? line.Trim() : null;
             }
             else if (double.TryParse(line[mark.Length..], CultureInfo.InvariantCulture, out var percent))
             {

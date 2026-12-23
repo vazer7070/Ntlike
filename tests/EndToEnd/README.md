@@ -11,6 +11,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. |
 | `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |
+| `linux/Test-Wsl.ps1` | Installe WSL 2 et la distribution « NTLike » avec `ntlike.exe`, construit des images Linux, en coupe une, exporte, réinstalle sans Internet, puis retire tout. |
 | `Get-VmScreen.ps1` | Photographie l'écran de la machine virtuelle. |
 | `Show-Machine.ps1` | Décrit la machine d'essai (place, virtualisation, pilotes). |
 
@@ -32,6 +33,15 @@ Dans une console PowerShell ouverte en administrateur :
 
 `-Install`, `-Domain` et `-Wds` configurent la machine (Hyper-V, DHCP, NAT, rôle WDS) : utilisez une machine jetable. Sans ces
 options, seul le dossier de travail est modifié.
+
+## Images Linux
+
+```powershell
+.\tests\EndToEnd\linux\Test-Wsl.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\ubuntu-26.04.1-live-server-amd64.iso
+```
+
+Une ligne par contrôle ; le code de sortie est le nombre d'échecs, ou 3010 si Windows doit redémarrer pour finir d'installer WSL : relancez alors le
+script. Sans `-Image`, l'image est téléchargée (3 Go). La distribution « NTLike » de l'ordinateur n'est refaite qu'avec `-Force`.
 
 ## Serveur FOG jetable
 

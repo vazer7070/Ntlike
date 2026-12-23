@@ -155,7 +155,7 @@ public sealed class LinuxHostManagerTests(ITestOutputHelper output) : IDisposabl
         var status = await manager.InstallAsync(null, steps);
 
         output.WriteLine($"{watch.Elapsed} ; {status}\n{string.Join('\n', status.MissingPrograms)}\n{string.Join('\n', steps.Items)}");
-        output.WriteLine(LinuxMachine.Run($"du -sh {_directory}/state/disks; cat {_directory}/state/disks/NTLike/root/etc/{{ntlike-version,wsl.conf,apt/sources.list.d/*}}").Text);
+        output.WriteLine(LinuxMachine.Run($"du -sh {_directory}/state/disks; cat {_directory}/state/disks/NTLike/upper/etc/{{ntlike-version,wsl.conf,apt/sources.list.d/*}}").Text);
         Assert.True(status.IsReady);
         Assert.True((await manager.InstallAsync()).IsReady);
     }
