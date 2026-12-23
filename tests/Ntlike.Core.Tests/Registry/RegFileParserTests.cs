@@ -111,6 +111,37 @@ public class RegFileParserTests
         result.Operations.Select(o => (o.Name!, o.Data!)));
     }
 
+    /// <summary>regedit écrit tels quels les sauts de ligne d'une chaîne, et les relit.</summary>
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\n")]
+    public void Strings_may_span_several_lines(string newLine)
+    {
+        string[] file =
+        [
+            RegFileParser.Regedit5Header, "", @"[HKEY_LOCAL_MACHINE\SOFTWARE\X]",
+            "\"Texte\"=\"un ", "", "  [deux]; \\\"cité\\\" C:\\\\", "trois\" ; commentaire", "@=\"", "\"", "\"Suite\"=dword:zz",
+        ];
+
+        var result = RegFileParser.Parse(string.Join(newLine, file));
+
+        Assert.Equal(
+            [("Texte", $"un {newLine}{newLine}  [deux]; \"cité\" C:\\{newLine}trois"), (null, newLine)],
+            result.Operations.Select(o => (o.Name, o.Data)));
+        Assert.Equal(10, Assert.Single(result.Diagnostics).Line);
+        var written = RegFileParser.Parse(RegFileWriter.Write(result.Operations));
+        Assert.Equal(result.Operations.Select(o => o.Data), written.Operations.Select(o => o.Data));
+    }
+
+    [Fact]
+    public void Missing_quote_does_not_swallow_the_next_values()
+    {
+        var result = RegFileParser.Parse(string.Join("\r\n", RegFileParser.Regedit5Header, @"[HKEY_LOCAL_MACHINE\SOFTWARE\X]", "\"a\"=\"abc", "\"b\"=\"d\"", "\"c\"=dword:1"));
+
+        Assert.Equal(["b", "c"], result.Operations.Select(o => o.Name));
+        Assert.Equal("Ligne 3 : guillemet fermant manquant.", Assert.Single(result.Diagnostics).ToString());
+    }
+
     [Fact]
     public void Comments_whitespace_and_case_are_tolerated()
     {

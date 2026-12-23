@@ -130,7 +130,7 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
 - Analyse du texte déjà décodé par `PlanInputText` (BOM UTF-16/UTF-8, sinon UTF-8 ; un fichier `REGEDIT4` non UTF-8 est
   relu en Windows-1252, information `NTL-REG-025`).
 - Pris en charge : en-têtes `Windows Registry Editor Version 5.00` et `REGEDIT4`, `[CLÉ]`, `[-CLÉ]`, `"nom"=-`, `@=`,
-  chaînes avec `\\` et `\"`, `dword:`, `hex:`, `hex(0)` à `hex(b)` (`hex(2)`/`hex(7)` décodés en UTF-16 LE ou ANSI selon
+  chaînes avec `\\` et `\"`, sur plusieurs lignes si elles contiennent des sauts de ligne (écrits tels quels par regedit), `dword:`, `hex:`, `hex(0)` à `hex(b)` (`hex(2)`/`hex(7)` décodés en UTF-16 LE ou ANSI selon
   le format, `hex(b)` QWORD), lignes de continuation, commentaires `;`, fins de ligne CR/LF/CRLF.
 - Une section sans valeur produit `CreateKey` (comme regedit) ; `hex(5)`, `hex(6)`, `hex(8)` à `hex(a)` et les types
   inconnus ne sont pas représentables : valeur ignorée avec un avertissement.
