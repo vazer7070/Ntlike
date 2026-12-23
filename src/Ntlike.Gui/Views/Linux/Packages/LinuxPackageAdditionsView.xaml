@@ -74,7 +74,7 @@
     <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
       <StackPanel Margin="0,0,10,8">
         <ContentControl Content="{Binding Packages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0" />
-        <packages:PackageFilesView DataContext="{Binding Files}" Margin="0,14,0,0" />
+        <packages:PackageFileList DataContext="{Binding Files}" Margin="0,14,0,0" />
         <ContentControl Content="{Binding Languages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
         <TextBlock Text="Paquets recommandés" Style="{StaticResource LabelText}" />
         <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding RecommendedChoices}" SelectedValue="{Binding Recommended}" AutomationProperties.Name="Paquets recommandés" />
