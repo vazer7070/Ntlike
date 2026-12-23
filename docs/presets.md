@@ -1436,7 +1436,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-141` | Erreur | Serveur SSH : nom ou adresse IP attendu. |
 | `NTL-FOG-142` | Erreur | Port SSH hors limites (1 à 65535). |
 | `NTL-FOG-143` | Avertissement | Compte SSH absent, ou sans mot de passe ni clé. |
-| `NTL-FOG-144` | Avertissement | Empreinte SSH du serveur FOG absente : rien n'est envoyé avant son enregistrement. |
+| `NTL-FOG-144` | Avertissement | Empreinte SSH du serveur FOG, ou du nœud de stockage, absente : rien n'est envoyé avant son enregistrement. |
 | `NTL-FOG-145` | Erreur | Empreinte SSH non valide (`SHA256:` et 43 caractères attendus). |
 | `NTL-FOG-146` | Erreur | Image FOG Linux : système de fichiers autre que `ext4`, `xfs` ou `btrfs`. |
 | `NTL-FOG-147` | Erreur | Image FOG Linux : partition d'échange hors limites (0 à 1 048 576 Mo). |

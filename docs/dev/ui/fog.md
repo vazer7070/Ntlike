@@ -7,7 +7,7 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 
 - **Connexion** (`FogConnection`) : partagée par les deux pages, ouverte à la demande. Changer l'adresse, un identifiant ou de preset la ferme. Le compte
   de l'interface web ne sert qu'à la publication ; son refus laisse l'API utilisable.
-- **Certificat refusé** : « Accepter » lit l'autorité publiée par le serveur et l'épingle dans `caFingerprint`. La clé SSH s'accepte de la même façon.
+- **Certificat refusé** : « Accepter » lit l'autorité publiée par le serveur et l'épingle dans `caFingerprint`. La clé SSH s'accepte de la même façon (`FogSshAccessViewModel` : serveur, et nœud de stockage de **Capture**).
 - **Secrets** (`FogSecretFieldViewModel`) : chiffrés si Windows le permet, sinon demandés à la construction. En clair seulement par choix.
 - **Champs à liste** : les listes du serveur sont des suggestions ; un numéro ou un nom absent de la liste est accepté.
 - **Opérations** (`FogOperation`) : une à la fois par section, annulable, erreur en une ligne et détail à la demande (`FogErrors`).
