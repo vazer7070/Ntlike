@@ -14,7 +14,8 @@ ntl_identity_host() {
         ntl_value /etc/cloud/cloud.cfg.d/99-ntlike.cfg '' preserve_hostname 'preserve_hostname: true'
     fi
     if [ "$NTL_MOMENT" = firstboot ] || [ "$NTL_MOMENT" = snapin ]; then
-        if command -v hostnamectl >/dev/null; then hostnamectl set-hostname "$1"; else printf '%s' "$1" >/proc/sys/kernel/hostname; fi
+        # Tôt au démarrage, le bus peut manquer.
+        hostnamectl set-hostname "$1" 2>/dev/null || printf '%s' "$1" >/proc/sys/kernel/hostname
     fi
 }
 
