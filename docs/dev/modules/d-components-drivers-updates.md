@@ -108,7 +108,8 @@ décide si un motif peut retenir un élément décrit par une entrée :
 
 Ainsi `Microsoft.*` touche le Microsoft Store (protégé) et donne un avertissement, alors que `*Weather*` ne touche aucun
 framework. Un motif précédé de `!` conserve ce qu'il désigne, quelle que soit sa place : `RemovalPatterns` sépare les deux
-sortes de motifs, pour l'exécution native, le script exporté, les avis et les aperçus.
+sortes de motifs, pour l'exécution native, le script exporté, les avis et les aperçus. « Motifs sans correspondance » ne cite que
+ceux qui ne désignent aucun élément : ni ceux dont l'élément est aussi désigné par un autre, ni ceux dont tout est conservé.
 
 ## Suppression de composants
 
@@ -153,7 +154,8 @@ Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check`
 
 Un chemin exact devient une `DeletePathAction` (prise de possession, récursive, absence tolérée). Les jokers, à n'importe quel
 niveau, et les dossiers dont un motif `!` conserve une partie sont résolus par `Paths.ps1` : un dossier qui contient un élément
-conservé est vidé du reste ; d'un lien (jonction, lien symbolique), seul le lien est supprimé, jamais sa cible.
+conservé est vidé du reste ; d'un lien (jonction, lien symbolique), seul le lien est supprimé, jamais sa cible. Le script passe avant
+les `DeletePathAction`, et cherche tout avant de retirer : un motif trouve ce qu'un autre chemin emporte.
 
 ### Contenu système
 

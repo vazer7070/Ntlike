@@ -195,11 +195,11 @@ public class ComponentPlannerTests
 
         var step = Assert.Single(ComponentPlanner.RemovePaths(context));
 
-        var delete = Assert.IsType<DeletePathAction>(step.Actions[0]);
+        var delete = Assert.IsType<DeletePathAction>(step.Actions[1]);
         Assert.Equal(@"C:\NTLike\Mount\Install\Windows\System32\OneDriveSetup.exe", delete.Path);
         Assert.True(delete.TakeOwnership);
         Assert.True(delete.IgnoreMissing);
-        var script = Assert.IsType<PowerShellAction>(step.Actions[1]).Script;
+        var script = Assert.IsType<PowerShellAction>(step.Actions[0]).Script;
         Assert.Contains(@"$mount = 'C:\NTLike\Mount\Install'", script, StringComparison.Ordinal);
         Assert.Contains(@"$patterns = @('Windows\Web\Screen\img10?.jpg', '!Windows\Web\Screen\img100.jpg')", script, StringComparison.Ordinal);
         Assert.DoesNotContain("\n", script.Replace("\r\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
@@ -215,8 +215,9 @@ public class ComponentPlannerTests
 
         var step = Assert.Single(ComponentPlanner.RemovePaths(TestContexts.Create(preset)));
 
-        Assert.Equal(@"C:\NTLike\Mount\Install\Windows\Help", Assert.IsType<DeletePathAction>(step.Actions[0]).Path);
-        Assert.Contains(@"@('Windows\Web', '!Windows\Web\Wallpaper\Windows')", Assert.IsType<PowerShellAction>(step.Actions[1]).Script, StringComparison.Ordinal);
+        // Les motifs d'abord : un chemin complet ne leur retire pas ce qu'ils désignent.
+        Assert.Contains(@"@('Windows\Web', '!Windows\Web\Wallpaper\Windows')", Assert.IsType<PowerShellAction>(step.Actions[0]).Script, StringComparison.Ordinal);
+        Assert.Equal(@"C:\NTLike\Mount\Install\Windows\Help", Assert.IsType<DeletePathAction>(step.Actions[1]).Path);
     }
 
     [Fact]
@@ -239,7 +240,7 @@ public class ComponentPlannerTests
         File.CreateSymbolicLink(ps.PathOf("image", "Docs", "Con-fichier"), outside);
 
         var preset = new Preset();
-        preset.Components.RemovePaths = [@"Do*\Con*", @"Docs\absent*", @"!Docs\Contoso\*\garde.txt"];
+        preset.Components.RemovePaths = [@"Do*\Con*", @"Docs\Contoso\*.txt", @"Docs\absent*", @"!Docs\Contoso\*\garde.txt"];
         var context = TestContexts.Create(preset);
         var step = Assert.Single(ComponentPlanner.RemovePaths(context));
 

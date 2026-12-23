@@ -1661,30 +1661,33 @@ function New-NtlPatternSet {
     return $set
 }
 
-# Premier motif de la liste qui désigne l'un de ces noms, ou $null.
+# Motifs de la liste qui désignent l'un de ces noms.
 function Select-NtlPattern {
     param([AllowEmptyCollection()][string[]]$Patterns, [AllowEmptyCollection()][AllowEmptyString()][AllowNull()][string[]]$Names)
     foreach ($pattern in $Patterns) {
         $like = ConvertTo-NtlLikePattern -Pattern $pattern
         foreach ($name in $Names) {
             if ($name -and $name -like $like) {
-                return $pattern
+                $pattern
+                break
             }
         }
     }
-    return $null
 }
 
 # Premier motif qui retire l'élément portant l'un de ces noms, ou $null s'il
-# n'est désigné par aucun motif ou s'il est conservé.
+# n'est désigné par aucun motif ou s'il est conservé. Tous les motifs qui le
+# désignent sont notés dans Used.
 function Find-NtlPattern {
     param([Parameter(Mandatory = $true)][hashtable]$Set, [AllowEmptyCollection()][AllowEmptyString()][AllowNull()][string[]]$Names)
-    $pattern = Select-NtlPattern -Patterns $Set['Remove'] -Names $Names
-    if ($null -eq $pattern -or $null -ne (Select-NtlPattern -Patterns $Set['Keep'] -Names $Names)) {
+    $found = @(Select-NtlPattern -Patterns $Set['Remove'] -Names $Names)
+    foreach ($pattern in $found) {
+        $Set['Used'][$pattern] = $true
+    }
+    if ($found.Count -eq 0 -or @(Select-NtlPattern -Patterns $Set['Keep'] -Names $Names).Count -gt 0) {
         return $null
     }
-    $Set['Used'][$pattern] = $true
-    return $pattern
+    return $found[0]
 }
 
 # ----- Fin des motifs ------------------------------------------------------

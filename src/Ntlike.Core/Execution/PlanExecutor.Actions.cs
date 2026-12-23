@@ -699,7 +699,7 @@ public sealed partial class PlanExecutor
 
             var image = DismImageRef.Offline(action.ImagePath);
             Log(ExecutionLogLevel.Info, $"Lecture des {kind} de l'image {action.ImagePath} (motifs : {string.Join(", ", patterns)}).");
-            IReadOnlyList<DismPatternMatch> matches;
+            DismPatternMatches matches;
             try
             {
                 var dism = _owner._dism;
@@ -732,10 +732,9 @@ public sealed partial class PlanExecutor
                 return;
             }
 
-            var unmatched = DismPatternMatcher.UnmatchedPatterns(action, matches);
-            if (unmatched.Count > 0)
+            if (matches.UnmatchedPatterns.Count > 0)
             {
-                Note($"Motifs sans correspondance : {string.Join(", ", unmatched)}.");
+                Note($"Motifs sans correspondance : {string.Join(", ", matches.UnmatchedPatterns)}.");
             }
 
             Note($"{ActionText.Count(matches.Count, "élément retenu", "éléments retenus")} : {string.Join(", ", matches.Select(m => m.DisplayName))}.");

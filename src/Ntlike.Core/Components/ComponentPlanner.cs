@@ -363,7 +363,8 @@ public static class ComponentPlanner
 
         if (patterns.Count > 0)
         {
-            actions.Add(new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep)))))
+            // En premier : ce qu'un motif désigne peut être dans un dossier supprimé en entier.
+            actions.Insert(0, new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep)))))
             {
                 Description = $"Supprime de l'image : {PlanningSupport.FormatList(patterns, 10)}",
             });
