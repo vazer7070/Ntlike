@@ -303,6 +303,7 @@ ntl_printers_later() {
 # NTLike : imprimantes automatiques, interrogées jusqu'\''à leur réponse.
 set -uo pipefail
 '
+    command -v systemctl >/dev/null || ntl_fail 'Imprimante automatique impossible : ce système démarre sans systemd.'
     for name in ntl_warn ntl_fail ntl_secrets ntl_lpadmin ntl_printer ntl_printer_model ntl_printer_names ntl_printer_defaults ntl_printer_choice \
         ntl_printer_filters ntl_printer_kerberos ntl_printers_logins ntl_url_encode ntl_printers_answer; do
         text+=$(declare -f "$name")$'\n'

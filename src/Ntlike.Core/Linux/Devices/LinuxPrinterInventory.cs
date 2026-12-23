@@ -45,17 +45,33 @@ public static partial class LinuxPrinterInventory
     internal static IEnumerable<string> Models(string text)
     {
         var manufacturer = string.Empty;
+        string? model = null;
         foreach (Match match in Statement().Matches(text))
         {
             var value = match.Groups[2].Value.Trim();
-            if (match.Groups[1].Value == "Manufacturer")
+            switch (match.Groups[1].Value)
             {
-                manufacturer = value;
+                case "Manufacturer":
+                    manufacturer = value;
+                    break;
+                case "ModelName":
+                    if (model is not null)
+                    {
+                        yield return model;
+                    }
+
+                    model = value.Length == 0 ? null : value.StartsWith(manufacturer, StringComparison.OrdinalIgnoreCase) ? value : manufacturer + " " + value;
+                    break;
+                default:
+                    // « HP LaserJet 4250, hpcups 3.23 » : ce nom complet remplace le précédent.
+                    model = model is null || value.Length == 0 ? model : value.Split(',')[0].Trim();
+                    break;
             }
-            else if (value.Length > 0)
-            {
-                yield return manufacturer.Length == 0 || value.StartsWith(manufacturer, StringComparison.OrdinalIgnoreCase) ? value : manufacturer + " " + value;
-            }
+        }
+
+        if (model is not null)
+        {
+            yield return model;
         }
     }
 
@@ -82,6 +98,6 @@ public static partial class LinuxPrinterInventory
         return null;
     }
 
-    [GeneratedRegex("""^[ \t]*(Manufacturer|ModelName)[ \t]+"([^"\r\n]*)""", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    [GeneratedRegex("""^[ \t]*(Manufacturer|ModelName|Attribute[ \t]+"?NickName"?[ \t]+"")[ \t]+"([^"\r\n]*)""", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex Statement();
 }

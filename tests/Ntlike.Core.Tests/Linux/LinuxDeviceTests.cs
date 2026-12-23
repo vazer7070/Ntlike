@@ -226,10 +226,10 @@ public sealed class LinuxDeviceTests
     public void TheImageNamesItsModels()
     {
         using var root = new FakeLinuxRoot()
-            .File("/usr/share/cups/drv/a.drv", "// ModelName \"HP DeskJet 970c\"\nManufacturer \"HP\"\n{\n  ModelName \"HP LaserJet 4250\"\n  Attribute \"cupsModelName\" \"\" \"x\"\n}\n{\nManufacturer \"Brother\"\nModelName \"HL-1110\"\n}\n")
+            .File("/usr/share/cups/drv/a.drv", "// ModelName \"HP DeskJet 970c\"\nManufacturer \"HP\"\n{\n  ModelName \"HP LaserJet 4250\"\n  Attribute \"cupsModelName\" \"\" \"x\"\n}\n{\nManufacturer \"Brother\"\nModelName \"HL-1110\"\n}\n{\nManufacturer \"Eastman Kodak Company\"\nModelName \"ESP 9\"\n  Attribute NickName \"\" \"Kodak ESP 9 AiO, c2esp $Version\"\n}\n")
             .File("/usr/share/ppd/ricoh/mp.ppd", "*PPD-Adobe: \"4.3\"\n*NickName:   \"Ricoh MP C3003 PS\"\n")
             .File("/usr/share/ppd/lisez-moi.txt", "*NickName: \"rien\"\n");
 
-        Assert.Equal([("Brother HL-1110", "a.drv"), ("HP LaserJet 4250", "a.drv"), ("Ricoh MP C3003 PS", "mp.ppd")], LinuxPrinterInventory.Read(root).Select(m => (m.Id, m.Name)));
+        Assert.Equal([("Brother HL-1110", "a.drv"), ("HP LaserJet 4250", "a.drv"), ("Kodak ESP 9 AiO", "a.drv"), ("Ricoh MP C3003 PS", "mp.ppd")], LinuxPrinterInventory.Read(root).Select(m => (m.Id, m.Name)));
     }
 }
