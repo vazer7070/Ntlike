@@ -46,12 +46,18 @@ internal sealed class SshTransport : ILinuxTransport
         }
     }
 
-    public void Kill()
+    public void Kill() => Kill(TimeSpan.FromMilliseconds(300));
+
+    /// <summary>
+    /// Ferme l'entrée, puis arrête la commande si elle ne finit pas d'elle-même. Un signal envoyé à une commande qui vient de finir
+    /// ferait couper toute la liaison par le serveur : d'où l'attente.
+    /// </summary>
+    private void Kill(TimeSpan patience)
     {
         try
         {
             Input.Dispose();
-            if (!Exit.IsCompleted)
+            if (!Exit.Wait(patience))
             {
                 _command.CancelAsync(forceKill: true);
             }
@@ -64,9 +70,9 @@ internal sealed class SshTransport : ILinuxTransport
 
     public async ValueTask DisposeAsync()
     {
-        Kill();
         try
         {
+            await Task.Run(() => Kill(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
             await Exit.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
         }
         catch (TimeoutException)
