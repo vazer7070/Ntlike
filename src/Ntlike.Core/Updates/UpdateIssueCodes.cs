@@ -78,7 +78,7 @@ public static class UpdateIssueCodes
     /// <summary>Mises à jour qui seront cherchées ou téléchargées au lancement (information).</summary>
     public const string OnlineToDownload = "NTL-UPD-023";
 
-    /// <summary>Catalogue ou téléchargement en échec : derniers fichiers téléchargés utilisés (avertissement).</summary>
+    /// <summary>Catalogue ou téléchargement en échec : dernière réponse ou derniers fichiers téléchargés utilisés (avertissement).</summary>
     public const string OnlineLastFilesUsed = "NTL-UPD-024";
 
     /// <summary>Catalogue ou téléchargement en échec, sans fichier déjà téléchargé (erreur).</summary>

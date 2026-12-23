@@ -290,7 +290,7 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
                 DriverIssueCodes.PackLastCopyUsed,
                 entry.Path,
                 own is null ? $"Catalogue {string.Join(", ", failures.Select(f => f.Manufacturer))} non lu."
-                    : own.ReadAt is { } date ? $"Catalogue {own.Manufacturer} non relu : copie {date.ToString("'du' dd/MM/yyyy", CultureInfo.InvariantCulture)} utilisée."
+                    : own.ReadAt is { } date ? $"Catalogue {own.Manufacturer} non relu : copie {date.LocalDateTime.ToString("'du' dd/MM/yyyy", CultureInfo.InvariantCulture)} utilisée."
                     : $"Catalogue {own.Manufacturer} non lu : pack déjà téléchargé utilisé.",
                 string.Join("\n", failures.Select(f => f.Error)));
         }

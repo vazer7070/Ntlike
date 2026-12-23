@@ -22,6 +22,8 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - **Fichiers** : seulement en https ou http depuis `microsoft.com` et `windowsupdate.com`, avec l'empreinte SHA-256 publiée, sinon SHA-1 (publiée ou dans le nom).
 - **Cache** : `%LOCALAPPDATA%\NTLike\Catalogues\MicrosoftUpdate` ; 6 h pour une recherche, 3 jours pour les fichiers. Une réponse plus ancienne sert quand le
   catalogue est injoignable (`CatalogRead.CacheOnly`).
+- **Réponses gardées avec les fichiers** : `ntlike-catalogue.json`, à côté de `ntlike-updates.json`, garde la dernière réponse par type (mise à jour trouvée ou
+  absence, date, image qui la contenait déjà). Un dossier préparé suffit donc sans réseau ni cache.
 
 ## Conseils
 
@@ -42,9 +44,11 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 | `Search` | recherche | `plan`, `build --what-if`, `export-script` hors de Windows |
 | `Download` | recherche et téléchargement | « Appliquer », `build`, `export-script` sous Windows |
 
-- Sans réseau, les derniers fichiers du dossier de la version servent, avec un avertissement (`NTL-UPD-024`) ; sans aucun fichier, une seule erreur
-  (`NTL-UPD-025`), et la construction peut continuer sans eux.
-- Une mise à jour déjà dans les paquets du preset n'est pas ajoutée deux fois.
+- Catalogue injoignable : la dernière réponse, du cache ou du dossier, sert quel que soit son âge ; un avertissement donne sa date (`NTL-UPD-024`). Ce que l'image
+  a déjà, ou que le catalogue n'a pas, ne manque donc pas. Sans réponse, les derniers fichiers du dossier de la version servent (`NTL-UPD-024`) ; sans aucun
+  fichier, une seule erreur (`NTL-UPD-025`), et la construction peut continuer sans eux.
+- Une mise à jour déjà dans les paquets du preset n'est pas ajoutée deux fois : `UpdateStore.IsFileOf` la reconnaît à son dossier `KB…`, car les fichiers d'une mise
+  à jour .NET groupée ont leurs propres numéros.
 - `updates get <source> --output C:\NTLike\Updates` prépare le même dossier pour un poste sans réseau.
 - Le dossier `Updates` de l'espace de travail est rempli avant la planification : ses fichiers sont vérifiés et utilisés sur place.
 

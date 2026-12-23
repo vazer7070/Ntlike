@@ -161,11 +161,58 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     }
 
     [Fact]
-    public async Task NoNetwork_UsesTheLastFiles_WithAWarning()
+    public async Task NoNetwork_UsesTheLastAnswerAndItsFiles_WithAWarning()
     {
         await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
         _site.IsDown = true;
         _time.Advance(TimeSpan.FromDays(30));
+        var result = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        Assert.Equal([5072033, 5072000, 5072003], result.Updates.Select(u => u.Kb));
+        var issue = Assert.Single(result.Issues, i => i.Severity >= IssueSeverity.Warning);
+        Assert.Equal((IssueSeverity.Warning, UpdateIssueCodes.OnlineLastFilesUsed), (issue.Severity, issue.Code));
+        Assert.Equal("Catalogue Microsoft non relu : réponse du 01/12/2026 utilisée.", issue.Message);
+        Assert.Contains("injoignable", issue.Detail);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NoNetwork_WhatTheImageHas_OrTheCatalogLacks_IsNotMissing(bool keepsCache)
+    {
+        // Le programme d'installation n'est pas dans le catalogue ; .NET est déjà dans cette image, pas la cumulative.
+        _site.Updates.RemoveAt(2);
+        var request = CreateRequest();
+        request.KnownImages[0].Created = new DateTime(2025, 12, 20);
+        var online = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Download);
+        Assert.Equal(5072033, Assert.Single(online.Updates).Kb);
+
+        _site.IsDown = true;
+        _time.Advance(TimeSpan.FromHours(7));
+        if (!keepsCache)
+        {
+            // Dossier préparé, copié sur un poste sans réseau.
+            Directory.Delete(_sandbox.At("cache"), recursive: true);
+        }
+
+        var result = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Download);
+        Assert.Equal(online.Updates.SelectMany(u => u.Paths), result.Updates.SelectMany(u => u.Paths));
+        Assert.Contains("Déjà dans l'image : KB5072000 (mise à jour .NET Framework).", result.Issues.Select(i => i.Message));
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineNotFound);
+        var warning = Assert.Single(result.Issues, i => i.Severity >= IssueSeverity.Warning);
+        Assert.Equal((IssueSeverity.Warning, UpdateIssueCodes.OnlineLastFilesUsed), (warning.Severity, warning.Code));
+
+        // L'aperçu dit la même chose, sans avertissement.
+        var preview = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Offline);
+        Assert.Equal(result.Issues.Where(i => i != warning).Select(i => i.Message), preview.Issues.Select(i => i.Message));
+    }
+
+    [Fact]
+    public async Task NoNetwork_NoAnswer_UsesTheLastFiles_WithAWarning()
+    {
+        await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        Directory.Delete(_sandbox.At("cache"), recursive: true);
+        File.Delete(Path.Combine(Folder, UpdateStore.AnswersName));
+        _site.IsDown = true;
         var result = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
         Assert.Equal([5072033, 5072000, 5072003], result.Updates.Select(u => u.Kb));
         var issue = Assert.Single(result.Issues, i => i.Severity == IssueSeverity.Warning);
@@ -278,6 +325,34 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         Assert.Equal(ImageTargets.Install, packages[Net]);
         Assert.Equal(ImageTargets.WinRE, packages["windows11.0-kb5072002-x64_x.cab"]);
     }
+
+    [Fact]
+    public async Task GroupedDotNet_IsTriedFileByFile()
+    {
+        const string net48 = "windows11.0-kb5066130-x64-ndp48.msu";
+        const string net481 = "windows11.0-kb5066131-x64-ndp481.msu";
+        _site.Updates.Clear();
+        _site.Updates.Add(new SiteUpdate(CatalogSite.Id(7), "2025-12 Cumulative Update for .NET Framework 3.5, 4.8 and 4.8.1 for Windows 11, version 25H2 for x64 (KB5066746)", "12/9/2025")
+        {
+            Files = [(net48, [1]), (net481, [2])],
+        });
+        var request = CreateRequest();
+        request.WorkspaceRoot = @"C:\NTLike";
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.DotNet), request, OnlineUpdateMode.Search);
+        var plan = new PlanBuilder(new DefaultToolLocator(), result.WrapInputs(new InMemoryPlanInputs().AddText(request.SourcePath, "ISO"))).Build(result.Preset, request, SecretResolver.Basic);
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(plan.Steps, s => s.Id.Contains(":updates-dotnet", StringComparison.Ordinal)).Actions.Single()).Script;
+        Assert.Contains(net48, script);
+        Assert.Contains(net481, script);
+        Assert.True(result.Updates[0].Paths.All(p => UpdateStore.IsFileOf(p, 5066746)));
+    }
+
+    [Theory]
+    [InlineData(@"D:\MAJ\KB5066746\windows10.0-kb5066130-x64-ndp48.msu", 5066746, true)]
+    [InlineData(@"D:\MAJ\windows10.0-kb5066746-x64.msu", 5066746, true)]
+    [InlineData(@"D:\MAJ\KB50667461\a.msu", 5066746, false)]
+    [InlineData(" ", 5066746, false)]
+    [InlineData(null, 5066746, false)]
+    public void FileOfAnUpdate_IsKnownByItsFolderOrItsName(string? path, int kb, bool expected) => Assert.Equal(expected, UpdateStore.IsFileOf(path, kb));
 
     [Theory]
     [InlineData(null, "Updates")]

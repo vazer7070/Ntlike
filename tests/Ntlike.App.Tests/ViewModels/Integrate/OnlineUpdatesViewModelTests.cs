@@ -139,6 +139,31 @@ public sealed class OnlineUpdatesViewModelTests : IDisposable
     });
 
     [Fact]
+    public void GroupedDotNet_WhoseFilesHaveTheirOwnNumbers_IsSeenInThePreset() => UiThread.Run(async () =>
+    {
+        Catalog.AddUpdate(
+            8,
+            "2026-01 Cumulative Update for .NET Framework 3.5, 4.8 and 4.8.1 for Windows 11, version 24H2 for x64 (KB5080746)",
+            "Security Updates",
+            "2026-01-13",
+            90_000_000,
+            "windows11.0-kb5080130-x64-ndp48.msu",
+            "windows11.0-kb5080131-x64-ndp481.msu");
+        var online = await OpenAsync();
+        foreach (var row in online.Rows)
+        {
+            row.IsChecked = row.KbText == "KB5080746";
+        }
+
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+        Assert.Equal(2, _host.Session.Preset.Updates.Packages.Count);
+        await online.RefreshCommand.ExecuteAsync(null);
+        var added = Assert.Single(online.Rows, r => r.KbText == "KB5080746");
+        Assert.Equal(("Dans le preset", false), (added.StateText, added.IsChecked));
+    });
+
+    [Fact]
     public void SafeOs_ChosenByHand_TargetsWinRe() => UiThread.Run(async () =>
     {
         var online = await OpenAsync();

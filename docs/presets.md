@@ -186,7 +186,7 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 
 - Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes.
 - Une mise à jour déjà contenue dans l'image, ou déjà dans `packages`, n'est pas ajoutée.
-- Sans réseau, les derniers fichiers téléchargés servent, avec un avertissement ; sans aucun fichier, le plan porte une erreur.
+- Sans réseau, la dernière réponse du catalogue et les fichiers déjà téléchargés servent, avec un avertissement ; si un fichier manque, le plan porte une erreur.
   Pour construire sans elles : `enabled` à `false`, ou `ntlike build --no-online-updates`.
 - `ntlike validate` ne cherche rien ; `ntlike plan` et `ntlike build --what-if` nomment ce qui serait téléchargé.
 
