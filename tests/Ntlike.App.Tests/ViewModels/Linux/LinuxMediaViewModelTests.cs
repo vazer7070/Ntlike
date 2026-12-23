@@ -3,6 +3,7 @@ using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Media;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Planning;
@@ -72,6 +73,19 @@ public sealed class LinuxMediaViewModelTests
         page.MenuTimeout.Text = "abc";
         Assert.Equal("Nombre entier attendu.", page.MenuTimeout.Issue?.Message);
         Assert.Equal(-1, media.MenuTimeout);
+    }
+
+    [Fact]
+    public async Task Embedding_is_offered_when_the_installer_applies_the_changes()
+    {
+        using var bench = new Bench();
+        var page = await bench.OpenAsync();
+        Assert.False(page.HasEmbedding);
+
+        bench.Host.Session.LinuxImage = new() { Kind = LinuxImageKind.DebianInstaller, Family = LinuxFamily.Debian };
+        Assert.True(page.HasEmbedding);
+        bench.Host.Session.LinuxImage = null;
+        Assert.True(page.HasEmbedding);
     }
 
     [Fact]

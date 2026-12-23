@@ -163,7 +163,8 @@ modifications, puis `Rebuild` refait l'image. `InstallerMedia` place la charge e
 - Noyau et initramfs du support changent sur place : les chemins qu'un serveur PXE ou FOG emploie restent valables.
 - Dépôt du support (`pool.sh`) : l'image modifiée a une autre clé que celle d'Ubuntu. Les index sont signés d'une clé faite pour la construction, dont seule la
   partie publique rejoint les systèmes ; la clé privée disparaît avec la session.
-- Commandes au démarrage : `preseed/early_command` de casper, ou les hooks de live-config, lancent une unité systemd qui lit `/ntlike/live-start.sh`.
+- Commandes au démarrage : une unité systemd posée dans la session live exécute `/ntlike/live-start.sh` du support ; Debian live : un hook de live-config,
+  `live/config-hooks/0900-ntlike`.
 - `linux.output.compact` : les fichiers qu'une couche ajoutée cache à tous les systèmes gardés sortent des couches du dessous, refaites.
 
 **Page « Support ».** `LinuxMediaContents` lit la table de l'ISO ; `LinuxMediaRules` applique `linux.media.remove` comme `ntl_iso_plan` : une ligne vise un

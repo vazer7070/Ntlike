@@ -64,7 +64,9 @@
             <ColumnDefinition Width="*" MaxWidth="760" />
           </Grid.ColumnDefinitions>
           <StackPanel>
-            <ContentPresenter Content="{Binding EmbedPackages}" Margin="0,-6,0,0" Visibility="{Binding HasEmbedding, Converter={StaticResource BoolToVisibility}}" />
+            <Border Visibility="{Binding HasEmbedding, Converter={StaticResource BoolToVisibility}}">
+              <ContentPresenter Content="{Binding EmbedPackages}" Margin="0,-6,0,0" />
+            </Border>
             <ContentPresenter Content="{Binding Packages}" />
           </StackPanel>
         </Grid>
