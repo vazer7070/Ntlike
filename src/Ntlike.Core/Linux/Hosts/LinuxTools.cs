@@ -66,6 +66,7 @@ public static class LinuxTools
         new("pacman-package-manager", "pacman"),
         new("arch-install-scripts", "pacstrap"),
         new("libarchive-tools", "bsdtar"),
+        new("dpkg", "dpkg-deb"),
 
         // Démarrage
         new("grub-common", "grub-mkstandalone"),
