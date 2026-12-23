@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Usb;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Finish;
@@ -7,8 +8,10 @@ using Ntlike.App.ViewModels.Downloads;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Usb;
 using Ntlike.Core.Downloads;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Usb;
 
@@ -56,6 +59,33 @@ public class UsbKeyViewModelTests
         // L'image revient dessus : il n'est plus choisi.
         box.Source = Iso;
         Assert.Equal("SanDisk Ultra", box.SelectedDisk?.Name);
+    }
+
+    [Fact]
+    public async Task LinuxImage_IsCopiedAsItIs_UnlessAskedOtherwise()
+    {
+        using var bench = new UsbBench(UsbDisks.Key) { Linux = LinuxSamples.UbuntuServer() };
+        var box = await bench.OpenAsync();
+        Assert.Equal((UsbKeyLayout.Raw, false, true), (box.Layout, box.HasLabel, box.CanPersist));
+
+        // Le choix reste, même pour une autre image.
+        box.Layout = UsbKeyLayout.MbrFat32;
+        box.IsPersistent = true;
+        box.Source = @"D:\ISO\Autre.iso";
+        await box.Checking;
+        Assert.Equal((UsbKeyLayout.MbrFat32, true), (box.Layout, box.HasLabel));
+    }
+
+    [Fact]
+    public async Task WindowsImage_KeepsItsPartitions()
+    {
+        using var bench = new UsbBench(UsbDisks.Key) { Linux = LinuxSamples.UbuntuServer() };
+        var box = await bench.OpenAsync();
+        bench.Linux = null;
+        box.Source = @"D:\ISO\Win11.iso ";
+        box.Source = @"D:\ISO\Win10.iso";
+        await box.Checking;
+        Assert.Equal((UsbKeyLayout.MbrFat32, false), (box.Layout, box.CanPersist));
     }
 
     [Fact]
@@ -377,12 +407,16 @@ internal sealed class UsbBench : IDisposable
         {
             services.AddSingleton<IUsbDiskReader>(Reader);
             services.AddSingleton<IUsbKeyDialog>(Dialog);
+            services.AddSingleton<LinuxImageRead>((_, _, _) => Linux);
         });
     }
 
     public FinishHost Host { get; }
 
     public FakeUsbDiskReader Reader { get; }
+
+    /// <summary>Image Linux lue dans toutes les sources ; null pour Windows.</summary>
+    public LinuxImageInfo? Linux { get; set; }
 
     public FakeUsbKeyDialog Dialog { get; } = new();
 

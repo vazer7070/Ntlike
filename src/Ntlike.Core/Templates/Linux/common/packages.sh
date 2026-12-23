@@ -45,13 +45,13 @@ ntl_packages_remove() {
     rm -rf -- "${work:?}"
 }
 
-# Retraits que ntl_packages_remove a remis à la fin.
+# Retraits que ntl_packages_remove a remis à la fin, notés hors de /var/lib/ntlike : les étapes du premier démarrage le vident entre-temps.
 ntl_packages_remove_last() {
-    local work request=/var/lib/ntlike/packages-last
+    local work request=/var/lib/ntlike-build/packages-last
     [ -s "$request" ] || return 0
     work=$(mktemp -d)
     mv -- "$request" "$work/request"
-    rmdir /var/lib/ntlike 2>/dev/null || true
+    rmdir /var/lib/ntlike-build 2>/dev/null || true
     ntl_packages_table >"$work/table"
     ntl_packages_effect "$work/table" <"$work/request" >"$work/effect"
     ntl_apply_effect "$work"
@@ -77,8 +77,8 @@ ntl_postpone_base() {
         cp -- "$work/options" "$work/now"
         ntl_packages_effect "$work/table" <"$work/now" >"$work/effect"
     fi
-    mkdir -p /var/lib/ntlike
-    cp -- "$work/later" /var/lib/ntlike/packages-last
+    mkdir -p /var/lib/ntlike-build
+    cp -- "$work/later" /var/lib/ntlike-build/packages-last
     ntl_warn "Retrait remis à la fin, des paquets de base en dépendent : $(sed -nE 's/^(remove|alone)\t//p' "$work/later" | tr '\n' ' ')"
     cp -- "$work/now" "$work/request"
 }

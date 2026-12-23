@@ -1,10 +1,12 @@
 # Unités systemd. « user/NOM » désigne une unité des sessions. Certaines racines n'ont pas systemctl : les liens sont alors faits à la main.
 
 ntl_service_folders() {
-    local folder
+    local folder folders=()
     for folder in /etc/systemd /usr/local/lib/systemd /usr/lib/systemd /lib/systemd; do
-        if [ -d "$NTL_TARGET$folder/$1" ]; then printf '%s\n' "$folder/$1"; fi
+        if [ -d "$NTL_TARGET$folder/$1" ]; then folders+=("$folder/$1"); fi
     done
+    # D'un seul coup : qui les lit peut s'arrêter au premier.
+    if [ ${#folders[@]} -gt 0 ]; then printf '%s\n' "${folders[@]}"; fi
 }
 
 # ntl_service_find NOM : unités connues qui répondent au nom ou au motif, une par ligne, avec leur portée.

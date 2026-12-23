@@ -8,6 +8,7 @@ public static class LinuxPages
 {
     private static readonly IssuePage Packages = new(nameof(LinuxPackagesViewModel), "Paquets");
     private static readonly IssuePage Network = new(nameof(LinuxNetworkViewModel), "Réseau et sécurité");
+    private static readonly IssuePage Desktop = new(nameof(LinuxDesktopViewModel), "Bureau");
     private static readonly IssuePage Software = new(nameof(LinuxSoftwareViewModel), "Logiciels");
 
     /// <summary>Une ligne par module, dans l'ordre de <see cref="Core.Linux.LinuxModules.All"/>.</summary>
@@ -24,9 +25,11 @@ public static class LinuxPages
         ("services", "LSVC", new IssuePage(nameof(LinuxServicesViewModel), "Services")),
         ("network", "LNET", Network),
         ("security", "LSEC", Network),
-        ("desktop", "LDSK", new IssuePage(nameof(LinuxDesktopViewModel), "Bureau")),
+        ("desktop", "LDSK", Desktop),
         ("files", "LFIC", new IssuePage(nameof(LinuxFilesViewModel), "Fichiers")),
         ("domain", "LDOM", new IssuePage(nameof(LinuxDomainViewModel), "Domaine")),
+        ("printers", "LDEV", Desktop),
+        ("shares", "LDEV", Network),
         ("software", "LSOF", Software),
         ("scripts", "LSCR", new IssuePage(nameof(LinuxScriptsViewModel), "Scripts")),
         ("firstBoot", "LFBT", Software),
@@ -39,7 +42,7 @@ public static class LinuxPages
     public static IssuePage? Find(string section) => All.FirstOrDefault(p => p.Section == section).Page;
 
     /// <summary>Page qui édite une propriété (<c>linux.packages.remove[0]</c>), ou null.</summary>
-    public static IssuePage? FromPath(string path) => All.FirstOrDefault(p => IssuePages.IsUnder(path, "linux." + p.Section)).Page;
+    public static IssuePage? FromPath(string path) => IssuePages.IsUnder(path, "linux.image.passphrase") ? Find("output") : All.FirstOrDefault(p => IssuePages.IsUnder(path, "linux." + p.Section)).Page;
 
     /// <summary>Page d'un domaine de codes (<c>LPKG</c>), ou null : la source pour l'image, l'espace de travail pour le système Linux.</summary>
     public static IssuePage? FromDomain(string domain) => domain.ToUpperInvariant() switch

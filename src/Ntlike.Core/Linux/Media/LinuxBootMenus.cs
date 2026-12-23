@@ -26,8 +26,8 @@ public sealed record LinuxMenuEntry(string Title)
 }
 
 /// <summary>
-/// Menus de démarrage d'un support : GRUB (UEFI, et BIOS des images récentes) et isolinux ou syslinux (BIOS des autres). Un même support
-/// porte souvent les deux : tous reçoivent les mêmes changements.
+/// Menus de démarrage d'un support : GRUB (UEFI, et BIOS des images récentes), systemd-boot (UEFI d'Arch) et isolinux ou syslinux (BIOS des autres).
+/// Un même support en porte souvent plusieurs : tous reçoivent les mêmes changements.
 /// </summary>
 /// <remarks>Tout se calcule d'après <see cref="LinuxImageInfo.Texts"/>, sans toucher à l'image. Les parties des menus qui ne changent pas
 /// restent telles quelles, au caractère près.</remarks>
@@ -41,6 +41,7 @@ public static class LinuxBootMenus
     {
         ArgumentNullException.ThrowIfNull(image);
         return Grub(image).SelectMany(m => m.Menu.Read())
+            .Concat(SystemdBootMenu.Find(image)?.Read() ?? [])
             .Concat(SyslinuxMenu.Find(image).SelectMany(m => m.Read()))
             .DistinctBy(e => e.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -65,6 +66,7 @@ public static class LinuxBootMenus
                 .Select(m => (m.Path, Text: m.Menu.Apply(changes)))
                 .Where(f => f.Text is not null)
                 .Select(f => new LinuxFile { Path = f.Path, Content = f.Text })
+                .Concat(SystemdBootMenu.Find(image)?.Apply(changes) ?? [])
                 .Concat(SyslinuxMenu.Find(image).SelectMany(m => m.Apply(changes)))
                 .ToList();
     }

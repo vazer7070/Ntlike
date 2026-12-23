@@ -191,6 +191,24 @@ internal static class LinuxSamples
         Architecture = "amd64",
         Installer = LinuxInstaller.Anaconda,
         Label = "AlmaLinux-10-1-x86_64-dvd",
+        Texts = new Dictionary<string, string>
+        {
+            [".treeinfo"] = "[general]\nfamily = AlmaLinux\nrepository = BaseOS\nvariants = AppStream,BaseOS\n",
+            ["EFI/BOOT/grub.cfg"] = """
+                set default="1"
+                set timeout=60
+                search --no-floppy --set=root -l 'AlmaLinux-10-1-x86_64-dvd'
+
+                menuentry 'Install AlmaLinux 10.1' --class fedora --class gnu-linux --class gnu --class os {
+                	linuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-1-x86_64-dvd quiet
+                	initrdefi /images/pxeboot/initrd.img
+                }
+                menuentry 'Test this media & install AlmaLinux 10.1' --class fedora --class gnu-linux --class gnu --class os {
+                	linuxefi /images/pxeboot/vmlinuz inst.stage2=hd:LABEL=AlmaLinux-10-1-x86_64-dvd rd.live.check quiet
+                	initrdefi /images/pxeboot/initrd.img
+                }
+                """,
+        },
     };
 
     /// <summary>Image live d'Arch Linux.</summary>
@@ -205,6 +223,153 @@ internal static class LinuxSamples
         Installer = LinuxInstaller.Archinstall,
         Label = "ARCH_202612",
         Layers = [new LinuxLayer("airootfs", 0, 1_000_000_000) { Path = "arch/x86_64/airootfs.sfs" }],
+        LiveLayers = ["airootfs"],
+        Texts = new Dictionary<string, string>
+        {
+            ["loader/loader.conf"] = "timeout 15\ndefault 01-archiso-linux.conf\nbeep on\n",
+            ["loader/entries/01-archiso-linux.conf"] = """
+                title    Arch Linux install medium (x86_64, UEFI)
+                sort-key 01
+                linux    /arch/boot/x86_64/vmlinuz-linux
+                initrd   /arch/boot/x86_64/initramfs-linux.img
+                options  archisobasedir=arch archisosearchuuid=2026-12-01-08-00-00-00
+
+                """,
+            ["loader/entries/03-archiso-memtest86+x64.conf"] = "title Memtest86+\nsort-key 03\nefi /boot/memtest86+/memtest.efi\narchitecture x64\n",
+            ["boot/syslinux/syslinux.cfg"] = "DEFAULT select\n\nLABEL select\nCOM32 whichsys.c32\nAPPEND -pxe- pxe -sys- sys -iso- sys\n\nLABEL pxe\nCONFIG archiso_pxe.cfg\n\nLABEL sys\nCONFIG archiso_sys.cfg\n",
+            ["boot/syslinux/archiso_sys.cfg"] = "INCLUDE archiso_head.cfg\n\nDEFAULT arch\nTIMEOUT 150\n\nINCLUDE archiso_sys-linux.cfg\n\nINCLUDE archiso_tail.cfg\n",
+            ["boot/syslinux/archiso_sys-linux.cfg"] = """
+                LABEL arch
+                TEXT HELP
+                Boot the Arch Linux install medium on BIOS.
+                ENDTEXT
+                MENU LABEL Arch Linux install medium (x86_64, BIOS)
+                LINUX /arch/boot/x86_64/vmlinuz-linux
+                INITRD /arch/boot/x86_64/initramfs-linux.img
+                APPEND archisobasedir=arch archisosearchuuid=2026-12-01-08-00-00-00
+                """,
+            ["boot/syslinux/archiso_head.cfg"] = "SERIAL 0 115200\nUI vesamenu.c32\nMENU TITLE Arch Linux\n",
+            ["boot/syslinux/archiso_tail.cfg"] = "LABEL reboot\nMENU LABEL Reboot\nCOM32 reboot.c32\n",
+        },
+    };
+
+    /// <summary>Fedora Workstation, menus de lorax.</summary>
+    public static LinuxImageInfo FedoraLive() => new()
+    {
+        Kind = LinuxImageKind.LiveOs,
+        Family = LinuxFamily.RedHat,
+        Distribution = "fedora",
+        Name = "Fedora Workstation 45",
+        Version = "45",
+        Edition = "workstation",
+        Architecture = "amd64",
+        Installer = LinuxInstaller.Anaconda,
+        Label = "Fedora-WS-Live-45",
+        Layers = [new LinuxLayer("squashfs", 0, 2_400_000_000) { Path = "LiveOS/squashfs.img", Format = LinuxLayerFormat.Erofs }],
+        LiveLayers = ["squashfs"],
+        Texts = new Dictionary<string, string>
+        {
+            ["boot/grub2/grub.cfg"] = """
+                set default="1"
+                set timeout=60
+
+                search --no-floppy --set=root -l 'Fedora-WS-Live-45'
+
+                menuentry 'Start Fedora-Workstation-Live' --class fedora --class gnu-linux --class gnu --class os {
+                	linux /boot/x86_64/loader/linux root=live:CDLABEL=Fedora-WS-Live-45  rd.live.image quiet rhgb
+                	initrd /boot/x86_64/loader/initrd
+                }
+                menuentry 'Test this media & start Fedora-Workstation-Live' --class fedora --class gnu-linux --class gnu --class os {
+                	linux /boot/x86_64/loader/linux root=live:CDLABEL=Fedora-WS-Live-45  rd.live.image rd.live.check quiet rhgb
+                	initrd /boot/x86_64/loader/initrd
+                }
+                """,
+        },
+    };
+
+    /// <summary>DVD d'openSUSE Leap 15.6, installé par YaST.</summary>
+    public static LinuxImageInfo Leap15() => new()
+    {
+        Kind = LinuxImageKind.SuseInstaller,
+        Family = LinuxFamily.Suse,
+        Distribution = "opensuse-leap",
+        Name = "openSUSE Leap 15.6",
+        Version = "15.6",
+        Edition = "dvd",
+        Architecture = "amd64",
+        Installer = LinuxInstaller.Yast,
+        Label = "openSUSE-Leap-15.6-DVD-x86_64710",
+        Texts = new Dictionary<string, string>
+        {
+            ["EFI/BOOT/grub.cfg"] = """
+                timeout=60
+                default=1
+
+                menuentry "Boot from Hard Disk" --class opensuse --class gnu-linux --class gnu --class os {
+                  exit
+                }
+
+                menuentry "Installation" --class opensuse --class gnu-linux --class gnu --class os {
+                  set gfxpayload=keep
+                  echo 'Loading kernel ...'
+                  linux /boot/x86_64/loader/linux splash=silent
+                  echo 'Loading initial ramdisk ...'
+                  initrd /boot/x86_64/loader/initrd
+                }
+                """,
+            ["boot/x86_64/loader/isolinux.cfg"] = """
+                default harddisk
+
+                # hard disk
+                label harddisk
+                  localboot 0x80
+
+                # install
+                label linux
+                  kernel linux
+                  append initrd=initrd splash=silent showopts
+
+                ui		gfxboot bootlogo message
+                implicit	1
+                prompt		1
+                timeout		600
+                """,
+        },
+    };
+
+    /// <summary>Installeur Agama d'openSUSE Leap 16, avec ses paquets.</summary>
+    public static LinuxImageInfo Leap16(string version = "16.1") => new()
+    {
+        Kind = LinuxImageKind.SuseInstaller,
+        Family = LinuxFamily.Suse,
+        Distribution = "opensuse-leap",
+        Name = "openSUSE Leap " + version,
+        Version = version,
+        Edition = "offline",
+        Architecture = "amd64",
+        Installer = LinuxInstaller.Agama,
+        InstallerPath = "LiveOS/squashfs.img",
+        Label = "Install-Leap-x86_64",
+        Texts = new Dictionary<string, string>
+        {
+            ["boot/grub2/grub.cfg"] = """
+                set default=0
+                set timeout=60
+                if [ "${grub_platform}" != "efi" ]; then
+                    menuentry "Boot from Hard Disk" --class os --unrestricted {
+                        chainloader (hd0)+1
+                    }
+                fi
+
+                menuentry "Install Leap (x86_64)" --class os --unrestricted {
+                    set gfxpayload=keep
+                    echo Loading kernel...
+                    linux ($root)/boot/x86_64/loader/linux ${isoboot} splash=silent ${plymouth} ${live_options}
+                    echo Loading initrd...
+                    initrd ($root)/boot/x86_64/loader/initrd
+                }
+                """,
+        },
     };
 
     private static LinuxLayer Layer(string name, long offset, long size) => new(name, offset, size) { Path = $"casper/{name}.squashfs" };

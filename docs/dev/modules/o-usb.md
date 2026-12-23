@@ -29,6 +29,12 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 - **État** entre les scripts : `Temp\usb\etat.json`. Les scripts relisent le disque avant chaque écriture (`Assert-NtlikeUsbLetters`).
 - **ISO** : un montage refusé (partage réseau, fichier fragmenté) passe par une copie locale.
 - **bootsect** : celui du support, sinon l'ADK, sinon `System32`. Sans lui, un avertissement : la clé démarre en UEFI.
+- **ISO de Linux** : `UsbKeyRequest.Linux` (`LinuxImageProbe`) ; la copie brute est proposée d'abord.
+  - `Raw` : étapes `usb:disk` (`RawErase.ps1`, diskpart `clean`), `usb:write` (`RawWrite.ps1`), `usb:verify` (`RawVerify.ps1`, SHA-256 de ce qui a été écrit).
+    Le premier Mo, qui porte la table des partitions, s'écrit en dernier. Aucun montage ; reprise depuis n'importe quelle étape.
+  - FAT32 : `usb:menu` (`LinuxMenu.ps1`) remplace dans les menus l'étiquette de l'ISO par celle de la clé et remet `md5sum.txt` à jour.
+  - `Persistent` (casper) : « persistent » dans les menus et place libre derrière la partition ; casper y crée `writable` au premier démarrage. En copie brute, le
+    paramètre doit être dans l'image (`linux.media.kernelParameters`).
 - Contrôles faits à la planification et refaits par les scripts, pour le script exporté.
 
 ## Partitions (`UsbKeyLayout`)
@@ -38,6 +44,7 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 | `MbrFat32` | `mbr` | MBR, FAT32 active, 32 000 Mo au plus |
 | `GptFat32` | `gpt` | GPT, FAT32, 32 000 Mo au plus |
 | `Fat32Ntfs` | `ntfs` | MBR ; FAT32 active avec le démarrage et `sources\boot.wim`, puis NTFS avec tous les fichiers, sans découpage |
+| `Raw` | `raw` | celles de l'image |
 
 ## Codes
 
@@ -48,8 +55,10 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 | `NTL-USB-003` | Étiquette invalide (11 caractères, FAT32) |
 | `NTL-USB-004` | Pas assez de place |
 | `NTL-USB-005` | Fichier de plus de 4 Go qui ne se découpe pas |
-| `NTL-USB-006` | `sources\boot.wim` absent (avertissement) |
+| `NTL-USB-006` | `sources\boot.wim` absent, `efi\boot` absent (Linux), ou copie brute d'une ISO qui n'est pas de Linux (avertissement) |
 | `NTL-USB-007` | Ni clé USB ni carte SD (avertissement) |
+| `NTL-USB-008` | Copie brute d'un dossier |
+| `NTL-USB-009` | Changements non gardés (avertissement) |
 
 ## Interface
 
@@ -62,6 +71,7 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 ## Limites
 
 - Un `install.esd` de plus de 4 Go ne se découpe pas : `NTL-USB-005`, prendre `Fat32Ntfs`.
+- Une clé Linux en FAT32 ne démarre qu'en UEFI : la copie brute démarre aussi en BIOS.
 - Au-delà de 32 000 Mo, le reste d'une clé FAT32 n'est pas partitionné.
 - La disposition FAT32 et NTFS fait trouver à l'installation ses fichiers sur la seconde partition : usage répandu, pas essayé ici sur un vrai PC.
 - `Real_disk_becomes_a_key_on_windows_ci` efface et remplit un vrai VHDX ; il ne s'exécute que sous Windows, élevé, avec `CI=true`.

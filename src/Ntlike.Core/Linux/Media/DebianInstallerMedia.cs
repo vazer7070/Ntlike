@@ -2,6 +2,7 @@ using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 
@@ -11,7 +12,7 @@ namespace Ntlike.Core.Linux.Media;
 /// Installeur Debian (Debian, Ubuntu Server « legacy ») : l'ISO refaite porte les étapes, que l'installeur lance lui-même à la fin de toute
 /// installation, même manuelle ; les réponses, chacune dans un petit initrd ; les paquets ajoutés, avec leurs dépendances.
 /// </summary>
-public sealed class DebianInstallerMedia : InstallerMedia
+public sealed class DebianInstallerMedia : LinuxMedia
 {
     public override IReadOnlyList<LinuxImageKind> Kinds { get; } = [LinuxImageKind.DebianInstaller];
 
@@ -23,7 +24,13 @@ public sealed class DebianInstallerMedia : InstallerMedia
         List<LinuxStep> steps = [.. work.Targets[0].Steps, .. work.Install];
         steps = [.. steps.OrderBy(s => s.Stage)];
         var pool = Pool(context, content);
-        yield return Open(context, ["xorriso", "cpio", "python3", .. pool.Count > 0 ? ["curl"] : Array.Empty<string>()]);
+        yield return Open(context, ["xorriso", "cpio", "python3", .. pool.Count > 0 ? ["curl"] : Array.Empty<string>(), .. LinuxRootOutputs.Tools(context)]);
+
+        if (IsoOutputs(context).Count == 0)
+        {
+            yield return Close(context);
+            yield break;
+        }
 
         foreach (var step in PlaceContent(context, [.. LinuxBootMenus.Apply(context.Image, content, context.Options.Media), .. content.Files, .. LinuxInstallPayload.Files(context, steps)], content.Remove))
         {
@@ -73,7 +80,7 @@ public sealed class DebianInstallerMedia : InstallerMedia
     public override IReadOnlyList<(string Label, string Path)> Outputs(LinuxPlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [("ISO", IsoPath(context))];
+        return IsoOutputs(context);
     }
 
     private static Dictionary<string, string> Source(LinuxPlanContext context) => new() { ["SOURCE"] = context.Common.Request.SourcePath };

@@ -81,7 +81,9 @@ public class IssuePagesTests
     public void EveryLinuxModule_HasAPageAndADomain()
     {
         Assert.Equal(LinuxModules.All.Select(m => m.Section), LinuxPages.All.Select(p => p.Section));
-        Assert.Equal(LinuxPages.All.Length, LinuxPages.All.Select(p => p.Domain).Distinct().Count());
+
+        // Imprimantes et partages ont les mêmes codes ; le chemin du problème désigne leur page.
+        Assert.Equal(["LDEV"], LinuxPages.All.GroupBy(p => p.Domain).Where(d => d.Count() > 1).Select(d => d.Key));
     }
 
     /// <summary>Les titres recopiés ici doivent rester ceux des pages (réalisées par d'autres domaines).</summary>

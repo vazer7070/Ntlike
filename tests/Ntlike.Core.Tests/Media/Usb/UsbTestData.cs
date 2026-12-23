@@ -65,7 +65,7 @@ internal sealed class SizedFiles : IPlanInputs
 
     public bool FileExists(string path) => _sizes.ContainsKey(path);
 
-    public bool DirectoryExists(string path) => EnumerateFiles(path, "*", true).Count > 0;
+    public bool DirectoryExists(string path) => !FileExists(path) && EnumerateFiles(path, "*", true).Count > 0;
 
     public string? TryReadText(string path) => null;
 

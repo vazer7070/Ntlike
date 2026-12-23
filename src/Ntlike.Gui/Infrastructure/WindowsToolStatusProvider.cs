@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -92,6 +93,7 @@ public sealed class WindowsToolStatusProvider : IToolStatusProvider
         return new ElevationReport(status.IsElevated, status is { IsWindows: true, IsElevated: false }, status.Describe());
     }
 
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "Chemin lu seulement quand NTLike est lancé par « dotnet ».")]
     public bool RestartElevated()
     {
         if (!OperatingSystem.IsWindows() || Environment.ProcessPath is not { Length: > 0 } executable)

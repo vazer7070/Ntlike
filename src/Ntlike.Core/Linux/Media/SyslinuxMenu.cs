@@ -48,7 +48,7 @@ internal sealed class SyslinuxMenu
     public static IReadOnlyList<SyslinuxMenu> Find(LinuxImageInfo image)
     {
         var menus = image.Texts.Keys
-            .Where(p => !LinuxBootMenus.IsNetworkTree(p) && p[(p.LastIndexOf('/') + 1)..].ToLowerInvariant() is "isolinux.cfg" or "syslinux.cfg" or "extlinux.conf")
+            .Where(p => !LinuxBootMenus.IsNetworkTree(p) && p[(p.LastIndexOf('/') + 1)..].ToLowerInvariant() is "isolinux.cfg" or "syslinux.cfg" or "extlinux.conf" or "archiso_sys.cfg")
             .Order(StringComparer.Ordinal)
             .Select(p => new SyslinuxMenu(image, p))
             .ToList();
@@ -414,6 +414,7 @@ internal sealed class SyslinuxMenu
                 label.AppendLine = line;
                 break;
             case "config":
+            case "com32" when words.Length > 1 && words[1].EndsWith("whichsys.c32", StringComparison.OrdinalIgnoreCase):
                 label.IsNavigation = true;
                 break;
             case "menu":

@@ -25,6 +25,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `languages` | Langues gardées quand l'image les livre en couches séparées ; vide = toutes, dans un seul système. |
 | `removeOthers` | Retire de l'image les variantes et les langues non choisies. |
 | `modifyLive` | Applique aussi les modifications à la session live. |
+| `passphrase` | Phrase de passe d'une image de disque chiffrée (LUKS). Voir [Secrets](presets.md#secrets). |
 
 #### `linux.repositories` : dépôts de paquets et leurs clés
 
@@ -358,6 +359,51 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `retryCount` | Nombre de tentatives quand le domaine ne répond pas ; par défaut `10`. |
 | `retryDelaySeconds` | Secondes entre deux tentatives ; par défaut `30`. |
 
+#### `linux.printers` : imprimantes ajoutées
+
+Une imprimante dont le pilote est connu entre dans l'image sans être jointe. Une imprimante automatique est interrogée en arrière-plan à partir du
+premier démarrage, jusqu'à sa réponse.
+
+| Propriété | Rôle |
+|---|---|
+| `name` | Nom de la file, sans espace (`Accueil`). |
+| `address` | Adresse : `ipp://`, `ipps://`, `socket://`, `lpd://`, `smb://`, `usb://`, `dnssd://`, `\\serveur\imprimante`, ou seulement le nom ou l'adresse IP de l'imprimante. |
+| `ppdFile` | Pilote : fichier `.ppd` (ou `.ppd.gz`) de l'ordinateur ; null = `model`. |
+| `model` | Pilote : modèle que le système connaît, par son nom (`HP LaserJet 4250`) ou son identifiant dans `lpinfo -m`, ou `raw` (le serveur convertit lui-même) ; null = automatique (IPP Everywhere, AirPrint), en `ipp`, `ipps` ou `dnssd`. |
+| `packages` | Paquets du pilote, pris dans les dépôts (`printer-driver-brlaser`). CUPS et ce que demande l'adresse sont ajoutés d'eux-mêmes. |
+| `location` | Emplacement (`Hall, étage 2`). |
+| `description` | Nom affiché ; null = le nom. |
+| `paperSize` | Papier par défaut (`A4`) ; null = celui du pilote. |
+| `twoSided` | Recto-verso par défaut : `unchanged` (celui du pilote) (par défaut), `oneSided` (recto), `longEdge` (recto-verso, reliure du grand côté), `shortEdge` (recto-verso, reliure du petit côté). |
+| `color` | Couleur (`true`) ou noir et blanc (`false`) par défaut ; null = celle du pilote. |
+| `options` | Autres options du pilote ou de CUPS : `InputSlot=Tray2`, `printer-error-policy=abort-job`. |
+| `isDefault` | Imprimante par défaut du poste. |
+| `shared` | Partagée sur le réseau par le poste. |
+| `allow` | Utilisateurs et groupes (`@groupe`) qui peuvent imprimer ; vide = tous. |
+| `deny` | Utilisateurs et groupes qui ne peuvent pas imprimer ; sans effet avec `allow`. |
+| `signIn` | Identité présentée : `none` (aucune) (par défaut), `account` (le même compte pour tous), `ask` (demandée à chacun quand il imprime), `kerberos` (le ticket de l'utilisateur, sur un poste du domaine). |
+| `account` | Compte (`EXEMPLE\impression`), avec `account`. |
+| `password` | Son mot de passe, gardé sur le poste dans un fichier lisible par root seul. |
+
+#### `linux.shares` : partages réseau
+
+Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais le démarrage.
+
+| Propriété | Rôle |
+|---|---|
+| `source` | Partage : `//serveur/partage`, `\\serveur\partage` ou `smb://` (SMB), `serveur:/chemin` ou `nfs://` (NFS) ; pour un signet, toute adresse que le gestionnaire de fichiers sait ouvrir (`sftp://`, `davs://`). |
+| `opening` | Façon de l'ouvrir : `folder` (dossier du système, pour tous) (par défaut), `bookmark` (signet du gestionnaire de fichiers : chacun ouvre le partage sous sa propre identité). |
+| `folder` | Dossier de l'image où le partage apparaît ; null = `/mnt/` suivi du nom du partage. |
+| `name` | Nom dans le gestionnaire de fichiers ; null = celui du partage. |
+| `signIn` | Identité présentée au serveur : `none` (invité pour SMB, adresse du poste pour NFS) (par défaut), `account` (le même compte pour tous, SMB), `kerberos` (le ticket de chaque utilisateur, sur un poste du domaine). |
+| `account` | Compte (`EXEMPLE\alice`), avec `account`. |
+| `password` | Son mot de passe, gardé sur le poste dans un fichier lisible par root seul. |
+| `version` | Version du protocole (`3.1.1`, `2.1`, `1.0` ; `4.2`, `3`) ; null = la plus récente que le serveur accepte. |
+| `group` | Groupe du poste qui a accès au dossier d'un partage SMB ; null = tous les utilisateurs. |
+| `readOnly` | Lecture seule. |
+| `onDemand` | Monté à la première ouverture du dossier, et non au démarrage ; par défaut `true`. |
+| `options` | Autres options de montage, séparées par des virgules ; elles l'emportent (`soft,timeo=100`). |
+
 #### `linux.software` : logiciels hors dépôts
 
 | Propriété | Rôle |
@@ -455,11 +501,11 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `oem` | Le compte est créé par l'utilisateur au premier démarrage. |
 | `questions` | Écrans gardés, avec la réponse déjà remplie : `storage`, `identity`, `network`, `locale`, `keyboard`…, ou nom d'une question de l'installeur Debian (`netcfg/get_hostname`). |
 | `commandsBefore` | Commandes exécutées par l'installeur avant le partitionnement. |
-| `commandsAfter` | Commandes exécutées par l'installeur à la fin ; le système installé est dans `/target` (`/mnt/sysimage` pour Fedora). |
+| `commandsAfter` | Commandes exécutées par l'installeur à la fin ; le système installé est dans `/target` (Fedora, Red Hat : `/mnt/sysimage` ; openSUSE, SUSE, Arch : `/mnt`). |
 | `removeFromMedia` | Paquets retirés du support de l'installeur Debian ; `*` accepté. |
 | `end` | Fin de l'installation : `restart` (par défaut), `shutDown`, `wait` (attend une touche). |
 | `answerFile` | Fichier de réponses complet, à la place de celui de NTLike. |
-| `extra` | Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image). |
+| `extra` | Lignes ajoutées telles quelles au fichier de réponses (YAML, preseed ou kickstart selon l'image) ; objet JSON pour Agama et archinstall, sections XML pour AutoYaST. |
 | `profiles` | Autres installations proposées dans le menu, chacune avec ses différences. |
 | `profiles[].name` | Titre dans le menu. |
 | `profiles[].hostName` | Nom de l'ordinateur. |
@@ -500,24 +546,69 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 |---|---|
 | `compression` | Compression du système de fichiers racine : `same` (celle de la source) (par défaut), `zstd`, `xz`, `gzip`. |
 | `compact` | Retire aussi des couches partagées ce que tous les systèmes gardés ont perdu : image plus petite, construction plus longue. |
+| `variants` | Systèmes mis en disque et en archive ; vide = tous ceux que l'image installe. |
+| `generalize` | Retire des disques, des archives et de l'image FOG ce qui est propre à un poste : identifiant, clés SSH, baux, journaux, historiques, état de cloud-init ; par défaut `true`. |
 | `iso.enabled` | Refait l'ISO ; sans effet si la source n'en est pas une ; par défaut `true`. |
 | `iso.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin), qui le reçoit sous le nom du preset ; null = ce nom dans `{output}`. |
 | `iso.label` | Étiquette ; null = celle de la source, que les chargeurs de démarrage recherchent. |
 | `iso.check` | Contrôle l'ISO avant de la livrer (démarrage, sommes, systèmes, menus, dépôt) ; un défaut arrête la construction ; par défaut `true`. |
-| `disk.enabled` | Pris en compte. |
-| `disk.format` | Format d'un disque : `qcow2` (par défaut), `vhdx`, `vmdk`, `vdi`, `raw`. |
-| `disk.boot` | Démarrage d'un disque : `uefi` (par défaut), `bios`, `both`. |
-| `disk.gigabytes` | Taille en Go ; null = le contenu et 30 % de marge. |
-| `disk.fileSystem` | Système de fichiers : `ext4`, `xfs`, `btrfs` ; par défaut `ext4`. |
-| `disk.path` | Fichier produit ; null = nom du preset dans `{output}`. |
-| `archive.enabled` | Pris en compte. |
-| `archive.format` | Format d'une archive du système racine : `tarGz` (par défaut), `tarXz`, `tarZst`, `wsl` (distribution WSL (`.wsl`)), `squashFs`. |
-| `archive.path` | Fichier produit ; null = nom du preset dans `{output}`. |
+| `disk.enabled` | Produit un disque prêt à démarrer. Noyau et GRUB sont ajoutés s'ils manquent. |
+| `disk.format` | Format : `qcow2` (par défaut), `vhdx`, `vhd`, `vhdFixed` (taille fixe, Azure), `vmdk` (compressé, à importer), `vdi`, `raw`. |
+| `disk.moreFormats` | Autres formats du même disque. |
+| `disk.boot` | Démarrage : `both` (UEFI et BIOS) (par défaut), `uefi`, `bios`. |
+| `disk.gigabytes` | Taille en Go ; null = le contenu, 40 % de marge et 4 Go. Une image de disque ouverte garde au moins la sienne. |
+| `disk.partitions` | `simple` : démarrage, espace d'échange et une racine (par défaut) ; `install` : celles de `linux.install`. |
+| `disk.fileSystem` | Système de fichiers de `simple` : `ext4`, `xfs`, `btrfs` ; par défaut `ext4`. |
+| `disk.swapMegabytes` | Partition d'échange de `simple` en Mo ; 0 = aucune (par défaut). |
+| `disk.grow` | Au démarrage, le système prend la place ajoutée au disque ; par défaut `true`. |
+| `disk.rebuild` | D'une image de disque, refait un disque neuf au lieu de modifier une copie du sien. |
+| `disk.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin) ; null = nom du preset dans `{output}`. L'extension suit le format. |
+| `archive.enabled` | Produit une archive du système racine. |
+| `archive.format` | Format : `tarGz` (par défaut), `tarXz`, `tarZst`, `tar`, `wsl` (distribution WSL, `.wsl`), `squashFs`, `folder` (dossier pour `systemd-nspawn`). |
+| `archive.moreFormats` | Autres formats du même système. |
+| `archive.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin) ; null = nom du preset dans `{output}`. L'extension suit le format. |
+| `archive.wsl.name` | Nom de la distribution WSL ; null = la distribution et sa version. |
+| `archive.wsl.user` | Compte ouvert par défaut ; null = le premier compte du système. |
+| `archive.wsl.askAccount` | Sans compte dans le système, le premier lancement en crée un ; sinon il s'ouvre en root ; par défaut `true`. |
+| `archive.wsl.systemd` | Démarre systemd ; null = choix de l'image, sinon oui. |
+| `archive.wsl.icon` | Icône du menu Démarrer (`.ico`). |
+| `content.enabled` | Livre à part le contenu de l'ISO refait, pour une installation par le réseau ou une clé USB. |
+| `content.format` | Format : `folder` (par défaut), `tarGz`, `tarZst`, `zip`. |
+| `content.networkOnly` | Seulement ce qui sert au démarrage par le réseau : noyau, initramfs et systèmes. |
+| `content.splitMegabytes` | Taille maximale d'un fichier du dossier en Mo ; au-delà, il est découpé en `.001`, `.002`… ; 0 = jamais (par défaut). |
+| `content.path` | Fichier ou dossier produit ; null = nom du preset dans `{output}`. |
 
 ## Problèmes signalés
 
 | Code | Gravité | Problème |
 |---|---|---|
+| `NTL-LDEV-101` | Erreur | Nom d'imprimante manquant ou impossible. |
+| `NTL-LDEV-102` | Erreur | Deux imprimantes du même nom. |
+| `NTL-LDEV-103` | Erreur | Adresse de l'imprimante manquante ou impossible. |
+| `NTL-LDEV-104` | Erreur | Mot de passe écrit dans l'adresse de l'imprimante. |
+| `NTL-LDEV-105` | Avertissement | Protocole d'impression que CUPS ne connaît pas seul. |
+| `NTL-LDEV-106` | Avertissement | Fichier `.ppd` et modèle donnés tous les deux. |
+| `NTL-LDEV-107` | Erreur | Option d'imprimante sans la forme `NOM=VALEUR`. |
+| `NTL-LDEV-108` | Erreur | Utilisateur ou groupe impossible. |
+| `NTL-LDEV-109` | Avertissement | Utilisateurs refusés sans effet : une liste d'autorisés décide. |
+| `NTL-LDEV-110` | Erreur | Pilote automatique demandé avec un protocole qui n'en a pas. |
+| `NTL-LDEV-111` | Erreur | Compte de l'imprimante manquant. |
+| `NTL-LDEV-112` | Avertissement | Compte sans effet avec le protocole de l'imprimante. |
+| `NTL-LDEV-113` | Avertissement | Impression avec un ticket Kerberos sans jonction à un domaine. |
+| `NTL-LDEV-114` | Avertissement | Plusieurs imprimantes par défaut. |
+| `NTL-LDEV-115` | Avertissement | Imprimantes ajoutées, mais un réglage arrête l'impression. |
+| `NTL-LDEV-116` | Avertissement | Imprimante partagée derrière un pare-feu fermé. |
+| `NTL-LDEV-121` | Erreur | Adresse du partage manquante ou impossible. |
+| `NTL-LDEV-122` | Erreur | Dossier du partage impossible. |
+| `NTL-LDEV-123` | Avertissement | Partage qui cacherait un dossier du système. |
+| `NTL-LDEV-124` | Erreur | Deux partages dans le même dossier. |
+| `NTL-LDEV-125` | Avertissement | Compte sans effet avec NFS. |
+| `NTL-LDEV-126` | Erreur | Options de montage sur plusieurs lignes. |
+| `NTL-LDEV-127` | Erreur | Nom de groupe impossible. |
+| `NTL-LDEV-128` | Erreur | Version du protocole impossible. |
+| `NTL-LDEV-129` | Avertissement | Signet pour une image sans bureau. |
+| `NTL-LDEV-130` | Erreur | Compte du partage manquant. |
+| `NTL-LDEV-131` | Avertissement | Partage ouvert avec un ticket Kerberos sans jonction à un domaine. |
 | `NTL-LDOM-101` | Erreur | Nom du domaine manquant. |
 | `NTL-LDOM-102` | Erreur | Nom du domaine ou du contrôleur invalide. |
 | `NTL-LDOM-103` | Avertissement | Domaine sur un seul niveau. |
@@ -611,6 +702,17 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
 | `NTL-LINS-133` | Avertissement | `cloud-init` est retiré : certaines clés d'autoinstall n'auront aucun effet. |
 | `NTL-LINS-134` | Erreur | L'installeur Debian ne sait pas chiffrer un RAID. |
+| `NTL-LINS-140` | Erreur | L'installeur de Fedora et de Red Hat ne sait pas créer de volume ZFS ou JFS. |
+| `NTL-LINS-141` | Avertissement | Btrfs demandé à une distribution dont le noyau ne l'a pas. |
+| `NTL-LINS-142` | Avertissement | Installation sans réseau d'une image qui ne porte aucun paquet. |
+| `NTL-LINS-143` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur de Fedora ou de Red Hat. |
+| `NTL-LINS-150` | Erreur | L'installeur d'openSUSE et de SUSE ne sait pas créer de volume ZFS ; YaST, ni F2FS ni JFS non plus. |
+| `NTL-LINS-151` | Avertissement | Installation sans réseau d'une image d'openSUSE ou de SUSE qui ne porte aucun paquet. |
+| `NTL-LINS-152` | Erreur | `extra` n'est pas un objet JSON (Agama) ou des sections XML (AutoYaST). |
+| `NTL-LINS-153` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur d'openSUSE ou de SUSE. |
+| `NTL-LINS-160` | Erreur | Volume ZFS demandé pour Arch, qui ne l'a pas dans ses dépôts. |
+| `NTL-LINS-161` | Avertissement | Installation d'Arch sans réseau : l'image ne porte aucun paquet. |
+| `NTL-LINS-162` | Erreur | `extra` n'est pas un objet JSON (archinstall). |
 | `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
 | `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |
 | `NTL-LKRN-103` | Erreur | Paramètre du noyau vide, sur plusieurs lignes ou avec un guillemet non fermé. |
@@ -638,13 +740,13 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LMED-110` | Avertissement | Entrée à retirer absente du menu de l'image. |
 | `NTL-LMED-111` | Avertissement | Toutes les entrées qui démarrent l'image sont retirées. |
 | `NTL-LMED-112` | Erreur | Étiquette de l'ISO de plus de 32 caractères, ou avec un accent. |
-| `NTL-LMED-113` | Avertissement | Étiquette changée sur une image qui cherche son support par elle. |
+| `NTL-LMED-113` | Avertissement | Étiquette écrite sans ses espaces ni ses signes : les menus de l'image cherchent leur support par ce nom. |
 | `NTL-LMED-114` | Erreur | Paquet à joindre au support impossible. |
 | `NTL-LMED-115` | Avertissement | Noyau ajouté demandé pour le support, sans noyau ajouté. |
-| `NTL-LMED-116` | Avertissement | Ni ISO, ni disque, ni archive. |
-| `NTL-LMED-117` | Avertissement | Commandes au démarrage sur une image qui n'est pas live, de Debian ou d'Ubuntu. |
+| `NTL-LMED-116` | Avertissement | Ni ISO, ni disque, ni archive, ni contenu. |
+| `NTL-LMED-117` | Avertissement | Commandes au démarrage d'une image qui n'a pas de session live. |
 | `NTL-LMED-118` | Avertissement | Présentation de l'installeur hors d'Ubuntu Desktop depuis 23.04. |
-| `NTL-LMED-119` | Avertissement | Paquets joints à un support qui n'est ni de Debian, ni d'Ubuntu. |
+| `NTL-LMED-119` | Avertissement | Paquets joints demandés pour une image sans support où les mettre : Fedora live, Arch, archive, disque. |
 | `NTL-LNET-101` | Erreur | Carte réseau sans nom. |
 | `NTL-LNET-102` | Erreur | Nom de carte impossible. |
 | `NTL-LNET-103` | Avertissement | Carte réglée deux fois. |
@@ -667,6 +769,19 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `NTL-LNET-141` | Avertissement | Mot de passe du proxy lisible sur le poste. |
 | `NTL-LNET-142` | Erreur | Adresse du script de proxy invalide. |
 | `NTL-LNET-143` | Erreur | Exception de proxy invalide. |
+| `NTL-LOUT-101` | Erreur | Taille du disque impossible. |
+| `NTL-LOUT-102` | Erreur | Taille de la partition d'échange impossible. |
+| `NTL-LOUT-103` | Avertissement | Système de fichiers qu'un disque produit n'a pas : ext4 à la place. |
+| `NTL-LOUT-104` | Avertissement | Partitions de l'installation que le disque ne reprend pas toutes. |
+| `NTL-LOUT-105` | Avertissement | Ni disque ni archive : l'image installe son système. |
+| `NTL-LOUT-106` | Avertissement | Système absent de l'image. |
+| `NTL-LOUT-107` | Avertissement | Nom de distribution que Windows peut refuser. |
+| `NTL-LOUT-108` | Avertissement | Icône WSL qui n'est pas un `.ico`. |
+| `NTL-LOUT-109` | Erreur | Taille des parties impossible. |
+| `NTL-LOUT-110` | Information | Disque chiffré : le fichier prend toute sa taille. |
+| `NTL-LOUT-111` | Erreur | Disque plus petit que ses partitions. |
+| `NTL-LOUT-112` | Avertissement | Contenu demandé pour une image qui n'est pas une ISO. |
+| `NTL-LOUT-113` | Avertissement | Aucun compte sur le disque. |
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
 | `NTL-LPKG-103` | Erreur | Groupe de paquets inconnu. |

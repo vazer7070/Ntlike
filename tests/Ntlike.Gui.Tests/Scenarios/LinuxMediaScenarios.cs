@@ -63,10 +63,6 @@ internal sealed class LinuxMediaScenarios : IGuiScenarioSource
         media.InstalledKernel = true;
         media.Whitelabel = @"{preset}\whitelabel.yaml";
         media.InitrdFiles.Add(new() { Source = @"{preset}\r8125.ko", Path = "/usr/lib/modules/r8125.ko" });
-        var output = preset.Linux.Output;
-        output.Iso.Label = "Étiquette";
-        output.Iso.Path = @"{output}\postes.iso";
-        output.Compact = true;
         return preset;
     }
 }

@@ -3,8 +3,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Linux;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -46,6 +48,10 @@ public sealed partial class UsbKeyViewModel : ObservableObject
     private readonly IUsbDiskReader _reader;
     private readonly IFileSystem _files;
     private readonly IDialogService _dialogs;
+    private readonly LinuxImageRead _readLinux;
+    private bool _isLayoutChosen;
+    private bool _updatingLayout;
+    private string? _readSource;
     private IReadOnlyList<UsbDisk> _allDisks = [];
     private int _checkNumber;
     private bool _updatingRows;
@@ -58,7 +64,8 @@ public sealed partial class UsbKeyViewModel : ObservableObject
         ExecutionPreconditions preconditions,
         IUsbDiskReader reader,
         IFileSystem files,
-        IDialogService dialogs)
+        IDialogService dialogs,
+        LinuxImageRead? readLinux = null)
     {
         _session = session;
         _build = build;
@@ -67,6 +74,7 @@ public sealed partial class UsbKeyViewModel : ObservableObject
         _reader = reader;
         _files = files;
         _dialogs = dialogs;
+        _readLinux = readLinux ?? ((_, _, _) => null);
         _runs.PropertyChanged += OnRunsChanged;
         if (_runs.IsRunning && _runs.Current is { } run && UsbKeyPlanner.IsUsbPlan(run.Plan))
         {
@@ -79,6 +87,7 @@ public sealed partial class UsbKeyViewModel : ObservableObject
         new(UsbKeyLayout.MbrFat32, "FAT32 (UEFI et BIOS)"),
         new(UsbKeyLayout.GptFat32, "FAT32, GPT (UEFI)"),
         new(UsbKeyLayout.Fat32Ntfs, "FAT32 et NTFS (fichiers de plus de 4 Go)"),
+        new(UsbKeyLayout.Raw, "Copie brute (Linux, UEFI et BIOS)"),
     ];
 
     /// <summary>Images connues : support et ISO de l'espace de travail, WinPE du kit réseau.</summary>
@@ -94,7 +103,22 @@ public sealed partial class UsbKeyViewModel : ObservableObject
     private string _label = UsbVolumeLabel.Fallback;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLabel))]
     private UsbKeyLayout _layout = UsbKeyLayout.MbrFat32;
+
+    /// <summary>Image Linux de la source ; null pour Windows.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPersist))]
+    private LinuxImageInfo? _image;
+
+    /// <summary>La session live garde ses changements sur la clé.</summary>
+    [ObservableProperty]
+    private bool _isPersistent;
+
+    /// <summary>La copie brute garde l'étiquette de l'image.</summary>
+    public bool HasLabel => Layout != UsbKeyLayout.Raw;
+
+    public bool CanPersist => UsbKeyPlanner.CanPersist(Image);
 
     /// <summary>Montre aussi les disques internes.</summary>
     [ObservableProperty]
@@ -256,6 +280,7 @@ public sealed partial class UsbKeyViewModel : ObservableObject
 
         // Le contrôle en attente ne doit pas remplacer celui-ci.
         _checkNumber++;
+        await ReadImageAsync(CleanSource);
         var plan = await _build.CreateUsbPlanAsync(CreateRequest(row.Disk));
         Issues = plan.Issues;
         if (plan.HasErrors
@@ -285,7 +310,16 @@ public sealed partial class UsbKeyViewModel : ObservableObject
 
     partial void OnLabelChanged(string value) => Check();
 
-    partial void OnLayoutChanged(UsbKeyLayout value) => Check();
+    partial void OnLayoutChanged(UsbKeyLayout value)
+    {
+        if (!_updatingLayout)
+        {
+            _isLayoutChosen = true;
+            Check();
+        }
+    }
+
+    partial void OnIsPersistentChanged(bool value) => Check();
 
     partial void OnShowAllDisksChanged(bool value) => ShowDisks();
 
@@ -303,6 +337,8 @@ public sealed partial class UsbKeyViewModel : ObservableObject
         Disk = disk,
         Label = Label,
         Layout = Layout,
+        Linux = Image,
+        Persistent = IsPersistent && CanPersist,
         WorkspaceRoot = _build.Layout.Root,
     };
 
@@ -337,12 +373,6 @@ public sealed partial class UsbKeyViewModel : ObservableObject
     /// <summary>Contrôle la place, l'étiquette et la taille des fichiers, sans rien toucher ; seul le dernier contrôle est montré.</summary>
     private async Task CheckAsync(int number)
     {
-        if (SelectedDisk is not { } row || string.IsNullOrWhiteSpace(Source))
-        {
-            Issues = [];
-            return;
-        }
-
         if (CheckDelay > TimeSpan.Zero)
         {
             await Task.Delay(CheckDelay);
@@ -350,6 +380,18 @@ public sealed partial class UsbKeyViewModel : ObservableObject
 
         if (number != _checkNumber)
         {
+            return;
+        }
+
+        await ReadImageAsync(CleanSource);
+        if (number != _checkNumber)
+        {
+            return;
+        }
+
+        if (SelectedDisk is not { } row || string.IsNullOrWhiteSpace(Source))
+        {
+            Issues = [];
             return;
         }
 
@@ -366,6 +408,41 @@ public sealed partial class UsbKeyViewModel : ObservableObject
         if (number == _checkNumber)
         {
             Issues = issues;
+        }
+    }
+
+    /// <summary>Une image Linux se copie d'abord telle quelle : sa clé démarre comme son DVD, UEFI et BIOS.</summary>
+    private async Task ReadImageAsync(string source)
+    {
+        if (_readSource == source)
+        {
+            return;
+        }
+
+        LinuxImageInfo? image = null;
+        if (source.Length > 0 && LinuxSource.CanRead(source))
+        {
+            try
+            {
+                image = await Task.Run(() => _readLinux(source, null, CancellationToken.None));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or ArgumentException)
+            {
+                // Le contrôle qui suit dit ce qui ne va pas.
+            }
+        }
+
+        if (source != CleanSource)
+        {
+            return;
+        }
+
+        (_readSource, Image) = (source, image);
+        if (!_isLayoutChosen)
+        {
+            _updatingLayout = true;
+            Layout = image is not null && source.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) ? UsbKeyLayout.Raw : UsbKeyLayout.MbrFat32;
+            _updatingLayout = false;
         }
     }
 

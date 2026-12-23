@@ -40,8 +40,8 @@ public static partial class LinuxNetworkBoot
     /// <summary>Adresse servie, dans le script iPXE.</summary>
     public const string Url = "${ntl-url}";
 
-    /// <summary>« hd:LABEL=…:/ntlike/auto.ks », « device://dev/disk/…/auto.xml » : fichier du support.</summary>
-    [GeneratedRegex(@"^(?:(?:hd:[^/]*:|cdrom:|cd:|usb:|file:)(?://)?|(?:device|label):(?://)?[^/]*)(?:/run/(?:install/repo|initramfs/live)|/mnt/install/repo|/cdrom|/run/archiso/bootmnt)?(/.+)$", RegexOptions.CultureInvariant)]
+    /// <summary>« hd:LABEL=…:/ntlike/auto.ks », « device://dev/disk/…/auto.xml », « /run/archiso/bootmnt/ntlike/auto.sh » : fichier du support, et pas de la session live.</summary>
+    [GeneratedRegex(@"^(?:(?:hd:[^/]*:|cdrom:|cd:|usb:|file:)(?://)?|(?:device|label):(?://)?[^/]*)(?:/run/(?:install/repo|initramfs/live)|/mnt/install/repo|/cdrom|/run/archiso/bootmnt)?(?!/*run/)(/.+)$|^/run/archiso/bootmnt(/.+)$", RegexOptions.CultureInvariant)]
     private static partial Regex OnMedia();
 
     /// <summary>Vrai si cette image s'installe ou démarre par le réseau.</summary>
@@ -103,7 +103,7 @@ public static partial class LinuxNetworkBoot
                 added.AddRange(isNfs ? ["ip=dhcp", "netboot=nfs", "nfsroot=" + nfs] : ["ip=dhcp", $"url={Url}/{ImageName}", "cloud-config-url=/dev/null"]);
                 break;
             case LinuxImageKind.DebianLive:
-                added.AddRange(isNfs ? ["ip=dhcp", "netboot=nfs", "nfsroot=" + nfs] : ["ip=dhcp", $"fetch={Url}/{SquashFs(image) ?? "live/filesystem.squashfs"}"]);
+                added.AddRange(isNfs ? ["ip=dhcp", "netboot=nfs", "nfsroot=" + nfs] : ["ip=dhcp", $"fetch={Url}/{LiveFile(image) ?? "live/filesystem.squashfs"}"]);
                 break;
             case LinuxImageKind.DebianInstaller:
                 // L'initrd du support ne sait pas lire le réseau ; celui du réseau reçoit les réponses et les étapes en plus.
@@ -117,12 +117,17 @@ public static partial class LinuxNetworkBoot
                 added.AddRange(["ip=dhcp", (HasRepository(image) ? "inst.repo=" : "inst.stage2=") + Url]);
                 break;
             case LinuxImageKind.LiveOs:
-                Replace(words, "root", $"live:{Url}/{SquashFs(image) ?? "LiveOS/squashfs.img"}");
+                Replace(words, "root", $"live:{Url}/{LiveFile(image) ?? "LiveOS/squashfs.img"}");
                 added.Add("ip=dhcp");
                 break;
             case LinuxImageKind.SuseInstaller when image.Installer == LinuxInstaller.Agama:
-                Replace(words, "root", $"live:{Url}/{SquashFs(image) ?? "LiveOS/squashfs.img"}");
-                added.AddRange(["ip=dhcp", $"inst.install_url={Url}/install"]);
+                Replace(words, "root", $"live:{Url}/{image.InstallerPath ?? "LiveOS/squashfs.img"}");
+                added.Add("ip=dhcp");
+                if (image.Edition != "online" && words.All(w => !w.StartsWith("inst.install_url=", StringComparison.Ordinal)))
+                {
+                    added.Add($"inst.install_url={Url}/install");
+                }
+
                 break;
             case LinuxImageKind.SuseInstaller:
                 Remove(words, ["install=*"]);
@@ -170,13 +175,13 @@ public static partial class LinuxNetworkBoot
     private static string FromMedia(string word)
     {
         var at = word.IndexOf('=', StringComparison.Ordinal);
-        return at > 0 && word[..at] != "root" && OnMedia().Match(word[(at + 1)..]) is { Success: true } match ? $"{word[..at]}={Url}{match.Groups[1].Value}" : word;
+        return at > 0 && word[..at] != "root" && OnMedia().Match(word[(at + 1)..]) is { Success: true } match ? $"{word[..at]}={Url}{match.Groups[1].Value}{match.Groups[2].Value}" : word;
     }
 
     /// <summary>Le support porte des paquets, et pas seulement l'installeur.</summary>
     private static bool HasRepository(LinuxImageInfo image) => image.Texts.Where(t => t.Key.EndsWith("treeinfo", StringComparison.OrdinalIgnoreCase)).Any(t => t.Value.Contains("repository", StringComparison.Ordinal));
 
-    private static string? SquashFs(LinuxImageInfo image) => image.Layers.FirstOrDefault(l => l.Path is not null && l.Format == LinuxLayerFormat.SquashFs)?.Path?.TrimStart('/');
+    private static string? LiveFile(LinuxImageInfo image) => image.Layers.FirstOrDefault(l => l.Path is not null)?.Path?.TrimStart('/');
 
     private static string Trim(string path) => path[(path.StartsWith('(') ? path.IndexOf(')', StringComparison.Ordinal) + 1 : 0)..].TrimStart('/');
 

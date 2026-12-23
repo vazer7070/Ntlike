@@ -151,6 +151,18 @@ public sealed class PreseedWriterTests
             o.Install.Raid = raid;
         }).Contains("mountpoint{ / } $defaultignore{ } $lvmok{ } lv_name{ root }", StringComparison.Ordinal));
 
+    /// <summary>Fichier d'échange d'Ubuntu : aucun si le preset n'en veut pas, ni sur Btrfs qui ne peut pas s'en servir.</summary>
+    [Theory]
+    [InlineData(0, "ext4", true)]
+    [InlineData(null, "btrfs", true)]
+    [InlineData(null, "ext4", false)]
+    public void Swap_file_follows_the_preset(int? swap, string fileSystem, bool isRefused) =>
+        Assert.Equal(isRefused, Of(LinuxSamples.UbuntuLegacy(), o =>
+        {
+            o.Install.SwapMegabytes = swap;
+            o.Install.FileSystem = fileSystem;
+        }).Contains("partman-swapfile/size string 0\n", StringComparison.Ordinal));
+
     [Fact]
     public void Raid_names_the_partitions_of_every_disk()
     {

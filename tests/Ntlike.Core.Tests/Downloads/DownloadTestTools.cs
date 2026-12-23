@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Ntlike.Core.Downloads;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Downloads;
 
@@ -298,7 +299,7 @@ internal sealed class DownloadSandbox : IDisposable
 
     public static string Sha1(byte[] data) => Convert.ToHexStringLower(SHA1.HashData(data));
 
-    public void Dispose() => Directory.Delete(Folder, recursive: true);
+    public void Dispose() => TestFolder.Delete(Folder);
 }
 
 /// <summary>Horloge avancée à la main.</summary>
