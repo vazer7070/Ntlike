@@ -92,6 +92,11 @@ public static partial class PresetValidator
                 Warning("NTL-FOG-148", "deployment.fog.imageTypeId", $"Type d'image FOG {Number(type)} remplacé par 1 (disque redimensionnable), celui de l'image faite par NTLike.");
             }
 
+            if (P.Deployment.Fog.Ssh is not { Enabled: true })
+            {
+                Warning("NTL-FOG-151", root + ".method", "L'image FOG restera sur cet ordinateur : l'envoi par SSH n'est pas activé.");
+            }
+
             if (P.System == PresetSystem.Windows)
             {
                 CheckDiskSize(capture.DiskSizeGb, VirtualDiskPlanner.MaximumSizeGb, root + ".diskSizeGb", "NTL-FOG-133", "NTL-FOG-134");

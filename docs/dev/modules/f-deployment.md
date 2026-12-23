@@ -529,7 +529,7 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-NET-001` à `NTL-NET-027` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027). |
 | `NTL-FOG-030`, `NTL-FOG-031` | Pilotes par modèle : dossier introuvable, aucun pilote pour l'architecture. |
 | `NTL-FOG-032` à `NTL-FOG-034` | Capture automatique : édition restée montée, index de l'édition, fichier de réponses. |
-| `NTL-FOG-146` à `NTL-FOG-150` | Image FOG faite sans machine : système de fichiers, échange, type d'image, aucun compte, nom fixé par le preset. |
+| `NTL-FOG-146` à `NTL-FOG-151` | Image FOG faite sans machine : système de fichiers, échange, type d'image, aucun compte, nom fixé par le preset, envoi non activé. |
 | `NTL-PXE-121` à `NTL-PXE-130` | Installation d'un Linux par le réseau ([presets.md](../../presets.md)). |
 | `NTL-VHD-001` à `NTL-VHD-004` | Disque virtuel : édition restée montée, chemin, index de l'édition, fichier de réponses. |
 | `NTL-SECRET-001` | Secret impossible à résoudre (émis une seule fois). |

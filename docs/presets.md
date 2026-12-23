@@ -1440,6 +1440,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-148` | Avertissement | `imageTypeId` autre que 1 : l'image faite sans FOS est toujours à un disque redimensionnable. |
 | `NTL-FOG-149` | Avertissement | Image FOG Linux sans compte : aucune ouverture de session possible sur les postes. |
 | `NTL-FOG-150` | Information | Nom d'ordinateur du preset Linux, qui remplacera celui de FOG au premier démarrage. |
+| `NTL-FOG-151` | Avertissement | Image faite sans machine et accès SSH non activé : ses fichiers restent dans `{output}\FOG\Images`. |
 | `NTL-FOG-201` | Erreur | Compression de l'image FOG hors de 0 à 22. |
 | `NTL-FOG-202` | Avertissement | Inscription des postes ou menu PXE sans `fog.publish.enabled` : ils ne sont appliqués qu'à la publication. |
 | `NTL-FOG-203` | Avertissement | Publication FOG sans jeton d'API ni client OAuth. |

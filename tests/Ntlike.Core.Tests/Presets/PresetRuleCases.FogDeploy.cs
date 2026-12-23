@@ -42,6 +42,7 @@ internal sealed class FogDeployRuleCases : IRuleCaseSource
         ["FOG-136 délai"] = Capture("NTL-FOG-136", Error, "timeoutMinutes", o => o.TimeoutMinutes = 0),
         ["FOG-146 système de fichiers"] = LinuxCapture("NTL-FOG-146", Error, "deployment.fog.capture.fileSystem", p => p.Deployment.Fog.Capture.FileSystem = "zfs"),
         ["FOG-147 échange"] = LinuxCapture("NTL-FOG-147", Error, "deployment.fog.capture.swapMb", p => p.Deployment.Fog.Capture.SwapMb = -1),
+        ["FOG-151 image directe sans SSH"] = LinuxCapture("NTL-FOG-151", Warning, "deployment.fog.capture.method", p => p.Deployment.Fog.Ssh.Enabled = false),
         ["FOG-148 type d'image"] = LinuxCapture("NTL-FOG-148", Warning, "deployment.fog.imageTypeId", p => p.Deployment.Fog.ImageTypeId = 4),
         ["FOG-149 aucun compte"] = LinuxCapture("NTL-FOG-149", Warning, "linux.identity.accounts", p => p.Linux.Identity.Accounts.Clear()),
         ["FOG-150 nom du preset"] = LinuxCapture("NTL-FOG-150", IssueSeverity.Info, "linux.identity.hostName", p => p.Linux.Identity.HostName = "PC-{SERIAL:8}"),
