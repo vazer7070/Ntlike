@@ -43,7 +43,8 @@ public sealed class DiskMedia : LinuxMedia
             var formats = isCopy ? LinuxOutputFiles.Disks(context.Image, output) : [];
             yield return Host(
                 context, job.Target, "pack", "Fermeture du disque", PlanPhase.Export,
-                context.HostScript("pack", $"ntl_image_close{LinuxRootOutputs.Keep(context)}{(formats.Count == 0 ? $"\nrm -f -- \"{Copy}\"" : string.Empty)}"));
+                context.HostScript("pack", $"ntl_image_close{LinuxRootOutputs.Keep(context)}{(formats.Count == 0 ? $"\nrm -f -- \"{Copy}\"" : string.Empty)}"),
+                context.Image.Name ?? job.Target.Name);
             foreach (var step in LinuxRootOutputs.Save(context, job.Target, formats, Copy, Math.Min(size, context.Image.Layers.Sum(l => l.Size) is > 0 and var used ? used : size)))
             {
                 yield return step;

@@ -49,8 +49,9 @@ public sealed class LinuxOutputRealTests(ITestOutputHelper output)
         Assert.Equal(before, Hash(source));
         var expected = LinuxMedia.For(image.Kind)!.Outputs(new LinuxPlanContext(new PlanContext(preset, request, new WorkspaceLayout(workspace), new SecretResolver()), image));
         Assert.NotEmpty(expected);
-        foreach (var (label, path) in expected)
+        foreach (var (label, planned) in expected)
         {
+            var path = OperatingSystem.IsWindows() ? planned : planned.Replace('\\', '/');
             output.WriteLine($"{label} : {path}, {(File.Exists(path) ? new FileInfo(path).Length : 0)} octets");
             Assert.True(Path.Exists(path), path);
         }

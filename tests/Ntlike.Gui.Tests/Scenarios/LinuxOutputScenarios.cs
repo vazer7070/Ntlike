@@ -27,6 +27,15 @@ internal sealed class LinuxOutputScenarios : IGuiScenarioSource
             output.Variants.AddRange(["ubuntu-server", "absente"]);
             Open(host, preset, LinuxSamples.UbuntuServer(), @"D:\ISO\ubuntu-26.04.1-live-server-amd64.iso");
         }),
+        new("linux-sortie-contenu", static (host, _) =>
+        {
+            var preset = LinuxSystemSample.Preset();
+            preset.Linux.Output.Iso.Enabled = false;
+            preset.Linux.Output.Content = new() { Enabled = true, SplitMegabytes = 4000, NetworkOnly = true };
+            preset.Linux.Output.Variants.AddRange(["ubuntu-server", "absente"]);
+            preset.Deployment.Fog.Enabled = true;
+            Open(host, preset, LinuxSamples.UbuntuServer(), @"D:\ISO\ubuntu-26.04.1-live-server-amd64.iso");
+        }),
         new("linux-sortie-disque", static (host, _) =>
         {
             var preset = LinuxSystemSample.Preset();
