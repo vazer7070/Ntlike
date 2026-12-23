@@ -1988,6 +1988,9 @@ contenu d'un ISO d'installation, ou `NetworkKit\Media` pour le WinPE du kit rés
 Une partition FAT32 a 32 Go au plus, et ses fichiers 4 Go au plus : un `install.wim` plus grand est découpé en `.swm` sur
 la clé (`dism /Split-Image`). Un `install.esd` ne se découpe pas : prenez `--layout ntfs`.
 
+`raw` copie aussi un disque brut (`linux.output.disk.format` : `raw`). Un qcow2, un VHDX, un VMDK, un VDI ou un VHD dynamique donnerait une clé
+qui ne démarre pas : NTLike le signale.
+
 ```powershell
 ntlike usb create D:\ISO\Win11.iso --disk 2
 ntlike usb create C:\NTLike\Media --disk 2 --layout ntfs --label WIN11 --yes

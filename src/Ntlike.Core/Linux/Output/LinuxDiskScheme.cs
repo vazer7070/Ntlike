@@ -11,6 +11,9 @@ namespace Ntlike.Core.Linux.Output;
 /// <param name="IsEncrypted">La dernière partition est chiffrée.</param>
 internal sealed record LinuxDiskScheme(IReadOnlyList<string> Lines, string? Group, bool IsEncrypted)
 {
+    /// <summary>Partitions du preset dont le système de fichiers est à créer.</summary>
+    private IReadOnlyList<LinuxPartition> Formatted { get; init; } = [];
+
     private const string DefaultGroup = "system";
 
     /// <summary>Systèmes de fichiers qu'un disque produit peut avoir.</summary>
@@ -61,7 +64,10 @@ internal sealed record LinuxDiskScheme(IReadOnlyList<string> Lines, string? Grou
             lines.Add(Line(isLogical ? "lv" : "part", volume.Megabytes, system, volume.Kind == LinuxVolumeKind.Swap ? "swap" : volume.Mount, volume.Partition, name, isLogical ? name : null));
         }
 
-        return new LinuxDiskScheme(lines, lines.Any(l => l.StartsWith("lv|", StringComparison.Ordinal)) ? LinuxShell.Slug(storage.Group ?? DefaultGroup) : null, storage.IsEncrypted);
+        return new LinuxDiskScheme(lines, lines.Any(l => l.StartsWith("lv|", StringComparison.Ordinal)) ? LinuxShell.Slug(storage.Group ?? DefaultGroup) : null, storage.IsEncrypted)
+        {
+            Formatted = [.. others.Where(v => v.Kind != LinuxVolumeKind.Swap).Select(v => v.Partition).OfType<LinuxPartition>()],
+        };
 
         string Name(LinuxVolume volume)
         {
@@ -75,6 +81,8 @@ internal sealed record LinuxDiskScheme(IReadOnlyList<string> Lines, string? Grou
             return unique;
         }
     }
+
+    public bool Uses(LinuxPartition partition) => Formatted.Any(p => ReferenceEquals(p, partition));
 
     /// <summary>ext4 à la place d'un système de fichiers qu'un disque produit ne peut pas avoir (zfs).</summary>
     public static string FileSystemOf(string? name) => FileSystems.FirstOrDefault(f => f == name?.Trim()) ?? "ext4";

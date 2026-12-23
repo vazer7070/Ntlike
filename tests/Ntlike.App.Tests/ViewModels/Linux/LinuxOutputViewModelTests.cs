@@ -1,8 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
+using Ntlike.App.Services.Usb;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Integrate;
+using Ntlike.App.Tests.ViewModels.Usb;
 using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Linux.Install;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Planning;
@@ -104,6 +107,67 @@ public sealed class LinuxOutputViewModelTests
     });
 
     [Fact]
+    public void Compression_is_shown_once_where_it_serves() => UiThread.Run(async () =>
+    {
+        using var bench = new Bench();
+        var page = await bench.OpenAsync();
+        page.HasArchive.IsChecked = true;
+        Tick(page.ArchiveFormats, "squashfs", true);
+        Assert.False(page.HasArchiveCompression);
+
+        page.HasIso.IsChecked = false;
+        Assert.True(page.HasArchiveCompression);
+        Tick(page.ArchiveFormats, "squashfs", false);
+        Assert.False(page.HasArchiveCompression);
+
+        page.HasArchive.IsChecked = false;
+        bench.Session.LinuxImage = new LinuxImageInfo { Kind = LinuxImageKind.RootFileSystem, Layers = [new("racine", 0, 1000)] };
+        bench.Session.SourcePath = @"D:\racine.squashfs";
+        Assert.True(page.HasArchiveCompression);
+        page.HasDisk.IsChecked = true;
+        Assert.False(page.HasArchiveCompression);
+    });
+
+    [Fact]
+    public void Browsing_proposes_the_extension_of_the_first_format() => UiThread.Run(async () =>
+    {
+        using var bench = new Bench();
+        var page = await bench.OpenAsync();
+        var dialogs = bench.Host.Dialogs;
+        page.HasDisk.IsChecked = true;
+        Tick(page.DiskFormats, "VHDX", true);
+        Tick(page.DiskFormats, "qcow2", false);
+        page.DiskPath.ActionCommand!.Execute(null);
+        Assert.Equal(("Disque (*.vhdx)|*.vhdx", "Postes.vhdx"), dialogs.LastSave);
+        page.HasArchive.IsChecked = true;
+        page.ArchivePath.ActionCommand!.Execute(null);
+        Assert.Equal(("Archive (*.tar.gz)|*.tar.gz", "Postes.tar.gz"), dialogs.LastSave);
+    });
+
+    [Fact]
+    public void The_key_starts_from_what_was_built() => UiThread.Run(async () =>
+    {
+        using var bench = new Bench();
+        var page = await bench.OpenAsync();
+        page.IsoLabel.Text = "POSTES";
+        page.CreateUsbKeyCommand.Execute(null);
+        Assert.Equal((null, null), bench.Key.Calls[^1]);
+
+        page.HasDisk.IsChecked = true;
+        Tick(page.DiskFormats, "Brut", true);
+        page.DiskPath.Text = @"D:\poste.raw";
+        bench.Session.LinuxImage = new LinuxImageInfo { Kind = LinuxImageKind.RootFileSystem, Label = "UBUNTU", Layers = [new("racine", 0, 1000)] };
+        bench.Files.AddFile(@"D:\poste.raw", "");
+        page.CreateUsbKeyCommand.Execute(null);
+        Assert.Equal((@"D:\poste.raw", "POSTES"), bench.Key.Calls[^1]);
+
+        page.IsoPath.Text = @"D:\postes.iso";
+        bench.Files.AddFile(@"D:\postes.iso", "");
+        page.CreateUsbKeyCommand.Execute(null);
+        Assert.Equal((@"D:\postes.iso", "POSTES"), bench.Key.Calls[^1]);
+    });
+
+    [Fact]
     public void Remarks_stand_next_to_their_field() => UiThread.Run(async () =>
     {
         using var bench = new Bench();
@@ -120,7 +184,9 @@ public sealed class LinuxOutputViewModelTests
 
     private static IEnumerable<string> Ticked(LinuxOutputViewModel page) => page.DiskFormats.Where(f => f.IsChecked).Select(f => f.Label);
 
-    private static void Tick(LinuxOutputViewModel page, string label, bool isChecked) => page.DiskFormats.Single(f => f.Label == label).IsChecked = isChecked;
+    private static void Tick(LinuxOutputViewModel page, string label, bool isChecked) => Tick(page.DiskFormats, label, isChecked);
+
+    private static void Tick(IReadOnlyList<LinuxFormatCheck> formats, string label, bool isChecked) => formats.Single(f => f.Label == label).IsChecked = isChecked;
 
     private static void Select(InstallChoice choice, object value) => choice.Selected = choice.Choices.Single(c => Equals(c.Value, value));
 
@@ -128,7 +194,7 @@ public sealed class LinuxOutputViewModelTests
     {
         public Bench()
         {
-            Host = new TestHost(s => s.AddSingleton<IPlanInputs>(new InMemoryPlanInputs()));
+            Host = new TestHost(s => s.AddSingleton<IPlanInputs>(new InMemoryPlanInputs()).AddSingleton<IFileSystem>(Files).AddSingleton<IUsbKeyDialog>(Key));
             Session.LoadPreset(new Preset { Name = "Postes", System = PresetSystem.Linux }, @"C:\Presets\postes.ntlike.json");
             Session.LinuxImage = LinuxSamples.UbuntuServer();
             Session.SourcePath = @"D:\ubuntu.iso";
@@ -136,6 +202,10 @@ public sealed class LinuxOutputViewModelTests
         }
 
         public TestHost Host { get; }
+
+        public FakeFileSystem Files { get; } = new();
+
+        public FakeUsbKeyDialog Key { get; } = new();
 
         public Ntlike.App.Services.ProjectSession Session => Host.Session;
 

@@ -556,17 +556,17 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `disk.format` | Format : `qcow2` (par défaut), `vhdx`, `vhd`, `vhdFixed` (taille fixe, Azure), `vmdk` (compressé, à importer), `vdi`, `raw`. |
 | `disk.moreFormats` | Autres formats du même disque. |
 | `disk.boot` | Démarrage : `both` (UEFI et BIOS) (par défaut), `uefi`, `bios`. |
-| `disk.gigabytes` | Taille en Go ; null = le contenu, 40 % de marge et 4 Go. Une image de disque ouverte garde au moins la sienne. |
+| `disk.gigabytes` | Taille en Go ; null = le contenu, 40 % de marge et 4 Go. Une image de disque ouverte garde au moins la sienne ; la place ajoutée va au système si seul un échange le suit. |
 | `disk.partitions` | `simple` : démarrage, espace d'échange et une racine (par défaut) ; `install` : celles de `linux.install`. |
 | `disk.fileSystem` | Système de fichiers de `simple` : `ext4`, `xfs`, `btrfs` ; par défaut `ext4`. |
 | `disk.swapMegabytes` | Partition d'échange de `simple` en Mo ; 0 = aucune (par défaut). |
 | `disk.grow` | Au démarrage, le système prend la place ajoutée au disque ; par défaut `true`. |
 | `disk.rebuild` | D'une image de disque, refait un disque neuf au lieu de modifier une copie du sien. |
-| `disk.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin) ; null = nom du preset dans `{output}`. L'extension suit le format. |
+| `disk.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin) ; null = nom du preset dans `{output}`. L'extension suit le format : ajoutée si elle manque, remplacée si c'est celle d'un autre format. |
 | `archive.enabled` | Produit une archive du système racine. |
 | `archive.format` | Format : `tarGz` (par défaut), `tarXz`, `tarZst`, `tar`, `wsl` (distribution WSL, `.wsl`), `squashFs`, `folder` (dossier pour `systemd-nspawn`). |
 | `archive.moreFormats` | Autres formats du même système. |
-| `archive.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin) ; null = nom du preset dans `{output}`. L'extension suit le format. |
+| `archive.path` | Fichier produit, ou dossier (« \ » ou « / » à la fin) ; null = nom du preset dans `{output}`. L'extension suit le format, comme pour un disque ; le nom d'un dossier est gardé. |
 | `archive.wsl.name` | Nom de la distribution WSL ; null = la distribution et sa version. |
 | `archive.wsl.user` | Compte ouvert par défaut ; null = le premier compte du système. |
 | `archive.wsl.askAccount` | Sans compte dans le système, le premier lancement en crée un ; sinon il s'ouvre en root ; par défaut `true`. |
@@ -575,7 +575,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `content.enabled` | Livre à part le contenu de l'ISO refait, pour une installation par le réseau ou une clé USB. |
 | `content.format` | Format : `folder` (par défaut), `tarGz`, `tarZst`, `zip`. |
 | `content.networkOnly` | Seulement ce qui sert au démarrage par le réseau : noyau, initramfs et systèmes. |
-| `content.splitMegabytes` | Taille maximale d'un fichier du dossier en Mo ; au-delà, il est découpé en `.001`, `.002`… ; 0 = jamais (par défaut). |
+| `content.splitMegabytes` | Taille maximale d'un fichier du dossier en Mo ; au-delà, il est découpé en `.001`, `.002`…, que rien ne réunit au démarrage ; 0 = jamais (par défaut). |
 | `content.path` | Fichier ou dossier produit ; null = nom du preset dans `{output}`. |
 
 ## Problèmes signalés
@@ -787,6 +787,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LOUT-111` | Erreur | Disque plus petit que ses partitions. |
 | `NTL-LOUT-112` | Avertissement | Contenu demandé pour une image qui n'est pas une ISO. |
 | `NTL-LOUT-113` | Avertissement | Aucun compte sur le disque. |
+| `NTL-LOUT-114` | Avertissement | Copie d'une image de disque : ses partitions restent, et le chiffrement, le système de fichiers, l'échange ou le démarrage demandés sont sans effet. |
 | `NTL-LPKG-101` | Erreur | Nom de paquet impossible. |
 | `NTL-LPKG-102` | Avertissement | Paquet retiré et ajouté. |
 | `NTL-LPKG-103` | Erreur | Groupe de paquets inconnu. |

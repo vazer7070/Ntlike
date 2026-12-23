@@ -2,6 +2,8 @@ using System.Text;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Images.Disks;
+using Ntlike.Core.Linux.Images.FileSystems;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -124,6 +126,10 @@ public static class UsbKeyPlanner
             {
                 yield return TooSmall(request, size);
             }
+            else if (isRaw && IsVirtualDisk(source))
+            {
+                yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.VirtualDisk, "Disque virtuel : une clé copiée ainsi ne démarrera pas.") { Detail = "Prenez un disque au format « raw »." };
+            }
             else if (isRaw && request.IsIso && request.Linux is null)
             {
                 yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.NotBootable, "La clé ne démarrera pas : cette ISO n'est pas celle d'un système Linux.");
@@ -180,6 +186,30 @@ public static class UsbKeyPlanner
             yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.NotBootable, @"La clé ne démarrera pas : sources\boot.wim est absent.");
         }
     }
+
+    /// <summary>
+    /// Le fichier emballe un disque au lieu d'en avoir les octets, d'après son en-tête ; d'après son extension s'il est illisible. Un VHD fixe n'a
+    /// qu'un pied, sans effet sur une clé.
+    /// </summary>
+    internal static bool IsVirtualDisk(string source)
+    {
+        try
+        {
+            using var file = new FileSource(source);
+            return VirtualDisk.FormatOf(file) switch
+            {
+                DiskFormat.Raw => false,
+                DiskFormat.Vhd => file.Read(0, 8).AsSpan().SequenceEqual("conectix"u8),
+                _ => true,
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return VirtualDiskExtensions.Contains(WinPath.GetExtension(source), StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static readonly string[] VirtualDiskExtensions = [".qcow2", ".vhdx", ".vhd", ".vmdk", ".vdi"];
 
     /// <summary>Dossiers des supports Linux.</summary>
     private static bool IsLinux(IEnumerable<string> names) => names.Any(n => LinuxFolders.Any(f => n.StartsWith(f, StringComparison.OrdinalIgnoreCase)));

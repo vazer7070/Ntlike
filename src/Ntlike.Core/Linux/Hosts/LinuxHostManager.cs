@@ -170,7 +170,9 @@ public sealed class LinuxHostManager(LinuxHostSelector hosts, FileDownloader dow
         await host.ExecuteAsync(
             $$"""
             work={{LinuxShell.Quote(host.WorkDirectory)}}
+            {{LinuxShell.Template("loops.sh")}}
             [ -d "$work" ] && exec 9<"$work" && flock -n 9 || exit 0
+            detach_loops "$work"
             {{Leftovers}} -exec rm -rf --one-file-system -- {} +
             rm -rf --one-file-system -- "$work/cache"
             rmdir -- "$work" 2>/dev/null || true

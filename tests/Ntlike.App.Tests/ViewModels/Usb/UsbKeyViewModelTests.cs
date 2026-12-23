@@ -78,6 +78,15 @@ public class UsbKeyViewModelTests
     });
 
     [Fact]
+    public void RawDisk_IsCopiedAsItIs() => UiThread.Run(async () =>
+    {
+        using var bench = new UsbBench(UsbDisks.Key);
+        bench.Host.Files.AddFile(@"D:\poste.raw", "");
+        var box = await bench.OpenAsync(@"D:\poste.raw");
+        Assert.Equal(UsbKeyLayout.Raw, box.Layout);
+    });
+
+    [Fact]
     public void WindowsImage_KeepsItsPartitions() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Key) { Linux = LinuxSamples.UbuntuServer() };

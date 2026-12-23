@@ -30,21 +30,22 @@ internal static class LinuxOutputFiles
     public static string DiskPath(LinuxPlanContext context, LinuxTarget target, LinuxDiskFormat format)
     {
         var formats = Disks(context.Image, context.Options.Output);
-        var extension = format switch
-        {
-            LinuxDiskFormat.Vhdx => ".vhdx",
-            LinuxDiskFormat.Vmdk => ".vmdk",
-            LinuxDiskFormat.Vdi => ".vdi",
-            LinuxDiskFormat.Raw => ".raw",
-            LinuxDiskFormat.Vhd => ".vhd",
-            LinuxDiskFormat.VhdFixed => formats.Contains(LinuxDiskFormat.Vhd) ? "-fixe.vhd" : ".vhd",
-            _ => ".qcow2",
-        };
+        var extension = (format == LinuxDiskFormat.VhdFixed && formats.Contains(LinuxDiskFormat.Vhd) ? "-fixe" : string.Empty) + Extension(format);
         return Path(context, target, context.Options.Output.Disk.Path, extension, formats.Count);
     }
 
     public static string ArchivePath(LinuxPlanContext context, LinuxTarget target, LinuxArchiveFormat format) => Path(
         context, target, context.Options.Output.Archive.Path, Extension(format), Archives(context.Image, context.Options.Output, context.Common.Request.SourcePath).Count);
+
+    public static string Extension(LinuxDiskFormat format) => format switch
+    {
+        LinuxDiskFormat.Vhdx => ".vhdx",
+        LinuxDiskFormat.Vmdk => ".vmdk",
+        LinuxDiskFormat.Vdi => ".vdi",
+        LinuxDiskFormat.Raw => ".raw",
+        LinuxDiskFormat.Vhd or LinuxDiskFormat.VhdFixed => ".vhd",
+        _ => ".qcow2",
+    };
 
     public static string Extension(LinuxArchiveFormat format) => format switch
     {
@@ -58,8 +59,8 @@ internal static class LinuxOutputFiles
     };
 
     /// <summary>
-    /// Un chemin choisi pour un seul fichier est gardé tel quel. Avec plusieurs formats, l'extension suit le format ; avec plusieurs systèmes,
-    /// leur identifiant s'ajoute au nom.
+    /// L'extension suit le format : ajoutée au nom qui n'en a pas, mise à la place de celle d'un autre format ; une extension inconnue fait partie
+    /// du nom. Avec plusieurs systèmes, leur identifiant s'ajoute au nom.
     /// </summary>
     private static string Path(LinuxPlanContext context, LinuxTarget target, string? chosen, string extension, int formats)
     {
@@ -70,7 +71,8 @@ internal static class LinuxOutputFiles
             return isOne ? path : path[..^extension.Length] + "-" + target.Id + extension;
         }
 
-        if (isOne && formats < 2)
+        // Un dossier garde le nom choisi.
+        if (isOne && formats < 2 && extension == Extension(LinuxArchiveFormat.Folder))
         {
             return path;
         }
@@ -78,8 +80,12 @@ internal static class LinuxOutputFiles
         var name = WinPath.GetFileName(path);
         var known = Extensions.FirstOrDefault(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase) && name.Length > e.Length);
         var stem = known is null ? path : path[..^known.Length];
-        return $"{stem}{(isOne ? string.Empty : "-" + target.Id)}{(formats < 2 ? known ?? string.Empty : extension)}";
+        return $"{stem}{(isOne ? string.Empty : "-" + target.Id)}{(known is not null && (Same(known, extension) || Synonyms.Any(s => Same(s.Extension, extension) && Same(s.Other, known))) ? path[^known.Length..] : extension)}";
+
+        static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static readonly (string Extension, string Other)[] Synonyms = [(".raw", ".img"), (".tar.gz", ".tgz"), (".tar.xz", ".txz"), (".squashfs", ".sfs")];
 
     private static readonly string[] Extensions =
         [".tar.gz", ".tar.xz", ".tar.zst", ".tar", ".tgz", ".txz", ".wsl", ".squashfs", ".sfs", ".rootfs", ".qcow2", ".vhdx", ".vhd", ".vmdk", ".vdi", ".raw", ".img"];

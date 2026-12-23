@@ -5,6 +5,7 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Desktop;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Linux.Install;
@@ -14,6 +15,7 @@ using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Output;
+using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 
@@ -72,7 +74,7 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
             () => Disk.Formats, () => Disk.Enabled = false, f => (Disk.Format, Disk.MoreFormats) = (f[0], f[1..]),
             (LinuxDiskFormat.Qcow2, "qcow2"), (LinuxDiskFormat.Vhdx, "VHDX"), (LinuxDiskFormat.Vhd, "VHD"), (LinuxDiskFormat.VhdFixed, "VHD fixe"), (LinuxDiskFormat.Vmdk, "VMDK"),
             (LinuxDiskFormat.Vdi, "VDI"), (LinuxDiskFormat.Raw, "Brut"));
-        DiskPath = _fields.Output("output.disk.path", "Fichier", () => Disk.Path, v => Disk.Path = v, "Disque (*.*)|*.*", () => Name(string.Empty), Sample(string.Empty));
+        DiskPath = File(services, "output.disk.path", () => Disk.Path, v => Disk.Path = v, "Disque", () => LinuxOutputModule.ExtensionOf(Disk.Format), () => false);
         DiskSize = _fields.Number("output.disk.gigabytes", "Taille, en Go", () => Disk.Gigabytes, v => Disk.Gigabytes = v, 1, "Selon le contenu");
         DiskBoot = Choice(
             "output.disk.boot", "Démarrage", () => Disk.Boot, v => Disk.Boot = v, (LinuxDiskBoot.Both, "BIOS et UEFI"), (LinuxDiskBoot.Uefi, "UEFI"), (LinuxDiskBoot.Bios, "BIOS"));
@@ -89,7 +91,8 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
             () => Archive.Formats, () => Archive.Enabled = false, f => (Archive.Format, Archive.MoreFormats) = (f[0], f[1..]),
             (LinuxArchiveFormat.TarGz, "tar.gz"), (LinuxArchiveFormat.TarXz, "tar.xz"), (LinuxArchiveFormat.TarZst, "tar.zst"), (LinuxArchiveFormat.Tar, "tar"), (LinuxArchiveFormat.Wsl, "WSL"),
             (LinuxArchiveFormat.SquashFs, "squashfs"), (LinuxArchiveFormat.Folder, "Dossier"));
-        ArchivePath = _fields.Output("output.archive.path", "Fichier", () => Archive.Path, v => Archive.Path = v, "Archive (*.*)|*.*", () => Name(string.Empty), Sample(string.Empty));
+        ArchivePath = File(
+            services, "output.archive.path", () => Archive.Path, v => Archive.Path = v, "Archive", () => LinuxOutputModule.ExtensionOf(Archive.Format), () => Archive.Formats is [LinuxArchiveFormat.Folder]);
         WslName = _fields.Text("output.archive.wsl.name", "Nom de la distribution", () => Wsl.Name, v => Wsl.Name = v, "Celui de l'image");
         WslUser = _fields.Text("output.archive.wsl.user", "Compte ouvert", () => Wsl.User, v => Wsl.User = v, "Le premier du système");
         WslIcon = _fields.File("output.archive.wsl.icon", "Icône", () => Wsl.Icon, v => Wsl.Icon = v, "Icône (*.ico)|*.ico|" + AdditionServices.AllFiles, "Celle de l'image");
@@ -102,7 +105,7 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
             (LinuxContentFormat.Folder, "Dossier"), (LinuxContentFormat.TarGz, "tar.gz"), (LinuxContentFormat.TarZst, "tar.zst"), (LinuxContentFormat.Zip, "zip"));
         ContentPath = _fields.Output(
             "output.content.path", "Destination", () => Content.Path, v => Content.Path = v, "Archive (*.*)|*.*", () => Name("-contenu"), Sample("-contenu"), () => Content.Format == LinuxContentFormat.Folder);
-        ContentSplit = _fields.Number("output.content.splitMegabytes", "Découper au-delà de, en Mo", () => Content.SplitMegabytes is 0 ? null : Content.SplitMegabytes, v => Content.SplitMegabytes = v ?? 0, 0, "Jamais", "4000 pour une clé FAT32");
+        ContentSplit = _fields.Number("output.content.splitMegabytes", "Découper au-delà de, en Mo", () => Content.SplitMegabytes is 0 ? null : Content.SplitMegabytes, v => Content.SplitMegabytes = v ?? 0, 0, "Jamais");
         ContentNetwork = _fields.Check("output.content.networkOnly", "Seulement le démarrage par le réseau", () => Content.NetworkOnly, v => Content.NetworkOnly = v, "Noyau, initramfs et systèmes");
 
         Variants = _fields.Names("output.variants", new RowNames("Systèmes", () => Output.Variants, OnChanged) { Placeholder = "Tous" });
@@ -196,6 +199,13 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
 
     /// <summary>Une ISO, ou son contenu, peut être produite : ni un disque ni un système seul n'en ont.</summary>
     public bool HasIsoSource => Session.LinuxImage is not { Kind: LinuxImageKind.Disk or LinuxImageKind.RootFileSystem };
+
+    /// <summary>La compression se choisit avec l'ISO.</summary>
+    private bool HasIsoCompression => HasIsoSource && Output.Iso.Enabled;
+
+    /// <summary>La compression se choisit avec l'archive : la carte de l'ISO ne la montre pas, et un squashfs est fait, demandé ou refait à partir du sien.</summary>
+    public bool HasArchiveCompression => !HasIsoCompression && (Archive.Enabled ? Archive.Formats.Contains(LinuxArchiveFormat.SquashFs)
+        : !Disk.Enabled && Session.LinuxImage is { Kind: LinuxImageKind.RootFileSystem } image && image.Layers.FirstOrDefault()?.Format is not (LinuxLayerFormat.Archive or LinuxLayerFormat.Directory));
 
     public bool HasPassphrase => IsDiskImage || Session.Preset.Linux.Image.Passphrase is { IsEmpty: false };
 
@@ -291,6 +301,29 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
             OnChanged();
         }))];
 
+    /// <summary>Fichier produit, dont « Parcourir… » propose le nom et l'extension du premier format.</summary>
+    private TextFieldViewModel File(AdditionServices services, string property, Func<string?> read, Action<string?> write, string kind, Func<string> extension, Func<bool> isFolder)
+    {
+        TextFieldViewModel? field = null;
+        field = _fields.Track(property, new TextFieldViewModel("Fichier", read, TextFieldViewModel.Free(text => write(PresetPathResolver.Clean(text))), OnChanged)
+        {
+            Placeholder = Sample(string.Empty),
+            ActionText = "Parcourir…",
+            ActionCommand = new RelayCommand(() =>
+            {
+                if (isFolder())
+                {
+                    field!.Text = services.OpenFolder("Fichier") ?? field.Text;
+                }
+                else if (_dialogs.SaveFile("Fichier", $"{kind} (*{extension()})|*{extension()}", Name(extension()), services.Paths.PresetDirectory) is { Length: > 0 } file)
+                {
+                    field!.Text = services.Paths.ToPortablePath(file);
+                }
+            }),
+        });
+        return field;
+    }
+
     private string Name(string suffix) => Path.ChangeExtension(IsoOutputPath.DefaultFileName(Session.Preset.Name), null) + suffix;
 
     private static string Sample(string suffix) => @"{output}\image" + suffix;
@@ -306,7 +339,7 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
         HasArchive.Reload();
         foreach (var name in new[]
         {
-            nameof(IsDiskImage), nameof(IsNewDisk), nameof(IsSimple), nameof(HasPassphrase), nameof(HasIsoSource), nameof(IsWsl), nameof(HasSystems), nameof(OutputDirectory), nameof(FreeSpaceText),
+            nameof(IsDiskImage), nameof(IsNewDisk), nameof(IsSimple), nameof(HasPassphrase), nameof(HasIsoSource), nameof(IsWsl), nameof(HasArchiveCompression), nameof(HasSystems), nameof(OutputDirectory), nameof(FreeSpaceText),
         })
         {
             OnPropertyChanged(name);
@@ -332,5 +365,10 @@ public sealed partial class LinuxOutputViewModel : AdditionPageViewModel
 
     /// <summary>Clé USB à partir de l'ISO construite ou d'une autre.</summary>
     [RelayCommand]
-    private void CreateUsbKey() => _usbKey.Show(null);
+    private void CreateUsbKey()
+    {
+        var context = _build.CreateContext() ?? _build.CreateContext(new BuildRequest { SourcePath = _build.Layout.MediaDirectory, WorkspaceRoot = _build.Layout.Root });
+        var source = LinuxRootOutputs.KeySources(new LinuxPlanContext(context, Session.LinuxImage ?? new LinuxImageInfo { Kind = LinuxImageKind.Casper })).FirstOrDefault(_files.FileExists);
+        _usbKey.Show(source, source is null ? null : Output.Iso.Label ?? Session.LinuxImage?.Label);
+    }
 }

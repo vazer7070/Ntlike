@@ -38,6 +38,12 @@ public sealed partial class LinuxOutputModule : LinuxModule
         _ => "Archive tar.gz",
     };
 
+    /// <summary>Extension des fichiers de ce format.</summary>
+    public static string ExtensionOf(LinuxDiskFormat format) => LinuxOutputFiles.Extension(format);
+
+    /// <summary>Extension des fichiers de ce format.</summary>
+    public static string ExtensionOf(LinuxArchiveFormat format) => LinuxOutputFiles.Extension(format);
+
     public override IEnumerable<string> Describe(LinuxOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -133,6 +139,7 @@ public sealed partial class LinuxOutputModule : LinuxModule
 
         if (context.Image is { } image && LinuxOutputFiles.IsCopy(image, context.Options.Output))
         {
+            CheckCopy(context, disk);
             return;
         }
 
@@ -164,6 +171,14 @@ public sealed partial class LinuxOutputModule : LinuxModule
             }
 
             CheckFileSystem(context, install.FileSystem, "linux.install.fileSystem");
+            for (var i = 0; i < install.Partitions.Count; i++)
+            {
+                if (scheme.Uses(install.Partitions[i]))
+                {
+                    CheckFileSystem(context, install.Partitions[i].FileSystem, PresetPath.Index("linux.install.partitions", i) + ".fileSystem");
+                }
+            }
+
             if (scheme.IsEncrypted)
             {
                 context.Info("NTL-LOUT-110", Disk + ".partitions", "Chiffré, le fichier du disque prend toute sa taille.");
@@ -176,7 +191,25 @@ public sealed partial class LinuxOutputModule : LinuxModule
         }
     }
 
-    private static void CheckFileSystem(LinuxCheckContext context, string name, string path)
+    /// <summary>Réglages d'un disque neuf, sans effet sur la copie d'un disque.</summary>
+    private static void CheckCopy(LinuxCheckContext context, LinuxDiskOutput disk)
+    {
+        var isInstall = disk.Partitions == LinuxDiskPartitions.Install;
+        var lost = new[]
+        {
+            isInstall && context.Options.Install.DiskPassphrase is { IsEmpty: false } ? "chiffrement" : null,
+            isInstall ? "partitions de l'installation" : null,
+            !isInstall && LinuxDiskScheme.FileSystemOf(disk.FileSystem) != "ext4" ? disk.FileSystem.Trim() : null,
+            !isInstall && disk.SwapMegabytes != 0 ? "partition d'échange" : null,
+            disk.Boot switch { LinuxDiskBoot.Uefi => "UEFI seul", LinuxDiskBoot.Bios => "BIOS seul", _ => null },
+        }.OfType<string>().ToList();
+        if (lost.Count > 0)
+        {
+            context.Warn("NTL-LOUT-114", Disk + ".rebuild", "La copie garde les partitions de l'image.", $"Sans effet : {string.Join(", ", lost)}. Il faut refaire les partitions.");
+        }
+    }
+
+    private static void CheckFileSystem(LinuxCheckContext context, string? name, string path)
     {
         if (!string.IsNullOrWhiteSpace(name) && LinuxDiskScheme.FileSystemOf(name) != name.Trim())
         {

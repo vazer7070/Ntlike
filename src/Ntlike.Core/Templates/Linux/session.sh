@@ -31,20 +31,7 @@ delay=${NTLIKE_STOP_DELAY:-10}   # secondes laissées aux scripts pour ranger av
 # Vrai si le processus $1 est une session.
 is_session() { [[ $1 =~ ^[0-9]+$ && -d /proc/$1 && $(tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null) == *"$base"/.ntlike-session.* ]]; }
 
-# Libère les périphériques en boucle posés sur le dossier $1 ; à appeler en tenant son verrou. Le chemin affiché ne suffit pas : quand
-# l'espace de montage a disparu, il devient relatif au montage qui portait le dossier. L'inode reste sûr.
-detach_loops() {
-  local loop number inode file here
-  [[ $1 == /?* && -d $1 ]] || return 0
-  here=$(stat -c '%Hd:%Ld' "$1")
-  while read -r loop number inode file; do
-    if [[ $file != "$1"/* ]]; then   # chemin exact mais ailleurs (snaps…) : pas à nous ; chemin devenu faux : chercher l'inode
-      [[ $number == "$here" && $(stat -c '%Hd:%Ld %i' "$file") != "$number $inode" && -n $(find "$1" -xdev -inum "$inode" -print -quit) ]] || continue
-    fi
-    losetup -d "$loop"
-  done < <(losetup -l -n -O NAME,BACK-MAJ:MIN,BACK-INO,BACK-FILE) 2>/dev/null
-  return 0
-}
+@@LOOPS@@
 
 # ---------------------------------------------------------------- second canal : arrête une session
 if [[ ${2:-} == --stop ]]; then

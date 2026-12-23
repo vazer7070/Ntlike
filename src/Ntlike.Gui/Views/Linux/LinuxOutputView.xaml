@@ -115,6 +115,9 @@
                 </StackPanel>
               </Grid>
             </StackPanel>
+            <Border Visibility="{Binding HasArchiveCompression, Converter={StaticResource BoolToVisibility}}">
+              <ContentPresenter Content="{Binding Compression}" />
+            </Border>
           </StackPanel>
         </Border>
 

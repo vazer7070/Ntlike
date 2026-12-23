@@ -28,8 +28,14 @@ public sealed class FakeDialogService : IDialogService
     public string? OpenFolder(string title, string? initialDirectory = null) =>
         FoldersToOpen.Count > 0 ? FoldersToOpen.Dequeue() : null;
 
-    public string? SaveFile(string title, string filter, string? defaultFileName = null, string? initialDirectory = null) =>
-        FilesToSave.Count > 0 ? FilesToSave.Dequeue() : null;
+    /// <summary>Filtre et nom proposés par la dernière demande d'un fichier à écrire.</summary>
+    public (string Filter, string? Name) LastSave { get; private set; }
+
+    public string? SaveFile(string title, string filter, string? defaultFileName = null, string? initialDirectory = null)
+    {
+        LastSave = (filter, defaultFileName);
+        return FilesToSave.Count > 0 ? FilesToSave.Dequeue() : null;
+    }
 
     public bool Confirm(string title, string message, bool isDanger = false)
     {

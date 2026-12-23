@@ -17,6 +17,12 @@ internal sealed class LinuxOutputRuleCases : IRuleCaseSource
         ["LOUT-102 échange"] = LinuxRuleCase.Of("NTL-LOUT-102", Error, "output.disk.swapMegabytes", Disk(d => d.SwapMegabytes = -1)),
         ["LOUT-103 système de fichiers"] = LinuxRuleCase.Of("NTL-LOUT-103", Warning, "output.disk.fileSystem", Disk(d => d.FileSystem = "zfs")),
         ["LOUT-103 installation"] = LinuxRuleCase.Of("NTL-LOUT-103", Warning, "install.fileSystem", l => { Install(l); l.Install.FileSystem = "zfs"; }),
+        ["LOUT-103 partition"] = LinuxRuleCase.Of("NTL-LOUT-103", Warning, "install.partitions[1].fileSystem", l =>
+        {
+            Install(l);
+            l.Install.Layout = LinuxDiskLayout.Custom;
+            l.Install.Partitions.AddRange([new() { Mount = "/" }, new() { Mount = "/data", FileSystem = "f2fs" }]);
+        }),
         ["LOUT-104 RAID"] = LinuxRuleCase.Of("NTL-LOUT-104", Warning, "output.disk.partitions", l => { Install(l); l.Install.MoreDisks.Add("any"); l.Install.Raid = LinuxRaid.Raid1; }),
         ["LOUT-104 choix de l'installeur"] = LinuxRuleCase.Of("NTL-LOUT-104", Warning, "output.disk.partitions", l => { Install(l); l.Install.Layout = LinuxDiskLayout.Ask; }),
         ["LOUT-105 disque"] = LinuxRuleCase.Of("NTL-LOUT-105", Warning, "output.disk.enabled", Disk(_ => { }), LinuxSamples.DebianInstaller()),
@@ -28,6 +34,7 @@ internal sealed class LinuxOutputRuleCases : IRuleCaseSource
         ["LOUT-110 chiffrement"] = LinuxRuleCase.Of("NTL-LOUT-110", Info, "output.disk.partitions", l => { Install(l); l.Install.DiskPassphrase = SecretValue.FromPlain("phrase"); }),
         ["LOUT-111 trop petit"] = LinuxRuleCase.Of("NTL-LOUT-111", Error, "output.disk.gigabytes", Disk(d => (d.Gigabytes, d.SwapMegabytes) = (4, 8192))),
         ["LOUT-112 contenu"] = LinuxRuleCase.Of("NTL-LOUT-112", Warning, "output.content.enabled", l => l.Output.Content.Enabled = true, new LinuxImageInfo { Kind = LinuxImageKind.Disk }),
+        ["LOUT-114 copie d'un disque"] = LinuxRuleCase.Of("NTL-LOUT-114", Warning, "output.disk.rebuild", Disk(d => d.Boot = LinuxDiskBoot.Uefi), new LinuxImageInfo { Kind = LinuxImageKind.Disk }),
         ["LOUT-113 aucun compte"] = LinuxRuleCase.Of("NTL-LOUT-113", Warning, "output.disk.enabled", Disk(_ => { }), LinuxSamples.UbuntuServer()),
     };
 

@@ -188,6 +188,34 @@ public sealed class LinuxOutputPlanTests
         Assert.Contains("ntl_content_save", Script(installer, "linux-check").Body);
     }
 
+    [Theory]
+    [InlineData(@"D:\server", LinuxDiskFormat.Vhdx, @"D:\server.vhdx")]
+    [InlineData(@"D:\server.vhdx", LinuxDiskFormat.Qcow2, @"D:\server.qcow2")]
+    [InlineData(@"D:\server.VHDX", LinuxDiskFormat.Vhdx, @"D:\server.VHDX")]
+    [InlineData(@"D:\server.img", LinuxDiskFormat.Raw, @"D:\server.img")]
+    [InlineData(@"D:\server.img", LinuxDiskFormat.Vdi, @"D:\server.vdi")]
+    [InlineData(@"D:\server.vhd", LinuxDiskFormat.VhdFixed, @"D:\server.vhd")]
+    [InlineData(@"D:\ubuntu-24.04", LinuxDiskFormat.Qcow2, @"D:\ubuntu-24.04.qcow2")]
+    [InlineData(@"D:\dossier\", LinuxDiskFormat.Raw, @"D:\dossier\Essai.raw")]
+    public void The_extension_of_a_disk_follows_its_format(string path, LinuxDiskFormat format, string expected)
+    {
+        var plan = Plan(LinuxSamples.UbuntuServer(), l => (l.Output.Iso.Enabled, l.Output.Disk.Enabled, l.Output.Disk.Path, l.Output.Disk.Format, l.Image.Variants) = (false, true, path, format, ["ubuntu-server"]));
+        Assert.Equal(expected, Assert.Single(Scripts(plan, "linux-output-convert")).HostPaths["OUTPUT"]);
+    }
+
+    [Theory]
+    [InlineData(@"D:\ubuntu.tar.gz", LinuxArchiveFormat.Wsl, @"D:\ubuntu.wsl")]
+    [InlineData(@"D:\ubuntu.tgz", LinuxArchiveFormat.TarGz, @"D:\ubuntu.tgz")]
+    [InlineData(@"D:\ubuntu.txz", LinuxArchiveFormat.TarXz, @"D:\ubuntu.txz")]
+    [InlineData(@"D:\ubuntu.sfs", LinuxArchiveFormat.SquashFs, @"D:\ubuntu.sfs")]
+    [InlineData(@"D:\ubuntu.tar", LinuxArchiveFormat.TarZst, @"D:\ubuntu.tar.zst")]
+    [InlineData(@"D:\racine", LinuxArchiveFormat.Folder, @"D:\racine")]
+    public void The_extension_of_an_archive_follows_its_format(string path, LinuxArchiveFormat format, string expected)
+    {
+        var plan = Plan(LinuxSamples.UbuntuServer(), l => (l.Output.Iso.Enabled, l.Output.Archive.Enabled, l.Output.Archive.Path, l.Output.Archive.Format, l.Image.Variants) = (false, true, path, format, ["ubuntu-server"]));
+        Assert.Equal(expected, Assert.Single(Scripts(plan, "linux-output-save")).HostPaths["OUTPUT"]);
+    }
+
     [Fact]
     public void Paths_and_names_are_quoted()
     {

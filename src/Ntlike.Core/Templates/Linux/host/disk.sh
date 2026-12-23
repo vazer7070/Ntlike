@@ -40,7 +40,7 @@ ntl_disk_open() {
 ntl_disk_make() {
     local name=$1 file=${2:-$NTL_SESSION/disks/$1/disk.raw} size=$3 disk=$NTL_SESSION/disks/$1 option vg='' crypt='' grow=''
     local line kind mib type mount options label volume content fixed=0 inner=0 rest=0 open=0 free index=0 start sectors parts=() volumes=()
-    local lines=('label: gpt') root_uuid='' root='' root_type='' boot_uuid='' boot_type='' crypt_uuid='' args='' esp_start='' bios_start='' bios_sectors='' sub='' tools=()
+    local lines=('label: gpt') root_uuid='' root='' root_type='' boot_uuid='' boot_type='' crypt_uuid='' args='' esp_start='' bios_start='' bios_sectors='' sub='' boot_sub='' tools=() uuid partuuid=''
     shift 3
     for option in "$@"; do case $option in vg=*) vg=${option#*=} ;; crypt=1) crypt=1 ;; grow=1) grow=1 ;; esac; done
     while IFS= read -r line; do case $line in '') ;; lv\|*) volumes+=("$line") ;; *) parts+=("$line") ;; esac; done
@@ -102,7 +102,7 @@ ntl_disk_make() {
     truncate -s "${size}M" -- "$file"
     printf '%s\n' "${lines[@]}" | sfdisk --quiet --no-reread --no-tell-kernel -- "$file"
 
-    while read -r start sectors; do
+    while read -r start sectors uuid; do
         IFS='|' read -r kind mib type mount options label _ <<<"${parts[index]}"
         index=$((index + 1))
         start=$((start * 512)) sectors=$((sectors * 512))
@@ -115,10 +115,11 @@ ntl_disk_make() {
                     sectors=$((sectors - 32 * 1048576))   # place de l'en-tête LUKS, ajouté à la fin
                 fi
                 if [ "$kind" = lvm ]; then ntl_disk_volumes "$file" "$start" "$sectors" "$vg" "${volumes[@]}"; continue; fi
+                if [ "$mount" = / ] && [ -z "$crypt" ]; then partuuid=$uuid; fi
                 ntl_disk_format "$file" "$start" "$sectors" "$type" "$mount" "$options" "$label"
                 ;;
         esac
-    done < <(sfdisk --json -- "$file" | jq -r '.partitiontable.partitions[] | "\(.start) \(.size)"')
+    done < <(sfdisk --json -- "$file" | jq -r '.partitiontable.partitions[] | "\(.start) \(.size) \(.uuid)"')
     if [ -z "$root_uuid" ]; then printf 'Aucune partition « / » pour ce disque.\n' >&2; return 1; fi
     if [ -n "$crypt" ]; then
         # L'initramfs de dracut ne lit pas crypttab ; sans la seconde option, il abandonne si le disque tarde à paraître.
@@ -126,10 +127,10 @@ ntl_disk_make() {
         tools+=(cryptsetup)
     fi
     if [ "${#volumes[@]}" -gt 0 ]; then args+="${args:+ }rd.lvm.vg=$vg" tools+=(lvm2); fi
-    if [ -n "$sub" ] && [ -z "$boot_uuid" ]; then args+="${args:+ }rootflags=subvol=$sub"; fi
+    if [ -n "$sub" ]; then args+="${args:+ }rootflags=subvol=$sub"; fi
     if [ -n "$grow" ]; then tools+=(grow); fi
     while IFS='|' read -r _ _ _ type _; do case $type in xfs | btrfs) tools+=("$type") ;; esac; done <"$disk/mounts"
-    printf '%s=%q\n' file "$file" root_uuid "$root_uuid" root "${root:-UUID=$root_uuid}" root_type "$root_type" boot_uuid "$boot_uuid" boot_type "$boot_type" sub "$sub" \
+    printf '%s=%q\n' file "$file" root_uuid "$root_uuid" root "${root:-UUID=$root_uuid}" root_type "$root_type" boot_uuid "$boot_uuid" boot_type "$boot_type" sub "$sub" boot_sub "$boot_sub" partuuid "$partuuid" \
         esp_start "$esp_start" bios_start "$bios_start" bios_sectors "$bios_sectors" crypt_uuid "$crypt_uuid" args "$args" tools "${tools[*]}" vg "$vg" grow "$grow" >"$disk/state"
 
     LC_ALL=C sort -t '|' -k 2,2 -o "$disk/mounts" "$disk/mounts"
@@ -180,7 +181,7 @@ ntl_disk_format() {
                     mount -t btrfs -- "$NTL_LOOP" "$disk/root"
                     btrfs -q subvolume create "$disk/root/${more[0]#/}"
                     umount -- "$disk/root"
-                    case $mount in / | /boot) sub=/${more[0]#/} ;; esac
+                    case $mount in /) sub=/${more[0]#/} ;; /boot) boot_sub=/${more[0]#/} ;; esac
                     ;;
             esac
             ;;
@@ -248,19 +249,99 @@ ntl_disk_volumes() {
 # ntl_disk_copy NOM MIO : copie du système ouvert dans les partitions montées, et ses montages.
 ntl_disk_copy() {
     local root=$NTL_SESSION/disks/$1/root kept='' mount
+    ntl_disk_moved >"$NTL_SESSION/disks/$1/moved"
     printf 'Copie de %s Mio\n' "$2"
     cp -ax -- "$NTL_ROOT/." "$root/"
     while IFS= read -r mount; do cp -ax -- "$NTL_ROOT$mount/." "$root$mount/"; done < <(ntl_root_mounts)
     ntl_disk_clean "$root"
     mkdir -p -- "$root/boot/efi"
-    if [ -f "$root/etc/fstab" ]; then
-        kept=$(awk 'NR == FNR { ours[$2] = 1; next } !/^[ \t]*(#|$)/ && !($2 in ours) && $2 != "/" && $2 != "/boot" && $2 != "/boot/efi" && $3 != "swap"' "$NTL_SESSION/disks/$1/fstab" "$root/etc/fstab")
-    fi
+    ntl_disk_copy_esp "$root"
+    if [ -f "$root/etc/fstab" ]; then kept=$(ntl_disk_fstab "$root" "$NTL_SESSION/disks/$1"); fi
+    if [ -f "$root/etc/crypttab" ]; then ntl_disk_crypttab "$root/etc/crypttab"; fi
     {
         LC_ALL=C sort -k 2,2 -- "$NTL_SESSION/disks/$1/fstab" | awk '$3 != "swap"'
         awk '$3 == "swap"' "$NTL_SESSION/disks/$1/fstab"
         if [ -n "$kept" ]; then printf '%s\n' "$kept"; fi
     } >"$root/etc/fstab"
+}
+
+# ntl_disk_moved : montages du disque ouvert dont le contenu rejoint la racine d'une copie.
+ntl_disk_moved() {
+    ntl_root_mounts
+    if [ -f "$NTL_SESSION/disks/image/esp" ]; then cut -d '|' -f 2 -- "$NTL_SESSION/disks/image/esp"; fi
+}
+
+# ntl_disk_copy_esp RACINE : chargeurs signés de la partition UEFI ouverte, que la famille Red Hat n'a que là ; ntl_disk_loaders les prend, puis vide
+# /boot/efi. Montée sur /boot, cette partition a aussi les noyaux.
+ntl_disk_copy_esp() {
+    local mount from
+    if [ ! -f "$NTL_SESSION/disks/image/esp" ]; then return 0; fi
+    mount=$(cut -d '|' -f 2 -- "$NTL_SESSION/disks/image/esp")
+    from=$NTL_ROOT$mount
+    if [ "$mount" = /boot ]; then find "$from" -mindepth 1 -maxdepth 1 ! -iname efi -exec cp -R -t "$1/boot" -- {} +; fi
+    find "$from" -mindepth 1 -maxdepth 1 -iname efi -exec cp -R -T -- {} "$1/boot/efi/EFI" \;
+}
+
+# ntl_disk_fstab RACINE DOSSIER : lignes de fstab qui valent encore sur le nouveau disque. DOSSIER/fstab : ses partitions ; DOSSIER/moved : ce qui a
+# rejoint la racine. Une partition qu'il n'a pas ne retient plus le démarrage.
+ntl_disk_fstab() {
+    local spec mount type options rest
+    while read -r spec mount type options rest || [ -n "$spec" ]; do
+        case $spec in '' | '#'*) continue ;; esac
+        case $mount in / | /boot | /boot/efi) continue ;; esac
+        if [ "$type" = swap ]; then
+            case $spec in
+                /dev/*) ;;
+                /*) if ntl_disk_swap_file "$1$spec"; then printf '%s\n' "$spec $mount $type ${options:-sw}${rest:+ $rest}"; fi ;;
+            esac
+            continue
+        fi
+        if awk -v mount="$mount" '$2 == mount { found = 1 } END { exit !found }' "$2/fstab" || grep -qxF -- "$mount" "$2/moved"; then continue; fi
+        case $spec,$options, in
+            *,nofail,* | *,noauto,* | *,bind,* | *,rbind,*) ;;
+            /dev/* | UUID=* | LABEL=* | PARTUUID=* | PARTLABEL=* | ID=*)
+                options=${options:-defaults},nofail
+                ntl_warn "Partition absente de ce disque, rendue facultative : $mount" >&2
+                ;;
+        esac
+        printf '%s\n' "$spec $mount $type ${options:-defaults}${rest:+ $rest}"
+    done <"$1/etc/fstab"
+}
+
+# ntl_disk_swap_file FICHIER : fichier d'échange refait, faux s'il manque ; le noyau refuse les trous qu'une copie peut y laisser.
+ntl_disk_swap_file() {
+    local size uuid
+    if [ ! -f "$1" ]; then return 1; fi
+    size=$(stat -c %s -- "$1")
+    uuid=$(blkid -p -s UUID -o value -- "$1" 2>/dev/null || true)
+    rm -f -- "$1"
+    : >"$1"
+    chmod 0600 -- "$1"
+    chattr +C -- "$1" 2>/dev/null || true   # btrfs
+    if ! fallocate -l "$size" -- "$1" || ! mkswap -q ${uuid:+-U "$uuid"} -- "$1" >&2; then
+        rm -f -- "$1"
+        ntl_warn "Fichier d'échange non refait : ${1#"$NTL_SESSION"/disks/*/root}" >&2
+        return 1
+    fi
+}
+
+# ntl_disk_crypttab FICHIER : le contenu des volumes ouverts est dans la copie ; les autres ne retiennent plus le démarrage. Un échange à clé
+# jetable effacerait la partition qui a pris ce nom.
+ntl_disk_crypttab() {
+    local name device key options text=''
+    while read -r name device key options || [ -n "$name" ]; do
+        case $name in
+            '') ;;
+            '#'*) text+="$name $device $key $options"$'\n' ;;
+            *)
+                if [ -n "$(ntl_image_find "$device")" ]; then continue; fi
+                case $device:$key in /dev/*:/dev/*random) ntl_warn "Volume chiffré à clé jetable retiré : $name"; continue ;; esac
+                case ,$options, in *,nofail,*) ;; *) options=${options:+$options,}nofail ;; esac
+                text+="$name $device ${key:-none} $options"$'\n'
+                ;;
+        esac
+    done <"$1"
+    printf '%s' "$text" >"$1"
 }
 
 # ntl_disk_clean RACINE : copie d'un système ouvert, sans les traces du travail, avec les dossiers qu'il lui faut.
@@ -335,10 +416,11 @@ STEPS
 # ntl_disk_close NOM [keep] : menu, chargeurs, puis fermeture. Le fichier du disque reste. « keep » : le système garde son identité, ses clés et ses
 # journaux.
 ntl_disk_close() {
-    local disk file root_uuid root root_type boot_uuid boot_type bios_start bios_sectors esp_start crypt_uuid args sub tools vg grow device mount prefix='' made=$NTL_SESSION/tmp/ntlike-disk
+    local disk file root_uuid root root_type boot_uuid boot_type bios_start bios_sectors esp_start crypt_uuid args sub boot_sub partuuid tools vg grow device mount prefix made=$NTL_SESSION/tmp/ntlike-disk
     ntl_disk_state "$1"
-    if [ -z "$boot_uuid" ]; then prefix=/boot; fi
-    ntl_disk_do "$1" <<<"$(printf '%q ' ntl_disk_boot "${boot_uuid:-$root_uuid}" "${boot_type:-$root_type}" "prefix=$sub$prefix" "root=$root" "crypt=$crypt_uuid" "args=$args" "grow=$grow" "${2:-}")"
+    # Chemin de /boot dans le système de fichiers qui le contient.
+    if [ -z "$boot_uuid" ]; then prefix=$sub/boot; else prefix=$boot_sub; fi
+    ntl_disk_do "$1" <<<"$(printf '%q ' ntl_disk_boot "${boot_uuid:-$root_uuid}" "${boot_type:-$root_type}" "prefix=$prefix" "root=$root" "partuuid=$partuuid" "crypt=$crypt_uuid" "args=$args" "grow=$grow" "${2:-}")"
     if [ -f "$made/core.img" ] && [ -n "$bios_start" ]; then ntl_disk_bios "$file" "$made/boot.img" "$made/core.img" "$bios_start" "$bios_sectors"; fi
     if [ -n "$esp_start" ] && [ -n "$(find "$made/efi" -type f -print -quit)" ]; then mcopy -s -m -i "$file@"'@'"$((esp_start * 512))" "$made/efi"/* ::/; fi
     rm -rf -- "$made"
@@ -381,6 +463,11 @@ ntl_disk_save() {
     if [ -n "${4:-}" ]; then ntl_keep_source "$4" "$3"; fi
     mkdir -p -- "$(dirname -- "$3")"
     ntl_partial "$3.partial"
+    # Azure n'accepte qu'un nombre entier de Mio.
+    if [ "$2" = vhdfixed ] && [ $(($(stat -c %s -- "$1") % 1048576)) != 0 ]; then
+        truncate -s %1M -- "$1"
+        sfdisk --quiet --no-reread --no-tell-kernel --relocate gpt-bak-std -- "$1" 2>/dev/null || true
+    fi
     qemu-img convert -p -f raw "${options[@]}" -- "$1" "$3.partial" | tr '\r' '\n' | sed -unE 's/^ *\(([0-9]+)\.[0-9]+\/100%\).*/\1/p' | uniq | while IFS= read -r percent; do ntl_progress "$percent"; done
     case $2 in qcow2 | vhdx | vdi) qemu-img check -q -f "$2" -- "$3.partial" ;; esac
     mv -f -- "$3.partial" "$3"
