@@ -243,6 +243,7 @@ Serveur FOG 1.8.1 et machines virtuelles QEMU :
 | Secure Boot, clés de Microsoft | jusqu'au menu de FOG |
 | Capture puis déploiement | en BIOS, par NFS |
 | Image FOG d'un Ubuntu Server 26.04 faite par NTLike | déployée par FOS sur un disque plus grand, en UEFI et en BIOS ; démarre avec le nom de l'hôte |
+| Ubuntu Server 26.04 installé par le menu de FOG, en UEFI et par NFS | sans intervention ; nom donné par l'adresse MAC, compte créé, secrets effacés au premier démarrage |
 | Image FOG d'un disque Windows virtuel | déployée par FOS sur un disque plus grand (GPT, UEFI) ; NTFS agrandi, fichiers identiques. Windows de remplacement, jamais démarré |
 | Agent FOG sous Linux | inscrit seul, snapin installé avec ses arguments, code de retour reçu par FOG |
 | Pilotes par modèle | modèle reconnu, fichiers copiés |
