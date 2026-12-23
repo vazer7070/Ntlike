@@ -497,7 +497,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `thirdParty` | Installe les pilotes propriétaires et les codecs. |
 | `mirror` | Miroir employé par l'installeur ; null = celui de `linux.repositories`, sinon le choix de l'installeur. |
 | `proxy` | Proxy de l'installeur ; null = celui de `linux.network`. |
-| `offline` | L'installeur ne cherche aucun paquet sur le réseau (`true`) ou en prend sur un miroir (`false`) ; null = selon l'image. |
+| `offline` | L'installeur ne cherche aucun paquet sur le réseau (`true`) ou en prend sur un miroir (`false`) ; null = selon l'image. Le poste installé garde les dépôts de sa distribution. |
 | `oem` | Le compte est créé par l'utilisateur au premier démarrage. |
 | `questions` | Écrans gardés, avec la réponse déjà remplie : `storage`, `identity`, `network`, `locale`, `keyboard`…, ou nom d'une question de l'installeur Debian (`netcfg/get_hostname`). |
 | `commandsBefore` | Commandes exécutées par l'installeur avant le partitionnement. |
