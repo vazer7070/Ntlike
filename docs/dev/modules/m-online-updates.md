@@ -30,7 +30,9 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - Recherches à la manière de Microsoft (`-Dynamic Cumulative Update for Windows 11 version 24H2 for x64`), puis filtre sur le titre analysé : type, version,
   architecture, préversion.
 - Versions activées par un petit paquet (25H2 et 26H2 sur 24H2, 22H2 sur 2004…) : la mise à jour de la base sert si le catalogue ne nomme pas la version.
-- **Déjà dans l'image** : révision au moins égale pour la cumulative ; sinon date de création de l'image.
+- **Déjà dans l'image** exige une révision suffisante pour la cumulative, une pile couverte par une cumulative connue ou une identité CBS installée de la bonne architecture.
+- **Présence à vérifier** conserve la proposition si la seule indication est la date de création de l'image. Le plan la signale par `NTL-UPD-031` et la CLI par `needsVerification`.
+  La réponse du catalogue est réutilisable hors ligne. Le verdict est recalculé pour l'édition courante, y compris avec les anciens dossiers.
 - **Pile de maintenance** : seulement avant Windows 11 et Server 2022. **Points de contrôle** : livrés avec la cumulative, type `checkpoint`.
 - **Images** : `UpdateAdvisor.Targets` se limite aux images que le preset traite (WinRE, `boot.wim`).
 
@@ -65,4 +67,5 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - Les anciens dossiers `KB…` ne sont pas supprimés.
 - Pour les mises à jour automatiques, sélectionner des index de même version et architecture. En cas de mélange, `NTL-UPD-027`
   indique les index à séparer et aucune recherche partielle n'est lancée.
-- « Déjà dans l'image » compare des dates pour .NET, Safe OS et le programme d'installation.
+- L'interface lit l'inventaire CBS de l'édition déjà montée. Seules les identités explicites `Package_for_KB…` installées sont reconnues.
+  L'inventaire de Windows ne décrit ni le support Setup ni WinRE. La CLI et les plans n'ouvrent aucun nouveau montage pour cette recherche.

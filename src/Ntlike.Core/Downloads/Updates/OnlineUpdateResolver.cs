@@ -245,6 +245,11 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
                     UseLastFiles(run, advice.Kind, advice.Error!);
                     break;
                 default:
+                    if (advice.NeedsVerification)
+                    {
+                        run.Unverified.Add(Name(advice));
+                    }
+
                     await AddAsync(run, advice, read, fresh.Error, cancellationToken).ConfigureAwait(false);
                     break;
             }
@@ -385,6 +390,12 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             Add(IssueSeverity.Info, UpdateIssueCodes.OnlineToDownload, Shorten($"À chercher au lancement : {Join(run.ToSearch)}."), null);
         }
 
+        if (run.Unverified.Count > 0)
+        {
+            Add(IssueSeverity.Info, UpdateIssueCodes.OnlineUnverified, Shorten($"Présence à vérifier : {Join(run.Unverified)}."),
+                "La date de création de l'image ne confirme pas l'installation. La mise à jour reste proposée.");
+        }
+
         if (run.Included.Count > 0)
         {
             Add(IssueSeverity.Info, UpdateIssueCodes.OnlineAlreadyThere, Shorten($"Déjà dans l'image : {Join(run.Included)}."), null);
@@ -397,15 +408,19 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     }
 
     /// <summary>Retire seulement les destinations déjà couvertes par un paquet compatible du preset.</summary>
-    private static ImageTargets RemainingTargets(Run run, UpdateKind kind, int? kb)
+    private static ImageTargets RemainingTargets(Run run, UpdateKind kind, int? kb) =>
+        RemainingTargets(run.Preset, run.Target.Architecture, kind, kb, UpdateAdvisor.Targets(kind, run.Preset.BootImage));
+
+    /// <summary>Destinations sans paquet compatible, pour les propositions et le plan de construction.</summary>
+    public static ImageTargets RemainingTargets(Preset preset, ImageArchitecture architecture, UpdateKind kind, int? kb, ImageTargets missing)
     {
-        var missing = UpdateAdvisor.Targets(kind, run.Preset.BootImage);
+        ArgumentNullException.ThrowIfNull(preset);
         if (kb is not { } number)
         {
             return missing;
         }
 
-        foreach (var package in run.Preset.Updates.Packages)
+        foreach (var package in preset.Updates.Packages)
         {
             if (package is not { Enabled: true } || !UpdateStore.IsFileOf(package.Path, number))
             {
@@ -413,7 +428,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             }
 
             var file = UpdateClassifier.Classify(package.Path.Trim(), package.Kind);
-            if (file.Architecture != run.Target.Architecture || !UpdateClassifier.PackageExtensions.Contains(file.Extension)
+            if (file.Architecture != architecture || !UpdateClassifier.PackageExtensions.Contains(file.Extension)
                 || (file.KindSource != UpdateKindSource.Default && file.Kind != kind)
                 || (kind == UpdateKind.SetupDynamicUpdate && file.Extension != ".cab")
                 || (kind == UpdateKind.Cumulative && file.KbNumber != number))
@@ -473,6 +488,8 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         public IReadOnlyList<StoredUpdate> Stored { get; } = store.Read();
 
         public List<OnlineUpdate> Updates { get; } = [];
+
+        public List<string> Unverified { get; } = [];
 
         public List<string> Included { get; } = [];
 

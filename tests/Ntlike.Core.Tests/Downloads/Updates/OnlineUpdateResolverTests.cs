@@ -177,14 +177,14 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task NoNetwork_WhatTheImageHas_OrTheCatalogLacks_IsNotMissing(bool keepsCache)
+    public async Task NoNetwork_ImageDateDoesNotHideDotNet_AndAbsentCatalogEntryStaysAbsent(bool keepsCache)
     {
-        // Le programme d'installation n'est pas dans le catalogue ; .NET est déjà dans cette image, pas la cumulative.
+        // L'image est récente mais ne fournit aucune preuve pour .NET. Setup est absent du catalogue.
         _site.Updates.RemoveAt(2);
         var request = CreateRequest();
         request.KnownImages[0].Created = new DateTime(2025, 12, 20);
         var online = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Download);
-        Assert.Equal(5072033, Assert.Single(online.Updates).Kb);
+        Assert.Equal([5072033, 5072000], online.Updates.Select(u => u.Kb));
 
         _site.IsDown = true;
         _time.Advance(TimeSpan.FromHours(7));
@@ -196,7 +196,8 @@ public sealed class OnlineUpdateResolverTests : IDisposable
 
         var result = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Download);
         Assert.Equal(online.Updates.SelectMany(u => u.Paths), result.Updates.SelectMany(u => u.Paths));
-        Assert.Contains("Déjà dans l'image : KB5072000 (mise à jour .NET Framework).", result.Issues.Select(i => i.Message));
+        Assert.DoesNotContain(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineUnverified && i.Message.Contains("KB5072000", StringComparison.Ordinal));
         Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineNotFound);
         var warning = Assert.Single(result.Issues, i => i.Severity >= IssueSeverity.Warning);
         Assert.Equal((IssueSeverity.Warning, UpdateIssueCodes.OnlineLastFilesUsed), (warning.Severity, warning.Code));

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Tests.Downloads.Updates;
@@ -70,14 +71,55 @@ public sealed class UpdateAdvisorTests : IDisposable
     }
 
     [Theory]
-    [InlineData("2020-01-01", UpdateAdviceState.Missing)]
-    [InlineData("2025-12-09", UpdateAdviceState.Included)]
-    [InlineData(null, UpdateAdviceState.Missing)]
-    public async Task WithoutRevision_TheImageDateDecides(string? date, UpdateAdviceState expected)
+    [InlineData("2020-01-01", false)]
+    [InlineData("2025-12-09", true)]
+    [InlineData("2025-12-20", true)]
+    [InlineData(null, false)]
+    public async Task ImageDateAlone_NeverProvesInstallation(string? date, bool verify)
     {
         Add("2025-12 Cumulative Update for .NET Framework 3.5 and 4.8.1 for Windows 11, version 25H2 for x64 (KB5072000)", "12/9/2025");
         var advice = await One(Target(26200) with { Date = date is null ? null : DateOnly.Parse(date, CultureInfo.InvariantCulture) }, UpdateKind.DotNet);
-        Assert.Equal(expected, advice.State);
+        Assert.Equal(UpdateAdviceState.Missing, advice.State);
+        Assert.Equal(verify, advice.NeedsVerification);
+    }
+
+    [Theory]
+    [InlineData("Package_for_KB5072000", "amd64", 112, true)]
+    [InlineData("Package_for_KB5072000", "arm64", 112, false)]
+    [InlineData("Package_for_KB5072000", "amd64", 80, false)]
+    [InlineData("Package_for_KB50720001", "amd64", 112, false)]
+    [InlineData("Other_KB5072000", "amd64", 112, false)]
+    public async Task OnlyAnInstalledCbsIdentityForThisImageConfirmsTheKb(string name, string architecture, int state, bool included)
+    {
+        Add("2025-12 Cumulative Update for .NET Framework 3.5 and 4.8.1 for Windows 11, version 25H2 for x64 (KB5072000)", "12/9/2025");
+        var target = Target(26200) with { Date = new DateOnly(2025, 12, 20) };
+        var package = new ImageCbsPackageInfo($"{name}~31bf3856ad364e35~{architecture}~~10.0.1.1") { State = state };
+        var advice = await One(target.WithInstalledPackages([package]), UpdateKind.DotNet);
+        Assert.Equal(included ? UpdateAdviceState.Included : UpdateAdviceState.Missing, advice.State);
+        Assert.Equal(!included, advice.NeedsVerification);
+    }
+
+    [Fact]
+    public async Task Offline_AnOldVerdictDoesNotTransferBetweenImages()
+    {
+        Add("2025-12 Cumulative Update for .NET Framework 3.5 and 4.8.1 for Windows 11, version 25H2 for x64 (KB5072000)", "12/9/2025");
+        var target = Target(26200) with { Date = new DateOnly(2025, 12, 20), Revision = 7462 };
+        var package = new ImageCbsPackageInfo("Package_for_KB5072000~31bf3856ad364e35~amd64~~10.0.1.1") { State = 112 };
+        var serviced = target.WithInstalledPackages([package]);
+        var online = await One(serviced, UpdateKind.DotNet);
+        var answer = new StoredAnswer
+        {
+            Kind = online.Kind, Update = online.Update, ReadAt = online.ReadAt!.Value.AddHours(1),
+            WasIncluded = true, ImageRevision = serviced.Revision, ImageDate = serviced.Date,
+        };
+
+        using var catalog = _site.CreateCatalog();
+        var advisor = new UpdateAdvisor(catalog);
+        var other = Assert.Single(await advisor.RecallAsync(target, [online.Kind], false, [answer], CancellationToken.None));
+        Assert.Equal(UpdateAdviceState.Missing, other.State);
+        Assert.True(other.NeedsVerification);
+        var same = Assert.Single(await advisor.RecallAsync(serviced, [online.Kind], false, [answer], CancellationToken.None));
+        Assert.Equal(UpdateAdviceState.Included, same.State);
     }
 
     [Fact]
