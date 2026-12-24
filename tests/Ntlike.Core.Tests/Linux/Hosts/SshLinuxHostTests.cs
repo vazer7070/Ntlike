@@ -130,6 +130,32 @@ public sealed class SshLinuxHostTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(File.ReadAllBytes(big), File.ReadAllBytes(sent));
     }
 
+    /// <summary>Un script finit de lui-même juste après sa réponse : une fin d'entrée envoyée au même moment ferait couper toute la liaison par le serveur.</summary>
+    [Fact]
+    public async Task Scripts_that_end_by_themselves_never_cut_the_connection()
+    {
+        if (!PrivateSshServer.IsUsable)
+        {
+            return;
+        }
+
+        using var server = new PrivateSshServer(_directory);
+        await using var host = new SshLinuxHost(server.Settings("root"), SecretResolver.Basic, server.Work);
+        await using var session = await host.OpenAsync();
+        var answer = new byte[1];
+        for (var i = 0; i < 60; i++)
+        {
+            await using var transport = await host.StreamAsync($"echo o\n: {i}\n", CancellationToken.None);
+            Assert.Equal(1, await transport.Output.ReadAsync(answer));
+            Assert.Equal((byte)'o', answer[0]);
+            Thread.SpinWait(i % 20 * 4000);
+        }
+
+        var lines = new List<string>();
+        Assert.Equal(0, await session.RunAsync(new LinuxScript { Name = "001-essai", Place = LinuxPlace.Host, Body = "echo encore là" }, lines.Add));
+        Assert.Equal(["encore là"], lines);
+    }
+
     [Fact]
     public async Task A_file_already_there_is_used_where_it_is()
     {

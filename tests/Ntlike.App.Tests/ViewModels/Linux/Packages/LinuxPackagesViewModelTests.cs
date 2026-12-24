@@ -259,10 +259,11 @@ public sealed class LinuxPackagesViewModelTests : IDisposable
             _host.Session.LoadPreset(new Preset { System = PresetSystem.Linux }, Path.Combine(folder, "poste.ntlike.json"));
             await page.Completion;
             page.Snaps.Added.AddPaths!(files);
+            _host.Dialogs.FilesToOpen.Enqueue(files[2]);
+            page.Snaps.Added.Actions[1].Command.Execute(null);
 
-            var separator = OperatingSystem.IsWindows() ? '\\' : '/';
             Assert.Equal(["code", "firefox", "hello"], Options.Snaps.Install.Select(s => s.Name));
-            Assert.Equal([$"{{preset}}{separator}code_190.assert", null, null], Options.Snaps.Install.Select(s => s.Assertion));
+            Assert.Equal([@"{preset}\code_190.assert", null, null], Options.Snaps.Install.Select(s => s.Assertion));
             Assert.All(Options.Snaps.Install, s => Assert.StartsWith("{preset}", s.File));
         }
         finally

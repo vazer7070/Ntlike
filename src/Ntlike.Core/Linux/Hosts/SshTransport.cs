@@ -4,7 +4,7 @@ using Renci.SshNet.Common;
 
 namespace Ntlike.Core.Linux.Hosts;
 
-/// <summary>Commande SSH sur une connexion ouverte. La fermeture de l'entrée arrête la session ; un signal serait refusé à root.</summary>
+/// <summary>Commande SSH sur une connexion ouverte. La fin de son entrée arrête la session ; un signal serait refusé à root.</summary>
 internal sealed class SshTransport : ILinuxTransport
 {
     private readonly SshCommand _command;
@@ -46,26 +46,15 @@ internal sealed class SshTransport : ILinuxTransport
         }
     }
 
-    public void Kill() => Kill(TimeSpan.FromMilliseconds(300));
-
     /// <summary>
-    /// Ferme l'entrée, puis arrête la commande si elle ne finit pas d'elle-même. Un signal envoyé à une commande qui vient de finir
-    /// ferait couper toute la liaison par le serveur, comme une fin d'entrée : d'où l'attente, et rien si elle est finie.
+    /// Ferme le canal, ce qui finit l'entrée de la commande. Lui seul sait s'il est déjà fermé : une fin d'entrée ou un signal envoyés
+    /// pendant que la commande finit d'elle-même feraient couper toute la liaison par le serveur.
     /// </summary>
-    private void Kill(TimeSpan patience)
+    public void Kill()
     {
         try
         {
-            if (Exit.IsCompleted)
-            {
-                return;
-            }
-
-            Input.Dispose();
-            if (!Exit.Wait(patience))
-            {
-                _command.CancelAsync(forceKill: true);
-            }
+            _command.Dispose();
         }
         catch (Exception ex) when (ex is SshException or IOException or InvalidOperationException)
         {
@@ -73,20 +62,7 @@ internal sealed class SshTransport : ILinuxTransport
         }
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        try
-        {
-            await Task.Run(() => Kill(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
-            await Exit.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            // La machine ne répond plus.
-        }
-
-        _command.Dispose();
-    }
+    public async ValueTask DisposeAsync() => await Task.Run(Kill).ConfigureAwait(false);
 
     private async Task<int?> WaitAsync(Task run)
     {
@@ -104,8 +80,6 @@ internal sealed class SshTransport : ILinuxTransport
     /// <summary>Entrée dont une liaison coupée est une erreur d'entrée-sortie, comme pour un tube.</summary>
     private sealed class Writer(Stream inner) : Stream
     {
-        private bool _closed;
-
         public override bool CanRead => false;
 
         public override bool CanSeek => false;
@@ -129,17 +103,6 @@ internal sealed class SshTransport : ILinuxTransport
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
 
         public override void SetLength(long value) => throw new NotSupportedException();
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && !_closed)
-            {
-                _closed = true;
-                Guard(inner.Dispose);
-            }
-
-            base.Dispose(disposing);
-        }
 
         // SSH.NET lève une référence nulle quand la liaison est fermée pendant un envoi.
         private static void Guard(Action action)

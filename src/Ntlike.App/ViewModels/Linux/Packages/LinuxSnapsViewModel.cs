@@ -4,6 +4,7 @@ using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.PostSetup;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Presets;
@@ -90,7 +91,8 @@ public sealed class LinuxSnapsViewModel : LinuxBundleListViewModel
         var name = file[(file.LastIndexOfAny(['\\', '/']) + 1)..];
         var extension = name.LastIndexOf('.') is > 0 and var dot ? name.Length - dot : 0;
         var assertion = file[..^extension] + ".assert";
-        return new LinuxSnap { Name = name[..^extension].Split('_')[0], File = file, Assertion = File.Exists(paths.TryResolve(assertion)) ? assertion : null };
+        var found = paths.TryResolve(assertion) is { } path && File.Exists(LocalPathFileSystem.PathForThisComputer(path));
+        return new LinuxSnap { Name = name[..^extension].Split('_')[0], File = file, Assertion = found ? assertion : null };
     }
 }
 

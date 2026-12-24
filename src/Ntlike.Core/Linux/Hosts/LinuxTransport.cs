@@ -5,7 +5,7 @@ using Ntlike.Core.Execution;
 
 namespace Ntlike.Core.Linux.Hosts;
 
-/// <summary>Programme lancé sur le système Linux, avec son entrée et sa sortie. Fermer l'entrée doit atteindre le programme.</summary>
+/// <summary>Programme lancé sur le système Linux, avec son entrée et sa sortie. Couper la liaison finit l'entrée du programme, qui s'arrête alors.</summary>
 public interface ILinuxTransport : IAsyncDisposable
 {
     Stream Input { get; }

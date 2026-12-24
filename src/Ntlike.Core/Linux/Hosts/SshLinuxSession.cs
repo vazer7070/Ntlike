@@ -132,7 +132,7 @@ internal sealed class SshLinuxSession(LinuxShellHost host, LinuxShellSession she
             free=$(df --output=avail -B1 -- "$(dirname -- "$file")" | tail -n 1)
             if [ "$free" -lt $((size - part)) ]; then echo "Place insuffisante : il manque $(((size - part - free) / 1048576 + 1)) Mo." >&2; exit 1; fi
             echo "{{Mark}}part $part"
-            cat >>"$file.part" || exit 1
+            head -c $((size - part)) >>"$file.part" || exit 1
             if [ "$(stat -c %s -- "$file.part")" != "$size" ]; then echo 'Envoi interrompu.' >&2; exit 1; fi
             touch -d "@$when" -- "$file.part" && mv -f -- "$file.part" "$file" && echo '{{Mark}}done'
             """;
@@ -156,9 +156,13 @@ internal sealed class SshLinuxSession(LinuxShellHost host, LinuxShellSession she
 
         try
         {
-            await CopyAsync(content, transport.Input, position, size, size >= KeepSize ? output : null, cancellationToken).ConfigureAwait(false);
+            // Le script compte les octets : il n'attend pas la fin de l'entrée.
+            if (await CopyAsync(content, transport.Input, position, size, size >= KeepSize ? output : null, cancellationToken).ConfigureAwait(false) < size)
+            {
+                throw new LinuxHostException($"{failure} (fichier raccourci pendant l'envoi)");
+            }
+
             await transport.Input.FlushAsync(cancellationToken).ConfigureAwait(false);
-            transport.Input.Close();
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or Renci.SshNet.Common.SshException)
         {
