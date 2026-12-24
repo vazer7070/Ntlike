@@ -76,9 +76,24 @@ public sealed class LinuxDirectoryScriptTests
                 "ENTRÉE Secret-9",
                 "ARGUMENTS once= dns=1 --unattended --no-ntp --domain=exemple.lan --hostname=pc01.exemple.lan --mkhomedir --enable-dns-updates --force-join --principal=jointeur --ssh-trust-dns",
                 "ENTRÉE Secret-9",
-                "ARGUMENTS once=1 dns= --unattended --no-ntp --domain=exemple.lan --hostname=pc01.exemple.lan --server=ipa.exemple.lan --realm=EXEMPLE.ORG --automount-location=paris --no-sudo --no-ssh --no-sshd --no-dns-sshfp --no-krb5-offline-passwords",
+                "ARGUMENTS once=1 dns= --unattended --no-ntp --domain=exemple.lan --hostname=pc01.exemple.lan --server=ipa.exemple.lan --realm=EXEMPLE.ORG --no-sudo --no-ssh --no-sshd --no-dns-sshfp --no-krb5-offline-passwords",
             ],
             output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd()));
+    }
+
+    /// <summary>Un échec est repris, puis dit ; un emplacement déjà réglé reste.</summary>
+    [NonWindowsFact]
+    public void MountedFoldersAreTriedAgainThenReported()
+    {
+        const string Tools = "sleep() { :; }\nipa-client-automount() { echo \"$*\"; [ \"$FAIL\" = 0 ]; }";
+        const string Call = "ntl_domain domain=exemple.lan automount=paris\nNTL_DOM[found]=ipa.exemple.lan\nntl_ipa_automount";
+        const string Line = "--unattended --server=ipa.exemple.lan --location=paris\n";
+        using var trial = new LinuxStepTrial().WithFile(Sssd, "[domain/exemple.lan]\n");
+        Assert.Equal(Line, trial.InRoot(Tools, "FAIL=0\n" + Call));
+        Assert.Equal(Line + Line + Line + "##ntlike warning Dossiers montés non réglés : paris\n", trial.InRoot(Tools, "FAIL=1\n" + Call));
+
+        trial.WithFile(Sssd, "[domain/exemple.lan]\nipa_automount_location = paris\n");
+        Assert.Empty(trial.InRoot(Tools, "FAIL=1\n" + Call));
     }
 
     [Theory]

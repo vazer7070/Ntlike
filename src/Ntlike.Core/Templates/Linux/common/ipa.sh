@@ -140,7 +140,6 @@ ntl_ipa_enroll() {
     [ -z "${NTL_DOM[server]:-}" ] || options+=("--server=${NTL_DOM[server]}")
     [ -z "${NTL_DOM[realm]:-}" ] || options+=("--realm=${NTL_DOM[realm]}")
     [ -z "${NTL_DOM[authority]:-}" ] || options+=("--ca-cert-file=$(ntl_domain_authority_file)")
-    [ -z "${NTL_DOM[automount]:-}" ] || options+=("--automount-location=${NTL_DOM[automount]}")
     if ntl_domain_is homes; then options+=(--mkhomedir); fi
     # Hors du poste lui-même, l'adresse serait celle de la machine qui construit : SSSD l'écrira dans le DNS au premier démarrage.
     if ntl_domain_is dynamicDns && ntl_live; then dns=1 options+=(--enable-dns-updates); fi
@@ -208,10 +207,25 @@ ntl_ipa_renew() {
     return "$code"
 }
 
+# Dossiers montés à la demande. ipa-client-install le ferait, mais tairait un échec, et chercherait l'ordinateur sous le nom du noyau.
+ntl_ipa_automount() {
+    local try code=0
+    [ -n "${NTL_DOM[automount]:-}" ] || return 0
+    for try in 1 2 3; do
+        if grep -q '^ipa_automount_location' /etc/sssd/sssd.conf; then return 0; fi
+        code=0
+        ipa-client-automount --unattended "--server=${NTL_DOM[found]}" "--location=${NTL_DOM[automount]}" || code=$?
+        [ "$code" -ne 0 ] || return 0
+        [ "$try" -eq 3 ] || sleep 5
+    done
+    ntl_warn "Dossiers montés non réglés : ${NTL_DOM[automount]}"
+}
+
 # ntl_ipa_settings : choix du preset, dans les fichiers qu'ipa-client-install vient d'écrire.
 ntl_ipa_settings() {
     local file=/etc/sssd/sssd.conf users groups servers=()
     [ -e "$file" ] || return 0
+    ntl_ipa_automount
     NTL_DOM[domain]=$(sed -n 's/^domain *= *//p' /etc/ipa/default.conf | sed -n 1p)
     # Debian et Ubuntu démarrent chaque service à la demande : la liste du fichier les mettrait en échec.
     if [ -n "$(find /etc/systemd/system -name sssd-nss.socket -print -quit 2>/dev/null)" ]; then
