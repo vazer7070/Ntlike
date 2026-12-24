@@ -13,6 +13,11 @@ public sealed class LinuxPackageIndexStore(string folder)
     /// <summary>Au-delà, les listes les plus anciennes sont effacées.</summary>
     private const int MaxFiles = 20;
 
+    /// <summary>Dernière liste lue : une vérification relancée à chaque modification ne la relit pas.</summary>
+    private (string Path, DateTime Date, bool IsPartial, LinuxPackageIndex Index)? _last;
+
+    private readonly Lock _sync = new();
+
     /// <summary>Dossier des données de l'application (<c>%LOCALAPPDATA%\NTLike\Linux\Paquets</c>).</summary>
     public static string DefaultFolder => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "NTLike", "Linux", "Paquets");
@@ -40,10 +45,30 @@ public sealed class LinuxPackageIndexStore(string folder)
     /// <param name="isPartial">L'image n'a pas de système : la liste est celle du support.</param>
     public LinuxPackageIndex? Find(string key, bool isPartial = false)
     {
+        var path = PathOf(key);
         try
         {
-            using var stream = File.OpenRead(PathOf(key));
-            return LinuxPackageIndex.Read(stream, isPartial);
+            var date = File.GetLastWriteTimeUtc(path);
+            lock (_sync)
+            {
+                if (_last is { } last && last.Path == path && last.Date == date && last.IsPartial == isPartial)
+                {
+                    return last.Index;
+                }
+            }
+
+            LinuxPackageIndex index;
+            using (var stream = File.OpenRead(path))
+            {
+                index = LinuxPackageIndex.Read(stream, isPartial);
+            }
+
+            lock (_sync)
+            {
+                _last = (path, date, isPartial, index);
+            }
+
+            return index;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {

@@ -14,6 +14,7 @@
     </ResourceDictionary>
   </UserControl.Resources>
   <Grid>
+  <Grid Visibility="{Binding Search.IsOpen, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="1.4*" />
       <ColumnDefinition Width="16" />
@@ -73,7 +74,7 @@
     </DockPanel>
     <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Focusable="False">
       <StackPanel Margin="0,0,10,8">
-        <ContentControl Content="{Binding Packages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0" />
+        <ContentControl Content="{Binding Names}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0" />
         <shared:PathListEditorView DataContext="{Binding Files}" Margin="0,14,0,0" />
         <ContentControl Content="{Binding Languages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,14,0,0" />
         <TextBlock Text="Paquets recommandés" Style="{StaticResource LabelText}" />
@@ -84,5 +85,8 @@
         <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding AutomaticChoices}" SelectedValue="{Binding AutomaticUpdates}" AutomationProperties.Name="Mises à jour automatiques du poste" />
       </StackPanel>
     </ScrollViewer>
+  </Grid>
+  <ContentControl Content="{Binding Search}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                  Visibility="{Binding Search.IsOpen, Converter={StaticResource BoolToVisibility}}" />
   </Grid>
 </UserControl>

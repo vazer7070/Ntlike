@@ -1,0 +1,48 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Packages.LinuxPackageNamesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Paquets ajoutés par leur nom (DataContext : LinuxPackageNamesViewModel). -->
+  <StackPanel>
+    <TextBlock Text="{Binding Editor.Header}" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
+    <DockPanel>
+      <Button DockPanel.Dock="Right" Content="Rechercher…" Margin="8,0,0,0" Command="{Binding SearchCommand}" ToolTip="Dans les dépôts de l'image" />
+      <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding Editor.AddCommand}" />
+      <TextBox Text="{Binding Editor.NewItem, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Paquets"
+               ToolTip="Saisissez un nom puis Entrée (plusieurs noms : séparez-les par « ; »)">
+        <TextBox.InputBindings>
+          <KeyBinding Key="Enter" Command="{Binding Editor.AddCommand}" />
+        </TextBox.InputBindings>
+      </TextBox>
+    </DockPanel>
+    <TextBlock Text="{Binding Editor.Error}" Style="{StaticResource ErrorText}" Margin="0,4,0,0" TextWrapping="Wrap"
+               Visibility="{Binding Editor.Error, Converter={StaticResource NullToVisibility}}" />
+    <post:FieldIssueLine DataContext="{Binding Issue}" />
+    <TextBlock Text="{Binding Editor.EmptyText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+               Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+    <ItemsControl ItemsSource="{Binding Rows}" Margin="0,8,0,0" Focusable="False">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Margin="0,1">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" ToolTip="Retirer" AutomationProperties.Name="Retirer"
+                      Command="{Binding DataContext.Editor.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}">
+                <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" />
+              </Button>
+              <TextBlock Text="{Binding Name}" Style="{StaticResource MonoText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+            </DockPanel>
+            <WrapPanel Margin="0,-4,0,2">
+              <post:FieldIssueLine DataContext="{Binding Issue}" Margin="0,0,12,0" />
+              <Button Style="{StaticResource LinkButton}" Padding="0,2" Content="{Binding SuggestionText}"
+                      Command="{Binding DataContext.UseSuggestionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                      Visibility="{Binding Suggestion, Converter={StaticResource NullToVisibility}}" />
+            </WrapPanel>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Button Content="Tout retirer" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,6,0,0" Command="{Binding Editor.ClearCommand}"
+            Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}}" />
+  </StackPanel>
+</UserControl>

@@ -105,11 +105,13 @@ public sealed partial class LinuxPackageAdditionsViewModel : ObservableObject
     private readonly LinuxLines _languages;
     private List<LinuxInstallGroupRow> _allRows = [];
 
-    public LinuxPackageAdditionsViewModel(LinuxPackageChoices choices, AdditionServices services)
+    public LinuxPackageAdditionsViewModel(LinuxPackageChoices choices, AdditionServices services, LinuxSectionChecker checker, LinuxAvailablePackages available)
     {
         _choices = choices ?? throw new ArgumentNullException(nameof(choices));
         ArgumentNullException.ThrowIfNull(services);
         _packages = new LinuxLines(choices, "Paquets", "Aucun paquet", o => o.Packages.Install);
+        Search = new LinuxPackageSearchViewModel(choices.Session, available);
+        Names = new LinuxPackageNamesViewModel(_packages.Editor, choices, checker, available, Search);
         _languages = new LinuxLines(choices, "Langues", "Aucune langue", o => o.Packages.Languages);
         Files = new PathListEditorViewModel(
             () => Options.Files, choices.Changed, services.Dialogs, () => services.Paths.PresetDirectory, value => choices.Problem(p => p.Linux.Packages.Files.Add(value)))
@@ -138,6 +140,12 @@ public sealed partial class LinuxPackageAdditionsViewModel : ObservableObject
     public BulkCollection<LinuxInstallGroupRow> Rows { get; } = [];
 
     public StringListEditorViewModel Packages => _packages.Editor;
+
+    /// <summary>Lignes de <see cref="Packages"/>, avec leurs remarques.</summary>
+    public LinuxPackageNamesViewModel Names { get; }
+
+    /// <summary>Recherche dans les dépôts, par-dessus l'onglet.</summary>
+    public LinuxPackageSearchViewModel Search { get; }
 
     public StringListEditorViewModel Languages => _languages.Editor;
 

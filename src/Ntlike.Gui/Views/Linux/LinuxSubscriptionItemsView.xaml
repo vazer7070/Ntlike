@@ -1,0 +1,19 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxSubscriptionItemsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}">
+  <!-- Services, dépôts ou modules d'un éditeur (DataContext : LinuxSubscriptionItems). -->
+  <Border Style="{StaticResource CardBorder}">
+    <StackPanel>
+      <ContentControl Content="{Binding Editor}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      <post:FieldIssueLine DataContext="{Binding Issue.Issue}" />
+      <Grid Margin="0,8,0,0" Visibility="{Binding HasKnown, Converter={StaticResource BoolToVisibility}}">
+        <ComboBox ItemsSource="{Binding Known}" DisplayMemberPath="Label" SelectionChanged="OnKnownSelected" infra:ComboBoxWheel.PassThrough="True"
+                  AutomationProperties.Name="Modèles" />
+        <TextBlock Text="Modèles" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False" />
+      </Grid>
+    </StackPanel>
+  </Border>
+</UserControl>

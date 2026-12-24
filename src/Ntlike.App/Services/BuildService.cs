@@ -8,6 +8,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Linux.Execution;
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Media;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
@@ -48,6 +49,7 @@ public sealed class BuildService
     private readonly IRegistryEditor? _registry;
     private readonly ISecretResolver _secrets;
     private readonly IPlanInputs _inputs;
+    private readonly LinuxPackageIndexStore? _linuxPackages;
     private readonly IServiceProvider? _services;
     private readonly IOnlineUpdateResolver? _onlineUpdates;
     private readonly IDriverPackResolver? _driverPacks;
@@ -64,7 +66,8 @@ public sealed class BuildService
         IPlanInputs? inputs = null,
         IServiceProvider? services = null,
         IOnlineUpdateResolver? onlineUpdates = null,
-        IDriverPackResolver? driverPacks = null)
+        IDriverPackResolver? driverPacks = null,
+        LinuxPackageIndexStore? linuxPackages = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -75,6 +78,7 @@ public sealed class BuildService
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
         _registry = registry;
         _inputs = inputs ?? PhysicalPlanInputs.Instance;
+        _linuxPackages = linuxPackages ?? services?.GetService(typeof(LinuxPackageIndexStore)) as LinuxPackageIndexStore;
         _services = services;
         _onlineUpdates = onlineUpdates ?? services?.GetService(typeof(IOnlineUpdateResolver)) as IOnlineUpdateResolver;
         _driverPacks = driverPacks ?? services?.GetService(typeof(IDriverPackResolver)) as IDriverPackResolver;
@@ -445,6 +449,7 @@ public sealed class BuildService
     private BuildPlan Build(Preset preset, BuildRequest request, PresetValidationContext? validationContext, ISecretResolver secrets, bool isPreview, IPlanInputs? inputs = null)
     {
         var recorder = new RecordingSecretResolver(secrets);
+        request.LinuxPackages ??= request.LinuxImage is { } image ? _linuxPackages?.Find(image, preset) : null;
         var plan = new PlanBuilder(_tools, inputs ?? _inputs)
             .Build(preset, request, recorder, validationContext ?? PresetValidationContexts.FromCatalogs(request));
         Origins.AddOrUpdate(plan, new PlanOrigin(recorder, isPreview));

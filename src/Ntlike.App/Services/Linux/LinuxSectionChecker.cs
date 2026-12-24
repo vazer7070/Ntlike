@@ -2,6 +2,7 @@ using Ntlike.App.Services.Desktop;
 using Ntlike.App.Services.Integrate;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Domain;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Software;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -10,18 +11,18 @@ using Ntlike.Core.Validation;
 namespace Ntlike.App.Services.Linux;
 
 /// <summary>Contrôle des sections Linux d'un preset pour leurs pages : celui de la construction, plus les fichiers absents de l'ordinateur.</summary>
-public sealed class LinuxSectionChecker(IPlanInputs inputs)
+public sealed class LinuxSectionChecker(IPlanInputs inputs, LinuxPackageIndexStore packages)
 {
     /// <summary>Remarques, sans les simples informations ; le preset est copié, les fichiers sont cherchés hors du fil de l'interface.</summary>
     public async Task<IReadOnlyList<ValidationIssue>> CheckAsync(ProjectSession session, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(session);
         var request = AnalysisRequest.FromSession(session, session.Preset);
-        var context = new PresetValidationContext { LinuxImage = session.LinuxImage };
+        var image = session.LinuxImage;
         return await Task.Run<IReadOnlyList<ValidationIssue>>(
             () =>
             [
-                .. PresetValidator.Validate(request.Preset, context).Where(i => i.Severity != IssueSeverity.Info && i.Path?.StartsWith("linux.", StringComparison.Ordinal) == true),
+                .. PresetValidator.Validate(request.Preset, new PresetValidationContext { LinuxImage = image, LinuxPackages = image is null ? null : packages.Find(image, request.Preset) }).Where(i => i.Severity != IssueSeverity.Info && i.Path?.StartsWith("linux.", StringComparison.Ordinal) == true),
                 .. Missing(request.Preset.Linux, request.Paths, cancellationToken),
             ],
             cancellationToken).WaitAsync(cancellationToken);

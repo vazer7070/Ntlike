@@ -5,6 +5,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.PostSetup;
+using Ntlike.App.ViewModels.Linux.Packages;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Linux.FirstBoot;
@@ -23,6 +24,9 @@ public enum LinuxSoftwareOrigin
     /// <summary>Adresse https, ou chemin d'un fichier.</summary>
     Address,
 
+    /// <summary>Paquet des dépôts de l'image.</summary>
+    Package,
+
     Flatpak,
 
     Snap,
@@ -37,11 +41,13 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
     private readonly IPlanInputs _inputs;
     private readonly IReadOnlyList<ISecretProtector> _protectors;
     private readonly LinuxSectionCheck _check;
+    private readonly LinuxAvailablePackages _available;
     private bool _isActive;
     private CancellationTokenSource? _hash;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NewTextPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(IsRepositoryOrigin))]
     private LinuxSoftwareOrigin _origin;
 
     [ObservableProperty]
@@ -60,7 +66,8 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
         IDialogService dialogs,
         IPlanInputs inputs,
         BusyService busy,
-        IEnumerable<ISecretProtector> protectors)
+        IEnumerable<ISecretProtector> protectors,
+        LinuxAvailablePackages available)
         : base(session)
     {
         _dialogs = dialogs;
@@ -79,6 +86,9 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
             },
             OnEdited);
         Catalog = new LinuxSoftwareCatalogViewModel(session, OnAddedFromCatalog);
+        _available = available ?? throw new ArgumentNullException(nameof(available));
+        Search = new LinuxPackageSearchViewModel(session, available);
+        available.Changed += (_, _) => Check(TimeSpan.Zero);
         NetworkTimeout = _check.Track(
             "linux.firstBoot.networkTimeoutSeconds",
             new("Attente du réseau (secondes)", () => FirstBoot.NetworkTimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), TextFieldViewModel.Number(v => FirstBoot.NetworkTimeoutSeconds = v), OnEdited));
@@ -115,13 +125,25 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
 
     public LinuxSoftwareCatalogViewModel Catalog { get; }
 
+    /// <summary>Recherche dans les dépôts, par-dessus l'onglet.</summary>
+    public LinuxPackageSearchViewModel Search { get; }
+
+    /// <summary>La saisie désigne des paquets des dépôts.</summary>
+    public bool IsRepositoryOrigin => Origin == LinuxSoftwareOrigin.Package;
+
     public IReadOnlyList<Choice<LinuxSoftwareOrigin>> Origins { get; } =
-        Choices.ForEnum<LinuxSoftwareOrigin>(o => o == LinuxSoftwareOrigin.Address ? "Adresse ou fichier" : o.ToString());
+        Choices.ForEnum<LinuxSoftwareOrigin>(o => o switch
+        {
+            LinuxSoftwareOrigin.Address => "Adresse ou fichier",
+            LinuxSoftwareOrigin.Package => "Paquet des dépôts",
+            _ => o.ToString(),
+        });
 
     public string NewTextPlaceholder => Origin switch
     {
         LinuxSoftwareOrigin.Flatpak => "org.videolan.VLC ; org.gimp.GIMP",
         LinuxSoftwareOrigin.Snap => "code ; slack",
+        LinuxSoftwareOrigin.Package => "htop ; vlc",
         _ => "https://exemple.fr/outil.deb",
     };
 
@@ -208,6 +230,17 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
         }
     }
 
+    /// <summary>Le premier paquet choisi est celui de l'élément ; les autres sont ajoutés avec le même moment.</summary>
+    Task ILinuxSoftwareHost.SearchSourceAsync(LinuxSoftwareItemViewModel item)
+    {
+        var model = (LinuxSoftwareItem)item.Model;
+        return Search.OpenAsync(LinuxSoftwareModule.IsIdentifier(model) ? model.Source : model.Name, IsAdded, packages =>
+        {
+            item.SetSourcePackage(packages[0].Name);
+            Add(packages.Skip(1).Select(p => FromRepository(p.Name, model.Moment)));
+        });
+    }
+
     async Task ILinuxSoftwareHost.ComputeHashAsync(LinuxSoftwareItemViewModel item)
     {
         if (Paths.Resolve(((LinuxSoftwareItem)item.Model).Source) is not { } path)
@@ -260,14 +293,27 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
         NewText = string.Empty;
         Add(parts.Select(p => Origin switch
         {
+            LinuxSoftwareOrigin.Package => FromRepository(p),
             LinuxSoftwareOrigin.Snap => new LinuxSoftwareItem { Name = p, Kind = LinuxSoftwareKind.Snap, Source = p, Moment = LinuxMoment.FirstBoot },
             LinuxSoftwareOrigin.Flatpak => new LinuxSoftwareItem { Name = p.Split(':', '.')[^1], Kind = LinuxSoftwareKind.Flatpak, Source = p.Contains(':', StringComparison.Ordinal) ? p : "flathub:" + p },
             _ => FromAddress(Paths.MakePortable(IntegrationPaths.Clean(p))),
         }));
     }
 
+    /// <summary>Cherche ce qui est saisi dans les dépôts de l'image.</summary>
+    [RelayCommand]
+    private Task SearchPackagesAsync() => Search.OpenAsync(NewText, IsAdded, packages =>
+    {
+        NewText = string.Empty;
+        Add(packages.Select(p => FromRepository(p.Name)));
+    });
+
     [RelayCommand(CanExecute = nameof(IsHashing))]
     private void CancelHash() => _hash?.Cancel();
+
+    private bool IsAdded(string name) => Software.Exists(i => i is { Kind: LinuxSoftwareKind.Package } && i.Source.Trim() == name);
+
+    private static LinuxSoftwareItem FromRepository(string name, LinuxMoment moment = LinuxMoment.Image) => new() { Name = name, Kind = LinuxSoftwareKind.Package, Source = name, Moment = moment };
 
     private static LinuxSoftwareItem FromAddress(string source)
     {
@@ -327,7 +373,22 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
 
     private Task Check(TimeSpan delay) => _isActive ? _check.Start(delay) : Task.CompletedTask;
 
-    private void ShowIssues(IReadOnlyList<ValidationIssue> issues) => List.SetIssues(issues.Select(Locate).OfType<LocatedIssue>());
+    private void ShowIssues(IReadOnlyList<ValidationIssue> issues)
+    {
+        List.SetIssues(issues.Select(Locate).OfType<LocatedIssue>());
+        _ = SuggestAsync(issues.Where(i => i.Code == "NTL-LPKG-114").Select(i => i.Path).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>Propose le nom le plus proche des dépôts à côté d'un nom introuvable.</summary>
+    private async Task SuggestAsync(HashSet<string?> unknown)
+    {
+        var index = unknown.Count > 0 ? await _available.FindAsync() : null;
+        foreach (var item in List.Items.OfType<LinuxSoftwareItemViewModel>())
+        {
+            var model = (LinuxSoftwareItem)item.Model;
+            item.Source.Suggestion = unknown.Contains($"linux.software.items[{Software.IndexOf(model)}].source") ? index?.Nearest(model.Source, 1).FirstOrDefault() : null;
+        }
+    }
 
     private LocatedIssue? Locate(ValidationIssue issue) =>
         ItemPath().Match(issue.Path!) is { Success: true } match && int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) is var index && index < Software.Count

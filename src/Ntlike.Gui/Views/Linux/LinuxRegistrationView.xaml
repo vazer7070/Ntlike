@@ -1,0 +1,65 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.LinuxRegistrationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:linux="clr-namespace:Ntlike.Gui.Views.Linux"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Abonnement à l'éditeur (DataContext : LinuxRegistrationViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Desktop/DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid Margin="0,0,8,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Border Grid.ColumnSpan="3" Style="{StaticResource CardBorder}">
+        <!-- L'étiquette du premier champ a déjà sa marge. -->
+        <StackPanel Margin="0,-8,0,0">
+          <post:FieldIssueLine DataContext="{Binding Issue.Issue}" Margin="0,8,0,0" />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="12" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Visibility="{Binding ShowPublishers, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Text="Éditeur" Style="{StaticResource LabelText}" />
+              <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Publishers}" SelectedValue="{Binding Publisher}" AutomationProperties.Name="Éditeur" />
+            </StackPanel>
+          </Grid>
+          <StackPanel Visibility="{Binding ShowKey, Converter={StaticResource BoolToVisibility}}">
+            <post:SecretFieldView DataContext="{Binding Key}" />
+            <post:FieldIssueLine DataContext="{Binding KeyIssue.Issue}" />
+          </StackPanel>
+          <post:TextFieldView DataContext="{Binding Organization}" />
+          <post:TextFieldView DataContext="{Binding Account}" />
+          <StackPanel Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVisibility}}">
+            <post:SecretFieldView DataContext="{Binding Password}" />
+            <post:FieldIssueLine DataContext="{Binding PasswordIssue.Issue}" />
+          </StackPanel>
+          <post:TextFieldView DataContext="{Binding Email}" />
+          <post:TextFieldView DataContext="{Binding Server}" />
+          <post:TextFieldView DataContext="{Binding ServerCertificate}" />
+          <StackPanel Visibility="{Binding ShowWhen, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Moment" Style="{StaticResource LabelText}" />
+            <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Times}" SelectedValue="{Binding When}" AutomationProperties.Name="Moment" />
+            <post:FieldIssueLine DataContext="{Binding WhenIssue.Issue}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <linux:LinuxSubscriptionItemsView Grid.Row="1" DataContext="{Binding Enabled}" />
+      <linux:LinuxSubscriptionItemsView Grid.Row="1" Grid.Column="2" DataContext="{Binding Disabled}" />
+    </Grid>
+  </ScrollViewer>
+</UserControl>

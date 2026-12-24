@@ -1,5 +1,3 @@
-using System.IO.Compression;
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Tests.TestSupport;
@@ -14,7 +12,7 @@ public sealed class ImageSearchCommandTests : IDisposable
 {
     private readonly TemporaryDirectory _directory = new();
     private readonly CliTestHost _host = new() { Width = 220 };
-    private readonly ListingHost _linux = new();
+    private readonly FakeLinuxRepositories _linux = new() { Warning = "Dépôt lent." };
     private readonly string _iso;
 
     public ImageSearchCommandTests()
@@ -55,7 +53,7 @@ public sealed class ImageSearchCommandTests : IDisposable
         Assert.Contains("Dépôt lent.", first.Errors);
         Assert.Equal(1, _linux.Sessions);
         var found = JsonDocument.Parse(second.Output).RootElement;
-        Assert.Equal(2, found.GetProperty("count").GetInt32());
+        Assert.Equal(_linux.Packages.Count, found.GetProperty("count").GetInt32());
         Assert.Equal("htop", Assert.Single(found.GetProperty("packages").EnumerateArray()).GetProperty("name").GetString());
 
         Assert.Equal(ExitCodes.Success, _host.Run("image", "search", _iso, "htop", "--refresh").ExitCode);
@@ -88,37 +86,5 @@ public sealed class ImageSearchCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
         Assert.Contains("Ce n'est pas une image Linux", result.Errors);
-    }
-
-    /// <summary>Système qui rend toujours la même liste.</summary>
-    private sealed class ListingHost : ILinuxHost, ILinuxSession
-    {
-        public int Sessions { get; private set; }
-
-        public string Name => "Essai";
-
-        public string? Problem => null;
-
-        public string ScriptCommand(string path) => path;
-
-        public Task<ILinuxSession> OpenAsync(CancellationToken cancellationToken = default)
-        {
-            Sessions++;
-            return Task.FromResult<ILinuxSession>(this);
-        }
-
-        public Task<int> RunAsync(LinuxScript script, Action<string> output, CancellationToken cancellationToken = default)
-        {
-            if (script.HostPaths.TryGetValue("OUTPUT", out var file))
-            {
-                output("##ntlike warning Dépôt lent.");
-                using var zip = new GZipStream(File.Create(file), CompressionLevel.Fastest);
-                zip.Write(Encoding.UTF8.GetBytes("#ntlike 1 2026-12-24T03:44:36Z\nhtop\t3.4\tutils\t2048\tprocessus\nlibreoffice-writer\t26.2\teditors\t0\tword processor\n"));
-            }
-
-            return Task.FromResult(0);
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

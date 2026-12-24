@@ -110,6 +110,9 @@
           </Grid>
         </ScrollViewer>
       </TabItem>
+      <TabItem Header="Abonnement" Visibility="{Binding Registration.IsVisible, Converter={StaticResource BoolToVisibility}}">
+        <ContentControl Content="{Binding Registration}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
     </TabControl>
     <!-- À droite des onglets : aucune ligne perdue. -->
     <ComboBox Width="184" HorizontalAlignment="Right" VerticalAlignment="Top" ItemsSource="{Binding Contents.Targets}" DisplayMemberPath="Name"

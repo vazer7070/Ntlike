@@ -15,7 +15,7 @@ public sealed partial class LinuxPackagesViewModel : PageViewModel
     [ObservableProperty]
     private int _selectedTab;
 
-    public LinuxPackagesViewModel(LinuxPackageChoices choices, LinuxContents contents, AdditionServices services)
+    public LinuxPackagesViewModel(LinuxPackageChoices choices, LinuxContents contents, AdditionServices services, LinuxSectionChecker checker, LinuxAvailablePackages available)
         : base(services.Session)
     {
         _choices = choices ?? throw new ArgumentNullException(nameof(choices));
@@ -23,7 +23,7 @@ public sealed partial class LinuxPackagesViewModel : PageViewModel
         Installed = new LinuxInstalledViewModel(choices);
         Groups = new LinuxRemovalGroupsViewModel(choices);
         Lists = new LinuxPackageListsViewModel(choices);
-        Additions = new LinuxPackageAdditionsViewModel(choices, services);
+        Additions = new LinuxPackageAdditionsViewModel(choices, services, checker, available);
         Snaps = new LinuxSnapsViewModel(choices, services);
         Flatpaks = new LinuxFlatpaksViewModel(choices, services);
         contents.PropertyChanged += (_, _) => OnPropertyChanged(nameof(HasSeveralTargets));
@@ -57,9 +57,13 @@ public sealed partial class LinuxPackagesViewModel : PageViewModel
     public LinuxFlatpaksViewModel Flatpaks { get; }
 
     /// <summary>Fin des lectures et des calculs en cours.</summary>
-    internal Task Completion => Task.WhenAll(_choices.Completion, Installed.Completion, Groups.Completion);
+    internal Task Completion => Task.WhenAll(_choices.Completion, Installed.Completion, Groups.Completion, Additions.Names.Checking);
 
-    public override Task OnActivatedAsync() => _choices.ActivateAsync();
+    public override Task OnActivatedAsync() => Task.WhenAll(_choices.ActivateAsync(), Additions.Names.ActivateAsync());
 
-    public override void OnDeactivated() => _choices.Deactivate();
+    public override void OnDeactivated()
+    {
+        _choices.Deactivate();
+        Additions.Names.Deactivate();
+    }
 }

@@ -31,6 +31,8 @@
       </StackPanel>
     </Grid>
     <post:TextFieldView DataContext="{Binding Source}" />
+    <Button Content="Rechercher dans les dépôts…" Style="{StaticResource FieldLink}" Command="{Binding SearchCommand}"
+            Visibility="{Binding CanSearch, Converter={StaticResource BoolToVisibility}}" />
     <CheckBox Content="Copier tout le dossier" Style="{StaticResource DetailCheck}" IsChecked="{Binding CopyWholeFolder}"
               Visibility="{Binding LocalSource, Converter={StaticResource BoolToVisibility}}" />
     <CheckBox Content="Télécharger pendant la construction" Style="{StaticResource DetailCheck}" IsChecked="{Binding Embed}"

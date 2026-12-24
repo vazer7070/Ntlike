@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Linux.Registration;
@@ -55,6 +56,7 @@ public sealed class LinuxRegistrationOptions
     public LinuxRegistrationTime When { get; set; }
 
     /// <summary>Vrai si la section contient autre chose que ses valeurs par défaut.</summary>
-    internal bool HasContent => Key is not null || Password is not null || Enable.Count + Disable.Count > 0
+    [JsonIgnore]
+    public bool HasContent => Key is not null || Password is not null || Enable.Count + Disable.Count > 0
         || new[] { Organization, Account, Email, Server, ServerCertificate }.Any(v => !string.IsNullOrWhiteSpace(v));
 }

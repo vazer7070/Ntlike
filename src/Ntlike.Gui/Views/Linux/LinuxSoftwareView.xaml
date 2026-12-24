@@ -7,10 +7,14 @@
              Focusable="False">
   <TabControl>
     <TabItem Header="Installation">
-      <DockPanel Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+      <Grid>
+      <DockPanel Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
+                 Visibility="{Binding Search.IsOpen, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
           <Button Content="Fichiers…" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Command="{Binding BrowseFilesCommand}" />
           <Button Content="Dossier…" Margin="0,0,16,0" Command="{Binding BrowseFolderCommand}" ToolTip="Ajouter chaque logiciel d'un dossier" />
+          <Button DockPanel.Dock="Right" Content="Rechercher…" Margin="8,0,0,0" Command="{Binding SearchPackagesCommand}" ToolTip="Dans les dépôts de l'image"
+                  Visibility="{Binding IsRepositoryOrigin, Converter={StaticResource BoolToVisibility}}" />
           <Button DockPanel.Dock="Right" Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddTextCommand}" />
           <ComboBox Width="150" Margin="0,0,8,0" ItemsSource="{Binding Origins}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Origin}"
                     AutomationProperties.Name="Origine" />
@@ -36,6 +40,9 @@
           </ScrollViewer>
         </Grid>
       </DockPanel>
+      <ContentControl Content="{Binding Search}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                      Visibility="{Binding Search.IsOpen, Converter={StaticResource BoolToVisibility}}" />
+      </Grid>
     </TabItem>
     <TabItem Header="Catalogue">
       <linux:LinuxSoftwareCatalogView DataContext="{Binding Catalog}" />

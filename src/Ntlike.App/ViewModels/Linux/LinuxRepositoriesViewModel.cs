@@ -10,12 +10,14 @@ using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Security;
 
 namespace Ntlike.App.ViewModels.Linux;
 
 /// <summary>Dépôts de paquets, leurs clés et leurs miroirs (<c>linux.repositories</c>).</summary>
 public sealed partial class LinuxRepositoriesViewModel : PageViewModel
 {
+    private const int RegistrationTab = 4;
     private readonly LinuxPackageChoices _choices;
     private readonly AdditionServices _services;
     private readonly LatestTask _loading = new();
@@ -26,7 +28,7 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
     private bool _isStale = true;
     private bool _isRead;
 
-    /// <summary>Onglet : 0 dépôts de l'image, 1 ajouts, 2 miroir et suites, 3 noms et motifs.</summary>
+    /// <summary>Onglet : 0 dépôts de l'image, 1 ajouts, 2 miroir et suites, 3 noms et motifs, 4 abonnement.</summary>
     [ObservableProperty]
     private int _selectedTab;
 
@@ -37,7 +39,7 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
     [ObservableProperty]
     private string _searchText = string.Empty;
 
-    public LinuxRepositoriesViewModel(LinuxPackageChoices choices, LinuxContents contents, AdditionServices services)
+    public LinuxRepositoriesViewModel(LinuxPackageChoices choices, LinuxContents contents, AdditionServices services, LinuxSectionChecker checker, IEnumerable<ISecretProtector> protectors)
         : base(services.Session)
     {
         _choices = choices ?? throw new ArgumentNullException(nameof(choices));
@@ -63,6 +65,14 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
         Disabled = new LinuxLines(choices, "Désactiver", "Aucun dépôt", o => o.Repositories.Disable);
         Enabled = new LinuxLines(choices, "Activer", "Aucun dépôt", o => o.Repositories.Enable);
         _lines = [Suites, Components, Removed, Disabled, Enabled];
+        Registration = new LinuxRegistrationViewModel(services, checker, protectors);
+        Registration.PropertyChanged += (_, _) =>
+        {
+            if (!Registration.IsVisible && SelectedTab == RegistrationTab)
+            {
+                SelectedTab = 0;
+            }
+        };
         choices.OptionsChanged += (_, _) => ShowOptions();
         services.Session.PresetReplaced += (_, _) => Reload();
         contents.Invalidated += (_, _) => Invalidate();
@@ -121,6 +131,9 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
         }
     }
 
+    /// <summary>Abonnement à l'éditeur.</summary>
+    public LinuxRegistrationViewModel Registration { get; }
+
     public LinuxLines Suites { get; }
 
     public LinuxLines Components { get; }
@@ -132,7 +145,7 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
     public LinuxLines Enabled { get; }
 
     /// <summary>Fin des lectures et des examens en cours.</summary>
-    internal Task Completion => Task.WhenAll(_loading.Completion, Added.Inspection);
+    internal Task Completion => Task.WhenAll(_loading.Completion, Added.Inspection, Registration.Checking);
 
     private LinuxRepositoryOptions Options => Session.Preset.Linux.Repositories;
 
@@ -140,6 +153,7 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
     {
         _isActive = true;
         Added.InspectAll();
+        _ = Registration.ActivateAsync();
         return _isStale ? _loading.Start(LoadAsync) : Task.CompletedTask;
     }
 
@@ -147,6 +161,7 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
     {
         _isActive = false;
         Added.CancelInspection();
+        Registration.Deactivate();
     }
 
     private TextFieldViewModel MirrorField(string label, Func<LinuxRepositoryOptions, string?> read, Action<LinuxRepositoryOptions, string?> write, string? placeholder) => new(
@@ -202,6 +217,7 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
             row.Show(LinuxRepositoryEdits.State(Options, row.Repository));
         }
 
+        Registration.OnOptionsChanged();
         OnPropertyChanged(nameof(MirrorBuildOnly));
     }
 
