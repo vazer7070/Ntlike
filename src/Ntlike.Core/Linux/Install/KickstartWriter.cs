@@ -4,6 +4,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Registration;
 
 namespace Ntlike.Core.Linux.Install;
 
@@ -26,6 +27,7 @@ public sealed class KickstartWriter : LinuxAnswerWriter
         Region(text, answers);
         Accounts(text, answers);
         Network(text, answers);
+        LinuxRegistrationAnswers.AddTo(text, answers);
         Source(text, answers);
         text.Title("Disques");
         if (!answers.Storage.IsAsked)
@@ -59,9 +61,9 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             parameters.Add("inst.proxy=" + proxy);
         }
 
-        if (answers.Storage.IsEncrypted)
+        if (answers.Storage.IsEncrypted || LinuxRegistrationAnswers.AreNeeded(answers.Image, answers.Options, answers.Install))
         {
-            // Sans cela, la phrase de passe du disque resterait dans /root/original-ks.cfg.
+            // Sans cela, la phrase de passe du disque ou la clé de l'abonnement resterait dans /root/original-ks.cfg.
             parameters.Add("inst.nosave=all_ks");
         }
 

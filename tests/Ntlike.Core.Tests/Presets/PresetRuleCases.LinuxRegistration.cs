@@ -32,6 +32,9 @@ internal sealed class LinuxRegistrationRuleCases : IRuleCaseSource
         ["LSUB-111 sans autorité"] = LinuxRuleCase.Of("NTL-LSUB-111", Warning, "registration.serverCertificate", l => (Key(l).Organization, l.Registration.Server) = ("exemple", "satellite.exemple.fr"), RedHat),
         ["LSUB-112 sans installeur"] = LinuxRuleCase.Of("NTL-LSUB-112", Warning, "registration.when", l => (Key(l).Organization, l.Registration.When) = ("exemple", LinuxRegistrationTime.Install), RedHatDisk),
         ["LSUB-113 paquets"] = LinuxRuleCase.Of("NTL-LSUB-113", Warning, "packages.install", l => { Key(l).Organization = "exemple"; l.Packages.Install.Add("htop"); }, RedHatDisk),
+        ["LSUB-114 clé lisible"] = LinuxRuleCase.Of("NTL-LSUB-114", Warning, "registration.key", l => { Key(l).Organization = "exemple"; l.Install.Enabled = true; }, RedHat with { Edition = "boot" }),
+        ["LSUB-115 autorité"] = LinuxRuleCase.Of("NTL-LSUB-115", Warning, "registration.serverCertificate",
+            l => { (Key(l).Server, l.Registration.ServerCertificate) = ("rmt.exemple.fr", @"D:\ca.pem"); l.Install.Enabled = true; }, LinuxSamples.Leap16() with { Distribution = "sles", Edition = "online" }),
     };
 
     private static LinuxRegistrationOptions Key(LinuxOptions options)

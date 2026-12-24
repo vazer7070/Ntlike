@@ -94,6 +94,19 @@ public sealed partial class LinuxRegistrationModule : LinuxModule
         }
 
         CheckMoment(context, options, context.Image!, editor);
+        if (LinuxRegistrationAnswers.AreNeeded(context.Image, context.Options))
+        {
+            if (LinuxRegistration.HasKey(options))
+            {
+                context.Warn("NTL-LSUB-114", Root + ".key", $"{LinuxRegistration.KeyName(editor)} lisible sur le support.",
+                    "L'installeur en a besoin pour trouver ses paquets : quiconque tient le support ou lit le dossier PXE peut la lire. Un miroir l'évite.");
+            }
+
+            if (editor == LinuxPublisher.Suse && !string.IsNullOrWhiteSpace(options.Server) && !string.IsNullOrWhiteSpace(options.ServerCertificate))
+            {
+                context.Warn("NTL-LSUB-115", Root + ".serverCertificate", "L'installeur de SUSE ne reçoit pas cette autorité : il peut refuser le serveur.");
+            }
+        }
     }
 
     public override IEnumerable<LinuxStep> Plan(LinuxPlanContext context)
@@ -171,7 +184,7 @@ public sealed partial class LinuxRegistrationModule : LinuxModule
         };
     }
 
-    private const string KeyPurpose = "Clé de l'abonnement";
+    internal const string KeyPurpose = "Clé de l'abonnement";
 
     private static string PasswordPurpose(LinuxRegistrationOptions options) => $"Mot de passe du compte « {options.Account?.Trim()} »";
 

@@ -42,7 +42,7 @@
           </DataGridTemplateColumn>
           <DataGridTextColumn Header="Nom" Width="1.3*" MinWidth="130" Binding="{Binding Name, Mode=OneWay}">
             <DataGridTextColumn.ElementStyle>
-              <Style TargetType="TextBlock" BasedOn="{StaticResource MonoCell}">
+              <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
                 <Setter Property="ToolTip" Value="{Binding Name}" />
               </Style>
             </DataGridTextColumn.ElementStyle>

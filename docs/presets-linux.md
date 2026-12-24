@@ -56,6 +56,8 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 
 Ubuntu Pro, Red Hat (ou Satellite, qui sert aussi AlmaLinux et Rocky), SUSE Linux Enterprise. Un poste déjà enregistré le reste.
 
+Quand l'installation ne trouve ses paquets ou les mises à jour demandées que chez l'éditeur (RHEL « boot », SUSE « Online »), sans miroir, l'enregistrement est écrit dans le fichier de réponses : la clé est alors sur le support. RHEL demande pour cela une clé d'activation, pas un compte.
+
 | Propriété | Rôle |
 |---|---|
 | `key` | Jeton Ubuntu Pro, clé d'activation Red Hat (ou plusieurs séparées par une virgule), code d'enregistrement SUSE. Voir [Secrets](presets.md#secrets). |
@@ -902,6 +904,8 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LSUB-111` | Avertissement | Serveur Satellite sans son autorité de certification. |
 | `NTL-LSUB-112` | Avertissement | Enregistrement à la fin de l'installation d'une image sans installeur : fait au premier démarrage. |
 | `NTL-LSUB-113` | Avertissement | Paquets ajoutés à la construction, avant que les dépôts de l'éditeur s'ouvrent. |
+| `NTL-LSUB-114` | Avertissement | L'installeur a besoin de la clé pour trouver ses paquets : elle est lisible sur le support. |
+| `NTL-LSUB-115` | Avertissement | Autorité de certification que l'installeur de SUSE ne reçoit pas. |
 | `NTL-LSVC-101` | Erreur | Nom d'unité impossible. |
 | `NTL-LSVC-102` | Avertissement | Unité activée et désactivée ou bloquée. |
 | `NTL-LSVC-103` | Avertissement | Service essentiel désactivé ou bloqué. |

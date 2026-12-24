@@ -135,7 +135,7 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
         Choices.ForEnum<LinuxSoftwareOrigin>(o => o switch
         {
             LinuxSoftwareOrigin.Address => "Adresse ou fichier",
-            LinuxSoftwareOrigin.Package => "Paquet des dépôts",
+            LinuxSoftwareOrigin.Package => "Paquet",
             _ => o.ToString(),
         });
 
