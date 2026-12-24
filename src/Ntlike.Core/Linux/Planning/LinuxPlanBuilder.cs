@@ -81,7 +81,6 @@ public static class LinuxPlanBuilder
     /// <summary>Un résultat ne prend jamais la place de l'image ouverte.</summary>
     private static void CheckOutputs(LinuxPlanContext context, LinuxMedia media)
     {
-        var output = context.Options.Output;
         if (!string.IsNullOrWhiteSpace(context.Common.Request.IsoOutputPath) && context.Image.Kind is LinuxImageKind.RootFileSystem or LinuxImageKind.Disk)
         {
             context.Common.AddIssue(
@@ -90,16 +89,24 @@ public static class LinuxPlanBuilder
                 "linux.output.iso", "Utilisez une ISO ou un dossier de support.");
         }
 
-        foreach (var (label, path) in media.Outputs(context).Where(o => IsSameFile(o.Path, context.Common.Request.SourcePath)))
+        foreach (var (label, path) in media.Outputs(context))
         {
             var isIso = label == "ISO";
-            context.Common.AddIssue(
-                IssueSeverity.Error, MediaIssues.OutputIsSource,
-                isIso ? "L'ISO créé remplacerait l'ISO source : choisissez un autre nom." : "Le résultat remplacerait l'image source : choisissez un autre nom.",
-                isIso ? "linux.output.iso.path" : Named(output.Disk.Path, "disk") ?? Named(output.Archive.Path, "archive"),
-                detail: $"Fichier : {path}.");
+            var section = isIso ? "iso" : label.StartsWith("Contenu", StringComparison.Ordinal) ? "content" : label.StartsWith("Disque", StringComparison.Ordinal) ? "disk" : "archive";
+            var property = $"linux.output.{section}.path";
+            if (IsSameFile(path, context.Common.Request.SourcePath))
+            {
+                context.Common.AddIssue(
+                    IssueSeverity.Error, MediaIssues.OutputIsSource,
+                    isIso ? "L'ISO créé remplacerait l'ISO source : choisissez un autre nom." : "Le résultat remplacerait l'image source : choisissez un autre nom.",
+                    property, detail: $"Fichier : {path}.");
+            }
 
-            string? Named(string? chosen, string section) => chosen is { Length: > 0 } && IsSameFile(context.HostPath(chosen), path) ? $"linux.output.{section}.path" : null;
+            // Sous Linux, « D:\… » et « \\serveur\… » partiraient dans un dossier de ce nom, à la racine.
+            if (context.Common.Request.BuildsOnWindows == false && (path is [_, ':', ..] || WinPath.IsUnc(path)))
+            {
+                context.Common.AddIssue(IssueSeverity.Error, "NTL-LIN-003", $"Chemin de Windows, impossible sur cet ordinateur : {ShortText.Path(path, 60)}", property, detail: $"{label} : {path}");
+            }
         }
     }
 

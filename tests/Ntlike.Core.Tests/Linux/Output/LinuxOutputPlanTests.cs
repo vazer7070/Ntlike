@@ -10,6 +10,7 @@ using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
@@ -303,6 +304,59 @@ public sealed class LinuxOutputPlanTests
         {
             Assert.Equal("/srv/x.iso", Script(plan, "linux-iso").HostPaths["OUTPUT"]);
         }
+    }
+
+    /// <summary>Un chemin relatif part du dossier du preset, jamais de la racine ; une adresse et un paquet restent ce qu'ils sont.</summary>
+    [Theory]
+    [InlineData("/home/marie/presets", @"\home\marie\presets\")]
+    [InlineData(@"D:\Presets", @"D:\Presets\")]
+    [InlineData(null, @"\travail\")]
+    public void A_relative_path_starts_from_the_folder_of_the_preset(string? directory, string expected)
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        preset.Linux.Files.Copy.Add(new() { Source = "sous/a.txt", Path = "/etc/a.txt" });
+        preset.Linux.Repositories.Add.Add(new() { Name = "outil", Url = "https://exemple.org/deb", Key = "cles/outil.asc", Fingerprint = new string('A', 40) });
+        preset.Linux.Media.Packages.AddRange(["paquets/outil.deb", "htop"]);
+        (preset.Linux.Output.Archive.Enabled, preset.Linux.Output.Archive.Path) = (true, "../out/x");
+        preset.Linux.Output.Iso.Path = "sortie/";
+        var plan = new PlanBuilder().Build(preset, new BuildRequest
+        {
+            SourcePath = "/images/x.iso",
+            WorkspaceRoot = "/travail",
+            PresetDirectory = directory,
+            LinuxImage = LinuxSamples.UbuntuServer(),
+            BuildsOnWindows = directory?.StartsWith('D') ?? false,
+        });
+
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
+        var paths = plan.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().SelectMany(a => a.Script.HostPaths.Values.Concat(a.Script.Inputs.Select(i => i.HostPath))).ToList();
+        foreach (var path in new[] { @"sous\a.txt", @"cles\outil.asc", @"paquets\outil.deb", @"..\out\x-ubuntu-server.tar.gz", @"sortie\Essai.iso" })
+        {
+            Assert.Contains(expected + path, paths);
+        }
+
+        Assert.All(paths, p => Assert.True(WinPath.IsRooted(p), p));
+    }
+
+    [Theory]
+    [InlineData(@"D:\out\x", false, true)]
+    [InlineData(@"\\srv\images\x", false, true)]
+    [InlineData("/srv/x", false, false)]
+    [InlineData(@"D:\out\x", true, false)]
+    [InlineData(@"D:\out\x", null, false)]
+    public void A_path_of_windows_is_refused_for_a_result_elsewhere(string path, bool? isWindows, bool isRefused)
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        (preset.Linux.Output.Archive.Enabled, preset.Linux.Output.Archive.Path) = (true, path);
+        var plan = new PlanBuilder().Build(preset, new BuildRequest
+        {
+            SourcePath = "/images/racine.tar.gz", WorkspaceRoot = "/travail", BuildsOnWindows = isWindows,
+            LinuxImage = new LinuxImageInfo { Kind = LinuxImageKind.RootFileSystem, Family = LinuxFamily.Debian, Layers = [new LinuxLayer("racine", 2048, 4096)] },
+        });
+
+        var issue = plan.Issues.SingleOrDefault(i => i.Code == "NTL-LIN-003");
+        Assert.Equal(isRefused ? $"Chemin de Windows, impossible sur cet ordinateur : {path}.tar.gz" : null, issue?.Message);
+        Assert.Equal(isRefused ? "linux.output.archive.path" : null, issue?.Path);
     }
 
     private static BuildPlan Plan(LinuxImageInfo image, Action<LinuxOptions> change, string source = "/images/x.iso")

@@ -80,6 +80,9 @@ internal sealed class PreparedContext
 /// <param name="RequireInspection">Une lecture impossible est une erreur (construction) au lieu d'une remarque (aperçu).</param>
 internal sealed record PlanPreparationOptions(SecretMode Secrets, bool InspectSource, bool RequireInspection)
 {
+    /// <summary>Le plan devient un script, peut-être pour un autre ordinateur.</summary>
+    public bool ForScript { get; init; }
+
     /// <summary>Outils inscrits dans le plan ; null = ceux de cet ordinateur.</summary>
     public IToolLocator? Tools { get; init; }
 
@@ -124,6 +127,7 @@ internal sealed class PlanPreparer(
         var request = settings.ToRequest();
         request.WorkspaceRoot = HostPaths.Workspace(settings.Workspace, loaded.Preset, host.IsWindows);
         request.Timestamp = host.Now;
+        request.BuildsOnWindows = options.ForScript ? null : HostPaths.ReadsWindowsPaths(host.IsWindows);
         if (loaded.Preset.System == PresetSystem.Linux)
         {
             ReadLinuxImage(loaded.Preset, request, settings, cancellationToken);

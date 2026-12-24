@@ -84,6 +84,8 @@ yield return new LinuxStep
   sont donc ceux du système, sans préfixe. Une seule écriture sert aux trois.
 - Le corps est court : il appelle des fonctions de `Templates/Linux/common/<sujet>.sh`. Les données passent par `Arguments` ou `LinuxShell.Quote`, jamais par
   une concaténation. Les fichiers de l'ordinateur passent par `Inputs`, les secrets par `Secrets` (entrée standard, `ntl_secrets` en fait des variables).
+- Un chemin de l'ordinateur passe par `context.HostPath` : jetons remplacés, chemin relatif pris dans le dossier du preset. Une propriété qui en contient un
+  a sa ligne dans `PresetValidator.LinuxPaths.cs` (`NTL-PRESET-026` à `028`).
 - Une étape réussit deux fois de suite (idempotente) et ne suppose pas de réseau, sauf `NeedsNetwork`.
 - `LinuxStage.BasePackages` passe après la remise en ordre : une étape placée là ne compte plus sur aucun outil du système, pas même son gestionnaire de paquets.
 - `set -euo pipefail` est actif. Une fonction qui ne trouve pas sa cible appelle `ntl_warn` et continue ; une demande impossible à satisfaire appelle `ntl_fail`.

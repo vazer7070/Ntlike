@@ -4,6 +4,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Linux.Planning;
 
@@ -77,8 +78,16 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
     /// <summary>Secret en clair, à placer dans <see cref="LinuxStep.Secrets"/> ; null, avec une erreur du plan, s'il ne peut être résolu.</summary>
     public string? Secret(SecretValue? secret, string purpose, string path) => Common.ResolveSecret(secret, purpose, path);
 
-    /// <summary>Remplace les jetons d'un chemin de l'ordinateur (<c>{preset}</c>, <c>{workspace}</c>, <c>{output}</c>…).</summary>
-    public string HostPath(string path) => Common.ExpandTokens(path);
+    /// <summary>
+    /// Chemin absolu sur l'ordinateur : jetons remplacés (<c>{preset}</c>, <c>{workspace}</c>, <c>{output}</c>…), chemin relatif pris dans le dossier
+    /// du preset.
+    /// </summary>
+    public string HostPath(string path)
+    {
+        // Rien n'est monté pendant la planification d'une image Linux : {mount} reste tel quel.
+        var expanded = path.Contains("{mount}", StringComparison.OrdinalIgnoreCase) ? path.Trim() : Common.ExpandTokens(path.Trim());
+        return expanded.Length == 0 || WinPath.IsRooted(expanded) ? expanded : WinPath.Combine(Common.ExpandTokens("{preset}"), WinPath.Normalize(expanded));
+    }
 
     /// <summary>Planifie un module pour un système.</summary>
     internal IReadOnlyList<LinuxStep> PlanFor(LinuxTarget target, IEnumerable<LinuxModule> modules)

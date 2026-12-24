@@ -62,6 +62,16 @@ ntl_need_path() {
     path=$(ntl_path "$1")
     [ -e "$path" ] || ntl_missing "Introuvable : $1 (option --map)"
 }
+# Résultat dont le dossier est celui d'un ordinateur Windows : hors de WSL, il faut dire où le mettre.
+ntl_need_place() {
+    local path=${1//\\//} old
+    if [[ $(</proc/sys/kernel/osrelease) == *[Mm]icrosoft* ]]; then return; fi
+    while IFS=$'\t' read -r old _; do
+        old=${old//\\//} old=${old%/}
+        if [ "${path,,}" = "${old,,}" ] || [[ ${path,,} == "${old,,}"/* ]]; then return; fi
+    done <"$NTL_SHARE/maps"
+    ntl_missing "Chemin de Windows : $1 (option --map)"
+}
 ntl_need_ntlike() {
     NTL_NTLIKE=${NTL_NTLIKE:-$(command -v ntlike || true)}
     [ -n "$NTL_NTLIKE" ] || ntl_missing "Programme absent : ntlike (option --ntlike)"

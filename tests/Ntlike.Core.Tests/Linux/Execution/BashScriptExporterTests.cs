@@ -55,7 +55,12 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
             return;
         }
 
-        var script = Export(Plan());
+        var plan = Plan();
+        plan.Steps[1].Actions.Add(new LinuxScriptAction(new LinuxScript
+        {
+            Name = "ailleurs", Place = LinuxPlace.Host, Body = ":", HostPaths = new Dictionary<string, string> { ["OUTPUT"] = @"D:\Images\x.iso" },
+        }));
+        var script = Export(plan);
 
         var (code, list) = Bash($"bash {script} --list");
         Assert.Equal(0, code);
@@ -66,6 +71,7 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(1, code);
         Assert.Contains("Programme absent : programme-inconnu", missing, StringComparison.Ordinal);
         Assert.Contains(@"Introuvable : D:\Fichiers\source.txt (option --map)", missing, StringComparison.Ordinal);
+        Assert.Contains(@"Chemin de Windows : D:\Images\x.iso (option --map)", missing, StringComparison.Ordinal);
         Assert.Contains("Preset introuvable", missing, StringComparison.Ordinal);
         Assert.DoesNotContain("[001/", missing, StringComparison.Ordinal);
         Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail/ntlike").Select(d => Path.GetFileName(d)!));

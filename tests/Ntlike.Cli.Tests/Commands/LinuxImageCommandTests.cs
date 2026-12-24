@@ -153,4 +153,32 @@ public sealed class LinuxImageCommandTests : IDisposable
         Assert.Contains(plan.GetProperty("steps").EnumerateArray(), s => s.GetProperty("title").GetString() == "Création de l'ISO");
         Assert.DoesNotContain("NTL-LMED-116", plan.GetRawText());
     }
+
+    /// <summary>Un fichier à côté du preset est trouvé quel que soit le dossier courant ; un résultat ne part jamais dans un dossier « D: ».</summary>
+    [Fact]
+    public void Paths_of_a_linux_preset_are_those_of_this_computer()
+    {
+        Directory.CreateDirectory(_directory.File("sous"));
+        File.WriteAllText(_directory.File("sous/police.ttf"), "x");
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        preset.Linux.Desktop.Fonts.Add("sous/police.ttf");
+        var file = _directory.Save(preset);
+        var result = _host.Run("plan", file, "--source", _iso);
+        Assert.DoesNotContain("Introuvable", result.Output);
+        Assert.Contains("Chemin relatif : sous/police.ttf", result.Output);
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+
+        preset.Linux.Desktop.Fonts[0] = "sous/absente.ttf";
+        preset.Linux.Output.Iso.Path = @"D:\Images\essai.iso";
+        file = _directory.Save(preset);
+        result = _host.Run("plan", file, "--source", _iso);
+        Assert.Contains("Introuvable : " + _directory.File("sous/absente.ttf"), result.Output);
+        Assert.Contains(@"Chemin de Windows, impossible sur cet ordinateur : D:\Images\essai.iso", result.Output);
+
+        // Le script peut être lancé ailleurs : lui-même demande alors où mettre l'ISO.
+        preset.Linux.Desktop.Fonts.Clear();
+        result = _host.Run("export-script", _directory.Save(preset), "--source", _iso, "-o", _directory.File("x.sh"));
+        Assert.True(result.ExitCode == ExitCodes.Success, result.Output + result.Errors);
+        Assert.Contains(@"ntl_need_place 'D:\Images\essai.iso'", File.ReadAllText(_directory.File("x.sh")));
+    }
 }

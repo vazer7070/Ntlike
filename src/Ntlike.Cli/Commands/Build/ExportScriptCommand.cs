@@ -73,6 +73,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         var online = host.IsWindows ? OnlineUpdateMode.Download : OnlineUpdateMode.Search;
         var options = new PlanPreparationOptions(needsSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false)
         {
+            ForScript = true,
             Tools = scriptTools,
             OnlineUpdates = settings.OnlineUpdates(online),
             DriverPacks = online,

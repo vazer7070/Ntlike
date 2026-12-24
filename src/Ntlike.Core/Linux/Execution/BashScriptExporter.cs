@@ -335,6 +335,10 @@ public sealed partial class BashScriptExporter
                 if (LinuxScript.IsOutput(name))
                 {
                     _produced.Add(path);
+                    if (!WinPath.IsUnder(path, plan.Layout.Root) && (path is [_, ':', ..] || WinPath.IsUnc(path)))
+                    {
+                        _checks.Add("ntl_need_place " + LinuxShell.Quote(path));
+                    }
                 }
                 else
                 {
