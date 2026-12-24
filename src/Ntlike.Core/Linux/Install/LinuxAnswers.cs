@@ -85,6 +85,14 @@ public sealed class LinuxAnswers
     /// <summary>Fichier donné seul, pour une image que NTLike n'a pas refaite : aucune étape ne l'accompagne.</summary>
     internal bool IsAlone { get; }
 
+    /// <summary>Adresse MAC qui désigne une carte, en minuscules et avec « : » ; null pour un nom.</summary>
+    internal static string? Mac(string match) => match.Trim().ToLowerInvariant() is { Length: 17 } text && text.Where((_, i) => i % 3 == 2).All(c => c is ':' or '-') && text.Where((_, i) => i % 3 != 2).All(char.IsAsciiHexDigit)
+        ? text.Replace('-', ':')
+        : null;
+
+    /// <summary>Carte dans un profil de SUSE : son nom, ou un repère que <c>ntl_profile_cards</c> remplace sur le poste.</summary>
+    internal static string CardOf(string match) => Mac(match) is { } mac ? $"@MAC{mac.Replace(":", string.Empty, StringComparison.Ordinal)}@" : match.Trim();
+
     /// <summary>L'écran des comptes est gardé.</summary>
     internal bool AsksAccount => IsAccountAsked(Install);
 

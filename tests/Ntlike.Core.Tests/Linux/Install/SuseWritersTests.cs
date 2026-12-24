@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
+using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Install;
@@ -127,6 +128,46 @@ public sealed class SuseWritersTests
             Assert.Equal((0, string.Empty), (code, text));
             var region = JsonNode.Parse(File.ReadAllText(folder["profile.json"]))!["l10n"]!;
             Assert.Equal((expectedLocale, expectedKeymap), ((string?)region[names.Item1], (string?)region[names.Item2]));
+        }
+    }
+
+    /// <summary>Une adresse MAC n'est pas un nom de carte : NetworkManager la refuse, et Agama tout le profil.</summary>
+    [Fact]
+    public void Card_given_by_its_address_is_found_on_the_machine()
+    {
+        static Action<LinuxOptions> Card(int? vlan) => o => o.Network.Interfaces.Add(new() { Match = "52-54-00-AB-CD-EF", Dhcp = false, Addresses = ["10.0.0.5/24"], Gateways = ["10.0.0.1"], Vlan = vlan });
+        var card = Agama(Card(null))["network"]!["connections"]![0]!;
+        Assert.Equal(("mac-525400abcdef", "52:54:00:ab:cd:ef", null), ((string?)card["id"], (string?)card["macAddress"], (string?)card["interface"]));
+        Assert.Contains("network --device=52:54:00:ab:cd:ef ", Of(LinuxSamples.AlmaLinux(), Card(null)), StringComparison.Ordinal);
+        Assert.DoesNotContain("@MAC", Alone(LinuxSamples.Leap16(), Card(12)), StringComparison.Ordinal);
+        Assert.Contains("\nntl_profile_cards\n", Alone(LinuxSamples.Leap15(), Card(null)), StringComparison.Ordinal);
+        Assert.Contains("\nntl_profile_cards\n", Content(LinuxSamples.Leap16(), Card(12)).Files.Single(f => f.Path == "ntlike/auto.sh").Content, StringComparison.Ordinal);
+        foreach (var isAsked in new[] { false, true })
+        {
+            Assert.Contains("\nntl_profile_cards\n", Of(LinuxSamples.Leap15(), o => { Card(null)(o); o.Install.Layout = isAsked ? LinuxDiskLayout.Ask : LinuxDiskLayout.WholeDisk; }), StringComparison.Ordinal);
+        }
+
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var folder = new TemporaryFolder();
+        foreach (var (name, address, isReal) in new[] { ("br0", "52:54:00:ab:cd:ef", false), ("enp1s0", "52:54:00:00:00:01", true), ("enp7s0", "52:54:00:ab:cd:ef", true) })
+        {
+            folder.Write($"net/{name}/address", address + "\n");
+            Directory.CreateDirectory(folder[isReal ? $"net/{name}/device" : $"net/{name}"]);
+        }
+
+        var functions = LinuxShell.Template("install/suse.sh").Replace("mkdir -p /run/ntlike\n", string.Empty, StringComparison.Ordinal).Replace("/sys/class/net", folder["net"], StringComparison.Ordinal);
+        foreach (var (image, expected) in new[] { (LinuxSamples.Leap16(), new[] { "\"id\": \"enp7s0.12\"", "\"interface\": \"enp7s0.12\"", "\"parent\": \"enp7s0\"" }), (LinuxSamples.Leap15(), ["<name>enp7s0.12</name>", "<etherdevice>enp7s0</etherdevice>", "<device>enp7s0.12</device>"]) })
+        {
+            var profile = folder.Write("auto", Of(image, o => { Card(12)(o); o.Install.Layout = LinuxDiskLayout.Ask; }));
+            var (code, text) = LinuxStepTrial.Bash($"{functions}\nntl_profile='{profile}'\nntl_profile_cards\nntl_profile_write '{folder["profil"]}'");
+            Assert.Equal((0, string.Empty), (code, text));
+            var written = File.ReadAllText(folder["profil"]);
+            Assert.All(expected, e => Assert.Contains(e, written, StringComparison.Ordinal));
+            Assert.DoesNotContain("@MAC5", written, StringComparison.Ordinal);
         }
     }
 

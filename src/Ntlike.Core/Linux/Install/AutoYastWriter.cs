@@ -298,7 +298,8 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         foreach (var link in options.Interfaces.Where(i => i.Match.Trim() is { Length: > 0 } m && !m.Contains('*', StringComparison.Ordinal)))
         {
             var addresses = Values(link.Addresses);
-            var name = link.Vlan is null ? link.Match.Trim() : string.Create(CultureInfo.InvariantCulture, $"{link.Match.Trim()}.{link.Vlan}");
+            var card = LinuxAnswers.CardOf(link.Match);
+            var name = link.Vlan is null ? card : string.Create(CultureInfo.InvariantCulture, $"{card}.{link.Vlan}");
             var isStatic = !link.Dhcp && addresses.Count > 0;
             interfaces.Add(Map(
                 "interface", E("name", name), E("bootproto", link.Dhcp ? "dhcp" : isStatic ? "static" : "none"), E("startmode", "auto"),
@@ -306,7 +307,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
                 isStatic ? E("prefixlen", addresses[0].Split('/') is [_, var prefix] ? prefix : LinuxNetworkAddress.IsIpv6(addresses[0]) ? "64" : "24") : null,
                 addresses.Count > 1 ? Map("aliases", [.. addresses.Skip(1).Select((a, i) => Map(string.Create(CultureInfo.InvariantCulture, $"alias{i}"), E("IPADDR", a.Split('/')[0]), E("PREFIXLEN", a.Split('/') is [_, var length] ? length : "24")))]) : null,
                 link.Mtu is { } mtu ? E("mtu", mtu.ToString(CultureInfo.InvariantCulture)) : null,
-                link.Vlan is { } vlan ? E("etherdevice", link.Match.Trim()) : null,
+                link.Vlan is { } vlan ? E("etherdevice", card) : null,
                 link.Vlan is { } id ? E("vlan_id", id.ToString(CultureInfo.InvariantCulture)) : null));
             routes.AddRange(Values(link.Gateways).Select(g => Map("route", E("destination", "default"), E("gateway", g), E("device", name))));
         }
@@ -442,9 +443,10 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         }
 
         before.Append(AgamaWriter.Lines(install.CommandsBefore));
-        if (!answers.Storage.IsAsked)
+        var hasCard = AgamaWriter.HasMarkedCard(answers);
+        if (!answers.Storage.IsAsked || hasCard)
         {
-            before.Append(LinuxShell.Template("install/suse.sh")).Append("ntl_profile=/tmp/profile/autoinst.xml\n").Append(AgamaWriter.Disks(answers));
+            before.Append(LinuxShell.Template("install/suse.sh")).Append("ntl_profile=/tmp/profile/autoinst.xml\n").Append(hasCard ? "ntl_profile_cards\n" : null).Append(answers.Storage.IsAsked ? null : AgamaWriter.Disks(answers));
             before.Append("ntl_profile_write /tmp/profile/modified.xml\n");
         }
 

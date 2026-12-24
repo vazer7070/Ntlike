@@ -41,6 +41,18 @@ ntl_profile_region() {
     ntl_edits+=(-e "s/\"\(keymap\|keyboard\)\": \"[^\"]*\"/\"\1\": \"$value\"/")
 }
 
+# ntl_profile_cards : nom, sur ce poste, des cartes que le preset désigne par leur adresse MAC.
+ntl_profile_cards() {
+    local mark card name
+    for mark in $(grep -o '@MAC[0-9a-f]*@' "$ntl_profile" | sort -u); do
+        name=absent0
+        for card in /sys/class/net/*; do
+            if [ -e "$card/device" ] && [ "@MAC$(tr -d : <"$card/address")@" = "$mark" ]; then name=${card##*/}; fi
+        done
+        ntl_edits+=(-e "s|$mark|$name|g")
+    done
+}
+
 # ntl_profile_disks NOMBRE DISQUE… : disques choisis, dans l'ordre du preset.
 ntl_profile_disks() {
     local count=$1 number=0 disk

@@ -184,7 +184,7 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             var addresses = Values(link.Addresses);
             var (v4, v6) = (addresses.FirstOrDefault(a => !LinuxNetworkAddress.IsIpv6(a)), addresses.FirstOrDefault(LinuxNetworkAddress.IsIpv6));
             var gateways = Values(link.Gateways);
-            var parts = new List<string?> { "network", KickstartText.Option("device", link.Match) };
+            var parts = new List<string?> { "network", KickstartText.Option("device", LinuxAnswers.Mac(link.Match) ?? link.Match) };
             if (link.Dhcp || v4 is not null)
             {
                 parts.Add(link.Dhcp ? "--bootproto=dhcp" : "--bootproto=static");
