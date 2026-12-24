@@ -115,12 +115,27 @@ public sealed class SuseWritersTests
         Assert.Equal(3, drive["partitions"]!.AsArray().Count);
         Assert.Contains(drive["partitions"]!.AsArray(), p => (string?)p!["id"] == "esp");
 
-        JsonNode Run(string chosen)
+        // Une partition gardée a déjà fait entrer ce disque : il n'y paraît qu'une fois.
+        var kept = Run("sda", "ntl_moves=(DATA /dev/sdb)\n", """{"search": "@DATA@", "filesystem": {"path": "/data"}}""");
+        Assert.Equal(["/dev/sda", "/dev/sdb"], kept["drives"]!.AsArray().Select(d => (string?)d!["search"]));
+        Assert.Equal("boot-disk", (string?)kept["boot"]!["device"]);
+        Assert.Equal("boot-disk", (string?)kept["drives"]![1]!["alias"]);
+        Assert.Contains("@DATA@", kept["drives"]![1]!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("esp", kept["drives"]![1]!.ToJsonString(), StringComparison.Ordinal);
+
+        JsonNode Run(string chosen, string before = "", string? partition = null)
         {
+            var model = Agama(Change);
+            if (partition is not null)
+            {
+                model["storage"]!["drives"]![0]!["partitions"]!.AsArray().Add(JsonNode.Parse(partition));
+            }
+
+            File.WriteAllText(profile, model.ToJsonString());
             const string Fakes = "lsblk() { echo 'disk '; };\n";
             var body = script[script.IndexOf("# ntl_profile_disks", StringComparison.Ordinal)..].Replace("\nntl_profile_product\n", "\n", StringComparison.Ordinal)
                 .Replace("ntl_disk_choose path", $"NTL_DISKS=/dev/{chosen}; : path", StringComparison.Ordinal).Replace("/run/ntlike", folder.Path, StringComparison.Ordinal);
-            var (code, text) = LinuxStepTrial.Bash($"{Fakes}ntl_edits=(-e ''); ntl_boot_number=''; ntl_profile='{profile}'\n{body}");
+            var (code, text) = LinuxStepTrial.Bash($"{Fakes}ntl_edits=(-e ''); ntl_moves=(); ntl_boot=''; ntl_profile='{profile}'\n{before}{body}");
             Assert.True(code == 0, text);
             return JsonNode.Parse(File.ReadAllText(folder.Path + "/profile.json"))!["storage"]!;
         }
