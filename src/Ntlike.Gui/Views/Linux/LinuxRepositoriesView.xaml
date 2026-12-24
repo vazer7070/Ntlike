@@ -59,7 +59,7 @@
       <TabItem Header="{Binding Added.Header}">
         <ContentControl Content="{Binding Added}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
-      <TabItem Header="Miroir et suites">
+      <TabItem Header="Miroirs">
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
           <Grid Margin="0,0,8,0">
             <Grid.ColumnDefinitions>
@@ -115,7 +115,7 @@
       </TabItem>
     </TabControl>
     <!-- À droite des onglets : aucune ligne perdue. -->
-    <ComboBox Width="184" HorizontalAlignment="Right" VerticalAlignment="Top" ItemsSource="{Binding Contents.Targets}" DisplayMemberPath="Name"
+    <ComboBox Width="168" HorizontalAlignment="Right" VerticalAlignment="Top" ItemsSource="{Binding Contents.Targets}" DisplayMemberPath="Name"
               SelectedItem="{Binding Contents.Target}" ToolTip="{Binding Contents.Target.Name}" infra:ComboBoxWheel.PassThrough="True"
               AutomationProperties.Name="Système" Visibility="{Binding HasSeveralTargets, Converter={StaticResource BoolToVisibility}}" />
   </Grid>

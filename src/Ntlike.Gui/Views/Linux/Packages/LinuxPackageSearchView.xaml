@@ -31,7 +31,8 @@
       </StackPanel>
     </DockPanel>
     <Grid>
-      <DataGrid ItemsSource="{Binding Rows}" IsReadOnly="True" MouseDoubleClick="OnDoubleClick" PreviewKeyDown="OnPreviewKeyDown" AutomationProperties.Name="Paquets des dépôts">
+      <DataGrid ItemsSource="{Binding Rows}" IsReadOnly="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="OnDoubleClick" PreviewKeyDown="OnPreviewKeyDown"
+                AutomationProperties.Name="Paquets des dépôts">
         <DataGrid.Columns>
           <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" SortMemberPath="IsChecked">
             <DataGridTemplateColumn.CellTemplate>
@@ -40,7 +41,7 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTextColumn Header="Nom" Width="1.3*" MinWidth="130" Binding="{Binding Name, Mode=OneWay}">
+          <DataGridTextColumn Header="Nom" Width="1.35*" MinWidth="110" Binding="{Binding Name, Mode=OneWay}">
             <DataGridTextColumn.ElementStyle>
               <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
                 <Setter Property="ToolTip" Value="{Binding Name}" />
@@ -55,10 +56,10 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTextColumn Header="Version" Width="*" MinWidth="90" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
-          <DataGridTextColumn Header="Section" Width="0.8*" MinWidth="80" Binding="{Binding Section, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+          <DataGridTextColumn Header="Version" Width="*" MinWidth="80" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+          <DataGridTextColumn Header="Section" Width="1.1*" MinWidth="90" Binding="{Binding Section, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
           <DataGridTextColumn Header="Taille" Width="76" Binding="{Binding SizeText, Mode=OneWay}" SortMemberPath="Size" ElementStyle="{StaticResource RightCell}" />
-          <DataGridTextColumn Header="Résumé" Width="2.4*" MinWidth="140" Binding="{Binding Summary, Mode=OneWay}">
+          <DataGridTextColumn Header="Résumé" Width="2*" MinWidth="100" Binding="{Binding Summary, Mode=OneWay}">
             <DataGridTextColumn.ElementStyle>
               <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
                 <Setter Property="ToolTip" Value="{Binding Summary}" />
