@@ -279,6 +279,32 @@ public sealed class LinuxOutputPlanTests
         Disk = new LinuxDiskInfo(format, 4L << 30) { Partitions = [new DiskPartition(1, 1 << 20, 3L << 30)] },
     };
 
+    /// <summary>« --iso » avec une source qui ne peut pas en donner : une erreur, comme pour Windows.</summary>
+    [Theory]
+    [InlineData(LinuxImageKind.RootFileSystem, true)]
+    [InlineData(LinuxImageKind.Disk, true)]
+    [InlineData(LinuxImageKind.Casper, false)]
+    public void An_iso_asked_for_this_build_needs_a_media(LinuxImageKind kind, bool isRefused)
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        preset.Linux.Output.Iso.Enabled = false;
+        var plan = new PlanBuilder().Build(preset, new BuildRequest
+        {
+            SourcePath = "/images/source",
+            WorkspaceRoot = "/travail",
+            IsoOutputPath = "/srv/x.iso",
+            LinuxImage = new LinuxImageInfo { Kind = kind, Family = LinuxFamily.Debian, Layers = [new LinuxLayer("minimal", 2048, 4096)] },
+        });
+
+        var issue = plan.Issues.SingleOrDefault(i => i.Code == "NTL-ISO-001");
+        Assert.Equal(isRefused ? "Pas d'ISO possible : source n'est pas un support complet." : null, issue?.Message);
+        Assert.Equal(isRefused, plan.HasErrors);
+        if (!isRefused)
+        {
+            Assert.Equal("/srv/x.iso", Script(plan, "linux-iso").HostPaths["OUTPUT"]);
+        }
+    }
+
     private static BuildPlan Plan(LinuxImageInfo image, Action<LinuxOptions> change, string source = "/images/x.iso")
     {
         var plan = LinuxStepTrial.Plan(change, image, source);

@@ -4,6 +4,7 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Pxe;
+using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Deployment;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Linux.FirstBoot;
@@ -55,6 +56,11 @@ public static class LinuxPlanBuilder
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.BeforeBuild));
             var steps = media.Plan(context, Collect(context, [.. LinuxModules.All, new LinuxFogClientModule(), new LinuxNetworkModule()])).ToList();
             CheckOutputs(context, media);
+            if (common.Request.IsoOutputPath is { Length: > 0 })
+            {
+                issues = [.. issues.Where(i => i.Code != LinuxMediaModule.NoResult)];
+            }
+
             plan.Steps.AddRange(context.Downloads.Steps());
             plan.Steps.AddRange(steps);
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
@@ -76,6 +82,14 @@ public static class LinuxPlanBuilder
     private static void CheckOutputs(LinuxPlanContext context, LinuxMedia media)
     {
         var output = context.Options.Output;
+        if (!string.IsNullOrWhiteSpace(context.Common.Request.IsoOutputPath) && context.Image.Kind is LinuxImageKind.RootFileSystem or LinuxImageKind.Disk)
+        {
+            context.Common.AddIssue(
+                IssueSeverity.Error, MediaIssues.IsoWithoutMedia,
+                $"Pas d'ISO possible : {ShortText.Cut(WinPath.GetFileName(context.Common.Request.SourcePath))} n'est pas un support complet.",
+                "linux.output.iso", "Utilisez une ISO ou un dossier de support.");
+        }
+
         foreach (var (label, path) in media.Outputs(context).Where(o => IsSameFile(o.Path, context.Common.Request.SourcePath)))
         {
             var isIso = label == "ISO";

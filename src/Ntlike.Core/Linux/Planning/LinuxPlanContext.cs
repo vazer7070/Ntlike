@@ -34,6 +34,9 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
     /// <summary>Étapes de la fin de l'installation, pour les résultats qui sont un système installé (disque, image FOG).</summary>
     public IReadOnlyList<LinuxStep> InstallSteps { get; internal set; } = [];
 
+    /// <summary>Une ISO est à faire : le preset la produit, ou elle est demandée pour cette construction (<c>--iso</c>).</summary>
+    public bool HasIso => Options.Output.Iso.Enabled || !string.IsNullOrWhiteSpace(Common.Request.IsoOutputPath);
+
     /// <summary>Fichiers https téléchargés avant l'ouverture de l'image.</summary>
     public LinuxDownloads Downloads { get; } = new(common);
 

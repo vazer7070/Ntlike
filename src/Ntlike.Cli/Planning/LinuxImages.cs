@@ -54,8 +54,9 @@ internal static class LinuxImages
     /// <param name="source">Fichier ou dossier donné à la commande.</param>
     /// <param name="advice">Ce qui convient à une image Linux.</param>
     /// <param name="cancellationToken">Annulation.</param>
+    /// <param name="message">Raison du refus.</param>
     /// <exception cref="CliException">Image Linux.</exception>
-    public static void Refuse(IHostEnvironment host, string source, string advice, CancellationToken cancellationToken)
+    public static void Refuse(IHostEnvironment host, string source, string advice, CancellationToken cancellationToken, string message = "Commande réservée aux images Windows.")
     {
         LinuxImageInfo? image;
         try
@@ -69,7 +70,7 @@ internal static class LinuxImages
 
         if (image is not null)
         {
-            throw new CliException(ExitCodes.InvalidArguments, "Commande réservée aux images Windows.", advice);
+            throw new CliException(ExitCodes.InvalidArguments, message, advice);
         }
     }
 

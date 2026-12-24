@@ -131,6 +131,7 @@ internal sealed class PlanPreparer(
         else
         {
             ImageArguments.ToIndexes(settings.Editions);
+            RefuseLinuxImage(settings, request, cancellationToken);
             request.KnownImages = (await ReadImagesAsync(request, options, notes, progress, cancellationToken).ConfigureAwait(false)).ToList();
         }
 
@@ -185,6 +186,7 @@ internal sealed class PlanPreparer(
         else
         {
             ImageArguments.ToIndexes(settings.Editions);
+            RefuseLinuxImage(settings, request, cancellationToken);
             request.KnownImages = (await ReadImagesAsync(request, options, notes, progress, cancellationToken).ConfigureAwait(false)).ToList();
         }
 
@@ -232,6 +234,16 @@ internal sealed class PlanPreparer(
             preset.Linux.Image.Variants.AddRange(request.LinuxImage is { } image
                 ? LinuxImages.Select(image, settings.Editions, request.SourcePath).Select(v => v.Id)
                 : settings.Editions);
+        }
+    }
+
+    /// <summary>Reconnue sans Windows ni droits, avant une lecture par DISM qui, ici, peut être impossible.</summary>
+    private void RefuseLinuxImage(PresetSourceSettings settings, BuildRequest request, CancellationToken cancellationToken)
+    {
+        if (settings.Source is { Length: > 0 } source)
+        {
+            LinuxImages.Refuse(
+                host, request.SourcePath, $"Preset adapté : ntlike preset new --source {CommandLine.Quote(source)} -o <FICHIER>", cancellationToken, "Image Linux avec un preset Windows.");
         }
     }
 

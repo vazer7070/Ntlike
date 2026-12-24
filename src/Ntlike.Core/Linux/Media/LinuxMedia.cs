@@ -56,7 +56,7 @@ public abstract class LinuxMedia
     /// <summary>ISO et son contenu, quand ils sont demandés.</summary>
     protected static IReadOnlyList<(string Label, string Path)> IsoOutputs(LinuxPlanContext context) =>
     [
-        .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", IsoPath(context)) } : [],
+        .. context.HasIso ? new[] { ("ISO", IsoPath(context)) } : [],
         .. context.Options.Output.Content.Enabled ? new[] { ("Contenu de l'ISO", LinuxOutputFiles.ContentPath(context)) } : [],
     ];
 
@@ -146,7 +146,8 @@ public abstract class LinuxMedia
     protected static IEnumerable<PlanStep> BuildIso(LinuxPlanContext context, string? label = null, string? complete = null)
     {
         var (iso, extra) = (context.Options.Output.Iso, context.Options.Output.Content);
-        if (!iso.Enabled && !extra.Enabled)
+        var hasIso = context.HasIso;
+        if (!hasIso && !extra.Enabled)
         {
             yield break;
         }
@@ -155,7 +156,7 @@ public abstract class LinuxMedia
         var path = IsoPath(context);
         var paths = new Dictionary<string, string> { ["SOURCE"] = context.Common.Request.SourcePath };
         var output = "$NTL_SESSION/content.iso";
-        if (iso.Enabled)
+        if (hasIso)
         {
             (paths["OUTPUT"], output) = (path, "$OUTPUT");
         }
@@ -163,7 +164,7 @@ public abstract class LinuxMedia
         var step = Host(
             context, null, "iso", "Création de l'ISO", PlanPhase.Iso,
             context.HostScript("iso", $"ntl_build_iso \"$SOURCE\" \"{output}\" {LinuxShell.Quote(label ?? iso.Label)}{(complete is null ? string.Empty : $"\n{complete} \"{output}.partial\"")}", new Dictionary<string, string>(paths)),
-            iso.Enabled ? [path] : []);
+            hasIso ? [path] : []);
         yield return new PlanStep
         {
             Id = step.Id,
@@ -171,7 +172,7 @@ public abstract class LinuxMedia
             Phase = step.Phase,
             IsLongRunning = true,
             Actions = step.Actions,
-            DiskSpace = iso.Enabled && context.Image.Layers.Sum(l => l.Size) is > 0 and var size ? [new DiskSpaceNeed(path, size)] : [],
+            DiskSpace = hasIso && context.Image.Layers.Sum(l => l.Size) is > 0 and var size ? [new DiskSpaceNeed(path, size)] : [],
         };
         var deliver = $"ntl_deliver_iso \"$SOURCE\" \"{output}\"{(iso.Check ? string.Empty : " --unchecked")}";
         IReadOnlyList<string> lines = iso.Check ? ["Démarrage, sommes, systèmes, menus, dépôt"] : ["Sans contrôle"];
@@ -183,7 +184,7 @@ public abstract class LinuxMedia
             lines = [.. lines, LinuxOutputFiles.ContentPath(context)];
         }
 
-        yield return Host(context, null, "check", iso.Enabled ? "Contrôle de l'ISO" : "Contenu de l'ISO", PlanPhase.Iso, context.HostScript("check", deliver, paths), lines);
+        yield return Host(context, null, "check", hasIso ? "Contrôle de l'ISO" : "Contenu de l'ISO", PlanPhase.Iso, context.HostScript("check", deliver, paths), lines);
     }
 }
 

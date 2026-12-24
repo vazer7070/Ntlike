@@ -125,4 +125,32 @@ public sealed class LinuxImageCommandTests : IDisposable
         Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
         Assert.Contains("Index invalide : Professionnel", result.Errors);
     }
+
+    [Theory]
+    [InlineData("plan")]
+    [InlineData("validate")]
+    [InlineData("export-script")]
+    public void A_linux_image_is_refused_for_a_windows_preset(string command)
+    {
+        string[] output = command == "export-script" ? ["-o", _directory.File("x.ps1")] : [];
+
+        var result = _host.Run([command, _directory.Save(TestPresets.Simple()), "--source", _iso, .. output]);
+
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("Image Linux avec un preset Windows.", result.Errors);
+        Assert.Contains("ntlike preset new --source " + _iso, result.Errors);
+    }
+
+    /// <summary>« --iso » vaut une demande d'ISO, comme pour Windows.</summary>
+    [Fact]
+    public void An_iso_asked_for_this_build_is_made_even_if_the_preset_has_none()
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        preset.Linux.Output.Iso.Enabled = false;
+
+        var plan = JsonDocument.Parse(_host.Run("plan", _directory.Save(preset), "--source", _iso, "--iso", _directory.File("voulue.iso"), "--json").Output).RootElement;
+
+        Assert.Contains(plan.GetProperty("steps").EnumerateArray(), s => s.GetProperty("title").GetString() == "Création de l'ISO");
+        Assert.DoesNotContain("NTL-LMED-116", plan.GetRawText());
+    }
 }
