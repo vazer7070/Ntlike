@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
@@ -115,6 +116,32 @@ public sealed class LinuxAnswers
     /// <summary>Empreinte du mot de passe d'un compte du preset ; null sans mot de passe.</summary>
     internal string? HashOf(LinuxAccount account) => LinuxAccounts.PasswordHash(
         _context, account.Password, LinuxAccounts.Purpose(account.Name), string.Create(CultureInfo.InvariantCulture, $"linux.identity.accounts[{Options.Identity.Accounts.IndexOf(account)}].password"));
+
+    /// <summary>Fichier donné seul : commandes qui créent, dans le système installé, le compte que l'installeur refuse ; null sans lui.</summary>
+    internal string? AccountScript()
+    {
+        if (!IsAlone || Refused is not { } account)
+        {
+            return null;
+        }
+
+        var name = LinuxShell.Quote(account.Name);
+        var groups = account.Groups.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).Concat(account.Administrator || account.PasswordlessSudo ? ["wheel"] : []).Distinct(StringComparer.Ordinal);
+        List<string> lines =
+        [
+            $"set -- -m -s {LinuxShell.Quote(string.IsNullOrEmpty(account.Shell) ? "/bin/bash" : account.Shell)} -c {LinuxShell.Quote(string.IsNullOrWhiteSpace(account.FullName) ? account.Name : account.FullName)}"
+                + (account.Uid is { } uid ? string.Create(CultureInfo.InvariantCulture, $" -u {uid}") : null) + (account.Home is { Length: > 0 } home ? " -d " + LinuxShell.Quote(home) : null),
+            $"if cut -d: -f1 /etc/group | grep -qxF {name}; then set -- \"$@\" -g {name}; fi",
+            $"useradd \"$@\" -- {name} || useradd --badname \"$@\" -- {name}",
+        ];
+        if (HashOf(account) is { } hash)
+        {
+            lines.Add($"printf '%s:%s\\n' {name} {LinuxShell.Quote(hash)} | chpasswd -e");
+        }
+
+        lines.AddRange(groups.Select(LinuxShell.Quote).Select(g => $"groupadd -rf {g}; usermod -aG {g} -- {name}"));
+        return string.Join('\n', lines) + "\n";
+    }
 
     /// <summary>Empreinte du mot de passe de root ; null sans mot de passe.</summary>
     public string? RootHash() => LinuxAccounts.PasswordHash(_context, Options.Identity.RootPassword, LinuxAccounts.Purpose("root"), "linux.identity.rootPassword");

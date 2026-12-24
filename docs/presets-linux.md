@@ -704,6 +704,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-122` | Erreur | L'installeur de Debian, de Linux Mint et des anciens Ubuntu Desktop ne sait pas créer de volume ZFS. |
 | `NTL-LINS-123` | Erreur | L'installeur de l'image ne sait pas créer de RAID. |
 | `NTL-LINS-124` | Avertissement | Disque du chargeur de démarrage sans effet en UEFI (AutoYaST, archinstall). |
+| `NTL-LINS-125` | Erreur | Compte dont le nom n'a que des chiffres : Fedora, openSUSE, SUSE et Arch le refusent. |
 | `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
 | `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |

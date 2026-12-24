@@ -73,6 +73,14 @@ public sealed partial class LinuxInstallModule : LinuxModule
             }
         }
 
+        for (var i = 0; context.Image is { } target && i < context.Options.Identity.Accounts.Count; i++)
+        {
+            if (context.Options.Identity.Accounts[i].Name is { } name && InstallerNames.IsImpossible(target, name))
+            {
+                context.Error("NTL-LINS-125", PresetPath.Index("linux.identity.accounts", i) + ".name", $"Compte « {name} » : cette distribution refuse un nom fait de chiffres seulement.");
+            }
+        }
+
         if (!install.Enabled)
         {
             return;

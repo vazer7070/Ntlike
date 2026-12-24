@@ -48,6 +48,7 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-122 ZFS, Mint"] = LinuxRuleCase.Of("NTL-LINS-122", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.Mint()),
         ["LINS-122 ZFS d'un profil"] = LinuxRuleCase.Of("NTL-LINS-122", Error, "install.profiles[0]", l => Enable(l).Profiles.Add(new() { Name = "Salle", FileSystem = "zfs" }), LinuxSamples.DebianInstaller()),
         ["LINS-123 RAID"] = LinuxRuleCase.Of("NTL-LINS-123", Error, "install.raid", l => { Enable(l).Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); }, LinuxSamples.Mint()),
+        ["LINS-125 chiffres"] = LinuxRuleCase.Of("NTL-LINS-125", Error, "identity.accounts[0].name", l => l.Identity.Accounts.Add(new() { Name = "1234", Password = Secret() }), LinuxSamples.Arch()),
         ["LINS-130 données aléatoires"] = LinuxRuleCase.Of(
             "NTL-LINS-130", Warning, "install.eraseDisk", l => { Enable(l).EraseDisk = true; l.Install.DiskPassphrase = Secret(); }, LinuxSamples.UbuntuServer()),
         ["LINS-131 premier démarrage"] = LinuxRuleCase.Of("NTL-LINS-131", Warning, "install.oem", l => Enable(l).Oem = true, LinuxSamples.UbuntuServer()),

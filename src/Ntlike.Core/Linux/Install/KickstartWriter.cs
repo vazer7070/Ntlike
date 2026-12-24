@@ -288,6 +288,11 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             text.Section("pre --interpreter=/bin/bash --log=/tmp/ntlike-pre.log", before + host + storage);
         }
 
+        if (answers.AccountScript() is { } account)
+        {
+            text.Section("post --interpreter=/bin/bash", account);
+        }
+
         if (answers.Install.Updates == true)
         {
             text.Section("post --log=/var/log/ntlike-updates.log", "dnf -y upgrade || true");

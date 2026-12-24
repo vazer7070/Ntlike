@@ -376,6 +376,11 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             scripts.Add((JsonNode)Script("ntlike-zone.sh", $"ln -sfn -- {LinuxShell.Quote("/usr/share/zoneinfo/" + zone)} /etc/localtime\n", true));
         }
 
+        if (answers.AccountScript() is { } account)
+        {
+            scripts.Add((JsonNode)Script("ntlike-account.sh", account, true));
+        }
+
         if (answers.Install.Oem)
         {
             scripts.Add((JsonNode)Script("ntlike-oem.sh", OemScript, true));

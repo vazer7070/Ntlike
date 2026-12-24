@@ -455,6 +455,11 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             chroot.Add(Script("ntlike-updates.sh", Repositories(answers) + AgamaWriter.Update, true));
         }
 
+        if (answers.AccountScript() is { } account)
+        {
+            chroot.Add(Script("ntlike-account.sh", account, true));
+        }
+
         if (install.Oem)
         {
             chroot.Add(Script("ntlike-oem.sh", AgamaWriter.OemScript, true));
