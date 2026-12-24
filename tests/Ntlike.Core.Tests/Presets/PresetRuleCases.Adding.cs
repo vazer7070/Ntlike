@@ -61,11 +61,13 @@ internal sealed class AddingRuleCases : IRuleCaseSource
         ["ADD-237 même carte"] = Add("NTL-ADD-237", Warning, "networkAdapters[1].match", a => a.NetworkAdapters.AddRange([new() { Match = "00-aa-22-33-44-55" }, new() { Match = "00:AA:22:33:44:55" }])),
         ["ADD-238 jonction avant l'adresse"] = new("NTL-ADD-238", Warning, p =>
         {
+            p.Unattend.Enabled = true;
             p.Domain = new() { Mode = DomainJoinMode.Unattend, Domain = "corp.contoso.local", Username = "jonction", Password = SecretValue.FromPlain("x") };
             p.Additions.NetworkAdapters.Add(new() { Match = "Eth*", DnsServers = { "10.0.0.1" } });
         }, "additions.networkAdapters[0].match"),
         ["ADD-239 fragment"] = new("NTL-ADD-239", Warning, p =>
         {
+            p.Unattend.Enabled = true;
             p.Unattend.Fragments.Add(new() { Name = "Carte", Xml = "<component name=\"Microsoft-Windows-TCPIP\"><Interfaces><Interface><Identifier>Ethernet</Identifier></Interface></Interfaces></component>" });
             p.Additions.NetworkAdapters.Add(new() { Match = "ethernet", Metric = 5 });
         }, "additions.networkAdapters[0].match"),

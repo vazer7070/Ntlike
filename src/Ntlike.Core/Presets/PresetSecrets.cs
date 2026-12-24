@@ -78,6 +78,13 @@ public static partial class PresetSecrets
             return string.IsNullOrWhiteSpace(ssid) ? "Clé d'un réseau Wi-Fi" : $"Clé du réseau Wi-Fi « {ssid} »";
         }
 
+        match = NetworkDrivePassword().Match(path);
+        if (match.Success)
+        {
+            var account = Item(preset.Additions?.NetworkDrives, match)?.Account;
+            return string.IsNullOrWhiteSpace(account) ? "Mot de passe d'un lecteur réseau" : $"Mot de passe du lecteur réseau de « {account} »";
+        }
+
         match = PostSetupArguments().Match(path);
         if (match.Success)
         {
@@ -105,6 +112,9 @@ public static partial class PresetSecrets
 
     [GeneratedRegex(@"^additions\.wifiProfiles\[(\d+)\]\.key$", RegexOptions.CultureInvariant)]
     private static partial Regex WifiKey();
+
+    [GeneratedRegex(@"^additions\.networkDrives\[(\d+)\]\.password$", RegexOptions.CultureInvariant)]
+    private static partial Regex NetworkDrivePassword();
 
     [GeneratedRegex(@"^postSetup\.(?<2>software|scripts)\[(?<1>\d+)\]\.secretArguments$", RegexOptions.CultureInvariant)]
     private static partial Regex PostSetupArguments();

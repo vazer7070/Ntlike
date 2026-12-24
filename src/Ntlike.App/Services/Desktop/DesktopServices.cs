@@ -15,5 +15,6 @@ public static class DesktopServices
         services.TryAddSingleton<IconFiles>();
         services.TryAddSingleton<AdditionInspector>();
         services.TryAddSingleton<AdditionServices>();
+        services.TryAddSingleton<ILocalNetwork, LocalNetwork>();
     }
 }

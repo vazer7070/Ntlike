@@ -8,7 +8,7 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Additions;
 
-/// <summary>Cartes réseau, serveur mandataire et lecteurs réseau.</summary>
+/// <summary>Cartes réseau, proxy et lecteurs réseau.</summary>
 internal static partial class AdditionChecks
 {
     public static IEnumerable<ValidationIssue> Adapter(NetworkAdapterAddition item, string path)
@@ -129,7 +129,7 @@ internal static partial class AdditionChecks
     {
         if (Has(item.Server) && !ProxyServers().IsMatch(item.Server!.Trim()))
         {
-            yield return Error(AdditionPresetIssues.ProxyServer, path + ".server", $"Serveur mandataire invalide : {Quote(item.Server)}.", "Forme attendue : proxy:3128, ou http=proxy:3128;https=proxy:3129.");
+            yield return Error(AdditionPresetIssues.ProxyServer, path + ".server", $"Proxy invalide : {Quote(item.Server)}.", "Forme attendue : proxy:3128, ou http=proxy:3128;https=proxy:3129.");
         }
 
         if (Has(item.AutoConfigUrl) && !(Uri.TryCreate(item.AutoConfigUrl!.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "file"))
@@ -145,7 +145,7 @@ internal static partial class AdditionChecks
 
         if (exceptions.Count > 0 && !Has(item.Server))
         {
-            yield return Warning(AdditionPresetIssues.ProxyExceptionsUseless, path + ".exceptions", "Exceptions sans effet : aucun serveur mandataire.");
+            yield return Warning(AdditionPresetIssues.ProxyExceptionsUseless, path + ".exceptions", "Exceptions sans effet : aucun proxy.");
         }
     }
 

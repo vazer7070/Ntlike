@@ -34,7 +34,7 @@ function Invoke-NtlSetting([string]$Label, [scriptblock]$Action) {
 
 function Invoke-NtlNetsh([string]$Arguments, [switch]$Optional) {
     $ntlWords = $Arguments.Split(' ')
-    $ntlOutput = (& netsh.exe $ntlWords | Out-String).Trim()
+    $ntlOutput = (& netsh.exe @ntlWords | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -and -not $Optional) { throw ('netsh ' + $Arguments + ' : ' + $ntlOutput) }
 }
 

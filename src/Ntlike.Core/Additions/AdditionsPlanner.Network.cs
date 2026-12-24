@@ -8,7 +8,7 @@ using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Additions;
 
-/// <summary>Cartes réseau, serveur mandataire et lecteurs réseau.</summary>
+/// <summary>Cartes réseau, proxy et lecteurs réseau.</summary>
 public static partial class AdditionsPlanner
 {
     private sealed partial class Builder
@@ -78,14 +78,14 @@ public static partial class AdditionsPlanner
             {
                 // Stratégie « Paramètres machine de serveur proxy » : les réglages de l'ordinateur remplacent ceux de chaque compte.
                 operations.Add(RegistryOperation.SetDword(@"HKLM\SOFTWARE\Policies" + Settings, "ProxySettingsPerUser", 0));
-                AddHook("Serveur mandataire", "Proxy", order: -80, secret: false, PostSetupHookStage.Early, ("ntlProxy", new PsObject(
+                AddHook("Proxy", "Proxy", order: -80, secret: false, PostSetupHookStage.Early, ("ntlProxy", new PsObject(
                     ("Server", server),
                     ("Exceptions", exceptions.Length == 0 ? null : exceptions),
                     ("AutoConfigUrl", script),
                     ("Settings", JsonSerializer.Serialize(new { Proxy = server ?? string.Empty, ProxyBypass = exceptions, AutoconfigUrl = script ?? string.Empty, AutoDetect = false })))));
             }
 
-            _registry.Add(operations, "additions.proxy", forwardSlashIsSeparator: false, comment: "Serveur mandataire");
+            _registry.Add(operations, "additions.proxy", forwardSlashIsSeparator: false, comment: "Proxy");
         }
 
         private void AddNetworkDrives(IReadOnlyList<NetworkDriveAddition> items)

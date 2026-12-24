@@ -105,7 +105,7 @@ Les propriétés absentes prennent leur valeur par défaut : ce preset se conten
 | `registry` | Réglages du catalogue, fichiers .reg et opérations de registre personnalisées. |
 | `services` | Mode de démarrage et suppression des services. |
 | `settings` | Langue, fuseau horaire, édition, associations d'applications, menu Démarrer, apparence, informations OEM, fichiers à copier. |
-| `additions` | Certificats, Wi-Fi, pare-feu, variables, services, tâches, raccourcis, polices, imprimantes, stratégies, alimentation. |
+| `additions` | Certificats, Wi-Fi, cartes et lecteurs réseau, proxy, pare-feu, variables, services, tâches, raccourcis, polices, imprimantes, stratégies, alimentation. |
 | `commands` | Commandes libres exécutées pendant la construction. |
 | `unattend` | Fichier de réponses (`autounattend.xml` du support, `unattend.xml` de l'image). |
 | `domain` | Groupe de travail ou jonction au domaine. |
@@ -277,6 +277,9 @@ Une opération de registre (`registry.operations[]`) comprend :
 |---|---|
 | `certificates` | Certificats : `path` (.cer, .crt, .pem, .p7b ou .pfx), `store` (`root`, `intermediateAuthority`, `trustedPublisher`, `trustedPeople`, `disallowed`, `personal`), `password` (secret, .pfx), `enabled`. |
 | `wifiProfiles` | Réseaux Wi-Fi : `ssid`, `security` (`open`, `wpa2Personal`, `wpa3Personal`), `key` (secret), `hidden`, `autoConnect`, ou `profileFile` (profil exporté par `netsh wlan export profile key=clear`), `enabled`. |
+| `networkAdapters` | Cartes réseau : voir plus bas. |
+| `proxy` | Proxy : `server` (`proxy:3128`, ou une adresse par protocole : `http=proxy:3128;https=proxy:3129`), `exceptions` (`*.contoso.com`, `10.*`, `<local>` pour les noms sans point), `autoConfigUrl` (script de configuration automatique), `scope` (`machine` : tous les comptes et les services, sans que l'utilisateur puisse le changer ; `newAccounts` : réglage de départ des nouveaux comptes). |
+| `networkDrives` | Lecteurs réseau de tous les utilisateurs : voir plus bas. |
 | `hosts` | Lignes du fichier `hosts` : `address`, `names`, `enabled`. |
 | `firewallRules` | Règles du pare-feu : `name`, `direction` (`inbound`, `outbound`), `action` (`allow`, `block`), `protocol` (`any`, `tcp`, `udp`, `icmpV4`, `icmpV6`), `localPorts`, `remotePorts`, `remoteAddresses`, `program`, `service`, `profiles` (`domain`, `private`, `public`, `all`), `enabled`. |
 | `environmentVariables` | Variables de l'ordinateur : `name`, `value`, `mode` (`set`, `append` pour `Path`, `remove`), `enabled`. |
@@ -293,6 +296,66 @@ Certificats, `hosts`, pare-feu, variables, services, raccourcis, polices, strat�
 locale ne prend pas en charge, ne sont pas reprises : un avertissement les nomme.
 Fichiers .pfx, Wi-Fi, tâches, imprimantes, alimentation et stratégies de sécurité (`GptTmpl.inf`, `audit.csv`) sont appliqués
 pendant la post-installation, avant les logiciels ; les fichiers qui contiennent un secret sont ensuite supprimés du poste.
+
+**Cartes réseau** (`networkAdapters`). Une valeur absente laisse le réglage de Windows.
+
+| Propriété | Contenu |
+|---|---|
+| `match` | Nom (`Ethernet`), motif du nom ou du modèle (`Intel*`) ou adresse MAC ; absent : première carte connectée. |
+| `computers` | Postes concernés : nom, numéro de série ou adresse MAC, motifs acceptés ; vide : tous. |
+| `dhcp` | Adresse IPv4 automatique (défaut). Avec `addresses`, la carte a les deux. |
+| `addresses`, `gateways`, `dnsServers` | Adresses fixes avec leur préfixe (`192.168.1.10/24`), passerelles et serveurs DNS, IPv4 et IPv6. |
+| `dnsSuffix` | Suffixe DNS de la connexion. |
+| `metric`, `mtu`, `vlan` | Priorité de la carte (1 à 9999, la plus petite l'emporte), MTU, numéro de VLAN si le pilote le permet. |
+| `newName` | Nouveau nom de la carte. |
+| `category` | Type du réseau : `keep`, `private`, `public`. |
+| `disableIpv6`, `disableNetBios`, `wakeOnLan`, `enabled` | IPv6 et NetBIOS coupés, réveil par le réseau, ligne active. |
+
+Les lignes sont lues dans l'ordre et une carte ne reçoit que la première qui la désigne. Une adresse fixe ou un nouveau nom ne
+sert qu'à une carte, connectée de préférence. Exemple pour deux postes :
+
+```json
+"networkAdapters": [
+  { "match": "00-11-22-33-44-55", "dhcp": false, "addresses": ["192.168.1.10/24"], "gateways": ["192.168.1.1"], "dnsServers": ["192.168.1.2"] },
+  { "computers": ["CAISSE-02"], "dhcp": false, "addresses": ["192.168.1.11/24"], "gateways": ["192.168.1.1"], "dnsServers": ["192.168.1.2"] }
+]
+```
+
+Comment les cartes sont réglées, selon le déploiement :
+
+| Déploiement | Moyen |
+|---|---|
+| Fichier de réponses écrit par NTLike : ISO, clé USB, WDS, kit réseau, disque virtuel, image FOG jamais démarrée, sysprep du kit de capture | Le script `C:\Windows\Setup\NTLike\Network\Adapters.ps1`, lancé pendant l'installation (passe specialize), puis au début de la post-installation. |
+| Aucun fichier de réponses, ou un fichier personnalisé | Le même script, au début de la post-installation. |
+| `domain.mode` à `unattend` | En plus, l'adresse et les serveurs DNS dans le fichier de réponses (`Microsoft-Windows-TCPIP`, `Microsoft-Windows-DNS-Client`), car Windows joint le domaine avant de lancer un script. Seule une carte désignée par son nom exact ou son adresse MAC, sans `computers`, peut y être écrite (`NTL-ADD-238` pour les autres). |
+
+Le script passe avant une jonction faite par la post-installation. Pendant l'installation, il ne connaît le nom d'un poste que
+si le fichier de réponses le donne ; un nom posé plus tard par NTLike est connu au second passage, un nom donné par le client FOG
+ne l'est pas : désignez alors les postes par leur adresse MAC ou leur numéro de série. Une carte réglée dans la passe specialize
+d'un fragment (`unattend.fragments`) garde les réglages du fragment. Journaux : `NetworkAdapters.log`, dans le dossier de
+`postSetup.logDirectory`, puis celui de la post-installation.
+
+**Proxy** (`proxy`). Avec `machine`, la stratégie « Paramètres machine de serveur proxy » (`ProxySettingsPerUser`)
+est posée dans l'image, puis `netsh winhttp` règle les services pendant la post-installation. Les services ne suivent
+`autoConfigUrl` qu'à partir de Windows 11 et de Windows Server 2022. Windows n'enregistre ni compte ni mot de passe de serveur
+mandataire.
+
+**Lecteurs réseau** (`networkDrives`).
+
+| Propriété | Contenu |
+|---|---|
+| `letter`, `path` | Lettre et dossier partagé (`\\serveur\partage`, `\\serveur\%USERNAME%$`) ou adresse WebDAV (`https://…`). |
+| `label` | Nom affiché dans l'Explorateur, pour un dossier partagé. |
+| `account`, `password` | Compte commun et son mot de passe (secret) ; sans compte, chacun se connecte avec le sien. |
+| `mode` | `everySession` : à chaque ouverture de session ; `once` : une fois par utilisateur, qui peut ensuite retirer le lecteur. |
+| `enabled` | Ligne active. |
+
+La tâche planifiée `\NTLike\NetworkDrives` connecte les lecteurs dans la session de chaque utilisateur, compte créé plus tard et
+compte du domaine compris. Elle ne retarde pas l'ouverture de session : elle attend le serveur cinq minutes, et recommence à chaque
+connexion à un réseau. Un lecteur réseau déjà connecté sur la même lettre est remplacé, un disque du poste jamais. Journal :
+`%LOCALAPPDATA%\NTLike\NetworkDrives.log`. Le mot de passe d'un compte commun est chiffré sur le poste, mais tout utilisateur du
+poste peut le retrouver : donnez à ce compte la lecture seule. Il ne peut pas être relu sur une copie du poste faite par une
+capture : ajoutez alors les lecteurs avec le compte de chacun.
 
 ### `commands` : commandes libres
 
@@ -705,6 +768,7 @@ Propriétés qui contiennent un secret :
 | `domain.machinePassword` | Mot de passe d'un compte ordinateur créé à l'avance (avec `domain.unsecureJoin`). |
 | `additions.certificates[].password` | Mot de passe d'un certificat (`.pfx`). |
 | `additions.wifiProfiles[].key` | Clé d'un réseau Wi-Fi. |
+| `additions.networkDrives[].password` | Mot de passe du compte commun d'un lecteur réseau. |
 | `postSetup.software[].secretArguments`, `postSetup.scripts[].secretArguments` | Arguments secrets d'un logiciel ou d'un script. |
 | `deployment.fog.apiToken`, `deployment.fog.userToken`, `deployment.fog.oAuthClientSecret` | Jetons et secret OAuth 2 de l'API FOG. |
 | `deployment.fog.agentEnrollmentToken` | Jeton d'inscription de l'agent FOG. |
@@ -1228,6 +1292,28 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-ADD-200` | Erreur | Chemin de stratégie vide. |
 | `NTL-ADD-210` | Erreur | Durée d'alimentation négative ou trop grande. |
 | `NTL-ADD-220` | Erreur | Apparence : image .jpg, .png ou .bmp attendue. |
+| `NTL-ADD-230` | Erreur | Carte réseau : adresse MAC invalide. |
+| `NTL-ADD-231` | Erreur | Adresse fixe invalide ou sans préfixe (`192.168.1.10/24`). |
+| `NTL-ADD-232` | Erreur | Passerelle ou serveur DNS : adresse IP attendue. |
+| `NTL-ADD-233` | Erreur | Suffixe DNS, nouveau nom de carte ou poste invalide. |
+| `NTL-ADD-234` | Erreur | Métrique, MTU ou VLAN hors limites. |
+| `NTL-ADD-235` | Avertissement | La même adresse fixe serait donnée à tous les postes. |
+| `NTL-ADD-236` | Avertissement | Passerelle hors du réseau de la carte. |
+| `NTL-ADD-237` | Avertissement | Carte déjà réglée par une ligne précédente. |
+| `NTL-ADD-238` | Avertissement | Le fichier de réponses joint le domaine avant que cette carte ne soit réglée. |
+| `NTL-ADD-239` | Avertissement | Un fragment du fichier de réponses règle déjà cette carte et l'emporte. |
+| `NTL-ADD-240` | Erreur | Proxy invalide : `proxy:3128` attendu, sans compte. |
+| `NTL-ADD-241` | Erreur | Adresse du script de configuration automatique invalide. |
+| `NTL-ADD-242` | Erreur | Exception du proxy vide, ou avec une espace, `;` ou un guillemet. |
+| `NTL-ADD-243` | Avertissement | Exceptions sans proxy. |
+| `NTL-ADD-245` | Erreur | Lecteur réseau : une lettre attendue. |
+| `NTL-ADD-246` | Erreur | Lecteur réseau : `\\serveur\partage` ou adresse http(s) attendu. |
+| `NTL-ADD-247` | Avertissement | Compte sans mot de passe, ou mot de passe sans compte. |
+| `NTL-ADD-248` | Avertissement | Les utilisateurs du poste pourront lire le mot de passe du compte commun. |
+| `NTL-ADD-249` | Avertissement | Lettre déjà utilisée par une ligne précédente : lecteur ignoré. |
+| `NTL-ADD-250` | Avertissement | `C:` ou `D:`, d'habitude un disque du poste. |
+| `NTL-ADD-251` | Avertissement | Compte commun connecté une seule fois : Windows redemandera le mot de passe. |
+| `NTL-ADD-252` | Avertissement | Deux comptes pour un même serveur, ce que Windows refuse. |
 
 ### Commandes libres
 

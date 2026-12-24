@@ -3,11 +3,20 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <TabControl SelectedIndex="{Binding SelectedTab}">
     <TabControl.Resources>
-      <!-- Sept onglets avec leur compteur sur une ligne à la taille minimale de la fenêtre. -->
+      <!-- Dix onglets avec leur compteur sur une ligne à la taille minimale de la fenêtre. -->
       <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
-        <Setter Property="Padding" Value="8,8" />
+        <Setter Property="Padding" Value="6,8" />
       </Style>
     </TabControl.Resources>
+    <TabItem Header="{Binding Adapters.Header}">
+      <ContentControl Content="{Binding Adapters}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Proxy.Header}">
+      <ContentControl Content="{Binding Proxy}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="{Binding Drives.Header}">
+      <ContentControl Content="{Binding Drives}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
     <TabItem Header="{Binding Certificates.Header}">
       <ContentControl Content="{Binding Certificates}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>

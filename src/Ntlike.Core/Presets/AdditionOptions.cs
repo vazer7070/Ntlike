@@ -17,7 +17,7 @@ public sealed class AdditionOptions
     /// <summary>Cartes réseau, réglées dans l'ordre de la liste avant une jonction au domaine.</summary>
     public List<NetworkAdapterAddition> NetworkAdapters { get; set; } = new();
 
-    /// <summary>Serveur mandataire.</summary>
+    /// <summary>Proxy.</summary>
     public ProxyAddition Proxy { get; set; } = new();
 
     /// <summary>Lecteurs réseau de tous les utilisateurs.</summary>
@@ -189,7 +189,7 @@ public sealed class ProxyAddition
     /// <summary><c>proxy:3128</c>, ou une adresse par protocole (<c>http=proxy:3128;https=proxy:3129</c>).</summary>
     public string? Server { get; set; }
 
-    /// <summary>Adresses jointes sans serveur mandataire (<c>*.contoso.com</c>, <c>10.*</c>) ; <c>&lt;local&gt;</c> = noms sans point.</summary>
+    /// <summary>Adresses jointes sans proxy (<c>*.contoso.com</c>, <c>10.*</c>) ; <c>&lt;local&gt;</c> = noms sans point.</summary>
     public List<string> Exceptions { get; set; } = new();
 
     /// <summary>Adresse d'un script de configuration automatique (<c>http://proxy/proxy.pac</c>).</summary>

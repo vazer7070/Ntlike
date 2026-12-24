@@ -7,7 +7,7 @@ using Ntlike.Core.Presets;
 
 namespace Ntlike.App.ViewModels.Pages;
 
-/// <summary>Réseau et sécurité : certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes et stratégies de groupe.</summary>
+/// <summary>Réseau et sécurité : cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes et stratégies de groupe.</summary>
 public sealed partial class NetworkViewModel : AdditionPageViewModel
 {
     private const long MaxHostsSize = 4 * 1024 * 1024;
@@ -17,10 +17,40 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
     [ObservableProperty]
     private int _selectedTab;
 
-    public NetworkViewModel(AdditionServices services)
+    public NetworkViewModel(AdditionServices services, ILocalNetwork computer)
         : base(services.Session)
     {
         _services = services;
+        Adapters = new AdditionListViewModel(
+            "Cartes", "Adresse automatique", AdditionSource.Of(() => Additions.NetworkAdapters, i => new NetworkAdapterViewModel(i, services)), () => OnChanged(Adapters!))
+        {
+            NameHeader = "Carte",
+            KindHeader = "Adresse",
+            ExtraHeader = "Postes",
+            Actions =
+            [
+                new("Ajouter", new RelayCommand(() => Adapters!.Add([new NetworkAdapterAddition()]))),
+                new("Cet ordinateur", new RelayCommand(() => AddFromComputer(Adapters!, computer.ReadCards(), "Aucune carte connectée sur cet ordinateur."))),
+            ],
+            Templates = NetworkAdapterViewModel.Templates,
+            TemplatesText = "Modèles",
+        };
+        Proxy = new ProxyViewModel(services, computer);
+        Attach(Proxy);
+        Drives = new AdditionListViewModel(
+            "Lecteurs", "Aucun lecteur réseau", AdditionSource.Of(() => Additions.NetworkDrives, i => new NetworkDriveViewModel(i, services)), () => OnChanged(Drives!))
+        {
+            NameHeader = "Lettre",
+            KindHeader = "Dossier",
+            ExtraHeader = "Compte",
+            Actions =
+            [
+                new("Ajouter", new RelayCommand(() => Drives!.Add([new NetworkDriveAddition()]))),
+                new("Cet ordinateur", new RelayCommand(() => AddFromComputer(Drives!, computer.ReadDrives(), "Aucun lecteur réseau sur cet ordinateur."))),
+            ],
+            Templates = NetworkDriveViewModel.Templates,
+            TemplatesText = "Modèles",
+        };
         Certificates = new AdditionListViewModel(
             "Certificats", "Aucun certificat", AdditionSource.Of(() => Additions.Certificates, i => new CertificateViewModel(i, services)), OnChanged)
         {
@@ -77,7 +107,7 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
             Actions = [new("Ajouter", new RelayCommand(() => Policies!.Add([new GroupPolicyAddition()]))), new("Fichiers .pol…", AddPolicyFilesCommand), new("Dossier…", AddPolicyFolderCommand, "Sauvegarde de GPO ou dossier GroupPolicy")],
             AddPaths = AddPolicies,
         };
-        Lists = [Certificates, Wifi, Firewall, Hosts, Variables, Printers, Policies];
+        Lists = [Adapters, Drives, Certificates, Wifi, Firewall, Hosts, Variables, Printers, Policies];
         Load();
     }
 
@@ -88,6 +118,12 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
     public override NavGroup Group => NavGroup.Configure;
 
     public override int Order => 60;
+
+    public AdditionListViewModel Adapters { get; }
+
+    public ProxyViewModel Proxy { get; }
+
+    public AdditionListViewModel Drives { get; }
 
     public AdditionListViewModel Certificates { get; }
 
@@ -111,7 +147,27 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
 
     protected override IReadOnlyList<AdditionListViewModel> Lists { get; }
 
+    protected override IReadOnlyList<InspectedViewModel> Singles => [Proxy];
+
+    protected override void Load()
+    {
+        base.Load();
+        Proxy.Load();
+    }
+
     private AdditionOptions Additions => Session.Preset.Additions;
+
+    /// <summary>Ajoute les réglages de l'ordinateur qui exécute NTLike.</summary>
+    private void AddFromComputer(AdditionListViewModel list, IReadOnlyList<object> found, string nothing)
+    {
+        if (found.Count == 0)
+        {
+            _services.Dialogs.ShowError(Title, nothing);
+            return;
+        }
+
+        list.Add(found);
+    }
 
     private IReadOnlyList<string> Portable(IReadOnlyList<string> paths) => paths.Select(_services.Paths.ToPortablePath).ToList();
 

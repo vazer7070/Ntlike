@@ -45,7 +45,7 @@ public static class PresetSchema
         ["media"] = "Contenu du support d'installation : fichiers ajoutés et retirés, édition et canal, clé.",
         ["output"] = "Reconstruction, compression, découpage, création d'ISO et de disque virtuel.",
         ["deployment"] = "Intégrations FOG, WDS, kit de déploiement réseau et démarrage PXE.",
-        ["additions"] = "Éléments ajoutés à Windows : certificats, réseau, services, tâches, raccourcis, polices, stratégies, alimentation.",
+        ["additions"] = "Éléments ajoutés à Windows : certificats, cartes et lecteurs réseau, proxy, services, tâches, raccourcis, polices, stratégies, alimentation.",
         ["commands"] = "Commandes libres exécutées pendant la construction.",
         ["linux"] = "Modifications d'une image Linux.",
     };

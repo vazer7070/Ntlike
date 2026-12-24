@@ -1,0 +1,65 @@
+<UserControl x:Class="Ntlike.Gui.Views.Desktop.NetworkAdapterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
+             Focusable="False">
+  <!-- Carte réseau (DataContext : NetworkAdapterViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="DesktopStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding Match}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Computers}" />
+    </Grid>
+    <CheckBox Content="Adresse automatique (DHCP)" Style="{StaticResource DetailCheck}" IsChecked="{Binding Dhcp}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding Addresses}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Gateways}" />
+    </Grid>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding DnsServers}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding DnsSuffix}" />
+    </Grid>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding Metric}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Mtu}" />
+      <post:TextFieldView Grid.Column="4" DataContext="{Binding Vlan}" />
+    </Grid>
+    <post:TextFieldView DataContext="{Binding NewName}" />
+    <TextBlock Text="Type de réseau" Style="{StaticResource LabelText}" />
+    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Categories}" SelectedValue="{Binding Category}" AutomationProperties.Name="Type de réseau" />
+    <WrapPanel>
+      <CheckBox Content="Désactiver IPv6" Style="{StaticResource DetailCheck}" IsChecked="{Binding DisableIpv6}" />
+      <CheckBox Content="Désactiver NetBIOS" Style="{StaticResource DetailCheck}" IsChecked="{Binding DisableNetBios}" />
+      <CheckBox Content="Réveil par le réseau" Style="{StaticResource DetailCheck}" IsChecked="{Binding WakeOnLan}" />
+    </WrapPanel>
+  </StackPanel>
+</UserControl>
