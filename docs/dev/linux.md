@@ -129,6 +129,8 @@ protocole (mots et marques en anglais) est décrit au début du fichier ; les é
   (`LinuxShell.Slug`) ; tout autre texte lu dans une image passe par `LinuxShell.Quote`.
 - Dossier de travail (`LinuxHostSettings.WorkFolder`) : toujours nommé « ntlike », dans celui qui est choisi s'il a un autre nom. Une seule construction à la fois
   s'en sert, script exporté compris (verrou). Le ménage ne retire que `session-n` et 12 chiffres hexadécimaux, `export.` et un numéro, et `cache`.
+- Fin d'une session : l'espace de noms rend « bye », puis le script efface son dossier de travail, plusieurs Go pour un poste de bureau. `StopTimeout` (20 s) ne
+  borne que l'attente de « bye » ; l'effacement va à son terme (`CleanAsync`, 10 minutes au plus), sinon le dossier reste jusqu'à la session suivante.
 - Couches (`ntl_open_layers`) : lues dans l'ISO à leur position, sans extraction ; un overlay reçoit les changements ; à la fermeture, les traces du travail sont
   effacées **dans la couche** et non dans la racine, où elles deviendraient des retraits.
 - ISO (`ntl_build_iso`) : refaite par xorriso à partir de l'original (fichier ou dossier extrait), avec les seuls fichiers changés ; démarrage repris à
