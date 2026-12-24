@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Tests.Shared;
@@ -141,6 +142,40 @@ public sealed class ArchinstallWriterTests
         Assert.Contains("ntl_storage_volume 'data' '/x' '/3' ", text);
         Assert.Contains("ntl_storage_volume 'data' '/y' '/2' ", text);
         Assert.Equal(["'/srv' '3000'", "'/' '/2'", "'/var' ''"], text.Split('\n').Where(l => l.StartsWith("ntl_storage_logical '", StringComparison.Ordinal)).Select(l => string.Join(' ', l.Split(' ')[1..3])));
+    }
+
+    /// <summary>archinstall attend l'heure du réseau sans fin : une minute, puis « --skip-ntp » s'il le connaît.</summary>
+    [Theory]
+    [InlineData("yes", true, "")]
+    [InlineData("no", true, "--skip-ntp")]
+    [InlineData("no", false, "")]
+    public void Time_is_waited_for_one_minute(string state, bool isKnown, string expected)
+    {
+        var script = Script(o => o.Identity.TimeServers.AddRange(["ntp.exemple.fr", "10.0.0.1"]));
+        Assert.Contains("\nntl_arch_time 'ntp.exemple.fr' '10.0.0.1'\narchinstall --config \"$config\" --silent $NTL_SKIP || code=$?\n", script, StringComparison.Ordinal);
+        Assert.Contains("\nntl_arch_time\n", Script(o => o.Install.AnswerFile = "/reponses/auto.json"), StringComparison.Ordinal);
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        var functions = LinuxShell.Template("install/archinstall.sh").Replace("/etc/systemd", trial.In("/etc/systemd"), StringComparison.Ordinal);
+        var (code, text) = LinuxStepTrial.Bash($$"""
+            sleep() { waited=$((waited + $1)); }
+            timedatectl() { echo {{state}}; }
+            systemctl() { echo "$*"; }
+            archinstall() { echo "usage: archinstall {{(isKnown ? "[--skip-ntp]" : "[--silent]")}}"; }
+            {{functions}}
+            waited=0
+            ntl_arch_time ntp.exemple.fr 10.0.0.1
+            echo "$waited $NTL_SKIP"
+            """);
+        Assert.Equal(0, code);
+        Assert.StartsWith("restart systemd-timesyncd\n", text, StringComparison.Ordinal);
+        Assert.EndsWith($"{(state == "yes" ? 0 : 60)} {expected}\n", text, StringComparison.Ordinal);
+        Assert.Equal(state == "no", text.Contains("le poste garde son heure", StringComparison.Ordinal));
+        Assert.Equal("[Time]\nNTP=ntp.exemple.fr 10.0.0.1\n", trial.Read("/etc/systemd/timesyncd.conf.d/ntlike.conf"));
     }
 
     [Fact]

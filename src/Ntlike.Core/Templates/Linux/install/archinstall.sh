@@ -1,4 +1,29 @@
-# Fin d'une installation d'Arch préparée par NTLike : démarrage du système que vient de poser archinstall, étapes, puis arrêt ou redémarrage.
+# Installation d'Arch préparée par NTLike : ce qu'archinstall ne fait pas, avant et après lui.
+
+# ntl_arch_time [SERVEUR…] : met le poste à l'heure, une minute au plus. archinstall attendrait sans fin : NTL_SKIP lui dit de passer.
+ntl_arch_time() {
+    local left
+    NTL_SKIP=''
+    if [ $# -gt 0 ]; then
+        mkdir -p /etc/systemd/timesyncd.conf.d
+        printf '[Time]\nNTP=%s\n' "$*" >/etc/systemd/timesyncd.conf.d/ntlike.conf
+        systemctl restart systemd-timesyncd
+    fi
+    for ((left = 60; left > 0; left--)); do
+        if [ "$(timedatectl show --property=NTPSynchronized --value)" = yes ]; then return 0; fi
+        sleep 1
+    done
+    echo 'NTLike : aucun serveur de temps ne répond, le poste garde son heure.'
+    if archinstall --help 2>&1 | grep -q -e --skip-ntp; then NTL_SKIP=--skip-ntp; fi
+}
+
+# ntl_arch_keyboard DISPOSITION VARIANTE : archinstall veut un clavier de la console ; NTL_KEYMAP le garde pour la phrase de passe du disque.
+ntl_arch_keyboard() {
+    local NTL_TARGET='' copy
+    NTL_KEYMAP=$(ntl_identity_keymap "${1%%,*}" "${2%%,*}")
+    copy=$(mktemp /tmp/ntlike-XXXXXX.json)
+    sed "s/\"kb_layout\": \"$1\"/\"kb_layout\": \"$NTL_KEYMAP\"/" "$config" >"$copy" && config=$copy
+}
 
 # ntl_arch_boot RACINE EMPLACEMENT : initramfs, table des disques et GRUB d'après les disques préparés. EMPLACEMENT : disque, « none » ou vide.
 ntl_arch_boot() {
@@ -10,6 +35,11 @@ ntl_arch_boot() {
     fi
     if [ -n "$NTL_LUKS" ]; then hooks+=' sd-encrypt'; fi
     if [ -n "$NTL_PVS" ]; then hooks+=' lvm2'; fi
+    if [ -n "${NTL_KEYMAP:-}" ]; then
+        # sd-vconsole copie ce clavier dans l'initramfs.
+        { grep -v '^KEYMAP=' "$root/etc/vconsole.conf" 2>/dev/null; echo "KEYMAP=$NTL_KEYMAP"; } >"$root/etc/vconsole.new"
+        mv -f "$root/etc/vconsole.new" "$root/etc/vconsole.conf"
+    fi
     mkdir -p "$root/etc/mkinitcpio.conf.d"
     printf 'HOOKS=(%s filesystems fsck)\n' "$hooks" >"$root/etc/mkinitcpio.conf.d/ntlike.conf"
     arch-chroot "$root" mkinitcpio -P || echo 'mkinitcpio a signalé des manques.'

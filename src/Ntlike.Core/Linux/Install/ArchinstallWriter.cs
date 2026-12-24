@@ -247,20 +247,28 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             text.Append(Disks(answers));
         }
 
+        text.Append(LinuxShell.Template("common/keyboard.sh")).Append(LinuxShell.Template("install/archinstall.sh"));
+        var identity = answers.Options.Identity;
+        if (!isOwn && identity.KeyboardLayout?.Trim() is { Length: > 0 } layout)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"ntl_arch_keyboard {LinuxShell.Quote(layout)} {LinuxShell.Quote(identity.KeyboardVariant?.Trim() ?? string.Empty)}\n");
+        }
+
+        text.AppendJoin(' ', identity.TimeServers.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => LinuxShell.Quote(s.Trim())).Prepend("ntl_arch_time")).Append('\n');
+
         // Un écran d'archinstall propose de redémarrer : les étapes de NTLike passent avant.
         var isSilent = install.Unattended && answers.Questions.Count == 0 && !storage.IsAsked;
-        text.Append(isSilent ? "archinstall --config \"$config\" --silent || code=$?\n" : """
+        text.Append(isSilent ? "archinstall --config \"$config\" --silent $NTL_SKIP || code=$?\n" : """
             mkdir -p /tmp/ntlike-bin
             printf '#!/bin/sh\n: >/tmp/ntlike-reboot\n' >/tmp/ntlike-bin/reboot
             chmod 755 /tmp/ntlike-bin/reboot
-            PATH=/tmp/ntlike-bin:$PATH archinstall --config "$config" || code=$?
+            PATH=/tmp/ntlike-bin:$PATH archinstall --config "$config" $NTL_SKIP || code=$?
 
             """);
         text.Append(CultureInfo.InvariantCulture, $"root={Root}\nif [ ! -d $root/usr/bin ]; then root={Root}/archinstall; fi\n");
         text.Append("if [ -n \"${code:-}\" ] || [ ! -d $root/usr/bin ]; then echo \"NTLike : archinstall a échoué (code ${code:-0}).\"; exit 1; fi\n");
         if (hasDisks)
         {
-            text.Append(LinuxShell.Template("install/archinstall.sh"));
             text.Append(CultureInfo.InvariantCulture, $"ntl_arch_boot $root {LinuxShell.Quote(install.Bootloader?.Trim() ?? string.Empty)}\n");
         }
 

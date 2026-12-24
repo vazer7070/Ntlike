@@ -164,27 +164,6 @@ ntl_identity_language_packs() {
     [ ${#found[@]} -eq 0 ] || ntl_setting_packages "${found[@]}"
 }
 
-# Clavier de la console d'après celui de X11.
-ntl_identity_keymap() {
-    local folder map layout variant loose=''
-    if [ -n "$2" ]; then
-        for folder in /usr/share/kbd/keymaps/xkb /usr/lib/kbd/keymaps/xkb; do
-            if [ -e "$NTL_TARGET$folder/$1-$2.map.gz" ]; then printf '%s' "$1-$2"; return 0; fi
-        done
-    fi
-    if [ -r "$NTL_TARGET/usr/share/systemd/kbd-model-map" ]; then
-        while read -r map layout _ variant _; do
-            case $map in '' | \#*) continue ;; esac
-            [ "$variant" != - ] || variant=''
-            [ "$layout" = "$1" ] || continue
-            if [ "$variant" = "$2" ]; then printf '%s' "$map"; return 0; fi
-            [ -n "$loose" ] || [ -n "$variant" ] || loose=$map
-        done <"$NTL_TARGET/usr/share/systemd/kbd-model-map"
-    fi
-    case $1 in gb) map=uk ;; be) map=be-latin1 ;; ch) map=sg ;; *) map=$1 ;; esac
-    printf '%s' "${loose:-$map}"
-}
-
 # ntl_identity_keyboard DISPOSITION VARIANTE OPTIONS : une option vide garde celle du système.
 ntl_identity_keyboard() {
     local layout=$1 variant=$2 options=$3 file=/etc/default/keyboard text
