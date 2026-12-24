@@ -232,6 +232,8 @@ if [ x\$ntlike = xy ] ; then
     load_video
   fi
   insmod gfxterm
+  # Avant le fond, que GRUB refuse tant que le menu est en texte.
+  terminal_output gfxterm$serial
 EOF
 for module in png jpeg tga; do
     if [ -n "$(find "$store" -name "*.$(echo "$module" | sed "s/jpeg/jp*g/")" -print)" ]; then echo "  insmod $module"; fi
@@ -255,10 +257,7 @@ else
 EOF
     done
 fi
-cat <<EOF
-  terminal_output gfxterm$serial
-fi
-EOF
+echo fi
 '
 }
 
