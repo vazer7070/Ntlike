@@ -77,7 +77,7 @@ ntl_open_layers() {
 ntl_layer_format() {
     local offset path file=$1 name
     IFS=: read -r offset _ _ path <<<"$2"
-    if [ -d "$file" ]; then file=$file/$path offset=0; fi
+    if [ "${2:0:1}" = @ ]; then file=$NTL_SESSION/media/${2:1} offset=0; elif [ -d "$file" ]; then file=$file/$path offset=0; fi
     if [ ! -f "$file" ] || [ "$(dd if="$file" bs=1 skip="$offset" count=4 status=none | tr -d '\0')" != hsqs ]; then echo xz 131072; return; fi
     case $(od -An -tu2 -j $((offset + 20)) -N 2 -- "$file" | tr -d ' ') in 1) name=gzip ;; 3) name=lzo ;; 5) name=lz4 ;; 6) name=zstd ;; *) name=xz ;; esac
     printf '%s %s\n' "$name" "$(od -An -tu4 -j $((offset + 12)) -N 4 -- "$file" | tr -d ' ')"
