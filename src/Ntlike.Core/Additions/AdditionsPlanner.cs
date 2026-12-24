@@ -16,7 +16,7 @@ namespace Ntlike.Core.Additions;
 /// Ajouts à l'édition montée (<c>additions</c>, <c>settings.appearance</c>) : écrits hors ligne quand Windows le permet, sinon
 /// confiés à la post-installation (<see cref="PlanContributions.SetupCompleteHooks"/>).
 /// </summary>
-public static class AdditionsPlanner
+public static partial class AdditionsPlanner
 {
     /// <summary>Sous-dossier de la charge utile (<c>Windows\Setup\NTLike\Additions</c>), vidé par les extraits de post-installation.</summary>
     public const string PayloadFolder = "Additions";
@@ -34,7 +34,7 @@ public static class AdditionsPlanner
         return context.Target is { Kind: ImageTargetKind.Install } target ? new Builder(context, target).Build() : [];
     }
 
-    private sealed class Builder(PlanContext context, ImageTarget target)
+    private sealed partial class Builder(PlanContext context, ImageTarget target)
     {
         private readonly RegistryPlanner.OperationBatch _registry = new(context);
         private readonly List<PlanAction> _registryActions = [];
@@ -48,6 +48,9 @@ public static class AdditionsPlanner
             {
                 AddCertificates(additions.Certificates ?? []);
                 AddWifi(additions.WifiProfiles ?? []);
+                AddNetworkAdapters(additions.NetworkAdapters ?? []);
+                AddProxy(additions.Proxy);
+                AddNetworkDrives(additions.NetworkDrives ?? []);
                 AddHosts(additions.Hosts ?? []);
                 foreach (var (rule, path) in Valid(additions.FirewallRules, "firewallRules", r => r.Enabled, AdditionChecks.Firewall))
                 {

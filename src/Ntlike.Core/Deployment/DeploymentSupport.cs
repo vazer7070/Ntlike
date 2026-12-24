@@ -242,6 +242,7 @@ internal static class DeploymentSupport
             Wds = wds,
             ExtraWinPECommands = contributions?.WinPECommands ?? [],
             ExtraSpecializeCommands = contributions?.SpecializeCommands ?? [],
+            NetworkAdapters = client ? [] : preset.Additions.NetworkAdapters,
             ExtraFirstLogonCommands = contributions?.FirstLogonCommands ?? [],
         };
 

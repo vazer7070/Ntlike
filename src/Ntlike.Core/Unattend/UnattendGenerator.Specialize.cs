@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Ntlike.Core.Additions;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Presets;
 using static Ntlike.Core.Unattend.UnattendXml;
@@ -132,7 +133,7 @@ public sealed partial class UnattendGenerator
             generated,
             options.SpecializeCommands ?? [],
             "unattend.specializeCommands",
-            s.Request.ExtraSpecializeCommands ?? [],
+            [.. s.Request.ExtraSpecializeCommands ?? [], .. AdapterCommands(s)],
             "contributions.specializeCommands");
         s.Component(SpecializePass, "Microsoft-Windows-Deployment").Add(RunSynchronous(commands));
 
@@ -163,7 +164,40 @@ public sealed partial class UnattendGenerator
             }
         }
 
+        AddNetworkAdapters(s);
         AddDomainJoin(s);
+    }
+
+    private static IEnumerable<NetworkAdapterAddition> Adapters(GenerationState s) =>
+        (s.Request.NetworkAdapters ?? []).Where(a => a is { Enabled: true } && !AdditionChecks.HasError(AdditionChecks.Adapter(a, string.Empty)));
+
+    /// <summary>Script des cartes réseau, après les pilotes déposés par FOG (-100).</summary>
+    private static UnattendCommand[] AdapterCommands(GenerationState s) =>
+        Adapters(s).Any() ? [new UnattendCommand { Order = -90, CommandLine = NetworkAdapters.Command, Description = "Cartes réseau" }] : [];
+
+    /// <summary>
+    /// Adresses et serveurs DNS nécessaires à une jonction faite par ce fichier : Windows joint le domaine avant de lancer la première
+    /// commande. Dans les autres cas, le script suffit.
+    /// </summary>
+    private static void AddNetworkAdapters(GenerationState s)
+    {
+        if (!NetworkAdapters.JoinsBeforeScripts(s.Domain))
+        {
+            return;
+        }
+
+        var cards = Adapters(s).Select(a => (Item: a, Identifier: NetworkAdapters.Identifier(a))).Where(c => c.Identifier is not null).DistinctBy(c => c.Identifier, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var (component, interfaces) in new[]
+        {
+            (NetworkAdapters.TcpIpComponent, cards.Select(c => NetworkAdapters.TcpIpInterface(c.Item, c.Identifier!)).OfType<XElement>().ToList()),
+            (NetworkAdapters.DnsComponent, cards.Select(c => NetworkAdapters.DnsInterface(c.Item, c.Identifier!)).OfType<XElement>().ToList()),
+        })
+        {
+            if (interfaces.Count > 0)
+            {
+                s.Component(SpecializePass, component).Add(El("Interfaces", interfaces));
+            }
+        }
     }
 
     /// <summary>Composant International-Core (specialize ou oobeSystem).</summary>

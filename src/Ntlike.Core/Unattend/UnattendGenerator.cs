@@ -75,6 +75,9 @@ public sealed class UnattendRequest
     /// <summary>Commandes specialize contribuées par d'autres modules (après celles du preset).</summary>
     public IReadOnlyList<UnattendCommand> ExtraSpecializeCommands { get; init; } = [];
 
+    /// <summary>Cartes réseau du preset (<c>additions.networkAdapters</c>), réglées pendant la passe specialize.</summary>
+    public IReadOnlyList<NetworkAdapterAddition> NetworkAdapters { get; init; } = [];
+
     /// <summary>Commandes de première ouverture de session contribuées par d'autres modules (après celles du preset).</summary>
     public IReadOnlyList<UnattendCommand> ExtraFirstLogonCommands { get; init; } = [];
 

@@ -46,6 +46,42 @@ internal sealed class AddingRuleCases : IRuleCaseSource
         ["ADD-200 vide"] = Add("NTL-ADD-200", Error, "policies[0].path", a => a.Policies.Add(new())),
         ["ADD-210 durée"] = Add("NTL-ADD-210", Error, "power.sleepTimeoutAc", a => a.Power.SleepTimeoutAc = -1),
         ["ADD-220 image"] = new("NTL-ADD-220", Error, p => p.Settings.Appearance.Wallpaper = @"D:\fond.webp", "settings.appearance.wallpaper"),
+        ["ADD-230 adresse MAC"] = Add("NTL-ADD-230", Error, "networkAdapters[0].match", a => a.NetworkAdapters.Add(new() { Match = "00:11:22:33:44" })),
+        ["ADD-231 sans préfixe"] = Add("NTL-ADD-231", Error, "networkAdapters[0].addresses", a => a.NetworkAdapters.Add(new() { Match = "001122334455", Addresses = { "10.0.0.1" } })),
+        ["ADD-232 passerelle"] = Add("NTL-ADD-232", Error, "networkAdapters[0].gateways", a => a.NetworkAdapters.Add(new() { Gateways = { "routeur" } })),
+        ["ADD-232 serveur DNS"] = Add("NTL-ADD-232", Error, "networkAdapters[0].dnsServers", a => a.NetworkAdapters.Add(new() { DnsServers = { "10.0.0" } })),
+        ["ADD-233 suffixe"] = Add("NTL-ADD-233", Error, "networkAdapters[0].dnsSuffix", a => a.NetworkAdapters.Add(new() { DnsSuffix = "contoso com" })),
+        ["ADD-233 nouveau nom"] = Add("NTL-ADD-233", Error, "networkAdapters[0].newName", a => a.NetworkAdapters.Add(new() { NewName = "a/b" })),
+        ["ADD-233 poste vide"] = Add("NTL-ADD-233", Error, "networkAdapters[0].computers", a => a.NetworkAdapters.Add(new() { Computers = { " " } })),
+        ["ADD-234 métrique"] = Add("NTL-ADD-234", Error, "networkAdapters[0].metric", a => a.NetworkAdapters.Add(new() { Metric = 0 })),
+        ["ADD-234 VLAN"] = Add("NTL-ADD-234", Error, "networkAdapters[0].vlan", a => a.NetworkAdapters.Add(new() { Vlan = 4095 })),
+        ["ADD-234 MTU"] = Add("NTL-ADD-234", Error, "networkAdapters[0].mtu", a => a.NetworkAdapters.Add(new() { Mtu = 100 })),
+        ["ADD-235 même adresse"] = Add("NTL-ADD-235", Warning, "networkAdapters[0].addresses", a => a.NetworkAdapters.Add(new() { Addresses = { "10.0.0.1/8" } })),
+        ["ADD-236 passerelle hors réseau"] = Add("NTL-ADD-236", Warning, "networkAdapters[0].gateways", a => a.NetworkAdapters.Add(new() { Match = "00-11-22-33-44-55", Dhcp = false, Addresses = { "10.0.0.1/24" }, Gateways = { "10.0.1.254" } })),
+        ["ADD-237 même carte"] = Add("NTL-ADD-237", Warning, "networkAdapters[1].match", a => a.NetworkAdapters.AddRange([new() { Match = "00-aa-22-33-44-55" }, new() { Match = "00:AA:22:33:44:55" }])),
+        ["ADD-238 jonction avant l'adresse"] = new("NTL-ADD-238", Warning, p =>
+        {
+            p.Domain = new() { Mode = DomainJoinMode.Unattend, Domain = "corp.contoso.local", Username = "jonction", Password = SecretValue.FromPlain("x") };
+            p.Additions.NetworkAdapters.Add(new() { Match = "Eth*", DnsServers = { "10.0.0.1" } });
+        }, "additions.networkAdapters[0].match"),
+        ["ADD-239 fragment"] = new("NTL-ADD-239", Warning, p =>
+        {
+            p.Unattend.Fragments.Add(new() { Name = "Carte", Xml = "<component name=\"Microsoft-Windows-TCPIP\"><Interfaces><Interface><Identifier>Ethernet</Identifier></Interface></Interfaces></component>" });
+            p.Additions.NetworkAdapters.Add(new() { Match = "ethernet", Metric = 5 });
+        }, "additions.networkAdapters[0].match"),
+        ["ADD-240 serveur"] = Add("NTL-ADD-240", Error, "proxy.server", a => a.Proxy.Server = "utilisateur:mot@proxy:3128"),
+        ["ADD-241 script"] = Add("NTL-ADD-241", Error, "proxy.autoConfigUrl", a => a.Proxy.AutoConfigUrl = "proxy.pac"),
+        ["ADD-242 exception"] = Add("NTL-ADD-242", Error, "proxy.exceptions", a => a.Proxy = new() { Server = "proxy:3128", Exceptions = { "a;b" } }),
+        ["ADD-243 exceptions seules"] = Add("NTL-ADD-243", Warning, "proxy.exceptions", a => a.Proxy.Exceptions.Add("*.contoso.com")),
+        ["ADD-245 lettre"] = Add("NTL-ADD-245", Error, "networkDrives[0].letter", a => a.NetworkDrives.Add(new() { Letter = "SS", Path = @"\\srv\a" })),
+        ["ADD-246 chemin"] = Add("NTL-ADD-246", Error, "networkDrives[0].path", a => a.NetworkDrives.Add(new() { Letter = "S", Path = @"\\srv" })),
+        ["ADD-247 sans mot de passe"] = Add("NTL-ADD-247", Warning, "networkDrives[0].password", a => a.NetworkDrives.Add(new() { Letter = "S", Path = @"\\srv\a", Account = "a" })),
+        ["ADD-247 sans compte"] = Add("NTL-ADD-247", Warning, "networkDrives[0].account", a => a.NetworkDrives.Add(new() { Letter = "S", Path = @"\\srv\a", Password = SecretValue.FromPlain("x") })),
+        ["ADD-248 mot de passe lisible"] = Add("NTL-ADD-248", Warning, "networkDrives[0].password", a => a.NetworkDrives.Add(new() { Letter = "S", Path = @"\\srv\a", Account = "a", Password = SecretValue.FromPlain("x") })),
+        ["ADD-249 même lettre"] = Add("NTL-ADD-249", Warning, "networkDrives[1].letter", a => a.NetworkDrives.AddRange([new() { Letter = "S", Path = @"\\srv\a" }, new() { Letter = "s:", Path = @"\\srv\b" }])),
+        ["ADD-250 disque du poste"] = Add("NTL-ADD-250", Warning, "networkDrives[0].letter", a => a.NetworkDrives.Add(new() { Letter = "D", Path = @"\\srv\a" })),
+        ["ADD-251 une fois avec un compte"] = Add("NTL-ADD-251", Warning, "networkDrives[0].mode", a => a.NetworkDrives.Add(new() { Letter = "S", Path = @"\\srv\a", Account = "a", Mode = NetworkDriveMode.Once })),
+        ["ADD-252 deux comptes"] = Add("NTL-ADD-252", Warning, "networkDrives[1].account", a => a.NetworkDrives.AddRange([new() { Letter = "S", Path = @"\\srv\a" }, new() { Letter = "T", Path = @"\\SRV\b", Account = "a" }])),
 
         ["CMD-101 vide"] = Command("NTL-CMD-101", Error, string.Empty, new()),
         ["CMD-102 fichier ignoré"] = Command("NTL-CMD-102", Warning, ".path", new() { Path = @"D:\a.ps1", Content = "Get-Date" }),
