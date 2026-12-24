@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Tests.Shared;
@@ -141,6 +142,94 @@ public sealed class ArchinstallWriterTests
         Assert.Contains("ntl_storage_volume 'data' '/x' '/3' ", text);
         Assert.Contains("ntl_storage_volume 'data' '/y' '/2' ", text);
         Assert.Equal(["'/srv' '3000'", "'/' '/2'", "'/var' ''"], text.Split('\n').Where(l => l.StartsWith("ntl_storage_logical '", StringComparison.Ordinal)).Select(l => string.Join(' ', l.Split(' ')[1..3])));
+    }
+
+    /// <summary>archinstall attend l'heure du réseau sans fin : une minute, puis « --skip-ntp » s'il le connaît.</summary>
+    [Theory]
+    [InlineData("yes", true, "")]
+    [InlineData("no", true, "--skip-ntp")]
+    [InlineData("no", false, "")]
+    public void Time_is_waited_for_one_minute(string state, bool isKnown, string expected)
+    {
+        var script = Script(o => o.Identity.TimeServers.AddRange(["ntp.exemple.fr", "10.0.0.1"]));
+        Assert.Contains("\nntl_arch_time 'ntp.exemple.fr' '10.0.0.1'\narchinstall --config \"$config\" --silent $NTL_SKIP || code=$?\n", script, StringComparison.Ordinal);
+        Assert.Contains("\nntl_arch_time\n", Script(o => o.Install.AnswerFile = "/reponses/auto.json"), StringComparison.Ordinal);
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        var functions = LinuxShell.Template("install/archinstall.sh").Replace("/etc/systemd", trial.In("/etc/systemd"), StringComparison.Ordinal);
+        var (code, text) = LinuxStepTrial.Bash($$"""
+            sleep() { waited=$((waited + $1)); }
+            timedatectl() { echo {{state}}; }
+            systemctl() { echo "$*"; }
+            archinstall() { echo "usage: archinstall {{(isKnown ? "[--skip-ntp]" : "[--silent]")}}"; }
+            {{functions}}
+            waited=0
+            ntl_arch_time ntp.exemple.fr 10.0.0.1
+            echo "$waited $NTL_SKIP"
+            """);
+        Assert.Equal(0, code);
+        Assert.StartsWith("restart systemd-timesyncd\n", text, StringComparison.Ordinal);
+        Assert.EndsWith($"{(state == "yes" ? 0 : 60)} {expected}\n", text, StringComparison.Ordinal);
+        Assert.Equal(state == "no", text.Contains("le poste garde son heure", StringComparison.Ordinal));
+        Assert.Equal("[Time]\nNTP=ntp.exemple.fr 10.0.0.1\n", trial.Read("/etc/systemd/timesyncd.conf.d/ntlike.conf"));
+    }
+
+    /// <summary>
+    /// Restes d'une installation précédente : le RAID est vidé avant d'être arrêté, sinon son groupe LVM revient avec un RAID refait à la même place ;
+    /// un groupe du même nom sur un disque non choisi ne bloque pas le nouveau.
+    /// </summary>
+    [Fact]
+    public void Remains_of_a_previous_installation_do_not_stop_the_new_one()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var (code, text) = LinuxStepTrial.Bash($$"""
+            for tool in vgchange mdadm sgdisk; do eval "$tool() { trace $tool \"\$@\"; }"; done
+            trace() { echo "$*" >&3; }
+            wipefs() { trace wipefs "$@"; }
+            udevadm() { :; }
+            lsblk() { printf '%s\n' '/dev/sda disk' '/dev/sda1 part' '/dev/md127 raid1' '/dev/mapper/system-root lvm' '/dev/sdb disk' '/dev/sdb1 part' '/dev/md127 raid1'; }
+            vgs() { case $1 in system | system-2) return 0 ;; *) return 5 ;; esac; }
+            vgcreate() { trace vgcreate "$@"; }
+            exec 3>&1
+            {{LinuxShell.Template("install/storage.sh")}}
+            NTL_DISKS='/dev/sda /dev/sdb' NTL_PVS=' /dev/sda1'
+            ntl_storage_clear
+            ntl_storage_group system
+            ntl_storage_group donnees
+            echo "$NTL_GROUP"
+            """);
+        Assert.Equal(0, code);
+        Assert.StartsWith("vgchange -an\nwipefs -af /dev/md127\nmdadm --stop --scan\nwipefs -af /dev/sda?*\nwipefs -af /dev/sda\n", text, StringComparison.Ordinal);
+        Assert.EndsWith("vgcreate system-3 /dev/sda1\nvgcreate donnees /dev/sda1\ndonnees\n", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>« mkfs.xfs » s'arrête sur une étiquette de plus de 12 octets, une fois le disque effacé.</summary>
+    [Theory]
+    [InlineData("xfs", "donnees-utilisateurs", "donnees-util")]
+    [InlineData("xfs", "donnéesdupo", "donnéesdupo")]
+    [InlineData("xfs", "donnéesduposte", "donnéesdupo")]
+    [InlineData("ext4", "donnees-utilisateurs", "donnees-utilisat")]
+    [InlineData("btrfs", "donnees-utilisateurs", "donnees-utilisateurs")]
+    public void Label_fits_its_file_system(string system, string label, string expected)
+    {
+        void Change(LinuxOptions o)
+        {
+            Account(o);
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.AddRange([new() { Mount = "/" }, new() { Mount = "/data", Megabytes = 9000, FileSystem = system, Label = label }]);
+        }
+
+        Assert.Contains($"ntl_storage_volume 'data' '/data' '9000' '{system}' '' '' '1' '' '' '{expected}' ", Script(Change), StringComparison.Ordinal);
+        Assert.Contains($"\"label\": \"{expected}\"", System.Text.RegularExpressions.Regex.Unescape(Of(LinuxSamples.Leap16(), Change)), StringComparison.Ordinal);
+        Assert.Contains($"<label>{expected}</label>", Of(LinuxSamples.Leap15(), Change), StringComparison.Ordinal);
     }
 
     [Fact]

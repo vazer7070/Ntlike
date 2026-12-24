@@ -11,9 +11,12 @@ ntl_storage_disk() { set -- "$1" $NTL_DISKS; shift "$1"; echo "${1:-}"; }
 # ntl_storage_clear : disques vides, table GPT.
 ntl_storage_clear() {
     local disk
+    # Un ancien groupe LVM ou un RAID garderait le disque occupé. Vidé d'abord : un RAID refait à la même place montrerait encore son groupe LVM.
+    vgchange -an >/dev/null 2>&1
+    # shellcheck disable=SC2086
+    lsblk -nrp -o NAME,TYPE $NTL_DISKS | awk '$2 ~ /^raid/ { print $1 }' | sort -u | while read -r disk; do wipefs -af "$disk" >/dev/null 2>&1; done
+    mdadm --stop --scan >/dev/null 2>&1
     for disk in $NTL_DISKS; do
-        # Un ancien groupe LVM ou un RAID garderait le disque occupé.
-        vgchange -an >/dev/null 2>&1; mdadm --stop --scan >/dev/null 2>&1
         wipefs -af "$disk"?* >/dev/null 2>&1
         wipefs -af "$disk" >/dev/null || ntl_storage_fail "Disque $disk occupé."
         sgdisk --zap-all "$disk" >/dev/null 2>&1
@@ -63,6 +66,7 @@ ntl_storage_format() {
         vfat) mkfs.fat -F 32 ${label:+-n "${label:0:11}"} "$NTL_PART" ;;
         ext2 | ext3 | ext4) "mkfs.$1" -q -F ${label:+-L "$label"} "$NTL_PART" ;;
         f2fs) mkfs.f2fs -f ${label:+-l "$label"} "$NTL_PART" ;;
+        xfs) mkfs.xfs -f ${label:+-L "${label:0:12}"} "$NTL_PART" ;;
         jfs) mkfs.jfs -q ${label:+-L "$label"} "$NTL_PART" ;;
         swap) mkswap ${label:+-L "$label"} "$NTL_PART" ;;
         *) "mkfs.$1" -f ${label:+-L "$label"} "$NTL_PART" ;;
@@ -111,11 +115,13 @@ ntl_storage_volume() {
     ntl_storage_use "$mount" "$system" "$options"
 }
 
-# ntl_storage_group NOM : groupe LVM sur les partitions « pv ».
+# ntl_storage_group NOM : groupe LVM sur les partitions « pv » ; un autre disque peut déjà porter ce nom.
 ntl_storage_group() {
+    local number=1
     NTL_GROUP=$1
+    while vgs "$NTL_GROUP" >/dev/null 2>&1; do number=$((number + 1)); NTL_GROUP=$1-$number; done
     # shellcheck disable=SC2086
-    vgcreate "$1" $NTL_PVS >/dev/null || ntl_storage_fail "Groupe LVM « $1 » refusé."
+    vgcreate "$NTL_GROUP" $NTL_PVS >/dev/null || ntl_storage_fail "Groupe LVM « $1 » refusé."
 }
 
 # ntl_storage_logical MONTAGE MO SYSTÈME ÉTIQUETTE OPTIONS NOM : volume du groupe ; MO vide : tout le reste, « /N » : sa N-ième partie.

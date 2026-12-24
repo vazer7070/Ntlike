@@ -215,11 +215,15 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   support de l'installeur monté, démonté ou servi par le réseau (`ntlike/.list`), puis lance `install.sh` dans le système installé.
 - Disques : `storage.sh` choisit et prépare sur le poste. Kickstart : `%pre` écrit la partie `part`. Agama : `inst.script` complète le profil avant `inst.auto`.
   AutoYaST : `pre-scripts` écrit `modified.xml`. archinstall : NTLike partitionne et monte, archinstall installe dans `/mnt` (`pre_mounted_config`).
+  `ntl_storage_clear` vide un ancien RAID avant de l'arrêter ; `ntl_storage_group` prend un autre nom si un disque non choisi porte déjà ce groupe LVM.
 - Chargeur de démarrage sur un autre disque : Anaconda exige que ce disque soit permis (`ignoredisk`) et porte `biosboot` ou, en UEFI, la partition EFI ; `%pre` les y met sans
   l'ajouter à `clearpart`. Agama : un `drive` de plus, `boot-disk`, sans rien à supprimer. AutoYaST : `boot_custom`.
+- SUSE Linux Enterprise 15 : le noyau et le système de base sont dans `Module-Basesystem`. `add_on_products` le prend à la source d'installation (`relurl://`), support, PXE ou miroir.
 - AutoYaST : `second_stage` est coupé, donc tout ce que YaST remet à cette étape (`do_online_update`, `final_reboot`) se fait dans les `chroot-scripts`. Le dernier,
   `ntlike-end.sh`, retire les copies du profil et attend une touche si `end` le demande.
 - archinstall n'active aucun écran de connexion de lui-même et s'arrête sur un nom qu'il ignore : `greeter` n'a que des noms connus de toutes ses versions depuis 3.0.9.
+  Il attend l'heure du réseau sans fin : `ntl_arch_time` l'attend une minute, puis lui passe `--skip-ntp`. Il ne connaît que les claviers de la console :
+  `ntl_arch_keyboard` écrit celui que donne `ntl_identity_keymap`, que l'initramfs copie pour la phrase de passe du disque.
 - Dépôt du support (`rpm.sh`, `RpmMediaPool`) : `ntlike/repo`, paquets et dépendances pris par `dnf` dans un système vide de la même version, index de `createrepo_c`.
 - `LiveRootMedia` (`FedoraLiveMedia`, `ArchisoMedia`) : le système entier est refait dans sa forme (squashfs, erofs, ext4 dans un squashfs) par
   `ntl_live_pack` ; son noyau et son initrd (dracut, mkinitcpio) suivent ceux du système (`ntl_live_kernel`) ; la somme et la signature d'archiso sont refaites ou retirées.
@@ -237,6 +241,9 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   `AnswerJson.Merge`, `AutoYastWriter.AddScripts`).
 - `PlanMedia` relit chaque fichier (`Validate`, `NTL-LINS-002`) : une erreur si NTLike l'a écrit, un avertissement si c'est celui de l'utilisateur.
 - `NTL-LINS-003` nomme les étapes de fin d'installation dont les secrets restent sur le support ; `NTL-PXE-131` la remplace quand l'image est servie par le réseau.
+- Agama n'installe rien pour un fuseau, une langue ou un clavier qu'il ignore : `AgamaRegion` écrit ceux qu'il connaît (« UTC », « fr_FR.UTF-8 », la première
+  disposition), `ntl_profile_region` contrôle les deux derniers dans la session live, et l'étape « Nom, langue et heure » remet les valeurs du preset.
+- Anaconda s'arrête si son chargeur ne lit ni `/boot` ni « / » : `LinuxStorage.Of` ajoute alors `/boot` (LVM, RAID autre que 1, F2FS ; btrfs sur Red Hat).
 - Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
   montage de ses listes : une commande de fin les met toutes dans `fstab`.
 - Nom propre à un profil : le modèle voyage dans `NTL_HOST` jusqu'à `run.sh`, qui calcule le nom avant les étapes ; `/var/lib/ntlike/host` le garde pour le premier démarrage.

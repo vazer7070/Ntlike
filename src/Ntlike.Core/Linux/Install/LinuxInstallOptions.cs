@@ -99,7 +99,7 @@ public sealed class LinuxInstallOptions
     /// <summary>Taille de la partition EFI en Mo ; null = 512.</summary>
     public int? EfiMegabytes { get; set; }
 
-    /// <summary>Taille de <c>/boot</c> à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement).</summary>
+    /// <summary>Taille de <c>/boot</c> à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement, ou « / » que le chargeur ne lit pas).</summary>
     public int? BootMegabytes { get; set; }
 
     /// <summary>Disque ou partition du chargeur de démarrage ; <c>none</c> = aucun, null = le disque du système.</summary>

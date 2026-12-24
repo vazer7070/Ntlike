@@ -63,7 +63,8 @@ public sealed class InstallerAccountTests
     {
         var change = With("paul", o => o.Identity.Groups.Add(new() { Name = "paul" }));
         Assert.Null(LinuxAccounts.OfInstaller(LinuxSamples.UbuntuServer(), Options(change)));
-        Assert.Equal("paul", LinuxAccounts.OfInstaller(LinuxSamples.AlmaLinux(), Options(change))?.Name);
+        Assert.Null(LinuxAccounts.OfInstaller(LinuxSamples.AlmaLinux(), Options(change)));
+        Assert.Null(LinuxAccounts.OfInstaller(LinuxSamples.Arch(), Options(change)));
     }
 
     [Theory]
@@ -75,6 +76,55 @@ public sealed class InstallerAccountTests
     {
         Assert.Equal("admin", LinuxAccounts.OfInstaller(Image(image), Options(With("admin")))?.Name);
         Assert.Contains("admin", Of(Image(image), With("admin")), StringComparison.Ordinal);
+    }
+
+    /// <summary>« useradd » s'arrête sur un groupe qui existe déjà, et sur un nom fait de chiffres : l'étape emploie « -g » et « --badname ».</summary>
+    [Theory]
+    [InlineData("alma", "video")]
+    [InlineData("alma", "wheel")]
+    [InlineData("alma", "1234")]
+    [InlineData("arch", "http")]
+    [InlineData("arch", "video")]
+    [InlineData("arch", "log")]
+    [InlineData("leap15", "users")]
+    [InlineData("leap16", "users")]
+    public void Name_useradd_refuses_is_left_to_the_steps(string image, string name)
+    {
+        Assert.Null(LinuxAccounts.OfInstaller(Image(image), Options(With(name))));
+        Assert.DoesNotContain(Content(Image(image), With(name)).Files, f => f.Content?.Contains("$6$", StringComparison.Ordinal) == true);
+        var steps = LinuxPlans.Steps(Module, With(name), Image(image));
+        Assert.Contains($"ntl_identity_account '{name}'", Assert.Single(steps, s => s.Name == "accounts").Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(Issues(image, With(name)), i => i.Code == "NTL-LINS-125");
+
+        // Sans les étapes, le fichier crée le compte lui-même ; archinstall écrirait l'empreinte dans son journal.
+        if (image != "arch")
+        {
+            Assert.Contains($"| grep -qxF '{name}'", Alone(Image(image), With(name)), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("alma", false)]
+    [InlineData("serveur", false)]
+    [InlineData("arch", true)]
+    [InlineData("leap15", true)]
+    [InlineData("leap16", true)]
+    public void Digits_only_are_refused_where_nothing_creates_them(string image, bool isError) =>
+        Assert.Equal(isError, Issues(image, With("1234")).Any(i => i is { Code: "NTL-LINS-125", Path: "linux.identity.accounts[0].name" }));
+
+    [Fact]
+    public void Account_script_of_a_file_given_alone_runs()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var text = Alone(LinuxSamples.AlmaLinux(), With("video", o => o.Identity.Accounts[0].Uid = 1500));
+        var script = text[(text.IndexOf("set -- -m", StringComparison.Ordinal))..];
+        script = script[..script.IndexOf("\n%end", StringComparison.Ordinal)].Replace("/etc/group", "/dev/stdin <<<video:x:39:", StringComparison.Ordinal);
+        var (code, output) = LinuxStepTrial.Bash("useradd() { echo \"useradd $*\"; case $1 in --badname) ;; *) return 1 ;; esac; }\nusermod() { echo \"usermod $*\"; }\ngroupadd() { echo \"groupadd $*\"; }\nchpasswd() { echo \"chpasswd $*\"; sed 's/6.*/6/'; }\n" + script);
+        Assert.Equal((0, "useradd -m -s /bin/bash -c Compte d'essai -u 1500 -g video -- video\nuseradd --badname -m -s /bin/bash -c Compte d'essai -u 1500 -g video -- video\nchpasswd -e\nvideo:$6\ngroupadd -rf wheel\nusermod -aG wheel -- video\n"), (code, output));
     }
 
     /// <summary>Subiquity exige « user-data » sans compte ; donné seul, le fichier y met celui que l'installeur refuse.</summary>
@@ -346,15 +396,5 @@ public sealed class InstallerAccountTests
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
         change(preset.Linux);
         return new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = Image(image) }).Issues;
-    }
-
-    private static string Alone(LinuxImageInfo image, Action<LinuxOptions> change)
-    {
-        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
-        change(preset.Linux);
-        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image };
-        var file = Assert.Single(LinuxAnswerFiles.Generate(new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), new DefaultToolLocator(), new NoPlanInputs()), image));
-        Assert.Empty(file.Writer.Validate(file.Text!, image));
-        return file.Text!;
     }
 }
