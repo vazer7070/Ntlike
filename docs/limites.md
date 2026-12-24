@@ -48,6 +48,7 @@ Ce qui a été essayé est dans [fog.md](fog.md#ce-qui-a-été-essayé). Restent
 - la capture par FOS d'un disque GPT ;
 - le démarrage d'un vrai Windows déployé depuis une image faite sans machine ;
 - l'installation d'une autre distribution qu'Ubuntu par le réseau, et la mémoire annoncée pour elle ;
+- l'installation de Linux par le réseau en BIOS, ou par le web au lieu de NFS ;
 - Secure Boot jusqu'au noyau d'une distribution ;
 - l'installation, par Windows, des pilotes copiés par FOG ;
 - l'agent FOG : jonction au domaine ;
