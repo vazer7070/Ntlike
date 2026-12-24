@@ -120,6 +120,30 @@ public sealed class FogDirectImageTests : IDisposable
     }
 
     [Fact]
+    public async Task New_image_is_attached_to_the_requested_group_before_reporting_success()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var server = new FogServerModel();
+        server.Add("storagegroup", new() { ["name"] = "site B" }, id: 2);
+        server.Add("storagenode", new() { ["name"] = "site B", ["storagegroupID"] = 2, ["ip"] = "127.0.0.1" }, id: 2);
+        var context = new Context(server, Images());
+        var action = Action(Local("new-group"));
+        action.Fog.StorageGroupId = 2;
+
+        await action.RunAsync(context, default);
+
+        var association = Assert.Single(server.All("imageassociation"));
+        Assert.Equal(Text(server.Named("image", "Postes Linux"), "id"), Text(association, "imageID"));
+        Assert.Equal("2", Text(association, "storagegroupID"));
+        Assert.Equal("1", Text(association, "primary"));
+        Assert.Contains("Image « Postes Linux » prête à déployer.", context.Messages);
+    }
+
+    [Fact]
     public async Task Known_image_keeps_its_folder_and_loses_its_old_files()
     {
         if (OperatingSystem.IsWindows())
@@ -243,7 +267,58 @@ public sealed class FogDirectImageTests : IDisposable
     }
 
     [Fact]
-    public async Task Group_without_a_node_is_said()
+    public async Task Unknown_ssh_destination_never_receives_the_image_by_default()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var server = new FogServerModel();
+        server.Named("storagenode", "principal")["ip"] = "203.0.113.7";
+        var tools = LocalShell.FakeTools(_directory);
+        foreach (var command in new[] { "ip", "hostname" })
+        {
+            File.WriteAllText(tools + "/" + command, "#!/bin/sh\nexit 1\n");
+            File.SetUnixFileMode(tools + "/" + command, (UnixFileMode)0x1ED);
+        }
+
+        var context = new Context(server, Images()) { Programs = tools };
+        var action = Action(Local("no-address"));
+        await action.CheckAsync(context, default);
+        Assert.Contains("203.0.113.7", Assert.Single(context.Problems));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => action.RunAsync(context, default));
+        Assert.Empty(context.Shell!.Uploaded);
+        Assert.Empty(server.Writes);
+        Assert.DoesNotContain(context.Messages, m => m.Contains("prête", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Old_primary_stays_if_fog_does_not_confirm_the_new_group(bool missing)
+    {
+        using var server = new FogServerModel();
+        server.Add("imageassociation", new() { ["imageID"] = 7, ["storagegroupID"] = 1, ["primary"] = "1" }, id: 70);
+        if (!missing)
+        {
+            server.Add("imageassociation", new() { ["imageID"] = 7, ["storagegroupID"] = 2, ["primary"] = "0" }, id: 71);
+        }
+
+        // L’API accepte l’écriture mais son inventaire ne change pas.
+        server.Intercept = request => request.Method == HttpMethod.Put && !request.RequestUri!.AbsolutePath.EndsWith("/70", StringComparison.Ordinal)
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.Accepted)
+            : null;
+        using var client = server.Client();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => FogImageDestination.AttachAsync(client, 7, 2, default));
+
+        Assert.Equal("1", server.All("imageassociation")[0]["primary"]!.ToString());
+        Assert.DoesNotContain("PUT imageassociation/70", server.Writes);
+    }
+
+    [Fact]
+    public async Task Group_without_a_node_stops_before_opening_ssh()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -253,10 +328,15 @@ public sealed class FogDirectImageTests : IDisposable
         var server = new FogServerModel();
         server.Add("storagegroup", new() { ["name"] = "site B" }, id: 2);
         var context = new Context(server, Images());
+        server.Add("storagenode", new() { ["name"] = "sans groupe", ["isMaster"] = "1" });
         var action = Action(Local("g"));
         action.Fog.StorageGroupId = 2;
         await action.CheckAsync(context, default);
-        Assert.Contains("Aucun nœud de stockage actif dans le groupe n° 2 : les postes ne trouveront pas l'image.", context.Messages);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => action.RunAsync(context, default));
+        Assert.Equal("Aucun nœud de stockage actif dans le groupe n° 2 : les postes ne trouveront pas l'image.", Assert.Single(context.Problems));
+        Assert.Equal(context.Problems[0], error.Message);
+        Assert.Empty(context.Connections);
+        Assert.Empty(server.Writes);
     }
 
     /// <summary>Seul ce qui manque compte pour la place : un envoi coupé reprend, une image à refaire repart entière.</summary>
@@ -383,7 +463,8 @@ public sealed class FogDirectImageTests : IDisposable
         public Task<IFogServerShell> ConnectAsync(FogSshSettings settings, ISecretResolver secrets, CancellationToken cancellationToken)
         {
             Connections.Add(settings);
-            return Task.FromResult<IFogServerShell>(Shell = new LocalShell { Programs = Programs });
+            var programs = Programs ?? LocalShell.FakeTools(Path.GetDirectoryName(images)!);
+            return Task.FromResult<IFogServerShell>(Shell = new LocalShell { Programs = programs });
         }
     }
 
@@ -396,11 +477,21 @@ public sealed class FogDirectImageTests : IDisposable
         /// <summary>Dossier d'un <c>df</c> qui annonce cette place.</summary>
         public static string FakeFree(string directory, long kb)
         {
-            var tools = Directory.CreateDirectory(Path.Combine(directory, "tools")).FullName;
+            var tools = FakeTools(directory);
             File.WriteAllText(tools + "/df", $"#!/bin/sh\necho titre\necho 'disque 9 9 {kb} 9 /'\n");
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(tools + "/df", (UnixFileMode)0x1ED);
+            }
+
+            return tools;
+        }
+
+        public static string FakeTools(string directory)
+        {
+            var tools = Directory.CreateDirectory(Path.Combine(directory, "tools")).FullName;
+            if (!OperatingSystem.IsWindows())
+            {
                 // Le vrai sudo peut remplacer PATH et appeler le df de la machine. Garder les commandes
                 // de ce serveur simulé dans le dossier du test, sous le compte qui l'exécute.
                 File.WriteAllText(tools + "/sudo", "#!/bin/sh\n[ \"$1\" = -n ] || exit 1\nshift\nexec \"$@\"\n");

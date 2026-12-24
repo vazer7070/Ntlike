@@ -47,12 +47,13 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
 
         if (destination?.Problem is { } problem)
         {
-            context.Warn(problem);
+            context.Fail(problem);
+            return;
         }
 
         var ssh = Access(destination);
         using var shell = await FogServerShell.OpenAsync(context, ssh, Secrets, cancellationToken).ConfigureAwait(false);
-        if (destination is not null && await destination.IsReachedByAsync(shell, ssh.Host, cancellationToken).ConfigureAwait(false) == false)
+        if (destination is not null && !await ReachesNodeAsync(destination, shell, ssh.Host, cancellationToken).ConfigureAwait(false))
         {
             if (!HasNodeAccess)
             {
@@ -79,12 +80,17 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
 
         var path = PathOf(existing);
         var destination = client is null ? null : await FogImageDestination.FindAsync(client, Fog.StorageGroupId, existing?.Id, cancellationToken).ConfigureAwait(false);
+        if (destination?.Problem is { } problem)
+        {
+            throw new InvalidOperationException(problem);
+        }
+
         var root = destination?.Root ?? FogImagePublisher.DefaultRoot;
         var ssh = Access(destination);
         bool? isThere = null;
         using (var shell = await FogServerShell.OpenAsync(context, ssh, Secrets, cancellationToken).ConfigureAwait(false))
         {
-            isThere = destination is null ? null : await destination.IsReachedByAsync(shell, ssh.Host, cancellationToken).ConfigureAwait(false);
+            isThere = destination is null ? null : await ReachesNodeAsync(destination, shell, ssh.Host, cancellationToken).ConfigureAwait(false);
             if (isThere == false && !HasNodeAccess)
             {
                 throw new InvalidOperationException(NeedsNodeAccess(destination!));
@@ -97,7 +103,7 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
         if (client is not null)
         {
             var id = await RegisterAsync(client, existing, path, cancellationToken).ConfigureAwait(false);
-            if (existing is not null && Fog.StorageGroupId is { } group)
+            if (Fog.StorageGroupId is { } group)
             {
                 await FogImageDestination.AttachAsync(client, id, group, cancellationToken).ConfigureAwait(false);
             }
@@ -108,15 +114,22 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
                 context.Warn("Cette image remplace une capture de FOS : le contrôle d'intégrité de FOG la dira différente.");
             }
 
-            if (isThere == false || destination?.Problem is not null)
+            if (isThere == false)
             {
-                context.Warn(destination!.Problem ?? $"Image « {Image.Name} » inscrite, mais les postes la liront sur le nœud {destination.Label}.");
+                context.Warn($"Image « {Image.Name} » inscrite. Vérifiez sa présence sur le nœud {destination!.Label}.");
             }
             else
             {
                 context.Report($"Image « {Image.Name} » prête à déployer.");
             }
         }
+    }
+
+    private async Task<bool> ReachesNodeAsync(FogImageDestination destination, IFogServerShell shell, string host, CancellationToken token)
+    {
+        var reached = await destination.IsReachedByAsync(shell, host, token).ConfigureAwait(false);
+        // Sans adresse publiée ni groupe demandé, conserver le serveur par défaut des installations simples.
+        return reached ?? (string.IsNullOrWhiteSpace(destination.Node?.Ip) && Fog.StorageGroupId is null);
     }
 
     /// <summary>Le preset donne l'accès du nœud de stockage.</summary>
