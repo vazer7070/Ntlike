@@ -1,8 +1,14 @@
+using Ntlike.App.Services.Desktop;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.ViewModels.Desktop;
+using Ntlike.App.ViewModels.Linux.Look;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Unattend;
+using Ntlike.Core.Files;
+using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Identity;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Linux;
 
@@ -24,6 +30,13 @@ public sealed class LinuxAccountViewModel : LinuxElementViewModel<LinuxAccount>
     {
         AccountName = Field("name", "Nom", () => Item.Name, v => Item.Name = v ?? string.Empty, "technicien");
         FullName = Field("fullName", "Nom affiché", () => Item.FullName, v => Item.FullName = v);
+        Picture = PathField("picture", "Image", () => Item.Picture, v => Item.Picture = v, () =>
+        {
+            if (services.OpenFile("Image du compte", LinuxPictureViewModel.Filter, Item.Picture) is { } file)
+            {
+                Picture!.Text = file;
+            }
+        });
         Password = Secret("password", "Mot de passe", () => Item.Password, v => Item.Password = v);
         Groups = Words("groups", "Groupes", () => Item.Groups, "docker, lpadmin");
         SshKeys = Lines("sshKeys", "Clés SSH, une par ligne", () => Item.SshKeys, "ssh-ed25519 AAAA… nom@poste");
@@ -39,6 +52,9 @@ public sealed class LinuxAccountViewModel : LinuxElementViewModel<LinuxAccount>
 
     /// <summary>Mot de passe, ou son empreinte ; jamais affiché.</summary>
     public SecretInputViewModel Password { get; }
+
+    /// <summary>Fichier de l'ordinateur ou chemin de l'image.</summary>
+    public TextFieldViewModel Picture { get; }
 
     public TextFieldViewModel Groups { get; }
 
@@ -83,6 +99,23 @@ public sealed class LinuxAccountViewModel : LinuxElementViewModel<LinuxAccount>
 
     protected override string? SearchText => Item.FullName;
 
+    internal override AdditionQuery CreateQuery()
+    {
+        var picture = Item.Picture is { Length: > 0 } path && !LinuxDesktopModule.IsInImage(path) && !PresetPathResolver.IsKnownAtRunTimeOnly(path) ? path : null;
+        return base.CreateQuery() with
+        {
+            ReadFacts = (context, _) => picture is null || !context.Inputs.IsAvailable || FilesPlanner.ResolveInputPath(context, picture) is var file && context.Inputs.FileExists(file) ? null : file,
+        };
+    }
+
+    protected override void ShowFacts(object? facts)
+    {
+        if (facts is string file)
+        {
+            Picture.SetChecked(new FieldIssue(IssueSeverity.Error, "Fichier introuvable.", file));
+        }
+    }
+
     protected override void Refresh()
     {
         base.Refresh();
@@ -95,6 +128,7 @@ public sealed class LinuxAccountViewModel : LinuxElementViewModel<LinuxAccount>
 
     private void Update()
     {
+        Picture.Placeholder = Services.Session.Preset.Linux.Desktop.UserPicture is { Length: > 0 } ? "Celle du bureau" : "Aucune";
         Home.Placeholder = "/home/" + (Item.Name.Length == 0 ? "NOM" : Item.Name);
     }
 }

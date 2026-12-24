@@ -890,7 +890,7 @@ ntl_desktop_finish() {
 
 # ntl_desktop_dconf_write FICHIER [CLÉ VALEUR verrou]… : fichier de NTLike, réécrit en entier, et ses verrous.
 ntl_desktop_dconf_write() {
-    local file=$1 key folder=''
+    local file=$1 key folder=? name
     local -A values=() locks=()
     shift
     while [ $# -ge 3 ]; do
@@ -904,7 +904,8 @@ ntl_desktop_dconf_write() {
         while IFS= read -r key; do
             if [ "${key%/*}" != "$folder" ]; then
                 folder=${key%/*}
-                printf '[%s]\n' "${folder#/}"
+                name=${folder#/}
+                printf '[%s]\n' "${name:-/}"
             fi
             printf '%s=%s\n' "${key##*/}" "${values[$key]}"
         done < <(printf '%s\n' "${!values[@]}" | sed 's|^\(.*\)/|\1\t|' | LC_ALL=C sort | tr '\t' /)

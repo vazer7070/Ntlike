@@ -37,22 +37,22 @@
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <ContentControl Content="{Binding Wallpaper}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <ContentControl Grid.Column="2" Content="{Binding LockScreen}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <ContentControl Grid.Column="4" Content="{Binding LoginScreen}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            <StackPanel Grid.Row="1">
+            <ContentControl Grid.Row="1" Margin="0,12,0,0" Content="{Binding UserPicture}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            <StackPanel Grid.Row="1" Grid.Column="2">
               <TextBlock Text="Apparence" Style="{StaticResource LabelText}" />
               <ComboBox SelectedIndex="{Binding Appearance}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Apparence">
                 <ComboBoxItem Content="Inchangée" />
                 <ComboBoxItem Content="Claire" />
                 <ComboBoxItem Content="Sombre" />
               </ComboBox>
+              <ContentPresenter Content="{Binding Theme}" />
+              <ContentPresenter Content="{Binding IconTheme}" />
             </StackPanel>
-            <ContentPresenter Grid.Row="1" Grid.Column="2" Content="{Binding Theme}" />
-            <ContentPresenter Grid.Row="1" Grid.Column="4" Content="{Binding IconTheme}" />
-            <ContentPresenter Grid.Row="2" Grid.ColumnSpan="5" Content="{Binding Fonts}" />
+            <ContentPresenter Grid.Row="1" Grid.Column="4" Content="{Binding Fonts}" />
           </Grid>
         </ScrollViewer>
       </TabItem>
@@ -73,7 +73,12 @@
         <ContentControl Content="{Binding DefaultApplications}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
       <TabItem Header="{Binding Shortcuts.Header}">
-        <ContentControl Content="{Binding Shortcuts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+        <DockPanel>
+          <Expander DockPanel.Dock="Bottom" Header="{Binding AutostartHeader}" Margin="0,8,0,0">
+            <ContentControl Height="230" Margin="0,8,0,0" Content="{Binding Autostart}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          </Expander>
+          <ContentControl Content="{Binding Shortcuts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+        </DockPanel>
       </TabItem>
       <TabItem Header="{Binding Dconf.Header}">
         <ContentControl Content="{Binding Dconf}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />

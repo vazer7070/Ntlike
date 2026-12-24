@@ -33,7 +33,7 @@ public sealed partial class LinuxDesktopModule : LinuxModule
     [GeneratedRegex("^[A-Za-z0-9*!#$&^_.+-]+/[A-Za-z0-9*!#$&^_.+-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex MimeType();
 
-    [GeneratedRegex("^(/[^/\\s=\\[\\]]+)+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^(/[^/\\p{C}\\[\\]]+)*/(?! )[^/\\p{C}=\\[\\]]+(?<! )$", RegexOptions.CultureInvariant)]
     private static partial Regex DconfKey();
 
     /// <summary>Chemin d'un élément de l'image, et non d'un fichier de l'ordinateur.</summary>
@@ -53,7 +53,7 @@ public sealed partial class LinuxDesktopModule : LinuxModule
     public override IEnumerable<string> Describe(LinuxOptions options)
     {
         var desktop = options.Desktop;
-        var hasLook = desktop.Wallpaper ?? desktop.LockScreen ?? desktop.LoginScreen ?? desktop.Theme ?? desktop.IconTheme ?? desktop.Dark?.ToString();
+        var hasLook = desktop.Wallpaper ?? desktop.LockScreen ?? desktop.LoginScreen ?? desktop.UserPicture ?? desktop.Theme ?? desktop.IconTheme ?? desktop.Dark?.ToString();
         return
         [
             .. desktop.Environment is { Length: > 0 } environment ? new[] { "bureau " + DisplayName(environment) } : [],
@@ -63,6 +63,7 @@ public sealed partial class LinuxDesktopModule : LinuxModule
             .. desktop.Favorites is { } favorites ? LinuxModules.Count(favorites.Count, "application épinglée", "applications épinglées") : [],
             .. LinuxModules.Count(desktop.DefaultApplications.Count, "application par défaut", "applications par défaut"),
             .. LinuxModules.Count(desktop.Shortcuts.Count, "raccourci", "raccourcis"),
+            .. LinuxModules.Count(desktop.RemoveAutostart.Count, "programme de session arrêté", "programmes de session arrêtés"),
             .. LinuxModules.Count(desktop.Fonts.Count, "police", "polices"),
             .. LinuxModules.Count(desktop.Dconf.Count, "clé dconf", "clés dconf"),
         ];
@@ -113,6 +114,7 @@ public sealed partial class LinuxDesktopModule : LinuxModule
         CheckImage(context, options.Wallpaper, root + "wallpaper");
         CheckImage(context, options.LockScreen, root + "lockScreen");
         CheckImage(context, options.LoginScreen, root + "loginScreen");
+        CheckUserPicture(context, options.UserPicture, root + "userPicture", "NTL-LDSK-117");
         foreach (var (theme, property) in new[] { (options.Theme, "theme"), (options.IconTheme, "iconTheme") })
         {
             if (theme is not null && (string.IsNullOrWhiteSpace(theme) || theme.AsSpan().ContainsAny("/\\\"'\n\r")))
@@ -138,6 +140,7 @@ public sealed partial class LinuxDesktopModule : LinuxModule
         }
 
         CheckShortcuts(context, options);
+        CheckAutostart(context, options);
         for (var i = 0; i < options.Fonts.Count; i++)
         {
             if (string.IsNullOrWhiteSpace(options.Fonts[i]))
@@ -198,6 +201,12 @@ public sealed partial class LinuxDesktopModule : LinuxModule
             var hasAccount = context.Options.Identity.Accounts.Any(a => !a.System) || context.Options.Install is { Enabled: true, Unattended: true };
             body.Add("ntl_desktop_welcome" + (hasAccount ? " comptes" : string.Empty));
             lines.Add("Passer l'assistant de première session");
+        }
+
+        if (options.RemoveAutostart.Count > 0)
+        {
+            body.Add(Call("ntl_desktop_autostart_stop", options.RemoveAutostart.Select(ApplicationId)));
+            lines.AddRange(options.RemoveAutostart.Select(n => "Ne plus lancer " + n));
         }
 
         // En dernier : une clé donnée par l'utilisateur l'emporte sur celles que les autres réglages posent.
@@ -281,6 +290,12 @@ public sealed partial class LinuxDesktopModule : LinuxModule
             lines.Add($"{label} : {image}");
         }
 
+        if (!string.IsNullOrWhiteSpace(options.UserPicture))
+        {
+            body.Add("ntl_desktop_face_all " + LinuxShell.Quote(UserPicture(context, options.UserPicture, "desktop-face", "linux.desktop.userPicture", inputs)));
+            lines.Add("Image des comptes : " + options.UserPicture);
+        }
+
         if (options.Dark is not null || !string.IsNullOrWhiteSpace(options.Theme) || !string.IsNullOrWhiteSpace(options.IconTheme))
         {
             body.Add(Call("ntl_desktop_look", [options.Dark switch { true => "sombre", false => "clair", _ => "-" }, OrDash(options.Theme), OrDash(options.IconTheme)]));
@@ -290,13 +305,28 @@ public sealed partial class LinuxDesktopModule : LinuxModule
         }
     }
 
+    /// <summary>Image d'un compte, vue par les étapes : chemin dans le système, ou entrée ajoutée à <paramref name="inputs"/>.</summary>
+    internal static string UserPicture(LinuxPlanContext context, string picture, string name, string property, List<LinuxInput> inputs, string missing = "NTL-LDSK-001")
+    {
+        if (IsInImage(picture))
+        {
+            return picture;
+        }
+
+        // L'extension aide les outils qui réduisent l'image.
+        var input = Input(context, name + Path.GetExtension(FileName(picture)).ToLowerInvariant(), picture, property, missing);
+        inputs.Add(input);
+        return input.Name;
+    }
+
     /// <summary>Raccourcis, après les fichiers, les logiciels et les scripts : leur commande dépend de ce qu'est la cible.</summary>
     private static LinuxStep Shortcuts(LinuxPlanContext context, LinuxDesktopOptions options)
     {
         var body = new List<string>();
         var inputs = new List<LinuxInput>();
         var lines = new List<string>();
-        var known = new HashSet<string>(StringComparer.Ordinal);
+        // Noms que NTLike prend lui-même dans /etc/xdg/autostart.
+        var known = new HashSet<string>(StringComparer.Ordinal) { "ntlike-desktop", "ntlike-first-login" };
         for (var i = 0; i < options.Shortcuts.Count; i++)
         {
             var shortcut = options.Shortcuts[i];
@@ -314,8 +344,8 @@ public sealed partial class LinuxDesktopModule : LinuxModule
                 file = string.Create(CultureInfo.InvariantCulture, $"{Slug(shortcut.Name)}-{n}");
             }
 
-            body.Add(Call("ntl_desktop_shortcut", [file, shortcut.Name, shortcut.Target.Trim(), icon, shortcut.Terminal ? "true" : "false", shortcut.InMenu ? "1" : string.Empty, shortcut.OnDesktop ? "1" : string.Empty]));
-            lines.Add($"{shortcut.Name} : {shortcut.Target}");
+            body.Add(Call("ntl_desktop_shortcut", [file, shortcut.Name, shortcut.Target.Trim(), icon, shortcut.Terminal ? "true" : "false", shortcut.InMenu ? "1" : string.Empty, shortcut.OnDesktop ? "1" : string.Empty, .. shortcut.AtLogin ? new[] { "1" } : []]));
+            lines.Add($"{shortcut.Name} : {shortcut.Target}{(shortcut.AtLogin ? " (à chaque session)" : string.Empty)}");
         }
 
         body.AddRange(["ntl_desktop_shortcuts_end", "ntl_desktop_finish"]);
@@ -352,14 +382,14 @@ public sealed partial class LinuxDesktopModule : LinuxModule
     public static bool IsHostFile(string icon) => icon.AsSpan().ContainsAny('/', '\\') && !IsInImage(icon);
 
     private static bool HasSettings(LinuxDesktopOptions options) =>
-        options is { Wallpaper: not null } or { LockScreen: not null } or { LoginScreen: not null } or { Dark: not null } or { Theme: not null } or { IconTheme: not null } or { Favorites: not null } or { AutoLogin: not null } or { Session: not null };
+        options is { Wallpaper: not null } or { LockScreen: not null } or { LoginScreen: not null } or { UserPicture: not null } or { Dark: not null } or { Theme: not null } or { IconTheme: not null } or { Favorites: not null } or { AutoLogin: not null } or { Session: not null };
 
-    private static LinuxInput Input(LinuxPlanContext context, string name, string path, string property)
+    private static LinuxInput Input(LinuxPlanContext context, string name, string path, string property, string missing = "NTL-LDSK-001")
     {
         var source = context.HostPath(path);
         if (context.IsFirstTarget && HostInputs.IsMissing(context.Common, source))
         {
-            context.Common.AddIssue(IssueSeverity.Error, "NTL-LDSK-001", $"Introuvable : {source}", property);
+            context.Common.AddIssue(IssueSeverity.Error, missing, $"Introuvable : {source}", property);
         }
 
         return new LinuxInput(name, source);
@@ -391,6 +421,27 @@ public sealed partial class LinuxDesktopModule : LinuxModule
         }
     }
 
+    /// <summary>Image d'un compte : les écrans de connexion n'ont ni diaporama ni format rare.</summary>
+    internal static void CheckUserPicture(LinuxCheckContext context, string? value, string path, string code)
+    {
+        if (value is { Length: > 0 } && (!IsPicture(FileName(value)) || Path.GetExtension(value).Equals(".xml", StringComparison.OrdinalIgnoreCase)))
+        {
+            context.Warn(code, path, $"« {FileName(value)} » n'a pas l'extension d'une image.", ".jpg, .png, .webp ou .svg.");
+        }
+    }
+
+    private static void CheckAutostart(LinuxCheckContext context, LinuxDesktopOptions options)
+    {
+        for (var i = 0; i < options.RemoveAutostart.Count; i++)
+        {
+            var path = PresetPath.Index("linux.desktop.removeAutostart", i);
+            if (string.IsNullOrWhiteSpace(options.RemoveAutostart[i]) || options.RemoveAutostart[i].AsSpan().ContainsAny("/\\\n\r"))
+            {
+                context.Error("NTL-LDSK-118", path, $"Programme de session « {options.RemoveAutostart[i]} » impossible.", "Nom de son fichier dans /etc/xdg/autostart (update-notifier.desktop).");
+            }
+        }
+    }
+
     private static void CheckApplication(LinuxCheckContext context, string value, string path)
     {
         if (!Application().IsMatch(value))
@@ -414,9 +465,9 @@ public sealed partial class LinuxDesktopModule : LinuxModule
                 context.Error("NTL-LDSK-110", path + ".target", $"Raccourci « {shortcut.Name} » : cible incorrecte.", "Une commande, un dossier ou une adresse, sur une ligne.");
             }
 
-            if (!shortcut.OnDesktop && !shortcut.InMenu)
+            if (shortcut is { OnDesktop: false, InMenu: false, AtLogin: false })
             {
-                context.Warn("NTL-LDSK-111", path, $"Raccourci « {shortcut.Name} » : ni dans le menu ni sur le bureau.");
+                context.Warn("NTL-LDSK-111", path, $"Raccourci « {shortcut.Name} » : ni dans le menu, ni sur le bureau, ni à l'ouverture de session.");
             }
         }
     }
