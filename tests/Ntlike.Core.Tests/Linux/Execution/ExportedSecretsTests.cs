@@ -7,6 +7,7 @@ using Ntlike.Core.Linux.Execution;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -120,6 +121,10 @@ public sealed class ExportedSecretsTests(ITestOutputHelper output) : IDisposable
             File.WriteAllText($"{_directory}/secrets/{name}", secret.Secret.Data);
         }
 
+        // Le reste des étapes ne dépend pas des secrets : disque chiffré, archive et image FOG compris.
+        Assert.Equal(resolved.Steps.Select(s => s.Id), deferred.Steps.Select(s => s.Id));
+        Assert.Equal(Bodies(resolved), Bodies(deferred));
+
         // Les fonctions des secrets, les questions, puis chaque envoi à une étape ou à un fichier.
         var functions = script[script.IndexOf("# Secrets :", StringComparison.Ordinal)..script.IndexOf("# Ce qui manque", StringComparison.Ordinal)];
         var texts = script.IndexOf("\ntext_T", StringComparison.Ordinal) is var first and >= 0 ? script[first..script.IndexOf("\nntl_files() {", StringComparison.Ordinal)] : string.Empty;
@@ -138,6 +143,11 @@ public sealed class ExportedSecretsTests(ITestOutputHelper output) : IDisposable
             // Un mot de passe à découper l'est par l'étape.
             Assert.Equal(Readable(LinuxShell.Secrets(step.Secrets)), Readable(values));
         }
+
+        // Des arguments secrets sont découpés sur le poste : au moment du plan, ils ne sont pas connus.
+        static IEnumerable<string> Bodies(BuildPlan plan) => plan.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>()
+            .Select(a => $"{a.Script.Name} {string.Join('|', a.Script.Inputs)} {string.Join('|', a.Script.Secrets.Keys)}\n{a.Script.Body}"
+                .Replace("ntl_script_words \"$SECRET_1\"\n", string.Empty, StringComparison.Ordinal).Replace("\"${NTL_WORDS[@]}\"", "\"$SECRET_1\"", StringComparison.Ordinal));
 
         static string Readable(string lines) => string.Join('\n', lines.Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(l => l.Split('=', 2)).Select(p => p[0] + "=" + Encoding.UTF8.GetString(Convert.FromBase64String(p[1]))));
@@ -335,7 +345,9 @@ public sealed class ExportedSecretsTests(ITestOutputHelper output) : IDisposable
         linux.Software.Items.Add(new() { Name = "Agent", Source = "https://exemple.org/agent.run", SecretArguments = secret("linux.software.items[0].secretArguments") });
         linux.Scripts.Items.Add(new() { Name = "Fin", Content = "echo", Arguments = "a", SecretArguments = secret("linux.scripts.items[0].secretArguments") });
         (linux.Kernel.Signing.CertificateFile, linux.Kernel.Signing.EnrollmentPassword) = ("/cles/pilotes.der", secret("linux.kernel.signing.enrollmentPassword"));
-        linux.Output.Disk.Enabled = true;
+        (linux.Output.Disk.Enabled, linux.Output.Disk.Partitions, linux.Output.Archive.Enabled) = (true, LinuxDiskPartitions.Install, true);
+        var fog = preset.Deployment.Fog;
+        (fog.Enabled, fog.ServerUrl, fog.Capture.Enabled, fog.Ssh.Host, fog.Ssh.Password) = (true, "http://fog.exemple.lan/fog", true, "fog.exemple.lan", secret("deployment.fog.ssh.password"));
         return preset;
     }
 

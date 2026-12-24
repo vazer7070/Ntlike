@@ -142,8 +142,11 @@ CONF
 # Démonte tout ce qui est sous la racine et retire ce que ntl_enter_root y a écrit.
 ntl_leave_root() {
     local mounted root=$NTL_ROOT
-    while IFS= read -r mounted; do umount -l -- "$mounted"; done < <(
-        awk -v root="$root/" 'index($5, root) == 1 { print $5 }' /proc/self/mountinfo | tac | while IFS= read -r mounted; do printf '%b\n' "$mounted"; done)
+    # Le noyau écrit une espace \040 : un chemin se compare une fois relu.
+    while IFS= read -r mounted; do
+        printf -v mounted '%b' "$mounted"
+        if [[ $mounted == "$root"/* ]]; then umount -l -- "$mounted"; fi
+    done < <(cut -d ' ' -f 5 /proc/self/mountinfo | tac)
     ntl_take_back
     rm -f -- "$root/etc/apt/apt.conf.d/zzzz-ntlike"
     if [ -e "$NTL_SESSION/man-db" ]; then

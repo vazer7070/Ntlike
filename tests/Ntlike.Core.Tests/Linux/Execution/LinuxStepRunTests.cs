@@ -213,6 +213,23 @@ public sealed partial class LinuxStepRunTests(ITestOutputHelper output) : IDispo
         Assert.DoesNotContain(lines, l => l.Contains("Clés SSH", StringComparison.Ordinal));
     }
 
+    /// <summary>Le noyau écrit une espace « \\040 » dans la liste des montages : ceux d'un dossier à espaces sont démontés comme les autres.</summary>
+    [Fact]
+    public void Nothing_stays_mounted_in_a_folder_with_spaces()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var plan = Plan([Host("ouvrir", OpenRoot), Host("fermer", "ntl_leave_root\n! ls \"$NTL_ROOT/proc/self\" 2>/dev/null || exit 3\nmountpoint -q \"$NTL_ROOT/usr\" && exit 4\necho \"= ${NTL_SESSION%/ntlike/*}\"")]);
+
+        var (code, text) = Export(plan, $"--work \"{_directory}/l'été à \\$deux\"");
+
+        Assert.True(code == 0, text);
+        Assert.Contains($"= {_directory}/l'été à $deux\n", text, StringComparison.Ordinal);
+    }
+
     /// <summary>Le script exporté s'arrête où une construction s'arrête, même au milieu d'une fonction.</summary>
     [Fact]
     public void An_exported_step_stops_at_its_first_error()
