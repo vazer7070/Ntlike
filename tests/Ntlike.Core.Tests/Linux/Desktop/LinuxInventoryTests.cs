@@ -37,6 +37,20 @@ public sealed class LinuxInventoryTests
         Assert.Equal("Files", LinuxDesktopInventory.Read(_root, "de").Applications.Single(a => a.Id == "org.gnome.Nautilus.desktop").Name);
     }
 
+    /// <summary>Un fichier du bureau l'emporte sur celui du système ; ce qui est déjà arrêté n'est pas proposé.</summary>
+    [Fact]
+    public void Programs_started_with_each_session_are_read()
+    {
+        _root.File("/etc/xdg/autostart/update-notifier.desktop", "[Desktop Entry]\nName=Update Notifier\nName[fr]=Notifications de mise à jour\nExec=update-notifier\n")
+            .File("/etc/xdg/autostart/arret.desktop", "[Desktop Entry]\nName=Arrêté\nHidden=true\n")
+            .File("/usr/share/gnome/autostart/libcanberra.desktop", "[Desktop Entry]\nName=Son\n")
+            .File("/etc/xdg/xdg-ubuntu/autostart/update-notifier.desktop", "[Desktop Entry]\nName=Celui du bureau\n");
+
+        Assert.Equal(
+            [new LinuxNamedItem("libcanberra.desktop", "Son"), new LinuxNamedItem("update-notifier.desktop", "Celui du bureau")],
+            LinuxDesktopInventory.Read(_root).Autostart.Where(a => a.Id is "arret.desktop" or "libcanberra.desktop" or "update-notifier.desktop"));
+    }
+
     [Fact]
     public void Dconf_keys_come_from_the_schemas_with_the_values_of_the_distribution()
     {

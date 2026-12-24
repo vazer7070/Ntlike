@@ -41,6 +41,8 @@ internal sealed class LinuxIdentityRuleCases : IRuleCaseSource
         ["LSET-102 valeur manquante"] = LinuxRuleCase.Of("NTL-LSET-102", Error, "settings.apply[0]", l => l.Settings.Apply.Add("network.proxy")),
         ["LSYS-122 nom d'administrateur"] = LinuxRuleCase.Of("NTL-LSYS-122", Warning, "identity.accounts[0].name", l => l.Identity.Accounts.Add(new() { Name = "admin", SshKeys = { Key } })),
         ["LSYS-121 règle sudo"] = LinuxRuleCase.Of("NTL-LSYS-121", Warning, "identity.sudoRules[1]", l => l.Identity.SudoRules.AddRange(["Defaults insults", "support tout"])),
+        ["LSYS-123 image"] = LinuxRuleCase.Of("NTL-LSYS-123", Warning, "identity.accounts[0].picture", l => l.Identity.Accounts.Add(new() { Name = "a", Picture = @"C:\a.txt" })),
+        ["LSYS-124 compte de service"] = LinuxRuleCase.Of("NTL-LSYS-124", Warning, "identity.accounts[0].picture", l => l.Identity.Accounts.Add(new() { Name = "a", System = true, Picture = @"C:\a.png" })),
     };
 }
 

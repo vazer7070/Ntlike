@@ -86,6 +86,25 @@ public sealed class LinuxIdentityModuleTests
         Assert.Contains("ntl_identity_members 'salle' 'paul'", installed.Body, StringComparison.Ordinal);
     }
 
+    /// <summary>L'image d'un compte l'emporte sur l'image commune ; le compte de l'installeur reçoit la sienne à la fin.</summary>
+    [Fact]
+    public void Accounts_get_their_picture_after_their_folder()
+    {
+        var steps = LinuxPlans.Steps(Module, l =>
+        {
+            l.Install.Enabled = true;
+            l.Desktop.UserPicture = "/usr/share/pixmaps/logo.png";
+            l.Identity.Accounts.AddRange([new() { Name = "paul" }, new() { Name = "eleve", Picture = "/usr/share/pixmaps/eleve.png" }, new() { Name = "sans" }]);
+        }).Where(s => s.Name == "accounts-pictures").ToList();
+
+        Assert.Equal([LinuxMoment.Image, LinuxMoment.Install], steps.Select(s => s.Moment).Order());
+        var image = steps.Single(s => s.Moment == LinuxMoment.Image).Body;
+        Assert.Contains("ntl_desktop_face '/usr/share/pixmaps/eleve.png'", image, StringComparison.Ordinal);
+        Assert.DoesNotContain("'paul'", image, StringComparison.Ordinal);
+        Assert.DoesNotContain("'sans'", image, StringComparison.Ordinal);
+        Assert.Contains("ntl_desktop_face_user \"$NTL_FACE\" 'paul'", steps.Single(s => s.Moment == LinuxMoment.Install).Body, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("poste1", "poste1")]

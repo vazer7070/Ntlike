@@ -3,15 +3,26 @@
   "settings": [
     {
       "id": "privacy.chrome-telemetry",
-      "name": "Désactiver la télémétrie de Chrome",
+      "name": "Désactiver la télémétrie de Chrome, Brave et Chromium",
       "category": "Confidentialité",
       "risk": "safe",
       "operations": [
         {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false},
         {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/UrlKeyedAnonymizedDataCollectionEnabled", "value": false},
-        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/SafeBrowsingExtendedReportingEnabled", "value": false}
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/FeedbackSurveysEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/UrlKeyedAnonymizedDataCollectionEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/FeedbackSurveysEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BraveP3AEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BraveStatsPingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/UrlKeyedAnonymizedDataCollectionEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/FeedbackSurveysEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/UrlKeyedAnonymizedDataCollectionEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/FeedbackSurveysEnabled", "value": false}
       ],
-      "source": "chromeenterprise.google/policies"
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge) ; support.brave.app (Group Policy)"
     },
     {
       "id": "privacy.clean-old-files",
@@ -154,11 +165,13 @@
       "name": "Désactiver la télémétrie d'Edge",
       "category": "Confidentialité",
       "risk": "safe",
+      "notes": "Edge pour Linux n'a pas la stratégie DiagnosticData de Windows.",
       "operations": [
-        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DiagnosticData", "value": 0},
-        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/PersonalizationReportingEnabled", "value": false}
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/PersonalizationReportingEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/ExperimentationAndConfigurationServiceControl", "value": 1},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/UserFeedbackAllowed", "value": false}
       ],
-      "source": "learn.microsoft.com (stratégies Microsoft Edge)"
+      "source": "learn.microsoft.com (stratégies Microsoft Edge) ; Edge 155 pour Linux"
     },
     {
       "id": "privacy.no-app-usage",
@@ -3001,6 +3014,557 @@
         {"op": "json", "file": "/etc/firefox/policies/policies.json", "pointer": "/policies/UserMessaging/FirefoxLabs", "value": false}
       ],
       "source": "stratégies de Firefox 155 (schéma officiel)"
+    },
+    {
+      "id": "browsers.allowed-extensions",
+      "name": "Extensions permises malgré tout",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "input": {"type": "list", "example": "ddkjiahejlhfcafbddmgiahcphecmpfh", "pattern": "^[a-p]{32}$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/ExtensionInstallAllowlist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/ExtensionInstallAllowlist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/ExtensionInstallAllowlist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/ExtensionInstallAllowlist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/ExtensionInstallAllowlist", "value": ["{}"]}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.allowed-sites",
+      "name": "Adresses permises malgré tout",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "notes": "Avec « Adresses bloquées » à *, seules celles-ci s'ouvrent.",
+      "input": {"type": "list", "example": "intranet.exemple"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/URLAllowlist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/URLAllowlist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/URLAllowlist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/URLAllowlist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/URLAllowlist", "value": ["{}"]}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.background",
+      "name": "Ne pas rester en arrière-plan",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "notes": "Edge pour Linux n'a pas cette stratégie.",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/BackgroundModeEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BackgroundModeEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/BackgroundModeEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/BackgroundModeEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.blocked-extensions",
+      "name": "Extensions interdites",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "notes": "* interdit toutes les extensions, sauf celles permises ou installées par une autre ligne.",
+      "input": {"type": "list", "default": "*", "example": "*", "pattern": "^(\\*|[a-p]{32})$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/ExtensionInstallBlocklist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/ExtensionInstallBlocklist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/ExtensionInstallBlocklist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/ExtensionInstallBlocklist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/ExtensionInstallBlocklist", "value": ["{}"]}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.blocked-sites",
+      "name": "Adresses bloquées",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "input": {"type": "list", "example": "exemple.com"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/URLBlocklist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/URLBlocklist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/URLBlocklist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/URLBlocklist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/URLBlocklist", "value": ["{}"]}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.clear-on-close",
+      "name": "Effacer les données à la fermeture",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "notes": "Sessions, historique et mots de passe compris. La synchronisation est coupée.",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/ClearBrowsingDataOnExitList", "value": ["browsing_history", "download_history", "cookies_and_other_site_data", "cached_images_and_files", "password_signin", "autofill", "site_settings"]},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/ClearBrowsingDataOnExit", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/ClearBrowsingDataOnExitList", "value": ["browsing_history", "download_history", "cookies_and_other_site_data", "cached_images_and_files", "password_signin", "autofill", "site_settings"]},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/ClearBrowsingDataOnExitList", "value": ["browsing_history", "download_history", "cookies_and_other_site_data", "cached_images_and_files", "password_signin", "autofill", "site_settings"]},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/ClearBrowsingDataOnExitList", "value": ["browsing_history", "download_history", "cookies_and_other_site_data", "cached_images_and_files", "password_signin", "autofill", "site_settings"]},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.developer-tools",
+      "name": "Interdire les outils de développement",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DeveloperToolsAvailability", "value": 2},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DeveloperToolsAvailability", "value": 2},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DeveloperToolsAvailability", "value": 2},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DeveloperToolsAvailability", "value": 2},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DeveloperToolsAvailability", "value": 2}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.download-folder",
+      "name": "Dossier des téléchargements",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "notes": "${user_name} : nom de l'utilisateur. Il ne peut plus choisir un autre dossier par défaut.",
+      "input": {"type": "text", "example": "/home/${user_name}/Téléchargements", "pattern": "^[^\"]+$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DownloadDirectory", "value": "{}"},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DownloadDirectory", "value": "{}"},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DownloadDirectory", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DownloadDirectory", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DownloadDirectory", "value": "{}"}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.download-prompt",
+      "name": "Demander où enregistrer chaque fichier",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/PromptForDownloadLocation", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/PromptForDownloadLocation", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/PromptForDownloadLocation", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/PromptForDownloadLocation", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/PromptForDownloadLocation", "value": true}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.edge-extensions",
+      "name": "Extensions installées (Edge)",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "notes": "Identifiant du magasin d'Edge ; pour le Chrome Web Store, ajouter « ;https://clients2.google.com/service/update2/crx ».",
+      "input": {"type": "list", "example": "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx", "pattern": "^[a-p]{32}(;(https?|file)://[^ \"]+)?$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/ExtensionInstallForcelist", "value": ["{}"]}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.extensions",
+      "name": "Extensions installées (Chrome, Brave, Chromium)",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "notes": "Identifiant du Chrome Web Store, suivi de « ;adresse » pour un autre dépôt.",
+      "input": {"type": "list", "example": "ddkjiahejlhfcafbddmgiahcphecmpfh", "pattern": "^[a-p]{32}(;(https?|file)://[^ \"]+)?$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/ExtensionInstallForcelist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/ExtensionInstallForcelist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/ExtensionInstallForcelist", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/ExtensionInstallForcelist", "value": ["{}"]}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.homepage",
+      "name": "Page d'accueil et son bouton",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "input": {"type": "text", "example": "https://intranet.exemple/", "pattern": "^[a-z][a-z-]*:[^ \"]+$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/HomepageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/HomepageIsNewTabPage", "value": false},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/ShowHomeButton", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/HomepageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/HomepageIsNewTabPage", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/ShowHomeButton", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/HomepageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/HomepageIsNewTabPage", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/ShowHomeButton", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/HomepageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/HomepageIsNewTabPage", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/ShowHomeButton", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/HomepageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/HomepageIsNewTabPage", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/ShowHomeButton", "value": true}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.kerberos",
+      "name": "Connexion automatique aux sites (Kerberos)",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "notes": "Serveurs auxquels le navigateur présente le ticket de la session.",
+      "input": {"type": "list", "example": "*.exemple.fr", "pattern": "^[^ \"]+$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/AuthServerAllowlist", "value": "{}"},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/AuthServerAllowlist", "value": "{}"},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/AuthServerAllowlist", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/AuthServerAllowlist", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/AuthServerAllowlist", "value": "{}"}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.network-dns",
+      "name": "Garder le DNS du réseau dans les navigateurs",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "notes": "Nécessaire aux noms internes et au filtrage par DNS.",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DnsOverHttpsMode", "value": "off"},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DnsOverHttpsMode", "value": "off"},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DnsOverHttpsMode", "value": "off"},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DnsOverHttpsMode", "value": "off"},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DnsOverHttpsMode", "value": "off"}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.new-tab",
+      "name": "Page d'un nouvel onglet",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "input": {"type": "text", "example": "https://intranet.exemple/", "pattern": "^[a-z][a-z-]*:[^ \"]+$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/NewTabPageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/NewTabPageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/NewTabPageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/NewTabPageLocation", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/NewTabPageLocation", "value": "{}"}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-ai",
+      "name": "Retirer l'IA des navigateurs",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/GenAiDefaultSettings", "value": 2},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/HubsSidebarEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/CopilotPageContext", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/NewTabPageBingChatEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/Microsoft365CopilotChatIconEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/GenAiDefaultSettings", "value": 2},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BraveAIChatEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/GenAiDefaultSettings", "value": 2},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/GenAiDefaultSettings", "value": 2}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge) ; support.brave.app (Group Policy)"
+    },
+    {
+      "id": "browsers.no-autofill",
+      "name": "Ne pas retenir les adresses ni les cartes",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/AutofillAddressEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/AutofillCreditCardEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/AutofillAddressEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/AutofillCreditCardEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/AutofillAddressEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/AutofillCreditCardEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/AutofillAddressEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/AutofillCreditCardEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/AutofillAddressEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/AutofillCreditCardEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-default-prompt",
+      "name": "Ne pas demander à être le navigateur par défaut",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "recommended": true,
+      "notes": "Edge pour Linux n'a pas cette stratégie.",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DefaultBrowserSettingEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DefaultBrowserSettingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DefaultBrowserSettingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DefaultBrowserSettingEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-first-run",
+      "name": "Pas d'accueil au premier lancement",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "recommended": true,
+      "notes": "Chrome n'ôte sa fenêtre de bienvenue que si l'envoi de statistiques est réglé : il est coupé.",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/PromotionsEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/HideFirstRunExperience", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/PromotionsEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/PromotionsEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/PromotionsEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/MetricsReportingEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-guest",
+      "name": "Interdire le mode invité et les autres profils",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/BrowserGuestModeEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/BrowserAddPersonEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/BrowserGuestModeEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/BrowserAddProfileEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BrowserGuestModeEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BrowserAddPersonEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/BrowserGuestModeEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/BrowserAddPersonEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/BrowserGuestModeEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/BrowserAddPersonEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-notifications",
+      "name": "Bloquer les notifications des sites",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DefaultNotificationsSetting", "value": 2},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DefaultNotificationsSetting", "value": 2},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DefaultNotificationsSetting", "value": 2},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DefaultNotificationsSetting", "value": 2},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DefaultNotificationsSetting", "value": 2}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-passwords",
+      "name": "Ne pas enregistrer les mots de passe",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/PasswordManagerEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/PasswordManagerEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/PasswordManagerEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/PasswordManagerEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/PasswordManagerEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-printing",
+      "name": "Interdire l'impression depuis les navigateurs",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/PrintingEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/PrintingEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/PrintingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/PrintingEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/PrintingEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-private-browsing",
+      "name": "Interdire la navigation privée et Tor",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/IncognitoModeAvailability", "value": 1},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/InPrivateModeAvailability", "value": 1},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/IncognitoModeAvailability", "value": 1},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/TorDisabled", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/IncognitoModeAvailability", "value": 1},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/IncognitoModeAvailability", "value": 1}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge) ; support.brave.app (Group Policy)"
+    },
+    {
+      "id": "browsers.no-promotions",
+      "name": "Retirer les publicités, achats et récompenses",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/PromotionsEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/ShoppingListEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/NewTabPageContentEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/NewTabPageHideDefaultTopSites", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/EdgeShoppingAssistantEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/ShowMicrosoftRewards", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/ShowRecommendationsEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/PromotionsEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BraveRewardsDisabled", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BraveWalletDisabled", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BraveVPNDisabled", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BraveNewsDisabled", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/PromotionsEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/ShoppingListEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/PromotionsEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/ShoppingListEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge) ; support.brave.app (Group Policy)"
+    },
+    {
+      "id": "browsers.no-sign-in",
+      "name": "Interdire la connexion à un compte",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/BrowserSignin", "value": 0},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/BrowserSignin", "value": 0},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BrowserSignin", "value": 0},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/BrowserSignin", "value": 0},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/BrowserSignin", "value": 0}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-sync",
+      "name": "Désactiver la synchronisation",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/SyncDisabled", "value": true}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-tracking",
+      "name": "Bloquer les cookies tiers",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "caution",
+      "notes": "Certains sites s'ouvrent mal ou perdent la connexion.",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/BlockThirdPartyCookies", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/BlockThirdPartyCookies", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BlockThirdPartyCookies", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/BlockThirdPartyCookies", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/BlockThirdPartyCookies", "value": true}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.no-translate",
+      "name": "Ne pas proposer de traduire les pages",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/TranslateEnabled", "value": false},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/TranslateEnabled", "value": false},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/TranslateEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/TranslateEnabled", "value": false},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/TranslateEnabled", "value": false}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.restore-tabs",
+      "name": "Rouvrir les onglets de la dernière fois",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 1},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 1},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 1},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 1},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 1}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.search-engine",
+      "name": "Moteur de recherche",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "notes": "Toute autre adresse convient, avec {searchTerms} à la place des mots cherchés.",
+      "input": {"type": "choice", "default": "https://duckduckgo.com/?q={searchTerms}", "example": "https://duckduckgo.com/?q={searchTerms}", "pattern": "^https?://[^ \"]*\\{searchTerms\\}[^ \"]*$", "choices": [{"value": "https://www.google.com/search?q={searchTerms}", "label": "Google"}, {"value": "https://duckduckgo.com/?q={searchTerms}", "label": "DuckDuckGo"}, {"value": "https://www.qwant.com/?q={searchTerms}", "label": "Qwant"}, {"value": "https://www.ecosia.org/search?q={searchTerms}", "label": "Ecosia"}, {"value": "https://www.startpage.com/sp/search?q={searchTerms}", "label": "Startpage"}, {"value": "https://search.brave.com/search?q={searchTerms}", "label": "Brave Search"}, {"value": "https://search.lilo.org/?q={searchTerms}", "label": "Lilo"}, {"value": "https://www.bing.com/search?q={searchTerms}", "label": "Bing"}]},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.show-bookmarks",
+      "name": "Afficher la barre de favoris",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/BookmarkBarEnabled", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/FavoritesBarEnabled", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/BookmarkBarEnabled", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/BookmarkBarEnabled", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/BookmarkBarEnabled", "value": true}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.start-pages",
+      "name": "Pages ouvertes au démarrage",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "input": {"type": "list", "example": "https://intranet.exemple/", "pattern": "^[a-z][a-z-]*:[^ \"]+$"},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 4},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/RestoreOnStartupURLs", "value": ["{}"]},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 4},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/RestoreOnStartupURLs", "value": ["{}"]},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 4},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/RestoreOnStartupURLs", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 4},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/RestoreOnStartupURLs", "value": ["{}"]},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/RestoreOnStartup", "value": 4},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/RestoreOnStartupURLs", "value": ["{}"]}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.system-printer",
+      "name": "Imprimer sur l'imprimante par défaut du système",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "notes": "Au lieu de la dernière utilisée.",
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/PrintPreviewUseSystemDefaultPrinter", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/PrintPreviewUseSystemDefaultPrinter", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/PrintPreviewUseSystemDefaultPrinter", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/PrintPreviewUseSystemDefaultPrinter", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/PrintPreviewUseSystemDefaultPrinter", "value": true}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
     },
     {
       "id": "security.allow-user-namespaces",

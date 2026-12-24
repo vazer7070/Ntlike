@@ -171,10 +171,29 @@ internal static class LinuxSettingScript
             node = child;
         }
 
-        node[names[^1]] = o.Value!.GetValueKind() == JsonValueKind.String
-            ? JsonValue.Create(Fill(o.Value.GetValue<string>(), setting, value))
-            : o.Value.DeepClone();
+        node[names[^1]] = Json(o.Value!, setting, value);
     }
+
+    /// <summary>Remplace <c>{}</c> dans une valeur JSON : une liste choisie donne un élément par texte dans un tableau, un texte à virgules ailleurs.</summary>
+    public static JsonNode? Json(JsonNode? node, LinuxSetting setting, string? value)
+    {
+        switch (node)
+        {
+            case JsonArray array:
+                return new JsonArray([.. array.SelectMany(n => IsHole(n) && setting.Input is { Type: LinuxSettingInputType.List } input && value is not null
+                    ? LinuxSettingCatalog.Items(input, value).Select(v => (JsonNode?)JsonValue.Create(n!.GetValue<string>().Replace("{}", v, StringComparison.Ordinal)))
+                    : [Json(n, setting, value)])]);
+            case JsonObject container:
+                return new JsonObject(container.Select(p => KeyValuePair.Create(p.Key, Json(p.Value, setting, value))));
+            default:
+                return !IsHole(node) ? node?.DeepClone()
+                    : setting.Input is { Type: LinuxSettingInputType.List } list && value is not null ? JsonValue.Create(node!.GetValue<string>().Replace("{}", string.Join(',', LinuxSettingCatalog.Items(list, value)), StringComparison.Ordinal))
+                    : JsonValue.Create(Fill(node!.GetValue<string>(), setting, value));
+        }
+    }
+
+    /// <summary>Vrai pour un texte où se place la valeur choisie.</summary>
+    public static bool IsHole(JsonNode? node) => node is JsonValue && node.GetValueKind() == JsonValueKind.String && node.GetValue<string>().Contains("{}", StringComparison.Ordinal);
 
     internal static IReadOnlyList<string> Pointer(string pointer) =>
         pointer[1..].Split('/').Select(n => n.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal)).ToList();
