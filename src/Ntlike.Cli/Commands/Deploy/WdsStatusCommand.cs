@@ -30,6 +30,9 @@ internal sealed record WdsInstallImageJson(string? Group, string? Name, string? 
 /// <summary>Image de démarrage du serveur WDS.</summary>
 internal sealed record WdsBootImageJson(string? Name, string? FileName, string? Architecture, string? Version, bool? Enabled);
 
+/// <summary>Programme que WDS donne aux postes d'une architecture ; <c>NoPrompt</c> sans attente de F12.</summary>
+internal sealed record WdsBootProgramJson(string? Architecture, string? Program, string? NoPrompt);
+
 /// <summary>État d'un serveur WDS en JSON.</summary>
 internal sealed record WdsStatusJson
 {
@@ -59,6 +62,9 @@ internal sealed record WdsStatusJson
     /// <summary>Module PowerShell WDS présent : les images sont lues.</summary>
     public required bool ModuleAvailable { get; init; }
 
+    /// <summary>Programmes de démarrage, par architecture.</summary>
+    public required IReadOnlyList<WdsBootProgramJson> BootPrograms { get; init; }
+
     public required IReadOnlyList<string> ImageGroups { get; init; }
 
     public required IReadOnlyList<WdsInstallImageJson> InstallImages { get; init; }
@@ -83,7 +89,7 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
         public string? Server { get; set; }
 
         [CommandOption("--json")]
-        [Description("Sortie JSON (service, dossier, mode mains libres, groupes et images).")]
+        [Description("Sortie JSON (service, dossier, mode mains libres, programmes de démarrage, groupes et images).")]
         public bool Json { get; set; }
 
         public override ValidationResult Validate() => Server is not null && string.IsNullOrWhiteSpace(Server)
@@ -130,6 +136,11 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
             WdsHandsFreeMode.Allowed => "AUTORISÉ (AllowHandsFreeFunctionality = 1), non sûr",
             _ => "valeur inattendue (AllowHandsFreeFunctionality)",
         });
+        if (status.BootPrograms.Count > 0)
+        {
+            table.AddTextRow("Programmes de démarrage", string.Join(", ", status.BootPrograms.Select(p => $"{p.Architecture} : {p.Program ?? p.NoPrompt}")));
+        }
+
         table.AddTextRow("Groupes d'images", status.ImageGroups.Count == 0 ? "aucun" : string.Join(", ", status.ImageGroups));
         console.WriteFull(table);
 
@@ -240,6 +251,7 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
             },
             DhcpBlocked = raw is { Installed: true, RootFolder: not null, DhcpServer: true, UseDhcpPorts: not "0" },
             ModuleAvailable = raw.Module,
+            BootPrograms = (raw.BootPrograms ?? []).Select(p => new WdsBootProgramJson(p.Architecture, p.Program, p.NoPrompt)).ToList(),
             ImageGroups = raw.Groups ?? [],
             InstallImages = (raw.InstallImages ?? []).Select(i => new WdsInstallImageJson(i.Group, i.Name, i.FileName, i.Version, ReadBoolean(i.Enabled))).ToList(),
             BootImages = (raw.BootImages ?? []).Select(i => new WdsBootImageJson(i.Name, i.FileName, i.Architecture, i.Version, ReadBoolean(i.Enabled))).ToList(),
@@ -265,7 +277,7 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
                     }
                     return $null
                 }
-                $status = @{ computer = [string]$env:COMPUTERNAME; module = $false; groups = @(); installImages = @(); bootImages = @() }
+                $status = @{ computer = [string]$env:COMPUTERNAME; module = $false; bootPrograms = @(); groups = @(); installImages = @(); bootImages = @() }
                 $windows = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
                 $status.system = [string]$windows.ProductName
                 $status.build = [string]$windows.CurrentBuildNumber + '.' + [string]$windows.UBR
@@ -282,6 +294,13 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
                 $status.dhcpServer = $null -ne (Get-Service -Name 'DHCPServer' -ErrorAction SilentlyContinue)
                 $pxe = Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE' -ErrorAction SilentlyContinue
                 if ($pxe) { $status.useDhcpPorts = Read-Value $pxe @('UseDHCPPorts') }
+                $programs = 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE\Providers\BINLSVC\BootPrograms'
+                $status.bootPrograms = @(foreach ($key in @(Get-ChildItem -LiteralPath $programs -ErrorAction SilentlyContinue)) {
+                    $values = Get-ItemProperty -LiteralPath ($programs + '\' + $key.PSChildName)
+                    if ($values -and (Read-Value $values @('Default', '.n12'))) {
+                        @{ architecture = [string]$key.PSChildName; program = Read-Value $values @('Default'); noPrompt = Read-Value $values @('.n12') }
+                    }
+                })
                 if (Get-Command -Name 'Get-WdsInstallImage' -ErrorAction SilentlyContinue) {
                     $status.module = $true
                     try {
@@ -344,6 +363,8 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
 
         public bool Module { get; set; }
 
+        public List<RawProgram>? BootPrograms { get; set; }
+
         public List<string>? Groups { get; set; }
 
         public List<RawImage>? InstallImages { get; set; }
@@ -351,6 +372,15 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
         public List<RawImage>? BootImages { get; set; }
 
         public string? Error { get; set; }
+    }
+
+    private sealed class RawProgram
+    {
+        public string? Architecture { get; set; }
+
+        public string? Program { get; set; }
+
+        public string? NoPrompt { get; set; }
     }
 
     private sealed class RawImage

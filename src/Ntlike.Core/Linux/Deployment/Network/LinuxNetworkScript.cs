@@ -135,5 +135,5 @@ public static class LinuxNetworkScript
     internal static string Escape(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
 
     /// <summary>La console d'iPXE n'affiche pas les accents.</summary>
-    private static string Ascii(string text) => new(text.Normalize(NormalizationForm.FormD).Where(c => c is >= ' ' and <= '~').ToArray());
+    internal static string Ascii(string text) => new(text.Normalize(NormalizationForm.FormD).Where(c => c is >= ' ' and <= '~').ToArray());
 }

@@ -366,11 +366,16 @@ public static class Program
 
         config.AddBranch("pxe", pxe =>
         {
-            pxe.SetDescription("Démarrage réseau : configuration du DHCP, installation de Linux et diagnostic.");
+            pxe.SetDescription("Démarrage réseau : configuration du DHCP et de WDS, installation de Linux et diagnostic.");
             pxe.AddCommand<PxeConfigCommand>("config")
-                .WithDescription("Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq).")
+                .WithDescription("Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq) et le script de WDS.")
                 .WithExample("pxe", "config", "poste.ntlike.json", "-o", "pxe")
-                .WithExample("pxe", "config", "poste.ntlike.json", "-o", "pxe", "--dhcp", "dnsmasq", "--tftp", "192.168.1.10");
+                .WithExample("pxe", "config", "poste.ntlike.json", "-o", "pxe", "--dhcp", "dnsmasq", "--tftp", "192.168.1.10")
+                .WithExample("pxe", "config", "serveur.ntlike.json", "-o", "pxe", "--dhcp", "wds");
+            pxe.AddCommand<PxeFilesCommand>("files")
+                .WithDescription("Réunit les programmes iPXE que WDS doit servir.")
+                .WithExample("pxe", "files", "serveur.ntlike.json", "-o", @"pxe\ipxe")
+                .WithExample("pxe", "files", "serveur.ntlike.json", "-o", @"pxe\ipxe", "--from", "tftp://192.168.1.10");
             pxe.AddCommand<PxeLinuxCommand>("linux")
                 .WithDescription("Prépare l'installation par le réseau d'une ISO Linux (HTTP ou NFS, script iPXE).")
                 .WithExample("pxe", "linux", "serveur.ntlike.json")

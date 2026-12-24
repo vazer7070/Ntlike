@@ -30,6 +30,15 @@ public static class DeploymentLayout
     /// <summary>Configuration dnsmasq en proxyDHCP.</summary>
     public const string PxeDnsmasqFileName = "dnsmasq-proxy.conf";
 
+    /// <summary>Script qui fait démarrer iPXE par WDS.</summary>
+    public const string PxeWdsScriptFileName = "Set-NtlikeWdsBoot.ps1";
+
+    /// <summary>Script lu par iPXE quand WDS le démarre.</summary>
+    public const string PxeAutoexecFileName = "autoexec.ipxe";
+
+    /// <summary>Programmes iPXE que <see cref="PxeWdsScriptFileName"/> donne à WDS, sous <see cref="PxeFolder"/>.</summary>
+    public const string PxeProgramsFolder = "ipxe";
+
     /// <summary>Script de préparation de la machine de référence (kit de capture FOG).</summary>
     public const string CaptureScriptFileName = "prepare-capture.ps1";
 

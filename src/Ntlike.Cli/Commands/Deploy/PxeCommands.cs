@@ -2,10 +2,13 @@ using System.ComponentModel;
 using System.Net;
 using System.Text;
 using Ntlike.Cli.Planning;
+using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -17,6 +20,7 @@ internal static class DhcpNames
     private static readonly Dictionary<string, DhcpServerKinds> Known = new(StringComparer.OrdinalIgnoreCase)
     {
         ["windows"] = DhcpServerKinds.Windows, ["isc"] = DhcpServerKinds.Isc, ["kea"] = DhcpServerKinds.Kea, ["dnsmasq"] = DhcpServerKinds.DnsmasqProxy,
+        ["wds"] = DhcpServerKinds.Wds,
     };
 
     public static DhcpServerKinds? Parse(string name) => Known.TryGetValue(name.Trim(), out var kind) ? kind : null;
@@ -36,7 +40,7 @@ internal sealed class PxeConfigCommand(IAnsiConsole console, IPxeProbeNetwork ne
         public string? Output { get; set; }
 
         [CommandOption("--dhcp <SERVEUR>")]
-        [Description("windows, isc, kea ou dnsmasq (proxyDHCP) ; répétable. Par défaut : ceux du preset.")]
+        [Description("windows, isc, kea, dnsmasq (proxyDHCP) ou wds ; répétable. Par défaut : ceux du preset.")]
         public string[] Dhcp { get; set; } = [];
 
         [CommandOption("--tftp <ADRESSE>")]
@@ -45,7 +49,7 @@ internal sealed class PxeConfigCommand(IAnsiConsole console, IPxeProbeNetwork ne
 
         public override ValidationResult Validate() =>
             string.IsNullOrWhiteSpace(Output) ? ValidationResult.Error("L'option --output est obligatoire (dossier de sortie).")
-            : Dhcp.FirstOrDefault(d => DhcpNames.Parse(d) is null) is { } unknown ? ValidationResult.Error($"--dhcp : « {unknown} » inconnu. Valeurs : windows, isc, kea, dnsmasq.")
+            : Dhcp.FirstOrDefault(d => DhcpNames.Parse(d) is null) is { } unknown ? ValidationResult.Error($"--dhcp : « {unknown} » inconnu. Valeurs : windows, isc, kea, dnsmasq, wds.")
             : ValidationResult.Success();
     }
 
@@ -73,13 +77,18 @@ internal sealed class PxeConfigCommand(IAnsiConsole console, IPxeProbeNetwork ne
 
         if (files.Count == 0)
         {
-            throw new CliException(ExitCodes.InvalidArguments, "Aucun serveur DHCP choisi.", "Ajoutez --dhcp windows, isc, kea ou dnsmasq.");
+            throw new CliException(ExitCodes.InvalidArguments, "Aucun serveur DHCP choisi.", "Ajoutez --dhcp windows, isc, kea, dnsmasq ou wds.");
         }
 
         foreach (var file in files)
         {
             var encoding = file.Name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true) : null;
             console.WriteRawLine(OutputFiles.WriteText(Path.Combine(HostPaths.ToAbsolute(settings.Output!), file.Name), file.Content, encoding));
+        }
+
+        if (kinds.HasFlag(DhcpServerKinds.Wds) && IpxePrograms.Files(pxe.BootFiles).Count > 0)
+        {
+            console.WriteNote($"Programmes iPXE : ntlike pxe files {settings.PresetPath} -o {Path.Combine(settings.Output!, DeploymentLayout.PxeProgramsFolder)}");
         }
 
         return ExitCodes.Success;
@@ -155,6 +164,40 @@ internal sealed class PxeLinuxCommand(IAnsiConsole console, ErrorConsole errors,
         }
 
         return steps;
+    }
+}
+
+/// <summary>Réunit les programmes iPXE que WDS doit servir : serveur FOG, versions publiées par FOG, dossier, archive ou adresse.</summary>
+internal sealed class PxeFilesCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, PlanRunner runner)
+    : PresetOperationCommand<PxeFilesCommand.Settings>(console, errors, preparer, runner)
+{
+    internal sealed class Settings : PresetOperationSettings
+    {
+        [CommandOption("--from <ORIGINE>")]
+        [Description("Dossier, archive (.zip, .tar.gz) ou adresse http, https, tftp ; remplace celle du preset.")]
+        public string? From { get; set; }
+
+        [CommandOption("-o|--output <DOSSIER>")]
+        [Description("Dossier à remplir ; par défaut PXE\\ipxe dans la sortie du preset.")]
+        public string? Output { get; set; }
+
+        public override ValidationResult Validate() =>
+            From is not null && (string.IsNullOrWhiteSpace(From) || !IpxePrograms.IsSource(From)) ? ValidationResult.Error("--from attend un dossier, une archive ou une adresse http, https ou tftp.") : base.Validate();
+    }
+
+    protected override bool NeedsSecrets => false;
+
+    protected override string NothingToDo => "Ce preset n'indique aucun programme iPXE (deployment.pxe), ou pas de serveur.";
+
+    protected override string Question(IReadOnlyList<PlanStep> steps) => $"Réunir les programmes iPXE dans {((CollectIpxeProgramsAction)steps[^1].Actions[0]).Folder} ?";
+
+    protected override bool Concerns(ValidationIssue issue, Settings settings) => issue.Path?.StartsWith("deployment.pxe", StringComparison.Ordinal) == true;
+
+    protected override List<PlanStep> CreateSteps(PlanContext context, Settings settings)
+    {
+        var from = settings.From is { } text ? (text.Contains("://", StringComparison.Ordinal) ? text.Trim() : HostPaths.ToAbsolute(text)) : null;
+        var output = settings.Output is not null ? HostPaths.ToAbsolute(settings.Output) : WinPath.Combine(DeploymentLayout.PxeDirectory(context.Layout), DeploymentLayout.PxeProgramsFolder);
+        return PxeSettings.FromPreset(context.Preset) is { } pxe ? [.. PxePlanner.ProgramSteps(context, pxe, from, output)] : [];
     }
 }
 

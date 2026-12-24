@@ -129,7 +129,16 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
         }
     }
 
-    public async Task<PxeFileResult> ReadTftpAsync(string server, string file, TimeSpan timeout, CancellationToken cancellationToken)
+    public Task<PxeFileResult> ReadTftpAsync(string server, string file, TimeSpan timeout, CancellationToken cancellationToken) =>
+        ReadTftpAsync(server, file, null, timeout, cancellationToken);
+
+    /// <summary>Lit un fichier entier ; un échec est dans <see cref="PxeFileResult.Error"/> ou <see cref="PxeFileResult.TimedOut"/>.</summary>
+    /// <param name="server">Serveur TFTP.</param>
+    /// <param name="file">Fichier.</param>
+    /// <param name="content">Reçoit le contenu ; null = seul le début est gardé.</param>
+    /// <param name="timeout">Durée maximale.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public async Task<PxeFileResult> ReadTftpAsync(string server, string file, Stream? content, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var result = new PxeFileResult($"tftp://{server}/{file.TrimStart('/')}");
         var addresses = await ResolveAsync(server, cancellationToken).ConfigureAwait(false);
@@ -208,6 +217,11 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
                     attempts = 0;
                     var data = received.Buffer.AsMemory(4);
                     size += data.Length;
+                    if (content is not null)
+                    {
+                        await content.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+                    }
+
                     if (head.Length < HeadLength)
                     {
                         head.Write(data.Span[..(int)Math.Min(data.Length, HeadLength - head.Length)]);

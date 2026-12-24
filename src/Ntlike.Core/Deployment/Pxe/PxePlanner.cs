@@ -46,14 +46,46 @@ public static class PxePlanner
             actions.Add(new PowerShellAction(ResolveScript(settings, unresolved)) { Description = $"Adresse de {settings.Server}", AllowFailure = true });
         }
 
+        var steps = new List<PlanStep>
+        {
+            new()
+            {
+                Id = context.StepId("pxe-dhcp"),
+                Title = options.DhcpServers == DhcpServerKinds.Wds ? "PXE : scripts pour WDS" : "PXE : configurations DHCP",
+                Phase = PlanPhase.Artifacts,
+                Actions = actions,
+            },
+        };
+        steps.AddRange(ProgramSteps(context, settings, null, null));
+        return steps;
+    }
+
+    /// <summary>Étape qui réunit les programmes iPXE pour WDS (<c>ntlike pxe files</c>) ; vide si WDS n'est pas choisi ou n'a rien à servir.</summary>
+    /// <param name="context">Contexte.</param>
+    /// <param name="settings">Paramètres.</param>
+    /// <param name="source">Origine, au lieu de celle du preset.</param>
+    /// <param name="folder">Dossier, au lieu de <c>{output}\PXE\ipxe</c>.</param>
+    public static IReadOnlyList<PlanStep> ProgramSteps(PlanContext context, PxeSettings settings, string? source, string? folder)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(settings);
+        var files = IpxePrograms.Files(settings.BootFiles);
+        if ((folder is null && !context.Preset.Deployment.Pxe.DhcpServers.HasFlag(DhcpServerKinds.Wds)) || files.Count == 0)
+        {
+            return [];
+        }
+
+        source ??= settings.Wds?.Source is { } chosen ? context.ExpandTokens(chosen) : null;
+        folder ??= WinPath.Combine(DeploymentLayout.PxeDirectory(context.Layout), DeploymentLayout.PxeProgramsFolder);
         return
         [
             new PlanStep
             {
-                Id = context.StepId("pxe-dhcp"),
-                Title = "PXE : configurations DHCP",
+                Id = context.StepId("pxe-ipxe"),
+                Title = "PXE : programmes iPXE",
                 Phase = PlanPhase.Artifacts,
-                Actions = actions,
+                OnFailure = FailurePolicy.Continue,
+                Actions = [new CollectIpxeProgramsAction(files, source, folder) { Work = WinPath.Combine(context.Layout.TempDirectory, "ipxe") }],
             },
         ];
     }
@@ -87,6 +119,12 @@ public static class PxePlanner
         if (servers.HasFlag(DhcpServerKinds.DnsmasqProxy))
         {
             files.Add(new PxeFile(DeploymentLayout.PxeDnsmasqFileName, Commented("/etc/dnsmasq.d ; le serveur DHCP du réseau reste inchangé", PxeConfigurations.DnsmasqProxy(settings)), "dnsmasq en proxyDHCP"));
+        }
+
+        if (servers.HasFlag(DhcpServerKinds.Wds) && settings.Wds is { } wds)
+        {
+            files.Add(new PxeFile(DeploymentLayout.PxeWdsScriptFileName, PxeWds.ServerScript(settings, wds), "WDS"));
+            files.Add(new PxeFile(DeploymentLayout.PxeAutoexecFileName, PxeWds.Autoexec(wds), "iPXE démarré par WDS"));
         }
 
         return files;
