@@ -145,7 +145,7 @@ public sealed class LinuxInventoryCommandTests : IDisposable
 
     [Theory]
     [InlineData("ntlike answer generate", "unattend", "generate", "*")]
-    [InlineData("ntlike pxe linux", "wds", "scripts", "*", "--output", "wds")]
+    [InlineData("ntlike pxe config --dhcp wds", "wds", "scripts", "*", "--output", "wds")]
     [InlineData("ntlike pxe linux", "network-kit", "generate", "*", "--output", "kit")]
     public void Windows_artifacts_name_the_one_for_linux(string expected, params string[] command)
     {

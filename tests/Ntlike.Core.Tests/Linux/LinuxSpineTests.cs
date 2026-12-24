@@ -62,6 +62,22 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         Assert.Equal((IssueSeverity.Info, "NTL-PRESET-031"), (issue.Severity, issue.Code));
     }
 
+    /// <summary>Import dans WDS et kit réseau : sections communes, mais un plan Linux n'en fait rien.</summary>
+    [Fact]
+    public void Wds_import_and_network_kit_are_reported_in_a_linux_preset()
+    {
+        var preset = Preset();
+        preset.Deployment.Wds.ImageGroup = "Postes";
+        Assert.Empty(PresetSections.FilledButUnused(preset));
+
+        (preset.Deployment.Wds.Enabled, preset.Deployment.Network.Enabled) = (true, true);
+        Assert.Equal(["deployment.wds", "deployment.network"], PresetSections.FilledButUnused(preset));
+        Assert.Equal(2, PresetValidator.Validate(preset).Count(i => i is { Severity: IssueSeverity.Info, Code: "NTL-PRESET-031", Detail: not null }));
+
+        preset.System = PresetSystem.Windows;
+        Assert.DoesNotContain(PresetSections.FilledButUnused(preset), s => s.StartsWith("deployment", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Plan_puts_the_modules_between_opening_and_closing()
     {

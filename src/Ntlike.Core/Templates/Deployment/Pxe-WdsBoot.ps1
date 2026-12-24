@@ -500,8 +500,10 @@ function Restore-NtlikeWeb {
     }
 
     if (@($web.Features).Count -gt 0) {
-        $wwwroot = Join-Path (Join-Path $env:SystemDrive 'inetpub') 'wwwroot'
-        if (@(Get-ChildItem -LiteralPath $wwwroot -Force -ErrorAction SilentlyContinue | Where-Object { @('iisstart.htm', 'iisstart.png') -notcontains $_.Name }).Count -gt 0) {
+        $inetpub = Join-Path $env:SystemDrive 'inetpub'
+        $added = @(Get-ChildItem -LiteralPath $inetpub -Force -ErrorAction SilentlyContinue | Where-Object { @('custerr', 'history', 'logs', 'temp', 'wwwroot') -notcontains $_.Name })
+        $added += @(Get-ChildItem -LiteralPath (Join-Path $inetpub 'wwwroot') -Force -ErrorAction SilentlyContinue | Where-Object { @('iisstart.htm', 'iisstart.png') -notcontains $_.Name })
+        if (-not $web.HadInetpub -and $added.Count -gt 0) {
             $foreign = $true
         }
 
@@ -511,8 +513,8 @@ function Restore-NtlikeWeb {
         else {
             Write-Host 'Désinstallation d''IIS…'
             $result = Uninstall-WindowsFeature -Name @($web.Features)
-            if (-not $web.HadInetpub -and (Test-Path -LiteralPath (Join-Path $env:SystemDrive 'inetpub'))) {
-                Remove-Item -LiteralPath (Join-Path $env:SystemDrive 'inetpub') -Recurse -Force -ErrorAction SilentlyContinue
+            if (-not $web.HadInetpub -and (Test-Path -LiteralPath $inetpub)) {
+                Remove-Item -LiteralPath $inetpub -Recurse -Force -ErrorAction SilentlyContinue
             }
 
             if ([string]$result.RestartNeeded -eq 'Yes') {

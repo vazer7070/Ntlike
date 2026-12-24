@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2 ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
         options: [complet, installation, fog, linux, inventaire, machine]
         default: complet
@@ -139,6 +139,14 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/linux/Test-Wsl.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wsl -ReportDirectory D:\ntlike\rapport -Force -Quick:($env:VARIANTE -eq 'leger')
+          exit $LASTEXITCODE
+      - name: iPXE par WDS
+        if: always()
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          ./tests/EndToEnd/linux/Test-Wds.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wds -ReportDirectory D:\ntlike\rapport
           exit $LASTEXITCODE
       - name: Upload report
         if: always()

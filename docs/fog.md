@@ -180,6 +180,7 @@ ntlike pxe config poste.ntlike.json -o pxe --dhcp windows --dhcp dnsmasq --tftp 
 | DHCP qu'on ne peut pas modifier | `dnsmasq-proxy.conf` | Copier dans `/etc/dnsmasq.d` d'une machine du même réseau. |
 | ISC dhcpd | `dhcpd.conf` ou `dhcpd-pxe.conf` | Fichier complet si l'étendue est renseignée, sinon extrait à inclure. |
 | Kea | `kea-dhcp4.conf` ou `kea-client-classes.json` | De même. |
+| WDS | `Set-NtlikeWdsBoot.ps1`, `autoexec.ipxe` et le dossier `ipxe` | Lancer sur le serveur WDS : il fait démarrer iPXE, qui ouvre le menu de FOG. `-Remove` remet WDS comme avant. |
 
 Chaque type de poste reçoit son fichier, d'après l'option DHCP 93. Ne pas remplir en plus les options 66 et 67 de l'étendue : elles imposeraient
 le même fichier à tous.

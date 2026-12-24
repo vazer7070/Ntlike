@@ -10,7 +10,8 @@ public sealed class WdsStatusCommandTests : IDisposable
 {
     private const string FullAnswer = """
         {"computer":"WDS01","system":"Windows Server 2025 Standard","build":"26100.4946","installed":true,"service":"Running","startType":"Automatic",
-         "rootFolder":"E:\\RemoteInstall","handsFree":"1","dhcpServer":true,"useDhcpPorts":"1","module":true,"groups":["Postes","Salle d'été"],
+         "rootFolder":"E:\\RemoteInstall","handsFree":"1","dhcpServer":true,"useDhcpPorts":"1","module":true,
+         "bootPrograms":[{"architecture":"x64uefi","program":"Boot\\NTLike\\snponly.efi","noPrompt":null}],"groups":["Postes","Salle d'été"],
          "installImages":[{"group":"Postes","name":"Windows 11 Pro","fileName":"install.wim","version":"10.0.26100","enabled":"True"}],
          "bootImages":[{"name":"Windows Setup (x64)","fileName":"boot.wim","architecture":"X64","version":"10.0.26100","enabled":"False"}],
          "error":null}
@@ -37,6 +38,7 @@ public sealed class WdsStatusCommandTests : IDisposable
         Assert.Contains("Windows Setup (x64)", result.Output);
         Assert.Contains("désactivée", result.Output);
         Assert.Contains("CVE-2026-0386", result.Output);
+        Assert.Contains(@"x64uefi : Boot\NTLike\snponly.efi", result.Output);
         Assert.Contains("AllowHandsFreeFunctionality", result.Output);
         Assert.Contains("/UseDhcpPorts:No", result.Output);
 
@@ -65,6 +67,7 @@ public sealed class WdsStatusCommandTests : IDisposable
         Assert.True(root.GetProperty("dhcpBlocked").GetBoolean());
         Assert.True(root.GetProperty("moduleAvailable").GetBoolean());
         Assert.Equal(["Postes", "Salle d'été"], root.GetProperty("imageGroups").EnumerateArray().Select(g => g.GetString()!));
+        Assert.Equal(@"Boot\NTLike\snponly.efi", Assert.Single(root.GetProperty("bootPrograms").EnumerateArray()).GetProperty("program").GetString());
         var install = Assert.Single(root.GetProperty("installImages").EnumerateArray());
         Assert.Equal("install.wim", install.GetProperty("fileName").GetString());
         Assert.True(install.GetProperty("enabled").GetBoolean());

@@ -163,6 +163,11 @@ public sealed class PxeWdsTests : IDisposable
         Assert.Contains("GONE|False|0", result);
     }
 
+    /// <summary>L'essai sur un vrai serveur Windows ne se lance qu'à la demande : sa syntaxe est contrôlée ici.</summary>
+    [Fact]
+    public void Script_of_the_real_test_is_valid_in_powershell_51() =>
+        ScriptChecks.AssertPowerShell51(File.ReadAllText(Path.Combine(PresetTestFiles.Root, "tests", "EndToEnd", "linux", "Test-Wds.ps1")));
+
     [Fact]
     public async Task Programs_come_from_a_folder_or_an_archive()
     {

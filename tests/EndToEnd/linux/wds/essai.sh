@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Essai complet d'iPXE servi par WDS : script du serveur sur un Windows simulé, postes BIOS et UEFI qui démarrent jusqu'au noyau,
 # retour à WDS, puis retrait. Voir README.md.
-# Usage : sudo essai.sh <dossier de travail> <ISO Linux> <dossier des programmes iPXE : undionly.kkpxe de FOG, snponly.efi>
+# Usage : sudo essai.sh <dossier de travail> <ISO Linux> <dossier des programmes iPXE> [programme UEFI : snponly.efi]
 set -euo pipefail
 
 work=$(mkdir -p "$1" && cd "$1" && pwd)
 iso=$(realpath "$2")
 programs=$(realpath "$3")
+uefi=${4:-snponly.efi}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../../../.." && pwd)
 failures=0
@@ -23,7 +24,7 @@ server() { # <comportement de wdsutil> [options du script] : lance le script gé
 step "Fichiers de NTLike"
 cat > "$work/essai.ntlike.json" <<JSON
 { "schemaVersion": 1, "name": "Essai WDS", "system": "linux",
-  "deployment": { "pxe": { "enabled": true, "dhcpServers": "wds", "serverAddress": "10.78.0.1", "uefiX64BootFile": "snponly.efi", "uefiArm64BootFile": "",
+  "deployment": { "pxe": { "enabled": true, "dhcpServers": "wds", "serverAddress": "10.78.0.1", "uefiX64BootFile": "$uefi", "uefiArm64BootFile": "",
     "wds": { "menuSeconds": 5 }, "linux": { "enabled": true, "kernelParameters": [ "console=ttyS0" ] } } } }
 JSON
 ntlike pxe linux "$work/essai.ntlike.json" --iso "$iso" -o "$work/web/ntlike/Essai-WDS" --yes

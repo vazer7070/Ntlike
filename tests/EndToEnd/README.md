@@ -13,6 +13,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. Le disque virtuel produit démarre ensuite sans réseau : la première session doit s'ouvrir quand même. |
 | `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |
 | `linux/Test-Wsl.ps1` | Installe WSL 2 et la distribution « NTLike » avec `ntlike.exe`, construit des images Linux, en coupe une, exporte, réinstalle sans Internet, puis retire tout. |
+| `linux/Test-Wds.ps1` | Fait de WDS un serveur iPXE avec le script de NTLike, relit programmes, TFTP et IIS, puis retire tout et compare avec le départ. |
 | `Get-VmScreen.ps1` | Photographie l'écran de la machine virtuelle. |
 | `Show-Machine.ps1` | Décrit la machine d'essai (place, virtualisation, pilotes). |
 
@@ -45,7 +46,15 @@ options, seul le dossier de travail est modifié.
 Une ligne par contrôle ; le code de sortie est le nombre d'échecs, ou 3010 si Windows doit redémarrer pour finir d'installer WSL : relancez alors le
 script. Sans `-Image`, l'image est téléchargée (3 Go). La distribution « NTLike » de l'ordinateur n'est refaite qu'avec `-Force`.
 
-Dans GitHub Actions, c'est le mode **linux** de l'essai complet ; la variante **leger** correspond à `-Quick`.
+Dans GitHub Actions, c'est le mode **linux** de l'essai complet ; la variante **leger** correspond à `-Quick`. Il lance ensuite :
+
+```powershell
+.\tests\EndToEnd\linux\Test-Wds.ps1 -Program D:\NTLike\ntlike.exe
+```
+
+Windows Server en administrateur. Le rôle WDS n'est retiré que si l'essai l'a installé ; les programmes iPXE viennent des versions que FOG publie.
+
+`linux/wds/essai.sh` fait démarrer des postes virtuels sur un serveur WDS simulé : voir [linux/wds/README.md](linux/wds/README.md).
 
 ## Serveur FOG jetable
 

@@ -79,6 +79,7 @@ public class HelpTests
         "preset templates",
         "preset upgrade",
         "pxe config",
+        "pxe files",
         "pxe linux",
         "pxe test",
         "secret check",
