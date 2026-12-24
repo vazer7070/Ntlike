@@ -119,6 +119,30 @@
     "wifiProfiles": [
       { "ssid": "Réseau d'essai", "security": "wpa2Personal", "key": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" }, "hidden": true }
     ],
+    "networkAdapters": [
+      {
+        "match": "00-15-5D-00-FE-01",
+        "dhcp": false,
+        "addresses": [ "192.0.2.50/24" ],
+        "dnsServers": [ "192.0.2.53" ],
+        "dnsSuffix": "essai.ntlike.test",
+        "metric": 500,
+        "newName": "Essai fixe",
+        "disableIpv6": true
+      },
+      { "newName": "Essai", "category": "private", "disableNetBios": true }
+    ],
+    "proxy": { "server": "proxy.ntlike.test:3128", "exceptions": [ "*" ] },
+    "networkDrives": [
+      { "letter": "S", "path": "\\\\192.0.2.30\\absent" },
+      {
+        "letter": "T",
+        "path": "\\\\localhost\\Essai",
+        "label": "Partage d'essai",
+        "account": "Visiteur",
+        "password": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" }
+      }
+    ],
     "hosts": [
       { "address": "192.0.2.10", "names": [ "essai-hote", "essai-hote.ntlike.test" ] }
     ],

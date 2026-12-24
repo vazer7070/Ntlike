@@ -152,14 +152,17 @@ function Disable-NtlNetBios($Card) {
 }
 
 function Set-NtlCategory($Item, $Card) {
-    # Windows classe un réseau quelques secondes après la connexion de la carte.
-    $ntlLimit = (Get-Date).AddSeconds(60)
+    # Windows classe un réseau quelques secondes après la connexion de la carte. Un poste installé sans câble n'est pas en échec.
+    $ntlLimit = (Get-Date).AddSeconds($(if ($Card.Status -eq 'Up') { 60 } else { 5 }))
     do {
         $ntlNetwork = Get-NetConnectionProfile -InterfaceIndex $Card.ifIndex -ErrorAction SilentlyContinue
         if ($ntlNetwork) { break }
         Start-Sleep -Seconds 2
     } while ((Get-Date) -lt $ntlLimit)
-    if (-not $ntlNetwork) { throw 'aucun réseau détecté' }
+    if (-not $ntlNetwork) {
+        Write-NtlikeLog -Message ('Type de réseau inchangé : ' + $Card.Name + ' sans réseau.') -Level Warning
+        return
+    }
     if ([string]$ntlNetwork.NetworkCategory -ne 'DomainAuthenticated') { Set-NetConnectionProfile -InterfaceIndex $Card.ifIndex -NetworkCategory $Item.Category }
 }
 

@@ -898,6 +898,202 @@
             "additionalProperties": false
           }
         },
+        "networkAdapters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "match": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "computers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dhcp": {
+                "type": "boolean",
+                "default": true
+              },
+              "addresses": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "gateways": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dnsServers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dnsSuffix": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "metric": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "mtu": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "vlan": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "newName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "category": {
+                "enum": [
+                  "keep",
+                  "private",
+                  "public"
+                ],
+                "default": "keep"
+              },
+              "disableIpv6": {
+                "type": "boolean",
+                "default": false
+              },
+              "disableNetBios": {
+                "type": "boolean",
+                "default": false
+              },
+              "wakeOnLan": {
+                "type": "boolean",
+                "default": false
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "proxy": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "exceptions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "autoConfigUrl": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scope": {
+              "enum": [
+                "machine",
+                "newAccounts"
+              ],
+              "default": "machine"
+            }
+          },
+          "additionalProperties": false
+        },
+        "networkDrives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "letter": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "label": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "account": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "password": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "storage": {
+                    "enum": [
+                      "plain",
+                      "protected",
+                      "environment",
+                      "prompt"
+                    ],
+                    "default": "plain"
+                  },
+                  "data": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "protector": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "mode": {
+                "enum": [
+                  "everySession",
+                  "once"
+                ],
+                "default": "everySession"
+              },
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "hosts": {
           "type": "array",
           "items": {
@@ -1311,7 +1507,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "Éléments ajoutés à Windows : certificats, réseau, services, tâches, raccourcis, polices, stratégies, alimentation."
+      "description": "Éléments ajoutés à Windows : certificats, cartes et lecteurs réseau, proxy, services, tâches, raccourcis, polices, stratégies, alimentation."
     },
     "commands": {
       "type": "array",

@@ -45,6 +45,25 @@ public sealed class UnattendCommandTests : IDisposable
         Assert.DoesNotContain(UnattendPassword.Encode(TestPresets.AccountPassword), result.Errors);
     }
 
+    /// <summary>La carte y est quand Windows joint le domaine avant tout script ; sinon, le script de l'image la règle seul.</summary>
+    [Theory]
+    [InlineData(DomainJoinMode.Unattend, true)]
+    [InlineData(DomainJoinMode.PostSetup, false)]
+    public void A_card_is_written_when_the_file_joins_the_domain(DomainJoinMode mode, bool written)
+    {
+        var preset = TestPresets.WithSecrets();
+        preset.Domain.Mode = mode;
+        preset.Domain.Domain = "contoso.com";
+        preset.Additions.NetworkAdapters.Add(new NetworkAdapterAddition { Match = "Ethernet", Dhcp = false, Addresses = { "192.168.1.10/24" }, DnsServers = { "192.168.1.2" } });
+
+        var result = _host.Run("unattend", "generate", _directory.Save(preset));
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Equal(written, result.Output.Contains("192.168.1.10/24", StringComparison.Ordinal));
+        Assert.Equal(written, result.Output.Contains("Microsoft-Windows-DNS-Client", StringComparison.Ordinal));
+        Assert.Contains("Adapters.ps1", result.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Output_WritesTheExactBytesAndWarnsAboutSecrets()
     {

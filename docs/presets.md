@@ -315,10 +315,15 @@ Les lignes sont lues dans l'ordre et une carte ne reçoit que la première qui l
 sert qu'à une carte, connectée de préférence. Exemple pour deux postes :
 
 ```json
-"networkAdapters": [
-  { "match": "00-11-22-33-44-55", "dhcp": false, "addresses": ["192.168.1.10/24"], "gateways": ["192.168.1.1"], "dnsServers": ["192.168.1.2"] },
-  { "computers": ["CAISSE-02"], "dhcp": false, "addresses": ["192.168.1.11/24"], "gateways": ["192.168.1.1"], "dnsServers": ["192.168.1.2"] }
-]
+{
+  "schemaVersion": 1,
+  "additions": {
+    "networkAdapters": [
+      { "match": "00-11-22-33-44-55", "dhcp": false, "addresses": ["192.168.1.10/24"], "gateways": ["192.168.1.1"], "dnsServers": ["192.168.1.2"] },
+      { "computers": ["CAISSE-02"], "dhcp": false, "addresses": ["192.168.1.11/24"], "gateways": ["192.168.1.1"], "dnsServers": ["192.168.1.2"] }
+    ]
+  }
+}
 ```
 
 Comment les cartes sont réglées, selon le déploiement :
@@ -337,8 +342,7 @@ d'un fragment (`unattend.fragments`) garde les réglages du fragment. Journaux :
 
 **Proxy** (`proxy`). Avec `machine`, la stratégie « Paramètres machine de serveur proxy » (`ProxySettingsPerUser`)
 est posée dans l'image, puis `netsh winhttp` règle les services pendant la post-installation. Les services ne suivent
-`autoConfigUrl` qu'à partir de Windows 11 et de Windows Server 2022. Windows n'enregistre ni compte ni mot de passe de serveur
-mandataire.
+`autoConfigUrl` qu'à partir de Windows 11 et de Windows Server 2022. Windows n'enregistre ni compte ni mot de passe de proxy.
 
 **Lecteurs réseau** (`networkDrives`).
 

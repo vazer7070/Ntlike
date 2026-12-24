@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Desktop;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.Pages;
@@ -27,6 +28,7 @@ internal sealed class DesktopBench : IDisposable
             services.AddSingleton<IPlanInputs>(Inputs);
             services.AddSingleton<IImageInventory>(Inventory);
             services.AddSingleton<ISecretProtector>(new ReversingProtector(canProtect));
+            services.AddSingleton<ILocalNetwork>(Computer);
         });
         Session.LoadPreset(preset ?? new Preset(), Folder + @"\essai.ntlike.json");
         Session.IsDirty = false;
@@ -37,6 +39,9 @@ internal sealed class DesktopBench : IDisposable
     public InMemoryPlanInputs Inputs { get; } = new();
 
     public FakeImageInventory Inventory { get; } = new();
+
+    /// <summary>Réglages réseau de l'ordinateur qui exécute NTLike.</summary>
+    public FakeLocalNetwork Computer { get; } = new();
 
     public ProjectSession Session => Host.Session;
 
@@ -75,6 +80,22 @@ internal sealed class DesktopBench : IDisposable
     }
 
     public void Dispose() => Host.Dispose();
+
+    /// <summary>Réglages réseau choisis par le test.</summary>
+    internal sealed class FakeLocalNetwork : ILocalNetwork
+    {
+        public List<NetworkAdapterAddition> Cards { get; } = [];
+
+        public ProxyAddition? Proxy { get; set; }
+
+        public List<NetworkDriveAddition> Drives { get; } = [];
+
+        public IReadOnlyList<NetworkAdapterAddition> ReadCards() => Cards;
+
+        public ProxyAddition? ReadProxy() => Proxy;
+
+        public IReadOnlyList<NetworkDriveAddition> ReadDrives() => Drives;
+    }
 
     /// <summary>« Chiffrement » lisible par les tests : le texte à l'envers.</summary>
     private sealed class ReversingProtector(bool isAvailable) : ISecretProtector
