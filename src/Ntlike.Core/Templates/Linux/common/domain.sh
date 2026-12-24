@@ -474,6 +474,14 @@ ntl_domain_refusal() {
     esac
 }
 
+# ntl_domain_reason FICHIER : dernière ligne utile d'un échec.
+ntl_domain_reason() {
+    local noise='^( \*|$)'
+    if ntl_domain_is directory freeIpa; then noise+='|^(This program will set up|Version |Installation failed|Disabling client|nscd |nslcd |Client uninstall|The ipa-client-install command|Unconfigured|Restoring )'; fi
+    if grep -q 'No credentials were supplied' "$1"; then echo 'fichier de clés refusé, ou serveur Kerberos injoignable'; return 0; fi
+    grep -vE "$noise" "$1" | tail -n 1
+}
+
 # ntl_domain_start join|renew|check : au poste lui-même, ou à la construction (join) pour un nom fixe.
 ntl_domain_start() {
     local mode=$1 try log refusal='' resolv='' servers=''
@@ -510,7 +518,7 @@ ntl_domain_start() {
             cat "$log"
             if refusal=$(ntl_domain_refusal "$log"); then break; fi
             refusal=''
-            if [ "$try" -ge "${NTL_DOM[retries]}" ]; then refusal=$(grep -vE '^( \*|$)' "$log" | tail -n 1); break; fi
+            if [ "$try" -ge "${NTL_DOM[retries]}" ]; then refusal=$(ntl_domain_reason "$log"); break; fi
             sleep "${NTL_DOM[delay]}"
         done
         rm -f -- "$log"

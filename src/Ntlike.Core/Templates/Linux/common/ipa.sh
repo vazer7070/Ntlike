@@ -133,7 +133,9 @@ ipa_client_install.run()'
 
 # Une tentative.
 ntl_ipa_enroll() {
-    local options=() once='' dns='' secret=${PASSWORD:-} keys='' code=0
+    local options=() once='' dns='' secret=${PASSWORD:-} folder code=0
+    # Il laisse dans son dossier temporaire un ticket de l'ordinateur.
+    folder=$(mktemp -d)
     options=(--unattended --no-ntp "--domain=${NTL_DOM[domain]}" "--hostname=${NTL_DOM[fqdn]}")
     [ -z "${NTL_DOM[server]:-}" ] || options+=("--server=${NTL_DOM[server]}")
     [ -z "${NTL_DOM[realm]:-}" ] || options+=("--realm=${NTL_DOM[realm]}")
@@ -150,14 +152,13 @@ ntl_ipa_enroll() {
         account) options+=("--principal=${NTL_DOM[account]}") ;;
         oneTimePassword) once=1 ;;
         keytab)
-            keys=$(mktemp)
-            printf '%s' "$KEYTAB" | base64 -d >"$keys"
-            options+=("--keytab=$keys") secret='' ;;
+            printf '%s' "$KEYTAB" | base64 -d >"$folder/keytab"
+            options+=("--keytab=$folder/keytab") secret='' ;;
     esac
     # Le profil d'authselect est remplacé : ses options reviennent ensuite.
     if command -v authselect >/dev/null; then NTL_DOM[features]=$(authselect current --raw 2>/dev/null | tr ' ' '\n' | sed 1d) || true; fi
-    printf '%s\n' "$secret" | NTL_ONCE=$once NTL_DNS=$dns NTL_FQDN=${NTL_DOM[fqdn]} LC_ALL=C.UTF-8 "$(ntl_ipa_python)" -I -c "$NTL_IPA_CLIENT" "${options[@]}" "${NTL_DOM_JOIN[@]}" || code=$?
-    [ -z "$keys" ] || rm -f -- "$keys"
+    printf '%s\n' "$secret" | TMPDIR=$folder NTL_ONCE=$once NTL_DNS=$dns NTL_FQDN=${NTL_DOM[fqdn]} LC_ALL=C.UTF-8 "$(ntl_ipa_python)" -I -c "$NTL_IPA_CLIENT" "${options[@]}" "${NTL_DOM_JOIN[@]}" || code=$?
+    rm -rf -- "$folder"
     [ "$code" -eq 3 ] || return "$code"
     # Reprise après une coupure : le poste est inscrit, ou l'a été à moitié.
     if ntl_ipa_known; then return 0; fi
@@ -170,7 +171,7 @@ ntl_ipa_refusal() {
     case $(LC_ALL=C tr '\n' ' ' <"$1") in
         *'Incorrect password.'*) echo 'mot de passe à usage unique refusé' ;;
         *'Host is already joined'* | *'already enrolled'*) echo 'poste déjà inscrit' ;;
-        *'Password incorrect'* | *'Preauthentication failed'*) echo 'mot de passe refusé' ;;
+        *'Password incorrect'* | *'Preauthentication failed'*) if ntl_domain_is method keytab; then echo 'fichier de clés refusé'; else echo 'mot de passe refusé'; fi ;;
         *'not found in Kerberos database'*) echo 'compte inconnu du domaine' ;;
         *'credentials have been revoked'*) echo 'compte désactivé ou verrouillé' ;;
         *'Password has expired'* | *'Password change required'*) echo 'mot de passe expiré' ;;
