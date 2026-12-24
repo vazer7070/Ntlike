@@ -10,7 +10,7 @@
         <!-- Dix onglets sur une ligne à la taille minimale de la fenêtre : leur nombre d'éléments y est écrit en petit. -->
         <DataTemplate x:Key="TabTitle">
           <Grid>
-            <TextBlock x:Name="Full" Text="{Binding Header}">
+            <TextBlock x:Name="Full" Text="{Binding Header}" Margin="4,0">
               <TextBlock.Visibility>
                 <MultiBinding Converter="{StaticResource WideColumn}" ConverterParameter="880">
                   <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=TabControl}" />
@@ -19,7 +19,7 @@
             </TextBlock>
             <StackPanel x:Name="Short" Orientation="Horizontal">
               <TextBlock Text="{Binding Title}" />
-              <TextBlock Text="{Binding Count}" FontSize="10" Margin="2,0,0,0" Visibility="{Binding Count, Converter={StaticResource CountToVisibility}}" />
+              <TextBlock Text="{Binding Count}" FontSize="10" Margin="1,0,0,0" Visibility="{Binding Count, Converter={StaticResource CountToVisibility}}" />
             </StackPanel>
           </Grid>
           <DataTemplate.Triggers>
@@ -29,7 +29,7 @@
           </DataTemplate.Triggers>
         </DataTemplate>
         <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
-          <Setter Property="Padding" Value="5,8" />
+          <Setter Property="Padding" Value="4,8" />
           <Setter Property="HeaderTemplate" Value="{StaticResource TabTitle}" />
           <Setter Property="AutomationProperties.Name" Value="{Binding Header.Header, RelativeSource={RelativeSource Self}}" />
         </Style>
