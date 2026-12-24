@@ -44,6 +44,14 @@ internal sealed class FogDeployRuleCases : IRuleCaseSource
         ["FOG-147 échange"] = LinuxCapture("NTL-FOG-147", Error, "deployment.fog.capture.swapMb", p => p.Deployment.Fog.Capture.SwapMb = -1),
         ["FOG-151 image directe sans SSH"] = LinuxCapture("NTL-FOG-151", Warning, "deployment.fog.capture.method", p => p.Deployment.Fog.Ssh.Enabled = false),
         ["FOG-143 nœud sans compte"] = LinuxCapture("NTL-FOG-143", Warning, "deployment.fog.capture.ssh.userName", p => p.Deployment.Fog.Capture.Ssh = new() { Enabled = true, HostKeyFingerprint = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU" }),
+        ["FOG-144 empreinte du serveur, image Linux"] = LinuxCapture("NTL-FOG-144", Warning, "deployment.fog.ssh.hostKeyFingerprint", p => p.Deployment.Fog.Ssh = new() { Enabled = true, UserName = "ntlike", KeyFile = "cle" }),
+        ["FOG-143 envoi sans compte, sans FOG"] = new("NTL-FOG-143", Warning, p =>
+        {
+            p.System = PresetSystem.Linux;
+            p.Deployment.Pxe.ServerAddress = "192.168.1.10";
+            p.Deployment.Pxe.Linux.Enabled = p.Deployment.Pxe.Linux.Publish = true;
+            p.Deployment.Fog.Ssh = new() { Enabled = true, HostKeyFingerprint = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU" };
+        }, "deployment.fog.ssh.userName"),
         ["FOG-148 type d'image"] = LinuxCapture("NTL-FOG-148", Warning, "deployment.fog.imageTypeId", p => p.Deployment.Fog.ImageTypeId = 4),
         ["FOG-149 aucun compte"] = LinuxCapture("NTL-FOG-149", Warning, "linux.identity.accounts", p => p.Linux.Identity.Accounts.Clear()),
         ["FOG-150 nom du preset"] = LinuxCapture("NTL-FOG-150", IssueSeverity.Info, "linux.identity.hostName", p => p.Linux.Identity.HostName = "PC-{SERIAL:8}"),

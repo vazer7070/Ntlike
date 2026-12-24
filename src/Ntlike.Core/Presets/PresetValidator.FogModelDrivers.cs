@@ -1,5 +1,6 @@
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Wds;
+using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Presets;
@@ -8,7 +9,7 @@ public static partial class PresetValidator
 {
     private sealed partial class Checker
     {
-        /// <summary>Pilotes par modèle et accès SSH (<c>deployment.fog.modelDrivers</c>, <c>deployment.fog.ssh</c>).</summary>
+        /// <summary>Pilotes par modèle (<c>deployment.fog.modelDrivers</c>).</summary>
         private void CheckFogModelDrivers()
         {
             if (Fog is not { Enabled: true } fog)
@@ -53,14 +54,18 @@ public static partial class PresetValidator
                     Error("NTL-FOG-140", root + ".serverDirectory", $"Dossier du serveur {Show(drivers.ServerDirectory)} : chemin absolu attendu (/images/drivers).");
                 }
             }
+        }
 
-            if (fog.Ssh is { Enabled: true } ssh)
+        /// <summary>Accès SSH au serveur (<c>deployment.fog.ssh</c>) ; une installation de Linux par le réseau s'en sert aussi sans FOG.</summary>
+        private void CheckFogServerSsh()
+        {
+            if (Fog is { Ssh: { Enabled: true } ssh } fog && (fog.Enabled || (LinuxNetworkSettings.IsRequested(P) && Deploy!.Pxe.Linux.Publish)))
             {
-                CheckFogSsh(ssh, "deployment.fog.ssh");
+                CheckFogSsh(ssh, "deployment.fog.ssh", "serveur FOG");
             }
         }
 
-        private void CheckFogSsh(FogSshOptions ssh, string root)
+        private void CheckFogSsh(FogSshOptions ssh, string root, string machine)
         {
             if (Has(ssh.Host) && !WdsPlanner.HostName().IsMatch(ssh.Host.Trim()) && !System.Net.IPAddress.TryParse(ssh.Host.Trim(), out _))
             {
@@ -74,16 +79,16 @@ public static partial class PresetValidator
 
             if (!Has(ssh.UserName))
             {
-                Warning("NTL-FOG-143", root + ".userName", "Sans compte SSH, rien n'est envoyé au serveur FOG.");
+                Warning("NTL-FOG-143", root + ".userName", $"Sans compte SSH, rien n'est envoyé au {machine}.");
             }
             else if (!Has(ssh.KeyFile) && !IsSet(ssh.Password))
             {
-                Warning("NTL-FOG-143", root + ".password", "Le serveur FOG refusera sans doute un compte SSH sans mot de passe ni clé.");
+                Warning("NTL-FOG-143", root + ".password", $"Le {machine} refusera sans doute un compte SSH sans mot de passe ni clé.");
             }
 
             if (!Has(ssh.HostKeyFingerprint))
             {
-                Report(IssueSeverity.Warning, "NTL-FOG-144", root + ".hostKeyFingerprint", "Rien n'est envoyé avant l'enregistrement de l'empreinte SSH du serveur FOG.", "La première connexion l'affiche ; sur le serveur : ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub");
+                Report(IssueSeverity.Warning, "NTL-FOG-144", root + ".hostKeyFingerprint", $"Rien n'est envoyé avant l'enregistrement de l'empreinte SSH du {machine}.", "La première connexion l'affiche ; sur le serveur : ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub");
             }
             else if (FogServerShell.NormalizeFingerprint(ssh.HostKeyFingerprint) is null)
             {

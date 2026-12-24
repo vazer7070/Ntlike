@@ -94,7 +94,7 @@ public static partial class PresetValidator
 
             if (capture.Ssh is { Enabled: true } node)
             {
-                CheckFogSsh(node, root + ".ssh");
+                CheckFogSsh(node, root + ".ssh", "nœud de stockage");
             }
             else if (P.Deployment.Fog.Ssh is not { Enabled: true })
             {

@@ -131,6 +131,7 @@ public static partial class PresetValidator
                 CheckFog();
                 CheckFogAutomation();
                 CheckFogCapture();
+                CheckFogServerSsh();
                 CheckPxe();
                 CheckLinuxPxe();
                 return;
@@ -154,6 +155,7 @@ public static partial class PresetValidator
             CheckFogAutomation();
             CheckFogCapture();
             CheckFogModelDrivers();
+            CheckFogServerSsh();
             CheckPxe();
             CheckWds();
             CheckNetworkKit();
