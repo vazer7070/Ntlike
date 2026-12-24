@@ -57,8 +57,7 @@ public sealed class PresetSummaryTests
     private static readonly string[] LinuxDetails =
     [
         .. In("linux.kernel.signing", "certificateFile"),
-        .. In("linux.domain", "password retryCount retryDelaySeconds realm certificateAuthority sudoRules sshKeys automountLocation forceJoin"),
-        .. In("linux.domain.ldap", "servers searchBase schema startTls verifyCertificate signIn kerberosServer accessFilter"),
+        .. In("linux.domain", "password retryCount retryDelaySeconds keytabFile automountLocation forceJoin"),
         .. In("linux.install", "partitions volumeGroup"),
         .. In("linux.output.archive.wsl", "name user askAccount systemd icon"),
     ];

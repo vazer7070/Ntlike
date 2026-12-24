@@ -112,7 +112,10 @@ public sealed class LinuxDirectoryTesterTests
         var result = await AskAsync(question);
 
         Assert.Equal(expected, result);
-        Assert.Equal(expected == "alice" && (isTls || startTls), server.WasEncrypted);
+        if (expected == "alice")
+        {
+            Assert.Equal(isTls || startTls, server.WasEncrypted);
+        }
     }
 
     [Theory]

@@ -98,7 +98,7 @@ public sealed class LinuxDirectoryScriptTests
         }
 
         using var trial = new LinuxStepTrial().WithFile("/journal", message + "\n");
-        Assert.Equal(expected, LinuxStepTrial.Functions(string.Empty, $"ntl_domain method=account\nntl_ipa_refusal '{trial.In("/journal")}' || echo suite").Trim());
+        Assert.Equal(expected, LinuxStepTrial.Functions(string.Empty, $"ntl_domain domain=exemple.lan method=account\nntl_ipa_refusal '{trial.In("/journal")}' || echo suite").Trim());
     }
 
     [Theory]
@@ -114,7 +114,7 @@ public sealed class LinuxDirectoryScriptTests
             return;
         }
 
-        var output = LinuxStepTrial.Functions(string.Empty, $"NTL_FAMILY={family} NTL_ID={id}\nntl_domain_missing() {{ echo \"$*\"; }}\nntl_domain homes=1 sudo=1 dynamicDns=1 automount=default\nntl_ipa_packages");
+        var output = LinuxStepTrial.Functions(string.Empty, $"NTL_FAMILY={family} NTL_ID={id}\nntl_domain_missing() {{ echo \"$*\"; }}\nntl_domain domain=exemple.lan homes=1 sudo=1 dynamicDns=1 automount=default\nntl_ipa_packages");
         Assert.Equal(expected, output.Trim());
     }
 
