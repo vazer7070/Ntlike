@@ -63,6 +63,11 @@ public sealed class LinuxDesktopViewModelTests
         Assert.Equal("1280 × 720", page.Wallpaper.Caption);
         Assert.Null(page.Wallpaper.File.Field.Issue);
 
+        bench.Host.Dialogs.FilesToOpen.Enqueue(@"C:\Presets\fond.bmp");
+        page.UserPicture.File.Field.ActionCommand!.Execute(null);
+        await page.Inspection;
+        Assert.Equal((@"{preset}\fond.bmp", "1280 × 720"), (bench.Linux.Desktop.UserPicture, page.UserPicture.Caption));
+
         Assert.Equal(2, page.LoginScreen.File.Choices.Count);
         page.LoginScreen.File.Field.Text = page.LoginScreen.File.Choices[0].Value;
         page.LockScreen.File.Field.Text = "/usr/share/backgrounds/absente.png";
@@ -118,7 +123,10 @@ public sealed class LinuxDesktopViewModelTests
         LinuxFilesViewModelTests.Checks(page.Shortcuts.Items[0]);
         await page.Inspection;
         var shortcut = bench.Linux.Desktop.Shortcuts[0];
-        Assert.Equal(("Intranet", "https://intranet", "applications-internet", false, false, true), (shortcut.Name, shortcut.Target, shortcut.Icon, shortcut.OnDesktop, shortcut.InMenu, shortcut.Terminal));
+        Assert.Equal(("Intranet", "https://intranet", "applications-internet", false, false, true, true), (shortcut.Name, shortcut.Target, shortcut.Icon, shortcut.OnDesktop, shortcut.InMenu, shortcut.AtLogin, shortcut.Terminal));
+        Assert.Null(page.Shortcuts.Items[0].Attention);
+        ((LinuxRowViewModel)page.Shortcuts.Items[0]).Fields.OfType<RowCheck>().Single(c => c.Label == "À l'ouverture de session").IsChecked = false;
+        await page.Inspection;
         Assert.Equal(IssueSeverity.Warning, page.Shortcuts.Items[0].Attention?.Severity);
 
         page.Fonts.Add([@"D:\polices"]);
@@ -132,6 +140,58 @@ public sealed class LinuxDesktopViewModelTests
         var key = bench.Linux.Desktop.Dconf[0];
         Assert.Equal(("/org/gnome/desktop/interface/clock-format", "'12h'", true, true), (key.Key, key.Value, key.Locked, key.LoginScreen));
         Assert.Equal(["'24h'", "'12h'"], ((LinuxRowViewModel)page.Dconf.Items[0]).Fields.OfType<RowSuggestion>().Single().Choices.Select(c => c.Value));
+    });
+
+    [Fact]
+    public void Programs_that_the_image_starts_can_be_stopped() => UiThread.Run(async () =>
+    {
+        using var bench = new LinuxBench();
+        var page = await bench.OpenAsync<LinuxDesktopViewModel>();
+        Assert.Equal("Lancés par l'image", page.AutostartHeader);
+        var row = page.Autostart.Rows.Single(r => r.Name == "update-notifier.desktop");
+        Assert.Equal("Notificateur de mises à jour", row.Detail);
+
+        row.IsRemoved = true;
+        page.Autostart.SearchText = "a/b";
+        page.Autostart.AddCommand.Execute(null);
+        await page.Inspection;
+        Assert.Equal(["update-notifier.desktop", "a/b"], bench.Linux.Desktop.RemoveAutostart);
+        Assert.Equal("Lancés par l'image (2 arrêtés)", page.AutostartHeader);
+        Assert.Equal(IssueSeverity.Error, page.Autostart.Issue.Issue?.Severity);
+        Assert.True(bench.TakeDirty());
+    });
+
+    [Fact]
+    public void A_dconf_dump_is_imported() => UiThread.Run(async () =>
+    {
+        using var bench = new LinuxBench();
+        bench.Inputs.AddBytes(@"C:\Presets\tout.dconf", System.Text.Encoding.UTF8.GetBytes("[org/gnome/desktop/interface]\nclock-format='12h'\nclock-show-seconds=true\nillisible\n"))
+            .AddBytes(@"C:\Presets\partie.dconf", System.Text.Encoding.UTF8.GetBytes("[interface]\ngtk-theme='Été'\nclock-show-seconds=false\n"))
+            .AddBytes(@"C:\Presets\vide.dconf", []);
+        var page = await bench.OpenAsync<LinuxDesktopViewModel>();
+        bench.Linux.Desktop.Dconf.AddRange([new() { Key = "/org/gnome/desktop/interface/clock-format", Value = "'24h'", Locked = true }, new() { Key = "/org/gnome/desktop/interface/clock-format", Value = "'24h'", LoginScreen = true }]);
+
+        await ImportAsync("tout");
+        Assert.Equal(
+            [("/org/gnome/desktop/interface/clock-format", "'12h'", true), ("/org/gnome/desktop/interface/clock-format", "'24h'", false), ("/org/gnome/desktop/interface/clock-show-seconds", "true", false)],
+            bench.Linux.Desktop.Dconf.Select(d => (d.Key, d.Value, d.Locked)));
+        Assert.Contains("illisible", Assert.Single(bench.Host.Dialogs.Messages).Message, StringComparison.Ordinal);
+        Assert.Equal(3, page.Dconf.Items.Count);
+        Assert.True(bench.TakeDirty());
+
+        // Le chemin proposé vient des clés de l'image.
+        await ImportAsync("partie");
+        Assert.Equal([("/org/gnome/desktop/interface/clock-show-seconds", "false"), ("/org/gnome/desktop/interface/gtk-theme", "'Été'")], bench.Linux.Desktop.Dconf.Skip(2).Select(d => (d.Key, d.Value)));
+
+        await ImportAsync("vide");
+        Assert.Equal("Aucune clé dans ce fichier.", bench.Host.Dialogs.Messages[^1].Message);
+        Assert.Equal(4, bench.Linux.Desktop.Dconf.Count);
+
+        Task ImportAsync(string name)
+        {
+            bench.Host.Dialogs.FilesToOpen.Enqueue($@"C:\Presets\{name}.dconf");
+            return page.ImportDconfCommand.ExecuteAsync(null);
+        }
     });
 
     [Fact]

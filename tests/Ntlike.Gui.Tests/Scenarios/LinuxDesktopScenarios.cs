@@ -29,11 +29,13 @@ internal sealed class LinuxDesktopScenarios : IGuiScenarioSource
         desktop.SkipWelcome = true;
         desktop.Wallpaper = @"{preset}\images\fond.png";
         desktop.LockScreen = "/usr/share/backgrounds/absente.png";
+        desktop.UserPicture = @"{preset}\images\logo.png";
         desktop.Dark = true;
         desktop.Theme = "Yaru-dark";
         desktop.Favorites = ["firefox_firefox.desktop", "org.gnome.Nautilus.desktop", "deux mots"];
         desktop.DefaultApplications.AddRange([new() { Type = "application/pdf", Application = "org.gnome.Papers.desktop" }, new() { Type = "x-scheme-handler/https" }]);
-        desktop.Shortcuts.AddRange([new() { Name = "Intranet", Target = "https://intranet.entreprise.fr", Icon = @"{preset}\images\intranet.svg" }, new() { Name = "Partages", Target = "/srv/partages", OnDesktop = false }]);
+        desktop.Shortcuts.AddRange([new() { Name = "Intranet", Target = "https://intranet.entreprise.fr", Icon = @"{preset}\images\intranet.svg" }, new() { Name = "Partages", Target = "/srv/partages", OnDesktop = false }, new() { Name = "Agent d'assistance", Target = "/opt/assistance/agent --discret", AtLogin = true, InMenu = false, OnDesktop = false }]);
+        desktop.RemoveAutostart.AddRange(["update-notifier.desktop", "ancien-agent.desktop"]);
         desktop.Fonts.Add(@"{preset}\polices");
         desktop.Dconf.AddRange(
         [

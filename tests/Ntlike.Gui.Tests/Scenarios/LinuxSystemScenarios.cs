@@ -44,7 +44,7 @@ internal sealed class LinuxSystemScenarios : IGuiScenarioSource
         [
             new()
             {
-                Name = "technicien", FullName = "Technicien Contoso", Password = SecretValue.PromptAtBuild(), Administrator = true, ChangePassword = true,
+                Name = "technicien", FullName = "Technicien Contoso", Password = SecretValue.PromptAtBuild(), Administrator = true, ChangePassword = true, Picture = @"{preset}\images\technicien.png",
                 Groups = ["docker", "lpadmin"], SshKeys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk0dGVzdGNsZWVkZXRlc3RudGxpa2UwMDAwMDAwMDAw technicien@contoso"],
             },
             new() { Name = "sauvegarde", System = true, Home = "/var/lib/sauvegarde", Shell = "/usr/sbin/nologin" },
@@ -56,7 +56,7 @@ internal sealed class LinuxSystemScenarios : IGuiScenarioSource
         identity.SudoRules.Add("%support ALL=(ALL) NOPASSWD: /usr/bin/apt");
 
         var settings = preset.Linux.Settings;
-        settings.Apply.AddRange(["security.password-length=12", "privacy.clean-old-files=15", "update.kernels-kept", "ancien.reglage"]);
+        settings.Apply.AddRange(["security.password-length=12", "privacy.clean-old-files=15", "update.kernels-kept", "ancien.reglage", "browsers.homepage=https://intranet.contoso.com/", "browsers.search-engine", "browsers.no-first-run"]);
         settings.Sysctl.AddRange([new() { Name = "net.ipv4.ip_forward", Value = "0" }, new() { Name = "vm.swappiness", Value = "10" }]);
         settings.Values.AddRange(
         [
