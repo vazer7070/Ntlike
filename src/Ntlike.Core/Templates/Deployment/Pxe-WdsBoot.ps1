@@ -198,6 +198,7 @@ function Restore-NtlikeBootProgram {
     }
 
     $options = @{ Default = '/BootProgram:'; '.n12' = '/N12BootProgram:' }
+    $kept = $false
     foreach ($name in 'Default', '.n12') {
         $previous = $(if ($name -eq 'Default') { $Entry.Default } else { $Entry.N12 })
         $current = Get-NtlikeValue -Key $key -Name $name
@@ -207,6 +208,7 @@ function Restore-NtlikeBootProgram {
 
         if ($null -ne $Entry.Program -and $null -ne $current -and -not (Test-NtlikeSame $current $Entry.Program)) {
             Write-Warning ('Programme {0} choisi depuis, gardé : {1}' -f $Entry.Architecture, $current)
+            $kept = $true
             continue
         }
 
@@ -231,7 +233,7 @@ function Restore-NtlikeBootProgram {
         }
     }
 
-    if (-not $Entry.Existed) {
+    if (-not $Entry.Existed -and -not $kept) {
         Remove-Item -LiteralPath $key -Recurse
     }
 }

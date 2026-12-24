@@ -15,7 +15,7 @@ $global:FakePath = $State
 $global:FakeSlash = $Slash
 $global:FakeArchitectures = $Architectures
 $env:ProgramData = Join-Path $Root 'ProgramData'
-$env:SystemRoot = Join-Path $Root 'Windows'
+if (-not $env:SystemRoot) { $env:SystemRoot = Join-Path $Root 'Windows' }
 $env:SystemDrive = $Root
 
 $wds = 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers'

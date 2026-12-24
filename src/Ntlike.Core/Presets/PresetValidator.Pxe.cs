@@ -31,6 +31,7 @@ public static partial class PresetValidator
             }
 
             CheckPxeNetwork(pxe, root);
+            CheckPxeWds(pxe);
             foreach (var (name, file) in new[]
             {
                 (nameof(PxeOptions.BiosBootFile), pxe.BiosBootFile),

@@ -51,7 +51,7 @@ start() {
 boot() {
     local name=$1 firmware=$2 expected=$3 limit=$4 keys=${5:-} serial="$work/screens/$1.serial" vars="$work/screens/$1.vars" code=1 wds web
     # La console de SeaBIOS est recopiée sur le port série ; la carte du poste BIOS porte l'iPXE de QEMU, comme une vraie carte son programme PXE.
-    local machine=(-machine pc,graphics=off -device "e1000,netdev=lan,mac=52:54:00:78:00:01,bootindex=1")
+    local machine=(-machine "pc,graphics=off" -device "e1000,netdev=lan,mac=52:54:00:78:00:01,bootindex=1")
     if [ "$firmware" = uefi ]; then
         cp /usr/share/OVMF/OVMF_VARS_4M.fd "$vars"
         machine=(-machine q35 -device "virtio-net-pci,netdev=lan,mac=52:54:00:78:00:02,bootindex=1,romfile="

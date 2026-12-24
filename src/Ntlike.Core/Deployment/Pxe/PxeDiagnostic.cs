@@ -259,7 +259,14 @@ public static partial class PxeDiagnostic
         return match.Success && Uri.TryCreate(match.Value, UriKind.Absolute, out var uri) ? uri : null;
     }
 
-    private static bool StartsWithIpxe(ReadOnlySpan<byte> head) => Encoding.UTF8.GetString(head[..Math.Min(head.Length, 64)]).TrimStart('\uFEFF', ' ', '\r', '\n').StartsWith("#!ipxe", StringComparison.Ordinal);
+    /// <summary>Adresse web enchaînée par le script que NTLike donne à WDS, ou null.</summary>
+    internal static Uri? ChainedAddress(ReadOnlySpan<byte> script)
+    {
+        var match = ChainedScriptPattern().Match(Encoding.UTF8.GetString(script));
+        return match.Success && Uri.TryCreate(match.Groups[1].Value, UriKind.Absolute, out var uri) ? uri : null;
+    }
+
+    internal static bool StartsWithIpxe(ReadOnlySpan<byte> head) => Encoding.UTF8.GetString(head[..Math.Min(head.Length, 64)]).TrimStart('\uFEFF', ' ', '\r', '\n').StartsWith("#!ipxe", StringComparison.Ordinal);
 
     private static string? WrongType(PxeProbeClient client, string file)
     {
@@ -313,4 +320,7 @@ public static partial class PxeDiagnostic
 
     [GeneratedRegex(@"https?://[^\s#""']+/boot\.php", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex BootScriptPattern();
+
+    [GeneratedRegex(@"^set ntl-script (https?://\S+)\s*$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    private static partial Regex ChainedScriptPattern();
 }

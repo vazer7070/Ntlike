@@ -3724,16 +3724,16 @@
               "default": false
             },
             "dhcpServers": {
-              "description": "Valeurs combinables, séparées par des virgules : none, windows, isc, kea, dnsmasqProxy.",
+              "description": "Valeurs combinables, séparées par des virgules : none, windows, isc, kea, dnsmasqProxy, wds.",
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^\\s*(none|windows|isc|kea|dnsmasqProxy)(\\s*,\\s*(none|windows|isc|kea|dnsmasqProxy))*\\s*$"
+                  "pattern": "^\\s*(none|windows|isc|kea|dnsmasqProxy|wds)(\\s*,\\s*(none|windows|isc|kea|dnsmasqProxy|wds))*\\s*$"
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 15
+                  "maximum": 31
                 }
               ],
               "default": "windows, dnsmasqProxy"
@@ -3809,6 +3809,51 @@
                 "string",
                 "null"
               ]
+            },
+            "wds": {
+              "type": "object",
+              "properties": {
+                "bootFiles": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "menuSeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "default": 10
+                },
+                "defaultEntry": {
+                  "enum": [
+                    "script",
+                    "windows",
+                    "disk"
+                  ],
+                  "default": "script"
+                },
+                "windowsEntry": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "diskEntry": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "iis": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "webFolder": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
             },
             "linux": {
               "type": "object",
