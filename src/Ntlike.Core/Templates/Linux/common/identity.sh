@@ -281,6 +281,15 @@ ntl_identity_members() {
     done
 }
 
+# Premier numéro libre, hors de ceux que le preset donne à d'autres comptes (NTL_IDENTITY_NUMBERS).
+ntl_identity_free() {
+    local number taken
+    taken=$(cut -d: -f3 "$NTL_TARGET/etc/passwd" "$NTL_TARGET/etc/group"; printf '%s\n' $NTL_IDENTITY_NUMBERS)
+    for ((number = 1000; number < 60000; number++)); do
+        if ! grep -qx "$number" <<<"$taken"; then printf '%s' "$number"; return 0; fi
+    done
+}
+
 # ntl_identity_account NOM NUMÉRO DOSSIER INTERPRÉTEUR NOM_COMPLET [système] : crée le compte, ou complète celui qui existe.
 ntl_identity_account() {
     local name=$1 id=$2 home=$3 shell=$4 full=$5 system=${6:-} options=() line
@@ -289,12 +298,15 @@ ntl_identity_account() {
     line=$(ntl_identity_user "$name")
     if [ -n "$shell" ] && [ ! -e "$NTL_TARGET$shell" ]; then ntl_warn "Interpréteur absent du système : $shell"; fi
     if [ -n "$line" ]; then
+        # L'installeur a pu lui donner le numéro d'un autre.
+        if [ -z "$id" ] && [[ " ${NTL_IDENTITY_NUMBERS:-} " == *" $(cut -d: -f3 <<<"$line") "* ]]; then options+=(-u "$(ntl_identity_free)"); fi
         [ -z "$shell" ] || options+=(-s "$shell")
         if [ -n "$home" ] && [ "$home" != "$(cut -d: -f6 <<<"$line")" ]; then options+=(-d "$home" -m); fi
         [ ${#options[@]} -eq 0 ] || usermod "${options[@]}" -- "$name"
         return 0
     fi
     [ -z "$home" ] || options+=(-d "$home")
+    if [ -z "$id$system" ] && [ -n "${NTL_IDENTITY_NUMBERS:-}" ]; then options+=(-u "$(ntl_identity_free)"); fi
     if [ -n "$system" ]; then
         options+=(-r -s "${shell:-$(ntl_identity_no_login)}")
         if [ -n "$home" ]; then options+=(-m); else options+=(-M); fi
@@ -313,9 +325,17 @@ ntl_identity_no_login() { if [ -e "$NTL_TARGET/usr/sbin/nologin" ]; then printf 
 # ntl_identity_password NOM EMPREINTE : par l'entrée standard, jamais sur une ligne de commande.
 ntl_identity_password() { printf '%s:%s\n' "$1" "$2" | chpasswd -e; }
 
+# Installe sudo où il manque. NTL_IDENTITY_SUDO : déjà essayé, ou retiré par le preset.
+ntl_identity_need_sudo() {
+    if command -v visudo >/dev/null || [ -n "${NTL_IDENTITY_SUDO:-}" ]; then return 0; fi
+    NTL_IDENTITY_SUDO=1
+    ntl_provide visudo sudo sudo sudo sudo || true
+}
+
 # ntl_identity_admin NOM : mêmes groupes que l'installeur de la distribution.
 ntl_identity_admin() {
     local group main=wheel
+    ntl_identity_need_sudo
     if [ "$NTL_FAMILY" = debian ]; then
         main=sudo
         for group in adm cdrom dip plugdev lpadmin; do
@@ -331,17 +351,27 @@ ntl_identity_admin() {
     esac
 }
 
+# ntl_identity_plain NOM [GROUPE…] : ôte les droits que les installeurs donnent au premier compte ; les groupes nommés restent.
+ntl_identity_plain() {
+    local name=$1 group
+    shift
+    for group in sudo admin wheel adm lpadmin lxd libvirt libvirtd; do
+        case " $* " in *" $group "*) continue ;; esac
+        case ,$(sed -n "s/^$group:[^:]*:[^:]*://p" "$NTL_TARGET/etc/group"), in *",$name,"*) gpasswd -d "$name" "$group" >/dev/null ;; esac
+    done
+}
+
 # ntl_identity_passwordless NOM
 ntl_identity_passwordless() { ntl_identity_sudo "ntlike-1-${1//[^A-Za-z0-9_-]/_}" "$1 ALL=(ALL:ALL) NOPASSWD: ALL"$'\n'; }
 
 # ntl_identity_sudo FICHIER RÈGLES : fichier de /etc/sudoers.d, contrôlé par visudo avant d'être posé. La dernière règle lue gagne.
 ntl_identity_sudo() {
     local path=$NTL_TARGET/etc/sudoers.d/$1
+    ntl_identity_need_sudo
     if [ ! -d "$NTL_TARGET/etc/sudoers.d" ]; then mkdir -p "$NTL_TARGET/etc/sudoers.d"; chmod 0750 "$NTL_TARGET/etc/sudoers.d"; fi
     # sudo ignore un nom avec un point : le brouillon ne compte jamais.
     ntl_write "/etc/sudoers.d/$1.essai" 0440 "$2"
-    if ! command -v visudo >/dev/null; then [ -n "${NTL_IDENTITY_SUDO:-}" ] || ntl_warn 'sudo absent de ce système : ses règles attendent'; NTL_IDENTITY_SUDO=1
-    elif ! visudo -cf "$path.essai"; then
+    if command -v visudo >/dev/null && ! visudo -cf "$path.essai"; then
         rm -f -- "$path.essai"
         if [ "$NTL_MOMENT" = image ]; then ntl_fail "Règle sudo refusée par visudo : ${2%$'\n'}"; fi
         ntl_warn "Règle sudo refusée par visudo : ${2%$'\n'}"
@@ -406,6 +436,19 @@ ntl_identity_remove_groups() {
     local name
     for name in "$@"; do
         if ntl_identity_group_known "$name"; then groupdel -f -- "$name"; else ntl_warn "Groupe absent : $name"; fi
+    done
+}
+
+# casper, live-config et ubiquity ne créent pas leur utilisateur si l'image a déjà un compte, et échouent si son numéro est pris.
+ntl_identity_live() {
+    local file
+    for file in /usr/lib/user-setup/functions.sh /usr/lib/ubiquity/user-setup/functions.sh; do
+        file=$NTL_TARGET$file
+        if [ ! -f "$file" ] || grep -q NTLike "$file"; then continue; fi
+        sed -i '/^is_system_user *() *{/a\
+    # NTLike : les comptes de l'\''image ne comptent pas, et leur numéro reste à eux.\
+    if db_get passwd/user-uid && [ "$RET" ] && grep -qs "^[^:]*:[^:]*:$RET:" "$ROOT/etc/passwd" "$ROOT/etc/group"; then db_set passwd/user-uid ""; fi\
+    return 1' "$file"
     done
 }
 

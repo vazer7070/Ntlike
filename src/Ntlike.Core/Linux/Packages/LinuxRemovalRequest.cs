@@ -101,6 +101,13 @@ public sealed record LinuxRemovalRequest
             .Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l!.Trim()).Distinct(StringComparer.Ordinal)];
     }
 
+    /// <summary>Vrai si une ligne retire ce paquet par son nom ou un motif, sans lire l'image.</summary>
+    public bool Names(string package)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        return GroupLines.Concat(Lines).Concat(Alone).Select(l => new LinuxPackagePattern(l)).Any(p => p is { IsExcluded: false, IsSection: false } && p.Matches(package));
+    }
+
     /// <summary>Paquets qui partiront d'une image lue.</summary>
     public LinuxRemovalEffect Effect(LinuxPackageGraph graph)
     {

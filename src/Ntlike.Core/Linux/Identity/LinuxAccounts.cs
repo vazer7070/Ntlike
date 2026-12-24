@@ -11,14 +11,36 @@ public static class LinuxAccounts
     /// <summary>
     /// Compte que l'installeur crée d'après les réponses de NTLike : le premier compte ordinaire. Il ne doit pas exister dans l'image
     /// (Subiquity échoue alors) ; une étape de fin d'installation, ou du premier démarrage, le crée ou le complète. Null si aucune installation
-    /// n'a de réponses de NTLike.
+    /// n'a de réponses de NTLike, ou si l'installeur refuse ce nom : le compte est alors traité comme les autres.
     /// </summary>
     public static LinuxAccount? OfInstaller(LinuxImageInfo image, LinuxOptions options)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(options);
-        return !LinuxAnswers.IsAskedLater(image, options.Install) && LinuxAnswers.AreWritten(image, options) ? options.Identity.Accounts.FirstOrDefault(IsOrdinary) : null;
+        return LinuxAnswers.AreWritten(image, options) && First(image, options) is { } first && CanCreate(image, options, first) ? first : null;
     }
+
+    /// <summary>Premier compte ordinaire du preset ; null s'il est créé au premier démarrage.</summary>
+    internal static LinuxAccount? First(LinuxImageInfo image, LinuxOptions options) =>
+        LinuxAnswers.IsAskedLater(image, options.Install) ? null : options.Identity.Accounts.FirstOrDefault(IsOrdinary);
+
+    /// <summary>L'installeur de l'image accepte le nom de ce compte.</summary>
+    internal static bool CanCreate(LinuxImageInfo image, LinuxOptions options, LinuxAccount account) => InstallerNames.CanCreate(image.Installer, options.Identity, account.Name);
+
+    /// <summary>Le preset en fait un administrateur du poste.</summary>
+    internal static bool IsAdministrator(LinuxAccount account) => account.Administrator || account.PasswordlessSudo || account.Groups.Any(IsAdministratorGroup);
+
+    /// <summary>Groupe que les règles sudo d'une distribution nomment ; « admin » vient d'Ubuntu.</summary>
+    internal static bool IsAdministratorGroup(string name) => name is "sudo" or "wheel" or "admin";
+
+    /// <summary>Le groupe que le système crée au nom du compte a déjà tous les droits dans les règles sudo de la distribution.</summary>
+    internal static bool IsNamedAdministrator(LinuxAccount account, LinuxImageInfo? image) => account.Name switch
+    {
+        "admin" => image is null or { Family: LinuxFamily.Debian, Distribution: not ("debian" or "kali" or "raspbian") },
+        "sudo" => image is null or { Family: LinuxFamily.Debian },
+        "wheel" => image is null or { Family: not LinuxFamily.Debian },
+        _ => false,
+    };
 
     /// <summary>Compte d'une personne : ni root, ni un service.</summary>
     public static bool IsOrdinary(LinuxAccount account)

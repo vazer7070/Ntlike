@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -110,9 +112,9 @@ public sealed partial class LinuxIdentityModule : LinuxModule
             }
         }
 
-        if (identity.LockRoot == true && identity.Accounts.Count > 0 && !identity.Accounts.Any(a => a.Administrator || a.PasswordlessSudo))
+        if (identity.Accounts.Count > 0 && !HasAdministrator(context, identity))
         {
-            context.Warn("NTL-LSYS-119", Root + ".lockRoot", "Root verrouillé et aucun compte administrateur : personne n'administrera le poste.");
+            context.Warn("NTL-LSYS-119", Root + (identity.LockRoot == true ? ".lockRoot" : ".accounts"), "Root verrouillé et aucun compte administrateur : personne n'administrera le poste.");
         }
 
         if (identity.LockRoot == false && (identity.RootPassword is null || identity.RootPassword.IsEmpty))
@@ -302,9 +304,10 @@ public sealed partial class LinuxIdentityModule : LinuxModule
             lines.AddRange(identity.SudoRules.Select(r => "sudo : " + r));
         }
 
+        List<string> variables = [.. Variables(context, identity)];
         if (body.Count > 0)
         {
-            yield return Step("accounts", "Comptes", LinuxMoment.Image, body, lines, secrets);
+            yield return Step("accounts", "Comptes", LinuxMoment.Image, [.. variables, .. body], lines, secrets);
         }
 
         if (identity.Accounts.Where(a => !a.System && !ReferenceEquals(a, installer) && a.Name.Length > 0).Select(a => a.Name).ToList() is { Count: > 0 } created)
@@ -322,8 +325,13 @@ public sealed partial class LinuxIdentityModule : LinuxModule
 
         if (installer is not null)
         {
-            (body, lines, secrets) = ([], [], []);
+            (body, lines, secrets) = ([.. variables], [], []);
             AddAccounts([installer]);
+            if (!installer.Administrator && !installer.PasswordlessSudo)
+            {
+                body.Add($"ntl_identity_plain {LinuxShell.Quote(installer.Name)} {Join(installer.Groups)}".TrimEnd());
+            }
+
             foreach (var group in identity.Groups.Where(g => g.Members.Contains(installer.Name, StringComparer.Ordinal)))
             {
                 body.Add($"ntl_identity_members {LinuxShell.Quote(group.Name)} {LinuxShell.Quote(installer.Name)}");
@@ -375,6 +383,20 @@ public sealed partial class LinuxIdentityModule : LinuxModule
         }
     }
 
+    /// <summary>Ce que les fonctions des comptes doivent savoir du preset : numéros qu'il donne, sudo qu'il retire.</summary>
+    private static IEnumerable<string> Variables(LinuxPlanContext context, LinuxIdentityOptions identity)
+    {
+        if (identity.Accounts.Any(a => a is { Uid: null, System: false }) && identity.Accounts.Select(a => a.Uid).OfType<int>().ToList() is { Count: > 0 } numbers)
+        {
+            yield return "NTL_IDENTITY_NUMBERS=" + LinuxShell.Quote(string.Join(' ', numbers.Select(n => Number(n))));
+        }
+
+        if (LinuxRemovalRequest.Of(context.Options, context.Image.Family, context.Image.Distribution, context.Image.Architecture).Names("sudo"))
+        {
+            yield return "NTL_IDENTITY_SUDO=1";
+        }
+    }
+
     private static LinuxStep Step(string name, string title, LinuxMoment moment, List<string> body, List<string> lines, Dictionary<string, string>? secrets = null) => new()
     {
         Name = name,
@@ -390,6 +412,21 @@ public sealed partial class LinuxIdentityModule : LinuxModule
     private static string Join(IEnumerable<string> values) => string.Join(' ', values.Select(LinuxShell.Quote));
 
     private static string Number(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+
+    /// <summary>
+    /// Quelqu'un pourra administrer le poste. Sans réponse sur root, seules les installations dont NTLike écrit les réponses le verrouillent.
+    /// </summary>
+    private static bool HasAdministrator(LinuxCheckContext context, LinuxIdentityOptions identity)
+    {
+        var install = context.Options.Install;
+        var isRootClosed = identity.LockRoot == true
+            || (identity.LockRoot is null && identity.RootPassword is null or { IsEmpty: true } && context.Image is { } image && LinuxAnswers.AreWritten(image, context.Options)
+                && !LinuxAnswers.IsAskedLater(image, install) && !LinuxAnswers.IsAccountAsked(install));
+        return !isRootClosed || identity.RootSshKeys.Count > 0 || identity.SudoRules.Any(r => r.Contains('=', StringComparison.Ordinal))
+            || identity.Accounts.Any(a => LinuxAccounts.IsAdministrator(a) || LinuxAccounts.IsNamedAdministrator(a, context.Image))
+            || identity.Groups.Any(g => LinuxAccounts.IsAdministratorGroup(g.Name) && g.Members.Count > 0)
+            || (context.Options.Domain.Enabled && context.Options.Domain.Administrators.Count > 0);
+    }
 
     private static void CheckAccounts(LinuxCheckContext context, LinuxIdentityOptions identity)
     {
@@ -435,6 +472,11 @@ public sealed partial class LinuxIdentityModule : LinuxModule
             else if (empty && account is { System: false, SshKeys.Count: 0 } && account.Name != "root")
             {
                 context.Warn("NTL-LSYS-114", path + ".password", $"« {account.Name} » n'a ni mot de passe ni clé SSH : il n'ouvrira aucune session.");
+            }
+
+            if (LinuxAccounts.IsNamedAdministrator(account, context.Image) && !LinuxAccounts.IsAdministrator(account))
+            {
+                context.Warn("NTL-LSYS-122", path + ".name", $"« {account.Name} » est aussi un groupe d'administrateurs : ce compte en aura les droits.");
             }
 
             for (var g = 0; g < account.Groups.Count; g++)

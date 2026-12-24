@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Linux.Identity;
 
 namespace Ntlike.Core.Linux.Install;
 
@@ -16,6 +17,8 @@ internal static partial class PreseedValidator
         var problems = new List<LinuxAnswerProblem>();
         var lines = text.ReplaceLineEndings("\n").Split('\n');
         var answers = 0;
+        var isUserMade = true;
+        LinuxAnswerProblem? user = null;
         for (var i = 0; i < lines.Length; i++)
         {
             var (number, line) = (i + 1, lines[i]);
@@ -54,6 +57,20 @@ internal static partial class PreseedValidator
             {
                 problems.Add(new LinuxAnswerProblem(number, "Recette incorrecte : « nom :: minimum priorité maximum type … . »"));
             }
+            else if (question == "passwd/username" && type == "string")
+            {
+                user = value.Length > 0 && InstallerNames.Problem(value) is { } refusal ? new LinuxAnswerProblem(number, "passwd/username : " + refusal) : null;
+            }
+            else if (question == "passwd/make-user" && type == "boolean")
+            {
+                isUserMade = value == "true";
+            }
+        }
+
+        if (user is not null && isUserMade)
+        {
+            problems.Add(user);
+            problems = [.. problems.OrderBy(p => p.Line)];
         }
 
         return answers == 0 && problems.Count == 0 ? [new LinuxAnswerProblem(0, "Aucune réponse.")] : problems;

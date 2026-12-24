@@ -15,11 +15,12 @@ public sealed class LinuxAnswers
 {
     private readonly LinuxPlanContext _context;
 
-    private LinuxAnswers(LinuxPlanContext context, LinuxMediaContent content, LinuxInstallProfile? profile, string id)
+    private LinuxAnswers(LinuxPlanContext context, LinuxMediaContent content, LinuxInstallProfile? profile, string id, bool isAlone)
     {
         _context = context;
         Content = content;
         Id = id;
+        IsAlone = isAlone;
         var install = context.Options.Install;
         Install = profile is null ? install : Merge(install, profile);
         IsMain = profile is null;
@@ -29,7 +30,10 @@ public sealed class LinuxAnswers
         OwnExtra = First(profile?.Extra);
         OwnHostName = First(profile?.HostName);
         HostName = LinuxAccounts.InstallerHostName(OwnHostName ?? identity.HostName);
-        Account = IsAskedLater(context.Image, install) ? null : identity.Accounts.FirstOrDefault(LinuxAccounts.IsOrdinary);
+        var first = LinuxAccounts.First(context.Image, context.Options);
+        var isAccepted = first is not null && LinuxAccounts.CanCreate(context.Image, context.Options, first);
+        Account = isAccepted ? first : null;
+        Refused = isAccepted ? null : first;
         Storage = LinuxStorage.Of(Install, context.Image.Installer);
         Questions = install.Questions.Where(q => !string.IsNullOrWhiteSpace(q)).Select(q => q.Trim()).Distinct(StringComparer.Ordinal).ToList();
     }
@@ -71,8 +75,21 @@ public sealed class LinuxAnswers
     internal static bool IsAskedLater(LinuxImageInfo? image, LinuxInstallOptions install) =>
         install.Oem && image?.Installer is not (LinuxInstaller.Subiquity or LinuxInstaller.DebianInstaller or LinuxInstaller.Archinstall);
 
-    /// <summary>Compte créé par l'installeur ; null s'il n'y en a pas ou si l'utilisateur le crée au premier démarrage.</summary>
+    /// <summary>Compte créé par l'installeur ; null s'il n'y en a pas, s'il est refusé ou si l'utilisateur le crée au premier démarrage.</summary>
     public LinuxAccount? Account { get; }
+
+    /// <summary>Compte dont l'installeur refuse le nom : une étape de NTLike le crée.</summary>
+    internal LinuxAccount? Refused { get; }
+
+    /// <summary>Fichier donné seul, pour une image que NTLike n'a pas refaite : aucune étape ne l'accompagne.</summary>
+    internal bool IsAlone { get; }
+
+    /// <summary>L'écran des comptes est gardé.</summary>
+    internal bool AsksAccount => IsAccountAsked(Install);
+
+    /// <summary>L'écran des comptes d'une installation est gardé.</summary>
+    internal static bool IsAccountAsked(LinuxInstallOptions install) =>
+        install.Questions.Any(q => q?.Trim() is { } name && (name is "identity" or "*" || name.StartsWith("passwd/", StringComparison.Ordinal)));
 
     /// <summary>Écrans gardés.</summary>
     public IReadOnlyList<string> Questions { get; }
@@ -93,8 +110,11 @@ public sealed class LinuxAnswers
         First(options.Install.Proxy, options.Network.Proxy.Url) is { } url ? (url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url) : null;
 
     /// <summary>Empreinte du mot de passe du compte ; null sans mot de passe.</summary>
-    public string? AccountHash() => Account is null ? null : LinuxAccounts.PasswordHash(
-        _context, Account.Password, LinuxAccounts.Purpose(Account.Name), string.Create(CultureInfo.InvariantCulture, $"linux.identity.accounts[{Options.Identity.Accounts.IndexOf(Account)}].password"));
+    public string? AccountHash() => Account is null ? null : HashOf(Account);
+
+    /// <summary>Empreinte du mot de passe d'un compte du preset ; null sans mot de passe.</summary>
+    internal string? HashOf(LinuxAccount account) => LinuxAccounts.PasswordHash(
+        _context, account.Password, LinuxAccounts.Purpose(account.Name), string.Create(CultureInfo.InvariantCulture, $"linux.identity.accounts[{Options.Identity.Accounts.IndexOf(account)}].password"));
 
     /// <summary>Empreinte du mot de passe de root ; null sans mot de passe.</summary>
     public string? RootHash() => LinuxAccounts.PasswordHash(_context, Options.Identity.RootPassword, LinuxAccounts.Purpose("root"), "linux.identity.rootPassword");
@@ -126,14 +146,17 @@ public sealed class LinuxAnswers
     private static IEnumerable<bool> OwnFiles(LinuxOptions options) => options.Install.Profiles.Select(p => p.AnswerFile).Prepend(options.Install.AnswerFile).Select(f => !string.IsNullOrEmpty(f));
 
     /// <summary>Installations du preset : la principale, puis les profils.</summary>
-    public static IReadOnlyList<LinuxAnswers> All(LinuxPlanContext context, LinuxMediaContent content)
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="content">Contenu que les modules demandent au support.</param>
+    /// <param name="isAlone">Fichiers donnés sans l'image refaite.</param>
+    public static IReadOnlyList<LinuxAnswers> All(LinuxPlanContext context, LinuxMediaContent content, bool isAlone = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(content);
         return
         [
-            new LinuxAnswers(context, content, null, "auto"),
-            .. context.Options.Install.Profiles.Select((p, i) => new LinuxAnswers(context, content, p, string.Create(CultureInfo.InvariantCulture, $"auto-{i + 2}"))),
+            new LinuxAnswers(context, content, null, "auto", isAlone),
+            .. context.Options.Install.Profiles.Select((p, i) => new LinuxAnswers(context, content, p, string.Create(CultureInfo.InvariantCulture, $"auto-{i + 2}"), isAlone)),
         ];
     }
 

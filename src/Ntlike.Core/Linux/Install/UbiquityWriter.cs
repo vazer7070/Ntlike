@@ -48,6 +48,16 @@ public sealed class UbiquityWriter : LinuxAnswerWriter
             text.Line("ubiquity/install_oem", "boolean", "true", "ubiquity");
             text.Line("oem-config/enable", true);
         }
+        else if (!answers.AsksAccount && (answers.Refused is not null || install.Unattended))
+        {
+            // Le compte est dans l'image, ou root seul ouvre une session.
+            PreseedWriter.NoAccount(text, answers, root: null);
+            if (answers.Refused is { } refused)
+            {
+                text.Line("passwd/user-fullname", "string", string.IsNullOrWhiteSpace(refused.FullName) ? refused.Name : refused.FullName);
+                text.Line("passwd/username", "string", refused.Name);
+            }
+        }
 
         PreseedWriter.Storage(text, answers, isUbuntu: true, PreseedWriter.Major(answers.Image));
         if (answers.Passphrase() is { } passphrase)

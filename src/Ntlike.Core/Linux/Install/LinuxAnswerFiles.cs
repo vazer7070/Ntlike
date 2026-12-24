@@ -15,7 +15,10 @@ public sealed record LinuxAnswerFile(string Name, string Title, string? Text, st
 /// <summary>Fichiers de réponses d'un preset, seuls : aperçu, <c>ntlike answer generate</c>.</summary>
 public static class LinuxAnswerFiles
 {
-    /// <summary>Fichiers de toutes les installations, comme sur le support, même si <c>linux.install</c> est désactivé.</summary>
+    /// <summary>
+    /// Fichiers de toutes les installations, comme sur le support, même si <c>linux.install</c> est désactivé. Un compte dont l'installeur refuse le nom
+    /// y est en plus : sur le support, il est dans l'image.
+    /// </summary>
     /// <param name="context">Contexte ; ses secrets paraissent dans les textes : un résolveur masqué donne un aperçu.</param>
     /// <param name="image">Image, ou <see cref="Sample"/>.</param>
     /// <returns>Vide si l'installeur de l'image n'accepte aucune réponse.</returns>
@@ -36,7 +39,7 @@ public static class LinuxAnswerFiles
             module.PlanMedia(content, plan);
         }
 
-        return LinuxAnswers.All(plan, content)
+        return LinuxAnswers.All(plan, content, isAlone: true)
             .Select(a => a.Install.AnswerFile is { Length: > 0 } own
                 ? new LinuxAnswerFile(a.Id + writer.Extension, a.Title, null, plan.HostPath(own), writer)
                 : new LinuxAnswerFile(a.Id + writer.Extension, a.Title, writer.Write(a), null, writer))

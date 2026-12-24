@@ -97,7 +97,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
 
         var identity = context.Options.Identity;
         if (install.Unattended && !LinuxAnswers.IsAskedLater(context.Image, install) && written.Count > 0 && !identity.Accounts.Any(LinuxAccounts.IsOrdinary)
-            && identity.RootPassword is null or { IsEmpty: true } && identity.RootSshKeys.Count == 0 && !install.Questions.Any(q => q.Trim() is "identity" or "*"))
+            && identity.RootPassword is null or { IsEmpty: true } && identity.RootSshKeys.Count == 0 && !LinuxAnswers.IsAccountAsked(install))
         {
             context.Warn("NTL-LINS-113", Root + ".enabled", "Aucun compte : personne ne pourra ouvrir de session.");
         }

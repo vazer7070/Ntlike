@@ -39,6 +39,7 @@ internal sealed class LinuxIdentityRuleCases : IRuleCaseSource
         ["LSYS-119 aucun administrateur"] = LinuxRuleCase.Of("NTL-LSYS-119", Warning, "identity.lockRoot", l => { l.Identity.LockRoot = true; l.Identity.Accounts.Add(new() { Name = "a", SshKeys = { Key } }); }),
         ["LSYS-120 root ouvert"] = LinuxRuleCase.Of("NTL-LSYS-120", Warning, "identity.lockRoot", l => l.Identity.LockRoot = false),
         ["LSET-102 valeur manquante"] = LinuxRuleCase.Of("NTL-LSET-102", Error, "settings.apply[0]", l => l.Settings.Apply.Add("network.proxy")),
+        ["LSYS-122 nom d'administrateur"] = LinuxRuleCase.Of("NTL-LSYS-122", Warning, "identity.accounts[0].name", l => l.Identity.Accounts.Add(new() { Name = "admin", SshKeys = { Key } })),
         ["LSYS-121 règle sudo"] = LinuxRuleCase.Of("NTL-LSYS-121", Warning, "identity.sudoRules[1]", l => l.Identity.SudoRules.AddRange(["Defaults insults", "support tout"])),
     };
 }

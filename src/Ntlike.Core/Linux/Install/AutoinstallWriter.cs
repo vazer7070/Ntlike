@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
@@ -160,7 +161,7 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
 
         var family = context.Family ?? LinuxFamily.Debian;
         var removal = LinuxRemovalRequest.Of(options, family, context.Image?.Distribution, context.Image?.Architecture);
-        if (install.Extra is { Length: > 0 } extra && removal.Lines.Concat(removal.GroupLines).Concat(removal.Alone).Any(l => new LinuxPackagePattern(l).Matches("cloud-init"))
+        if (install.Extra is { Length: > 0 } extra && removal.Names("cloud-init")
             && extra.Split('\n').Any(l => l.Split(':')[0] is "user-data" or "snaps" or "ssh" or "ubuntu-pro"))
         {
             context.Warn(
@@ -280,14 +281,51 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             };
             root["identity"] = user;
         }
-        else if (answers.Image.Installer == LinuxInstaller.Subiquity && !answers.Questions.Any(q => q is "identity" or "*"))
+        else if (!answers.AsksAccount && (answers.Image.Installer == LinuxInstaller.Subiquity || answers is { IsAlone: true, Refused: not null }))
         {
-            // Subiquity exige un compte ou « user-data » ; sans cette liste vide, cloud-init créerait « ubuntu ». Sur un bureau, l'assistant
-            // du premier démarrage crée le compte.
-            var data = new JsonObject { ["users"] = new JsonArray() };
+            // Subiquity exige un compte ou « user-data » ; sans cette liste, même vide, cloud-init créerait « ubuntu ». Sur un bureau sans aucun
+            // compte, l'assistant du premier démarrage le demande.
+            var data = new JsonObject { ["users"] = answers is { IsAlone: true, Refused: { } refused } ? new JsonArray(CloudUser(answers, refused)) : new JsonArray() };
             Text(data, "hostname", answers.HostName);
             root["user-data"] = data;
         }
+    }
+
+    /// <summary>Compte que cloud-init crée au premier démarrage, faute de l'être par l'installeur.</summary>
+    private static JsonObject CloudUser(LinuxAnswers answers, LinuxAccount account)
+    {
+        var hash = answers.HashOf(account);
+        var user = new JsonObject
+        {
+            ["name"] = account.Name,
+            ["gecos"] = string.IsNullOrWhiteSpace(account.FullName) ? account.Name : account.FullName,
+            ["shell"] = string.IsNullOrEmpty(account.Shell) ? "/bin/bash" : account.Shell,
+            ["lock_passwd"] = hash is null,
+        };
+        Text(user, "passwd", hash);
+        Text(user, "homedir", account.Home);
+        if (account.Uid is { } uid)
+        {
+            user["uid"] = uid;
+        }
+
+        List<string> groups = [.. account.Administrator || account.PasswordlessSudo ? ["adm", "cdrom", "dip", "plugdev", "sudo"] : Array.Empty<string>(), .. account.Groups];
+        if (groups.Count > 0)
+        {
+            user["groups"] = new JsonArray([.. groups.Distinct(StringComparer.Ordinal).Select(g => JsonValue.Create(g))]);
+        }
+
+        if (account.PasswordlessSudo)
+        {
+            user["sudo"] = "ALL=(ALL) NOPASSWD:ALL";
+        }
+
+        if (account.SshKeys.Count > 0)
+        {
+            user["ssh_authorized_keys"] = new JsonArray([.. account.SshKeys.Select(k => JsonValue.Create(k))]);
+        }
+
+        return user;
     }
 
     private static JsonObject Apt(LinuxAnswers answers)

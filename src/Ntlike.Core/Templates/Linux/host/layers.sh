@@ -92,6 +92,9 @@ ntl_close_layers() {
     if grep -qs " root@$(hostname)\$" "$base/upper/etc/ssh"/ssh_host_*_key.pub; then
         ntl_in_root /bin/bash -c '. /run/ntlike/common.sh; ntl_ssh_keys' || ntl_warn "Clés SSH de l'ordinateur laissées dans l'image."
     fi
+    if [ -d "$NTL_ROOT/usr/lib/user-setup" ] || [ -d "$NTL_ROOT/usr/lib/ubiquity/user-setup" ]; then
+        ntl_in_root /bin/bash -c '. /run/ntlike/common.sh; ntl_identity_live' || ntl_warn 'Utilisateur de la session live : il peut manquer.'
+    fi
     ntl_leave_root
     umount -- "$NTL_ROOT"
     ntl_forget_lent "$1"

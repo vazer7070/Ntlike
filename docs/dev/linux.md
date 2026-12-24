@@ -176,6 +176,14 @@ modifications, puis `Rebuild` refait l'image. Un installeur reçoit la charge et
 - Commandes au démarrage : une unité systemd posée dans la session live exécute `/ntlike/live-start.sh` du support ; Debian live : un hook de live-config,
   `live/config-hooks/0900-ntlike`.
 - `linux.output.compact` : les fichiers qu'une couche ajoutée cache à tous les systèmes gardés sortent des couches du dessous, refaites.
+- Utilisateur de la session live : casper, live-config et ubiquity passent par `is_system_user` de user-setup, qui répond « déjà fait » dès que l'image a un
+  compte ordinaire, et par un numéro fixe (999 ou 1000). `ntl_identity_live`, à la fermeture de chaque système, change cette fonction ; sans elle, ni session
+  live ni installeur.
+
+**Compte de l'installeur.** `LinuxAccounts.OfInstaller` : le premier compte ordinaire, que les réponses donnent et qu'une étape complète après
+l'installation (`ntl_identity_plain` lui ôte les droits que l'installeur donne toujours au premier compte). Subiquity, l'installeur de Debian et ubiquity
+s'arrêtent sur certains noms (`InstallerNames` : « admin », un point, un groupe qui existe déjà) : le compte est alors créé dans l'image comme les autres et
+les réponses n'en donnent aucun, sauf dans un fichier de réponses donné seul.
 
 **Page « Support ».** `LinuxMediaContents` lit la table de l'ISO ; `LinuxMediaRules` applique `linux.media.remove` comme `ntl_iso_plan` : une ligne vise un
 chemin et ce qu'il contient, « * » traverse les dossiers, « ! » l'emporte toujours. Changer l'un change l'autre. `LinuxMediaModule.Destinations` donne à l'arbre et au plan la place des copies : un fichier

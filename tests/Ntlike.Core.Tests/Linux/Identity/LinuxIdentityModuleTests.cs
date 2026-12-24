@@ -74,16 +74,16 @@ public sealed class LinuxIdentityModuleTests
         var steps = LinuxPlans.Steps(Module, l =>
         {
             l.Install.Enabled = true;
-            l.Identity.Accounts.AddRange([new() { Name = "sauvegarde", System = true }, new() { Name = "admin", Groups = { "docker" } }, new() { Name = "eleve" }]);
-            l.Identity.Groups.Add(new() { Name = "salle", Members = { "admin", "eleve" } });
+            l.Identity.Accounts.AddRange([new() { Name = "sauvegarde", System = true }, new() { Name = "paul", Groups = { "docker" } }, new() { Name = "eleve" }]);
+            l.Identity.Groups.Add(new() { Name = "salle", Members = { "paul", "eleve" } });
         });
 
         var image = Assert.Single(steps, s => s is { Name: "accounts", Moment: LinuxMoment.Image });
-        Assert.DoesNotContain("'admin'", image.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("'paul'", image.Body, StringComparison.Ordinal);
         Assert.Contains("ntl_identity_members 'salle' 'eleve'", image.Body, StringComparison.Ordinal);
         var installed = Assert.Single(steps, s => s.Moment == LinuxMoment.Install);
-        Assert.Contains("ntl_identity_member 'admin' 'docker'", installed.Body, StringComparison.Ordinal);
-        Assert.Contains("ntl_identity_members 'salle' 'admin'", installed.Body, StringComparison.Ordinal);
+        Assert.Contains("ntl_identity_member 'paul' 'docker'", installed.Body, StringComparison.Ordinal);
+        Assert.Contains("ntl_identity_members 'salle' 'paul'", installed.Body, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -124,9 +124,9 @@ public sealed class LinuxIdentityModuleTests
     {
         var options = new Core.Linux.LinuxOptions();
         options.Install.Enabled = true;
-        options.Identity.Accounts.AddRange([new() { Name = "service", System = true }, new() { Name = "root" }, new() { Name = "admin" }]);
+        options.Identity.Accounts.AddRange([new() { Name = "service", System = true }, new() { Name = "root" }, new() { Name = "paul" }]);
 
-        Assert.Equal("admin", LinuxAccounts.OfInstaller(LinuxSamples.UbuntuServer(), options)?.Name);
+        Assert.Equal("paul", LinuxAccounts.OfInstaller(LinuxSamples.UbuntuServer(), options)?.Name);
         options.Install.Enabled = false;
         Assert.Null(LinuxAccounts.OfInstaller(LinuxSamples.UbuntuServer(), options));
         Assert.Equal(("wheel", "sudo"), (LinuxAccounts.AdministratorGroup(LinuxFamily.RedHat), LinuxAccounts.AdministratorGroup(LinuxFamily.Debian)));

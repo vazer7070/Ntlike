@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
@@ -88,6 +89,11 @@ internal static class AutoinstallValidator
             && !Items(Child(root, "interactive-sections")).Any(i => Value(i) is "identity" or "*"))
         {
             problems.Add(new LinuxAnswerProblem(0, "Aucun compte : « identity » ou « user-data » est nécessaire.") { IsError = image is not null });
+        }
+
+        if (Child(Child(root, "identity"), "username") is { } user && Value(user) is { Length: > 0 } name && InstallerNames.Problem(name, isSubiquity: true) is { } refusal)
+        {
+            problems.Add(new LinuxAnswerProblem(Line(user), "identity.username : " + refusal));
         }
 
         if (image is { Variants.Count: > 0 } && Child(Child(root, "source"), "id") is { } id && image.Variants.All(v => v.Id != Value(id)))

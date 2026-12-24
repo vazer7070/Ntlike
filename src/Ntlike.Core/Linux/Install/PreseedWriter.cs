@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
@@ -317,18 +318,19 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         text.Title("Comptes");
         var root = answers.RootHash();
         var isRootOpen = root is not null && answers.Options.Identity.LockRoot != true;
+        if (answers.Account is not { } account)
+        {
+            NoAccount(text, answers, isRootOpen ? root : null);
+            return;
+        }
+
         text.Line("passwd/root-login", isRootOpen);
         if (isRootOpen)
         {
             text.Line("passwd/root-password-crypted", "password", root);
         }
 
-        text.Line("passwd/make-user", answers.Account is not null);
-        if (answers.Account is not { } account)
-        {
-            return;
-        }
-
+        text.Line("passwd/make-user", true);
         text.Line("passwd/user-fullname", "string", string.IsNullOrWhiteSpace(account.FullName) ? account.Name : account.FullName);
         text.Line("passwd/username", "string", account.Name);
         text.Line("passwd/user-password-crypted", "password", answers.AccountHash() ?? "!");
@@ -342,6 +344,25 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         {
             text.Line("user-setup/encrypt-home", false);
         }
+    }
+
+    /// <summary>
+    /// Aucun compte à créer : sans mot de passe de root, l'installeur en exigerait un et poserait la question. « * » n'ouvre aucune session, et les étapes
+    /// verrouillent ensuite root si le preset le demande. ubiquity lit les mêmes questions.
+    /// </summary>
+    /// <param name="text">Réponses.</param>
+    /// <param name="answers">Installation.</param>
+    /// <param name="root">Empreinte du mot de passe de root, ou null.</param>
+    internal static void NoAccount(PreseedText text, LinuxAnswers answers, string? root)
+    {
+        var isAsked = answers.AsksAccount;
+        text.Line("passwd/root-login", root is not null || !isAsked);
+        if (root is not null || !isAsked)
+        {
+            text.Line("passwd/root-password-crypted", "password", root ?? "*");
+        }
+
+        text.Line("passwd/make-user", isAsked);
     }
 
     /// <summary>Disques ; ubiquity lit les mêmes questions.</summary>
@@ -477,7 +498,10 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         }
 
         text.Line("tasksel/first", "multiselect", tasks, "tasksel");
-        text.Line("pkgsel/include", "string", null);
+
+        // Quand root a un mot de passe, l'installeur de Debian n'installe pas sudo.
+        var identity = answers.Options.Identity;
+        text.Line("pkgsel/include", "string", !isUbuntu && (identity.SudoRules.Count > 0 || identity.Accounts.Any(LinuxAccounts.IsAdministrator)) ? "sudo" : null);
         if (answers.Install.Updates is { } updates)
         {
             text.Line("pkgsel/upgrade", "select", updates ? "full-upgrade" : "none");
@@ -515,9 +539,31 @@ public sealed class PreseedWriter : LinuxAnswerWriter
         text.Line("grub-installer/force-efi-extra-removable", false);
     }
 
-    /// <summary>Fin de l'installation : options de montage, puis commandes de l'utilisateur.</summary>
+    /// <summary>Fin de l'installation : compte que l'installeur refuse, options de montage, puis commandes de l'utilisateur.</summary>
     internal static List<string> After(LinuxAnswers answers) =>
-        [.. PreseedStorage.MountOptions(answers.Storage), .. answers.Install.CommandsAfter.Where(c => !string.IsNullOrWhiteSpace(c)).Select(PreseedText.Command)];
+    [
+        .. answers is { IsAlone: true, Refused: { } refused } ? [Create(answers, refused)] : Array.Empty<string>(),
+        .. PreseedStorage.MountOptions(answers.Storage),
+        .. answers.Install.CommandsAfter.Where(c => !string.IsNullOrWhiteSpace(c)).Select(PreseedText.Command),
+    ];
+
+    /// <summary>Crée un compte dans le système installé, s'il n'y est pas.</summary>
+    private static string Create(LinuxAnswers answers, LinuxAccount account)
+    {
+        var name = LinuxShell.Quote(account.Name);
+        List<string> options =
+        [
+            "-m", "-s", LinuxShell.Quote(string.IsNullOrEmpty(account.Shell) ? "/bin/bash" : account.Shell),
+            "-c", LinuxShell.Quote(string.IsNullOrWhiteSpace(account.FullName) ? account.Name : account.FullName),
+            .. account.Uid is { } uid ? ["-u", uid.ToString(CultureInfo.InvariantCulture)] : Array.Empty<string>(),
+            .. account.Home is { Length: > 0 } home ? ["-d", LinuxShell.Quote(home)] : Array.Empty<string>(),
+        ];
+        List<string> groups = [.. account.Administrator || account.PasswordlessSudo ? ["adm", "cdrom", "dip", "plugdev", "sudo"] : Array.Empty<string>(), .. account.Groups];
+        var script = $"id -u {name} >/dev/null 2>&1 && exit; if grep -q {LinuxShell.Quote("^" + account.Name.Replace(".", "[.]", StringComparison.Ordinal) + ":")} /etc/group; then set -- -g {name}; fi; "
+            + $"set -- {string.Join(' ', options)} \"$@\" {name}; useradd \"$@\" || useradd --badname \"$@\"; usermod -p {LinuxShell.Quote(answers.HashOf(account) ?? "*")} {name}"
+            + (groups.Count > 0 ? $"; for group in {string.Join(' ', groups.Distinct(StringComparer.Ordinal).Select(LinuxShell.Quote))}; do groupadd -rf \"$group\"; usermod -aG \"$group\" {name}; done" : string.Empty);
+        return $"chroot /target /bin/sh -c {LinuxShell.Quote(script)}";
+    }
 
     private static void End(PreseedText text, LinuxAnswers answers)
     {

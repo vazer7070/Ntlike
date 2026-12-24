@@ -898,6 +898,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LSYS-116` | Erreur | Clé SSH privée ou sur plusieurs lignes. |
 | `NTL-LSYS-117` | Avertissement | Clé SSH d'une forme inconnue. |
 | `NTL-LSYS-118` | Avertissement | Compte root retiré. |
-| `NTL-LSYS-119` | Avertissement | Root verrouillé, aucun administrateur. |
+| `NTL-LSYS-119` | Avertissement | Aucun administrateur : ni compte, ni root. |
 | `NTL-LSYS-120` | Avertissement | Root ouvert sans mot de passe. |
 | `NTL-LSYS-121` | Avertissement | Règle sudo que `visudo` refusera. |
+| `NTL-LSYS-122` | Avertissement | Compte que son nom rend administrateur. |
