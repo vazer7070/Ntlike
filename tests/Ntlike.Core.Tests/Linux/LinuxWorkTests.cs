@@ -2,9 +2,12 @@ using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Scripts;
+using Ntlike.Core.Linux.Software;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Linux.Hosts;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Linux;
 
@@ -35,6 +38,40 @@ public sealed class LinuxWorkTests
         // Sans réponses de NTLike, « installation » se fait au premier démarrage.
         Assert.Empty(work.Install);
         Assert.Equal(["console=ttyS0"], work.Content.KernelParameters);
+    }
+
+    /// <summary>L'ISO d'Ubuntu Server porte deux systèmes, celui du bureau quatre ou plus : le choix de l'installeur ne change pas ce que le preset a demandé.</summary>
+    [Theory]
+    [InlineData("linux-poste-bureautique")]
+    [InlineData("linux-poste-domaine")]
+    [InlineData("linux-reference-fog")]
+    [InlineData("linux-salle-de-classe")]
+    [InlineData("linux-serveur-minimal")]
+    public void Every_installed_system_receives_the_same_steps(string template)
+    {
+        foreach (var image in new[] { LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuDesktop() })
+        {
+            foreach (var isWritten in new[] { true, false })
+            {
+                var preset = PresetTemplates.Create(template);
+                preset.Linux.Image.Variants.Clear();
+                preset.Linux.Image.Languages.Clear();
+                preset.Linux.Install.Enabled = isWritten;
+                preset.Linux.Scripts.Items.AddRange(Enum.GetValues<LinuxScriptMoment>().Select(m => new LinuxScriptItem { Name = m.ToString(), Content = "true", Moment = m }));
+                preset.Linux.Software.Items.AddRange(new[] { LinuxMoment.Image, LinuxMoment.Install, LinuxMoment.FirstBoot }.Select(m => new LinuxSoftwareItem { Name = $"logiciel {m}", Source = $"paquet-{(int)m}", Moment = m }));
+                var context = new LinuxPlanContext(Context(preset).Common, image);
+
+                var plans = context.Targets.Where(t => t.Kind == LinuxTargetKind.Installed).Select(t => context.PlanFor(t, LinuxModules.All).Select(s => $"{s.Moment} {s.Name}").ToList()).ToList();
+                Assert.True(plans.Count > 1, $"{image.Name} : {plans.Count} système");
+                Assert.All(plans, p => Assert.Equal(plans[0], p));
+                Assert.Contains(plans[0], s => s.StartsWith("FirstBoot script-", StringComparison.Ordinal));
+
+                var work = LinuxPlanBuilder.Collect(new LinuxPlanContext(Context(preset).Common, image), LinuxModules.All);
+                Assert.All(
+                    work.Targets.Where(t => t.Target.Kind == LinuxTargetKind.Installed),
+                    t => Assert.Contains($"Script « {LinuxScriptMoment.FirstBoot} »", Assert.Single(t.Steps, s => s.Name == "first-boot").Body, StringComparison.Ordinal));
+            }
+        }
     }
 
     [Fact]

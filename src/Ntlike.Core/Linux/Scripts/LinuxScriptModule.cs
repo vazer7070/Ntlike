@@ -104,7 +104,7 @@ public sealed class LinuxScriptModule : LinuxModule
         for (var i = 0; i < context.Options.Scripts.Items.Count; i++)
         {
             var item = context.Options.Scripts.Items[i];
-            if (!item.Enabled || (item.Moment == LinuxScriptMoment.Build && !HasRoot(context.Image)) || (item.Moment is LinuxScriptMoment.Install or LinuxScriptMoment.FirstBoot && !context.IsFirstTarget))
+            if (!item.Enabled || (item.Moment == LinuxScriptMoment.Build && !HasRoot(context.Image)))
             {
                 continue;
             }
