@@ -114,7 +114,7 @@ internal static class FogSnapinPlanner
         Actions =
         [
             new FogSnapinPackAction(
-                new FogSnapinPackJob(package, package.SecretPurpose is null ? null : package.SecretText ?? string.Empty),
+                new FogSnapinPackJob(package, package.SecretPurpose is null ? null : package.SecretText ?? string.Empty, context.Secrets),
                 WinPath.Combine(root, package.ZipFileName)),
         ],
     };

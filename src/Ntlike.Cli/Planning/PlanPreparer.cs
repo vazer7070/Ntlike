@@ -28,6 +28,12 @@ internal sealed class PreparedPlan
     /// <summary>Remarques sur la préparation (éditions non lues, fichiers non vérifiés…).</summary>
     public required IReadOnlyList<string> Notes { get; init; }
 
+    /// <summary>Plan d'un script Linux sans secrets : une marque à la place de chacun ; null pour les autres commandes.</summary>
+    public BuildPlan? Script { get; init; }
+
+    /// <summary>Résolveur qui a fait <see cref="Script"/>.</summary>
+    public DeferredSecretResolver? Deferred { get; init; }
+
     /// <summary>Problèmes de chargement du preset, puis de validation et de planification (réunis dans <see cref="BuildPlan.Issues"/>).</summary>
     public IReadOnlyList<ValidationIssue> Issues => Plan.Issues;
 
@@ -123,6 +129,11 @@ internal sealed class PlanPreparer(
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(options);
         var loaded = PresetFiles.Load(settings.PresetPath);
+        if (!options.ForScript)
+        {
+            PresetSecrets.UseEnvironment(loaded.Preset, host.GetEnvironmentVariable);
+        }
+
         var notes = new List<string>();
         var request = settings.ToRequest();
         request.WorkspaceRoot = HostPaths.Workspace(settings.Workspace, loaded.Preset, host.IsWindows);
@@ -147,6 +158,15 @@ internal sealed class PlanPreparer(
         plan.Issues.InsertRange(0, [.. loaded.Issues, .. online.Issues, .. packs.Issues]);
         secrets.ReportFailures(plan.Issues);
         cancellationToken.ThrowIfCancellationRequested();
+        BuildPlan? script = null;
+        DeferredSecretResolver? deferred = null;
+        if (options is { ForScript: true, Secrets: SecretMode.Placeholder } && plan.System == PresetSystem.Linux)
+        {
+            // Les problèmes viennent du plan ordinaire ; celui du script a une marque à la place de chaque secret.
+            deferred = new DeferredSecretResolver();
+            script = Build(packs.Preset, i => packs.WrapInputs(online.WrapInputs(i)), request, settings, options.Tools ?? tools, deferred, context, []);
+        }
+
         return new PreparedPlan
         {
             PresetPath = settings.PresetPath,
@@ -155,6 +175,8 @@ internal sealed class PlanPreparer(
             Plan = plan,
             Secrets = secrets,
             Notes = notes,
+            Script = script,
+            Deferred = deferred,
         };
     }
 
@@ -174,6 +196,7 @@ internal sealed class PlanPreparer(
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(options);
         var loaded = PresetFiles.Load(settings.PresetPath);
+        PresetSecrets.UseEnvironment(loaded.Preset, host.GetEnvironmentVariable);
         var notes = new List<string>();
         var request = settings.ToRequest();
         request.WorkspaceRoot = HostPaths.Workspace(settings.Workspace, loaded.Preset, host.IsWindows);

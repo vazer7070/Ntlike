@@ -268,6 +268,14 @@ y est la même que celle du poste installé. Casper est essayé sur Xubuntu 20.0
 Les secrets d'une étape sont dans `secrets/NOM`, écrit par `LinuxSecretFile.Write`. Où que ce contenu soit copié, le script exporté reconnaît sa première ligne et
 demande chaque secret (`MOT_etape`), jamais le fichier.
 
+Un script exporté sans secrets part d'un second plan, fait par `DeferredSecretResolver` : chaque secret y est une marque, et l'exporteur en
+déduit ses questions (`ntl_ask`), ses empreintes (`ntl_hash`) et les textes à composer (`ntl_compose`), avec l'écriture que le format a donnée à la
+marque. Un module n'a rien à savoir de l'export, à trois conditions : résoudre un secret par `context.Secret` avec son chemin de preset, lire un
+fichier secret par `context.SecretFile`, ne pas découper ni transformer la valeur au moment du plan. Sinon l'export s'arrête en nommant
+`--sensitive-dir`. Un nouveau secret s'ajoute à `ExportedSecretsTests`. Une `HostedAction` déclare les siens dans `CommandSecrets` : le script les
+donne à ce seul appel de `ntlike`, en variables `NTLIKE_SECRET_…` (`PresetSecrets.EnvironmentVariable`). Le `.ps1` lance les parties bash
+(`--steps A-B`) et, entre elles, `ntlike` lui-même.
+
 Un fichier de réponses de l'utilisateur n'appelle pas `install.sh` : si une installation du menu en a un, ou si l'installation manuelle y reste, les étapes
 `Install` sont aussi au premier démarrage. Elles ne font rien quand l'installation a laissé `/var/lib/ntlike/installed`.
 

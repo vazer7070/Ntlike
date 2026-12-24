@@ -23,6 +23,8 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
 
     public override string Command => "fog capture";
 
+    public override IReadOnlyList<HostedSecret> CommandSecrets => [.. Ssh.Secrets(Secrets), .. FogCredentials.SecretsOf(Fog, Secrets)];
+
     /// <summary>Compte et droits de l'API, nœud de stockage, puis compte SSH, droits et place.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

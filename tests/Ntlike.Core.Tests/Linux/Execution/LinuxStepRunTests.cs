@@ -332,7 +332,7 @@ public sealed partial class LinuxStepRunTests(ITestOutputHelper output) : IDispo
         int code;
         if (isTyped)
         {
-            var order = Regex.Matches(new BashScriptExporter().Export(plan, "x.sh"), @"^    ntl_ask (\w+) \|\|", RegexOptions.Multiline).Select(m => asked[m.Groups[1].Value]);
+            var order = Regex.Matches(new BashScriptExporter().Export(plan, "x.sh"), @"^    ntl_ask \w+ (\w+) ", RegexOptions.Multiline).Select(m => asked[m.Groups[1].Value]);
             (code, text) = Export(plan, input: string.Concat(order.Select(s => s + "\n")));
         }
         else

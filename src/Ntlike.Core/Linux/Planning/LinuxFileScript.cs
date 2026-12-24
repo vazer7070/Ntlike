@@ -10,6 +10,9 @@ namespace Ntlike.Core.Linux.Planning;
 /// <remarks>Classe et non enregistrement : <c>ToString</c> ne montre pas les secrets.</remarks>
 internal sealed class LinuxFileScript
 {
+    /// <summary>Début des variables qui reçoivent un fichier entier, écrit par NTLike.</summary>
+    internal const string WholeFile = "FILE_";
+
     private LinuxFileScript(string body, IReadOnlyList<LinuxInput> inputs, IReadOnlyDictionary<string, string> secrets) => (Body, Inputs, Secrets) = (body, inputs, secrets);
 
     public string Body { get; }
@@ -43,7 +46,7 @@ internal sealed class LinuxFileScript
             else if (file.Sensitive)
             {
                 var step = file.Path[(file.Path.LastIndexOf('/') + 1)..];
-                var name = Variable(LinuxSecretFile.Question(string.Create(CultureInfo.InvariantCulture, $"SECRET_{secrets.Count + 1}"), step), file.Content ?? string.Empty);
+                var name = Variable(LinuxSecretFile.Question(string.Create(CultureInfo.InvariantCulture, $"{WholeFile}{secrets.Count + 1}"), step), file.Content ?? string.Empty);
                 body.Add($"ntl_write {path} {file.Mode} \"${name}\"");
             }
             else

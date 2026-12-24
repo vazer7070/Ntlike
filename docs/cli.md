@@ -526,12 +526,18 @@ sudo bash construction.sh --map 'D:\ISO=/srv/iso' --workspace /srv/ntlike --secr
 
 | Option du script bash | Effet |
 |---|---|
-| `--list` | Affiche les étapes. |
-| `--secrets DOSSIER` | Un fichier par secret ; sans cette option, ils sont demandés. |
+| `--list` | Affiche les étapes et les secrets demandés. |
+| `--secrets DOSSIER` | Un fichier par secret, au nom donné par `--list` ; ceux qui manquent sont demandés. |
 | `--map 'ANCIEN=NOUVEAU'` | Remplace un dossier de l'ordinateur d'origine ; répétable. |
 | `--workspace DOSSIER` | Espace de travail et résultats. |
 | `--work DOSSIER` | Dossier temporaire et cache. |
 | `--preset FICHIER`, `--ntlike PROGRAMME` | Preset et programme `ntlike`, pour les étapes FOG que NTLike exécute lui-même. |
+
+Les secrets sont demandés une fois chacun, avant la première étape, ceux des étapes FOG compris. Un secret enregistré comme variable
+d'environnement y est lu si elle existe. Sans terminal, le script nomme ceux qui manquent et s'arrête. Un secret qui ne peut pas être
+demandé (un fichier calculé à partir d'un autre, par exemple) arrête l'export : utilisez `--sensitive-dir`.
+
+Le script `.ps1` a les mêmes options (`-Secrets`, `-Map`, `-Workspace`, `-Work`, `-Preset`, `-Ntlike`) et lance `ntlike.exe` depuis Windows.
 
 Le script demande PowerShell 7 (`pwsh`) si le preset a des commandes libres.
 

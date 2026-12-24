@@ -2,6 +2,7 @@ using System.Text.Json;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Cli.Tests.Commands;
@@ -180,5 +181,35 @@ public sealed class LinuxImageCommandTests : IDisposable
         result = _host.Run("export-script", _directory.Save(preset), "--source", _iso, "-o", _directory.File("x.sh"));
         Assert.True(result.ExitCode == ExitCodes.Success, result.Output + result.Errors);
         Assert.Contains(@"ntl_need_place 'D:\Images\essai.iso'", File.ReadAllText(_directory.File("x.sh")));
+    }
+
+    /// <summary>Sans --sensitive-dir, les deux scripts posent une question par secret, dans les mots de l'application.</summary>
+    [Fact]
+    public void An_exported_script_asks_each_secret_by_its_name()
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        preset.Linux.Identity.Accounts.Add(new() { Name = "alice", Password = SecretValue.PromptAtBuild() });
+        preset.Linux.Identity.Accounts.Add(new() { Name = "bruno", Password = SecretValue.PromptAtBuild() });
+        preset.Linux.Output.Iso.Enabled = true;
+        var file = _directory.Save(preset);
+        foreach (var name in new[] { "x.sh", "x.ps1" })
+        {
+            var result = _host.Run("export-script", file, "--source", _iso, "-o", _directory.File(name));
+
+            Assert.True(result.ExitCode == ExitCodes.Success, result.Output + result.Errors);
+            var script = File.ReadAllText(_directory.File(name));
+            Assert.Contains("Mot de passe de « alice »", script);
+            Assert.Contains("Mot de passe de « bruno »", script);
+            Assert.DoesNotContain("Secret-non-resolu", script);
+        }
+
+        // Avec un dossier, le script est celui d'avant : les mêmes fichiers, sans question sur le preset.
+        var folder = _directory.File("secrets");
+        _host.Host.Variables["MOT"] = "secret d'essai";
+        preset.Linux.Identity.Accounts.ForEach(a => a.Password = SecretValue.FromEnvironment("MOT"));
+        var exported = _host.Run("export-script", _directory.Save(preset), "--source", _iso, "-o", _directory.File("y.sh"), "--sensitive-dir", folder);
+        Assert.True(exported.ExitCode == ExitCodes.Success, exported.Output + exported.Errors);
+        Assert.NotEmpty(Directory.GetFiles(folder));
+        Assert.DoesNotContain("secret d'essai", File.ReadAllText(_directory.File("y.sh")));
     }
 }

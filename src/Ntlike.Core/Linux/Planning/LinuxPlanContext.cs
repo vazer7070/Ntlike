@@ -78,6 +78,22 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
     /// <summary>Secret en clair, à placer dans <see cref="LinuxStep.Secrets"/> ; null, avec une erreur du plan, s'il ne peut être résolu.</summary>
     public string? Secret(SecretValue? secret, string purpose, string path) => Common.ResolveSecret(secret, purpose, path);
 
+    /// <summary>Contenu secret d'un fichier de l'ordinateur, en base64, à placer dans <see cref="LinuxStep.Secrets"/>.</summary>
+    /// <param name="content">Octets donnés à l'étape.</param>
+    /// <param name="path">Fichier dont ils sont le contenu exact ; null s'ils en sont calculés.</param>
+    public string SecretFile(byte[] content, string? path)
+    {
+        var text = Convert.ToBase64String(content);
+        (Common.Secrets as DeferredSecretResolver)?.AddFile(text, path);
+        return text;
+    }
+
+    /// <summary>Adresse qui peut contenir un mot de passe : un secret dans ce cas, telle quelle sinon.</summary>
+    internal string? SecretUrl(string? url, string purpose, string path) => HasUser(url) ? Secret(SecretValue.FromPlain(url!), purpose, path) : url;
+
+    /// <summary>L'adresse contient un compte (<c>http://compte:passe@proxy</c>).</summary>
+    internal static bool HasUser(string? url) => url is not null && url.Contains('@', StringComparison.Ordinal);
+
     /// <summary>
     /// Chemin absolu sur l'ordinateur : jetons remplacés (<c>{preset}</c>, <c>{workspace}</c>, <c>{output}</c>…), chemin relatif pris dans le dossier
     /// du preset.

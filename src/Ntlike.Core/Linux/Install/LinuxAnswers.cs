@@ -102,7 +102,8 @@ public sealed class LinuxAnswers
         options.Repositories.MirrorBuildOnly ? default : (First(options.Repositories.Mirror), First(options.Repositories.SecurityMirror));
 
     /// <summary>Adresse complète du proxy, ou null.</summary>
-    public string? Proxy => ProxyOf(Options);
+    public string? Proxy => _context.SecretUrl(
+        ProxyOf(Options), "Adresse du proxy", string.IsNullOrWhiteSpace(Options.Install.Proxy) ? "linux.network.proxy.url" : "linux.install.proxy");
 
     internal static string? MirrorOf(LinuxOptions options) => First(options.Install.Mirror, MachineMirrors(options).Mirror);
 

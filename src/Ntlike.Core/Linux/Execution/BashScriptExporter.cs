@@ -7,7 +7,9 @@ using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Linux.Execution;
 
@@ -15,13 +17,27 @@ namespace Ntlike.Core.Linux.Execution;
 /// Exporte un plan Linux en script bash autonome. Il contient les mêmes fichiers d'étapes que la session de NTLike et les exécute
 /// avec les mêmes fonctions (<c>host.sh</c>) : même résultat, sans NTLike. Aucun secret n'y est écrit : il les demande à son lancement.
 /// </summary>
+/// <remarks>
+/// Avec un plan fait par <see cref="DeferredSecretResolver"/>, chaque secret du preset est une question, à son nom : le script garde le modèle des
+/// textes qui en contiennent, et calcule les empreintes. Avec un plan aux secrets résolus, les questions sont les variables des étapes ; il
+/// sert avec les fichiers de <see cref="WriteSecrets"/>.
+/// </remarks>
 public sealed partial class BashScriptExporter
 {
     public const string FileExtension = ".sh";
 
     /// <exception cref="ArgumentException">Le plan n'est pas un plan Linux.</exception>
     /// <exception cref="NotSupportedException">Une action n'a pas d'équivalent en bash.</exception>
-    public string Export(BuildPlan plan, string fileName = "construction.sh")
+    /// <param name="plan">Plan.</param>
+    /// <param name="fileName">Nom du script, pour son aide.</param>
+    /// <param name="secrets">Résolveur qui a fait ce plan ; null : les secrets du plan sont résolus.</param>
+    public string Export(BuildPlan plan, string fileName = "construction.sh", DeferredSecretResolver? secrets = null) => Write(plan, fileName, secrets, isForWindows: false).Script;
+
+    /// <param name="plan">Plan.</param>
+    /// <param name="fileName">Nom du script.</param>
+    /// <param name="secrets">Résolveur qui a fait ce plan, ou null.</param>
+    /// <param name="isForWindows">Les opérations de NTLike sont laissées au script PowerShell qui lance celui-ci.</param>
+    internal static ExportedBash Write(BuildPlan plan, string fileName, DeferredSecretResolver? secrets, bool isForWindows)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (plan.System != PresetSystem.Linux)
@@ -29,8 +45,38 @@ public sealed partial class BashScriptExporter
             throw new ArgumentException("Plan Windows : export en PowerShell.", nameof(plan));
         }
 
-        return new Writer(plan).Write(fileName);
+        var script = new Writer(plan, secrets, isForWindows).Write(fileName);
+        return DeferredSecret.RemainsIn(script.Script) ? throw NotAsked(null) : script;
     }
+
+    /// <summary>Questions du script d'un plan fait par <see cref="DeferredSecretResolver"/> : nom du fichier attendu par <c>--secrets</c>, et question.</summary>
+    /// <exception cref="NotSupportedException">Une action n'a pas d'équivalent en bash, ou un secret ne peut pas être demandé.</exception>
+    public static IReadOnlyList<(string Name, string Label)> Questions(BuildPlan plan, DeferredSecretResolver secrets)
+    {
+        ArgumentNullException.ThrowIfNull(secrets);
+        var script = Write(plan, "construction.sh", secrets, isForWindows: false);
+        return [.. script.Questions.Select(q => (q.Name, q.Label))];
+    }
+
+    /// <summary>
+    /// Le plan fait pour l'export n'a pas d'autre erreur que le plan ordinaire : une marque refusée là où un vrai secret serait accepté donnerait
+    /// un script incomplet.
+    /// </summary>
+    /// <param name="plan">Plan ordinaire, dont l'utilisateur voit les erreurs.</param>
+    /// <param name="deferred">Même plan, fait par <see cref="DeferredSecretResolver"/>.</param>
+    /// <exception cref="NotSupportedException">Une erreur de plus.</exception>
+    public static void Compare(BuildPlan plan, BuildPlan deferred)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(deferred);
+        if (deferred.Issues.Any(i => i.Severity == IssueSeverity.Error && !plan.Issues.Any(k => k.Severity == IssueSeverity.Error && k.Code == i.Code && k.Path == i.Path)))
+        {
+            throw NotAsked(null);
+        }
+    }
+
+    private static NotSupportedException NotAsked(string? title) =>
+        new($"{(title is null ? "Un secret" : $"« {title} » : un secret")} ne peut pas être demandé au lancement ; exportez les secrets dans un dossier (--sensitive-dir).");
 
     /// <summary>
     /// Secrets que le script demande : nom de la question, qui est aussi celui du fichier attendu dans le dossier de <c>--secrets</c>, et
@@ -55,6 +101,11 @@ public sealed partial class BashScriptExporter
             {
                 found[name] = content;
             }
+        }
+
+        foreach (var secret in Actions(plan).OfType<HostedAction>().SelectMany(a => a.CommandSecrets).Where(s => s.IsAsked))
+        {
+            found[NameOf(secret.Secret, secret.Path)] = secret.Value();
         }
 
         return found;
@@ -139,6 +190,17 @@ public sealed partial class BashScriptExporter
         }
     }
 
+    /// <summary>Nom d'une question : la variable d'environnement du secret, ou son chemin dans le preset.</summary>
+    private static string NameOf(SecretValue secret, string path) =>
+        VariableOf(secret) ?? (PresetSecrets.Name(path) is { Length: > 0 } name ? name : "SECRET");
+
+    /// <summary>Variable d'environnement qui contient le secret ; null s'il est ailleurs.</summary>
+    private static string? VariableOf(SecretValue secret) =>
+        secret.Storage == SecretStorage.Environment && secret.Data?.Trim() is { } name && Variable().IsMatch(name) ? name : null;
+
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]*\z")]
+    private static partial Regex Variable();
+
     [GeneratedRegex(@"[^A-Za-z0-9._-]")]
     private static partial Regex UnsafeName();
 
@@ -153,13 +215,21 @@ public sealed partial class BashScriptExporter
     [GeneratedRegex("""(?<=['"])(?:[A-Za-z]:)?\\[^'"\r\n]*""")]
     private static partial Regex QuotedPath();
 
-    private sealed class Writer(BuildPlan plan)
+    private sealed class Writer(BuildPlan plan, DeferredSecretResolver? secrets, bool isForWindows)
     {
         private readonly StringBuilder _steps = new();
         private readonly List<string> _checks = [];
 
-        /// <summary>Secrets demandés ; vrai : sur plusieurs lignes, donc dans un fichier.</summary>
-        private readonly Dictionary<string, bool> _asked = new(StringComparer.Ordinal);
+        private readonly List<ExportedQuestion> _questions = [];
+
+        /// <summary>Textes qui contiennent des secrets, et fichiers secrets de l'ordinateur : contenu, numéro.</summary>
+        private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
+        private readonly StringBuilder _textFunctions = new();
+
+        /// <summary>Calculs à faire une fois les secrets connus.</summary>
+        private readonly List<string> _composed = [];
+        private readonly List<ExportedOperation> _operations = [];
+        private (int Number, string Title, bool IsOptional) _step;
         private readonly Dictionary<(LinuxScript Script, string Name), string> _names = Names(plan);
         private readonly Dictionary<WriteTextFileAction, List<(string? Variable, string Question, string Content)>> _files =
             Files(plan).ToDictionary<(WriteTextFileAction File, List<(string?, string, string)> Questions), WriteTextFileAction, List<(string?, string, string)>>(f => f.File, f => f.Questions, ReferenceEqualityComparer.Instance);
@@ -167,7 +237,7 @@ public sealed partial class BashScriptExporter
         /// <summary>Chemins que le plan écrit lui-même : à ne pas chercher au lancement.</summary>
         private readonly HashSet<string> _produced = new(StringComparer.OrdinalIgnoreCase);
 
-        public string Write(string fileName)
+        public ExportedBash Write(string fileName)
         {
             _steps.Append("ntl_files() {\n");
             AppendFile("$NTL_SHARE/common.sh", LinuxShell.Common());
@@ -182,19 +252,26 @@ public sealed partial class BashScriptExporter
                 var number = (i + 1).ToString("D3", CultureInfo.InvariantCulture);
                 var title = titles.Apply(step.Title);
                 Line(list, $"printf '%s\\n' {LinuxShell.Quote($"{number}  {title}")}");
+                _step = (i + 1, title, step.OnFailure == FailurePolicy.Continue);
                 Line(run, $"ntl_step {number} {LinuxShell.Quote(title)} {(step.OnFailure == FailurePolicy.Continue ? "continuer" : "arreter")}");
                 AppendStep(step, number);
             }
 
             // Tous les secrets sont demandés avant la première étape, une fois le reste contrôlé.
-            foreach (var (_, question, content) in _files.Values.SelectMany(q => q).Where(q => q.Variable is not null))
+            NameQuestions();
+            var questions = _questions.Where(q => !isForWindows || q.IsInBash).ToList();
+            run.Insert(0, string.Concat(questions.Select(q => $"    ntl_ask {q.Id} {q.Name} {LinuxShell.Quote(q.Label)} {q.Kind}{Optional(q.Variable)} || exit 1\n")
+                .Concat(_composed.Select(c => $"    {c} || exit 1\n"))));
+            if (questions.Count > 0)
             {
-                Ask(question, content);
+                _checks.AddRange(questions.Select(q => $"ntl_need_secret {q.Name} {LinuxShell.Quote(q.Label)}{Optional(q.Variable)}"));
+                Line(list, "printf '\\nSecrets demandés :\\n'");
+                foreach (var question in questions)
+                {
+                    Line(list, $"printf '%s\\n' {LinuxShell.Quote($"  {question.Name}  {question.Label}")}");
+                }
             }
 
-            var secrets = _asked.Select(a => $"    ntl_ask {a.Key}{(a.Value ? " fichier" : string.Empty)} || exit 1\n")
-                .Concat(_files.SelectMany(f => f.Value.Where(q => q.Variable is null).Select(q => $"    ntl_ask_file {q.Question} {LinuxShell.Quote(f.Key.Path)} || exit 1\n")));
-            run.Insert(0, string.Concat(secrets));
             var checks = string.Concat(_checks.Distinct(StringComparer.Ordinal).Select(c => $"    {c}\n"));
             var root = plan.Layout.Root;
             var values = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -211,14 +288,160 @@ public sealed partial class BashScriptExporter
                 ["CHECK"] = checks.TrimEnd('\n'),
                 ["LIST"] = list.ToString().TrimEnd('\n'),
                 ["RUN"] = run.ToString().TrimEnd('\n'),
+                ["OPTION"] = isForWindows ? "-" : "--",
+                ["TEXTS"] = _textFunctions.ToString(),
                 ["STEPS"] = _steps.ToString().TrimEnd('\n'),
             };
 
             // En une passe : une marque écrite dans un titre reste du texte.
-            return Mark().Replace(LinuxShell.Template("export.sh"), m => values[m.Groups[1].Value]);
+            return new ExportedBash(Mark().Replace(LinuxShell.Template("export.sh"), m => values[m.Groups[1].Value]), _questions, _operations);
+
+            static string Optional(string? variable) => variable is null ? string.Empty : " " + variable;
         }
 
-        private void Ask(string question, string content) => _asked[question] = content.TrimEnd('\n').Contains('\n', StringComparison.Ordinal);
+        /// <summary>Deux secrets différents n'ont ni le même nom, ni la même question.</summary>
+        private void NameQuestions()
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var question in _questions)
+            {
+                var name = question.Name;
+                for (var n = 2; !names.Add(question.Name); n++)
+                {
+                    question.Name = string.Create(CultureInfo.InvariantCulture, $"{name}_{n}");
+                }
+            }
+
+            foreach (var group in _questions.GroupBy(q => q.Label, StringComparer.CurrentCultureIgnoreCase).Where(g => g.Count() > 1).ToList())
+            {
+                var isPurposeEnough = group.Select(q => q.Purpose).Where(p => p != group.Key).Distinct(StringComparer.CurrentCultureIgnoreCase).Count() == group.Count();
+                foreach (var question in group.ToList())
+                {
+                    question.Label += $" ({(isPurposeEnough ? question.Purpose : question.Name)})";
+                }
+            }
+        }
+
+        /// <summary>Question d'un secret du preset, la même partout où il sert.</summary>
+        private ExportedQuestion Ask(SecretValue secret, string purpose, string? path)
+        {
+            if (_questions.Find(q => ReferenceEquals(q.Secret, secret) || (q.Secret is not null && path is not null && string.Equals(q.Path, path, StringComparison.OrdinalIgnoreCase))) is { } known)
+            {
+                return known;
+            }
+
+            var title = Capital(purpose);
+            var question = new ExportedQuestion(Number('Q', _questions.Count), NameOf(secret, path ?? purpose), secret.Storage == SecretStorage.Prompt && !string.IsNullOrWhiteSpace(secret.Data) ? Capital(secret.Data) : title)
+            {
+                Secret = secret, Purpose = title, Path = path, Variable = VariableOf(secret),
+            };
+            _questions.Add(question);
+            return question;
+
+            static string Capital(string text)
+            {
+                var label = text.ReplaceLineEndings(" ").Trim().TrimEnd(':').TrimEnd();
+                return label.Length == 0 ? "Secret" : char.ToUpper(label[0], CultureInfo.CurrentCulture) + label[1..];
+            }
+        }
+
+        /// <summary>Question d'un contenu, pour un plan aux secrets résolus : le même nom désigne le même contenu.</summary>
+        private string Ask(string name, string content, bool isFile)
+        {
+            var question = _questions.Find(q => q.Secret is null && q.Name == name);
+            if (question is null)
+            {
+                _questions.Add(question = new ExportedQuestion(Number('Q', _questions.Count), name, name)
+                {
+                    IsFile = isFile || content.TrimEnd('\n').Contains('\n', StringComparison.Ordinal), IsInBash = true,
+                });
+            }
+
+            return question.Id;
+        }
+
+        private static string Number(char kind, int count) => string.Create(CultureInfo.InvariantCulture, $"{kind}{count + 1}");
+
+        /// <summary>
+        /// Numéro du secret donné à une étape, ou du texte qui en contient ; vide s'il est vide.
+        /// </summary>
+        /// <param name="content">Valeur du plan.</param>
+        /// <param name="isWritten">Fichier écrit par NTLike : sans marque, il ne contient aucun secret.</param>
+        private string Value(string content, bool isWritten)
+        {
+            if (content.Length == 0 && !isWritten)
+            {
+                return string.Empty;
+            }
+
+            if (_texts.TryGetValue(content, out var known))
+            {
+                return known;
+            }
+
+            if (secrets!.TryGetFile(content, out var path))
+            {
+                NeedPath(path);
+                var file = _texts[content] = Number('F', _texts.Count);
+                _composed.Add($"ntl_read_secret {file} {LinuxShell.Quote(path)}");
+                return file;
+            }
+
+            var parts = DeferredText.Split(content, secrets.Secrets) ?? throw NotAsked(_step.Title);
+            if (parts.All(p => p.Secret is null) && !isWritten && !(Uri.TryCreate(content, UriKind.Absolute, out _) && !LinuxPlanContext.HasUser(content)))
+            {
+                throw NotAsked(_step.Title);
+            }
+
+            if (parts is [{ Secret: not null } only] && (only.IsHash || content.Length == only.Secret.Marker.Length))
+            {
+                return Id(only);
+            }
+
+            var text = _texts[content] = Number('T', _texts.Count);
+            _textFunctions.Append("text_").Append(text).Append("() {\n");
+            foreach (var part in parts)
+            {
+                Line(_textFunctions, part.Secret is null ? "printf '%s' " + LinuxShell.Quote(part.Text)
+                    : part.IsHash ? "ntl_value " + Id(part)
+                    : string.Join(' ', part.Written.SelectMany(w => new[] { LinuxShell.Quote(w.Character.ToString()), LinuxShell.Quote(w.Written) }).Prepend("ntl_insert " + Id(part, isInText: true))));
+            }
+
+            if (parts.Count == 0)
+            {
+                Line(_textFunctions, ":");
+            }
+
+            _textFunctions.Append("}\n");
+            _composed.Add("ntl_compose " + text);
+            return text;
+        }
+
+        private string Id(DeferredPart part, bool isInText = false)
+        {
+            var question = Ask(part.Secret!.Secret, part.Secret.Purpose, part.Secret.Path);
+            question.IsInBash = true;
+            question.IsInText |= isInText;
+            if (!part.IsHash)
+            {
+                return question.Id;
+            }
+
+            var hash = "ntl_hash " + question.Id;
+            if (!_composed.Contains(hash))
+            {
+                _checks.Add("ntl_need openssl");
+
+                // Avant les textes, qui l'emploient.
+                _composed.Insert(0, hash);
+            }
+
+            return question.Id + "h";
+        }
+
+        /// <summary>Commande qui écrit un texte du plan, secrets compris.</summary>
+        private string Print(string content) =>
+            secrets is not null && DeferredSecret.RemainsIn(content) ? "ntl_value " + Value(content, isWritten: true) : "printf '%s' " + LinuxShell.Quote(content);
 
         private static void Line(StringBuilder text, string line) => text.Append("    ").Append(line).Append('\n');
 
@@ -312,14 +535,32 @@ public sealed partial class BashScriptExporter
                     throw new NotSupportedException($"« {ActionText.Title(action)} » : une commande CMD ne s'exporte pas pour Linux.");
 
                 case HostedAction { Command: { } command } hosted:
-                    _checks.Add("ntl_need_ntlike");
-                    var words = CommandLine.Split(hosted.CommandOptions is { } options ? command + " " + options : command);
-                    Line($"ntl_ntlike {string.Join(' ', words.Select(LinuxShell.Quote))}");
+                    Append(hosted, command);
                     break;
 
                 default:
                     throw new NotSupportedException($"« {ActionText.Title(action)} » n'a pas d'équivalent en bash.");
             }
+        }
+
+        private void Append(HostedAction hosted, string command)
+        {
+            var words = CommandLine.Split(hosted.CommandOptions is { } options ? command + " " + options : command);
+            var given = new List<(string Variable, ExportedQuestion Question)>();
+            foreach (var secret in hosted.CommandSecrets.Where(s => s.IsAsked).DistinctBy(s => s.Variable, StringComparer.OrdinalIgnoreCase))
+            {
+                var known = secrets?.Find(secret.Secret, secret.Purpose, secret.Path);
+                given.Add((secret.Variable, Ask(known?.Secret ?? secret.Secret, known?.Purpose ?? secret.Purpose, known?.Path ?? secret.Path)));
+            }
+
+            if (isForWindows)
+            {
+                _operations.Add(new ExportedOperation(_step.Number, _step.Title, _step.IsOptional, words, given, hosted.AsksConfirmation));
+                return;
+            }
+
+            _checks.Add("ntl_need_ntlike");
+            Line($"ntl_ntlike {(hosted.AsksConfirmation ? string.Empty : "--no-yes ")}{string.Concat(given.Select(g => $"{g.Variable}:{g.Question.Id} "))}-- {string.Join(' ', words.Select(LinuxShell.Quote))}");
         }
 
         private void Append(LinuxScript script)
@@ -347,13 +588,8 @@ public sealed partial class BashScriptExporter
             }
 
             AppendFile($"$NTL_SHARE/{script.Name}.sh", script.Text());
-            foreach (var (name, content) in script.Secrets)
-            {
-                Ask(_names[(script, name)], content);
-            }
-
-            var secrets = script.Secrets.Count == 0 ? string.Empty : $" < <(ntl_send {string.Join(' ', script.Secrets.Keys.Select(name => $"{name}:{_names[(script, name)]}"))})";
-            Line($"{script.Call}{secrets}");
+            var given = script.Secrets.Select(s => $"{s.Key}:{(secrets is null ? Ask(_names[(script, s.Key)], s.Value, isFile: false) : Value(s.Value, s.Key.StartsWith(LinuxFileScript.WholeFile, StringComparison.Ordinal)))}").ToList();
+            Line(script.Call + (given.Count == 0 ? string.Empty : $" < <(ntl_send {string.Join(' ', given)})"));
             foreach (var name in script.HostPaths.Keys.Where(LinuxScript.IsOutput))
             {
                 Line($"ntl_give {LinuxShell.HostPath(script.HostPaths[name])}");
@@ -364,16 +600,24 @@ public sealed partial class BashScriptExporter
         {
             _produced.Add(file.Path);
             var target = LinuxShell.HostPath(file.Path);
+            if (file.Sensitive && secrets is not null)
+            {
+                Line(LinuxSecretFile.Read(file.Content) is { } values
+                    ? $"ntl_write_step_secrets {target} {string.Join(' ', values.Select(v => $"{v.Key}:{Value(v.Value, isWritten: false)}"))}"
+                    : $"ntl_write_secret {Value(file.Content, isWritten: true)} {target}");
+                return;
+            }
+
             if (_files.TryGetValue(file, out var questions))
             {
-                Line(questions is [(null, var question, _)]
-                    ? $"ntl_write_secret {question} {target}"
-                    : $"ntl_write_step_secrets {target} {string.Join(' ', questions.Select(q => $"{q.Variable}:{q.Question}"))}");
+                Line(questions is [(null, var question, var content)]
+                    ? $"ntl_write_secret {Ask(question, content, isFile: true)} {target}"
+                    : $"ntl_write_step_secrets {target} {string.Join(' ', questions.Select(q => $"{q.Variable}:{Ask(q.Question, q.Content, isFile: false)}"))}");
                 return;
             }
 
             Line($"mkdir -p -- \"$(dirname -- {target})\"");
-            var text = "printf '%s' " + LinuxShell.Quote(file.Content);
+            var text = Print(file.Content);
             Line(file.Encoding switch
             {
                 TextFileEncoding.Utf8Bom => $"{{ printf '\\xEF\\xBB\\xBF'; {text}; }} >{target}",
@@ -424,6 +668,12 @@ public sealed partial class BashScriptExporter
         /// <summary>Écrit un fichier par un document en ligne, dont la marque de fin n'apparaît pas dans le texte.</summary>
         private void AppendFile(string path, string content)
         {
+            if (secrets is not null && DeferredSecret.RemainsIn(content))
+            {
+                Line($"{Print(content)} >\"{path}\"");
+                return;
+            }
+
             var end = "NTL_END";
             while (content.Contains(end, StringComparison.Ordinal))
             {
@@ -435,3 +685,53 @@ public sealed partial class BashScriptExporter
         }
     }
 }
+
+/// <summary>Script bash exporté, et ce dont le script PowerShell qui le contient a besoin.</summary>
+/// <param name="Script">Texte.</param>
+/// <param name="Questions">Secrets à demander.</param>
+/// <param name="Operations">Opérations de NTLike laissées à Windows.</param>
+internal sealed record ExportedBash(string Script, IReadOnlyList<ExportedQuestion> Questions, IReadOnlyList<ExportedOperation> Operations);
+
+/// <summary>Secret demandé par un script exporté.</summary>
+internal sealed class ExportedQuestion(string id, string name, string label)
+{
+    /// <summary>Numéro dans le script.</summary>
+    public string Id { get; } = id;
+
+    /// <summary>Nom du fichier attendu dans le dossier de <c>--secrets</c>.</summary>
+    public string Name { get; set; } = name;
+
+    /// <summary>Question.</summary>
+    public string Label { get; set; } = label;
+
+    public string Purpose { get; init; } = label;
+
+    /// <summary>Secret du preset ; null pour un contenu résolu.</summary>
+    public SecretValue? Secret { get; init; }
+
+    public string? Path { get; init; }
+
+    /// <summary>Variable d'environnement qui évite la question.</summary>
+    public string? Variable { get; init; }
+
+    /// <summary>Contenu à prendre dans un fichier.</summary>
+    public bool IsFile { get; init; }
+
+    /// <summary>Il entre dans un fichier de configuration : aucun caractère de contrôle.</summary>
+    public bool IsInText { get; set; }
+
+    /// <summary>Le script bash l'emploie ; faux si seule une opération de NTLike en a besoin.</summary>
+    public bool IsInBash { get; set; }
+
+    public string Kind => IsFile ? "fichier" : IsInText ? "texte" : "ligne";
+}
+
+/// <summary>Opération de NTLike d'un script exporté.</summary>
+/// <param name="Step">Numéro de l'étape.</param>
+/// <param name="Title">Titre de l'étape.</param>
+/// <param name="IsOptional">Son échec n'arrête pas les suivantes.</param>
+/// <param name="Words">Commande de <c>ntlike</c>, sans le preset.</param>
+/// <param name="Secrets">Variables d'environnement à définir.</param>
+/// <param name="AsksConfirmation">Elle a l'option <c>--yes</c>.</param>
+internal sealed record ExportedOperation(
+    int Step, string Title, bool IsOptional, IReadOnlyList<string> Words, IReadOnlyList<(string Variable, ExportedQuestion Question)> Secrets, bool AsksConfirmation);
