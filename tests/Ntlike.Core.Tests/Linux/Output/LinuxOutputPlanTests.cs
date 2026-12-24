@@ -216,6 +216,20 @@ public sealed class LinuxOutputPlanTests
         Assert.Equal(expected, Assert.Single(Scripts(plan, "linux-output-save")).HostPaths["OUTPUT"]);
     }
 
+    [Theory]
+    [InlineData(@"D:\contenu", LinuxContentFormat.Folder, @"D:\contenu")]
+    [InlineData(@"D:\contenu-24.04", LinuxContentFormat.Folder, @"D:\contenu-24.04")]
+    [InlineData(@"D:\contenu-24.04", LinuxContentFormat.Zip, @"D:\contenu-24.04.zip")]
+    [InlineData(@"D:\contenu.zip", LinuxContentFormat.TarZst, @"D:\contenu.tar.zst")]
+    [InlineData(@"D:\contenu.tgz", LinuxContentFormat.TarGz, @"D:\contenu.tgz")]
+    public void The_extension_of_the_content_follows_its_format(string path, LinuxContentFormat format, string expected)
+    {
+        var plan = Plan(LinuxSamples.UbuntuServer(), l => (l.Output.Iso.Path, l.Output.Content.Enabled, l.Output.Content.Path, l.Output.Content.Format) = (@"D:\ubuntu-24.04", true, path, format));
+        var paths = Script(plan, "linux-check").HostPaths;
+        Assert.Equal(expected, paths["OUTPUT_CONTENT"]);
+        Assert.Contains(@"D:\ubuntu-24.04.iso", paths.Values);
+    }
+
     [Fact]
     public void Paths_and_names_are_quoted()
     {

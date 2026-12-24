@@ -16,7 +16,7 @@ public sealed record IsoOutputResolution(string? Path, string? Error)
 /// Chemin de l'ISO de sortie : <see cref="BuildRequest.IsoOutputPath"/>, sinon <c>Output.IsoPath</c> du preset, sinon
 /// <c>{output}\&lt;nom du preset&gt;.iso</c>. Les jetons (<c>{output}</c>, <c>{workspace}</c>, <c>{preset}</c>…) sont
 /// développés ; un chemin relatif est rapporté au dossier Output de l'espace de travail, un chemin terminé par « \ » désigne
-/// un dossier (le nom par défaut y est ajouté) et l'extension <c>.iso</c> est ajoutée si le nom n'en a pas.
+/// un dossier (le nom par défaut y est ajouté) et l'extension <c>.iso</c> est ajoutée au nom qui ne l'a pas.
 /// </summary>
 public static class IsoOutputPath
 {
@@ -108,13 +108,11 @@ public static class IsoOutputPath
             return new IsoOutputResolution(null, $"{problem} ({path})");
         }
 
-        if (WinPath.GetExtension(path).Length == 0)
-        {
-            path += ".iso";
-        }
-
-        return new IsoOutputResolution(path, null);
+        return new IsoOutputResolution(WithExtension(path), null);
     }
+
+    /// <summary>Ajoute <c>.iso</c> au nom qui n'a ni cette extension ni <c>.img</c> : « ubuntu-24.04 » n'a pas d'extension.</summary>
+    internal static string WithExtension(string path) => WinPath.GetExtension(path).ToLowerInvariant() is ".iso" or ".img" ? path : path + ".iso";
 
     private static string? FindProblem(string path)
     {

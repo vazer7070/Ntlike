@@ -376,8 +376,7 @@ ntl_disk_boot() {
     ntl_disk_entries "$root${args:+ $args}"
     ntl_disk_loaders "$1" "$type" "$prefix"
     if [ -n "$keep" ]; then ntl_ssh_keys; else ntl_disk_identity; fi
-    # Fichiers créés hors du système : sans étiquette, SELinux refuserait des connexions.
-    if [ -f /etc/selinux/config ] && grep -qs '^SELINUX=\(enforcing\|permissive\)' /etc/selinux/config; then : >/.autorelabel; fi
+    ntl_labels
 }
 
 # ntl_disk_grow : au démarrage, la dernière partition, si le système y est, prend la place ajoutée au disque ; LUKS et LVM suivent, puis le système de

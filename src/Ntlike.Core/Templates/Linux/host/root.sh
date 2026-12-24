@@ -68,6 +68,8 @@ ntl_take_back() {
         file=$NTL_ROOT${file//%//}
         if [ -f "$file" ] && [ ! -L "$file" ] && [ "$(stat -c '%y' -- "$file")" = "$(cat -- "$kept/date")" ] && cmp -s -- "$file" "$kept/lent"; then
             rights=$(stat -c '%a %u:%g' -- "$file")
+            # L'étiquette de SELinux que l'étape a pu donner.
+            if [ -f "$kept/own" ] && [ ! -L "$kept/own" ]; then cp --attributes-only --preserve=xattr -- "$file" "$kept/own"; fi
             rm -f -- "$file"
             if [ -e "$kept/own" ] || [ -L "$kept/own" ]; then cp -a -- "$kept/own" "$file"; fi
             if [ "$rights" != "$(cat -- "$kept/rights")" ] && [ -f "$file" ] && [ ! -L "$file" ]; then

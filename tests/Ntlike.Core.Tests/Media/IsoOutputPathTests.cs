@@ -34,6 +34,7 @@ public class IsoOutputPathTests
     [InlineData("\"F:\\ISO\\avec guillemets.iso\"", @"F:\ISO\avec guillemets.iso")]
     [InlineData(@"\\serveur\partage\ISO\Windows.iso", @"\\serveur\partage\ISO\Windows.iso")]
     [InlineData(@"F:\ISO\Windows.img", @"F:\ISO\Windows.img")]
+    [InlineData(@"F:\ISO\Windows 11 v2.1", @"F:\ISO\Windows 11 v2.1.iso")]
     public void Resolve_PresetPath(string presetPath, string expected)
     {
         var resolution = Resolve(presetPath: presetPath);

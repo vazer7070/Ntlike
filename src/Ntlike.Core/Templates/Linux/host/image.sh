@@ -225,13 +225,14 @@ ntl_image_sums() { (cd -- "$1" && find . -type f -exec sha256sum {} + | LC_ALL=C
 # ntl_image_close [keep] : rend le système propre à être copié, puis referme tout. Reste $NTL_SESSION/disks/image/disk.raw.
 ntl_image_close() {
     local disk=$NTL_SESSION/disks/image device mount type uuid name file esp
-    if [ "${1:-}" = keep ]; then ntl_disk_do image <<<ntl_ssh_keys; else ntl_disk_do image <<<ntl_disk_identity; fi
     # GRUB, qui n'a pas vu LVM ici, aurait nommé la racine par son UUID.
     IFS='|' read -r device _ uuid _ <"$disk/mounts"
     name=$(awk -F '|' -v device="$device" '$1 == device { print $6 }' "$disk/devices")
     if [[ $name == /dev/mapper/* ]]; then
         for file in "$NTL_ROOT"/boot/grub/grub.cfg "$NTL_ROOT"/boot/grub2/grub.cfg; do if [ -f "$file" ]; then sed -i "s#root=UUID=$uuid#root=$name#g" "$file"; fi; done
     fi
+    if [ "${1:-}" = keep ]; then name=ntl_ssh_keys; else name=ntl_disk_identity; fi
+    ntl_disk_do image <<<"$name"$'\n'ntl_labels
     if [ -f "$disk/esp" ]; then
         IFS='|' read -r device mount <"$disk/esp"
         esp=$NTL_ROOT$mount

@@ -37,6 +37,15 @@ internal static class LinuxOutputFiles
     public static string ArchivePath(LinuxPlanContext context, LinuxTarget target, LinuxArchiveFormat format) => Path(
         context, target, context.Options.Output.Archive.Path, Extension(format), Archives(context.Image, context.Options.Output, context.Common.Request.SourcePath).Count);
 
+    /// <summary>Contenu de l'ISO livré à part.</summary>
+    public static string ContentPath(LinuxPlanContext context)
+    {
+        var content = context.Options.Output.Content;
+        var extension = content.Format switch { LinuxContentFormat.TarGz => ".tar.gz", LinuxContentFormat.TarZst => ".tar.zst", LinuxContentFormat.Zip => ".zip", _ => string.Empty };
+        var path = LinuxMedia.OutputPath(context, content.Path, "-contenu" + extension);
+        return extension.Length == 0 || string.IsNullOrEmpty(content.Path) ? path : Named(path, extension);
+    }
+
     public static string Extension(LinuxDiskFormat format) => format switch
     {
         LinuxDiskFormat.Vhdx => ".vhdx",
@@ -58,10 +67,7 @@ internal static class LinuxOutputFiles
         _ => ".tar.gz",
     };
 
-    /// <summary>
-    /// L'extension suit le format : ajoutée au nom qui n'en a pas, mise à la place de celle d'un autre format ; une extension inconnue fait partie
-    /// du nom. Avec plusieurs systèmes, leur identifiant s'ajoute au nom.
-    /// </summary>
+    /// <summary>Avec plusieurs systèmes, leur identifiant s'ajoute au nom.</summary>
     private static string Path(LinuxPlanContext context, LinuxTarget target, string? chosen, string extension, int formats)
     {
         var path = LinuxMedia.OutputPath(context, chosen, extension);
@@ -77,10 +83,19 @@ internal static class LinuxOutputFiles
             return path;
         }
 
+        return Named(path, extension, isOne ? string.Empty : "-" + target.Id);
+    }
+
+    /// <summary>
+    /// L'extension suit le format : ajoutée au nom qui n'en a pas, mise à la place de celle d'un autre format ; une extension inconnue fait partie
+    /// du nom.
+    /// </summary>
+    private static string Named(string path, string extension, string suffix = "")
+    {
         var name = WinPath.GetFileName(path);
         var known = Extensions.FirstOrDefault(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase) && name.Length > e.Length);
         var stem = known is null ? path : path[..^known.Length];
-        return $"{stem}{(isOne ? string.Empty : "-" + target.Id)}{(known is not null && (Same(known, extension) || Synonyms.Any(s => Same(s.Extension, extension) && Same(s.Other, known))) ? path[^known.Length..] : extension)}";
+        return $"{stem}{suffix}{(known is not null && (Same(known, extension) || Synonyms.Any(s => Same(s.Extension, extension) && Same(s.Other, known))) ? path[^known.Length..] : extension)}";
 
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
@@ -88,7 +103,7 @@ internal static class LinuxOutputFiles
     private static readonly (string Extension, string Other)[] Synonyms = [(".raw", ".img"), (".tar.gz", ".tgz"), (".tar.xz", ".txz"), (".squashfs", ".sfs")];
 
     private static readonly string[] Extensions =
-        [".tar.gz", ".tar.xz", ".tar.zst", ".tar", ".tgz", ".txz", ".wsl", ".squashfs", ".sfs", ".rootfs", ".qcow2", ".vhdx", ".vhd", ".vmdk", ".vdi", ".raw", ".img"];
+        [".tar.gz", ".tar.xz", ".tar.zst", ".tar", ".tgz", ".txz", ".zip", ".wsl", ".squashfs", ".sfs", ".rootfs", ".qcow2", ".vhdx", ".vhd", ".vmdk", ".vdi", ".raw", ".img"];
 
     /// <summary>Systèmes mis en disque et en archive.</summary>
     public static IReadOnlyList<LinuxTarget> Targets(LinuxPlanContext context)

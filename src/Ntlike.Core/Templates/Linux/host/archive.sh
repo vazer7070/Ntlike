@@ -25,7 +25,10 @@ ntl_root_mounts() { if [ -f "$NTL_SESSION/root-mounts" ]; then cat -- "$NTL_SESS
 
 # ntl_archive_close NOM [keep] : « keep » : le système garde son identité, ses clés et ses journaux.
 ntl_archive_close() {
-    if [ "${2:-}" = keep ]; then ntl_disk_do "$1" <<<ntl_ssh_keys; else ntl_disk_do "$1" <<<ntl_disk_identity; fi
+    local last=ntl_disk_identity
+    if [ "${2:-}" = keep ]; then last=ntl_ssh_keys; fi
+    if [ "$1" != wsl ]; then last+=$'\n'ntl_labels; fi   # WSL n'a pas SELinux
+    ntl_disk_do "$1" <<<"$last"
     ntl_disk_leave "$1"
 }
 

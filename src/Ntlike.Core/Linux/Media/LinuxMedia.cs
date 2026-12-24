@@ -50,21 +50,14 @@ public abstract class LinuxMedia
     protected internal static string IsoPath(LinuxPlanContext context)
     {
         var path = OutputPath(context, context.Common.Request.IsoOutputPath is { Length: > 0 } asked ? asked : context.Options.Output.Iso.Path, ".iso");
-        return WinPath.GetExtension(path).Length > 0 ? path : path + ".iso";
-    }
-
-    /// <summary>Contenu de l'ISO livré à part.</summary>
-    protected internal static string ContentPath(LinuxPlanContext context)
-    {
-        var extension = context.Options.Output.Content.Format switch { LinuxContentFormat.TarGz => ".tar.gz", LinuxContentFormat.TarZst => ".tar.zst", LinuxContentFormat.Zip => ".zip", _ => string.Empty };
-        return OutputPath(context, context.Options.Output.Content.Path, "-contenu" + extension);
+        return IsoOutputPath.WithExtension(path);
     }
 
     /// <summary>ISO et son contenu, quand ils sont demandés.</summary>
     protected static IReadOnlyList<(string Label, string Path)> IsoOutputs(LinuxPlanContext context) =>
     [
         .. context.Options.Output.Iso.Enabled ? new[] { ("ISO", IsoPath(context)) } : [],
-        .. context.Options.Output.Content.Enabled ? new[] { ("Contenu de l'ISO", ContentPath(context)) } : [],
+        .. context.Options.Output.Content.Enabled ? new[] { ("Contenu de l'ISO", LinuxOutputFiles.ContentPath(context)) } : [],
     ];
 
     /// <summary>Ouvre la session, puis exécute les scripts d'ouverture ; un échec ou une annulation plus loin referme tout.</summary>
@@ -184,10 +177,10 @@ public abstract class LinuxMedia
         IReadOnlyList<string> lines = iso.Check ? ["Démarrage, sommes, systèmes, menus, dépôt"] : ["Sans contrôle"];
         if (extra.Enabled)
         {
-            paths["OUTPUT_CONTENT"] = ContentPath(context);
+            paths["OUTPUT_CONTENT"] = LinuxOutputFiles.ContentPath(context);
             deliver += $"\nntl_content_save \"{output}\" {extra.Format.ToString().ToLowerInvariant()} \"$OUTPUT_CONTENT\" {Math.Max(0, extra.SplitMegabytes)}"
                 + string.Concat((extra.NetworkOnly ? LinuxOutputFiles.NetworkPaths(context.Image) : []).Select(p => " " + LinuxShell.Quote(p)));
-            lines = [.. lines, ContentPath(context)];
+            lines = [.. lines, LinuxOutputFiles.ContentPath(context)];
         }
 
         yield return Host(context, null, "check", iso.Enabled ? "Contrôle de l'ISO" : "Contenu de l'ISO", PlanPhase.Iso, context.HostScript("check", deliver, paths), lines);
