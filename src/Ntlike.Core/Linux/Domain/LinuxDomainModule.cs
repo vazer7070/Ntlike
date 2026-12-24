@@ -15,12 +15,13 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Linux.Domain;
 
-/// <summary>Jonction à un domaine Active Directory (<c>linux.domain</c>).</summary>
+/// <summary>Jonction à un domaine Active Directory ou FreeIPA, ou comptes d'un annuaire LDAP (<c>linux.domain</c>).</summary>
 /// <remarks>
 /// La construction ajoute les paquets et écrit tous les fichiers (Kerberos, SSSD ou Samba, PAM, sudo) ; il ne reste que la jonction, au
-/// moment choisi. Au premier démarrage, le poste vérifie son compte et remplace le mot de passe que l'image portait.
+/// moment choisi. Au premier démarrage, le poste vérifie son compte et remplace le mot de passe que l'image portait. FreeIPA écrit lui-même
+/// Kerberos et SSSD à l'inscription ; LDAP n'a pas de jonction.
 /// </remarks>
-public sealed class LinuxDomainModule : LinuxModule
+public sealed partial class LinuxDomainModule : LinuxModule
 {
     private const string Root = "linux.domain";
     private const string Joined = "Jonction au domaine";
@@ -33,7 +34,11 @@ public sealed class LinuxDomainModule : LinuxModule
     public override IEnumerable<string> Describe(LinuxOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.Domain is { Enabled: true, Domain: { Length: > 0 } domain })
+        if (options.Domain is { Enabled: true, Directory: LinuxDirectory.Ldap } ldap)
+        {
+            yield return "annuaire " + LinuxLdapDirectory.Name(ldap);
+        }
+        else if (options.Domain is { Enabled: true, Domain: { Length: > 0 } domain })
         {
             yield return "domaine " + domain.Trim();
         }
@@ -55,11 +60,24 @@ public sealed class LinuxDomainModule : LinuxModule
         }
 
         CheckDomain(context, domain);
-        CheckMethod(context, domain);
-        CheckComputer(context, domain);
+        if (domain.Directory != LinuxDirectory.ActiveDirectory)
+        {
+            CheckDirectory(context, domain);
+        }
+
+        if (domain.Directory != LinuxDirectory.Ldap)
+        {
+            CheckMethod(context, domain);
+            CheckComputer(context, domain);
+        }
+
         CheckMembers(context, domain, domain.Allow, Root + ".allow");
         CheckMembers(context, domain, domain.Administrators, Root + ".administrators");
-        if (domain.GroupPolicyAccess && domain.Allow.Count > 0 && domain.Client == LinuxDomainClient.Sssd)
+        if (domain.Directory != LinuxDirectory.ActiveDirectory)
+        {
+            // Les stratégies de groupe n'existent que dans Active Directory.
+        }
+        else if (domain.GroupPolicyAccess && domain.Allow.Count > 0 && domain.Client == LinuxDomainClient.Sssd)
         {
             context.Warn("NTL-LDOM-115", Root + ".groupPolicyAccess", "Stratégies de groupe sans effet : la liste des comptes autorisés décide.");
         }
@@ -85,6 +103,11 @@ public sealed class LinuxDomainModule : LinuxModule
             }
         }
 
+        if (domain.Directory == LinuxDirectory.Ldap)
+        {
+            return;
+        }
+
         if (LinuxArguments.Split(domain.JoinArguments) is null)
         {
             context.Error("NTL-LDOM-118", Root + ".joinArguments", "Arguments de jonction : apostrophe ou guillemet non fermé.");
@@ -105,28 +128,29 @@ public sealed class LinuxDomainModule : LinuxModule
     {
         ArgumentNullException.ThrowIfNull(context);
         var domain = context.Options.Domain;
-        if (!domain.Enabled || string.IsNullOrWhiteSpace(domain.Domain) || context.Target.Kind != LinuxTargetKind.Installed)
+        if (!domain.Enabled || context.Target.Kind != LinuxTargetKind.Installed)
         {
-            yield break;
+            return [];
         }
 
+        return domain.Directory switch
+        {
+            LinuxDirectory.Ldap => PlanLdap(context, domain),
+            _ when string.IsNullOrWhiteSpace(domain.Domain) => [],
+            LinuxDirectory.FreeIpa => PlanFreeIpa(context, domain),
+            _ => PlanActiveDirectory(context, domain),
+        };
+    }
+
+    private static IEnumerable<LinuxStep> PlanActiveDirectory(LinuxPlanContext context, LinuxDomainOptions domain)
+    {
         var name = domain.Domain.Trim().TrimEnd('.').ToLowerInvariant();
         string? netbios = null;
         var keys = domain.Method == LinuxDomainMethod.Keytab ? Keytab(context, domain, name, out netbios) : null;
         List<string> settings = [.. Settings(context, name, domain.NetbiosDomain?.Trim() is { Length: > 0 } given ? given : netbios)];
         if (domain.InstallPackages)
         {
-            yield return new LinuxStep
-            {
-                Name = "domain-packages",
-                Title = "Paquets du domaine",
-                Phase = PlanPhase.EnableFeatures,
-                Stage = LinuxStage.Install,
-                Body = "ntl_domain \"$@\"\nntl_domain_packages",
-                Arguments = settings,
-                NeedsNetwork = true,
-                IsLongRunning = true,
-            };
+            yield return Packages(settings, "ntl_domain_packages");
         }
 
         yield return new LinuxStep
@@ -139,14 +163,7 @@ public sealed class LinuxDomainModule : LinuxModule
             Lines = Lines(domain, name),
         };
 
-        // Sans système racine, tout se fait à la fin de l'installation ; sans installeur, rien ne s'y fait.
-        var moment = domain.When switch
-        {
-            LinuxDomainTime.Build => LinuxMoment.Image,
-            LinuxDomainTime.Install when !context.Image.HasRoot => LinuxMoment.Image,
-            LinuxDomainTime.Install when context.Image.Installer != LinuxInstaller.None => LinuxMoment.Install,
-            _ => LinuxMoment.FirstBoot,
-        };
+        var moment = Moment(context, domain);
         if (domain.Method == LinuxDomainMethod.Keytab)
         {
             if (keys is not null)
@@ -165,14 +182,7 @@ public sealed class LinuxDomainModule : LinuxModule
         }
         else
         {
-            var password = context.Secret(domain.Password, Purpose(domain), Root + ".password") ?? string.Empty;
-            if (password.AsSpan().IndexOfAny('\r', '\n') >= 0)
-            {
-                context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-001", "Mot de passe de jonction sur plusieurs lignes.", Root + ".password");
-                password = string.Empty;
-            }
-
-            yield return Start(settings, name, "join", moment, new Dictionary<string, string> { ["PASSWORD"] = password });
+            yield return Start(settings, name, "join", moment, new Dictionary<string, string> { ["PASSWORD"] = Password(context, domain) });
         }
 
         if (domain.Method == LinuxDomainMethod.Keytab || moment != LinuxMoment.FirstBoot)
@@ -182,6 +192,39 @@ public sealed class LinuxDomainModule : LinuxModule
             yield return Start(settings, name, isInImage && !domain.KeepPassword ? "renew" : "check", LinuxMoment.FirstBoot, []);
         }
     }
+
+    /// <summary>Sans système racine, tout se fait à la fin de l'installation ; sans installeur, rien ne s'y fait.</summary>
+    private static LinuxMoment Moment(LinuxPlanContext context, LinuxDomainOptions domain) => domain.When switch
+    {
+        LinuxDomainTime.Build => LinuxMoment.Image,
+        LinuxDomainTime.Install when !context.Image.HasRoot => LinuxMoment.Image,
+        LinuxDomainTime.Install when context.Image.Installer != LinuxInstaller.None => LinuxMoment.Install,
+        _ => LinuxMoment.FirstBoot,
+    };
+
+    private static string Password(LinuxPlanContext context, LinuxDomainOptions domain)
+    {
+        var password = context.Secret(domain.Password, Purpose(domain), Root + ".password") ?? string.Empty;
+        if (password.AsSpan().IndexOfAny('\r', '\n') < 0)
+        {
+            return password;
+        }
+
+        context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-001", "Mot de passe de jonction sur plusieurs lignes.", Root + ".password");
+        return string.Empty;
+    }
+
+    private static LinuxStep Packages(List<string> settings, string function) => new()
+    {
+        Name = "domain-packages",
+        Title = "Paquets du domaine",
+        Phase = PlanPhase.EnableFeatures,
+        Stage = LinuxStage.Install,
+        Body = "ntl_domain \"$@\"\n" + function,
+        Arguments = settings,
+        NeedsNetwork = true,
+        IsLongRunning = true,
+    };
 
     /// <summary>Longueur du nom court d'un modèle de nom ; null si elle n'est pas connue d'avance.</summary>
     internal static int? ShortNameLength(string? hostName)
@@ -211,9 +254,12 @@ public sealed class LinuxDomainModule : LinuxModule
         return length + (rest.IndexOf('.', StringComparison.Ordinal) is var dot and >= 0 ? dot : rest.Length);
     }
 
-    private static string Purpose(LinuxDomainOptions domain) => domain.Method == LinuxDomainMethod.OneTimePassword
-        ? "Mot de passe à usage unique de l'ordinateur"
-        : $"Compte de jonction « {domain.Account?.Trim()} »";
+    private static string Purpose(LinuxDomainOptions domain) => domain switch
+    {
+        { Directory: LinuxDirectory.Ldap } => $"Compte de lecture « {domain.Account?.Trim()} »",
+        { Method: LinuxDomainMethod.OneTimePassword } => "Mot de passe à usage unique de l'ordinateur",
+        _ => $"Compte de jonction « {domain.Account?.Trim()} »",
+    };
 
     private static LinuxStep Start(List<string> settings, string domain, string mode, LinuxMoment moment, Dictionary<string, string> secrets) => new()
     {
@@ -242,22 +288,14 @@ public sealed class LinuxDomainModule : LinuxModule
         }
 
         var path = context.HostPath(file);
-        var inputs = context.Common.Inputs;
         var secrets = new Dictionary<string, string>();
         var computer = Label(context.Options.Identity.HostName) ?? string.Empty;
-        if (!inputs.IsAvailable)
+        if (ReadKeys(context, path) is not { } bytes)
         {
-            context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-002", "Le fichier de clés ne peut pas être lu pendant la planification.", Path, path);
+            return secrets;
         }
-        else if (!inputs.FileExists(path))
-        {
-            context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-003", $"Fichier de clés introuvable : {ShortText.Path(path, 70)}", Path);
-        }
-        else if (inputs.GetFileSize(path) > KerberosKeytab.MaxFileSizeBytes || inputs.TryReadBytes(path) is not { } bytes)
-        {
-            context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-004", $"Fichier de clés illisible : {ShortText.Path(path, 70)}", Path);
-        }
-        else if (KerberosKeytab.IsKeytab(bytes))
+
+        if (KerberosKeytab.IsKeytab(bytes))
         {
             var keys = KerberosKeytab.Read(bytes);
             if (keys is not { Count: > 0 })
@@ -305,6 +343,31 @@ public sealed class LinuxDomainModule : LinuxModule
         }
     }
 
+    /// <summary>Contenu d'un fichier de clés ; null, avec la remarque, s'il ne peut pas être lu.</summary>
+    private static byte[]? ReadKeys(LinuxPlanContext context, string path)
+    {
+        const string Path = Root + ".keytabFile";
+        var inputs = context.Common.Inputs;
+        if (!inputs.IsAvailable)
+        {
+            context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-002", "Le fichier de clés ne peut pas être lu pendant la planification.", Path, path);
+        }
+        else if (!inputs.FileExists(path))
+        {
+            context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-003", $"Fichier de clés introuvable : {ShortText.Path(path, 70)}", Path);
+        }
+        else if (inputs.GetFileSize(path) > KerberosKeytab.MaxFileSizeBytes || inputs.TryReadBytes(path) is not { } bytes)
+        {
+            context.Common.AddIssue(IssueSeverity.Error, "NTL-LDOM-004", $"Fichier de clés illisible : {ShortText.Path(path, 70)}", Path);
+        }
+        else
+        {
+            return bytes;
+        }
+
+        return null;
+    }
+
     private static string? Label(string? hostName) => hostName?.Trim() is { Length: > 0 } name && !LinuxAccounts.HasToken(name) ? name.Split('.')[0] : null;
 
     /// <summary>Arguments de <c>ntl_domain</c>, sans secret.</summary>
@@ -340,6 +403,16 @@ public sealed class LinuxDomainModule : LinuxModule
             }
         }
 
+        foreach (var setting in CommonSettings(context, domain, netbios))
+        {
+            yield return setting;
+        }
+    }
+
+    /// <summary>Fin des arguments, la même pour tous les annuaires.</summary>
+    private static IEnumerable<string> CommonSettings(LinuxPlanContext context, string domain, string? netbios)
+    {
+        var options = context.Options.Domain;
         yield return string.Create(CultureInfo.InvariantCulture, $"retries={Math.Clamp(options.RetryCount, 1, 100)}");
         yield return string.Create(CultureInfo.InvariantCulture, $"delay={Math.Clamp(options.RetryDelaySeconds, 0, 3600)}");
         foreach (var (name, list) in new[] { ("allow", options.Allow), ("admin", options.Administrators) })
@@ -421,7 +494,11 @@ public sealed class LinuxDomainModule : LinuxModule
     private static void CheckDomain(LinuxCheckContext context, LinuxDomainOptions domain)
     {
         var name = domain.Domain.Trim().TrimEnd('.');
-        if (name.Length == 0)
+        if (name.Length == 0 && domain.Directory == LinuxDirectory.Ldap && LinuxLdapDirectory.Domain(domain) is not null)
+        {
+            // La base de recherche le donne.
+        }
+        else if (name.Length == 0)
         {
             context.Error("NTL-LDOM-101", Root + ".domain", "Nom du domaine manquant.");
         }
@@ -434,6 +511,39 @@ public sealed class LinuxDomainModule : LinuxModule
             context.Warn("NTL-LDOM-103", Root + ".domain", "Domaine sur un seul niveau : le nom DNS complet est attendu.");
         }
 
+        if (domain.Directory == LinuxDirectory.ActiveDirectory)
+        {
+            CheckActiveDirectory(context, domain, name);
+        }
+
+        if (domain.Directory != LinuxDirectory.Ldap && domain.Server?.Trim() is { Length: > 0 } server)
+        {
+            CheckServer(context, server, Root + ".server");
+        }
+
+        for (var i = 0; i < domain.DnsServers.Count; i++)
+        {
+            if (!LinuxNetworkAddress.IsIp(domain.DnsServers[i].Trim()))
+            {
+                context.Error("NTL-LDOM-108", PresetPath.Index(Root + ".dnsServers", i), $"Serveur DNS invalide : {domain.DnsServers[i]}", "Une adresse IP est attendue.");
+            }
+        }
+    }
+
+    private static void CheckServer(LinuxCheckContext context, string server, string path)
+    {
+        if (LinuxNetworkAddress.IsIp(server))
+        {
+            context.Warn("NTL-LDOM-107", path, "Contrôleur donné par son adresse : Kerberos attend son nom complet.");
+        }
+        else if (UnattendValidation.CheckDomainName(server) is { } bad)
+        {
+            context.Error("NTL-LDOM-102", path, $"Nom de contrôleur invalide : {ShortText.Cut(server, 60)}", bad);
+        }
+    }
+
+    private static void CheckActiveDirectory(LinuxCheckContext context, LinuxDomainOptions domain, string name)
+    {
         if (domain.NetbiosDomain?.Trim() is { Length: > 0 } netbios && UnattendValidation.CheckWorkgroupName(netbios) is not null)
         {
             context.Error("NTL-LDOM-104", Root + ".netbiosDomain", $"Nom court « {netbios} » impossible : 15 caractères au plus.");
@@ -452,26 +562,6 @@ public sealed class LinuxDomainModule : LinuxModule
             else if (name.Length > 0 && !string.Equals(UnattendValidation.DomainFromDistinguishedName(unit), name, StringComparison.OrdinalIgnoreCase))
             {
                 context.Warn("NTL-LDOM-106", Root + ".organizationalUnit", $"Unité d'un autre domaine que {name}.");
-            }
-        }
-
-        if (domain.Server?.Trim() is { Length: > 0 } server)
-        {
-            if (LinuxNetworkAddress.IsIp(server))
-            {
-                context.Warn("NTL-LDOM-107", Root + ".server", "Contrôleur donné par son adresse : Kerberos attend son nom complet.");
-            }
-            else if (UnattendValidation.CheckDomainName(server) is { } bad)
-            {
-                context.Error("NTL-LDOM-102", Root + ".server", $"Nom de contrôleur invalide : {ShortText.Cut(server, 60)}", bad);
-            }
-        }
-
-        for (var i = 0; i < domain.DnsServers.Count; i++)
-        {
-            if (!LinuxNetworkAddress.IsIp(domain.DnsServers[i].Trim()))
-            {
-                context.Error("NTL-LDOM-108", PresetPath.Index(Root + ".dnsServers", i), $"Serveur DNS invalide : {domain.DnsServers[i]}", "Une adresse IP est attendue.");
             }
         }
     }
@@ -493,6 +583,10 @@ public sealed class LinuxDomainModule : LinuxModule
 
                 break;
 
+            case LinuxDomainMethod.OneTimePassword when domain.Directory == LinuxDirectory.FreeIpa && (domain.Password is null || domain.Password.IsEmpty):
+                context.Error("NTL-LDOM-110", Root + ".password", "Mot de passe à usage unique manquant.");
+                break;
+
             case LinuxDomainMethod.OneTimePassword when domain.Password is null || domain.Password.IsEmpty:
                 context.Info("NTL-LDOM-111", Root + ".password", "Sans mot de passe : le compte de l'ordinateur doit être réinitialisé dans l'annuaire.");
                 break;
@@ -502,7 +596,7 @@ public sealed class LinuxDomainModule : LinuxModule
                 break;
         }
 
-        if (domain is { Method: LinuxDomainMethod.OneTimePassword, Client: LinuxDomainClient.Winbind })
+        if (domain is { Directory: LinuxDirectory.ActiveDirectory, Method: LinuxDomainMethod.OneTimePassword, Client: LinuxDomainClient.Winbind })
         {
             context.Warn("NTL-LDOM-124", Root + ".client", "Winbind ne démarre pas avec un mot de passe à usage unique : employez SSSD.");
         }
@@ -550,7 +644,7 @@ public sealed class LinuxDomainModule : LinuxModule
             context.Warn("NTL-LDOM-122", Path, "Nom tiré au hasard une seconde fois au premier démarrage : joignez le domaine à ce moment.");
         }
 
-        if (ShortNameLength(name) is > MaxComputerName and var length)
+        if (domain.Directory == LinuxDirectory.ActiveDirectory && ShortNameLength(name) is > MaxComputerName and var length)
         {
             context.Warn("NTL-LDOM-123", Path, $"Nom de {length} caractères : l'annuaire n'en garde que {MaxComputerName}.");
         }
@@ -560,7 +654,7 @@ public sealed class LinuxDomainModule : LinuxModule
     {
         for (var i = 0; i < members.Count; i++)
         {
-            if (LinuxDomainMember.Parse(members[i], domain.Domain, domain.NetbiosDomain) is null)
+            if (LinuxDomainMember.Parse(members[i], domain.Directory == LinuxDirectory.Ldap ? LinuxLdapDirectory.Domain(domain) : domain.Domain, domain.NetbiosDomain) is null)
             {
                 context.Error("NTL-LDOM-114", PresetPath.Index(path, i), $"Nom impossible dans l'annuaire : « {ShortText.Cut(members[i], 60)} »", "Formes acceptées : dupont, @groupe, DOMAINE\\nom.");
             }

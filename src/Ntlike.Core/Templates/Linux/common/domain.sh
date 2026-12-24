@@ -1,4 +1,4 @@
-# Domaine Active Directory : fichiers écrits d'avance, jonction, clés de l'ordinateur.
+# Domaine Active Directory, et ce qu'il a de commun avec FreeIPA (ipa.sh) et LDAP (ldap.sh) : fichiers écrits d'avance, jonction, clés de l'ordinateur.
 #
 # ntl_domain CLÉ=VALEUR… lit les réglages ; les autres fonctions s'en servent. PASSWORD : mot de passe du compte, ou à usage unique ;
 # KEYTAB, JOINFILE : fichier de clés ou de djoin, en base64. Tous trois sont des secrets de l'étape.
@@ -24,7 +24,8 @@ ntl_domain() {
             *) NTL_DOM[${option%%=*}]=${option#*=} ;;
         esac
     done
-    NTL_DOM[realm]=${NTL_DOM[domain]^^}
+    # FreeIPA donne lui-même son domaine Kerberos.
+    [ -n "${NTL_DOM[realm]:-}" ] || ntl_domain_is directory freeIpa || NTL_DOM[realm]=${NTL_DOM[domain]^^}
 }
 
 ntl_domain_is() { [ "${NTL_DOM[$1]:-}" = "${2:-1}" ]; }
@@ -34,7 +35,7 @@ ntl_domain_is() { [ "${NTL_DOM[$1]:-}" = "${2:-1}" ]; }
 # ntl_domain_packages : client du domaine et outil de jonction, d'après la famille. adcli manque à Arch et à openSUSE Leap 16 : « net » de
 # Samba le remplace.
 ntl_domain_packages() {
-    local wanted=() optional=() name list=()
+    local wanted=() optional=()
     case $NTL_FAMILY:${NTL_DOM[client]} in
         debian:sssd) wanted=(sssd-ad sssd-tools libnss-sss libpam-sss adcli krb5-user) optional=(libsss-sudo libsasl2-modules-gssapi-mit) ;;
         debian:winbind) wanted=(winbind libnss-winbind libpam-winbind samba-common-bin krb5-user) optional=(adcli) ;;
@@ -51,8 +52,15 @@ ntl_domain_packages() {
         case $NTL_FAMILY in debian) optional+=(bind9-dnsutils) ;; arch) optional+=(bind) ;; *) optional+=(bind-utils) ;; esac
     fi
     if [ "$NTL_FAMILY" = suse ] && ntl_domain_is client sssd; then optional+=(samba-client); fi
-    for name in "${wanted[@]}"; do if ! ntl_installed "$name"; then list+=(package "$name"); fi; done
-    for name in "${optional[@]}"; do if ! ntl_installed "$name"; then list+=(group "$name"); fi; done
+    ntl_domain_missing "${wanted[@]}" -- "${optional[@]}"
+}
+
+# ntl_domain_missing PAQUET… -- FACULTATIF… : installe ceux qui manquent.
+ntl_domain_missing() {
+    local kind=package name list=()
+    for name in "$@"; do
+        if [ "$name" = -- ]; then kind=group; elif ! ntl_installed "$name"; then list+=("$kind" "$name"); fi
+    done
     if [ "${#list[@]}" -eq 0 ]; then echo 'Paquets déjà présents.'; return 0; fi
     ntl_packages_install "${list[@]}" recommended no
 }
@@ -174,15 +182,31 @@ ntl_domain_sssd() {
     ntl_domain_put simple_allow_groups "$groups"
     ntl_domain_put ad_gpo_access_control "$(ntl_domain_bool gpo enforcing disabled)"
     ntl_domain_lines "$file" "$section"
+    ntl_domain_private "$file"
+}
+
+# ntl_domain_private FICHIER : lu par SSSD seul.
+ntl_domain_private() {
     if grep -q '^sssd:' /etc/group && grep -qs '^User=sssd' /usr/lib/systemd/system/sssd.service; then
-        chown root:sssd "$file" && chmod 0640 "$file"
+        chown root:sssd "$1" && chmod 0640 "$1"
     else
-        chown root:root "$file" && chmod 0600 "$file"
+        chown root:root "$1" && chmod 0600 "$1"
     fi
 }
 
 # ntl_domain_put CLÉ VALEUR : dans la section du domaine de sssd.conf ; sans valeur, la clé est retirée.
-ntl_domain_put() { ntl_value /etc/sssd/sssd.conf "domain/${NTL_DOM[domain]}" "$1" "${2:+$1 = $2}"; }
+ntl_domain_put() { ntl_value /etc/sssd/sssd.conf "domain/${NTL_DOM[name]:-${NTL_DOM[domain]}}" "$1" "${2:+$1 = $2}"; }
+
+# ntl_domain_authority : pose le certificat de l'autorité et donne son chemin.
+ntl_domain_authority_file() { printf '%s/annuaire.pem' "$(ntl_network_certificates)"; }
+ntl_domain_authority() {
+    local file text
+    file=$(ntl_domain_authority_file)
+    text=$(ntl_certificates "$NTL_DIR/inputs/${NTL_DOM[authority]}")
+    [ -n "$text" ] || ntl_fail "Certificat illisible : autorité de l'annuaire"
+    ntl_write "$file" 0644 "$text"$'\n'
+    printf '%s' "$file"
+}
 
 # ntl_domain_bool CLÉ OUI NON
 ntl_domain_bool() { if ntl_domain_is "$1"; then printf '%s' "$2"; else printf '%s' "$3"; fi; }
@@ -258,8 +282,9 @@ ntl_domain_pam() {
             tool=$([ "$module" = sss ] && echo sssd || echo winbind)
             if ! command -v authselect >/dev/null; then ntl_warn 'authselect absent : PAM et nsswitch inchangés'; return 0; fi
             # Les options de l'ancien profil que le nouveau connaît restent.
-            while IFS= read -r feature; do features+=("$feature"); done < <(authselect current --raw 2>/dev/null | tr ' ' '\n' | sed 1d)
+            while IFS= read -r feature; do features+=("$feature"); done < <(authselect current --raw 2>/dev/null | tr ' ' '\n' | sed 1d; printf '%s\n' "${NTL_DOM[features]:-}")
             if ntl_domain_is homes; then features+=(with-mkhomedir); fi
+            if ntl_domain_is sudo; then features+=(with-sudo); fi
             if [ "$module" = winbind ]; then features+=(with-krb5); fi
             mapfile -t features < <(ntl_lines "${features[@]}" | sort -u | grep -Fxf <(authselect list-features "$tool") || true)
             authselect select "$tool" "${features[@]}" --force
@@ -295,6 +320,15 @@ ntl_domain_nss() {
     ntl_vendor "$file"
     [ -e "$file" ] || ntl_write "$file" 0644 $'passwd: files\ngroup: files\nshadow: files\nhosts: files dns\n'
     sed -i -E --follow-symlinks "/^(passwd|group):/{/[[:space:]]$1([[:space:]]|\$)/!s/[[:space:]]*\$/ $1/}" "$file"
+}
+
+# Règles sudo de l'annuaire (FreeIPA, LDAP). sudo-rs, celui d'Ubuntu depuis la 25.10, ne lit que les fichiers : l'autre sudo prend sa place.
+ntl_domain_sudo_rules() {
+    local file=/etc/nsswitch.conf
+    if [ "$(readlink /etc/alternatives/sudo)" = /usr/lib/cargo/bin/sudo ] && [ -x /usr/bin/sudo.ws ]; then update-alternatives --set sudo /usr/bin/sudo.ws; fi
+    case $NTL_FAMILY in redhat) return 0 ;; esac   # authselect l'a fait
+    if grep -q '^sudoers:' "$file"; then sed -i -E --follow-symlinks '/^sudoers:/{/[[:space:]]sss([[:space:]]|$)/!s/[[:space:]]*$/ sss/}' "$file"
+    else printf 'sudoers: files sss\n' >>"$file"; fi
 }
 
 # Administrateurs : sudo, et polkit pour les fenêtres du bureau.
@@ -357,8 +391,9 @@ ntl_domain_time() {
 # ntl_domain_clock : au-delà d'une minute d'écart, prend l'heure d'un contrôleur (attribut currentTime, lisible sans compte) ; Kerberos
 # refuse plus de cinq minutes.
 ntl_domain_clock() {
-    local host=${NTL_DOM[server]:-${NTL_DOM[domain]}} text now gap
+    local host=${NTL_DOM[server]:-${NTL_DOM[domain]}} text now
     ntl_live || return 0
+    if ntl_domain_is directory freeIpa; then now=$(ntl_ipa_now); ntl_domain_clock_set "$now"; return 0; fi
     # Le contrôleur garde la liaison ouverte : la lecture s'arrête d'elle-même.
     # shellcheck disable=SC2016
     text=$(timeout 10 bash -c 'exec 3<>"/dev/tcp/$1/389" &&
@@ -366,6 +401,13 @@ ntl_domain_clock() {
         { timeout 2 cat <&3 || true; }' _ "$host" 2>/dev/null | tr -c '0-9Z.' '\n' | sed -nE 's/^([0-9]{14})\.0Z.*/\1/p') || return 0
     [ -n "$text" ] || return 0
     now=$(date -u -d "${text:0:8} ${text:8:2}:${text:10:2}:${text:12:2}" +%s) || return 0
+    ntl_domain_clock_set "$now"
+}
+
+# ntl_domain_clock_set SECONDES
+ntl_domain_clock_set() {
+    local now=$1 gap
+    [ -n "$now" ] || return 0
     gap=$((now - $(date +%s)))
     if [ "${gap#-}" -lt 60 ]; then return 0; fi
     echo "Horloge corrigée de $gap s"
@@ -399,6 +441,7 @@ ntl_domain_joined() { [ -s /etc/krb5.keytab ]; }
 # ntl_domain_find : le domaine répond ; retient son nom court.
 ntl_domain_find() {
     local text='' name
+    if ntl_domain_is directory freeIpa; then ntl_ipa_find; return; fi
     if command -v adcli >/dev/null; then text=$(LC_ALL=C adcli info ${NTL_DOM[server]:+--domain-controller="${NTL_DOM[server]}"} "${NTL_DOM[domain]}" 2>&1) || { printf '%s\n' "$text"; return 1; }
     elif command -v net >/dev/null; then text=$(LC_ALL=C net ads lookup --configfile=/dev/null -S "${NTL_DOM[server]:-${NTL_DOM[domain]}}" 2>&1) || { printf '%s\n' "$text"; return 1; }
     else ntl_fail "Ni adcli ni net dans ce système : jonction impossible."; fi
@@ -419,6 +462,7 @@ ntl_domain_wait() {
 
 # ntl_domain_refusal FICHIER : raison d'un échec qui ne changera pas en recommençant ; échoue si la suite peut réussir.
 ntl_domain_refusal() {
+    if ntl_domain_is directory freeIpa; then ntl_ipa_refusal "$1"; return; fi
     case $(LC_ALL=C tr '\n' ' ' <"$1") in
         *'Preauthentication failed'* | *'LOGON_FAILURE'* | *'WRONG_PASSWORD'* | *'password is not correct'*) echo 'mot de passe refusé' ;;
         *'not found in Kerberos database'* | *'NO_SUCH_USER'*) echo "compte inconnu du domaine" ;;
@@ -479,6 +523,7 @@ ntl_domain_start() {
 # Une tentative.
 ntl_domain_enroll() {
     local options=() configuration='' text code=0
+    if ntl_domain_is directory freeIpa; then ntl_ipa_enroll; return; fi
     if ntl_domain_is method oneTimePassword; then ntl_domain_once; return; fi
     if ntl_domain_is client winbind || ! command -v adcli >/dev/null; then
         # Sous SSSD, net a sa propre configuration : smb.conf reste celui de l'image.
@@ -557,6 +602,7 @@ ntl_domain_known() {
 
 # Nouveau mot de passe de l'ordinateur : celui que l'image portait ne vaut plus rien.
 ntl_domain_renew() {
+    if ntl_domain_is directory freeIpa; then ntl_ipa_renew; return; fi
     if ! command -v adcli >/dev/null; then
         KRB5CCNAME=$(mktemp) LC_ALL=C bash -c 'kinit -k "$1"; code=$?; rm -f -- "$KRB5CCNAME"; exit $code' _ "${NTL_DOM[computer]}\$@${NTL_DOM[realm]}" || return 1
         ntl_warn "adcli absent : le mot de passe de l'ordinateur reste celui de l'image."
@@ -586,7 +632,8 @@ ntl_domain_keytab() {
 ntl_domain_open() {
     local service account try
     service=$(ntl_domain_service)
-    if ntl_domain_is client winbind; then ntl_domain_winbind; ntl_domain_sudo
+    if ntl_domain_is directory freeIpa; then ntl_ipa_settings
+    elif ntl_domain_is client winbind; then ntl_domain_winbind; ntl_domain_sudo
     else
         ntl_domain_put ad_hostname "${NTL_DOM[fqdn]}"
         ntl_domain_lines /etc/sssd/sssd.conf "domain/${NTL_DOM[domain]}"
