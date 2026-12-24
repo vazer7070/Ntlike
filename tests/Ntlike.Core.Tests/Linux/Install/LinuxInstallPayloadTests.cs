@@ -1,4 +1,5 @@
 using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
@@ -23,7 +24,11 @@ public sealed class LinuxInstallPayloadTests
     [InlineData("PC-{SERIAL:6}", "SALLE-{SERIAL:4}", "SALLE-XYZW")]
     [InlineData("PC-{SERIAL:6}", null, "PC-34XYZW")]
     [InlineData(null, "SALLE-{SERIAL:4}", "SALLE-XYZW")]
-    public void Name_of_a_profile_is_the_one_that_joins_and_stays(string? main, string? own, string expected)
+    [InlineData("poste01", "salle01", "srv-net-05", "srv-net-05")]
+    [InlineData("PC-{SERIAL:6}", null, "srv-net-05", "srv-net-05")]
+    [InlineData(null, null, "PC-FOG", null, true)]
+    [InlineData("poste01", null, "PC-FOG", null, true)]
+    public void Name_of_a_machine_or_profile_is_the_one_that_joins_and_stays(string? main, string? own, string expected, string? listed = null, bool isInFog = false)
     {
         if (!LinuxMachine.IsUsable)
         {
@@ -40,6 +45,16 @@ public sealed class LinuxInstallPayloadTests
             o.Domain.Account = "jonction";
             o.Domain.Password = Plain("secret-domaine");
             o.Domain.When = LinuxDomainTime.Install;
+        }, p =>
+        {
+            p.Deployment.Pxe.Linux.Enabled = listed is not null || isInFog;
+            p.Deployment.Pxe.Linux.FogHostName = isInFog;
+            p.Deployment.Fog.Enabled = isInFog;
+            p.Deployment.Fog.ServerUrl = "http://fog/fog";
+            if (listed is not null)
+            {
+                p.Deployment.Pxe.Linux.Machines.Add(new() { Mac = "52:54:00:77:00:01", Name = listed });
+            }
         });
         var later = new LinuxStep { Name = "host-name", Title = "Nom", Body = main?.Contains('{') == true ? "ntl_identity_host_token " + LinuxShell.Quote(main) : "true" };
         var directory = LinuxMachine.CreateDirectory();
@@ -84,8 +99,10 @@ public sealed class LinuxInstallPayloadTests
         mount -t overlay overlay -o lowerdir=/,upperdir=@DOSSIER@/haut,workdir=@DOSSIER@/travail $r
         printf '127.0.0.1\tlocalhost\n' >$r/etc/hosts
         echo installeur >$r/etc/hostname
-        mkdir -p $r/dmi $r/usr/local/sbin $r/var/lib/ntlike
+        mkdir -p $r/dmi $r/usr/local/sbin $r/var/lib/ntlike $r/cartes/eth0/device
         echo ABCD1234XYZW >$r/dmi/product_serial
+        echo 52:54:00:77:00:01 >$r/cartes/eth0/address
+        printf '#!/bin/sh\necho "This machine already registered as PC-FOG"\n' >$r/usr/local/sbin/curl
         cat >$r/usr/local/sbin/adcli <<'A'
         #!/bin/bash
         case $1 in info) echo 'domain-name = contoso.com' ;; join) printf '%s\n' "$@" | sed -n 's/^--computer-name=//p' >/jonction ;; esac
@@ -93,7 +110,7 @@ public sealed class LinuxInstallPayloadTests
         for x in kinit klist sssd net realm timedatectl systemctl hostnamectl useradd usermod chpasswd apt-get dnf; do printf '#!/bin/sh\nexit 0\n' >$r/usr/local/sbin/$x; done
         chmod 755 $r/usr/local/sbin/*
         cp -r @DOSSIER@/media/ntlike/premier/. $r/var/lib/ntlike/
-        export NTL_ROOT=$r NTL_DMI=/dmi
+        export NTL_ROOT=$r NTL_DMI=/dmi NTL_CARDS=/cartes
         sh -c "$(cat <<'C'
         @COMMANDE@
         C
@@ -116,14 +133,15 @@ public sealed class LinuxInstallPayloadTests
         }
     }
 
-    private static (LinuxWork Work, string Command, LinuxPlanContext Context) Collect(LinuxImageInfo image, Action<LinuxOptions> change)
+    private static (LinuxWork Work, string Command, LinuxPlanContext Context) Collect(LinuxImageInfo image, Action<LinuxOptions> change, Action<Preset> also)
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
         preset.Linux.Install.Enabled = true;
         change(preset.Linux);
+        also(preset);
         var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image };
         var context = new LinuxPlanContext(new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), new DefaultToolLocator(), new NoPlanInputs()), image);
-        var work = LinuxPlanBuilder.Collect(context, [new LinuxIdentityModule(), new LinuxDomainModule(), new LinuxInstallModule()]);
+        var work = LinuxPlanBuilder.Collect(context, [new LinuxIdentityModule(), new LinuxDomainModule(), new LinuxInstallModule(), new LinuxNetworkModule()]);
         return (work, LinuxInstallPayload.Command("/cdrom/ntlike", LinuxAnswers.All(context, work.Content)[1]), context);
     }
 }

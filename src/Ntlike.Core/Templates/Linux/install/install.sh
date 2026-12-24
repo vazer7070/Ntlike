@@ -76,11 +76,8 @@ if [ -n "$found" ]; then rm -rf "$root$found" "$root"/var/cache/dnf/ntlike-media
 if mounted "$root$media"; then umount "$root$media" 2>/dev/null || umount -l "$root$media"; fi
 rmdir "$root$media" 2>/dev/null
 
-# Le premier démarrage n'a pas à refaire ces étapes, ni à remettre le nom commun à toutes les installations.
-if [ -d "$root/var/lib/ntlike" ]; then
-    : >"$root/var/lib/ntlike/installed"
-    if [ -n "$NTL_HOST" ] && [ ! -e "$root/var/lib/ntlike/host" ]; then cp "$root/etc/hostname" "$root/var/lib/ntlike/host"; fi
-fi
+# Le premier démarrage n'a pas à refaire ces étapes.
+if [ -d "$root/var/lib/ntlike" ]; then : >"$root/var/lib/ntlike/installed"; fi
 
 if [ "$code" = 0 ]; then
     say "terminé"

@@ -182,7 +182,7 @@ public sealed partial class LinuxIdentityModule : LinuxModule
         var hasOwn = context.Options.Install.Enabled && context.Options.Install.Profiles.Any(p => !string.IsNullOrWhiteSpace(p.HostName));
         if (name is { Length: > 0 } && !LinuxAccounts.HasToken(name))
         {
-            body.Add((hasOwn ? "ntl_identity_host_token " : "ntl_identity_host ") + LinuxShell.Quote(name));
+            body.Add((hasOwn || Deployment.Network.LinuxNetworkModule.GivesName(context) ? "ntl_identity_host_token " : "ntl_identity_host ") + LinuxShell.Quote(name));
             lines.Add("Nom : " + name);
         }
 

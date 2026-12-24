@@ -69,7 +69,7 @@ ntl_identity_name() {
     printf '%s' "$name"
 }
 
-# ntl_identity_host_token MODÈLE : nom propre à l'installation choisie (NTL_HOST, donné par run.sh), sinon celui-ci ; rien s'il est vide.
+# ntl_identity_host_token MODÈLE : nom propre à ce poste ou à l'installation choisie (NTL_HOST, donné par run.sh), sinon celui-ci ; rien s'il est vide.
 ntl_identity_host_token() {
     local name=${NTL_HOST:-}
     if [ -z "$name$1" ]; then return 0; fi

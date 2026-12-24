@@ -6,6 +6,7 @@ using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
@@ -299,11 +300,15 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
     }
 
     [Theory]
-    [InlineData("quiet ntlike.name=srv-9 ntlike.fog=http://f/fog", "", "srv-9")]
-    [InlineData("quiet ntlike.fog=http://f/fog", "This machine already registered as PC-7", "PC-7")]
-    [InlineData("quiet ntlike.fog=http://f/fog", "#!ok", "modele")]
-    [InlineData("quiet", "This machine already registered as PC-7", "modele")]
-    public void The_installed_machine_takes_its_own_name(string line, string answer, string expected)
+    [InlineData("quiet ntlike.name=srv-9 ntlike.fog=http://f/fog", "''", "", "srv-9")]
+    [InlineData("quiet ntlike.fog=http://f/fog", "http://autre/fog", "This machine already registered as PC-7", "PC-7")]
+    [InlineData("quiet ntlike.fog=http://f/fog", "''", "#!ok", "modele")]
+    [InlineData("quiet", "''", "This machine already registered as PC-7", "modele")]
+    [InlineData("quiet", "http://f/fog/", "This machine already registered as PC-7", "PC-7")]
+    [InlineData("quiet", "http://f/fog 52:54:00:77:00:02=srv-2 52:54:00:77:00:01=srv-1", "This machine already registered as PC-7", "srv-1")]
+    [InlineData("quiet ntlike.name=srv-9", "'' 52:54:00:77:00:01=srv-1", "", "srv-9")]
+    [InlineData("quiet", "'' 52:54:00:77:00:02=srv-2", "", "modele")]
+    public void The_installed_machine_takes_its_own_name(string line, string arguments, string answer, string expected)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -317,14 +322,69 @@ public sealed class LinuxNetworkBootTests(Xunit.Abstractions.ITestOutputHelper o
         File.WriteAllText(_temp.Combine("cmdline"), line + "\n");
         File.WriteAllText(_temp.Combine("f.sh"), LinuxShell.Common());
         var output = Run($$"""
-            export NTL_TARGET='{{_temp.Combine("r")}}' NTL_MOMENT=install NTL_CARDS='{{_temp.Combine("net")}}' NTL_CMDLINE='{{_temp.Combine("cmdline")}}'
+            export NTL_TARGET='{{_temp.Combine("r")}}' NTL_MOMENT=install NTL_CARDS='{{_temp.Combine("net")}}' NTL_CMDLINE='{{_temp.Combine("cmdline")}}' NTL_NAMED='{{_temp.Combine("nom")}}'
             set -eu
             . '{{_temp.Combine("f.sh")}}'
             ntl_net_ask() { case $1 in 'http://f/fog/service/man.hostexists.php?host=ntlike&mac=52:54:00:77:00:01') echo '{{answer}}' ;; *) exit 9 ;; esac; }
-            ntl_net_name >/dev/null
+            ntl_net_name {{arguments}} >/dev/null
             cat '{{_temp.Combine("r")}}/etc/hostname'
             """);
         Assert.Equal(expected, output.Trim());
+        Assert.Equal(expected == "modele" ? null : expected + "\n", File.Exists(_temp.Combine("nom")) ? File.ReadAllText(_temp.Combine("nom")) : null);
+    }
+
+    /// <summary>FOG signe son certificat lui-même : le nom est lu quand même, et seulement dans ce cas.</summary>
+    [Theory]
+    [InlineData("curl", 60, true)]
+    [InlineData("curl", 7, false)]
+    [InlineData("wget", 5, true)]
+    [InlineData("wget", 4, false)]
+    public void An_unknown_certificate_does_not_hide_the_name(string tool, int code, bool isRead)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(_temp.Combine("outils"));
+        File.WriteAllText(_temp.Combine("outils", tool), $"#!/bin/bash\ncase \" $* \" in *' -kfsSL '* | *' --no-check-certificate '*) echo page ;; *) exit {code} ;; esac\n");
+        File.WriteAllText(_temp.Combine("f.sh"), LinuxShell.Common());
+        Assert.Equal(isRead ? "page" : "rien", Run($$"""
+            . '{{_temp.Combine("f.sh")}}'
+            /bin/chmod 755 '{{_temp.Combine("outils", tool)}}'
+            PATH='{{_temp.Combine("outils")}}:/usr/bin:/bin'
+            command() { if [ "$1" = -v ] && [ "$2" != {{tool}} ]; then return 1; fi; builtin command "$@"; }
+            ntl_net_ask https://f/fog/ || echo rien
+            """).Trim());
+    }
+
+    /// <summary>Le nom passe avant toute autre étape, sauf dans un disque fait ici, que personne n'installe.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_name_comes_before_every_other_step(bool hasRoot)
+    {
+        var preset = Preset(p =>
+        {
+            p.Linux.Install.Enabled = true;
+            p.Linux.Identity.HostName = "poste";
+            p.Linux.Domain.Enabled = true;
+            p.Linux.Domain.Domain = "contoso.com";
+            p.Linux.Domain.When = Core.Linux.Domain.LinuxDomainTime.Install;
+            p.Deployment.Fog.Enabled = true;
+            p.Deployment.Fog.ServerUrl = "http://10.0.0.5/fog";
+            p.Deployment.Pxe.Linux.Machines.Add(new() { Mac = "52-54-00-77-00-01", Name = "srv-1" });
+            p.Deployment.Pxe.Linux.Machines.Add(new() { Mac = "525400770001", Name = "doublon" });
+        });
+        var context = new LinuxPlanContext(TestContexts.Create(preset, kind: null), hasRoot ? LinuxSamples.UbuntuServer() : LinuxSamples.DebianInstaller());
+        var work = LinuxPlanBuilder.Collect(context, [.. LinuxModules.All, new LinuxNetworkModule()]);
+        var steps = hasRoot ? work.Install : work.Targets[0].Steps;
+
+        Assert.Equal("network-name", steps[0].Name);
+        Assert.Equal(["http://10.0.0.5/fog", "52:54:00:77:00:01=srv-1"], steps[0].Arguments);
+        Assert.Contains("ntl_identity_host_token 'poste'", steps.First(s => s.Name == "region").Body, StringComparison.Ordinal);
+        Assert.Contains(steps, s => s.Name.StartsWith("domain", StringComparison.Ordinal));
+        Assert.DoesNotContain(context.InstallSteps, s => s.NeedsInstaller);
     }
 
     /// <summary>NTLIKE_LINUX_ISO désigne une image réelle.</summary>

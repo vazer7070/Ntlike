@@ -25,10 +25,6 @@ ntl_steps() {
 # shellcheck source=/dev/null
 . "$NTL_DIR/common.sh"
 if [ "$NTL_MOMENT" = firstboot ] && ntl_live_session; then exit 0; fi   # les étapes attendent le poste installé
-# Nom propre à l'installation choisie dans le menu, ou qu'elle a laissé au premier démarrage : il passe avant celui du preset.
-if [ "$NTL_MOMENT" = firstboot ]; then NTL_HOST=$(cat -- "$NTL_DIR/host" 2>/dev/null); fi
-NTL_HOST=$(ntl_identity_name "${NTL_HOST:-}")
-export NTL_HOST
 logs=${1:-/var/log/ntlike} counting=1 total=0 number=0 failed=0 restart_now='' network_absent=''
 mkdir -p -- "$logs"
 if [ "$NTL_MOMENT" = firstboot ]; then
@@ -39,7 +35,12 @@ else
 fi
 [ -e "$state/done" ] || : >"$state/done"
 [ -e "$state/started" ] || date '+%Y-%m-%dT%H:%M:%S%z' >"$state/started"
-export NTL_ASKED=$state/asked
+export NTL_ASKED=$state/asked NTL_NAMED=$state/host
+# Nom propre à ce poste, qu'une étape apprend du réseau (NTL_NAMED), ou à l'installation choisie dans le menu : il passe avant celui du preset.
+# Le premier démarrage garde celui de l'installation.
+if [ "$NTL_MOMENT" = firstboot ]; then NTL_HOST=$(cat -- "$NTL_NAMED" 2>/dev/null || cat -- "$NTL_DIR/host" 2>/dev/null); fi
+NTL_HOST=$(ntl_identity_name "${NTL_HOST:-}")
+export NTL_HOST
 # Dossier vu par une étape : common.sh et ses propres fichiers sous inputs. Celui de la charge peut être en lecture seule.
 view=$state/view
 mkdir -p -- "$view"
@@ -169,6 +170,7 @@ run_step() {
             sleep $((try * 10))
         done
         if [ "$secrets" != /dev/null ]; then mask "$log" "$secrets"; fi
+        if [ -s "$NTL_NAMED" ]; then NTL_HOST=$(cat -- "$NTL_NAMED"); fi
         message=$(sed -n 's/^##ntlike warning //p' "$log" | sed -n 1,5p | paste -sd ' ')
     fi
     if [ "$code" != 0 ]; then
@@ -272,6 +274,7 @@ finish() {
             sleep 600
         fi
     else
+        if [ "$NTL_MOMENT" = install ] && [ -n "$NTL_HOST" ] && [ -d /var/lib/ntlike ]; then cp -- /etc/hostname /var/lib/ntlike/host; fi
         rm -rf -- "$state"
         [ -z "$pending" ] || say 'Redémarrage nécessaire.'
     fi

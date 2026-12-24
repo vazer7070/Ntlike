@@ -80,7 +80,7 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 | `LinuxNetworkScript` | `boot.ipxe` : menu, entrée, nom et paramètres par adresse MAC, `shim` pour Secure Boot. |
 | `LinuxNetworkMedia` | Fichiers à envoyer, lus dans l'ISO sans l'extraire. |
 | `LinuxNetworkPublisher` | Envoi par SSH vers le serveur de FOG ou un autre, ou copie dans un dossier. |
-| `network-name.sh` | Au premier démarrage : `ntlike.name=`, sinon l'hôte que FOG connaît à cette adresse MAC. |
+| `network-name.sh` | Nom propre au poste : `ntlike.name=`, sinon la liste `machines` du preset, sinon l'hôte que FOG connaît à cette adresse MAC. |
 
 | Famille | Par le web | Par NFS |
 |---|---|---|
@@ -93,6 +93,9 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 | Agama | `root=live:…`, `inst.install_url=` | — |
 | Archiso | `archiso_http_srv=` | `archiso_nfs_srv=` |
 
+- Le nom propre au poste est la première étape de la fin de l'installation : `run.sh` le donne aux suivantes dans `NTL_HOST`, jonction au domaine
+  comprise, et le premier démarrage le garde. Il l'emporte sur celui d'une installation du menu. Sans réponses de NTLike, l'étape est faite au
+  premier démarrage, avec la liste et l'adresse de FOG du preset.
 - Installeur Debian : les paramètres du noyau l'emportent sur le preseed. `LinuxInstallSources.Mirror` donne donc le miroir des deux ; un proxy avec
   mot de passe n'est que dans le preseed.
 - Dossier de l'ordinateur : `.ntlike-files` garde les noms écrits ; la préparation suivante retire ceux qui n'en font plus partie, et eux seuls.

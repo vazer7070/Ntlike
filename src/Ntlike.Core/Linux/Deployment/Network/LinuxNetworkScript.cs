@@ -37,7 +37,7 @@ public static class LinuxNetworkScript
         Line("clear ntl-args");
         Line("clear ntl-name");
         Line("set ntl-entry " + start);
-        var machines = options.Machines.Select(m => (Machine: m, Mac: Mac(m.Mac))).Where(m => m.Mac is not null).DistinctBy(m => m.Mac).ToList();
+        var machines = Machines(options);
         for (var i = 0; i < machines.Count; i++)
         {
             Line($"iseq ${{netX/mac}} {machines[i].Mac} && goto m{i + 1} ||");
@@ -115,6 +115,10 @@ public static class LinuxNetworkScript
         Line("exit 1");
         return text.ToString();
     }
+
+    /// <summary>Postes reconnus, avec leur adresse MAC ; le premier compte quand deux ont la même.</summary>
+    internal static IReadOnlyList<(LinuxNetworkMachine Machine, string Mac)> Machines(LinuxNetworkOptions options) =>
+        [.. options.Machines.Select(m => (Machine: m, Mac: Mac(m.Mac)!)).Where(m => m.Mac is not null).DistinctBy(m => m.Mac)];
 
     /// <summary>Entrée du menu de FOG : le script servi, puis le menu s'il échoue.</summary>
     public static string FogEntry(string url) =>
