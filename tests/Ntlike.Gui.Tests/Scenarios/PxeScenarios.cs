@@ -39,5 +39,19 @@ internal sealed class PxeScenarios : IGuiScenarioSource
             FogScenarios.Wait(page.ProbeCommand.ExecuteAsync(null));
             FogScenarios.Wait(page.ReadServerFilesCommand.ExecuteAsync(null));
         }),
+        new("pxe-wds", static (host, _) =>
+        {
+            host.Session.LoadPreset(new Preset { Name = "Serveurs", System = PresetSystem.Linux }, null);
+            var options = host.Session.Preset.Deployment.Pxe;
+            options.Enabled = true;
+            options.ServerAddress = "192.168.1.10";
+            options.DhcpServers = DhcpServerKinds.Wds;
+            options.Linux.Enabled = true;
+            options.Linux.Url = "https://wds.exemple.fr/linux";
+            options.Wds.Iis = true;
+            options.Wds.MenuSeconds = -1;
+
+            FogScenarios.Wait(host.Get<PxeViewModel>().OnActivatedAsync());
+        }),
     ];
 }

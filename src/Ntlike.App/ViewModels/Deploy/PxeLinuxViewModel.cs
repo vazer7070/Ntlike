@@ -214,15 +214,7 @@ public sealed partial class PxeLinuxViewModel : FogSectionViewModel
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
     {
-        var preset = PresetSerializer.Load(PresetSerializer.Save(Session.Preset)).Preset;
-        var layout = Context.Build.Layout;
-        var request = new BuildRequest
-        {
-            SourcePath = Session.SourcePath ?? string.Empty,
-            WorkspaceRoot = layout.Root,
-            PresetDirectory = string.IsNullOrEmpty(Session.PresetPath) ? null : WinPath.GetDirectoryName(Session.PresetPath),
-        };
-        var plan = new PlanContext(preset, request, layout, Connection.Secrets, Context.Tools, Context.Inputs);
+        var plan = CreatePlan(Copy());
         if (LinuxNetworkModule.CreateSteps(plan, null) is not { Count: > 0 } steps)
         {
             Operation.Fail("Installation par le réseau", new FogError("Indiquez le serveur, ou l'adresse web.", null));
@@ -323,7 +315,7 @@ public sealed partial class PxeLinuxViewModel : FogSectionViewModel
 
     private LinuxNetworkSettings? Default(Action<LinuxNetworkOptions> reset)
     {
-        var preset = PresetSerializer.Load(PresetSerializer.Save(Session.Preset)).Preset;
+        var preset = Copy();
         reset(preset.Deployment.Pxe.Linux);
         return LinuxNetworkSettings.FromPreset(preset, WinPath.Combine(Context.Build.Layout.OutputDirectory, "PXE"), p => p);
     }

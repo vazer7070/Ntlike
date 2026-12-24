@@ -1,0 +1,46 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.PxeWdsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Border Style="{StaticResource CardBorder}">
+    <StackPanel>
+      <TextBlock Text="WDS" Style="{StaticResource SectionTitleText}" />
+      <deploy:FogField Header="Programmes iPXE">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Archive…" Command="{Binding BrowseArchiveCommand}" />
+          <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="Dossier…" Command="{Binding BrowseBootFilesCommand}" />
+          <TextBox Text="{Binding BootFiles, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding BootFilesPlaceholder}" ToolTip="Dossier, archive ou adresse" />
+        </DockPanel>
+      </deploy:FogField>
+      <deploy:FogField Header="Démarrage">
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Entries}" SelectedValue="{Binding DefaultEntry}" />
+      </deploy:FogField>
+      <deploy:FogField Header="Montrer un menu">
+        <StackPanel Orientation="Horizontal">
+          <CheckBox IsChecked="{Binding HasMenu}" VerticalAlignment="Center" Margin="0,0,8,0" AutomationProperties.Name="Montrer un menu" />
+          <StackPanel Orientation="Horizontal" Visibility="{Binding HasMenu, Converter={StaticResource BoolToVisibility}}">
+            <TextBox Text="{Binding MenuSeconds, UpdateSourceTrigger=PropertyChanged, TargetNullValue=''}" Style="{StaticResource NumberBox}" ToolTip="0 : sans fin" AutomationProperties.Name="s" />
+            <TextBlock Text="s" Style="{StaticResource UnitText}" />
+            <CheckBox IsChecked="{Binding WindowsEntry}" Content="Windows (WDS)" VerticalAlignment="Center" Margin="20,0,0,0" />
+            <CheckBox IsChecked="{Binding DiskEntry}" Content="Disque local" VerticalAlignment="Center" Margin="20,0,0,0" />
+          </StackPanel>
+        </StackPanel>
+      </deploy:FogField>
+      <deploy:FogField Header="Publier par IIS">
+        <CheckBox IsChecked="{Binding Iis}" HorizontalAlignment="Left" VerticalAlignment="Center" AutomationProperties.Name="Publier par IIS" />
+      </deploy:FogField>
+      <deploy:FogField Header="Dossier du serveur" Visibility="{Binding Iis, Converter={StaticResource BoolToVisibility}}">
+        <TextBox Text="{Binding WebFolder, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding WebFolderPlaceholder}" />
+      </deploy:FogField>
+      <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" />
+    </StackPanel>
+  </Border>
+</UserControl>
