@@ -187,6 +187,8 @@ public sealed partial class LinuxPackageModule : LinuxModule
             yield return step;
         }
 
+        // L'installeur d'Ubuntu pose lui-même le noyau, avec ses en-têtes, ses microprogrammes et ses outils : retirés de l'image, ils reviendraient.
+        var comesBack = removal.ReachesKernel && context is { Target.Kind: LinuxTargetKind.Installed, Image.Installer: LinuxInstaller.Subiquity or LinuxInstaller.DesktopProvision };
         if (removal.HasPackages)
         {
             yield return new LinuxStep
@@ -195,7 +197,23 @@ public sealed partial class LinuxPackageModule : LinuxModule
                 Title = "Derniers retraits",
                 Phase = PlanPhase.RemoveComponents,
                 Stage = LinuxStage.BasePackages,
-                Body = "ntl_packages_remove_last",
+                Body = comesBack ? "ntl_packages_remove_last\nntl_packages_remember" : "ntl_packages_remove_last",
+                IsLongRunning = true,
+            };
+        }
+
+        if (comesBack)
+        {
+            yield return new LinuxStep
+            {
+                Name = "packages-remove-again",
+                Title = "Paquets remis par l'installeur",
+                Phase = PlanPhase.RemoveComponents,
+                Moment = LinuxMoment.Install,
+                Stage = LinuxStage.Remove,
+                Body = "ntl_packages_remove_again \"$@\"",
+                NeedsInstaller = true,
+                Arguments = removal.Arguments(options.KeepConfiguration),
                 IsLongRunning = true,
             };
         }

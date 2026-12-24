@@ -46,6 +46,23 @@ public partial class EmbeddedTemplatesTests
         Assert.True(found.Count == 0, string.Join(Environment.NewLine, found));
     }
 
+    /// <summary>Ces fichiers sont lus à la suite par le même shell : une deuxième fonction du même nom remplacerait la première sans rien dire.</summary>
+    [Fact]
+    public void Linux_functions_are_defined_once()
+    {
+        var functions = EmbeddedTemplates.ListFiles().Select(EmbeddedTemplates.NormalizeResourceName)
+            .Where(n => (n.StartsWith("Linux.common.", StringComparison.Ordinal) || n.StartsWith("Linux.host.", StringComparison.Ordinal)) && n.EndsWith(".sh", StringComparison.Ordinal))
+            .SelectMany(n => ShellFunction().Matches(EmbeddedTemplates.ReadText(n)).Select(m => (Name: m.Groups[1].Value, File: n)))
+            .GroupBy(f => f.Name, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(functions.Count > 300, $"{functions.Count} fonction(s) lue(s)");
+        Assert.True(functions.TrueForAll(f => f.Count() == 1), string.Join(Environment.NewLine, functions.Where(f => f.Count() > 1).Select(f => $"{f.Key} : {string.Join(", ", f.Select(p => p.File))}")));
+    }
+
+    [GeneratedRegex(@"^(\w+)\(\)", RegexOptions.Multiline)]
+    private static partial Regex ShellFunction();
+
     [GeneratedRegex(@"(?<!\|)\| *(grep +(-\w+ +)*-\w*q|head -|(ntl_)?awk\b((?!END).)*\bexit\b|sed\b.*[0-9/{;] *q\b)")]
     private static partial Regex EarlyReader();
 }

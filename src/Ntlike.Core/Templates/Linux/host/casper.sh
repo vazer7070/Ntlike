@@ -20,18 +20,44 @@ ntl_casper_place() {
     fi
 }
 
-# ntl_casper_sizes DOSSIER : écrit dans le catalogue la taille mesurée des systèmes modifiés (« ntl-size:SYSTÈME,SYSTÈME », la plus grande).
+# ntl_casper_sizes DOSSIER : écrit dans le catalogue ce que les systèmes modifiés sont devenus : leur taille mesurée (« ntl-size:SYSTÈME,SYSTÈME »,
+# la plus grande) et leur noyau.
 ntl_casper_sizes() {
-    local file=$NTL_SESSION/media/$1/install-sources.yaml token name size most
+    local file=$NTL_SESSION/media/$1/install-sources.yaml token name size most systems=()
     if [ ! -f "$file" ]; then return 0; fi
     while IFS= read -r token; do
         most=0
         for name in ${token//,/ }; do
             size=$(<"$NTL_SESSION/$name/size")
             if [ "$size" -gt "$most" ]; then most=$size; fi
+            systems+=("$name")
         done
         sed -i "s/ntl-size:$token\$/$most/" "$file"
     done < <(sed -n 's/.*ntl-size:\([A-Za-z0-9._,-]*\)$/\1/p' "$file")
+    ntl_casper_default_kernel "$file" "${systems[@]}"
+}
+
+# ntl_casper_default_kernel CATALOGUE SYSTÈME… : retirer des en-têtes ou des microprogrammes emporte « linux-generic », le paquet que l'installeur pose
+# (« kernel: default: »). Il irait le reprendre sur le réseau, ou s'arrêterait sans lui : le catalogue nomme alors le noyau resté dans les systèmes.
+ntl_casper_default_kernel() {
+    local file=$1 usual kernel='' system names found
+    shift
+    usual=$(sed -n '/^kernel:/,/^[^ ]/s/^ *default: *//p' "$file")
+    if [ -z "$usual" ]; then return 0; fi
+    for system in "$@"; do
+        names=$(cut -f 1 "$NTL_SESSION/$system/packages" | cut -d : -f 1)
+        if grep -qxF -- "$usual" <<<"$names"; then continue; fi
+        # « linux-image-generic » apporte les mises à jour ; s'il est parti aussi, le noyau lui-même, que tous les systèmes ont.
+        if grep -qxF -- "linux-image-${usual#linux-}" <<<"$names"; then
+            kernel=${kernel:-linux-image-${usual#linux-}}
+            continue
+        fi
+        found=$(sed -n '/^linux-image-[0-9]/p' <<<"$names" | sort -V | tail -n 1)
+        kernel=${found:-$kernel}
+    done
+    if [ -z "$kernel" ]; then return 0; fi
+    sed -i "/^kernel:/,/^[^ ]/s/^\( *default: *\).*/\1$kernel/" "$file"
+    printf 'Noyau de l'\''installeur : %s\n' "$kernel"
 }
 
 # ntl_casper_split SYSTÈME IMAGE COMPRESSION CHEMIN… : refait chaque couche d'un installeur qui les copie l'une après l'autre. Un fichier

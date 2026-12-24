@@ -58,6 +58,46 @@ ntl_packages_remove_last() {
     rm -rf -- "${work:?}" 2>/dev/null || true
 }
 
+# ntl_packages_remember : note les paquets de l'image finie ; ntl_packages_remove_again y reconnaît ceux que l'installeur a ajoutés.
+NTL_PACKAGES=/var/lib/ntlike-packages
+ntl_packages_remember() { ntl_packages_table | cut -f 1 | LC_ALL=C sort >"$NTL_PACKAGES"; }
+
+# ntl_packages_remove_again GENRE VALEUR… : mots de ntl_packages_remove. L'installeur d'Ubuntu pose le noyau avec ses en-têtes, ses
+# microprogrammes et ses outils : ceux que le preset retire repartent. Reste ce dont le démarrage a besoin, et ce que l'installeur a demandé par
+# son nom (chiffrement, SSH, langue) avec ce qui le sert : apt ne le marque pas « automatique ».
+ntl_packages_remove_again() {
+    local work
+    if [ ! -e "$NTL_PACKAGES" ]; then return 0; fi
+    work=$(mktemp -d)
+    mv -- "$NTL_PACKAGES" "$work/image"
+    ntl_pairs "$@" >"$work/all"
+    ntl_packages_table >"$work/table"
+    ntl_packages_effect "$work/table" <"$work/all" >"$work/effect"
+    ntl_awk -F '\t' '
+        FILENAME == ARGV[1] { image[$1] = 1; next }
+        FILENAME == ARGV[2] {
+            if ($1 in image) next
+            added[$1] = $5
+            if ($1 ~ /^(linux-(image|modules)-[0-9]|grub|shim)/ || ($1 !~ /^linux-/ && $2 !~ /a/)) line[++tail] = $1
+            next
+        }
+        $1 == "asked" || $1 == "alone" { row[++rows] = $2; verb[$2] = $1 == "asked" ? "remove" : "alone" }
+        END {
+            for (head = 1; head <= tail; head++) if (!(line[head] in needed)) {
+                needed[line[head]] = 1
+                n = split(added[line[head]], items, /[,|]/)
+                for (i = 1; i <= n; i++) if (items[i] in added) line[++tail] = items[i]
+            }
+            for (i = 1; i <= rows; i++) if (row[i] in added && !(row[i] in needed)) print verb[row[i]] "\t" row[i]
+        }' "$work/image" "$work/table" "$work/effect" >"$work/again"
+    if [ -s "$work/again" ]; then
+        { grep -E '^(keep|unused|configuration)	' "$work/all" || true; cat -- "$work/again"; } >"$work/request"
+        ntl_packages_effect "$work/table" <"$work/request" >"$work/effect"
+        ntl_apply_effect "$work"
+    fi
+    rm -rf -- "${work:?}"
+}
+
 ntl_reaches_base() { ntl_awk -F '\t' 'NR == FNR { base[$1] = 1; next } $1 != "idle" && $1 != "absent" && $2 in base { found = 1 } END { exit !found }' "$2" "$1"; }
 
 # Sépare la demande : ce qui n'emporte aucun paquet de base part maintenant, le reste est noté pour la fin.
@@ -103,7 +143,11 @@ ntl_apply_effect() {
     ntl_links_clean
     ntl_packages_table >"$work/table" 2>/dev/null || return 0
     ntl_packages_effect "$work/table" </dev/null >"$work/after"
-    mapfile -t idle < <(ntl_values idle "$work/after" | LC_ALL=C sort | LC_ALL=C comm -13 "$work/before" -)
+    # Le métapaquet du noyau aussi : apt l'emporterait au prochain nettoyage, et le noyau n'aurait plus de mises à jour.
+    mapfile -t idle < <(
+        ntl_values idle "$work/after" | LC_ALL=C sort | LC_ALL=C comm -13 "$work/before" -
+        ntl_awk -F '\t' '$2 ~ /a/ && $1 ~ /^linux-image-[a-z][a-z0-9.-]*$/ { print $1 }' "$work/table"
+    )
     if [ "${#idle[@]}" -gt 0 ]; then ntl_packages_wanted "${idle[@]}"; fi
     # Ce que le gestionnaire a refusé de retirer ne compte pas.
     ntl_awk -F '\t' 'NR == FNR { here[$1] = 1; next } $1 == "alone" || ($1 != "idle" && $1 != "absent" && !($2 in here)) { n++; size += $3 }

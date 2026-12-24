@@ -19,6 +19,13 @@ public sealed partial class LinuxMediaModule : LinuxModule
     /// <summary>Ce sans quoi aucun support ne démarre ni n'installe.</summary>
     private static readonly string[] Essential = ["casper", "live", "EFI", "boot", "isolinux", ".disk/info", "images", "LiveOS", "install.amd", "arch"];
 
+    /// <summary>Paquets que les installeurs d'Ubuntu et de Debian prennent sur le support : noyau, microprogrammes dont il dépend, chargeurs.</summary>
+    private static readonly string[] Needed =
+        ["dists", "pool/main/g/grub2", "pool/main/g/grub2-signed", "pool/main/s/shim-signed", "pool/main/l/linux-signed", "pool/main/l/linux-meta", "pool/main/l/linux-firmware"];
+
+    /// <summary>Ceux de Calamares, qui copie un système dont le noyau est déjà là.</summary>
+    private const int NeededByCalamares = 4;
+
     public override string Section => "media";
 
     public override IEnumerable<string> Describe(LinuxOptions options)
@@ -75,6 +82,11 @@ public sealed partial class LinuxMediaModule : LinuxModule
             else if (Essential.FirstOrDefault(e => Covers(pattern, e) && !media.Remove.Any(r => r.Trim() is ['!', .. var kept] && CanRemove(kept, e))) is { } essential)
             {
                 context.Warn("NTL-LMED-105", path, $"Sans « /{essential} », le support ne démarre pas ou n'installe rien.");
+            }
+            else if (context.Image is null or { Family: LinuxFamily.Debian, Installer: not LinuxInstaller.None }
+                && Needed.Take(context.Image?.Installer == LinuxInstaller.Calamares ? NeededByCalamares : Needed.Length).FirstOrDefault(e => Covers(pattern, e) && !media.Remove.Any(r => r.Trim() is ['!', .. var kept] && CanRemove(kept, e))) is { } needed)
+            {
+                context.Warn("NTL-LMED-120", path, $"Sans « /{needed} », l'installation a besoin d'Internet.");
             }
         }
 

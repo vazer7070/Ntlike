@@ -22,6 +22,7 @@ internal sealed class BuildCommand(
     IHostEnvironment host,
     PlanPreparer preparer,
     PlanRunner runner,
+    IFileSystem files,
     LinuxHostTrust linux) : AsyncCommand<BuildCommand.Settings>
 {
     internal sealed class Settings : BuildSettings
@@ -165,7 +166,7 @@ internal sealed class BuildCommand(
 
             if (result.Completed)
             {
-                console.WriteMarkupLine($"Fichiers produits : {masker.Apply(prepared.Plan.Layout.OutputDirectory)}");
+                WriteOutputs(prepared);
             }
         }
 
@@ -175,6 +176,22 @@ internal sealed class BuildCommand(
         }
 
         return ExecutionReport.ExitCode(result);
+    }
+
+    /// <summary>Fichiers produits, là où le preset les a demandés.</summary>
+    private void WriteOutputs(PreparedPlan prepared)
+    {
+        var folder = prepared.Plan.Layout.OutputDirectory;
+        var context = new PlanContext(prepared.Loaded.Preset!, prepared.Request, prepared.Plan.Layout, prepared.Secrets.Resolver);
+        foreach (var (label, path) in BuildOutputs.Of(context).Where(o => files.FileExists(o.Path) || files.DirectoryExists(o.Path)))
+        {
+            console.WriteMarkupLine($"{label} : {prepared.Masker.Apply(path)}");
+        }
+
+        if (files.DirectoryExists(folder))
+        {
+            console.WriteMarkupLine($"Fichiers produits : {prepared.Masker.Apply(folder)}");
+        }
     }
 
     /// <summary>Commande de reprise : mêmes arguments, avec l'étape de reprise.</summary>

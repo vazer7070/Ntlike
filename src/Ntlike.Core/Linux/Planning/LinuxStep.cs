@@ -117,6 +117,9 @@ public sealed class LinuxStep
     /// <summary>L'étape a besoin d'Internet.</summary>
     public bool NeedsNetwork { get; init; }
 
+    /// <summary>Ne sert qu'à un poste rempli par son installeur : un disque ou une image FOG faits par la construction s'en passent.</summary>
+    public bool NeedsInstaller { get; init; }
+
     /// <summary>
     /// Un échec est signalé et la suite continue. Sur le poste, seul l'échec d'un logiciel ou d'un script de l'utilisateur
     /// (<see cref="LinuxStage.Software"/>, <see cref="LinuxStage.Scripts"/>) arrête ceux qui le suivent ; les autres étapes s'exécutent toujours.

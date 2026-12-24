@@ -108,6 +108,18 @@ public sealed record LinuxRemovalRequest
         return GroupLines.Concat(Lines).Concat(Alone).Select(l => new LinuxPackagePattern(l)).Any(p => p is { IsExcluded: false, IsSection: false } && p.Matches(package));
     }
 
+    /// <summary>Vrai si une ligne peut viser un paquet qui vient avec le noyau d'Ubuntu : un installeur qui pose ce noyau le remettrait.</summary>
+    internal bool ReachesKernel => GroupLines.Concat(Lines).Concat(Alone).Where(l => l[0] != '!').Any(l =>
+        l[0] is '*' or '?' or '[' || l.StartsWith("section:", StringComparison.Ordinal) || l.StartsWith("linux-", StringComparison.Ordinal) || KernelCompanions.Any(new LinuxPackagePattern(l).Matches));
+
+    /// <summary>Paquets demandés ou recommandés par les noyaux d'Ubuntu, de 20.04 à 26.04, en plus de ceux dont le nom commence par <c>linux-</c>.</summary>
+    private static readonly string[] KernelCompanions =
+    [
+        "amd64-microcode", "bpfcc-tools", "bpftrace", "crda", "firmware-sof-signed", "hwdata", "ieee-data", "intel-microcode", "iucode-tool", "libbpfcc", "libc-dev-bin", "libc-devtools",
+        "libc6-dev", "libclang-cpp18", "libclang1-18", "libcrypt-dev", "libllvm18", "manpages-dev", "python3-bpfcc", "python3-netaddr", "rpcsvc-proto", "thermald",
+        "ubuntu-kernel-accessories", "wireless-regdb",
+    ];
+
     /// <summary>Paquets qui partiront d'une image lue.</summary>
     public LinuxRemovalEffect Effect(LinuxPackageGraph graph)
     {

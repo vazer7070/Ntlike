@@ -1,5 +1,6 @@
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Validation;
@@ -240,7 +241,10 @@ public sealed class CasperMedia : LiveMedia
             }
 
             var kernel = LiveKernel(context);
-            if (part.Steps.Count == 0 && kernel is null && whitelabel is null && !HasStart(context))
+            // Sans réponses pour le lui dire, l'installeur poserait son noyau à la place de celui du preset, qu'il effacerait.
+            var chosen = _sources?.Kernel is null && _image.Installer is LinuxInstaller.Subiquity or LinuxInstaller.DesktopProvision
+                && (context.Options.Install.KeepManual || !LinuxAnswers.AreAllWritten(_image, context.Options)) ? work.Content.InstalledKernel : null;
+            if (part.Steps.Count == 0 && kernel is null && chosen is null && whitelabel is null && !HasStart(context))
             {
                 return;
             }
@@ -265,6 +269,11 @@ public sealed class CasperMedia : LiveMedia
             if (kernel is not null)
             {
                 job.Extra.Add(Inside(context, part.Target, kernel));
+            }
+
+            if (chosen is not null)
+            {
+                job.Extra.Add(Inside(context, part.Target, new LinuxStep { Name = "live-kernel-name", Title = "Noyau de l'installeur", Phase = PlanPhase.Media, Body = $"ntl_media_kernel {LinuxShell.Quote(chosen)}" }));
             }
 
             if (whitelabel is not null)

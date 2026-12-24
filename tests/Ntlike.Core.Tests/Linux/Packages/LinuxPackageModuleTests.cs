@@ -9,6 +9,7 @@ using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Linux.Packages;
 
@@ -69,6 +70,30 @@ public class LinuxPackageModuleTests
         Assert.Equal(["packages-remove", "packages-remove-last"], steps.Select(s => s.Name));
         Assert.Contains("remove python3 last yes", Bare(steps[0].Text));
         Assert.DoesNotContain(Steps(l => l.Packages.RemoveGroups.Add("package-documentation")), s => s.Name == "packages-remove-last");
+    }
+
+    /// <summary>L'installeur d'Ubuntu pose le noyau, ses en-têtes et ses microprogrammes : ce que l'image a perdu reviendrait avec eux.</summary>
+    [Theory]
+    [InlineData("linux-firmware*", true)]
+    [InlineData("intel-*", true)]
+    [InlineData("*-headers-*", true)]
+    [InlineData("section:libdevel", true)]
+    [InlineData("libc6-dev", true)]
+    [InlineData("vlc*", false)]
+    [InlineData("!linux-firmware", false)]
+    public void What_comes_back_with_the_kernel_leaves_again(string line, bool isAgain)
+    {
+        foreach (var image in new[] { LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuDesktop() })
+        {
+            var steps = LinuxPlans.Steps(new LinuxPackageModule(), l => l.Packages.Remove.AddRange(["telnet", line]), image);
+            var again = steps.Where(s => s.Name == "packages-remove-again").ToList();
+
+            Assert.Equal(isAgain, again is [{ Moment: LinuxMoment.Install }]);
+            Assert.Equal(isAgain, steps.Single(s => s.Name == "packages-remove-last").Body.Contains("ntl_packages_remember", StringComparison.Ordinal));
+            Assert.All(again, s => Assert.Contains(line, s.Arguments));
+        }
+
+        Assert.DoesNotContain(LinuxPlans.Steps(new LinuxPackageModule(), l => l.Packages.Remove.Add(line), LinuxSamples.AlmaLinux()), s => s.Name == "packages-remove-again");
     }
 
     [Fact]

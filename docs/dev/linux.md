@@ -163,7 +163,11 @@ modifications, puis `Rebuild` refait l'image. Un installeur reçoit la charge et
 **Supports live.** `LiveMedia` réunit ce que Casper et Debian live ont en commun : dépôt du support, initramfs, commandes au démarrage, noyau, ISO. Un
 `Arrangement` dit quels systèmes ouvrir (`Jobs`), les étapes avant (`First`) et après (`Last`), les fichiers à écrire, les chemins sans objet et le script final.
 - Catalogue d'Ubuntu (`casper/install-sources.yaml`) : `InstallSources` le lit et ne change que les lignes concernées. Les tailles, connues une fois les
-  couches faites, y sont mises par `ntl_casper_sizes` (`ntl-size:SYSTÈME`).
+  couches faites, y sont mises par `ntl_casper_sizes` (`ntl-size:SYSTÈME`), et `kernel: default:` nomme le noyau resté dans les systèmes quand un retrait
+  (en-têtes, microprogrammes) a emporté `linux-generic` : l'installeur le reprendrait sur le réseau, ou s'arrêterait sans lui.
+- Ubuntu Desktop 24.04 et les images plus anciennes n'ont pas de noyau dans leurs systèmes : l'installeur le pose, avec ce qu'il demande et recommande.
+  `ntl_packages_remember` note les paquets de l'image finie, et l'étape « packages-remove-again » retire à la fin de l'installation ceux qui sont revenus.
+  Sans réponses écrites par NTLike, `ntl_media_kernel` donne à l'installeur le noyau choisi par le preset.
 - Une couche ajoutée porte le nom de sa couche du dessous suivi de `.ntlike` : casper déduit l'empilement de ces noms. Celle de la session live est choisie par
   le paramètre `layerfs-path` des menus.
 - Noyau et initramfs du support changent sur place : les chemins qu'un serveur PXE ou FOG emploie restent valables.

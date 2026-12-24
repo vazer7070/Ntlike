@@ -163,6 +163,46 @@ public class LinuxPackageShellTests
         Assert.Equal("[ancien]\nbaseurl=https://ancien.example\n", trial.Read("/depots/ancien.repo"));
     }
 
+    /// <summary>Ce qui est venu avec le noyau repart ; ce que l'image avait, le noyau, le chargeur et ce que l'installeur a demandé par son nom restent.</summary>
+    [Fact]
+    public void What_the_installer_put_back_leaves_again()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        var tools = $$"""
+            NTL_PACKAGES='{{trial.In("/liste")}}'
+            installed() { printf 'grub-common\t\t1\t\t\t\t\nlinux-base\t\t1\t\t\t\t\nlinux-headers-ancien\t\t1\t\t\t\t\nvlc\t\t1\t\t\t\t\n'; }
+            ntl_packages_table() { installed; }
+            ntl_apply_effect() { grep -v '^idle' "$1/effect" | sort; }
+
+            """;
+
+        var text = Run(tools, """
+            ntl_packages_remove_again remove 'linux-*'; echo "= sans liste"
+            ntl_packages_remember
+            ntl_packages_table() {
+                installed
+                printf '%s\ta\t1\t\t%s\t\t\n' linux-image-generic linux-image-7.0.0-31-generic,linux-firmware \
+                    linux-image-7.0.0-31-generic linux-modules-7.0.0-31-generic linux-modules-7.0.0-31-generic '' linux-headers-generic linux-headers-7.0.0-31-generic \
+                    linux-headers-7.0.0-31-generic '' linux-firmware '' grub-pc grub-common thermald '' bpftrace libllvm18 libllvm18 '' cryptsetup-bin libcryptsetup12 libcryptsetup12 ''
+                printf '%s\t\t1\t\t%s\t\t\n' linux-generic linux-image-generic,linux-headers-generic,bpftrace,thermald cryptsetup-initramfs cryptsetup-bin language-pack-de ''
+            }
+            ntl_packages_remove_again remove 'linux-*' remove vlc remove 'grub*' remove 'language-*' remove '*crypt*' remove 'bpf*' alone thermald last yes; echo "= une fois"
+            ntl_packages_remove_again remove 'linux-*'
+            """);
+
+        Assert.Equal(
+        [
+            "= sans liste", "alone\tthermald\t1", "asked\tbpftrace\t1", "asked\tlinux-firmware\t1", "asked\tlinux-generic\t1", "asked\tlinux-headers-7.0.0-31-generic\t1", "asked\tlinux-headers-generic\t1",
+            "asked\tlinux-image-generic\t1", "unused\tlibllvm18\t1", "= une fois",
+        ],
+        text.TrimEnd().Split('\n'));
+    }
+
     /// <summary>rpm 4 nomme une clé par ses huit derniers chiffres, rpm 6 par son empreinte.</summary>
     [Fact]
     public void Keys_of_build_repositories_leave_the_key_ring()

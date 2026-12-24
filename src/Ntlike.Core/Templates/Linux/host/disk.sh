@@ -347,6 +347,7 @@ ntl_disk_crypttab() {
 # ntl_disk_clean RACINE : copie d'un système ouvert, sans les traces du travail, avec les dossiers qu'il lui faut.
 ntl_disk_clean() {
     ntl_forget "$1"
+    rm -f -- "$1$NTL_PACKAGES"   # aucun installeur n'y remettra de paquets
     mkdir -p -- "$1"/{dev,proc,sys,run,tmp,var/tmp}
     chmod 1777 -- "$1"/{tmp,var/tmp}
     if [ -d "$1/etc/apt" ]; then mkdir -p -- "$1/var/lib/apt/lists/partial" "$1/var/cache/apt/archives/partial"; fi

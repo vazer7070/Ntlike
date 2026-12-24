@@ -57,7 +57,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | Propriété | Rôle |
 |---|---|
 | `removeGroups` | Groupes du catalogue à retirer, par identifiant (`libreoffice`, `games`, `snapd`). |
-| `remove` | Paquets à retirer avec leurs réglages ; ce qui dépend d'eux part aussi. `*`, `section:games` et `hunspell-{l}` (toute langue non gardée) sont acceptés ; `!nom` sort un paquet du choix. |
+| `remove` | Paquets à retirer avec leurs réglages ; ce qui dépend d'eux part aussi. `*`, `section:games` et `hunspell-{l}` (toute langue non gardée) sont acceptés ; `!nom` sort un paquet du choix. Ceux que l'installeur d'Ubuntu remet avec le noyau (en-têtes, microprogrammes) repartent à la fin de l'installation. |
 | `removeOnly` | Paquets à retirer seuls : ce qui dépend d'eux reste. |
 | `keep` | Paquets jamais retirés par conséquence. |
 | `removeUnused` | Retire aussi les paquets devenus inutiles ; par défaut `true`. |
@@ -758,6 +758,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LMED-117` | Avertissement | Commandes au démarrage d'une image qui n'a pas de session live. |
 | `NTL-LMED-118` | Avertissement | Présentation de l'installeur hors d'Ubuntu Desktop depuis 23.04. |
 | `NTL-LMED-119` | Avertissement | Paquets joints demandés pour une image sans support où les mettre : Fedora live, Arch, archive, disque. |
+| `NTL-LMED-120` | Avertissement | Ubuntu, Debian : le retrait emporte le noyau ou le chargeur que l'installeur prend sur le support ; il lui faudra Internet. |
 | `NTL-LNET-101` | Erreur | Carte réseau sans nom. |
 | `NTL-LNET-102` | Erreur | Nom de carte impossible. |
 | `NTL-LNET-103` | Avertissement | Carte réglée deux fois. |

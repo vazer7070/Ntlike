@@ -198,7 +198,7 @@
       "name": "Micrologiciels du matériel",
       "category": "Matériel",
       "risk": "risky",
-      "notes": "Wi-Fi, Bluetooth, son ou affichage muets selon la machine.",
+      "notes": "Wi-Fi, Bluetooth, son ou affichage muets selon la machine ; sous Ubuntu, plus de mises à jour du noyau.",
       "packages": {
         "debian": ["linux-firmware*", "firmware-misc-nonfree", "firmware-linux*", "firmware-sof-signed", "firmware-amd-graphics", "firmware-intel-*"],
         "fedora": ["linux-firmware*", "alsa-sof-firmware", "amd-gpu-firmware", "intel-gpu-firmware", "intel-audio-firmware"],

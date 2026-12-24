@@ -14,8 +14,6 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
-using Ntlike.Core.Linux.Media;
-using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Media;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
@@ -877,25 +875,13 @@ public sealed partial class ApplyViewModel : PageViewModel
     private (IReadOnlyList<RunArtifact> Artifacts, bool IsInPlace, string? MediaFolder) DescribeOutput(BuildRequest request)
     {
         var context = _build.CreateContext(request);
-        if (request.LinuxImage is { } linux)
+        List<RunArtifact> artifacts = [.. BuildOutputs.Of(context).Select(o => new RunArtifact(o.Label, o.Path))];
+        if (request.LinuxImage is not null)
         {
-            var outputs = LinuxMedia.For(linux.Kind)?.Outputs(new LinuxPlanContext(context, linux)) ?? [];
-            return ([.. outputs.Select(o => new RunArtifact(o.Label, o.Path))], false, null);
+            return (artifacts, false, null);
         }
 
-        var image = ImagePlanner.DescribeFinalInstallImage(context);
-        var artifacts = new List<RunArtifact> { new("Image d'installation", image.Path) };
-        if (Session.Preset.Output.CreateIso && context.MediaRoot is not null && IsoOutputPath.Resolve(context).Path is { } iso)
-        {
-            artifacts.Add(new RunArtifact("ISO", iso));
-        }
-
-        if (VirtualDiskPlanner.ResolveDiskPath(context) is { } file)
-        {
-            artifacts.Add(new RunArtifact("Disque virtuel", file));
-        }
-
-        var isInPlace = WinPath.EqualsPath(image.WorkingImagePath, request.SourcePath)
+        var isInPlace = WinPath.EqualsPath(ImagePlanner.DescribeFinalInstallImage(context).WorkingImagePath, request.SourcePath)
             || (CanModifyMediaInPlace && !request.CopySourceToWorkspace);
         return (artifacts, isInPlace, context.MediaRoot);
     }

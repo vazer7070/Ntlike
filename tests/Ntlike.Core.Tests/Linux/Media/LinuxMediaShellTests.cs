@@ -82,6 +82,32 @@ public sealed class LinuxMediaShellTests : IDisposable
         }
     }
 
+    /// <summary>« linux-generic » part avec les en-têtes ou les microprogrammes : l'installeur ne doit pas le rechercher sur le réseau.</summary>
+    [Theory]
+    [InlineData("linux-generic 7.0.0-30.30;linux-image-7.0.0-30-generic 7.0.0-30.30", "linux-generic 7.0.0-30.30;linux-image-7.0.0-30-generic 7.0.0-30.30", "linux-generic")]
+    [InlineData("linux-image-7.0.0-9-generic 7.0.0-9.9;linux-image-7.0.0-30-generic 7.0.0-30.30;libc6:amd64 2.43", "linux-generic 7.0.0-30.30;linux-image-7.0.0-30-generic 7.0.0-30.30", "linux-image-7.0.0-30-generic")]
+    [InlineData("linux-image-generic 7.0.0-30.30;linux-image-7.0.0-30-generic 7.0.0-30.30", "linux-image-generic 7.0.0-30.30;linux-image-7.0.0-30-generic 7.0.0-30.30", "linux-image-generic")]
+    [InlineData("linux-image-7.0.0-30-generic 7.0.0-30.30", "linux-image-generic 7.0.0-30.30;linux-image-7.0.0-30-generic 7.0.0-30.30", "linux-image-7.0.0-30-generic")]
+    [InlineData("libc6:amd64 2.43", "libc6:amd64 2.43", "linux-generic")]
+    public void Kernel_left_in_the_systems_is_the_one_of_the_installer(string first, string second, string expected)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var (code, text) = Run($$"""
+            mkdir -p "$NTL_SESSION"/{media/casper,un,deux}
+            printf 'kernel:\n  default: linux-generic\n  bridge: linux-bridge\nsources:\n- default: true\n  size: ntl-size:un\n- id: b\n  size: ntl-size:un,deux\nversion: 2\n' >"$NTL_SESSION/media/casper/install-sources.yaml"
+            echo 100 >"$NTL_SESSION/un/size"; echo 250 >"$NTL_SESSION/deux/size"
+            tr '; ' '\n\t' <<<'{{first}}' >"$NTL_SESSION/un/packages"; tr '; ' '\n\t' <<<'{{second}}' >"$NTL_SESSION/deux/packages"
+            ntl_casper_sizes casper >/dev/null
+            cat "$NTL_SESSION/media/casper/install-sources.yaml"
+            """);
+        Assert.True(code == 0, text);
+        Assert.Equal($"kernel:\n  default: {expected}\n  bridge: linux-bridge\nsources:\n- default: true\n  size: 100\n- id: b\n  size: 250\nversion: 2\n", text);
+    }
+
     [Fact]
     public void The_key_of_the_repository_is_made_whatever_the_length_of_the_work_folder()
     {

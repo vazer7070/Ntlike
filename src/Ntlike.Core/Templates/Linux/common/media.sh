@@ -39,6 +39,11 @@ ntl_media_seed() {
     fi
 }
 
+# ntl_media_kernel PAQUET : noyau que pose l'installeur. Avant Ubuntu 26.04, il lit son nom dans la session live : /run/kernel-meta-package, écrit
+# par l'initrd des images serveur, puis /etc/subiquity/kernel-meta-package, celui du bureau.
+ntl_media_kernel() { ntl_write /etc/tmpfiles.d/ntlike-kernel.conf 0644 "f+ /run/kernel-meta-package 0644 root root - $1
+"; }
+
 # ntl_media_start : la session live exécute /cdrom/ntlike/live-start.sh une fois démarrée ; un système installé n'a pas ce fichier.
 ntl_media_start() {
     ntl_write /etc/systemd/system/ntlike-live.service 0644 '[Unit]

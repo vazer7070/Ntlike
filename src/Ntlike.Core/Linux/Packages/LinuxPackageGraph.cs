@@ -44,8 +44,11 @@ public sealed partial class LinuxPackageGraph
     private readonly HashSet<string> _kernels;
     private readonly HashSet<string> _unusedBefore;
 
-    /// <summary>Jamais inutiles, comme dans <c>/etc/apt/apt.conf.d/01autoremove</c>.</summary>
-    [GeneratedRegex("^(firmware-linux.*|linux-firmware|linux-image-[a-z0-9]*|linux-image-[a-z0-9]*-[a-z0-9]*)$", RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// Jamais inutiles : ceux de <c>/etc/apt/apt.conf.d/01autoremove</c>, et tout métapaquet de noyau (<c>linux-image-generic-hwe-24.04</c>), qui en
+    /// apporte les mises à jour.
+    /// </summary>
+    [GeneratedRegex("^(firmware-linux.*|linux-firmware|linux-image-[a-z][a-z0-9.-]*)$", RegexOptions.CultureInvariant)]
     private static partial Regex NeverUnused();
 
     [GeneratedRegex(@"^linux-image-([0-9]+\..*)$", RegexOptions.CultureInvariant)]

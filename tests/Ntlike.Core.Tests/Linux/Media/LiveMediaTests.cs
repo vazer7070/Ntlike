@@ -3,6 +3,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
@@ -110,6 +111,35 @@ public sealed class LiveMediaTests
 
         plan = Plan(image, l => l.Kernel.Install.Add("linux-virtual"));
         Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-LMED-005");
+    }
+
+    /// <summary>Avant Ubuntu 26.04, le catalogue ne nomme pas le noyau : sans réponses, l'installeur poserait le sien et effacerait celui du preset.</summary>
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public void The_live_session_names_the_kernel_when_nobody_else_does(bool isWritten, bool keepsManual, bool isNamed)
+    {
+        var server = LinuxSamples.UbuntuServer();
+        const string Catalogue = "casper/install-sources.yaml";
+        var before = server with { Texts = new Dictionary<string, string>(server.Texts) { [Catalogue] = server.Texts[Catalogue].Replace("kernel:", "ancien:", StringComparison.Ordinal) } };
+        foreach (var image in new[] { before, Desktop() })
+        {
+            var plan = Plan(image, l =>
+            {
+                l.Kernel.Install.Add("linux-virtual");
+                l.Install.Enabled = isWritten;
+                l.Install.KeepManual = keepsManual;
+                l.Identity.Accounts.Add(new() { Name = "paul", Password = SecretValue.FromPlain("x"), Administrator = true });
+            });
+
+            var texts = plan.Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Select(a => a.Script.Text()).ToList();
+            Assert.Equal(isNamed, texts.Exists(t => t.Contains("ntl_media_kernel 'linux-virtual'", StringComparison.Ordinal)));
+            Assert.Equal(isNamed, texts.Exists(t => t.Contains($"casper/{image.LiveLayers[^1]}.ntlike'", StringComparison.Ordinal)));
+        }
+
+        // Depuis, le catalogue le dit.
+        Assert.DoesNotContain(Plan(server, l => l.Kernel.Install.Add("linux-virtual")).Steps, s => s.Actions.OfType<LinuxScriptAction>().Any(a => a.Script.Text().Contains("ntl_media_kernel '", StringComparison.Ordinal)));
     }
 
     [Fact]

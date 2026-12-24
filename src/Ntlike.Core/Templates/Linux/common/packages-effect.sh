@@ -289,7 +289,7 @@ NF >= 2 { kind[++requests] = $1; wanted[requests] = $2 }
 END {
     for (i = 1; i <= total; i++) {
         p = name[i]
-        isRoot = flags[p] !~ /a/ || p in isBase || flags[p] ~ /[erh]/ || p ~ /^(firmware-linux.*|linux-firmware|linux-image-[a-z0-9]*|linux-image-[a-z0-9]*-[a-z0-9]*)$/
+        isRoot = flags[p] !~ /a/ || p in isBase || flags[p] ~ /[erh]/ || p ~ /^(firmware-linux.*|linux-firmware|linux-image-[a-z][a-z0-9.-]*)$/
         for (k = 1; !isRoot && k <= kernels; k++) if (length(p) > length(kernel[k]) && substr(p, length(p) - length(kernel[k]) + 1) == kernel[k]) {
             start = substr(p, 1, length(p) - length(kernel[k])); isRoot = start ~ /^linux-/ || start ~ /-(modules|kernel)$/
         }
