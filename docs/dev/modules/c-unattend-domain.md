@@ -138,6 +138,9 @@ les passes effectivement écrites.
 - `Deployment/RunSynchronous` : commandes générées, puis celles du preset, puis les contributions (§ 3.6). Commandes
   générées : activation de l'administrateur intégré (RID 500, nom localisé), `BypassNRO` (NTL-UNATT-081), attributs GPT
   de la partition de récupération (§ 3.5), `EnableLUA = 0` hors support (la passe offlineServicing n'y est pas traitée).
+- Cartes réseau (`UnattendRequest.NetworkAdapters`) : la commande de `Network\Adapters.ps1` (contribution d'ordre -90) ; avec une jonction du
+  mode `Unattend`, traitée avant `RunSynchronous`, aussi `Microsoft-Windows-TCPIP` et `Microsoft-Windows-DNS-Client`, fusionnés par
+  `Identifier` avec ceux d'un fragment, qui l'emporte.
 - `Security-SPP-UX/SkipAutoActivation`, `SQMApi/CEIPEnabled = 0`, Bureau à distance (`fDenyTSConnections`,
   `UserAuthentication` = NLA, groupe de pare-feu `RemoteDesktop` ; sans NLA : NTL-UNATT-085).
 - `UnattendedJoin` : groupe de travail, domaine (identifiants, unité d'organisation, `UnsecureJoin` et

@@ -246,6 +246,9 @@ Deux étapes au plus, « fichiers » puis « registre », et des extraits `Setup
 |---|---|---|
 | Certificats (.cer, .pem, .p7b) | `SystemCertificates\<magasin>\Certificates\<empreinte>\Blob` : propriétés 3 (SHA-1) et 32 (certificat) | .pfx, ou fichier non lu pendant la planification |
 | Wi-Fi | fichier XML de la charge utile (sensible s'il contient une clé) | `netsh wlan add profile`, puis suppression |
+| Cartes réseau | `Network\Adapters.ps1` dans la charge utile | le même script : passe specialize (`-Setup`, sans jamais échouer), puis extrait précoce -90 |
+| Proxy | `Internet Settings` (deux vues) et `ProxySettingsPerUser`, ou ruche du profil par défaut | `netsh winhttp` (extrait précoce -80), seulement pour la machine |
+| Lecteurs réseau | `Network\Drives.ps1` et le fichier XML de la tâche | mots de passe chiffrés (44), tâche `\NTLike\NetworkDrives` (45) |
 | `hosts` | fichier complété | — |
 | Pare-feu | valeurs `FirewallRules` ([MS-GPFAS] 2.2.2) | — |
 | Variables | `Session Manager\Environment` ; ajout à une liste par script, ruche chargée | — |
@@ -257,6 +260,13 @@ Deux étapes au plus, « fichiers » puis « registre », et des extraits `Setup
 | Stratégies | `Registry.pol` traduit en opérations, puis gardé avec `gpt.ini` ; `**delvals.` reste au traitement de Windows ; `Scripts` copié, `scripts.ini` et `psscripts.ini` ajoutés à ceux de l'image | `secedit`, `auditpol` |
 | Alimentation | — | `powercfg` |
 | Apparence | images de Windows remplacées à leur taille (`Appearance.ps1`), profil par défaut, stratégies si `enforce` | — |
+
+Cartes : `Adapters.state` retient l'adresse MAC choisie au premier passage, car un nouveau nom ou un câble débranché changerait le
+choix du second. Les réglages qu'un fragment du fichier de réponses fait déjà pour une carte lui sont laissés (`NetworkAdapters.Answered`).
+
+Lecteurs réseau : les extraits du mot de passe et de la tâche sont séparés, pour que le journal du premier reste sans secret. La tâche tourne
+avec le compte de chaque session, à l'ouverture et à chaque nouvelle connexion réseau ; elle essaie le port du serveur avant `MapNetworkDrive`.
+`Drives.secrets` est chiffré par DPAPI pour l'ordinateur : tout utilisateur du poste peut le lire (`NTL-ADD-248`).
 
 `AdditionChecks` contrôle chaque élément pour `PresetValidator` et le planificateur (`NTL-ADD-1xx`, `NTL-ADD-2xx`) ; un élément
 en erreur n'est pas planifié. Codes propres à la planification : `NTL-ADD-001` (fichier introuvable), `002` (format), `003`
@@ -361,6 +371,10 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 - Raccourcis, règles de pare-feu et certificats suivent la documentation et des données réelles ; leur lecture par l'Explorateur et le
   service de pare-feu n'a pas été essayée sur un poste.
 - Apparence imposée sur les éditions Famille et Professionnel : l'écriture directe de `PersonalizationCSP` n'est pas documentée.
+- Cartes, proxy et lecteurs réseau n'ont été essayés qu'avec des commandes simulées ; l'essai complet les contrôle sur un vrai poste. Sans essai :
+  les cartes dans la passe specialize, un identifiant de carte absent du poste dans `Microsoft-Windows-TCPIP`, et la tâche de groupe dans
+  plusieurs sessions ouvertes à la fois.
+- `DefaultConnectionSettings` n'est pas écrit : son format n'est pas documenté. WinINET lit les valeurs `Proxy*` à défaut.
 - Un profil Wi-Fi n'est ajouté que si une carte est présente pendant la post-installation.
 
 - **UCPD** (24H2 et suivants) : l'export PowerShell du plan passe par `reg.exe`, que UCPD filtre ; il ne peut pas écrire
@@ -429,6 +443,7 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 | `Registry/CbsPackagesTests.cs`, `RegCommandsTests.cs`, `RegFileWriterTests.cs` | Démasquage CBS (registre en mémoire), commandes de ruches, écriture des .reg (noms de clés contenant `/`). |
 | `Registry/SensitiveRegistryOperationTests.cs` | Donnée sensible : masquée dans tous les messages, indicateur conservé par toutes les copies, preset. |
 | `Additions/AdditionFormatTests.cs`, `AdditionsPlannerTests.cs` | Formats binaires (certificat, .lnk, `Registry.pol`, police), pare-feu, XML ; planification, scripts et extraits exécutés. |
+| `Additions/NetworkPlannerTests.cs`, `NetworkScriptTests.cs` | Cartes, proxy et lecteurs réseau : planification et fichier de réponses ; scripts exécutés avec des commandes simulées. |
 | `Commands/BuildCommandPlannerTests.cs` | Moments, variables, codes de sortie, contenu en ligne. |
 | `Registry/RegistryPlannerTests.cs` | Sorties de référence des étapes, ordre, codes, services, OEM, LabConfig, démasquage CBS. |
 | `Files/FilesPlannerTests.cs`, `ImageDestinationsTests.cs` | Règles de copie, `$OEM$` (planification et script), menu Démarrer, logo. |

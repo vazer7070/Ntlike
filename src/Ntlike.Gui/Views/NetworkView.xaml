@@ -3,39 +3,66 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <TabControl SelectedIndex="{Binding SelectedTab}">
     <TabControl.Resources>
-      <!-- Dix onglets avec leur compteur sur une ligne à la taille minimale de la fenêtre. -->
-      <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
-        <Setter Property="Padding" Value="6,8" />
-      </Style>
+      <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+          <ResourceDictionary Source="Remove/RemoveStyles.xaml" />
+        </ResourceDictionary.MergedDictionaries>
+        <!-- Dix onglets sur une ligne à la taille minimale de la fenêtre : leur nombre d'éléments y est écrit en petit. -->
+        <DataTemplate x:Key="TabTitle">
+          <Grid>
+            <TextBlock x:Name="Full" Text="{Binding Header}">
+              <TextBlock.Visibility>
+                <MultiBinding Converter="{StaticResource WideColumn}" ConverterParameter="880">
+                  <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=TabControl}" />
+                </MultiBinding>
+              </TextBlock.Visibility>
+            </TextBlock>
+            <StackPanel x:Name="Short" Orientation="Horizontal">
+              <TextBlock Text="{Binding Title}" />
+              <TextBlock Text="{Binding Count}" FontSize="10" Margin="2,0,0,0" Visibility="{Binding Count, Converter={StaticResource CountToVisibility}}" />
+            </StackPanel>
+          </Grid>
+          <DataTemplate.Triggers>
+            <Trigger SourceName="Full" Property="Visibility" Value="Visible">
+              <Setter TargetName="Short" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </DataTemplate.Triggers>
+        </DataTemplate>
+        <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+          <Setter Property="Padding" Value="5,8" />
+          <Setter Property="HeaderTemplate" Value="{StaticResource TabTitle}" />
+          <Setter Property="AutomationProperties.Name" Value="{Binding Header.Header, RelativeSource={RelativeSource Self}}" />
+        </Style>
+      </ResourceDictionary>
     </TabControl.Resources>
-    <TabItem Header="{Binding Adapters.Header}">
+    <TabItem Header="{Binding Adapters}">
       <ContentControl Content="{Binding Adapters}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Proxy.Header}">
+    <TabItem Header="{Binding Proxy}">
       <ContentControl Content="{Binding Proxy}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Drives.Header}">
+    <TabItem Header="{Binding Drives}">
       <ContentControl Content="{Binding Drives}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Certificates.Header}">
+    <TabItem Header="{Binding Certificates}">
       <ContentControl Content="{Binding Certificates}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Wifi.Header}">
+    <TabItem Header="{Binding Wifi}">
       <ContentControl Content="{Binding Wifi}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Firewall.Header}">
+    <TabItem Header="{Binding Firewall}">
       <ContentControl Content="{Binding Firewall}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Hosts.Header}">
+    <TabItem Header="{Binding Hosts}">
       <ContentControl Content="{Binding Hosts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Variables.Header}">
+    <TabItem Header="{Binding Variables}">
       <ContentControl Content="{Binding Variables}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Printers.Header}">
+    <TabItem Header="{Binding Printers}">
       <ContentControl Content="{Binding Printers}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
-    <TabItem Header="{Binding Policies.Header}">
+    <TabItem Header="{Binding Policies}">
       <ContentControl Content="{Binding Policies}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
   </TabControl>

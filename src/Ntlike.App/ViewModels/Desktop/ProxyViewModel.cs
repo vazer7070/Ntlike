@@ -63,8 +63,13 @@ public sealed partial class ProxyViewModel : InspectedViewModel
         }
     }
 
-    /// <summary>Titre de l'onglet : un point quand le proxy est réglé.</summary>
-    public string Header => string.IsNullOrWhiteSpace(Item.Server) && string.IsNullOrWhiteSpace(Item.AutoConfigUrl) ? "Proxy" : "Proxy (1)";
+    public string Title => "Proxy";
+
+    /// <summary>1 quand le proxy est réglé.</summary>
+    public int Count => string.IsNullOrWhiteSpace(Item.Server) && string.IsNullOrWhiteSpace(Item.AutoConfigUrl) ? 0 : 1;
+
+    /// <summary>Titre de l'onglet.</summary>
+    public string Header => Count == 0 ? Title : $"{Title} ({Count})";
 
     private const string LocalNames = "<local>";
 
@@ -85,6 +90,7 @@ public sealed partial class ProxyViewModel : InspectedViewModel
     {
         OnPropertyChanged(nameof(Scope));
         OnPropertyChanged(nameof(BypassLocal));
+        OnPropertyChanged(nameof(Count));
         OnPropertyChanged(nameof(Header));
         base.Refresh();
     }

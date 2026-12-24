@@ -138,7 +138,7 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 | `RegistryViewModel` | Registre | Configure | 30 | `registry` |
 | `SettingsViewModel` | Paramètres système | Configure | 40 | `settings`, `additions.power` |
 | `DesktopViewModel` | Bureau | Configure | 50 | `settings.appearance`, `additions.shortcuts`, `additions.fonts` |
-| `NetworkViewModel` | Réseau et sécurité | Configure | 60 | `additions` : certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes, stratégies |
+| `NetworkViewModel` | Réseau et sécurité | Configure | 60 | `additions` : cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes, stratégies |
 | `UnattendViewModel` | Fichier de réponses | Configure | 70 | `unattend` |
 | `DomainViewModel` | Domaine | Configure | 80 | `domain` |
 | `PostSetupViewModel` | Post-installation | Configure | 90 | `postSetup` (scripts et options) |

@@ -13,16 +13,21 @@
     </ResourceDictionary>
   </UserControl.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-    <StackPanel MaxWidth="620" HorizontalAlignment="Left" Margin="0,0,12,8">
-      <Button Content="Cet ordinateur" Command="{Binding UseThisComputerCommand}" HorizontalAlignment="Left" />
-      <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
-      <post:TextFieldView DataContext="{Binding Server}" />
-      <post:TextFieldView DataContext="{Binding AutoConfigUrl}" />
-      <TextBlock Text="Pour" Style="{StaticResource LabelText}" />
-      <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Scopes}" SelectedValue="{Binding Scope}" AutomationProperties.Name="Pour" />
-      <shared:StringListEditorView DataContext="{Binding Exceptions}" Margin="0,14,0,0" />
-      <CheckBox Content="Noms sans point" Style="{StaticResource DetailCheck}" IsChecked="{Binding BypassLocal}" />
-      <post:FieldIssueLine DataContext="{Binding ExceptionsIssue.Issue}" />
-    </StackPanel>
+    <Grid Margin="0,0,12,8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="520" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <Button Content="Cet ordinateur" Command="{Binding UseThisComputerCommand}" HorizontalAlignment="Left" />
+        <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
+        <post:TextFieldView DataContext="{Binding Server}" />
+        <post:TextFieldView DataContext="{Binding AutoConfigUrl}" />
+        <TextBlock Text="Pour" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Scopes}" SelectedValue="{Binding Scope}" AutomationProperties.Name="Pour" />
+        <shared:StringListEditorView DataContext="{Binding Exceptions}" Margin="0,14,0,0" />
+        <CheckBox Content="Noms sans point" Style="{StaticResource DetailCheck}" IsChecked="{Binding BypassLocal}" />
+        <post:FieldIssueLine DataContext="{Binding ExceptionsIssue.Issue}" />
+      </StackPanel>
+    </Grid>
   </ScrollViewer>
 </UserControl>

@@ -227,7 +227,7 @@ PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
 
 ### Extraits du module Ajouts
 
-`Templates/Additions/Hooks/*.ps1` : certificats (10), Wi-Fi (20), stratégies de sécurité (30), tâches (40) et alimentation (60) au
+`Templates/Additions/Hooks/*.ps1` : cartes réseau (-90), proxy (-80), certificats (10), Wi-Fi (20), stratégies de sécurité (30), tâches (40), lecteurs réseau (44, 45) et alimentation (60) au
 stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSoftware`. Chacun vide son dossier de
 `Setup\NTLike\Additions`. Conversion d'une évaluation de Windows Server : stade `Final`, ordre 900.
 
