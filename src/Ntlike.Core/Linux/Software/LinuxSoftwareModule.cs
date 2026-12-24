@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
@@ -166,7 +167,7 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
         var source = item.Source.Trim();
         if (source.Length == 0)
         {
-            context.Error("NTL-LSOF-101", path + ".source", $"« {name} » sans source.", "Fichier de l'ordinateur, adresse https, ou identifiant d'un snap ou d'un Flatpak.");
+            context.Error("NTL-LSOF-101", path + ".source", $"« {name} » sans source.", "Fichier de l'ordinateur, adresse https, paquet des dépôts, ou identifiant d'un snap ou d'un Flatpak.");
             return;
         }
 
@@ -175,6 +176,11 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
             && extension != expected)
         {
             context.Error("NTL-LSOF-102", path + ".source", $"« {name} » : paquet {extension} pour un système {expected}.");
+        }
+
+        if (item.Kind == LinuxSoftwareKind.Package && IsIdentifier(item))
+        {
+            LinuxPackageModule.CheckKnown(context, source, path + ".source", "NTL-LPKG-114");
         }
 
         if (source.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(item.Sha256))
@@ -243,9 +249,15 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
 
     private static bool IsUrl(string source) => source.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || source.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Snap ou Flatpak désigné par son nom, et non par un fichier.</summary>
-    private static bool IsIdentifier(LinuxSoftwareItem item) => item.Kind switch
+    /// <summary>Paquets que des logiciels prennent dans les dépôts de l'image, à la construction.</summary>
+    internal static IEnumerable<string> RepositoryPackages(LinuxOptions options) => options.Software.Items
+        .Where(i => i is { Enabled: true, Kind: LinuxSoftwareKind.Package, Moment: LinuxMoment.Image } and not { Snapin: SoftwareSnapin.Only } && IsIdentifier(i))
+        .Select(i => i.Source.Trim()).Distinct(StringComparer.Ordinal);
+
+    /// <summary>Paquet des dépôts, snap ou Flatpak désigné par son nom, et non par un fichier.</summary>
+    public static bool IsIdentifier(LinuxSoftwareItem item) => item.Kind switch
     {
+        LinuxSoftwareKind.Package => RepositoryName().IsMatch(item.Source.Trim()) && !PackageFile().IsMatch(item.Source.Trim()),
         LinuxSoftwareKind.Snap => !item.Source.TrimEnd().EndsWith(".snap", StringComparison.OrdinalIgnoreCase),
         LinuxSoftwareKind.Flatpak => WinPath.GetExtension(item.Source.TrimEnd()).ToLowerInvariant() is not (".flatpak" or ".flatpakref"),
         _ => false,
@@ -259,6 +271,13 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
         item.Name.Trim() is { Length: > 0 } name ? name.ReplaceLineEndings(" ") : WinPath.GetFileNameWithoutExtension(item.Source.Trim().Split('?')[0]) is { Length: > 0 } file ? file : "logiciel";
 
     private static string Slug(string name) => NotSlug().Replace(name.ToLowerInvariant(), "-").Trim('-') is { Length: > 0 } slug ? slug : "logiciel";
+
+    /// <summary>Nom d'un paquet, avec sa version ou son architecture ; ni chemin, ni jeton.</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9+._-]+(:[a-z0-9_]+)?(=[A-Za-z0-9+._:~*-]+)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex RepositoryName();
+
+    [GeneratedRegex(@"\.(deb|rpm|run|zst|xz|gz|zip|exe|msi)$|\.pkg\.tar", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex PackageFile();
 
     [GeneratedRegex("[^a-z0-9]+")]
     private static partial Regex NotSlug();

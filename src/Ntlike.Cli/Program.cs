@@ -429,6 +429,10 @@ public static class Program
                 .WithExample("image", "inventory", @"C:\Montage", "--only", "apps,services")
                 .WithExample("image", "inventory", @"C:\Montage", "--search", "xbox", "--json")
                 .WithExample("image", "inventory", @"D:\ISO\ubuntu.iso", "--only", "packages,snaps", "--search", "firefox");
+            image.AddCommand<ImageSearchCommand>("search")
+                .WithDescription("Cherche un paquet dans les dépôts d'une image Linux.")
+                .WithExample("image", "search", @"D:\ISO\ubuntu.iso", "libreoffice")
+                .WithExample("image", "search", @"D:\ISO\ubuntu.iso", "code", "--preset", "poste.ntlike.json", "--json");
             image.AddCommand<ImageUnmountCommand>("unmount")
                 .WithDescription("Démonte une image, avec (--commit) ou sans (--discard) ses modifications.")
                 .WithExample("image", "unmount", "--dir", @"C:\Montage", "--commit");

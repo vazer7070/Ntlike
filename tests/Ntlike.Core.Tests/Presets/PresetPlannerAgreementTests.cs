@@ -207,7 +207,7 @@ public class PresetPlannerAgreementTests
     {
         if (preset.System == PresetSystem.Linux)
         {
-            var linux = new BuildRequest { SourcePath = "/images/ubuntu.iso", WorkspaceRoot = "/travail", LinuxImage = context.LinuxImage ?? LinuxSamples.UbuntuServer() };
+            var linux = new BuildRequest { SourcePath = "/images/ubuntu.iso", WorkspaceRoot = "/travail", LinuxImage = context.LinuxImage ?? LinuxSamples.UbuntuServer(), LinuxPackages = context.LinuxPackages };
             return new PlanBuilder(inputs: new PresentInputs()).Build(preset, linux, new AvailableSecrets(), context);
         }
 

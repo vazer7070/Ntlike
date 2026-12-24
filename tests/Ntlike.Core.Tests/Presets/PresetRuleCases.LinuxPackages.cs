@@ -1,5 +1,8 @@
+using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Software;
+using Ntlike.Core.Presets;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Validation.IssueSeverity;
 
@@ -28,6 +31,18 @@ internal sealed class LinuxPackageRuleCases : IRuleCaseSource
         ["LPKG-111 Tumbleweed"] = LinuxRuleCase.Of("NTL-LPKG-111", Warning, "packages.upgrade", l => l.Packages.Upgrade = LinuxUpgrade.Security,
             new() { Kind = LinuxImageKind.SuseInstaller, Family = LinuxFamily.Suse, Distribution = "opensuse-tumbleweed" }),
         ["LPKG-112 langue"] = LinuxRuleCase.Of("NTL-LPKG-112", Warning, "packages.languages", l => l.Packages.RemoveGroups.Add("other-languages")),
+        ["LPKG-113 absent des dépôts"] = Unknown("NTL-LPKG-113", "packages.install[1]", l => l.Packages.Install.AddRange(["htop", "libreofice-writer"])),
+        ["LPKG-114 logiciel"] = Unknown("NTL-LPKG-114", "software.items[0].source", l => l.Software.Items.Add(new LinuxSoftwareItem { Name = "Suite", Source = "libreofice-writer" })),
+    };
+
+    /// <summary>Dépôts déjà lus.</summary>
+    private static RuleCase Unknown(string code, string path, Action<LinuxOptions> change) => LinuxRuleCase.Of(code, Warning, path, change) with
+    {
+        Context = new PresetValidationContext
+        {
+            LinuxImage = LinuxSamples.UbuntuServer(),
+            LinuxPackages = new LinuxPackageIndex([new("htop", "3.4", "utils", 1, string.Empty), new("libreoffice-writer", "26.2", "editors", 1, string.Empty)]),
+        },
     };
 }
 

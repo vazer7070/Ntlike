@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
 
@@ -28,6 +29,9 @@ public sealed class PresetValidationContext
 
     /// <summary>Image Linux à personnaliser, si elle est connue.</summary>
     public LinuxImageInfo? LinuxImage { get; init; }
+
+    /// <summary>Paquets de ses dépôts, s'ils ont été lus ; null = les noms ne sont pas contrôlés.</summary>
+    public LinuxPackageIndex? LinuxPackages { get; init; }
 }
 
 /// <summary>
@@ -173,7 +177,7 @@ public static partial class PresetValidator
         /// <summary>Contrôles des modules Linux, dans l'ordre des sections.</summary>
         private void CheckLinux()
         {
-            var context = new LinuxCheckContext(P, Context.LinuxImage, _issues.Add);
+            var context = new LinuxCheckContext(P, Context.LinuxImage, _issues.Add) { Packages = Context.LinuxPackages };
             foreach (var module in LinuxModules.All)
             {
                 module.Check(context);

@@ -148,9 +148,9 @@ ntl_software_shell() {
 ntl_software_run() { ntl_software_shell "\"\$@\"${arguments:+ $arguments}" "$@"; }
 
 ntl_software_package() {
-    local wanted=''
+    local wanted='' source=${source:-$package}
     case $NTL_FAMILY in debian) wanted=.deb ;; redhat | suse) wanted=.rpm ;; esac
-    if [ -n "$wanted" ] && [[ ${source,,} != *"$wanted" ]]; then ntl_fail "${source##*/} : paquet $wanted attendu"; fi
+    if [ -z "$package" ] && [ -n "$wanted" ] && [[ ${source,,} != *"$wanted" ]]; then ntl_fail "${source##*/} : paquet $wanted attendu"; fi
     # shellcheck disable=SC2016
     NTL_DIR=$NTL_DIR NTL_MOMENT=$NTL_MOMENT ntl_software_run bash -c '. "$NTL_DIR/common.sh"; ntl_install "$@"' ntlike "$source"
 }

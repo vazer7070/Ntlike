@@ -429,7 +429,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `items[].name` | Nom. |
 | `items[].catalogId` | Entrée du catalogue de NTLike dont vient ce logiciel ; null = ajouté à la main. |
 | `items[].kind` | Nature d'un logiciel hors dépôts : `package` (paquet `.deb`, `.rpm`… avec ses dépendances ; par défaut), `installer` (programme d'installation (`.run`, `.sh`, `.bin`) et ses arguments), `archive` (archive décompressée dans un dossier), `appImage` (fichier AppImage, avec son entrée de menu), `snap` (snap), `flatpak` (application Flatpak). |
-| `items[].source` | Fichier de l'ordinateur ou adresse https ; identifiant pour un snap ou un Flatpak. |
+| `items[].source` | Fichier de l'ordinateur ou adresse https ; nom d'un paquet des dépôts, identifiant d'un snap ou d'un Flatpak. |
 | `items[].sha256` | Empreinte SHA-256 attendue ; null = aucune vérification. |
 | `items[].copyWholeFolder` | Copie aussi le dossier qui contient le fichier : installateur en plusieurs fichiers. |
 | `items[].arguments` | Arguments du programme d'installation ou du gestionnaire de paquets ; commande lancée dans le dossier pour une archive. |
@@ -824,6 +824,8 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LPKG-110` | Avertissement | Arch : ajout sans mise à jour complète. |
 | `NTL-LPKG-111` | Avertissement | Arch, openSUSE Tumbleweed : correctifs de sécurité seuls demandés. |
 | `NTL-LPKG-112` | Avertissement | Autres langues retirées sans langue choisie : seul l'anglais reste. |
+| `NTL-LPKG-113` | Avertissement | Paquet absent des dépôts, une fois ceux-ci lus (« Rechercher… », `ntlike image search`). |
+| `NTL-LPKG-114` | Avertissement | Logiciel dont le paquet est absent des dépôts lus. |
 | `NTL-LREP-101` | Erreur | Nom de dépôt impossible. |
 | `NTL-LREP-102` | Erreur | Deux dépôts du même nom. |
 | `NTL-LREP-103` | Erreur | Adresse de dépôt ou de miroir absente ou impossible. |

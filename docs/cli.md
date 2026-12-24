@@ -138,6 +138,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`image list`](#ntlike-image-list) | Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX, ou les couches d'une image Linux. | Windows, administrateur ; tous pour Linux |
 | [`image mount`](#ntlike-image-mount) | Monte une image dans un dossier vide. | Windows, administrateur |
 | [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes ou fichiers. | tous |
+| [`image search`](#ntlike-image-search) | Cherche un paquet dans les dépôts d'une image Linux. | tous, avec un [système Linux](#ntlike-linux-status) |
 | [`image unmount`](#ntlike-image-unmount) | Démonte une image, avec (`--commit`) ou sans (`--discard`) ses modifications. | Windows, administrateur |
 | [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
 | [`image remount`](#ntlike-image-remount) | Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage). | Windows, administrateur |
@@ -258,7 +259,7 @@ Le script exporté par `export-script` a ses propres codes :
 Les images Linux se construisent sous Linux : dans WSL 2, sur cet ordinateur ou sur une machine SSH. Sans option, les réglages de
 [`linux set`](#ntlike-linux-set) servent ; ils sont communs avec la fenêtre.
 
-`plan`, `validate`, `build`, `export-script` et `fog capture` acceptent ces options, sans effet sur un preset Windows. `plan`, `validate` et
+`plan`, `validate`, `build`, `export-script`, `image search` et `fog capture` acceptent ces options, sans effet sur un preset Windows. `plan`, `validate` et
 `export-script` n'emploient pas ce système : ils lisent eux-mêmes l'image.
 
 | Option | Description |
@@ -1865,6 +1866,32 @@ ntlike image inventory D:\ISO\ubuntu.iso --path /etc/netplan
 | `state` | État (`installed`, `enabled`…), mode de démarrage d'un service, `inbox` ou `added` pour un pilote ; nature d'un fichier. |
 | `version`, `sizeBytes` | Version et taille. |
 | `detail` | Programme, classe de pilote, nom complet du paquet, `hidden` pour un paquet masqué ; adresse d'un dépôt, valeur d'un réglage, droits d'un fichier. |
+
+### `ntlike image search`
+
+Cherche dans le nom et le résumé des paquets que proposent les dépôts d'une image Linux, tels que le preset les change. Les dépôts sont lus par le
+gestionnaire de paquets de l'image dans le système Linux des constructions, sans rien écrire dans l'image ; la liste est gardée sur l'ordinateur et
+sert aussi aux autres commandes et à l'application, qui signalent alors un nom inconnu. Une image sans système à ouvrir (installeur Debian,
+Anaconda, installeur SUSE) ne montre que les paquets de son support.
+
+| Option | Description |
+|---|---|
+| `-p`, `--preset <FICHIER>` | Preset dont les dépôts sont ajoutés à ceux de l'image. |
+| `--refresh` | Lit de nouveau les dépôts. |
+| `--json` | Sortie JSON. |
+
+Options du système Linux : [Choix du système Linux](#choix-du-système-linux).
+
+```powershell
+ntlike image search D:\ISO\ubuntu.iso libreoffice
+ntlike image search D:\ISO\ubuntu.iso code --preset poste.ntlike.json --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `date`, `count` | Date de la lecture ; nombre de paquets que les dépôts proposent. |
+| `mediaOnly` | `true` si seuls les paquets du support sont connus. |
+| `packages` | Paquets trouvés : `name`, `version`, `section` (section d'un dépôt deb, nom du dépôt ailleurs), `sizeBytes` (une fois installé), `summary`. |
 
 ### `ntlike image unmount`
 

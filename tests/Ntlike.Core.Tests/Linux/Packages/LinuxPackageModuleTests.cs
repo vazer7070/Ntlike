@@ -30,7 +30,7 @@ public class LinuxPackageModuleTests
 
         Assert.Equal(
         [
-            "repositories-remove", "repositories-suites", "repositories-mirror", "repositories-add", "repositories-add", "packages-rules", "packages-files-refused",
+            "repositories-remove", "repositories-suites", "repositories-mirror", "repositories-add", "repositories-add", "packages-rules", "packages-files-refused", "packages-check",
             "packages-remove", "snaps-remove", "flatpaks-remove",
             "packages-upgrade",
             "packages-install", "packages-files", "packages-languages", "snaps-install", "flatpaks-install",
@@ -38,6 +38,44 @@ public class LinuxPackageModuleTests
             "repositories-finish", "kernel-initramfs", "packages-remove-last",
         ],
         steps.Select(s => s.Name));
+    }
+
+    /// <summary>Tous les noms sont contrôlés avant les longues étapes ; un fichier ajouté peut porter le nom demandé, un logiciel ne bloque rien.</summary>
+    [Theory]
+    [InlineData(false, "package htop optional cowsay")]
+    [InlineData(true, "optional htop optional cowsay")]
+    public void Names_are_checked_before_the_long_steps(bool hasFiles, string expected)
+    {
+        var script = Script("packages-check", l =>
+        {
+            l.Packages.Install.Add("htop");
+            l.Software.Items.AddRange([new() { Source = "cowsay" }, new() { Source = "htop" }, new() { Source = "/srv/outil.deb" }, new() { Source = "tard", Moment = LinuxMoment.FirstBoot }]);
+            if (hasFiles)
+            {
+                l.Packages.Files.Add("/srv/htop_1_amd64.deb");
+            }
+        });
+
+        Assert.Contains("set -- " + expected + "\n", script);
+        Assert.DoesNotContain(Steps(l => l.Packages.InstallGroups.Add("gnome")), s => s.Name == "packages-check");
+    }
+
+    [Theory]
+    [InlineData("cowsay", true)]
+    [InlineData("python3.12", true)]
+    [InlineData("nginx=1.28.3-2ubuntu1", true)]
+    [InlineData("libc6:i386", true)]
+    [InlineData("outil.deb", false)]
+    [InlineData("outil-1.pkg.tar.zst", false)]
+    [InlineData("{preset}/outil", false)]
+    [InlineData("/srv/outil", false)]
+    [InlineData(@"D:\outil", false)]
+    [InlineData("https://a.example/x", false)]
+    public void A_software_can_be_a_package_of_the_repositories(string source, bool isName)
+    {
+        var script = Script("software-x", l => l.Software.Items.Add(new() { Name = "x", Source = source }));
+
+        Assert.Equal(isName, script.Contains("package=" + source, StringComparison.Ordinal));
     }
 
     [Fact]

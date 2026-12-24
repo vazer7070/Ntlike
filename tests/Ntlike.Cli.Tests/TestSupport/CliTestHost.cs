@@ -7,6 +7,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
@@ -55,6 +56,7 @@ internal sealed class CliTestHost : IDisposable
         Services.AddSingleton<ILinuxHostKeys>(Linux);
         Services.AddSingleton<IWslMachine, NoWslMachine>();
         Services.AddSingleton(_ => new LinuxHostSettingsFile(LinuxSettings.File("settings.json")));
+        Services.AddSingleton(_ => new LinuxPackageIndexStore(LinuxSettings.File("paquets")));
 
         // Aucune connexion : ni catalogue des mises à jour, ni téléchargement.
         Services.AddSingleton<IUpdateCatalog>(Updates);

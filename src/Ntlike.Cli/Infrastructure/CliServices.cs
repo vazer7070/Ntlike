@@ -14,6 +14,7 @@ using Ntlike.Core.Inventory;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -74,6 +75,8 @@ public static class CliServices
         services.AddSingleton<LinuxSessions>();
         services.AddSingleton<ILinuxRootReader, LinuxRootReader>();
         services.AddSingleton<LinuxInventory>();
+        services.AddSingleton(_ => new LinuxPackageIndexStore(LinuxPackageIndexStore.DefaultFolder));
+        services.AddSingleton<LinuxPackageIndexReader>();
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<PlanRunner>();
         services.AddSingleton<DeploymentArtifacts>();
