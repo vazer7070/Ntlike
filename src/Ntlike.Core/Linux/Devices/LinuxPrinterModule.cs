@@ -220,7 +220,7 @@ public sealed partial class LinuxPrinterModule : LinuxModule
                 context.Warn("NTL-LDEV-112", path + ".signIn", "Compte sans effet avec ce protocole.");
             }
         }
-        else if (printer.SignIn == LinuxPrinterSignIn.Kerberos && !context.Options.Domain.Enabled)
+        else if (printer.SignIn == LinuxPrinterSignIn.Kerberos && !context.Options.Domain.HasKerberos)
         {
             context.Warn("NTL-LDEV-113", path + ".signIn", "Ticket Kerberos demandé sans jonction à un domaine.");
         }

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
@@ -28,6 +29,8 @@ internal sealed class UnattendHost : IDisposable
             services.AddSingleton<ISecretProtector>(new ReversingProtector(canProtect));
             services.AddSingleton<ISrvLookup>(Dns);
             services.AddSingleton<ITcpProbe>(Tcp);
+            services.AddSingleton<ILdapProbe>(Ldap);
+            services.AddSingleton<IServerPageReader>(Pages);
         });
         Host.Session.LoadPreset(preset ?? new Preset(), @"D:\Presets\postes.ntlike.json");
         Host.Session.Settings.WorkspaceRoot = @"C:\NTLike";
@@ -44,6 +47,10 @@ internal sealed class UnattendHost : IDisposable
     public FakeDns Dns { get; } = new();
 
     public FakeTcp Tcp { get; } = new();
+
+    public FakeLdap Ldap { get; } = new();
+
+    public FakePages Pages { get; } = new();
 
     public ProjectSession Session => Host.Session;
 
@@ -132,4 +139,36 @@ internal sealed class FakeTcp : ITcpProbe
 
     public Task<TimeSpan?> ConnectAsync(string host, int port, CancellationToken cancellationToken = default) =>
         Task.FromResult(Reachable.Contains(host) ? TimeSpan.FromMilliseconds(3) : (TimeSpan?)null);
+}
+
+/// <summary>Serveurs LDAP d'essai : le compte trouvé, ou le refus, par nom.</summary>
+internal sealed class FakeLdap : ILdapProbe
+{
+    public Dictionary<string, object?> Servers { get; } = [];
+
+    /// <summary>Refus de StartTLS.</summary>
+    public LdapProbeException? EncryptionFailure { get; set; }
+
+    public List<LdapQuestion> Questions { get; } = [];
+
+    public Task<LdapAnswer> AskAsync(LdapQuestion question, CancellationToken cancellationToken = default)
+    {
+        Questions.Add(question);
+        return Servers.GetValueOrDefault(question.Server.Host, new LdapProbeException("pas de réponse (port 389)")) switch
+        {
+            LdapProbeException refusal => Task.FromException<LdapAnswer>(refusal),
+            var user => Task.FromResult(new LdapAnswer(question.StartTls || question.Server.IsTls, (string?)user)),
+        };
+    }
+
+    public Task CheckEncryptionAsync(LdapQuestion question, CancellationToken cancellationToken = default) =>
+        EncryptionFailure is null ? Task.CompletedTask : Task.FromException(EncryptionFailure);
+}
+
+/// <summary>Pages des serveurs d'essai.</summary>
+internal sealed class FakePages : IServerPageReader
+{
+    public Dictionary<string, byte[]> Contents { get; } = [];
+
+    public Task<byte[]?> ReadAsync(Uri address, CancellationToken cancellationToken = default) => Task.FromResult(Contents.GetValueOrDefault(address.ToString()));
 }

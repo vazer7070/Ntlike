@@ -24,18 +24,22 @@
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <StackPanel>
-          <TextBlock Text="Jonction" Style="{StaticResource LabelText}" />
-          <ComboBox ItemsSource="{Binding Methods}" DisplayMemberPath="Label" SelectedItem="{Binding Method}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Jonction" />
+          <TextBlock Text="Annuaire" Style="{StaticResource LabelText}" />
+          <ComboBox ItemsSource="{Binding Directories}" DisplayMemberPath="Label" SelectedItem="{Binding Directory}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Annuaire" />
+          <post:FieldIssueLine DataContext="{Binding DirectoryIssue.Issue}" />
         </StackPanel>
-        <StackPanel Grid.Column="2" Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
-          <StackPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
-            <TextBlock Text="Moment" Style="{StaticResource LabelText}" />
-            <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Times}" SelectedValue="{Binding When}" AutomationProperties.Name="Moment" />
-            <post:FieldIssueLine DataContext="{Binding WhenIssue.Issue}" />
+        <StackPanel Grid.Column="2" Visibility="{Binding IsEnabled, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Jonction" Style="{StaticResource LabelText}" />
+            <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Methods}" SelectedValue="{Binding Method}" AutomationProperties.Name="Jonction" />
+          </StackPanel>
+          <StackPanel Visibility="{Binding IsLdap, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Vérification des mots de passe" Style="{StaticResource LabelText}" />
+            <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding SignIns}" SelectedValue="{Binding SignIn}" AutomationProperties.Name="Vérification des mots de passe" />
           </StackPanel>
         </StackPanel>
       </Grid>
-      <StackPanel Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
+      <StackPanel Visibility="{Binding IsEnabled, Converter={StaticResource BoolToVisibility}}">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -50,7 +54,7 @@
               </Grid.ColumnDefinitions>
               <post:TextFieldView DataContext="{Binding DomainName}" />
               <Button Grid.Column="1" Content="{Binding TestText}" Margin="8,30,0,0" VerticalAlignment="Top" Command="{Binding TestCommand}"
-                      ToolTip="Cherche un contrôleur dans le DNS et ouvre sa connexion LDAP" />
+                      ToolTip="{Binding TestTip}" />
             </Grid>
             <TextBlock DataContext="{Binding TestOutcome}" Text="{Binding Message}" ToolTip="{Binding Detail}" Margin="0,4,0,0"
                        Visibility="{Binding Converter={StaticResource NullToVisibility}}">
@@ -65,18 +69,49 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
-            <post:TextFieldView DataContext="{Binding Account}" />
+            <StackPanel Visibility="{Binding IsLdap, Converter={StaticResource BoolToVisibility}}">
+              <shared:StringListEditorView DataContext="{Binding LdapServers}" Margin="0,14,0,0" />
+              <post:FieldIssueLine DataContext="{Binding LdapServersIssue.Issue}" />
+              <post:TextFieldView DataContext="{Binding SearchBase}" />
+              <post:TextFieldView DataContext="{Binding Reader}" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
+              <post:TextFieldView DataContext="{Binding Account}" />
+            </StackPanel>
             <StackPanel Visibility="{Binding ShowsPassword, Converter={StaticResource BoolToVisibility}}">
               <desk:SecretInputView DataContext="{Binding Password}" />
               <post:FieldIssueLine DataContext="{Binding PasswordIssue.Issue}" />
             </StackPanel>
-            <post:TextFieldView DataContext="{Binding KeytabFile}" />
-            <post:TextFieldView DataContext="{Binding HostName}" />
-            <post:TextFieldView DataContext="{Binding OrganizationalUnit}" />
+            <StackPanel Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
+              <post:TextFieldView DataContext="{Binding KeytabFile}" />
+              <post:TextFieldView DataContext="{Binding HostName}" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsActiveDirectory, Converter={StaticResource BoolToVisibility}}">
+              <post:TextFieldView DataContext="{Binding OrganizationalUnit}" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsLdap, Converter={StaticResource BoolToVisibility}}">
+              <CheckBox Content="Chiffrer avec StartTLS" Style="{StaticResource DetailCheck}" IsChecked="{Binding StartTls}" ToolTip="Pour les adresses ldap://" />
+              <post:FieldIssueLine DataContext="{Binding StartTlsIssue.Issue}" />
+              <CheckBox Content="Vérifier le certificat du serveur" Style="{StaticResource DetailCheck}" IsChecked="{Binding VerifyCertificate}" />
+              <post:FieldIssueLine DataContext="{Binding CertificateIssue.Issue}" />
+              <post:TextFieldView DataContext="{Binding CertificateAuthority}" />
+            </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="2">
-            <shared:StringListEditorView DataContext="{Binding Allow}" Margin="0,8,0,0" />
+            <StackPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Text="Moment" Style="{StaticResource LabelText}" />
+              <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Times}" SelectedValue="{Binding When}" AutomationProperties.Name="Moment" />
+              <post:FieldIssueLine DataContext="{Binding WhenIssue.Issue}" />
+            </StackPanel>
+            <StackPanel Visibility="{Binding IsLdap, Converter={StaticResource BoolToVisibility}}">
+              <post:TextFieldView DataContext="{Binding Realm}" />
+              <post:TextFieldView DataContext="{Binding KerberosServer}" />
+            </StackPanel>
+            <shared:StringListEditorView DataContext="{Binding Allow}" Margin="0,14,0,0" />
             <post:FieldIssueLine DataContext="{Binding AllowIssue.Issue}" />
+            <StackPanel Visibility="{Binding IsLdap, Converter={StaticResource BoolToVisibility}}">
+              <post:TextFieldView DataContext="{Binding AccessFilter}" />
+            </StackPanel>
             <shared:StringListEditorView DataContext="{Binding Administrators}" Margin="0,14,0,0" />
             <post:FieldIssueLine DataContext="{Binding AdministratorsIssue.Issue}" />
             <CheckBox Content="Administrer sans mot de passe" Style="{StaticResource DetailCheck}" IsChecked="{Binding PasswordlessSudo}" />
@@ -96,35 +131,62 @@
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel>
-              <TextBlock Text="Client" Style="{StaticResource LabelText}" />
-              <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Clients}" SelectedValue="{Binding Client}" AutomationProperties.Name="Client" />
-              <post:FieldIssueLine DataContext="{Binding ClientIssue.Issue}" />
-              <post:TextFieldView DataContext="{Binding Server}" />
-              <post:TextFieldView DataContext="{Binding NetbiosDomain}" />
+              <StackPanel Visibility="{Binding IsActiveDirectory, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Client" Style="{StaticResource LabelText}" />
+                <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Clients}" SelectedValue="{Binding Client}" AutomationProperties.Name="Client" />
+                <post:FieldIssueLine DataContext="{Binding ClientIssue.Issue}" />
+                <post:TextFieldView DataContext="{Binding Server}" />
+                <post:TextFieldView DataContext="{Binding NetbiosDomain}" />
+              </StackPanel>
+              <StackPanel Visibility="{Binding IsFreeIpa, Converter={StaticResource BoolToVisibility}}">
+                <post:TextFieldView DataContext="{Binding IpaServer}" />
+                <post:TextFieldView DataContext="{Binding Realm}" />
+                <post:TextFieldView DataContext="{Binding CertificateAuthority}" />
+                <post:TextFieldView DataContext="{Binding AutomountLocation}" />
+              </StackPanel>
+              <StackPanel Visibility="{Binding IsLdap, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="Schéma" Style="{StaticResource LabelText}" />
+                <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Schemas}" SelectedValue="{Binding Schema}" AutomationProperties.Name="Schéma" />
+              </StackPanel>
               <shared:StringListEditorView DataContext="{Binding DnsServers}" Margin="0,14,0,0" />
               <post:FieldIssueLine DataContext="{Binding DnsIssue.Issue}" />
-              <post:TextFieldView DataContext="{Binding JoinArguments}" />
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="12" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <post:TextFieldView DataContext="{Binding RetryCount}" />
-                <post:TextFieldView Grid.Column="2" DataContext="{Binding RetryDelay}" />
-              </Grid>
+              <StackPanel Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel Visibility="{Binding IsActiveDirectory, Converter={StaticResource BoolToVisibility}}">
+                  <post:TextFieldView DataContext="{Binding JoinArguments}" />
+                </StackPanel>
+                <StackPanel Visibility="{Binding IsFreeIpa, Converter={StaticResource BoolToVisibility}}">
+                  <post:TextFieldView DataContext="{Binding IpaArguments}" />
+                </StackPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <post:TextFieldView DataContext="{Binding RetryCount}" />
+                  <post:TextFieldView Grid.Column="2" DataContext="{Binding RetryDelay}" />
+                </Grid>
+              </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="2">
               <post:TextFieldView DataContext="{Binding HomeFolder}" />
               <post:TextFieldView DataContext="{Binding Shell}" />
-              <linux:LinuxTextArea DataContext="{Binding ExtraLines}" MinHeight="120" />
-              <CheckBox Content="Stratégies de groupe de Windows" Style="{StaticResource DetailCheck}" IsChecked="{Binding GroupPolicyAccess}" ToolTip="Droits d'ouverture de session" />
+              <StackPanel Visibility="{Binding IsActiveDirectory, Converter={StaticResource BoolToVisibility}}">
+                <linux:LinuxTextArea DataContext="{Binding ExtraLines}" MinHeight="120" />
+              </StackPanel>
+              <StackPanel Visibility="{Binding HasRules, Converter={StaticResource BoolToVisibility}}">
+                <linux:LinuxTextArea DataContext="{Binding SssdLines}" MinHeight="120" />
+                <CheckBox Content="Règles sudo de l'annuaire" Style="{StaticResource DetailCheck}" IsChecked="{Binding SudoRules}" />
+                <CheckBox Content="Clés SSH de l'annuaire" Style="{StaticResource DetailCheck}" IsChecked="{Binding SshKeys}" />
+              </StackPanel>
+              <CheckBox Content="Stratégies de groupe de Windows" Style="{StaticResource DetailCheck}" Visibility="{Binding IsActiveDirectory, Converter={StaticResource BoolToVisibility}}" IsChecked="{Binding GroupPolicyAccess}" ToolTip="Droits d'ouverture de session" />
               <post:FieldIssueLine DataContext="{Binding PolicyIssue.Issue}" />
-              <CheckBox Content="Numéros d'utilisateurs de l'annuaire" Style="{StaticResource DetailCheck}" IsChecked="{Binding DirectoryIds}" ToolTip="uidNumber et gidNumber" />
-              <CheckBox Content="Inscrire le poste dans le DNS" Style="{StaticResource DetailCheck}" IsChecked="{Binding DynamicDns}" />
-              <CheckBox Content="Heure des contrôleurs de domaine" Style="{StaticResource DetailCheck}" IsChecked="{Binding TimeFromDomain}" />
+              <CheckBox Content="Numéros d'utilisateurs de l'annuaire" Style="{StaticResource DetailCheck}" Visibility="{Binding HasDirectoryIds, Converter={StaticResource BoolToVisibility}}" IsChecked="{Binding DirectoryIds}" ToolTip="uidNumber et gidNumber" />
+              <CheckBox Content="Inscrire le poste dans le DNS" Style="{StaticResource DetailCheck}" Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}" IsChecked="{Binding DynamicDns}" />
+              <CheckBox Content="Heure du domaine" Style="{StaticResource DetailCheck}" Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}" IsChecked="{Binding TimeFromDomain}" />
               <CheckBox Content="Ajouter les paquets nécessaires" Style="{StaticResource DetailCheck}" IsChecked="{Binding InstallPackages}" />
-              <CheckBox Content="Garder le mot de passe de l'ordinateur" Style="{StaticResource DetailCheck}" IsChecked="{Binding KeepPassword}"
+              <CheckBox Content="Accepter un poste déjà inscrit" Style="{StaticResource DetailCheck}" Visibility="{Binding IsFreeIpa, Converter={StaticResource BoolToVisibility}}" IsChecked="{Binding ForceJoin}" />
+              <CheckBox Content="Garder le mot de passe de l'ordinateur" Style="{StaticResource DetailCheck}" Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}" IsChecked="{Binding KeepPassword}"
                         ToolTip="Même image redéployée sur le même poste" />
             </StackPanel>
           </Grid>

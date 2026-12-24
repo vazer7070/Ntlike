@@ -43,7 +43,8 @@ public sealed class LinuxSectionChecker(IPlanInputs inputs)
         var files = options.Network.Connections.Select((p, i) => (p, $"linux.network.connections[{i}]"))
             .Concat(options.Security.Authorities.Select((p, i) => (p, $"linux.security.authorities[{i}]")))
             .Concat(options.Software.Items.Select((s, i) => (LinuxSoftwareFiles.IsFile(s) ? s.Source : string.Empty, $"linux.software.items[{i}].source")))
-            .Append((options.Domain is { Enabled: true, Method: LinuxDomainMethod.Keytab } domain ? domain.KeytabFile ?? string.Empty : string.Empty, "linux.domain.keytabFile"))
+            .Append((options.Domain is { Enabled: true, Method: LinuxDomainMethod.Keytab, Directory: not LinuxDirectory.Ldap } domain ? domain.KeytabFile ?? string.Empty : string.Empty, "linux.domain.keytabFile"))
+            .Append((options.Domain is { Enabled: true, Directory: not LinuxDirectory.ActiveDirectory } directory ? directory.CertificateAuthority ?? string.Empty : string.Empty, "linux.domain.certificateAuthority"))
             .Concat(options.Scripts.Items.Select((s, i) => (string.IsNullOrWhiteSpace(s.Content) ? s.Path ?? string.Empty : string.Empty, $"linux.scripts.items[{i}].path")));
         foreach (var (path, property) in files)
         {

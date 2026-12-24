@@ -6,7 +6,7 @@ using Ntlike.Gui.Tests.Infrastructure;
 
 namespace Ntlike.Gui.Tests.Scenarios;
 
-/// <summary>Page « Domaine » d'une image Linux : avec un compte, hors ligne, puis avec des erreurs.</summary>
+/// <summary>Page « Domaine » d'une image Linux : Active Directory, FreeIPA et LDAP, remplis puis avec des erreurs.</summary>
 internal sealed class LinuxDomainScenarios : IGuiScenarioSource
 {
     public IReadOnlyList<Type> Pages => [typeof(LinuxDomainViewModel)];
@@ -16,6 +16,10 @@ internal sealed class LinuxDomainScenarios : IGuiScenarioSource
         new("linux-domaine", static (host, _) => LinuxNetworkScenarios.Open(host, Filled())),
         new("linux-domaine-hors-ligne", static (host, _) => LinuxNetworkScenarios.Open(host, Offline())),
         new("linux-domaine-erreurs", static (host, _) => LinuxNetworkScenarios.Open(host, Wrong())),
+        new("linux-domaine-aucun", static (host, _) => LinuxNetworkScenarios.Open(host, new Preset { Name = "Postes", System = PresetSystem.Linux })),
+        new("linux-domaine-freeipa", static (host, _) => LinuxNetworkScenarios.Open(host, FreeIpa())),
+        new("linux-domaine-ldap", static (host, _) => LinuxNetworkScenarios.Open(host, Ldap())),
+        new("linux-domaine-ldap-erreurs", static (host, _) => LinuxNetworkScenarios.Open(host, WrongLdap())),
     ];
 
     private static Preset Filled()
@@ -30,6 +34,38 @@ internal sealed class LinuxDomainScenarios : IGuiScenarioSource
         domain.Server = "dc1.contoso.local";
         domain.DnsServers.AddRange(["192.168.1.10", "192.168.1.11"]);
         domain.ExtraLines.AddRange(["ldap_search_base = OU=Siège,DC=contoso,DC=local", "[nss]", "homedir_substring = /home"]);
+        return preset;
+    }
+
+    private static Preset FreeIpa()
+    {
+        var preset = Filled();
+        var domain = preset.Linux.Domain;
+        (domain.Directory, domain.Account, domain.Server) = (LinuxDirectory.FreeIpa, "jonction", null);
+        (domain.CertificateAuthority, domain.AutomountLocation, domain.JoinArguments) = (@"{preset}\ipa.crt", "default", "--ssh-trust-dns");
+        domain.ExtraLines.Clear();
+        return preset;
+    }
+
+    private static Preset Ldap()
+    {
+        var preset = Filled();
+        var domain = preset.Linux.Domain;
+        (domain.Directory, domain.Domain, domain.Account) = (LinuxDirectory.Ldap, string.Empty, "cn=lecture,dc=contoso,dc=local");
+        domain.Ldap.Servers.AddRange(["ldap1.contoso.local", "ldaps://ldap2.contoso.local"]);
+        (domain.Ldap.SearchBase, domain.Ldap.SignIn, domain.Ldap.KerberosServer) = ("dc=contoso,dc=local", LinuxLdapSignIn.Kerberos, "kdc.contoso.local");
+        domain.Realm = "CONTOSO.LOCAL";
+        domain.ExtraLines.Clear();
+        return preset;
+    }
+
+    private static Preset WrongLdap()
+    {
+        var preset = Ldap();
+        var domain = preset.Linux.Domain;
+        (domain.Account, domain.Password, domain.CertificateAuthority) = ("lecture", null, @"{preset}\racine.pfx");
+        domain.Ldap.Servers.Add("http://ldap3");
+        (domain.Ldap.SearchBase, domain.Ldap.StartTls, domain.Ldap.AccessFilter, domain.Realm) = ("contoso", false, "(uid=a*", "CONTOSO LOCAL");
         return preset;
     }
 

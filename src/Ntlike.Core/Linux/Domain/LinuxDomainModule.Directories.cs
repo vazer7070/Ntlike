@@ -245,9 +245,9 @@ public sealed partial class LinuxDomainModule
         {
             CheckLdap(context, domain);
         }
-        else if (context.Image?.Family == LinuxFamily.Arch)
+        else if (context.Image?.Family is LinuxFamily.Arch or LinuxFamily.Suse)
         {
-            context.Warn("NTL-LDOM-125", Root + ".directory", "Arch Linux n'a pas de client FreeIPA dans ses dépôts.", "Ajoutez ipa-client-install à l'image, ou choisissez l'annuaire LDAP avec le domaine Kerberos de FreeIPA.");
+            context.Warn("NTL-LDOM-125", Root + ".directory", "Client FreeIPA absent des dépôts officiels de ce système.", "Ajoutez le dépôt ou le paquet qui a ipa-client-install, ou choisissez l'annuaire LDAP avec le domaine Kerberos de FreeIPA.");
         }
     }
 

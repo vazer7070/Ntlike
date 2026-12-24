@@ -221,6 +221,10 @@ public sealed class LinuxDomainOptions
     /// <summary>Secondes entre deux tentatives.</summary>
     public int RetryDelaySeconds { get; set; } = 30;
 
+    /// <summary>Domaine du DNS ; pour LDAP, celui de la base de recherche quand aucun n'est donné. Vide si rien ne le dit.</summary>
+    [JsonIgnore]
+    public string DnsDomain => Directory == LinuxDirectory.Ldap ? LinuxLdapDirectory.Domain(this) ?? string.Empty : Domain;
+
     /// <summary>Le poste reçoit des tickets Kerberos.</summary>
     [JsonIgnore]
     public bool HasKerberos => Enabled && (Directory != LinuxDirectory.Ldap || Ldap.SignIn == LinuxLdapSignIn.Kerberos);
