@@ -110,7 +110,11 @@ public sealed class LinuxKernelViewModelTests
         Assert.Null(row.Attention);
         Assert.Equal("Fichier introuvable.", page.Drivers.Items[0].Attention?.Message);
 
+        // Un paquet du preset reste visible à côté d'un fichier : il peut être vidé.
         row.Fields.OfType<Ntlike.App.ViewModels.PostSetup.TextFieldViewModel>().First().Text = @"D:\a.ko";
+        Assert.True(package.IsVisible);
+        package.Text = string.Empty;
+        row.Fields.OfType<Ntlike.App.ViewModels.PostSetup.TextFieldViewModel>().First().Text = @"D:\b.ko";
         Assert.False(package.IsVisible);
         page.RecommendedDrivers.IsChecked = true;
         page.Headers.IsChecked = true;

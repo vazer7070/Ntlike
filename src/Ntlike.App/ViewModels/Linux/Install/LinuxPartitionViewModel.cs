@@ -12,6 +12,7 @@ public sealed partial class LinuxPartitionViewModel : ObservableObject
 {
     private readonly LinuxPartition _partition;
     private readonly Action _changed;
+    private readonly TypedTexts _typed = new();
     private string _size;
     private string _disk;
 
@@ -74,21 +75,21 @@ public sealed partial class LinuxPartitionViewModel : ObservableObject
 
     public string? Label
     {
-        get => _partition.Label;
-        set => Set(_partition.Label, Clean(value), v => _partition.Label = v, nameof(Label));
+        get => _typed.Show(_partition.Label);
+        set => Set(_partition.Label, _typed.Keep(value, Clean(value)), v => _partition.Label = v, nameof(Label));
     }
 
     public string? Options
     {
-        get => _partition.Options;
-        set => Set(_partition.Options, Clean(value), v => _partition.Options = v, nameof(Options));
+        get => _typed.Show(_partition.Options);
+        set => Set(_partition.Options, _typed.Keep(value, Clean(value)), v => _partition.Options = v, nameof(Options));
     }
 
     /// <summary>Partition existante : numéro, étiquette ou UUID.</summary>
     public string? Device
     {
-        get => _partition.Device;
-        set => Set(_partition.Device, Clean(value), v => _partition.Device = v, nameof(Device));
+        get => _typed.Show(_partition.Device);
+        set => Set(_partition.Device, _typed.Keep(value, Clean(value)), v => _partition.Device = v, nameof(Device));
     }
 
     /// <summary>Garde son contenu.</summary>
@@ -101,11 +102,11 @@ public sealed partial class LinuxPartitionViewModel : ObservableObject
     /// <summary>Nom du volume logique.</summary>
     public string? VolumeName
     {
-        get => _partition.Name;
-        set => Set(_partition.Name, Clean(value), v => _partition.Name = v, nameof(VolumeName));
+        get => _typed.Show(_partition.Name);
+        set => Set(_partition.Name, _typed.Keep(value, Clean(value)), v => _partition.Name = v, nameof(VolumeName));
     }
 
-    /// <summary>Numéro du disque.</summary>
+    /// <summary>Numéro du disque ; vide : le premier.</summary>
     public string Disk
     {
         get => _disk;
@@ -113,10 +114,18 @@ public sealed partial class LinuxPartitionViewModel : ObservableObject
         {
             if (SetProperty(ref _disk, value ?? string.Empty))
             {
-                Write(_partition.Disk, int.TryParse(_disk.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var disk) && disk > 0 ? disk : 1, v => _partition.Disk = v);
+                if (TryReadDisk(_disk, out var disk))
+                {
+                    Write(_partition.Disk, disk, v => _partition.Disk = v);
+                }
+
+                OnPropertyChanged(nameof(IsDiskInvalid));
             }
         }
     }
+
+    /// <summary>Saisie illisible : la partition garde son disque.</summary>
+    public bool IsDiskInvalid => !TryReadDisk(_disk, out _);
 
     public string Lvm
     {
@@ -142,6 +151,12 @@ public sealed partial class LinuxPartitionViewModel : ObservableObject
 
         megabytes = (int)Math.Round(number);
         return true;
+    }
+
+    private static bool TryReadDisk(string text, out int disk)
+    {
+        disk = 1;
+        return string.IsNullOrWhiteSpace(text) || (int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out disk) && disk > 0);
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

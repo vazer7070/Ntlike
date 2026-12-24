@@ -119,6 +119,22 @@ public sealed class LinuxInstallViewModelTests
         row.Size = string.Empty;
         Assert.Null(list[2].Megabytes);
 
+        // Ce qui est tapé reste dans le champ, une espace à la fin comprise ; le preset garde la valeur nette.
+        (row.Label, row.Options, row.Device, row.VolumeName) = ("mes ", "noatime, ", "/dev/disk ", "srv ");
+        Assert.Equal(("mes ", "noatime, ", "/dev/disk ", "srv "), (row.Label, row.Options, row.Device, row.VolumeName));
+        Assert.True(list[2] is { Label: "mes", Options: "noatime,", Device: "/dev/disk", Name: "srv" });
+
+        // Un numéro illisible laisse la partition sur son disque.
+        row.Disk = "0";
+        Assert.True(row.IsDiskInvalid);
+        Assert.Equal(2, list[2].Disk);
+        row.Disk = "3";
+        Assert.False(row.IsDiskInvalid);
+        Assert.Equal(3, list[2].Disk);
+        row.Disk = string.Empty;
+        Assert.False(row.IsDiskInvalid);
+        Assert.Equal(1, list[2].Disk);
+
         page.Partitions.MoveUpCommand.Execute(row);
         Assert.Equal(["/", "/srv", "/home"], list.Select(p => p.Mount));
         Assert.Same(row, page.Partitions.Rows[1]);
@@ -189,6 +205,12 @@ public sealed class LinuxInstallViewModelTests
         Assert.Equal(2, profile.Partitions.Count);
         Assert.Equal("Le plus grand SSD", row.Kind);
         Assert.Equal("minimal", row.Extra);
+
+        // La table remplie sert encore quand le partitionnement est celui de l'installation principale.
+        Pick(choices[0], null);
+        Assert.Null(profile.Layout);
+        Assert.True(partitions.IsVisible);
+        Pick(choices[0], LinuxDiskLayout.Custom);
         await page.Inspection;
         Assert.Null(fields[1].Issue);
 

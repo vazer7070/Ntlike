@@ -223,17 +223,20 @@ public sealed partial class LinuxInstallViewModel : AdditionPageViewModel
                 "Partitionnement", () => profile.Layout, v =>
                 {
                     profile.Layout = v;
-                    partitions!.IsVisible = v == LinuxDiskLayout.Custom;
+                    partitions!.IsVisible = IsTableShown(profile);
                 },
                 row.NotifyEdited,
                 (null, "Le même"), (LinuxDiskLayout.WholeDisk, "Tout le disque"), (LinuxDiskLayout.Lvm, "Tout le disque, avec LVM"), (LinuxDiskLayout.Custom, "Partitions choisies"), (LinuxDiskLayout.Ask, "Demander")));
-            partitions = row.Add(new LinuxPartitionsViewModel(() => profile.Partitions, row.NotifyEdited) { IsVisible = profile.Layout == LinuxDiskLayout.Custom || profile.Partitions.Count > 0 });
+            partitions = row.Add(new LinuxPartitionsViewModel(() => profile.Partitions, row.NotifyEdited) { IsVisible = IsTableShown(profile) });
             row.Suggest("fileSystem", "Système de fichiers", () => profile.FileSystem, v => profile.FileSystem = v, "Le même").Choices = FileSystem.Choices;
             row.Add(InstallChoice.Of(
                 "À la fin", () => profile.End, v => profile.End = v, row.NotifyEdited, (null, "Pareil"), (LinuxInstallEnd.Restart, "Redémarrer"), (LinuxInstallEnd.ShutDown, "Éteindre"), (LinuxInstallEnd.Wait, "Attendre une touche")));
             row.HostFile("answerFile", "Fichier de réponses complet", () => profile.AnswerFile, v => profile.AnswerFile = v, AnswerFilter);
             row.Block("extra", "Lignes ajoutées aux réponses", () => profile.Extra ?? string.Empty, v => profile.Extra = v.Length == 0 ? null : v);
         });
+
+    /// <summary>Une table remplie sert aussi quand le partitionnement est celui de l'installation principale.</summary>
+    private static bool IsTableShown(LinuxInstallProfile profile) => profile.Layout == LinuxDiskLayout.Custom || profile.Partitions.Count > 0;
 
     public override async Task OnActivatedAsync()
     {

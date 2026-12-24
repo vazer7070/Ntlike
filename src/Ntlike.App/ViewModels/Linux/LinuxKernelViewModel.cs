@@ -163,13 +163,16 @@ public sealed partial class LinuxKernelViewModel : LinuxSectionViewModel<LinuxKe
                 v =>
                 {
                     driver.Path = v ?? string.Empty;
-                    package!.IsVisible = driver.Path.Length == 0;
+                    package!.IsVisible = IsPackageShown(driver);
                 },
                 DriverFilter, folders: true, placeholder: @"{preset}\r8125-9.014.01.tar.bz2");
             package = row.Text("package", "Paquet des dépôts", () => driver.Package, v => driver.Package = v, "nvidia-driver-580");
-            package.IsVisible = driver.Path.Length == 0;
+            package.IsVisible = IsPackageShown(driver);
             row.Check("Chargé dès l'initramfs", () => driver.InInitramfs, v => driver.InInitramfs = v, "Contrôleur de disque, carte réseau d'un démarrage PXE");
         });
+
+    /// <summary>Sans effet à côté d'un fichier, un paquet du preset reste visible.</summary>
+    private static bool IsPackageShown(LinuxDriver driver) => driver.Path.Length == 0 || !string.IsNullOrEmpty(driver.Package);
 
     private RowSource<LinuxModuleOption> OptionSource => new(
         "kernel.moduleOptions", l => l.Kernel.ModuleOptions, o => o.Module, o => o.Options, null,

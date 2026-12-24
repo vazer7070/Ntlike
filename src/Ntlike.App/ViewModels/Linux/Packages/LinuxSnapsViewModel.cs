@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Desktop;
 using Ntlike.App.Services.Linux;
+using Ntlike.App.Services.Registry;
 using Ntlike.App.ViewModels.Desktop;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.Core.Linux;
@@ -26,9 +27,9 @@ public sealed class LinuxSnapsViewModel : LinuxBundleListViewModel
             Actions =
             [
                 new("Ajouter", new RelayCommand(() => Added!.Add([new LinuxSnap()]))),
-                new("Fichiers…", new RelayCommand(() => Added!.Add(services.OpenFiles("Ajouter des snaps", Filter).Select(FromFile)))),
+                new("Fichiers…", new RelayCommand(() => Added!.Add(services.OpenFiles("Ajouter des snaps", Filter).Select(f => FromFile(f, services.Paths))))),
             ],
-            AddPaths = paths => Added!.Add(paths.Where(p => p.EndsWith(".snap", StringComparison.OrdinalIgnoreCase)).Select(services.Paths.ToPortablePath).Select(FromFile)),
+            AddPaths = paths => Added!.Add(paths.Where(p => p.EndsWith(".snap", StringComparison.OrdinalIgnoreCase)).Select(p => FromFile(services.Paths.ToPortablePath(p), services.Paths))),
         };
         Reload();
     }
@@ -84,11 +85,12 @@ public sealed class LinuxSnapsViewModel : LinuxBundleListViewModel
     }
 
     /// <summary>« firefox_4848.snap » : firefox, avec le fichier .assert voisin que « snap download » écrit.</summary>
-    private static LinuxSnap FromFile(string file)
+    private static LinuxSnap FromFile(string file, PresetPathResolver paths)
     {
         var name = file[(file.LastIndexOfAny(['\\', '/']) + 1)..];
-        var assertion = file[..file.LastIndexOf('.')] + ".assert";
-        return new LinuxSnap { Name = name[..name.LastIndexOf('.')].Split('_')[0], File = file, Assertion = File.Exists(assertion) ? assertion : null };
+        var extension = name.LastIndexOf('.') is > 0 and var dot ? name.Length - dot : 0;
+        var assertion = file[..^extension] + ".assert";
+        return new LinuxSnap { Name = name[..^extension].Split('_')[0], File = file, Assertion = File.Exists(paths.TryResolve(assertion)) ? assertion : null };
     }
 }
 

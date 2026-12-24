@@ -9,6 +9,7 @@ namespace Ntlike.App.ViewModels.Linux.Tuning;
 public sealed partial class LinuxSettingRow : ObservableObject
 {
     private readonly Action<LinuxSettingRow, bool, string?> _choose;
+    private readonly TypedTexts _typed = new();
     private string? _searchKey;
 
     /// <param name="choose">Écrit dans le preset si le réglage est appliqué, et sa valeur, puis met la ligne à jour.</param>
@@ -68,10 +69,10 @@ public sealed partial class LinuxSettingRow : ObservableObject
     /// <summary>Valeur saisie ; la saisir applique le réglage.</summary>
     public string Text
     {
-        get => Value ?? string.Empty;
+        get => _typed.Show(Value) ?? string.Empty;
         set
         {
-            var text = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var text = _typed.Keep(value, string.IsNullOrWhiteSpace(value) ? null : value.Trim());
             if (text != Value)
             {
                 _choose(this, true, text);

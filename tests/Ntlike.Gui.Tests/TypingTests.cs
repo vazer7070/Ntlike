@@ -173,9 +173,14 @@ public class TypingTests
         return ($"{property}|{label}", property, label);
     }
 
-    /// <summary>Remplace le texte par une frappe caractère par caractère ; la liaison peut le réécrire à chaque fois.</summary>
+    /// <summary>
+    /// Remplace le texte par une frappe caractère par caractère ; la liaison peut le réécrire à chaque fois. Une pause après une espace laisse
+    /// à une liaison différée le temps d'écrire.
+    /// </summary>
     private static void Type(TextBox box, string text)
     {
+        var binding = box.TemplatedParent is ComboBox owner ? BindingOperations.GetBinding(owner, ComboBox.TextProperty) : BindingOperations.GetBinding(box, TextBox.TextProperty);
+        var pause = binding is { Delay: > 0 and var delay } ? TimeSpan.FromMilliseconds(delay + 50) : TimeSpan.Zero;
         box.Focus();
         box.Text = string.Empty;
         foreach (var character in text)
@@ -185,6 +190,10 @@ public class TypingTests
                 RoutedEvent = TextCompositionManager.TextInputEvent,
             });
             Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
+            if (character == ' ' && pause > TimeSpan.Zero)
+            {
+                WpfHost.Pump(pause);
+            }
         }
     }
 }

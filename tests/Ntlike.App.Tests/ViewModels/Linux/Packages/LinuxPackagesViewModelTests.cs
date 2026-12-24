@@ -244,6 +244,34 @@ public sealed class LinuxPackagesViewModelTests : IDisposable
     });
 
     [Fact]
+    public void Snap_files_bring_their_name_and_their_signature() => UiThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-snaps-").FullName;
+        try
+        {
+            string[] files = [Path.Combine(folder, "code_190.snap"), Path.Combine(folder, "firefox_12.snap"), Path.Combine(folder, "hello")];
+            foreach (var file in files.Append(Path.Combine(folder, "code_190.assert")))
+            {
+                await File.WriteAllTextAsync(file, string.Empty);
+            }
+
+            var page = await OpenAsync();
+            _host.Session.LoadPreset(new Preset { System = PresetSystem.Linux }, Path.Combine(folder, "poste.ntlike.json"));
+            await page.Completion;
+            page.Snaps.Added.AddPaths!(files);
+
+            var separator = OperatingSystem.IsWindows() ? '\\' : '/';
+            Assert.Equal(["code", "firefox", "hello"], Options.Snaps.Install.Select(s => s.Name));
+            Assert.Equal([$"{{preset}}{separator}code_190.assert", null, null], Options.Snaps.Install.Select(s => s.Assertion));
+            Assert.All(Options.Snaps.Install, s => Assert.StartsWith("{preset}", s.File));
+        }
+        finally
+        {
+            TestFolder.Delete(folder);
+        }
+    });
+
+    [Fact]
     public void Flatpaks_and_their_remotes_are_written() => UiThread.Run(async () =>
     {
         var page = await OpenAsync();

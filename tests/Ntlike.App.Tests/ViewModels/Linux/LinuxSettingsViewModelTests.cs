@@ -36,6 +36,7 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         _bench.AssertWritten(() => row.Text = " 12 ");
         Assert.Equal(["security.password-length=12"], Settings.Apply);
         Assert.True(row.IsApplied);
+        Assert.Equal(" 12 ", row.Text);
 
         _bench.AssertWritten(() => row.Text = string.Empty);
         Assert.Equal(["security.password-length"], Settings.Apply);
