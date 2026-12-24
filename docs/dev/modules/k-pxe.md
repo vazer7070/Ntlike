@@ -132,7 +132,7 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 
 | Point | Prouvé par |
 |---|---|
-| iPXE par WDS, avec « / » ou « \ » | BIOS et UEFI : programme, script, `boot.ipxe`, noyau, initrd ; entrée Windows : `pxeboot.n12` ou `wdsmgfw.efi` demandé à WDS |
+| iPXE par WDS, avec « / » ou « \ » | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd ; entrée Windows : `pxeboot.n12` ou `wdsmgfw.efi` demandé à WDS |
 | Publication du WinPE | `FogPublisher` : fichiers identiques une fois relus par HTTP, seconde publication sans écriture, un seul fichier modifié renvoyé |
 | `dhcpd.conf`, `kea-dhcp4.conf`, `dnsmasq-proxy.conf` (à côté d'un autre DHCP) | BIOS (iPXE de QEMU), UEFI x64 (OVMF, PXE puis « UEFI HTTPv4 ») : fichier de démarrage, `default.ipxe`, `boot.php`, menu de FOG avec l'entrée de NTLike |
 | Secure Boot | OVMF avec les clés de Microsoft charge `secureboot/snponly-shimx64.efi`, puis le menu |
