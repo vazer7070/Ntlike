@@ -146,6 +146,13 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-151", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
         }
 
+        if (install.Offline != true && context.Image is { Distribution: "sles" or "sled" or "sles_sap" } suse && IsOnline(suse) && !HasPackages(context.Options))
+        {
+            context.Warn(
+                "NTL-LINS-156", "linux.install.mirror", "Cette image ne porte aucun paquet : SUSE les donne après un enregistrement.",
+                "Donnez un miroir, l'ISO « Full », ou l'enregistrement dans les lignes ajoutées.");
+        }
+
         if (install.Updates == true && context.Image?.Distribution is "sles" or "sled" or "sles_sap" && !IsSupplied(context.Options))
         {
             context.Warn("NTL-LINS-154", "linux.install.updates", "SUSE Linux Enterprise ne reçoit de mises à jour qu'une fois enregistré.");
@@ -175,7 +182,11 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
     /// <summary>Le poste aura des dépôts : un miroir, des dépôts ajoutés ou un enregistrement.</summary>
     private static bool IsSupplied(LinuxOptions options) =>
-        !string.IsNullOrWhiteSpace(options.Install.Mirror) || options.Repositories.Add.Any(r => r is { Enabled: true, BuildOnly: false })
+        HasPackages(options) || options.Repositories.Add.Any(r => r is { Enabled: true, BuildOnly: false });
+
+    /// <summary>L'installeur aura des paquets : un miroir ou un enregistrement.</summary>
+    private static bool HasPackages(LinuxOptions options) =>
+        !string.IsNullOrWhiteSpace(options.Install.Mirror)
         || (options.Install.Extra is { } extra && (extra.Contains("suse_register", StringComparison.Ordinal) || extra.Contains("registrationCode", StringComparison.Ordinal)));
 
     /// <summary>Agama lit aussi des profils Jsonnet et AutoYaST.</summary>

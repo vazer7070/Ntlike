@@ -19,6 +19,27 @@ public sealed class SuseWritersTests
 
     private static XElement Yast(Action<Ntlike.Core.Linux.LinuxOptions> change) => XDocument.Parse(Of(LinuxSamples.Leap15(), change)).Root!;
 
+    /// <summary>Sans ses modules, SUSE Linux Enterprise 15 n'a ni noyau ni système de base ; la source d'installation les porte.</summary>
+    [Theory]
+    [InlineData("sles", "15.6", true, null, null, "basesystem server-applications")]
+    [InlineData("sles", "15.6", true, null, "gnome", "basesystem server-applications desktop-applications")]
+    [InlineData("sled", "15.6", true, null, null, "basesystem desktop-applications")]
+    [InlineData("sles", "15.6", false, "http://serveur/sle15", null, "basesystem server-applications")]
+    [InlineData("sles", "15.6", false, null, null, "")]
+    [InlineData("sles", "12.5", false, "http://serveur/sle12", null, "")]
+    [InlineData("opensuse-leap", "15.6", false, null, null, "")]
+    public void Modules_come_from_the_installation_source(string distribution, string version, bool isFull, string? mirror, string? variant, string expected)
+    {
+        string[] modules = ["Basesystem", "Server-Applications", "Desktop-Applications"];
+        var image = LinuxSamples.Leap15() with { Distribution = distribution, Version = version, Edition = isFull ? "dvd" : "netinst", Folders = isFull ? [.. modules.Select(m => "Module-" + m), "Product-SLES"] : [] };
+        var profile = XDocument.Parse(Of(image, o => { o.Install.Mirror = mirror; o.Install.Variant = variant; })).Root!;
+        XNamespace y = "http://www.suse.com/1.0/yast2ns";
+        var entries = profile.Elements(y + "add-on").Elements(y + "add_on_products").Elements(y + "listentry").ToList();
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(m => "sle-module-" + m), entries.Select(e => e.Element(y + "product")!.Value));
+        Assert.All(entries, e => Assert.Equal("relurl://", e.Element(y + "media_url")!.Value));
+        Assert.All(entries, e => Assert.Contains(e.Element(y + "product_dir")!.Value, modules.Select(m => "/Module-" + m)));
+    }
+
     [Fact]
     public void Agama_receives_the_whole_preset()
     {

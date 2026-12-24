@@ -724,6 +724,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-153` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur d'openSUSE ou de SUSE. |
 | `NTL-LINS-154` | Avertissement | Mises à jour demandées à SUSE Linux Enterprise sans dépôt ni enregistrement. |
 | `NTL-LINS-155` | Avertissement | Micrologiciel choisi pour un installeur qui suit toujours celui du poste (AutoYaST, Agama). |
+| `NTL-LINS-156` | Avertissement | Image de SUSE Linux Enterprise sans paquets, sans miroir ni enregistrement : l'installation s'arrêtera. |
 | `NTL-LINS-160` | Erreur | Volume ZFS demandé pour Arch, qui ne l'a pas dans ses dépôts. |
 | `NTL-LINS-161` | Avertissement | Installation d'Arch sans réseau : l'image ne porte aucun paquet. |
 | `NTL-LINS-162` | Erreur | `extra` n'est pas un objet JSON (archinstall). |

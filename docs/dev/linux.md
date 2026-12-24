@@ -215,6 +215,7 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   AutoYaST : `pre-scripts` écrit `modified.xml`. archinstall : NTLike partitionne et monte, archinstall installe dans `/mnt` (`pre_mounted_config`).
 - Chargeur de démarrage sur un autre disque : Anaconda exige que ce disque soit permis (`ignoredisk`) et porte `biosboot` ou, en UEFI, la partition EFI ; `%pre` les y met sans
   l'ajouter à `clearpart`. Agama : un `drive` de plus, `boot-disk`, sans rien à supprimer. AutoYaST : `boot_custom`.
+- SUSE Linux Enterprise 15 : le noyau et le système de base sont dans `Module-Basesystem`. `add_on_products` le prend à la source d'installation (`relurl://`), support, PXE ou miroir.
 - AutoYaST : `second_stage` est coupé, donc tout ce que YaST remet à cette étape (`do_online_update`, `final_reboot`) se fait dans les `chroot-scripts`. Le dernier,
   `ntlike-end.sh`, retire les copies du profil et attend une touche si `end` le demande.
 - archinstall n'active aucun écran de connexion de lui-même et s'arrête sur un nom qu'il ignore : `greeter` n'a que des noms connus de toutes ses versions depuis 3.0.9.

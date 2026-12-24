@@ -284,11 +284,45 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             answers.Options.Packages.Recommended is { } recommended ? Flag("install_recommended", recommended) : null);
     }
 
-    /// <summary>Dépôts d'un miroir ajoutés à ceux du support.</summary>
-    private static XElement? AddOns(LinuxAnswers answers) =>
-        answers.Install.Offline == true || !string.IsNullOrWhiteSpace(answers.Install.Mirror) || AgamaWriter.Mirrors(answers) is not { Count: > 0 } mirrors
+    /// <summary>Modules de SUSE Linux Enterprise 15 pris à la source d'installation, et dépôts d'un miroir ajoutés à ceux du support.</summary>
+    private static XElement? AddOns(LinuxAnswers answers)
+    {
+        var modules = Modules(answers).Select(m => Map("listentry", E("media_url", "relurl://"), E("product_dir", "/Module-" + m), E("product", "sle-module-" + m.ToLowerInvariant()))).ToList();
+        var mirrors = answers.Install.Offline == true || !string.IsNullOrWhiteSpace(answers.Install.Mirror) ? [] : AgamaWriter.Mirrors(answers);
+        return modules.Count + mirrors.Count == 0
             ? null
-            : Map("add-on", List("add_on_others", mirrors.Select((m, i) => Map("listentry", E("alias", string.Create(CultureInfo.InvariantCulture, $"ntlike-{i + 1}")), E("media_url", m), E("product_dir", "/"), Number("priority", 90)))));
+            : Map(
+                "add-on",
+                modules.Count == 0 ? null : List("add_on_products", modules),
+                mirrors.Count == 0 ? null : List("add_on_others", mirrors.Select((m, i) => Map("listentry", E("alias", string.Create(CultureInfo.InvariantCulture, $"ntlike-{i + 1}")), E("media_url", m), E("product_dir", "/"), Number("priority", 90)))));
+    }
+
+    /// <summary>
+    /// Le produit seul n'a ni noyau ni système de base : ils sont dans les modules, chacun dans son dossier du support « Full » ou de sa copie.
+    /// Sans eux (support « Online »), l'enregistrement les donne.
+    /// </summary>
+    private static IEnumerable<string> Modules(LinuxAnswers answers)
+    {
+        if (answers.Image.Distribution is not ("sles" or "sled" or "sles_sap"))
+        {
+            return [];
+        }
+
+        // SLES 12 n'a pas de modules sur son support.
+        var isCopy = PreseedWriter.Major(answers.Image) >= 15 && answers.Install.Offline != true && !string.IsNullOrWhiteSpace(answers.Install.Mirror);
+        List<string> wanted = ["Basesystem"];
+        if (answers.Image.Distribution != "sled")
+        {
+            wanted.Add("Server-Applications");
+        }
+
+        if (answers.Image.Distribution == "sled" || AgamaWriter.Patterns(answers.Install.Variant).Count > 0)
+        {
+            wanted.Add("Desktop-Applications");
+        }
+
+        return wanted.Where(m => isCopy || answers.Image.Folders.Contains("Module-" + m));
+    }
 
     private static XElement Networking(LinuxAnswers answers)
     {

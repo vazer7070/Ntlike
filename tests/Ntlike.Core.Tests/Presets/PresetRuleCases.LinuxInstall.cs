@@ -81,6 +81,8 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-124 UEFI"] = LinuxRuleCase.Of("NTL-LINS-124", Warning, "install.bootloader", l => Enable(l).Bootloader = "/dev/sdb", LinuxSamples.Leap15()),
         ["LINS-154 enregistrement"] = LinuxRuleCase.Of("NTL-LINS-154", Warning, "install.updates", l => Enable(l).Updates = true, LinuxSamples.Leap15() with { Distribution = "sles" }),
         ["LINS-155 micrologiciel"] = LinuxRuleCase.Of("NTL-LINS-155", Warning, "install.firmware", l => Enable(l).Firmware = Ntlike.Core.Linux.Install.LinuxFirmware.Bios, LinuxSamples.Leap16()),
+        ["LINS-156 paquets, YaST"] = LinuxRuleCase.Of("NTL-LINS-156", Warning, "install.mirror", l => Enable(l), LinuxSamples.Leap15() with { Distribution = "sles", Edition = "netinst" }),
+        ["LINS-156 paquets, Agama"] = LinuxRuleCase.Of("NTL-LINS-156", Warning, "install.mirror", l => Enable(l), LinuxSamples.Leap16() with { Distribution = "sles", Edition = "online" }),
         ["LINS-164 pilotes"] = LinuxRuleCase.Of("NTL-LINS-164", Warning, "install.thirdParty", l => Enable(l).ThirdParty = true, LinuxSamples.Arch()),
         ["LINS-163 bureau"] = LinuxRuleCase.Of("NTL-LINS-163", Warning, "install.variant", l => Enable(l).Variant = "cosmic", LinuxSamples.Arch() with { Version = "2025.08.01" }),
         ["LINS-162 JSON"] = LinuxRuleCase.Of("NTL-LINS-162", Error, "install.extra", l => Enable(l).Extra = "[]", LinuxSamples.Arch()),
