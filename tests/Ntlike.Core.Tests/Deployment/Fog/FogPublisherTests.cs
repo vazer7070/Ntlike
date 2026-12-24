@@ -415,6 +415,7 @@ public sealed class FogPublisherTests : IDisposable
     [Theory]
     [InlineData("FOG_QUICKREG_IMG_ID")]
     [InlineData("FOG_QUICKREG_IMG_WHEN_REG")]
+    [InlineData("FOG_QUICKREG_SYS_NAME")]
     public async Task MissingCriticalSetting_BlocksQuickRegistrationBeforeAnyWrite(string key)
     {
         Fog.Publish.CreateImage = false;
@@ -473,6 +474,50 @@ public sealed class FogPublisherTests : IDisposable
         Fog.Registration.DeployImmediately = true;
         Fog.Menu.DefaultEntry = "fog.local";
         Assert.DoesNotContain(PresetValidator.Validate(_preset), issue => issue.Code == "NTL-FOG-219");
+    }
+
+    [Theory]
+    [InlineData("PC-**-**")]
+    [InlineData("UC{MAC:12}")]
+    [InlineData("pc-{mac}")]
+    [InlineData("  ")]
+    public async Task InvalidRegistrationMask_BlocksTheWholePublicationBeforeWriting(string mask)
+    {
+        FullPreset();
+        Fog.Registration.NameMask = mask;
+
+        var (problems, _) = await CheckAsync();
+        var preview = Assert.Single((await PreviewAsync()).Items);
+        var actual = Assert.Single((await PublishAsync()).Items);
+
+        Assert.Equal((FogPublishKind.Registration, Failed), (actual.Kind, actual.Outcome));
+        Assert.Equal(preview.Error, actual.Error);
+        Assert.Equal($"{actual.Title} : {actual.Error}", Assert.Single(problems));
+        Assert.Empty(_server.Writes);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Registration_CreatesTheRequestedCounterAndPreservesTheServerValue(int first)
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "PC-***";
+        Fog.Registration.NextNumber = first;
+
+        await PublishAsync();
+        var profile = _server.Named("regprofile", "Poste standard");
+        Assert.Equal(first, (int)profile["nextNumber"]!);
+        profile["nextNumber"] = 83;
+        Fog.Registration.NameMask = "ABC-***";
+        _server.Writes.Clear();
+        var preview = (await PreviewAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration);
+        Assert.Contains(preview.Notes, note => note.Contains("83", StringComparison.Ordinal));
+        Assert.Empty(_server.Writes);
+        await PublishAsync();
+        var updated = _server.Named("regprofile", "Poste standard");
+        Assert.Equal("ABC-***", updated["mask"]!.ToString());
+        Assert.Equal(83, (int)updated["nextNumber"]!);
     }
 
     [Fact]
