@@ -370,6 +370,10 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
         [Description("Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable.")]
         public string[] Columns { get; set; } = [];
 
+        [CommandOption("--mac-prefix <PRÉFIXE>")]
+        [Description("Impose un nom composé de 1 à 3 lettres puis des 12 chiffres hexadécimaux de la MAC unique.")]
+        public string? MacNamePrefix { get; set; }
+
         [CommandOption("--update")]
         [Description("Met à jour les hôtes déjà enregistrés.")]
         public bool Update { get; set; }
@@ -392,6 +396,7 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
 
         public override ValidationResult Validate() =>
             !File.Exists(CsvPath) ? ValidationResult.Error($"Fichier introuvable : {CsvPath}")
+            : MacNamePrefix is not null && !FogHostImportOptions.IsValidMacNamePrefix(MacNamePrefix) ? ValidationResult.Error("--mac-prefix attend de 1 à 3 lettres de A à Z.")
             : Columns.FirstOrDefault(c => ParseColumn(c) is null) is { } invalid ? ValidationResult.Error($"--column attend CHAMP=COLONNE : « {invalid} ».")
             : base.Validate();
     }
@@ -412,7 +417,14 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
         var rows = await FogHostImporter.CheckAsync(
             client,
             csv,
-            new FogHostImportOptions { Mapping = Mapping(csv, settings.Columns), UpdateExisting = settings.Update, DefaultImageId = image?.Id, Groups = settings.Groups },
+            new FogHostImportOptions
+            {
+                Mapping = Mapping(csv, settings.Columns),
+                UpdateExisting = settings.Update,
+                MacNamePrefix = settings.MacNamePrefix,
+                DefaultImageId = image?.Id,
+                Groups = settings.Groups,
+            },
             cancellationToken).ConfigureAwait(false);
         var changes = rows.Count(r => r.Action is FogHostImportAction.Create or FogHostImportAction.Update);
         if (FogHostImporter.DescribeIgnored(rows) is { } ignored)

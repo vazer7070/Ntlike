@@ -92,6 +92,12 @@ La post-installation s'exécute sur la machine de référence, pas sur les poste
 **Postes** liste les hôtes de FOG. Cocher plusieurs lignes, puis **Modifier…** ou **Lancer une tâche…** les traite ensemble ; seuls les champs
 remplis sont écrits.
 
+Pour nommer les postes d’après l’inventaire, renseigner **Préfixe du nom par MAC** avec `UC` puis cliquer sur **Vérifier**.
+Une ligne avec `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`. Utiliser une seule MAC stable par poste, par exemple celle de la carte intégrée.
+Écarter les docks partagés. Une adresse répétée invalide toutes les lignes qui la contiennent dans ce mode.
+Si le fichier indique un nom différent ou si le nom et la MAC ne correspondent pas au même hôte dans FOG, la ligne est refusée.
+Ce réglage concerne l’import CSV. L’inscription PXE d’une machine inconnue conserve ses propres règles.
+
 **Importer…** lit un CSV : séparateur, encodage et colonnes sont reconnus, et **Vérifier** montre chaque ligne avant l'écriture.
 
 ```text

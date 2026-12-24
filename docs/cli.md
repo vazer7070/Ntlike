@@ -1260,15 +1260,21 @@ un avertissement nomme les colonnes et les objets qui ne le sont pas. Code 3 si 
 | `--column <CHAMP=COLONNE>` | Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable. |
 | `--group <GROUPE>` | Groupe ajouté à tous les hôtes, créé s'il manque ; répétable. |
 | `--image <IMAGE>` | Image des lignes qui n'en nomment pas (nom ou numéro). |
+| `--mac-prefix <PRÉFIXE>` | Impose un nom composé de 1 à 3 lettres puis des 12 chiffres hexadécimaux de la MAC unique. |
 | `--update` | Met à jour les hôtes déjà enregistrés. |
 | `--what-if` | Contrôle les lignes, sans rien écrire. |
 | `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
 ntlike fog hosts import postes.csv --preset poste.ntlike.json --what-if
+ntlike fog hosts import inventaire.csv --preset poste.ntlike.json --mac-prefix UC --what-if
 ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12" --update --yes
 ntlike fog hosts import postes.csv --preset poste.ntlike.json --column "nom=Poste" --column mac=2 --yes
 ```
+
+Avec `--mac-prefix UC`, une ligne avec la seule MAC `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`.
+Le nom du CSV, s’il est renseigné, doit correspondre. Les MAC partagées entre plusieurs lignes et les identités
+en conflit dans FOG sont refusées, même avec `--update`. Les autres lignes restent importables.
 
 JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id` et `problem`.
 
