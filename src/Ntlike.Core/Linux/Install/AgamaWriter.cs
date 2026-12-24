@@ -45,8 +45,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             root["hostname"] = new JsonObject { ["static"] = name };
         }
 
-        var layout = Or(identity.KeyboardLayout, "us") + (string.IsNullOrWhiteSpace(identity.KeyboardVariant) ? string.Empty : $"({identity.KeyboardVariant.Trim()})");
-        var (language, zone) = (Or(identity.Language, "en_US.UTF-8"), Or(identity.TimeZone, "Etc/UTC"));
+        var (language, layout, zone) = (AgamaRegion.Language(identity.Language), AgamaRegion.Keyboard(identity.KeyboardLayout, identity.KeyboardVariant), AgamaRegion.Zone(identity.TimeZone));
         root[isFirst ? "localization" : "l10n"] = isFirst
             ? new JsonObject { ["language"] = language, ["keyboard"] = layout, ["timezone"] = zone }
             : new JsonObject { ["locale"] = language, ["keymap"] = layout, ["timezone"] = zone };
@@ -371,6 +370,12 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             scripts.Add((JsonNode)Script("ntlike-updates.sh", Update, true));
         }
 
+        if (answers.IsAlone && answers.Options.Identity.TimeZone?.Trim() is { Length: > 0 } zone && AgamaRegion.Zone(zone) == "UTC")
+        {
+            // Aucune étape ne remettra ce fuseau, qu'Agama ignore.
+            scripts.Add((JsonNode)Script("ntlike-zone.sh", $"ln -sfn -- {LinuxShell.Quote("/usr/share/zoneinfo/" + zone)} /etc/localtime\n", true));
+        }
+
         if (answers.Install.Oem)
         {
             scripts.Add((JsonNode)Script("ntlike-oem.sh", OemScript, true));
@@ -412,7 +417,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             return text.Append("cat >/run/ntlike/hook.sh <<'NTLIKE_HOOK'\n#!/bin/bash\n").Append(Hook).Append("NTLIKE_HOOK\nntl_profile_own ").Append(Profile).Append('\n').ToString();
         }
 
-        text.Append("ntl_profile_product\n");
+        text.Append("ntl_profile_product\nntl_profile_region\n");
         if (!storage.IsAsked)
         {
             text.Append(Disks(answers));

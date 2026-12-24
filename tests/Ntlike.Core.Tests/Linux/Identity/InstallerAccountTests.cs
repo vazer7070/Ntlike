@@ -347,14 +347,4 @@ public sealed class InstallerAccountTests
         change(preset.Linux);
         return new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = Image(image) }).Issues;
     }
-
-    private static string Alone(LinuxImageInfo image, Action<LinuxOptions> change)
-    {
-        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
-        change(preset.Linux);
-        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image };
-        var file = Assert.Single(LinuxAnswerFiles.Generate(new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), new DefaultToolLocator(), new NoPlanInputs()), image));
-        Assert.Empty(file.Writer.Validate(file.Text!, image));
-        return file.Text!;
-    }
 }

@@ -26,6 +26,21 @@ ntl_profile_product() {
     if [ "$(wc -l <<<"$known")" = 1 ]; then ntl_edits+=(-e "s|\"id\": \"$wanted\"|\"id\": \"$known\"|"); fi
 }
 
+# ntl_profile_region : langue et clavier que cet Agama ignore, remplacés : il n'installerait rien. Les étapes de NTLike remettent ceux du preset.
+ntl_profile_region() {
+    local known value
+    known=$(cat /etc/agama.d/locales 2>/dev/null || localectl list-locales 2>/dev/null)
+    value=$(sed -nE 's/.*"(locale|language)": "([^"]*)".*/\2/p' "$ntl_profile" | sed -n 1p)
+    if [ -n "$value" ] && grep -q '^en_US' <<<"$known" && ! grep -qixE -- "${value%%.*}(\.utf-?8)?" <<<"$known"; then
+        ntl_edits+=(-e "s/\"\(locale\|language\)\": \"$value\"/\"\1\": \"en_US.UTF-8\"/")
+    fi
+    known=$(localectl list-keymaps 2>/dev/null)
+    value=$(sed -nE 's/.*"(keymap|keyboard)": "([^"]*)".*/\2/p' "$ntl_profile" | sed -n 1p)
+    if [ -z "$value" ] || ! grep -qx us <<<"$known" || grep -qxF -- "$(tr '(' - <<<"${value%)}")" <<<"$known"; then return; fi
+    if grep -qxF -- "${value%%(*}" <<<"$known"; then value=${value%%(*}; else value=us; fi
+    ntl_edits+=(-e "s/\"\(keymap\|keyboard\)\": \"[^\"]*\"/\"\1\": \"$value\"/")
+}
+
 # ntl_profile_disks NOMBRE DISQUE… : disques choisis, dans l'ordre du preset.
 ntl_profile_disks() {
     local count=$1 number=0 disk
