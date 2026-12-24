@@ -36,20 +36,38 @@ public sealed class LinuxFirewallOptions
     /// <summary>Refuse ce qui arrive sans règle.</summary>
     public bool BlockIncoming { get; set; } = true;
 
+    /// <summary>Refuse ce qui sort sans règle, sauf l'attribution d'adresse et les réponses aux connexions acceptées.</summary>
+    public bool BlockOutgoing { get; set; }
+
     public List<LinuxFirewallRule> Rules { get; set; } = new();
+}
+
+/// <summary>Sens d'une règle du pare-feu, vu du poste.</summary>
+public enum LinuxFirewallDirection
+{
+    /// <summary>Ce qui arrive.</summary>
+    Incoming,
+
+    /// <summary>Ce qui sort.</summary>
+    Outgoing,
 }
 
 /// <summary>Règle du pare-feu.</summary>
 public sealed class LinuxFirewallRule
 {
-    /// <summary>Port, plage (<c>6000-6010</c>) ou service (<c>ssh</c>).</summary>
+    public LinuxFirewallDirection Direction { get; set; }
+
+    /// <summary>Port, plage (<c>6000-6010</c>) ou service (<c>ssh</c>) ; vide avec une adresse = tous.</summary>
     public string Port { get; set; } = string.Empty;
 
     /// <summary>Protocole : <c>tcp</c>, <c>udp</c> ; null = les deux.</summary>
     public string? Protocol { get; set; }
 
-    /// <summary>Origine autorisée (<c>192.168.1.0/24</c>) ; null = toutes.</summary>
+    /// <summary>Adresse ou réseau d'origine (<c>192.168.1.0/24</c>) ; null = tous.</summary>
     public string? Source { get; set; }
+
+    /// <summary>Adresse ou réseau de destination (<c>192.168.1.0/24</c>) ; null = tous.</summary>
+    public string? Destination { get; set; }
 
     /// <summary>Refuse au lieu d'autoriser.</summary>
     public bool Block { get; set; }

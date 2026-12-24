@@ -5093,11 +5093,22 @@
                   "type": "boolean",
                   "default": true
                 },
+                "blockOutgoing": {
+                  "type": "boolean",
+                  "default": false
+                },
                 "rules": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
+                      "direction": {
+                        "enum": [
+                          "incoming",
+                          "outgoing"
+                        ],
+                        "default": "incoming"
+                      },
                       "port": {
                         "type": "string"
                       },
@@ -5108,6 +5119,12 @@
                         ]
                       },
                       "source": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "destination": {
                         "type": [
                           "string",
                           "null"
@@ -5174,6 +5191,66 @@
                 "disabled"
               ],
               "default": "unchanged"
+            }
+          },
+          "additionalProperties": false
+        },
+        "boot": {
+          "type": "object",
+          "properties": {
+            "password": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "background": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "menuTheme": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "logo": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "splashTheme": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "additionalProperties": false
