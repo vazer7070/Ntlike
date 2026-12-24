@@ -190,25 +190,37 @@ public sealed class ArchinstallWriterTests
             return;
         }
 
+        // Les motifs du shell sont évalués dans un répertoire contrôlé, même si le serveur de test a un /dev/sda.
+        using var trial = new LinuxStepTrial();
+        foreach (var device in new[] { "sda", "sda1", "sda12", "sda1-extra", "sdaa", "sdaa1", "sdb", "nvme0n1", "nvme0n1p1", "nvme0n10", "nvme0n10p1" })
+        {
+            trial.WithFile("/dev/" + device);
+        }
+
         var (code, text) = LinuxStepTrial.Bash($$"""
+            cd {{LinuxShell.Quote(trial.Root)}} || exit 1
+            export LC_ALL=C
             for tool in vgchange mdadm sgdisk; do eval "$tool() { trace $tool \"\$@\"; }"; done
             trace() { echo "$*" >&3; }
             wipefs() { trace wipefs "$@"; }
             udevadm() { :; }
-            lsblk() { printf '%s\n' '/dev/sda disk' '/dev/sda1 part' '/dev/md127 raid1' '/dev/mapper/system-root lvm' '/dev/sdb disk' '/dev/sdb1 part' '/dev/md127 raid1'; }
+            lsblk() { printf '%s\n' 'dev/sda disk' 'dev/sda1 part' 'dev/md127 raid1' 'dev/mapper/system-root lvm' 'dev/sdb disk' 'dev/sdb1 part' 'dev/md127 raid1'; }
             vgs() { case $1 in system | system-2) return 0 ;; *) return 5 ;; esac; }
             vgcreate() { trace vgcreate "$@"; }
             exec 3>&1
             {{LinuxShell.Template("install/storage.sh")}}
-            NTL_DISKS='/dev/sda /dev/sdb' NTL_PVS=' /dev/sda1'
+            NTL_DISKS='dev/sda dev/sdb dev/nvme0n1' NTL_PVS=' dev/sda1'
             ntl_storage_clear
             ntl_storage_group system
             ntl_storage_group donnees
             echo "$NTL_GROUP"
             """);
         Assert.Equal(0, code);
-        Assert.StartsWith("vgchange -an\nwipefs -af /dev/md127\nmdadm --stop --scan\nwipefs -af /dev/sda?*\nwipefs -af /dev/sda\n", text, StringComparison.Ordinal);
-        Assert.EndsWith("vgcreate system-3 /dev/sda1\nvgcreate donnees /dev/sda1\ndonnees\n", text, StringComparison.Ordinal);
+        Assert.StartsWith("vgchange -an\nwipefs -af dev/md127\nmdadm --stop --scan\n", text, StringComparison.Ordinal);
+        Assert.Equal(
+            ["dev/md127", "dev/sda1", "dev/sda12", "dev/sda", "dev/sdb", "dev/nvme0n1p1", "dev/nvme0n1"],
+            text.Split('\n').Where(line => line.StartsWith("wipefs -af ", StringComparison.Ordinal)).Select(line => line["wipefs -af ".Length..]));
+        Assert.EndsWith("vgcreate system-3 dev/sda1\nvgcreate donnees dev/sda1\ndonnees\n", text, StringComparison.Ordinal);
     }
 
     /// <summary>« mkfs.xfs » s'arrête sur une étiquette de plus de 12 octets, une fois le disque effacé.</summary>
