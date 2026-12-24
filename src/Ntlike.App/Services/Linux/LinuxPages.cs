@@ -25,6 +25,7 @@ public static class LinuxPages
         ("services", "LSVC", new IssuePage(nameof(LinuxServicesViewModel), "Services")),
         ("network", "LNET", Network),
         ("security", "LSEC", Network),
+        ("boot", "LBOO", Desktop),
         ("desktop", "LDSK", Desktop),
         ("files", "LFIC", new IssuePage(nameof(LinuxFilesViewModel), "Fichiers")),
         ("domain", "LDOM", new IssuePage(nameof(LinuxDomainViewModel), "Domaine")),
@@ -42,7 +43,9 @@ public static class LinuxPages
     public static IssuePage? Find(string section) => All.FirstOrDefault(p => p.Section == section).Page;
 
     /// <summary>Page qui édite une propriété (<c>linux.packages.remove[0]</c>), ou null.</summary>
-    public static IssuePage? FromPath(string path) => IssuePages.IsUnder(path, "linux.image.passphrase") ? Find("output") : All.FirstOrDefault(p => IssuePages.IsUnder(path, "linux." + p.Section)).Page;
+    public static IssuePage? FromPath(string path) => IssuePages.IsUnder(path, "linux.image.passphrase") ? Find("output")
+        : IssuePages.IsUnder(path, "linux.boot.password") ? Network
+        : All.FirstOrDefault(p => IssuePages.IsUnder(path, "linux." + p.Section)).Page;
 
     /// <summary>Page d'un domaine de codes (<c>LPKG</c>), ou null : la source pour l'image, l'espace de travail pour le système Linux.</summary>
     public static IssuePage? FromDomain(string domain) => domain.ToUpperInvariant() switch

@@ -40,6 +40,9 @@ internal sealed class LinuxDesktopScenarios : IGuiScenarioSource
             new() { Key = "/org/gnome/desktop/interface/clock-format", Value = "'24h'", Locked = true },
             new() { Key = "/org/gnome/login-screen/banner-message-text", Value = "Bonjour", LoginScreen = true },
         ]);
+        preset.Linux.Boot.Background = @"{preset}\images\fond.png";
+        preset.Linux.Boot.Logo = @"{preset}\images\logo.svg";
+        preset.Linux.Boot.SplashTheme = @"{preset}\themes\entreprise.rar";
         return preset;
     }
 }

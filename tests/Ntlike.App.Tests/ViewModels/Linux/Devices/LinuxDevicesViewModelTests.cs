@@ -220,5 +220,7 @@ public sealed class LinuxDevicesViewModelTests
     {
         Assert.Equal(nameof(LinuxDesktopViewModel), LinuxPages.FromPath("linux.printers[1].address")?.PageTypeName);
         Assert.Equal(nameof(LinuxNetworkViewModel), LinuxPages.FromPath("linux.shares[0].source")?.PageTypeName);
+        Assert.Equal(nameof(LinuxDesktopViewModel), LinuxPages.FromPath("linux.boot.logo")?.PageTypeName);
+        Assert.Equal(nameof(LinuxNetworkViewModel), LinuxPages.FromPath("linux.boot.password")?.PageTypeName);
     }
 }

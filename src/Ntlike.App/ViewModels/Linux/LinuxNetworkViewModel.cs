@@ -18,6 +18,10 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
     private readonly LinuxSectionCheck _check;
     private readonly IReadOnlyList<StringListEditorViewModel> _texts;
     private readonly IReadOnlyList<TextFieldViewModel> _fields;
+    private readonly AdditionServices _services;
+
+    [ObservableProperty]
+    private SecretInputViewModel _bootPassword;
 
     [ObservableProperty]
     private int _selectedTab;
@@ -25,7 +29,9 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
     public LinuxNetworkViewModel(AdditionServices services, LinuxSectionChecker checker)
         : base(services.Session)
     {
+        _services = services;
         _check = new LinuxSectionCheck(services.Session, checker);
+        _bootPassword = CreateBootPassword();
         Interfaces = new AdditionListViewModel(
             "Cartes", "Adresse automatique", AdditionSource.Of(() => Network.Interfaces, i => new LinuxInterfaceViewModel(i, services)), OnChanged)
         {
@@ -87,6 +93,8 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
         HostsIssue = _check.Slot("linux.network.hosts");
         ConnectionsIssue = _check.Slot("linux.network.connections");
         ExceptionsIssue = _check.Slot("linux.network.proxy.exceptions");
+        BootPasswordIssue = _check.Slot("linux.boot.password");
+        BlockOutgoingIssue = _check.Slot("linux.security.firewall.blockOutgoing");
         RulesIssue = _check.Slot("linux.security.firewall.rules", items: false);
         AllowIssue = _check.Slot("linux.security.ssh.allow");
         PasswordsIssue = _check.Slot("linux.security.ssh.passwordAuthentication");
@@ -159,6 +167,12 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
         set => Set(Security.Firewall.BlockIncoming, value, v => Security.Firewall.BlockIncoming = v);
     }
 
+    public bool BlockOutgoing
+    {
+        get => Security.Firewall.BlockOutgoing;
+        set => Set(Security.Firewall.BlockOutgoing, value, v => Security.Firewall.BlockOutgoing = v);
+    }
+
     public IReadOnlyList<Choice<bool?>> SshStates { get; } = States("Installé et démarré", "Arrêté");
 
     public Choice<bool?> SshState
@@ -213,6 +227,10 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
 
     public IssueSlot RulesIssue { get; }
 
+    public IssueSlot BlockOutgoingIssue { get; }
+
+    public IssueSlot BootPasswordIssue { get; }
+
     public IssueSlot PasswordsIssue { get; }
 
     public IssueSlot AllowIssue { get; }
@@ -246,6 +264,7 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
             field.Reload();
         }
 
+        BootPassword = CreateBootPassword();
         RefreshChoices();
         if (IsActive)
         {
@@ -281,12 +300,15 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
     {
         foreach (var property in new[]
         {
-            nameof(Renderer), nameof(DisableIpv6), nameof(FirewallState), nameof(BlockIncoming), nameof(SshState), nameof(SshPasswords), nameof(SshRoot), nameof(AccessControl),
+            nameof(Renderer), nameof(DisableIpv6), nameof(FirewallState), nameof(BlockIncoming), nameof(BlockOutgoing), nameof(SshState), nameof(SshPasswords), nameof(SshRoot), nameof(AccessControl),
         })
         {
             OnPropertyChanged(property);
         }
     }
+
+    private SecretInputViewModel CreateBootPassword() =>
+        new("Mot de passe du menu de démarrage", _services.Secrets, () => Session.Preset.Linux.Boot.Password, v => Session.Preset.Linux.Boot.Password = v, OnChanged);
 
     private StringListEditorViewModel Texts(string header, Func<List<string>> list, string empty = "Aucun") =>
         new(list, OnChanged, ignoreCase: false) { Header = header, EmptyText = empty };

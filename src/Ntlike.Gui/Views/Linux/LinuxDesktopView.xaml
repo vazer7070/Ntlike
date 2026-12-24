@@ -38,6 +38,7 @@
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <ContentControl Content="{Binding Wallpaper}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <ContentControl Grid.Column="2" Content="{Binding LockScreen}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
@@ -53,6 +54,7 @@
             <ContentPresenter Grid.Row="1" Grid.Column="2" Content="{Binding Theme}" />
             <ContentPresenter Grid.Row="1" Grid.Column="4" Content="{Binding IconTheme}" />
             <ContentPresenter Grid.Row="2" Grid.ColumnSpan="5" Content="{Binding Fonts}" />
+            <ContentControl Grid.Row="3" Grid.ColumnSpan="5" Content="{Binding Boot}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
           </Grid>
         </ScrollViewer>
       </TabItem>

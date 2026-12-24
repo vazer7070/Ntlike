@@ -133,6 +133,14 @@ public class LinuxNetworkViewModelTests
         Check(bench, () => rule.Protocol = rule.Protocols.Single(p => p.Value == "tcp"), l => l.Security.Firewall.Rules[0].Protocol == "tcp");
         Check(bench, () => rule.Source.Text = "192.168.1.0/24", l => l.Security.Firewall.Rules[0].Source == "192.168.1.0/24");
         Check(bench, () => rule.Block = true, l => l.Security.Firewall.Rules[0].Block);
+        Check(bench, () => rule.Direction = LinuxFirewallDirection.Outgoing, l => l.Security.Firewall.Rules[0].Direction == LinuxFirewallDirection.Outgoing);
+        Check(bench, () => rule.Destination.Text = "198.51.100.0/24", l => l.Security.Firewall.Rules[0].Destination == "198.51.100.0/24");
+        Check(bench, () => rule.Port.Text = string.Empty, l => l.Security.Firewall.Rules[0].Port.Length == 0);
+        Assert.Equal(("Tous", "Bloquer en sortie", "TCP, 192.168.1.0/24 → 198.51.100.0/24"), (rule.Name, rule.Kind, rule.Extra));
+        Check(bench, () => page.BlockOutgoing = true, l => l.Security.Firewall.BlockOutgoing);
+
+        Check(bench, () => page.BootPassword.Text = "mot-du-menu", l => l.Boot.Password is { Storage: SecretStorage.Protected });
+        Assert.DoesNotContain("mot-du-menu", PresetSerializer.Save(bench.Preset), StringComparison.Ordinal);
 
         Check(bench, () => page.SshState = page.SshStates.Single(s => s.Value == true), l => l.Security.Ssh.Enabled == true);
         Check(bench, () => page.SshPort.Text = "2222", l => l.Security.Ssh.Port == 2222);
@@ -174,6 +182,31 @@ public class LinuxNetworkViewModelTests
     });
 
     [Fact]
+    public void Les_modeles_de_sortie_et_ce_qu_ils_ferment() => UiThread.Run(async () =>
+    {
+        var preset = Empty();
+        preset.Linux.Security.Firewall.Enabled = true;
+        preset.Linux.Identity.TimeServers.Add("192.0.2.1");
+        var (bench, page) = await OpenAsync(preset);
+        using var _ = bench;
+        page.BlockOutgoing = true;
+        await page.Inspection;
+        Assert.Equal("Fermé en sortie\u00A0: heure", page.BlockOutgoingIssue.Issue?.Message);
+
+        page.Firewall.AddTemplateCommand.Execute(page.Firewall.Templates.Single(t => t.Label == "Sortie : heure (NTP)"));
+        await page.Inspection;
+        Assert.Null(page.BlockOutgoingIssue.Issue);
+
+        page.Firewall.AddTemplateCommand.Execute(page.Firewall.Templates.Single(t => t.Label == "Sortie : bloquer un réseau"));
+        await page.Inspection;
+        var rule = Assert.IsType<LinuxFirewallRuleViewModel>(page.Firewall.Selected);
+        Assert.Equal(IssueSeverity.Error, rule.Port.Issue?.Severity);
+        rule.Destination.Text = "198.51.100.0/24";
+        await page.Inspection;
+        Assert.Null(rule.Attention);
+    });
+
+    [Fact]
     public void Un_autre_preset_remplace_tout() => UiThread.Run(async () =>
     {
         var (bench, page) = await OpenAsync();
@@ -187,6 +220,7 @@ public class LinuxNetworkViewModelTests
         other.Linux.Network.SearchDomains.Add("contoso.com");
         other.Linux.Network.Wifi.Add(new() { Ssid = "Invités", Security = LinuxWifiSecurity.Open });
         other.Linux.Security.Ssh.Port = 2222;
+        other.Linux.Boot.Password = SecretValue.PromptAtBuild();
         bench.Session.LoadPreset(other, null);
         await page.Inspection;
 
@@ -195,6 +229,7 @@ public class LinuxNetworkViewModelTests
         Assert.Equal(string.Empty, page.ProxyUrl.Text);
         Assert.Equal((LinuxNetworkRenderer.Networkd, "2222"), (page.Renderer, page.SshPort.Text));
         Assert.Equal(["contoso.com"], page.SearchDomains.Items);
+        Assert.Equal(SecretKeeping.Prompt, page.BootPassword.Keeping);
         Assert.Equal("Invités", Assert.Single(page.Wifi.Rows).Name);
         Assert.False(bench.Session.IsDirty);
     });
