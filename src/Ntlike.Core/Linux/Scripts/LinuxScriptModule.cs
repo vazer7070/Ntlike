@@ -55,7 +55,7 @@ public sealed class LinuxScriptModule : LinuxModule
 
             if (item.SecretArguments is not null && item.Moment == LinuxScriptMoment.FirstLogin)
             {
-                context.Error("NTL-LSCR-103", path + ".secretArguments", $"Script « {name} » : secret lisible par chaque utilisateur du poste.");
+                context.Warn("NTL-LSCR-103", path + ".secretArguments", $"Script « {name} » : secret lisible par chaque utilisateur du poste.", "Il reste aussi dans l'image et sur le support qu'elle produit.");
             }
 
             if (item.Conditions is not null && item.Moment is not (LinuxScriptMoment.Install or LinuxScriptMoment.FirstBoot))
@@ -101,6 +101,8 @@ public sealed class LinuxScriptModule : LinuxModule
     public override IEnumerable<LinuxStep> Plan(LinuxPlanContext context)
     {
         var login = new List<(string Body, LinuxInput? Input, string Line)>();
+        var loginSecrets = new Dictionary<string, string>(StringComparer.Ordinal);
+        var loginSecretNames = new List<string>();
         for (var i = 0; i < context.Options.Scripts.Items.Count; i++)
         {
             var item = context.Options.Scripts.Items[i];
@@ -113,7 +115,7 @@ public sealed class LinuxScriptModule : LinuxModule
             var name = Name(item, i);
             var (source, input) = Source(context, item, i, number);
             var secrets = new Dictionary<string, string>(StringComparer.Ordinal);
-            var arguments = Arguments(context, item, i, secrets);
+            var arguments = Arguments(context, item, i, item.Moment == LinuxScriptMoment.FirstLogin ? $"SECRET_{number}_" : "SECRET_", secrets);
             var codes = string.Join(' ', (item.SuccessExitCodes.Count == 0 ? [0] : item.SuccessExitCodes).Select(c => (c & 0xFF).ToString(CultureInfo.InvariantCulture)).Distinct());
             var minutes = item.TimeoutMinutes.ToString(CultureInfo.InvariantCulture);
             var file = number + "-" + FileName(item);
@@ -121,6 +123,16 @@ public sealed class LinuxScriptModule : LinuxModule
             if (item.Moment == LinuxScriptMoment.FirstLogin)
             {
                 login.Add(($"{source}\nntl_script_login {LinuxShell.Quote(file)} {minutes} '{codes}' '{(item.ContinueOnError ? "1" : string.Empty)}'{arguments}", input, $"{name} : {line}"));
+                if (secrets.Count > 0)
+                {
+                    loginSecretNames.Add($"Script « {name} »");
+                }
+
+                foreach (var (variable, value) in secrets)
+                {
+                    loginSecrets.Add(variable, value);
+                }
+
                 continue;
             }
 
@@ -160,6 +172,8 @@ public sealed class LinuxScriptModule : LinuxModule
                 Body = string.Join('\n', login.Select(l => l.Body).Append("ntl_script_login_enable")),
                 Lines = login.Select(l => l.Line).ToList(),
                 Inputs = login.Select(l => l.Input).OfType<LinuxInput>().ToList(),
+                Secrets = loginSecrets,
+                SecretNames = loginSecretNames,
             };
         }
     }
@@ -194,10 +208,11 @@ public sealed class LinuxScriptModule : LinuxModule
     }
 
     /// <summary>Arguments en mots bash ; un secret n'y est que le nom d'une variable reçue par l'entrée standard.</summary>
-    private static string Arguments(LinuxPlanContext context, LinuxScriptItem item, int index, Dictionary<string, string> secrets)
+    /// <param name="prefix">Début du nom des variables : les scripts de première session partagent une étape.</param>
+    private static string Arguments(LinuxPlanContext context, LinuxScriptItem item, int index, string prefix, Dictionary<string, string> secrets)
     {
         var words = (LinuxArguments.Split(item.Arguments) ?? []).ToList();
-        if (item.SecretArguments is null || item.Moment == LinuxScriptMoment.FirstLogin)
+        if (item.SecretArguments is null)
         {
             return string.Concat(words.Select(w => " " + LinuxShell.Quote(w)));
         }
@@ -205,14 +220,14 @@ public sealed class LinuxScriptModule : LinuxModule
         var secret = context.Secret(item.SecretArguments, $"Script « {Name(item, index)} »", PresetPath.Index("linux.scripts.items", index) + ".secretArguments") ?? string.Empty;
         if (words.Any(w => w.Contains(SecretMark, StringComparison.Ordinal)))
         {
-            secrets["SECRET_1"] = secret;
-            return string.Concat(words.Select(w => " " + string.Join("\"$SECRET_1\"", w.Split(SecretMark).Select(LinuxShell.Quote))));
+            secrets[prefix + "1"] = secret;
+            return string.Concat(words.Select(w => " " + string.Join($"\"${prefix}1\"", w.Split(SecretMark).Select(LinuxShell.Quote))));
         }
 
         var added = LinuxArguments.Split(secret) ?? [secret];
         for (var i = 0; i < added.Count; i++)
         {
-            secrets[string.Create(CultureInfo.InvariantCulture, $"SECRET_{i + 1}")] = added[i];
+            secrets[string.Create(CultureInfo.InvariantCulture, $"{prefix}{i + 1}")] = added[i];
         }
 
         return string.Concat(words.Select(w => " " + LinuxShell.Quote(w)).Concat(secrets.Keys.Select(k => $" \"${k}\"")));

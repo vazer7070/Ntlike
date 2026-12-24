@@ -13,7 +13,7 @@ internal sealed class LinuxScriptRuleCases : IRuleCaseSource
     {
         ["LSCR-101 vide"] = Case("NTL-LSCR-101", Error, "path", s => s.Content = null),
         ["LSCR-102 guillemet"] = Case("NTL-LSCR-102", Error, "arguments", s => s.Arguments = "'a"),
-        ["LSCR-103 secret lisible"] = Case("NTL-LSCR-103", Error, "secretArguments", s => (s.Moment, s.SecretArguments) = (LinuxScriptMoment.FirstLogin, SecretValue.PromptAtBuild())),
+        ["LSCR-103 secret lisible"] = Case("NTL-LSCR-103", Warning, "secretArguments", s => (s.Moment, s.SecretArguments) = (LinuxScriptMoment.FirstLogin, SecretValue.PromptAtBuild())),
         ["LSCR-104 conditions"] = Case("NTL-LSCR-104", Warning, "conditions", s => s.Conditions = new DeploymentConditions()),
         ["LSCR-110 build"] = Case("NTL-LSCR-110", Warning, "conditions", s => (s.Moment, s.Conditions) = (LinuxScriptMoment.FirstBoot, new DeploymentConditions { MinimumBuild = 22000 })),
         ["LSCR-105 redémarrage"] = Case("NTL-LSCR-105", Warning, "restartAfter", s => s.RestartAfter = RestartBehavior.Always),

@@ -110,7 +110,7 @@ public static partial class PresetValidator
             unused.AddRange(Items(linux.Software?.Items)
                 .Where(s => !s.Item.Enabled || (s.Item is { Moment: LinuxMoment.Image, Kind: not LinuxSoftwareKind.Snap } && Context.LinuxImage?.HasRoot != false)).Select(s => Index(software, s.Index) + "."));
             unused.AddRange(Items(linux.Scripts?.Items)
-                .Where(s => !s.Item.Enabled || s.Item.Moment == LinuxScriptMoment.Build || (s.Item.Moment == LinuxScriptMoment.Image && Context.LinuxImage?.HasRoot != false)).Select(s => Index(scripts, s.Index) + "."));
+                .Where(s => !s.Item.Enabled || s.Item.Moment == LinuxScriptMoment.Build || (s.Item.Moment is LinuxScriptMoment.Image or LinuxScriptMoment.ImageStart && Context.LinuxImage?.HasRoot != false)).Select(s => Index(scripts, s.Index) + "."));
             if (linux.Install is not { Enabled: true })
             {
                 unused.Add("linux.install.");

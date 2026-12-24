@@ -439,7 +439,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `items[].content` | Contenu ; le programme est celui de la première ligne (`#!/usr/bin/python3`), `bash` par défaut. |
 | `items[].path` | Fichier de l'ordinateur ; ignoré si `content` est renseigné. |
 | `items[].arguments` | Arguments, découpés comme par un shell, sans développer variables ni motifs. |
-| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, tels quels, ou s'ajoutent à la fin, découpés. |
+| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, tels quels, ou s'ajoutent à la fin, découpés. Avec `firstLogin`, chaque utilisateur du poste peut les lire. |
 | `items[].conditions` | [Conditions](presets.md#domain-et-postsetup--domaine-et-post-installation) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. `editions` : distribution, version ou variante (`ubuntu`, `ubuntu-24.04`, `workstation`) ; les numéros de build sont propres à Windows. |
 | `items[].restartAfter` | Redémarrage après le script, au premier démarrage seulement : `atEnd` (après toutes les étapes, si l'une d'elles le demande ; par défaut), `whenRequested` (aussitôt, si le script le demande), `always` (aussitôt, sauf si le script échoue ou est ignoré). La suite reprend après le redémarrage. |
 | `items[].needsNetwork` | Le script a besoin d'Internet. |
@@ -820,7 +820,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LREP-111` | Avertissement | Sections demandées pour une image sans dépôt deb. |
 | `NTL-LSCR-101` | Erreur | Script sans contenu ni fichier. |
 | `NTL-LSCR-102` | Erreur | Guillemet ou apostrophe non fermé dans les arguments d'un script. |
-| `NTL-LSCR-103` | Erreur | Arguments secrets d'un script de première session : chaque utilisateur du poste pourrait les lire. |
+| `NTL-LSCR-103` | Avertissement | Arguments secrets d'un script de première session : chaque utilisateur du poste peut les lire. |
 | `NTL-LSCR-104` | Avertissement | Conditions sans effet au moment choisi. |
 | `NTL-LSCR-105` | Avertissement | Redémarrage sans effet au moment choisi. |
 | `NTL-LSCR-106` | Erreur | Délai négatif. |

@@ -65,6 +65,38 @@ public sealed class LinuxScriptModuleTests
         Assert.EndsWith("/01-s.sh install\n", text);
     }
 
+    /// <summary>Les scripts de première session partagent une étape : chaque secret y a sa variable, et chaque session le reçoit.</summary>
+    [Fact]
+    public void Secrets_of_the_first_session_reach_each_user()
+    {
+        const string secret = "S3cr'et du $domaine";
+        var plan = LinuxStepTrial.Plan(l => l.Scripts.Items.AddRange(
+        [
+            new() { Name = "Un", Moment = LinuxScriptMoment.FirstLogin, Content = "printf '%s\\n' \"$@\" >>\"$HOME/vu\"", Arguments = "-p '{secret}'", SecretArguments = SecretValue.FromPlain(secret) },
+            new() { Name = "Deux", Moment = LinuxScriptMoment.FirstLogin, Content = "printf '%s\\n' \"$@\" >>\"$HOME/vu\"", Arguments = "sans secret" },
+            new() { Name = "Trois", Moment = LinuxScriptMoment.FirstLogin, Content = "printf '%s\\n' \"$@\" >>\"$HOME/vu\"", SecretArguments = SecretValue.FromPlain("S3cret 'un deux'") },
+        ]));
+
+        var script = LinuxStepTrial.Scripts(plan).Single(s => s.Name.EndsWith("scripts-first-login", StringComparison.Ordinal));
+        Assert.Equal(
+            [("SECRET_01_1", secret), ("SECRET_03_1", "S3cret"), ("SECRET_03_2", "un deux")],
+            script.Secrets.Select(s => (s.Key, s.Value)).OrderBy(s => s.Key, StringComparer.Ordinal));
+        Assert.DoesNotContain("S3cr", script.Text());
+        Assert.DoesNotContain("S3cr", PlanTextRenderer.Render(plan));
+        Assert.DoesNotContain("un deux", script.Text());
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        LinuxStepTrial.Functions($"NTL_TARGET={trial.Root}\n{string.Concat(script.Secrets.Select(v => $"{v.Key}={LinuxShell.Quote(v.Value)}\n"))}", script.Body);
+        var folder = trial.In("/session");
+        Directory.CreateDirectory(folder);
+        LinuxStepTrial.Functions($"HOME={folder} XDG_STATE_HOME={folder}/etat", $"bash '{trial.In("/usr/local/lib/ntlike/first-login/run")}'");
+        Assert.Equal($"-p\n{secret}\nsans\nsecret\nS3cret\nun deux\n", trial.Read("/session/vu"));
+    }
+
     [Fact]
     public void Failures_name_the_script()
     {
