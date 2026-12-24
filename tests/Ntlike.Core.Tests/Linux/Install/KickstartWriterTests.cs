@@ -142,6 +142,57 @@ public sealed class KickstartWriterTests
         Assert.Empty(Storage(o => o.Install.Disk = "Absent", "bios"));
     }
 
+    /// <summary>Le disque du chargeur rejoint l'installation sans être effacé ; il porte ce dont GRUB a besoin.</summary>
+    [NonWindowsFact]
+    public void Boot_loader_goes_to_its_own_disk()
+    {
+        static Action<LinuxOptions> On(string place, Action<LinuxOptions>? more = null) => o => { o.Install.Disk = "/dev/sdb"; o.Install.Bootloader = place; more?.Invoke(o); };
+        Assert.Equal(
+            """
+            ignoredisk --only-use=sdb,sda
+            zerombr
+            clearpart --all --initlabel --disklabel=gpt --drives=sdb
+            bootloader --boot-drive=sda
+            part biosboot --fstype=biosboot --size=1 --ondisk=sda
+            part / --fstype=ext4 --size=1024 --grow --ondisk=sdb
+
+            """.ReplaceLineEndings("\n"), Storage(On("/dev/sda"), "bios"));
+
+        // La partition EFI déjà sur ce disque sert, sans être formatée.
+        Assert.Contains("--only-use=sdb,nvme0n1\n", Storage(On("nvme0n1p1"), "uefi"), StringComparison.Ordinal);
+        Assert.Contains("part /boot/efi --onpart=nvme0n1p1 --noformat\n", Storage(On("nvme0n1p1"), "uefi"), StringComparison.Ordinal);
+        Assert.Contains("part /boot/efi --fstype=efi --size=512 --ondisk=sda\n", Storage(On("/dev/sda"), "uefi"), StringComparison.Ordinal);
+
+        // Le chargeur sur le deuxième des disques choisis, puis sur un disque hors du RAID.
+        var both = Storage(On("/dev/sda", o => o.Install.MoreDisks.Add("/dev/sda")), "uefi");
+        Assert.Contains("ignoredisk --only-use=sdb,sda\n", both, StringComparison.Ordinal);
+        Assert.Contains("--drives=sdb,sda\nbootloader --boot-drive=sda\npart /boot/efi --fstype=efi --size=512 --ondisk=sda\n", both, StringComparison.Ordinal);
+        var raid = Storage(On("nvme0n1p1", o => { o.Install.MoreDisks.Add("/dev/sda"); o.Install.Raid = LinuxRaid.Raid1; }), "bios");
+        Assert.Contains("--drives=sdb,sda\nbootloader --boot-drive=nvme0n1\npart biosboot --fstype=biosboot --size=1 --ondisk=nvme0n1\npart raid.", raid, StringComparison.Ordinal);
+        Assert.DoesNotContain("@", raid, StringComparison.Ordinal);
+        Assert.Contains("raid /boot/efi --level=RAID1", Storage(On("/dev/sda", o => { o.Install.MoreDisks.Add("/dev/sda"); o.Install.Raid = LinuxRaid.Raid1; }), "uefi"), StringComparison.Ordinal);
+
+        Assert.Empty(Storage(On("/dev/absent"), "bios"));
+        Assert.Contains("bootloader --location=none\n", Storage(On("none"), "bios"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Anaconda refuse un disque de démarrage qui n'a pas la partition EFI.</summary>
+    [NonWindowsFact]
+    public void Boot_disk_follows_the_efi_partition()
+    {
+        static Action<LinuxOptions> With(LinuxPartition efi) => o =>
+        {
+            o.Install.Disk = "/dev/sdb";
+            o.Install.MoreDisks.Add("/dev/sda");
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(efi);
+            o.Install.Partitions.Add(new() { Mount = "/" });
+        };
+        Assert.Contains("bootloader --boot-drive=sda\n", Storage(With(new() { Mount = "/boot/efi", Megabytes = 300, Disk = 2 }), "uefi"), StringComparison.Ordinal);
+        Assert.Contains("bootloader --boot-drive=nvme0n1\n", Storage(With(new() { Mount = "/boot/efi", Device = "/dev/nvme0n1p1", Keep = true }), "uefi"), StringComparison.Ordinal);
+        Assert.Contains("bootloader --boot-drive=nvme0n1\n", Storage(With(new() { Mount = "/boot/efi", Device = "ESP", Keep = true }), "uefi"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Validator_names_the_line_at_fault()
     {
@@ -167,6 +218,10 @@ public sealed class KickstartWriterTests
             var disks = """
                 lsblk() {
                     case "$*" in
+                        *TYPE,PKNAME*/dev/nvme0n1p1) echo 'part nvme0n1' ;;
+                        *TYPE,PKNAME*absent) return 32 ;;
+                        *TYPE,PKNAME*) echo 'disk ' ;;
+                        *PARTTYPE*/dev/sd*) ;;
                         *NAME,SIZE,ROTA*) printf '%s\n' '/dev/sda 500 1 0 disk' '/dev/sdb 250 0 0 disk' '/dev/nvme0n1 900 0 0 disk' '/dev/sdc 1000 1 0 disk' '/dev/sr0 5 1 1 rom' ;;
                         *MOUNTPOINT*/dev/sdc) echo /run/install/repo ;;
                         *PARTTYPE*) echo "${@: -1}p1 c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ;;
@@ -174,6 +229,7 @@ public sealed class KickstartWriterTests
                     esac
                 }
                 udevadm() { :; }
+                blkid() { if [ "$1 $2" = '-L ESP' ]; then echo /dev/nvme0n1p1; else return 2; fi; }
 
                 """;
             using var process = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", (disks + script).ReplaceLineEndings("\n") }, RedirectStandardError = true, RedirectStandardOutput = true })!;

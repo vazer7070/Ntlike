@@ -7,7 +7,7 @@ public static class LinuxInstallSources
 {
     /// <summary>Lignes « adresse suite composants » ; vide si le nom de code de l'image est inconnu.</summary>
     public static IReadOnlyList<string> Of(LinuxImageInfo image, LinuxOptions options) =>
-        Lines(image, options, image?.Distribution == "ubuntu" ? Ubuntu : Major(image) < 12 ? ["main", "contrib", "non-free"] : ["main", "contrib", "non-free", "non-free-firmware"], []);
+        Lines(image, options, (options?.Repositories.Mirror, options?.Repositories.SecurityMirror), image?.Distribution == "ubuntu" ? Ubuntu : Major(image) < 12 ? ["main", "contrib", "non-free"] : ["main", "contrib", "non-free", "non-free-firmware"], []);
 
     /// <summary>Dépôts d'un poste installé sans miroir : l'installeur Debian ne lui laisse que son support.</summary>
     /// <inheritdoc cref="Of"/>
@@ -15,7 +15,7 @@ public static class LinuxInstallSources
     {
         ArgumentNullException.ThrowIfNull(options);
         string[] components = image?.Distribution == "ubuntu" ? Ubuntu : [.. Major(image) < 12 ? ["main"] : new[] { "main", "non-free-firmware" }, .. options.Install.ThirdParty ? ["contrib", "non-free"] : Array.Empty<string>()];
-        return Lines(image, options, components.Union(Words(options.Repositories.Components)), Words(options.Repositories.Suites));
+        return Lines(image, options, LinuxAnswers.MachineMirrors(options), components.Union(Words(options.Repositories.Components)), Words(options.Repositories.Suites));
     }
 
     private static readonly string[] Ubuntu = ["main", "restricted", "universe", "multiverse"];
@@ -24,7 +24,7 @@ public static class LinuxInstallSources
 
     private static IEnumerable<string> Words(IEnumerable<string> values) => values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim());
 
-    private static IReadOnlyList<string> Lines(LinuxImageInfo? image, LinuxOptions options, IEnumerable<string> names, IEnumerable<string> suites)
+    private static IReadOnlyList<string> Lines(LinuxImageInfo? image, LinuxOptions? options, (string? Main, string? Security) mirrors, IEnumerable<string> names, IEnumerable<string> suites)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(options);
@@ -35,11 +35,11 @@ public static class LinuxInstallSources
 
         var isUbuntu = image.Distribution == "ubuntu";
         var isMain = IsMain(image);
-        var own = First(options.Install.Mirror, options.Repositories.Mirror);
+        var own = First(options.Install.Mirror, mirrors.Main);
         var mirror = own ?? Publisher(image);
 
         // Un miroir d'Ubuntu porte aussi la suite de sécurité ; celle de Debian est une autre archive.
-        var security = First(options.Repositories.SecurityMirror) ?? (!isUbuntu ? "http://security.debian.org/debian-security" : own is null && isMain ? "http://security.ubuntu.com/ubuntu" : mirror);
+        var security = First(mirrors.Security) ?? (!isUbuntu ? "http://security.debian.org/debian-security" : own is null && isMain ? "http://security.ubuntu.com/ubuntu" : mirror);
         var isOld = !isUbuntu && PreseedWriter.Major(image) < 11;
         var components = string.Join(' ', names);
         return

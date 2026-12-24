@@ -29,7 +29,7 @@ public sealed class LinuxAnswers
         OwnExtra = First(profile?.Extra);
         OwnHostName = First(profile?.HostName);
         HostName = LinuxAccounts.InstallerHostName(OwnHostName ?? identity.HostName);
-        Account = install.Oem ? null : identity.Accounts.FirstOrDefault(LinuxAccounts.IsOrdinary);
+        Account = IsAskedLater(context.Image, install) ? null : identity.Accounts.FirstOrDefault(LinuxAccounts.IsOrdinary);
         Storage = LinuxStorage.Of(Install, context.Image.Installer);
         Questions = install.Questions.Where(q => !string.IsNullOrWhiteSpace(q)).Select(q => q.Trim()).Distinct(StringComparer.Ordinal).ToList();
     }
@@ -67,6 +67,10 @@ public sealed class LinuxAnswers
     /// <summary>Lignes propres au profil ; null si l'installation prend celles de la principale.</summary>
     internal string? OwnExtra { get; }
 
+    /// <summary>L'utilisateur crée son compte au premier démarrage : demandé, et l'image a un assistant pour le faire.</summary>
+    internal static bool IsAskedLater(LinuxImageInfo? image, LinuxInstallOptions install) =>
+        install.Oem && image?.Installer is not (LinuxInstaller.Subiquity or LinuxInstaller.DebianInstaller or LinuxInstaller.Archinstall);
+
     /// <summary>Compte créé par l'installeur ; null s'il n'y en a pas ou si l'utilisateur le crée au premier démarrage.</summary>
     public LinuxAccount? Account { get; }
 
@@ -76,10 +80,14 @@ public sealed class LinuxAnswers
     /// <summary>Adresse du miroir, ou null.</summary>
     public string? Mirror => MirrorOf(Options);
 
+    /// <summary>Miroirs de <c>linux.repositories</c> que le poste emploie, installeur compris ; aucun s'ils ne servent qu'à la construction.</summary>
+    internal static (string? Mirror, string? Security) MachineMirrors(LinuxOptions options) =>
+        options.Repositories.MirrorBuildOnly ? default : (First(options.Repositories.Mirror), First(options.Repositories.SecurityMirror));
+
     /// <summary>Adresse complète du proxy, ou null.</summary>
     public string? Proxy => ProxyOf(Options);
 
-    internal static string? MirrorOf(LinuxOptions options) => First(options.Install.Mirror, options.Repositories.MirrorBuildOnly ? null : options.Repositories.Mirror);
+    internal static string? MirrorOf(LinuxOptions options) => First(options.Install.Mirror, MachineMirrors(options).Mirror);
 
     internal static string? ProxyOf(LinuxOptions options) =>
         First(options.Install.Proxy, options.Network.Proxy.Url) is { } url ? (url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url) : null;

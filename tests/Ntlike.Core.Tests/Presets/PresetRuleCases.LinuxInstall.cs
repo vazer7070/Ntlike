@@ -68,6 +68,12 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-153 pilotes"] = LinuxRuleCase.Of("NTL-LINS-153", Warning, "install.thirdParty", l => Enable(l).ThirdParty = true, LinuxSamples.Leap16()),
         ["LINS-160 ZFS"] = LinuxRuleCase.Of("NTL-LINS-160", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.Arch()),
         ["LINS-161 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-161", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.Arch()),
+        ["LINS-119 partition"] = LinuxRuleCase.Of("NTL-LINS-119", Warning, "install.bootloader", l => Enable(l).Bootloader = "/dev/nvme0n1p2", LinuxSamples.Leap16()),
+        ["LINS-124 UEFI"] = LinuxRuleCase.Of("NTL-LINS-124", Warning, "install.bootloader", l => Enable(l).Bootloader = "/dev/sdb", LinuxSamples.Leap15()),
+        ["LINS-154 enregistrement"] = LinuxRuleCase.Of("NTL-LINS-154", Warning, "install.updates", l => Enable(l).Updates = true, LinuxSamples.Leap15() with { Distribution = "sles" }),
+        ["LINS-155 micrologiciel"] = LinuxRuleCase.Of("NTL-LINS-155", Warning, "install.firmware", l => Enable(l).Firmware = Ntlike.Core.Linux.Install.LinuxFirmware.Bios, LinuxSamples.Leap16()),
+        ["LINS-164 pilotes"] = LinuxRuleCase.Of("NTL-LINS-164", Warning, "install.thirdParty", l => Enable(l).ThirdParty = true, LinuxSamples.Arch()),
+        ["LINS-163 bureau"] = LinuxRuleCase.Of("NTL-LINS-163", Warning, "install.variant", l => Enable(l).Variant = "cosmic", LinuxSamples.Arch() with { Version = "2025.08.01" }),
         ["LINS-162 JSON"] = LinuxRuleCase.Of("NTL-LINS-162", Error, "install.extra", l => Enable(l).Extra = "[]", LinuxSamples.Arch()),
     };
 

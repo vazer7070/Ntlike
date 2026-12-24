@@ -4,6 +4,7 @@ mkdir -p /run/ntlike
 ntl_profile=''
 ntl_edits=(-e '')
 ntl_moves=()
+ntl_boot=''
 
 # ntl_profile_get FICHIER PARAMÈTRE : profil du support, ou servi à côté du script que nomme ce paramètre du noyau.
 ntl_profile_get() {
@@ -100,12 +101,28 @@ ntl_profile_move() {
     mv -f "$1.moved" "$1"
 }
 
-# ntl_profile_write FICHIER : profil définitif.
+# ntl_profile_boot DISQUE : disque du chargeur de démarrage d'Agama.
+ntl_profile_boot() {
+    if [ -z "$1" ]; then echo 'NTLike : disque du chargeur de démarrage introuvable.'; exit 1; fi
+    ntl_boot=$1
+    ntl_edits+=(-e "s|@BOOTDISK@|$1|g")
+}
+
+# ntl_profile_write FICHIER : profil définitif. Agama refuse un disque nommé deux fois : celui du chargeur rejoint le même disque.
 ntl_profile_write() {
-    cp -- "$ntl_profile" "$1.new"
+    cp -- "$ntl_profile" "$1.new" || return
     set -- "$1" "${ntl_moves[@]}"
     while [ $# -gt 1 ]; do ntl_profile_move "$1.new" "$2" "$3"; set -- "$1" "${@:4}"; done
-    sed "${ntl_edits[@]}" "$1.new" >"$1.edited" && mv -f "$1.edited" "$1" && rm -f "$1.new"
+    sed "${ntl_edits[@]}" "$1.new" >"$1.edited" && mv -f "$1.edited" "$1.new" || return
+    if [ -n "$ntl_boot" ]; then
+        jq '(.storage.drives[] | select(.alias == "boot-disk")) as $boot
+            | if any(.storage.drives[]; .alias != "boot-disk" and .search == $boot.search) then
+                .storage.drives |= (map(select(.alias != "boot-disk"))
+                    | map(if .search == $boot.search then .alias = (.alias // "boot-disk") | .partitions += ($boot.partitions // []) else . end))
+                | .storage.boot.device = first(.storage.drives[] | select(.search == $boot.search) | .alias)
+              else . end' "$1.new" >"$1.boot" && mv -f "$1.boot" "$1.new" || return
+    fi
+    mv -f "$1.new" "$1"
 }
 
 # ntl_profile_own FICHIER : profil de l'utilisateur, avec les étapes de NTLike après ses propres scripts.

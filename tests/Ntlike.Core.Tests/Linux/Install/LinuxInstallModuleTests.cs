@@ -213,6 +213,45 @@ public sealed class LinuxInstallModuleTests
         Assert.Equal(["linux-open", "linux-pool", "linux-iso", "linux-check", "linux-close"], plan.Steps.Select(s => s.Id.Split(':')[1]));
     }
 
+    /// <summary>Un support qui porte ses paquets en prend aussi sur le réseau quand c'est demandé.</summary>
+    [Fact]
+    public void Network_packages_join_those_of_the_media()
+    {
+        static void Change(LinuxOptions o) { Account(o); o.Install.Offline = false; }
+        var alma = Of(LinuxSamples.AlmaLinux(), Change);
+        Assert.Contains("repo --name=ntlike-baseos --mirrorlist=https://mirrors.almalinux.org/mirrorlist/10/baseos\n", alma, StringComparison.Ordinal);
+        Assert.Contains("https://download.opensuse.org/update/leap/15.6/sle/", Of(LinuxSamples.Leap15(), Change), StringComparison.Ordinal);
+        Assert.Contains(Content(LinuxSamples.Leap16(), Change).Entries.SelectMany(e => e.Parameters), p => p.StartsWith("inst.install_url=https://download.opensuse.org/distribution/leap/16.1/", StringComparison.Ordinal));
+    }
+
+    /// <summary>Un miroir de construction n'est ni dans les réponses, ni au démarrage, ni dans une étape faite sur le poste.</summary>
+    [Fact]
+    public void Build_mirror_never_reaches_the_computer()
+    {
+        Assert.All(EveryImage(), image =>
+        {
+            void Change(LinuxOptions o)
+            {
+                Account(o);
+                o.Install.Enabled = true;
+                o.Install.Updates = true;
+                o.Install.Offline = false;
+                o.Repositories.Mirror = "http://miroir.lan/depot/";
+                o.Repositories.SecurityMirror = "http://miroir.lan/securite";
+                o.Repositories.MirrorBuildOnly = true;
+            }
+
+            var work = Collect(image, Change);
+            var steps = work.Install.Concat(work.Targets.SelectMany(t => t.Steps).Where(s => !image.HasRoot || s.Name == "first-boot"));
+            var texts = work.Content.Files.Select(f => f.Content).Concat(work.Content.Entries.SelectMany(e => e.Parameters)).Concat(steps.SelectMany(s => s.Arguments.Append(s.Body)));
+            Assert.All(texts, t => Assert.DoesNotContain("miroir.lan", t ?? string.Empty, StringComparison.Ordinal));
+        });
+        var options = new LinuxOptions();
+        options.Repositories.Mirror = "http://miroir.lan/ubuntu";
+        options.Repositories.MirrorBuildOnly = true;
+        Assert.StartsWith("http://miroir.lan/ubuntu focal", LinuxInstallSources.Of(LinuxSamples.UbuntuLegacy(), options)[0], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Untouched_pool_is_left_alone()
     {

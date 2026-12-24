@@ -124,6 +124,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(install);
         CheckCommon(context, install, ["zfs"]);
+        CheckPlace(context, install);
         if (!string.IsNullOrWhiteSpace(install.Extra) && AnswerJson.Parse(install.Extra) is null)
         {
             context.Error("NTL-LINS-152", "linux.install.extra", "Ajout illisible : Agama attend un objet JSON.");
@@ -141,9 +142,19 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Error("NTL-LINS-150", "linux.install.fileSystem", $"L'installeur d'openSUSE et de SUSE ne sait pas créer de volume {name}.");
         }
 
-        if (install.Offline == true && context.Image is { Edition: "online" or "netinst" })
+        if (install.Offline == true && context.Image is { } media && IsOnline(media))
         {
             context.Warn("NTL-LINS-151", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
+        }
+
+        if (install.Updates == true && context.Image?.Distribution is "sles" or "sled" or "sles_sap" && !IsSupplied(context.Options))
+        {
+            context.Warn("NTL-LINS-154", "linux.install.updates", "SUSE Linux Enterprise ne reçoit de mises à jour qu'une fois enregistré.");
+        }
+
+        if (install.Firmware != LinuxFirmware.Automatic)
+        {
+            context.Warn("NTL-LINS-155", "linux.install.firmware", "Partitions de démarrage : l'installeur suit toujours le micrologiciel du poste.");
         }
 
         if (install.ThirdParty)
@@ -151,6 +162,22 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-153", "linux.install.thirdParty", "L'installeur d'openSUSE et de SUSE n'a ni pilotes propriétaires ni codecs.", "Ajoutez le dépôt Packman ou celui du constructeur et les paquets voulus dans le preset.");
         }
     }
+
+    /// <summary>Anaconda et Agama installent le chargeur sur un disque entier.</summary>
+    internal static void CheckPlace(LinuxCheckContext context, LinuxInstallOptions install)
+    {
+        if (KickstartStorage.IsPartition(KickstartStorage.Place(install)))
+        {
+            context.Warn("NTL-LINS-119", "linux.install.bootloader", "Chargeur de démarrage sur une partition : son disque sera employé.");
+        }
+    }
+
+    private static bool IsOnline(LinuxImageInfo image) => image.Edition is "online" or "netinst";
+
+    /// <summary>Le poste aura des dépôts : un miroir, des dépôts ajoutés ou un enregistrement.</summary>
+    private static bool IsSupplied(LinuxOptions options) =>
+        !string.IsNullOrWhiteSpace(options.Install.Mirror) || options.Repositories.Add.Any(r => r is { Enabled: true, BuildOnly: false })
+        || (options.Install.Extra is { } extra && (extra.Contains("suse_register", StringComparison.Ordinal) || extra.Contains("registrationCode", StringComparison.Ordinal)));
 
     /// <summary>Agama lit aussi des profils Jsonnet et AutoYaST.</summary>
     public override bool Reads(string path) => Path.GetExtension(path) is not (".jsonnet" or ".xml" or ".erb");
@@ -243,10 +270,10 @@ public sealed class AgamaWriter : LinuxAnswerWriter
     internal static List<string> Packages(LinuxAnswers answers) =>
         [.. new[] { answers.Content.InstalledKernel, answers.Install.Oem ? "jeos-firstboot" : null }.OfType<string>().Where(p => p.Length > 0)];
 
-    /// <summary>Dépôts du miroir demandé, à la place de ceux de l'installeur.</summary>
+    /// <summary>Dépôts du miroir demandé, à la place de ceux de l'installeur ; ceux de la distribution pour un support qui se passerait du réseau.</summary>
     internal static List<string> Mirrors(LinuxAnswers answers) =>
-        !string.IsNullOrWhiteSpace(answers.Install.Mirror) || !string.IsNullOrWhiteSpace(answers.Options.Repositories.Mirror)
-            ? RpmMediaPool.Repositories(answers.Image, answers.Options)
+        answers.Mirror is not null || (answers.Install.Offline == false && !IsOnline(answers.Image))
+            ? RpmMediaPool.Repositories(answers.Image, answers.Mirror is null ? new LinuxOptions() : answers.Options)
                 .Where(r => string.IsNullOrWhiteSpace(answers.Install.Mirror) || r.Name == "install")
                 .Select(r => r.Address.Replace("$releasever", answers.Image.Version ?? string.Empty, StringComparison.Ordinal).Replace("$basearch", RpmMediaPool.Architecture(answers.Image), StringComparison.Ordinal))
                 .ToList()
@@ -341,7 +368,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         var scripts = new JsonArray(Script("ntlike.sh", Hook, false));
         if (answers.Install.Updates == true)
         {
-            scripts.Add((JsonNode)Script("ntlike-updates.sh", "zypper --non-interactive update --no-confirm || true\n", true));
+            scripts.Add((JsonNode)Script("ntlike-updates.sh", Update, true));
         }
 
         if (answers.Install.Oem)
@@ -361,6 +388,9 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
     /// <summary>Étapes du support, puis retour sans erreur : un échec est noté dans le système installé.</summary>
     internal static string Hook => "export NTL_ROOT=/mnt\n" + LinuxShell.Template("install/media.sh");
+
+    /// <summary>Mises à jour des paquets installés, dans le système en place.</summary>
+    internal const string Update = "zypper --non-interactive update --no-confirm || true\n";
 
     /// <summary>Questions du premier démarrage : langue, clavier, mot de passe.</summary>
     internal const string OemScript = "mkdir -p /var/lib/YaST2\n: >/var/lib/YaST2/reconfig_system\nsystemctl enable jeos-firstboot.service\n";
@@ -386,6 +416,10 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         if (!storage.IsAsked)
         {
             text.Append(Disks(answers));
+            if (KickstartStorage.Place(answers.Install) is { } place)
+            {
+                text.Append(KickstartStorage.BootDisk).Append(CultureInfo.InvariantCulture, $"ntl_profile_boot \"$(ntl_boot_disk {LinuxShell.Quote(place)})\"\n");
+            }
         }
 
         return text.Append("ntl_profile_write ").Append(Profile).Append('\n').ToString();
@@ -428,9 +462,11 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         // Agama ajoute lui-même les partitions de démarrage du micrologiciel, sauf si le preset en donne la taille.
         var volumes = storage.Volumes.Where(v => !v.IsLogical && v.Kind != LinuxVolumeKind.BiosBoot && (v.Kind != LinuxVolumeKind.Efi || v.Partition is not null || install.EfiMegabytes is not null)).ToList();
         var array = new JsonArray();
+        var (hasBoot, boot) = (KickstartStorage.Place(install) is not null, new JsonArray());
         foreach (var volume in volumes)
         {
-            var place = level is null || volume.Kind == LinuxVolumeKind.Efi ? partitions[volume.Disk] : array;
+            var isMoved = hasBoot && volume.Kind == LinuxVolumeKind.Efi && string.IsNullOrWhiteSpace(volume.Partition?.Device);
+            var place = isMoved ? boot : level is null || volume.Kind == LinuxVolumeKind.Efi ? partitions[volume.Disk] : array;
             place.Add((JsonNode)Volume(volume, volume.IsEncrypted ? passphrase : null, isPartition: true));
         }
 
@@ -464,9 +500,21 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
         var root = new JsonObject
         {
-            ["boot"] = install.Bootloader?.Trim() == "none" ? new JsonObject { ["configure"] = false } : new JsonObject { ["configure"] = true, ["device"] = "disk-1" },
+            ["boot"] = install.Bootloader?.Trim() == "none" ? new JsonObject { ["configure"] = false } : new JsonObject { ["configure"] = true, ["device"] = hasBoot ? "boot-disk" : "disk-1" },
             ["drives"] = new JsonArray([.. disks.Select(d => (JsonNode)Drive(d, partitions[d], storage.KeepsExisting))]),
         };
+        if (hasBoot)
+        {
+            // Disque du chargeur : rien n'y est effacé. « ntl_profile_boot » le réunit à un disque choisi si c'est le même.
+            var drive = new JsonObject { ["search"] = "@BOOTDISK@", ["alias"] = "boot-disk" };
+            if (boot.Count > 0)
+            {
+                drive["partitions"] = boot;
+            }
+
+            root["drives"]!.AsArray().Add((JsonNode)drive);
+        }
+
         if (level is not null)
         {
             root["mdRaids"] = new JsonArray(new JsonObject { ["name"] = "system", ["level"] = level, ["devices"] = AnswerJson.Array(disks.Select(d => string.Create(CultureInfo.InvariantCulture, $"raid-{d}"))), ["partitions"] = array });

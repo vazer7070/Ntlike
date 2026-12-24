@@ -44,6 +44,10 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         {
             root.Add(E("bootloader", E("loader_type", "none")));
         }
+        else if (KickstartStorage.Place(answers.Install) is { } place)
+        {
+            root.Add(Map("bootloader", Map("global", E("boot_custom", place.StartsWith('/') ? place : "/dev/" + place))));
+        }
 
         if (!answers.Storage.IsAsked)
         {
@@ -108,6 +112,11 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(install);
         AgamaWriter.CheckCommon(context, install, ["zfs", "f2fs", "jfs"]);
+        if (install.Firmware != LinuxFirmware.Bios && KickstartStorage.Place(install) is not null)
+        {
+            context.Warn("NTL-LINS-124", "linux.install.bootloader", "En UEFI, le chargeur de démarrage reste sur le disque du système.", "En BIOS, un disque GPT doit avoir une partition de démarrage pour GRUB.");
+        }
+
         if (!string.IsNullOrWhiteSpace(install.Extra) && Extra(install.Extra) is null)
         {
             context.Error("NTL-LINS-152", "linux.install.extra", "Ajout illisible : AutoYaST attend des sections XML.");
@@ -272,8 +281,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             product is null ? null : List("products", [E("product", product)]),
             List("patterns", new[] { "base" }.Concat(patterns).Distinct(StringComparer.Ordinal).Select(p => E("pattern", p))),
             AgamaWriter.Packages(answers) is { Count: > 0 } packages ? List("packages", packages.Select(p => E("package", p))) : null,
-            answers.Options.Packages.Recommended is { } recommended ? Flag("install_recommended", recommended) : null,
-            answers.Install.Updates is { } updates ? Flag("do_online_update", updates) : null);
+            answers.Options.Packages.Recommended is { } recommended ? Flag("install_recommended", recommended) : null);
     }
 
     /// <summary>Dépôts d'un miroir ajoutés à ceux du support.</summary>
@@ -323,7 +331,8 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             Add("uid", account.Uid?.ToString(CultureInfo.InvariantCulture));
             Add("shell", account.Shell);
             Add("home", account.Home);
-            Add("groups", string.Join(',', Values(account.Groups).Concat(account.Administrator ? ["wheel"] : []).Distinct(StringComparer.Ordinal)));
+
+            // Les groupes, qui peuvent manquer, viennent de l'étape « Compte de l'installation ».
             users.Add(user);
 
             void Add(string name, string? value)
@@ -440,6 +449,12 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         }
 
         var chroot = new List<XElement> { Script("ntlike.sh", AgamaWriter.Hook, false) };
+        if (install.Updates == true)
+        {
+            // « do_online_update » ne servirait qu'à la seconde étape de YaST, qui n'a pas lieu.
+            chroot.Add(Script("ntlike-updates.sh", Repositories(answers) + AgamaWriter.Update, true));
+        }
+
         if (install.Oem)
         {
             chroot.Add(Script("ntlike-oem.sh", AgamaWriter.OemScript, true));
@@ -450,20 +465,49 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             chroot.Add(Script("ntlike-after.sh", after, false));
         }
 
+        chroot.Add(Script(End, install.End == LinuxInstallEnd.Wait ? Clean + Wait : Clean, false));
+
         return Map("scripts", before.Length > 0 ? List("pre-scripts", [Script("ntlike-pre.sh", before.ToString(), null)]) : null, List("chroot-scripts", chroot));
 
         static XElement Script(string name, string text, bool? isInside) => Map(
             "script", isInside is { } inside ? Flag("chrooted", inside) : null, E("filename", name), E("interpreter", "shell"), E("source", new XCData("#!/bin/bash\n" + text)));
     }
 
-    /// <summary>Ajoute à chaque liste de scripts ceux de l'utilisateur, après ceux de NTLike.</summary>
+    private const string End = "ntlike-end.sh";
+
+    /// <summary>Copies du profil que YaST garde pour sa seconde étape : mots de passe et phrase secrète y sont.</summary>
+    private const string Clean = "rm -f -- /mnt/var/adm/autoinstall/cache/*.xml /mnt/var/lib/autoinstall/autoconf/*.xml\n";
+
+    /// <summary>YaST redémarre sans attendre : une touche est attendue sur une console à part, si elle s'ouvre.</summary>
+    private const string Wait = """
+        if command -v openvt >/dev/null && command -v chvt >/dev/null; then
+            openvt -s -w -- bash -c 'printf "\n%s\n" "$1"; read -rsn 1 _' wait 'Installation terminée. Appuyez sur une touche pour redémarrer.' || true
+        fi
+
+        """;
+
+    /// <summary>Dépôts de mises à jour d'openSUSE, quand le poste n'en a pas : le support seul n'en porte pas.</summary>
+    private static string Repositories(LinuxAnswers answers)
+    {
+        var known = answers.Install.Offline == true ? [] : RpmMediaPool.Repositories(answers.Image, new LinuxOptions()).ToList();
+        var updates = known.Where(r => r.Address.Contains("/update/", StringComparison.Ordinal)).ToList();
+        updates = updates.Count > 0 ? updates : known;
+        return updates.Count == 0
+            ? string.Empty
+            : $"if ! grep -qs '^baseurl *=.*{(updates[0].Address.Contains("/update/", StringComparison.Ordinal) ? "/update/" : "://.*/oss")}' /etc/zypp/repos.d/*.repo; then\n"
+                + string.Concat(updates.Select(r => $"    zypper --non-interactive addrepo --refresh {LinuxShell.Quote(r.Address)} {LinuxShell.Quote("ntlike-" + r.Name)} || true\n")) + "fi\n";
+    }
+
+    /// <summary>Ajoute à chaque liste de scripts ceux de l'utilisateur, après ceux de NTLike ; la fin reste la dernière.</summary>
     private static void AddScripts(XElement scripts, XElement added)
     {
         foreach (var list in added.Elements())
         {
             if (scripts.Element(list.Name) is { } present)
             {
-                present.Add(list.Elements());
+                var end = present.Elements().LastOrDefault(s => s.Element(Y + "filename")?.Value == End);
+                end?.Remove();
+                present.Add(list.Elements(), end);
             }
             else
             {

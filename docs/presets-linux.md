@@ -473,7 +473,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `firmware` | Partitions de démarrage créées : `automatic` (celles qu'il faut au poste ; par défaut), `uefi`, `bios`. |
 | `efiMegabytes` | Taille de la partition EFI en Mo ; null = 512. |
 | `bootMegabytes` | Taille de `/boot` à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement). |
-| `bootloader` | Disque ou partition du chargeur de démarrage ; `none` = aucun, null = le disque du système. |
+| `bootloader` | Disque ou partition du chargeur de démarrage ; `none` = aucun, null = le disque du système. Un disque qui n'est pas choisi par ailleurs n'est pas effacé. |
 | `removableBootloader` | Copie le chargeur au chemin de secours de l'UEFI (`EFI/BOOT/BOOTX64.EFI`) : le disque démarre sur un autre poste. |
 | `fileSystem` | Système de fichiers de la racine : `ext4`, `xfs`, `btrfs`, `zfs` ; par défaut `ext4`. |
 | `swapMegabytes` | Taille de l'espace d'échange en Mo ; 0 = aucun, null = choix de l'installeur. |
@@ -698,10 +698,12 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-116` | Erreur | Deux partitions, ou une partition et le groupe LVM, prennent tout le reste d'un disque. |
 | `NTL-LINS-117` | Avertissement | Système de fichiers inconnu de NTLike. |
 | `NTL-LINS-118` | Avertissement | Partition gardée d'un disque chiffré : elle reste en clair. |
+| `NTL-LINS-119` | Avertissement | Chargeur de démarrage demandé sur une partition à un installeur qui n'accepte qu'un disque. |
 | `NTL-LINS-120` | Avertissement | L'installeur demandera où s'installer. |
 | `NTL-LINS-121` | Avertissement | L'installeur de Debian, de Linux Mint et des anciens Ubuntu Desktop ne partitionne que le premier disque. |
 | `NTL-LINS-122` | Erreur | L'installeur de Debian, de Linux Mint et des anciens Ubuntu Desktop ne sait pas créer de volume ZFS. |
 | `NTL-LINS-123` | Erreur | L'installeur de l'image ne sait pas créer de RAID. |
+| `NTL-LINS-124` | Avertissement | Disque du chargeur de démarrage sans effet en UEFI (AutoYaST, archinstall). |
 | `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
 | `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
@@ -715,9 +717,13 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-151` | Avertissement | Installation sans réseau d'une image d'openSUSE ou de SUSE qui ne porte aucun paquet. |
 | `NTL-LINS-152` | Erreur | `extra` n'est pas un objet JSON (Agama) ou des sections XML (AutoYaST). |
 | `NTL-LINS-153` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur d'openSUSE ou de SUSE. |
+| `NTL-LINS-154` | Avertissement | Mises à jour demandées à SUSE Linux Enterprise sans dépôt ni enregistrement. |
+| `NTL-LINS-155` | Avertissement | Micrologiciel choisi pour un installeur qui suit toujours celui du poste (AutoYaST, Agama). |
 | `NTL-LINS-160` | Erreur | Volume ZFS demandé pour Arch, qui ne l'a pas dans ses dépôts. |
 | `NTL-LINS-161` | Avertissement | Installation d'Arch sans réseau : l'image ne porte aucun paquet. |
 | `NTL-LINS-162` | Erreur | `extra` n'est pas un objet JSON (archinstall). |
+| `NTL-LINS-163` | Avertissement | Bureau que l'archinstall de l'image ne connaît pas. |
+| `NTL-LINS-164` | Avertissement | Pilotes propriétaires demandés à archinstall, qui n'en ajoute pas. |
 | `NTL-LKRN-101` | Erreur | Noyau à ajouter ou à retirer impossible. |
 | `NTL-LKRN-102` | Avertissement | Tous les noyaux sont retirés et aucun n'est ajouté. |
 | `NTL-LKRN-103` | Erreur | Paramètre du noyau vide, sur plusieurs lignes ou avec un guillemet non fermé. |

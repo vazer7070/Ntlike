@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Tests.Inventory;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
 
@@ -81,6 +82,50 @@ public sealed class SuseWritersTests
         Assert.Contains(kept["partitions"]!.AsArray(), p => (string?)p!["search"] == "@PARThome@" && (bool?)p["filesystem"]!["reuseIfPossible"] == true);
     }
 
+    /// <summary>Le disque du chargeur est un disque de plus, que rien n'efface ; un disque déjà choisi garde sa seule entrée.</summary>
+    [Fact]
+    public void Boot_loader_goes_to_its_own_disk()
+    {
+        static void Change(Ntlike.Core.Linux.LinuxOptions o)
+        {
+            Account(o);
+            o.Install.Disk = "/dev/sda";
+            o.Install.EfiMegabytes = 300;
+            o.Install.Bootloader = "sdb";
+        }
+
+        var storage = Agama(Change)["storage"]!;
+        Assert.Equal("boot-disk", (string?)storage["boot"]!["device"]);
+        Assert.Equal(["disk-1", "boot-disk"], storage["drives"]!.AsArray().Select(d => (string?)d!["alias"]));
+        Assert.DoesNotContain("delete", storage["drives"]![1]!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal("/dev/sdb", Yast(Change).Descendants(Y + "boot_custom").Single().Value);
+        if (!LinuxStepTrial.IsAvailable || LinuxStepTrial.Bash("command -v jq").Code != 0)
+        {
+            return;
+        }
+
+        var script = Content(LinuxSamples.Leap16(), Change).Files.Single(f => f.Path == "ntlike/auto.sh").Content!;
+        using var folder = new TemporaryFolder();
+        var profile = folder.Write("auto.json", Agama(Change).ToJsonString());
+        var apart = Run("sda");
+        Assert.Equal(["/dev/sda", "/dev/sdb"], apart["drives"]!.AsArray().Select(d => (string?)d!["search"]));
+        var same = Run("sdb");
+        Assert.Equal("disk-1", (string?)same["boot"]!["device"]);
+        var drive = Assert.Single(same["drives"]!.AsArray())!;
+        Assert.Equal(3, drive["partitions"]!.AsArray().Count);
+        Assert.Contains(drive["partitions"]!.AsArray(), p => (string?)p!["id"] == "esp");
+
+        JsonNode Run(string chosen)
+        {
+            const string Fakes = "lsblk() { echo 'disk '; };\n";
+            var body = script[script.IndexOf("# ntl_profile_disks", StringComparison.Ordinal)..].Replace("\nntl_profile_product\n", "\n", StringComparison.Ordinal)
+                .Replace("ntl_disk_choose path", $"NTL_DISKS=/dev/{chosen}; : path", StringComparison.Ordinal).Replace("/run/ntlike", folder.Path, StringComparison.Ordinal);
+            var (code, text) = LinuxStepTrial.Bash($"{Fakes}ntl_edits=(-e ''); ntl_boot_number=''; ntl_profile='{profile}'\n{body}");
+            Assert.True(code == 0, text);
+            return JsonNode.Parse(File.ReadAllText(folder.Path + "/profile.json"))!["storage"]!;
+        }
+    }
+
     [Fact]
     public void Agama_starts_by_a_script_that_chooses_the_disks()
     {
@@ -127,6 +172,49 @@ public sealed class SuseWritersTests
         Assert.Equal("exemple.fr", profile.Descendants(Y + "domain").Single().Value);
         Assert.Equal("true", profile.Descendants(Y + "halt").Single().Value);
         Assert.Contains("ntl_profile_write /tmp/profile/modified.xml", profile.Descendants(Y + "pre-scripts").Single().Value);
+    }
+
+    private static string Script(XElement profile, string name) => profile.Descendants(Y + "chroot-scripts").Elements().Single(s => s.Element(Y + "filename")!.Value == name).Element(Y + "source")!.Value;
+
+    /// <summary>YaST ne met à jour qu'à sa seconde étape, que NTLike coupe : une étape le fait, avec les dépôts officiels s'il n'y en a pas.</summary>
+    [Fact]
+    public void AutoYast_updates_the_installed_system()
+    {
+        var profile = Yast(o => { o.Install.Updates = true; o.Repositories.Mirror = "http://miroir.lan"; o.Repositories.MirrorBuildOnly = true; });
+        Assert.Empty(profile.Descendants(Y + "do_online_update"));
+        var script = Script(profile, "ntlike-updates.sh");
+        Assert.Contains("addrepo --refresh 'https://download.opensuse.org/update/leap/$releasever/sle/' 'ntlike-sle' ", script, StringComparison.Ordinal);
+        Assert.Equal(3, script.Split("addrepo").Length - 1);
+        Assert.EndsWith("zypper --non-interactive update --no-confirm || true\n", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("addrepo", Script(Yast(o => { o.Install.Updates = true; o.Install.Offline = true; }), "ntlike-updates.sh"), StringComparison.Ordinal);
+        Assert.DoesNotContain(Yast(o => o.Install.Updates = false).Descendants(Y + "filename"), f => f.Value == "ntlike-updates.sh");
+    }
+
+    /// <summary>Le dernier script attend une touche sur sa console ; sans console, il n'attend pas.</summary>
+    [Fact]
+    public void AutoYast_waits_for_a_key_when_asked()
+    {
+        Assert.DoesNotContain("openvt", Script(Yast(_ => { }), "ntlike-end.sh"), StringComparison.Ordinal);
+        var profile = Yast(o => { o.Install.End = LinuxInstallEnd.Wait; o.Install.CommandsAfter.Add("true"); });
+        Assert.Equal("ntlike-end.sh", profile.Descendants(Y + "chroot-scripts").Descendants(Y + "filename").Last().Value);
+        var script = Script(profile, "ntlike-end.sh");
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var folder = new TemporaryFolder();
+        var file = folder.Write("script.sh", script.Replace("/mnt/", folder.Path + "/mnt/", StringComparison.Ordinal));
+        folder.Write(@"mnt\var\adm\autoinstall\cache\installedSystem.xml", "secret");
+        folder.Write(@"mnt\var\lib\autoinstall\autoconf\autoconf.xml", "secret");
+
+        const string Fakes = "openvt() { while [ \"$1\" != -- ]; do shift; done; shift; printf 'ab' | { \"$@\"; printf 'reste %s' \"$(cat)\"; }; }\nchvt() { :; }\n";
+        Assert.Contains("Appuyez sur une touche pour redémarrer.\nreste b", Run(Fakes), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, Run("openvt() { return 1; }\nchvt() { :; }\n"));
+        Assert.Equal(string.Empty, Run("command() { return 1; }\n"));
+        Assert.Empty(Directory.EnumerateFiles(folder["mnt"], "*.xml", SearchOption.AllDirectories));
+
+        string Run(string fakes) => LinuxStepTrial.Bash(fakes + $". '{file}'\n").Text;
     }
 
     [Fact]
