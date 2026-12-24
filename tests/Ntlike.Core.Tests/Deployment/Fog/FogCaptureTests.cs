@@ -121,17 +121,22 @@ public sealed class FogCaptureTests
         }
     }
 
-    [Fact]
-    public void Machine_of_somebody_else_is_never_removed()
+    [Theory]
+    [InlineData("Remove")]
+    [InlineData("State")]
+    [InlineData("Start")]
+    public void Machine_of_somebody_else_is_left_alone(string action)
     {
         if (!PwshRunner.IsAvailable)
         {
             return;
         }
 
-        var result = Machine("Remove", "", "External", "à moi");
+        var result = Machine(action, "", "External", "à moi");
         Assert.Equal(1, result.ExitCode);
+        Assert.Contains("autre machine virtuelle", result.Output);
         Assert.DoesNotContain("ANCIENNE SUPPRIMEE", result.Output);
+        Assert.DoesNotContain("DEMARRAGE VM", result.Output);
     }
 
     [Fact]
@@ -171,12 +176,98 @@ public sealed class FogCaptureTests
     [Fact]
     public async Task Interrupted_capture_is_resumed_with_its_host()
     {
-        var server = Server(taskStates: [4], existingHost: true).OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+        var server = Server(taskStates: [4], existingHost: true, active: """{"data":[{"id":8,"hostID":5,"typeID":2,"name":"Capture NTLike : Poste NTLike"}]}""").OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
         await Action().RunAsync(new HostedContext(server), default);
 
         Assert.Empty(server.To(HttpMethod.Post, "host"));
-        Assert.Single(server.To(HttpMethod.Delete, "host/5/cancel"));
+        Assert.Empty(server.To(HttpMethod.Delete, "host/5/cancel"));
+        Assert.Single(server.To(HttpMethod.Delete, "task/8/cancel"));
         Assert.Contains("\"imageID\":7", server.To(HttpMethod.Put, "host/5").Single().Body!.Replace(" ", "", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("PC-DIRECTION", "Poste du parc")]
+    [InlineData("NTLIKE-CAPTURE", "Poste du parc")]
+    [InlineData("AUTRE-CAPTURE", "Machine de capture NTLike")]
+    public async Task A_mac_alone_never_authorizes_reusing_a_host(string name, string description)
+    {
+        var server = Server([4], existingHost: true, hostDetail: $$"""{"id":5,"name":"{{name}}","description":"{{description}}","imageID":7}""")
+            .OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+        var context = new HostedContext(server);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(context, default));
+
+        Assert.Equal(["State"], context.Verbs);
+        Assert.All(server.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
+    }
+
+    [Theory]
+    [InlineData("""{"hostID":5,"mac":"00:15:5d:aa:bb:cc","pending":1}""")]
+    [InlineData("""{"hostID":5,"mac":"00:15:5d:aa:bb:cc"},{"hostID":8,"mac":"00155DAABBCC"}""")]
+    [InlineData("""{"hostID":5,"mac":"00:15:5d:aa:bb:cc","imageIgnore":true}""")]
+    [InlineData("""{"hostID":5}""")]
+    public async Task Ambiguous_or_unverified_associations_stop_capture_before_writes(string rows)
+    {
+        var server = Server([4], associations: $$"""{"data":[{{rows}}]}""")
+            .OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(new HostedContext(server), default));
+
+        Assert.All(server.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
+    }
+
+    [Fact]
+    public async Task A_capture_host_with_another_mac_is_not_removed()
+    {
+        var server = Server([4], hosts: """{"data":[{"id":3,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike"}]}""")
+            .OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(new HostedContext(server), default));
+
+        Assert.All(server.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
+    }
+
+    [Fact]
+    public async Task Capture_leaves_a_different_task_in_place()
+    {
+        var server = Server([4], existingHost: true, active: """{"data":[{"id":8,"hostID":5,"typeID":1,"name":"Déploiement"}]}""");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(new HostedContext(server), default));
+
+        Assert.Contains("autre tâche", error.Message);
+        Assert.All(server.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
+    }
+
+    [Fact]
+    public async Task Cleanup_keeps_the_host_if_its_identity_changed()
+    {
+        var current = """{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike","imageID":7}""";
+        var server = Server([4], currentHost: () => current).OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+        var context = new HostedContext(server)
+        {
+            OnStart = () =>
+            {
+                current = """{"id":5,"name":"PC-DIRECTION","description":"Poste du parc","imageID":7}""";
+                return Task.CompletedTask;
+            },
+        };
+
+        await Action().RunAsync(context, default);
+
+        Assert.Contains("Nettoyage interrompu", Assert.Single(context.Warnings));
+        Assert.Empty(server.To(HttpMethod.Delete, "host/5"));
+    }
+
+    [Theory]
+    [InlineData("000000000000")]
+    [InlineData("FFFFFFFFFFFF")]
+    [InlineData("00155DAABBCC 00155DAABBCD")]
+    public async Task Invalid_vm_addresses_stop_before_contacting_fog(string address)
+    {
+        var server = Server([4]);
+        var context = new HostedContext(server) { Address = address };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(context, default));
+        Assert.Empty(server.Requests);
     }
 
     [Fact]
@@ -266,6 +357,7 @@ public sealed class FogCaptureTests
                 function Get-Service { [pscustomobject]@{ Status = 'Running' } }
                 function Get-VMSwitch { [pscustomobject]@{ Name = 'FOG'; SwitchType = '{{switchType}}' } }
                 function Get-VM { [pscustomobject]@{ Name = 'NTLIKE-CAPTURE'; Notes = '{{notes}}'; State = 'Running' } }
+                function Start-VM { param($VM) Write-Host 'DEMARRAGE VM' }
                 function Stop-VM { param($VM, [switch]$TurnOff, [switch]$Force) }
                 function Remove-VM { param($VM, [switch]$Force) Write-Host 'ANCIENNE SUPPRIMEE' }
                 function New-VM { param($Name, $Generation, $MemoryStartupBytes, $VHDPath, $SwitchName, $Path) Write-Host "MEMOIRE $MemoryStartupBytes GENERATION $Generation $SwitchName"; 'vm' }
@@ -285,7 +377,7 @@ public sealed class FogCaptureTests
 
     private static FogCaptureAction Action() => FogCapturePlanner.CreateAction(Deploy.Global(Preset()));
 
-    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null)
+    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null, string? hostDetail = null, string? associations = null, string? active = null, Func<string>? currentHost = null)
     {
         const string Host = """{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike","imageID":7}""";
         const string Empty = """{"data":[],"_links":{}}""";
@@ -293,12 +385,13 @@ public sealed class FogCaptureTests
         return new FakeFogServer()
             .OnJson(HttpMethod.Get, "image", Empty)
             .OnJson(HttpMethod.Get, "image/7", """{"id":7,"name":"Poste NTLike","isEnabled":1}""")
-            .OnJson(HttpMethod.Get, "macaddressassociation", existingHost ? """{"data":[{"id":1,"hostID":5,"mac":"00:15:5d:aa:bb:cc"}],"_links":{}}""" : Empty)
+            .OnJson(HttpMethod.Get, "macaddressassociation", associations ?? (existingHost ? """{"data":[{"id":1,"hostID":5,"mac":"00:15:5d:aa:bb:cc"}],"_links":{}}""" : Empty))
             .OnJson(HttpMethod.Get, "host", hosts ?? Empty)
-            .OnJson(HttpMethod.Get, "host/5", Host)
+            .On(HttpMethod.Get, "host/5", _ => FakeFogServer.Json(currentHost?.Invoke() ?? hostDetail ?? Host))
             .OnJson(HttpMethod.Put, "host/5", Host)
             .OnJson(HttpMethod.Post, "host", Host)
-            .OnJson(HttpMethod.Get, "task/current", Empty)
+            .OnSequence(HttpMethod.Get, "task/current", () => FakeFogServer.Json(active ?? Empty), () => FakeFogServer.Json(Empty))
+            .OnJson(HttpMethod.Delete, "task/8/cancel", "{}")
             .OnJson(HttpMethod.Post, "host/5/task", """{"tasks":[{"id":9}]}""")
             .OnSequence(HttpMethod.Get, "task/9", polls)
             .OnJson(HttpMethod.Delete, "host/5/cancel", "{}")
