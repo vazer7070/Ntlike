@@ -4,6 +4,7 @@
 # option longue.
 # NTL_ROOT : système installé (/target) ; NTL_HOST : nom d'ordinateur propre à cette installation, jetons compris ; NTL_MEDIA : adresse du support, lu par le réseau.
 # Rend toujours 0 : un échec est noté dans /var/log/ntlike/install et montré à l'ouverture de session, l'installation se termine.
+umask 022
 root=${NTL_ROOT:-/target}
 here=$(cd "$(dirname "$0")" && pwd)
 place=/var/lib/ntlike-install

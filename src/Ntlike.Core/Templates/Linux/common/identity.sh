@@ -94,7 +94,7 @@ ntl_identity_locale_known() {
 
 # ntl_identity_language LANGUE [AUTRES…] : la première est celle du système ; vide, elle ne change pas.
 ntl_identity_language() {
-    local name file=/etc/locale.conf charset line missing=()
+    local name file=/etc/locale.conf charset line missing=() needed=''
     for name in "$@"; do
         [ -n "$name" ] || continue
         charset=${name#*.}; charset=${charset%%@*}
@@ -103,12 +103,14 @@ ntl_identity_language() {
             case $name in C | C.* | POSIX) continue ;; esac
             line=$(sed -n "s/^# *\(${name//./\\.} .*[^ ]\) *\$/\1/p" "$NTL_TARGET/etc/locale.gen" | sed -n 1p)
             ntl_value /etc/locale.gen '' "$name" "${line:-$name $charset}"
+            ntl_identity_locale_known "$name" || needed=1
         elif ! ntl_identity_locale_known "$name" && [ -e "$NTL_TARGET/usr/share/i18n/locales/${name%%.*}" ]; then
             # « localedef » rend 1 pour un simple avertissement : seul le résultat compte.
             localedef -i "${name%%.*}" -f "$charset" "$name" || true
         fi
     done
-    if [ -f "$NTL_TARGET/etc/locale.gen" ] && command -v locale-gen >/dev/null; then locale-gen; fi
+    # Elle refait toutes les langues déclarées : seulement s'il en manque une.
+    if [ -n "$needed" ]; then locale-gen; fi
     for name in "$@"; do [ -z "$name" ] || ntl_identity_locale_known "$name" || missing+=("$name"); done
     [ ${#missing[@]} -eq 0 ] || ntl_warn "Langues absentes du système, faute de leurs paquets : ${missing[*]}"
     if [ "$NTL_FAMILY" = debian ]; then file=/etc/default/locale; fi
