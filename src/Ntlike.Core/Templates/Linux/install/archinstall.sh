@@ -14,7 +14,7 @@ ntl_arch_time() {
         sleep 1
     done
     echo 'NTLike : aucun serveur de temps ne répond, le poste garde son heure.'
-    if archinstall --help 2>&1 | grep -q -e --skip-ntp; then NTL_SKIP=--skip-ntp; fi
+    case $(archinstall --help 2>&1) in *--skip-ntp*) NTL_SKIP=--skip-ntp ;; esac
 }
 
 # ntl_arch_keyboard DISPOSITION VARIANTE : archinstall veut un clavier de la console ; NTL_KEYMAP le garde pour la phrase de passe du disque.
