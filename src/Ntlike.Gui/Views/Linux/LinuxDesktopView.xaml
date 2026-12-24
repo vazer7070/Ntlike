@@ -3,7 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
-    <ResourceDictionary Source="Rows/RowFields.xaml" />
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Rows/RowFields.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <infra:WidthToVisibilityConverter x:Key="WidthToVisibility" />
+    </ResourceDictionary>
   </UserControl.Resources>
   <DockPanel>
     <ContentControl DockPanel.Dock="Top" Content="{Binding Reading}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
@@ -42,17 +47,28 @@
             <ContentControl Grid.Column="2" Content="{Binding LockScreen}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <ContentControl Grid.Column="4" Content="{Binding LoginScreen}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <ContentControl Grid.Row="1" Margin="0,12,0,0" Content="{Binding UserPicture}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            <StackPanel Grid.Row="1" Grid.Column="2">
-              <TextBlock Text="Apparence" Style="{StaticResource LabelText}" />
-              <ComboBox SelectedIndex="{Binding Appearance}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Apparence">
-                <ComboBoxItem Content="Inchangée" />
-                <ComboBoxItem Content="Claire" />
-                <ComboBoxItem Content="Sombre" />
-              </ComboBox>
-              <ContentPresenter Content="{Binding Theme}" />
-              <ContentPresenter Content="{Binding IconTheme}" />
+            <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="12" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="12" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                  <TextBlock Text="Apparence" Style="{StaticResource LabelText}" />
+                  <ComboBox SelectedIndex="{Binding Appearance}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Apparence">
+                    <ComboBoxItem Content="Inchangée" />
+                    <ComboBoxItem Content="Claire" />
+                    <ComboBoxItem Content="Sombre" />
+                  </ComboBox>
+                </StackPanel>
+                <ContentPresenter Grid.Column="2" Content="{Binding Theme}" />
+                <ContentPresenter Grid.Column="4" Content="{Binding IconTheme}" />
+              </Grid>
+              <ContentPresenter Content="{Binding Fonts}" />
             </StackPanel>
-            <ContentPresenter Grid.Row="1" Grid.Column="4" Content="{Binding Fonts}" />
           </Grid>
         </ScrollViewer>
       </TabItem>
@@ -74,10 +90,39 @@
       </TabItem>
       <TabItem Header="{Binding Shortcuts.Header}">
         <DockPanel>
-          <Expander DockPanel.Dock="Bottom" Header="{Binding AutostartHeader}" Margin="0,8,0,0">
-            <ContentControl Height="230" Margin="0,8,0,0" Content="{Binding Autostart}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          <Expander x:Name="AutostartPanel" Header="{Binding AutostartHeader}" Margin="0,8,0,0">
+            <Expander.Style>
+              <Style TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+                <Setter Property="DockPanel.Dock" Value="Bottom" />
+                <Style.Triggers>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding IsExpanded, RelativeSource={RelativeSource Self}}" Value="True" />
+                      <Condition Binding="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource WidthToVisibility}, ConverterParameter=600}" Value="Collapsed" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="DockPanel.Dock" Value="Top" />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Expander.Style>
+            <ContentControl Height="250" Margin="0,4,0,0" Content="{Binding Autostart}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
           </Expander>
-          <ContentControl Content="{Binding Shortcuts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          <ContentControl Content="{Binding Shortcuts}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False">
+            <!-- Petite fenêtre : la liste ouverte prend la place des raccourcis. -->
+            <ContentControl.Style>
+              <Style TargetType="ContentControl">
+                <Style.Triggers>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding IsExpanded, ElementName=AutostartPanel}" Value="True" />
+                      <Condition Binding="{Binding ActualHeight, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource WidthToVisibility}, ConverterParameter=600}" Value="Collapsed" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ContentControl.Style>
+          </ContentControl>
         </DockPanel>
       </TabItem>
       <TabItem Header="{Binding Dconf.Header}">

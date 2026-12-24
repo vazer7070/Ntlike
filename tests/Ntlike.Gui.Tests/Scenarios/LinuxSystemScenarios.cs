@@ -15,6 +15,14 @@ internal sealed class LinuxSystemScenarios : IGuiScenarioSource
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
         new("linux-systeme", static (host, _) => Open(host, Filled(), withImage: true)),
+        new("linux-navigateurs", static (host, _) =>
+        {
+            Open(host, Filled(), withImage: true);
+            var page = host.Get<LinuxSettingsViewModel>();
+            LinuxFilesScenarios.Wait(page.OnActivatedAsync());
+            page.SearchText = "chrome edge";
+            page.SelectedRow = page.Rows.First(r => r.Id == "browsers.search-engine");
+        }) { Pages = [typeof(LinuxSettingsViewModel)] },
         new("linux-systeme-sans-image", static (host, _) => Open(host, Filled(), withImage: false)),
         new("linux-systeme-erreurs", static (host, _) => Open(host, Wrong(), withImage: true)),
     ];

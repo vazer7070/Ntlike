@@ -890,7 +890,7 @@ ntl_desktop_finish() {
 
 # ntl_desktop_dconf_write FICHIER [CLÉ VALEUR verrou]… : fichier de NTLike, réécrit en entier, et ses verrous.
 ntl_desktop_dconf_write() {
-    local file=$1 key folder=? name
+    local file=$1 key folder='?' name
     local -A values=() locks=()
     shift
     while [ $# -ge 3 ]; do

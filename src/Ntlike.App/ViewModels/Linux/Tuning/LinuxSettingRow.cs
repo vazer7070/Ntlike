@@ -10,6 +10,7 @@ public sealed partial class LinuxSettingRow : ObservableObject
 {
     private readonly Action<LinuxSettingRow, bool, string?> _choose;
     private readonly TypedTexts _typed = new();
+    private readonly List<Choice<string>> _choices;
     private string? _searchKey;
 
     /// <param name="choose">Écrit dans le preset si le réglage est appliqué, et sa valeur, puis met la ligne à jour.</param>
@@ -18,7 +19,7 @@ public sealed partial class LinuxSettingRow : ObservableObject
         Id = id ?? throw new ArgumentNullException(nameof(id));
         Entry = entry;
         _choose = choose ?? throw new ArgumentNullException(nameof(choose));
-        Choices = entry?.Input?.Choices.Select(c => new Choice<string>(c.Value, c.Label)).ToList() ?? [];
+        _choices = entry?.Input?.Choices.Select(c => new Choice<string>(c.Value, c.Label)).ToList() ?? [];
     }
 
     public string Id { get; }
@@ -34,12 +35,13 @@ public sealed partial class LinuxSettingRow : ObservableObject
     public string? Description => Entry?.Description ?? Entry?.Notes;
 
     /// <summary>Valeur à choisir dans une liste.</summary>
-    public bool HasChoices => Choices.Count > 0;
+    public bool HasChoices => _choices.Count > 0;
 
     /// <summary>Valeur à saisir.</summary>
     public bool HasText => Entry?.Input is not null && !HasChoices;
 
-    public IReadOnlyList<Choice<string>> Choices { get; }
+    /// <summary>Valeurs du catalogue, et celle du preset si elle n'en fait pas partie.</summary>
+    public IReadOnlyList<Choice<string>> Choices => Value is { Length: > 0 } value && HasChoices && _choices.TrueForAll(c => c.Value != value) ? [.. _choices, new(value, value)] : _choices;
 
     public string? Placeholder => Entry?.Input is { } input ? input.Default ?? input.Example : null;
 
@@ -63,7 +65,7 @@ public sealed partial class LinuxSettingRow : ObservableObject
 
     /// <summary>Valeur du preset ; null = celle du catalogue.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Text), nameof(SelectedChoice))]
+    [NotifyPropertyChangedFor(nameof(Text), nameof(Choices), nameof(SelectedChoice))]
     private string? _value;
 
     /// <summary>Valeur saisie ; la saisir applique le réglage.</summary>
@@ -119,7 +121,7 @@ public sealed partial class LinuxSettingRow : ObservableObject
     internal string SearchKey => _searchKey ??= ChecklistViewModel.Fold(string.Join(' ',
         new[] { Id, Name, Entry?.Description, Entry?.Notes, Category }
             .Concat(Entry?.Tags ?? [])
-            .Concat(Entry?.Operations.SelectMany(o => new[] { o.Key, o.File, o.Path, o.Schema, o.Name, o.Property }).Distinct(StringComparer.Ordinal) ?? [])
+            .Concat(Entry?.Operations.SelectMany(o => new[] { o.Key, o.File, o.Path, o.Schema, o.Name, o.Property, o.Pointer }).Distinct(StringComparer.Ordinal) ?? [])
             .Where(s => !string.IsNullOrEmpty(s))));
 
     /// <summary>Remet la ligne d'accord avec le preset ; la seconde notification passe après le changement de sélection en cours de WPF.</summary>

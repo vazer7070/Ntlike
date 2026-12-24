@@ -3356,7 +3356,7 @@
     },
     {
       "id": "browsers.no-guest",
-      "name": "Interdire le mode invité et les autres profils",
+      "name": "Un seul profil de navigateur",
       "category": "Chrome, Edge, Brave, Chromium",
       "risk": "caution",
       "operations": [
@@ -3403,7 +3403,7 @@
     },
     {
       "id": "browsers.no-printing",
-      "name": "Interdire l'impression depuis les navigateurs",
+      "name": "Interdire l'impression des pages",
       "category": "Chrome, Edge, Brave, Chromium",
       "risk": "caution",
       "operations": [
@@ -3432,7 +3432,7 @@
     },
     {
       "id": "browsers.no-promotions",
-      "name": "Retirer les publicités, achats et récompenses",
+      "name": "Retirer publicités et récompenses",
       "category": "Chrome, Edge, Brave, Chromium",
       "risk": "safe",
       "operations": [
@@ -3457,7 +3457,7 @@
     },
     {
       "id": "browsers.no-sign-in",
-      "name": "Interdire la connexion à un compte",
+      "name": "Pas de compte dans le navigateur",
       "category": "Chrome, Edge, Brave, Chromium",
       "risk": "caution",
       "operations": [
@@ -3471,7 +3471,7 @@
     },
     {
       "id": "browsers.no-sync",
-      "name": "Désactiver la synchronisation",
+      "name": "Pas de synchronisation du navigateur",
       "category": "Chrome, Edge, Brave, Chromium",
       "risk": "safe",
       "operations": [
@@ -3531,8 +3531,28 @@
       "name": "Moteur de recherche",
       "category": "Chrome, Edge, Brave, Chromium",
       "risk": "safe",
-      "notes": "Toute autre adresse convient, avec {searchTerms} à la place des mots cherchés.",
       "input": {"type": "choice", "default": "https://duckduckgo.com/?q={searchTerms}", "example": "https://duckduckgo.com/?q={searchTerms}", "pattern": "^https?://[^ \"]*\\{searchTerms\\}[^ \"]*$", "choices": [{"value": "https://www.google.com/search?q={searchTerms}", "label": "Google"}, {"value": "https://duckduckgo.com/?q={searchTerms}", "label": "DuckDuckGo"}, {"value": "https://www.qwant.com/?q={searchTerms}", "label": "Qwant"}, {"value": "https://www.ecosia.org/search?q={searchTerms}", "label": "Ecosia"}, {"value": "https://www.startpage.com/sp/search?q={searchTerms}", "label": "Startpage"}, {"value": "https://search.brave.com/search?q={searchTerms}", "label": "Brave Search"}, {"value": "https://search.lilo.org/?q={searchTerms}", "label": "Lilo"}, {"value": "https://www.bing.com/search?q={searchTerms}", "label": "Bing"}]},
+      "operations": [
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/opt/edge/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/brave/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/chromium/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
+        {"op": "json", "file": "/etc/chromium-browser/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"}
+      ],
+      "source": "chromium.googlesource.com (policy_definitions) ; learn.microsoft.com (stratégies Microsoft Edge)"
+    },
+    {
+      "id": "browsers.search-other",
+      "name": "Autre moteur de recherche",
+      "category": "Chrome, Edge, Brave, Chromium",
+      "risk": "safe",
+      "notes": "{searchTerms} remplace les mots cherchés.",
+      "input": {"type": "text", "example": "https://recherche.exemple/?q={searchTerms}", "pattern": "^https?://[^ \"]*\\{searchTerms\\}[^ \"]*$"},
       "operations": [
         {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderEnabled", "value": true},
         {"op": "json", "file": "/etc/opt/chrome/policies/managed/ntlike.json", "pointer": "/DefaultSearchProviderSearchURL", "value": "{}"},

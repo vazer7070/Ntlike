@@ -57,6 +57,7 @@ internal sealed class LinuxSettingRuleCases : IRuleCaseSource
         ["LSET-104 valeur de trop"] = LinuxRuleCase.Of("NTL-LSET-104", Warning, "settings.apply[0]", l => l.Settings.Apply.Add("privacy.disable-connectivity-check=1")),
         ["LSET-105 double"] = LinuxRuleCase.Of("NTL-LSET-105", Warning, "settings.apply[1]", l => l.Settings.Apply.AddRange(["boot.menu-delay=3", "boot.menu-delay=5"])),
         ["LSET-106 contraires"] = LinuxRuleCase.Of("NTL-LSET-106", Warning, "settings.apply[1]", l => l.Settings.Apply.AddRange(["boot.menu-delay=3", "boot.show-menu=5"])),
+        ["LSET-106 deux moteurs de recherche"] = LinuxRuleCase.Of("NTL-LSET-106", Warning, "settings.apply[1]", l => l.Settings.Apply.AddRange(["browsers.search-engine", "browsers.search-other=https://recherche.exemple/?q={searchTerms}"])),
         ["LSET-107 autre distribution"] = LinuxRuleCase.Of("NTL-LSET-107", Warning, "settings.apply[0]", l => l.Settings.Apply.Add("security.crypto-policy"), LinuxSamples.UbuntuServer()),
         ["LSET-108 sysctl"] = LinuxRuleCase.Of("NTL-LSET-108", Error, "settings.sysctl[0].name", l => l.Settings.Sysctl.Add(new() { Name = "ip forward", Value = "1" })),
         ["LSET-109 fichier"] = LinuxRuleCase.Of("NTL-LSET-109", Error, "settings.values[0].file", l => l.Settings.Values.Add(new() { File = "etc/x.conf", Key = "a", Value = "1" })),
