@@ -744,6 +744,7 @@ ntlike updates list D:\ISO\Win11.iso --index 6
 | `updates` | Mises à jour, avec les propriétés ci-dessous. |
 | `updates[].kind` | `cumulative`, `dotNet`, `servicingStack`, `safeOS` ou `setupDynamicUpdate` ; absent pour un autre paquet. |
 | `updates[].state` | `missing` (à ajouter), `included` (déjà dans l'image), `notFound` ou `failed`. |
+| `updates[].needsVerification` | Vaut `true` si la date seule suggère une installation non confirmée. L'état reste `missing` et la mise à jour est proposée. |
 | `updates[].id`, `kb`, `title` | Identifiant dans le catalogue, numéro KB et titre. |
 | `updates[].classification`, `version` | Classification ; version d'un pilote. |
 | `updates[].date`, `size` | Date et taille en octets. |
