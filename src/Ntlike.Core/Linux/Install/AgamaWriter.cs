@@ -122,7 +122,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(install);
-        CheckCommon(context, install, ["zfs"]);
+        CheckCommon(context, install, ["zfs", "f2fs", "jfs"]);
         CheckPlace(context, install);
         if (!string.IsNullOrWhiteSpace(install.Extra) && AnswerJson.Parse(install.Extra) is null)
         {
@@ -597,7 +597,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         }
 
         system["type"] = volume.FileSystem;
-        if (volume.Partition?.Label?.Trim() is { Length: > 0 } label)
+        if (volume.Label is { } label)
         {
             system["label"] = label;
         }

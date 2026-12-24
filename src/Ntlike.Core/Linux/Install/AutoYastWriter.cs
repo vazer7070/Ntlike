@@ -410,7 +410,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             E("mount", volume.Kind == LinuxVolumeKind.Swap ? "swap" : volume.Mount), Symbol("mountby", "uuid"),
             isExisting || logical is not null ? null : Number("partition_id", volume.Kind switch { LinuxVolumeKind.Efi => 259, LinuxVolumeKind.Swap => 130, _ => 131 }),
             isExisting ? null : E("size", volume.Megabytes is { } size ? string.Create(CultureInfo.InvariantCulture, $"{size}MiB") : "max"));
-        if (partition?.Label?.Trim() is { Length: > 0 } label)
+        if (volume.Label is { } label)
         {
             element.Add(E("label", label));
         }

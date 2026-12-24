@@ -324,7 +324,7 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             // Les partitions sans taille et le groupe LVM d'un même disque se partagent le reste.
             var size = Size(volume, partitions.Skip(index + 1).Count(v => v.Disk == volume.Disk && IsRest(v)) + (logical.Count > 0 ? 1 : 0));
             Call("volume", kind, volume.Mount.Length == 0 ? "-" : volume.Mount, size, volume.FileSystem, level, volume.IsEncrypted ? "1" : string.Empty, volume.Disk.ToString(CultureInfo.InvariantCulture),
-                volume.Partition?.Device?.Trim(), volume.Partition?.Keep == true ? "1" : string.Empty, volume.Partition?.Label?.Trim(), volume.Partition?.Options?.Trim(), volume.Kind switch { LinuxVolumeKind.Efi => "efi", LinuxVolumeKind.BiosBoot => "bios", _ => volume.Name });
+                volume.Partition?.Device?.Trim(), volume.Partition?.Keep == true ? "1" : string.Empty, volume.Label, volume.Partition?.Options?.Trim(), volume.Kind switch { LinuxVolumeKind.Efi => "efi", LinuxVolumeKind.BiosBoot => "bios", _ => volume.Name });
         }
 
         if (logical.Count > 0)
@@ -337,7 +337,7 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             Call("group", storage.Group ?? "arch");
             foreach (var (volume, index) in logical.Select((v, i) => (v, i)))
             {
-                Call("logical", volume.Mount.Length == 0 ? "-" : volume.Mount, Size(volume, logical.Skip(index + 1).Count(IsRest)), volume.FileSystem, volume.Partition?.Label?.Trim(), volume.Partition?.Options?.Trim(), volume.Name);
+                Call("logical", volume.Mount.Length == 0 ? "-" : volume.Mount, Size(volume, logical.Skip(index + 1).Count(IsRest)), volume.FileSystem, volume.Label, volume.Partition?.Options?.Trim(), volume.Name);
             }
         }
 

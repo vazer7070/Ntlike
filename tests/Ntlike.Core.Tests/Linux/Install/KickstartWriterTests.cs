@@ -264,6 +264,20 @@ public sealed class KickstartWriterTests
         }
     }
 
+    /// <summary>L'image de démarrage de Red Hat n'a de paquets qu'avec un miroir ou un enregistrement ; celles d'AlmaLinux et de Fedora en trouvent seules.</summary>
+    [Theory]
+    [InlineData("rhel", "boot", null, null, true)]
+    [InlineData("rhel", "boot", "http://miroir/rhel9", null, false)]
+    [InlineData("rhel", "boot", null, "# essai\nrhsm --organization=1 --activation-key=cle", false)]
+    [InlineData("rhel", "boot", null, "%post\necho url\n%end", true)]
+    [InlineData("rhel", "dvd", null, null, false)]
+    [InlineData("almalinux", "boot", null, null, false)]
+    public void Red_hat_without_packages_is_told(string distribution, string edition, string? mirror, string? extra, bool isTold)
+    {
+        var plan = LinuxStepTrial.Plan(o => { o.Install.Enabled = true; o.Install.Mirror = mirror; o.Install.Extra = extra; }, LinuxSamples.AlmaLinux() with { Distribution = distribution, Edition = edition });
+        Assert.Equal(isTold, plan.Issues.Any(i => i.Code == "NTL-LINS-145"));
+    }
+
     [Fact]
     public void Added_boot_partition_is_a_mirror_of_the_raid()
     {

@@ -63,6 +63,7 @@ ntl_storage_format() {
         vfat) mkfs.fat -F 32 ${label:+-n "${label:0:11}"} "$NTL_PART" ;;
         ext2 | ext3 | ext4) "mkfs.$1" -q -F ${label:+-L "$label"} "$NTL_PART" ;;
         f2fs) mkfs.f2fs -f ${label:+-l "$label"} "$NTL_PART" ;;
+        xfs) mkfs.xfs -f ${label:+-L "${label:0:12}"} "$NTL_PART" ;;
         jfs) mkfs.jfs -q ${label:+-L "$label"} "$NTL_PART" ;;
         swap) mkswap ${label:+-L "$label"} "$NTL_PART" ;;
         *) "mkfs.$1" -f ${label:+-L "$label"} "$NTL_PART" ;;

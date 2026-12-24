@@ -705,17 +705,20 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-123` | Erreur | L'installeur de l'image ne sait pas créer de RAID. |
 | `NTL-LINS-124` | Avertissement | Disque du chargeur de démarrage sans effet en UEFI (AutoYaST, archinstall). |
 | `NTL-LINS-125` | Erreur | Compte dont le nom n'a que des chiffres : Fedora, openSUSE, SUSE et Arch le refusent. |
+| `NTL-LINS-126` | Avertissement | Étiquette trop longue pour son système de fichiers : elle sera coupée, ou refusée par l'installeur d'Ubuntu. |
 | `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
 | `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
 | `NTL-LINS-133` | Avertissement | `cloud-init` est retiré : certaines clés d'autoinstall n'auront aucun effet. |
 | `NTL-LINS-134` | Erreur | L'installeur Debian ne sait pas chiffrer un RAID. |
 | `NTL-LINS-140` | Erreur | L'installeur de Fedora et de Red Hat ne sait pas créer de volume ZFS ou JFS. |
-| `NTL-LINS-141` | Avertissement | Btrfs demandé à une distribution dont le noyau ne l'a pas. |
+| `NTL-LINS-141` | Avertissement | Btrfs ou F2FS demandé à une distribution dont le noyau ne l'a pas. |
 | `NTL-LINS-142` | Avertissement | Installation sans réseau d'une image qui ne porte aucun paquet. |
 | `NTL-LINS-143` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur de Fedora ou de Red Hat. |
 | `NTL-LINS-144` | Avertissement | « / » ou `/boot` que le chargeur de démarrage de Fedora ou de Red Hat ne lit pas (LVM, RAID, F2FS ou chiffrement, sans `/boot` lisible). |
-| `NTL-LINS-150` | Erreur | L'installeur d'openSUSE et de SUSE ne sait pas créer de volume ZFS ; YaST, ni F2FS ni JFS non plus. |
+| `NTL-LINS-145` | Avertissement | Image de Red Hat sans paquets, sans miroir ni enregistrement : l'installation s'arrêtera. |
+| `NTL-LINS-146` | Avertissement | Partition « / » gardée : l'installeur de Fedora et de Red Hat refuse une racine qui n'est pas vide. |
+| `NTL-LINS-150` | Erreur | L'installeur d'openSUSE et de SUSE ne sait pas créer de volume ZFS, F2FS ou JFS. |
 | `NTL-LINS-151` | Avertissement | Installation sans réseau d'une image d'openSUSE ou de SUSE qui ne porte aucun paquet. |
 | `NTL-LINS-152` | Erreur | `extra` n'est pas un objet JSON (Agama) ou des sections XML (AutoYaST). |
 | `NTL-LINS-153` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur d'openSUSE ou de SUSE. |

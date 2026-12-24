@@ -1,3 +1,4 @@
+using System.Text;
 using Ntlike.Core.Linux.Images;
 
 namespace Ntlike.Core.Linux.Install;
@@ -44,6 +45,24 @@ public sealed record LinuxVolume(LinuxVolumeKind Kind, string Mount, int? Megaby
         : Kind == LinuxVolumeKind.Swap ? "swap"
         : Mount is "/" or "" ? "root"
         : Mount.Trim('/').Replace('/', '-');
+
+    /// <summary>Octets d'une étiquette que ce système de fichiers accepte ; null sans limite utile. « mkfs.xfs » s'arrête au lieu de la couper.</summary>
+    public int? LabelLimit => FileSystem switch { "xfs" => 12, "ext2" or "ext3" or "ext4" or "jfs" => 16, "vfat" => 11, "swap" => 15, _ => null };
+
+    /// <summary>Étiquette du preset, coupée à cette limite ; null sans étiquette.</summary>
+    public string? Label
+    {
+        get
+        {
+            var label = Partition?.Label?.Trim() ?? string.Empty;
+            while (Encoding.UTF8.GetByteCount(label) > LabelLimit)
+            {
+                label = label[..^(label.Length > 1 && char.IsLowSurrogate(label[^1]) ? 2 : 1)].TrimEnd();
+            }
+
+            return label.Length > 0 ? label : null;
+        }
+    }
 }
 
 /// <summary>Disques et volumes que demande <c>linux.install</c> : un seul calcul pour les réponses de tous les installeurs et pour l'interface.</summary>

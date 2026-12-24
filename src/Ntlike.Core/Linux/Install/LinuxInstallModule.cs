@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Hosts;
@@ -249,6 +250,13 @@ public sealed partial class LinuxInstallModule : LinuxModule
             }
 
             CheckFileSystem(context, partition.FileSystem, place + ".fileSystem");
+        }
+
+        foreach (var volume in storage.Volumes.Where(v => v.Partition is { Keep: false, Label: { } label } && Encoding.UTF8.GetByteCount(label.Trim()) > v.LabelLimit))
+        {
+            context.Warn(
+                "NTL-LINS-126", PresetPath.Index(list, partitions.IndexOf(volume.Partition!)) + ".label",
+                $"Étiquette « {ShortText.Cut(volume.Partition!.Label!.Trim(), 40)} » trop longue pour {volume.FileSystem} : {volume.LabelLimit!.Value.ToString(CultureInfo.InvariantCulture)} caractères au plus.");
         }
 
         foreach (var volume in storage.Volumes.Where(v => storage.IsEncrypted && v is { IsEncrypted: false, Kind: LinuxVolumeKind.Data or LinuxVolumeKind.Swap }))

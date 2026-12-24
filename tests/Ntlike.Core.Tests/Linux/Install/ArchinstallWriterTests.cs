@@ -178,6 +178,27 @@ public sealed class ArchinstallWriterTests
         Assert.Equal("[Time]\nNTP=ntp.exemple.fr 10.0.0.1\n", trial.Read("/etc/systemd/timesyncd.conf.d/ntlike.conf"));
     }
 
+    /// <summary>« mkfs.xfs » s'arrête sur une étiquette de plus de 12 octets, une fois le disque effacé.</summary>
+    [Theory]
+    [InlineData("xfs", "donnees-utilisateurs", "donnees-util")]
+    [InlineData("xfs", "donnéesdupo", "donnéesdupo")]
+    [InlineData("xfs", "donnéesduposte", "donnéesdupo")]
+    [InlineData("ext4", "donnees-utilisateurs", "donnees-utilisat")]
+    [InlineData("btrfs", "donnees-utilisateurs", "donnees-utilisateurs")]
+    public void Label_fits_its_file_system(string system, string label, string expected)
+    {
+        void Change(LinuxOptions o)
+        {
+            Account(o);
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.AddRange([new() { Mount = "/" }, new() { Mount = "/data", Megabytes = 9000, FileSystem = system, Label = label }]);
+        }
+
+        Assert.Contains($"ntl_storage_volume 'data' '/data' '9000' '{system}' '' '' '1' '' '' '{expected}' ", Script(Change), StringComparison.Ordinal);
+        Assert.Contains($"\"label\": \"{expected}\"", System.Text.RegularExpressions.Regex.Unescape(Of(LinuxSamples.Leap16(), Change)), StringComparison.Ordinal);
+        Assert.Contains($"<label>{expected}</label>", Of(LinuxSamples.Leap15(), Change), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Own_answers_keep_their_disks()
     {
