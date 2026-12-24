@@ -343,6 +343,31 @@ public class UpdatePlannerTests
         Assert.Contains(UpdatePlanner.CombinedPackageModuleNotFound, Assert.IsType<RunProcessAction>(step.Actions[1]).SuccessExitCodes);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void RepeatedPath_IsScheduledOncePerRequestedImage(bool reverse, bool folder)
+    {
+        const string directory = @"D:\Updates\LCU";
+        const string path = directory + @"\" + Target;
+        var install = new UpdatePackage { Path = folder ? directory : path, Targets = ImageTargets.Install };
+        var boot = new UpdatePackage { Path = path, Targets = ImageTargets.BootWinPE };
+        var preset = reverse ? Updates(boot, install) : Updates(install, boot);
+        var inputs = Files(path);
+
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code == "NTL-UPD-105");
+        preset.Updates.Packages.Add(new UpdatePackage { Path = path, Targets = ImageTargets.BootWinPE });
+        Assert.Contains(PresetValidator.Validate(preset), i => i.Code == "NTL-UPD-105");
+        foreach (var kind in new[] { ImageTargetKind.Install, ImageTargetKind.BootWinPE })
+        {
+            Assert.Single(UpdatePlanner.IntegrateUpdates(Context(preset, inputs, kind)), step => Name(step) == "updates-cu");
+        }
+
+        Assert.Empty(UpdatePlanner.IntegrateUpdates(Context(preset, inputs, ImageTargetKind.BootSetup)));
+    }
+
     [Fact]
     public void BootSetup_CopiesTheUpdatedSetupFilesToTheMedia()
     {

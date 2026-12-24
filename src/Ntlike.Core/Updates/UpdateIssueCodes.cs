@@ -87,7 +87,7 @@ public static class UpdateIssueCodes
     /// <summary>Version de Windows de la source inconnue : rien n'est cherché (avertissement).</summary>
     public const string OnlineUnknownVersion = "NTL-UPD-026";
 
-    /// <summary>Plusieurs versions de Windows dans la source : une seule est servie (avertissement).</summary>
+    /// <summary>Les éditions sélectionnées demandent des recherches distinctes par version et architecture (erreur).</summary>
     public const string OnlineSeveralVersions = "NTL-UPD-027";
 
     /// <summary>Type non cherché, son image n'étant pas traitée (information).</summary>

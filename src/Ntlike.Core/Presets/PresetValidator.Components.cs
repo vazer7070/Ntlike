@@ -189,7 +189,7 @@ public static partial class PresetValidator
         {
             if (P.Updates is { } updates)
             {
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var seen = new Dictionary<string, ImageTargets>(StringComparer.OrdinalIgnoreCase);
                 foreach (var (i, package) in Items(updates.Packages))
                 {
                     var path = Index("updates.packages", i);
@@ -207,10 +207,14 @@ public static partial class PresetValidator
                             Warning("NTL-UPD-104", path + ".path", $"{Brief(package.Path)} n'est ni un .msu, ni un .cab, ni un dossier.");
                         }
 
-                        if (!seen.Add(WinPath.Normalize(package.Path.Trim())))
+                        var key = WinPath.Normalize(package.Path.Trim());
+                        var previous = seen.GetValueOrDefault(key);
+                        if ((previous & package.Targets) != ImageTargets.None)
                         {
                             Warning("NTL-UPD-105", path + ".path", $"La mise à jour {Brief(package.Path)} figure plusieurs fois.");
                         }
+
+                        seen[key] = previous | package.Targets;
                     }
                 }
 
