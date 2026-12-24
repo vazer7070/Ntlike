@@ -1,3 +1,4 @@
+using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Linux.FirstBoot;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Media;
@@ -40,17 +41,22 @@ public static class LinuxInstallPayload
 
     /// <summary>
     /// Signale les secrets que ces étapes laissent en clair sur le support. Les comptes n'y ont que des empreintes, et la phrase de passe du
-    /// disque a son propre avertissement.
+    /// disque a son propre avertissement. Servis par le réseau, ils sont déjà nommés par <c>NTL-PXE-131</c>.
     /// </summary>
     internal static void WarnSecrets(LinuxPlanContext context, IReadOnlyList<LinuxStep> steps)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(steps);
+        if (LinuxNetworkSettings.IsRequested(context.Common.Preset) && context.Options.Output.Iso.Enabled)
+        {
+            return;
+        }
+
         if (steps.Where(s => s.Secrets.Count > 0 && s.Name is not ("accounts" or "disk-recovery")).Select(s => s.Title).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } titles)
         {
             context.Common.AddIssue(
                 IssueSeverity.Warning, "NTL-LINS-003", "Secrets de la fin d'installation lisibles sur le support.", "linux.install",
-                "Quiconque tient le support ou lit le dossier PXE peut les lire : " + string.Join(", ", titles));
+                "Quiconque tient le support peut les lire : " + string.Join(", ", titles));
         }
     }
 

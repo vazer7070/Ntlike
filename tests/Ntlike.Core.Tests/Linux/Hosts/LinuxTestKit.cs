@@ -74,6 +74,9 @@ internal sealed class PrivateLinuxHost(string directory) : LinuxShellHost("Essai
     /// <summary>Remplace <c>bash</c> par ce programme : l'hôte ne répond pas comme prévu.</summary>
     public string? Instead { get; set; }
 
+    /// <summary>Le programme est déjà fini quand la session lui parle.</summary>
+    public bool EndsEarly { get; set; }
+
     protected override Task<ILinuxTransport> ConnectAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(directory + "/run");
@@ -83,6 +86,11 @@ internal sealed class PrivateLinuxHost(string directory) : LinuxShellHost("Essai
             ? ["--mount", "--propagation", "private", "--", "/bin/bash", "-c", isolate, directory + "/run", .. arguments]
             : ["--mount", "--", "/bin/bash", "-c", Instead];
         Last = ProcessTransport.Start(new ProcessRequest("unshare", CommandLine.Join(line)));
+        if (EndsEarly)
+        {
+            Last = new EndedTransport(Last);
+        }
+
         return Task.FromResult(Last);
     }
 
@@ -90,6 +98,53 @@ internal sealed class PrivateLinuxHost(string directory) : LinuxShellHost("Essai
     {
         Terminated++;
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>Liaison dont l'entrée ne rend la main, après le premier envoi, qu'une fois le programme fini.</summary>
+internal sealed class EndedTransport(ILinuxTransport inner) : ILinuxTransport
+{
+    public Stream Input { get; } = new Late(inner.Input, inner.Exit);
+
+    public Stream Output => inner.Output;
+
+    public Task<int?> Exit => inner.Exit;
+
+    public string Errors => inner.Errors;
+
+    public void Kill() => inner.Kill();
+
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+    private sealed class Late(Stream stream, Task end) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => stream.Write(buffer, offset, count);
+
+        public override void Flush()
+        {
+            stream.Flush();
+            end.Wait(TimeSpan.FromSeconds(30));
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 }
 

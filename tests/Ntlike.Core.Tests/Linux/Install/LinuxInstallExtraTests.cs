@@ -190,6 +190,9 @@ public sealed class LinuxInstallExtraTests
         Assert.DoesNotContain("Compte", issue.Detail, StringComparison.Ordinal);
         Assert.All(EveryImage(), image => Assert.DoesNotContain(Issues(image, Account), i => i.Code == "NTL-LINS-003"));
 
+        // Servi par le réseau, le support a déjà son avertissement, qui nomme tous les secrets.
+        Assert.DoesNotContain(Issues(LinuxSamples.UbuntuServer(), change, also: p => p.Deployment.Pxe.Linux.Enabled = true), i => i.Code == "NTL-LINS-003");
+
         // Sans système racine, la jonction voyage aussi sur le support.
         issue = Assert.Single(
             Issues(LinuxSamples.UbuntuLegacy(), o =>
@@ -201,12 +204,13 @@ public sealed class LinuxInstallExtraTests
         Assert.Contains("Jonction", issue.Detail, StringComparison.Ordinal);
     }
 
-    private static List<ValidationIssue> Issues(LinuxImageInfo image, Action<LinuxOptions> change, IPlanInputs? inputs = null)
+    private static List<ValidationIssue> Issues(LinuxImageInfo image, Action<LinuxOptions> change, IPlanInputs? inputs = null, Action<Preset>? also = null)
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
         preset.Linux.Install.Enabled = true;
         preset.Linux.Install.KeepManual = false;
         change(preset.Linux);
+        also?.Invoke(preset);
         var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image };
         var common = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), new DefaultToolLocator(), inputs ?? new NoPlanInputs());
         LinuxPlanBuilder.Collect(new LinuxPlanContext(common, image), LinuxModules.All);

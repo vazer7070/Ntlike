@@ -16,6 +16,10 @@ internal sealed class LinuxPxeScenarios : IGuiScenarioSource
     [
         new("linux-pxe", static (host, _) => Open(host, static p =>
         {
+            p.Deployment.Fog.Capture.Ssh.Enabled = true;
+            p.Deployment.Fog.Capture.Ssh.Host = "192.168.1.31";
+            p.Deployment.Fog.Capture.Ssh.UserName = "deploiement";
+            p.Deployment.Fog.Capture.Ssh.Password = SecretValue.PromptAtBuild();
             p.Deployment.Pxe.Linux.Machines.AddRange([new() { Mac = "52:54:00:12:34:56", Name = "srv-web-01" }, new() { Mac = "52:54:00:12:34:57", Name = "srv-web-02", Entry = "Ubuntu Server with the HWE kernel", KernelParameters = ["nomodeset", "console=ttyS0"] }]);
         })),
         new("linux-pxe-erreurs", static (host, _) => Open(host, static p =>

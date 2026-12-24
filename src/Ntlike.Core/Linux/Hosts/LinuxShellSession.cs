@@ -138,7 +138,7 @@ internal sealed class LinuxShellSession : ILinuxSession
             if (!_transport.Exit.IsCompleted)
             {
                 // L'entrée reste ouverte : par SSH, une fermeture reçue après la fin de la session ferait couper la liaison par le serveur.
-                await SendAsync("end\n").WaitAsync(StopTimeout).ConfigureAwait(false);
+                await WriteAsync("end\n").WaitAsync(StopTimeout).ConfigureAwait(false);
                 await DrainAsync().WaitAsync(StopTimeout).ConfigureAwait(false);
             }
         }
@@ -294,7 +294,7 @@ internal sealed class LinuxShellSession : ILinuxSession
     {
         try
         {
-            await SendAsync("cancel\n").WaitAsync(StopTimeout).ConfigureAwait(false);
+            await WriteAsync("cancel\n").WaitAsync(StopTimeout).ConfigureAwait(false);
             await finished.WaitAsync(StopTimeout).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or TimeoutException)
@@ -327,7 +327,28 @@ internal sealed class LinuxShellSession : ILinuxSession
 
     private Task SendFileAsync(string kind, string name, string text) => SendAsync($"{kind} {name} {Utf8.GetByteCount(text)}\n{text}");
 
+    /// <summary>Envoie à la session. Si elle est déjà finie, ce n'est pas l'envoi mais l'attente de la réponse qui dit pourquoi.</summary>
     private async Task SendAsync(string text)
+    {
+        try
+        {
+            await WriteAsync(text).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            try
+            {
+                await _transport.Exit.WaitAsync(StopTimeout).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // Entrée fermée sans fin du programme : aucune réponse ne viendrait.
+                throw Stopped();
+            }
+        }
+    }
+
+    private async Task WriteAsync(string text)
     {
         try
         {

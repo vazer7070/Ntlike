@@ -175,6 +175,41 @@ public sealed class LinuxSessionTests : IDisposable
         Assert.Equal(LinuxHostState.RightsMissing, error.State);
     }
 
+    /// <summary>Le programme lit la session puis s'arrête : son explication compte, pas l'envoi qui échoue ensuite.</summary>
+    [Fact]
+    public async Task Program_already_ended_says_why()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var host = new PrivateLinuxHost(_directory) { Instead = "read -r size; head -c \"$size\" >/dev/null; echo 'pas de bash ici' >&2; exit 77", EndsEarly = true };
+
+        var error = await Assert.ThrowsAsync<LinuxHostException>(() => host.OpenAsync());
+
+        Assert.Contains("pas de bash ici", error.Message, StringComparison.Ordinal);
+        Assert.Equal(LinuxHostState.RightsMissing, error.State);
+    }
+
+    [Fact]
+    public async Task Step_after_the_end_of_the_session_says_so()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var host = new PrivateLinuxHost(_directory);
+        await using var session = await host.OpenShellAsync(null, CancellationToken.None);
+        host.Last!.Kill();
+        await host.Last.Exit;
+
+        var error = await Assert.ThrowsAsync<LinuxHostException>(() => session.RunAsync(Host("late", "echo trop tard"), _ => { }));
+
+        Assert.StartsWith("La session Linux s'est arrêtée.", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_killed_session_is_reported_and_the_next_one_cleans_up()
     {
