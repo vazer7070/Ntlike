@@ -527,7 +527,7 @@ sudo bash construction.sh --map 'D:\ISO=/srv/iso' --workspace /srv/ntlike --secr
 | Option du script bash | Effet |
 |---|---|
 | `--list` | Affiche les étapes et les secrets demandés. |
-| `--secrets DOSSIER` | Un fichier par secret, au nom donné par `--list` ; ceux qui manquent sont demandés. |
+| `--secrets DOSSIER` | Un fichier par secret, au nom donné par `--list` ; sans cette option, ils sont demandés. |
 | `--map 'ANCIEN=NOUVEAU'` | Remplace un dossier de l'ordinateur d'origine ; répétable. |
 | `--workspace DOSSIER` | Espace de travail et résultats. |
 | `--work DOSSIER` | Dossier temporaire et cache. |

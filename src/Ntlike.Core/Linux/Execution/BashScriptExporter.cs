@@ -341,7 +341,7 @@ public sealed partial class BashScriptExporter
             static string Capital(string text)
             {
                 var label = text.ReplaceLineEndings(" ").Trim().TrimEnd(':').TrimEnd();
-                return label.Length == 0 ? "Secret" : char.ToUpper(label[0], CultureInfo.CurrentCulture) + label[1..];
+                return label.Length == 0 ? "Secret" : char.ToUpper(label[0], CultureInfo.InvariantCulture) + label[1..];
             }
         }
 
