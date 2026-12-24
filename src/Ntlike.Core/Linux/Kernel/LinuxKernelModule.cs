@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Files;
+using Ntlike.Core.Linux.Boot;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
@@ -146,7 +147,7 @@ public sealed partial class LinuxKernelModule : LinuxModule
         var packages = context.Options.Packages;
         var arePackagesAdded = packages.Install.Count + packages.Files.Count > 0 || packages.Upgrade != LinuxUpgrade.None || context.Options.Desktop.Environment is not null;
         if (options.Install.Count + options.Remove.Count + options.Firmware.Count + options.Drivers.Count + options.InitramfsModules.Count + options.BlockModules.Count + options.ModuleOptions.Count > 0
-            || (arePackagesAdded && context.Image.HasRoot))
+            || (arePackagesAdded && context.Image.HasRoot) || LinuxBootModule.HasSplash(context.Options))
         {
             yield return new LinuxStep
             {

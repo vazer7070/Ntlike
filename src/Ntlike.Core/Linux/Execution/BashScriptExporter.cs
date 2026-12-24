@@ -296,6 +296,12 @@ public sealed partial class BashScriptExporter
                     Line(download.Bash);
                     break;
 
+                case LinuxPictureAction picture:
+                    NeedPath(picture.Source);
+                    _produced.Add(picture.Target);
+                    Line(picture.Bash);
+                    break;
+
                 case DeletePathAction delete:
                     Line($"rm -rf -- {LinuxShell.HostPath(delete.Path)}");
                     break;

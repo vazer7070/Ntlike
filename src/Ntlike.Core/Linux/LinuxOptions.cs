@@ -1,3 +1,4 @@
+using Ntlike.Core.Linux.Boot;
 using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Devices;
 using Ntlike.Core.Linux.Domain;
@@ -54,6 +55,9 @@ public sealed class LinuxOptions
 
     /// <summary>Pare-feu, SSH, certificats.</summary>
     public LinuxSecurityOptions Security { get; set; } = new();
+
+    /// <summary>Mot de passe et images du démarrage.</summary>
+    public LinuxBootOptions Boot { get; set; } = new();
 
     /// <summary>Environnement de bureau.</summary>
     public LinuxDesktopOptions Desktop { get; set; } = new();

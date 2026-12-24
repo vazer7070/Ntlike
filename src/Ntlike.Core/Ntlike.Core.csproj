@@ -19,6 +19,8 @@
   <ItemGroup>
     <!-- Dépôt des pilotes et des scripts sur le serveur FOG (SFTP). -->
     <PackageReference Include="SSH.NET" />
+    <!-- Images de démarrage que GRUB ne lit pas : JPEG progressif, PNG entrelacé, BMP… -->
+    <PackageReference Include="StbImageSharp" />
     <!-- Contrôle des réponses autoinstall, avec le numéro des lignes. -->
     <PackageReference Include="YamlDotNet" />
     <!-- Systèmes de fichiers des images Linux compressés en zstd, que .NET 10 ne lit pas. -->
