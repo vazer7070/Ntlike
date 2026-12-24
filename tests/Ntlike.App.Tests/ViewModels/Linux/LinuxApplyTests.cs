@@ -8,6 +8,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 
 namespace Ntlike.App.Tests.ViewModels.Linux;
 
@@ -43,6 +44,29 @@ public sealed class LinuxApplyTests
         await page.ExportScriptCommand.ExecuteAsync(null);
         Assert.StartsWith("#!/bin/bash", await File.ReadAllTextAsync(page.ExportedScript!.Path));
         Assert.StartsWith("essai ", page.ExportedScript.LaunchCommand);
+    });
+
+    /// <summary>Un aperçu devient un script qui demande chaque secret, et la page nomme les mêmes.</summary>
+    [Fact]
+    public void The_exported_script_asks_the_secrets_the_page_names() => UiThread.Run(async () =>
+    {
+        using var host = Open(new FakeLinuxHost());
+        host.Session.Preset.Linux.Identity.Accounts.Add(new() { Name = "alice", Password = SecretValue.PromptAtBuild() });
+        host.Session.Preset.Linux.Identity.Accounts.Add(new() { Name = "bruno", Password = SecretValue.PromptAtBuild() });
+        var page = host.Get<ApplyViewModel>();
+        await page.OnActivatedAsync();
+
+        Assert.Equal(["Mot de passe de « alice »", "Mot de passe de « bruno »"], page.SensitiveFiles.Select(f => f.Path));
+        foreach (var name in new[] { "construction.sh", "construction.ps1" })
+        {
+            host.Dialogs.FilesToSave.Enqueue(Path.Combine(host.Workspace, name));
+            await page.ExportScriptCommand.ExecuteAsync(null);
+
+            Assert.EndsWith(name, page.ExportedScript?.Path);
+            var script = await File.ReadAllTextAsync(page.ExportedScript!.Path);
+            Assert.Contains("Mot de passe de « bruno »", script);
+            Assert.DoesNotContain("Secret-non-resolu", script);
+        }
     });
 
     [Fact]

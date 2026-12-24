@@ -21,6 +21,8 @@ public sealed record FogPublishAction : HostedAction
 
     public override string Command => "fog publish";
 
+    public override IReadOnlyList<HostedSecret> CommandSecrets => _job.Secrets is FogResolvedSecrets known ? known.Used : [];
+
     /// <summary>Connexion, compte, droits d'écriture, session web si elle sert, groupe de stockage et place.</summary>
     public override Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken) =>
         ConnectAsync(context, publisher => publisher.CheckAsync(context.Fail, context.Warn, cancellationToken), cancellationToken);
@@ -91,6 +93,13 @@ internal sealed class FogResolvedSecrets : ISecretResolver
 {
     private readonly Dictionary<(SecretStorage Storage, string? Protector, string? Data), string?> _values = [];
 
+    /// <summary>Par secret du preset : deux saisies sans libellé ont le même contenu, pas la même réponse.</summary>
+    private readonly Dictionary<SecretValue, string?> _known = new(ReferenceEqualityComparer.Instance);
+    private readonly List<HostedSecret> _used = [];
+
+    /// <summary>Secrets du preset que la publication lit.</summary>
+    public IReadOnlyList<HostedSecret> Used => _used;
+
     /// <summary>Résout les secrets que la publication emploiera ; un échec est signalé par <paramref name="context"/>.</summary>
     /// <param name="context">Contexte du plan.</param>
     /// <param name="snapins">Snapins envoyés, analysés avec ce contexte.</param>
@@ -113,7 +122,8 @@ internal sealed class FogResolvedSecrets : ISecretResolver
 
         foreach (var package in snapins.Where(p => p.SecretPurpose is not null))
         {
-            result._values[Key(package.SecretArguments!)] = package.SecretText;
+            result._values[Key(package.SecretArguments!)] = result._known[package.SecretArguments!] = package.SecretText;
+            result._used.Add(new HostedSecret(package.Path + ".secretArguments", package.SecretPurpose!, package.SecretArguments!, context.Secrets));
         }
 
         return result;
@@ -121,6 +131,7 @@ internal sealed class FogResolvedSecrets : ISecretResolver
 
     public string? Resolve(SecretValue? secret, string purpose) =>
         secret is null || secret.IsEmpty ? null
+        : _known.TryGetValue(secret, out var own) ? own
         : _values.TryGetValue(Key(secret), out var value) ? value
         : SecretResolver.Basic.Resolve(secret, purpose);
 
@@ -130,7 +141,8 @@ internal sealed class FogResolvedSecrets : ISecretResolver
     {
         if (DeploymentSupport.HasSecret(secret) && DeploymentSupport.TryResolveSecret(context, secret, purpose, path, out var value))
         {
-            _values[Key(secret!)] = value;
+            _values[Key(secret!)] = _known[secret!] = value;
+            _used.Add(new HostedSecret(path, purpose, secret!, context.Secrets));
         }
     }
 }

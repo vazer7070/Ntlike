@@ -84,6 +84,8 @@ yield return new LinuxStep
   sont donc ceux du système, sans préfixe. Une seule écriture sert aux trois.
 - Le corps est court : il appelle des fonctions de `Templates/Linux/common/<sujet>.sh`. Les données passent par `Arguments` ou `LinuxShell.Quote`, jamais par
   une concaténation. Les fichiers de l'ordinateur passent par `Inputs`, les secrets par `Secrets` (entrée standard, `ntl_secrets` en fait des variables).
+- Un chemin de l'ordinateur passe par `context.HostPath` : jetons remplacés, chemin relatif pris dans le dossier du preset. Une propriété qui en contient un
+  a sa ligne dans `PresetValidator.LinuxPaths.cs` (`NTL-PRESET-026` à `028`).
 - Une étape réussit deux fois de suite (idempotente) et ne suppose pas de réseau, sauf `NeedsNetwork`.
 - `LinuxStage.BasePackages` passe après la remise en ordre : une étape placée là ne compte plus sur aucun outil du système, pas même son gestionnaire de paquets.
 - `set -euo pipefail` est actif. Une fonction qui ne trouve pas sa cible appelle `ntl_warn` et continue ; une demande impossible à satisfaire appelle `ntl_fail`.
@@ -274,6 +276,14 @@ y est la même que celle du poste installé. Casper est essayé sur Xubuntu 20.0
 
 Les secrets d'une étape sont dans `secrets/NOM`, écrit par `LinuxSecretFile.Write`. Où que ce contenu soit copié, le script exporté reconnaît sa première ligne et
 demande chaque secret (`MOT_etape`), jamais le fichier.
+
+Un script exporté sans secrets part d'un second plan, fait par `DeferredSecretResolver` : chaque secret y est une marque, et l'exporteur en
+déduit ses questions (`ntl_ask`), ses empreintes (`ntl_hash`) et les textes à composer (`ntl_compose`), avec l'écriture que le format a donnée à la
+marque. Un module n'a rien à savoir de l'export, à trois conditions : résoudre un secret par `context.Secret` avec son chemin de preset, lire un
+fichier secret par `context.SecretFile`, ne pas découper ni transformer la valeur au moment du plan. Sinon l'export s'arrête en nommant
+`--sensitive-dir`. Un nouveau secret s'ajoute à `ExportedSecretsTests`. Une `HostedAction` déclare les siens dans `CommandSecrets` : le script les
+donne à ce seul appel de `ntlike`, en variables `NTLIKE_SECRET_…` (`PresetSecrets.EnvironmentVariable`). Le `.ps1` lance les parties bash
+(`--steps A-B`) et, entre elles, `ntlike` lui-même.
 
 Un fichier de réponses de l'utilisateur n'appelle pas `install.sh` : si une installation du menu en a un, ou si l'installation manuelle y reste, les étapes
 `Install` sont aussi au premier démarrage. Elles ne font rien quand l'installation a laissé `/var/lib/ntlike/installed`.

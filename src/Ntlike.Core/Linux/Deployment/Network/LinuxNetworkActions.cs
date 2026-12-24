@@ -141,6 +141,8 @@ public sealed record PublishLinuxNetworkAction(string Iso, LinuxNetworkSettings 
 {
     private FogSshSettings Ssh => Settings.Ssh!;
 
+    public override IReadOnlyList<HostedSecret> CommandSecrets => Ssh.Secrets(Secrets);
+
     public override string Summary => "Fichiers d'installation vers " + Ssh.Host;
 
     public override IReadOnlyList<string> Details =>

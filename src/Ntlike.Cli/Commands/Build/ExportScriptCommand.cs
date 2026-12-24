@@ -73,6 +73,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         var online = host.IsWindows ? OnlineUpdateMode.Download : OnlineUpdateMode.Search;
         var options = new PlanPreparationOptions(needsSecrets ? SecretMode.Resolve : SecretMode.Placeholder, !settings.NoSourceInfo, RequireInspection: false)
         {
+            ForScript = true,
             Tools = scriptTools,
             OnlineUpdates = settings.OnlineUpdates(online),
             DriverPacks = online,
@@ -94,7 +95,7 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
 
         if (prepared.Plan.System == PresetSystem.Linux)
         {
-            WriteLinuxScript(prepared.Plan, settings);
+            WriteLinuxScript(prepared, settings);
             return exitCode;
         }
 
@@ -130,8 +131,9 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
     }
 
     /// <summary>Script bash : il demande ses secrets, ou les lit dans le dossier de <c>--sensitive-dir</c>.</summary>
-    private void WriteLinuxScript(BuildPlan plan, Settings settings)
+    private void WriteLinuxScript(PreparedPlan prepared, Settings settings)
     {
+        var plan = prepared.Script ?? prepared.Plan;
         if (settings.IncludeSecrets)
         {
             throw new CliException(ExitCodes.InvalidArguments, "--include-secrets : un script Linux ne contient jamais de secret.", "Utilisez --sensitive-dir <DOSSIER>.");
@@ -143,7 +145,12 @@ internal sealed class ExportScriptCommand(IAnsiConsole console, ErrorConsole err
         string script;
         try
         {
-            script = isWindows ? WslScriptExporter.Export(plan, name) : new BashScriptExporter().Export(plan, name);
+            if (prepared.Script is not null)
+            {
+                BashScriptExporter.Compare(prepared.Plan, prepared.Script);
+            }
+
+            script = isWindows ? WslScriptExporter.Export(plan, name, prepared.Deferred) : new BashScriptExporter().Export(plan, name, prepared.Deferred);
         }
         catch (NotSupportedException ex)
         {

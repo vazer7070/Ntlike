@@ -47,7 +47,7 @@ public static class LinuxInstallPayload
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(steps);
-        if (LinuxNetworkSettings.IsRequested(context.Common.Preset) && context.Options.Output.Iso.Enabled)
+        if (LinuxNetworkSettings.IsRequested(context.Common.Preset) && context.HasIso)
         {
             return;
         }
