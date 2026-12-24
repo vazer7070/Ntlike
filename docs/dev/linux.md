@@ -45,6 +45,7 @@ Preset ─► PlanBuilder.Build ─► LinuxPlanBuilder
 |---|---|---|---|
 | `image` | `Images` | `NTL-LIMG` | Source |
 | `repositories` | `Packages` | `NTL-LREP` | Dépôts |
+| `registration` | `Registration` | `NTL-LSUB` | Dépôts |
 | `packages` | `Packages` | `NTL-LPKG` | Paquets |
 | `snaps`, `flatpaks` | `Packages` | `NTL-LSNP`, `NTL-LFLT` | Paquets |
 | `kernel` | `Kernel` | `NTL-LKRN` | Noyau et pilotes |

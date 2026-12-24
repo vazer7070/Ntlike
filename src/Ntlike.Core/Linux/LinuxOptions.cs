@@ -11,6 +11,7 @@ using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Registration;
 using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Linux.Security;
 using Ntlike.Core.Linux.Services;
@@ -27,6 +28,9 @@ public sealed class LinuxOptions
 
     /// <summary>Dépôts de paquets et leurs clés.</summary>
     public LinuxRepositoryOptions Repositories { get; set; } = new();
+
+    /// <summary>Abonnement à l'éditeur : Ubuntu Pro, Red Hat, SUSE.</summary>
+    public LinuxRegistrationOptions Registration { get; set; } = new();
 
     /// <summary>Paquets retirés, ajoutés, mis à jour, retenus.</summary>
     public LinuxPackageOptions Packages { get; set; } = new();

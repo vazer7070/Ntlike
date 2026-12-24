@@ -358,8 +358,8 @@ public sealed partial class LinuxNetworkModule : LinuxModule
         };
     }
 
-    /// <summary>Adresse complète : <c>proxy:3128</c> devient <c>http://proxy:3128</c>.</summary>
-    private static string ProxyUrl(LinuxProxy proxy)
+    /// <summary>Adresse complète : <c>proxy:3128</c> devient <c>http://proxy:3128</c> ; vide sans proxy.</summary>
+    internal static string ProxyUrl(LinuxProxy proxy)
     {
         var url = proxy.Url?.Trim() ?? string.Empty;
         return url.Length == 0 || url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url;
