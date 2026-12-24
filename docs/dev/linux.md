@@ -213,6 +213,7 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   support de l'installeur monté, démonté ou servi par le réseau (`ntlike/.list`), puis lance `install.sh` dans le système installé.
 - Disques : `storage.sh` choisit et prépare sur le poste. Kickstart : `%pre` écrit la partie `part`. Agama : `inst.script` complète le profil avant `inst.auto`.
   AutoYaST : `pre-scripts` écrit `modified.xml`. archinstall : NTLike partitionne et monte, archinstall installe dans `/mnt` (`pre_mounted_config`).
+  `ntl_storage_clear` vide un ancien RAID avant de l'arrêter ; `ntl_storage_group` prend un autre nom si un disque non choisi porte déjà ce groupe LVM.
 - Chargeur de démarrage sur un autre disque : Anaconda exige que ce disque soit permis (`ignoredisk`) et porte `biosboot` ou, en UEFI, la partition EFI ; `%pre` les y met sans
   l'ajouter à `clearpart`. Agama : un `drive` de plus, `boot-disk`, sans rien à supprimer. AutoYaST : `boot_custom`.
 - SUSE Linux Enterprise 15 : le noyau et le système de base sont dans `Module-Basesystem`. `add_on_products` le prend à la source d'installation (`relurl://`), support, PXE ou miroir.

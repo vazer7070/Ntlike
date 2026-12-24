@@ -178,6 +178,39 @@ public sealed class ArchinstallWriterTests
         Assert.Equal("[Time]\nNTP=ntp.exemple.fr 10.0.0.1\n", trial.Read("/etc/systemd/timesyncd.conf.d/ntlike.conf"));
     }
 
+    /// <summary>
+    /// Restes d'une installation précédente : le RAID est vidé avant d'être arrêté, sinon son groupe LVM revient avec un RAID refait à la même place ;
+    /// un groupe du même nom sur un disque non choisi ne bloque pas le nouveau.
+    /// </summary>
+    [Fact]
+    public void Remains_of_a_previous_installation_do_not_stop_the_new_one()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var (code, text) = LinuxStepTrial.Bash($$"""
+            for tool in vgchange mdadm sgdisk; do eval "$tool() { trace $tool \"\$@\"; }"; done
+            trace() { echo "$*" >&3; }
+            wipefs() { trace wipefs "$@"; }
+            udevadm() { :; }
+            lsblk() { printf '%s\n' '/dev/sda disk' '/dev/sda1 part' '/dev/md127 raid1' '/dev/mapper/system-root lvm' '/dev/sdb disk' '/dev/sdb1 part' '/dev/md127 raid1'; }
+            vgs() { case $1 in system | system-2) return 0 ;; *) return 5 ;; esac; }
+            vgcreate() { trace vgcreate "$@"; }
+            exec 3>&1
+            {{LinuxShell.Template("install/storage.sh")}}
+            NTL_DISKS='/dev/sda /dev/sdb' NTL_PVS=' /dev/sda1'
+            ntl_storage_clear
+            ntl_storage_group system
+            ntl_storage_group donnees
+            echo "$NTL_GROUP"
+            """);
+        Assert.Equal(0, code);
+        Assert.StartsWith("vgchange -an\nwipefs -af /dev/md127\nmdadm --stop --scan\nwipefs -af /dev/sda?*\nwipefs -af /dev/sda\n", text, StringComparison.Ordinal);
+        Assert.EndsWith("vgcreate system-3 /dev/sda1\nvgcreate donnees /dev/sda1\ndonnees\n", text, StringComparison.Ordinal);
+    }
+
     /// <summary>« mkfs.xfs » s'arrête sur une étiquette de plus de 12 octets, une fois le disque effacé.</summary>
     [Theory]
     [InlineData("xfs", "donnees-utilisateurs", "donnees-util")]
