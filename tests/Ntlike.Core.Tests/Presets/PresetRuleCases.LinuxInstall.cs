@@ -60,6 +60,8 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-141 btrfs"] = LinuxRuleCase.Of("NTL-LINS-141", Warning, "install.fileSystem", l => Enable(l).FileSystem = "btrfs", LinuxSamples.AlmaLinux() with { Version = "9.8" }),
         ["LINS-142 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-142", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.AlmaLinux() with { Edition = "boot" }),
         ["LINS-143 pilotes"] = LinuxRuleCase.Of("NTL-LINS-143", Warning, "install.thirdParty", l => Enable(l).ThirdParty = true, LinuxSamples.AlmaLinux()),
+        ["LINS-144 sans /boot"] = LinuxRuleCase.Of("NTL-LINS-144", Warning, "install.bootMegabytes", l => { Enable(l).Layout = LinuxDiskLayout.Lvm; l.Install.BootMegabytes = 0; }, LinuxSamples.AlmaLinux()),
+        ["LINS-144 /boot en F2FS"] = LinuxRuleCase.Of("NTL-LINS-144", Warning, "install.partitions", l => { Enable(l); Partition(l, "/"); Partition(l, "/boot").FileSystem = "f2fs"; }, LinuxSamples.AlmaLinux()),
         ["LINS-150 ZFS"] = LinuxRuleCase.Of("NTL-LINS-150", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.Leap16()),
         ["LINS-150 F2FS"] = LinuxRuleCase.Of("NTL-LINS-150", Error, "install.fileSystem", l => Enable(l).FileSystem = "f2fs", LinuxSamples.Leap15()),
         ["LINS-151 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-151", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.Leap16() with { Edition = "online" }),

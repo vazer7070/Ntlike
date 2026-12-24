@@ -205,7 +205,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var mounts = new HashSet<string>(StringComparer.Ordinal);
-        var storage = LinuxStorage.Of(install, context.Image?.Installer ?? LinuxInstaller.None);
+        var storage = LinuxStorage.Of(install, context.Image?.Installer ?? LinuxInstaller.None, context.Image?.Distribution);
         var count = storage.Disks.Count;
         for (var i = 0; i < partitions.Count; i++)
         {

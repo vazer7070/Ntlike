@@ -93,6 +93,11 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-141", "linux.install.fileSystem", "Btrfs absent du noyau de cette distribution : l'installation s'arrêtera.", "Red Hat Enterprise Linux et Rocky Linux l'ont retiré ; AlmaLinux le reprend depuis la version 10.");
         }
 
+        if (LinuxStorage.Of(install, LinuxInstaller.Anaconda, context.Image?.Distribution).Unreadable is { } start)
+        {
+            context.Warn("NTL-LINS-144", start.Kind == LinuxVolumeKind.Boot ? "linux.install.partitions" : "linux.install.bootMegabytes", $"Le chargeur de démarrage ne lira pas « {start.Mount} » : l'installation s'arrêtera.", "Il faut une partition /boot en ext4 ou en xfs.");
+        }
+
         if (install.Offline == true && context.Image is { } media && !HasRepository(media))
         {
             context.Warn("NTL-LINS-142", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");

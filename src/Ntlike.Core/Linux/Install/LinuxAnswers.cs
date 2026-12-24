@@ -34,7 +34,7 @@ public sealed class LinuxAnswers
         var isAccepted = first is not null && LinuxAccounts.CanCreate(context.Image, context.Options, first);
         Account = isAccepted ? first : null;
         Refused = isAccepted ? null : first;
-        Storage = LinuxStorage.Of(Install, context.Image.Installer);
+        Storage = LinuxStorage.Of(Install, context.Image.Installer, context.Image.Distribution);
         Questions = install.Questions.Where(q => !string.IsNullOrWhiteSpace(q)).Select(q => q.Trim()).Distinct(StringComparer.Ordinal).ToList();
     }
 

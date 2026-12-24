@@ -472,7 +472,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `keepExisting` | Garde ce que contient le disque et s'installe dans la plus grande place libre. |
 | `firmware` | Partitions de démarrage créées : `automatic` (celles qu'il faut au poste ; par défaut), `uefi`, `bios`. |
 | `efiMegabytes` | Taille de la partition EFI en Mo ; null = 512. |
-| `bootMegabytes` | Taille de `/boot` à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement). |
+| `bootMegabytes` | Taille de `/boot` à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement ; Fedora et Red Hat : aussi LVM, RAID autre que `raid1`, F2FS). |
 | `bootloader` | Disque ou partition du chargeur de démarrage ; `none` = aucun, null = le disque du système. Un disque qui n'est pas choisi par ailleurs n'est pas effacé. |
 | `removableBootloader` | Copie le chargeur au chemin de secours de l'UEFI (`EFI/BOOT/BOOTX64.EFI`) : le disque démarre sur un autre poste. |
 | `fileSystem` | Système de fichiers de la racine : `ext4`, `xfs`, `btrfs`, `zfs` ; par défaut `ext4`. |
@@ -713,6 +713,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-141` | Avertissement | Btrfs demandé à une distribution dont le noyau ne l'a pas. |
 | `NTL-LINS-142` | Avertissement | Installation sans réseau d'une image qui ne porte aucun paquet. |
 | `NTL-LINS-143` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur de Fedora ou de Red Hat. |
+| `NTL-LINS-144` | Avertissement | « / » ou `/boot` que le chargeur de démarrage de Fedora ou de Red Hat ne lit pas (LVM, RAID, F2FS ou chiffrement, sans `/boot` lisible). |
 | `NTL-LINS-150` | Erreur | L'installeur d'openSUSE et de SUSE ne sait pas créer de volume ZFS ; YaST, ni F2FS ni JFS non plus. |
 | `NTL-LINS-151` | Avertissement | Installation sans réseau d'une image d'openSUSE ou de SUSE qui ne porte aucun paquet. |
 | `NTL-LINS-152` | Erreur | `extra` n'est pas un objet JSON (Agama) ou des sections XML (AutoYaST). |
