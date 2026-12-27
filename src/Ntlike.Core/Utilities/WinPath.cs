@@ -175,6 +175,13 @@ public static class WinPath
         return p.Length > 1 ? p.TrimEnd(Separator) : p;
     }
 
+    /// <summary>Préfixe des fichiers d'un dossier, avec un seul séparateur final, même à la racine d'un lecteur.</summary>
+    internal static string DirectoryPrefix(string directory)
+    {
+        var path = TrimTrailingSeparator(Normalize(directory));
+        return path.EndsWith(Separator) ? path : path + Separator;
+    }
+
     /// <summary>Compare deux chemins Windows sans tenir compte de la casse ni des séparateurs finaux.</summary>
     public static bool EqualsPath(string? a, string? b)
     {

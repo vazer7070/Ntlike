@@ -20,6 +20,18 @@ public sealed class FogModelDriversTests : IDisposable
     public void Dispose() => _root.Delete(recursive: true);
 
     [Fact]
+    public void A_driver_at_the_drive_root_can_use_files_from_a_subfolder()
+    {
+        var inputs = new InMemoryPlanInputs()
+            .AddText(@"D:\net.inf", Inf("NTamd64"))
+            .AddText(@"D:\shared\old.inf", Inf("NTx86"));
+        var drivers = Ntlike.Core.Drivers.DriverScanner.Scan(inputs, @"D:\", recurse: true).Drivers;
+
+        Assert.Equal(2, drivers.Count);
+        Assert.Empty(FogModelDriversPlanner.ExcludedDirectories(@"D:\", drivers, [drivers.Single(d => d.Path == @"D:\net.inf")]));
+    }
+
+    [Fact]
     public void Nothing_without_the_option()
     {
         var context = Deploy.Global(Preset(p => p.Deployment.Fog.ModelDrivers.Enabled = false));
