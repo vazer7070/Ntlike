@@ -249,6 +249,38 @@ public class CreateIsoTests
         Assert.Equal(IssueSeverity.Error, issue.Severity);
     }
 
+    [Theory]
+    [InlineData(@"D:\ISO\win.iso", @"D:\ISO\build\..\WIN.iso", MediaIssues.OutputIsSource)]
+    [InlineData(@"D:/ISO/./win.iso", @"d:\ISO\win", MediaIssues.OutputIsSource)]
+    [InlineData(@"\\nas\images\win.iso", @"\\NAS\Images\..\win.iso", MediaIssues.OutputIsSource)]
+    [InlineData(@"D:\ISO\win.iso", @"..\media\sources\out.iso", MediaIssues.OutputInsideMedia)]
+    [InlineData(@"D:\ISO\win.iso", @"C:\..\NTLike\Media\out.iso", MediaIssues.OutputInsideMedia)]
+    public void IsoAliases_CannotReplaceTheSourceOrWriteIntoTheMedia(string source, string output, string code)
+    {
+        var request = TestContexts.IsoRequest();
+        request.SourcePath = source;
+        request.IsoOutputPath = output;
+
+        var (context, steps) = Plan(IsoPreset(), request);
+
+        Assert.Empty(steps);
+        Assert.Equal(code, Assert.Single(context.Issues).Code);
+    }
+
+    [Fact]
+    public void IsoAliases_AllowADifferentFolderOutsideTheMedia()
+    {
+        var request = TestContexts.IsoRequest();
+        request.IsoOutputPath = @"C:\NTLike\Media\..\Media-archive\win.iso";
+
+        var (context, steps) = Plan(IsoPreset(), request);
+
+        Assert.DoesNotContain(context.Issues, issue => issue.Severity == IssueSeverity.Error);
+        var script = CreateScript(steps);
+        Assert.Equal(@"'D:\ISO\Win11_25H2_French_x64.iso'", MediaTestData.Variable(script, "NtlSourceIso"));
+        Assert.Contains("Test-NtlikePathUnder -Path $NtlIsoPath -Root $NtlMedia", script, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void InPlaceDriveRoot_RefusesAnIsoOnTheSameDrive()
     {
