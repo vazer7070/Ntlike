@@ -116,6 +116,10 @@ du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un a
 FOG applique les écritures une à une. En cas d'échec, vérifier l'image et le menu actifs sur le serveur avant tout démarrage réseau.
 La publication ne désactive pas une configuration antérieure et ne vérifie pas le contenu du disque capturé.
 
+Lorsqu’un groupe est demandé, NTLike vérifie sa publication avant de changer l’inscription. Une erreur sur le groupe bloque aussi
+les réglages du menu PXE. L’inscription rapide utilise le premier groupe et exige le réglage `FOG_QUICKREG_GROUP_ASSOC`.
+Un profil numéroté tient compte de tous les groupes demandés. Leur association au profil nécessite le compte web FOG.
+
 ## Tâches
 
 **Lancer une tâche…** : déploiement, capture, multicast, snapins, inventaire, réveil, effacement du disque, mot de passe Windows… maintenant, à
