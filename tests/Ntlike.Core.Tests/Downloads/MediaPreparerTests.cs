@@ -84,6 +84,117 @@ public sealed class MediaPreparerTests : IDisposable
     }
 
     [Fact]
+    public async Task Folder_created_during_preparation_is_not_replaced_without_permission()
+    {
+        var existing = Path.Combine(_media, "keep.txt");
+        _dism.Before = command =>
+        {
+            if (command == 5)
+            {
+                Directory.CreateDirectory(_media);
+                File.WriteAllText(existing, "original");
+            }
+        };
+
+        await FailsAsync(DownloadErrorKind.Preparation);
+
+        Assert.Equal("original", File.ReadAllText(existing));
+        Assert.False(Directory.Exists(_media + MediaPreparer.WorkExtension));
+    }
+
+    [Theory]
+    [InlineData("boot.wim")]
+    [InlineData("install.wim")]
+    public async Task An_empty_export_cannot_replace_the_previous_installation(string name)
+    {
+        Directory.CreateDirectory(_media);
+        var existing = Path.Combine(_media, "keep.txt");
+        File.WriteAllText(existing, "original");
+        _dism.Before = command =>
+        {
+            if (command == 5)
+            {
+                File.WriteAllBytes(Path.Combine(_media + MediaPreparer.WorkExtension, "sources", name), []);
+            }
+        };
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() => new MediaPreparer(_dism).PrepareAsync(_esd, _media, replace: true));
+
+        Assert.Equal(DownloadErrorKind.Preparation, error.Kind);
+        Assert.Equal("original", File.ReadAllText(existing));
+        Assert.False(Directory.Exists(_media + MediaPreparer.WorkExtension));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(MediaPreparer.WorkExtension)]
+    [InlineData(MediaPreparer.ReplacedExtension)]
+    public async Task Source_inside_a_folder_that_would_be_deleted_is_preserved(string suffix)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_media + suffix, "sub"));
+        var source = Path.Combine(folder.FullName, "..", "source.esd");
+        File.Copy(_esd, source);
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() => new MediaPreparer(_dism).PrepareAsync(source, _media, replace: true));
+
+        Assert.Equal(DownloadErrorKind.Preparation, error.Kind);
+        Assert.Empty(_dism.Commands);
+        Assert.Equal(File.ReadAllBytes(_esd), File.ReadAllBytes(source));
+    }
+
+    [Fact]
+    public async Task Source_at_the_lock_path_is_not_opened_for_deletion()
+    {
+        var source = _media + MediaPreparer.WorkExtension + ".verrou";
+        File.Copy(_esd, source);
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() => new MediaPreparer(_dism).PrepareAsync(source, _media));
+
+        Assert.Equal(DownloadErrorKind.Preparation, error.Kind);
+        Assert.Equal(File.ReadAllBytes(_esd), File.ReadAllBytes(source));
+        Assert.Empty(_dism.Commands);
+    }
+
+    [Fact]
+    public async Task First_installation_leaves_a_previous_backup_alone()
+    {
+        var backup = Directory.CreateDirectory(_media + MediaPreparer.ReplacedExtension);
+        var existing = Path.Combine(backup.FullName, "keep.txt");
+        File.WriteAllText(existing, "original");
+
+        await new MediaPreparer(_dism).PrepareAsync(_esd, _media);
+
+        Assert.Equal("original", File.ReadAllText(existing));
+        Assert.True(File.Exists(Path.Combine(_media, "sources", "install.wim")));
+    }
+
+    [Fact]
+    public async Task Invalid_input_does_not_clean_a_work_folder_that_was_never_claimed()
+    {
+        var leftover = Directory.CreateDirectory(_media + MediaPreparer.WorkExtension);
+        var existing = Path.Combine(leftover.FullName, "keep.txt");
+        File.WriteAllText(existing, "original");
+        _dism.Images.Clear();
+
+        await FailsAsync(DownloadErrorKind.Preparation);
+
+        Assert.Equal("original", File.ReadAllText(existing));
+    }
+
+    [Fact]
+    public async Task Replacement_accepts_a_trailing_separator_and_keeps_staging_outside_the_target()
+    {
+        Directory.CreateDirectory(_media);
+        File.WriteAllText(Path.Combine(_media, "old.txt"), "old");
+
+        await new MediaPreparer(_dism).PrepareAsync(_esd, _media + Path.DirectorySeparatorChar, replace: true);
+
+        Assert.True(File.Exists(Path.Combine(_media, "sources", "install.wim")));
+        Assert.False(File.Exists(Path.Combine(_media, "old.txt")));
+        Assert.False(Directory.Exists(_media + MediaPreparer.ReplacedExtension));
+    }
+
+    [Fact]
     public async Task Leftover_of_an_interrupted_preparation_is_replaced()
     {
         var leftover = Path.Combine(_media + ".preparation", "sources");
