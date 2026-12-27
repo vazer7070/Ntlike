@@ -184,17 +184,32 @@ public sealed class DriverPackStore
     public async Task DownloadArchiveAsync(string destination, DriverPack pack, IProgress<DownloadProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        if (File.Exists(destination) && pack.HasHash && await MatchesAsync(destination, pack, progress, cancellationToken).ConfigureAwait(false))
+        if (File.Exists(destination) && pack.HasHash && (pack.Size is null || new FileInfo(destination).Length == pack.Size)
+            && await MatchesAsync(destination, pack, progress, cancellationToken).ConfigureAwait(false))
         {
             return;
         }
 
-        await _downloader.DownloadAsync(new DownloadRequest { Address = pack.Address, Destination = destination, Sha256 = pack.Sha256, Sha1 = pack.Sha1 }, progress, cancellationToken).ConfigureAwait(false);
-        if (pack is { Sha256: null, Sha1: null, Md5: not null } && !await MatchesAsync(destination, pack, progress, cancellationToken).ConfigureAwait(false))
+        var request = new DownloadRequest
         {
-            File.Delete(destination);
-            throw Mismatch();
+            Address = pack.Address,
+            Destination = destination,
+            Size = pack.Size,
+            Sha256 = pack.Sha256,
+            Sha1 = pack.Sha1,
+        };
+        if (pack is { Sha256: null, Sha1: null, Md5: not null })
+        {
+            // Conserver le refus d'une adresse HTTP sans SHA, puis vérifier le fichier provisoire avant le remplacement.
+            if (FileDownloader.Check(request) is { } refusal)
+            {
+                throw new DownloadException(DownloadErrorKind.InvalidAddress, refusal);
+            }
+
+            request = request with { Checksum = pack.Md5 };
         }
+
+        await _downloader.DownloadAsync(request, progress, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Supprime ce qui a été reçu d'un pack non terminé.</summary>

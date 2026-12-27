@@ -66,6 +66,72 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Legacy_catalog_checksum_is_verified_before_replacing_the_archive()
+    {
+        var pack = await _site.PackAsync(DriverPackSite.LenovoPack);
+        var path = _site.Sandbox.At("previous.exe");
+        File.WriteAllText(path, "original");
+        _site.Serve(pack.Address, DownloadSandbox.RandomBytes(2000, 9));
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() => _site.Store.DownloadArchiveAsync(path, pack));
+
+        Assert.Equal(DownloadErrorKind.ChecksumMismatch, error.Kind);
+        Assert.Equal("original", File.ReadAllText(path));
+        Assert.False(File.Exists(FileDownloader.PartialPath(path)));
+        Assert.Empty(_site.Runner.Programs);
+
+        _site.Serve(pack.Address, DriverPackSite.LenovoBytes);
+        await _site.Store.DownloadArchiveAsync(path, pack);
+        Assert.Equal(DriverPackSite.LenovoBytes, File.ReadAllBytes(path));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Archive_of_unexpected_size_never_replaces_the_destination(bool cached)
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPack);
+        var path = _site.Sandbox.At("previous.exe");
+        var original = cached ? DriverPackSite.DellBytes : DownloadSandbox.RandomBytes(44);
+        File.WriteAllBytes(path, original);
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() =>
+            _site.Store.DownloadArchiveAsync(path, pack with { Size = DriverPackSite.DellBytes.Length + 1 }));
+
+        Assert.Equal(DownloadErrorKind.SizeMismatch, error.Kind);
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.Empty(_site.Runner.Programs);
+    }
+
+    [Fact]
+    public async Task Legacy_checksum_alone_does_not_authorize_an_http_download()
+    {
+        var pack = await _site.PackAsync(DriverPackSite.LenovoPack);
+        var address = pack.Address.Replace("https://", "http://", StringComparison.Ordinal);
+        var path = _site.Sandbox.At("current.exe");
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() =>
+            _site.Store.DownloadArchiveAsync(path, pack with { Address = address }));
+
+        Assert.Equal(DownloadErrorKind.InvalidAddress, error.Kind);
+        Assert.False(File.Exists(path));
+        Assert.Equal(0, _site.Server.Hits(address));
+    }
+
+    [Fact]
+    public async Task A_stronger_published_checksum_still_takes_priority()
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPack);
+        var path = _site.Sandbox.At("current.exe");
+
+        await _site.Store.DownloadArchiveAsync(path, pack with { Md5 = new string('1', 32) });
+        await _site.Store.DownloadArchiveAsync(path, pack);
+
+        Assert.Equal(DriverPackSite.DellBytes, File.ReadAllBytes(path));
+        Assert.Equal(1, _site.Server.Hits(pack.Address));
+    }
+
+    [Fact]
     public async Task WrongHash_IsNeverRun()
     {
         _site.Serve(DriverPackSite.DellPack, DownloadSandbox.RandomBytes(4000, 9));
