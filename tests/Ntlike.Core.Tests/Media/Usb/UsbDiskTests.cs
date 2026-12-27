@@ -63,6 +63,29 @@ public sealed class UsbDiskTests
         Assert.Equal(expected, Parse().Single(d => d.Number == number).FindBlocker(source, workspace));
 
     [Fact]
+    public void Disk_protection_compares_the_resolved_mount_path()
+    {
+        var disk = UsbTestData.Key() with { Partitions = [new UsbPartition { Number = 1, AccessPaths = [@"C:\Montage\Images\"] }] };
+
+        Assert.Equal("contient l'image", disk.FindBlocker(@"C:\Montage\autre\..\Images\Win11.iso", null));
+        Assert.Equal("contient l'espace de travail", disk.FindBlocker(null, "c:/./montage/images/NTLike"));
+        Assert.False(disk.Holds(@"C:\Montage\Images\..\Autre\Win11.iso"));
+        Assert.False(disk.Holds(@"C:\Montage\Images2\Win11.iso"));
+    }
+
+    [Theory]
+    [InlineData(@"E:\", @"\\?\E:\dossier\Win11.iso")]
+    [InlineData(@"\\?\E:\", @"E:\Win11.iso")]
+    [InlineData(@"\\serveur\partage\Images", @"\\?\UNC\serveur\partage\Images\Win11.iso")]
+    [InlineData(@"\\?\Volume{107db218-f107-4ded-99da-1d41a3340910}\", @"\\?\Volume{107db218-f107-4ded-99da-1d41a3340910}\Win11.iso")]
+    public void Extended_and_standard_paths_identify_the_same_volume(string root, string source)
+    {
+        var disk = UsbTestData.Key() with { Partitions = [new UsbPartition { Number = 1, AccessPaths = [root] }] };
+
+        Assert.True(disk.Holds(source));
+    }
+
+    [Fact]
     public void Volumes_mounted_in_a_folder_are_known()
     {
         var disk = UsbTestData.Key() with { Partitions = [new UsbPartition { Number = 1, AccessPaths = [@"C:\Montage\Images\"] }] };
