@@ -50,6 +50,38 @@ public sealed class SoftwareDownloaderTests : IDisposable
         Assert.Equal(2, server.Requests);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task Url_FailedOrEmptyRefreshKeepsPreviousFileWithoutMarkingItReady(HttpStatusCode status)
+    {
+        var path = Path.Combine(Target, "agent.msi");
+        await Downloader(new Responder([1, 2])).DownloadAsync(Url(), "1");
+
+        await Assert.ThrowsAsync<SoftwareDownloadException>(() => Downloader(new Responder([]) { Status = status }).DownloadAsync(Url(), "2"));
+
+        Assert.False(SoftwareDownloader.IsComplete(Url(), Target));
+        Assert.Equal(new byte[] { 1, 2 }, await File.ReadAllBytesAsync(path));
+        await Downloader(new Responder([3])).DownloadAsync(Url(), "2");
+        Assert.Equal(new byte[] { 3 }, await File.ReadAllBytesAsync(path));
+        Assert.True(SoftwareDownloader.IsComplete(Url(), Target));
+    }
+
+    [Fact]
+    public async Task Url_EmptyCachedInstallerIsFetchedAgainWithinTheSameBuild()
+    {
+        var server = new Responder([1, 2]);
+        var downloader = Downloader(server);
+        await downloader.DownloadAsync(Url(), "1");
+        File.WriteAllBytes(Path.Combine(Target, "agent.msi"), []);
+
+        Assert.False(SoftwareDownloader.IsComplete(Url(), Target));
+        await downloader.DownloadAsync(Url(), "1");
+
+        Assert.Equal(2, server.Requests);
+        Assert.True(SoftwareDownloader.IsComplete(Url(), Target));
+    }
+
     [Fact]
     public async Task Url_WrongHashOrRefusal_FailsWithOneSentence()
     {
@@ -119,6 +151,57 @@ public sealed class SoftwareDownloaderTests : IDisposable
     }
 
     [Theory]
+    [InlineData("app.msi", null)]
+    [InlineData("Dependencies/runtime.exe", null)]
+    [InlineData("Dependencies/runtime.exe", "")]
+    [InlineData("ntlike-package.json", "{")]
+    [InlineData("ntlike-package.json", "{\"id\":\"Contoso.App\",\"installers\":[null]}")]
+    [InlineData("ntlike-package.json", "{\"id\":\"Contoso.App\",\"installers\":[{\"file\":\"app.msi\"}]}")]
+    [InlineData("ntlike-package.json", "{\"id\":\"Other.App\",\"installers\":[{\"file\":\"app.msi\",\"main\":true}]}")]
+    public async Task Winget_IncompletePinnedCacheIsRebuiltOnce(string relative, string? replacement)
+    {
+        var runner = Winget(directory =>
+        {
+            Write(Path.Combine(directory, "app.msi"), "app");
+            Write(Path.Combine(directory, "app.yaml"), "PackageIdentifier: Contoso.App\nPackageVersion: 1\nInstallerType: msi\n");
+            Write(Path.Combine(directory, "Dependencies", "runtime.exe"), "runtime");
+            Write(Path.Combine(directory, "Dependencies", "runtime.yaml"), "PackageIdentifier: Contoso.Runtime\nInstallerType: burn\n");
+        });
+        var downloader = new SoftwareDownloader(new FileDownloader(new HttpClient()), runner);
+        var package = Package() with { Version = "1" };
+        await downloader.DownloadAsync(package, "1");
+        var path = Path.Combine(Target, relative);
+        if (replacement is null)
+        {
+            File.Delete(path);
+        }
+        else
+        {
+            File.WriteAllText(path, replacement);
+        }
+
+        Assert.False(SoftwareDownloader.IsComplete(package, Target));
+        await downloader.DownloadAsync(package, "2");
+        Assert.True(SoftwareDownloader.IsComplete(package, Target));
+        await downloader.DownloadAsync(package, "3");
+
+        Assert.Equal(2, runner.CommandLines.Count);
+    }
+
+    [Fact]
+    public async Task Winget_EmptyInstallerDoesNotMarkPackageReady()
+    {
+        var runner = Winget(directory =>
+        {
+            Write(Path.Combine(directory, "app.msi"), "");
+            Write(Path.Combine(directory, "app.yaml"), "PackageIdentifier: Contoso.App\nInstallerType: msi\n");
+        });
+
+        await Assert.ThrowsAsync<SoftwareDownloadException>(() => new SoftwareDownloader(new FileDownloader(new HttpClient()), runner).DownloadAsync(Package(), "1"));
+        Assert.False(File.Exists(SoftwareDownloader.MarkerPath(Target)));
+    }
+
+    [Theory]
     [InlineData("msi", "/quiet ALLUSERS=1 NAME=\\\"a b\\\"", "Msi")]
     [InlineData("msix", "", "Msix")]
     [InlineData("inno", "/custom", "Exe")]
@@ -157,6 +240,7 @@ public sealed class SoftwareDownloaderTests : IDisposable
         await new SoftwareDownloader(new FileDownloader(new HttpClient()), runner).DownloadAsync(Package(), "1");
 
         Assert.True(File.Exists(Path.Combine(Target, "app", "dossier", "setup.msi")));
+        Assert.True(SoftwareDownloader.IsComplete(Package(), Target));
         Assert.False(File.Exists(Path.Combine(Target, "app.zip")));
         Assert.Contains(@"app\\dossier\\setup.msi", await File.ReadAllTextAsync(Path.Combine(Target, PostSetupPaths.EmbeddedPackageFileName)));
     }
