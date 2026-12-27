@@ -240,7 +240,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
                     run.NotFound.Add(advice);
                     break;
                 case UpdateAdviceState.Failed:
-                    UseLastFiles(run, advice.Kind, advice.Error!);
+                    await UseLastFilesAsync(run, advice.Kind, advice.Error!, cancellationToken).ConfigureAwait(false);
                     break;
                 default:
                     await AddAsync(run, advice, read, fresh.Error, cancellationToken).ConfigureAwait(false);
@@ -272,7 +272,9 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
         try
         {
-            if (run.Stored.FirstOrDefault(u => u.Id == update.Id) is { } stored && (run.Mode != OnlineUpdateMode.Download || unreachable is not null))
+            if ((run.Mode != OnlineUpdateMode.Download || unreachable is not null)
+                && run.Stored.FirstOrDefault(u => u.Id == update.Id) is { } stored
+                && await run.Store.IsIntactAsync(stored, cancellationToken).ConfigureAwait(false))
             {
                 Add(run, stored);
                 return;
@@ -304,19 +306,24 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
         catch (Exception ex) when (ex is UpdateCatalogException or DownloadException)
         {
-            UseLastFiles(run, advice.Kind, unreachable ?? ex);
+            await UseLastFilesAsync(run, advice.Kind, unreachable ?? ex, cancellationToken).ConfigureAwait(false);
         }
     }
 
     private static void Add(Run run, StoredUpdate stored) => run.Updates.Add(
         new OnlineUpdate(stored.Kind, stored.Kb, stored.Title, stored.Files.Sum(f => f.Size), run.Store.PathsOf(stored), IsPresent: true));
 
-    private static void UseLastFiles(Run run, UpdateKind kind, Exception error)
+    private static async Task UseLastFilesAsync(Run run, UpdateKind kind, Exception error, CancellationToken cancellationToken)
     {
-        var last = run.Stored.FirstOrDefault(u => u.Kind == kind && (run.Online.IncludePreviews || !UpdateTitle.Parse(u.Title).IsPreview));
-        if (last is not null)
+        StoredUpdate? last = null;
+        foreach (var candidate in run.Stored.Where(u => u.Kind == kind && (run.Online.IncludePreviews || !UpdateTitle.Parse(u.Title).IsPreview)))
         {
-            Add(run, last);
+            if (await run.Store.IsIntactAsync(candidate, cancellationToken).ConfigureAwait(false))
+            {
+                last = candidate;
+                Add(run, candidate);
+                break;
+            }
         }
 
         if (error is UpdateCatalogException { Kind: CatalogErrorKind.NotCached })
