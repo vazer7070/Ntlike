@@ -142,6 +142,103 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Pack_at_the_same_address_with_new_contents_keeps_the_old_extraction()
+    {
+        var first = await _site.PackAsync(DriverPackSite.DellPE);
+        var old = await _site.Store.GetAsync(_site.Root, first);
+        var marker = Path.Combine(old, "old.txt");
+        File.WriteAllText(marker, "original");
+        var secondBytes = DriverPackSite.Cabinet("second");
+        var second = first with { Md5 = DriverPackSite.Md5(secondBytes) };
+        _site.Serve(first.Address, secondBytes);
+
+        var current = await _site.Store.GetAsync(_site.Root, second);
+
+        Assert.NotEqual(old, current);
+        Assert.Equal("original", File.ReadAllText(marker));
+        Assert.Equal(old, DriverPackStore.Find(_site.Root, first));
+        Assert.Equal(current, DriverPackStore.Find(_site.Root, second));
+        Assert.Equal(current, await _site.Store.GetAsync(_site.Root, second));
+        Assert.Equal(2, _site.Server.Hits(first.Address));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unmanaged_folder_is_never_erased_during_extraction(bool damagedNote)
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPE);
+        var occupied = DriverPackStore.FolderOf(_site.Root, pack);
+        Directory.CreateDirectory(occupied);
+        var marker = Path.Combine(occupied, "manual.inf");
+        File.WriteAllText(marker, "manual");
+        if (damagedNote)
+        {
+            File.WriteAllText(occupied + ".json", "{");
+        }
+
+        var planned = DriverPackStore.FolderOf(_site.Root, pack);
+        var actual = await _site.Store.GetAsync(_site.Root, pack);
+
+        Assert.NotEqual(occupied, actual);
+        Assert.Equal(planned, actual);
+        Assert.Equal("manual", File.ReadAllText(marker));
+        Assert.Equal(actual, DriverPackStore.Find(_site.Root, pack));
+        if (damagedNote)
+        {
+            Assert.Equal("{", File.ReadAllText(occupied + ".json"));
+        }
+    }
+
+    [Fact]
+    public async Task Newly_required_checksum_is_not_satisfied_by_a_pack_downloaded_without_one()
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPE);
+        var unverified = pack with { Md5 = null };
+        var old = await _site.Store.GetAsync(_site.Root, unverified);
+
+        Assert.Null(DriverPackStore.Find(_site.Root, pack));
+        var verified = await _site.Store.GetAsync(_site.Root, pack);
+
+        Assert.NotEqual(old, verified);
+        Assert.Equal(2, _site.Server.Hits(pack.Address));
+    }
+
+    [Fact]
+    public async Task Planned_folders_distinguish_revisions_and_case_sensitive_url_paths()
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPE);
+        var folder = DriverPackStore.FolderOf(_site.Root, pack);
+        ResolvedDriverPack[] planned = [new(pack, folder, false)];
+        var next = pack with { Md5 = new string('3', 32) };
+        var distinctPath = pack with { Address = pack.Address.ToLowerInvariant() };
+
+        Assert.NotEqual(folder, DriverPackStore.FolderOf(_site.Root, next, planned));
+        Assert.NotEqual(folder, DriverPackStore.FolderOf(_site.Root, distinctPath, planned));
+        Assert.False(pack.IsSameArchive(distinctPath));
+        Assert.True(pack.IsSameArchive(pack with { Md5 = pack.Md5!.ToUpperInvariant() }));
+        Assert.True(pack.IsSameArchive(pack with { Address = pack.Address.Replace("dell.com", "DELL.COM", StringComparison.Ordinal) }));
+    }
+
+    [Fact]
+    public async Task All_occupied_suffixes_are_skipped()
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPE);
+        var occupied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < 6; i++)
+        {
+            var folder = DriverPackStore.FolderOf(_site.Root, pack);
+            Assert.True(occupied.Add(folder));
+            Directory.CreateDirectory(folder);
+        }
+
+        var actual = await _site.Store.GetAsync(_site.Root, pack);
+
+        Assert.DoesNotContain(actual, occupied);
+        Assert.All(occupied, folder => Assert.True(Directory.Exists(folder)));
+    }
+
+    [Fact]
     public async Task Notes_ThatLeaveTheRoot_AreIgnored()
     {
         var folder = await _site.Store.GetAsync(_site.Root, await _site.PackAsync(DriverPackSite.DellPE));
