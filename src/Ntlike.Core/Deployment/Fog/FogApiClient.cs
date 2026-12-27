@@ -451,9 +451,8 @@ public sealed partial class FogApiClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         await EnsureHostTaskPreconditionsAsync(hostId, request.TaskTypeId, cancellationToken).ConfigureAwait(false);
-        var created = await PostJsonAsync<FogTaskCreation>($"host/{Id(hostId)}/task", request.ToJson(), cancellationToken).ConfigureAwait(false);
-        return created.Tasks.FirstOrDefault(t => t.Id is > 0)?.Id
-            ?? throw new FogApiException(HttpStatusCode.OK, null, "Réponse inattendue", "La réponse de création de tâche ne contient aucun identifiant.");
+        var ids = await CreateTasksAsync($"host/{Id(hostId)}/task", request.ToJson(), cancellationToken).ConfigureAwait(false);
+        return ids[0];
     }
 
     /// <summary>Déploie un groupe (<c>POST group/{id}/task</c>) après vérification du groupe et de l'image éventuelle.</summary>
@@ -473,8 +472,7 @@ public sealed partial class FogApiClient : IDisposable
             await EnsureImageUsableAsync(imageId, request.TaskTypeId, cancellationToken).ConfigureAwait(false);
         }
 
-        var created = await PostJsonAsync<FogTaskCreation>($"group/{Id(groupId)}/task", request.ToJson(), cancellationToken).ConfigureAwait(false);
-        return created.Tasks.Where(t => t.Id is > 0).Select(t => t.Id!.Value).ToList();
+        return await CreateTasksAsync($"group/{Id(groupId)}/task", request.ToJson(), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Annule la tâche active d'un hôte (<c>DELETE host/{id}/cancel</c>) ; faux si aucune tâche n'était active (409).</summary>
@@ -825,8 +823,14 @@ public sealed partial class FogApiClient : IDisposable
         return candidates.FirstOrDefault(item => string.Equals(getName(item), name, StringComparison.OrdinalIgnoreCase));
     }
 
-    private Task<T> PostJsonAsync<T>(string route, JsonNode body, CancellationToken cancellationToken) =>
-        SendForJsonAsync<T>(
+    private async Task<T> PostJsonAsync<T>(string route, JsonNode body, CancellationToken cancellationToken)
+    {
+        using var response = await PostResponseAsync(route, body, cancellationToken).ConfigureAwait(false);
+        return await ReadJsonAsync<T>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<HttpResponseMessage> PostResponseAsync(string route, JsonNode body, CancellationToken cancellationToken) =>
+        SendAsync(
             () =>
             {
                 var request = NewRequest(HttpMethod.Post, route);
@@ -834,6 +838,7 @@ public sealed partial class FogApiClient : IDisposable
                 AddIdempotencyKey(request);
                 return request;
             },
+            authenticate: true,
             cancellationToken);
 
     private Task<T> SendJsonAsync<T>(HttpMethod method, string route, JsonNode body, CancellationToken cancellationToken) =>

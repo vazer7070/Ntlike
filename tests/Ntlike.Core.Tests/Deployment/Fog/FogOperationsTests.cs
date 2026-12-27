@@ -52,6 +52,81 @@ public sealed class FogOperationsTests : IDisposable
         Assert.Equal("replace", Body("group/4/task")["conflicts"]!.ToString());
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"tasks":[]}""")]
+    [InlineData("""{"tasks":null}""")]
+    [InlineData("""{"tasks":[null]}""")]
+    [InlineData("""{"tasks":[{"id":{}}]}""")]
+    [InlineData("""{"tasks":[{"id":0}]}""")]
+    [InlineData("""{"tasks":[{"id":50},{}]}""")]
+    [InlineData("""{"tasks":[{"id":50},{"id":50}]}""")]
+    public async Task Launch_DoesNotReportUnconfirmedTasksAsCreated(string reply)
+    {
+        _fake.OnJson(HttpMethod.Get, "group/4", """{"id":4,"hostcount":2}""");
+        _fake.OnJson(HttpMethod.Post, "group/4/task", reply, HttpStatusCode.Created);
+
+        var error = await Assert.ThrowsAsync<FogApiException>(() => _client.LaunchTaskAsync(
+            FogTaskTarget.Group(4), new FogTaskOptions { TaskTypeId = FogTaskTypes.Multicast }));
+
+        Assert.Equal(HttpStatusCode.Created, error.StatusCode);
+        Assert.Contains("avant de relancer", error.Message);
+        Assert.Single(_fake.To(HttpMethod.Post, "group/4/task"));
+    }
+
+    [Fact]
+    public async Task DeploymentHelpers_RejectPartlyConfirmedTaskLists()
+    {
+        _fake.OnJson(HttpMethod.Get, "group/4", """{"id":4,"hostcount":2}""");
+        _fake.OnJson(HttpMethod.Get, "host/7", """{"id":7}""");
+        _fake.OnJson(HttpMethod.Get, "task/current", """{"data":[]}""");
+        const string reply = """{"tasks":[{"id":50},{}]}""";
+        _fake.OnJson(HttpMethod.Post, "group/4/task", reply, HttpStatusCode.Created);
+        _fake.OnJson(HttpMethod.Post, "host/7/task", reply, HttpStatusCode.Created);
+
+        await Assert.ThrowsAsync<FogApiException>(() => _client.DeployToGroupAsync(4, new FogGroupTaskRequest()));
+        await Assert.ThrowsAsync<FogApiException>(() => _client.CreateHostTaskAsync(
+            7, new FogTaskRequest { TaskTypeId = FogTaskTypes.HardwareInventory }));
+    }
+
+    [Fact]
+    public async Task EmptyResponse_IsAllowedForWakeOnly()
+    {
+        _fake.OnJson(HttpMethod.Get, "host/7", """{"id":7}""");
+        _fake.OnJson(HttpMethod.Get, "task/current", """{"data":[]}""");
+        _fake.On(HttpMethod.Post, "host/7/task", _ => new HttpResponseMessage(HttpStatusCode.NoContent));
+        var target = FogTaskTarget.Host(7);
+
+        var wake = await _client.LaunchTaskAsync(target, new FogTaskOptions { TaskTypeId = FogTaskTypes.WakeUp });
+
+        Assert.Empty(wake.TaskIds);
+        var error = await Assert.ThrowsAsync<FogApiException>(() => _client.LaunchTaskAsync(
+            target, new FogTaskOptions { TaskTypeId = FogTaskTypes.HardwareInventory }));
+        Assert.Equal(HttpStatusCode.NoContent, error.StatusCode);
+        Assert.Contains("avant de relancer", error.Message);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"id":0}""")]
+    [InlineData("""{"id":9,"hostID":8}""")]
+    [InlineData("""{"id":9,"isGroupTask":true}""")]
+    [InlineData("""{"id":9,"taskTypeID":2}""")]
+    [InlineData("""{"id":9,"isActive":"0"}""")]
+    [InlineData("""{"id":9,"imageID":4}""")]
+    public async Task ScheduledTask_RequiresAPositiveIdAndConsistentDetails(string reply)
+    {
+        _fake.OnJson(HttpMethod.Get, "host/7", """{"id":7}""");
+        _fake.OnJson(HttpMethod.Get, "image/3", """{"id":3,"isEnabled":true}""");
+        _fake.OnJson(HttpMethod.Post, "scheduledtask", reply, HttpStatusCode.Created);
+
+        var error = await Assert.ThrowsAsync<FogApiException>(() => _client.LaunchTaskAsync(
+            FogTaskTarget.Host(7), new FogTaskOptions { TaskTypeId = FogTaskTypes.Deploy, ImageId = 3 }, FogTaskSchedule.Cron("0 22 * * 1")));
+
+        Assert.Contains("avant de relancer", error.Message);
+        Assert.Single(_fake.To(HttpMethod.Post, "scheduledtask"));
+    }
+
     [Fact]
     public async Task ScheduledTasks_UseADateOrACronExpression()
     {
