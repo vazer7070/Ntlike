@@ -137,6 +137,56 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         Assert.Contains(_progress.Values, p => p.Notice == "Le fichier a changé sur le serveur : téléchargement repris du début.");
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("W/\"v1\"", "W/\"v1\"")]
+    [InlineData("\"v1\"", "\"v2\"")]
+    [InlineData("\"v1\"", null)]
+    public async Task An_unverified_resume_never_splices_versions_of_the_same_length(string? first, string? second)
+    {
+        var file = Serve();
+        var request = Request() with { Sha256 = null, AllowInsecure = true };
+        file.ETag = first;
+        await PauseAtAsync(500_000, request);
+        file.Content = DownloadSandbox.RandomBytes(_content.Length, seed: 2);
+        file.ETag = second;
+        file.IgnoreIfRange = true;
+
+        var result = await Create().DownloadAsync(request, _progress);
+
+        Assert.Null(_server.Requests[^1].Header("Range"));
+        Assert.False(result.IsVerified);
+        Assert.Equal(file.Content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Fact]
+    public async Task A_checksum_allows_a_resume_without_a_version()
+    {
+        Serve().ETag = null;
+        await PauseAtAsync(500_000);
+        var received = FileDownloader.ReceivedBytes(Destination);
+
+        var result = await Create().DownloadAsync(Request());
+
+        Assert.Equal($"bytes={received}-", _server.Requests[^1].Header("Range"));
+        Assert.True(result.IsVerified);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Fact]
+    public async Task An_unverified_resume_keeps_matching_versions()
+    {
+        Serve();
+        var request = Request() with { Sha256 = null, AllowInsecure = true };
+        await PauseAtAsync(500_000, request);
+        var received = FileDownloader.ReceivedBytes(Destination);
+
+        await Create().DownloadAsync(request);
+
+        Assert.Equal($"bytes={received}-", _server.Requests[^1].Header("Range"));
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
     [Fact]
     public async Task Server_without_ranges_restarts_and_says_so()
     {
