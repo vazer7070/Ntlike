@@ -60,6 +60,12 @@ public sealed record DriverPack
             return false;
         }
 
+        // Sans empreinte, une adresse stable peut servir plusieurs versions successives.
+        if (!HasHash && (Size != other.Size || Date != other.Date || !string.Equals(Version, other.Version, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
         // Le nom d'hôte est insensible à la casse, le chemin et les paramètres HTTP peuvent la distinguer.
         return Address.Equals(other.Address, StringComparison.Ordinal) ||
             (DownloadHttp.ParseAddress(Address) is { } uri && uri.Equals(DownloadHttp.ParseAddress(other.Address)));

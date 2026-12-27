@@ -204,6 +204,39 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
         Assert.Equal(2, _site.Server.Hits(pack.Address));
     }
 
+    [Theory]
+    [InlineData("version")]
+    [InlineData("date")]
+    [InlineData("size")]
+    public async Task Without_a_checksum_a_changed_catalog_revision_requires_a_new_folder(string field)
+    {
+        var source = await _site.PackAsync(DriverPackSite.DellPE);
+        var bytes = DriverPackSite.DellPEBytes.ToArray();
+        var first = source with { Md5 = null, Size = bytes.Length };
+        var old = await _site.Store.GetAsync(_site.Root, first);
+        bytes[^1] ^= 1;
+        if (field == "size")
+        {
+            bytes = [.. bytes, 42];
+        }
+
+        var second = field switch
+        {
+            "version" => first with { Version = "A04" },
+            "date" => first with { Date = new DateOnly(2026, 3, 1) },
+            _ => first with { Size = bytes.Length },
+        };
+        _site.Serve(first.Address, bytes);
+        var planned = DriverPackStore.FolderOf(_site.Root, second);
+        var current = await _site.Store.GetAsync(_site.Root, second);
+
+        Assert.NotEqual(old, current);
+        Assert.Equal(planned, current);
+        Assert.Equal(old, await _site.Store.GetAsync(_site.Root, first));
+        Assert.Equal(current, await _site.Store.GetAsync(_site.Root, second));
+        Assert.Equal(2, _site.Server.Hits(first.Address));
+    }
+
     [Fact]
     public async Task Planned_folders_distinguish_revisions_and_case_sensitive_url_paths()
     {
