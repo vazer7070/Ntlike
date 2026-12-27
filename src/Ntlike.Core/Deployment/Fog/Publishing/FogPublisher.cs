@@ -154,7 +154,7 @@ public sealed partial class FogPublisher : IDisposable
         private int? _imageId;
         private bool _imageExpected;
         private IReadOnlyDictionary<string, FogSetting>? _settings;
-        private IReadOnlyList<FogHost>? _hosts;
+        private Dictionary<int, FogHost>? _hosts;
         private bool _signedIn;
         private double _done;
         private double _total;
@@ -677,6 +677,35 @@ public sealed partial class FogPublisher : IDisposable
         private static string Grants(FogGroup group) =>
             group.Extra?.TryGetValue("grants", out var value) == true && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
 
+        /// <summary>Vérifie chaque membre avant une écriture collective. Seule la fiche individuelle donne les réglages du domaine.</summary>
+        private async Task<List<FogHost>> GroupMembersAsync(IReadOnlyList<int> ids, bool details)
+        {
+            if (!details && _hosts is null)
+            {
+                var inventory = await Client.ListAllAsync<FogHost>(FogClasses.Host, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false);
+                _hosts = inventory.Where(h => h.Id is > 0).ToDictionary(h => h.Id!.Value);
+            }
+
+            var members = new List<FogHost>(ids.Count);
+            foreach (var id in ids)
+            {
+                if (details)
+                {
+                    Report((double)members.Count / ids.Count);
+                }
+
+                var host = details ? await Client.GetHostAsync(id, cancellationToken).ConfigureAwait(false) : _hosts!.GetValueOrDefault(id);
+                if (host is null || host.Id != id)
+                {
+                    throw new InvalidOperationException($"Impossible de vérifier l'hôte FOG n° {id}. Vérifiez les membres du groupe puis relancez la publication.");
+                }
+
+                members.Add(host);
+            }
+
+            return members;
+        }
+
         private async Task GroupHostsAsync(Draft draft, int groupId)
         {
             var joinsDomain = Fog.Publish.GroupActiveDirectory;
@@ -687,13 +716,13 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             var ids = await Client.ListGroupHostIdsAsync(groupId, cancellationToken).ConfigureAwait(false);
-            if (ids.Count == 0)
+            if (ids.Count == 0 || (!hasImage && !joinsDomain))
             {
                 return;
             }
 
-            _hosts ??= await Client.ListAllAsync<FogHost>(FogClasses.Host, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false);
-            var hosts = _hosts.Where(h => h.Id is { } hostId && ids.Contains(hostId)).ToList();
+            var name = joinsDomain ? RequireDomain() : string.Empty;
+            var hosts = await GroupMembersAsync(ids, details: joinsDomain).ConfigureAwait(false);
             var others = hosts.Count(h => _imageId is null || h.ImageId != _imageId);
             if (hasImage && others > 0)
             {
@@ -701,10 +730,13 @@ public sealed partial class FogPublisher : IDisposable
                 Needs(FogClasses.Group, FogRight.Edit);
                 if (apply && _imageId is { } image)
                 {
+                    // Un succès sur le groupe ne garantit pas que tous les membres ont reçu l'image.
+                    _hosts = null;
                     await Client.UpdateGroupAsync(groupId, new FogGroupDefinition { ImageId = image }, cancellationToken).ConfigureAwait(false);
-                    foreach (var host in hosts)
+                    var saved = await GroupMembersAsync(ids, details: false).ConfigureAwait(false);
+                    if (saved.FirstOrDefault(h => h.ImageId != image) is { } unchanged)
                     {
-                        host.ImageId = image;
+                        throw new InvalidOperationException($"FOG n'a pas confirmé l'image « {_imageName} » pour l'hôte n° {unchanged.Id}. Vérifiez le groupe avant de relancer.");
                     }
                 }
             }
@@ -715,34 +747,16 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             var domain = Preset.Domain;
-            var name = RequireDomain();
             var unit = domain.OrganizationalUnit?.Trim() ?? string.Empty;
             var user = JoinUser(domain) ?? string.Empty;
-            var known = new List<int>();
-            var outdated = new List<int>();
-            for (var i = 0; i < ids.Count; i++)
-            {
-                // Une liste d'hôtes ne donne pas leurs réglages Active Directory.
-                Report((double)i / ids.Count);
-                var host = await Client.GetHostAsync(ids[i], cancellationToken).ConfigureAwait(false);
-                if (host is null)
-                {
-                    continue;
-                }
-
-                known.Add(ids[i]);
-                if (host.UseAd != "1" || !Same(host.AdDomain, name) || !Same(host.AdOu, unit) || !Same(host.AdUser, user))
-                {
-                    outdated.Add(ids[i]);
-                }
-            }
-
+            var outdated = hosts.Where(h => h.UseAd != "1" || !Same(h.AdDomain, name) || !Same(h.AdOu, unit) || !Same(h.AdUser, user))
+                .Select(h => h.Id!.Value).ToList();
             if (outdated.Count > 0)
             {
                 draft.Changes.Add(new FogPublishChange("domaine", null, $"« {name} » pour {Count(outdated.Count)}"));
             }
 
-            var targets = domain.Password is { IsEmpty: false } ? known : outdated;
+            var targets = domain.Password is { IsEmpty: false } ? ids : outdated;
             if (targets.Count == 0)
             {
                 return;

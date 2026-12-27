@@ -273,6 +273,80 @@ public sealed class FogPublisherTests : IDisposable
         await Assert.ThrowsAsync<FogConnectionException>(PublishAsync);
     }
 
+    [Fact]
+    public async Task GroupHosts_IncompleteInventoryDoesNotGiveTheImageToAnUnknownMember()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.Groups.Add("Salle 1");
+        _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        _server.AddHost("PC-1", group);
+        _server.Add("groupassociation", new JsonObject { ["groupID"] = group, ["hostID"] = 4567 });
+
+        var preview = Assert.Single((await PreviewAsync()).Items);
+        var published = Assert.Single((await PublishAsync()).Items);
+
+        Assert.Equal(Failed, preview.Outcome);
+        Assert.Equal(Failed, published.Outcome);
+        Assert.Contains("4567", published.Error, StringComparison.Ordinal);
+        Assert.Empty(_server.Writes);
+        Assert.Equal(0, (int)_server.Named("host", "PC-1")["imageID"]!);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GroupHosts_UnreadableMemberPreventsTheImageAndDomainWrites(bool wrongId)
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.Groups.Add("Salle 1");
+        Fog.Publish.GroupActiveDirectory = true;
+        Domain();
+        _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        _server.AddHost("PC-1", group);
+        var second = _server.AddHost("PC-2", group);
+        _server.Intercept = r => r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.EndsWith("/host/" + second, StringComparison.Ordinal)
+            ? wrongId ? FakeFogServer.Json("""{"id":4567}""") : FakeFogServer.Problem(System.Net.HttpStatusCode.NotFound, "resource.not_found", "Not Found")
+            : null;
+
+        Assert.True((await PreviewAsync()).HasFailures);
+        var failed = Assert.Single((await PublishAsync()).Items);
+
+        Assert.Equal(Failed, failed.Outcome);
+        Assert.DoesNotContain("secret-domaine", failed.ToString(), StringComparison.Ordinal);
+        Assert.Empty(_server.Writes);
+        _server.Intercept = null;
+        Assert.False((await PublishAsync()).HasFailures);
+        Assert.Equal("1", _server.Named("host", "PC-2")["useAD"]!.ToString());
+    }
+
+    [Fact]
+    public async Task GroupHosts_IgnoredImageUpdateIsDetectedBeforeJoiningTheDomain()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.Groups.Add("Salle 1");
+        Fog.Publish.GroupActiveDirectory = true;
+        Domain();
+        _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        _server.AddHost("PC-1", group);
+        _server.Intercept = r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath.EndsWith("/group/" + group, StringComparison.Ordinal)
+            ? FakeFogServer.Json(_server.Named("group", "Salle 1").ToJsonString())
+            : null;
+
+        var item = Assert.Single((await PublishAsync()).Items);
+
+        Assert.Equal(Failed, item.Outcome);
+        Assert.Contains("image", item.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("0", _server.Named("host", "PC-1")["useAD"]!.ToString());
+        Assert.Empty(_server.Writes);
+        _server.Intercept = null;
+        Assert.False((await PublishAsync()).HasFailures);
+        _preset.Domain.Password = null;
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
