@@ -382,7 +382,11 @@ public static class UsbKeyPlanner
             Title = "Copie de " + WinPath.GetFileName(source),
             Phase = PlanPhase.Media,
             IsLongRunning = true,
-            Actions = [script("Écrire l'image sur la clé", "RawWrite.ps1", [("NtlSource", source)]) with { OutputKind = ProcessOutputKind.Dism }],
+            Actions =
+            [
+                script("Écrire l'image sur la clé", "RawWrite.ps1",
+                    [("NtlSource", source), ("NtlProtected", new[] { source, layout.Root })]) with { OutputKind = ProcessOutputKind.Dism },
+            ],
         };
         yield return new PlanStep
         {
