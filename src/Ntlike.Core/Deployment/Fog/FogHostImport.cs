@@ -724,9 +724,13 @@ public static class FogHostImporter
             {
                 var group = await client.FindGroupByNameAsync(name, cancellationToken).ConfigureAwait(false)
                     ?? await client.CreateGroupAsync(new FogGroupDefinition { Name = name }, cancellationToken).ConfigureAwait(false);
-                if (group.Id is { } id)
+                if (group.Id is > 0 and { } id)
                 {
                     groups[name] = id;
+                }
+                else
+                {
+                    refused[name] = "FOG n'a pas confirmé l'identifiant du groupe. Vérifiez le groupe avant de relancer l'import.";
                 }
             }
             catch (Exception ex) when (ex is FogApiException or ArgumentException)
@@ -746,7 +750,7 @@ public static class FogHostImporter
                     ? new FogHostImportResult(row, row.ExistingId, $"groupe « {missing} » : {refused[missing]}")
                     : new FogHostImportResult(row, await SendAsync(client, row, groups, cancellationToken).ConfigureAwait(false), null);
             }
-            catch (Exception ex) when (ex is FogApiException or ArgumentException)
+            catch (Exception ex) when (ex is FogApiException or ArgumentException or InvalidDataException)
             {
                 result = new FogHostImportResult(row, row.ExistingId, ex.Message);
             }
@@ -758,9 +762,9 @@ public static class FogHostImporter
         return results;
     }
 
-    private static async Task<int?> SendAsync(FogApiClient client, FogHostImportRow row, Dictionary<string, int> groups, CancellationToken cancellationToken)
+    private static async Task<int> SendAsync(FogApiClient client, FogHostImportRow row, Dictionary<string, int> groups, CancellationToken cancellationToken)
     {
-        var groupIds = row.Groups.Where(groups.ContainsKey).Select(g => groups[g]).ToList();
+        var groupIds = row.Groups.Select(g => groups[g]).ToList();
         if (row.ExistingId is not { } id)
         {
             var created = await client.RegisterHostAsync(
@@ -780,7 +784,7 @@ public static class FogHostImporter
                     OtherFields = row.OtherFields,
                 },
                 cancellationToken).ConfigureAwait(false);
-            return created.Id;
+            return ConfirmHost(created);
         }
 
         var host = await client.UpdateHostAsync(
@@ -796,10 +800,12 @@ public static class FogHostImporter
                 OtherFields = row.OtherFields,
             },
             cancellationToken).ConfigureAwait(false);
+        ConfirmHost(host);
         var known = (host.Macs ?? []).Select(m => FogMacAddress.TryNormalize(m, out var mac) ? mac : m).ToList();
         if (known.Count > 0 && row.Macs.Except(known, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } added)
         {
-            await client.UpdateHostAsync(id, new FogHostUpdate { Macs = [.. known, .. added] }, cancellationToken).ConfigureAwait(false);
+            var updated = await client.UpdateHostAsync(id, new FogHostUpdate { Macs = [.. known, .. added] }, cancellationToken).ConfigureAwait(false);
+            ConfirmHost(updated);
         }
 
         foreach (var group in groupIds)
@@ -821,6 +827,17 @@ public static class FogHostImporter
         }
 
         return id;
+
+        // Un PUT remplace toutes les MAC. Ne pas réutiliser les adresses d'une autre fiche.
+        int ConfirmHost(FogHost saved)
+        {
+            if (saved.Id is > 0 and { } confirmed && (row.ExistingId is null || confirmed == row.ExistingId))
+            {
+                return confirmed;
+            }
+
+            throw new InvalidDataException("FOG n'a pas confirmé l'identifiant de l'hôte. Vérifiez sa fiche avant de relancer l'import.");
+        }
     }
 
     /// <summary>Objet désigné par son nom, sinon par son numéro ; null s'il n'existe pas.</summary>
