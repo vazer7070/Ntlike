@@ -17,7 +17,12 @@ public sealed class ComputerNamePatternScriptTests
     [Fact]
     public void NamingScripts_AreWrittenForTheEndToEndTest()
     {
-        var scripts = new Dictionary<string, string> { ["nom.ps1"] = ComputerNamePatternScript.Definition, ["attente.ps1"] = Ntlike.Core.Domain.DomainJoinWait.Functions };
+        var scripts = new Dictionary<string, string>
+        {
+            ["nom.ps1"] = ComputerNamePatternScript.Definition,
+            ["attente.ps1"] = Ntlike.Core.Domain.DomainJoinWait.Functions,
+            ["secrets.ps1"] = ScriptChecks.Function("PostSetup/Common.ps1", "Read-NtlikeHookSecrets"),
+        };
         Assert.All(scripts.Values, ScriptChecks.AssertPowerShell51);
         if (Environment.GetEnvironmentVariable("NTLIKE_WRITE_NAMING_SCRIPTS") is { Length: > 0 } folder)
         {

@@ -1,4 +1,3 @@
-using Ntlike.Core.Catalog;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Media;
@@ -94,15 +93,12 @@ public sealed class DomainJoinWaitTests
         var file = Path.Combine(root.FullName, "step.ps1");
         File.WriteAllText(file, code);
         File.WriteAllText(file + HookSecrets.FileSuffix, HookSecrets.File(secrets));
-        var library = EmbeddedTemplates.ReadText("PostSetup/Common.ps1").ReplaceLineEndings("\n");
-        var start = library.IndexOf("function Read-NtlikeHookSecrets {", StringComparison.Ordinal);
-        var reader = library[start..(library.IndexOf("\n}\n", start, StringComparison.Ordinal) + 3)];
         return Execute(root, """
             function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Say "LOG|$Level|$Message" }
             function Request-NtlikeReboot { Say 'REBOOT' }
             function Set-NtlikeStepStatus { param([string]$Status, [string]$Message) Say "STEP|$Status" }
 
-            """ + reader + $"{HookSecrets.Variable} = @(Read-NtlikeHookSecrets -ScriptFile {PowerShellLiteral.Quote(file)})\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
+            """ + ScriptChecks.Function("PostSetup/Common.ps1", "Read-NtlikeHookSecrets") + $"{HookSecrets.Variable} = @(Read-NtlikeHookSecrets -ScriptFile {PowerShellLiteral.Quote(file)})\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
             + $"$block = [scriptblock]::Create([System.IO.File]::ReadAllText({PowerShellLiteral.Quote(file)}))\n& $block\n", state);
     }
 

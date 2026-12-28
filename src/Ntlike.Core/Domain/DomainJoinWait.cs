@@ -34,7 +34,8 @@ internal static class DomainJoinWait
                 if ($LASTEXITCODE -ne 0) { throw ('accès au dossier non restreint, icacls a renvoyé {0}' -f $LASTEXITCODE) }
                 $path = Join-Path $folder ($Name + '.ps1')
                 $utf8 = New-Object System.Text.UTF8Encoding($true)
-                if ($Body -match 'NtlikeHookSecrets\[\d') {
+                $hasSecrets = $Body -match 'NtlikeHookSecrets\[\d'
+                if ($hasSecrets) {
                     # Secrets de l'étape : dans un fichier à côté d'elle, comme pendant la post-installation.
                     $secrets = ConvertTo-Json -Compress -InputObject @($script:NtlikeHookSecrets | ForEach-Object { '=' + $_ })
                     [System.IO.File]::WriteAllText($path + '.json', $secrets, $utf8)
@@ -60,7 +61,7 @@ internal static class DomainJoinWait
                     $command = Get-Command -Name $function -CommandType Function -ErrorAction SilentlyContinue
                     if ($command) { $null = $text.AppendLine('function ' + $function + ' {').AppendLine($command.Definition).AppendLine('}') }
                 }
-                $null = $text.AppendLine('$script:NtlikeHookSecrets = @(Read-NtlikeHookSecrets -ScriptFile $PSCommandPath)')
+                if ($hasSecrets) { $null = $text.AppendLine('$script:NtlikeHookSecrets = @(Read-NtlikeHookSecrets -ScriptFile $PSCommandPath)') }
                 $null = $text.AppendLine('$ntlStep = {').AppendLine($Body).AppendLine('}')
                 $null = $text.AppendLine(@'
         if ((Get-Date) -gt $ntlDeadline) {

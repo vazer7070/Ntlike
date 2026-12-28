@@ -29,6 +29,7 @@ function Write-NtlikeLog { param([string]`$Message, [string]`$Level = 'Info') [C
 function Get-NtlikeSystemAccountName { return (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')).Translate([System.Security.Principal.NTAccount]).Value }
 . '$(Join-Path $work 'nom.ps1')'
 . '$(Join-Path $work 'attente.ps1')'
+. '$(Join-Path $work 'secrets.ps1')'
 "@
     [IO.File]::WriteAllText($path, $prefix + [Environment]::NewLine + $Text, $utf8Bom)
     $lines = @(& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $path 2>&1 | ForEach-Object { "$_" })
@@ -91,25 +92,29 @@ try {
     Confirm-Equal 'Adresse fabriquée par FOG refusée' '' (Invoke-Naming "Get-NtlikeReferenceAddress -Rule FogHost -Strict")
 
     Write-Section 'Étape en attente'
-    # L'étape note le compte qui la rejoue, puis se termine.
+    # L'étape note le compte qui la rejoue et son secret, puis se termine.
     $done = Join-Path $work 'rejouee.txt'
     $null = Invoke-Naming @"
-`$body = [IO.File]::ReadAllText('$(Join-Path $work 'attente.ps1')') + [Environment]::NewLine + '[IO.File]::WriteAllText(''$done'', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value); Complete-NtlikeWait'
+`$script:NtlikeHookSecrets = @('2026-12-28', 'Mot#de "passe" d''été')
+`$body = [IO.File]::ReadAllText('$(Join-Path $work 'attente.ps1')') + [Environment]::NewLine + '[IO.File]::WriteAllText(''$done'', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value + '' '' + `$script:NtlikeHookSecrets[0] + '' '' + `$script:NtlikeHookSecrets[1]); Complete-NtlikeWait'
 Register-NtlikeWait -Name '$waitTask' -Body `$body
 "@
     $file = Join-Path $work "State\Waiting\$waitTask.ps1"
     $task = Get-ScheduledTask -TaskName $waitTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue
     Confirm-That 'Tâche enregistrée' { [bool]$task }
     Confirm-That 'Fichier de l''étape' { Test-Path -LiteralPath $file }
+    Confirm-That 'Secrets hors du texte de l''étape' { (Test-Path -LiteralPath "$file.json") -and -not [IO.File]::ReadAllText($file).Contains('Mot#de') }
     if ($task) {
         Confirm-That 'Au démarrage' { $task.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }
         $readers = @((Get-Acl -LiteralPath $file).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
         Confirm-Equal 'Accès au fichier de l''étape' 'S-1-5-18 S-1-5-32-544' ($readers -join ' ')
+        $readers = @((Get-Acl -LiteralPath "$file.json").Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+        Confirm-Equal 'Accès au fichier des secrets' 'S-1-5-18 S-1-5-32-544' ($readers -join ' ')
         Start-ScheduledTask -TaskName $waitTask -TaskPath '\NTLike\'
         $limit = (Get-Date).AddMinutes(3)
         while ((Get-Date) -lt $limit -and ((Test-Path -LiteralPath $file) -or -not (Test-Path -LiteralPath $done))) { Start-Sleep -Seconds 1 }
-        Confirm-Equal 'Étape rejouée par SYSTEM' 'S-1-5-18' $(if (Test-Path -LiteralPath $done) { [IO.File]::ReadAllText($done) })
-        Confirm-That 'Fichier supprimé après réussite' { -not (Test-Path -LiteralPath $file) }
+        Confirm-Equal 'Étape rejouée par SYSTEM avec ses secrets' 'S-1-5-18 2026-12-28 Mot#de "passe" d''été' $(if (Test-Path -LiteralPath $done) { [IO.File]::ReadAllText($done) })
+        Confirm-That 'Fichiers supprimés après réussite' { -not (Test-Path -LiteralPath $file) -and -not (Test-Path -LiteralPath "$file.json") }
         Confirm-That 'Tâche supprimée après réussite' { -not (Get-ScheduledTask -TaskName $waitTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue) }
         $log = Join-Path $work "$waitTask.log"
         Confirm-That 'Journal de l''étape' { (Test-Path -LiteralPath $log) -and [IO.File]::ReadAllText($log).Contains('Nouvel essai au démarrage.') }
