@@ -55,7 +55,8 @@ FOG. Le code est dans `src/Ntlike.Core/Downloads/Drivers/`, les tests dans `test
 `IDriverPackResolver.ResolveAsync` suit le même contrat que `IOnlineUpdateResolver` et ses modes ([module M](m-online-updates.md)).
 
 - **Pack déjà extrait** : il sert sans lire le catalogue s'il est sûrement celui du modèle (identifiant, ou même nom sans identifiant contraire) et du système ;
-  `latest` cherche plus récent à chaque fois.
+  `latest` cherche plus récent à chaque fois. Une adresse sans empreinte accepte l'extraction la plus récente de cette adresse, sans changer sa note ;
+  l'inverse, une empreinte demandée et une extraction qui n'en a pas, télécharge de nouveau.
 - **Sinon le catalogue décide**. S'il ne donne rien, les packs extraits servent, même d'un nom approchant.
 - **Catalogue injoignable** : sa dernière copie sert, avec sa date (`NTL-DRV-029`).
 - « FOG, envoyer maintenant », `fog drivers` et `fog publish` ne prennent que les packs des modèles de FOG.

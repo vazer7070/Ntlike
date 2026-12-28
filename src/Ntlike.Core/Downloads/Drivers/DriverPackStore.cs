@@ -122,8 +122,15 @@ public sealed class DriverPackStore
     /// <summary>Dossier déjà extrait d'un pack, sous ce modèle ou un autre ; null s'il faut le télécharger.</summary>
     public static string? Find(string root, DriverPack pack)
     {
+        return Find(Read(root), pack)?.Folder;
+    }
+
+    /// <summary>Extraction qui répond à un pack, la plus récente d'abord ; null s'il n'y en a pas.</summary>
+    public static StoredDriverPack? Find(IEnumerable<StoredDriverPack> stored, DriverPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
         ArgumentNullException.ThrowIfNull(pack);
-        return Read(root).FirstOrDefault(s => s.Pack.IsSameArchive(pack))?.Folder;
+        return stored.Where(s => pack.Accepts(s.Pack)).OrderByDescending(s => s.Pack.Date).FirstOrDefault();
     }
 
     /// <summary>Raison pour laquelle ce pack ne peut pas être extrait ici ; null s'il peut l'être.</summary>
@@ -161,14 +168,14 @@ public sealed class DriverPackStore
 
         try
         {
-            if (Find(root, pack) is { } present)
+            if (Find(Read(root), pack) is { } present)
             {
                 lock (Placing)
                 {
-                    WriteNote(root, FolderOf(root, pack), pack, present);
+                    Share(root, pack, present);
                 }
 
-                return present;
+                return present.Folder;
             }
 
             var archive = ArchivePath(root, pack);
@@ -184,18 +191,17 @@ public sealed class DriverPackStore
                 cancellationToken.ThrowIfCancellationRequested();
                 lock (Placing)
                 {
-                    var noteFolder = FolderOf(root, pack);
-                    if (Find(root, pack) is { } shared)
+                    if (Find(Read(root), pack) is { } shared)
                     {
-                        folder = shared;
+                        Share(root, pack, shared);
+                        folder = shared.Folder;
                     }
                     else
                     {
-                        folder = noteFolder;
+                        folder = FolderOf(root, pack);
                         FileTree.Move(temporary, folder);
+                        WriteNote(root, folder, pack, folder);
                     }
-
-                    WriteNote(root, noteFolder, pack, folder);
                 }
             }
             finally
@@ -371,6 +377,15 @@ public sealed class DriverPackStore
     }
 
     private static DownloadException Mismatch() => new(DownloadErrorKind.ChecksumMismatch, "Empreinte différente de celle du catalogue : fichier refusé.");
+
+    /// <summary>Note, sous le nom d'un pack, l'extraction qui lui sert ; une adresse seule n'en dit pas plus que la note présente.</summary>
+    private static void Share(string root, DriverPack pack, StoredDriverPack stored)
+    {
+        if (stored.Pack.IsSameArchive(pack))
+        {
+            WriteNote(root, FolderOf(root, pack), pack, stored.Folder);
+        }
+    }
 
     private static void WriteNote(string root, string folder, DriverPack pack, string actual)
     {

@@ -205,6 +205,21 @@ public sealed class DriverPackResolverTests : IAsyncLifetime
         Assert.Contains("constructeur inconnu", Assert.Single(unknown.Issues).Detail);
     }
 
+    [Theory]
+    [InlineData(DriverPackSite.DellPE)]
+    [InlineData(DriverPackSite.DellPack)]
+    public async Task FreeAddress_ReusesTheVerifiedExtraction_WithoutNetwork(string address)
+    {
+        var folder = await _site.Store.GetAsync(_site.Root, await _site.PackAsync(address));
+        var requests = _site.Server.Requests.Count;
+
+        var result = await ResolveAsync(Create(new DriverPackReference { Manufacturer = "Dell", Address = address }), OnlineUpdateMode.Offline);
+
+        Assert.Empty(result.Issues);
+        Assert.Equal(folder, Assert.Single(result.Preset.Drivers.Sources).Path);
+        Assert.Equal(requests, _site.Server.Requests.Count);
+    }
+
     [Fact]
     public async Task Progress_IsReported()
     {

@@ -270,6 +270,28 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
         Assert.Equal(2, _site.Server.Hits(pack.Address));
     }
 
+    [Fact]
+    public async Task An_address_alone_reuses_the_most_recent_extraction_and_keeps_its_note()
+    {
+        var first = await _site.PackAsync(DriverPackSite.DellPE);
+        await _site.Store.GetAsync(_site.Root, first);
+        var bytes = DriverPackSite.Cabinet("second");
+        var second = first with { Md5 = DriverPackSite.Md5(bytes), Date = first.Date!.Value.AddMonths(1) };
+        _site.Serve(first.Address, bytes);
+        var recent = await _site.Store.GetAsync(_site.Root, second);
+        var notes = Notes();
+
+        // Mêmes constructeur et système que le catalogue : la note garde l'empreinte.
+        var free = new DriverPack { Manufacturer = first.Manufacturer, Model = first.Model, Os = first.Os, Address = first.Address };
+        Assert.Equal(recent, await _site.Store.GetAsync(_site.Root, free));
+
+        Assert.Equal(notes, Notes());
+        Assert.Equal(recent, await _site.Store.GetAsync(_site.Root, second));
+        Assert.Equal(2, _site.Server.Hits(first.Address));
+
+        List<string> Notes() => [.. Directory.GetFiles(_site.Root, "*.json", SearchOption.AllDirectories).Order().Select(f => f + File.ReadAllText(f))];
+    }
+
     [Theory]
     [InlineData("version")]
     [InlineData("date")]
