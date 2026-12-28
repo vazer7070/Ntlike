@@ -108,7 +108,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
         }
     }
 
-    public string? EditionsError => ParseEditions(_editionsText).TrueForAll(EditionSelector.IsValid) ? null : "Index (6), suite (1-3) ou nom attendu.";
+    public string? EditionsError => ParseEditions(_editionsText).TrueForAll(EditionSelector.IsValid) ? null : "Index (6) ou identifiant (Professional) attendu.";
 
     /// <summary>Colonne « Éditions ».</summary>
     public string Editions => Model.Editions is { Count: > 0 } editions ? FormatEditions(editions) : "Toutes";

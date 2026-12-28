@@ -5,6 +5,9 @@ namespace Ntlike.Core.Utilities;
 /// <summary>Version d'un fichier exécutable Windows, lue sans l'aide du système (l'image peut être montée ailleurs que sous Windows).</summary>
 public static class PeVersion
 {
+    /// <summary>« VS_VERSION_INFO » en UTF-16 : la structure le suit, alignée sur quatre octets.</summary>
+    private static readonly byte[] Name = System.Text.Encoding.Unicode.GetBytes("VS_VERSION_INFO\0");
+
     private static ReadOnlySpan<byte> Signature => [0xBD, 0x04, 0xEF, 0xFE, 0x00, 0x00, 0x01, 0x00];
 
     /// <summary>Version de la ressource <c>VS_FIXEDFILEINFO</c> ; null si le fichier n'en a pas, ou n'est pas un exécutable.</summary>
@@ -19,7 +22,8 @@ public static class PeVersion
     public static Version? Read(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        const int Needed = 16;
+        const int Padding = 4;
+        var needed = Name.Length + Padding + 16;
         var buffer = new byte[1 << 20];
         var kept = 0;
         var isFirst = true;
@@ -33,11 +37,15 @@ public static class PeVersion
             }
 
             isFirst = false;
-            if (data.IndexOf(Signature) is >= 0 and var at && at + Needed <= data.Length)
+            for (var start = 0; data[start..].IndexOf(Name) is >= 0 and var found; start += found + Name.Length)
             {
-                var high = BinaryPrimitives.ReadUInt32LittleEndian(data[(at + 8)..]);
-                var low = BinaryPrimitives.ReadUInt32LittleEndian(data[(at + 12)..]);
-                return new Version((int)(high >> 16), (int)(high & 0xFFFF), (int)(low >> 16), (int)(low & 0xFFFF));
+                var after = data[(start + found + Name.Length)..];
+                if (after[..Math.Min(after.Length, Padding + Signature.Length)].IndexOf(Signature) is >= 0 and var at && at + 16 <= after.Length)
+                {
+                    var high = BinaryPrimitives.ReadUInt32LittleEndian(after[(at + 8)..]);
+                    var low = BinaryPrimitives.ReadUInt32LittleEndian(after[(at + 12)..]);
+                    return new Version((int)(high >> 16), (int)(high & 0xFFFF), (int)(low >> 16), (int)(low & 0xFFFF));
+                }
             }
 
             if (data.Length < buffer.Length)
@@ -45,7 +53,7 @@ public static class PeVersion
                 return null;
             }
 
-            kept = Needed;
+            kept = needed;
             data[^kept..].CopyTo(buffer);
         }
 

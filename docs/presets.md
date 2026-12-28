@@ -159,11 +159,18 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 
 | Propriété | Défaut | Description |
 |---|---|---|
-| `updates.packages` | `[]` | Mises à jour : `path` (fichier .msu ou .cab, ou dossier), `recurse` (`true` : sous-dossiers compris), `targets` (`install`), `kind` (`auto` : type déduit du nom du fichier et de ses dossiers), `order` (ordre imposé), `enabled` (`true`). |
+| `updates.packages` | `[]` | Mises à jour : `path` (fichier .msu ou .cab, ou dossier), `recurse` (`true` : sous-dossiers compris), `targets` (`install`), `kind` (`auto` : type déduit du nom du fichier et de ses dossiers), `order` (ordre imposé), `editions` (toutes : index d'install.wim ou identifiants, `["6", "Enterprise*"]`), `enabled` (`true`). |
 | `updates.online` | désactivé | Dernières mises à jour du catalogue Microsoft, cherchées avant chaque construction (voir [ci-dessous](#updatesonline--mises-à-jour-en-ligne)). |
 | `updates.autoOrder` | `true` | Ordonne les mises à jour : pile de maintenance, cumulatives de point de contrôle, cumulative, paquet d'activation, autres, .NET. |
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
+| `updates.resetBaseAtFirstStart` | `false` | Le poste installé fait ce nettoyage lui-même, en arrière-plan, dix minutes après l'ouverture de session. Interrompu, il reprend au démarrage suivant ; journal : `ResetBase.log`. |
+| `updates.keepServicedImage` | `false` | Garde chaque édition une fois ses retraits, mises à jour et pilotes faits (`{workspace}\Images\Gardees`). La construction suivante repart d'elle si rien de cela n'a changé. |
+| `updates.defender.inImage` | `false` | Met à jour la plateforme, le moteur et les définitions de Microsoft Defender dans l'image, si elles y sont plus anciennes. |
+| `updates.defender.kit` | téléchargé | Kit de Microsoft : `defender-update-kit-*.zip`, ou le `defender-dism-*.cab` qu'il contient. |
+| `updates.defender.atFirstStart` | `false` | Installe les dernières définitions au premier démarrage. |
+| `updates.defender.installer` | téléchargé | Fichier `mpam-fe.exe` de Microsoft. |
+| `updates.components` | `[]` | Composants publiés à part, ajoutés dans leur dernière version par winget : `appInstaller` (winget) et `terminal` dans l'image ; `windowsAppRuntime`, `powerShell` et `wsl` au premier démarrage. |
 | `drivers.sources` | `[]` | Pilotes : `path` (dossier ou fichier .inf), `recurse` (`true`), `targets` (`install`), `enabled`, `label` (libellé libre). |
 | `drivers.packs` | `[]` | Packs de pilotes des constructeurs, téléchargés avant la construction (voir [ci-dessous](#driverspacks--packs-des-constructeurs)). |
 | `drivers.forceUnsigned` | `false` | Accepte les pilotes non signés (déconseillé). |
@@ -174,8 +181,20 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 
 `kind` n'est à préciser que si NTLike ne reconnaît pas le paquet : `servicingStack` (pile de maintenance), `cumulative`,
 `checkpoint` (point de contrôle, Windows 11 24H2 et suivants), `enablement` (paquet d'activation, ex. 24H2 vers 25H2),
-`dotNet`, `safeOS` (récupération), `setupDynamicUpdate` (programme d'installation du support), `languagePack`,
-`featureOnDemand`, `winPEComponent` ou `other`.
+`dotNet`, `safeOS` (récupération), `setupDynamicUpdate` (programme d'installation du support), `oobe` (premier démarrage),
+`windowsSecurity` (application Sécurité Windows, installée au premier démarrage), `languagePack`, `featureOnDemand`,
+`winPEComponent` ou `other`.
+
+Pendant la construction :
+
+- Un paquet que l'image contient déjà, ou qu'un plus récent y remplace, n'est pas ajouté : le rapport dit « Déjà présent ».
+- WinRE reçoit les mises à jour de l'édition d'où il vient. boot.wim et le programme d'installation n'ont qu'une version,
+  la plus récente des éditions traitées ; `editions` ne les concerne pas. Une mise à jour du programme d'installation ne
+  remplace que les fichiers plus anciens du support.
+- Après l'ajout d'une langue, d'une capacité ou de .NET 3.5, la mise à jour cumulative est ajoutée une seconde fois.
+- À la fin, chaque image est relue : le rapport liste les mises à jour installées et nomme celles qui manquent.
+- Les fichiers extraits sont gardés 60 jours au plus et 20 Go au plus, pour tous les presets
+  ([`ntlike updates cache`](cli.md#ntlike-updates-cache)).
 
 #### `updates.online` : mises à jour en ligne
 
@@ -185,14 +204,16 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | Propriété | Défaut | Description |
 |---|---|---|
 | `enabled` | `false` | Active la recherche. |
-| `kinds` | tous | Types cherchés : `cumulative`, `dotNet`, `servicingStack` (avant Windows 11 et Windows Server 2022), `safeOS` (seulement si `bootImage.serviceWinRE` est activé) et `setupDynamicUpdate` (seulement avec un support). |
+| `kinds` | tous | Types cherchés : `cumulative`, `dotNet`, `servicingStack` (avant Windows 11 et Windows Server 2022), `safeOS` (seulement si `bootImage.serviceWinRE` est activé) `setupDynamicUpdate` (seulement avec un support) et `oobe` (Windows 11). |
 | `includePreviews` | `false` | Accepte les préversions. |
 | `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`). |
 
 - Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes, qui le vérifient de nouveau.
   Un aperçu et `ntlike validate` se contentent de sa taille et de sa date.
 - Une mise à jour déjà contenue dans l'image, ou déjà dans `packages`, n'est pas ajoutée.
-- Les éditions choisies doivent être servies par les mêmes mises à jour (24H2 et 25H2, par exemple). Sinon, le plan porte une erreur : construisez-les séparément.
+- Une source qui réunit plusieurs versions donne une recherche par version ; chaque édition reçoit les siennes.
+- Support terminé : le plan dit quelles mises à jour existent encore. Celles du support étendu (ESU) ne s'intègrent pas à une image ;
+  la dernière qui s'intègre est proposée.
 - Sans réseau, la dernière réponse du catalogue et les fichiers déjà téléchargés servent, avec un avertissement ; si un fichier manque, le plan porte une erreur.
   Pour construire sans elles : `enabled` à `false`, ou `ntlike build --no-online-updates`.
 - `ntlike validate` ne cherche rien ; `ntlike plan` et `ntlike build --what-if` nomment ce qui serait téléchargé.
@@ -1333,7 +1354,11 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UPD-102` | Avertissement | Mise à jour visant une image qui ne sera pas traitée (`winRE` sans `bootImage.serviceWinRE`, `bootWinPE` ou `bootSetup` sans traitement de boot.wim). |
 | `NTL-UPD-103` | Avertissement | `resetBase` sans `startComponentCleanup` : sans effet. |
 | `NTL-UPD-104` | Avertissement | Fichier de mise à jour inattendu : .msu, .cab ou dossier attendu. |
-| `NTL-UPD-105` | Avertissement | Mise à jour indiquée plusieurs fois. |
+| `NTL-UPD-105` | Avertissement | Mise à jour indiquée plusieurs fois pour les mêmes éditions. |
+| `NTL-UPD-106` | Erreur | Édition incorrecte : un index (`6`) ou un identifiant (`Professional`, `*Education*`). |
+| `NTL-UPD-107` | Avertissement | `resetBase` et `resetBaseAtFirstStart` ensemble : le nettoyage est fait deux fois. |
+| `NTL-UPD-108` | Erreur | `updates.defender.kit` n'est ni un .zip ni un .cab. |
+| `NTL-UPD-109` | Erreur | `updates.defender.installer` n'est pas un .exe. |
 
 ### Pilotes
 

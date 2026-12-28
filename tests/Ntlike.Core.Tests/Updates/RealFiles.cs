@@ -73,6 +73,7 @@ internal static class RealFiles
         var parsed = Version.Parse(version);
         var bytes = new byte[256];
         "MZ"u8.CopyTo(bytes);
+        Encoding.Unicode.GetBytes("VS_VERSION_INFO").CopyTo(bytes, 94);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(128), 0xFEEF04BD);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(132), 0x00010000);
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(136), (uint)((parsed.Major << 16) | parsed.Minor));

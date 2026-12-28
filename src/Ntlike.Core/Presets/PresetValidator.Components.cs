@@ -263,7 +263,7 @@ public static partial class PresetValidator
                     {
                         if (!EditionSelector.IsValid(edition))
                         {
-                            Error("NTL-UPD-106", Index(path + ".editions", j), $"Édition incorrecte : {Brief(edition)}.", "Un index (6), une suite (1-3) ou un nom (Professional, Windows 11 Pro).");
+                            Error("NTL-UPD-106", Index(path + ".editions", j), $"Édition incorrecte : {Brief(edition)}.", "Un index (6) ou un identifiant (Professional, *Education*).");
                         }
                     }
 

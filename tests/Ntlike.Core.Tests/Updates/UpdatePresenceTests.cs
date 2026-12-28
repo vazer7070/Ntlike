@@ -92,7 +92,7 @@ public sealed class UpdatePresenceTests : IDisposable
     {
         var file = Save("windows11.0-kb5072033-x64.msu", "MSWIM"u8.ToArray());
         var context = new RealContext();
-        var guard = Guard(file) with { MountDirectory = _directory.Path };
+        var guard = Guard(file) with { MountDirectory = _directory.FullName };
         Assert.NotNull(await guard.PrepareAsync(Action(file), context, default));
         guard.Failed(Action(file), "0x800F081E", context);
         guard.Succeeded(Action(file), context);
@@ -104,7 +104,7 @@ public sealed class UpdatePresenceTests : IDisposable
     public void TheCache_ForgetsWhatIsOldThenWhatIsTooBig()
     {
         var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero));
-        var cache = new PackageCache(Path.Combine(_directory.Path, "cache"), limit: 1500, time);
+        var cache = new PackageCache(Path.Combine(_directory.FullName, "cache"), limit: 1500, time);
         foreach (var (name, days) in new[] { ("a", 100), ("b", 5), ("c", 1) })
         {
             var folder = Directory.CreateDirectory(Path.Combine(cache.Folder, new string(name[0], 64))).FullName;
@@ -129,8 +129,8 @@ public sealed class UpdatePresenceTests : IDisposable
     [Fact]
     public void SetupFiles_OnlyReplaceOlderOnes()
     {
-        var update = Path.Combine(_directory.Path, "maj");
-        var sources = Path.Combine(_directory.Path, "sources");
+        var update = Path.Combine(_directory.FullName, "maj");
+        var sources = Path.Combine(_directory.FullName, "sources");
         RealFiles.Write(update, "setup.exe", RealFiles.Program("10.0.26100.5000"));
         RealFiles.Write(update, "appraiser.dll", RealFiles.Program("10.0.26100.4000"));
         RealFiles.Write(update, @"fr-fr\setup.exe.mui", "nouveau"u8.ToArray());
@@ -151,8 +151,8 @@ public sealed class UpdatePresenceTests : IDisposable
     public async Task ASetupUpdate_SaysWhatItReplaced()
     {
         var file = Save("windows11.0-kb5070000-x64.cab", RealFiles.Cabinet(("setup.exe", RealFiles.Program("10.0.26100.5000"))));
-        var sources = Directory.CreateDirectory(Path.Combine(_directory.Path, "sources")).FullName;
-        var guard = new SetupFilesGuard(Info(file) with { Kind = UpdateKind.SetupDynamicUpdate }, sources, Path.Combine(_directory.Path, "temp"));
+        var sources = Directory.CreateDirectory(Path.Combine(_directory.FullName, "sources")).FullName;
+        var guard = new SetupFilesGuard(Info(file) with { Kind = UpdateKind.SetupDynamicUpdate }, sources, Path.Combine(_directory.FullName, "temp"));
         var context = new RealContext();
         var expand = new RunProcessAction("expand.exe", $"\"{file}\" -F:* \"{sources}\"");
 
@@ -168,7 +168,7 @@ public sealed class UpdatePresenceTests : IDisposable
     public async Task Verification_NamesWhatIsMissing()
     {
         UpdateFileInfo Expected(string name, UpdateKind kind) => UpdateClassifier.Classify(@"D:\MAJ\" + name, kind);
-        var action = new VerifyUpdatesAction("install.wim #1", _directory.Path, [
+        var action = new VerifyUpdatesAction("install.wim #1", _directory.FullName, [
             Expected("windows11.0-kb5065426-x64.msu", UpdateKind.Cumulative), Expected("windows11.0-kb5064401-x64-ndp481.msu", UpdateKind.DotNet)]);
         var context = new RealContext(new PackagesOnly(Cumulative, Stack));
 
@@ -183,14 +183,14 @@ public sealed class UpdatePresenceTests : IDisposable
     [Fact]
     public async Task ASource_IsReadWithItsRecoveryAndSetupImages_ThenClosed()
     {
-        var media = Directory.CreateDirectory(Path.Combine(_directory.Path, "sources")).FullName;
+        var media = Directory.CreateDirectory(Path.Combine(_directory.FullName, "sources")).FullName;
         var install = RealFiles.Write(media, "install.wim", []);
         RealFiles.Write(media, "boot.wim", []);
         var dism = new MountingDism();
         var inventory = new PackagesOnly(Stack);
         inventory.ByFolder["edition"] = [Cumulative];
 
-        var folder = Path.Combine(_directory.Path, "montages");
+        var folder = Path.Combine(_directory.FullName, "montages");
         var source = await new ImageUpdateReader(dism, inventory).ReadAsync(install, 3, folder);
 
         Assert.Equal(["install.wim #3 ro", "Winre.wim #1 ro", "boot.wim #2 ro"], dism.Mounted);
@@ -207,17 +207,18 @@ public sealed class UpdatePresenceTests : IDisposable
     [Fact]
     public async Task AFailedReading_StillClosesTheImage()
     {
-        var install = RealFiles.Write(_directory.Path, "install.wim", []);
+        var install = RealFiles.Write(_directory.FullName, "install.wim", []);
         var dism = new MountingDism { FailsOn = "Winre.wim" };
-        await Assert.ThrowsAsync<IOException>(() => new ImageUpdateReader(dism, new PackagesOnly()).ReadAsync(install, 1, Path.Combine(_directory.Path, "montages")));
+        await Assert.ThrowsAsync<IOException>(() => new ImageUpdateReader(dism, new PackagesOnly()).ReadAsync(install, 1, Path.Combine(_directory.FullName, "montages")));
         Assert.Equal(1, dism.Unmounted);
     }
 
-    private PackageCache Cache() => new(Path.Combine(_directory.Path, "cache"));
+    private PackageCache Cache() => new(Path.Combine(_directory.FullName, "cache"));
 
-    private string Save(string name, byte[] content) => RealFiles.Write(_directory.Path, name, content);
+    private string Save(string name, byte[] content) => RealFiles.Write(_directory.FullName, name, content);
 
-    private static UpdateFileInfo Info(string file) => UpdateClassifier.Classify(file, UpdateKind.Cumulative);
+    /// <summary>Chemin du disque : les plans, eux, n'ont que des chemins Windows.</summary>
+    private static UpdateFileInfo Info(string file) => UpdateClassifier.Classify(file, UpdateKind.Cumulative) with { Path = file };
 
     private static UpdatePackageGuard Guard(string file) => new("/image", [new PackageCall(Info(file), Arguments(file))]);
 

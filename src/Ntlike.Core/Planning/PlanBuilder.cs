@@ -260,7 +260,7 @@ public sealed class PlanBuilder
     /// </summary>
     private static void PlanWinRE(PlanContext context, ImageTarget install, Action<IEnumerable<PlanStep>> add)
     {
-        var group = WinREGroup.For(context.Request, install.Index);
+        var group = WinREGroup.For(context.Request, install.Index, context.Preset.Updates);
         if (group.ServicedIndex != install.Index)
         {
             add(ImagePlanner.ReuseWinRE(context, group));

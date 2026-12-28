@@ -111,7 +111,7 @@ public static class UpdateIssueCodes
     /// <summary>Langue, capacité ou .NET 3.5 ajoutés à une image à jour sans sa mise à jour cumulative (information).</summary>
     public const string CumulativeNeeded = "NTL-UPD-034";
 
-    /// <summary>Le kit de Microsoft Defender n'est pas utilisable (erreur).</summary>
+    /// <summary>Un fichier de Microsoft Defender indiqué dans le preset est introuvable (erreur).</summary>
     public const string DefenderKit = "NTL-UPD-035";
 
     /// <summary>Un composant ne s'installe pas dans cette image, et pourquoi (avertissement).</summary>

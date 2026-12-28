@@ -361,8 +361,8 @@ internal static class UpdateScheduler
     // ----- Applicabilité -----
 
     /// <summary>
-    /// Fichiers de l'édition en cours, sans doublon. WinRE suit les éditions qui le partagent ; boot.wim n'a qu'une version, que le choix des
-    /// éditions ne concerne pas.
+    /// Fichiers de l'édition en cours, sans doublon. WinRE suit l'édition d'où il vient (<see cref="WinREGroup"/>) ; boot.wim n'a qu'une
+    /// version, que le choix des éditions ne concerne pas.
     /// </summary>
     private static List<UpdateFileInfo> ForEdition(PlanContext context, ImageTarget target, IEnumerable<UpdateFileInfo> files)
     {
@@ -370,9 +370,8 @@ internal static class UpdateScheduler
         {
             var editions = PlanBuilder.ResolveEditions(context.Request);
             var index = target.Kind == ImageTargetKind.Install || context.EditionOrdinal == 0 || context.EditionOrdinal > editions.Count ? target.Index : editions[context.EditionOrdinal - 1].Index;
-            var concerned = target.Kind == ImageTargetKind.Install ? [index] : WinREGroup.For(context.Request, index) is var group ? group.ReusedBy.Prepend(group.ServicedIndex).ToHashSet() : [];
-            var infos = concerned.Select(i => (Index: i, Info: editions.FirstOrDefault(e => e.Index == i).Info ?? (i == target.Index ? target.Info : null))).ToList();
-            files = files.Where(f => infos.Exists(i => EditionSelector.Matches(f.Editions, i.Index, i.Info)));
+            var info = editions.FirstOrDefault(e => e.Index == index).Info ?? (index == target.Index ? target.Info : null);
+            files = files.Where(f => EditionSelector.Matches(f.Editions, index, info));
         }
 
         return [.. files.DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase)];

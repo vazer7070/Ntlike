@@ -34,6 +34,8 @@ public sealed record ServicedImage(string Path, long Bytes, DateTime Date);
 public static partial class ServicedImages
 {
     private const string Format = "1";
+    private const string InventoryExtension = ".inventaire.json";
+    private const string ProtectionsExtension = ".protections.json";
 
     /// <summary>Dossier des éditions gardées.</summary>
     public static string FolderOf(string workspaceRoot) => WinPath.Combine(workspaceRoot, "Images", "Gardees");
@@ -41,7 +43,7 @@ public static partial class ServicedImages
     /// <summary>Éditions gardées dans un espace de travail.</summary>
     public static IReadOnlyList<ServicedImage> List(string workspaceRoot)
     {
-        var folder = FolderOf(workspaceRoot);
+        var folder = Path.Combine(workspaceRoot, "Images", "Gardees");
         return Directory.Exists(folder)
             ? [.. new DirectoryInfo(folder).EnumerateFiles("*.wim").Where(f => Name().IsMatch(f.Name)).Select(f => new ServicedImage(f.FullName, f.Length, f.LastWriteTimeUtc))]
             : [];
@@ -55,7 +57,7 @@ public static partial class ServicedImages
         var freed = 0L;
         foreach (var image in List(workspaceRoot).Where(i => i.Date < limit))
         {
-            foreach (var file in new[] { image.Path, InventoryFile(image.Path), ProtectionsFile(image.Path) })
+            foreach (var file in new[] { image.Path, Path.ChangeExtension(image.Path, InventoryExtension), Path.ChangeExtension(image.Path, ProtectionsExtension) })
             {
                 File.Delete(file);
             }
@@ -216,9 +218,9 @@ public static partial class ServicedImages
         return [.. companions.Where(c => always || context.Inputs.FileExists(c.Kept))];
     }
 
-    private static string InventoryFile(string file) => WinPath.ChangeExtension(file, ".inventaire.json");
+    private static string InventoryFile(string file) => WinPath.ChangeExtension(file, InventoryExtension);
 
-    private static string ProtectionsFile(string file) => WinPath.ChangeExtension(file, ".protections.json");
+    private static string ProtectionsFile(string file) => WinPath.ChangeExtension(file, ProtectionsExtension);
 
     private static string? Obstacle(PlanContext context, ImageTarget target)
     {

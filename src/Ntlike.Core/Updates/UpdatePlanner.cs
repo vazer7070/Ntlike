@@ -326,6 +326,9 @@ public static partial class UpdatePlanner
     internal static string ApplicableScript(string dismPath, IReadOnlyList<PackageCall> calls)
     {
         var groups = calls.GroupBy(c => UpdatePackageGuard.Name(c.File), StringComparer.Ordinal).ToList();
+
+        // Une mise à jour .NET groupée a un fichier par version de .NET : que l'un d'eux ne serve pas est normal.
+        var isGrouped = groups.Count > 1 && calls.All(c => c.File.Kind == UpdateKind.DotNet);
         static string Line(ReportStatus status, string name, string? detail = null) =>
             PlanningSupport.PowerShellLiteral(new ReportEntry(ReportSections.Updates, status, name) { Detail = detail }.ToLine());
         return PlanningSupport.Script(
@@ -335,7 +338,7 @@ public static partial class UpdatePlanner
             $"$notApplicable = {PackageNotApplicable.ToString(CultureInfo.InvariantCulture)}",
             "$groups = @(",
             .. groups.Select((g, i) => "    @{ Added = " + Line(ReportStatus.Added, g.Key)
-                + "; Refused = " + Line(ReportStatus.Refused, g.Key, "Non applicable à cette image (0x800F081E)")
+                + "; Refused = " + Line(isGrouped ? ReportStatus.Info : ReportStatus.Refused, g.Key, "Non applicable à cette image (0x800F081E)")
                 + "; Calls = @(" + string.Join(", ", g.Select(c => PlanningSupport.PowerShellLiteral(c.Arguments))) + ") }" + (i < groups.Count - 1 ? "," : string.Empty)),
             ")",
             "$total = 0",

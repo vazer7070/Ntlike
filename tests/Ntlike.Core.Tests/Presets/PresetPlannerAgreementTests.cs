@@ -64,7 +64,7 @@ public class PresetPlannerAgreementTests
         "NTL-REG-101",
         "NTL-UNATT-106", "NTL-UNATT-112", "NTL-UNATT-124", "NTL-UNATT-132", "NTL-UNATT-138", "NTL-UNATT-139", "NTL-UNATT-141", "NTL-UNATT-154",
         "NTL-UNATT-180",
-        "NTL-UPD-022", "NTL-UPD-101",
+        "NTL-UPD-022", "NTL-UPD-101", "NTL-UPD-106", "NTL-UPD-108", "NTL-UPD-109",
         "NTL-VHD-102", "NTL-VHD-104",
     ];
 

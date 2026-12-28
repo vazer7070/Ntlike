@@ -62,7 +62,7 @@ public static class ComponentUpdates
         var items = Wanted(context.Preset, inImage: false)
             .Select(c => new SoftwareItem { Name = c.Name, Kind = SoftwareKind.Winget, PackageId = c.PackageId, Embed = true, Order = FirstOrder, TimeoutMinutes = 30 })
             .ToList();
-        if (options.Defender is { AtFirstStart: true } defender)
+        if (options.Defender is { AtFirstStart: true } defender && HasInstaller(context, defender))
         {
             var architecture = PlanningSupport.KnownArchitecture(context) is var known && known != ImageArchitecture.Unknown ? known : ImageArchitecture.Amd64;
             items.Add(new SoftwareItem
@@ -84,6 +84,30 @@ public static class ComponentUpdates
         }
 
         return items;
+    }
+
+    /// <summary>Faux si le fichier choisi ne convient pas : l'erreur est donnée sur son champ, et non sur celui d'un logiciel.</summary>
+    private static bool HasInstaller(PlanContext context, DefenderUpdateOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(options.Installer))
+        {
+            return true;
+        }
+
+        if (!WinPath.GetExtension(options.Installer.Trim()).Equals(".exe", StringComparison.OrdinalIgnoreCase)
+            || PlanningSupport.ExpandPath(context, options.Installer, out _) is not { } installer)
+        {
+            return false;
+        }
+
+        if (!PlanningSupport.CanVerify(context, installer) || context.Inputs.FileExists(installer))
+        {
+            return true;
+        }
+
+        PlanningSupport.AddIssueOnce(
+            context, IssueSeverity.Error, UpdateIssueCodes.DefenderKit, $"Définitions de Microsoft Defender introuvables : {PlanningSupport.QuotePath(installer)}.", "updates.defender.installer");
+        return false;
     }
 
     /// <summary>

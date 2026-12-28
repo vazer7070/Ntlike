@@ -263,7 +263,7 @@ public class UpdatePlannerTests
 
         var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
 
-        Assert.Equal(["updates-cu-ssu", "updates-safeos", "updates-cleanup"], steps.Select(Name));
+        Assert.Equal(["updates-cu-ssu", "updates-safeos", "updates-cleanup", "updates-verify"], steps.Select(Name));
 
         // Un point de contrôle est à côté du paquet : DISM l'y trouverait, alors qu'il ne s'applique pas à WinRE.
         const string isolated = @"C:\NTLike\Temp\Updates\CU-KB5048667-x64-WinRE";
@@ -288,7 +288,10 @@ public class UpdatePlannerTests
     }
 
     private static PlanStep WinRECumulativeStep(Preset preset, IPlanInputs? inputs, int? build = 26100) =>
-        Assert.Single(UpdatePlanner.IntegrateUpdates(Context(preset, inputs, ImageTargetKind.WinRE, build)));
+        Assert.Single(Integrate(Context(preset, inputs, ImageTargetKind.WinRE, build)));
+
+    /// <summary>Étapes d'intégration, sans la relecture qui les suit dans WinRE et boot.wim.</summary>
+    private static IEnumerable<PlanStep> Integrate(PlanContext context) => UpdatePlanner.IntegrateUpdates(context).Where(s => Name(s) != "updates-verify");
 
     [Fact]
     public void WinRE_AddsTheCumulativeInPlaceWhenItIsAloneInItsFolder()
@@ -377,9 +380,9 @@ public class UpdatePlannerTests
         var setup = UpdatePlanner.IntegrateUpdates(Context(preset, Files(@"D:\Updates\" + Target), ImageTargetKind.BootSetup)).ToList();
         var winPE = UpdatePlanner.IntegrateUpdates(Context(preset, Files(@"D:\Updates\" + Target), ImageTargetKind.BootWinPE)).ToList();
 
-        Assert.Equal(["updates-cu-ssu", "updates-cu", "updates-cleanup", "setup-files"], setup.Select(Name));
+        Assert.Equal(["updates-cu-ssu", "updates-cu", "updates-cleanup", "setup-files", "updates-verify"], setup.Select(Name));
         Assert.DoesNotContain("setup-files", winPE.Select(Name));
-        var copy = setup[^1];
+        var copy = setup[^2];
         Assert.Equal(PlanPhase.Media, copy.Phase);
         Assert.Equal(FailurePolicy.Abort, copy.OnFailure);
         var script = Assert.IsType<PowerShellAction>(Assert.Single(copy.Actions));
@@ -434,7 +437,7 @@ public class UpdatePlannerTests
         }
 
         var preset = Updates(new UpdatePackage { Path = @"D:\Updates\" + Target, Targets = ImageTargets.Boot });
-        var step = UpdatePlanner.IntegrateUpdates(Context(preset, Files(@"D:\Updates\" + Target), ImageTargetKind.BootSetup)).Last();
+        var step = Integrate(Context(preset, Files(@"D:\Updates\" + Target), ImageTargetKind.BootSetup)).Last();
         using var ps = new Dism.Planning.PowerShellHarness();
         ps.CreateFile("nouveau", "boot", "sources", "setup.exe");
         var setup = ps.CreateFile("ancien", "media", "sources", "setup.exe");
@@ -472,7 +475,7 @@ public class UpdatePlannerTests
 
         var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
 
-        Assert.Equal(["updates-cu-ssu", "updates-winpe", "updates-cu", "updates-cleanup"], steps.Select(Name));
+        Assert.Equal(["updates-cu-ssu", "updates-winpe", "updates-cu", "updates-cleanup", "updates-verify"], steps.Select(Name));
         var firstPass = Assert.IsType<RunProcessAction>(Assert.Single(steps[0].Actions));
         Assert.Contains(UpdatePlanner.CombinedPackageModuleNotFound, firstPass.SuccessExitCodes);
         Assert.Equal(FailurePolicy.Continue, steps[0].OnFailure);
@@ -746,7 +749,7 @@ public class UpdatePlannerTests
     public void ServicingStackAndSafeOS_AlreadyReplaced_DoNotStopTheBuild(UpdateKind kind, ImageTargetKind image)
     {
         const string cab = @"D:\Updates\KB5001111\windows10.0-kb5001111-x64.cab";
-        var step = Assert.Single(UpdatePlanner.IntegrateUpdates(Context(Updates(new UpdatePackage { Path = cab, Kind = kind, Targets = ImageTargets.All }), Files(cab), image)));
+        var step = Assert.Single(Integrate(Context(Updates(new UpdatePackage { Path = cab, Kind = kind, Targets = ImageTargets.All }), Files(cab), image)));
         Assert.Contains("$notApplicable", Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script);
     }
 
@@ -804,7 +807,7 @@ public class UpdatePlannerTests
 
         var plan = new PlanBuilder().Build(preset, request);
 
-        var updateSteps = plan.Steps.Where(s => s.Id.Contains(":updates-", StringComparison.Ordinal)).ToList();
+        var updateSteps = plan.Steps.Where(s => s.Id.Contains(":updates-", StringComparison.Ordinal) && Name(s) != "updates-verify").ToList();
         Assert.Equal(
             ["install#1:updates-cu", "winre#1:updates-cu-ssu", "boot#1:updates-cu-ssu", "boot#1:updates-cu", "boot#2:updates-cu-ssu", "boot#2:updates-cu"],
             updateSteps.Select(s => s.Id[..s.Id.LastIndexOf(':')]));

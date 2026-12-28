@@ -90,6 +90,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`updates list`](#ntlike-updates-list) | Mises à jour à ajouter à une source Windows. | Windows, administrateur |
 | [`updates search`](#ntlike-updates-search) | Cherche dans le catalogue Microsoft Update. | tous |
 | [`updates get`](#ntlike-updates-get) | Télécharge des mises à jour. | tous ; Windows, administrateur pour une source |
+| [`updates cache`](#ntlike-updates-cache) | Taille des mises à jour gardées ; les supprime. | tous |
 | [`drivers packs search`](#ntlike-drivers-packs-search) | Cherche un modèle dans les catalogues de Dell, HP et Lenovo. | tous ; Windows avec `--this-computer` |
 | [`drivers packs get`](#ntlike-drivers-packs-get) | Télécharge et extrait le pack de pilotes d'un modèle. | tous ; Windows pour extraire un `.exe` |
 | [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses d'un preset Windows. | tous |
@@ -824,6 +825,7 @@ Safe OS (WinRE) et programme d'installation, avec leur état par rapport à l'im
 | Option | Description |
 |---|---|
 | `-i`, `--index <INDEX>` | Édition à examiner. Par défaut : la première. |
+| `--mount` | Monte l'édition, son WinRE et boot.wim en lecture seule pour y lire les mises à jour installées (`.wim` seulement). Sans elle, l'état est déduit de la révision et des dates. |
 | `--previews` | Accepte les préversions. |
 | `--refresh` | Interroge le catalogue même si une réponse récente est gardée. |
 | `--json` | Sortie JSON. |
@@ -835,6 +837,8 @@ ntlike updates list D:\ISO\Win11.iso --index 6
 | Propriété JSON | Contenu |
 |---|---|
 | `source`, `windows` | Source et version de Windows. |
+| `support` | Fin du support de l'édition, si elle est passée. |
+| `installed` | Avec `--mount` : par image, `image`, `revision`, `updates` (`identity`, `kb`, `kind`, `version`, `installedAt`, `state` : 112 = installé) et `error` si elle n'a pas pu être lue. |
 | `updates` | Mises à jour, avec les propriétés ci-dessous. |
 | `updates[].kind` | `cumulative`, `dotNet`, `servicingStack`, `safeOS` ou `setupDynamicUpdate` ; absent pour un autre paquet. |
 | `updates[].state` | `missing` (à ajouter), `included` (déjà dans l'image), `notFound` ou `failed`. |
@@ -869,6 +873,7 @@ identifiant. Chaque fichier est vérifié avec l'empreinte publiée ; un fichier
 |---|---|
 | `-o`, `--output <DOSSIER>` | Dossier de destination ; un sous-dossier par mise à jour. Obligatoire. |
 | `-i`, `--index <INDEX>` | Source : édition à examiner. Par défaut : la première. |
+| `--mount` | Source : lit les mises à jour installées, comme dans [`updates list`](#ntlike-updates-list). |
 | `--architecture <ARCHITECTURE>` | Numéro KB : ne garde que `amd64`, `arm64` ou `x86`. |
 | `-a`, `--all` | Numéro KB : télécharge toutes les mises à jour qui le portent. |
 | `--previews` | Source : accepte les préversions. |
@@ -881,6 +886,23 @@ ntlike updates get KB5072033 --architecture amd64 --output D:\MAJ
 
 Pour une source, le dossier a la forme attendue par [`updates.online`](presets.md#updatesonline--mises-à-jour-en-ligne) :
 placé dans `{workspace}\Updates`, il sert aux constructions sans réseau.
+
+### `ntlike updates cache`
+
+Affiche la place occupée par ce qui est gardé d'une construction à l'autre : mises à jour téléchargées, paquets extraits
+(`%LOCALAPPDATA%\NTLike\Paquets`, communs à tous les presets) et éditions gardées
+([`updates.keepServicedImage`](presets.md#updates-et-drivers--mises-à-jour-et-pilotes)).
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+| `--clear` | Supprime tout. |
+| `--older-than <JOURS>` | Avec `--clear` : ne supprime que ce qui date de plus de ce nombre de jours. |
+| `--json` | Sortie JSON : `workspace`, `size` et `freed` (`downloads`, `extracted`, `images`, `total`, en octets). |
+
+```powershell
+ntlike updates cache --clear --older-than 30
+```
 
 ## Packs de pilotes
 

@@ -90,7 +90,7 @@ public static partial class ImagePlanner
 
         // Winre.wim traité d'une construction interrompue : il ne doit pas servir si celui de l'édition est absent cette fois.
         var staleWinRE = context.Preset.BootImage?.ServiceWinRE == true
-            ? WinREGroup.Create(request).Where(g => g.IsShared).Select(g => WinPath.GetDirectoryName(SharedWinRE(context, g))!)
+            ? WinREGroup.Create(request, context.Preset.Updates).Where(g => g.IsShared).Select(g => WinPath.GetDirectoryName(SharedWinRE(context, g))!)
             : [];
         var steps = new List<PlanStep>
         {

@@ -84,7 +84,7 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
                   <TextBlock Text="Éditions" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                  <TextBox Width="150" infra:Placeholder.Text="Toutes" ToolTip="1-3, 6, Professional" Text="{Binding EditionsText, UpdateSourceTrigger=PropertyChanged, Delay=600}"
+                  <TextBox Width="150" infra:Placeholder.Text="Toutes" ToolTip="6, Professional, *Education*" Text="{Binding EditionsText, UpdateSourceTrigger=PropertyChanged, Delay=600}"
                            AutomationProperties.Name="Éditions" />
                   <TextBlock Text="{Binding EditionsError}" Style="{StaticResource ErrorText}" VerticalAlignment="Center" Margin="8,0,0,0"
                              Visibility="{Binding EditionsError, Converter={StaticResource NullToVisibility}}" />

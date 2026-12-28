@@ -1,5 +1,7 @@
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Updates;
 
 namespace Ntlike.Core.Dism;
 
@@ -27,7 +29,9 @@ internal sealed record WinREGroup(int ServicedIndex, IReadOnlyList<int> ReusedBy
     public bool IsLastUse(int index) => ReusedBy.Count > 0 && ReusedBy[^1] == index;
 
     /// <summary>Groupes d'une demande, dans l'ordre de traitement des éditions.</summary>
-    public static IReadOnlyList<WinREGroup> Create(BuildRequest request)
+    /// <param name="request">Demande.</param>
+    /// <param name="updates">Mises à jour du preset : deux éditions dont WinRE ne reçoit pas les mêmes ne le partagent pas.</param>
+    public static IReadOnlyList<WinREGroup> Create(BuildRequest request, UpdateOptions? updates = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var editions = PlanBuilder.ResolveEditions(request);
@@ -36,15 +40,16 @@ internal sealed record WinREGroup(int ServicedIndex, IReadOnlyList<int> ReusedBy
             return editions.Select(e => new WinREGroup(e.Index, [])).ToList();
         }
 
+        var restricted = (updates?.Packages ?? []).Where(p => p is { Enabled: true, Editions.Count: > 0 } && p.Targets.HasFlag(ImageTargets.WinRE)).ToList();
         return editions
-            .GroupBy(e => Key(e.Info), StringComparer.Ordinal)
+            .GroupBy(e => Key(e.Info) + string.Concat(restricted.Select(p => EditionSelector.Matches(p.Editions, e.Index, e.Info) ? '1' : '0')), StringComparer.Ordinal)
             .Select(g => new WinREGroup(g.First().Index, g.Skip(1).Select(e => e.Index).ToList()))
             .ToList();
     }
 
     /// <summary>Groupe d'une édition (elle-même seule si elle ne fait pas partie de la demande).</summary>
-    public static WinREGroup For(BuildRequest request, int index) =>
-        Create(request).FirstOrDefault(g => g.ServicedIndex == index || g.ReusedBy.Contains(index)) ?? new WinREGroup(index, []);
+    public static WinREGroup For(BuildRequest request, int index, UpdateOptions? updates = null) =>
+        Create(request, updates).FirstOrDefault(g => g.ServicedIndex == index || g.ReusedBy.Contains(index)) ?? new WinREGroup(index, []);
 
     /// <summary>
     /// Ce qui distingue deux environnements de récupération parmi les informations de <c>Get-ImageInfo</c>. Les éditions

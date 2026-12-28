@@ -543,7 +543,8 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         // Chaque édition a les siennes ; boot.wim n'a que celle de la version la plus récente.
         var client = Assert.Single(two.Preset.Updates.Packages, p => p.Path.EndsWith(Lcu, StringComparison.Ordinal));
         var server = Assert.Single(two.Preset.Updates.Packages, p => p.Path.EndsWith(ServerLcu, StringComparison.Ordinal));
-        Assert.Equal((["1"], ["2"]), (client.Editions, server.Editions));
+        Assert.Equal(["1"], client.Editions);
+        Assert.Equal(["2"], server.Editions);
         Assert.True(client.Targets.HasFlag(ImageTargets.Boot));
         Assert.Equal(ImageTargets.None, server.Targets & ImageTargets.Boot);
     }
@@ -557,7 +558,7 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         request.KnownImages.Add(new WimImageInfo { Index = 3, Name = "Serveur", Build = 26100, InstallationType = "Server", Architecture = ImageArchitecture.Amd64 });
         var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
         Assert.Contains(result.Issues, i => i.Severity == IssueSeverity.Warning && i.Message.StartsWith("Index 3 : ", StringComparison.Ordinal));
-        Assert.DoesNotContain(result.Issues, i => i.Message.Contains("Index 1", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Issues, i => i.Severity == IssueSeverity.Warning && i.Message.Contains("Index 1", StringComparison.Ordinal));
         Assert.Equal(["1", "2"], Assert.Single(result.Preset.Updates.Packages, p => p.Kind == UpdateKind.Cumulative).Editions);
     }
 
@@ -615,8 +616,9 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         request.Indexes = [];
         request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Autre", Build = 99999, Architecture = ImageArchitecture.Arm64 });
         var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
-        Assert.Equal((IssueSeverity.Warning, UpdateIssueCodes.OnlineUnknownVersion), (Assert.Single(result.Issues).Severity, result.Issues[0].Code));
-        Assert.Contains("rien n'est cherché pour l'index 2", result.Issues[0].Message);
+        var issue = Assert.Single(result.Issues, i => i.Severity >= IssueSeverity.Warning);
+        Assert.Equal(UpdateIssueCodes.OnlineUnknownVersion, issue.Code);
+        Assert.Contains("rien n'est cherché pour l'index 2", issue.Message);
         Assert.All(result.Preset.Updates.Packages, p => Assert.Equal(["1"], p.Editions));
     }
 
@@ -635,9 +637,9 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     }
 
     [Theory]
-    [InlineData(ImageArchitecture.Arm64)]
+    [InlineData(ImageArchitecture.Arm64, "1")]
     [InlineData(ImageArchitecture.Unknown)]
-    public async Task MixedArchitectures_KeepTheUpdatesOfEachEditionApart(ImageArchitecture other)
+    public async Task AnotherArchitecture_IsKeptApart_AndAnUnknownOneFollowsTheOthers(ImageArchitecture other, params string[] editions)
     {
         var request = CreateRequest();
         request.Indexes.Add(2);
@@ -646,7 +648,7 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Download);
 
         Assert.Equal(5072033, Assert.Single(result.Updates).Kb);
-        Assert.All(result.Preset.Updates.Packages, p => Assert.Equal(["1"], p.Editions));
+        Assert.All(result.Preset.Updates.Packages, p => Assert.Equal(editions, p.Editions));
         Assert.Contains(result.Issues, i => i.Severity == IssueSeverity.Warning && i.Message.Contains("ndex 2", StringComparison.Ordinal));
     }
 
