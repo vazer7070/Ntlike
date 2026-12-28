@@ -121,15 +121,15 @@ public static class MediaPlanner
 
         var isoPath = resolution.Path!;
         var mediaRoot = WinPath.TrimTrailingSeparator(WinPath.Normalize(context.MediaRoot));
-        var outputPath = ComparisonPath(isoPath);
-        if (WinPath.IsUnder(outputPath, ComparisonPath(mediaRoot)))
+        var outputPath = WinPath.ComparisonPath(isoPath);
+        if (WinPath.IsUnder(outputPath, WinPath.ComparisonPath(mediaRoot)))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.OutputInsideMedia,
                 "L'ISO serait créé dans le support lui-même : choisissez un autre dossier.", "output.isoPath", detail: $"ISO : {isoPath}. Support : {mediaRoot}.");
             return [];
         }
 
-        if (context.SourceKind == SourceKind.Iso && WinPath.EqualsPath(outputPath, ComparisonPath(context.Request.SourcePath.Trim())))
+        if (context.SourceKind == SourceKind.Iso && WinPath.EqualsPath(outputPath, WinPath.ComparisonPath(context.Request.SourcePath.Trim())))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.OutputIsSource,
                 "L'ISO créé remplacerait l'ISO source : choisissez un autre nom.", "output.isoPath", detail: $"Fichier : {isoPath}.");
@@ -236,40 +236,6 @@ public static class MediaPlanner
         };
     }
 
-    /// <summary>
-    /// Réduit les segments « . » et « .. » pour comparer des chemins Windows, même sur un hôte Linux.
-    /// La racine d'un lecteur et les deux premiers éléments d'un partage UNC ne peuvent pas être remontés.
-    /// </summary>
-    private static string ComparisonPath(string path)
-    {
-        var normalized = WinPath.Normalize(path);
-        var unc = WinPath.IsUnc(normalized);
-        var rootLength = unc ? 2 : normalized.StartsWith(WinPath.Separator) ? 1
-            : normalized.Length >= 3 && normalized[1] == ':' && normalized[2] == WinPath.Separator ? 3 : 0;
-        if (rootLength == 0)
-        {
-            return normalized;
-        }
-
-        var parts = new List<string>();
-        foreach (var part in normalized[rootLength..].Split(WinPath.Separator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (part == "..")
-            {
-                if (parts.Count > (unc ? 2 : 0))
-                {
-                    parts.RemoveAt(parts.Count - 1);
-                }
-            }
-            else if (part != ".")
-            {
-                parts.Add(part);
-            }
-        }
-
-        return normalized[..rootLength] + string.Join(WinPath.Separator, parts);
-    }
-
     private static void AddIsoExtraction(PlanContext context, List<PlanStep> steps)
     {
         var iso = WinPath.Normalize(context.Request.SourcePath.Trim());
@@ -281,7 +247,7 @@ public static class MediaPlanner
             return;
         }
 
-        if (WinPath.IsUnder(ComparisonPath(iso), ComparisonPath(media)))
+        if (WinPath.IsUnder(WinPath.ComparisonPath(iso), WinPath.ComparisonPath(media)))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.IsoInsideWorkspaceMedia,
                 $"L'ISO source est dans le dossier que son contenu remplacera : déplacez-le.",
@@ -334,8 +300,8 @@ public static class MediaPlanner
             return;
         }
 
-        var sourcePath = ComparisonPath(source);
-        var mediaPath = ComparisonPath(media);
+        var sourcePath = WinPath.ComparisonPath(source);
+        var mediaPath = WinPath.ComparisonPath(media);
         if (WinPath.EqualsPath(sourcePath, mediaPath))
         {
             context.AddIssue(IssueSeverity.Info, MediaIssues.SourceIsWorkspaceMedia,

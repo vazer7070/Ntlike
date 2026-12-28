@@ -253,6 +253,8 @@ public class CreateIsoTests
     [InlineData(@"D:\ISO\win.iso", @"D:\ISO\build\..\WIN.iso", MediaIssues.OutputIsSource)]
     [InlineData(@"D:/ISO/./win.iso", @"d:\ISO\win", MediaIssues.OutputIsSource)]
     [InlineData(@"\\nas\images\win.iso", @"\\NAS\Images\..\win.iso", MediaIssues.OutputIsSource)]
+    [InlineData(@"\\?\D:\ISO\win.iso", @"D:\ISO\win.iso", MediaIssues.OutputIsSource)]
+    [InlineData(@"\\?\UNC\nas\images\win.iso", @"\\NAS\Images\win.iso", MediaIssues.OutputIsSource)]
     [InlineData(@"D:\ISO\win.iso", @"..\media\sources\out.iso", MediaIssues.OutputInsideMedia)]
     [InlineData(@"D:\ISO\win.iso", @"C:\..\NTLike\Media\out.iso", MediaIssues.OutputInsideMedia)]
     public void IsoAliases_CannotReplaceTheSourceOrWriteIntoTheMedia(string source, string output, string code)

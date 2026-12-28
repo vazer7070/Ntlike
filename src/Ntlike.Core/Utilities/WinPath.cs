@@ -40,6 +40,51 @@ public static class WinPath
         return (isUnc ? @"\\" : string.Empty) + sb;
     }
 
+    /// <summary>
+    /// Réduit les segments « . » et « .. » pour comparer des chemins Windows, même sur un hôte Linux.
+    /// La racine d'un lecteur et les deux premiers éléments d'un partage UNC ne peuvent pas être remontés.
+    /// </summary>
+    internal static string ComparisonPath(string path)
+    {
+        var normalized = Normalize(path);
+        // Seuls les préfixes de lecteurs et de partages sont des alias. Garder les chemins de volume par GUID.
+        if (normalized.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = @"\\" + normalized[8..];
+        }
+        else if (normalized.StartsWith(@"\\?\", StringComparison.Ordinal) && normalized.Length >= 7 &&
+            char.IsAsciiLetter(normalized[4]) && normalized[5] == ':' && normalized[6] == Separator)
+        {
+            normalized = normalized[4..];
+        }
+
+        var unc = IsUnc(normalized);
+        var rootLength = unc ? 2 : normalized.StartsWith(Separator) ? 1
+            : normalized.Length >= 3 && normalized[1] == ':' && normalized[2] == Separator ? 3 : 0;
+        if (rootLength == 0)
+        {
+            return normalized;
+        }
+
+        var parts = new List<string>();
+        foreach (var part in normalized[rootLength..].Split(Separator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part == "..")
+            {
+                if (parts.Count > (unc ? 2 : 0))
+                {
+                    parts.RemoveAt(parts.Count - 1);
+                }
+            }
+            else if (part != ".")
+            {
+                parts.Add(part);
+            }
+        }
+
+        return normalized[..rootLength] + string.Join(Separator, parts);
+    }
+
     /// <summary>Indique si le chemin est absolu (<c>C:\...</c>, <c>\\serveur\partage</c> ou <c>\...</c>).</summary>
     public static bool IsRooted(string path)
     {
