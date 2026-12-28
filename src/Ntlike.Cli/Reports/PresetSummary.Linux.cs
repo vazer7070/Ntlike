@@ -166,7 +166,8 @@ internal static partial class PresetSummary
             a.Administrator ? a.PasswordlessSudo ? "administrateur, sans mot de passe" : "administrateur" : null,
             a.System ? "compte de service" : null,
             a.Groups.Count > 0 ? "groupes " + string.Join(", ", a.Groups) : null,
-            a.SshKeys.Count > 0 ? "clé SSH" : null)));
+            a.SshKeys.Count > 0 ? "clé SSH" : null,
+            string.IsNullOrWhiteSpace(a.Picture) ? null : "image " + a.Picture)));
         yield return List("Comptes retirés", options.RemoveAccounts);
         yield return List("Groupes créés", options.Groups.Select(g => g.Name + (g.Members.Count == 0 ? string.Empty : $" : {string.Join(", ", g.Members)}")));
         yield return List("Groupes retirés", options.RemoveGroups);
@@ -263,12 +264,14 @@ internal static partial class PresetSummary
         yield return Value("Fond d'écran", options.Wallpaper);
         yield return Value("Écran de verrouillage", options.LockScreen);
         yield return Value("Écran de connexion", options.LoginScreen);
+        yield return Value("Image des comptes", options.UserPicture);
         yield return options.Dark is { } dark ? Statement(true, dark ? "Apparence sombre" : "Apparence claire") : null;
         yield return Value("Thème", options.Theme);
         yield return Value("Icônes", options.IconTheme);
         yield return options.Favorites is { } favorites ? List("Applications épinglées", favorites) ?? Statement(true, "Aucune application épinglée") : null;
         yield return List("Applications par défaut", options.DefaultApplications.Select(a => $"{a.Type} : {a.Application}"));
-        yield return List("Raccourcis", options.Shortcuts.Select(s => s.Name));
+        yield return List("Raccourcis", options.Shortcuts.Select(s => s.Name + Details(s.AtLogin ? "à chaque session" : null)));
+        yield return List("Programmes de session arrêtés", options.RemoveAutostart);
         yield return List("Polices", options.Fonts);
         yield return List("Clés dconf", options.Dconf.Select(d => $"{d.Key} = {Shorten(d.Value)}" + Details(d.Locked ? "verrouillée" : null, d.LoginScreen ? "écran de connexion" : null)));
     }

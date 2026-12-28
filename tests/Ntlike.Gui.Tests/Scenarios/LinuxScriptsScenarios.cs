@@ -20,6 +20,12 @@ internal sealed class LinuxScriptsScenarios : IGuiScenarioSource
             var page = host.Get<LinuxScriptsViewModel>();
             page.List.Selected = page.List.Items[3];
         }),
+        new("linux-scripts-session", static (host, _) =>
+        {
+            LinuxFilesScenarios.Open(host, CreatePreset());
+            var page = host.Get<LinuxScriptsViewModel>();
+            page.List.Selected = page.List.Items.First(i => i.Name == "Compte de messagerie");
+        }),
         new("linux-scripts-fichier", static (host, _) =>
         {
             LinuxFilesScenarios.Open(host, CreatePreset());
@@ -43,6 +49,7 @@ internal sealed class LinuxScriptsScenarios : IGuiScenarioSource
             },
             new() { Name = "Fond d'écran", Moment = LinuxScriptMoment.FirstLogin, Content = "gsettings set …\n", Enabled = false },
             new() { Moment = LinuxScriptMoment.Install },
+            new() { Name = "Compte de messagerie", Moment = LinuxScriptMoment.FirstLogin, Content = "configurer-messagerie \"$@\"\n", Arguments = "--jeton {secret}", SecretArguments = SecretValue.PromptAtBuild() },
         ]);
         return preset;
     }

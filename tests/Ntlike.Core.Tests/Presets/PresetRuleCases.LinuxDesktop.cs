@@ -28,6 +28,8 @@ internal sealed class LinuxDesktopRuleCases : IRuleCaseSource
         ["LDSK-114 valeur"] = Case("NTL-LDSK-114", Error, "dconf[0].value", d => d.Dconf.Add(new() { Key = "/a/b", Value = "Bonjour" })),
         ["LDSK-115 deux fois"] = Case("NTL-LDSK-115", Warning, "dconf[1].key", d => d.Dconf.AddRange([new() { Key = "/a/b", Value = "1" }, new() { Key = "/a/b", Value = "2" }])),
         ["LDSK-116 serveur"] = Case("NTL-LDSK-116", Warning, "environment", d => d.Dark = true, new() { Kind = LinuxImageKind.Casper, Family = LinuxFamily.Debian, Edition = "server" }),
+        ["LDSK-117 image des comptes"] = Case("NTL-LDSK-117", Warning, "userPicture", d => d.UserPicture = @"C:\logo.txt"),
+        ["LDSK-118 programme de session"] = Case("NTL-LDSK-118", Error, "removeAutostart[1]", d => d.RemoveAutostart = ["update-notifier.desktop", "/etc/xdg/autostart/x.desktop"]),
     };
 
     private static RuleCase Case(string code, Core.Validation.IssueSeverity severity, string property, Action<LinuxDesktopOptions> change, LinuxImageInfo? image = null) =>

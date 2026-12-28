@@ -62,9 +62,11 @@ public sealed class LinuxSystemViewModelTests : IDisposable
         _bench.AssertWritten(() => row.Uid.Text = "1500");
         _bench.AssertWritten(() => row.Home.Text = "/srv/technicien");
         _bench.AssertWritten(() => row.Shell.Field.Text = "/usr/bin/zsh");
+        _bench.AssertWritten(() => row.Picture.Text = "/usr/share/pixmaps/technicien.png");
 
         var account = Identity.Accounts.Single();
         Assert.Equal(("technicien", "Technicien Contoso", 1500, "/srv/technicien", "/usr/bin/zsh"), (account.Name, account.FullName, account.Uid, account.Home, account.Shell));
+        Assert.Equal("/usr/share/pixmaps/technicien.png", account.Picture);
         Assert.True(account is { Administrator: true, PasswordlessSudo: true, ChangePassword: true, System: true });
         Assert.Equal(["docker", "lpadmin"], account.Groups);
         Assert.Equal([Key, Key + "2"], account.SshKeys);

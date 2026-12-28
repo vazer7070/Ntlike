@@ -114,6 +114,9 @@ public sealed class LinuxStep
     /// <summary>Secrets (variable en majuscules, valeur), reçus par l'entrée standard.</summary>
     public IReadOnlyDictionary<string, string> Secrets { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>Secrets que l'étape laisse dans le système, tels que les avertissements les nomment ; vide = aucun n'y reste.</summary>
+    public IReadOnlyList<string> SecretNames { get; init; } = [];
+
     /// <summary>L'étape a besoin d'Internet.</summary>
     public bool NeedsNetwork { get; init; }
 

@@ -1895,7 +1895,7 @@ ntlike image inventory D:\ISO\ubuntu.iso --path /etc/netplan
 
 | Propriété JSON | Contenu |
 |---|---|
-| `kind` | Windows : `app`, `capability`, `feature`, `package`, `service`, `task`, `driver` ou `systemApp`. Linux : `package`, `app`, `snap`, `flatpak`, `repository`, `service`, `user`, `group`, `setting`, `kernel`, `kernelParameter`, `environment`, `session`, `theme`, `iconTheme`, `background`, `module`, `dconf`, `printer`, `file` ou `media`. |
+| `kind` | Windows : `app`, `capability`, `feature`, `package`, `service`, `task`, `driver` ou `systemApp`. Linux : `package`, `app`, `snap`, `flatpak`, `repository`, `service`, `user`, `group`, `setting`, `kernel`, `kernelParameter`, `environment`, `session`, `theme`, `iconTheme`, `background`, `autostart`, `module`, `dconf`, `printer`, `file` ou `media`. |
 | `name`, `title` | Nom à écrire dans un preset ; nom affiché. |
 | `state` | État (`installed`, `enabled`…), mode de démarrage d'un service, `inbox` ou `added` pour un pilote ; nature d'un fichier. |
 | `version`, `sizeBytes` | Version et taille. |

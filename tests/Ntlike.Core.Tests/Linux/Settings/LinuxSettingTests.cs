@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Linux.Services;
 using Ntlike.Core.Linux.Settings;
@@ -82,6 +83,9 @@ public sealed class LinuxSettingTests
 
         var length = LinuxSettingCatalog.Default.Find("security.password-length")!;
         Assert.Contains(LinuxSettingPreview.Of(length, "17", ["ubuntu", "debian"]), e => e.Text.Contains("17", StringComparison.Ordinal));
+
+        var folder = Assert.Single(LinuxSettingPreview.Of(LinuxSettingCatalog.Default.Find("browsers.start-pages")!, "https://a/, https://b/", []));
+        Assert.Equal((5, "RestoreOnStartup = 4\nRestoreOnStartupURLs = [\"https://a/\",\"https://b/\"]"), (folder.Target.Split('\n').Length, folder.Text));
     }
 
     [Fact]
@@ -133,6 +137,51 @@ public sealed class LinuxSettingTests
 
         Assert.True(firefox.Count > 5);
         Assert.Single(step.Body.Split('\n'), l => l.StartsWith("ntl_setting_json '/etc/firefox/policies/policies.json'", StringComparison.Ordinal));
+    }
+
+    /// <summary>Une liste devient un tableau JSON, ou un texte à virgules pour les stratégies qui l'attendent ; les autres valeurs gardent leur nature.</summary>
+    [Fact]
+    public void Browser_policies_keep_the_types_of_the_publishers()
+    {
+        var items = LinuxSettingScript.Items(
+        [
+            "browsers.start-pages=https://a.exemple/, https://b.exemple/?q='x'", "browsers.blocked-extensions", "browsers.kerberos=*.exemple.fr exemple.fr",
+            "browsers.homepage=https://a.exemple/", "browsers.no-private-browsing", "browsers.search-engine=https://x.exemple/?q={searchTerms}&s=1",
+            "browsers.start-pages=https://a.exemple/, https://b.exemple/",
+        ]);
+        var files = LinuxSettingScript.Apply(items).Where(l => l.StartsWith("ntl_setting_json", StringComparison.Ordinal))
+            .Select(l => l.Split('\'')).ToDictionary(p => p[1], p => JsonNode.Parse(p[3])!.AsObject());
+
+        Assert.Equal(["/etc/brave", "/etc/chromium", "/etc/chromium-browser", "/etc/opt/chrome", "/etc/opt/edge"], files.Keys.Select(f => f.Replace("/policies/managed/ntlike.json", string.Empty, StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+        var chrome = files["/etc/opt/chrome/policies/managed/ntlike.json"];
+        Assert.Equal("[\"https://a.exemple/\",\"https://b.exemple/\"]", chrome["RestoreOnStartupURLs"]!.ToJsonString());
+        Assert.Equal(4, chrome["RestoreOnStartup"]!.GetValue<int>());
+        Assert.Equal("[\"*\"]", chrome["ExtensionInstallBlocklist"]!.ToJsonString());
+        Assert.Equal("*.exemple.fr,exemple.fr", chrome["AuthServerAllowlist"]!.GetValue<string>());
+        Assert.Equal("https://x.exemple/?q={searchTerms}&s=1", chrome["DefaultSearchProviderSearchURL"]!.GetValue<string>());
+        Assert.False(chrome["HomepageIsNewTabPage"]!.GetValue<bool>());
+        var edge = files["/etc/opt/edge/policies/managed/ntlike.json"];
+        Assert.True(edge.ContainsKey("InPrivateModeAvailability") && !edge.ContainsKey("IncognitoModeAvailability"));
+        Assert.True(files["/etc/brave/policies/managed/ntlike.json"]["TorDisabled"]!.GetValue<bool>());
+    }
+
+    /// <summary>Ce que NTLike écrit dans un fichier JSON se relit avec la valeur choisie.</summary>
+    [Fact]
+    public void Values_of_json_files_are_read_again()
+    {
+        foreach (var setting in Catalog.Settings.Where(s => s.Operations.All(o => o.Op == LinuxSettingOperationKind.Json)))
+        {
+            var value = setting.Input is { Type: LinuxSettingInputType.List } ? (LinuxSettingCatalog.Value(setting, null) ?? setting.Input.Example) + ", " + setting.Input.Example : LinuxSettingCatalog.Value(setting, null) ?? setting.Input?.Example;
+            using var root = LinuxRootSamples.Services().File("/etc/os-release", "ID=ubuntu\nID_LIKE=debian\n");
+            foreach (var line in LinuxSettingScript.Apply([new(setting, value)]).Where(l => l.StartsWith("ntl_setting_json", StringComparison.Ordinal)))
+            {
+                var file = line.Split('\'')[1];
+                root.File(file, line[(line.IndexOf(file, StringComparison.Ordinal) + file.Length + 3)..^1].Replace("'\\''", "'", StringComparison.Ordinal));
+            }
+
+            var reading = new LinuxSettingReader(root, LinuxServiceInventory.Read(root)).Read(setting);
+            Assert.Equal((setting.Id, LinuxSettingState.Applied, value), (setting.Id, reading.State, reading.Value));
+        }
     }
 
     [Fact]

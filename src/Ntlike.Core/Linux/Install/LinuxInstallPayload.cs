@@ -55,10 +55,10 @@ public static class LinuxInstallPayload
             return;
         }
 
-        if (steps.Where(s => HasClearSecret(s) && s.Name != "disk-recovery").Select(s => s.Title).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } titles)
+        if (steps.Where(s => HasClearSecret(s) && s.Name != "disk-recovery").SelectMany(s => s.SecretNames.Count > 0 ? s.SecretNames : [s.Title]).Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } titles)
         {
             context.Common.AddIssue(
-                IssueSeverity.Warning, "NTL-LINS-003", "Secrets de la fin d'installation lisibles sur le support.", "linux.install",
+                IssueSeverity.Warning, "NTL-LINS-003", "Secrets lisibles sur le support.", "linux.install",
                 "Quiconque tient le support peut les lire : " + string.Join(", ", titles));
         }
     }

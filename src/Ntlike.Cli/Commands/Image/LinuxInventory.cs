@@ -159,6 +159,7 @@ internal sealed class LinuxInventory(ILinuxRootReader reader)
             .Concat(desktop.Sessions.Select(s => new ImageItemJson("session", s.Id, s.Name, null, null, null, "session")))
             .Concat(desktop.Themes.Select(t => Item("theme", t, "thème")))
             .Concat(desktop.IconThemes.Select(t => Item("iconTheme", t, "thème d'icônes")))
+            .Concat(desktop.Autostart.Select(a => new ImageItemJson("autostart", a.Id, a.Name, null, null, null, "à l'ouverture de session")))
             .Concat(desktop.Backgrounds.Select(b => Item("background", b, "fond d'écran")));
 
         static ImageItemJson Item(string kind, string name, string detail) => new(kind, name, null, null, null, null, detail);

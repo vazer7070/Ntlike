@@ -243,7 +243,7 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - `extra` : les commandes et les scripts s'ajoutent à ceux de NTLike, une autre clé remplace la sienne (`AutoinstallWriter.Merge`, `PreseedText.Commands`,
   `AnswerJson.Merge`, `AutoYastWriter.AddScripts`).
 - `PlanMedia` relit chaque fichier (`Validate`, `NTL-LINS-002`) : une erreur si NTLike l'a écrit, un avertissement si c'est celui de l'utilisateur.
-- `NTL-LINS-003` nomme les étapes de fin d'installation dont les secrets restent sur le support ; `NTL-PXE-131` la remplace quand l'image est servie par le réseau.
+- `NTL-LINS-003` nomme les étapes de fin d'installation dont les secrets restent sur le support, et les scripts de première session dont l'image garde le secret (`LinuxStep.SecretNames`) ; `NTL-PXE-131` la remplace quand l'image est servie par le réseau.
 - Agama n'installe rien pour un fuseau, une langue ou un clavier qu'il ignore : `AgamaRegion` écrit ceux qu'il connaît (« UTC », « fr_FR.UTF-8 », la première
   disposition), `ntl_profile_region` contrôle les deux derniers dans la session live, et l'étape « Nom, langue et heure » remet les valeurs du preset.
 - Anaconda s'arrête si son chargeur ne lit ni `/boot` ni « / » : `LinuxStorage.Of` ajoute alors `/boot` (LVM, RAID autre que 1, F2FS ; btrfs sur Red Hat).

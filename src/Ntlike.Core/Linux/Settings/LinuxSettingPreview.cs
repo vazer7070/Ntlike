@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+using Ntlike.Core.Serialization;
 
 namespace Ntlike.Core.Linux.Settings;
 
@@ -18,10 +18,13 @@ public static class LinuxSettingPreview
     {
         ArgumentNullException.ThrowIfNull(setting);
         value = LinuxSettingCatalog.Value(setting, value) ?? "…";
+        // Les navigateurs d'une même famille ont chacun leur fichier, avec les mêmes valeurs.
+        var json = setting.Operations.Where(o => o.Op == LinuxSettingOperationKind.Json).Select(o => o.File!).ToHashSet(StringComparer.Ordinal);
         return
         [
             .. Operations(setting, families).Select(o => Describe(o, setting, value)).Distinct()
-                .GroupBy(e => e.Target, StringComparer.Ordinal).Select(g => new LinuxSettingEffect(g.Key, string.Join('\n', g.Select(e => e.Text)))),
+                .GroupBy(e => e.Target, StringComparer.Ordinal).Select(g => new LinuxSettingEffect(g.Key, string.Join('\n', g.Select(e => e.Text))))
+                .GroupBy(e => json.Contains(e.Target) ? e.Text : e.Target, StringComparer.Ordinal).Select(g => new LinuxSettingEffect(string.Join('\n', g.Select(e => e.Target)), g.First().Text)),
         ];
     }
 
@@ -80,7 +83,7 @@ public static class LinuxSettingPreview
                 _ => "Désactivé",
             }),
             LinuxSettingOperationKind.File => new(o.Path!, Fill(o.Content, setting, value).TrimEnd('\n') is { Length: > 0 } content ? content : "Fichier vide"),
-            LinuxSettingOperationKind.Json => new(o.File!, $"{o.Pointer?.TrimStart('/')} = {(o.Value is JsonNode node ? Fill(node.ToJsonString(), setting, value) : "null")}"),
+            LinuxSettingOperationKind.Json => new(o.File!, $"{o.Pointer?.TrimStart('/')} = {LinuxSettingScript.Json(o.Value, setting, value)?.ToJsonString(NtlikeJson.CompactOptions) ?? "null"}"),
             LinuxSettingOperationKind.Xfconf => new(o.Channel!, $"{o.Property} = {text}"),
             LinuxSettingOperationKind.KernelArgument => new("Noyau", string.Join(' ', new[] { o.Remove is null ? null : "sans " + o.Remove, Fill(o.Add, setting, value) }.Where(t => !string.IsNullOrEmpty(t)))),
             LinuxSettingOperationKind.Grub => new("/etc/default/grub", LinuxSettingScript.Line(o.Key!, text, LinuxKeyFormat.Plain)),

@@ -189,6 +189,7 @@ public sealed partial class LinuxSettingReader
             }
 
             return node is null ? new(true, false)
+                : setting.Input is { Type: LinuxSettingInputType.List } && Items(o.Value, node) is { } items ? new(true, items.Count > 0, items.Count > 0 ? string.Join(", ", items) : null)
                 : node.GetValueKind() == JsonValueKind.String && o.Value!.GetValueKind() == JsonValueKind.String ? Compare(o.Value.GetValue<string>(), node.GetValue<string>(), setting)
                 : new(true, JsonNode.DeepEquals(node, o.Value));
         }
@@ -197,6 +198,14 @@ public sealed partial class LinuxSettingReader
             return new(true, null);
         }
     }
+
+    /// <summary>Textes d'une liste choisie, écrits en tableau ou séparés par des virgules ; null si le modèle n'en attend pas.</summary>
+    private static List<string>? Items(JsonNode? template, JsonNode node) => (template, node) switch
+    {
+        (JsonArray { Count: 1 } holes, JsonArray array) when LinuxSettingScript.IsHole(holes[0]) => array.OfType<JsonValue>().Where(v => v.GetValueKind() == JsonValueKind.String).Select(v => v.GetValue<string>()).ToList(),
+        (JsonValue hole, JsonValue text) when LinuxSettingScript.IsHole(hole) && text.GetValueKind() == JsonValueKind.String => [.. text.GetValue<string>().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)],
+        _ => null,
+    };
 
     private string? Xfconf(LinuxSettingOperation o)
     {

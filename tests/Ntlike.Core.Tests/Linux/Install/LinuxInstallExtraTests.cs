@@ -190,6 +190,17 @@ public sealed class LinuxInstallExtraTests
         Assert.DoesNotContain("Compte", issue.Detail, StringComparison.Ordinal);
         Assert.All(EveryImage(), image => Assert.DoesNotContain(Issues(image, Account), i => i.Code == "NTL-LINS-003"));
 
+        // Un script de première session garde le sien dans l'image, avec ou sans système racine.
+        Action<LinuxOptions> login = o =>
+        {
+            Account(o);
+            o.Scripts.Items.Add(new() { Name = "agent", Moment = LinuxScriptMoment.FirstLogin, Content = "echo", SecretArguments = Plain("valeur") });
+            o.Scripts.Items.Add(new() { Name = "sans secret", Moment = LinuxScriptMoment.FirstLogin, Content = "echo" });
+            o.Scripts.Items.Add(new() { Name = "outil", Moment = LinuxScriptMoment.FirstLogin, Content = "echo", SecretArguments = Plain("autre") });
+        };
+        Assert.All([LinuxSamples.UbuntuServer(), LinuxSamples.UbuntuLegacy(), LinuxSamples.AlmaLinux()], image =>
+            Assert.EndsWith(" : Script « agent », Script « outil »", Assert.Single(Issues(image, login), i => i.Code == "NTL-LINS-003").Detail, StringComparison.Ordinal));
+
         // Servi par le réseau, le support a déjà son avertissement, qui nomme tous les secrets.
         Assert.DoesNotContain(Issues(LinuxSamples.UbuntuServer(), change, also: p => p.Deployment.Pxe.Linux.Enabled = true), i => i.Code == "NTL-LINS-003");
 

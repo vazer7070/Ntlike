@@ -58,6 +58,21 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         Assert.False(_bench.Session.IsDirty);
     }
 
+    /// <summary>Une valeur écrite à la main reste visible ; une stratégie se trouve par son nom.</summary>
+    [Fact]
+    public void A_value_outside_the_choices_is_shown_and_policies_are_searched_by_name()
+    {
+        const string address = "https://recherche.exemple/?q={searchTerms}";
+        _bench.Session.Preset.Linux.Settings.Apply.Add("browsers.search-engine=" + address);
+        _bench.Session.LoadPreset(_bench.Session.Preset, @"C:\Presets\postes.ntlike.json");
+        Page.SearchText = "DefaultSearchProviderSearchURL";
+
+        Assert.Equal(["browsers.search-engine", "browsers.search-other"], Page.Rows.Select(r => r.Id));
+        Assert.Equal((address, address), (Page.Rows[0].SelectedChoice?.Value, Page.Rows[0].Choices[^1].Label));
+        _bench.AssertWritten(() => Page.Rows[0].SelectedChoice = Page.Rows[0].Choices[0]);
+        Assert.DoesNotContain(Page.Rows[0].Choices, c => c.Value == address);
+    }
+
     [Fact]
     public void The_state_in_the_image_is_shown() => UiThread.Run(async () =>
     {

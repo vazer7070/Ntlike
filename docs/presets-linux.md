@@ -147,6 +147,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `accounts[].uid` | Numéro ; null = le premier libre. |
 | `accounts[].shell` | Interpréteur de commandes ; null = `/bin/bash`. |
 | `accounts[].home` | Dossier personnel ; null = `/home/NOM`. |
+| `accounts[].picture` | Image du compte : fichier de l'ordinateur ou chemin de l'image ; null = `linux.desktop.userPicture`. |
 | `accounts[].system` | Compte de service, sans ouverture de session. |
 | `removeAccounts` | Comptes retirés, avec leur dossier. |
 | `groups` | Groupes créés. |
@@ -285,6 +286,7 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `wallpaper` | Image de fond : fichier de l'ordinateur, ou chemin de l'image sous `/usr`, `/opt`, `/srv` ou `/var`. |
 | `lockScreen` | Image de l'écran de verrouillage ; null = celle du fond. |
 | `loginScreen` | Image de l'écran de connexion. |
+| `userPicture` | Image des comptes, présents et à venir : fichier de l'ordinateur ou chemin de l'image. Celle d'un compte (`accounts[].picture`) l'emporte. |
 | `dark` | Apparence sombre (`true`) ou claire (`false`) ; null = inchangée. |
 | `theme` | Thème des fenêtres. |
 | `iconTheme` | Thème des icônes. |
@@ -292,13 +294,15 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `defaultApplications` | Applications par défaut. |
 | `defaultApplications[].type` | Type (`application/pdf`, `x-scheme-handler/https`). |
 | `defaultApplications[].application` | Application (`firefox.desktop`). |
-| `shortcuts` | Raccourcis du menu ou du bureau. |
+| `shortcuts` | Raccourcis du menu, du bureau ou de l'ouverture de session. |
 | `shortcuts[].name` | Nom. |
 | `shortcuts[].target` | Commande, dossier, fichier ou adresse ; ceux que le preset ajoute conviennent. |
 | `shortcuts[].icon` | Icône : nom du thème, chemin de l'image ou fichier de l'ordinateur. |
 | `shortcuts[].onDesktop` | Le raccourci est aussi sur le bureau ; par défaut `true`. |
 | `shortcuts[].inMenu` | Le raccourci est dans le menu des applications ; par défaut `true`. |
+| `shortcuts[].atLogin` | La cible s'ouvre avec chaque session, pour tous les comptes. |
 | `shortcuts[].terminal` | La commande s'exécute dans un terminal. |
+| `removeAutostart` | Programmes que l'image lance avec chaque session et qu'elle ne lancera plus (`update-notifier.desktop`) : nom de leur fichier dans `/etc/xdg/autostart`. Les programmes restent installés. |
 | `fonts` | Polices ajoutées : fichiers ou dossiers de l'ordinateur. |
 | `dconf` | Clés de la base dconf (GNOME, Cinnamon, MATE, Budgie). |
 | `dconf[].key` | Clé complète (`/org/gnome/desktop/interface/clock-show-seconds`). |
@@ -467,7 +471,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `items[].content` | Contenu ; le programme est celui de la première ligne (`#!/usr/bin/python3`), `bash` par défaut. |
 | `items[].path` | Fichier de l'ordinateur ; ignoré si `content` est renseigné. |
 | `items[].arguments` | Arguments, découpés comme par un shell, sans développer variables ni motifs. |
-| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, tels quels, ou s'ajoutent à la fin, découpés. |
+| `items[].secretArguments` | Arguments secrets : remplacent `{secret}` dans `arguments`, tels quels, ou s'ajoutent à la fin, découpés. Avec `firstLogin`, chaque utilisateur du poste peut les lire. |
 | `items[].conditions` | [Conditions](presets.md#domain-et-postsetup--domaine-et-post-installation) évaluées sur le poste, à la fin de l'installation ou au premier démarrage. `editions` : distribution, version ou variante (`ubuntu`, `ubuntu-24.04`, `workstation`) ; les numéros de build sont propres à Windows. |
 | `items[].restartAfter` | Redémarrage après le script, au premier démarrage seulement : `atEnd` (après toutes les étapes, si l'une d'elles le demande ; par défaut), `whenRequested` (aussitôt, si le script le demande), `always` (aussitôt, sauf si le script échoue ou est ignoré). La suite reprend après le redémarrage. |
 | `items[].needsNetwork` | Le script a besoin d'Internet. |
@@ -694,12 +698,14 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LDSK-108` | Erreur | Nom d'application impossible. |
 | `NTL-LDSK-109` | Erreur | Type de fichier incorrect. |
 | `NTL-LDSK-110` | Erreur | Raccourci sans nom, ou cible incorrecte. |
-| `NTL-LDSK-111` | Avertissement | Raccourci ni dans le menu ni sur le bureau. |
+| `NTL-LDSK-111` | Avertissement | Raccourci ni dans le menu, ni sur le bureau, ni à l'ouverture de session. |
 | `NTL-LDSK-112` | Erreur | Police non indiquée. |
 | `NTL-LDSK-113` | Erreur | Clé dconf incorrecte. |
 | `NTL-LDSK-114` | Erreur | Valeur dconf que GVariant ne sait pas lire : elle empêcherait de compiler toute la base. |
 | `NTL-LDSK-115` | Avertissement | Clé dconf donnée plusieurs fois. |
 | `NTL-LDSK-116` | Avertissement | Réglages du bureau pour une image de serveur sans environnement à installer. |
+| `NTL-LDSK-117` | Avertissement | Image des comptes sans extension d'image. |
+| `NTL-LDSK-118` | Erreur | Programme de session impossible : ce n'est pas un nom de fichier. |
 | `NTL-LFBT-101` | Erreur | Attente du réseau négative. |
 | `NTL-LFBT-102` | Erreur | Nombre de redémarrages négatif. |
 | `NTL-LFIC-101` | Erreur | Chemin incorrect dans l'image. |
@@ -873,7 +879,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LREP-111` | Avertissement | Sections demandées pour une image sans dépôt deb. |
 | `NTL-LSCR-101` | Erreur | Script sans contenu ni fichier. |
 | `NTL-LSCR-102` | Erreur | Guillemet ou apostrophe non fermé dans les arguments d'un script. |
-| `NTL-LSCR-103` | Erreur | Arguments secrets d'un script de première session : chaque utilisateur du poste pourrait les lire. |
+| `NTL-LSCR-103` | Avertissement | Arguments secrets d'un script de première session : chaque utilisateur du poste peut les lire. |
 | `NTL-LSCR-104` | Avertissement | Conditions sans effet au moment choisi. |
 | `NTL-LSCR-105` | Avertissement | Redémarrage sans effet au moment choisi. |
 | `NTL-LSCR-106` | Erreur | Délai négatif. |
@@ -960,3 +966,5 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LSYS-120` | Avertissement | Root ouvert sans mot de passe. |
 | `NTL-LSYS-121` | Avertissement | Règle sudo que `visudo` refusera. |
 | `NTL-LSYS-122` | Avertissement | Compte que son nom rend administrateur. |
+| `NTL-LSYS-123` | Avertissement | Image d'un compte sans extension d'image. |
+| `NTL-LSYS-124` | Avertissement | Image d'un compte de service, qu'aucun écran ne montre. |

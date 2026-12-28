@@ -743,10 +743,11 @@ ntl_desktop_defaults() {
     done
 }
 
-# ntl_desktop_shortcut FICHIER NOM CIBLE ICÔNE TERMINAL MENU BUREAU : raccourci ; CIBLE est une commande, un dossier, un fichier ou une
-# adresse. À la suite des fichiers, des logiciels et des scripts : ce que le preset apporte est alors en place.
+# ntl_desktop_shortcut FICHIER NOM CIBLE ICÔNE TERMINAL MENU BUREAU SESSION : raccourci, ou programme lancé à chaque session ; CIBLE est une
+# commande, un dossier, un fichier ou une adresse. À la suite des fichiers, des logiciels et des scripts : ce que le preset apporte est alors
+# en place.
 ntl_desktop_shortcut() {
-    local file=$1 name=$2 target=$3 icon=$4 terminal=$5 menu=$6 desktop=$7 command content
+    local file=$1 name=$2 target=$3 icon=$4 terminal=$5 menu=$6 desktop=$7 login=${8:-} command content
     case $target in
         *://* | mailto:*)
             command="xdg-open $(ntl_desktop_exec "$target")"
@@ -789,6 +790,7 @@ ntl_desktop_shortcut() {
         ntl_desktop_session_line shortcut "/usr/local/share/ntlike/desktop/$file.desktop"
         NTL_DESKTOP_ICONS=1
     fi
+    if [ -n "$login" ]; then ntl_desktop_autostart "$file" "$content" "$terminal"; fi
 }
 NTL_DESKTOP_ICONS=''
 
@@ -888,7 +890,7 @@ ntl_desktop_finish() {
 
 # ntl_desktop_dconf_write FICHIER [CLÉ VALEUR verrou]… : fichier de NTLike, réécrit en entier, et ses verrous.
 ntl_desktop_dconf_write() {
-    local file=$1 key folder=''
+    local file=$1 key folder='?' name
     local -A values=() locks=()
     shift
     while [ $# -ge 3 ]; do
@@ -902,7 +904,8 @@ ntl_desktop_dconf_write() {
         while IFS= read -r key; do
             if [ "${key%/*}" != "$folder" ]; then
                 folder=${key%/*}
-                printf '[%s]\n' "${folder#/}"
+                name=${folder#/}
+                printf '[%s]\n' "${name:-/}"
             fi
             printf '%s=%s\n' "${key##*/}" "${values[$key]}"
         done < <(printf '%s\n' "${!values[@]}" | sed 's|^\(.*\)/|\1\t|' | LC_ALL=C sort | tr '\t' /)
@@ -1039,8 +1042,17 @@ shortcut() {
     fi
 }
 
+face() {
+    local user=/org/freedesktop/Accounts/User$UID name=org.freedesktop.Accounts
+    command -v busctl >/dev/null || return 0
+    busctl --system call "$name" /org/freedesktop/Accounts "$name" FindUserById x "$UID" >/dev/null || return 0
+    # L'image que ce compte a déjà choisie reste.
+    case $(busctl --system get-property "$name" "$user" "$name.User" IconFile) in *'/AccountsService/icons/'*) return 0 ;; esac
+    busctl --system call "$name" "$user" "$name.User" SetIconFile s "$1"
+}
+
 while read -r action value; do
-    case $action in xfce_wallpaper | xfce_theme | xfce_icons | kde_icons | shortcut) "$action" "$value" </dev/null ;; esac
+    case $action in xfce_wallpaper | xfce_theme | xfce_icons | kde_icons | shortcut | face) "$action" "$value" </dev/null ;; esac
 done <"$actions" >"$state/desktop.log" 2>&1
 : >"$mark"
 FIN

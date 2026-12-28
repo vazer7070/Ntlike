@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
@@ -323,6 +324,11 @@ public sealed partial class LinuxIdentityModule : LinuxModule
             };
         }
 
+        if (Pictures(context, identity.Accounts.Where(a => !ReferenceEquals(a, installer)), LinuxMoment.Image) is { } pictures)
+        {
+            yield return pictures;
+        }
+
         if (installer is not null)
         {
             (body, lines, secrets) = ([.. variables], [], []);
@@ -338,6 +344,10 @@ public sealed partial class LinuxIdentityModule : LinuxModule
             }
 
             yield return Step("accounts", "Compte de l'installation", LinuxMoment.Install, body, lines, secrets);
+            if (Pictures(context, [installer], LinuxMoment.Install) is { } picture)
+            {
+                yield return picture;
+            }
         }
 
         void AddAccounts(IEnumerable<LinuxAccount> accounts)
@@ -381,6 +391,44 @@ public sealed partial class LinuxIdentityModule : LinuxModule
                 }
             }
         }
+    }
+
+    /// <summary>Images propres à ces comptes, après les dossiers personnels ; null s'ils n'en ont pas.</summary>
+    private static LinuxStep? Pictures(LinuxPlanContext context, IEnumerable<LinuxAccount> accounts, LinuxMoment moment)
+    {
+        var body = new List<string>();
+        var lines = new List<string>();
+        var inputs = new List<LinuxInput>();
+        foreach (var account in accounts.Where(a => a.Name.Length > 0))
+        {
+            var index = context.Options.Identity.Accounts.IndexOf(account);
+            if (!string.IsNullOrWhiteSpace(account.Picture))
+            {
+                var picture = LinuxDesktopModule.UserPicture(context, account.Picture, "face-" + Number(index + 1), PresetPath.Index(Root + ".accounts", index) + ".picture", inputs);
+                body.Add($"if ntl_desktop_face {LinuxShell.Quote(picture)} \"$folder/face\"; then ntl_desktop_face_user \"$folder/face\" {LinuxShell.Quote(account.Name)}; fi");
+                lines.Add($"{account.Name} : {account.Picture}");
+            }
+            else if (moment == LinuxMoment.Install && !string.IsNullOrWhiteSpace(context.Options.Desktop.UserPicture))
+            {
+                // Un installeur peut avoir déjà écrit les réglages de son compte.
+                body.Add($"if [ -f \"$NTL_FACE\" ]; then ntl_desktop_face_user \"$NTL_FACE\" {LinuxShell.Quote(account.Name)}; fi");
+                lines.Add($"{account.Name} : image commune");
+            }
+        }
+
+        return body.Count == 0
+            ? null
+            : new LinuxStep
+            {
+                Name = "accounts-pictures",
+                Title = "Images des comptes",
+                Phase = moment == LinuxMoment.Image ? PlanPhase.Settings : PlanPhase.PostSetup,
+                Moment = moment,
+                Stage = LinuxStage.Deployment,
+                Lines = lines,
+                Inputs = inputs,
+                Body = string.Join('\n', ["folder=$(mktemp -d)", .. body, "rm -rf -- \"$folder\""]),
+            };
     }
 
     /// <summary>Ce que les fonctions des comptes doivent savoir du preset : numéros qu'il donne, sudo qu'il retire.</summary>
@@ -458,6 +506,12 @@ public sealed partial class LinuxIdentityModule : LinuxModule
             if (account.FullName?.AsSpan().IndexOfAny(":\n\r") >= 0)
             {
                 context.Error("NTL-LSYS-113", path + ".fullName", "Nom affiché impossible : ni « : » ni retour à la ligne.");
+            }
+
+            LinuxDesktopModule.CheckUserPicture(context, account.Picture, path + ".picture", "NTL-LSYS-123");
+            if (account is { System: true, Picture.Length: > 0 })
+            {
+                context.Warn("NTL-LSYS-124", path + ".picture", $"« {account.Name} » est un compte de service : aucun écran ne montrera son image.");
             }
 
             var empty = account.Password is null || account.Password.IsEmpty;

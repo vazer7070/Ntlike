@@ -26,6 +26,7 @@ internal sealed class LinuxPxeRuleCases : IRuleCaseSource
         ["PXE-131 Wi-Fi"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Network.Wifi.Add(new() { Ssid = "Atelier", Key = SecretValue.FromPlain("cle-du-wifi") })),
         ["PXE-131 partage"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Shares.Add(new() { Password = SecretValue.PromptAtBuild() })),
         ["PXE-131 script"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Scripts.Items.Add(new() { Moment = LinuxScriptMoment.FirstBoot, SecretArguments = SecretValue.PromptAtBuild() })),
+        ["PXE-131 script de première session"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Scripts.Items.Add(new() { Moment = LinuxScriptMoment.FirstLogin, SecretArguments = SecretValue.PromptAtBuild() })),
         ["PXE-131 logiciel de l'installeur"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Software.Items.Add(new() { SecretArguments = SecretValue.PromptAtBuild() }), LinuxSamples.AlmaLinux()),
         ["PXE-131 proxy"] = Case("NTL-PXE-131", Warning, "", (p, _) => p.Linux.Network.Proxy.Url = "compte:secret@proxy:3128"),
     };

@@ -30,6 +30,9 @@ public sealed class LinuxDesktopOptions
     /// <summary>Image de l'écran de connexion.</summary>
     public string? LoginScreen { get; set; }
 
+    /// <summary>Image des comptes, présents et à venir ; celle d'un compte (<c>identity.accounts</c>) l'emporte.</summary>
+    public string? UserPicture { get; set; }
+
     /// <summary>Apparence sombre (<c>true</c>) ou claire (<c>false</c>) ; null = inchangée.</summary>
     public bool? Dark { get; set; }
 
@@ -45,8 +48,11 @@ public sealed class LinuxDesktopOptions
     /// <summary>Applications par défaut.</summary>
     public List<LinuxDefaultApplication> DefaultApplications { get; set; } = new();
 
-    /// <summary>Raccourcis du menu ou du bureau.</summary>
+    /// <summary>Raccourcis du menu ou du bureau, et programmes lancés à chaque session.</summary>
     public List<LinuxShortcut> Shortcuts { get; set; } = new();
+
+    /// <summary>Programmes que l'image lance à chaque session et qui ne le sont plus (<c>update-notifier.desktop</c>).</summary>
+    public List<string> RemoveAutostart { get; set; } = new();
 
     /// <summary>Polices ajoutées : fichiers ou dossiers de l'ordinateur.</summary>
     public List<string> Fonts { get; set; } = new();
@@ -81,6 +87,9 @@ public sealed class LinuxShortcut
 
     /// <summary>Le raccourci est dans le menu des applications.</summary>
     public bool InMenu { get; set; } = true;
+
+    /// <summary>La cible s'ouvre à chaque ouverture de session.</summary>
+    public bool AtLogin { get; set; }
 
     /// <summary>La commande s'exécute dans un terminal.</summary>
     public bool Terminal { get; set; }

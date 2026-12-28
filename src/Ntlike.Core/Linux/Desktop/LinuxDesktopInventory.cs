@@ -25,6 +25,9 @@ public sealed record LinuxDesktopInventory
     /// <summary>Applications visibles dans le menu (<c>firefox.desktop</c>), triées par nom.</summary>
     public IReadOnlyList<LinuxNamedItem> Applications { get; init; } = [];
 
+    /// <summary>Programmes lancés à chaque ouverture de session (<c>update-notifier.desktop</c>), sans ceux qu'une image a déjà arrêtés.</summary>
+    public IReadOnlyList<LinuxNamedItem> Autostart { get; init; } = [];
+
     /// <summary>Types de fichiers que ces applications ouvrent.</summary>
     public IReadOnlyList<string> MimeTypes { get; init; } = [];
 
@@ -66,12 +69,27 @@ public sealed record LinuxDesktopInventory
                 || root.Find(f + "/index.theme") is not null),
             IconThemes = Folders(root, "/usr/share/icons", f => root.ReadText(f + "/index.theme")?.Contains("\nDirectories=", StringComparison.Ordinal) == true),
             Applications = [.. applications.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)],
+            Autostart = ReadAutostart(root, language),
             MimeTypes = [.. types],
             Backgrounds = new[] { "/usr/share/backgrounds", "/usr/share/wallpapers" }.SelectMany(f => root.Walk(f))
                 .Where(e => e.Entry.Type != LinuxEntryType.Directory && LinuxDesktopModule.IsPicture(e.Path)).Select(e => e.Path).Take(200).Order(StringComparer.Ordinal).ToList(),
             Accounts = (root.ReadText("/etc/passwd") ?? string.Empty).Split('\n').Select(l => l.Split(':'))
                 .Where(p => p.Length > 3 && int.TryParse(p[2], out var id) && id is >= 1000 and < 60000).Select(p => p[0]).ToList(),
         };
+    }
+
+    /// <summary>Dossiers de l'ouverture de session, celui qui l'emporte d'abord ; les mêmes que <c>ntl_desktop_autostart_stop</c>.</summary>
+    private static List<LinuxNamedItem> ReadAutostart(ILinuxRoot root, string language)
+    {
+        var folders = root.List("/etc/xdg").Where(e => e.Type is LinuxEntryType.Directory or LinuxEntryType.Link).Select(e => $"/etc/xdg/{e.Name}/autostart").Order(StringComparer.Ordinal)
+            .Concat(["/etc/xdg/autostart", "/usr/etc/xdg/autostart", "/usr/local/share/gnome/autostart", "/usr/share/gnome/autostart"]);
+        return folders.SelectMany(folder => root.List(folder).Where(e => e.Name.EndsWith(".desktop", StringComparison.Ordinal)).Select(e => (e.Name, Path: folder + "/" + e.Name)))
+            .DistinctBy(e => e.Name, StringComparer.Ordinal)
+            .Select(e => (e.Name, Values: ReadDesktopFile(root, e.Path)))
+            .Where(e => e.Values.GetValueOrDefault("Hidden") != "true")
+            .Select(e => new LinuxNamedItem(e.Name, NameOf(e.Values, language) ?? e.Name))
+            .OrderBy(e => e.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <summary>Programmes dont la présence prouve celle d'un environnement ; les mêmes que <c>ntl_desktop_present</c>.</summary>

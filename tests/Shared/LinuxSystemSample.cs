@@ -65,6 +65,14 @@ internal static class LinuxSystemSample
             root.File($"/usr/share/applications/{file}.desktop", $"[Desktop Entry]\nType=Application\nName={name}\nName[fr]={name switch { "Files" => "Fichiers", "Text Editor" => "Éditeur de texte", "Settings" => "Paramètres", _ => name }}\nExec=x\n");
         }
 
+        foreach (var (file, name) in new[]
+        {
+            ("update-notifier", "Notificateur de mises à jour"), ("ubuntu-report-on-upgrade", "Ubuntu Report"), ("snap-userd-autostart", "Snap user application autostart helper"), ("org.gnome.SettingsDaemon.Wacom", "Wacom"),
+        })
+        {
+            root.File($"/etc/xdg/autostart/{file}.desktop", $"[Desktop Entry]\nType=Application\nName={name}\nExec=x\n");
+        }
+
         root.File("/usr/share/applications/org.gnome.Papers.desktop", "[Desktop Entry]\nName=Papers\nMimeType=application/pdf;image/vnd.djvu;\n[Desktop Action new]\nName=New\n");
         root.File("/usr/share/glib-2.0/schemas/org.gnome.desktop.interface.gschema.xml", """
             <?xml version="1.0" encoding="UTF-8"?>

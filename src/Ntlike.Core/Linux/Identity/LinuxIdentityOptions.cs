@@ -92,6 +92,9 @@ public sealed class LinuxAccount
     /// <summary>Dossier personnel ; null = <c>/home/NOM</c>.</summary>
     public string? Home { get; set; }
 
+    /// <summary>Image du compte : fichier de l'ordinateur ou chemin de l'image ; null = celle de <c>linux.desktop.userPicture</c>.</summary>
+    public string? Picture { get; set; }
+
     /// <summary>Compte de service, sans ouverture de session.</summary>
     public bool System { get; set; }
 }

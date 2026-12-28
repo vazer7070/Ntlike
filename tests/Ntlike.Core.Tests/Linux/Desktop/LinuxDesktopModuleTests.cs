@@ -38,6 +38,34 @@ public sealed class LinuxDesktopModuleTests
     public void Dconf_texts_are_quoted() => Assert.Equal(@"'l\'\\a'", LinuxDconfText.Quote(@"l'\a"));
 
     [Fact]
+    public void A_dconf_dump_is_read_without_losing_a_key()
+    {
+        var dump = LinuxDconfText.ReadDump("\uFEFF[org/gnome/desktop/interface]\r\nclock-format='24h'\r\ntext-scaling-factor=1.25\n\n[org/gnome/terminal/legacy/profiles:/:b1dcc9dd]\nfont='Fira = 12'\n"
+            + "\n[com/exemple/Mon outil]\nma clé=[('a', <uint32 1>)]\n# note\nperdu\nclock-format='12h'\n");
+
+        Assert.Equal(
+            [
+                ("/org/gnome/desktop/interface/clock-format", "'24h'"), ("/org/gnome/desktop/interface/text-scaling-factor", "1.25"),
+                ("/org/gnome/terminal/legacy/profiles:/:b1dcc9dd/font", "'Fira = 12'"), ("/com/exemple/Mon outil/ma clé", "[('a', <uint32 1>)]"), ("/com/exemple/Mon outil/clock-format", "'12h'"),
+            ],
+            dump.Values.Select(v => (v.Key, v.Value)));
+        Assert.Equal((false, "perdu"), (dump.IsPartial, Assert.Single(dump.Unread)));
+    }
+
+    /// <summary><c>dconf dump /org/gnome/desktop/</c> ne dit pas d'où viennent ses clés.</summary>
+    [Fact]
+    public void The_path_of_a_partial_dump_is_found_with_the_keys_of_the_image()
+    {
+        const string text = "[/]\nseule=1\n\n[interface]\nclock-format='24h'\n";
+        var dump = LinuxDconfText.ReadDump(text);
+
+        Assert.True(dump.IsPartial);
+        Assert.Equal("/org/gnome/desktop/", dump.FindRoot(["/org/gnome/desktop/interface/clock-format", "/org/x/autre"]));
+        Assert.Null(dump.FindRoot(["/org/x/autre"]));
+        Assert.Equal(["/org/gnome/desktop/seule", "/org/gnome/desktop/interface/clock-format"], LinuxDconfText.ReadDump(text, "/org/gnome/desktop/").Values.Select(v => v.Key));
+    }
+
+    [Fact]
     public void The_environment_is_installed_before_others_leave()
     {
         var (name, body) = Assert.Single(Bodies(d => (d.Environment, d.RemoveEnvironments) = ("kde", ["gnome", "kde"]), LinuxSamples.UbuntuDesktop()), s => s.Name.EndsWith("desktop-environment", StringComparison.Ordinal));
@@ -139,6 +167,21 @@ public sealed class LinuxDesktopModuleTests
 
         Assert.Contains("ntl_desktop_shortcut 'ntlike-ete-co' 'Été & co' 'https://x' 'entrée:desktop-icon-1.png' 'false' '1' '1'", step.Body, StringComparison.Ordinal);
         Assert.Contains("ntl_desktop_shortcut 'ntlike-ete-co-2' 'ete co' 'top' '' 'true' '1' ''", step.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Programs_of_the_sessions_are_started_and_stopped()
+    {
+        var plan = LinuxStepTrial.Plan(l =>
+        {
+            l.Desktop.Shortcuts.AddRange([new() { Name = "Intranet", Target = "https://x", AtLogin = true, InMenu = false, OnDesktop = false }, new() { Name = "ntlike desktop", Target = "top", AtLogin = true }]);
+            l.Desktop.RemoveAutostart = ["update-notifier.desktop", "l'été.desktop"];
+        });
+        var body = string.Join('\n', LinuxStepTrial.Scripts(plan).Select(s => s.Body));
+
+        Assert.Contains("ntl_desktop_autostart_stop 'update-notifier.desktop' 'l'\\''été.desktop'", body, StringComparison.Ordinal);
+        Assert.Matches("ntl_desktop_shortcut 'ntlike-intranet' 'Intranet' 'https://x' '' 'false' '' '' '1'", body);
+        Assert.DoesNotContain("ntl_desktop_shortcut 'ntlike-desktop' ", body, StringComparison.Ordinal);
     }
 
     [Fact]

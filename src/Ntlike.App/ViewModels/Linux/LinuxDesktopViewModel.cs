@@ -23,7 +23,10 @@ public sealed record LinuxDesktopContent(LinuxDesktopInventory Desktop, IReadOnl
 public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxDesktopContent>
 {
     private const string IconFilter = "Icônes (*.png;*.svg;*.xpm)|*.png;*.svg;*.xpm|" + AdditionServices.AllFiles;
+    private const string DconfFilter = "Sauvegardes dconf (*.dconf;*.ini;*.txt;*.conf)|*.dconf;*.ini;*.txt;*.conf|" + AdditionServices.AllFiles;
     private const string FontFilter = "Polices (*.ttf;*.otf;*.ttc;*.woff2)|*.ttf;*.otf;*.ttc;*.woff2|" + AdditionServices.AllFiles;
+
+    private const long MaxDconfSize = 16 * 1024 * 1024;
 
     /// <summary>Onglet des clés dconf du preset.</summary>
     private const int DconfTab = 5;
@@ -50,7 +53,8 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
         Wallpaper = Picture("wallpaper", "Fond d'écran", () => Desktop.Wallpaper, v => Desktop.Wallpaper = v, "Inchangé");
         LockScreen = Picture("lockScreen", "Écran de verrouillage", () => Desktop.LockScreen, v => Desktop.LockScreen = v, "Celui du fond d'écran");
         LoginScreen = Picture("loginScreen", "Écran de connexion", () => Desktop.LoginScreen, v => Desktop.LoginScreen = v, "Inchangé");
-        _pictures = [Wallpaper, LockScreen, LoginScreen];
+        UserPicture = Picture("userPicture", "Image des comptes", () => Desktop.UserPicture, v => Desktop.UserPicture = v, "Aucune");
+        _pictures = [Wallpaper, LockScreen, LoginScreen, UserPicture];
         Boot = new LinuxBootLookViewModel(services, contents, inputs, OnChanged);
         Theme = Fields.Suggest("theme", "Thème des fenêtres", () => Desktop.Theme, v => Desktop.Theme = v, "Inchangé");
         IconTheme = Fields.Suggest("iconTheme", "Thème des icônes", () => Desktop.IconTheme, v => Desktop.IconTheme = v, "Inchangé");
@@ -78,12 +82,14 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
             KindHeader = "Cible",
             Actions = [new("Ajouter", new RelayCommand(() => Shortcuts!.Add([new LinuxShortcut()])))],
         };
+        Autostart = new LinuxRemovalsViewModel(
+            "Programmes à ne plus lancer", Fields.Group("removeAutostart", () => Autostart?.Load()), () => Desktop.RemoveAutostart, OnChanged);
         Dconf = new AdditionListViewModel("dconf", "Aucune clé", DconfSource.For(services), OnChanged)
         {
             CanDisable = false,
             NameHeader = "Clé",
             KindHeader = "Valeur",
-            Actions = [new("Ajouter", new RelayCommand(() => Dconf!.Add([new LinuxDconfValue()])))],
+            Actions = [new("Ajouter", new RelayCommand(() => Dconf!.Add([new LinuxDconfValue()]))), new("Importer…", ImportDconfCommand, "Sauvegarde de dconf dump")],
         };
         Catalog = new LinuxDconfCatalogViewModel(AddKeys);
         Printers = new AdditionListViewModel(
@@ -128,6 +134,8 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
 
     public LinuxPictureViewModel LoginScreen { get; }
 
+    public LinuxPictureViewModel UserPicture { get; }
+
     /// <summary>Images du démarrage.</summary>
     public LinuxBootLookViewModel Boot { get; }
 
@@ -157,6 +165,12 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
     public AdditionListViewModel DefaultApplications { get; }
 
     public AdditionListViewModel Shortcuts { get; }
+
+    /// <summary>Programmes que l'image lance à chaque session ; cochés, ils ne le sont plus.</summary>
+    public LinuxRemovalsViewModel Autostart { get; }
+
+    /// <summary>« Lancés par l'image (3 arrêtés) ».</summary>
+    public string AutostartHeader => Desktop.RemoveAutostart.Count switch { 0 => "Lancés par l'image", 1 => "Lancés par l'image (1 arrêté)", var n => $"Lancés par l'image ({n} arrêtés)" };
 
     public RowNames Fonts { get; }
 
@@ -212,6 +226,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
             row.HostFile("icon", "Icône", () => shortcut.Icon, v => shortcut.Icon = v, IconFilter, inImage: i => !LinuxDesktopModule.IsHostFile(i), placeholder: "Automatique");
             row.Check("Sur le bureau", () => shortcut.OnDesktop, v => shortcut.OnDesktop = v);
             row.Check("Dans le menu", () => shortcut.InMenu, v => shortcut.InMenu = v);
+            row.Check("À l'ouverture de session", () => shortcut.AtLogin, v => shortcut.AtLogin = v);
             row.Check("Dans un terminal", () => shortcut.Terminal, v => shortcut.Terminal = v);
         });
 
@@ -263,6 +278,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
         base.Load();
         Boot.Load();
         OnPropertyChanged(nameof(Appearance));
+        OnPropertyChanged(nameof(AutostartHeader));
         RefreshPreset();
     }
 
@@ -270,6 +286,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
     {
         base.OnChanged();
         Boot.Check(EditDelay);
+        OnPropertyChanged(nameof(AutostartHeader));
         Catalog.Mark(Desktop.Dconf.Select(d => d.Key));
     }
 
@@ -289,6 +306,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
         Theme.Choices = Values(desktop.Themes);
         IconTheme.Choices = Values(desktop.IconThemes);
         Favorites.Choices = _applications;
+        Autostart.Show(desktop.Autostart.Select(a => (a.Id, (string?)a.Name)).ToList());
         Suggest(DefaultApplications, 0, _types);
         Suggest(DefaultApplications, 1, _applications);
         foreach (var row in Dconf.Items.OfType<LinuxRowViewModel>())
@@ -368,6 +386,53 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
         }
 
         SelectedTab = DconfTab;
+    }
+
+    /// <summary>Ajoute les clés d'une sauvegarde de <c>dconf dump</c> ; une clé que le preset fixe déjà prend la valeur de la sauvegarde.</summary>
+    [RelayCommand]
+    private async Task ImportDconfAsync()
+    {
+        const string title = "Importer une sauvegarde dconf";
+        if (Services.Dialogs.OpenFile(title, DconfFilter, Services.Paths.PresetDirectory) is not { Length: > 0 } path)
+        {
+            return;
+        }
+
+        var content = await Services.Inspector.ReadAsync(path, MaxDconfSize, CancellationToken.None);
+        var text = content is null ? string.Empty : PlanInputText.Decode(content);
+        var dump = LinuxDconfText.ReadDump(text);
+        if (dump.Values.Count == 0)
+        {
+            Services.Dialogs.ShowError(title, content is null ? "Lecture impossible." : "Aucune clé dans ce fichier.");
+            return;
+        }
+
+        if (dump.IsPartial)
+        {
+            if (Services.Dialogs.PromptText(title, "Chemin donné à dconf dump", dump.FindRoot(_keys.Keys) ?? "/") is not { } root)
+            {
+                return;
+            }
+
+            dump = LinuxDconfText.ReadDump(text, root);
+        }
+
+        var known = Desktop.Dconf.Where(d => !d.LoginScreen).ToLookup(d => d.Key, StringComparer.Ordinal);
+        foreach (var value in dump.Values)
+        {
+            foreach (var item in known[value.Key])
+            {
+                item.Value = value.Value;
+            }
+        }
+
+        Dconf.Load();
+        Dconf.Add(dump.Values.Where(v => !known.Contains(v.Key)));
+        OnChanged();
+        if (dump.Unread.Count > 0)
+        {
+            Services.Dialogs.ShowWarning(title, "Lignes non lues :\n" + string.Join('\n', dump.Unread.Take(10)));
+        }
     }
 
     [GeneratedRegex("'(?<text>[^']+)'")]

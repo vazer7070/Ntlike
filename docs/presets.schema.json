@@ -4826,6 +4826,12 @@
                       "null"
                     ]
                   },
+                  "picture": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "system": {
                     "type": "boolean",
                     "default": false
@@ -5545,6 +5551,12 @@
                 "null"
               ]
             },
+            "userPicture": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "dark": {
               "type": [
                 "boolean",
@@ -5612,12 +5624,22 @@
                     "type": "boolean",
                     "default": true
                   },
+                  "atLogin": {
+                    "type": "boolean",
+                    "default": false
+                  },
                   "terminal": {
                     "type": "boolean",
                     "default": false
                   }
                 },
                 "additionalProperties": false
+              }
+            },
+            "removeAutostart": {
+              "type": "array",
+              "items": {
+                "type": "string"
               }
             },
             "fonts": {

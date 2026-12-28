@@ -169,7 +169,7 @@ public static class LinuxPlanBuilder
         }
 
         // Sans système racine, toutes les étapes attendent la fin de l'installation, sur le support.
-        LinuxInstallPayload.WarnSecrets(context, context.Image.HasRoot ? install : [.. targets.SelectMany(t => t.Steps), .. install]);
+        LinuxInstallPayload.WarnSecrets(context, [.. targets.SelectMany(t => t.Steps).Where(s => !context.Image.HasRoot || s.SecretNames.Count > 0), .. install]);
         context.InstallSteps = [.. install.Where(s => !s.NeedsInstaller)];
         return new LinuxWork(targets, install, content);
     }

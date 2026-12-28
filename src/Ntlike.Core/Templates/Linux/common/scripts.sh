@@ -93,7 +93,7 @@ ntl_script_restart() { if declare -F ntl_restart >/dev/null; then ntl_restart; f
 
 # ntl_script_login NOM MINUTES CODES TOLÉRÉ [ARGUMENT…] : garde le script NTL_SOURCE pour la première session de chaque utilisateur.
 ntl_script_login() {
-    local folder=/usr/local/lib/ntlike/first-login name=$1
+    local folder=$NTL_TARGET/usr/local/lib/ntlike/first-login name=$1
     mkdir -p -- "$folder"
     ntl_script_prepare "$NTL_SOURCE" "$folder/$name"
     printf 'minutes=%q codes=%q tolerate=%q\n' "$2" "$3" "$4" >"$folder/$name.conf"

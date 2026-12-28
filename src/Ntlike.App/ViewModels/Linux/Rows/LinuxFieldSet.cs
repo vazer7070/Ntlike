@@ -30,6 +30,7 @@ internal sealed class LinuxFieldSet(AdditionServices services, IPlanInputs input
 {
     private readonly Dictionary<string, Action<FieldIssue?>> _fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RowNames> _lists = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IssueSlot> _groups = new(StringComparer.Ordinal);
     private readonly List<Action> _loads = [];
     private readonly List<Func<IEnumerable<(string Path, string File)>>> _files = [];
     private readonly LatestTask _check = new();
@@ -45,6 +46,15 @@ internal sealed class LinuxFieldSet(AdditionServices services, IPlanInputs input
     {
         _fields.Add(property, show);
         _loads.Add(reload);
+    }
+
+    /// <summary>Remarque la plus grave d'une liste que la page montre à sa façon.</summary>
+    public IssueSlot Group(string property, Action reload)
+    {
+        var slot = new IssueSlot();
+        _groups.Add(property, slot);
+        _loads.Add(reload);
+        return slot;
     }
 
     public TextFieldViewModel Text(string property, string label, Func<string?> read, Action<string?> write, string? placeholder = null, string? toolTip = null) =>
@@ -190,6 +200,11 @@ internal sealed class LinuxFieldSet(AdditionServices services, IPlanInputs input
         foreach (var (property, names) in _lists)
         {
             names.SetIssues(i => issues.GetValueOrDefault($"{property}[{i}]"));
+        }
+
+        foreach (var (property, slot) in _groups)
+        {
+            slot.Issue = issues.Where(i => i.Key.StartsWith(property + "[", StringComparison.Ordinal)).Select(i => i.Value).MaxBy(i => i.Severity);
         }
 
         Checked?.Invoke(issues);
