@@ -1,0 +1,175 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Unattend;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Deployment.Fog.Registration;
+
+/// <summary>
+/// Extension « ntlike » du serveur FOG : elle écoute l'inscription (<c>HOST_REGISTER</c>) et donne aux postes des presets leur nom, leur
+/// domaine et leur disque. Le code est commun ; chaque preset dépose sa règle, nommée d'après l'identifiant de son inscription.
+/// </summary>
+public sealed class FogRegistrationPlugin
+{
+    /// <summary>Nom de l'extension dans FOG.</summary>
+    public const string Name = "ntlike";
+
+    /// <summary>Version annoncée à FOG.</summary>
+    public const string Version = "1.0.0";
+
+    /// <summary>Début de la description d'un hôte dont le nom reste à donner.</summary>
+    public const string ToRenameMark = "[NTLike] a renommer : ";
+
+    /// <summary>Installateur, à lancer en root sur le serveur.</summary>
+    internal const string InstallFileName = "install.sh";
+
+    private static readonly JsonSerializerOptions RuleJson = new() { Encoder = JavaScriptEncoder.Default };
+
+    private FogRegistrationPlugin(string slug, string pattern, IReadOnlyList<string> images, IReadOnlyList<string> groups, string? domain, string rule)
+    {
+        Slug = slug;
+        Pattern = pattern;
+        Images = images;
+        Groups = groups;
+        Domain = domain;
+        Rule = rule;
+    }
+
+    /// <summary>Identifiant de la règle sur le serveur.</summary>
+    public string Slug { get; }
+
+    /// <summary>Modèle de nom calculé par l'extension ; vide quand FOG nomme lui-même.</summary>
+    public string Pattern { get; }
+
+    public IReadOnlyList<string> Images { get; }
+
+    public IReadOnlyList<string> Groups { get; }
+
+    /// <summary>Domaine donné aux postes ; null sans jonction par le client FOG.</summary>
+    public string? Domain { get; }
+
+    /// <summary>Contenu du fichier de règle.</summary>
+    internal string Rule { get; }
+
+    /// <summary>Le modèle emploie les mots de Windows, que FOG seul ne connaît pas.</summary>
+    public static bool UsesWindowsTokens(string? mask) =>
+        mask is not null && (mask.Contains("{MAC", StringComparison.OrdinalIgnoreCase) || mask.Contains("{SERIAL", StringComparison.OrdinalIgnoreCase) || mask.Contains("{RANDOM", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Hôte inscrit dont l'extension n'a pas pu donner le nom : il attend un nom avant toute jonction.</summary>
+    public static bool IsToRename(FogHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return host.Description?.StartsWith(ToRenameMark, StringComparison.Ordinal) == true;
+    }
+
+    /// <summary>L'inscription du preset passe par l'extension.</summary>
+    public static bool IsRequested(Preset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        return preset.Deployment.Fog is { Enabled: true, Registration: { Enabled: true, Plugin.Enabled: true } };
+    }
+
+    /// <summary>Le client FOG joint les postes au domaine du preset, avec les réglages que donne l'extension.</summary>
+    internal static bool GivesDomain(Preset preset) =>
+        IsRequested(preset) && preset.Deployment.Fog.Registration.Plugin.JoinDomain
+        && preset.Domain is { Mode: DomainJoinMode.FogClient } domain && !string.IsNullOrWhiteSpace(domain.Domain);
+
+    /// <summary>Modèle que FOG doit employer : l'adresse seule quand l'extension donne ensuite le nom.</summary>
+    internal static string ServerMask(FogRegistrationOptions registration) =>
+        registration.Plugin.Enabled && UsesWindowsTokens(registration.NameMask) ? "MAC" : registration.NameMask.Trim();
+
+    /// <summary>Raison qui rend le modèle inutilisable, compte tenu de l'extension ; null s'il convient.</summary>
+    public static string? MaskError(FogRegistrationOptions registration)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        if (!registration.Plugin.Enabled || !UsesWindowsTokens(registration.NameMask))
+        {
+            return FogHostNames.RegistrationMaskError(registration.NameMask);
+        }
+
+        if (registration.NameMask.Contains('*', StringComparison.Ordinal) || registration.NameMask.Contains("{SYSSERIAL}", StringComparison.Ordinal))
+        {
+            return "Modèle de nom : les jetons de FOG et de Windows ne se mélangent pas.";
+        }
+
+        return ComputerNameOption.Check(new UnattendOptions { ComputerNameMode = ComputerNameMode.Pattern, ComputerName = registration.NameMask })?.Message;
+    }
+
+    /// <summary>Extension décrite par le preset.</summary>
+    /// <param name="preset">Preset dont l'inscription est activée.</param>
+    /// <param name="imageName">Nom de l'image publiée.</param>
+    public static FogRegistrationPlugin FromPreset(Preset preset, string? imageName)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        var registration = preset.Deployment.Fog.Registration;
+        var options = registration.Plugin;
+        var pattern = UsesWindowsTokens(registration.NameMask) ? registration.NameMask.Trim() : string.Empty;
+        var images = Names([imageName ?? string.Empty, .. options.Images ?? []]);
+        var groups = Names([.. registration.Groups ?? [], .. options.Groups ?? []]);
+        var domain = GivesDomain(preset) ? preset.Domain.Domain!.Trim() : null;
+        var rule = new JsonObject
+        {
+            ["enabled"] = true,
+            ["pattern"] = pattern,
+            ["strict"] = preset.Unattend.ComputerNameFallback == ComputerNameFallback.None,
+            ["ignored"] = Array(NetworkAddress.Prefixes(preset.Unattend.ComputerNameIgnoredAddresses)),
+            ["images"] = Array(images),
+            ["groups"] = Array(groups),
+            ["join"] = domain is not null,
+            ["domain"] = domain ?? string.Empty,
+            ["ou"] = domain is null ? string.Empty : preset.Domain.OrganizationalUnit?.Trim() ?? string.Empty,
+            ["enforce"] = options.Enforce,
+            ["disk"] = options.PrimaryDisk?.Trim() ?? string.Empty,
+        };
+
+        // Un fichier PHP, pas du JSON : FOG expose le dossier de ses extensions à son serveur web.
+        var text = $"<?php\n// {ScriptText.ToAscii(ScriptText.GeneratedHeader())}\nreturn json_decode({PhpQuote(rule.ToJsonString(RuleJson))}, true);\n";
+        return new FogRegistrationPlugin(registration.Slug.Trim(), pattern, images, groups, domain, text);
+    }
+
+    /// <summary>Fichiers installés, par chemin relatif au dossier de l'extension.</summary>
+    internal IReadOnlyDictionary<string, string> Files() => new Dictionary<string, string>
+    {
+        ["config/plugin.config.php"] = FogDriverKit.Render("Fog-Plugin.config.php", new() { ["VERSION"] = Version }),
+        ["src/Hooks/NtlikeRegistration.php"] = HookText(),
+        [$"config/rules/{Slug}.php"] = Rule,
+    };
+
+    /// <summary>Fichiers du kit d'installation, à plat.</summary>
+    internal IReadOnlyDictionary<string, string> Kit() => new Dictionary<string, string>
+    {
+        ["plugin.config.php"] = Files()["config/plugin.config.php"],
+        ["NtlikeRegistration.php"] = HookText(),
+        ["rule.php"] = Rule,
+        [InstallFileName] = InstallScript(Slug),
+    };
+
+    internal static string InstallScript(string slug) => FogDriverKit.Render("Fog-InstallPlugin.sh", new() { ["RULE"] = FogDriverKit.ShellQuote(slug) });
+
+    /// <summary>Empreintes des fichiers, comme les donne <c>sha256sum</c>.</summary>
+    internal IReadOnlyDictionary<string, string> Hashes() =>
+        Files().ToDictionary(f => f.Key, f => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(f.Value))));
+
+    private static string HookText() => FogDriverKit.Render("Fog-PluginHook.php", new()
+    {
+        ["PLACEHOLDERS"] = PhpArray(ComputerNamePatternScript.PlaceholderSerials.ToLowerInvariant().Split(' ')),
+        ["RANDOM"] = ScriptText.Int(ComputerNamePatternScript.DefaultRandomLength),
+        ["RESERVED"] = PhpArray(ComputerNameRules.ReservedNameList.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct()),
+    });
+
+    /// <summary>Littéral PHP entre apostrophes.</summary>
+    internal static string PhpQuote(string value) => "'" + value.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("'", @"\'", StringComparison.Ordinal) + "'";
+
+    private static string PhpArray(IEnumerable<string> values) => "[" + string.Join(", ", values.Select(PhpQuote)) + "]";
+
+    private static JsonArray Array(IEnumerable<string> values) => new([.. values.Select(v => (JsonNode)v)]);
+
+    private static List<string> Names(IEnumerable<string> names) =>
+        names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+}

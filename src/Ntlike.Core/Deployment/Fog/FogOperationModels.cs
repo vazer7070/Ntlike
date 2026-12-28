@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Ntlike.Core.Deployment.Fog;
@@ -20,6 +21,8 @@ public static class FogClasses
     public const string Inventory = "inventory";
     public const string Module = "module";
     public const string MulticastSession = "multicastsession";
+    public const string MacAssociation = "macaddressassociation";
+    public const string Plugin = "plugin";
     public const string PowerManagement = "powermanagement";
     public const string Printer = "printer";
     public const string PxeMenu = "pxemenuoptions";
@@ -105,6 +108,43 @@ public sealed class FogGroupMembership : FogEntity
 
     [JsonPropertyName("groupID")]
     public int? GroupId { get; set; }
+}
+
+/// <summary>Adresse MAC d'un hôte (<c>/macaddressassociation</c>).</summary>
+public sealed class FogMacAssociation : FogEntity
+{
+    [JsonPropertyName("hostID")]
+    public int? HostId { get; set; }
+
+    [JsonPropertyName("mac")]
+    public string? Mac { get; set; }
+
+    [JsonPropertyName("primary")]
+    public JsonElement? Primary { get; set; }
+
+    [JsonPropertyName("pending")]
+    public JsonElement? Pending { get; set; }
+
+    [JsonPropertyName("imageIgnore")]
+    public JsonElement? ImageIgnore { get; set; }
+
+    [JsonPropertyName("clientIgnore")]
+    public JsonElement? ClientIgnore { get; set; }
+
+    /// <summary>Adresse principale de l'hôte.</summary>
+    [JsonIgnore]
+    public bool IsPrimary => IsSet(Primary);
+
+    /// <summary>FOS ne reconnaît plus l'hôte à cette adresse.</summary>
+    [JsonIgnore]
+    public bool IgnoresImaging => IsSet(ImageIgnore);
+
+    /// <summary>L'agent FOG n'est plus reconnu à cette adresse.</summary>
+    [JsonIgnore]
+    public bool IgnoresClient => IsSet(ClientIgnore);
+
+    /// <summary>FOG écrit « 1 », 1 ou true selon la route.</summary>
+    internal static bool IsSet(JsonElement? value) => value is { } v && v.ToString() is "1" or "True" or "true";
 }
 
 /// <summary>Tâche planifiée (<c>/scheduledtask</c>).</summary>

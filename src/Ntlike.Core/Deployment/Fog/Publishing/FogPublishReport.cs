@@ -19,6 +19,9 @@ public enum FogPublishKind
     Registration,
 
     MenuSettings,
+
+    /// <summary>Extension du serveur qui finit l'inscription.</summary>
+    Plugin,
 }
 
 /// <summary>Sort d'un élément.</summary>
@@ -72,7 +75,7 @@ public sealed record FogPublishItem
     /// <summary>Motif d'un échec.</summary>
     public string? Error { get; init; }
 
-    private bool IsFeminine => Kind is FogPublishKind.Image or FogPublishKind.MenuEntry or FogPublishKind.Registration;
+    private bool IsFeminine => Kind is FogPublishKind.Image or FogPublishKind.MenuEntry or FogPublishKind.Registration or FogPublishKind.Plugin;
 
     private bool IsPlural => Kind is FogPublishKind.ActiveDirectory or FogPublishKind.MenuSettings;
 
@@ -86,6 +89,7 @@ public sealed record FogPublishItem
         FogPublishKind.WinPE => $"WinPE « {Name} »",
         FogPublishKind.MenuEntry => $"Entrée de menu « {Name} »",
         FogPublishKind.Registration => $"Inscription « {Name} »",
+        FogPublishKind.Plugin => "Extension d'inscription",
         _ => "Réglages du menu PXE",
     };
 

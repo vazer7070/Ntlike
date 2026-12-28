@@ -1,3 +1,5 @@
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -42,7 +44,8 @@ public sealed record FogPublishAction : HostedAction
             _job.Preset,
             _job.Inputs,
             _job.Secrets,
-            token => connector.SignInAsync(fog.Publish, options, token));
+            token => connector.SignInAsync(fog.Publish, options, token),
+            token => FogConnector.OpenShellAsync(fog, _job.Secrets, context.GetService<IFogServerShellFactory>(), token));
         await use(publisher).ConfigureAwait(false);
     }
 
@@ -118,6 +121,11 @@ internal sealed class FogResolvedSecrets : ISecretResolver
         if (fog.Publish.ActiveDirectoryDefaults || (fog.Publish.GroupActiveDirectory && fog.Publish.Groups.Count > 0))
         {
             result.Add(context, context.Preset.Domain.Password, "Mot de passe de jonction au domaine", "Domain.Password");
+        }
+
+        if (FogRegistrationPlugin.IsRequested(context.Preset) && fog.Ssh.Enabled)
+        {
+            result.Add(context, fog.Ssh.Password, "Mot de passe SSH du serveur FOG", "deployment.fog.ssh.password");
         }
 
         foreach (var package in snapins.Where(p => p.SecretPurpose is not null))
