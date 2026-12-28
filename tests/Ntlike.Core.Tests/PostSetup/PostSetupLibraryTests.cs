@@ -147,6 +147,38 @@ public class PostSetupLibraryTests
         Assert.Equal(2, result.GetProperty("Again").GetInt32());
     }
 
+    /// <summary>Une tâche terminée avant le premier contrôle du verrou ne doit pas être relancée.</summary>
+    [Fact]
+    public void FirstLogon_FinishedBetweenPolls_IsNotStartedAgain()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $script:NtlikeScriptName = 'FirstLogon'
+            $script:NtlikeRunMarker = $script:NtlikeFirstLogonMarker
+            $script:Starts = 0
+            function Start-Sleep { param($Milliseconds) }
+            function Write-NtlikeLog { param($Message, $Level) }
+            function Start-ScheduledTask {
+                [CmdletBinding()] param($TaskName, $TaskPath)
+                $script:Starts++
+                [System.IO.File]::WriteAllText($script:NtlikeRunMarker, 'done')
+            }
+            $script:Results.Finished = Start-NtlikeResumeTask
+            $script:Results.Starts = $script:Starts
+            [System.IO.File]::Delete($script:NtlikeRunMarker)
+            function Start-ScheduledTask { [CmdletBinding()] param($TaskName, $TaskPath) throw 'refus' }
+            $script:Results.Refused = Start-NtlikeResumeTask
+            """);
+
+        Assert.True(result.GetProperty("Finished").GetBoolean());
+        Assert.Equal(1, result.GetProperty("Starts").GetInt32());
+        Assert.False(result.GetProperty("Refused").GetBoolean());
+    }
+
     /// <summary>Fin de la première session : la tâche de report démarre aussitôt, si elle existe encore.</summary>
     [Fact]
     public void DeferredTask_StartsAtTheEndOfTheFirstSession()

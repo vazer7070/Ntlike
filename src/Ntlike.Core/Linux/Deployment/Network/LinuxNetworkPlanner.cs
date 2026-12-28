@@ -67,7 +67,7 @@ public sealed class LinuxNetworkModule : LinuxModule
     {
         ArgumentNullException.ThrowIfNull(context);
         return LinuxNetworkSettings.IsRequested(context.Preset) && LinuxNetworkBoot.IsSupported(context.Image)
-            ? CreateSteps(context.Common, context.Options.Output.Iso.Enabled ? null : context.Common.Request.SourcePath, context.Options.Output.Iso.Enabled)
+            ? CreateSteps(context.Common, context.HasIso ? null : context.Common.Request.SourcePath, context.HasIso)
             : [];
     }
 

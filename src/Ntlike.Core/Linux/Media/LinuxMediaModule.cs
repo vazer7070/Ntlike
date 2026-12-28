@@ -16,6 +16,9 @@ public sealed partial class LinuxMediaModule : LinuxModule
 {
     private const string Prefix = "linux.media.";
 
+    /// <summary>Avertissement : ni ISO, ni disque, ni archive, ni contenu ; sans objet quand une ISO est demandée pour cette construction.</summary>
+    internal const string NoResult = "NTL-LMED-116";
+
     /// <summary>Ce sans quoi aucun support ne démarre ni n'installe.</summary>
     private static readonly string[] Essential = ["casper", "live", "EFI", "boot", "isolinux", ".disk/info", "images", "LiveOS", "install.amd", "arch"];
 
@@ -127,7 +130,7 @@ public sealed partial class LinuxMediaModule : LinuxModule
     private static void CheckFiles(LinuxPlanContext context)
     {
         var options = context.Options.Media;
-        if (context.Options.Output is { Iso.Enabled: false, Content.Enabled: false } || context.Image.Kind is LinuxImageKind.RootFileSystem or LinuxImageKind.Disk)
+        if ((!context.HasIso && !context.Options.Output.Content.Enabled) || context.Image.Kind is LinuxImageKind.RootFileSystem or LinuxImageKind.Disk)
         {
             return;
         }
@@ -324,7 +327,7 @@ public sealed partial class LinuxMediaModule : LinuxModule
             && context.Preset.Deployment.Fog is not { Enabled: true, Capture.Enabled: true }
             && context.Image is not { Kind: LinuxImageKind.RootFileSystem or LinuxImageKind.Disk })
         {
-            context.Warn("NTL-LMED-116", "linux.output.iso.enabled", "Aucun résultat demandé.");
+            context.Warn(NoResult, "linux.output.iso.enabled", "Aucun résultat demandé.");
         }
     }
 

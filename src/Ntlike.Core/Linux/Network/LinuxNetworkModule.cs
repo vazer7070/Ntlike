@@ -109,7 +109,7 @@ public sealed partial class LinuxNetworkModule : LinuxModule
             Names(network),
             LocalNames(context),
             Settle(context, network),
-            Proxy(network.Proxy),
+            Proxy(context, network.Proxy),
         };
         return steps.OfType<LinuxStep>();
     }
@@ -335,7 +335,7 @@ public sealed partial class LinuxNetworkModule : LinuxModule
     private static string Dns(LinuxNetworkOptions network) =>
         LinuxShell.Quote(string.Join(' ', Clean(network.DnsServers))) + " " + LinuxShell.Quote(string.Join(' ', Clean(network.SearchDomains)));
 
-    private static LinuxStep? Proxy(LinuxProxy proxy)
+    private static LinuxStep? Proxy(LinuxPlanContext context, LinuxProxy proxy)
     {
         var url = ProxyUrl(proxy);
         var auto = proxy.AutoConfigUrl?.Trim() ?? string.Empty;
@@ -353,7 +353,7 @@ public sealed partial class LinuxNetworkModule : LinuxModule
             // Après les logiciels : la machine qui construit ne joint pas forcément ce proxy.
             Stage = LinuxStage.Deployment,
             Body = "ntl_network_proxy \"$PROXY\" " + string.Join(' ', new[] { auto }.Concat(Clean(proxy.Exceptions)).Select(LinuxShell.Quote)),
-            Secrets = new Dictionary<string, string> { ["PROXY"] = url },
+            Secrets = new Dictionary<string, string> { ["PROXY"] = context.SecretUrl(url, "Adresse du proxy", "linux.network.proxy.url") ?? string.Empty },
             Lines = [.. url.Length > 0 ? [HideUser(url)] : Array.Empty<string>(), .. auto.Length > 0 ? [auto] : Array.Empty<string>()],
         };
     }

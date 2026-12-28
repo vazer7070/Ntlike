@@ -272,7 +272,14 @@ public sealed class WorkspaceRightsTests : IDisposable
         var file = _directory.Combine("construction.ps1");
         File.WriteAllText(file, new PowerShellScriptExporter().Export(plan, new ScriptExportOptions { RequireAdministrator = false }), new System.Text.UTF8Encoding(true));
 
-        using var process = Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{file}\"") { RedirectStandardOutput = true, UseShellExecute = false })!;
+        // Réserver le verrou du script à cet essai, même si le test DISM s'exécute en parallèle.
+        var start = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{file}\"")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        start.Environment["ProgramData"] = _directory.Combine("ProgramData");
+        using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
 

@@ -184,6 +184,26 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.Contains("Colonnes : Nom, MAC, Image, kernelArgs, Étage", column.Errors);
     }
 
+    [Fact]
+    public void HostImport_UsesTheSameMacNameInPreviewAndOnTheServer()
+    {
+        _server.On("GET host", """{"data":[]}""").On("GET macaddressassociation", """{"data":[]}""")
+            .On("GET image", """{"data":[]}""").On("POST host", """{"id":13,"name":"UCA4BBCC010203"}""", HttpStatusCode.Created);
+        var csv = _directory.Write("postes.csv", "MAC\na4:bb:cc:01:02:03\n");
+        var bad = Run("fog", "hosts", "import", csv, "--mac-prefix", "TEST", "--yes");
+        Assert.Equal(ExitCodes.InvalidArguments, bad.ExitCode);
+        var preview = Run("fog", "hosts", "import", csv, "--mac-prefix", "uc", "--what-if", "--json");
+        Assert.True(preview.ExitCode == ExitCodes.Success, preview.All);
+        using var rows = JsonDocument.Parse(preview.Output);
+        Assert.Equal("UCA4BBCC010203", rows.RootElement[0].GetProperty("name").GetString());
+        Assert.DoesNotContain("POST host", _server.Calls);
+
+        var done = Run("fog", "hosts", "import", csv, "--mac-prefix", "UC", "--yes");
+        Assert.True(done.ExitCode == ExitCodes.Success, done.All);
+        using var body = Body("POST host");
+        Assert.Equal("UCA4BBCC010203", body.RootElement.GetProperty("name").GetString());
+    }
+
     // ----- Tâches -----
 
     [Fact]
@@ -248,6 +268,18 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.Equal(7, document.RootElement.GetProperty("id").GetInt32());
         Assert.Equal(12, document.RootElement.GetProperty("hostId").GetInt32());
         Assert.Equal("snapin", document.RootElement.GetProperty("type").GetString());
+    }
+
+    [Fact]
+    public void TaskStart_DoesNotAnnounceAnUnconfirmedSchedule()
+    {
+        KnownHost().On("POST scheduledtask", "{}", HttpStatusCode.Created);
+
+        var result = Run("fog", "task", "start", "deploy", "PC-001", "--cron", "0 22 * * 1", "--yes");
+
+        Assert.NotEqual(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("avant de relancer", result.Errors);
+        Assert.Single(_server.Calls, c => c == "POST scheduledtask");
     }
 
     [Theory]

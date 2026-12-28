@@ -146,8 +146,14 @@ public static class OscdimgCommandLine
     /// <exception cref="ArgumentException">Étiquette non valide (voir <see cref="IsoVolumeLabel"/>) ou chemin vide ou contenant un guillemet.</exception>
     public static string Build(string mediaRoot, string isoPath, string label, string? biosBootFile, string uefiBootFile)
     {
-        RequirePath(mediaRoot, nameof(mediaRoot));
         RequirePath(isoPath, nameof(isoPath));
+        return BuildPrefix(mediaRoot, label, biosBootFile, uefiBootFile) + " " + CommandLine.QuoteAlways(isoPath);
+    }
+
+    /// <summary>Arguments fixes. Le script ajoute le nom provisoire choisi au moment de la création.</summary>
+    internal static string BuildPrefix(string mediaRoot, string label, string? biosBootFile, string uefiBootFile)
+    {
+        RequirePath(mediaRoot, nameof(mediaRoot));
         RequirePath(uefiBootFile, nameof(uefiBootFile));
         if (biosBootFile is not null)
         {
@@ -163,8 +169,7 @@ public static class OscdimgCommandLine
             ? $"-bootdata:1#pEF,e,b\"{uefiBootFile}\""
             : $"-bootdata:2#p0,e,b\"{biosBootFile}\"#pEF,e,b\"{uefiBootFile}\"";
         return $"-m -o -u2 -udfver102 -l{label} {bootData} "
-            + CommandLine.QuoteAlways(WinPath.TrimTrailingSeparator(mediaRoot)) + " "
-            + CommandLine.QuoteAlways(isoPath);
+            + CommandLine.QuoteAlways(WinPath.TrimTrailingSeparator(mediaRoot));
     }
 
     private static void RequirePath(string value, string name)

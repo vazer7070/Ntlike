@@ -55,6 +55,14 @@ public static partial class PxeDiagnostic
     public static PxeCheck PortUnavailable(string reason) =>
         new(PxeCheckStatus.Error, "DHCP", "Port UDP 68 indisponible : " + reason, "Lancez NTLike en administrateur.");
 
+    internal static PxeCheck InterfacesUnavailable(string reason) =>
+        new(PxeCheckStatus.Error, "Carte réseau", $"Lecture des interfaces réseau impossible. {reason}",
+            "Vérifiez que la carte est toujours disponible et que le système autorise la lecture des interfaces.");
+
+    internal static PxeCheck ProxyUnavailable(string reason) =>
+        new(PxeCheckStatus.Error, "proxyDHCP", $"Impossible d’interroger le serveur de démarrage. {reason}",
+            "Vérifiez la liaison avec le serveur proxyDHCP et son port UDP 4011.");
+
     /// <summary>Aucune carte n'a pu envoyer la demande.</summary>
     public static PxeCheck NetworkUnavailable(string reason) =>
         new(PxeCheckStatus.Error, "DHCP", "Demande non envoyée : " + reason, "Vérifiez la carte réseau et la route par défaut de ce poste.");

@@ -140,7 +140,7 @@ public static partial class PresetValidator
         /// <summary>Chemins de fichiers lus sur l'ordinateur de construction : vides, jetons inconnus, chemins relatifs.</summary>
         private void CheckHostPaths()
         {
-            foreach (var (path, value, required) in HostPaths())
+            foreach (var (path, value, required) in P.System == PresetSystem.Linux ? HostPaths().Concat(LinuxHostPaths()) : HostPaths())
             {
                 if (value is null)
                 {
@@ -177,7 +177,7 @@ public static partial class PresetValidator
                         "NTL-PRESET-028",
                         path,
                         $"Chemin relatif : {ShortText.Path(value, 80)}",
-                        detail: "Il dépendrait du dossier courant : indiquez un chemin absolu, ou {preset}\\… pour le dossier du preset.");
+                        detail: path == "output.isoPath" ? "Il part du dossier {output}." : "Il part du dossier du preset.");
                 }
             }
         }

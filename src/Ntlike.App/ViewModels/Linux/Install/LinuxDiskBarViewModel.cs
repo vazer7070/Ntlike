@@ -28,10 +28,11 @@ public sealed record LinuxDiskBarViewModel(string Title, IReadOnlyList<LinuxDisk
     /// <summary>Barres d'un partitionnement ; vide si l'installeur pose la question.</summary>
     /// <param name="options">Réglages.</param>
     /// <param name="installer">Installeur de l'image ouverte.</param>
-    public static IReadOnlyList<LinuxDiskBarViewModel> Of(LinuxInstallOptions options, LinuxInstaller installer = LinuxInstaller.None)
+    /// <param name="distribution">Sa distribution.</param>
+    public static IReadOnlyList<LinuxDiskBarViewModel> Of(LinuxInstallOptions options, LinuxInstaller installer = LinuxInstaller.None, string? distribution = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var storage = LinuxStorage.Of(options, installer);
+        var storage = LinuxStorage.Of(options, installer, distribution);
         if (storage.IsAsked)
         {
             return [];

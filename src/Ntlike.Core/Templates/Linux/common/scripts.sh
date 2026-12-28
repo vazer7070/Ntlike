@@ -34,6 +34,32 @@ ntl_script_text() {
     NTL_SOURCE=$NTL_SCRIPTS/texte-$1
 }
 
+# ntl_script_words TEXTE : arguments secrets découpés comme par un terminal, dans NTL_WORDS ; un seul s'il manque une apostrophe ou un guillemet.
+ntl_script_words() {
+    local text=$1 word='' open='' quote='' letter i
+    NTL_WORDS=()
+    for ((i = 0; i < ${#text}; i++)); do
+        letter=${text:i:1}
+        if [ -z "$quote" ] && [[ $letter == [$' \t\r\n'] ]]; then
+            if [ -n "$open" ]; then NTL_WORDS+=("$word"); fi
+            word='' open=''
+            continue
+        fi
+        open=1
+        if [ "$letter" = "$quote" ]; then
+            quote=''
+        elif [ -z "$quote" ] && [[ $letter == [\'\"] ]]; then
+            quote=$letter
+        elif [ "$letter" = \\ ] && [ "$quote" != "'" ] && [ $((i + 1)) -lt ${#text} ] && { [ -z "$quote" ] || [[ ${text:i+1:1} == [\"\\\$\`] ]]; }; then
+            i=$((i + 1))
+            word+=${text:i:1}
+        else
+            word+=$letter
+        fi
+    done
+    if [ -n "$quote" ]; then NTL_WORDS=("$text"); elif [ -n "$open" ]; then NTL_WORDS+=("$word"); fi
+}
+
 # ntl_script_run NOM MINUTES CODES [ARGUMENT…] : exécute le script NTL_SOURCE. CODES : codes de sortie d'un succès, séparés par des espaces.
 # Au premier démarrage, 3010 et 1641 (194 et 105 sur huit bits) demandent un redémarrage, comme /run/reboot-required.
 ntl_script_run() {

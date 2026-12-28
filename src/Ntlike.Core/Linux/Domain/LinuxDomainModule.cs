@@ -306,7 +306,7 @@ public sealed partial class LinuxDomainModule : LinuxModule
 
             var accounts = keys.Where(k => k.Principal.EndsWith('$')).ToList();
             CheckAccount(accounts.Count == 0 ? null : accounts[0].Principal.TrimEnd('$'), keys[0].Realm);
-            secrets["KEYTAB"] = Convert.ToBase64String(bytes);
+            secrets["KEYTAB"] = context.SecretFile(bytes, path);
             if (options.Client == LinuxDomainClient.Winbind)
             {
                 context.Common.Warn("NTL-LDOM-007", "Winbind ne démarre pas avec un fichier .keytab : employez celui de djoin, ou SSSD.", Root + ".client");
@@ -316,10 +316,10 @@ public sealed partial class LinuxDomainModule : LinuxModule
         {
             CheckAccount(account.Computer, account.Domain);
             netbios = account.NetbiosDomain;
-            secrets["KEYTAB"] = Convert.ToBase64String(KerberosKeytab.ForComputer(account.Computer, account.Domain, account.Password));
+            secrets["KEYTAB"] = context.SecretFile(KerberosKeytab.ForComputer(account.Computer, account.Domain, account.Password), null);
             if (options.Client == LinuxDomainClient.Winbind)
             {
-                secrets["JOINFILE"] = Convert.ToBase64String(bytes);
+                secrets["JOINFILE"] = context.SecretFile(bytes, path);
             }
         }
         else

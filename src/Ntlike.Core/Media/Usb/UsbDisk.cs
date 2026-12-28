@@ -152,8 +152,8 @@ public sealed record UsbDisk
             return false;
         }
 
-        var normalized = WinPath.Normalize(path.Trim());
-        return Partitions.SelectMany(p => p.AccessPaths).Any(root => WinPath.IsUnder(normalized, root));
+        var normalized = WinPath.ComparisonPath(path.Trim());
+        return Partitions.SelectMany(p => p.AccessPaths).Any(root => WinPath.IsUnder(normalized, WinPath.ComparisonPath(root)));
     }
 
     /// <summary>Taille en Go ou en Mo (« 28,7 Go »).</summary>

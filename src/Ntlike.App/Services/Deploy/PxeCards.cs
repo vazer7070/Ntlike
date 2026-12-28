@@ -147,7 +147,8 @@ internal sealed class PxeCardNetwork(IPxeProbeNetwork inner, IPAddress card) : I
     /// </summary>
     private byte[] HardwareAddress()
     {
-        var own = NetworkInterface.GetAllNetworkInterfaces()
+        // La boucle locale n’a pas d’adresse Ethernet. Employer directement la valeur de repli.
+        var own = IPAddress.IsLoopback(card) ? null : NetworkInterface.GetAllNetworkInterfaces()
             .FirstOrDefault(c => c.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(card)))?.GetPhysicalAddress().GetAddressBytes();
         own = own is { Length: 6 } ? own : [0, 0, 0, 0x4E, 0x54, 0x4C];
         return [(byte)((own[0] | 2) & 0xFE), .. own[1..5], (byte)(own[5] ^ 0x5A)];
