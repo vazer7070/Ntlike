@@ -254,6 +254,12 @@ Une image faite sans machine va sur le nœud maître du **Groupe de stockage** c
 SSH dans **Capture**, **Nœud de stockage sur une autre machine**. Le groupe choisi devient le groupe principal d'une image déjà connue : les
 postes la lisent là, et FOG la recopie dans ses autres groupes.
 
+Si le groupe choisi ne contient aucun nœud actif avec un dossier d’images, l’envoi s’arrête.
+Lorsque FOG fournit l’adresse du nœud, NTLike vérifie que la connexion SSH par défaut y mène avant d’envoyer les fichiers.
+Un accès distinct configuré dans **Capture** reste utilisable avec un avertissement si la correspondance est incertaine.
+Lors d’un changement de groupe principal, NTLike attend la confirmation du nouveau groupe avant de retirer ce rôle à l’ancien.
+En cas de refus, vérifier les associations sur le serveur avant de relancer. Les fichiers peuvent déjà être arrivés.
+
 FOG recopie les images et les snapins sur les nœuds du groupe. Il ne recopie pas `/images/drivers` : sur les autres nœuds, le poste affiche
 « dossier absent » et continue sans pilotes. Copier ce dossier sur chaque nœud, par exemple avec `rsync`.
 
