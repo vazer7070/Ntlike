@@ -191,14 +191,14 @@ public sealed partial class BuildReportTests
         var lines = report.Sections.SelectMany(s => s.Entries.Select(e => $"{s.Id} {e.Status} {e.Name}")).ToList();
         foreach (var expected in new[]
         {
-            "components Removed Microsoft.BingNews", "components NotFound Absente", "services Changed DiagTrack", "settings Changed HKLM\\SOFTWARE\\Essai : Valeur",
-            "software Added Outil", "commands Added Fin",
+            "components Returned Microsoft.BingNews", "components NotFound Absente", "services Changed DiagTrack", "settings Changed HKLM\\SOFTWARE\\Essai : Valeur",
+            "settings Changed Afficher les extensions de fichiers", "software Added Outil", "commands Added Fin",
         })
         {
             Assert.Contains(expected, lines);
         }
 
-        Assert.DoesNotContain(lines, l => l.Contains("Post-installation", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.Contains("Post-installation", StringComparison.Ordinal) || l.Contains("identité", StringComparison.Ordinal));
         Assert.DoesNotContain(files.Files.Where(f => f.Key.Contains("rapport", StringComparison.Ordinal)), f => f.Value.Content.Contains("Secret-42", StringComparison.Ordinal));
         Assert.Equal(result.ReportFile, files.Files.Keys.Single(f => f.EndsWith("Poste.rapport.html", StringComparison.Ordinal)));
     }

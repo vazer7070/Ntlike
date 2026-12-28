@@ -1,4 +1,5 @@
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Reports;
 
 namespace Ntlike.Core.Tests.Linux.Packages;
 
@@ -201,6 +202,31 @@ public class LinuxPackageShellTests
             "asked\tlinux-image-generic\t1", "unused\tlibllvm18\t1", "= une fois",
         ],
         text.TrimEnd().Split('\n'));
+    }
+
+    /// <summary>Un paquet encore là après le retrait a été refusé par le gestionnaire.</summary>
+    [Fact]
+    public void Each_removed_package_has_its_line_in_the_report()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        trial.WithFile("/effect", "asked\tnano\t1\ndependent\tnano-aide\t1\nunused\tlibx\t1\nalone\tsnapd\t1\nidle\tautre\t1\n").WithFile("/reste", "libx\t\t1\nsnapd\t\t1\n");
+
+        var text = Run(string.Empty, $"ntl_removal_report '{trial.In("/effect")}' '{trial.In("/reste")}'; ntl_report components notFound 'a\"b\\c'");
+
+        Assert.Equal(
+            [
+                new ReportEntry("components", ReportStatus.Removed, "nano"),
+                new ReportEntry("components", ReportStatus.Removed, "nano-aide") { Detail = "dépendant d'un paquet retiré" },
+                new ReportEntry("components", ReportStatus.Refused, "libx") { Detail = "devenu inutile" },
+                new ReportEntry("components", ReportStatus.Removed, "snapd"),
+                new ReportEntry("components", ReportStatus.NotFound, "a\"b\\c"),
+            ],
+            text.TrimEnd().Split('\n').Select(ReportEntry.TryParse));
     }
 
     /// <summary>rpm 4 nomme une clé par ses huit derniers chiffres, rpm 6 par son empreinte.</summary>

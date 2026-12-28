@@ -10,7 +10,7 @@ namespace Ntlike.Core.Execution;
 internal static partial class StepReport
 {
     /// <summary>Étapes qui ne répondent à aucune demande, ou dont les lignes sont données ailleurs.</summary>
-    private static readonly string[] Mechanics = [":postsetup.", ":build-identity:", ":packages-remove-last:"];
+    private static readonly string[] Mechanics = [":postsetup.", ":identity:", ":build-identity:", ":packages-remove-last:"];
 
     public static IEnumerable<ReportEntry> Of(PlanStep step)
     {

@@ -186,7 +186,7 @@ public static class BuildReportHtml
             th,td{padding:.28rem .7rem .28rem 0;border-bottom:1px solid #e6e9ed;vertical-align:top;overflow-wrap:anywhere}
             th,td:first-child{overflow-wrap:normal}
             code{font:.82rem Consolas,ui-monospace,monospace}
-            details{border-top:1px solid #d5dae1;padding:.5rem 0}details:last-of-type{border-bottom:1px solid #d5dae1}
+            table+details{margin-top:1.4rem}details{border-top:1px solid #d5dae1;padding:.5rem 0}details:last-of-type{border-bottom:1px solid #d5dae1}
             summary{cursor:pointer;font-weight:600}summary span{font-weight:400;color:#57606a;margin-left:.6rem}
             .ok{color:#17663a}.warn{color:#8a5a00}.bad{color:#b3261e;font-weight:600}
             .ok,.warn,.bad{white-space:nowrap}
