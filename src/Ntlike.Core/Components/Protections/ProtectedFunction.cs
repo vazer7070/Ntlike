@@ -110,8 +110,11 @@ public sealed class ProtectedFunction : CatalogEntry
 /// <summary>Catalogue des fonctions protégeables (<c>protections.json</c>).</summary>
 public sealed class ProtectionCatalog
 {
-    /// <summary>Fonction dont a besoin <see cref="Presets.RemovalLevel.KeepUpdates"/>.</summary>
+    /// <summary>Fonction que garde <see cref="Presets.RemovalLevel.KeepUpdates"/>.</summary>
     public const string Servicing = "servicing";
+
+    /// <summary>Autre fonction que garde <see cref="Presets.RemovalLevel.KeepUpdates"/>.</summary>
+    public const string WindowsUpdate = "windows-update";
 
     private static readonly Lazy<ProtectionCatalog> Embedded = new(() => new ProtectionCatalog(EmbeddedCatalog.Load<ProtectionFile>("protections.json").Entries));
 

@@ -130,6 +130,29 @@ public class EffectiveRemovalsTests
         Assert.Empty(result.Kept);
     }
 
+    /// <summary>« Mises à jour conservées » garde aussi Windows Update, sans protéger les partages dont il se sert.</summary>
+    [Fact]
+    public void KeepUpdates_KeepsWindowsUpdate()
+    {
+        var preset = new Preset
+        {
+            Components = { Level = RemovalLevel.KeepUpdates, RemoveBundles = ["windows-update"], RemovePaths = [@"Windows\System32\wuaueng.dll"], RemoveTasks = [@"\Microsoft\Windows\UpdateOrchestrator\Schedule Scan"] },
+            Services = { Remove = ["BITS", "LanmanWorkstation", "WSearch"] },
+        };
+
+        var result = EffectiveRemovals.Of(preset);
+
+        Assert.Equal(["LanmanWorkstation", "WSearch"], RemovalPatterns.Parse(result.Preset.Services.Remove).Remove);
+        Assert.Empty(RemovalPatterns.Parse(result.Preset.Components.RemovePaths).Remove);
+        Assert.Empty(RemovalPatterns.Parse(result.Preset.Components.RemoveTasks).Remove);
+        Assert.Empty(BundleExpansion.RegistryOperations(result.Preset));
+        Assert.Empty(result.Kept);
+        Assert.Superset(
+            new HashSet<string> { "BITS", "wuauserv", @"Windows\System32\wuaueng.dll", @"\Microsoft\Windows\UpdateOrchestrator\Schedule Scan", @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU : NoAutoUpdate" },
+            result.Excluded.Select(e => e.Name).ToHashSet());
+        Assert.Contains(new ProtectedPattern("Windows Update", "wuauserv"), EffectiveRemovals.PatternsOf(preset, RemovalList.Services));
+    }
+
     /// <summary>Un ensemble que « Natif » ampute ne laisse ni valeur de registre ni service désactivé derrière lui ; un ensemble d'applications reste entier.</summary>
     [Fact]
     public void Native_LeavesOutTheRegistryAndTheDisabledServicesOfACutBundle()

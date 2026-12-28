@@ -194,8 +194,12 @@ et ligne de commande lisent tous ce résultat, donc disent la même chose :
 - les services dont un service protégé dépend sont protégés avec lui ;
 - un service que l'utilisateur désactive lui-même reste désactivé (`NTL-COMP-127`) ;
 - `components.level` écarte des listes entières : « Natif » garde applications, capacités, fonctionnalités, pilotes tiers et tâches
-  désactivées ; « Mises à jour conservées » ajoute fichiers, applications système, tâches et services, sauf ce qu'il faut à la maintenance de
-  Windows (fonction `servicing`) ; ni paquets, ni magasin réduit.
+  désactivées ; « Mises à jour conservées » ajoute fichiers, applications système, tâches et services, sauf les listes propres de `servicing` et
+  `windows-update` (pas les fonctions dont elles dépendent : partages et pare-feu restent supprimables) et, dans l'image, les services dont
+  les leurs dépendent ; ni paquets, ni magasin réduit ;
+- un ensemble que « Natif » ampute (`BundleExpansion.IsCut`) n'écrit pas ses valeurs de registre et ne désactive pas ses services : elles
+  bloqueraient ce qui reste. À « Mises à jour conservées », seules celles qui touchent `windows-update` sont laissées : un ensemble y perd
+  bien ses fichiers et ses services.
 
 Éléments retirés de Windows 11 Entreprise 25H2 (26200.6584) par niveau, calculés sur les listes relevées dans cette image :
 

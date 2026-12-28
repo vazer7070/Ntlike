@@ -402,6 +402,36 @@ public class SystemContentPlannerTests
     }
 
     [Fact]
+    public void KeepUpdates_KeepsTheServicesOfWindowsUpdateAndTheirChain()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        const string services = @"NTLIKE_SYSTEM\ControlSet001\Services\";
+        foreach (var name in new[] { "wuauserv", "RpcSs", "DcomLaunch", "LanmanWorkstation" })
+        {
+            image.AddNumber(services + name, "Type", 32);
+        }
+
+        image.AddList(services + "wuauserv", "DependOnService", "rpcss");
+        image.AddList(services + "RpcSs", "DependOnService", "DcomLaunch");
+
+        var result = image.Run(ProtectedStep(p =>
+        {
+            p.Components.Level = RemovalLevel.KeepUpdates;
+            p.Services.Remove = ["*"];
+        }, "services-remove"));
+
+        Assert.Equal(
+            ["DcomLaunch", "RpcSs", "wuauserv"],
+            result.Registry.Where(l => l.StartsWith(services, StringComparison.Ordinal) && !l.Contains('\t')).Select(l => l[services.Length..]));
+        Assert.Contains("Conservé pour Windows Update : ", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ProtectedTasks_AreNamedInTheOutput()
     {
         if (!OfflineImageHarness.Available)

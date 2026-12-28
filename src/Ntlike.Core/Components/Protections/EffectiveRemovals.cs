@@ -85,7 +85,7 @@ public sealed class EffectiveRemovals
     {
         var source = protections ?? ProtectionCatalog.Default;
         return level == RemovalLevel.KeepUpdates
-            ? new[] { ProtectionCatalog.Servicing }.Select(source.Find).OfType<ProtectedFunction>().ToList()
+            ? new[] { ProtectionCatalog.Servicing, ProtectionCatalog.WindowsUpdate }.Select(source.Find).OfType<ProtectedFunction>().ToList()
             : [];
     }
 
@@ -105,13 +105,15 @@ public sealed class EffectiveRemovals
     }
 
     /// <summary>
-    /// Motifs protégés d'une liste, avec le nom de la fonction : les actions les reçoivent pour dire ce qu'elles conservent.
+    /// Motifs qu'une fonction protégée ou le niveau gardent dans une liste, avec le nom de la fonction : les actions les reçoivent pour dire ce qu'elles conservent.
     /// </summary>
     public static IReadOnlyList<ProtectedPattern> PatternsOf(Preset preset, RemovalList list, ProtectionCatalog? protections = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
         return (protections ?? ProtectionCatalog.Default).Resolve(preset.Components?.Protect)
+            .Concat(FunctionsOf(preset.Components?.Level ?? RemovalLevel.Unlimited, protections))
             .SelectMany(f => Expand(list, f.Of(list)).Select(p => new ProtectedPattern(f.Purpose, p)))
+            .Distinct()
             .ToList();
     }
 

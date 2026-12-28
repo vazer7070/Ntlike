@@ -44,7 +44,9 @@ public sealed class RemovalOutcome
     public bool CanRemove(DependencyItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return item.List is { } list && EffectiveRemovals.Allows(_level, list) && ReasonFor(list, p => RemovalListEditor.Unit(item.Name).Matches(p)) is null;
+        return item.List is { } list && EffectiveRemovals.Allows(_level, list)
+            && !EffectiveRemovals.PatternsOf(Removals.Preset, list).Any(p => RemovalListEditor.Unit(item.Name).Matches(p.Pattern))
+            && ReasonFor(list, p => RemovalListEditor.Unit(item.Name).Matches(p)) is null;
     }
 
     /// <summary>Sort d'une ligne dont <paramref name="asked"/> est le sort demandé.</summary>
