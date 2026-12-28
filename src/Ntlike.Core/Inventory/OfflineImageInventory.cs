@@ -2,6 +2,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Updates;
 
 namespace Ntlike.Core.Inventory;
 
@@ -11,6 +12,7 @@ namespace Ntlike.Core.Inventory;
 /// </summary>
 public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
 {
+    private const string PackageManifests = @"Windows\servicing\Packages\";
     private const int KernelDriver = 0x1;
     private const int FileSystemDriver = 0x2;
     private const int RecognizerDriver = 0x8;
@@ -56,6 +58,7 @@ public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
                     IsHidden = key.GetNumber(CbsPackages.VisibilityValue) is not (null or 1),
                     IsPermanent = key.SubKeyCount > 0 && key.OpenSubKey(CbsPackages.OwnersKey) is not null,
                     InstalledAt = ReadInstallTime(key),
+                    Kb = ReadKb(image.Files, key.Name),
                 });
             }
 
@@ -196,6 +199,36 @@ public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
             Owners = key.GetValue("Owners")?.AsStrings() ?? [],
             HasTriggers = key.OpenSubKey("TriggerInfo") is { SubKeyCount: > 0 },
         };
+    }
+
+    /// <summary>
+    /// Article d'une mise à jour. Une mise à jour cumulative, .NET ou une pile de maintenance ne le porte pas dans son nom : seul son manifeste
+    /// le donne. Les autres paquets, plusieurs milliers, ne sont pas ouverts.
+    /// </summary>
+    private static int? ReadKb(ImageFileTree files, string identity)
+    {
+        if (CbsIdentity.TryParse(identity) is not { IsUpdate: true } package)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (files.FindFile(PackageManifests + identity + ".mum") is { } file)
+            {
+                using var stream = file.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (CbsManifest.TryRead(stream) is { } manifest)
+                {
+                    return manifest.Kb;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Sans manifeste, il reste le numéro du nom.
+        }
+
+        return package.Kb;
     }
 
     private static DateTimeOffset? ReadInstallTime(RegistryHiveKey package)

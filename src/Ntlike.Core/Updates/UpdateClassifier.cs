@@ -100,6 +100,9 @@ public static partial class UpdateClassifier
     /// <summary>Paquets d'activation connus (Windows 10 1909 à 22H2, Windows 11 23H2 et 25H2), reconnus même sans la taille.</summary>
     private static readonly HashSet<int> EnablementPackages = [4517245, 4562830, 5000736, 5003791, 5015684, 5027397, 5054156];
 
+    /// <summary>La mise à jour ne fait qu'activer une version de Windows déjà présente.</summary>
+    internal static bool IsEnablement(int kb) => EnablementPackages.Contains(kb);
+
     private static readonly char[] TokenSeparators = ['-', '_', '.', '~', ' ', '(', ')', '[', ']', '+'];
 
     /// <summary>Indices de type portés par un nom de dossier (comparé sans casse ni séparateurs : « Servicing Stack » = « servicingstack »).</summary>
