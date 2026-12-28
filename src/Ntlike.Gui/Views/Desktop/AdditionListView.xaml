@@ -30,10 +30,10 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <Grid Width="170" Margin="0,0,8,0" Visibility="{Binding HasTemplates, Converter={StaticResource BoolToVisibility}}">
+        <Grid Margin="0,0,8,0" Visibility="{Binding HasTemplates, Converter={StaticResource BoolToVisibility}}">
           <ComboBox ItemsSource="{Binding Templates}" DisplayMemberPath="Label" SelectionChanged="OnTemplateSelected"
                     AutomationProperties.Name="{Binding TemplatesText}" />
-          <TextBlock Text="{Binding TemplatesText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="10,0" IsHitTestVisible="False" />
+          <TextBlock Text="{Binding TemplatesText}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="10,0,34,0" IsHitTestVisible="False" />
         </Grid>
         <Button Style="{StaticResource IconButton}" Content="&#xE74A;" Command="{Binding MoveUpCommand}" ToolTip="Monter (Alt+Haut)" AutomationProperties.Name="Monter" />
         <Button Style="{StaticResource IconButton}" Content="&#xE74B;" Command="{Binding MoveDownCommand}" ToolTip="Descendre (Alt+Bas)" AutomationProperties.Name="Descendre" />
