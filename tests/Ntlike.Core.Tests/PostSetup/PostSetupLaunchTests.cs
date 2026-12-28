@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
@@ -276,8 +277,11 @@ public class PostSetupLaunchTests
         Assert.Equal(["un.ps1"], Calls(sandbox));
         Assert.Empty(sandbox.Launchers);
         Assert.False(sandbox.ResumeRegistered());
-        Assert.Contains($"Déclencheur : {triggers[0]}.", sandbox.Log());
-        Assert.Contains("déjà terminée", string.Join('\n', sandbox.AllLogs()));
+        var logs = string.Join('\n', sandbox.AllLogs());
+
+        // Le journal nomme un seul déclencheur, celui qui a fait la phase ; un autre qui part dit seulement qu'il n'a rien fait.
+        Assert.Equal([triggers[0]], Regex.Matches(sandbox.Log(), @"Déclencheur : (\w+)\.").Select(m => m.Groups[1].Value));
+        Assert.Contains($"La phase système est déjà terminée : rien à faire. Déclencheur {triggers.First(t => t is not "Startup" && t != triggers[0])}.", logs);
     }
 
     [Fact]
@@ -296,6 +300,7 @@ public class PostSetupLaunchTests
         await Task.WhenAll(new[] { "SetupComplete", "PostOobe", "Startup" }.Select(t => Task.Run(() => sandbox.Run(trigger: t))));
 
         Assert.Equal(["un.ps1"], Calls(sandbox));
+        Assert.Single(Regex.Matches(sandbox.Log(), @"Déclencheur : (\w+)\."));
         Assert.Empty(sandbox.Launchers);
     }
 
