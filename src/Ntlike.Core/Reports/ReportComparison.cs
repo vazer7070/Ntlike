@@ -14,7 +14,7 @@ public sealed record ReportComparison(BuildReport A, BuildReport B, IReadOnlyLis
         var entries = new List<ReportDifference>();
         foreach (var section in a.Sections.Concat(b.Sections).Select(s => s.Id).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(ReportSections.Order))
         {
-            Compare(ReportSections.Title(section), Lines(a, section), Lines(b, section), entries);
+            Compare(ReportSections.Title(section), Lines(a, section), Lines(b, section), entries, "non demandé");
         }
 
         // Les images se correspondent par leur nom, sinon par leur rang : une même édition n'a pas toujours le même numéro.
@@ -25,18 +25,18 @@ public sealed record ReportComparison(BuildReport A, BuildReport B, IReadOnlyLis
         return new ReportComparison(a, b, results, entries, images);
     }
 
-    internal static void Compare(string kind, IReadOnlyDictionary<string, string> before, IReadOnlyDictionary<string, string> after, List<ReportDifference> found)
+    internal static void Compare(string kind, IReadOnlyDictionary<string, string> before, IReadOnlyDictionary<string, string> after, List<ReportDifference> found, string? absent = null)
     {
         foreach (var (name, value) in before.Where(p => !after.ContainsKey(p.Key)))
         {
-            found.Add(new ReportDifference(kind, ReportStatus.Removed, name, Empty(value)));
+            found.Add(new ReportDifference(kind, ReportStatus.Removed, name, Empty(value), absent));
         }
 
         foreach (var (name, value) in after)
         {
             if (!before.TryGetValue(name, out var old))
             {
-                found.Add(new ReportDifference(kind, ReportStatus.Added, name, After: Empty(value)));
+                found.Add(new ReportDifference(kind, ReportStatus.Added, name, absent, Empty(value)));
             }
             else if (!string.Equals(old, value, StringComparison.Ordinal))
             {

@@ -233,14 +233,14 @@ internal sealed class ReportCompareCommand(IAnsiConsole console, ReportSource so
             {
                 console.WriteRawLine("  " + difference.Status switch
                 {
-                    ReportStatus.Added => $"+ {difference.Name}{Value(difference.After)}",
-                    ReportStatus.Removed => $"- {difference.Name}{Value(difference.Before)}",
-                    _ => $"~ {difference.Name} : {difference.Before} → {difference.After}",
+                    ReportStatus.Added => $"+ {difference.Name}{Value(difference)}",
+                    ReportStatus.Removed => $"- {difference.Name}{Value(difference)}",
+                    _ => $"~ {difference.Name}{Value(difference)}",
                 });
             }
         }
 
-        static string Value(string? value) => value is null ? string.Empty : $" : {value}";
+        static string Value(ReportDifference difference) => string.Join(" → ", new[] { difference.Before, difference.After }.Where(v => v is not null)) is { Length: > 0 } value ? $" : {value}" : string.Empty;
     }
 }
 

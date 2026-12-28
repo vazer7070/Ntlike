@@ -94,7 +94,7 @@ public sealed partial class BuildReportTests
         var comparison = ReportComparison.Of(a, b);
 
         Assert.False(comparison.IsSame);
-        Assert.Contains(comparison.Entries, d => d is { Kind: "Mises à jour", Status: ReportStatus.Removed, Name: "KB5000001" });
+        Assert.Contains(comparison.Entries, d => d is { Kind: "Mises à jour", Status: ReportStatus.Removed, Name: "KB5000001", After: "non demandé" });
         Assert.Contains(comparison.Entries, d => d is { Kind: "Composants", Status: ReportStatus.Added, Name: "Microsoft.Autre" });
         Assert.Contains(comparison.Images[0].Differences, d => d is { Kind: "Applications", Status: ReportStatus.Added, Name: "Microsoft.Neuve" });
         Assert.Contains(comparison.Results, d => d.Name == "ISO" && d.After is null);

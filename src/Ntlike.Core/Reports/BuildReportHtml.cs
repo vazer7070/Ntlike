@@ -69,7 +69,7 @@ public static class BuildReportHtml
         var page = new Page($"{a} / {b}");
         page.Line($"<header><h1>{Text(a)}<br>{Text(b)}</h1><p class=\"state\">{(comparison.IsSame ? "Identiques" : "Différentes")}</p></header>");
         page.Table("Constructions", ["", a, b, ""], Rows(comparison.Results).Select(r => r[1..]));
-        page.Details("Demandes", Counts(comparison.Entries), ["", "Élément", a, b, ""], Rows(comparison.Entries), isOpen: true);
+        page.Details("Demandes", Number(comparison.Entries.Count), ["", "Élément", a, b], Rows(comparison.Entries).Select(r => r[..^1]), isOpen: true);
         foreach (var image in comparison.Images)
         {
             page.Details(image.Name, Counts(image.Differences), ["", "Élément", a, b, ""], Rows(image.Differences), isOpen: true);
@@ -77,6 +77,7 @@ public static class BuildReportHtml
 
         return page.ToString();
 
+        static string Number(int count) => $"{count.ToString(CultureInfo.InvariantCulture)} différence{(count > 1 ? "s" : string.Empty)}";
         static string Name(BuildReport report) => $"{report.Preset}, {FrenchFormat.DateAndTime(report.Started)}";
         static IEnumerable<string[]> Rows(IEnumerable<ReportDifference> differences) => differences.Select(d => new[] { Text(d.Kind), Text(d.Name), Text(d.Before), Text(d.After), Badge(d.Status) });
     }
