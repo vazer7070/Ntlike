@@ -72,6 +72,7 @@ boîte « Pack de pilotes » (`IDriverPackPicker.PickAsync`), que la page FOG ou
 
 - Vérifié par les tests, sur des catalogues d'exemple et un serveur local : lecture, champs absents, fichier abîmé, cache, choix, empreinte fausse, signature
   refusée, extraction simulée, délai dépassé, construction.
+- **Taille** : celle du catalogue est montrée ; elle n'est contrôlée que sans SHA-256 ni SHA-1, car son unité n'est pas confirmée.
 - **Jamais essayé avec les vrais fichiers** : aucun catalogue ni pack n'a été téléchargé.
 - **Dell** : structure et extraction documentées par Dell ; non confirmés : valeurs d'`osCode`, `Cryptography/Hash`, `size`, `dateTime`, `dellVersion`, code 2,
   packs Windows PE sans modèle.

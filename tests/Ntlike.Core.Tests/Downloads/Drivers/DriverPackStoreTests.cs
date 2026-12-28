@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Drivers;
@@ -90,7 +91,7 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
     [InlineData(false)]
     public async Task Archive_of_unexpected_size_never_replaces_the_destination(bool cached)
     {
-        var pack = await _site.PackAsync(DriverPackSite.DellPack);
+        var pack = (await _site.PackAsync(DriverPackSite.DellPack)) with { Sha256 = null };
         var path = _site.Sandbox.At("previous.exe");
         var original = cached ? DriverPackSite.DellBytes : DownloadSandbox.RandomBytes(44);
         File.WriteAllBytes(path, original);
@@ -101,6 +102,27 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
         Assert.Equal(DownloadErrorKind.SizeMismatch, error.Kind);
         Assert.Equal(original, File.ReadAllBytes(path));
         Assert.Empty(_site.Runner.Programs);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_strong_checksum_wins_over_the_size_of_the_catalog(bool sha1)
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPack);
+        pack = pack with
+        {
+            Size = pack.Size / 1024,
+            Sha256 = sha1 ? null : pack.Sha256,
+            Sha1 = sha1 ? Convert.ToHexString(SHA1.HashData(DriverPackSite.DellBytes)) : null,
+        };
+        var path = _site.Sandbox.At("current.exe");
+
+        await _site.Store.DownloadArchiveAsync(path, pack);
+        await _site.Store.DownloadArchiveAsync(path, pack);
+
+        Assert.Equal(DriverPackSite.DellBytes, File.ReadAllBytes(path));
+        Assert.Equal(1, _site.Server.Hits(pack.Address));
     }
 
     [Fact]

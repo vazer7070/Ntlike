@@ -225,7 +225,10 @@ public sealed class DriverPackStore
     public async Task DownloadArchiveAsync(string destination, DriverPack pack, IProgress<DownloadProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        if (File.Exists(destination) && pack.HasHash && (pack.Size is null || new FileInfo(destination).Length == pack.Size)
+
+        // Aucun catalogue ne garantit l'unité de sa taille : une empreinte SHA suffit, et décide seule.
+        var size = pack.Sha256 is null && pack.Sha1 is null ? pack.Size : null;
+        if (File.Exists(destination) && pack.HasHash && (size is null || new FileInfo(destination).Length == size)
             && await MatchesAsync(destination, pack, progress, cancellationToken).ConfigureAwait(false))
         {
             return;
@@ -235,7 +238,7 @@ public sealed class DriverPackStore
         {
             Address = pack.Address,
             Destination = destination,
-            Size = pack.Size,
+            Size = size,
             Sha256 = pack.Sha256,
             Sha1 = pack.Sha1,
         };
