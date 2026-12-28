@@ -363,7 +363,7 @@ public sealed class MediaScriptBehaviorTests : IDisposable
     }
 
     private (PwshResult Result, string Iso) RunCreateIso(
-        int exitCode, Action<OutputOptions>? configure = null, bool withBios = true, bool previous = true, string output = "ISO")
+        int exitCode, Action<OutputOptions>? configure = null, bool withBios = true, bool previous = true, string output = "ISO", Func<string, string>? edit = null)
     {
         CreateFile("media/sources/install.wim", "WIM");
         CreateFile("media/efi/microsoft/boot/efisys.bin", "EFISYS");
@@ -408,7 +408,7 @@ public sealed class MediaScriptBehaviorTests : IDisposable
             new FakeTools { OscdimgPath = oscdimg });
         var step = MediaPlanner.CreateIso(context).Single(s => s.Id.Contains(":iso.create:", StringComparison.Ordinal));
         var script = step.Actions.OfType<PowerShellAction>().Single().Script;
-        var result = PwshRunner.Run(script, new Dictionary<string, string>
+        var result = PwshRunner.Run(edit?.Invoke(script) ?? script, new Dictionary<string, string>
         {
             ["NTL_FAKE_ARGS"] = PathOf("oscdimg-args.txt"),
             ["NTL_FAKE_OUTPUT"] = output,
@@ -492,6 +492,92 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         Assert.True(success.Succeeded, success.Output);
         Assert.Equal("ISO", File.ReadAllText(iso));
         Assert.Equal([iso], Directory.GetFiles(PathOf("out")));
+    }
+
+    [UnixPowerShellFact]
+    public void CreateIso_LockedPreviousIsoStopsBeforeBuilding()
+    {
+        CreateFile("out/Poste Bureau.iso", "ANCIEN");
+        using (new FileStream(PathOf("out", "Poste Bureau.iso"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var (result, iso) = RunCreateIso(exitCode: 0, previous: false);
+
+            Assert.False(result.Succeeded);
+            Assert.Contains("ouvert ou monté", result.Output, StringComparison.Ordinal);
+            Assert.False(File.Exists(PathOf("oscdimg-args.txt")));
+            Assert.Equal([iso], Directory.GetFiles(PathOf("out")));
+        }
+
+        Assert.Equal("ANCIEN", File.ReadAllText(PathOf("out", "Poste Bureau.iso")));
+    }
+
+    [UnixPowerShellFact]
+    public void CreateIso_ReplacesAReadOnlyIsoAndTheRestOfAnInterruptedBuild()
+    {
+        CreateFile("out/Poste Bureau.iso", "ANCIEN");
+        CreateFile("out/Poste Bureau.iso.partial.iso", "INTERROMPU");
+        File.SetAttributes(PathOf("out", "Poste Bureau.iso"), FileAttributes.ReadOnly);
+
+        var (result, iso) = RunCreateIso(exitCode: 0, previous: false);
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal("ISO", File.ReadAllText(iso));
+        Assert.Equal(iso + ".partial.iso", File.ReadAllLines(PathOf("oscdimg-args.txt"))[^1]);
+        Assert.Equal([iso], Directory.GetFiles(PathOf("out")));
+    }
+
+    /// <summary>File.Replace refusé (droits d'un partage) : l'ancien ISO est supprimé, le nouveau prend son nom.</summary>
+    [UnixPowerShellFact]
+    public void CreateIso_FallsBackToDeleteAndMove()
+    {
+        var (result, iso) = RunCreateIso(exitCode: 0, edit: s => Refuse(s, "Replace"));
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal("ISO", File.ReadAllText(iso));
+        Assert.Equal([iso], Directory.GetFiles(PathOf("out")));
+    }
+
+    [UnixPowerShellFact]
+    public void CreateIso_KeepsTheFinishedIsoWhenThePreviousOneCannotBeReplaced()
+    {
+        CreateFile("out/Poste Bureau (2).iso", "AUTRE");
+
+        var (result, iso) = RunCreateIso(exitCode: 0, edit: s => Refuse(Refuse(s, "Replace"), "Delete"));
+
+        Assert.False(result.Succeeded);
+        var kept = PathOf("out", "Poste Bureau (3).iso");
+        Assert.Contains(kept, result.Output.ReplaceLineEndings(string.Empty), StringComparison.Ordinal);
+        Assert.Equal("ISO", File.ReadAllText(kept));
+        Assert.Equal("ANCIEN", File.ReadAllText(iso));
+        Assert.Equal("AUTRE", File.ReadAllText(PathOf("out", "Poste Bureau (2).iso")));
+        Assert.Equal(3, Directory.GetFiles(PathOf("out")).Length);
+    }
+
+    [UnixPowerShellFact]
+    public void CreateIso_ShortFreeSpaceMentionsThePreviousIso()
+    {
+        static string Full(string script)
+        {
+            var edited = script.Replace("if ($NtlIsoDirectory -match '^[A-Za-z]:')", "if ($true)", StringComparison.Ordinal)
+                .Replace("New-Object System.IO.DriveInfo ($NtlIsoDirectory.Substring(0, 1))", "[pscustomobject]@{ Name = 'D:'; AvailableFreeSpace = 0 }", StringComparison.Ordinal);
+            Assert.NotEqual(script, edited);
+            return edited;
+        }
+
+        Assert.Contains("supprimez-le", RunCreateIso(exitCode: 0, edit: Full).Result.Output, StringComparison.Ordinal);
+        File.Delete(PathOf("out", "Poste Bureau.iso"));
+        var first = RunCreateIso(exitCode: 0, previous: false, edit: Full).Result.Output;
+        Assert.Contains("Espace libre probablement insuffisant", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("supprimez-le", first, StringComparison.Ordinal);
+    }
+
+    /// <summary>Remplace l'appel de System.IO.File de Complete-NtlikeIso par un refus d'accès.</summary>
+    private static string Refuse(string script, string method)
+    {
+        var start = script.IndexOf("function Complete-NtlikeIso", StringComparison.Ordinal);
+        var call = script.IndexOf("[System.IO.File]::" + method + "(", start, StringComparison.Ordinal);
+        Assert.True(start > 0 && call > start);
+        return script[..call] + "throw 'accès refusé' #" + script[call..];
     }
 
     [UnixPowerShellFact]

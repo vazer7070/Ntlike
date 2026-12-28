@@ -538,6 +538,9 @@ public static class MediaPlanner
             ("Notes", c.Notes))).ToList();
         var mode = settings.Mode == IsoBootMode.BiosAndUefi ? "BIOS et UEFI" : "UEFI";
         var tool = oscdimg is null ? "IMAPI2" : "oscdimg";
+
+        // Nom fixe : le reste d'une création interrompue est remplacé par la suivante. Extension .iso gardée pour oscdimg.
+        var partial = isoPath + ".partial.iso";
         return new PlanStep
         {
             Id = context.StepId("iso.create"),
@@ -557,6 +560,7 @@ public static class MediaPlanner
                     "CreateIso.ps1",
                     ("NtlMedia", mediaRoot),
                     ("NtlIsoPath", isoPath),
+                    ("NtlPartialIso", partial),
                     ("NtlSourceIso", context.SourceKind == SourceKind.Iso ? context.Request.SourcePath.Trim() : string.Empty),
                     ("NtlOscdimg", oscdimg ?? string.Empty),
                     ("NtlLabel", label),
@@ -564,6 +568,7 @@ public static class MediaPlanner
                     ("NtlSplitImage", context.Preset.Output.SplitImage),
                     ("NtlCandidates", values)),
             ],
+            Finally = [new DeletePathAction(partial) { Recurse = false, Description = "ISO incomplet" }],
         };
     }
 
