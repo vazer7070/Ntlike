@@ -201,8 +201,9 @@ public sealed class MediaPreparer(IDismService dism)
             throw;
         }
 
-        if (isReplacing)
+        if (replace)
         {
+            // Aussi l'ancien support d'un remplacement coupé entre ses deux renommages.
             TryDeleteFolder(replaced);
         }
     }

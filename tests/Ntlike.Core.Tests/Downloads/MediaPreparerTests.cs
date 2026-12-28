@@ -169,6 +169,17 @@ public sealed class MediaPreparerTests : IDisposable
     }
 
     [Fact]
+    public async Task Replacement_cut_between_its_two_renames_leaves_no_hidden_backup()
+    {
+        Directory.CreateDirectory(_media + MediaPreparer.ReplacedExtension);
+
+        await new MediaPreparer(_dism).PrepareAsync(_esd, _media, replace: true);
+
+        Assert.True(File.Exists(Path.Combine(_media, "sources", "install.wim")));
+        Assert.False(Directory.Exists(_media + MediaPreparer.ReplacedExtension));
+    }
+
+    [Fact]
     public async Task Invalid_input_does_not_clean_a_work_folder_that_was_never_claimed()
     {
         var leftover = Directory.CreateDirectory(_media + MediaPreparer.WorkExtension);
