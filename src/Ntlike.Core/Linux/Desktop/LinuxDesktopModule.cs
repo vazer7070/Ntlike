@@ -306,7 +306,7 @@ public sealed partial class LinuxDesktopModule : LinuxModule
     }
 
     /// <summary>Image d'un compte, vue par les étapes : chemin dans le système, ou entrée ajoutée à <paramref name="inputs"/>.</summary>
-    internal static string UserPicture(LinuxPlanContext context, string picture, string name, string property, List<LinuxInput> inputs, string missing = "NTL-LDSK-001")
+    internal static string UserPicture(LinuxPlanContext context, string picture, string name, string property, List<LinuxInput> inputs)
     {
         if (IsInImage(picture))
         {
@@ -314,7 +314,7 @@ public sealed partial class LinuxDesktopModule : LinuxModule
         }
 
         // L'extension aide les outils qui réduisent l'image.
-        var input = Input(context, name + Path.GetExtension(FileName(picture)).ToLowerInvariant(), picture, property, missing);
+        var input = Input(context, name + Path.GetExtension(FileName(picture)).ToLowerInvariant(), picture, property);
         inputs.Add(input);
         return input.Name;
     }
@@ -384,12 +384,12 @@ public sealed partial class LinuxDesktopModule : LinuxModule
     private static bool HasSettings(LinuxDesktopOptions options) =>
         options is { Wallpaper: not null } or { LockScreen: not null } or { LoginScreen: not null } or { UserPicture: not null } or { Dark: not null } or { Theme: not null } or { IconTheme: not null } or { Favorites: not null } or { AutoLogin: not null } or { Session: not null };
 
-    private static LinuxInput Input(LinuxPlanContext context, string name, string path, string property, string missing = "NTL-LDSK-001")
+    private static LinuxInput Input(LinuxPlanContext context, string name, string path, string property)
     {
         var source = context.HostPath(path);
         if (context.IsFirstTarget && HostInputs.IsMissing(context.Common, source))
         {
-            context.Common.AddIssue(IssueSeverity.Error, missing, $"Introuvable : {source}", property);
+            context.Common.AddIssue(IssueSeverity.Error, "NTL-LDSK-001", $"Introuvable : {source}", property);
         }
 
         return new LinuxInput(name, source);

@@ -404,7 +404,7 @@ public sealed partial class LinuxIdentityModule : LinuxModule
             var index = context.Options.Identity.Accounts.IndexOf(account);
             if (!string.IsNullOrWhiteSpace(account.Picture))
             {
-                var picture = LinuxDesktopModule.UserPicture(context, account.Picture, "face-" + Number(index + 1), PresetPath.Index(Root + ".accounts", index) + ".picture", inputs, "NTL-LSYS-125");
+                var picture = LinuxDesktopModule.UserPicture(context, account.Picture, "face-" + Number(index + 1), PresetPath.Index(Root + ".accounts", index) + ".picture", inputs);
                 body.Add($"if ntl_desktop_face {LinuxShell.Quote(picture)} \"$folder/face\"; then ntl_desktop_face_user \"$folder/face\" {LinuxShell.Quote(account.Name)}; fi");
                 lines.Add($"{account.Name} : {account.Picture}");
             }

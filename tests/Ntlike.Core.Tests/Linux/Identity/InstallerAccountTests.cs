@@ -334,6 +334,15 @@ public sealed class InstallerAccountTests
         Assert.DoesNotContain(Issues(image, With(name)), i => i.Code == "NTL-LSYS-122");
     }
 
+    /// <summary>Fichier absent de l'ordinateur : une seule erreur, sur le compte dont c'est l'image.</summary>
+    [Fact]
+    public void Missing_picture_is_told_on_its_account()
+    {
+        var missing = Issues("serveur", l => l.Identity.Accounts.AddRange([new() { Name = "paul" }, new() { Name = "eleve", Picture = "/travail/absente.png" }]))
+            .Where(i => i.Code == "NTL-LDSK-001");
+        Assert.Equal("linux.identity.accounts[1].picture", Assert.Single(missing).Path);
+    }
+
     private static LinuxOptions Options(Action<LinuxOptions> change)
     {
         var options = new LinuxOptions();
