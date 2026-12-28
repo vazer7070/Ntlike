@@ -78,7 +78,8 @@ Appelée après la mise à jour de `boot.wim` et l'écriture du fichier de répo
    `.iso` est ajouté.
 4. Sont refusés (NTL-ISO-007) : les caractères interdits, les noms réservés (`CON`, `COM1`…) et un point ou une espace
    finale. Sont aussi refusés un ISO situé dans le support (NTL-ISO-005) et un ISO identique à l'ISO source
-   (NTL-ISO-006).
+   (NTL-ISO-006). `WinPath.ComparisonPath` compare les deux chemins comme Windows : `.` et `..`, préfixes `\\?\` et `\\.\`,
+   points et espaces finaux.
 5. Nom par défaut : `SanitizeFileName` remplace les caractères interdits par `_`, limite le nom à 100 caractères et
    ajoute `_` après un nom réservé. Exemple : `com1.preset` devient `com1_.preset`.
 
