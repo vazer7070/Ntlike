@@ -258,23 +258,24 @@ public class NetworkKitPlannerTests
     }
 
     [Theory]
-    [InlineData(TargetDiskChoice.Number, false, "")]
-    [InlineData(TargetDiskChoice.Only, false, "WinPE-WMI WinPE-Scripting")]
-    [InlineData(TargetDiskChoice.NvmeThenSsd, false, "WinPE-WMI WinPE-NetFx WinPE-Scripting WinPE-PowerShell WinPE-StorageWMI")]
-    [InlineData(TargetDiskChoice.Number, true, "WinPE-WMI WinPE-NetFx WinPE-Scripting WinPE-PowerShell WinPE-StorageWMI")]
-    public void DiskRule_AddsOnlyTheComponentsItNeeds(TargetDiskChoice choice, bool keep, string expected)
+    [InlineData(TargetDiskChoice.Number, false, "", "")]
+    [InlineData(TargetDiskChoice.Only, false, "", "WinPE-WMI WinPE-Scripting")]
+    [InlineData(TargetDiskChoice.Only, false, "S4EWNX0M123456", "WinPE-WMI WinPE-NetFx WinPE-Scripting WinPE-PowerShell WinPE-StorageWMI")]
+    [InlineData(TargetDiskChoice.NvmeThenSsd, false, "", "WinPE-WMI WinPE-NetFx WinPE-Scripting WinPE-PowerShell WinPE-StorageWMI")]
+    [InlineData(TargetDiskChoice.Number, true, "", "WinPE-WMI WinPE-NetFx WinPE-Scripting WinPE-PowerShell WinPE-StorageWMI")]
+    public void DiskRule_AddsOnlyTheComponentsItNeeds(TargetDiskChoice choice, bool keep, string serial, string expected)
     {
-        void Rule(NetworkDeployOptions n) => n.TargetDisk = new() { Choice = choice, KeepOtherPartitions = keep };
+        void Rule(NetworkDeployOptions n) => n.TargetDisk = new() { Choice = choice, KeepOtherPartitions = keep, SerialNumbers = [serial] };
         var context = Deploy.Global(KitPreset(Rule), tools: FakeAdkTools.Full);
         var steps = Plan(context);
         var packages = steps.Named("net-kit-components").SelectMany(s => s.Actions).OfType<RunProcessAction>().Select(a => a.Arguments).Where(a => !a.Contains("en-us", StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries), packages.Select(p => p.Split(@"WinPE_OCs\")[1].Split(".cab")[0]));
         Assert.Contains("RuleChoice = \"" + (choice switch { TargetDiskChoice.Only => "only", TargetDiskChoice.NvmeThenSsd => "nvme", _ => "number" }) + "\"", steps.OutputFile(Share + @"\Scripts\disks.vbs").Content, StringComparison.Ordinal);
 
-        // Le boot.wim du support ne reçoit rien : ce que la règle y perd est dit.
+        // Le boot.wim du support ne reçoit rien : ce que la règle y perd est dit. diskpart y lit les partitions à garder.
         var media = Deploy.Global(KitPreset(Rule));
         _ = Plan(media);
-        Assert.Equal(expected.Contains("Storage", StringComparison.Ordinal), media.Codes(IssueSeverity.Warning).Contains(NetworkKitIssueCodes.DiskRuleNeedsStorage));
+        Assert.Equal(choice == TargetDiskChoice.NvmeThenSsd || serial.Length > 0, media.Codes(IssueSeverity.Warning).Contains(NetworkKitIssueCodes.DiskRuleNeedsStorage));
     }
 
     [Fact]

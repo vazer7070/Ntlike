@@ -75,7 +75,20 @@ public sealed class TargetDiskScriptTests
                 DiskScriptRunner.Run(Only, [disk]),
                 reason.Length == 0 ? TargetDiskScript.CodeChosen : TargetDiskScript.CodeConfirm,
                 "Disque 0 retenu : seul disque qui convient" + reason);
+
+            // Le boot.wim des supports n'a pas l'inventaire du stockage : diskpart donne le type des partitions.
+            if (disk.Partitions.Count > 0)
+            {
+                Expect(DiskScriptRunner.Run(Only, [disk], storage: false), TargetDiskScript.CodeConfirm, "Disque 0 retenu : seul disque qui convient" + reason);
+            }
         }
+
+        var smallest = new TargetDiskOptions { Choice = TargetDiskChoice.Smallest };
+        var pool = new FakeDisk(1, "WDC", 500) { Partitions = [new(1, 0.016, FakePartition.Msr), new(2, 499, "{e75caf8f-f680-4cee-afa3-b001e56efc2d}")] };
+        Expect(DiskScriptRunner.Run(smallest, [new FakeDisk(0, "Seagate", 1000), pool], storage: false), 11, "Disque 1 retenu : le plus petit, membre d'un espace de stockage");
+        Expect(DiskScriptRunner.Run(Only, [Disk with { Partitions = Installed }], storage: false), 10, "Disque 0 retenu : seul disque qui convient");
+        Expect(DiskScriptRunner.Run(Only, [Disk with { Partitions = Installed }], storage: false, diskpart: false), 11, "Disque 0 retenu : seul disque qui convient, types de partitions illisibles");
+        Expect(DiskScriptRunner.Run(Only, [Disk], storage: false, diskpart: false), 10, "Disque 0 retenu : seul disque qui convient");
     }
 
     [CscriptFact]
@@ -142,7 +155,12 @@ public sealed class TargetDiskScriptTests
     [CscriptFact]
     public void Keep_RemakesWindowsOnly()
     {
-        var result = DiskScriptRunner.Run(Keep, [Disk with { Partitions = Installed }]);
+        KeepsTheData(DiskScriptRunner.Run(Keep, [Disk with { Partitions = Installed }]));
+        KeepsTheData(DiskScriptRunner.Run(Keep, [Disk with { Partitions = Installed }], storage: false));
+    }
+
+    private static void KeepsTheData(DiskScriptResult result)
+    {
         Expect(result, 10, "Disque 0 retenu : seul disque qui convient, partitions gardees : 5 D:");
         Assert.Equal("DISK=0\r\nKEEP=1\r\n", result.Disk);
         Assert.Equal(
@@ -193,12 +211,17 @@ public sealed class TargetDiskScriptTests
         ];
         foreach (var (partitions, uefi, required, why) in cases)
         {
-            var result = DiskScriptRunner.Run(Keep, [Disk with { Partitions = partitions }], requiredGb: required, uefi: uefi);
-            Expect(result, 11, "Disque 0 retenu : seul disque qui convient. Partitions a garder non reconnues, " + why + All);
-            Assert.Equal("DISK=0\r\n", result.Disk);
+            foreach (var storage in new[] { true, false })
+            {
+                var result = DiskScriptRunner.Run(Keep, [Disk with { Partitions = partitions }], requiredGb: required, uefi: uefi, storage: storage);
+                Expect(result, 11, "Disque 0 retenu : seul disque qui convient. Partitions a garder non reconnues, " + why + All);
+                Assert.Equal("DISK=0\r\n", result.Disk);
+            }
         }
 
-        Assert.Equal(11, DiskScriptRunner.Run(Keep, [Disk with { Partitions = Installed }], storage: false).Code);
+        var unread = DiskScriptRunner.Run(Keep, [Disk with { Partitions = Installed }], storage: false, diskpart: false);
+        Expect(unread, 11, "Disque 0 retenu : seul disque qui convient, types de partitions illisibles. Partitions a garder non reconnues, types de partitions illisibles" + All);
+        Assert.StartsWith("select disk 0\r\nclean\r\n", unread.Partition, StringComparison.Ordinal);
     }
 
     [CscriptFact]
@@ -210,9 +233,12 @@ public sealed class TargetDiskScriptTests
             new(2, 100) { Mbr = 7, Letter = "C", Windows = true, Type = "Installable File System" },
             new(3, 200) { Mbr = 7, Letter = "D", Type = "Installable File System" },
         ];
-        var result = DiskScriptRunner.Run(Keep, [Disk with { IsMbr = true, Partitions = partitions }], uefi: false);
-        Expect(result, 10, "Disque 0 retenu : seul disque qui convient, partitions gardees : 3 D:");
-        Assert.StartsWith("select disk 0\r\nselect partition 1\r\nassign letter=\"S\"\r\nselect partition 2\r\nassign letter=\"W\"\r\n", result.Partition, StringComparison.Ordinal);
+        foreach (var storage in new[] { true, false })
+        {
+            var result = DiskScriptRunner.Run(Keep, [Disk with { IsMbr = true, Partitions = partitions }], uefi: false, storage: storage);
+            Expect(result, 10, "Disque 0 retenu : seul disque qui convient, partitions gardees : 3 D:");
+            Assert.StartsWith("select disk 0\r\nselect partition 1\r\nassign letter=\"S\"\r\nselect partition 2\r\nassign letter=\"W\"\r\n", result.Partition, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>L'essai sous Hyper-V ne se lance qu'à la demande : sa syntaxe est contrôlée ici.</summary>

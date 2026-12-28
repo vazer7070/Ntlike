@@ -8,11 +8,23 @@ Const CodeAsk = 12
 Const CodeStop = 13
 
 Dim Fso, Disks, Letters, WorkFolder, PartFile, SourceDrive, NeedGb, Asked, Divergent
-Dim Outcome, Picked, Reason, KeepLines, KeepNote, KeepRecovery
+Dim Outcome, Picked, Reason, KeepLines, KeepNote, KeepRecovery, Partitions, PartitionLetters
+
+Class DiskPartition
+  Public DiskNumber
+  Public PartitionNumber
+  Public DriveLetter
+  Public GptType
+  Public MbrType
+  Public IsActive
+  Public Size
+  Public Offset
+End Class
 
 Set Fso = CreateObject("Scripting.FileSystemObject")
 Set Disks = CreateObject("Scripting.Dictionary")
 Set Letters = CreateObject("Scripting.Dictionary")
+Set PartitionLetters = CreateObject("Scripting.Dictionary")
 WorkFolder = WScript.Arguments(0)
 PartFile = WScript.Arguments(1)
 SourceDrive = UCase(Left(WScript.Arguments(2), 2))
@@ -311,16 +323,120 @@ Sub ReadDisks
     Next
   End If
 
-  items = Instances("root\Microsoft\Windows\Storage", "MSFT_Partition")
-  If Not IsNull(items) Then
-    For Each x In items
-      If Disks.Exists(CLng(x.DiskNumber)) Then ReadPartitionKind Disks(CLng(x.DiskNumber)), x
-    Next
-  End If
-
   ReadLetters
+  Partitions = Instances("root\Microsoft\Windows\Storage", "MSFT_Partition")
+  If IsNull(Partitions) Then ReadPartitions
+  For Each x In Partitions
+    If Disks.Exists(CLng(x.DiskNumber)) Then ReadPartitionKind Disks(CLng(x.DiskNumber)), x
+  Next
   ReadSource
 End Sub
+
+' Sans WinPE-StorageWMI, le type de chaque partition vient de diskpart, sa taille et sa lettre de WMI.
+Sub ReadPartitions
+  Dim all, known, number, d, found, x, w
+  Set all = CreateObject("Scripting.Dictionary")
+  known = Instances("root\cimv2", "Win32_DiskPartition")
+  If IsNull(known) Then known = Array()
+  For Each number In Disks.Keys
+    Set d = Disks(number)
+    If d("size") > 0 And (RuleUsb Or Not d("removable")) Then
+      found = DiskpartPartitions(number)
+      If UBound(found) + 1 > d("partitions") Then
+        d("partitions") = UBound(found) + 1
+      ElseIf UBound(found) < 0 And d("partitions") > 0 Then
+        AddConcern d, "types de partitions illisibles"
+      End If
+      For Each x In found
+        If x.GptType <> "" Then d("gpt") = True
+        If x.GptType = "" And x.MbrType = "" Then AddConcern d, "types de partitions illisibles"
+        For Each w In known
+          If CLng(w.DiskIndex) = number And Text(w.StartingOffset) = x.Offset Then
+            x.Size = Text(w.Size)
+            x.IsActive = w.BootPartition
+            If PartitionLetters.Exists(Text(w.DeviceID)) Then x.DriveLetter = PartitionLetters(Text(w.DeviceID))
+          End If
+        Next
+        all.Add all.Count, x
+      Next
+    End If
+  Next
+  Partitions = all.Items
+End Sub
+
+' Les libelles suivent la langue de WinPE : seuls comptent les numeros, le type (GUID, ou deux chiffres hexadecimaux) et le decalage.
+Function DiskpartPartitions(number)
+  Dim list, line, commands, rows, x, index, value_
+  Set list = CreateObject("Scripting.Dictionary")
+  commands = "select disk " & number
+  rows = False
+  For Each line In Split(Diskpart(commands & vbCrLf & "list partition"), vbLf)
+    line = Trim(Replace(line, vbCr, ""))
+    If Left(line, 3) = "---" Then
+      rows = True
+    ElseIf line = "" Then
+      rows = False
+    ElseIf rows And First(line, "^\D*(\d+)\s") <> "" Then
+      Set x = New DiskPartition
+      x.DiskNumber = number
+      x.PartitionNumber = CLng(First(line, "^\D*(\d+)\s"))
+      x.GptType = ""
+      x.MbrType = ""
+      x.IsActive = False
+      x.Offset = ""
+      list.Add list.Count, x
+      commands = commands & vbCrLf & "select partition " & x.PartitionNumber & vbCrLf & "detail partition"
+    End If
+  Next
+  If list.Count > 0 Then
+    index = -1
+    For Each line In Split(Diskpart(commands), vbLf)
+      line = Trim(Replace(line, vbCr, ""))
+      value_ = First(line, "^[^:]*:\s*\{?([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\}?$")
+      If value_ <> "" Then
+        index = index + 1
+        If index < list.Count Then list(index).GptType = "{" & LCase(value_) & "}"
+      ElseIf First(line, "^[^:]*:\s*([0-9A-F]{2})$") <> "" Then
+        index = index + 1
+        If index < list.Count Then list(index).MbrType = CLng("&H" & First(line, "^[^:]*:\s*([0-9A-F]{2})$"))
+      ElseIf index >= 0 And index < list.Count And First(line, "^[^:]*:\s*(\d+)$") <> "" Then
+        list(index).Offset = First(line, "^[^:]*:\s*(\d+)$")
+      End If
+    Next
+    If index + 1 <> list.Count Then
+      For Each x In list.Items
+        x.GptType = ""
+        x.MbrType = ""
+      Next
+    End If
+  End If
+  DiskpartPartitions = list.Items
+End Function
+
+Function First(line, pattern)
+  Dim expression, found
+  First = ""
+  Set expression = New RegExp
+  expression.Pattern = pattern
+  Set found = expression.Execute(line)
+  If found.Count > 0 Then First = found(0).SubMatches(0)
+End Function
+
+Function Diskpart(commands)
+  Dim path, file
+  Diskpart = ""
+  On Error Resume Next
+  path = WorkFolder & "\read"
+  Set file = Fso.CreateTextFile(path & ".txt", True)
+  file.WriteLine commands
+  file.Close
+  CreateObject("WScript.Shell").Run "cmd.exe /c diskpart.exe /s """ & path & ".txt"" >""" & path & ".out""", 0, True
+  Set file = Fso.OpenTextFile(path & ".out", 1)
+  Diskpart = file.ReadAll
+  file.Close
+  Fso.DeleteFile path & ".txt"
+  Fso.DeleteFile path & ".out"
+End Function
 
 Function AdapterSerial(x)
   AdapterSerial = ""
@@ -350,6 +466,7 @@ Sub ReadLetters
     letter = UCase(Left(Between(x.Dependent, "DeviceID=""", """"), 2))
     If IsNumeric(number) And Len(letter) = 2 Then
       Letters(letter) = CLng(number)
+      PartitionLetters(Between(x.Antecedent, "DeviceID=""", """")) = letter
       If Disks.Exists(CLng(number)) Then
         Set d = Disks(CLng(number))
         d("letters") = Trim(d("letters") & " " & letter)
@@ -581,14 +698,9 @@ Sub CheckKeep
 End Sub
 
 Function PlanKeep(d)
-  Dim items, x, letter, kind, mbr, uefi, system, windows, recovery, recoveries, systems, count, size
+  Dim x, letter, kind, mbr, uefi, system, windows, recovery, recoveries, systems, count, size
   KeepNote = ""
   uefi = IsUefi
-  items = Instances("root\Microsoft\Windows\Storage", "MSFT_Partition")
-  If IsNull(items) Then
-    PlanKeep = "WinPE-StorageWMI absent"
-    Exit Function
-  End If
   If d("concern") <> "" Then
     PlanKeep = d("concern")
     Exit Function
@@ -600,7 +712,7 @@ Function PlanKeep(d)
   systems = 0
   recoveries = 0
   count = 0
-  For Each x In items
+  For Each x In Partitions
     If CLng(x.DiskNumber) = d("number") Then
       letter = LetterOf(x)
       kind = LCase(Text(x.GptType))

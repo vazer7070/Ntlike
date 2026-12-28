@@ -86,6 +86,19 @@ public static class TargetDiskText
         return string.Join(", ", parts);
     }
 
+    /// <summary>
+    /// Ce que la règle ne reconnaît pas sans WinPE-StorageWMI, absent du boot.wim des supports Windows ; null si elle s'en passe. Les
+    /// types de partitions sont alors lus par diskpart.
+    /// </summary>
+    internal static (string Message, string? Detail)? WithoutStorage(TargetDiskOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return TargetDiskRule.Patterns(options.SerialNumbers).Count > 0
+            ? ("Sans WinPE-StorageWMI, le numéro de série d'un NVMe peut différer : le disque sera alors demandé.", "Numéro alors lu, à ajouter à la règle : Get-CimInstance Win32_DiskDrive | Select-Object Model, SerialNumber.")
+            : options.Choice == TargetDiskChoice.NvmeThenSsd ? ("Sans WinPE-StorageWMI, un SSD SATA n'est pas reconnu : faute de NVMe, le disque sera demandé.", null)
+            : null;
+    }
+
     /// <summary>Taille minimale ou maximale impossible ; null si elles conviennent.</summary>
     public static string? SizeProblem(TargetDiskOptions options)
     {
