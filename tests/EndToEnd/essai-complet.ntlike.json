@@ -441,7 +441,10 @@
     "waitForNetwork": true,
     "networkTimeoutSeconds": 180,
     "cleanupAnswerFiles": true,
-    "deletePayloadWhenDone": true
+    "deletePayloadWhenDone": true,
+    "report": {
+      "enabled": true
+    }
   },
   "bootImage": {
     "enabled": true,

@@ -85,7 +85,7 @@ public sealed partial class FogPublisher
     {
         var bytes = report.Items.Any(i => i is { Kind: FogPublishKind.WinPE, Outcome: FogPublishOutcome.Created }) ? WinPEBytes : 0;
         var created = report.Items.Where(i => i is { Kind: FogPublishKind.Snapin, Outcome: FogPublishOutcome.Created }).Select(i => i.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        bytes += FogSnapinPackage.List(_inputs.CreateContext(_preset), _inputs.Expand).Where(p => created.Contains(p.Name)).Sum(Size);
+        bytes += FogSnapinPackage.Published(_inputs.CreateContext(_preset), _inputs.Expand).Where(p => created.Contains(p.Name)).Sum(Size);
         if (_session is null || bytes == 0)
         {
             return;

@@ -379,6 +379,11 @@ internal abstract class FogCommand<TSettings>(IAnsiConsole console, ErrorConsole
     public sealed override async Task<int> ExecuteAsync(CommandContext context, TSettings settings, CancellationToken cancellationToken)
     {
         BeforeConnection(settings);
+        if (await WithoutServerAsync(settings, cancellationToken).ConfigureAwait(false) is { } result)
+        {
+            return result;
+        }
+
         using var connection = await connector.ConnectAsync(settings, AllowAnonymous, Prompts, Errors.WriteWarning, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -402,6 +407,9 @@ internal abstract class FogCommand<TSettings>(IAnsiConsole console, ErrorConsole
     protected virtual void BeforeConnection(TSettings settings)
     {
     }
+
+    /// <summary>Résultat d'une commande qui n'a pas besoin du serveur ; null s'il faut s'y connecter.</summary>
+    protected virtual Task<int?> WithoutServerAsync(TSettings settings, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
 
     protected abstract Task<int> RunAsync(FogConnection connection, TSettings settings, CancellationToken cancellationToken);
 

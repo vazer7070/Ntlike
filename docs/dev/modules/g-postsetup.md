@@ -39,6 +39,7 @@ PostSetupPlanner.Apply(context)                 Déclencheur choisi (SYSTEM, § 
 | `Windows\Setup\NTLike\Scripts\FirstLogon.ps1` | Phase FirstLogon (premier utilisateur). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1` | Phase EveryUserFirstLogon (Active Setup, chaque utilisateur). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\Deferred.ps1` | Éléments reportés et suppression différée des fichiers de réponses. | UTF-8 avec BOM |
+| `Windows\Setup\NTLike\Report\Report.ps1` | Rapport de l'ordinateur (`f-deployment.md`, § 3.5 bis) ; reste sur le poste. | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\Custom\NN-nom.ps1/.cmd` | Scripts personnalisés du preset (y compris un script sensible des phases d'ouverture de session). | selon le script |
 | `Windows\Setup\NTLike\Scripts\Secrets\…` | Scripts sensibles de la phase SetupComplete et extraits système sensibles (`Hook-NN-nom.ps1`, et leurs valeurs secrètes dans `Hook-NN-nom.ps1.secrets`, un texte en Base64 par ligne), accès SYSTEM et Administrateurs. | selon le fichier |
 | `Windows\Setup\NTLike\Scripts\LogonSecrets\…` | Arguments secrets de la première ouverture de session, accès SYSTEM et Administrateurs, supprimés par FirstLogon.ps1. | UTF-8 |
@@ -54,6 +55,8 @@ Chaque script `.ps1` est **autonome** : configuration générée, tables des log
 | Chemin | Contenu |
 |---|---|
 | `LogDirectory` (défaut `C:\Windows\Logs\NTLike` ; `C:\Windows` et `C:\ProgramData` sont réécrits `%SystemRoot%` et `%ProgramData%`) | `SetupComplete.log`, `PostSetup.console.log`, `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json`, `Launch.cmd.log` et `Launch.log` (attente de la tâche de lancement) |
+| `LogDirectory\Report.json`, `Report.log` | Rapport de l'ordinateur et son journal |
+| `%SystemRoot%\Setup\NTLike\Report\Report.state.json` | Ce que le dernier rapport a vu et où il a été déposé |
 | `%LOCALAPPDATA%\NTLike` | Journaux de UserFirstLogon.ps1 (et de FirstLogon.ps1 s'il ne peut pas écrire dans `LogDirectory`) |
 | `%SystemRoot%\Setup\NTLike\State\Deferred.json` | État du report (tentatives, éléments, suppression des fichiers de réponses) |
 | `%SystemRoot%\Setup\NTLike\State\PostSetup.done` | Phase système terminée, avec l'horodatage de la construction |

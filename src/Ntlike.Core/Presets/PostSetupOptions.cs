@@ -388,4 +388,7 @@ public sealed class PostSetupOptions
 
     /// <summary>Script d'installation de Chocolatey téléchargé si choco.exe est absent du poste.</summary>
     public string ChocolateyBootstrapUrl { get; set; } = "https://community.chocolatey.org/install.ps1";
+
+    /// <summary>Rapport de chaque ordinateur déployé.</summary>
+    public ComputerReportOptions Report { get; set => field = value ?? new(); } = new();
 }

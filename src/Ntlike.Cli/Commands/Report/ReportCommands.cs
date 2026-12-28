@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -61,6 +62,9 @@ internal sealed class ReportSource(IHostEnvironment host, IFileSystem files)
         var journal = Find(workspace, name);
         return (journal.State == BuildState.Running ? null : Parse(WinPath.Combine(journal.Folder, BuildReportWriter.JsonName))) ?? BuildReport.From(journal);
     }
+
+    /// <summary>Page du rapport de la construction <paramref name="id"/> ; null si elle n'a pas été faite ici.</summary>
+    public string? PageOf(string id) => ImageReports.Find(files, Workspace(null), id);
 
     private BuildReport? Parse(string path)
     {

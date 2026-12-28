@@ -13,6 +13,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Snapins.ps1` | Installe des snapins produits sur la machine d'essai, comme le client FOG : 32 bits, compte SYSTEM. |
 | `Test-ComputerName.ps1` | Nom de l'ordinateur sur de vraies cartes réseau, adresse déposée par FOG, étape en attente rejouée avec ses secrets puis supprimée. Ne renomme pas la machine. Lancé à chaque version par `ci.yml`. |
+| `Test-Report.ps1` | Rapport d'un ordinateur réel, comparé avec ce que Windows dit par d'autres commandes ; déposé dans un partage par le compte de l'ordinateur, puis rendu à FOG par chacun de ses clients. Deux minutes ; retire ce qu'il crée. |
 | `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. Le disque virtuel produit démarre ensuite sans réseau : la première session doit s'ouvrir quand même. |
 | `Test-Disks.ps1` | Règle du disque cible : machine virtuelle à deux disques, support d'origine et fichier de réponses de NTLike. Le bon disque reçoit Windows, l'autre reste identique ; avec une règle ambiguë, rien n'est effacé. `-Quick` ne lit que les disques de l'ordinateur et boot.wim. |
 | `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |

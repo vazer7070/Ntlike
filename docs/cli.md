@@ -116,6 +116,10 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`fog hosts create`](#ntlike-fog-hosts-create) | Enregistre un hôte. | tous |
 | [`fog hosts edit`](#ntlike-fog-hosts-edit) | Modifie un hôte : seules les options données changent. | tous |
 | [`fog hosts delete`](#ntlike-fog-hosts-delete) | Supprime des hôtes. | tous |
+| [`fog report list`](#ntlike-fog-report-list) | Liste les ordinateurs déployés et leur verdict ; code de sortie 10 si l'un n'est pas conforme. | tous |
+| [`fog report show`](#ntlike-fog-report-show) | Affiche le rapport d'un ordinateur. | tous |
+| [`fog report export`](#ntlike-fog-report-export) | Écrit les rapports dans un fichier CSV, HTML ou JSON. | tous |
+| [`fog report request`](#ntlike-fog-report-request) | Demande un nouveau rapport par le client FOG. | tous |
 | [`fog task list`](#ntlike-fog-task-list) | Liste les tâches actives. | tous |
 | [`fog task show`](#ntlike-fog-task-show) | Affiche l'état et l'avancement d'une tâche. | tous |
 | [`fog task capture`](#ntlike-fog-task-capture) | Capture le disque d'un hôte dans son image. | tous |
@@ -1473,6 +1477,76 @@ ntlike fog hosts edit PC-001 --ignore-mac 00-50-B6 --preset poste.ntlike.json
 ```powershell
 ntlike fog hosts delete PC-001 --preset poste.ntlike.json --yes
 ```
+
+### `ntlike fog report list`
+
+Ordinateurs déployés, d'après le rapport qu'ils ont rendu (`postSetup.report` du preset). Un ordinateur que FOG a déployé et qui
+n'a rien rendu depuis est dans la liste. Avec un preset, ce qu'il demande est comparé à ce que l'ordinateur a reçu.
+
+| Option | Description |
+|---|---|
+| `--folder <DOSSIER>` | Dossier partagé où les ordinateurs déposent leur rapport, au lieu de FOG. |
+| `--only-preset` | Seulement les ordinateurs de ce preset. |
+| `--problems` | Seulement les ordinateurs à vérifier, en échec ou sans rapport. |
+
+```powershell
+ntlike fog report list --preset poste.ntlike.json --problems
+ntlike fog report list --folder \\serveur\rapports --json
+```
+
+Code de sortie 10 si un ordinateur n'est pas conforme, même quand il n'est pas montré.
+
+JSON : `name`, `verdict` (`right`, `review`, `failed` ou `missing`), `reasons`, `model`, `serial`, `image`, `domain`, `deployed`,
+`agentSeen`, `hostId`, `file` et `report` (le rapport complet : image, nom, domaine, client FOG, périphériques, logiciels, durées,
+démarrage, disque, journal).
+
+### `ntlike fog report show`
+
+Rapport d'un ordinateur, désigné par son nom ou son numéro de série. Mêmes options que `list`, sans `--problems`.
+
+| Option | Description |
+|---|---|
+| `--folder <DOSSIER>` | Dossier partagé où les ordinateurs déposent leur rapport, au lieu de FOG. |
+| `--only-preset` | Seulement les ordinateurs de ce preset. |
+
+```powershell
+ntlike fog report show PC-001 --preset poste.ntlike.json
+```
+
+JSON : comme [`fog report list`](#ntlike-fog-report-list). Code de sortie 10 si l'ordinateur n'est pas conforme.
+
+### `ntlike fog report export`
+
+| Option | Description |
+|---|---|
+| `--computer <NOM>` | Seulement cet ordinateur, en détail (.html ou .json). |
+| `--folder <DOSSIER>` | Dossier partagé où les ordinateurs déposent leur rapport, au lieu de FOG. |
+| `--only-preset` | Seulement les ordinateurs de ce preset. |
+| `--problems` | Seulement les ordinateurs à vérifier, en échec ou sans rapport. |
+
+```powershell
+ntlike fog report export ordinateurs.csv --preset poste.ntlike.json
+ntlike fog report export PC-001.html --computer PC-001 --folder \\serveur\rapports
+```
+
+L'extension choisit la forme : `.csv` (point-virgule, pour Excel en français), `.html` (une page, sans fichier extérieur) ou
+`.json`. JSON : `file` et `computers`.
+
+### `ntlike fog report request`
+
+Lance le snapin du rapport sur des ordinateurs, désignés par leur nom ou leur numéro de série ; par défaut, tous ceux qui sont à
+vérifier, en échec ou sans rapport. Le client FOG le fait à son prochain passage.
+
+| Option | Description |
+|---|---|
+| `--folder <DOSSIER>` | Refusé : la demande passe par FOG. |
+| `--only-preset` | Seulement les ordinateurs de ce preset. |
+
+```powershell
+ntlike fog report request PC-001 PC-002 --preset poste.ntlike.json
+```
+
+JSON : `host` et `error`. Code de sortie 8 si FOG refuse une demande.
 
 ### `ntlike fog task list`
 

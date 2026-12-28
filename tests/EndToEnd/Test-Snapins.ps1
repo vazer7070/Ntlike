@@ -54,7 +54,8 @@ try {
         Confirm-That "Paquet « $($definition.name) »" {
             $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $Directory $definition.file))
             try { $entries = @($archive.Entries | ForEach-Object FullName) } finally { $archive.Dispose() }
-            $missing = @('ntlike-install.cmd', 'ntlike-install.ps1') + @($cases | Where-Object { $_.Name -eq $definition.name -and $_.Contenu } | ForEach-Object { $_.Contenu }) | Where-Object { $_ -notin $entries }
+            $script = if ($definition.name -like 'NTLike - Rapport*') { 'Report.ps1' } else { 'ntlike-install.ps1' }
+            $missing = @('ntlike-install.cmd', $script) + @($cases | Where-Object { $_.Name -eq $definition.name -and $_.Contenu } | ForEach-Object { $_.Contenu }) | Where-Object { $_ -notin $entries }
             if ($missing) { "absent : $($missing -join ', ') ; présent : $($entries -join ', ')" } else { $true }
         }
     }
@@ -73,6 +74,15 @@ try {
         Confirm-That "Journal du snapin « $($case.Name) »" { if (-not $text) { 'absent' } elseif ($case.Trace -and -not $text.Contains($case.Trace)) { "« $($case.Trace) » absent" } else { $true } }
         if ($case.Verification) { Confirm-That "Effet du snapin « $($case.Name) »" $case.Verification }
     }
+
+    # Ordinateur dont l'image ne vient pas de NTLike : le script du paquet fait le rapport.
+    Write-Section 'Snapin du rapport'
+    $definition = $definitions | Where-Object { $_.name -like 'NTLike - Rapport*' }
+    if ($definition) {
+        Confirm-Equal 'Code du snapin du rapport' 0 (Invoke-Snapin $definition)
+        Confirm-Equal "Nom dans le rapport" $env:COMPUTERNAME ([IO.File]::ReadAllText((Join-Path $logs 'Report.json')) | ConvertFrom-Json).name.current
+    }
+    else { Add-Check 'Snapin du rapport' 'ECHEC' 'absent de snapins.json' }
 }
 catch { Add-Check 'Déroulement du contrôle des snapins' 'ECHEC' ("{0} ({1})" -f $_.Exception.Message, $_.InvocationInfo.PositionMessage) }
 finally { Remove-Item -LiteralPath (Split-Path -Parent $root) -Recurse -Force -ErrorAction SilentlyContinue }

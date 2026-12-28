@@ -41,6 +41,10 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
     [ObservableProperty]
     private string? _previewLaunch;
 
+    /// <summary>Problème de l'envoi des rapports à FOG.</summary>
+    [ObservableProperty]
+    private FieldIssue? _reportFogIssue;
+
     /// <summary>Problème du lancement choisi.</summary>
     [ObservableProperty]
     private FieldIssue? _launchIssue;
@@ -88,12 +92,26 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
         };
         LogDirectory = new TextFieldViewModel("Dossier des journaux", () => Options.LogDirectory, TextFieldViewModel.Free(v => Options.LogDirectory = v ?? string.Empty), OnEdited);
         ChocolateyUrl = new TextFieldViewModel("Script d'installation de Chocolatey", () => Options.ChocolateyBootstrapUrl, TextFieldViewModel.Free(v => Options.ChocolateyBootstrapUrl = v ?? string.Empty), OnEdited);
+        ReportFolder = new TextFieldViewModel("Dossier partagé", () => Options.Report.Folder, TextFieldViewModel.Free(v => Options.Report.Folder = v), OnEdited)
+        {
+            ToolTip = "Chaque ordinateur y dépose son rapport avec son compte du domaine",
+        };
+        ReportIgnoredDevices = new TextFieldViewModel(
+            "Périphériques à ignorer",
+            () => string.Join("; ", Options.Report.IgnoredDevices),
+            TextFieldViewModel.Free(v => Options.Report.IgnoredDevices = [.. (v ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]),
+            OnEdited)
+        {
+            ToolTip = "Nom ou identifiant matériel, * accepté ; séparés par des points-virgules",
+        };
         _options = new Dictionary<string, TextFieldViewModel>(StringComparer.Ordinal)
         {
             ["networkTimeoutSeconds"] = NetworkTimeout,
             ["maximumRestarts"] = MaximumRestarts,
             ["logDirectory"] = LogDirectory,
             ["chocolateyBootstrapUrl"] = ChocolateyUrl,
+            ["report.folder"] = ReportFolder,
+            ["report.ignoredDevices"] = ReportIgnoredDevices,
         };
         Load();
     }
@@ -115,6 +133,11 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
     public TextFieldViewModel LogDirectory { get; }
 
     public TextFieldViewModel ChocolateyUrl { get; }
+
+    /// <summary>Partage où les ordinateurs déposent leur rapport.</summary>
+    public TextFieldViewModel ReportFolder { get; }
+
+    public TextFieldViewModel ReportIgnoredDevices { get; }
 
     /// <summary>Fichiers que la construction écrira dans l'image.</summary>
     public ObservableCollection<GeneratedFile> Files { get; } = new();
@@ -158,6 +181,25 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
     {
         get => Options.WingetUseClientModule;
         set => SetOption(Options.WingetUseClientModule, value, v => Options.WingetUseClientModule = v);
+    }
+
+    /// <summary>Chaque ordinateur écrit son rapport.</summary>
+    public bool Reports
+    {
+        get => Options.Report.Enabled;
+        set => SetOption(Options.Report.Enabled, value, v => Options.Report.Enabled = v);
+    }
+
+    public bool ReportToFog
+    {
+        get => Options.Report.SendToFog;
+        set => SetOption(Options.Report.SendToFog, value, v => Options.Report.SendToFog = v);
+    }
+
+    public bool ReportEveryStartup
+    {
+        get => Options.Report.EveryStartup;
+        set => SetOption(Options.Report.EveryStartup, value, v => Options.Report.EveryStartup = v);
     }
 
     /// <summary>Fin du calcul de l'aperçu en cours.</summary>
@@ -204,6 +246,9 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
         OnPropertyChanged(nameof(CleanupAnswerFiles));
         OnPropertyChanged(nameof(DeletePayloadWhenDone));
         OnPropertyChanged(nameof(WingetUseClientModule));
+        OnPropertyChanged(nameof(Reports));
+        OnPropertyChanged(nameof(ReportToFog));
+        OnPropertyChanged(nameof(ReportEveryStartup));
         StartPreview(TimeSpan.Zero);
     }
 
@@ -211,6 +256,7 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
     {
         List.SetIssues(issues);
         LaunchIssue = FieldIssue.Worst(issues.Where(i => i.Model is null && i.Property == "launch").Select(i => FieldIssue.From(i.Issue)));
+        ReportFogIssue = FieldIssue.Worst(issues.Where(i => i.Model is null && i.Property == "report.sendToFog").Select(i => FieldIssue.From(i.Issue)));
         foreach (var (property, field) in _options)
         {
             field.SetChecked(FieldIssue.Worst(issues.Where(i => i.Model is null && i.Property == property).Select(i => FieldIssue.From(i.Issue))));

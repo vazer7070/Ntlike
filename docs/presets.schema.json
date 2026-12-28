@@ -2780,6 +2780,36 @@
         "chocolateyBootstrapUrl": {
           "type": "string",
           "default": "https://community.chocolatey.org/install.ps1"
+        },
+        "report": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "sendToFog": {
+              "type": "boolean",
+              "default": true
+            },
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "everyStartup": {
+              "type": "boolean",
+              "default": false
+            },
+            "ignoredDevices": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,

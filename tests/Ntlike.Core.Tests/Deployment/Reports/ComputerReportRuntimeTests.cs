@@ -1,0 +1,386 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Ntlike.Core.Deployment.Reports;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.Media;
+
+namespace Ntlike.Core.Tests.Deployment.Reports;
+
+/// <summary>Exécute <c>Report.ps1</c> sur un ordinateur simulé : contenu, verdict, envois et nouvelles tentatives.</summary>
+public class ComputerReportRuntimeTests
+{
+    private const string Token = "Pa55-Ntlike-Secret-7419";
+
+    [UnixPowerShellFact]
+    public void RightComputer_IsFullyDescribed()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0, ("Logiciel 01 : 7-Zip", "Succeeded", "", 12), ("Script 01 : Réglages", "Succeeded", "", 2));
+
+        var report = computer.Report();
+
+        Assert.Equal(ComputerVerdict.Right, report.Verdict);
+        Assert.Empty(report.Reasons);
+        Assert.Empty(report.Waiting);
+        Assert.Empty(report.Journal);
+        Assert.Equal("4C4C4544005135108052B4C04F4A4E31", report.Key);
+        Assert.Equal(
+            new ReportedImage { Id = "20261228-0900-ab12cd34", Preset = "Postes", Date = "2026-12-28T09:00:00Z", Tool = "1.0.0", Edition = "Professional", Release = "25H2", Version = "10.0.26200.6584", Installed = DateTimeOffset.FromUnixTimeSeconds(1798617600) },
+            report.Image);
+        Assert.Equal(("LENOVO", "21CBCTO1WW", "PF3ABCDE"), (report.Computer.Manufacturer, report.Computer.Model, report.Computer.Serial));
+        Assert.Equal(["02155D000021"], report.Computer.Addresses);
+        Assert.Equal(["192.0.2.21"], report.Computer.Networks);
+        Assert.Equal(new ReportedName { Current = "PC-01" }, report.Name);
+        Assert.Equal(new ReportedStart { Uefi = true, SecureBoot = true, Tpm = "2.0", BitLocker = "off" }, report.Start);
+        Assert.Equal(180L << 30, report.Disk.Free);
+        Assert.Equal(new ReportedSoftware { Name = "7-Zip", State = ReportedSoftwareState.Succeeded, Message = "", Seconds = 12 }, Assert.Single(report.Software));
+        var phase = Assert.Single(report.Phases);
+        Assert.Equal(("PostSetup", 300, 1, false), (phase.Name, phase.Seconds, phase.Restarts, phase.Reference));
+        Assert.Null(report.Fog);
+    }
+
+    [UnixPowerShellFact]
+    public void MissingDriver_SecretAndLittleSpace_AreToCheck()
+    {
+        var preset = NewPreset(p => p.PostSetup.Report.IgnoredDevices = [@"USB\VID_1234*"]);
+        using var computer = new ReportSandbox(preset).Done();
+        computer.Phase("PostSetup", 0, ("Logiciel 01 : 7-Zip", "Succeeded", "", 12));
+        computer.Cim["Win32_PnPEntity"] =
+        [
+            new { Name = "Contrôleur Ethernet", HardwareID = new[] { @"PCI\VEN_8086&DEV_15FB", @"PCI\VEN_8086" }, PNPClass = (string?)null, ConfigManagerErrorCode = 28, PNPDeviceID = @"PCI\VEN_8086\3" },
+            new { Name = "Clé", HardwareID = new[] { @"USB\VID_1234&PID_1" }, PNPClass = "USB", ConfigManagerErrorCode = 28, PNPDeviceID = @"USB\1" },
+            new { Name = "Port désactivé", HardwareID = new[] { @"ACPI\PNP0501" }, PNPClass = "Ports", ConfigManagerErrorCode = 22, PNPDeviceID = @"ACPI\1" },
+            new { Name = "Webcam", HardwareID = new[] { @"USB\VID_2" }, PNPClass = "Camera", ConfigManagerErrorCode = 10, PNPDeviceID = @"USB\2" },
+        ];
+        computer.Cim["Win32_LogicalDisk"] = [new { Size = 64L << 30, FreeSpace = 2L << 30 }];
+        computer.Log("PostSetup", "2026-12-28 10:00:00 [AVERTISSEMENT] Secret encore présent : ancien", "2026-12-28 10:05:00 [AVERTISSEMENT] Secret encore présent : compte de démarrage automatique");
+
+        var report = computer.Report();
+
+        Assert.Equal(ComputerVerdict.Review, report.Verdict);
+        Assert.Equal(
+            ["1 pilote(s) manquant(s) : Contrôleur Ethernet", "1 périphérique(s) en erreur : Webcam (code 10)", "Espace libre : 2 Go", "Secret encore présent : compte de démarrage automatique"],
+            report.Reasons);
+        Assert.Equal([(28, @"PCI\VEN_8086&DEV_15FB"), (10, @"USB\VID_2")], report.Devices.Select(d => (d.Code, d.Id)));
+        Assert.Contains(report.Journal, l => l.EndsWith("PostSetup : Secret encore présent : ancien", StringComparison.Ordinal));
+    }
+
+    [UnixPowerShellFact]
+    public void Software_FailedMissingAndDeferred()
+    {
+        var preset = NewPreset(p => p.PostSetup.Software.AddRange([Software("Office"), Software("Oublié"), Software("Désactivé", enabled: false), Software("Teams", PostSetupPhase.FirstLogon)]));
+        using var computer = new ReportSandbox(preset).Done();
+        computer.Phase("PostSetup", 1, ("Logiciel 01 : 7-Zip", "Succeeded", "", 12), ("Logiciel 02 : Office", "Failed", "Code de sortie 1603", 90), ("Logiciel 03 : VLC", "Deferred", "", 0), ("Script 01 : Réglages", "Failed", "Accès refusé", 1));
+        computer.Log("PostSetup", "2026-12-28 10:05:00 [ERREUR] Échec : Office", "2026-12-28 10:04:00 [INFO] sans intérêt");
+
+        var report = computer.Report();
+
+        Assert.Equal(ComputerVerdict.Failed, report.Verdict);
+        Assert.Equal(["Script 01 : Réglages : Accès refusé", "Office : Code de sortie 1603", "Oublié : non installé"], report.Reasons);
+        Assert.Equal(["VLC en attente"], report.Waiting);
+        Assert.Equal(["Première session attendue"], report.Notes);
+        Assert.Equal(["2026-12-28 10:05:00 PostSetup : Échec : Office"], report.Journal);
+        Assert.Equal(ReportedSoftwareState.Pending, report.Software.Single(s => s.Name == "Teams").State);
+        Assert.Equal(ReportedSoftwareState.Missing, report.Software.Single(s => s.Name == "Oublié").State);
+
+        // Repris plus tard avec succès, première session faite sans Teams.
+        computer.Phase("Deferred", 0, ("Logiciel reporté : VLC", "Succeeded", "", 30), ("Logiciel reporté : Office", "Succeeded", "", 30));
+        var marker = Path.Combine(computer.Root, "programdata", "NTLike", "State", "FirstLogon.done");
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        File.WriteAllText(marker, "x");
+
+        report = computer.Report("Task");
+
+        Assert.Equal(["Script 01 : Réglages : Accès refusé", "Oublié : non installé", "Teams : non installé"], report.Reasons);
+        Assert.Empty(report.Waiting);
+    }
+
+    [UnixPowerShellFact]
+    public void Join_WaitsThenSucceeds_ThenDiffers()
+    {
+        var preset = NewPreset(p =>
+        {
+            p.Domain.Mode = DomainJoinMode.PostSetup;
+            p.Domain.Domain = "corp.example";
+            p.Domain.OrganizationalUnit = "OU=Postes,DC=corp,DC=example";
+            p.Domain.Username = "joindre";
+            p.Domain.Password = SecretValue.FromPlain(Token);
+        });
+        using var computer = new ReportSandbox(preset).Done();
+        computer.Phase("PostSetup", 0);
+        computer.State(@"Waiting\DomainJoin.ps1", "# " + Token);
+        computer.State(@"Waiting\DomainJoin.ps1.secrets", Token);
+        computer.Log("DomainJoin", "2026-12-28 10:00:00 [Warning] Jonction en attente : aucun contrôleur ne répond.");
+
+        var report = computer.Report();
+
+        Assert.Equal(ComputerVerdict.Review, report.Verdict);
+        Assert.Empty(report.Reasons);
+        Assert.Equal(["Jonction au domaine en attente : aucun contrôleur ne répond"], report.Waiting);
+        Assert.DoesNotContain(Token, File.ReadAllText(computer.ReportPath) + computer.JournalText + File.ReadAllText(computer.ScriptPath), StringComparison.Ordinal);
+
+        // Rien de plus sans la jonction : c'est un échec.
+        computer.State(@"Waiting\DomainJoin.ps1", null);
+        Assert.Equal(["Non joint au domaine corp.example"], computer.Report().Reasons);
+
+        computer.Cim["Win32_ComputerSystem"] = [new { Manufacturer = "LENOVO", Model = "T14", PartOfDomain = true, Domain = "corp.example" }];
+        computer.Registry["Machine|Distinguished-Name"] = "CN=PC-01,OU=Postes,DC=corp,DC=example";
+        report = computer.Report();
+        Assert.Equal(ComputerVerdict.Right, report.Verdict);
+        Assert.Equal("OU=Postes,DC=corp,DC=example", report.Domain.Unit);
+        Assert.True(report.Domain.Channel);
+
+        computer.Registry["Machine|Distinguished-Name"] = "CN=PC-01,CN=Computers,DC=corp,DC=example";
+        computer.Channel = false;
+        report = computer.Report();
+        Assert.Equal(ComputerVerdict.Review, report.Verdict);
+        Assert.Equal(["Canal sécurisé avec corp.example non établi", "Unité CN=Computers,DC=corp,DC=example au lieu de OU=Postes,DC=corp,DC=example"], report.Reasons);
+    }
+
+    [UnixPowerShellFact]
+    public void Name_FromPattern_IsComparedAndRemembered()
+    {
+        var preset = NewPreset(p =>
+        {
+            p.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+            p.Unattend.ComputerName = "PC-{SERIAL:4}";
+        });
+        // Le modèle lit lui-même le matériel : seul son résultat compte ici.
+        using var computer = new ReportSandbox(preset, "$ReportOptions.NameRule = { return [System.IO.File]::ReadAllText((Join-Path $TestRoot 'name')) }").Done();
+        computer.Phase("PostSetup", 0);
+        computer.Write("name", "PC-BCDE");
+
+        var report = computer.Report();
+        Assert.Equal(["Nom PC-01 au lieu de PC-BCDE"], report.Reasons);
+
+        computer.Registry["ComputerName|ComputerName"] = "PC-BCDE";
+        report = computer.Report();
+        Assert.Equal(["Redémarrage attendu pour le nom PC-BCDE"], report.Waiting);
+        Assert.Equal("PC-BCDE", report.Name.Next);
+
+        computer.Registry["ActiveComputerName|ComputerName"] = "PC-BCDE";
+        Assert.Equal(ComputerVerdict.Right, computer.Report().Verdict);
+
+        // Station d'accueil débranchée : le modèle donnerait un autre nom.
+        computer.Write("name", "PC-AUTRE");
+        Assert.Equal(ComputerVerdict.Right, computer.Report().Verdict);
+    }
+
+    [UnixPowerShellFact]
+    public void PostSetup_RunningInterruptedOrNeverRun()
+    {
+        using var computer = new ReportSandbox(NewPreset());
+        computer.State("autre", "x");
+        var report = computer.Report();
+        Assert.Equal(["Post-installation en cours"], report.Waiting);
+
+        computer.Cim["Win32_OperatingSystem"] = [new { LastBootUpTime = DateTime.Now.AddHours(-2) }];
+        Assert.Equal((ComputerVerdict.Failed, "Post-installation jamais exécutée"), Verdict(computer.Report()));
+
+        computer.Phase("PostSetup", 0);
+        computer.State("PostSetup.resume.json", "{}");
+        Assert.Equal((ComputerVerdict.Failed, "Post-installation interrompue"), Verdict(computer.Report()));
+
+        static (ComputerVerdict, string) Verdict(ComputerReport report) => (report.Verdict, Assert.Single(report.Reasons));
+    }
+
+    [UnixPowerShellFact]
+    public void FogAgent_StateServerAndApproval()
+    {
+        var preset = NewPreset(p =>
+        {
+            p.Deployment.Fog.Enabled = true;
+            p.Deployment.Fog.ClientMsiPath = @"D:\fog-agent.msi";
+        });
+        using var computer = new ReportSandbox(preset).Done();
+        computer.Phase("PostSetup", 0);
+        Assert.Equal(["Client FOG absent"], computer.Report().Reasons);
+
+        computer.Cim["Win32_Service"] = [new { Name = "fog-agent", State = "Running", PathName = "\"C:\\Program Files\\FOG\\fog-agent.exe\" service" }];
+        var folder = Directory.CreateDirectory(Path.Combine(computer.Root, "programdata", "FOG", "agent")).FullName;
+        File.WriteAllText(Path.Combine(folder, "config.json"), """{"server_url":"https://fog.example/fog","host_id":0,"pending_token":"Pa55-Ntlike-Secret-7419"}""");
+        var report = computer.Report();
+        Assert.Equal(["Client FOG en attente d'acceptation"], report.Waiting);
+        Assert.Equal(new ReportedFogClient { Client = "fog-agent", Running = true, Server = "https://fog.example/fog", Approved = false }, report.Fog);
+        Assert.DoesNotContain(Token, File.ReadAllText(computer.ReportPath), StringComparison.Ordinal);
+
+        File.WriteAllText(Path.Combine(folder, "config.json"), """{"server_url":"https://fog.example/fog","host_id":12}""");
+        File.WriteAllText(Path.Combine(folder, "cert.pem"), "x");
+        Assert.Equal(ComputerVerdict.Right, computer.Report().Verdict);
+    }
+
+    [UnixPowerShellFact]
+    public void Task_RunsUntilNothingChanges()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0, ("Logiciel 01 : VLC", "Deferred", "", 0));
+        Assert.Equal(0, computer.Run("Register").ExitCode);
+        Assert.True(computer.TaskRegistered);
+        Assert.False(File.Exists(computer.ReportPath));
+
+        Assert.Equal(["VLC en attente"], computer.Report("Task").Waiting);
+        Assert.True(computer.TaskRegistered);
+
+        // Rien n'a bougé : le rapport n'est pas refait.
+        var before = File.GetLastWriteTimeUtc(computer.ReportPath);
+        computer.Report("Task");
+        Assert.Equal(before, File.GetLastWriteTimeUtc(computer.ReportPath));
+
+        computer.Phase("Deferred", 0, ("Logiciel reporté : VLC", "Succeeded", "", 30));
+        Assert.Equal(ComputerVerdict.Right, computer.Report("Task").Verdict);
+        Assert.False(computer.TaskRegistered);
+    }
+
+    [UnixPowerShellFact]
+    public void Task_StaysWhenAskedAtEveryStartup()
+    {
+        using var computer = new ReportSandbox(NewPreset(p => p.PostSetup.Report.EveryStartup = true)).Done();
+        computer.Phase("PostSetup", 0);
+        computer.Run("Register");
+        Assert.Equal(ComputerVerdict.Right, computer.Report("Task").Verdict);
+        Assert.True(computer.TaskRegistered);
+    }
+
+    [UnixPowerShellFact]
+    public void SharedFolder_IsRetriedAndHoldsOneFilePerComputer()
+    {
+        using var share = new TempDirectory();
+        var folder = Path.Combine(share.FullName, "rapports");
+        using var computer = new ReportSandbox(NewPreset(), $"$ReportOptions.Folder = '{folder}'").Done();
+        computer.Phase("PostSetup", 0);
+        computer.Run("Register");
+
+        // Partage absent : la tâche reste et réessaie.
+        Assert.Equal(ComputerVerdict.Right, computer.Report("Task").Verdict);
+        Assert.True(computer.TaskRegistered);
+
+        Directory.CreateDirectory(folder);
+        computer.Report("Task");
+        Assert.False(computer.TaskRegistered);
+        Assert.Equal("PC-01.json", Path.GetFileName(Assert.Single(Directory.GetFiles(folder))));
+        Assert.Equal(File.ReadAllText(computer.ReportPath), File.ReadAllText(Path.Combine(folder, "PC-01.json")));
+
+        // Renommé : l'ancien fichier part. Un fichier du même nom venu d'un autre ordinateur reste.
+        File.WriteAllText(Path.Combine(folder, "PC-02.json"), """{"key":"AUTRE"}""");
+        computer.Registry["ActiveComputerName|ComputerName"] = computer.Registry["ComputerName|ComputerName"] = "PC-02";
+        computer.Report();
+        Assert.Equal(["PC-02-4A4E31.json", "PC-02.json"], Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal("""{"key":"AUTRE"}""", File.ReadAllText(Path.Combine(folder, "PC-02.json")));
+    }
+
+    [UnixPowerShellFact]
+    public void Snapin_OutputFitsInFogAndIsReadBack()
+    {
+        var preset = NewPreset(p => p.PostSetup.Software.AddRange(Enumerable.Range(1, 80).Select(i => Software($"Élément absent numéro {i} {Guid.NewGuid()}"))));
+        using var computer = new ReportSandbox(preset).Done();
+        computer.Phase("PostSetup", 1, [.. Enumerable.Range(1, 120).Select(i => ($"Logiciel {i:00} : Application {Guid.NewGuid()}", i % 3 == 0 ? "Failed" : "Succeeded", $"Code de sortie {i * 7919} {Guid.NewGuid()}", i))]);
+
+        var run = computer.Run("Snapin");
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.InRange(Encoding.UTF8.GetByteCount(run.StandardOutput), 200, 4000);
+        Assert.True(run.StandardOutput.All(char.IsAscii));
+        Assert.StartsWith("PC-01 - echec - Application ", run.StandardOutput, StringComparison.Ordinal);
+        var report = ComputerReport.ParseOutput(run.StandardOutput)!;
+        Assert.Equal(ComputerVerdict.Failed, report.Verdict);
+        Assert.InRange(report.Cut, 1, 6);
+        Assert.NotEmpty(report.Reasons);
+        Assert.Equal("LENOVO", report.Computer.Manufacturer);
+
+        // Un ordinateur ordinaire tient en entier.
+        computer.Install(NewPreset());
+        computer.Phase("PostSetup", 0, [.. Enumerable.Range(1, 15).Select(i => ($"Logiciel {i:00} : Application {i}", "Succeeded", "", i))]);
+        report = ComputerReport.ParseOutput(computer.Run("Snapin").StandardOutput)!;
+        Assert.Equal((0, 15), (report.Cut, report.Software.Count));
+    }
+
+    [UnixPowerShellFact]
+    public void Snapin_AsksToBeRunAgainWhilePostSetupRuns()
+    {
+        using var computer = new ReportSandbox(NewPreset());
+        computer.State("autre", "x");
+        var run = computer.Run("Snapin");
+
+        // Un code de sortie Unix tient sur un octet.
+        Assert.Equal(OperatingSystem.IsWindows() ? 1618 : 1618 & 255, run.ExitCode);
+        Assert.Equal(["Post-installation en cours"], ComputerReport.ParseOutput(run.StandardOutput)!.Waiting);
+    }
+
+    [UnixPowerShellFact]
+    public async Task Snapin_ReturnsTheReportItselfForTheLegacyClient()
+    {
+        using var listener = new HttpListener();
+        var port = FreePort();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        var received = Task.Run(async () =>
+        {
+            var context = await listener.GetContextAsync();
+            using var reader = new StreamReader(context.Request.InputStream);
+            var body = await reader.ReadToEndAsync();
+            context.Response.Close();
+            return (context.Request.HttpMethod, context.Request.Url!.PathAndQuery, body);
+        });
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0);
+
+        var run = computer.Run("Snapin", environment: new Dictionary<string, string> { ["FOG_URL"] = $"http://127.0.0.1:{port}/fog", ["FOG_SNAPIN_TASK_ID"] = "42", ["FOG_MAC_ADDRESSES"] = "02:15:5D:00:00:21" });
+
+        var (method, address, form) = await received.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal("POST", method);
+        Assert.Equal("/fog/service/snapins.checkin.php?taskid=42&exitcode=0&mac=02%3A15%3A5D%3A00%3A00%3A21", address);
+        var text = WebUtility.UrlDecode(Assert.Single(form.Split('&')).Split('=', 2)[1]);
+        Assert.Equal(run.StandardOutput.Trim().ReplaceLineEndings("\n"), text);
+        Assert.Equal("PC-01", ComputerReport.ParseOutput(text)!.Name.Current);
+    }
+
+    [UnixPowerShellFact]
+    public void Prepare_ForgetsTheReferenceComputer()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 1, ("Script 01 : Réglages", "Failed", "Accès refusé", 1), ("Logiciel 01 : 7-Zip", "Succeeded", "", 12));
+        Assert.Equal(ComputerVerdict.Failed, computer.Report().Verdict);
+
+        Assert.Equal(0, computer.Run("Prepare").ExitCode);
+        Assert.False(File.Exists(computer.ReportPath));
+        Assert.True(computer.TaskRegistered);
+
+        var report = computer.Report();
+        Assert.Equal(ComputerVerdict.Right, report.Verdict);
+        Assert.True(Assert.Single(report.Phases).Reference);
+        Assert.Equal("7-Zip", Assert.Single(report.Software).Name);
+    }
+
+    [UnixPowerShellFact]
+    public void OtherImage_IsSaid()
+    {
+        using var computer = new ReportSandbox(NewPreset(p => p.PostSetup.Software.Add(Software("7-Zip"))));
+        computer.Registry.Remove("Build|Id");
+        var script = Path.Combine(computer.Root, "snapin.ps1");
+        File.Move(computer.ScriptPath, script);
+
+        var run = computer.Run("Snapin", script);
+
+        Assert.Equal(["Image faite sans NTLike"], ComputerReport.ParseOutput(run.StandardOutput)!.Reasons);
+    }
+
+    private static Preset NewPreset(Action<Preset>? configure = null)
+    {
+        var preset = new Preset { Name = "Postes", PostSetup = { Report = { Enabled = true } } };
+        configure?.Invoke(preset);
+        return preset;
+    }
+
+    private static SoftwareItem Software(string name, PostSetupPhase phase = PostSetupPhase.SetupComplete, bool enabled = true) =>
+        new() { Name = name, Kind = SoftwareKind.Exe, Source = @"D:\setup.exe", Phase = phase, Enabled = enabled };
+
+    private static int FreePort()
+    {
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        return ((IPEndPoint)probe.LocalEndpoint).Port;
+    }
+}

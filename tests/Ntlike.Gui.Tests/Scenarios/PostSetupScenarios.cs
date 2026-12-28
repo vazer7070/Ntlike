@@ -54,6 +54,9 @@ internal sealed class PostSetupScenarios : IGuiScenarioSource
         };
         var preset = new Preset { Name = "Postes d'atelier" };
         preset.PostSetup.Launch = PostSetupLaunch.BeforeOobe;
+        preset.PostSetup.Report.Enabled = true;
+        preset.PostSetup.Report.Folder = @"\\serveur\rapports";
+        preset.PostSetup.Report.IgnoredDevices.Add("*Bluetooth*");
         preset.Deployment.Fog.Enabled = true;
         preset.PostSetup.Software.AddRange(
         [

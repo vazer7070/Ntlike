@@ -1,6 +1,7 @@
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Planning;
@@ -23,7 +24,7 @@ public static class FogPublishPlanner
         }
 
         var steps = new List<PlanStep>();
-        IReadOnlyList<FogSnapinPackage> snapins = [];
+        var snapins = FogReportSnapin.For(context.Preset);
         if (fog.Publish.UploadSnapins)
         {
             // Sans dossier de snapins, les paquets sont faits à l'envoi : les installateurs sont à récupérer avant.
@@ -80,11 +81,7 @@ public static class FogPublishPlanner
             lines.Add($"Image « {image} »");
         }
 
-        if (publish.UploadSnapins)
-        {
-            lines.AddRange(FogSnapinPackage.List(inputs.CreateContext(preset)).Select(p => $"Snapin « {p.Name} »"));
-        }
-
+        lines.AddRange(FogSnapinPackage.Published(inputs.CreateContext(preset)).Select(p => $"Snapin « {p.Name} »"));
         lines.AddRange(publish.Groups.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => $"Groupe « {g.Trim()} »"));
         if (publish.ActiveDirectoryDefaults)
         {

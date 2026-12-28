@@ -6,7 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Ntlike.App.ViewModels.Pages;
 
 /// <summary>
-/// FOG : connexion au serveur, image et publication, postes, tâches, inscription, menu PXE, capture, pilotes par modèle, client et
+/// FOG : connexion au serveur, image et publication, postes, tâches, rapports, inscription, menu PXE, capture, pilotes par modèle, client et
 /// fichiers. Toutes les propriétés de <c>deployment.fog</c> s'y modifient, avec ou sans connexion.
 /// </summary>
 public sealed partial class FogViewModel : PageViewModel
@@ -28,13 +28,14 @@ public sealed partial class FogViewModel : PageViewModel
         Image = new FogImageViewModel(context);
         Hosts = new FogHostsViewModel(context);
         Tasks = new FogTasksViewModel(context);
+        Reports = new FogReportsViewModel(context);
         Registration = new FogRegistrationViewModel(context);
         Menu = new FogMenuViewModel(context);
         Capture = new FogCaptureViewModel(context);
         Drivers = new FogDriversViewModel(context);
         Client = new FogClientViewModel(context);
         Files = new FogFilesViewModel(context);
-        _sections = [Server, Image, Hosts, Tasks, Registration, Menu, Capture, Drivers, Client, Files];
+        _sections = [Server, Image, Hosts, Tasks, Reports, Registration, Menu, Capture, Drivers, Client, Files];
         foreach (var section in _sections)
         {
             section.PresetChanged += (_, _) => Validate();
@@ -77,6 +78,8 @@ public sealed partial class FogViewModel : PageViewModel
     public FogHostsViewModel Hosts { get; }
 
     public FogTasksViewModel Tasks { get; }
+
+    public FogReportsViewModel Reports { get; }
 
     public FogRegistrationViewModel Registration { get; }
 

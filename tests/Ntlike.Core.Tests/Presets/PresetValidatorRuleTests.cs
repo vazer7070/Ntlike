@@ -372,6 +372,11 @@ public class PresetValidatorRuleTests
         ["POST-133 aucun redémarrage"] = new("NTL-POST-133", Warning, p => { var s = Msi("Lecteur"); s.RestartAfter = RestartBehavior.Always; p.PostSetup.Software.Add(s); p.PostSetup.MaximumRestarts = 0; }, "postSetup.maximumRestarts"),
         ["POST-135 snapin seulement, sans FOG"] = new("NTL-POST-135", Warning, p => { var s = Msi("Lecteur"); s.Snapin = SoftwareSnapin.Only; p.PostSetup.Software.Add(s); }, "postSetup.software[0].snapin"),
         ["POST-136 redémarrage avant l'OOBE"] = new("NTL-POST-136", Warning, p => { var s = Msi("Lecteur"); s.RestartAfter = RestartBehavior.Always; p.PostSetup.Software.Add(s); p.PostSetup.Launch = PostSetupLaunch.BeforeOobe; }, "postSetup.launch"),
+        ["RAP-101 dossier des rapports local"] = new("NTL-RAP-101", Warning, p => { p.PostSetup.Report.Enabled = true; p.PostSetup.Report.Folder = @"C:\Rapports"; }, "postSetup.report.folder"),
+        ["RAP-102 dossier des rapports sans domaine"] = new("NTL-RAP-102", Warning, p => { p.PostSetup.Report.Enabled = true; p.PostSetup.Report.Folder = @"\\serveur\rapports"; }, "postSetup.report.folder"),
+        ["RAP-103 snapin du rapport absent"] = new("NTL-RAP-103", Warning, p => { p.PostSetup.Report.Enabled = true; p.Deployment.Fog.Enabled = true; }, "postSetup.report.sendToFog"),
+        ["RAP-105 dossier sous Linux"] = new("NTL-RAP-105", Info, p => { p.System = PresetSystem.Linux; p.PostSetup.Report.Enabled = true; p.PostSetup.Report.Folder = @"\\serveur\rapports"; }, "postSetup.report.folder"),
+        ["RAP-104 client FOG absent"] = new("NTL-RAP-104", Info, p => { p.PostSetup.Report.Enabled = true; p.Deployment.Fog.Enabled = true; p.Deployment.Fog.InstallClient = false; }, "postSetup.report.sendToFog"),
         ["POST-134 script de Chocolatey en http"] = new("NTL-POST-134", Warning, p =>
         {
             p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Chocolatey, PackageId = "7zip" });

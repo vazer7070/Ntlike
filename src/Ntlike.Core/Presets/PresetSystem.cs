@@ -53,6 +53,16 @@ internal static class PresetSections
     {
         var document = JsonSerializer.SerializeToNode(preset, PresetSerializer.WriteOptions)!.AsObject();
         var unused = Unused(preset.System).Where(section => !JsonNode.DeepEquals(document[section], Defaults.Value[section])).ToList();
+        if (preset is { System: PresetSystem.Linux, PostSetup.Report.Enabled: true } && document["postSetup"] is JsonObject postSetup)
+        {
+            // Le rapport des ordinateurs vaut aussi pour Linux : il ne fait pas du reste de la section un réglage oublié.
+            postSetup["report"] = Defaults.Value["postSetup"]!["report"]!.DeepClone();
+            if (JsonNode.DeepEquals(postSetup, Defaults.Value["postSetup"]))
+            {
+                unused.Remove("postSetup");
+            }
+        }
+
         if (preset is { System: PresetSystem.Linux, Deployment: { } deployment })
         {
             // Communes à l'écran et dans le fichier, mais le plan d'une image Linux n'en fait rien.

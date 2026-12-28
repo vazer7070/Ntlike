@@ -84,6 +84,7 @@ public partial class DocumentationTests
         [typeof(FogPublishItemJson)] = "fog publish",
         [typeof(FogGroupJson)] = "fog groups",
         [typeof(FogSnapinJson)] = "fog snapins",
+        [typeof(ComputerJson)] = "fog report list",
         [typeof(FogMenuEntryJson)] = "fog menu list",
         [typeof(FogRegistrationJson)] = "fog registration list",
         [typeof(FogScheduledTaskJson)] = "fog task scheduled",

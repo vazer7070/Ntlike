@@ -280,6 +280,12 @@ internal static partial class PresetSummary
                 || DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain).Mode == DomainJoinMode.PostSetup || preset.Deployment.Fog is { Enabled: true, InstallClient: true },
             $"Lancement : {PostSetupTriggers.Label(options.Launch)}");
         yield return Statement(options.RebootWhenDone, "Redémarrage à la fin de la post-installation");
+        if (options.Report is { Enabled: true } report)
+        {
+            var targets = new[] { report.SendToFog && preset.Deployment.Fog.Enabled ? "FOG" : null, string.IsNullOrWhiteSpace(report.Folder) ? null : report.Folder.Trim() }.OfType<string>().ToList();
+            yield return Statement(true, $"Rapport de chaque ordinateur{(targets.Count == 0 ? string.Empty : " vers " + string.Join(" et ", targets))}{(report.EveryStartup ? ", refait à chaque démarrage" : string.Empty)}");
+            yield return List("Périphériques sans effet sur le verdict", report.IgnoredDevices);
+        }
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeBootImage(BootImageOptions options)

@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
+using Ntlike.Core.Tests.Deployment.Reports;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Tests.PostSetup;
@@ -102,7 +104,9 @@ internal sealed class PostSetupSandbox : IDisposable
         var preview = PostSetupPlanner.Preview(context, includeSensitiveContent: true);
         foreach (var file in preview.Files.Where(f => f.PathInImage.StartsWith(PayloadPrefix, StringComparison.OrdinalIgnoreCase)))
         {
-            var content = Patched.Contains(file.FileName) ? Redirect(file.Content, PayloadRoot, Logs, Root, _doubles) : file.Content;
+            var content = Patched.Contains(file.FileName) ? Redirect(file.Content, PayloadRoot, Logs, Root, _doubles)
+                : file.FileName == ComputerReportScript.FileName ? ReportSandbox.Redirect(file.Content, PayloadRoot, Logs, Root, ReportSandbox.Doubles)
+                : file.Content;
             Write(file.PathInImage[PayloadPrefix.Length..], content, EncodingFor(file.Encoding));
         }
     }

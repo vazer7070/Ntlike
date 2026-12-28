@@ -226,6 +226,28 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Empty(second.Warnings);
     }
 
+    /// <summary>Le rapport des ordinateurs passe par FOG même quand les logiciels sont installés autrement.</summary>
+    [Fact]
+    public async Task ComputerReport_IsPublishedWithoutTheOtherSnapins_AndJoinsTheGroups()
+    {
+        _preset.PostSetup.Software.Add(new SoftwareItem { Name = "Lecteur", Kind = SoftwareKind.Winget, PackageId = "Editeur.Lecteur" });
+        _preset.PostSetup.Report.Enabled = true;
+        Fog.Publish.UploadSnapins = false;
+        Fog.Publish.Groups.Add("Salle 1");
+
+        var item = Assert.Single((await PublishAsync()).Items, i => i.Kind == FogPublishKind.Snapin);
+
+        Assert.Equal(("NTLike - Rapport - Poste standard", Created), (item.Name, item.Outcome));
+        var snapin = _server.Named("snapin", item.Name);
+        Assert.Contains("1618=retry", snapin["returnCodes"]!.ToString(), StringComparison.Ordinal);
+        Assert.Equal([(int)snapin["id"]!], _server.GroupSnapins[(int)_server.Named("group", "Salle 1")["id"]!]);
+        Assert.False((await PublishAsync()).HasChanges);
+        Assert.Contains("Snapin « NTLike - Rapport - Poste standard »", FogPublishPlanner.Describe(_preset));
+
+        _preset.PostSetup.Report.SendToFog = false;
+        Assert.DoesNotContain((await PreviewAsync()).Items, i => i.Kind == FogPublishKind.Snapin);
+    }
+
     [Fact]
     public async Task SoftwareThatCannotBeASnapin_IsReported()
     {

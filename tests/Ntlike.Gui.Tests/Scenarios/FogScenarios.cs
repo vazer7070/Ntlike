@@ -5,9 +5,11 @@ using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Gui.Tests.Infrastructure;
+using static Ntlike.Tests.Shared.ComputerReportSamples;
 
 namespace Ntlike.Gui.Tests.Scenarios;
 
@@ -116,6 +118,24 @@ internal sealed class FogScenarios : IGuiScenarioSource
         }),
 
         // Certificat refusé, valeurs à corriger.
+        // Ordinateurs de chaque verdict, puis le détail de l'un d'eux.
+        new("fog-rapports", static (host, dism) =>
+        {
+            Connect(host, dism, configure: static p => p.PostSetup.Report.Enabled = true);
+            FillReports(host.Get<FakeFogSite>());
+            var reports = host.Get<FogViewModel>().Reports;
+            Wait(reports.RefreshAsync());
+            reports.Selected = reports.Rows[0];
+        }),
+        new("fog-rapport", static (host, dism) =>
+        {
+            Connect(host, dism, configure: static p => p.PostSetup.Report.Enabled = true);
+            FillReports(host.Get<FakeFogSite>());
+            var reports = host.Get<FogViewModel>().Reports;
+            Wait(reports.RefreshAsync());
+            reports.Selected = reports.Rows.First(r => r.Verdict == ComputerVerdict.Failed);
+            reports.OpenCommand.Execute(null);
+        }),
         new("fog-erreur", static (host, _) =>
         {
             var preset = new Preset { Name = "Postes" };
@@ -202,6 +222,44 @@ internal sealed class FogScenarios : IGuiScenarioSource
         fog.Ssh.HostKeyFingerprint = FakeFogAccess.SshKey;
         fog.GenerateIpxeMenu = true;
         return preset;
+    }
+
+    /// <summary>Rapports rendus par le snapin, tels que FOG les garde.</summary>
+    private static void FillReports(FakeFogSite site)
+    {
+        var snapin = site.AddSnapin("NTLike - Rapport - Windows 11 24H2 Accueil");
+        var right = Report("PC-ACCUEIL-01", preset: "Windows 11 24H2 Accueil") with
+        {
+            Domain = new() { Joined = true, Name = "exemple.fr", Unit = "OU=Accueil,DC=exemple,DC=fr", Channel = true, Expected = "exemple.fr" },
+            Software = [new() { Name = "7-Zip" }, new() { Name = "LibreOffice 25.8" }],
+        };
+        Add(right);
+        Add(right with
+        {
+            Key = "2",
+            Verdict = ComputerVerdict.Failed,
+            Name = new() { Current = "PC-ACCUEIL-02" },
+            Computer = new() { Manufacturer = "HP", Model = "HP EliteBook 840 G11", Serial = "5CG4123ABC", Addresses = ["0A1B2C000002"], Networks = ["192.168.1.52"] },
+            Reasons = ["LibreOffice 25.8 : code de sortie 1603", "2 pilote(s) manquant(s) : Carte réseau Ethernet, Périphérique inconnu", "Secret encore présent : C:\\Windows\\Panther\\unattend.xml"],
+            Fog = new() { Client = "fog-agent", Running = true, Server = FakeFogSite.Url, Approved = true },
+            Devices = [new() { Name = "Carte réseau Ethernet", Id = @"PCI\VEN_8086&DEV_550A&SUBSYS_8C26103C", Code = 28 }, new() { Name = "Périphérique inconnu", Id = @"ACPI\HPQ6007", Code = 28 }],
+            Software = [new() { Name = "7-Zip", Seconds = 4 }, new() { Name = "LibreOffice 25.8", State = ReportedSoftwareState.Failed, Message = "Code de sortie 1603", Seconds = 95 }],
+            Phases = [new() { Name = "PostSetup", Seconds = 412, Restarts = 1, ExitCode = 1 }, new() { Name = "FirstLogon", Seconds = 18 }],
+            Start = new() { Uefi = true, SecureBoot = true, Tpm = "2.0", BitLocker = "off" },
+            Disk = new() { Size = 511_000_000_000, Free = 402_000_000_000 },
+            Journal = ["2026-12-22 08:31:07 [Error] Logiciel 2 : LibreOffice 25.8 : échec (code 1603)", "2026-12-22 08:31:07 [Info] Journal : C:\\Windows\\Logs\\NTLike\\Software-02.log"],
+        });
+        site.Named("host", "PC-SALLE-01")["deployed"] = "2026-12-22 07:40:00";
+        site.Named("host", "PC-SALLE-01")["agentCheckin"] = "2026-12-22 08:12:00";
+        site.Named("host", "0a1b2c000005")["deployed"] = "2026-12-22 07:40:00";
+        Add(right with { Key = "5", Verdict = ComputerVerdict.Review, Name = new() { Current = "PC-SALLE-02" }, Waiting = ["Jonction au domaine exemple.fr en attente"], Domain = new() { Name = "WORKGROUP", Expected = "exemple.fr" } }, "0a1b2c000005");
+
+        void Add(ComputerReport report, string? host = null)
+        {
+            var record = site.Named("host", host ?? report.Name.Current);
+            record["deployed"] = "2026-12-22 07:40:00";
+            site.Add("snapintask", new JsonObject { ["hostID"] = record["id"]!.GetValue<int>(), ["snapinID"] = snapin, ["stateID"] = 4, ["complete"] = "2026-12-22 08:32:00", ["details"] = Output(report) });
+        }
     }
 
     private static void Fill(FakeFogSite site)

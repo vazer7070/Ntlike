@@ -54,7 +54,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             Write-Host ('TASK|' + ($args -join ' ')); $global:LASTEXITCODE = [int]$env:NTL_TEST_TASK_CODE
         }
         function Start-Process {
-            param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru)
+            param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru, [switch]$NoNewWindow)
             Write-Host "RUN|$(Split-Path -Leaf $FilePath)|$ArgumentList"
             return [pscustomobject]@{ ExitCode = 0 }
         }
@@ -295,6 +295,25 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         var removed = lines.Select((l, i) => (l, i)).Where(x => x.l.Contains("Ancien fichier de réponses supprimé : ", StringComparison.Ordinal)).Select(x => x.i).ToList();
         Assert.Equal(old.Length, removed.Count);
         Assert.True(removed.Max() < lines.ToList().FindIndex(l => l.StartsWith("RUN|sysprep.exe|", StringComparison.Ordinal)), string.Join(Environment.NewLine, lines));
+    }
+
+    /// <summary>Le rapport de la machine de référence est retiré avant sysprep : chaque clone fait le sien.</summary>
+    [Fact]
+    public void Report_of_the_reference_machine_is_not_captured()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        Assert.DoesNotContain(Run(), l => l.Contains("Report", StringComparison.Ordinal));
+        var folder = Directory.CreateDirectory(Path.Combine(Windows, "Setup", "NTLike", "Report"));
+        File.WriteAllText(Path.Combine(folder.FullName, "Report.ps1"), string.Empty);
+        Assert.DoesNotContain(Run(arguments: "-SkipSysprep"), l => l.Contains("-Trigger Prepare", StringComparison.Ordinal));
+
+        var lines = Run().ToList();
+        var prepared = lines.FindIndex(l => l.StartsWith("RUN|", StringComparison.Ordinal) && l.EndsWith("Report.ps1\" -Trigger Prepare", StringComparison.Ordinal));
+        Assert.True(prepared >= 0 && prepared < lines.FindIndex(l => l.StartsWith("RUN|sysprep.exe|", StringComparison.Ordinal)), string.Join(Environment.NewLine, lines));
     }
 
     /// <summary>Le kit de capture et la post-installation nettoient les mêmes copies du fichier de réponses.</summary>

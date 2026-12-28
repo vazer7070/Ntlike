@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
@@ -132,11 +133,18 @@ internal abstract partial class FogSnapinPackage
     public static IReadOnlyList<FogSnapinPackage> List(PlanContext context, Func<string, string>? locate = null, Action<string, IReadOnlyList<ValidationIssue>>? refused = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.Preset.System == PresetSystem.Linux ? FogLinuxSnapin.List(context, locate) : FogWindowsSnapin.List(context, locate, refused);
+        return [.. context.Preset.System == PresetSystem.Linux ? FogLinuxSnapin.List(context, locate) : FogWindowsSnapin.List(context, locate, refused), .. FogReportSnapin.For(context.Preset)];
     }
 
-    /// <summary>Le preset a au moins un logiciel à proposer en snapin.</summary>
-    public static bool Any(Preset preset) => preset.System == PresetSystem.Linux ? FogLinuxSnapin.Candidates(preset).Any() : FogWindowsSnapin.Candidates(preset).Any();
+    /// <summary>Snapins à envoyer sur le serveur : ceux de <see cref="List"/>, ou le seul rapport si les logiciels ne sont pas demandés.</summary>
+    public static IReadOnlyList<FogSnapinPackage> Published(PlanContext context, Func<string, string>? locate = null, Action<string, IReadOnlyList<ValidationIssue>>? refused = null)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.Preset.Deployment.Fog.Publish.UploadSnapins ? List(context, locate, refused) : FogReportSnapin.For(context.Preset);
+    }
+
+    /// <summary>Le preset a au moins un snapin : un logiciel ou le rapport de l'ordinateur.</summary>
+    public static bool Any(Preset preset) => FogReportSnapin.IsRequested(preset) || (preset.System == PresetSystem.Linux ? FogLinuxSnapin.Candidates(preset).Any() : FogWindowsSnapin.Candidates(preset).Any());
 
     /// <summary>
     /// Nom utilisable pour un dossier de Windows et sur une ligne de commande : le client historique de FOG extrait le paquet dans
