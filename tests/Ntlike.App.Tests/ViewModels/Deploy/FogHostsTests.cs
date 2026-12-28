@@ -538,7 +538,7 @@ public class FogHostsTests
             await import.CheckCommand.ExecuteAsync(null);
             Assert.Equal(["Déjà inscrit", "À créer"], import.Rows.Take(2).Select(r => r.State));
             Assert.True(import.Rows[2].IsProblem);
-            Assert.Equal("1 à créer, 1 déjà inscrits, 1 invalides", import.Summary);
+            Assert.Equal("1 à créer, 1 déjà inscrit, 1 invalide", import.Summary);
             Assert.Equal("Non repris : Étage.", import.Ignored);
             Assert.Empty(host.Site.Writes);
 

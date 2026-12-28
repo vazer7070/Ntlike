@@ -126,11 +126,11 @@ public sealed partial class FogHostImportViewModel : ObservableObject
         ? null
         : string.Join(", ", new[]
         {
-            (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Create), Text: "à créer"),
-            (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Update), Text: "à mettre à jour"),
-            (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Skip), Text: "déjà inscrits"),
-            (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Invalid), Text: "invalides"),
-        }.Where(p => p.Count > 0).Select(p => $"{p.Count} {p.Text}"));
+            (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Create), One: "à créer", Many: "à créer"),
+            (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Update), One: "à mettre à jour", Many: "à mettre à jour"),
+            (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Skip), One: "déjà inscrit", Many: "déjà inscrits"),
+            (Count: Rows.Count(r => r.Row.Action == FogHostImportAction.Invalid), One: "invalide", Many: "invalides"),
+        }.Where(p => p.Count > 0).Select(p => FinishText.Count(p.Count, p.One, p.Many)));
 
     /// <summary>Colonnes et objets que l'import ne reprend pas.</summary>
     public string? Ignored => FogHostImporter.DescribeIgnored(Rows.Select(r => r.Row));
