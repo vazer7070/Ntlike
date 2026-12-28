@@ -17,7 +17,7 @@ public sealed class LinuxFirewallRuleViewModel : LinuxRowViewModel<LinuxFirewall
         Source = Field("source", "Origine", () => Item.Source, v => Item.Source = v, "Toutes", toolTip: "Adresse ou réseau, ex. 192.168.1.0/24");
         Destination = Field("destination", "Destination", () => Item.Destination, v => Item.Destination = v, "Toutes", toolTip: "Adresse ou réseau, ex. 192.168.1.0/24");
         ProtocolIssue = Slot("protocol");
-        string?[] known = [null, "tcp", "udp"];
+        string?[] known = [null, "tcp", "udp", "sctp", .. LinuxSecurityModule.PortlessProtocols];
         Protocols = [.. (known.Contains(item.Protocol?.ToLowerInvariant()) ? known : [.. known, item.Protocol]).Select(p => new Choice<string?>(p, ProtocolName(p)))];
     }
 
@@ -44,6 +44,7 @@ public sealed class LinuxFirewallRuleViewModel : LinuxRowViewModel<LinuxFirewall
         Outgoing("fichiers (NFS)", "2049", "tcp"),
         Outgoing("impression (IPP)", "631", "tcp"),
         Outgoing("SSH", "22", "tcp"),
+        Outgoing("ping", string.Empty, "icmp"),
         Outgoing("bloquer le courrier (SMTP)", "25", "tcp", block: true),
         Outgoing("bloquer un réseau", string.Empty, null, block: true),
     ];
@@ -91,11 +92,11 @@ public sealed class LinuxFirewallRuleViewModel : LinuxRowViewModel<LinuxFirewall
 
     protected override string? NameText => IsWholeNetwork ? "Tous" : Item.Port;
 
-    private bool IsWholeNetwork => string.IsNullOrWhiteSpace(Item.Port) && !(string.IsNullOrWhiteSpace(Item.Source) && string.IsNullOrWhiteSpace(Item.Destination));
+    private bool IsWholeNetwork => string.IsNullOrWhiteSpace(Item.Port) && (LinuxSecurityModule.IsWithoutPort(Item.Protocol) || !(string.IsNullOrWhiteSpace(Item.Source) && string.IsNullOrWhiteSpace(Item.Destination)));
 
     protected override void Put(LinuxOptions options, LinuxFirewallRule item) => options.Security.Firewall.Rules.Add(item);
 
-    private static string ProtocolName(string? protocol) => protocol is null ? "TCP et UDP" : protocol.ToUpperInvariant();
+    private static string ProtocolName(string? protocol) => protocol is null ? "TCP et UDP" : protocol.ToUpperInvariant() is var name && name == "ICMP" ? "ICMP (ping)" : name;
 
     private static Choice<Func<object>> Template(string name, string port, string? protocol) => new(() => new LinuxFirewallRule { Port = port, Protocol = protocol }, name);
 

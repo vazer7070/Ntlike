@@ -249,10 +249,14 @@ public sealed partial class LinuxSecurityModule : LinuxModule
             var (source, destination) = (rule.Source?.Trim() ?? string.Empty, rule.Destination?.Trim() ?? string.Empty);
             if (port.Length == 0)
             {
-                if (source.Length + destination.Length == 0)
+                if (source.Length + destination.Length == 0 && !IsWithoutPort(rule.Protocol))
                 {
                     context.Error("NTL-LSEC-101", path + ".port", "Port ou adresse attendu.");
                 }
+            }
+            else if (IsWithoutPort(rule.Protocol))
+            {
+                context.Error("NTL-LSEC-101", path + ".port", $"{rule.Protocol!.Trim().ToUpperInvariant()} n'a pas de port.");
             }
             else if (Range().Match(port) is { Success: true } range)
             {
@@ -268,7 +272,7 @@ public sealed partial class LinuxSecurityModule : LinuxModule
                 context.Error("NTL-LSEC-101", path + ".port", $"Port invalide : {port}", "Port (22), plage (6000-6010) ou service (ssh).");
             }
 
-            if (rule.Protocol?.Trim().ToLowerInvariant() is not (null or "" or "tcp" or "udp" or "sctp"))
+            if (rule.Protocol?.Trim().ToLowerInvariant() is not (null or "" or "tcp" or "udp" or "sctp") && !IsWithoutPort(rule.Protocol))
             {
                 context.Error("NTL-LSEC-102", path + ".protocol", $"Protocole inconnu : {rule.Protocol}");
             }
@@ -294,7 +298,7 @@ public sealed partial class LinuxSecurityModule : LinuxModule
         }
 
         var sshPort = security.Ssh.Port ?? 22;
-        if (firewall is { Enabled: true, BlockIncoming: true } && security.Ssh.Enabled == true && !firewall.Rules.Any(r => r is { Block: false, Direction: LinuxFirewallDirection.Incoming } && (r.Port.Trim().Length == 0 || Opens(r.Port.Trim(), sshPort))))
+        if (firewall is { Enabled: true, BlockIncoming: true } && security.Ssh.Enabled == true && !firewall.Rules.Any(r => r is { Block: false, Direction: LinuxFirewallDirection.Incoming } && r.Protocol?.Trim().ToLowerInvariant() is null or "" or "tcp" && (r.Port.Trim().Length == 0 || Opens(r.Port.Trim(), sshPort))))
         {
             context.Warn("NTL-LSEC-105", "linux.security.firewall.rules", $"SSH injoignable : aucune règle n'ouvre le port {sshPort}.");
         }
@@ -310,6 +314,12 @@ public sealed partial class LinuxSecurityModule : LinuxModule
             context.Warn("NTL-LSEC-109", "linux.security.firewall." + path, "Fermé en sortie : " + string.Join(", ", closed.Select(n => n.Name).Distinct()), string.Join('\n', closed));
         }
     }
+
+    /// <summary>Protocoles sans port : <c>icmp</c> (ping), et ceux des tunnels et du multicast.</summary>
+    public static IReadOnlyList<string> PortlessProtocols { get; } = ["icmp", "igmp", "gre", "esp", "ah"];
+
+    /// <summary>Vrai pour un protocole de <see cref="PortlessProtocols"/>.</summary>
+    public static bool IsWithoutPort(string? protocol) => protocol is not null && PortlessProtocols.Contains(protocol.Trim(), StringComparer.OrdinalIgnoreCase);
 
     private static bool IsAddress(string text) => LinuxNetworkAddress.IsIp(text) || LinuxNetworkAddress.IsPrefix(text);
 

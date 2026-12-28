@@ -91,7 +91,7 @@ internal sealed class LinuxNetworkScenarios : IGuiScenarioSource
         network.Wifi.Add(new() { Ssid = "Contoso", Security = LinuxWifiSecurity.EnterpriseCertificate });
         preset.Linux.Security.Firewall.Enabled = true;
         preset.Linux.Security.Firewall.BlockOutgoing = true;
-        preset.Linux.Security.Firewall.Rules.Add(new() { Port = "99999", Protocol = "icmp", Source = "partout", Destination = "ailleurs", Direction = LinuxFirewallDirection.Outgoing });
+        preset.Linux.Security.Firewall.Rules.Add(new() { Port = "99999", Protocol = "ipx", Source = "partout", Destination = "ailleurs", Direction = LinuxFirewallDirection.Outgoing });
         preset.Linux.Boot.Password = SecretValue.FromPlain(string.Empty);
         preset.Linux.Security.Ssh = new LinuxSshOptions { Enabled = true, Port = 70000, PasswordAuthentication = false, Allow = ["Jean Dupont"] };
         return preset;
