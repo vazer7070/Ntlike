@@ -43,6 +43,114 @@ public sealed class FileDownloaderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Zero_expected_bytes_still_requires_a_real_source()
+    {
+        await File.WriteAllTextAsync(Destination, "original");
+        var request = Request() with { Address = _sandbox.At("absent.iso"), Size = 0, Sha256 = null };
+
+        await FailsAsync(DownloadErrorKind.NotFound, request);
+
+        Assert.Equal("original", await File.ReadAllTextAsync(Destination));
+    }
+
+    [Fact]
+    public async Task Zero_expected_bytes_does_not_replace_an_image_without_consulting_the_server()
+    {
+        Serve();
+        await File.WriteAllTextAsync(Destination, "original");
+        var request = Request() with { Size = 0, Sha256 = null, AllowInsecure = true };
+
+        await FailsAsync(DownloadErrorKind.SizeMismatch, request);
+
+        Assert.Single(_server.Requests);
+        Assert.Equal("original", await File.ReadAllTextAsync(Destination));
+    }
+
+    [Fact]
+    public async Task An_empty_file_confirmed_by_the_server_is_still_supported()
+    {
+        _server.Files[Path] = new ServedFile { Content = [] };
+        var request = Request() with { Size = 0, Sha256 = DownloadSandbox.Sha256([]) };
+
+        var result = await Create().DownloadAsync(request);
+
+        Assert.Single(_server.Requests);
+        Assert.True(result.IsVerified);
+        Assert.Equal(0, new FileInfo(Destination).Length);
+    }
+
+    [Fact]
+    public async Task A_pre_cancelled_request_cannot_erase_a_different_paused_download()
+    {
+        Serve();
+        await PauseAtAsync(500_000);
+        var previous = await File.ReadAllBytesAsync(Partial);
+        var state = await File.ReadAllTextAsync(Partial + ".json");
+        var other = Request() with { Sha256 = new string('a', 64) };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Create().DownloadAsync(other, cancellationToken: new CancellationToken(canceled: true)));
+
+        Assert.Equal(previous, await File.ReadAllBytesAsync(Partial));
+        Assert.Equal(state, await File.ReadAllTextAsync(Partial + ".json"));
+        Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task Cancellation_while_verifying_a_complete_partial_file_defers_publication()
+    {
+        Serve();
+        await PauseAtAsync(_content.Length);
+        using var stop = new CancellationTokenSource();
+        var watcher = new Watcher(p =>
+        {
+            if (p.Stage == DownloadStage.Verify && p.Bytes == _content.Length)
+            {
+                stop.Cancel();
+            }
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create().DownloadAsync(Request(), watcher, stop.Token));
+
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(_content.Length, FileDownloader.ReceivedBytes(Destination));
+        await Create().DownloadAsync(Request());
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+        Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task Cancellation_on_the_final_report_keeps_the_complete_partial_file()
+    {
+        Serve();
+        await PauseAtAsync(_content.Length);
+        using var stop = new CancellationTokenSource();
+        var watcher = new Watcher(p =>
+        {
+            if (p.Stage == DownloadStage.Download)
+            {
+                stop.Cancel();
+            }
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create().DownloadAsync(Request(), watcher, stop.Token));
+
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(_content.Length, FileDownloader.ReceivedBytes(Destination));
+        await Create().DownloadAsync(Request());
+        Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task A_negative_size_is_refused_before_opening_the_partial_file()
+    {
+        await FailsAsync(DownloadErrorKind.InvalidAddress, Request() with { Size = -1 });
+
+        Assert.Empty(_server.Requests);
+        Assert.False(File.Exists(Partial));
+    }
+
+    [Fact]
     public async Task Sha1_only_is_checked()
     {
         Serve();

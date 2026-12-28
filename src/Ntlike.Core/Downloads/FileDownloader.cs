@@ -131,6 +131,11 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
     public static string? Check(DownloadRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.Size is < 0)
+        {
+            return "La taille attendue ne peut pas être négative.";
+        }
+
         if (request.Sha256 is { } sha256 && !IsHash(sha256, SHA256.HashSizeInBytes))
         {
             return "L'empreinte SHA-256 doit compter 64 caractères hexadécimaux.";
@@ -295,11 +300,14 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
 
         public async Task<DownloadResult> RunAsync(CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             OpenPart();
             await ResumeAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             CheckSpace();
             var attempt = 0;
-            while (_position != _total)
+            // Une taille attendue de zéro ne prouve ni l'existence ni la taille réelle de la source.
+            while (_position == 0 || _position != _total)
             {
                 var before = _written;
                 DownloadException error;
@@ -343,6 +351,12 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             }
 
             Report(DownloadStage.Download, _position, _total ?? _position);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                SaveStateQuietly();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             return Complete();
         }
 
