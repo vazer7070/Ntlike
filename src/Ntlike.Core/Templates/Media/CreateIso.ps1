@@ -164,10 +164,7 @@ if ($NtlIsoDirectory -match '^[A-Za-z]:') {
     catch { }
 }
 
-if (Test-Path -LiteralPath $NtlIsoPath) {
-    try { Remove-Item -LiteralPath $NtlIsoPath -Force -ErrorAction Stop }
-    catch { throw ('Impossible de remplacer l''ISO existant {0} (ouvert ou monté ?) : {1}' -f $NtlIsoPath, $_.Exception.Message) }
-}
+if (Test-Path -LiteralPath $NtlIsoPath -PathType Container) { throw "La destination de l'ISO est un dossier : $NtlIsoPath" }
 
 $NtlUseOscdimg = $false
 if ($NtlOscdimg) {
@@ -175,22 +172,32 @@ if ($NtlOscdimg) {
     else { Write-Warning "oscdimg.exe introuvable ($NtlOscdimg) : l'ISO est créé avec IMAPI2 (Windows)." }
 }
 
+# Écrire sur le même volume que la destination. L'ancienne ISO reste disponible pendant la construction.
+$NtlTemporaryIso = [System.IO.Path]::Combine($NtlIsoDirectory, ('ntl-' + [Guid]::NewGuid().ToString('N') + '.iso'))
 try {
     if ($NtlUseOscdimg) {
-        Write-Host ('> "{0}" {1}' -f $NtlOscdimg, $NtlCandidate.Arguments)
-        $NtlCode = Invoke-NtlikeProcess -FilePath $NtlOscdimg -Arguments $NtlCandidate.Arguments
+        $NtlArguments = $NtlCandidate.Arguments + ' ' + (ConvertTo-NtlikeArgument $NtlTemporaryIso)
+        Write-Host ('> "{0}" {1}' -f $NtlOscdimg, $NtlArguments)
+        $NtlCode = Invoke-NtlikeProcess -FilePath $NtlOscdimg -Arguments $NtlArguments
         if ($NtlCode -ne 0) { throw "oscdimg a échoué (code $NtlCode)." }
     }
     else {
-        New-NtlikeImapiIso -MediaRoot $NtlMedia -IsoPath $NtlIsoPath -Label $NtlImapiLabel -BiosBootFile ([string]$NtlCandidate.BiosBootFile) -UefiBootFile $NtlCandidate.UefiBootFile
+        New-NtlikeImapiIso -MediaRoot $NtlMedia -IsoPath $NtlTemporaryIso -Label $NtlImapiLabel -BiosBootFile ([string]$NtlCandidate.BiosBootFile) -UefiBootFile $NtlCandidate.UefiBootFile
+    }
+
+    if (-not (Test-Path -LiteralPath $NtlTemporaryIso -PathType Leaf)) { throw "L'ISO n'a pas été créé : $NtlIsoPath" }
+    $NtlIsoBytes = (Get-Item -LiteralPath $NtlTemporaryIso -ErrorAction Stop).Length
+    if ($NtlIsoBytes -le 0) { throw "L'ISO créé est vide : $NtlIsoPath" }
+    if ([System.IO.File]::Exists($NtlIsoPath)) {
+        try { [System.IO.File]::Replace($NtlTemporaryIso, $NtlIsoPath, [System.Management.Automation.Language.NullString]::Value) }
+        catch { throw ('Impossible de remplacer l''ISO existant {0} (ouvert ou monté ?) : {1}' -f $NtlIsoPath, $_.Exception.Message) }
+    }
+    else {
+        [System.IO.File]::Move($NtlTemporaryIso, $NtlIsoPath)
     }
 }
-catch {
-    if (Test-Path -LiteralPath $NtlIsoPath -PathType Leaf) { Remove-Item -LiteralPath $NtlIsoPath -Force -ErrorAction SilentlyContinue }
-    throw
+finally {
+    if (Test-Path -LiteralPath $NtlTemporaryIso -PathType Leaf) { Remove-Item -LiteralPath $NtlTemporaryIso -Force -ErrorAction SilentlyContinue }
 }
 
-if (-not (Test-Path -LiteralPath $NtlIsoPath -PathType Leaf)) { throw "L'ISO n'a pas été créé : $NtlIsoPath" }
-$NtlIsoFile = Get-Item -LiteralPath $NtlIsoPath
-if ($NtlIsoFile.Length -le 0) { throw "L'ISO créé est vide : $NtlIsoPath" }
-Write-Host ('ISO créé : {0} ({1:N2} Go).' -f $NtlIsoPath, ($NtlIsoFile.Length / 1GB))
+Write-Host ('ISO créé : {0} ({1:N2} Go).' -f $NtlIsoPath, ($NtlIsoBytes / 1GB))

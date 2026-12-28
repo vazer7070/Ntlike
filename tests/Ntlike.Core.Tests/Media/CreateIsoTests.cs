@@ -92,11 +92,14 @@ public class CreateIsoTests
         var candidates = CandidateLines(script);
         Assert.Equal(4, candidates.Count);
         Assert.Equal(
-            """    [pscustomobject]@{ Certificate = 'UefiCa2023'; BootMode = 'BiosAndUefi'; BiosBootFile = 'C:\NTLike\Media\boot\etfsboot.com'; UefiBootFile = 'C:\NTLike\Media\efi\microsoft\boot\efisys_EX.bin'; Arguments = '-m -o -u2 -udfver102 -lNTLIKE_WIN -bootdata:2#p0,e,b"C:\NTLike\Media\boot\etfsboot.com"#pEF,e,b"C:\NTLike\Media\efi\microsoft\boot\efisys_EX.bin" "C:\NTLike\Media" "C:\NTLike\Output\Poste Bureau.iso"'; Notes = @() },""",
+            """    [pscustomobject]@{ Certificate = 'UefiCa2023'; BootMode = 'BiosAndUefi'; BiosBootFile = 'C:\NTLike\Media\boot\etfsboot.com'; UefiBootFile = 'C:\NTLike\Media\efi\microsoft\boot\efisys_EX.bin'; Arguments = '-m -o -u2 -udfver102 -lNTLIKE_WIN -bootdata:2#p0,e,b"C:\NTLike\Media\boot\etfsboot.com"#pEF,e,b"C:\NTLike\Media\efi\microsoft\boot\efisys_EX.bin" "C:\NTLike\Media"'; Notes = @() },""",
             candidates[0]);
         Assert.StartsWith("""    [pscustomobject]@{ Certificate = 'Pca2011'; BootMode = 'BiosAndUefi'; BiosBootFile = 'C:\NTLike\Media\boot\etfsboot.com'; UefiBootFile = 'C:\NTLike\Media\efi\microsoft\boot\efisys.bin'; """, candidates[2], StringComparison.Ordinal);
         Assert.StartsWith("""    [pscustomobject]@{ Certificate = 'Pca2011'; BootMode = 'UefiOnly'; BiosBootFile = $null; """, candidates[3], StringComparison.Ordinal);
-        Assert.Contains("Invoke-NtlikeProcess -FilePath $NtlOscdimg -Arguments $NtlCandidate.Arguments", script, StringComparison.Ordinal);
+        Assert.Contains("$NtlCandidate.Arguments + ' ' + (ConvertTo-NtlikeArgument $NtlTemporaryIso)", script, StringComparison.Ordinal);
+        Assert.Contains("Invoke-NtlikeProcess -FilePath $NtlOscdimg -Arguments $NtlArguments", script, StringComparison.Ordinal);
+        Assert.Contains("New-NtlikeImapiIso -MediaRoot $NtlMedia -IsoPath $NtlTemporaryIso", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Remove-Item -LiteralPath $NtlIsoPath", script, StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(script);
 
         var directory = Assert.IsType<CreateDirectoryAction>(steps[2].Actions[0]);

@@ -534,7 +534,7 @@ public static class MediaPlanner
             ("BootMode", c.BootMode.ToString()),
             ("BiosBootFile", c.BiosBootFile),
             ("UefiBootFile", c.UefiBootFile),
-            ("Arguments", OscdimgCommandLine.Build(mediaRoot, isoPath, label, c)),
+            ("Arguments", OscdimgCommandLine.BuildPrefix(mediaRoot, label, c.BiosBootFile, c.UefiBootFile)),
             ("Notes", c.Notes))).ToList();
         var mode = settings.Mode == IsoBootMode.BiosAndUefi ? "BIOS et UEFI" : "UEFI";
         var tool = oscdimg is null ? "IMAPI2" : "oscdimg";
