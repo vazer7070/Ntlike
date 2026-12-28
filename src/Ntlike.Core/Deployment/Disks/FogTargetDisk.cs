@@ -79,6 +79,15 @@ public sealed record FogTargetDisk(string KernelDevice, string Arguments, IReadO
         return new FogTargetDisk(string.Empty, AskWhenSeveral, losses);
     }
 
+    /// <summary>Choix en un ou deux mots, ex. « le plus petit ».</summary>
+    public string Text => KernelDevice.Length > 0 ? KernelDevice
+        : Arguments switch
+        {
+            "smallsize=1" => "le plus petit",
+            "largesize=1" => "le plus grand",
+            _ => "le seul, sinon demandé",
+        };
+
     /// <summary>Le poste demande le disque s'il en a plusieurs.</summary>
     public bool AsksOnHost => Arguments == AskWhenSeveral;
 
@@ -90,6 +99,36 @@ public sealed record FogTargetDisk(string KernelDevice, string Arguments, IReadO
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Where(a => !Managed.Contains(a.Split('=')[0], StringComparer.Ordinal));
         return string.Join(' ', Arguments.Length == 0 ? kept : kept.Append(Arguments));
+    }
+
+    /// <summary>
+    /// Lit le choix d'un poste tel qu'il s'écrit dans un fichier CSV : « seul », « plus petit », « plus grand », un chemin
+    /// <c>/dev/…</c> ou un ou plusieurs numéros de série. Null si rien n'est reconnu : un mot mal écrit deviendrait un numéro de série, et le
+    /// poste refuserait de se déployer.
+    /// </summary>
+    public static FogTargetDisk? Parse(string? text)
+    {
+        var value = (text ?? string.Empty).Trim();
+        var word = value.ToLowerInvariant();
+        if (word.StartsWith("le ", StringComparison.Ordinal))
+        {
+            word = word[3..].TrimStart();
+        }
+
+        switch (word)
+        {
+            case "seul" or "only" or "demander" or "ask":
+                return new FogTargetDisk(string.Empty, AskWhenSeveral, []);
+            case "plus petit" or "smallest":
+                return new FogTargetDisk(string.Empty, "smallsize=1", []);
+            case "plus grand" or "largest":
+                return new FogTargetDisk(string.Empty, "largesize=1", []);
+        }
+
+        var parts = value.Split(['|', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length > 0 && parts.All(p => IsExact(p) && (p.StartsWith("/dev/", StringComparison.Ordinal) ? p.Length > 5 : p.Length >= 4 && p.Any(char.IsAsciiDigit)))
+            ? new FogTargetDisk(string.Join(',', parts), string.Empty, [])
+            : null;
     }
 
     private static bool IsExact(string serial) => !serial.Any(c => c is '*' or '?' or ',' || char.IsWhiteSpace(c));

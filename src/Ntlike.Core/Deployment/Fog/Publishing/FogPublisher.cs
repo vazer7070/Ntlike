@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -780,8 +781,9 @@ public sealed partial class FogPublisher : IDisposable
                 draft.Warnings.Add($"L'image « {_imageName} » est indisponible. Les hôtes du groupe gardent la leur.");
             }
 
+            var disk = FogTargetDisk.From(Fog.Publish.TargetDisk);
             var ids = await Client.ListGroupHostIdsAsync(groupId, cancellationToken).ConfigureAwait(false);
-            if (ids.Count == 0 || (!hasImage && !joinsDomain))
+            if (ids.Count == 0 || (!hasImage && !joinsDomain && disk is null))
             {
                 return;
             }
@@ -803,6 +805,11 @@ public sealed partial class FogPublisher : IDisposable
                         throw new InvalidOperationException($"FOG n'a pas confirmé l'image « {_imageName} » pour l'hôte n° {unchanged.Id}. Vérifiez le groupe avant de relancer.");
                     }
                 }
+            }
+
+            if (disk is not null)
+            {
+                await GroupDisksAsync(draft, hosts, disk).ConfigureAwait(false);
             }
 
             if (!joinsDomain)
@@ -837,6 +844,57 @@ public sealed partial class FogPublisher : IDisposable
                 var json = new JsonObject();
                 FogRequestJson.AddAd(json, true, name, unit, user, domain.Password, owner._secrets);
                 await Client.JoinAsync(FogClasses.Host, targets, json, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Disque des hôtes : FOG ne lit au démarrage que la fiche de l'hôte, pas celle du groupe. Les autres arguments d'un hôte et
+        /// un disque principal choisi pour lui restent.
+        /// </summary>
+        private async Task GroupDisksAsync(Draft draft, List<FogHost> hosts, FogTargetDisk disk)
+        {
+            if (disk.Losses.Count > 0)
+            {
+                draft.Warnings.Add("Règle du disque dans FOG : " + string.Join(", ", disk.Losses) + (disk.AsksOnHost ? ". Un poste à plusieurs disques demande lequel." : "."));
+            }
+
+            var kept = disk.KernelDevice.Length > 0 ? [] : hosts.Where(h => !string.IsNullOrWhiteSpace(h.KernelDevice)).ToList();
+            if (kept.Count > 0)
+            {
+                draft.Notes.Add("disque principal déjà choisi pour " + Count(kept.Count));
+            }
+
+            var outdated = hosts.Except(kept)
+                .Where(h => disk.MergeArguments(h.KernelArgs) != (h.KernelArgs ?? string.Empty).Trim() || (disk.KernelDevice.Length > 0 && disk.KernelDevice != h.KernelDevice?.Trim()))
+                .ToList();
+            if (outdated.Count == 0)
+            {
+                return;
+            }
+
+            draft.Changes.Add(new FogPublishChange("disque", null, $"{disk.Text} pour {Count(outdated.Count)}"));
+            Needs(FogClasses.Host, FogRight.Edit);
+            if (!apply)
+            {
+                return;
+            }
+
+            foreach (var same in outdated.GroupBy(h => disk.MergeArguments(h.KernelArgs), StringComparer.Ordinal))
+            {
+                var json = new JsonObject { ["kernelArgs"] = same.Key };
+                if (disk.KernelDevice.Length > 0)
+                {
+                    json["kernelDevice"] = disk.KernelDevice;
+                }
+
+                await Client.JoinAsync(FogClasses.Host, same.Select(h => h.Id!.Value).ToList(), json, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Un poste sans la règle serait effacé sur un autre disque : l'écriture est relue.
+            var saved = await GroupMembersAsync(outdated.Select(h => h.Id!.Value).ToList(), details: false).ConfigureAwait(false);
+            if (saved.FirstOrDefault(h => disk.MergeArguments(h.KernelArgs) != (h.KernelArgs ?? string.Empty).Trim() || (disk.KernelDevice.Length > 0 && disk.KernelDevice != h.KernelDevice?.Trim())) is { } unchanged)
+            {
+                throw new InvalidOperationException($"FOG n'a pas confirmé le disque de l'hôte n° {unchanged.Id}. Vérifiez sa fiche avant de déployer.");
             }
         }
 

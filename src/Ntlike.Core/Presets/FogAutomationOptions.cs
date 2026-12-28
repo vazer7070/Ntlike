@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Presets;
@@ -25,6 +26,12 @@ public sealed class FogPublishOptions
 
     /// <summary>Arguments du noyau de FOG donnés à ces groupes ; null = inchangés.</summary>
     public string? GroupKernelArguments { get; set; }
+
+    /// <summary>
+    /// Règle du disque des hôtes de ces groupes, traduite pour FOG (<see cref="FogTargetDisk"/>) ; par numéro, rien ne change : FOG prend
+    /// le premier disque interne.
+    /// </summary>
+    public TargetDiskOptions TargetDisk { get; set; } = new();
 
     /// <summary>Donne aux hôtes de ces groupes la jonction au domaine de <c>domain</c>, faite par le client FOG.</summary>
     public bool GroupActiveDirectory { get; set; }

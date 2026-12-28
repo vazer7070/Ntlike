@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 
 namespace Ntlike.App.ViewModels.Deploy;
@@ -39,6 +40,8 @@ public sealed partial class FogImportRow(FogHostImportRow row) : ObservableObjec
     public string Image => Row.ImageName ?? string.Empty;
 
     public string Groups => string.Join(", ", Row.Groups);
+
+    public string Disk => Row.Disk ?? string.Empty;
 
     public bool IsProblem => Error is not null || Row.Action == FogHostImportAction.Invalid;
 
@@ -155,6 +158,7 @@ public sealed partial class FogHostImportViewModel : ObservableObject
         {
             (FogHostField.Name, "Nom"), (FogHostField.Macs, "Adresses MAC"), (FogHostField.Image, "Image"), (FogHostField.Groups, "Groupes"),
             (FogHostField.Snapins, "Snapins"), (FogHostField.Description, "Description"), (FogHostField.Domain, "Domaine"), (FogHostField.OrganizationalUnit, "Unité d'organisation"),
+            (FogHostField.Disk, "Disque"),
         })
         {
             var column = new FogImportColumn(field, label, columns, mapping.TryGetValue(field, out var index) ? index : FogImportColumn.None);
@@ -188,6 +192,7 @@ public sealed partial class FogHostImportViewModel : ObservableObject
             MacNamePrefix = string.IsNullOrEmpty(MacNamePrefix) ? null : MacNamePrefix,
             DefaultImageId = _imageId,
             Groups = [.. _groups],
+            DefaultDisk = FogTargetDisk.From(_context.Session.Preset.Deployment.Fog.Publish.TargetDisk),
         };
         if (await Operation.RunAsync("Vérification", async (_, token) => rows = await FogHostImporter.CheckAsync(_context.Connection.Require(), csv, options, token))
             && revision == _revision)

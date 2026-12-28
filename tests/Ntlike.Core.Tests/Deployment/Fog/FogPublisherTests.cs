@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.Publishing;
@@ -286,6 +287,55 @@ public sealed class FogPublisherTests : IDisposable
         _server.Intercept = _ => throw new HttpRequestException(HttpRequestError.ConnectionError, "coupure");
 
         await Assert.ThrowsAsync<FogConnectionException>(PublishAsync);
+    }
+
+    /// <summary>FOG 1.8.1 ne lit pas les réglages du groupe au démarrage : la règle du disque va sur chaque hôte.</summary>
+    [Fact]
+    public async Task GroupHosts_GetTheDiskOfTheRule_AndKeepTheirOtherArguments()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.Groups.Add("Salle 1");
+        var image = _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        foreach (var name in new[] { "PC-1", "PC-2", "PC-3", "PC-4", "AUTRE" })
+        {
+            _server.AddHost(name, name == "AUTRE" ? null : group);
+            _server.Named("host", name)["imageID"] = image;
+        }
+
+        _server.Named("host", "PC-2")["kernelArgs"] = "acpi=off largesize=1";
+        _server.Named("host", "PC-3")["kernelArgs"] = "smallsize=1";
+        _server.Named("host", "PC-4")["kernelDevice"] = "/dev/nvme0n1";
+        Assert.Equal(Unchanged, Assert.Single((await PublishAsync()).Items).Outcome);
+
+        Fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Smallest, UsedDisk = UsedDiskAction.Ask };
+        var preview = Assert.Single((await PreviewAsync()).Items);
+        Assert.Equal("disque : le plus petit pour 2 hôtes", Assert.Single(preview.Changes).ToString());
+        Assert.Contains("un disque déjà employé est effacé", Assert.Single(preview.Warnings), StringComparison.Ordinal);
+        Assert.Empty(_server.Writes);
+
+        Assert.Equal(Updated, Assert.Single((await PublishAsync()).Items).Outcome);
+        Assert.Equal(["smallsize=1", "acpi=off smallsize=1", "smallsize=1", null, null], _server.All("host").Select(h => h["kernelArgs"]?.ToString()));
+        Assert.Equal("/dev/nvme0n1", _server.Named("host", "PC-4")["kernelDevice"]!.ToString());
+        Assert.Equal(Unchanged, Assert.Single((await PublishAsync()).Items).Outcome);
+
+        Fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Only, SerialNumbers = ["S64D", "ZN1"] };
+        Assert.Equal("disque : S64D,ZN1 pour 4 hôtes", Assert.Single(Assert.Single((await PublishAsync()).Items).Changes).ToString());
+        Assert.All(_server.All("host").Take(4), h => Assert.Equal("S64D,ZN1", h["kernelDevice"]!.ToString()));
+        Assert.Equal("acpi=off", _server.Named("host", "PC-2")["kernelArgs"]!.ToString());
+    }
+
+    [Fact]
+    public async Task GroupHosts_ADiskThatFogDidNotSave_IsAFailure()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.Groups.Add("Salle 1");
+        Fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Largest };
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        _server.AddHost("PC-1", group);
+        _server.Intercept = r => r.RequestUri!.AbsolutePath.EndsWith("/host/join", StringComparison.Ordinal) ? new HttpResponseMessage(System.Net.HttpStatusCode.Accepted) : null;
+
+        Assert.Contains("n'a pas confirmé le disque", Assert.Single((await PublishAsync()).Items).Error, StringComparison.Ordinal);
     }
 
     [Fact]

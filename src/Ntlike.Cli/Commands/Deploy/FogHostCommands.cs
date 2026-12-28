@@ -349,7 +349,8 @@ internal sealed record FogHostImportJson(
     IReadOnlyList<string>? Groups,
     int? Id,
     string? ExistingName,
-    string? Problem);
+    string? Problem,
+    string? Disk = null);
 
 /// <summary>Enregistre les hôtes d'un fichier CSV.</summary>
 internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector)
@@ -359,16 +360,17 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
     [
         ("nom", FogHostField.Name), ("mac", FogHostField.Macs), ("description", FogHostField.Description), ("image", FogHostField.Image),
         ("groupes", FogHostField.Groups), ("snapins", FogHostField.Snapins), ("domaine", FogHostField.Domain), ("ou", FogHostField.OrganizationalUnit),
+        ("disque", FogHostField.Disk),
     ];
 
     internal sealed class Settings : FogTaskSettings
     {
         [CommandArgument(0, "<csv>")]
-        [Description("Fichier CSV : nom, adresse MAC, image, groupes, snapins, domaine…")]
+        [Description("Fichier CSV : nom, adresse MAC, image, groupes, snapins, domaine, disque…")]
         public string CsvPath { get; set; } = string.Empty;
 
         [CommandOption("--column <CHAMP=COLONNE>")]
-        [Description("Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable.")]
+        [Description("Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou, disque) ; répétable.")]
         public string[] Columns { get; set; } = [];
 
         [CommandOption("--mac-prefix <PRÉFIXE>")]
@@ -453,7 +455,7 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
             Console.WriteJson(rows.Select(r =>
             {
                 var result = results.FirstOrDefault(x => x.Row == r);
-                return new FogHostImportJson(r.Line, r.Action, r.Name, r.Macs, r.ImageName, r.Groups.Count == 0 ? null : r.Groups, result?.HostId ?? r.ExistingId, r.ExistingName, r.Problem ?? result?.Error);
+                return new FogHostImportJson(r.Line, r.Action, r.Name, r.Macs, r.ImageName, r.Groups.Count == 0 ? null : r.Groups, result?.HostId ?? r.ExistingId, r.ExistingName, r.Problem ?? result?.Error, r.Disk);
             }));
         }
         else
