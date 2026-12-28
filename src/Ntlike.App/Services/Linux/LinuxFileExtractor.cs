@@ -1,4 +1,6 @@
+using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.Services.Linux;
 
@@ -108,7 +110,7 @@ public sealed class LinuxFileExtractor
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporary, target, overwrite: true);
+            FileTree.Replace(temporary, target);
             created = false;
         }
         finally
@@ -127,11 +129,11 @@ public sealed class LinuxFileExtractor
         }
     }
 
-    /// <summary>Nom accepté par Windows : Linux permet « : » et « ? » dans un nom.</summary>
+    /// <summary>Nom accepté par Windows : Linux permet « : », « ? » et « aux » dans un nom.</summary>
     private static string SafeName(string path)
     {
         var name = path[(path.LastIndexOf('/') + 1)..];
         name = string.Concat(name.Select(c => Forbidden.Contains(c) || char.IsControl(c) ? '_' : c)).TrimEnd('.', ' ');
-        return name.Length == 0 ? "racine" : name;
+        return name.Length == 0 ? "racine" : SafeFileName.IsReserved(name) ? "_" + name : name;
     }
 }

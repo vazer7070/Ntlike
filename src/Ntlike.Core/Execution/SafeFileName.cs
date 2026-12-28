@@ -1,7 +1,7 @@
 namespace Ntlike.Core.Execution;
 
 /// <summary>Nom de fichier Windows sûr dérivé d'un texte quelconque (identifiant d'étape, nom de valeur de registre).</summary>
-internal static class SafeFileName
+public static class SafeFileName
 {
     /// <summary>Longueur maximale du nom (sans extension).</summary>
     private const int MaxLength = 80;
@@ -22,6 +22,7 @@ internal static class SafeFileName
     /// <param name="fallback">Nom retenu si rien d'utilisable ne subsiste.</param>
     public static string From(string value, string fallback)
     {
+        ArgumentNullException.ThrowIfNull(value);
         var chars = value.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_').ToArray();
         var name = new string(chars).Trim('.');
         if (name.Length > MaxLength)
@@ -34,8 +35,17 @@ internal static class SafeFileName
             return fallback;
         }
 
-        var dot = name.IndexOf('.');
-        var device = dot < 0 ? name : name[..dot];
-        return ReservedDeviceNames.Contains(device) ? "_" + name : name;
+        return IsReserved(name) ? "_" + name : name;
+    }
+
+    /// <summary>Nom de périphérique, seul ou suivi d'une extension (<c>nul.txt</c>) : Windows ne crée pas de fichier de ce nom.</summary>
+    public static bool IsReserved(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var dot = name.IndexOf('.', StringComparison.Ordinal);
+
+        // Windows lit aussi les exposants comme des chiffres : « COM¹ ».
+        var device = (dot < 0 ? name : name[..dot]).TrimEnd(' ').Replace('¹', '1').Replace('²', '2').Replace('³', '3');
+        return ReservedDeviceNames.Contains(device);
     }
 }

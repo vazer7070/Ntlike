@@ -209,6 +209,19 @@ public sealed class LinuxFilesViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Names_reserved_by_windows_are_extracted_under_others()
+    {
+        var root = new FakeLinuxRoot().File("/d/aux", "1").File("/d/nul.txt", "2").File("/d/_aux", "3").File("/d/auxiliaire", "4").File("/d/com1/x", "5").File("/d/com¹. ", "6");
+        var result = new LinuxFileExtractor().Extract(root, ["/d"], _folder, null, CancellationToken.None);
+
+        Assert.Equal((6, 0), (result.Copied, result.Skipped.Count));
+        var folder = Path.Combine(_folder, "d");
+        Assert.Equal(["_aux", "_aux~2", "_com¹", "_nul.txt", "auxiliaire"], Directory.GetFiles(folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal([Path.Combine(folder, "_com1")], Directory.GetDirectories(folder));
+        Assert.Equal(["_aux"], new LinuxFileExtractor().FindExisting(["/d/aux"], folder));
+    }
+
+    [Fact]
     public void Collision_suffixes_are_included_in_the_replace_confirmation()
     {
         var target = Path.Combine(_folder, "a_b~2");
