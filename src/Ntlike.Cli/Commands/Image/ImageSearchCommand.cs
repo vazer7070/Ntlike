@@ -14,9 +14,9 @@ namespace Ntlike.Cli.Commands.Image;
 /// <summary>Paquets trouvés (<c>image search --json</c>).</summary>
 /// <param name="Date">Lecture des dépôts.</param>
 /// <param name="Count">Paquets que les dépôts proposent.</param>
-/// <param name="MediaOnly">Seuls les paquets du support d'installation sont connus.</param>
+/// <param name="Partial">Un dépôt n'a pas pu être lu.</param>
 /// <param name="Packages">Paquets trouvés.</param>
-internal sealed record PackageSearchJson(DateTimeOffset Date, int Count, bool MediaOnly, IReadOnlyList<PackageJson> Packages);
+internal sealed record PackageSearchJson(DateTimeOffset Date, int Count, bool Partial, IReadOnlyList<PackageJson> Packages);
 
 /// <summary>Paquet des dépôts.</summary>
 internal sealed record PackageJson(string Name, string Version, string? Section, long? SizeBytes, string? Summary);
@@ -94,7 +94,7 @@ internal sealed class ImageSearchCommand(
             return;
         }
 
-        errors.Console.WriteNote(string.Create(CultureInfo.GetCultureInfo("fr-FR"), $"{index.Packages.Count:N0} paquets{(index.IsPartial ? " du support" : string.Empty)}, lus le {index.Date.LocalDateTime:g}"));
+        errors.Console.WriteNote(string.Create(CultureInfo.GetCultureInfo("fr-FR"), $"{index.Packages.Count:N0} paquets{(index.IsPartial ? " (liste incomplète)" : string.Empty)}, lus le {index.Date.LocalDateTime:g}"));
         if (found.Count == 0)
         {
             console.WriteNote("Aucun paquet.");

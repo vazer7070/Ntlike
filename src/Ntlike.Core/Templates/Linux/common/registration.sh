@@ -133,12 +133,13 @@ ntl_registration_service() {
 # ---- Red Hat, Satellite
 
 ntl_registration_redhat() {
-    local program=/usr/sbin/$1 arguments=() name
+    local program=/usr/sbin/$1 arguments=() name key=${KEY:-}
+    while [[ $key == *' ,'* || $key == *', '* ]]; do key=${key// ,/,} key=${key//, /,}; done
     [ -f "$program" ] || program=$(command -v "$1")
     if "$program" identity >/dev/null 2>&1; then
         echo 'Déjà enregistré auprès de Red Hat.'
     elif [ -n "${KEY:-}" ]; then
-        arguments=(register "--org=${NTL_REG[organization]:-}" "--activationkey=$KEY")
+        arguments=(register "--org=${NTL_REG[organization]:-}" "--activationkey=$key")
     elif [ -n "${NTL_REG[account]:-}" ]; then
         arguments=(register "--username=${NTL_REG[account]}" "--password=${PASSWORD:-}")
         [ -z "${NTL_REG[organization]:-}" ] || arguments+=("--org=${NTL_REG[organization]}")
@@ -147,6 +148,7 @@ ntl_registration_redhat() {
         return 0
     fi
     if [ "${#arguments[@]}" -gt 0 ]; then
+        ntl_registration_redhat_proxy "$program"
         ntl_registration_redhat_server "$program"
         ntl_registration_run ntl_registration_hidden "$program" "${arguments[@]}"
     fi
@@ -155,6 +157,18 @@ ntl_registration_redhat() {
     for name in "${NTL_REG_DISABLE[@]}"; do arguments+=("--disable=$name"); done
     for name in "${NTL_REG_ENABLE[@]}"; do arguments+=("--enable=$name"); done
     [ "${#arguments[@]}" = 0 ] || "$program" repos "${arguments[@]}" || ntl_fail 'Dépôts Red Hat non réglés.'
+}
+
+# Mandataire gardé pour ce qui suit l'enregistrement (rhsmcertd, dépôts) ; une adresse avec un mot de passe resterait dans un fichier lisible.
+ntl_registration_redhat_proxy() {
+    local url=${NTL_REG[proxy]:-} scheme=http host port
+    if [ -z "$url" ] || [[ $url == *@* ]]; then return 0; fi
+    if [[ $url == *://* ]]; then scheme=${url%%://*} url=${url#*://}; fi
+    host=${url%%/*} port=3128
+    if [[ $host =~ ^(.*):([0-9]+)$ ]]; then host=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]}; fi
+    "$1" config "--server.proxy_hostname=$host" "--server.proxy_port=$port" || { ntl_warn "Red Hat n'a pas accepté le proxy."; return 0; }
+    # Réglages absents des versions anciennes.
+    "$1" config "--server.proxy_scheme=$scheme" "--server.no_proxy=${no_proxy:-}" >/dev/null 2>&1 || true
 }
 
 # Adresse du serveur du site : « hôte », « hôte:port » ou adresse complète.
@@ -179,7 +193,7 @@ ntl_registration_redhat_server() {
 # ---- SUSE, RMT
 
 ntl_registration_suse() {
-    local program url=() arguments=() name failed=()
+    local program url=() arguments=() name failed=() status
     program=$(command -v "$1")
     # Sans protocole, celui de RMT.
     if [ -n "${NTL_REG[server]:-}" ]; then
@@ -199,19 +213,41 @@ ntl_registration_suse() {
         ntl_warn "Aucun code d'enregistrement SUSE."
         return 0
     fi
-    for name in "${NTL_REG_DISABLE[@]}"; do "$program" --de-register --product "$(ntl_registration_module "$name")" </dev/null || failed+=("$name"); done
+    status=$("$program" --status 2>/dev/null </dev/null | tr -d ' \n' | tr '}' '\n') || status=''
+    for name in "${NTL_REG_DISABLE[@]}"; do
+        # Désactiver un module absent serait un échec.
+        if [ -n "$status" ] && ! grep -qF '"status":"Registered"' <<<"$(grep -F "\"identifier\":\"${name%%/*}\"" <<<"$status")"; then echo "$name : pas activé."; continue; fi
+        "$program" --de-register --product "$(ntl_registration_module "$name")" </dev/null || failed+=("$name")
+    done
     for name in "${NTL_REG_ENABLE[@]}"; do "$program" --product "$(ntl_registration_module "$name")" </dev/null || failed+=("$name"); done
     [ "${#failed[@]}" = 0 ] || ntl_fail "Modules SUSE non réglés : ${failed[*]}"
 }
 
-# Le programme actuel lit le code sur son entrée avec « -r - » ; l'ancien, en Ruby, non.
+# Le programme actuel lit le code sur son entrée avec « --regcode - » ; l'ancien, en Ruby, le reçoit par son interpréteur. Les premières versions du
+# programme actuel prennent « - » pour le code : elles ne le reçoivent que par leur ligne de commande, que seul root peut alors lire.
 ntl_registration_suse_connect() {
-    local program=$1
+    local program=$1 text code=0
     shift
-    if [ -z "${KEY:-}" ]; then "$program" "$@" </dev/null
-    elif [ "$(head -c 2 -- "$program")" = '#!' ]; then ntl_registration_hidden "$program" "$@" --regcode "$KEY"
-    else "$program" "$@" --regcode - <<<"$KEY"; fi
+    if [ -z "${KEY:-}" ]; then "$program" "$@" </dev/null; return; fi
+    if [ "$(head -c 2 -- "$program")" = '#!' ]; then ntl_registration_hidden "$program" "$@" --regcode "$KEY"; return; fi
+    text=$("$program" "$@" --regcode - 2>&1 <<<"$KEY") || code=$?
+    if [ "$code" != 0 ] && grep -qi 'registration code' <<<"$text" && ntl_registration_hide; then
+        code=0
+        text=$("$program" "$@" --regcode "$KEY" 2>&1 </dev/null) || code=$?
+        ntl_registration_show
+    fi
+    printf '%s\n' "$text"
+    return "$code"
 }
+
+# Cache un moment les processus de root aux autres comptes.
+ntl_registration_hide() {
+    NTL_REG[hidepid]=$(sed -n 's/^[^ ]* [^ ]* [^ ]* [^ ]* \/proc .*hidepid=\([a-z0-9]*\).*/\1/p' /proc/self/mountinfo | sed -n 1p)
+    [ -z "${NTL_REG[hidepid]}" ] || return 0
+    mount -o remount,hidepid=2 /proc 2>/dev/null
+}
+
+ntl_registration_show() { [ -n "${NTL_REG[hidepid]}" ] || mount -o remount,hidepid=0 /proc; }
 
 # « nom », « nom/version » ou « nom/version/architecture » : le reste vient du système.
 ntl_registration_module() {

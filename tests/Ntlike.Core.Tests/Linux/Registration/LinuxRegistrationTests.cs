@@ -218,6 +218,71 @@ public sealed class LinuxRegistrationTests
             LinuxStepTrial.Functions("uname() { echo essai; }\nNTL_VERSION=15.7", "for m in PackageHub sle-module-x/15.6 y/1/arm; do ntl_registration_module \"$m\"; done"));
     }
 
+    /// <summary>Les premières versions du programme actuel ne lisent pas « --regcode - » : le code n'y va qu'une fois les processus cachés.</summary>
+    [Fact]
+    public void AnOlderSuseConnectReceivesItsCodeOutOfSight()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Tools = """
+            declare -A NTL_REG=()
+            calls=$(mktemp)
+            head() { printf '\177E'; }
+            mount() { echo "mount $*" >>"$calls"; }
+            ntl_registration_try() { code=0; KEY=$1 ntl_registration_suse_connect connect --email a@b || code=$?; echo "code $code"; cat "$calls"; rm "$calls"; }
+            connect() { echo "connect $*" >>"$calls"; case $* in *' BON') echo Fait ;; *) echo 'Unknown Registration Code.'; return 67 ;; esac; }
+
+            """;
+        Assert.Equal(
+            "Fait\ncode 0\nconnect --email a@b --regcode -\nmount -o remount,hidepid=2 /proc\nconnect --email a@b --regcode BON\nmount -o remount,hidepid=0 /proc\n",
+            LinuxStepTrial.Functions(Tools, "ntl_registration_try BON"));
+        Assert.StartsWith("Unknown Registration Code.\ncode 67\n", LinuxStepTrial.Functions(Tools, "ntl_registration_try FAUX"), StringComparison.Ordinal);
+
+        // Des processus déjà montrés, faute de pouvoir les cacher : le code n'y va pas.
+        Assert.EndsWith("code 67\nconnect --email a@b --regcode -\n", LinuxStepTrial.Functions(Tools, "mount() { return 1; }; ntl_registration_try BON"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OnlyAnActiveModuleOfSuseIsDisabled()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Tools = """
+            declare -A NTL_REG=()
+            uname() { echo essai; }
+            NTL_VERSION=15.7
+            ntl_registration_suse_connect() { :; }
+            connect() {
+                case $1 in --status) echo '[{"identifier":"SLES","status":"Registered"},{"identifier":"actif","status":"Registered"},{"identifier":"autre","status":"Not Registered"}]' ;; *) echo "connect $*" ;; esac
+            }
+
+            """;
+        Assert.Equal(
+            "autre : pas activé.\nabsent/15.7 : pas activé.\nconnect --de-register --product actif/15.7/essai\nconnect --product autre/15.7/essai\n",
+            LinuxStepTrial.Functions(Tools, "NTL_REG_DISABLE=(autre absent/15.7 actif) NTL_REG_ENABLE=(autre) KEY=x; ntl_registration_suse connect"));
+    }
+
+    /// <summary>Le proxy sert encore après l'enregistrement ; celui qui a un mot de passe n'est pas gardé dans un fichier lisible.</summary>
+    [Theory]
+    [InlineData("http://px.exemple.fr:8080/", "config --server.proxy_hostname=px.exemple.fr --server.proxy_port=8080\nconfig --server.proxy_scheme=http --server.no_proxy=.exemple.fr\n")]
+    [InlineData("px.exemple.fr", "config --server.proxy_hostname=px.exemple.fr --server.proxy_port=3128\nconfig --server.proxy_scheme=http --server.no_proxy=.exemple.fr\n")]
+    [InlineData("http://moi:secret@px.exemple.fr:8080", "")]
+    [InlineData("", "")]
+    public void RedHatKeepsTheProxyWithoutPassword(string proxy, string expected)
+    {
+        if (LinuxStepTrial.IsAvailable)
+        {
+            Assert.Equal(expected, LinuxStepTrial.Functions(
+                "declare -A NTL_REG=()\nconnect() { echo \"$*\" >&3; }\nno_proxy=.exemple.fr\n", $"NTL_REG[proxy]='{proxy}'; ntl_registration_redhat_proxy connect 3>&1"));
+        }
+    }
+
     private static (IReadOnlyList<LinuxStep> Steps, List<ValidationIssue> Issues) Plan(LinuxImageInfo image, Action<LinuxRegistrationOptions> change, Action<Preset>? more = null)
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };

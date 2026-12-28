@@ -54,10 +54,33 @@ public sealed class LinuxPackageIndexTests : IDisposable
     [InlineData("libreofice-writer", false)]
     [InlineData("htop-doc", false)]
     [InlineData("rien=1.0", false)]
+    [InlineData("rien:i386", true)]
+    [InlineData("rien:amd64", true)]
+    [InlineData("rien:any", false)]
+    [InlineData("rien.i686", true)]
     public void Only_a_name_can_be_unknown(string line, bool isKnown) => Assert.Equal(isKnown, Index().Knows(line));
 
     [Fact]
     public void The_packages_of_a_media_say_nothing_of_the_others() => Assert.True(new LinuxPackageIndex([]) { IsPartial = true }.Knows("rien"));
+
+    /// <summary>Une architecture que l'image accepte déjà est dans la liste : ses noms se jugent.</summary>
+    [Fact]
+    public void A_package_of_another_architecture_is_judged_when_the_image_accepts_it()
+    {
+        var index = new LinuxPackageIndex([], ["wine32:i386"]);
+
+        Assert.True(index.Knows("wine32:i386"));
+        Assert.False(index.Knows("wine23:i386"));
+        Assert.True(index.Knows("rien:arm64"));
+    }
+
+    [Fact]
+    public void The_newest_version_is_shown()
+    {
+        var index = new LinuxPackageIndex([new("a", "1:1.9-1", "x", 1, "vieux"), new("a", "1:1.10-1", "y", 2, "neuf"), new("a", "1:1.10~rc1-1", "z", 3, "essai")]);
+
+        Assert.Equal(new LinuxAvailablePackage("a", "1:1.10-1", "y", 2, "neuf"), Assert.Single(index.Packages));
+    }
 
     [Theory]
     [InlineData("libreofice-writer", "libreoffice-writer")]
@@ -81,7 +104,7 @@ public sealed class LinuxPackageIndexTests : IDisposable
 
         var file = Path.Combine(_directory, "lue");
         File.WriteAllBytes(file, Zip(List));
-        store.Add(LinuxPackageIndexStore.Key(image, preset.Linux.Repositories), file);
+        store.Add(LinuxPackageIndexStore.Key(image, preset.Linux), file);
 
         Assert.NotNull(store.Find(image, preset));
         Assert.False(File.Exists(file));
@@ -125,17 +148,65 @@ public sealed class LinuxPackageIndexTests : IDisposable
         Assert.Single(Directory.GetFiles(reader.Store.Folder));
     }
 
+    /// <summary>Un support d'installation n'a pas de système à ouvrir : les dépôts de son poste sont lus d'ici.</summary>
     [Fact]
-    public async Task An_image_without_system_gives_the_packages_of_its_media()
+    public async Task An_image_without_system_gives_the_packages_of_its_media_and_of_the_machine()
     {
         var host = new RecordingHost();
+        var preset = Preset();
+        preset.Linux.Repositories.Components.Add("contrib");
+        preset.Linux.Repositories.Add.AddRange(
+        [
+            new LinuxRepository { Name = "docker", Url = "https://d.example/linux/{id}", Components = ["stable"] },
+            new LinuxRepository { Name = "plat", Url = "/srv/depot", Suite = "./" },
+            new LinuxRepository { Name = "editeur", Url = "https://e.example/depot.deb" },
+            new LinuxRepository { Name = "eteint", Url = "https://f.example", Enabled = false },
+        ]);
         var reader = new LinuxPackageIndexReader(host, new LinuxPackageIndexStore(Path.Combine(_directory, "listes")));
 
-        var index = await reader.ReadAsync(Request(Preset(), LinuxSamples.DebianInstaller()), new SecretResolver([]));
+        var index = await reader.ReadAsync(Request(preset, LinuxSamples.DebianInstaller()), new SecretResolver([]));
 
-        Assert.True(index.IsPartial);
+        Assert.False(index.IsPartial);
         Assert.Equal(["packages-list"], host.Scripts);
+        Assert.Equal(
+            [
+                "arch", "amd64", "deb", "http://deb.debian.org/debian trixie main non-free-firmware contrib", "deb", "http://deb.debian.org/debian trixie-updates main non-free-firmware contrib",
+                "deb", "http://security.debian.org/debian-security trixie-security main non-free-firmware contrib", "deb", "https://d.example/linux/debian trixie stable", "deb", "input:depot-1 ./", "unread", "editeur",
+            ],
+            host.Last!.Arguments);
+        Assert.Equal("/srv/depot", Assert.Single(host.Last.Inputs).HostPath);
     }
+
+    [Fact]
+    public async Task The_repositories_of_an_rpm_installer_are_those_of_its_machine()
+    {
+        var preset = Preset();
+        preset.Linux.Repositories.Mirror = "https://miroir.example/alma/";
+        preset.Linux.Repositories.Add.Add(new LinuxRepository { Name = "Outils maison", Url = "https://r.example/{id}/{version}/x.repo" });
+        Assert.Equal(
+            [
+                "arch", "amd64", "release", "10", "repo", "BaseOS baseurl https://miroir.example/alma/$releasever/BaseOS/$basearch/os/",
+                "repo", "AppStream baseurl https://miroir.example/alma/$releasever/AppStream/$basearch/os/", "repo", "Outils-maison file https://r.example/rhel/10/x.repo",
+            ],
+            await Arguments(LinuxSamples.AlmaLinux()));
+
+        // Un éditeur ouvre ses dépôts à ses seuls abonnés ; une installation hors ligne n'en a pas d'autre que son support.
+        preset = Preset();
+        Assert.Equal(["arch", "amd64", "release", "10"], await Arguments(LinuxSamples.AlmaLinux() with { Distribution = "rhel" }));
+        preset.Linux.Install.Offline = true;
+        Assert.Equal(["arch", "amd64"], await Arguments(LinuxSamples.AlmaLinux()));
+
+        async Task<IReadOnlyList<string>> Arguments(LinuxImageInfo image)
+        {
+            var host = new RecordingHost();
+            await new LinuxPackageIndexReader(host, new LinuxPackageIndexStore(Path.Combine(_directory, "listes"))).ReadAsync(Request(preset, image), new SecretResolver([]));
+            return host.Last!.Arguments;
+        }
+    }
+
+    [Fact]
+    public void A_list_says_when_a_repository_is_missing() =>
+        Assert.True(LinuxPackageIndex.Read(new MemoryStream(Zip("#ntlike 1 2026-12-24T03:44:36Z partial\nhtop\t1\tx\t0\ty\n"))).IsPartial);
 
     [Fact]
     public async Task Unreadable_repositories_say_why()
@@ -170,7 +241,7 @@ public sealed class LinuxPackageIndexTests : IDisposable
         if (LinuxStepTrial.IsAvailable)
         {
             Assert.Equal(
-                "exim4\t4.99\tmail\t12288\tcourrier simple\n=mail-transport-agent\n=eximon",
+                "exim4\t4.99\tmail\t12288\tcourrier simple\n=mail-transport-agent\n=eximon\n=exim4:i386",
                 LinuxStepTrial.Functions(string.Empty, $"ntl_list_debian amd64 <<'E'\n{dump.ReplaceLineEndings("\n")}\nE").Trim());
         }
     }
@@ -213,6 +284,36 @@ public sealed class LinuxPackageIndexTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Un nom d'une autre architecture n'est pas celui du même paquet dans celle de l'image, et fait accepter la sienne ; un nom que plusieurs
+    /// paquets fournissent serait refusé par apt.
+    /// </summary>
+    [Fact]
+    public void Names_are_checked_as_apt_will_read_them()
+    {
+        const string tools = """
+            NTL_FAMILY=debian
+            foreign=''
+            ntl_packages_refresh() { echo "lecture $foreign"; }
+            dpkg() { case $1 in --print-architecture) echo amd64 ;; --add-architecture) foreign=$2 ;; *) echo "$foreign" ;; esac; }
+            apt-cache() {
+                case $1 in
+                    pkgnames) echo htop ;;
+                    dumpavail) printf 'Package: wine32\nArchitecture: i386\nVersion: 1\n\nPackage: htop\nArchitecture: amd64\nVersion: 1\nProvides: seul, choix\n\n' ;;
+                    showpkg) printf 'Package: %s\nReverse Provides: \nhtop 1 (= )\nhtop:i386 1 (= )\n' "$2"; [ "$2" != choix ] || echo 'atop 2 (= )' ;;
+                esac
+            }
+
+            """;
+        if (LinuxStepTrial.IsAvailable)
+        {
+            Assert.Equal(
+                "Architecture ajoutée : i386\nlecture i386\nIntrouvables dans les dépôts : wine32 htop:i386 choix (à choisir : atop htop)\ncode 1",
+                LinuxStepTrial.Functions(
+                    tools, "(ntl_packages_verify package htop:amd64 package htop:any package wine32:i386 package wine32 package htop:i386 package seul package choix) 2>&1 || echo \"code $?\"").Trim());
+        }
+    }
+
     private static Preset Preset() => new() { Name = "Essai", System = PresetSystem.Linux };
 
     private static LinuxPackageIndexRequest Request(Preset preset, LinuxImageInfo image) => new(preset, "/images/x.iso", image, new BuildRequest { WorkspaceRoot = "/travail" });
@@ -237,6 +338,8 @@ public sealed class LinuxPackageIndexTests : IDisposable
 
         public List<string> Scripts { get; } = [];
 
+        public LinuxScript? Last { get; private set; }
+
         public string Name => "Essai";
 
         public string? Problem => null;
@@ -248,6 +351,7 @@ public sealed class LinuxPackageIndexTests : IDisposable
         public Task<int> RunAsync(LinuxScript script, Action<string> output, CancellationToken cancellationToken = default)
         {
             Scripts.Add(script.Name);
+            Last = script;
             output("ligne");
             output("##ntlike warning Dépôt lent.");
             output("##ntlike progress 50");
