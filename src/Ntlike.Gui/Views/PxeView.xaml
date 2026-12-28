@@ -23,7 +23,7 @@
               <StackPanel>
                 <TextBlock Text="Serveurs" Style="{StaticResource SectionTitleText}" />
                 <UniformGrid Columns="2">
-                  <CheckBox IsChecked="{Binding WindowsDhcp}" Content="Windows Server" HorizontalAlignment="Left" />
+                  <CheckBox IsChecked="{Binding WindowsDhcp}" Content="DHCP de Windows Server" HorizontalAlignment="Left" />
                   <CheckBox IsChecked="{Binding DnsmasqProxy}" Content="dnsmasq en proxyDHCP" HorizontalAlignment="Left" ToolTip="Le serveur DHCP existant n'est pas modifié" />
                   <CheckBox IsChecked="{Binding IscDhcp}" Content="ISC dhcpd" HorizontalAlignment="Left" />
                   <CheckBox IsChecked="{Binding KeaDhcp}" Content="Kea" HorizontalAlignment="Left" />
