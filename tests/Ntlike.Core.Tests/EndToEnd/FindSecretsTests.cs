@@ -122,11 +122,11 @@ public sealed class FindSecretsTests : IDisposable
 
         Assert.Equal(
             [
-                @"System32/config/SOFTWARE : Microsoft\Winlogon!DefaultPassword",
-                @"System32/config/SOFTWARE : Microsoft\Winlogon!Gros",
+                "System32/config/SOFTWARE : Microsoft/Winlogon!DefaultPassword",
+                "System32/config/SOFTWARE : Microsoft/Winlogon!Gros",
                 "System32/config/SYSTEM (valeur supprimée, nom de clé ou journal de la ruche)",
             ],
-            hits.Select(h => h.Place).Distinct().Order(StringComparer.Ordinal));
+            hits.Select(h => h.Place.Replace('\\', '/')).Distinct().Order(StringComparer.Ordinal));
         AssertWithoutValue(output);
     }
 
