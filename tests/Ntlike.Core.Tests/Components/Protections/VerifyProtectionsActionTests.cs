@@ -62,6 +62,23 @@ public sealed class VerifyProtectionsActionTests : IDisposable
         Assert.Equal("WSL : rien dans l'image d'origine.", report.Functions[1].Describe());
     }
 
+    /// <summary>Une mise à jour remplace la pile de maintenance par une autre, au nom différent ; retirée sans remplaçante, elle manque.</summary>
+    [Fact]
+    public async Task NewServicingStack_IsNotALoss()
+    {
+        WriteHives("10.0.1", rpc: true, spoolerStart: 2, "Package_for_ServicingStack_5074");
+        await RunAsync(before: true, "servicing");
+        WriteHives("10.0.1", rpc: true, spoolerStart: 2, "Package_for_ServicingStack_6725");
+        var updated = await RunAsync(before: false, "servicing");
+
+        await RunAsync(before: true, "servicing");
+        WriteHives("10.0.1", rpc: true, spoolerStart: 2);
+        var removed = await RunAsync(before: false, "servicing");
+
+        Assert.Empty(updated!.Functions[0].Missing);
+        Assert.Equal("Package_for_ServicingStack_6725" + Token + "10.0.1", Assert.Single(removed!.Functions[0].Missing).Name);
+    }
+
     /// <summary>Un service dont dépend la fonction compte aussi ; ce que l'image n'avait pas ne compte jamais.</summary>
     [Fact]
     public async Task WhatIsGoneOrDisabled_IsNamed()
@@ -146,7 +163,7 @@ public sealed class VerifyProtectionsActionTests : IDisposable
 
     private Task<ProtectionReport?> RunAsync(bool before, params string[] functions) => Action(before, functions).VerifyAsync(_files, null, _dism, CancellationToken.None);
 
-    private void WriteHives(string? package, bool rpc, uint spoolerStart)
+    private void WriteHives(string? package, bool rpc, uint spoolerStart, string? servicingStack = null)
     {
         var system = new HiveBuilder();
         system.Key("Select").Set("Current", 1);
@@ -163,6 +180,11 @@ public sealed class VerifyProtectionsActionTests : IDisposable
         var software = new HiveBuilder();
         var packages = software.Key(@"Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages");
         packages.Key("Autre" + Token + "10.0.1").Set("CurrentState", 112);
+        if (servicingStack is not null)
+        {
+            packages.Key(servicingStack + Token + "10.0.1").Set("CurrentState", 112);
+        }
+
         if (package is not null)
         {
             packages.Key("Microsoft-Windows-Printing-Foundation" + Token + package).Set("CurrentState", 112);

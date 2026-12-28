@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
@@ -13,7 +14,7 @@ namespace Ntlike.Core.Components.Protections;
 public sealed record ProtectedItem(RemovalList List, string Key, string Name, bool Active);
 
 /// <summary>Ce qu'une image contient des fonctions protégées, lu dans ses ruches, ses dossiers et par DISM.</summary>
-public sealed record ProtectedImageContent
+public sealed partial record ProtectedImageContent
 {
     private static readonly RemovalList[] Lists =
     [
@@ -205,10 +206,16 @@ public sealed record ProtectedImageContent
             ? ProtectedPaths.IsInside(kept.Removal, i.Name) || ProtectedPaths.IsInside(i.Name, kept.Removal)
             : Wildcard.IsMatch(i.Name, kept.Removal) || Wildcard.IsMatch(i.Name, kept.Name + "*")));
 
-    /// <summary><c>nom~jeton~architecture~langue~version</c> sans la version.</summary>
+    /// <summary>
+    /// <c>nom~jeton~architecture~langue~version</c> sans la version, ni le numéro que la pile de maintenance porte dans son nom
+    /// (<c>Package_for_ServicingStack_5074</c>) : chaque mise à jour la remplace par une autre.
+    /// </summary>
     private static string WithoutVersion(string identity)
     {
         var separator = identity.LastIndexOf('~');
-        return separator < 0 ? identity : identity[..separator];
+        return ServicingStackNumber().Replace(separator < 0 ? identity : identity[..separator], string.Empty);
     }
+
+    [GeneratedRegex(@"(?<=^Package_for_ServicingStack)_\d+(?=~|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ServicingStackNumber();
 }
