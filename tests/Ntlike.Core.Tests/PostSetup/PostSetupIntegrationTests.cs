@@ -216,6 +216,8 @@ public partial class PostSetupIntegrationTests
         {
             var secret = h.PowerShell.Contains(JoinPassword, StringComparison.Ordinal) || h.PowerShell.Contains(EnrollmentToken, StringComparison.Ordinal);
             Assert.True(!secret || h.ContainsSecret, $"« {h.Label} » contient un secret sans ContainsSecret.");
+            var code = HookSecrets.Extract(h.PowerShell, h.Secrets).Code;
+            Assert.False(code.Contains(JoinPassword, StringComparison.Ordinal) || code.Contains(EnrollmentToken, StringComparison.Ordinal), $"« {h.Label} » garde un secret dans son code (PostSetupHook.Secrets).");
             Assert.True(!UsesNetwork().IsMatch(h.PowerShell) || h.Stage != PostSetupHookStage.Early, $"« {h.Label} » utilise le réseau avant son attente.");
         });
 
@@ -264,7 +266,7 @@ public partial class PostSetupIntegrationTests
         return text.Contains(secret, StringComparison.Ordinal) || text.Contains(encoded, StringComparison.Ordinal);
     }
 
-    private static List<string> StepNames(string script) =>
+    internal static List<string> StepNames(string script) =>
         StepName().Matches(Body(script)).Select(m => m.Groups[1].Value.Replace("''", "'", StringComparison.Ordinal)).ToList();
 
     private static List<string> FirstLogonCommands(string answerFile) =>

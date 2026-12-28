@@ -645,6 +645,7 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - `PostSetupLaunchTests` : ce que chaque choix écrit, attente de la fin de l'installation, exclusivité des déclencheurs, tableau des coupures.
 - `PostSetupSecretsTests` : extraits sans secret dans leur code, copies du fichier de réponses, mot de passe de l'ouverture automatique, contrôle
   final. `EndToEnd/FindSecretsTests` : l'outil de recherche sur un faux Windows.
+- `OemComputerTests` : jonction au domaine et agent FOG avec chaque déclencheur, NTL-POST-033 selon l'édition.
 - `PostSetupLibraryTests` : fonctions de la bibliothèque avec doublures (classement des codes winget, version imposée,
   paramètres du module, suppression différée des fichiers de réponses).
 - `PostSetupIntegrationTests` : plan complet (`PlanBuilder`) avec jonction après l'installation, agent FOG, logiciels,
