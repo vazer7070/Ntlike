@@ -87,9 +87,12 @@ public sealed class BuildJournals(IFileSystem files)
     public BuildJournal? Interrupted(string workspace) => List(workspace).FirstOrDefault(IsInterrupted);
 
     /// <summary>Construction que « Reprendre » continuerait : l'interrompue, sinon la dernière si elle a échoué ou a été annulée.</summary>
-    public BuildJournal? Resumable(string workspace)
+    public BuildJournal? Resumable(string workspace) => Resumable(List(workspace));
+
+    /// <summary>La même, dans une liste déjà lue (<see cref="List"/>).</summary>
+    public BuildJournal? Resumable(IReadOnlyList<BuildJournal> all)
     {
-        var all = List(workspace);
+        ArgumentNullException.ThrowIfNull(all);
         return all.FirstOrDefault(IsInterrupted) ?? all.Take(1).FirstOrDefault(j => j.CanResume && j.State != BuildState.Running);
     }
 

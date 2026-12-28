@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
@@ -38,6 +39,48 @@ public class ApplyBuildsTests
         Assert.Equal(RunStepStatus.Skipped, page.Run!.Steps[0].Status);
         await WaitAsync(() => !page.HasInterrupted && page.Builds.Count == 1);
         Assert.Equal((PlanRunState.Succeeded, true), (page.Builds[0].State, page.Builds[0].Report is not null));
+    });
+
+    [Theory]
+    [InlineData(BuildState.Failed)]
+    [InlineData(BuildState.Cancelled)]
+    public void A_build_that_failed_before_the_application_was_closed_can_be_resumed(BuildState state) => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        await WaitAsync(() => page.Builds is [{ CanResume: false }]);
+        Interrupt(host, state);
+        await page.RefreshCommand.ExecuteAsync(null);
+
+        // Rien n'est resté monté : ni bandeau, ni question avant une nouvelle construction.
+        Assert.False(page.HasInterrupted);
+        var row = Assert.Single(page.Builds);
+        Assert.True(row.CanResume);
+        host.Dialogs.Messages.Clear();
+
+        await page.ResumeRowCommand.ExecuteAsync(row);
+
+        Assert.True(page.Run?.Result?.Success, string.Join('\n', host.Dialogs.Messages) + page.Run?.Error);
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.Equal(RunStepStatus.Skipped, page.Run!.Steps[0].Status);
+        await WaitAsync(() => page.Builds is [{ State: PlanRunState.Succeeded, CanResume: false }]);
+    });
+
+    [Fact]
+    public void A_new_build_starts_without_a_question_after_a_failed_one() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        Interrupt(host, BuildState.Failed);
+        await page.RefreshCommand.ExecuteAsync(null);
+        host.Dialogs.Messages.Clear();
+
+        await page.ApplyCommand.ExecuteAsync(null);
+
+        Assert.True(page.Run?.Result?.Success, page.Run?.Error);
+        Assert.DoesNotContain(host.Dialogs.Messages, m => m.Message.Contains("L'abandonner", StringComparison.Ordinal));
+        await WaitAsync(() => page.Builds.Count == 2);
+        Assert.All(page.Builds, b => Assert.False(b.CanResume));
     });
 
     [Fact]
@@ -200,11 +243,11 @@ public class ApplyBuildsTests
     }
 
     /// <summary>Rend au journal l'état que laisse un programme tué avant de monter l'image.</summary>
-    private static void Interrupt(FinishHost host)
+    private static void Interrupt(FinishHost host, BuildState state = BuildState.Running)
     {
         var path = host.Files.Files.Keys.Single(f => f.EndsWith(@"\journal.json", StringComparison.OrdinalIgnoreCase));
         var journal = JsonNode.Parse(host.Files.Files[path])!;
-        journal["state"] = "running";
+        journal["state"] = JsonNamingPolicy.CamelCase.ConvertName(state.ToString());
         journal["processId"] = int.MaxValue;
         foreach (var step in journal["steps"]!.AsArray().SkipWhile(s => !((string)s!["id"]!).Contains(":mount:", StringComparison.Ordinal)))
         {

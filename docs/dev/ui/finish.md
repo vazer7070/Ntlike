@@ -20,5 +20,7 @@
 
 ## Limites
 
+- Une construction en échec ou annulée, si c'est la dernière, a « Reprendre » sur sa ligne de l'historique. Elle ne bloque pas une
+  nouvelle construction.
 - « Reprendre » d'une construction interrompue rouvre son preset et sa source. Un preset jamais enregistré doit être ouvert avant.
 - Les fichiers produits sont cherchés à l'endroit prévu par le preset ; ils ne sont pas relus.

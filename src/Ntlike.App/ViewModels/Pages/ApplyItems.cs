@@ -71,6 +71,9 @@ public sealed record ArtifactRow(string Label, string Path, bool Exists)
 public sealed record BuildRow(DateTimeOffset Date, string Title, string StateText, PlanRunState State, string DurationText, string? LogFile, string? Report, BuildJournal? Journal)
 {
     public string DateText => FrenchFormat.DateAndTime(Date);
+
+    /// <summary>En échec ou annulée, et rien n'a été construit depuis.</summary>
+    public bool CanResume { get; init; }
 }
 
 /// <summary>Où vont les contenus sensibles (mots de passe) d'un script exporté.</summary>
