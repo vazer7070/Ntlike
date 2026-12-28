@@ -39,7 +39,7 @@
             <KeyBinding Key="Delete" Command="{Binding DeleteCommand}" />
           </DataGrid.InputBindings>
           <DataGrid.Columns>
-            <DataGridTemplateColumn Width="36" CanUserResize="False">
+            <DataGridTemplateColumn Width="34" CanUserResize="False">
               <DataGridTemplateColumn.HeaderTemplate>
                 <DataTemplate>
                   <CheckBox IsChecked="{Binding DataContext.AllChecked, RelativeSource={RelativeSource AncestorType=DataGrid}}" Style="{StaticResource CellCheckBox}"
@@ -52,7 +52,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="1.6*" MinWidth="101" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="11*" MinWidth="100" ElementStyle="{StaticResource CellText}" />
             <DataGridTemplateColumn Header="Adresse MAC" Width="130" SortMemberPath="Mac">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
@@ -60,8 +60,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" Width="1.1*" MinWidth="64" ElementStyle="{StaticResource CellText}" />
-            <DataGridTemplateColumn Header="Disque" Width="1.1*" MinWidth="60" SortMemberPath="Disk.Text">
+            <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" Width="6.4*" MinWidth="62" ElementStyle="{StaticResource CellText}" />
+            <DataGridTemplateColumn Header="Disque" Width="6*" MinWidth="58" SortMemberPath="Disk.Text">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Text="{Binding Disk.Text}" ToolTip="{Binding Disk.ToolTip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
@@ -78,8 +78,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="1.1*" MinWidth="54" ElementStyle="{StaticResource CellText}" />
-            <DataGridTextColumn Header="Groupes" Binding="{Binding Groups}" Width="*" MinWidth="69" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="5.4*" MinWidth="50" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Groupes" Binding="{Binding Groups}" Width="6.8*" MinWidth="66" ElementStyle="{StaticResource CellText}" />
             <DataGridTemplateColumn Header="Contact" Width="82" SortMemberPath="LastContact">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
