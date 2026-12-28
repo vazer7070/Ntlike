@@ -143,9 +143,9 @@ public sealed class PlanBuilder
             Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
             Add(UpdatePlanner.Cleanup(context));
             Add(SystemContentPlanner.Finish(context));
-            Add(VerifyProtectionsAction.Verify(context, removals.Kept));
             Add(BuildIdentityPlanner.Apply(context));
             Add(ImageSnapshotPlanner.After(context));
+            Add(VerifyProtectionsAction.Verify(context, removals.Kept));
             Add(ImagePlanner.Unmount(context));
             Add(ResumePointPlanner.Release(context));
             context.EndEdition();

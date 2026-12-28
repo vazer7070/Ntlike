@@ -586,6 +586,7 @@ public sealed class PlanExecutorActionTests
         Assert.Empty(nothing.Steps.Concat(found.Steps).SelectMany(s => s.Warnings));
         Assert.Contains("Rien n'est revenu parmi les applications provisionnées.", _observer.Outputs);
         Assert.Contains("Revenus ou restés après les ajouts, retirés : Microsoft.XboxApp.", _observer.Outputs);
+        Assert.Equal("Revenu ou resté après les ajouts", Assert.Single(found.Steps[0].Report).Detail);
         Assert.DoesNotContain(_observer.Outputs, o => o.StartsWith("Motifs sans", StringComparison.Ordinal));
         Assert.Single(_runner.Requests);
     }

@@ -6,6 +6,7 @@ using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Inventory;
 using Ntlike.Core.Tests.TestSupport;
@@ -121,7 +122,8 @@ public sealed class VerifyProtectionsActionTests : IDisposable
     public async Task Build_RunsBothSteps_AndTheScriptCallsNtlike()
     {
         var before = Action(true, "printing");
-        var after = Action(false, "printing");
+        var spooler = new KeptRemoval(ProtectionCatalog.Default.Find("printing")!, RemovalList.Services, "Spooler", "Spooler");
+        var after = Action(false, "printing") with { Kept = [spooler] };
         var plan = TestPlans.Plan(TestPlans.Step("a", before), TestPlans.Step("b", after));
         var observer = new RecordingObserver();
 
@@ -130,6 +132,11 @@ public sealed class VerifyProtectionsActionTests : IDisposable
 
         Assert.True(result.Success, result.Error);
         Assert.Contains(observer.Outputs, o => o.Contains("Impression : rien ne manque", StringComparison.Ordinal));
+        Assert.Empty(result.Steps[0].Report);
+        Assert.Equal(
+            [(ReportSections.Protections, ReportStatus.Done, "Impression"), (ReportSections.Protections, ReportStatus.Kept, "Spooler")],
+            result.Steps[1].Report.Select(e => (e.Section, e.Status, e.Name)));
+        Assert.Equal("Conservé pour l'impression", result.Steps[1].Report[1].Detail);
         Assert.Contains($"Invoke-NtlHosted -Command 'image verify --mounted \"{Image}\" --index 1 --before'", script, StringComparison.Ordinal);
         Assert.Contains(" -NoConfirmation -AllowFailure", script, StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(script);

@@ -3,6 +3,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Components.Protections;
@@ -39,6 +40,11 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
 
     public override bool AllowFailure => true;
 
+    /// <summary>L'image n'est que lue.</summary>
+    public override bool CanRepeat => true;
+
+    public override IEnumerable<string?> Definition => [.. base.Definition, .. Functions, .. Kept.Select(k => $"{k.Function.Id} {k.List} {k.Name}")];
+
     private IReadOnlyList<ProtectedFunction> Selected => ProtectionCatalog.Default.Resolve(Functions);
 
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
@@ -71,6 +77,26 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
             {
                 context.Report(line);
             }
+        }
+
+        foreach (var function in report.Functions)
+        {
+            var status = function.State switch
+            {
+                ProtectionState.Incomplete => ReportStatus.Failed,
+                ProtectionState.Absent => ReportStatus.NotFound,
+                _ => ReportStatus.Done,
+            };
+            context.Contribute(new ReportEntry(ReportSections.Protections, status, function.Name) { Detail = function.Result() });
+            foreach (var name in function.Kept)
+            {
+                context.Contribute(new ReportEntry(ReportSections.Protections, ReportStatus.Kept, name) { Detail = "Conservé pour " + ProtectionCatalog.Default.Find(function.Id)?.Purpose });
+            }
+        }
+
+        if (report.Unread.Count > 0)
+        {
+            context.Contribute(new ReportEntry(ReportSections.Protections, ReportStatus.Info, "Non contrôlé") { Detail = Unread(report) });
         }
     }
 
@@ -119,9 +145,11 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
 
         if (report.Unread.Count > 0)
         {
-            yield return ($"Fonctions protégées, non contrôlé : {PlanningSupport.FormatList(report.Unread.Select(RemovalLists.Label), 9)}.", true);
+            yield return ($"Fonctions protégées, non contrôlé : {Unread(report)}.", true);
         }
     }
+
+    private static string Unread(ProtectionReport report) => PlanningSupport.FormatList(report.Unread.Select(RemovalLists.Label), 9);
 
     /// <summary>Étape qui lit le contenu d'origine, dès que l'édition est montée.</summary>
     public static IEnumerable<PlanStep> ReadSource(PlanContext context) =>

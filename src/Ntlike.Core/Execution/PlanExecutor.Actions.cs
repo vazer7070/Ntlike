@@ -819,7 +819,7 @@ public sealed partial class PlanExecutor
                 }
             }
 
-            static string? Identity(DismPatternMatch match) => match.Name == match.DisplayName ? null : match.Name;
+            string? Identity(DismPatternMatch match) => action.Returned ? "Revenu ou resté après les ajouts" : match.Name == match.DisplayName ? null : match.Name;
         }
 
         /// <summary>Relit les paquets de l'image ; faux aussi si la liste est illisible.</summary>

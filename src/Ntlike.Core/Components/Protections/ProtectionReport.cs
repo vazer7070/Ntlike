@@ -49,13 +49,16 @@ public sealed record ProtectedFunctionResult(string Id, string Name, ProtectionS
     public IReadOnlyList<string> Kept { get; init; } = [];
 
     /// <summary>Résultat en une phrase.</summary>
-    public string Describe()
+    public string Describe() => $"{Name} : {Result()}.";
+
+    /// <summary>Résultat sans le nom de la fonction.</summary>
+    internal string Result()
     {
-        var installed = NotInstalled.Count == 0 ? "." : $" (non installé : {PlanningSupport.FormatList(NotInstalled, 3)}).";
-        return Name + " : " + State switch
+        var installed = NotInstalled.Count == 0 ? string.Empty : $" (non installé : {PlanningSupport.FormatList(NotInstalled, 3)})";
+        return State switch
         {
-            ProtectionState.Incomplete => $"il manque {PlanningSupport.FormatList(Missing.Select(m => m.ToString()).ToList(), 5)}.",
-            ProtectionState.Absent => "rien dans l'image d'origine.",
+            ProtectionState.Incomplete => $"il manque {PlanningSupport.FormatList(Missing.Select(m => m.ToString()).ToList(), 5)}",
+            ProtectionState.Absent => "rien dans l'image d'origine",
             ProtectionState.Present => $"{ItemCount} éléments présents" + installed,
             _ => "rien ne manque" + installed,
         };
