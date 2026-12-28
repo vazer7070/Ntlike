@@ -443,7 +443,9 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             using var stall = new StallGuard(_options, cancellationToken);
 
             var validator = _request.IsMirrored && _checksum is not null ? null : _validator;
-            await using var content = await stall.RunAsync(token => _origin.OpenAsync(_position, validator, token)).ConfigureAwait(false);
+            // Sans empreinte ni version de départ, une plage de la bonne taille peut appartenir à un autre fichier.
+            var offset = _checksum is null && validator is null ? 0 : _position;
+            await using var content = await stall.RunAsync(token => _origin.OpenAsync(offset, validator, token)).ConfigureAwait(false);
             Accept(content);
             if (content.Offset == _position && content.Total == _position)
             {
@@ -525,7 +527,11 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             }
 
             var resumed = _position > 0;
-            var changed = resumed && (content.Offset != _position || (_total is not null && content.Total is not null && content.Total != _total) || content.Total < _position);
+            // Certains serveurs ignorent If-Range. Sans empreinte finale, exiger la même version avant de raccorder les octets.
+            var changed = resumed && (content.Offset != _position
+                || (_checksum is null && (_validator is null || content.Validator != _validator))
+                || (_total is not null && content.Total is not null && content.Total != _total)
+                || content.Total < _position);
             if (changed)
             {
                 Restart(content);
