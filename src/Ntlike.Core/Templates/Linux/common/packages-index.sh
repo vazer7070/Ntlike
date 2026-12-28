@@ -140,9 +140,14 @@ ntl_verify_redhat() {
 }
 
 ntl_verify_suse() {
-    local name options=(--non-interactive --no-refresh -q)
+    local name names=() options=(--non-interactive --no-refresh -q)
     [ "$NTL_MOMENT" != image ] || options+=(--cache-dir "$NTL_PACKAGE_CACHE/zypp")
-    while IFS= read -r name; do
+    mapfile -t names
+    [ "${#names[@]}" -gt 0 ] || return 0
+    # Tous les noms de paquets d'un coup ; un à un pour ceux qui restent, fournis par un autre paquet.
+    { LC_ALL=C zypper "${options[@]}" search --match-exact "${names[@]}" 2>/dev/null </dev/null || true; } | ntl_awk -F ' *[|] *' '{ print $2 }' >"$1/known"
+    for name in "${names[@]}"; do
+        if grep -xF -- "$name" "$1/known" >/dev/null; then continue; fi
         # Un autre dépôt illisible donne un code d'erreur même quand le paquet est trouvé.
         grep -q ' | ' <<<"$(zypper "${options[@]}" search --match-exact --provides "$name" 2>/dev/null </dev/null)" || printf '%s\n' "$name"
     done
