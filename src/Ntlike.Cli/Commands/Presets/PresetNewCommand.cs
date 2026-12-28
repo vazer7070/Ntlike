@@ -130,7 +130,7 @@ internal sealed class PresetNewCommand(IAnsiConsole console, IHostEnvironment ho
         Preset preset;
         if (string.IsNullOrWhiteSpace(settings.Template))
         {
-            preset = new Preset { System = system ?? PresetSystem.Windows, CreatedAt = now, ModifiedAt = now };
+            preset = PresetTemplates.CreateEmpty(system ?? PresetSystem.Windows, now);
             if (output is not null)
             {
                 preset.Name = NameFromFile(output);

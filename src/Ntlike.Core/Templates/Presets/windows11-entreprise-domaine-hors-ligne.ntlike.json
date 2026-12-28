@@ -37,7 +37,7 @@
     "enabled": true,
     "productKey": "NPPR9-FWDCX-D2C8J-H872K-2YT43",
     "diskLayout": "uefiGpt",
-    "diskId": 0,
+    "targetDisk": { "choice": "only" },
     "wipeDisk": true,
     "computerNameMode": "fixed",
     "computerName": "PC-0042",

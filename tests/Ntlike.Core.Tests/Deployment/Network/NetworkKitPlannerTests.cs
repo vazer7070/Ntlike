@@ -1,5 +1,5 @@
-using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;

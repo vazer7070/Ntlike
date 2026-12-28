@@ -1660,6 +1660,62 @@
           "type": "integer",
           "default": 0
         },
+        "targetDisk": {
+          "type": "object",
+          "properties": {
+            "choice": {
+              "enum": [
+                "number",
+                "only",
+                "smallest",
+                "largest",
+                "nvmeThenSsd"
+              ],
+              "default": "number"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "serialNumbers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "minSizeGb": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "maxSizeGb": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "allowUsb": {
+              "type": "boolean",
+              "default": false
+            },
+            "usedDisk": {
+              "enum": [
+                "erase",
+                "ask",
+                "emptyOnly"
+              ],
+              "default": "erase"
+            },
+            "keepOtherPartitions": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "additionalProperties": false
+        },
         "wipeDisk": {
           "type": "boolean",
           "default": true
@@ -3230,6 +3286,56 @@
                     "null"
                   ]
                 },
+                "targetDisk": {
+                  "type": "object",
+                  "properties": {
+                    "choice": {
+                      "enum": [
+                        "number",
+                        "only",
+                        "smallest",
+                        "largest",
+                        "nvmeThenSsd"
+                      ],
+                      "default": "number"
+                    },
+                    "models": {
+                      "$ref": "#/properties/unattend/properties/targetDisk/properties/models"
+                    },
+                    "serialNumbers": {
+                      "$ref": "#/properties/unattend/properties/targetDisk/properties/serialNumbers"
+                    },
+                    "minSizeGb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "maxSizeGb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "allowUsb": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "usedDisk": {
+                      "enum": [
+                        "erase",
+                        "ask",
+                        "emptyOnly"
+                      ],
+                      "default": "erase"
+                    },
+                    "keepOtherPartitions": {
+                      "type": "boolean",
+                      "default": false
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "groupActiveDirectory": {
                   "type": "boolean",
                   "default": false
@@ -3851,6 +3957,56 @@
             "diskId": {
               "type": "integer",
               "default": 0
+            },
+            "targetDisk": {
+              "type": "object",
+              "properties": {
+                "choice": {
+                  "enum": [
+                    "number",
+                    "only",
+                    "smallest",
+                    "largest",
+                    "nvmeThenSsd"
+                  ],
+                  "default": "number"
+                },
+                "models": {
+                  "$ref": "#/properties/unattend/properties/targetDisk/properties/models"
+                },
+                "serialNumbers": {
+                  "$ref": "#/properties/unattend/properties/targetDisk/properties/serialNumbers"
+                },
+                "minSizeGb": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "maxSizeGb": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "allowUsb": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "usedDisk": {
+                  "enum": [
+                    "erase",
+                    "ask",
+                    "emptyOnly"
+                  ],
+                  "default": "erase"
+                },
+                "keepOtherPartitions": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "additionalProperties": false
             },
             "driversByModel": {
               "type": "boolean",

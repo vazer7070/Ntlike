@@ -31,7 +31,7 @@ public sealed class FogPublishOptions
     /// Règle du disque des hôtes de ces groupes, traduite pour FOG (<see cref="FogTargetDisk"/>) ; par numéro, rien ne change : FOG prend
     /// le premier disque interne.
     /// </summary>
-    public TargetDiskOptions TargetDisk { get; set; } = new();
+    public TargetDiskOptions TargetDisk { get; set => field = value ?? new(); } = new();
 
     /// <summary>Donne aux hôtes de ces groupes la jonction au domaine de <c>domain</c>, faite par le client FOG.</summary>
     public bool GroupActiveDirectory { get; set; }

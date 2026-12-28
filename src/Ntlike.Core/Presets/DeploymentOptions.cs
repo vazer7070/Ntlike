@@ -324,7 +324,7 @@ public sealed class NetworkDeployOptions
     public int DiskId { get; set; }
 
     /// <summary>Règle qui choisit le disque effacé.</summary>
-    public TargetDiskOptions TargetDisk { get; set; } = new();
+    public TargetDiskOptions TargetDisk { get; set => field = value ?? new(); } = new();
 
     /// <summary>Injecte les pilotes du dossier <c>Drivers\&lt;Modèle&gt;</c> correspondant au modèle détecté.</summary>
     public bool DriversByModel { get; set; } = true;

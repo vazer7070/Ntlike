@@ -101,7 +101,7 @@ public sealed class UnattendOptions
     /// Règle qui choisit le disque effacé. Autre qu'un simple numéro, un script du fichier de réponses choisit le disque et
     /// installe l'image ; sans disque certain, l'installation de Windows le demande.
     /// </summary>
-    public TargetDiskOptions TargetDisk { get; set; } = new();
+    public TargetDiskOptions TargetDisk { get; set => field = value ?? new(); } = new();
 
     /// <summary>Efface le disque cible (indispensable avec une disposition automatique).</summary>
     public bool WipeDisk { get; set; } = true;

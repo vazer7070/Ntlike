@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Deployment.Wds;
@@ -642,7 +643,9 @@ public static partial class PresetValidator
                 Info(
                     "NTL-NET-112",
                     "deployment.network.diskLayout",
-                    $"Le kit efface le disque {Number(n.DiskId)} du poste, {(n.ConfirmBeforeWipe ? "après confirmation" : "sans confirmation")}.");
+                    $"Le kit efface {(n.TargetDisk.IsNumberOnly ? "le disque " + Number(n.DiskId) : "un disque")} du poste, {(n.ConfirmBeforeWipe ? "après confirmation" : "sans confirmation")}.",
+                    "Disque : " + TargetDiskText.Describe(n.TargetDisk, n.DiskId) + ".");
+                CheckTargetDisk(n.TargetDisk, "deployment.network.targetDisk", "NTL-NET-115", "NTL-NET-116");
             }
 
             CheckKitPartitions(n);
@@ -659,7 +662,7 @@ public static partial class PresetValidator
                 }
             }
 
-            if (n.DiskId < 0)
+            if (n.DiskId < 0 && n.TargetDisk.Choice == TargetDiskChoice.Number)
             {
                 Error("NTL-NET-108", "deployment.network.diskId", $"Numéro de disque {Number(n.DiskId)} : 0 ou plus attendu.");
             }
@@ -684,6 +687,20 @@ public static partial class PresetValidator
             if (!UnattendEnabled)
             {
                 Info("NTL-NET-111", "unattend.enabled", "Sans fichier de réponses, les postes déployés posent les questions de l'installation (OOBE).");
+            }
+        }
+
+        /// <summary>Règle du disque cible, la même pour le kit réseau et le fichier de réponses.</summary>
+        private void CheckTargetDisk(TargetDiskOptions disk, string path, string sizeCode, string usbCode)
+        {
+            if (TargetDiskText.SizeProblem(disk) is { } problem)
+            {
+                Error(sizeCode, path + ".minSizeGb", problem);
+            }
+
+            if (disk.AllowUsb)
+            {
+                Warning(usbCode, path + ".allowUsb", "Un disque USB laissé sur le poste peut être choisi et effacé.");
             }
         }
 

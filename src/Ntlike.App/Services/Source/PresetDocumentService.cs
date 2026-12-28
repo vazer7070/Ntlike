@@ -106,7 +106,7 @@ public sealed class PresetDocumentService
             return false;
         }
 
-        Replace(new Preset { System = system, CreatedAt = DateTimeOffset.Now }, path: null, unknownProperties: []);
+        Replace(PresetTemplates.CreateEmpty(system, DateTimeOffset.Now), path: null, unknownProperties: []);
         SetHealth(null);
         _log.Info("Nouveau preset.");
         return true;

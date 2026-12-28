@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Validation;
@@ -105,6 +106,20 @@ public static partial class PresetValidator
             }
 
             CheckFogGroups(publish.Groups, "deployment.fog.publish.groups");
+            if (TargetDiskText.SizeProblem(publish.TargetDisk) is { } diskProblem)
+            {
+                FogError("NTL-FOG-070", "deployment.fog.publish.targetDisk.minSizeGb", diskProblem);
+            }
+
+            if (FogTargetDisk.From(publish.TargetDisk) is { Losses.Count: > 0 } disk)
+            {
+                FogWarning(
+                    "NTL-FOG-071",
+                    "deployment.fog.publish.targetDisk",
+                    "FOG n'applique pas toute la règle du disque" + (disk.AsksOnHost ? " : un poste à plusieurs disques demande lequel." : "."),
+                    "Dans FOG : " + string.Join(", ", disk.Losses) + ".");
+            }
+
             var hasGroups = Items(publish.Groups).Any(g => Has(g.Item));
             if ((publish.ActiveDirectoryDefaults || (publish.GroupActiveDirectory && hasGroups)) && !Has(P.Domain?.Domain))
             {
@@ -112,6 +127,11 @@ public static partial class PresetValidator
                     "NTL-FOG-209",
                     "domain.domain",
                     "Réglages Active Directory de FOG demandés sans domaine.");
+            }
+
+            if (!hasGroups && FogTargetDisk.From(publish.TargetDisk) is not null)
+            {
+                Info("NTL-FOG-072", "deployment.fog.publish.targetDisk", "Sans groupe, la règle du disque ne sert qu'à l'import des postes.");
             }
 
             if (!hasGroups && (publish.GroupActiveDirectory || Has(publish.GroupKernelArguments)))

@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -9,6 +10,7 @@ internal sealed class FogDeployRuleCases : IRuleCaseSource
 {
     private const IssueSeverity Error = IssueSeverity.Error;
     private const IssueSeverity Warning = IssueSeverity.Warning;
+    private const IssueSeverity Info = IssueSeverity.Info;
 
     public IReadOnlyDictionary<string, RuleCase> Cases { get; } = new Dictionary<string, RuleCase>(StringComparer.Ordinal)
     {
@@ -83,7 +85,35 @@ internal sealed class FogDeployRuleCases : IRuleCaseSource
             p.Deployment.Network.DiskLayout = DiskLayoutKind.UefiGptWithRecovery;
             p.Unattend.RecoveryPartitionSizeMb = 300;
         }, "unattend.recoveryPartitionSizeMb"),
+        ["NET-115 tailles du disque"] = new("NTL-NET-115", Error, p => KitDisk(p, new() { MinSizeGb = 500, MaxSizeGb = 250 }), "deployment.network.targetDisk.minSizeGb"),
+        ["NET-116 disque USB"] = new("NTL-NET-116", Warning, p => KitDisk(p, new() { Choice = TargetDiskChoice.Only, AllowUsb = true }), "deployment.network.targetDisk.allowUsb"),
+        ["UNATT-180 tailles du disque"] = new("NTL-UNATT-180", Error, p => SetupDisk(p, new() { MinSizeGb = 0 }), "unattend.targetDisk.minSizeGb"),
+        ["UNATT-181 disque USB"] = new("NTL-UNATT-181", Warning, p => SetupDisk(p, new() { AllowUsb = true }), "unattend.targetDisk.allowUsb"),
+        ["UNATT-111 règle du disque"] = new("NTL-UNATT-111", Info, p => SetupDisk(p, new() { Choice = TargetDiskChoice.Smallest }), "unattend.targetDisk"),
+        ["FOG-070 tailles du disque"] = new("NTL-FOG-070", Error, p => FogDisk(p, new() { MinSizeGb = 500, MaxSizeGb = 250 }), "deployment.fog.publish.targetDisk.minSizeGb"),
+        ["FOG-071 règle plus précise que FOG"] = new("NTL-FOG-071", Warning, p => FogDisk(p, new() { Choice = TargetDiskChoice.NvmeThenSsd }), "deployment.fog.publish.targetDisk"),
+        ["FOG-072 règle sans groupe"] = new("NTL-FOG-072", Info, p => FogDisk(p, new() { Choice = TargetDiskChoice.Only }), "deployment.fog.publish.targetDisk"),
     };
+
+    private static void KitDisk(Preset p, TargetDiskOptions disk)
+    {
+        p.Deployment.Network.Enabled = true;
+        p.Deployment.Network.SharePath = @"\\srv01\NTLikeDeploy$";
+        p.Deployment.Network.TargetDisk = disk;
+    }
+
+    private static void SetupDisk(Preset p, TargetDiskOptions disk)
+    {
+        p.Unattend.Enabled = true;
+        p.Unattend.DiskLayout = DiskLayoutKind.UefiGpt;
+        p.Unattend.TargetDisk = disk;
+    }
+
+    private static void FogDisk(Preset p, TargetDiskOptions disk)
+    {
+        p.Deployment.Fog.Enabled = p.Deployment.Fog.Publish.Enabled = true;
+        p.Deployment.Fog.Publish.TargetDisk = disk;
+    }
 
     private static RuleCase Pxe(string code, IssueSeverity severity, string path, Action<PxeOptions> change) => new(code, severity, p =>
     {

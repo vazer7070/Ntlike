@@ -2,6 +2,7 @@ using System.Globalization;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Execution;
 using Ntlike.Core.PostSetup;
@@ -181,7 +182,9 @@ internal static partial class PresetSummary
         yield return Statement(true, $"Langue {options.UILanguage}, clavier {options.InputLocale}, fuseau horaire {options.TimeZone}");
         yield return Value("Édition", options.EditionIndex is { } index ? "index " + Number(index) : options.EditionName);
         yield return Statement(!string.IsNullOrWhiteSpace(options.ProductKey), "Clé de produit indiquée");
-        yield return Statement(options.DiskLayout != DiskLayoutKind.None, $"Partitionnement automatique du disque {Number(options.DiskId)} : {DiskLayoutLabel(options.DiskLayout)}{(options.WipeDisk ? " (le disque est effacé)" : string.Empty)}");
+        yield return Statement(options.DiskLayout != DiskLayoutKind.None, options.TargetDisk is { Choice: TargetDiskChoice.Number } && TargetDiskText.Describe(options.TargetDisk, options.DiskId) == "le disque " + Number(options.DiskId)
+            ? $"Partitionnement automatique du disque {Number(options.DiskId)} : {DiskLayoutLabel(options.DiskLayout)}{(options.WipeDisk ? " (le disque est effacé)" : string.Empty)}"
+            : $"Partitionnement automatique : {DiskLayoutLabel(options.DiskLayout)} ; disque effacé : {TargetDiskText.Describe(options.TargetDisk, options.DiskId)}");
         yield return Statement(options.BypassHardwareRequirements, "Contournement des vérifications matérielles de Windows 11");
         yield return Statement(options.DisableDynamicUpdate, "Sans mise à jour pendant l'installation");
         yield return List("Pilotes chargés dans Windows PE", options.WinPEDriverPaths);
@@ -292,6 +295,7 @@ internal static partial class PresetSummary
                 publish.UploadWinPE ? "WinPE" : null,
                 publish.ActiveDirectoryDefaults ? "réglages Active Directory" : null,
                 publish.Groups.Count > 0 ? "groupes " + string.Join(", ", publish.Groups) : null,
+                FogTargetDisk.From(publish.TargetDisk) is { } disk ? "disque des postes : " + disk.Text : null,
             }.OfType<string>().ToList();
             yield return Statement(true, "Publication sur le serveur à la fin de la construction" + (items.Count == 0 ? string.Empty : " : " + string.Join(", ", items)));
         }
@@ -332,7 +336,7 @@ internal static partial class PresetSummary
         }
 
         yield return Value("Partage", options.SharePath);
-        yield return Statement(true, $"Disque {Number(options.DiskId)} effacé et partitionné : {DiskLayoutLabel(options.DiskLayout)}{(options.ConfirmBeforeWipe ? ", après confirmation" : ", sans confirmation")}");
+        yield return Statement(true, $"Disque effacé et partitionné : {TargetDiskText.Describe(options.TargetDisk, options.DiskId)}, {DiskLayoutLabel(options.DiskLayout)}{(options.ConfirmBeforeWipe ? ", après confirmation" : ", sans confirmation")}");
         yield return Statement(options.PublishToShare, "Kit publié sur le partage à la fin de la construction");
     }
 

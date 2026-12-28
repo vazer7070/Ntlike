@@ -1,4 +1,5 @@
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Deployment.Disks;
 
 namespace Ntlike.Core.Presets;
 
@@ -48,6 +49,22 @@ public static class PresetTemplates
     {
         var template = Get(idOrFileName);
         return PresetSerializer.Load(EmbeddedTemplates.ReadText(ResourceName(template)), template.FileName);
+    }
+
+    /// <summary>
+    /// Preset vide. Le disque des postes y est leur seul disque interne, demandé s'il y en a plusieurs : un numéro, gardé par les
+    /// presets existants, peut désigner une clé USB.
+    /// </summary>
+    public static Preset CreateEmpty(PresetSystem system, DateTimeOffset createdAt)
+    {
+        var preset = new Preset { System = system, CreatedAt = createdAt, ModifiedAt = createdAt };
+        if (system == PresetSystem.Windows)
+        {
+            preset.Unattend.TargetDisk.Choice = TargetDiskChoice.Only;
+            preset.Deployment.Network.TargetDisk.Choice = TargetDiskChoice.Only;
+        }
+
+        return preset;
     }
 
     /// <summary>

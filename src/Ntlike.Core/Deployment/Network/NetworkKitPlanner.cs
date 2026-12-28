@@ -316,7 +316,7 @@ internal static partial class NetworkKitPlanner
             system)
         {
             Menu = Menu(context, network),
-            Disk = network.TargetDisk ?? new TargetDiskOptions(),
+            Disk = network.TargetDisk,
             RequiredGb = network.StageImage
                 ? TargetDiskScript.RequiredGb(DeploymentSupport.DeployedEdition(context, network.ImageIndex)?.SizeBytes, efi, HasRecovery(network) ? recovery : 0)
                 : 0,
