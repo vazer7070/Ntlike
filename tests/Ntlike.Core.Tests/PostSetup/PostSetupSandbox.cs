@@ -37,7 +37,7 @@ internal sealed class PostSetupSandbox : IDisposable
         function Set-NtlikeLogonValue {
             param([string]$Name, $Value)
             $path = Join-Path (Join-Path $TestRoot 'winlogon') $Name
-            if ($null -eq $Value) { [System.IO.File]::Delete($path); return }
+            if ($null -eq $Value) { if ([System.IO.File]::Exists($path)) { [System.IO.File]::Delete($path) }; return }
             if (($Value -is [int]) -ne ($Name -like '*Count')) { throw ('Type de la valeur {0}' -f $Name) }
             [System.IO.File]::WriteAllText($path, [string]$Value)
         }
@@ -53,6 +53,9 @@ internal sealed class PostSetupSandbox : IDisposable
             if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllText($path) }
             return $null
         }
+        function Remove-NtlikeSetupValue { param([string]$Name) [System.IO.File]::Delete((Join-Path (Join-Path $TestRoot 'setup') $Name)) }
+        $TestAnswerFiles = (Get-Command Get-NtlikeAnswerFiles).ScriptBlock.ToString().Replace('$env:SystemRoot', '(Join-Path $TestRoot ''windows'')').Replace('$env:SystemDrive', '(Join-Path $TestRoot ''drive'')')
+        Set-Item -Path function:Get-NtlikeAnswerFiles -Value ([ScriptBlock]::Create($TestAnswerFiles))
         function Test-NtlikeSetupProcess { return [System.IO.File]::Exists((Join-Path (Join-Path $TestRoot 'setup') 'windeploy')) }
         function Get-NtlikeConsoleUser {
             $path = Join-Path (Join-Path $TestRoot 'setup') 'user'
@@ -217,6 +220,19 @@ internal sealed class PostSetupSandbox : IDisposable
 
     /// <summary>Déclencheurs encore en place : « task », « firstboot ».</summary>
     public IReadOnlyList<string> Launchers => new[] { "task", "firstboot" }.Where(n => File.Exists(Path.Combine(Root, "launch-" + n))).ToList();
+
+    /// <summary>Fichier du dossier Windows ou de la racine du disque système du poste simulé (ex. <c>windows\Panther\unattend.xml</c>).</summary>
+    public string Computer(string relativePath, string? content = null)
+    {
+        var path = Path.Combine([Root, .. relativePath.Split('\\')]);
+        if (content is not null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+        }
+
+        return path;
+    }
 
     public PowerShellRun Run(string script = PostSetupPaths.PostSetupScriptName, bool resume = false, string? trigger = null)
     {

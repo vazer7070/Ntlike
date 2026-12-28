@@ -320,8 +320,9 @@ function Clear-NtlikeProgress {
     }
 
     if (-not $script:NtlikeResumeArmed) { return }
-    Unregister-NtlikeResume
+    # Dans cet ordre : après une coupure, une tâche sans avancement s'efface au démarrage suivant, un avancement sans tâche resterait.
     Remove-Item -LiteralPath (Get-NtlikeProgressPath) -Force -ErrorAction SilentlyContinue
+    Unregister-NtlikeResume
     $script:NtlikeResumeArmed = $false
 }
 

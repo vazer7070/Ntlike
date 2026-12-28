@@ -50,7 +50,7 @@ public class PostSetupPlannerTests
 
         var steps = Apply(context);
 
-        Assert.Equal(["postsetup.scripts", "postsetup.setupcomplete"], steps.Select(s => s.Id.Split(':')[1]));
+        Assert.Equal(["postsetup.scripts", "postsetup.setupcomplete", "postsetup.launch"], steps.Select(s => s.Id.Split(':')[1]));
         Assert.Contains("$null = Remove-NtlikeAnswerFiles", steps.WrittenFile(Scripts + @"\PostSetup.ps1").Content);
         Assert.Contains("Remove-NtlikeAnswerFiles", steps.WrittenFile(Scripts + @"\Deferred.ps1").Content);
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
@@ -132,7 +132,7 @@ public class PostSetupPlannerTests
 
         PlanAssert.WellFormed(steps, context.Issues);
         Assert.Equal(
-            ["postsetup.copy", "postsetup.scripts", "postsetup.secrets", "postsetup.setupcomplete", "postsetup.registry"],
+            ["postsetup.copy", "postsetup.scripts", "postsetup.secrets", "postsetup.setupcomplete", "postsetup.launch", "postsetup.registry"],
             steps.Select(s => s.Id.Split(':')[1]));
         Assert.All(steps, s =>
         {
@@ -578,7 +578,7 @@ public class PostSetupPlannerTests
         Assert.Empty(context.Contributions.FirstLogonCommands);
         Assert.Equal("install#1:probe:001", context.StepId("probe"));
         Assert.Equal(
-            PostSetupLaunchers.SetupComplete | PostSetupLaunchers.FirstLogonCommand | PostSetupLaunchers.RunOnce | PostSetupLaunchers.DeferredTask,
+            PostSetupTriggers.For(PostSetupLaunch.Automatic) | PostSetupLaunchers.FirstLogonCommand | PostSetupLaunchers.RunOnce | PostSetupLaunchers.DeferredTask,
             preview.Launchers);
         Assert.Null(preview.ActiveSetupComponentId);
     }
@@ -614,10 +614,10 @@ public class PostSetupPlannerTests
         Assert.DoesNotContain(preview.Issues, i => i.Severity == IssueSeverity.Error);
         Assert.Equal("{BDEBA491-91E6-530B-8A90-A8B08F6AD354}", preview.ActiveSetupComponentId);
         Assert.Equal(
-            PostSetupLaunchers.SetupComplete | PostSetupLaunchers.ActiveSetup | PostSetupLaunchers.DeferredTask,
+            PostSetupTriggers.For(PostSetupLaunch.Automatic) | PostSetupLaunchers.ActiveSetup | PostSetupLaunchers.DeferredTask,
             preview.Launchers);
         Assert.Equal(
-            ["SetupComplete.cmd", "PostSetup.ps1", "Deferred.ps1", "UserFirstLogon.ps1", "01-profil.ps1"],
+            ["SetupComplete.cmd", "PostSetup.ps1", "Launch.cmd", "Launch.xml", "Deferred.ps1", "UserFirstLogon.ps1", "01-profil.ps1"],
             preview.Files.Select(f => f.FileName));
     }
 
@@ -642,7 +642,7 @@ public class PostSetupPlannerTests
 
         var preview = Preview(preset);
 
-        Assert.Equal(PostSetupLaunchers.SetupComplete, preview.Launchers);
+        Assert.Equal(PostSetupLaunchers.SetupComplete | PostSetupLaunchers.PostOobe | PostSetupLaunchers.Startup, preview.Launchers);
         Assert.DoesNotContain(preview.Files, f => f.FileName == "Deferred.ps1");
     }
 

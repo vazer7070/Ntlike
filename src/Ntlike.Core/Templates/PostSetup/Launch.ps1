@@ -29,6 +29,11 @@ function Get-NtlikeSetupValue {
     return $null
 }
 
+function Remove-NtlikeSetupValue {
+    param([Parameter(Mandatory = $true)][string]$Name)
+    Remove-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup' -Name $Name -Force -ErrorAction SilentlyContinue
+}
+
 function Test-NtlikeSetupProcess {
     # windeploy.exe conduit l'installation après le premier démarrage, SetupComplete.cmd compris.
     return (@(Get-Process -Name 'windeploy' -ErrorAction SilentlyContinue).Count -gt 0)

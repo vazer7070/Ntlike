@@ -148,6 +148,7 @@ internal static partial class PostSetupScriptGenerator
         AppendLock(sb, PowerShellLiteral.Quote(PostSetupMutex), PostSetupPaths.PostSetupScriptName);
         sb.Append(Indent).Append("if (Test-NtlikePostSetupDone) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Unregister-NtlikeLaunch -KeepTask:(Test-NtlikeRestartOwed)").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("if ($Resume) { Unregister-NtlikeResume }").Append(NewLine);
         AppendLeave(sb, "La phase système est déjà terminée : rien à faire.");
         sb.Append(Indent).Append("$owner = $true").Append(NewLine);
         AppendResume(sb);

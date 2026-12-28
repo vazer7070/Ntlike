@@ -231,11 +231,8 @@ function Get-NtlikeAnswerFiles {
 
 function Get-NtlikeAnswerFilePointer {
     # Fichier désigné par HKLM\SYSTEM\Setup!UnattendFile, ou $null.
-    try {
-        $pointer = [Environment]::ExpandEnvironmentVariables([string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup' -Name 'UnattendFile' -ErrorAction Stop).UnattendFile)
-        if ([System.IO.Path]::GetExtension($pointer) -eq '.xml') { return $pointer }
-    }
-    catch { }
+    $pointer = [Environment]::ExpandEnvironmentVariables([string](Get-NtlikeSetupValue -Key 'HKLM\SYSTEM\Setup' -Name 'UnattendFile'))
+    if ($pointer -like '*.xml') { return $pointer }
     return $null
 }
 
@@ -243,7 +240,7 @@ function Clear-NtlikeAnswerFilePointer {
     # Le fichier désigné n'existe plus : la valeur ne désigne plus rien.
     $pointer = Get-NtlikeAnswerFilePointer
     if ($pointer -and (-not (Test-Path -LiteralPath $pointer))) {
-        Remove-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup' -Name 'UnattendFile' -Force -ErrorAction SilentlyContinue
+        Remove-NtlikeSetupValue -Name 'UnattendFile'
     }
 }
 
@@ -362,13 +359,27 @@ function Test-NtlikeLogonPasswordPending {
     .DESCRIPTION
         Une ouverture automatique sans nombre est un choix sans fin de l'administrateur : elle n'est ni attendue ni touchée.
     #>
+    try {
+        return (Update-NtlikeLogonPassword)
+    }
+    catch {
+        Write-NtlikeLog -Message ('Mot de passe de l''ouverture automatique : {0}' -f $_.Exception.Message) -Level Warning
+        return $false
+    }
+}
+
+function Update-NtlikeLogonPassword {
     if ((Get-NtlikeSetupState) -ne 'Complete') { return $false }
-    $active = [string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1'
-    $count = Get-NtlikeLogonValue -Name 'AutoLogonCount'
-    if ($active -and ($null -eq $count)) { return $false }
-    if ($active -and ([int]$count -gt 0)) { return $true }
+    if (Test-NtlikeCountedLogon) { return $true }
+    if (([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') -and ($null -eq (Get-NtlikeLogonValue -Name 'AutoLogonCount'))) { return $false }
     Remove-NtlikeLogonPassword
     return $false
+}
+
+function Test-NtlikeCountedLogon {
+    # Vrai si une ouverture automatique au nombre limité doit encore servir : son mot de passe part après la dernière.
+    $count = Get-NtlikeLogonValue -Name 'AutoLogonCount'
+    return (([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') -and ($null -ne $count) -and ([int]$count -gt 0))
 }
 
 function Get-NtlikeRemainingSecrets {
@@ -389,8 +400,11 @@ function Get-NtlikeRemainingSecrets {
         if (@(Get-ChildItem -LiteralPath $folder -File -Recurse -Force -ErrorAction SilentlyContinue).Count -gt 0) { $folder }
     }
 
-    if ($null -ne (Get-NtlikeLogonValue -Name 'DefaultPassword')) { $script:NtlikeWinlogonKey + '!DefaultPassword' }
-    if ([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') { 'Secret LSA DefaultPassword (ouverture automatique active)' }
+    if (-not (Test-NtlikeCountedLogon)) {
+        if ($null -ne (Get-NtlikeLogonValue -Name 'DefaultPassword')) { $script:NtlikeWinlogonKey + '!DefaultPassword' }
+        if ([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') { 'Secret LSA DefaultPassword (ouverture automatique sans fin)' }
+    }
+
     if (-not $script:NtlikeSecretScripts) { return }
     $policies = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\'
     if ((Get-NtlikeSetupValue -Key ($policies + 'ScriptBlockLogging') -Name 'EnableScriptBlockLogging') -eq '1') { 'Journal Microsoft-Windows-PowerShell/Operational (blocs de script journalisés par stratégie)' }
@@ -399,9 +413,10 @@ function Get-NtlikeRemainingSecrets {
 
 function Write-NtlikeRemainingSecrets {
     # Contrôle final : ce qui reste est dit par son emplacement. Une suppression reportée est contrôlée par Deferred.ps1.
-    if (($script:NtlikeContext -eq 'System') -and ((Get-NtlikeDeferredState).Cleanup -eq 'Pending')) { return }
     try {
+        if (($script:NtlikeContext -eq 'System') -and (((Get-NtlikeDeferredState).Cleanup -eq 'Pending') -or (@(Get-NtlikePendingDeferredKeys).Count -gt 0))) { return }
         $places = @(Get-NtlikeRemainingSecrets)
+        if (Test-NtlikeCountedLogon) { Write-NtlikeLog -Message 'Le mot de passe de l''ouverture automatique sert encore ; il part après la dernière.' }
         if ($places.Count -eq 0) {
             Write-NtlikeLog -Message 'Contrôle des secrets : aucun ne reste aux emplacements connus.'
             return
