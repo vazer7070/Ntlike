@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Ntlike.Core.Linux.Images;
 
@@ -41,10 +42,16 @@ public sealed record LinuxVolume(LinuxVolumeKind Kind, string Mount, int? Megaby
     public LinuxPartition? Partition { get; init; }
 
     /// <summary>Nom du volume logique : celui du preset, sinon d'après son point de montage.</summary>
-    public string Name => Partition?.Name is { Length: > 0 } name ? name
-        : Kind == LinuxVolumeKind.Swap ? "swap"
-        : Mount is "/" or "" ? "root"
-        : Mount.Trim('/').Replace('/', '-');
+    public string Name
+    {
+        get => _name ?? (Partition?.Name is { Length: > 0 } name ? name
+            : Kind == LinuxVolumeKind.Swap ? "swap"
+            : Mount is "/" or "" ? "root"
+            : Mount.Trim('/').Replace('/', '-'));
+        init => _name = value;
+    }
+
+    private readonly string? _name;
 
     /// <summary>Octets d'une étiquette que ce système de fichiers accepte ; null sans limite utile. « mkfs.xfs » s'arrête au lieu de la couper.</summary>
     public int? LabelLimit => FileSystem switch { "xfs" => 12, "ext2" or "ext3" or "ext4" or "jfs" => 16, "vfat" => 11, "swap" => 15, _ => null };
@@ -241,7 +248,25 @@ public sealed record LinuxStorage
         }
 
         // Une partition existante garde sa place ; ce qui prend le reste passe à la fin de son disque ou de son groupe.
-        return storage with { Volumes = volumes.OrderBy(v => v.IsLogical).ThenBy(v => v.IsLogical ? 0 : v.Disk).ThenBy(v => v.Megabytes is null).ToList() };
+        // Deux volumes du même nom arrêteraient l'installeur.
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        return storage with { Volumes = volumes.OrderBy(v => v.IsLogical).ThenBy(v => v.IsLogical ? 0 : v.Disk).ThenBy(v => v.Megabytes is null).Select(Named).ToList() };
+
+        LinuxVolume Named(LinuxVolume volume)
+        {
+            if (!volume.IsLogical && volume.FileSystem != "zfs")
+            {
+                return volume;
+            }
+
+            var name = volume.Name;
+            for (var number = 2; !names.Add(name); number++)
+            {
+                name = string.Create(CultureInfo.InvariantCulture, $"{volume.Name}-{number}");
+            }
+
+            return name == volume.Name ? volume : volume with { Name = name };
+        }
 
         bool HasMount(string path) => isCustom && options.Partitions.Any(p => p.Mount?.Trim() == path);
     }

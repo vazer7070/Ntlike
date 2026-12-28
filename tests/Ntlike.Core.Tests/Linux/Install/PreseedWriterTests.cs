@@ -49,6 +49,34 @@ public sealed class PreseedWriterTests
         Assert.DoesNotContain("security_host", debian);
     }
 
+    /// <summary>« partman-efi/too_small_efi » et « partman-target/same_label » arrêtent l'installeur, même sans question.</summary>
+    [Fact]
+    public void Partitions_are_what_partman_accepts()
+    {
+        var text = Of(LinuxSamples.UbuntuLegacy(), o =>
+        {
+            Account(o);
+            o.Install.EfiMegabytes = 20;
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/", Megabytes = 9000, Label = "poste" });
+            o.Install.Partitions.Add(new() { Mount = "/home", Label = "poste" });
+        });
+        Assert.Contains("37 37 37 fat32", text);
+        Assert.Equal(2, text.Split("label{ poste }").Length);
+    }
+
+    /// <summary>LVM refuse deux volumes du même nom.</summary>
+    [Fact]
+    public void Logical_volumes_have_different_names()
+    {
+        var options = new LinuxInstallOptions { Layout = LinuxDiskLayout.Custom, VolumeGroup = "vg" };
+        options.Partitions.Add(new() { Mount = "/", Megabytes = 9000, Name = "a" });
+        options.Partitions.Add(new() { Mount = "/home", Megabytes = 9000, Name = "a" });
+        options.Partitions.Add(new() { Mount = "/var/log", Megabytes = 900 });
+        options.Partitions.Add(new() { Mount = "/var-log", Megabytes = 900 });
+        Assert.Equal(["a", "a-2", "var-log", "var-log-2"], LinuxStorage.Of(options).Volumes.Where(v => v.IsLogical).Select(v => v.Name));
+    }
+
     [Theory]
     [InlineData("us", "", "us")]
     [InlineData("fr", "", "fr(latin9)")]

@@ -60,6 +60,10 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
             "NTL-LINS-133", Warning, "install.extra", l => { Enable(l).Extra = "snaps: [{name: code}]"; l.Packages.Remove.Add("cloud-init"); }, LinuxSamples.UbuntuServer()),
         ["LINS-134 RAID chiffré"] = LinuxRuleCase.Of(
             "NTL-LINS-134", Error, "install.raid", l => { Enable(l).Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); l.Install.DiskPassphrase = Secret(); }, LinuxSamples.DebianInstaller()),
+        ["LINS-136 partition EFI"] = LinuxRuleCase.Of("NTL-LINS-136", Warning, "install.efiMegabytes", l => Enable(l).EfiMegabytes = 20, LinuxSamples.DebianInstaller()),
+        ["LINS-137 étiquettes"] = LinuxRuleCase.Of(
+            "NTL-LINS-137", Warning, "install.partitions[1].label",
+            l => { Enable(l); Partition(l, "/").Label = "poste"; Partition(l, "/home").Label = "poste"; l.Install.Partitions[1].Megabytes = 2000; }, LinuxSamples.DebianInstaller()),
         ["LINS-140 ZFS"] = LinuxRuleCase.Of("NTL-LINS-140", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.AlmaLinux()),
         ["LINS-141 btrfs"] = LinuxRuleCase.Of("NTL-LINS-141", Warning, "install.fileSystem", l => Enable(l).FileSystem = "btrfs", LinuxSamples.AlmaLinux() with { Version = "9.8" }),
         ["LINS-142 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-142", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.AlmaLinux() with { Edition = "boot" }),

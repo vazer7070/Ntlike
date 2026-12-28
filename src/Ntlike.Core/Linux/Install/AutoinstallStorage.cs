@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Ntlike.Core.Linux.Install;
 
 /// <summary>Clé <c>storage</c> d'un autoinstall : disposition toute faite de Subiquity, sinon liste d'actions de curtin.</summary>
-internal static class AutoinstallStorage
+internal static partial class AutoinstallStorage
 {
     /// <summary>Clé lue par <c>storage.py</c>, sur le poste : disques à trouver, partitions existantes gardées ou reprises. Subiquity l'ignore.</summary>
     internal const string HelperKey = "ntlike";
@@ -144,6 +145,9 @@ internal static class AutoinstallStorage
         "/var", "/var/lib", "/var/lib/AccountsService", "/var/lib/apt", "/var/lib/dpkg", "/var/lib/NetworkManager", "/srv", "/usr", "/usr/local", "/var/games", "/var/log", "/var/mail",
         "/var/snap", "/var/spool", "/var/www",
     ];
+
+    [GeneratedRegex("[^A-Za-z0-9_.-]", RegexOptions.CultureInvariant)]
+    private static partial Regex PoolLetters();
 
     private sealed class Builder(LinuxAnswers answers)
     {
@@ -362,7 +366,7 @@ internal static class AutoinstallStorage
             const string system = "ubuntu_ntlike";
             var isRoot = item.Mount == "/";
             var isBoot = item.Kind == LinuxVolumeKind.Boot && _storage.Volumes.Any(v => v is { Mount: "/", FileSystem: "zfs" });
-            var name = isRoot ? "rpool" : isBoot ? "bpool" : "data-" + item.Name;
+            var name = isRoot ? "rpool" : isBoot ? "bpool" : "data-" + PoolLetters().Replace(item.Name, "-");
             var pool = new JsonObject { ["ashift"] = 12, ["autotrim"] = "on", ["version"] = null };
             var files = new JsonObject
             {

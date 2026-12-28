@@ -28,8 +28,9 @@ internal static class PreseedStorage
             return null;
         }
 
+        var repeated = RepeatedLabels(storage);
         var volumes = storage.Volumes.Where(v => v.Disk == 1 || v.IsLogical).ToList();
-        var parts = volumes.Select(v => Part(v)).ToList();
+        var parts = volumes.Select(v => Part(v, hasLabel: !repeated.Contains(v))).ToList();
         if (swapMegabytes is null && !hasSwapFile && volumes.All(v => v.Kind != LinuxVolumeKind.Swap) && volumes.All(v => v.Partition is null))
         {
             parts.Insert(parts.Count - 1, "512 1024 1024 linux-swap " + (storage.HasGroup ? "$lvmok{ } " : string.Empty) + "$reusemethod{ } method{ swap } format{ } .");
@@ -38,12 +39,19 @@ internal static class PreseedStorage
         return "ntlike :: " + string.Join(' ', parts);
     }
 
-    private static string Part(LinuxVolume volume)
+    /// <summary>Plus petite partition EFI que partman accepte sans question, en Mo (« partman-efi/too_small_efi »).</summary>
+    internal const int MinimumEfi = 35;
+
+    /// <summary>Partitions dont l'étiquette est déjà celle d'une autre : partman s'arrêterait (« partman-target/same_label »). Il compare par disque : ni les volumes LVM, ni les RAID.</summary>
+    internal static IReadOnlyList<LinuxVolume> RepeatedLabels(LinuxStorage storage) => storage.Raid != LinuxRaid.None ? [] : storage.Volumes
+        .Where(v => v is { Disk: 1, IsLogical: false, Kind: LinuxVolumeKind.Data or LinuxVolumeKind.Boot, Label: not null }).GroupBy(v => v.Label, StringComparer.Ordinal).SelectMany(g => g.Skip(1)).ToList();
+
+    private static string Part(LinuxVolume volume, bool hasLabel = true)
     {
         List<string> words = volume.Kind switch
         {
             LinuxVolumeKind.BiosBoot => ["1 1 1 free", "$iflabel{ gpt }", "$reusemethod{ }", "method{ biosgrub }"],
-            LinuxVolumeKind.Efi => [Sizes(volume) + " fat32", "$iflabel{ gpt }", "$reusemethod{ }", "method{ efi }", "format{ }"],
+            LinuxVolumeKind.Efi => [Sizes(volume with { Megabytes = Math.Max(volume.Megabytes ?? MinimumEfi, MinimumEfi) }) + " fat32", "$iflabel{ gpt }", "$reusemethod{ }", "method{ efi }", "format{ }"],
             LinuxVolumeKind.Swap => [Sizes(volume) + " linux-swap", "$reusemethod{ }", "method{ swap }", "format{ }"],
             _ =>
             [
@@ -52,7 +60,7 @@ internal static class PreseedStorage
                 .. volume.Mount == "/boot" ? ["$bootable{ }"] : Array.Empty<string>(),
                 "method{ format }", "format{ }", "use_filesystem{ }", $"filesystem{{ {volume.FileSystem} }}", $"mountpoint{{ {volume.Mount} }}",
                 .. (volume.Partition?.Options ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(o => $"options/{o}{{ {o} }}"),
-                .. volume.Label is { } label ? [$"label{{ {label} }}"] : Array.Empty<string>(),
+                .. hasLabel && volume.Label is { } label ? [$"label{{ {label} }}"] : Array.Empty<string>(),
             ],
         };
         if (volume.IsLogical)

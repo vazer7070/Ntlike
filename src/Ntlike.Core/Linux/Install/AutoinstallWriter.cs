@@ -183,7 +183,7 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
 
         if (!storage.IsPlain && volumes.Any(v => v.IsLogical || v.IsEncrypted || v.Partition is { Keep: true }))
         {
-            context.Error("NTL-LINS-122", "linux.install.fileSystem", "ZFS impossible sur un groupe LVM, un disque chiffré à partitions choisies ou une partition gardée.");
+            context.Error("NTL-LINS-122", "linux.install.fileSystem", "ZFS impossible avec un groupe LVM, une partition gardée, ou le chiffrement de plusieurs disques ou partitions.");
             return;
         }
 
@@ -502,7 +502,7 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         if (answers.IsAlone && typed.KeyboardLayout is { Length: > 0 } layout
             && (LinuxKeyboardNames.ForInstaller(layout, typed.KeyboardVariant) is not { } known || known.Layout != layout || known.Variant.Trim(',') != (typed.KeyboardVariant ?? string.Empty).Trim(',')))
         {
-            after.Add($"sed -i -e {LinuxShell.Quote($"s/^XKBLAYOUT=.*/XKBLAYOUT=\"{layout}\"/")} -e {LinuxShell.Quote($"s/^XKBVARIANT=.*/XKBVARIANT=\"{typed.KeyboardVariant}\"/")} /target/etc/default/keyboard");
+            after.Add($"[ ! -f /target/etc/default/keyboard ] || sed -i -e {LinuxShell.Quote($"s/^XKBLAYOUT=.*/XKBLAYOUT=\"{layout}\"/")} -e {LinuxShell.Quote($"s/^XKBVARIANT=.*/XKBVARIANT=\"{typed.KeyboardVariant}\"/")} /target/etc/default/keyboard");
         }
 
         after.AddRange(answers.Install.CommandsAfter);
