@@ -109,26 +109,25 @@ public static class ComponentPlanner
     /// </summary>
     internal static IEnumerable<PlanStep> RemoveReturned(PlanContext context)
     {
-        var steps = Again(context, "returned-remove", "Retrait de ce que les ajouts ont ramené", action => action is not DisableFeaturesAction).ToList();
         var (packages, capabilities) = UpdatePlanner.RequestedPackages(context);
-        return steps.Select(s => s with
-        {
-            Actions = s.Actions.Cast<DismPatternAction>().Select(PlanAction (a) => a with
+        return Again(
+            context,
+            "returned-remove",
+            "Retrait de ce que les ajouts ont ramené",
+            action => action is not DisableFeaturesAction,
+            action => action switch
             {
-                Patterns = [.. a.Patterns, .. a switch
-                {
-                    RemovePackagesAction => packages.Select(RemovalPatterns.ToKeep),
-                    RemoveCapabilitiesAction => capabilities.Select(RemovalPatterns.ToKeep),
-                    _ => [],
-                }],
-            }).ToList(),
-        });
+                RemovePackagesAction => packages,
+                RemoveCapabilitiesAction => capabilities,
+                _ => [],
+            });
     }
 
-    private static IEnumerable<PlanStep> Again(PlanContext context, string id, string title, Func<DismPatternAction, bool> include)
+    private static IEnumerable<PlanStep> Again(
+        PlanContext context, string id, string title, Func<DismPatternAction, bool> include, Func<DismPatternAction, IReadOnlyList<string>>? kept = null)
     {
         var actions = RemoveComponents(context).SelectMany(s => s.Actions).OfType<DismPatternAction>().Where(include)
-            .Select(PlanAction (a) => a with { Returned = true, Description = null })
+            .Select(PlanAction (a) => a with { Returned = true, Description = null, Patterns = [.. a.Patterns, .. (kept?.Invoke(a) ?? []).Select(RemovalPatterns.ToKeep)] })
             .ToList();
         return actions.Count == 0 ? [] :
         [

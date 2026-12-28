@@ -42,6 +42,50 @@ public class ComponentPlannerTests
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
     }
 
+    /// <summary>Ce que les ajouts ramènent est retiré après le dernier paquet ; ce que le preset ajoute lui-même est gardé.</summary>
+    [Fact]
+    public void ReturnedComponents_AreRemovedAgainAfterTheLastPackage()
+    {
+        const string language = @"D:\Updates\Microsoft-Windows-LanguageFeatures-Basic-fr-fr-Package~31bf3856ad364e35~amd64~~.cab";
+        const string cumulative = @"D:\Updates\windows11.0-kb5055523-x64_aaaa.msu";
+        var preset = new Preset();
+        preset.Components.RemoveAppx = ["*Xbox*"];
+        preset.Components.RemoveCapabilities = ["Language.*", "OpenSSH*"];
+        preset.Components.DisableFeatures = ["*Fx*"];
+        preset.Components.RemovePackages = ["*LanguageFeatures*"];
+        preset.Features.EnableFeatures = ["NetFx3"];
+        preset.Features.AddCapabilities = ["OpenSSH.Server~~~~0.0.1.0", "Language.OCR~~~fr-FR~0.0.1.0"];
+        preset.Updates.Packages = [new UpdatePackage { Path = @"D:\Updates" }];
+        var inputs = new InMemoryPlanInputs().AddFile(cumulative, 900L << 20).AddFile(language, 1L << 20);
+
+        var plan = new PlanBuilder(inputs: inputs).Build(preset, TestContexts.IsoRequest(6));
+
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
+        var names = plan.Steps.Select(s => s.Id.Split(':')[1]).ToList();
+        Assert.InRange(names.IndexOf("features-returned"), names.IndexOf("updates-cu") + 1, names.IndexOf("feature-enable") - 1);
+        Assert.True(names.IndexOf("returned-remove") > names.FindLastIndex(n => n.StartsWith("updates-cu", StringComparison.Ordinal)));
+        var again = plan.Steps.Single(s => s.Id.Contains(":returned-remove:", StringComparison.Ordinal)).Actions.Cast<DismPatternAction>().ToList();
+        Assert.All(again, a => Assert.True(a.Returned));
+        Assert.Equal(["*Xbox*"], again.OfType<RemoveProvisionedAppxAction>().Single().Patterns);
+        var capabilities = RemovalPatterns.Parse(again.OfType<RemoveCapabilitiesAction>().Single().Patterns);
+        Assert.All(new[] { "Language.Basic~~~fr-FR~0.0.1.0", "Language.OCR~~~fr-FR~0.0.1.0", "OpenSSH.Server~~~~0.0.1.0" }, c => Assert.Null(capabilities.Match(c)));
+        Assert.All(new[] { "Language.Basic~~~en-US~0.0.1.0", "OpenSSH.Client~~~~0.0.1.0" }, c => Assert.NotNull(capabilities.Match(c)));
+        var packages = RemovalPatterns.Parse(again.OfType<RemovePackagesAction>().Single().Patterns);
+        Assert.Null(packages.Match("Microsoft-Windows-LanguageFeatures-Basic-fr-fr-Package~31bf3856ad364e35~amd64~~10.0.26100.1"));
+        Assert.Null(packages.Match("Microsoft-Windows-LanguageFeatures-OCR-fr-fr-Package~31bf3856ad364e35~amd64~~10.0.26100.1"));
+        Assert.NotNull(packages.Match("Microsoft-Windows-LanguageFeatures-Basic-en-us-Package~31bf3856ad364e35~amd64~~10.0.26100.1"));
+    }
+
+    [Fact]
+    public void ReturnedComponents_AreNotSoughtWhenNothingWasAdded()
+    {
+        var preset = new Preset { Components = { RemoveAppx = ["*Xbox*"], DisableFeatures = ["SMB1Protocol*"] } };
+
+        var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(6));
+
+        Assert.DoesNotContain(plan.Steps, s => s.Id.Contains("returned", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(ImageTargetKind.WinRE)]
     [InlineData(ImageTargetKind.BootWinPE)]
