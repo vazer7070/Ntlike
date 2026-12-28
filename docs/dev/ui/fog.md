@@ -14,6 +14,11 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 - **Modifier un poste** : seul ce qui a changé est envoyé. Les listes sont relues si le poste cite une image, un snapin ou un groupe
   inconnu ; un snapin qui le reste est montré par son numéro et gardé. « Relire les postes » relit aussi les listes.
 - **Postes en lot** : seuls les champs remplis sont écrits. Le refus d'un poste n'arrête pas les autres.
+- **Appliquer aux postes** (`FogHostSyncViewModel`) : panneau de **Postes**, vérifié dès l'ouverture avec une copie du preset. Changer une case
+  efface le résultat : on ne corrige que ce qui a été montré. Un hôte conforme n'est listé que s'il a une remarque.
+- **Docks** : la liste « Adresses ignorées » de **Inscription** est `unattend.computerNameIgnoredAddresses`, la même que celle de la page
+  « Fichier de réponses ». Dans la fiche d'un hôte, elle montre les adresses que FOG ignore ; en lot, elle ne fait qu'ajouter.
+- **Extension d'inscription** : publiée par l'accès SSH de **Pilotes**. L'aperçu de la publication ouvre donc une session SSH.
 - **Tâches** : relues seulement quand la section est affichée ; la ligne garde sa case et sa sélection.
 - **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section
   nomme le poste en cause et la question indique l'image envoyée.
@@ -25,7 +30,7 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 
 - `FakeFogSite` est un serveur FOG 1.8 en mémoire derrière le vrai client ; `FakePxeNetwork` répond au DHCP, au TFTP et aux noms.
 - `FogPresetEditingTests` et `PxeViewModelTests` échouent si une propriété de `deployment.fog` ou `deployment.pxe` ne se modifie dans aucune page.
-- Scénarios d'affichage : `fog`, `fog-poste`, `fog-lot`, `fog-import`, `fog-tache`, `fog-erreur`, `pxe`.
+- Scénarios d'affichage : `fog`, `fog-poste`, `fog-lot`, `fog-import`, `fog-tache`, `fog-identite`, `fog-erreur`, `pxe`.
 
 ## Limites
 

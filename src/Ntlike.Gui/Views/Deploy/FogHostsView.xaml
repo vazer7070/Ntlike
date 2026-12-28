@@ -74,7 +74,7 @@
             <DataGridTemplateColumn Header="État" Width="84" SortMemberPath="State">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <TextBlock Text="{Binding State}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                  <TextBlock Text="{Binding State}" ToolTip="{Binding StateDetail}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                     <TextBlock.Style>
                       <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
@@ -82,7 +82,7 @@
                           <DataTrigger Binding="{Binding State}" Value="En ligne">
                             <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                           </DataTrigger>
-                          <DataTrigger Binding="{Binding IsPending}" Value="True">
+                          <DataTrigger Binding="{Binding NeedsAction}" Value="True">
                             <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
                           </DataTrigger>
                         </Style.Triggers>

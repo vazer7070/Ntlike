@@ -26,10 +26,11 @@ public sealed partial class FogHostRow : ObservableObject
         Groups = FogInventory.Text(host.Extra, "groups") ?? string.Empty;
         LastContact = new[] { "lastcheckin", "agentCheckin", "lastping" }.Select(n => FogInventory.Date(host.Extra, n)).Max();
         IsPending = host.Pending == true;
+        IsToRename = FogRegistrationPlugin.IsToRename(host);
 
         // Le code du dernier ping ne dit rien d'un poste jamais joint. 111 : le poste répond, port fermé.
         var answers = FogInventory.Date(host.Extra, "lastping") is not null && FogInventory.Number(host.Extra, "pingstatuscode") is 0 or 111;
-        State = IsPending ? "À approuver" : FogInventory.Date(host.Extra, "lastping") is null ? string.Empty : answers ? "En ligne" : "Hors ligne";
+        State = IsPending ? "À approuver" : IsToRename ? "À renommer" : FogInventory.Date(host.Extra, "lastping") is null ? string.Empty : answers ? "En ligne" : "Hors ligne";
     }
 
     public FogHost Host { get; }
@@ -58,6 +59,15 @@ public sealed partial class FogHostRow : ObservableObject
     public string? LastContactDetail => LastContact?.ToString("g", FrenchFormat.Culture);
 
     public bool IsPending { get; }
+
+    /// <summary>L'extension d'inscription n'a pas pu donner son nom à ce poste.</summary>
+    public bool IsToRename { get; }
+
+    /// <summary>L'état demande une action.</summary>
+    public bool NeedsAction => IsPending || IsToRename;
+
+    /// <summary>Raison laissée par l'extension d'inscription.</summary>
+    public string? StateDetail => IsToRename ? Host.Description : null;
 
     public string State { get; }
 
@@ -186,7 +196,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
                 macs[h.Id!.Value].Any() ? macs[h.Id.Value].ToList() : h.PrimaryMac is { Length: > 0 } primary ? [primary] : [],
                 models.GetValueOrDefault(h.Id.Value),
                 OnTargetsChanged) { IsChecked = picked.Contains(h.Id.Value) })
-            .OrderByDescending(h => h.IsPending)
+            .OrderByDescending(h => h.NeedsAction)
             .ThenBy(h => h.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         _checking = false;

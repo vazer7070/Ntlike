@@ -509,6 +509,20 @@ public sealed class DomainPlannerTests
         Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-017" && i.Severity == IssueSeverity.Info);
     }
 
+    /// <summary>Avec l'intégration FOG, le compte du preset va au serveur : il n'est pas ignoré.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Fog_client_join_uses_the_account_only_when_the_server_receives_it(bool fog)
+    {
+        var preset = PresetWith(new DomainJoinOptions { Mode = DomainJoinMode.FogClient, Domain = "corp.contoso.local", Username = "svc-jonction" });
+        preset.Deployment.Fog.Enabled = fog;
+        var context = TestContexts.Create(preset);
+
+        Assert.Empty(DomainPlanner.ApplyOffline(context));
+        Assert.Equal(!fog, context.Issues.Any(i => i.Code == "NTL-DOM-022"));
+    }
+
     // ----- Modèle de nom -----
 
     [Theory]

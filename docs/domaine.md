@@ -36,6 +36,10 @@ essayé.
 Le poste attend le réseau, cherche un contrôleur (DNS, puis ports 389 et 445), prend son nom définitif et joint le domaine : 10 tentatives à
 30 secondes d'intervalle par défaut. Il redémarre ensuite.
 
+**Refuser le compte d'un autre ordinateur** : avant de joindre, le poste cherche son nom dans l'annuaire. Le compte est repris s'il porte
+l'identifiant SMBIOS de ce poste ; s'il porte celui d'un autre, la jonction attend. Sans identifiant, le journal le dit et Windows décide. Après la
+jonction, l'identifiant est noté sur le compte (`netbootGUID`, sinon une description vide), si le compte de jonction peut l'écrire.
+
 ```jsonc
 "domain": {
   "mode": "postSetup",
@@ -77,7 +81,8 @@ est coché ([wds.md](wds.md)).
 1. **Domaine**, **Jonction** : **Par le client FOG**.
 2. **FOG**, **Client** : installer l'agent dans Windows.
 3. **FOG**, **Postes** : pour chaque hôte, **Joindre au domaine par le client FOG**. L'import CSV et **Domaine des postes des groupes**
-   (**Image**, à la publication) le font pour plusieurs hôtes.
+   (**Image**, à la publication) le font pour plusieurs hôtes. L'[extension d'inscription](fog.md#extension-dinscription) le fait pour un
+   poste inconnu dès son inscription ; **Appliquer aux postes…** corrige ceux qui sont déjà inscrits.
 
 FOG ne remet le mot de passe qu'à un hôte approuvé : premier contact dans les 24 heures après un déploiement, ou bouton **Approuver**.
 
@@ -109,6 +114,16 @@ d'autre : erreur 2732. Garder toujours le même compte de jonction, supprimer l'
 
 Un modèle n'est appliqué que sans domaine ou avec **Après l'installation**. Règles complètes : [presets.md](presets.md#nom-de-lordinateur).
 
+Pour qu'une réinstallation redonne toujours le même nom :
+
+1. **Modèle** : `UC{MAC:12}`.
+2. **Carte de référence** : **Filaire intégrée seulement**, ou **Adresse principale de l'hôte FOG** pour un portable qui n'a de réseau que par un dock.
+3. **Adresses ignorées** : docks et adaptateurs USB partagés.
+4. **Nom de repli** : **Aucun**. Sans l'adresse voulue, le poste n'est ni renommé ni joint ; il réessaie à chaque démarrage pendant trente jours.
+   Une jonction par le fichier de réponses est alors faite après l'installation.
+
+La carte retenue et la raison sont dans `PostSetup.log` ; les essais suivants dans `DomainJoin.log` ou `ComputerName.log`, au même endroit.
+
 ## Administrateurs du poste
 
 **Administrateurs du poste** accepte des groupes ou des comptes du domaine : `CORP\Support-Postes`, `support@corp.contoso.local`. Ceux que le
@@ -139,6 +154,7 @@ Sur le poste :
 | Fichier | Contenu |
 |---|---|
 | `C:\Windows\Logs\NTLike\PostSetup.log` | Chaque tentative, avec la cause en français |
+| `C:\Windows\Logs\NTLike\DomainJoin.log` | Jonction en attente : raison et essais à chaque démarrage |
 | `C:\Windows\Logs\NTLike\LocalAdministrators.log` | Administrateurs ajoutés après le redémarrage |
 | `C:\Windows\debug\netsetup.log` | Détail de Windows, pour tous les modes |
 | `C:\Windows\Panther\setuperr.log`, `C:\Windows\Panther\UnattendGC\setupact.log` | Fichier de réponses |

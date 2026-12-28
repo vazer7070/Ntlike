@@ -92,7 +92,7 @@ public sealed partial class FogHostSyncViewModel : ObservableObject
     /// <summary>Hôtes qui diffèrent, ou qui demandent une décision.</summary>
     public ObservableCollection<FogSyncRow> Rows { get; } = [];
 
-    /// <summary>Au moins une vérification est faite.</summary>
+    /// <summary>Le résultat affiché vient d'une vérification faite avec les choix actuels.</summary>
     public bool IsChecked => _sync is not null;
 
     public string? Summary => !IsChecked

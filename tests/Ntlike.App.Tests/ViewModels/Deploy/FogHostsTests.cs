@@ -354,6 +354,20 @@ public class FogHostsTests
         }
     });
 
+    /// <summary>Un poste que l'extension n'a pas pu nommer se voit en tête de liste, avec sa raison.</summary>
+    [Fact]
+    public void HostWithoutItsName_IsShownFirst() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        host.Site.AddHost("a40000000009", "a4:00:00:00:00:09");
+        host.Site.Named("host", "a40000000009")["description"] = "[NTLike] a renommer : nom UCA40000000009 deja pris. ";
+        var page = await LoadAsync(host, 2);
+        var first = page.Hosts.Hosts[0];
+        Assert.Equal(("a40000000009", "À renommer", true), (first.Name, first.State, first.NeedsAction));
+        Assert.Contains("deja pris", first.StateDetail, StringComparison.Ordinal);
+        Assert.Null(page.Hosts.Hosts[1].StateDetail);
+    });
+
     // ----- Appliquer aux postes -----
 
     [Fact]

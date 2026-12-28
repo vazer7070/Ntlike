@@ -16,6 +16,7 @@ Ce module relie l'image produite par NTLike aux outils de déploiement :
 | `src/Ntlike.Core/Deployment/DeploymentSupport.cs`, `ScriptText.cs` | Outils internes : problèmes émis une seule fois, résolution des secrets, développement des chemins, fichiers de réponses, échappement PowerShell et .cmd, modèles `@@JETON@@`. |
 | `src/Ntlike.Core/Deployment/Fog/*` | Client de l'API FOG v1 et ses modèles ; planificateurs `FogClientPlanner` (client FOG dans l'image), `FogArtifactsPlanner` (kit de capture, iPXE) et `FogSnapinPlanner` (snapins). |
 | `src/Ntlike.Core/Deployment/Fog/Publishing/*` | Publication du preset sur le serveur FOG (section 3.6). |
+| `src/Ntlike.Core/Deployment/Fog/Registration/*` | Extension d'inscription, docks, mise en accord des hôtes, fiche de l'hôte pour Windows (section 3.8). |
 | `src/Ntlike.Core/Deployment/Wds/WdsPlanner.cs` | Scripts WDS, mode d'emploi et étapes d'exécution. |
 | `src/Ntlike.Core/Deployment/Network/*` | Kit de déploiement réseau : `NetworkKitInfo` (kit tel qu'il sera produit), `NetworkKitScripts` (.cmd et diskpart), `NetworkKitPlanner`. |
 | `src/Ntlike.Core/Templates/Deployment/*.ps1` | Modèles Windows PowerShell 5.1 : `Fog-PrepareCapture.ps1`, `Fog-ServerCertificate.ps1` (contrôle du serveur FOG par son autorité), `Wds-*.ps1` (lus par `EmbeddedTemplates.ReadText("Deployment/<fichier>")`). |
@@ -369,6 +370,29 @@ portée réseau, que l'API ne permet pas de donner par leur nom. Les états que 
 l'agent, Secure Boot observé) sont ignorés sans avertissement. Un hôte mis à jour garde sa date et son auteur d'inscription. FOG
 n'exporte ni mot de passe de jonction ni clé de produit.
 
+### 3.8 Inscription, docks et mise en accord (`Fog/Registration`)
+
+| Type | Rôle |
+|---|---|
+| `FogRegistrationPlugin` | Extension « ntlike » : code PHP commun (`Fog-PluginHook.php`, `Fog-Plugin.config.php`) et une règle par preset (`config/rules/<identifiant>.php`). |
+| `FogPluginServer` | Installation par SSH (`Fog-InstallPlugin.sh`), activation par l'API, retrait. |
+| `FogDocks` | `imageIgnore` et `clientIgnore` des adresses d'un hôte ; une autre adresse devient principale ; un dock seul n'est pas écarté. |
+| `FogHostSync` | `CheckAsync` puis `ApplyAsync` : hôtes des groupes du preset, différences seules, relecture. |
+| `FogWindowsHost` | Script de FOS qui dépose nom et adresse de l'hôte dans Windows, pour `computerNameAddress: fogHost`. |
+
+Décisions :
+
+- **Règles en `.php`** : FOG publie le dossier d'une extension externe dans son arborescence web ; un `.json` serait lisible par tous.
+- **`HOST_REGISTER`** est émis après l'enregistrement de l'hôte et avant sa tâche : le nom et l'image donnés par l'extension servent au premier
+  déploiement. L'inscription complète, saisie à l'écran, n'est pas touchée.
+- **Une règle par poste** : la première qui correspond, par image ou par groupe. FOG calcule le nom `MAC` ; l'extension met le bon ensuite.
+- **Nom pris ou impossible** : nom de FOG gardé, domaine non donné, description marquée `[NTLike] a renommer : …`.
+- **Aucun secret** : domaine, unité et compte viennent de `FOG_AD_DEFAULT_*`, que la publication règle par l'API.
+- **Désactivée dans le preset** : la publication suivante retire sa règle. `fog plugin --remove` retire l'extension avec sa dernière règle.
+- **Mise en accord** : ajoute et corrige, ne retire jamais une jonction. Un hôte dont l'adresse principale commence par `02:` n'est pas renommé.
+- **Licence** : code écrit pour NTLike, mais la classe hérite de `\FOG\Base\Hook` et appelle des classes de FOG (`Group`, `Route`,
+  `MACAddressAssociationManager`), sous GPL. À trancher par le propriétaire avant de distribuer l'extension seule.
+
 ## 4. Windows Deployment Services (`{output}\WDS`)
 
 Activé par `Deployment.Wds.Enabled`. WDS est obsolète à partir de Windows Server 2028 (KB5129631) et, depuis les mises
@@ -536,6 +560,7 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-FOG-019`, `NTL-FOG-021`, `NTL-FOG-028` | Kit de capture : définition d'image, fichier de réponses avec des secrets, fichier de réponses impossible à produire. |
 | `NTL-FOG-023` à `NTL-FOG-025`, `NTL-FOG-035`, `NTL-FOG-036` | Snapins : aucun logiciel utilisable, client non installé, fichier de l'image montée, phase sans effet, arguments secrets lisibles sur le serveur. Les autres réserves portent les codes `NTL-POST-*`. |
 | `NTL-FOG-026`, `NTL-FOG-027` | Jonction au domaine déléguée au client FOG. |
+| `NTL-FOG-040` à `NTL-FOG-045` | Extension d'inscription : accès SSH, modèle, accord avec le fichier de réponses, compte de FOG, disque, docks. |
 | `NTL-FOG-201` à `NTL-FOG-222` | Publication, inscription et menu, contrôlés par `PresetValidator` ([presets.md](../../presets.md)). |
 | `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), compte du client (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
 | `NTL-NET-001` à `NTL-NET-028` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027), contrôle du disque sans confirmation (028). |
@@ -571,6 +596,9 @@ jeton dans tous les fichiers du poste. `ProducedImageTests` construit des plans 
 ou SWM ; éditions supprimées ; sorties WIM, ESD et SWM) et vérifie que `autounattend.xml`, l'import WDS et le kit réseau
 désignent le même fichier et le même index. `DeploymentAnswerFileTests` vérifie les secrets, les problèmes et le blob de
 jonction des fichiers de réponses de tous les artefacts. Aucun test n'exige Windows, DISM, l'ADK, un serveur FOG ou WDS.
+
+`FogRegistrationPluginTests` exécute l'extension avec `php` s'il est installé. `FogRegistrationLiveTests` rejoue sur un vrai serveur les
+requêtes de FOS : inscriptions sans nouvelle publication, dock partagé, réinstallation, nom pris, mise en accord.
 
 `FogPublisherLiveTests` publie sur un vrai serveur (variables `NTLIKE_FOG_*`) ; `NTLIKE_FOG_WEB_USER` et
 `NTLIKE_FOG_WEB_PASSWORD` y ajoutent un compte de l'interface web.

@@ -15,6 +15,10 @@
   explicite. Un mot de passe enregistré n'est jamais relu.
 - **Messages.** `UnattendText` donne une phrase courte par code ; le message complet et le code sont dans l'infobulle. Les
   informations qui décrivent le fonctionnement normal ne sont pas affichées.
+- **Nom.** Carte de référence, adresses ignorées et nom de repli ne se montrent qu'avec un modèle. « Tentatives » se montre dès que la jonction
+  est faite après l'installation, même si le preset demande le fichier de réponses (`DomainPlanner.EffectiveJoin`).
+- **Client FOG.** Domaine, unité et compte se saisissent aussi dans ce mode quand l'intégration FOG est active : la publication, l'extension
+  d'inscription et la mise en accord des hôtes les donnent au serveur.
 - **djoin.** La commande affichée est celle qui est exécutée. Une fois le compte créé, le fichier et le nom du poste (nom fixe)
   vont dans le preset. Les autres choix du formulaire n'y sont pas enregistrés.
 - **Essai du domaine.** Même recherche que Windows : enregistrement SRV `_ldap._tcp.dc._msdcs.<domaine>`, puis connexion au port

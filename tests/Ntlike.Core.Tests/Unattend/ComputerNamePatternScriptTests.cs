@@ -13,6 +13,21 @@ public sealed class ComputerNamePatternScriptTests
     [Fact]
     public void Definition_is_windows_powershell_51() => ScriptChecks.AssertPowerShell51(ComputerNamePatternScript.Definition);
 
+    /// <summary>Fonctions données à <c>tests/EndToEnd/Test-ComputerName.ps1</c>, dans le dossier de NTLIKE_WRITE_NAMING_SCRIPTS.</summary>
+    [Fact]
+    public void NamingScripts_AreWrittenForTheEndToEndTest()
+    {
+        var scripts = new Dictionary<string, string> { ["nom.ps1"] = ComputerNamePatternScript.Definition, ["attente.ps1"] = Ntlike.Core.Domain.DomainJoinWait.Functions };
+        Assert.All(scripts.Values, ScriptChecks.AssertPowerShell51);
+        if (Environment.GetEnvironmentVariable("NTLIKE_WRITE_NAMING_SCRIPTS") is { Length: > 0 } folder)
+        {
+            foreach (var (name, text) in scripts)
+            {
+                File.WriteAllText(Path.Combine(folder, name), text, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            }
+        }
+    }
+
     [Fact]
     public void Invocation_quotes_the_pattern()
     {
@@ -180,6 +195,9 @@ public sealed class ComputerNamePatternScriptTests
         Assert.Contains("LOG|Info|Adresse de référence : A4BBCC010203, adresse principale de l'hôte FOG.", known);
         Assert.Equal("UC0A0000000003", RunRule(rule, "", null, Wired)[^1]);
         Assert.Equal("UC0A0000000003", RunRule(rule, "", "name=X\r\nmac=00:50:b6:01:02:03\r\n", Wired)[^1]);
+
+        // 02 : adresse fabriquée par FOG derrière un dock partagé.
+        Assert.Equal("UC0A0000000003", RunRule(rule, "", "name=X\r\nmac=02:bb:cc:01:02:03\r\n", Wired)[^1]);
         Assert.DoesNotContain(RunRule(rule with { Fallback = ComputerNameFallback.None }, "5CG1", null, Wired), l => l.StartsWith("UC", StringComparison.Ordinal));
     }
 

@@ -23,10 +23,14 @@ passe, disque, édition, jonction) et `docs/dev/research/wds.md` (client WDS, CV
 | `src/Ntlike.Core/Unattend/UnattendCatalogs.cs` | Catalogues des langues, fuseaux horaires et clés génériques. |
 | `src/Ntlike.Core/Unattend/UnattendPlanner.cs` | Placement des fichiers (image, support), sélection de l'édition, fichier personnalisé. |
 | `src/Ntlike.Core/Unattend/ComputerNamePatternScript.cs` | Fonction PowerShell de calcul des noms par modèle. |
+| `src/Ntlike.Core/Unattend/ComputerNameExpectation.cs` | Règle de nom du preset et nom attendu d'un poste dont l'adresse et le numéro de série sont connus (même calcul que le script). |
+| `src/Ntlike.Core/Unattend/NetworkAddress.cs` | Adresses MAC et préfixes de constructeur. |
 | `src/Ntlike.Core/Unattend/UnattendIssues.cs` | Codes `NTL-UNATT-*` et collecte des problèmes sans doublon. |
 | `src/Ntlike.Core/Domain/DomainPlanner.cs` | Planification de la jonction et du renommage par modèle. |
 | `src/Ntlike.Core/Domain/DomainJoinValidator.cs` | Validation de la jonction, codes `NTL-DOM-*`, analyse des noms de comptes. |
 | `src/Ntlike.Core/Domain/DomainJoinScripts.cs` | Extraits PowerShell 5.1 de post-installation (jonction, administrateurs locaux, groupe de travail, renommage). |
+| `src/Ntlike.Core/Domain/DomainJoinWait.cs` | Étape qui attend le démarrage suivant (§ 4.7). |
+| `src/Ntlike.Core/Domain/DomainAccountGuard.cs` | Recherche du compte ordinateur avant la jonction (§ 4.7). |
 | `src/Ntlike.Core/Domain/OfflineDomainBlob.cs`, `DomainBlobInput.cs` | Décodage du fichier `djoin /provision /savefile` et lecture par `PlanContext.Inputs`. |
 | `src/Ntlike.Core/Catalog/Data/locales.json`, `timezones.json`, `product-keys.json` | Données de référence (voir § 6). |
 | `tests/Ntlike.Core.Tests/Unattend/**`, `tests/Ntlike.Core.Tests/Domain/**` | Tests (voir § 12). |
@@ -330,9 +334,7 @@ donc pas.
 Le fichier de réponses impose `*` (nom aléatoire) pendant l'installation (NTL-UNATT-012) ; le nom est calculé après
 l'installation par `Get-NtlikeComputerNameFromPattern` (`ComputerNamePatternScript.Definition`) :
 
-- jetons `{SERIAL[:n]}` (numéro de série du BIOS, `Win32_BIOS`), `{MAC[:n]}` (adresse MAC d'une carte physique du poste,
-  `Win32_NetworkAdapter`, avec ou sans câble : ni carte virtuelle ni Bluetooth, une carte connectée d'abord, un adaptateur USB,
-  souvent partagé entre les postes, en dernier), `{RANDOM[:n]}` (n caractères parmi `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, 6 par
+- jetons `{SERIAL[:n]}` (numéro de série du BIOS, `Win32_BIOS`), `{MAC[:n]}` (adresse de la carte de référence, ci-dessous), `{RANDOM[:n]}` (n caractères parmi `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, 6 par
   défaut) ; `:n` garde les n derniers caractères (1 à 15) ; sans `:n`, un identifiant garde ceux qui tiennent dans le nom ;
   jetons insensibles à la casse ;
 - numéro de série absent ou générique (`PlaceholderSerials`, caractère répété) : l'adresse MAC le remplace, et inversement ;
@@ -340,6 +342,18 @@ l'installation par `Get-NtlikeComputerNameFromPattern` (`ComputerNamePatternScri
 - résultat en majuscules, réduit à `[A-Z0-9-]`, tronqué à 15 caractères, tirets de début et de fin retirés ; un nom
   vide ou uniquement numérique est préfixé par `PC` ; un nom d'un seul caractère ou réservé est préfixé par `PC-` (`BA`
   donne `PC-BA`) : le nom calculé respecte toujours les règles du § 5.
+
+Carte de référence (`Get-NtlikeReferenceAddress`, option `computerNameAddress`) : ni carte virtuelle, ni Bluetooth, ni adresse de
+`computerNameIgnoredAddresses`. Le Wi-Fi se reconnaît par `MSFT_NetAdapter.NdisPhysicalMedium`.
+
+| Valeur | Carte |
+|---|---|
+| `builtInWiredFirst` | intégrée avant USB, filaire avant sans fil, connectée d'abord |
+| `builtInWiredOnly` | la même, filaires intégrées seulement |
+| `anyConnected` | la même, cartes connectées seulement |
+| `fogHost` | adresse principale de l'hôte FOG, lue dans `Windows\Setup\ntlike-fog-host.txt` que FOS dépose après l'image (`Fog-WindowsHost.sh`) ; une adresse `02:…`, fabriquée par FOG derrière un dock partagé, est refusée. Sans elle : `builtInWiredFirst`, ou rien sans nom de repli |
+
+Avec `computerNameFallback: none`, un identifiant manquant ne donne aucun nom : le poste n'est ni renommé ni joint (§ 4.7).
 
 Qui renomme :
 
@@ -353,6 +367,20 @@ Un modèle invalide est une erreur (NTL-UNATT-010) et aucun extrait n'est ajout�
 `Unattend.Enabled = false` désactive le renommage. Les mêmes règles valent pour l'extrait de jonction : un nom fixe ou un
 modèle invalide (NTL-UNATT-010, NTL-UNATT-011), ou ceux d'une section `unattend` désactivée ou remplacée par un fichier
 personnalisé, ne sont jamais utilisés ; le poste est joint sous son nom actuel (ou en attente).
+
+### 4.7 Jonction qui attend
+
+- **Quand.** Aucun nom calculable sans nom de repli ; nom différent de celui de l'hôte FOG (modèle sans repli) ; compte d'un autre ordinateur
+  (`domain.checkExistingAccount`). L'étape finit `Deferred`, la raison est une erreur du journal, aucun compte n'est créé.
+- **Comment.** `Register-NtlikeWait` écrit le texte de l'étape (`$ntlSelf`) dans `State\Waiting`, fermé à tous sauf SYSTEM et administrateurs avant
+  l'écriture, puis enregistre la tâche `\NTLike\DomainJoin` (ou `ComputerName`) au démarrage. Réussite ou trente jours : tâche et fichier, donc
+  mot de passe, supprimés.
+- **Fichier de réponses.** `DomainPlanner.EffectiveJoin` déplace la jonction `unattend` après l'installation quand le modèle est sans repli
+  (NTL-DOM-037) : Windows joindrait sous un nom aléatoire. Pas pour `unsecureJoin` ni pour `djoin`, dont le compte est créé d'avance.
+- **Compte existant** (`Get-NtlikeDomainAccount`, LDAP avec le compte de jonction) : identifiant SMBIOS noté dans `netbootGUID` ou, à
+  défaut, dans la description (`NTLike <identifiant>`). Le même : compte repris. Un autre : attente. Absent, ou annuaire illisible : jonction, avec un
+  avertissement. L'identifiant est noté après la jonction, si le compte de jonction en a le droit. L'adresse n'est pas comparée : elle donne déjà
+  le nom.
 
 ## 5. Nom de l'ordinateur
 
@@ -520,6 +548,8 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 | 034 | Avertissement | Blob non UTF-16 pour `djoin /requestodj`. |
 | 035 | Info | Jonction après l'installation sans redémarrage. |
 | 036 | Erreur | Mode ou méthode de jonction inconnus. |
+| 037 | Info | Modèle sans nom de repli : jonction du fichier de réponses faite après l'installation. |
+| 038 | Avertissement | Compte existant non vérifié : seule une jonction après l'installation le fait. |
 
 ## 9. Sécurité
 
@@ -564,6 +594,9 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Administrateurs locaux donnés sans domaine (`Nom`) : complétés par le nom **DNS** du domaine
   (`corp.contoso.local\Nom`), forme non vérifiée avec `Add-LocalGroupMember` et `DomainAccounts` ; préférer
   `DOMAINE\Nom` ou `nom@domaine`.
+- Une carte filaire intégrée sans câble est vue par Windows, pas par FOS : avec un dock seul, l'extension d'inscription de FOG et le poste ne
+  peuvent pas partir de la même adresse. `fogHost` fait suivre celle de FOG.
+- Vérification du compte existant et étape en attente : essayées avec un annuaire et un planificateur de tâches simulés seulement.
 - Modèle de nom : pas de renommage pour une jonction pendant l'installation (identifiants requis) ; un numéro de série
   générique absent de `ComputerNamePatternScript.PlaceholderSerials` est pris pour un vrai (même nom sur plusieurs postes).
 - Paramètres du client WDS sans effet sur Windows 11 (limite de Microsoft).
