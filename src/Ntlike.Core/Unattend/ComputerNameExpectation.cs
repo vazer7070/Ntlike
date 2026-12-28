@@ -16,6 +16,9 @@ public sealed record ComputerNameRule(string Pattern, ComputerNameAddress Addres
     /// <summary>Aucun nom de repli : sans identifiant, l'ordinateur n'est ni renommé ni joint.</summary>
     public bool IsStrict => Fallback == ComputerNameFallback.None;
 
+    /// <summary>Nom aléatoire sans nom de repli : celui de l'hôte FOG, s'il est connu du poste, le remplace.</summary>
+    internal bool TakesNameOfFog => IsStrict && Pattern.Contains("{RANDOM", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Le modèle contient l'adresse d'une carte.</summary>
     public bool UsesAddress => Pattern.Contains("{MAC", StringComparison.OrdinalIgnoreCase);
 

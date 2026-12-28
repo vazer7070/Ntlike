@@ -73,9 +73,17 @@ public sealed class DomainJoinWaitTests
 
         """;
 
-    private static PostSetupJoinSettings Settings(bool check = false, ComputerNameFallback fallback = ComputerNameFallback.None) => new(
-        "corp.contoso.local", @"CORP\svc-join", Password, null, ComputerNameMode.Pattern, "UC{MAC:12}", 2, 1, 60, [], Reboot: true,
-        new ComputerNameRule("UC{MAC:12}", ComputerNameAddress.BuiltInWiredFirst, [], fallback), check);
+    private static PostSetupJoinSettings Settings(bool check = false, ComputerNameFallback fallback = ComputerNameFallback.None, string pattern = "UC{MAC:12}") => new(
+        "corp.contoso.local", @"CORP\svc-join", Password, null, ComputerNameMode.Pattern, pattern, 2, 1, 60, [], Reboot: true,
+        new ComputerNameRule(pattern, ComputerNameAddress.BuiltInWiredFirst, [], fallback), check);
+
+    /// <summary>Fiche que FOS laisse dans Windows.</summary>
+    private static string FogHost(TempDirectory root, string name)
+    {
+        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(root.FullName, "Setup")).FullName, "ntlike-fog-host.txt");
+        File.WriteAllText(file, $"name={name}\r\nmac=a4:bb:cc:01:02:03\r\n");
+        return file;
+    }
 
     /// <summary>Premier démarrage : le script de jonction tel que la post-installation le lance.</summary>
     private static string[] First(TempDirectory root, PostSetupJoinSettings settings, params (string Name, string Value)[] state)
@@ -189,13 +197,54 @@ public sealed class DomainJoinWaitTests
     public void Another_name_in_FOG_stops_a_strict_name_only(ComputerNameFallback fallback, bool joins)
     {
         using var root = new TempDirectory();
-        Directory.CreateDirectory(Path.Combine(root.FullName, "Setup"));
-        File.WriteAllText(Path.Combine(root.FullName, "Setup", "ntlike-fog-host.txt"), "name=PC-COMPTA\r\nmac=a4:bb:cc:01:02:03\r\n");
+        FogHost(root, "PC-COMPTA");
 
         var output = First(root, Settings(check: true, fallback), ("NTL_MAC", "a4:bb:cc:01:02:03"));
 
         Assert.Equal(joins, output.Any(l => l.StartsWith("JOIN|", StringComparison.Ordinal)));
         Assert.Contains(output, l => l.Contains("FOG nomme cet ordinateur PC-COMPTA", StringComparison.Ordinal));
+    }
+
+    /// <summary>Le journal dit comment sortir de l'attente ; sans la fiche, le démarrage suivant joint l'ordinateur.</summary>
+    [UnixPowerShellFact]
+    public void Without_the_name_of_FOG_the_next_start_joins()
+    {
+        using var root = new TempDirectory();
+        var file = FogHost(root, "PC-COMPTA");
+
+        var first = First(root, Settings(), ("NTL_MAC", "a4:bb:cc:01:02:03"));
+        File.Delete(file);
+
+        Assert.Contains(first, l => l.StartsWith("LOG|", StringComparison.Ordinal) && l.Contains(@"\Setup\ntlike-fog-host.txt", StringComparison.Ordinal));
+        Assert.Contains(@"JOIN|UCA4BBCC010203|CORP\svc-join", Next(root, ("NTL_MAC", "a4:bb:cc:01:02:03")));
+    }
+
+    /// <summary>L'inscription de FOG donne souvent la seule adresse : ce n'est pas un nom choisi, il n'arrête rien.</summary>
+    [UnixPowerShellFact]
+    public void A_host_named_after_its_address_does_not_stop_a_strict_name()
+    {
+        using var root = new TempDirectory();
+        FogHost(root, "a4bbcc010203");
+
+        var output = First(root, Settings(), ("NTL_MAC", "a4:bb:cc:01:02:03"));
+
+        Assert.Contains(@"JOIN|UCA4BBCC010203|CORP\svc-join", output);
+        Assert.Contains("LOG|Warning|FOG nomme cet ordinateur a4bbcc010203, NTLike UCA4BBCC010203.", output);
+    }
+
+    /// <summary>Un nom tiré au hasard ne peut pas être celui de FOG : c'est FOG qui le donne, ou rien ne le compare.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("PC-COMPTA", "PC-COMPTA")]
+    [InlineData("a4bbcc010203", null)]
+    public void A_random_strict_name_takes_the_one_of_FOG(string host, string? expected)
+    {
+        using var root = new TempDirectory();
+        FogHost(root, host);
+
+        var output = First(root, Settings(pattern: "PC-{RANDOM:6}"), ("NTL_MAC", "a4:bb:cc:01:02:03"));
+
+        var name = Assert.Single(output, l => l.StartsWith("JOIN|", StringComparison.Ordinal)).Split('|')[1];
+        Assert.Matches(expected ?? "^PC-[A-Z2-9]{6}$", name);
     }
 
     [UnixPowerShellTheory]
@@ -205,6 +254,9 @@ public sealed class DomainJoinWaitTests
     [InlineData("UCA4BBCC010203||", true, "SAVED|16|")]
     [InlineData("UCA4BBCC010203||Accueil", true, "LOG|Warning|Le compte UCA4BBCC010203 existe, sans identifiant d'ordinateur : rien ne prouve à qui il appartient.")]
     [InlineData("UCA4BBCC010203|" + OtherComputer + "|", false, "LOG|Error|Jonction au domaine corp.contoso.local en attente : le compte UCA4BBCC010203 appartient à un autre ordinateur (" + OtherComputer + ").")]
+    [InlineData("UCA4BBCC010203|00000000-0000-0000-0000-a4bbcc010203|", true, "LOG|Info|Le compte UCA4BBCC010203 est celui de cet ordinateur : il est repris.")]
+    [InlineData("UCA4BBCC010203|00000000-0000-0000-0000-a4bbcc999999|", false, "LOG|Error|Jonction au domaine corp.contoso.local en attente : le compte UCA4BBCC010203 appartient à un autre ordinateur (A4BBCC999999).")]
+    [InlineData("UCA4BBCC010203|00000000-0000-0000-0000-000000000000|", true, "LOG|Warning|Le compte UCA4BBCC010203 existe, sans identifiant d'ordinateur : rien ne prouve à qui il appartient.")]
     [InlineData("down", true, "LOG|Warning|Compte UCA4BBCC010203 non vérifié dans l'annuaire : annuaire injoignable")]
     public void An_account_of_another_computer_stops_the_join(string directory, bool joins, string line)
     {
@@ -216,6 +268,21 @@ public sealed class DomainJoinWaitTests
         Assert.Equal(joins, output.Any(l => l.StartsWith("JOIN|", StringComparison.Ordinal)));
         Assert.Equal(!joins, output.Any(l => l.StartsWith("TASK|", StringComparison.Ordinal)));
         Assert.Equal(joins, output.Contains("RENAME|UCA4BBCC010203"));
+    }
+
+    /// <summary>Un compte préparé dans WDS d'après l'adresse la garde : WDS retrouve l'ordinateur par elle.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(ThisComputer)]
+    [InlineData("")]
+    public void The_address_written_by_WDS_stays_on_the_account(string smbios)
+    {
+        using var root = new TempDirectory();
+
+        var output = First(root, Settings(check: true), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_UUID", smbios), ("NTL_AD", "UCA4BBCC010203|00000000-0000-0000-0000-a4bbcc010203|"));
+
+        Assert.Contains(@"JOIN|UCA4BBCC010203|CORP\svc-join", output);
+        Assert.DoesNotContain(output, l => l.StartsWith("SAVED|", StringComparison.Ordinal));
+        Assert.Contains("LOG|Info|Le compte UCA4BBCC010203 est celui de cet ordinateur : il est repris.", output);
     }
 
     [UnixPowerShellFact]

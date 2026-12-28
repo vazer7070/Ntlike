@@ -287,13 +287,13 @@ public static partial class PresetValidator
             }
 
             // Post-installation exécutée sur la machine de référence, puis supprimée : elle ne se répète pas sur les postes déployés.
-            if (f.GenerateCaptureKit && P.Domain?.Mode == DomainJoinMode.PostSetup)
+            if (f.GenerateCaptureKit && (P.Domain?.Mode == DomainJoinMode.PostSetup || JoinMovedToPostSetup))
             {
                 FogWarning(
                     "NTL-FOG-123",
                     "domain.mode",
                     "Jonction après l'installation : seule la machine de référence est jointe, pas les postes déployés.",
-                    "Confiez la jonction au client FOG ou au fichier de réponses.");
+                    JoinMovedToPostSetup ? "Confiez la jonction au client FOG, ou choisissez un nom de repli." : "Confiez la jonction au client FOG ou au fichier de réponses.");
             }
 
             if (f.GenerateCaptureKit && UnattendEnabled && !UsesCustomAnswerFile && U!.ComputerNameMode == ComputerNameMode.Pattern
@@ -512,7 +512,8 @@ public static partial class PresetValidator
 
             if (w.ImportInstallImage
                 && ((U?.EmbedInImage == true && UnattendEnabled && (HasUnattendPasswords || JoinPasswordInAnswerFile))
-                    || P.Domain?.Mode == DomainJoinMode.PostSetup))
+                    || P.Domain?.Mode == DomainJoinMode.PostSetup
+                    || JoinMovedToPostSetup))
             {
                 Report(
                     IssueSeverity.Warning,

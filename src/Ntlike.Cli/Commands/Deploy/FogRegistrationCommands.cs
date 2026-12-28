@@ -75,6 +75,11 @@ internal sealed class FogHostSyncCommand(IAnsiConsole console, ErrorConsole erro
             throw new CliException(ExitCodes.RemoteServiceFailed, ex.Message, null, ex);
         }
 
+        if (sync.MissingGroups.Count > 0)
+        {
+            Errors.WriteWarning($"{(sync.MissingGroups.Count > 1 ? "Groupes absents" : "Groupe absent")} du serveur : {string.Join(", ", sync.MissingGroups)}.");
+        }
+
         var count = rows.Count(r => r.State == FogHostSyncState.ToUpdate);
         if (!settings.WhatIf && count > 0)
         {
@@ -108,7 +113,7 @@ internal sealed class FogHostSyncCommand(IAnsiConsole console, ErrorConsole erro
             Write(Console, rows);
         }
 
-        return rows.Any(r => r.State == FogHostSyncState.Failed) ? ExitCodes.CompletedWithErrors : ExitCodes.Success;
+        return sync.MissingGroups.Count > 0 || rows.Any(r => r.State == FogHostSyncState.Failed) ? ExitCodes.CompletedWithErrors : ExitCodes.Success;
     }
 
     /// <summary>Les hôtes qui diffèrent ou qui demandent une décision ; les autres sont comptés.</summary>

@@ -4,6 +4,7 @@ using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Deployment.Fog.Capture;
+using Ntlike.Core.Domain;
 using Ntlike.Core.Execution;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
@@ -45,8 +46,8 @@ internal static partial class PresetSummary
         Section("settings", "Paramètres système", DescribeSettings(preset.Settings)),
         Section("additions", "Ajouts à l'image", DescribeAdditions(preset.Additions)),
         Commands(preset),
-        Section("unattend", "Fichier de réponses", DescribeUnattend(preset.Unattend)),
-        Section("domain", "Domaine", DescribeDomain(preset.Domain)),
+        Section("unattend", "Fichier de réponses", DescribeUnattend(preset.Unattend, DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain))),
+        Section("domain", "Domaine", DescribeDomain(DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain))),
         Section("postSetup", "Post-installation", DescribePostSetup(preset)),
         Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
         Section("media", "Support d'installation", DescribeMedia(preset.Media)),
@@ -170,7 +171,7 @@ internal static partial class PresetSummary
         yield return Value("Dossier $OEM$ fusionné", options.OemFolder);
     }
 
-    private static IEnumerable<PresetSummaryGroup?> DescribeUnattend(UnattendOptions options)
+    private static IEnumerable<PresetSummaryGroup?> DescribeUnattend(UnattendOptions options, DomainJoinOptions domain)
     {
         if (!options.Enabled)
         {
@@ -217,7 +218,7 @@ internal static partial class PresetSummary
                 ComputerNameAddress.AnyConnected => "n'importe quelle carte connectée",
                 _ => "l'adresse principale de l'hôte FOG",
             });
-            yield return Statement(options.ComputerNameFallback == ComputerNameFallback.None, "Sans nom calculé, le poste n'est ni renommé ni joint au domaine");
+            yield return Statement(options.ComputerNameFallback == ComputerNameFallback.None, domain.Mode == DomainJoinMode.PostSetup ? "Sans nom calculé, le poste n'est ni renommé ni joint au domaine" : "Sans nom calculé, le poste n'est pas renommé");
         }
 
         yield return List("Adresses ignorées pour le nom", options.ComputerNameIgnoredAddresses);
@@ -273,7 +274,7 @@ internal static partial class PresetSummary
             $"{s.Name} — {(string.IsNullOrWhiteSpace(s.Path) ? "contenu du preset" : s.Path)}{Suffix(s.Phase, s.Conditions, s.RestartAfter)}"));
         yield return Statement(
             options.Launch != PostSetupLaunch.Automatic || options.Software.Any(s => s.Enabled) || options.Scripts.Any(s => s.Enabled)
-                || preset.Domain.Mode == DomainJoinMode.PostSetup || preset.Deployment.Fog is { Enabled: true, InstallClient: true },
+                || DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain).Mode == DomainJoinMode.PostSetup || preset.Deployment.Fog is { Enabled: true, InstallClient: true },
             $"Lancement : {PostSetupTriggers.Label(options.Launch)}");
         yield return Statement(options.RebootWhenDone, "Redémarrage à la fin de la post-installation");
     }

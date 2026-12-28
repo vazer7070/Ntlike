@@ -32,10 +32,11 @@ public sealed class FogRegistrationPlugin
 
     private static readonly JsonSerializerOptions RuleJson = new() { Encoder = JavaScriptEncoder.Default };
 
-    private FogRegistrationPlugin(string slug, string pattern, IReadOnlyList<string> images, IReadOnlyList<string> groups, string? domain, string rule)
+    private FogRegistrationPlugin(string slug, string pattern, string image, IReadOnlyList<string> images, IReadOnlyList<string> groups, string? domain, string rule)
     {
         Slug = slug;
         Pattern = pattern;
+        Image = image;
         Images = images;
         Groups = groups;
         Domain = domain;
@@ -47,6 +48,9 @@ public sealed class FogRegistrationPlugin
 
     /// <summary>Modèle de nom calculé par l'extension ; vide quand FOG nomme lui-même.</summary>
     public string Pattern { get; }
+
+    /// <summary>Image publiée par le preset : sa règle passe avant celles qui la citent ou qui partagent un groupe. Vide si elle est inconnue.</summary>
+    public string Image { get; }
 
     public IReadOnlyList<string> Images { get; }
 
@@ -69,8 +73,11 @@ public sealed class FogRegistrationPlugin
     public static bool IsToRename(FogHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        return IsMarked(host) && host.Name is { Length: NetworkAddress.Length } name && name.All(char.IsAsciiHexDigit);
+        return IsMarked(host) && IsAddress(host.Name);
     }
+
+    /// <summary>FOG donne l'adresse pour nom à un hôte inscrit sans nom.</summary>
+    internal static bool IsAddress(string? name) => name is { Length: NetworkAddress.Length } && name.All(char.IsAsciiHexDigit);
 
     /// <summary>La description porte encore la marque de l'extension.</summary>
     internal static bool IsMarked(FogHost host) => host.Description?.StartsWith(ToRenameMark, StringComparison.Ordinal) == true;
@@ -139,6 +146,7 @@ public sealed class FogRegistrationPlugin
             ["pattern"] = pattern,
             ["strict"] = preset.Unattend.ComputerNameFallback == ComputerNameFallback.None,
             ["ignored"] = Array(NetworkAddress.Prefixes(preset.Unattend.ComputerNameIgnoredAddresses)),
+            ["image"] = imageName?.Trim() ?? string.Empty,
             ["images"] = Array(images),
             ["groups"] = Array(groups),
             ["join"] = domain is not null,
@@ -150,7 +158,7 @@ public sealed class FogRegistrationPlugin
 
         // Un fichier PHP, pas du JSON : FOG expose le dossier de ses extensions à son serveur web.
         var text = $"<?php\n// {ScriptText.ToAscii(ScriptText.GeneratedHeader())}\nreturn json_decode({PhpQuote(rule.ToJsonString(RuleJson))}, true);\n";
-        return new FogRegistrationPlugin(registration.Slug.Trim(), pattern, images, groups, domain, text);
+        return new FogRegistrationPlugin(registration.Slug.Trim(), pattern, imageName?.Trim() ?? string.Empty, images, groups, domain, text);
     }
 
     /// <summary>Kit d'installation manuelle, écrit avec les autres fichiers de FOG ; la publication, elle, passe par SSH.</summary>
@@ -229,6 +237,9 @@ public sealed class FogRegistrationPlugin
         ["RANDOM"] = ScriptText.Int(ComputerNamePatternScript.DefaultRandomLength),
         ["RESERVED"] = PhpArray(ComputerNameRules.ReservedNameList.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct()),
     });
+
+    /// <summary>Texte présent dans la seule règle du preset qui publie cette image, tel que <see cref="Rule"/> l'écrit.</summary>
+    internal string ImageMark => PhpQuote("\"image\":" + JsonSerializer.Serialize(Image, RuleJson))[1..^1];
 
     /// <summary>Littéral PHP entre apostrophes.</summary>
     internal static string PhpQuote(string value) => "'" + value.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("'", @"\'", StringComparison.Ordinal) + "'";

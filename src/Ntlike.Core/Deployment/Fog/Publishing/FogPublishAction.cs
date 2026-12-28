@@ -123,9 +123,10 @@ internal sealed class FogResolvedSecrets : ISecretResolver
             result.Add(context, context.Preset.Domain.Password, "Mot de passe de jonction au domaine", "Domain.Password");
         }
 
-        if (FogRegistrationPlugin.IsRequested(context.Preset) && fog.Ssh.Enabled)
+        if (fog is { Registration.Enabled: true, Ssh.Enabled: true })
         {
-            result.Add(context, fog.Ssh.Password, "Mot de passe SSH du serveur FOG", "deployment.fog.ssh.password");
+            // Sans l'extension, il ne sert qu'à retirer son ancienne règle : la construction s'en passe.
+            result.Add(context, fog.Ssh.Password, "Mot de passe SSH du serveur FOG", "deployment.fog.ssh.password", FogRegistrationPlugin.IsRequested(context.Preset));
         }
 
         foreach (var package in snapins.Where(p => p.SecretPurpose is not null))
@@ -145,12 +146,26 @@ internal sealed class FogResolvedSecrets : ISecretResolver
 
     private static (SecretStorage Storage, string? Protector, string? Data) Key(SecretValue secret) => (secret.Storage, secret.Protector, secret.Data);
 
-    private void Add(PlanContext context, SecretValue? secret, string purpose, string path)
+    private void Add(PlanContext context, SecretValue? secret, string purpose, string path, bool isRequired = true)
     {
-        if (DeploymentSupport.HasSecret(secret) && DeploymentSupport.TryResolveSecret(context, secret, purpose, path, out var value))
+        if (DeploymentSupport.HasSecret(secret) && (isRequired ? DeploymentSupport.TryResolveSecret(context, secret, purpose, path, out var value) : TryResolve(context, secret, purpose, out value)))
         {
             _values[Key(secret!)] = _known[secret!] = value;
             _used.Add(new HostedSecret(path, purpose, secret!, context.Secrets));
+        }
+    }
+
+    private static bool TryResolve(PlanContext context, SecretValue? secret, string purpose, out string? value)
+    {
+        try
+        {
+            value = context.Secrets.Resolve(secret, purpose);
+            return true;
+        }
+        catch (SecretResolutionException)
+        {
+            value = null;
+            return false;
         }
     }
 }

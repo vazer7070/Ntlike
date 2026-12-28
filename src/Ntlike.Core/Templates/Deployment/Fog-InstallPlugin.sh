@@ -53,6 +53,16 @@ put() {
 put plugin.config.php config/plugin.config.php
 put NtlikeRegistration.php src/Hooks/NtlikeRegistration.php
 put rule.php "config/rules/$rule.php"
+# Une image publiee n'a qu'une regle : celle qu'un ancien identifiant du preset a laissee est retiree.
+own=$(sed -n 's/.*\("image":"[^"][^"]*"\).*/\1/p' "$here/rule.php")
+if [ -n "$own" ]; then
+    for file in "$target"/config/rules/*.php; do
+        if [ "$file" != "$target/config/rules/$rule.php" ] && grep -qiF -- "$own" "$file"; then
+            rm -f "$file"
+            echo "Regle retiree : $(basename "$file" .php)"
+        fi
+    done
+fi
 chmod 0755 "$target" "$target/config" "$target/config/rules" "$target/src" "$target/src/Hooks"
 [ "$(id -u)" -ne 0 ] || chown -R 0:0 "$target"
 forget

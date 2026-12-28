@@ -192,6 +192,82 @@ public sealed class FogRegistrationPluginTests : IDisposable
         Assert.False(Directory.Exists(target));
     }
 
+    /// <summary>Deux presets d'un même groupe : le poste suit celui dont FOG lui a donné l'image, quel que soit l'ordre des identifiants.</summary>
+    [PhpFact]
+    public void The_preset_of_the_image_comes_before_the_presets_of_the_group()
+    {
+        var root = _temp.Combine("ntlike");
+        foreach (var (slug, image, more) in new[] { ("a", "Image A", "Autre"), ("b", "Image B", null), ("c", "Image C", "Image D") })
+        {
+            var preset = Preset();
+            preset.Deployment.Fog.Registration.Slug = slug;
+            preset.Deployment.Fog.Registration.Plugin.Images = more is null ? [] : [more, "Image B"];
+            foreach (var (name, content) in FogRegistrationPlugin.FromPreset(preset, image).Files())
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, name))!);
+                File.WriteAllText(Path.Combine(root, name), content);
+            }
+        }
+
+        var chosen = Php($$"""
+            namespace FOG\Base { class Hook { public function __construct() {} public function registerInstalled($h) {} } }
+            namespace FOG\Items { class Group { public function __construct($id) {} public function get($k) { return "salle D'ESSAI"; } } }
+            namespace {
+                class Host {
+                    public function __construct(private $image, private $groups) {}
+                    public function get($k) { return $k === 'groups' ? $this->groups : ('' === $this->image ? 0 : 5); }
+                    public function getImageName() { return $this->image; }
+                }
+                require '{{root}}/src/Hooks/NtlikeRegistration.php';
+                $hook = new \FOG\Plugins\Ntlike\Hooks\NtlikeRegistration();
+                $find = new ReflectionMethod($hook, 'ruleFor');
+                foreach ([['image b', [1]], ['Image D', [1]], ['Inconnue', [1]], ['', [1]], ['Inconnue', []]] as [$image, $groups]) {
+                    echo $find->invoke($hook, new Host($image, $groups))['id'] ?? '-', ' ';
+                }
+            }
+            """);
+
+        Assert.Equal("b c a a -", chosen.Trim());
+    }
+
+    /// <summary>Identifiant changé : l'ancienne règle de la même image part, celle d'un preset qui ne fait que citer l'image reste.</summary>
+    [NonWindowsFact]
+    public async Task A_published_image_has_one_rule()
+    {
+        var root = RootedFogShell.Prepare(_temp.Combine("server"));
+        var rules = Path.Combine(root, "base", "plugins", "ntlike", "config", "rules");
+        Directory.CreateDirectory(Path.Combine(root, "base"));
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = "0", ["installed"] = "0" });
+        var (other, preset) = (Preset(), Preset());
+        other.Name = "Autre";
+        other.Deployment.Fog.Registration.Slug = "autre";
+        other.Deployment.Fog.Registration.Plugin.Images = ["L'été d'essai"];
+        preset.Name = "L'été d'essai";
+        preset.Deployment.Fog.Registration.Slug = "ancien";
+        await RunAsync(other, true);
+        await RunAsync(preset, true);
+        preset.Deployment.Fog.Registration.Slug = "nouveau";
+        preset.Domain.OrganizationalUnit = "OU=Neuve";
+
+        Assert.Contains(new FogPublishChange("règle ancien", "en place", "retirée"), await RunAsync(preset, false));
+        Assert.Equal(["ancien.php", "autre.php"], Names());
+
+        Assert.Contains(new FogPublishChange("règle ancien", "en place", "retirée"), await RunAsync(preset, true));
+        Assert.Equal(["autre.php", "nouveau.php"], Names());
+        Assert.Empty(await RunAsync(preset, true));
+
+        IEnumerable<string?> Names() => Directory.EnumerateFiles(rules).Select(Path.GetFileName).Order(StringComparer.Ordinal);
+
+        async Task<IReadOnlyList<FogPublishChange>> RunAsync(Preset published, bool apply)
+        {
+            using var client = _server.Client();
+            using var publisher = new FogPublisher(client, published, new FogPublishInputs { Build = 26200 }, openShell: _ => Task.FromResult<IFogServerShell?>(new RootedFogShell(root)));
+            var report = apply ? await publisher.PublishAsync() : await publisher.PreviewAsync();
+            Assert.False(report.HasFailures, string.Join('\n', report.Items));
+            return report.Items.Single(i => i.Kind == FogPublishKind.Plugin).Changes;
+        }
+    }
+
     [NonWindowsFact]
     public async Task A_publication_installs_and_starts_the_plugin_once_then_removes_it()
     {
@@ -246,6 +322,96 @@ public sealed class FogRegistrationPluginTests : IDisposable
         Assert.Equal(FogPublishOutcome.Skipped, report.Items.Single(i => i.Kind == FogPublishKind.Plugin).Outcome);
         Assert.True(report.HasFailures);
         Assert.Empty(_server.All("regprofile"));
+        Assert.DoesNotContain(_server.Writes, w => w.Contains("setting", StringComparison.Ordinal));
+    }
+
+    /// <summary>Installée à la main avec le kit : FOG la connaît, active ou non.</summary>
+    [Theory]
+    [InlineData("1")]
+    [InlineData("0")]
+    public async Task Without_ssh_a_plugin_installed_by_hand_is_enough(string active)
+    {
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = active, ["installed"] = active });
+        _server.Named("setting", "FOG_AD_DEFAULT_USER")["value"] = "compte-fog";
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, Preset(), new FogPublishInputs { Build = 26200 });
+        var problems = new List<string>();
+        await publisher.CheckAsync(problems.Add, _ => { });
+        Assert.Empty(problems);
+        Assert.Empty(_server.Writes);
+
+        var report = await publisher.PublishAsync();
+
+        Assert.False(report.HasFailures, string.Join('\n', report.Items));
+        var item = report.Items.Single(i => i.Kind == FogPublishKind.Plugin);
+        Assert.Contains("non comparée", Assert.Single(item.Warnings), StringComparison.Ordinal);
+        Assert.Equal(active == "0", item.Changes.Any(c => c.Label == "extension"));
+        Assert.Equal(("1", "1"), (_server.Named("plugin", "ntlike")["state"]!.ToString(), _server.Named("plugin", "ntlike")["installed"]!.ToString()));
+        Assert.Equal("1", _server.Setting("FOG_PLUGINSYS_ENABLED"));
+    }
+
+    /// <summary>L'extension sert à un autre preset : retirer une ancienne règle de celui-ci n'est qu'un ménage.</summary>
+    [Fact]
+    public async Task An_unavailable_ssh_password_does_not_stop_a_preset_without_the_plugin()
+    {
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = "1", ["installed"] = "1" });
+        var preset = WithoutPlugin();
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, preset, new FogPublishInputs { Build = 26200 }, openShell: _ => throw new SecretResolutionException("Saisie impossible."));
+        var problems = new List<string>();
+        await publisher.CheckAsync(problems.Add, _ => { });
+        Assert.Empty(problems);
+
+        var item = (await publisher.PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Plugin);
+        Assert.Equal(FogPublishOutcome.Skipped, item.Outcome);
+        Assert.Contains("Saisie impossible", Assert.Single(item.Warnings), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_ssh_password_typed_for_a_build_also_serves_to_remove_the_rule(bool isTyped)
+    {
+        var preset = WithoutPlugin();
+        preset.Deployment.Fog.Ssh.Password = SecretValue.PromptAtBuild();
+        var context = Deploy.Global(preset, secrets: new SecretResolver(prompt: isTyped ? _ => "tapé" : null));
+
+        var secrets = FogResolvedSecrets.Collect(context, []);
+
+        Assert.Empty(context.Issues);
+        Assert.Equal(isTyped ? 1 : 0, secrets.Used.Count(s => s.Path == "deployment.fog.ssh.password"));
+        if (isTyped)
+        {
+            Assert.Equal("tapé", secrets.Resolve(preset.Deployment.Fog.Ssh.Password, "SSH"));
+        }
+    }
+
+    /// <summary>Le compte vient des réglages de FOG, ou du preset s'il les publie.</summary>
+    [Theory]
+    [InlineData("", false, true)]
+    [InlineData("compte-fog", false, false)]
+    [InlineData("", true, false)]
+    public async Task A_domain_without_any_join_account_is_said(string account, bool publishes, bool warns)
+    {
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = "1", ["installed"] = "1" });
+        _server.Named("setting", "FOG_AD_DEFAULT_USER")["value"] = account;
+        var preset = Preset();
+        preset.Deployment.Fog.Publish.ActiveDirectoryDefaults = publishes;
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, preset, new FogPublishInputs { Build = 26200 });
+
+        var report = await publisher.PreviewAsync();
+
+        Assert.False(report.HasFailures, string.Join('\n', report.Items));
+        Assert.Equal(warns, report.Items.Single(i => i.Kind == FogPublishKind.Plugin).Warnings.Any(w => w.Contains("compte de jonction", StringComparison.Ordinal)));
+    }
+
+    private static Preset WithoutPlugin()
+    {
+        var preset = Preset();
+        preset.Deployment.Fog.Registration.Plugin.Enabled = false;
+        preset.Deployment.Fog.Registration.NameMask = "MAC";
+        return preset;
     }
 
     private string Php(string code)

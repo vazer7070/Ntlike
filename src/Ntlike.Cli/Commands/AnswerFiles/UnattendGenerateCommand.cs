@@ -301,7 +301,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
 
     private static void WriteAdvice(IAnsiConsole messages, Preset preset, UnattendScenario scenario, AnswerFile document, Settings settings)
     {
-        if (scenario != UnattendScenario.WdsClient && PresetSummary.Describe(preset).Any(s => s.Id == "postSetup" || (s.Id == "domain" && preset.Domain.Mode == DomainJoinMode.PostSetup)))
+        if (scenario != UnattendScenario.WdsClient && PresetSummary.Describe(preset).Any(s => s.Id == "postSetup" || (s.Id == "domain" && DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain).Mode == DomainJoinMode.PostSetup)))
         {
             messages.WriteNote("Logiciels, scripts et jonction après l'installation : ajoutés à l'image par « ntlike build », absents de ce fichier.");
         }

@@ -44,6 +44,11 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
             Plugin(p);
             (p.Unattend.Enabled, p.Unattend.ComputerNameMode, p.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "PC-{SERIAL:8}");
         }),
+        ["FOG-042 noms différents sans extension"] = Warning("NTL-FOG-042", Registration + "nameMask", p =>
+        {
+            Register(p);
+            (p.Unattend.Enabled, p.Unattend.ComputerNameMode, p.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "UC{MAC:12}");
+        }),
         ["FOG-043 compte de FOG"] = Info("NTL-FOG-043", Publish + "activeDirectoryDefaults", p => { Plugin(p); FogJoin(p); }),
         ["FOG-044 disque"] = Warning("NTL-FOG-044", Registration + "plugin.primaryDisk", p => Plugin(p).PrimaryDisk = "nvme0n1"),
         ["FOG-045 dock partagé"] = Info("NTL-FOG-045", Registration + "smbiosIdentity", p => { Register(p); p.Unattend.ComputerNameIgnoredAddresses.Add("00:50:B6"); }),

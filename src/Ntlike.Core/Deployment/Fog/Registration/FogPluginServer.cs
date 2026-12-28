@@ -62,7 +62,20 @@ internal sealed class FogPluginServer(IFogServerShell shell, string? sudoPasswor
         return files;
     }
 
-    /// <summary>Installe ou met à jour l'extension et la règle du preset.</summary>
+    /// <summary>Autres règles de la même image publiée, laissées par un ancien identifiant : l'installation les retire. Rien n'est écrit.</summary>
+    public async Task<IReadOnlyList<string>> ReplacedAsync(FogRegistrationPlugin plugin, CancellationToken cancellationToken)
+    {
+        if (plugin.Image.Length == 0)
+        {
+            return [];
+        }
+
+        var output = await new FogServerAdministrator(shell, sudoPassword)
+            .RunAsync(FindTarget + $"cd \"$t/config/rules\" 2>/dev/null || exit 0; for f in *.php; do grep -qiF -- {FogDriverKit.ShellQuote(plugin.ImageMark)} \"$f\" 2>/dev/null && echo \"$f\"; done; exit 0", "Extension FOG", cancellationToken).ConfigureAwait(false);
+        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(f => Path.GetFileNameWithoutExtension(f)).Where(s => s != plugin.Slug).ToList();
+    }
+
+    /// <summary>Installe ou met à jour l'extension et la règle du preset ; les règles de <see cref="ReplacedAsync"/> sont retirées.</summary>
     public async Task InstallAsync(FogRegistrationPlugin plugin, CancellationToken cancellationToken)
     {
         await PrepareAsync(cancellationToken).ConfigureAwait(false);

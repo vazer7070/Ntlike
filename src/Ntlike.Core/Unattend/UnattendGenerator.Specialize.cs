@@ -218,6 +218,11 @@ public sealed partial class UnattendGenerator
     private static void AddDomainJoin(GenerationState s)
     {
         var domain = s.Domain;
+        if (s.Request.Domain is { } asked && DomainPlanner.IsMovedToPostSetup(s.Options, asked))
+        {
+            s.Issues.Add(DomainPlanner.JoinMovedIssue);
+        }
+
         if (domain.Mode is DomainJoinMode.Workgroup or DomainJoinMode.Unattend or DomainJoinMode.OfflineBlob)
         {
             s.Issues.AddRange(DomainJoinValidator.Validate(domain, s.Options));

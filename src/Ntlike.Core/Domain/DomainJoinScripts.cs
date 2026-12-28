@@ -233,7 +233,14 @@ internal static class DomainJoinScripts
 
             if (settings.CanWait)
             {
-                Block(namePattern is { IsStrict: true } ? DomainJoinWait.StrictNameBlock : DomainJoinWait.OtherNameBlock, "    ");
+                Block(
+                    namePattern switch
+                    {
+                        { TakesNameOfFog: true } => DomainJoinWait.RandomNameBlock,
+                        { IsStrict: true } => DomainJoinWait.StrictNameBlock,
+                        _ => DomainJoinWait.OtherNameBlock,
+                    },
+                    "    ");
             }
         }
 

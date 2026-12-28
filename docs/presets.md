@@ -922,7 +922,10 @@ nom, elle est retentée à chaque démarrage, sans jamais créer de compte sous 
 post-installation. La carte retenue, son adresse et la règle y sont écrites aussi.
 
 Avec `fogHost`, un script de FOS dépose l'adresse et le nom de l'hôte dans le Windows déployé ; il s'installe par SSH avec
-`ntlike build` ou `ntlike fog hostname`. Sans cette fiche, la carte filaire intégrée sert.
+`ntlike build` ou `ntlike fog hostname`. Sans cette fiche, la carte filaire intégrée sert, ou rien avec `none`.
+
+Avec `none`, la jonction attend aussi si FOG nomme l'hôte autrement que le modèle, sauf s'il ne lui a donné que son adresse ; un modèle avec
+`{RANDOM}` prend le nom de l'hôte FOG. Pour sortir de l'attente, voir [domaine.md](domaine.md).
 
 ## Jonction au domaine
 
@@ -956,6 +959,7 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
 **Compte d'un autre ordinateur.** Avec `domain.checkExistingAccount`, une jonction après l'installation cherche d'abord le compte de ce
 nom. S'il porte l'identifiant SMBIOS d'un autre ordinateur, la jonction s'arrête et le dit ; s'il porte celui du poste, c'est une
 réinstallation et le compte est repris. Un compte sans identifiant est repris avec un avertissement.
+Sur un compte préparé dans WDS d'après l'adresse, c'est cette adresse qui est comparée à celles des cartes du poste.
 
 ## Déploiement : FOG, WDS et kit réseau
 
@@ -1500,7 +1504,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-152` | Erreur | Fragment invalide : XML mal formé, composant sans nom ou passe inconnue. |
 | `NTL-UNATT-153` | Avertissement | Fragment d'une passe de Windows PE alors que le fichier de réponses n'est pas écrit sur le support. |
 | `NTL-UNATT-154` | Erreur | Adresse ignorée invalide : adresse MAC ou préfixe de 6 à 12 chiffres hexadécimaux attendu. |
-| `NTL-UNATT-155` | Avertissement | Nom d'après l'adresse de l'hôte FOG, sans intégration FOG ou sans accès SSH pour installer le script qui la donne au poste. |
+| `NTL-UNATT-155` | Avertissement | Nom d'après l'adresse de l'hôte FOG, sans intégration FOG ou sans accès SSH pour installer le script qui la donne au poste. Sans cette adresse, le nom vient de la carte filaire intégrée ; avec `computerNameFallback: none`, l'ordinateur n'est ni renommé ni joint. |
 | `NTL-UNATT-156` | Information | Carte de référence ou nom de repli choisis sans modèle de nom : sans effet. |
 
 ### Domaine
@@ -1613,7 +1617,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 |---|---|---|
 | `NTL-FOG-040` | Avertissement | Extension d'inscription sans accès SSH : à installer à la main avec `{output}\FOG\Registration\install.sh`. |
 | `NTL-FOG-041` | Erreur | Modèle de nom de l'extension invalide, ou jetons de FOG et de Windows mélangés. |
-| `NTL-FOG-042` | Avertissement | Modèle de nom de l'inscription différent de celui du fichier de réponses. |
+| `NTL-FOG-042` | Avertissement | Modèle de nom de l'inscription, avec ou sans extension, différent de celui du fichier de réponses (l'adresse MAC seule est acceptée). Avec `computerNameFallback: none`, la jonction attend tant que les noms diffèrent. |
 | `NTL-FOG-043` | Information | L'extension donne le domaine, mais le compte de jonction reste celui des réglages de FOG. |
 | `NTL-FOG-044` | Avertissement | Disque principal qui n'est pas un chemin Linux (`/dev/…`). |
 | `NTL-FOG-045` | Information | Docks connus (`computerNameIgnoredAddresses`) et inscription sans `smbiosIdentity` `register` : un ordinateur neuf sur un dock déjà connu est pris pour un autre. |
@@ -1637,7 +1641,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-120` | Information | Image de référence FOG : ajoutez `system.prevent-device-encryption`, sinon le chiffrement automatique du disque empêcherait la capture. |
 | `NTL-FOG-121` | Avertissement | Identifiant de système FOG qui ne correspond pas à un Windows récent. |
 | `NTL-FOG-122` | Avertissement | Système FOG 99 (« Other ») : aucun nom d'ordinateur écrit sur le disque déployé, images redimensionnables refusées. |
-| `NTL-FOG-123` | Avertissement | Jonction après l'installation avec le kit de capture : seule la machine de référence est jointe, pas les postes déployés à partir de son image. |
+| `NTL-FOG-123` | Avertissement | Jonction après l'installation (choisie, ou due à `computerNameFallback: none`) avec le kit de capture : seule la machine de référence est jointe, pas les postes déployés à partir de son image. |
 | `NTL-FOG-124` | Avertissement | Modèle de nom avec le kit de capture : seule la machine de référence reçoit ce nom. |
 | `NTL-FOG-125` | Erreur | Client FOG à installer sans paquet, ou sans programme pour Linux : indiquez `clientMsiPath` ou `clientDownloadUrl`. |
 | `NTL-FOG-126` | Erreur | Adresse de téléchargement du client FOG invalide, ou en http sans empreinte `clientMsiSha256`. |

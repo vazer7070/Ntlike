@@ -172,6 +172,12 @@ L'extension s'installe dans `/opt/fog/plugins/ntlike`. À chaque inscription d'u
 et l'unité d'organisation, l'application forcée et le disque, puis écrit une ligne dans le journal PHP du serveur. Le compte de jonction et son mot de
 passe viennent des réglages chiffrés de FOG : aucun fichier de l'extension n'a de secret.
 
+Sans accès SSH : lancer `sudo sh install.sh` du dossier `FOG\Registration` sur le serveur, et activer les extensions dans FOG (`FOG_PLUGINSYS_ENABLED`).
+La publication active ensuite l'extension, sans pouvoir comparer sa règle.
+
+Un poste suit le preset qui publie l'image que FOG lui a donnée ; un groupe ne sert que si aucun preset ne la cite. Une image publiée n'a qu'une
+règle : la publication retire celle d'un ancien identifiant, et l'aperçu la montre « retirée ».
+
 Un nom déjà pris n'est jamais volé : le poste garde son adresse comme nom, n'est pas joint, et la liste **Postes** le montre **À renommer**.
 
 ```powershell
@@ -183,13 +189,15 @@ ntlike fog plugin poste.ntlike.json --remove --yes
 
 **Appliquer aux postes…** compare chaque hôte des groupes du preset à ce qu'il demande : image, domaine, unité, application forcée et, si la case est
 cochée, nom d'après l'adresse principale. Seuls les écarts cochés sont écrits, puis relus. Deux hôtes n'ont jamais le même nom.
+Un hôte pas encore joint ne reçoit le domaine que sous le nom voulu : pas sous son adresse ni, sans nom de repli, sous un autre nom que celui du modèle.
 
 ```powershell
 ntlike fog hosts sync poste.ntlike.json --rename --what-if
 ntlike fog hosts sync poste.ntlike.json --rename --yes --json
 ```
 
-Dans le Planificateur de tâches : code 0 si tout est conforme ou corrigé, 7 si un hôte n'a pas pu l'être, 8 si le serveur ou ses groupes manquent.
+Dans le Planificateur de tâches : code 0 si tout est conforme ou corrigé, 7 si un hôte n'a pas pu l'être ou si un groupe manque sur
+le serveur, 8 si le serveur ou tous les groupes manquent.
 
 ### Docks et adaptateurs USB
 

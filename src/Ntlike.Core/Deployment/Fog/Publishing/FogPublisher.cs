@@ -6,6 +6,7 @@ using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
@@ -834,7 +835,9 @@ public sealed partial class FogPublisher : IDisposable
             var domain = Preset.Domain;
             var unit = domain.OrganizationalUnit?.Trim() ?? string.Empty;
             var user = JoinUser(domain) ?? string.Empty;
-            var unnamed = hosts.Where(FogRegistrationPlugin.IsToRename).ToList();
+            var rule = FogHostSync.NameRule(Preset);
+            var names = rule is null || hosts.All(h => h.UseAd == "1") ? [] : await ExpectedNamesAsync(rule, hosts).ConfigureAwait(false);
+            var unnamed = hosts.Where(h => FogHostSync.IsProvisional(h, rule, names.GetValueOrDefault(h.Id!.Value))).ToList();
             if (unnamed.Count > 0)
             {
                 // Un compte d'ordinateur serait créé sous ce nom provisoire.
@@ -872,6 +875,19 @@ public sealed partial class FogPublisher : IDisposable
                 {
                     throw new InvalidOperationException($"FOG n'a pas confirmé le domaine « {name} » pour l'hôte n° {unchanged.Id}. Vérifiez le groupe avant de relancer.");
                 }
+            }
+        }
+
+        /// <summary>Noms attendus ; aucun si le jeton n'a pas le droit de lire l'inventaire.</summary>
+        private async Task<Dictionary<int, ExpectedComputerName>> ExpectedNamesAsync(ComputerNameRule rule, List<FogHost> hosts)
+        {
+            try
+            {
+                return await FogHostSync.ExpectedAsync(Client, rule, hosts, cancellationToken).ConfigureAwait(false);
+            }
+            catch (FogApiException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden)
+            {
+                return [];
             }
         }
 

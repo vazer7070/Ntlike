@@ -233,6 +233,19 @@ public sealed class FogAdminCommandTests : IDisposable
     }
 
     [Fact]
+    public void HostSync_SaysWhichGroupIsMissing()
+    {
+        _server.On("GET group", """{"data":[{"id":3,"name":"Salle 12"}]}""").On("GET groupassociation", """{"data":[]}""");
+        var preset = SyncPreset("Salle 9");
+
+        var result = _host.Run("fog", "hosts", "sync", preset, "--yes", "--json");
+
+        Assert.Equal(ExitCodes.CompletedWithErrors, result.ExitCode);
+        Assert.Contains("Groupe absent du serveur : Salle 9.", result.Errors);
+        Assert.Equal("[]", result.Output.Trim());
+    }
+
+    [Fact]
     public void Plugin_IsShownAndItsRuleRemoved()
     {
         _host.Services.AddSingleton<IFogShells>(new FakeFogShells());
@@ -261,12 +274,12 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.Equal(ExitCodes.InvalidArguments, invalid.ExitCode);
     }
 
-    private string SyncPreset()
+    private string SyncPreset(params string[] groups)
     {
         var preset = new Core.Presets.Preset { Name = "Win11" };
         var fog = preset.Deployment.Fog;
         (fog.Enabled, fog.ServerUrl, fog.ApiToken) = (true, FakeFogServer.Url, Core.Security.SecretValue.FromPlain(TestPresets.FogToken));
-        fog.Publish.Groups.Add("Salle 12");
+        fog.Publish.Groups.AddRange(["Salle 12", .. groups]);
         (fog.Ssh.Enabled, fog.Ssh.UserName, fog.Ssh.Password) = (true, "fogadmin", Core.Security.SecretValue.FromPlain("motdepasse-ssh"));
         return _directory.Save(preset);
     }

@@ -381,7 +381,7 @@ n'exporte ni mot de passe de jonction ni clé de produit.
 | `FogRegistrationPlugin` | Extension « ntlike » : code PHP commun (`Fog-PluginHook.php`, `Fog-Plugin.config.php`) et une règle par preset (`config/rules/<identifiant>.php`). |
 | `FogPluginServer` | Installation par SSH (`Fog-InstallPlugin.sh`), activation par l'API, retrait. |
 | `FogDocks` | `imageIgnore` et `clientIgnore` des adresses d'un hôte ; une autre adresse devient principale ; un dock seul n'est pas écarté. |
-| `FogHostSync` | `CheckAsync` puis `ApplyAsync` : hôtes des groupes du preset, différences seules, relecture. |
+| `FogHostSync` | `CheckAsync` puis `ApplyAsync` : hôtes des groupes du preset, différences seules, relecture. Un hôte pas encore joint n'a le domaine que sous le nom voulu (`IsProvisional`, repris par la publication des groupes) ; `MissingGroups` : groupes absents du serveur. |
 | `FogWindowsHost` | Script de FOS qui dépose nom et adresse de l'hôte dans Windows, pour `computerNameAddress: fogHost`. |
 
 Décisions :
@@ -389,7 +389,8 @@ Décisions :
 - **Règles en `.php`** : FOG publie le dossier d'une extension externe dans son arborescence web ; un `.json` serait lisible par tous.
 - **`HOST_REGISTER`** est émis après l'enregistrement de l'hôte et avant sa tâche : le nom et l'image donnés par l'extension servent au premier
   déploiement. L'inscription complète, saisie à l'écran, n'est pas touchée.
-- **Une règle par poste** : la première qui correspond, par image ou par groupe. FOG calcule le nom `MAC` ; l'extension met le bon ensuite.
+- **Une règle par poste** : celle du preset qui publie son image (`image`), sinon une qui la cite (`images`), sinon une de ses groupes. Une image
+  publiée n'a qu'une règle : `install.sh` retire les autres de même `image` (`FogPluginServer.ReplacedAsync` les annonce). FOG calcule le nom `MAC` ; l'extension met le bon ensuite.
 - **Nom pris ou impossible** : nom de FOG gardé, domaine non donné, description marquée `[NTLike] a renommer : …`.
 - **Aucun secret** : domaine, unité et compte viennent de `FOG_AD_DEFAULT_*`, que la publication règle par l'API.
 - **Désactivée dans le preset** : la publication suivante retire sa règle. `fog plugin --remove` retire l'extension avec sa dernière règle.

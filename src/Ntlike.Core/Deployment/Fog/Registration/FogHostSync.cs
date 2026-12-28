@@ -85,6 +85,9 @@ public sealed class FogHostSync(FogApiClient client, Preset preset, FogPublishIn
     /// <summary>Le client FOG joint les hôtes au domaine du preset.</summary>
     private bool GivesDomain => !string.IsNullOrWhiteSpace(preset.Domain.Domain) && (preset.Domain.Mode == DomainJoinMode.FogClient || Fog.Publish.GroupActiveDirectory);
 
+    /// <summary>Groupes du preset que la dernière lecture n'a pas trouvés sur le serveur.</summary>
+    public IReadOnlyList<string> MissingGroups { get; private set; } = [];
+
     /// <summary>Lit les hôtes et leurs écarts, sans rien écrire.</summary>
     /// <exception cref="InvalidOperationException">Le preset ne désigne aucun groupe présent sur le serveur, ou aucun modèle pour renommer.</exception>
     public async Task<IReadOnlyList<FogHostSyncRow>> CheckAsync(CancellationToken cancellationToken = default)
@@ -96,19 +99,20 @@ public sealed class FogHostSync(FogApiClient client, Preset preset, FogPublishIn
         }
 
         var ids = new SortedSet<int>();
-        var known = false;
+        var missing = new List<string>();
         foreach (var name in names)
         {
             if ((await client.FindGroupByNameAsync(name, cancellationToken).ConfigureAwait(false))?.Id is not { } group)
             {
+                missing.Add(name);
                 continue;
             }
 
-            known = true;
             ids.UnionWith(await client.ListGroupHostIdsAsync(group, cancellationToken).ConfigureAwait(false));
         }
 
-        if (!known)
+        MissingGroups = missing;
+        if (missing.Count == names.Count)
         {
             throw new InvalidOperationException($"Aucun de ces groupes n'est sur le serveur : {string.Join(", ", names)}.");
         }
@@ -130,8 +134,10 @@ public sealed class FogHostSync(FogApiClient client, Preset preset, FogPublishIn
         var addresses = ignored.Count > 0 && hosts.Count > 0
             ? (await client.ListAllAsync<FogMacAddressAssociation>(FogClasses.MacAssociation, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false)).ToLookup(a => a.HostId ?? 0)
             : null;
-        var renames = options.Rename && hosts.Count > 0 ? await RenamesAsync(hosts, cancellationToken).ConfigureAwait(false) : [];
-        return hosts.Select(h => Compare(h, imageName, image, busy.Contains(h.Id!.Value), domain, addresses is null ? null : FogDocks.Plan(addresses[h.Id!.Value], ignored), renames.GetValueOrDefault(h.Id!.Value))).ToList();
+        var rule = NameRule(preset);
+        var expected = rule is not null && hosts.Count > 0 && (options.Rename || domain is not null) ? await ExpectedAsync(client, rule, hosts, cancellationToken).ConfigureAwait(false) : [];
+        var renames = options.Rename && hosts.Count > 0 ? await RenamesAsync(hosts, expected, cancellationToken).ConfigureAwait(false) : [];
+        return hosts.Select(h => Compare(h, imageName, image, busy.Contains(h.Id!.Value), domain, addresses is null ? null : FogDocks.Plan(addresses[h.Id!.Value], ignored), renames.GetValueOrDefault(h.Id!.Value), IsProvisional(h, rule, expected.GetValueOrDefault(h.Id!.Value)))).ToList();
     }
 
     /// <summary>Écrit les écarts des hôtes à corriger, puis relit chacun. L'échec d'un hôte n'arrête pas les autres.</summary>
@@ -176,7 +182,7 @@ public sealed class FogHostSync(FogApiClient client, Preset preset, FogPublishIn
         return results;
     }
 
-    private FogHostSyncRow Compare(FogHost host, string imageName, int? image, bool isBusy, DomainSettings? domain, DockPlan? docks, Rename? rename)
+    private FogHostSyncRow Compare(FogHost host, string imageName, int? image, bool isBusy, DomainSettings? domain, DockPlan? docks, Rename? rename, bool isProvisional)
     {
         var changes = new List<FogHostDifference>();
         var notes = new List<string>();
@@ -210,7 +216,7 @@ public sealed class FogHostSync(FogApiClient client, Preset preset, FogPublishIn
         }
 
         // Un compte d'ordinateur ne doit pas être créé sous un nom provisoire.
-        var isNamed = name is not null || !FogRegistrationPlugin.IsToRename(host);
+        var isNamed = name is not null || !isProvisional;
         bool? useAd = null, enforce = null;
         string? adDomain = null, unit = null, user = null;
         SecretValue? password = null;
@@ -316,7 +322,7 @@ public sealed class FogHostSync(FogApiClient client, Preset preset, FogPublishIn
             unit = unit.Length > 0 ? unit : DefaultUnit(settings.GetValueOrDefault("FOG_AD_DEFAULT_OU")?.Value);
         }
 
-        return new DomainSettings(preset.Domain.Domain!.Trim(), unit, user, Fog.Registration.Plugin.Enforce);
+        return new DomainSettings(preset.Domain.Domain!.Trim(), unit, user, FogRegistrationPlugin.IsRequested(preset) && Fog.Registration.Plugin.Enforce);
     }
 
     /// <summary>Unité par défaut de FOG : liste séparée par « | », celle qui porte « ; » l'emporte sur la première.</summary>
@@ -326,22 +332,47 @@ public sealed class FogHostSync(FogApiClient client, Preset preset, FogPublishIn
         return (units.FirstOrDefault(u => u.Contains(';', StringComparison.Ordinal)) ?? units[0]).Replace(";", string.Empty, StringComparison.Ordinal).Trim();
     }
 
-    /// <summary>Nouveaux noms, et ceux qui sont refusés : deux hôtes ne portent jamais le même.</summary>
-    private async Task<Dictionary<int, Rename>> RenamesAsync(List<FogHost> hosts, CancellationToken cancellationToken)
+    /// <summary>Nom que la règle donne à chaque hôte, d'après son adresse et son numéro de série dans l'inventaire de FOG.</summary>
+    internal static async Task<Dictionary<int, ExpectedComputerName>> ExpectedAsync(FogApiClient client, ComputerNameRule rule, IReadOnlyList<FogHost> hosts, CancellationToken cancellationToken)
     {
-        var rule = NameRule(preset) ?? throw new InvalidOperationException("Le preset n'a pas de modèle de nom à appliquer.");
-        var all = new FogQuery { Length = 500 };
         var serials = rule.Pattern.Contains("{SERIAL", StringComparison.OrdinalIgnoreCase) || !rule.IsStrict
-            ? (await client.ListAllAsync<FogInventorySerial>(FogClasses.Inventory, all, cancellationToken).ConfigureAwait(false)).Where(i => i.HostId is not null).ToLookup(i => i.HostId!.Value, i => i.Serial)
+            ? (await client.ListAllAsync<FogInventorySerial>(FogClasses.Inventory, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false)).Where(i => i.HostId is not null).ToLookup(i => i.HostId!.Value, i => i.Serial)
             : null;
-        var owners = (await client.ListAllAsync<FogHost>(FogClasses.Host, all, cancellationToken).ConfigureAwait(false))
+        return hosts.ToDictionary(h => h.Id!.Value, h => ComputerNameExpectation.Compute(rule, Reference(h, rule), serials?[h.Id!.Value].FirstOrDefault()));
+    }
+
+    /// <summary>
+    /// L'hôte attend son nom : celui que l'extension n'a pas pu donner ou, s'il n'est pas encore joint, une adresse à la place d'un nom.
+    /// Sans nom de repli, tout nom qui n'est pas celui du modèle.
+    /// </summary>
+    internal static bool IsProvisional(FogHost host, ComputerNameRule? rule, ExpectedComputerName? expected)
+    {
+        if (rule is null || host.UseAd == "1")
+        {
+            return FogRegistrationPlugin.IsToRename(host);
+        }
+
+        return FogRegistrationPlugin.IsToRename(host)
+            || (!string.Equals(host.Name, expected?.Name, StringComparison.OrdinalIgnoreCase)
+                && ((rule.IsStrict && expected?.Name is not null) || FogRegistrationPlugin.IsAddress(host.Name)));
+    }
+
+    /// <summary>Nouveaux noms, et ceux qui sont refusés : deux hôtes ne portent jamais le même.</summary>
+    private async Task<Dictionary<int, Rename>> RenamesAsync(List<FogHost> hosts, Dictionary<int, ExpectedComputerName> names, CancellationToken cancellationToken)
+    {
+        if (names.Count == 0)
+        {
+            throw new InvalidOperationException("Le preset n'a pas de modèle de nom à appliquer.");
+        }
+
+        var owners = (await client.ListAllAsync<FogHost>(FogClasses.Host, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false))
             .Where(h => h is { Id: not null, Name.Length: > 0 }).DistinctBy(h => h.Id).ToLookup(h => h.Name!, h => h.Id!.Value, StringComparer.OrdinalIgnoreCase);
         var current = hosts.ToDictionary(h => h.Id!.Value, h => h.Name ?? string.Empty);
         var result = new Dictionary<int, Rename>();
         var wanted = new Dictionary<int, string>();
         foreach (var host in hosts)
         {
-            var expected = ComputerNameExpectation.Compute(rule, Reference(host, rule), serials?[host.Id!.Value].FirstOrDefault());
+            var expected = names[host.Id!.Value];
             if (expected.Name is null)
             {
                 result[host.Id!.Value] = new Rename(null, $"Nom gardé : {expected.Reason}.", 0);

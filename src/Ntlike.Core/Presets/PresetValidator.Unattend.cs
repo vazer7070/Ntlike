@@ -392,7 +392,9 @@ public static partial class PresetValidator
                     FogEnabled
                         ? "Sans accès SSH, le script qui donne au poste l'adresse de FOG est à installer à la main."
                         : "L'adresse de l'hôte FOG ne sera pas connue du poste : l'intégration FOG est désactivée.",
-                    "Sans elle, le nom vient de la carte filaire intégrée.");
+                    u.ComputerNameFallback != ComputerNameFallback.None ? "Sans elle, le nom vient de la carte filaire intégrée."
+                    : JoinMovedToPostSetup || P.Domain?.Mode == DomainJoinMode.PostSetup ? "Sans elle, le poste n'est ni renommé ni joint."
+                    : "Sans elle, le poste n'est pas renommé.");
             }
         }
 
