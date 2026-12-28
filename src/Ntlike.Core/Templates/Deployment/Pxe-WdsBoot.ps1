@@ -1,4 +1,5 @@
 #requires -Version 5.1
+#requires -RunAsAdministrator
 # @@HEADER@@
 # iPXE comme programme de démarrage de WDS, à lancer sur le serveur WDS. Relançable ; -Remove remet ce qui était là.
 [CmdletBinding(SupportsShouldProcess = $true)]
@@ -30,6 +31,7 @@ $folderName = 'NTLike'
 $filters = @('boot\*', '\boot\*', 'boot/*', '/boot/*') + @(foreach ($name in 'autoexec.ipxe', 'default.ipxe') { $name; ('\' + $name); ('/' + $name) })
 $mimeTypes = @('.', '.ipxe', '.squashfs', '.img', '.iso', '.efi', '.gz', '.xz', '.zst', '.lz4', '.deb', '.cfg', '.lz', '.bin')
 $dataFolder = Join-Path $env:ProgramData 'NTLike'
+$iisLibrary = Join-Path $env:SystemRoot 'System32\inetsrv\Microsoft.Web.Administration.dll'
 $stateFile = Join-Path $dataFolder 'wds-boot.json'
 $backupFolder = Join-Path $dataFolder 'wds-boot'
 $script:changed = $false
@@ -96,26 +98,45 @@ function Test-NtlikeSame {
 
 # --- Fichiers de RemoteInstall ---
 
-function Add-NtlikePath {
-    # Déplace ce qui porte déjà ce nom, et note la place à libérer.
-    param([string]$Path)
-    if (@($state.Files | Where-Object { $_.Path -eq $Path }).Count -gt 0) {
+function Move-NtlikeItem {
+    # Move-Item ne déplace pas un dossier d'un disque à l'autre. Destination n'existe que complète.
+    param([string]$Path, [string]$Destination)
+    if (-not (Get-Item -LiteralPath $Path -Force).PSIsContainer) {
+        Move-Item -LiteralPath $Path -Destination $Destination
         return
     }
 
-    $backup = $null
-    if (Test-Path -LiteralPath $Path) {
+    $copy = $Destination + '.new'
+    if (Test-Path -LiteralPath $copy) {
+        Remove-Item -LiteralPath $copy -Recurse -Force
+    }
+
+    Copy-Item -LiteralPath $Path -Destination $copy -Recurse -Force
+    Move-Item -LiteralPath $copy -Destination $Destination
+    Remove-Item -LiteralPath $Path -Recurse -Force
+}
+
+function Add-NtlikePath {
+    # Déplace ce qui porte déjà ce nom, et note la place à libérer.
+    param([string]$Path)
+    $entry = @($state.Files | Where-Object { $_.Path -eq $Path }) | Select-Object -First 1
+    if ($null -eq $entry) {
+        $entry = [pscustomobject]@{ Path = $Path; Backup = $null }
+        if (Test-Path -LiteralPath $Path) {
+            $entry.Backup = Join-Path $backupFolder ([System.Guid]::NewGuid().ToString('N'))
+        }
+
+        $state.Files = @($state.Files) + $entry
+        Save-NtlikeState
+    }
+
+    # Un passage coupé a pu noter l'original sans le déplacer.
+    if ($null -ne $entry.Backup -and -not (Test-Path -LiteralPath $entry.Backup) -and (Test-Path -LiteralPath $Path)) {
         if (-not (Test-Path -LiteralPath $backupFolder)) {
             $null = New-Item -ItemType Directory -Path $backupFolder -Force
         }
 
-        $backup = Join-Path $backupFolder ([System.Guid]::NewGuid().ToString('N'))
-    }
-
-    $state.Files = @($state.Files) + [pscustomobject]@{ Path = $Path; Backup = $backup }
-    Save-NtlikeState
-    if ($null -ne $backup) {
-        Move-Item -LiteralPath $Path -Destination $backup
+        Move-NtlikeItem -Path $Path -Destination $entry.Backup
     }
 }
 
@@ -126,12 +147,17 @@ function Restore-NtlikePath {
         return
     }
 
+    if (-not (Test-Path -LiteralPath (Split-Path -Path $Entry.Path -Parent))) {
+        # RemoteInstall a disparu avec WDS.
+        return
+    }
+
     if (Test-Path -LiteralPath $Entry.Path) {
         Remove-Item -LiteralPath $Entry.Path -Recurse -Force
     }
 
     if ($null -ne $Entry.Backup) {
-        Move-Item -LiteralPath $Entry.Backup -Destination $Entry.Path
+        Move-NtlikeItem -Path $Entry.Backup -Destination $Entry.Path
     }
 }
 
@@ -164,7 +190,7 @@ function Set-NtlikeBootProgram {
         $entry.Program = $path
         Save-NtlikeState
         try {
-            Invoke-NtlikeWdsUtil -Arguments '/Set-Server', ('/BootProgram:' + $path), ('/N12BootProgram:' + $path), ('/Architecture:' + $Architecture)
+            Invoke-NtlikeWdsUtil -Arguments '/Set-Server', ('/BootProgram:' + $path), ('/Architecture:' + $Architecture)
         }
         catch {
             $problem = $_
@@ -172,6 +198,14 @@ function Set-NtlikeBootProgram {
         }
 
         $written = [string](Get-NtlikeValue -Key $key -Name 'Default')
+        try {
+            Invoke-NtlikeWdsUtil -Arguments '/Set-Server', ('/N12BootProgram:' + $path), ('/Architecture:' + $Architecture)
+        }
+        catch {
+            # Refusé pour cette architecture : la valeur que WDS lit est écrite telle quelle.
+            $null = New-ItemProperty -LiteralPath $key -Name '.n12' -Value $written -PropertyType String -Force
+        }
+
         if (Test-NtlikeSame $written $path) {
             if ($written -ne $current) {
                 $script:changed = $true
@@ -263,6 +297,10 @@ function Set-NtlikeFilter {
 }
 
 function Restore-NtlikeFilter {
+    if (-not (Test-Path -LiteralPath $tftpKey)) {
+        return
+    }
+
     if (-not $state.Filter.Existed) {
         Remove-ItemProperty -LiteralPath $tftpKey -Name 'ReadFilter' -ErrorAction SilentlyContinue
     }
@@ -279,7 +317,7 @@ function Restore-NtlikeFilter {
 # --- IIS ---
 
 function Get-NtlikeIis {
-    Add-Type -Path (Join-Path $env:SystemRoot 'System32\inetsrv\Microsoft.Web.Administration.dll')
+    Add-Type -Path $iisLibrary
     return New-Object -TypeName 'Microsoft.Web.Administration.ServerManager'
 }
 
@@ -309,8 +347,13 @@ function Set-NtlikeWeb {
     $web = $state.Iis
     $web.Folder = $folder
     $web.Url = $WebUrl
-    $needed = @('Web-Static-Content', 'Web-Filtering')
-    if (@(Get-WindowsFeature -Name $needed | Where-Object { -not $_.Installed }).Count -gt 0) {
+    foreach ($needed in @('Web-Static-Content', 'Web-Filtering'), @('Web-Scripting-Tools')) {
+        # Les outils de script ne servent que si IIS est là sans sa bibliothèque de configuration.
+        $absent = $(if ($needed.Count -eq 1) { -not (Test-Path -LiteralPath $iisLibrary) } else { @(Get-WindowsFeature -Name $needed | Where-Object { -not $_.Installed }).Count -gt 0 })
+        if (-not $absent) {
+            continue
+        }
+
         $before = @(Get-WindowsFeature | Where-Object { $_.Installed } | ForEach-Object { $_.Name })
         if (@($web.Features).Count -eq 0) {
             $web.HadInetpub = [bool](Test-Path -LiteralPath (Join-Path $env:SystemDrive 'inetpub'))
@@ -387,8 +430,16 @@ function Set-NtlikeWeb {
             }
         }
 
-        # « + » figure dans des noms de paquets.
-        $configuration.GetSection('system.webServer/security/requestFiltering', $location).SetAttributeValue('allowDoubleEscaping', $true)
+        # « + » figure dans des noms de paquets ; « bin » et « .config », qu'IIS refuse aussi, dans des dossiers d'images.
+        $filtering = $configuration.GetSection('system.webServer/security/requestFiltering', $location)
+        $filtering.SetAttributeValue('allowDoubleEscaping', $true)
+        foreach ($refused in 'hiddenSegments', 'fileExtensions') {
+            $list = $filtering.GetCollection($refused)
+            if ($list.Count -gt 0) {
+                $list.Clear()
+            }
+        }
+
         $web.Location = $location
     }
 
@@ -437,6 +488,33 @@ function Set-NtlikeWeb {
     }
 
     Write-Host ('IIS : ' + $WebUrl + ' = ' + $folder)
+    Test-NtlikeWeb -Folder $folder
+}
+
+function Test-NtlikeWeb {
+    # Lit un fichier du dossier à son adresse web, comme un poste.
+    param([string]$Folder)
+    $file = Get-ChildItem -LiteralPath $Folder -Recurse -File -Force | Select-Object -First 1
+    if ($null -eq $file) {
+        Write-Warning ('Dossier vide : ' + $Folder)
+        return
+    }
+
+    $parts = $file.FullName.Substring($Folder.TrimEnd('\', '/').Length) -split '[\\/]' | Where-Object { $_ -ne '' } | ForEach-Object { [System.Uri]::EscapeDataString($_) }
+    $address = $WebUrl.TrimEnd('/') + '/' + ($parts -join '/')
+    [System.Net.WebRequest]::DefaultWebProxy = New-Object System.Net.WebProxy
+    foreach ($attempt in 1..6) {
+        try {
+            $null = Invoke-WebRequest -Uri $address -Method Head -UseBasicParsing -TimeoutSec 15
+            return
+        }
+        catch {
+            $problem = $_
+            Start-Sleep -Milliseconds 500
+        }
+    }
+
+    Write-Warning ($address + ' : ' + $problem)
 }
 
 function Restore-NtlikeWeb {
@@ -542,14 +620,15 @@ function Invoke-NtlikeUndo {
 }
 
 function Restart-NtlikeWds {
-    if ($script:changed -and (Get-Service -Name 'WDSServer').Status -eq 'Running') {
+    if ($script:changed -and $null -ne $wdsService -and $wdsService.Status -eq 'Running') {
         Restart-Service -Name 'WDSServer' -Force
     }
 }
 
 # --- Déroulement ---
 
-if ($null -eq (Get-Service -Name 'WDSServer' -ErrorAction SilentlyContinue)) {
+$wdsService = Get-Service -Name 'WDSServer' -ErrorAction SilentlyContinue
+if ($null -eq $wdsService -and -not $Remove) {
     throw 'Le rôle Services de déploiement Windows (WDSServer) n''est pas installé sur ce serveur.'
 }
 

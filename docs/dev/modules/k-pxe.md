@@ -24,13 +24,19 @@ et reçoit `ipxeBootFile` au lieu du premier fichier, ce qui évite la boucle. `
 - WDS donne le même programme à toutes les demandes, iPXE compris. La boucle est évitée par le script qu'iPXE lit avant d'obéir au DHCP :
   `autoexec.ipxe` en UEFI, `default.ipxe` pour les programmes BIOS de FOG, qui ont un script intégré. `undionly` d'origine, sans script
   intégré, boucle.
+- `autoexec.ipxe` écrit `ifconf -c dhcp`, pas `dhcp` : depuis iPXE 2, ce dernier attend aussi IPv6 et s'en contente. `next-server` ne prend
+  qu'une adresse : un serveur donné par son nom est résolu à l'écriture (`SERVEUR_PXE` s'il est introuvable).
+- WDS seul n'a pas besoin de `serverAddress` si le script est à une adresse web : `PxeSettings.ServerOf(Preset)` en prend l'hôte.
 - iPXE et shim ne séparent les dossiers que sur « / ». Le script essaie donc `Boot/NTLike/…`, puis `Boot\NTLike\…` si `wdsutil` le refuse ou le
   réécrit ; dans ce cas, le script et la suite de shim sont aussi à la racine de RemoteInstall.
 - `ReadFilter` est complété, jamais réduit. Valeurs, fichiers déplacés, rôles et droits d'origine sont dans `%ProgramData%\NTLike\wds-boot.json`,
-  écrit avant chaque changement ; `-Remove` les remet, sauf ce que l'administrateur a changé depuis.
+  écrit avant chaque changement ; `-Remove` les remet, sauf ce que l'administrateur a changé depuis, même après la désinstallation de WDS. Un
+  original noté mais pas encore déplacé l'est au passage suivant.
+- `/BootProgram` et `/N12BootProgram` sont demandés séparément : si `wdsutil` refuse le second, la valeur du registre est écrite.
 - L'entrée Windows enchaîne le programme que WDS donnait avant, lu dans ce même état : `.n12` en BIOS, qui ne redemande rien au serveur.
 - IIS : `Microsoft.Web.Administration`, une seule validation. Répertoire virtuel dans le site qui écoute déjà à l'adresse, sinon site « NTLike » ; types MIME des
-  extensions présentes, `allowDoubleEscaping`, lecture pour IUSR et IIS_IUSRS. Un rôle qu'il a installé est désinstallé par `-Remove`, sauf si
+  extensions présentes, `allowDoubleEscaping`, segments et extensions cachés d'IIS (`bin`, `.config`…) vidés pour ce seul dossier, lecture pour IUSR
+  et IIS_IUSRS. Un fichier est ensuite relu à l'adresse publiée ; un échec ou un dossier vide est un avertissement. Un rôle qu'il a installé est désinstallé par `-Remove`, sauf si
   d'autres sites ou fichiers y ont été ajoutés.
 
 ## 2. Diagnostic : `PxeProbe`
@@ -132,7 +138,8 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 
 | Point | Prouvé par |
 |---|---|
-| iPXE par WDS, avec « / » ou « \ » | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd ; entrée Windows : `pxeboot.n12` ou `wdsmgfw.efi` demandé à WDS |
+| iPXE par WDS, avec « / » ou « \ » | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd ; entrée Windows : `pxeboot.n12` ou `wdsmgfw.efi` demandé à WDS, et le serveur, le fichier et l'option 252 de WDS relus par le programme lancé (`temoin.sh`, iPXE 2.0.0) |
+| iPXE par WDS vers un serveur FOG | BIOS et UEFI, sans menu : `default.ipxe` lu en TFTP sur une autre machine, `next-server` à son adresse (serveur simulé) |
 | Publication du WinPE | `FogPublisher` : fichiers identiques une fois relus par HTTP, seconde publication sans écriture, un seul fichier modifié renvoyé |
 | `dhcpd.conf`, `kea-dhcp4.conf`, `dnsmasq-proxy.conf` (à côté d'un autre DHCP) | BIOS (iPXE de QEMU), UEFI x64 (OVMF, PXE puis « UEFI HTTPv4 ») : fichier de démarrage, `default.ipxe`, `boot.php`, menu de FOG avec l'entrée de NTLike |
 | Secure Boot | OVMF avec les clés de Microsoft charge `secureboot/snponly-shimx64.efi`, puis le menu |
@@ -159,7 +166,8 @@ mot de passe que si cette clé est approuvée : première connexion dans les 24 
 
 Reste à essayer :
 
-- `Set-NtlikeWdsBoot.ps1` sur un vrai serveur (`Test-Wds.ps1`), et les programmes de Windows une fois enchaînés par iPXE ;
+- `Set-NtlikeWdsBoot.ps1` sur un vrai serveur (`Test-Wds.ps1`), et les vrais programmes de Windows une fois enchaînés par iPXE : un défaut de
+  `wdsmgfw.efi` lancé par iPXE 2.0.0 est signalé ailleurs (« Server IP : 0.0.0.0 ») et n'a pas été reproduit dans les réponses qu'iPXE lui rend ;
 - le script du DHCP de Windows, la création du disque et la machine Hyper-V, sur un vrai Windows ;
 - un vrai WinPE (l'essai emploie un chargeur factice, non signé) et un vrai ordinateur, dont l'UEFI ARM64 et 32 bits ;
 - un disque GPT avec ses partitions EFI et de récupération : l'essai emploie un disque MBR d'une partition NTFS ;

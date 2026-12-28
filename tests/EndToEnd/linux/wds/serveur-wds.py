@@ -69,6 +69,9 @@ def dhcp(port):
             answer[97] = options[97]
         # L'offre dit seulement « serveur PXE » ; le fichier est demandé ensuite sur le port 4011.
         name = program.encode() if port == 4011 else b""
+        if name:
+            # Fichier BCD du poste, que bootmgr lit dans la réponse gardée en mémoire.
+            answer[252] = rb"\Tmp\x64{0123}.bcd" + b"\0"
         reply = struct.pack(">BBBBIHH4s4s4s4s16s64s128s", 2, packet[1], packet[2], 0, struct.unpack(">I", packet[4:8])[0], 0, struct.unpack(">H", packet[10:12])[0],
                             packet[12:16], b"\0" * 4, socket.inet_aton(ADDRESS), packet[24:28], packet[28:44], b"\0" * 64, name) + MAGIC
         for tag, data in answer.items():

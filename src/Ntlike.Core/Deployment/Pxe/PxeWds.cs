@@ -11,11 +11,14 @@ namespace Ntlike.Core.Deployment.Pxe;
 /// <param name="Title">Nom de l'entrée du menu qui enchaîne le script.</param>
 public sealed record PxeWdsSettings(PxeWdsOptions Options, string Title)
 {
-    /// <summary>Adresse du script iPXE enchaîné, ou null.</summary>
+    /// <summary>Adresse complète du script iPXE enchaîné ; null s'il est lu sur le serveur TFTP du preset, ou absent.</summary>
     public string? Script { get; init; }
 
-    /// <summary>Serveur TFTP du script, donné à iPXE avant de l'enchaîner ; null pour une adresse web.</summary>
-    public string? NextServer { get; init; }
+    /// <summary>Script lu sur le serveur TFTP du preset, ou null.</summary>
+    public string? ScriptFile { get; init; }
+
+    /// <summary>Vrai si un script est enchaîné.</summary>
+    public bool HasScript => Script is not null || ScriptFile is not null;
 
     /// <summary>Origine des programmes iPXE (dossier, archive ou adresse) ; null = ceux que FOG publie.</summary>
     public string? Source { get; init; }
@@ -31,14 +34,17 @@ public sealed record PxeWdsSettings(PxeWdsOptions Options, string Title)
         var (options, fog) = (preset.Deployment.Pxe.Wds, preset.Deployment.Fog);
         var file = settings.BootFiles.Ipxe;
         var isWeb = file is not null && PxeSettings.IsHttpUrl(file);
+        var isAddress = file?.Contains("://", StringComparison.Ordinal) == true;
         var linux = LinuxNetworkSettings.IsRequested(preset) ? LinuxNetworkSettings.FromPreset(preset, string.Empty, p => p) : null;
         return new PxeWdsSettings(options, isWeb || !fog.Enabled ? preset.Name : "FOG")
         {
-            Script = file is null ? null : file.Contains("://", StringComparison.Ordinal) ? file : $"tftp://{settings.Server}/{file.Replace('\\', '/').TrimStart('/')}",
-            NextServer = file is null || file.Contains("://", StringComparison.Ordinal) ? null : settings.Server,
+            Script = isAddress ? file : null,
+            ScriptFile = isAddress ? null : file?.Replace('\\', '/').TrimStart('/'),
             Source = Clean(options.BootFiles) ?? (fog.Enabled ? $"tftp://{settings.Server}" : null),
             WebUrl = linux is { Ssh: null } ? linux.Url : isWeb && linux is null ? file![..file!.LastIndexOf('/')] : null,
-            WebFolder = Clean(options.WebFolder) ?? (linux is null ? "web" : Clean(linux.Options.Folder) ?? linux.Name),
+
+            // Un jeton ne vaut que sur l'ordinateur de construction.
+            WebFolder = Clean(options.WebFolder) ?? (linux is null ? "web" : Clean(linux.Options.Folder) is { } folder && !folder.Contains('{', StringComparison.Ordinal) ? folder : linux.Name),
         };
     }
 
@@ -91,18 +97,18 @@ internal static class PxeWds
     /// Script qu'iPXE lit à côté de lui (UEFI) ou à la racine du serveur (iPXE de FOG en BIOS) : il enchaîne le script du preset au lieu de
     /// redemander à WDS le programme qui l'a démarré.
     /// </summary>
-    public static string Autoexec(PxeWdsSettings wds)
+    public static string Autoexec(PxeSettings settings, PxeWdsSettings wds)
     {
         var options = wds.Options;
         var text = new StringBuilder();
         void Line(string line) => text.Append(line).Append('\n');
-        var start = options.DefaultEntry switch { PxeWdsEntry.Windows => "windows", PxeWdsEntry.Disk => "disk", _ => wds.Script is null ? "windows" : "script" };
+        var start = options.DefaultEntry switch { PxeWdsEntry.Windows => "windows", PxeWdsEntry.Disk => "disk", _ => wds.HasScript ? "script" : "windows" };
 
         Line("#!ipxe");
         Line("# " + LinuxNetworkScript.Ascii(ScriptText.GeneratedHeader()));
-        if (wds.Script is not null)
+        if (wds.HasScript)
         {
-            Line("set ntl-script " + wds.Script);
+            Line("set ntl-script " + (wds.Script ?? $"tftp://{settings.ServerText}/{wds.ScriptFile}"));
         }
 
         // Le script du serveur remplace ces quatre programmes par ceux que WDS donnait.
@@ -110,7 +116,9 @@ internal static class PxeWds
         Line(@"set ntl-wds-i386 Boot\x86\wdsmgfw.efi");
         Line(@"set ntl-wds-x86_64 Boot\x64\wdsmgfw.efi");
         Line(@"set ntl-wds-arm64 Boot\arm64\wdsmgfw.efi");
-        Line("dhcp netX || dhcp || goto failed");
+
+        // « dhcp » seul attend aussi IPv6 depuis iPXE 2, et s'en contente.
+        Line("ifconf -c dhcp netX || ifconf -c dhcp || goto failed");
         Line("set ntl-wds ${next-server}");
         Line("isset ${proxydhcp/next-server} && set ntl-wds ${proxydhcp/next-server} ||");
         Line("isset ${pxebs/next-server} && set ntl-wds ${pxebs/next-server} ||");
@@ -120,7 +128,7 @@ internal static class PxeWds
         if (options.MenuSeconds is { } seconds)
         {
             Line("menu NTLike");
-            if (wds.Script is not null)
+            if (wds.HasScript)
             {
                 Line("item script " + LinuxNetworkScript.Ascii(wds.Title));
             }
@@ -139,12 +147,12 @@ internal static class PxeWds
         }
 
         Line("goto ${ntl-entry}");
-        if (wds.Script is not null)
+        if (wds.HasScript)
         {
             Line(":script");
-            if (wds.NextServer is { } server)
+            if (wds.ScriptFile is not null)
             {
-                Line("set next-server " + server);
+                Line("set next-server " + settings.ServerText);
             }
 
             Line("chain ${ntl-script} || goto failed");

@@ -21,7 +21,7 @@ public static partial class PresetValidator
                 Warning("NTL-PXE-101", root + ".dhcpServers", "Aucun serveur DHCP choisi : aucune configuration n'est écrite.");
             }
 
-            if (PxeSettings.ServerOf(pxe, Fog) is not { } server)
+            if (PxeSettings.ServerOf(P) is not { } server)
             {
                 Warning("NTL-PXE-102", root + ".serverAddress", "Serveur PXE inconnu : aucune configuration n'est écrite.");
             }

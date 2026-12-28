@@ -594,7 +594,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.ssh.userName`, `fog.ssh.password`, `fog.ssh.keyFile` | — | Compte, mot de passe (secret) ou clé privée, dont le mot de passe est alors la phrase secrète. |
 | `fog.ssh.hostKeyFingerprint` | — | Empreinte de la clé du serveur (`SHA256:…`), exigée pour se connecter. |
 | `pxe.enabled`, `pxe.dhcpServers` | `false`, `windows, dnsmasqProxy` | Configurations écrites dans `{output}\PXE` : `windows`, `isc`, `kea`, `dnsmasqProxy` (sans toucher au serveur DHCP) et `wds` (iPXE servi par WDS : `Set-NtlikeWdsBoot.ps1`). |
-| `pxe.serverAddress`, `pxe.subnet`, `pxe.subnetMask` | —, —, `255.255.255.0` | Adresse IP du serveur TFTP (absente : serveur FOG) et étendue concernée. |
+| `pxe.serverAddress`, `pxe.subnet`, `pxe.subnetMask` | —, —, `255.255.255.0` | Adresse IP ou nom du serveur TFTP (absente : serveur FOG ; pour WDS seul, l'hôte de l'adresse web du script suffit) et étendue concernée. |
 | `pxe.rangeStart`, `pxe.rangeEnd`, `pxe.gateway`, `pxe.dnsServers` | —, —, —, `[]` | Plage distribuée, passerelle et DNS : avec `subnet`, ISC dhcpd et Kea reçoivent une configuration complète au lieu d'un extrait. |
 | `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG) ; un texte vide retire ce type. |
 | `pxe.ipxeBootFile`, `pxe.httpBootUrl` | `default.ipxe`, — | Script donné à iPXE une fois chargé ; adresse web des mêmes fichiers pour le démarrage HTTP des postes UEFI. |

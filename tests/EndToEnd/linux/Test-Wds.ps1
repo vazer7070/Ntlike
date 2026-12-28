@@ -95,6 +95,42 @@ function Read-Tftp([string] $Server, [string] $Path) {
     finally { $client.Close() }
 }
 
+# Demande à WDS son programme, comme un poste (RFC 4578, port 4011). Rend le fichier et le BCD annoncés, ou $null sans réponse.
+function Get-BootAnswer([string] $Server, [int] $Architecture) {
+    $packet = New-Object byte[] 240
+    $packet[0] = 1; $packet[1] = 1; $packet[2] = 6
+    ([byte[]](0x4E, 0x54, 0x4C, 0x4B)).CopyTo($packet, 4)
+    [Net.IPAddress]::Parse($Server).GetAddressBytes().CopyTo($packet, 12)
+    ([byte[]](0x02, 0x4E, 0x54, 0x4C, 0x4B, $Architecture)).CopyTo($packet, 28)
+    ([byte[]](0x63, 0x82, 0x53, 0x63)).CopyTo($packet, 236)
+    $class = [Text.Encoding]::ASCII.GetBytes(('PXEClient:Arch:{0:D5}:UNDI:003016' -f $Architecture))
+    $request = [byte[]](@($packet) + 53, 1, 3 + 60, $class.Length + $class + 93, 2, 0, $Architecture + 94, 3, 1, 3, 16 + 97, 17, 0 + @([Guid]::NewGuid().ToByteArray()) + 55, 5, 43, 60, 66, 67, 252 + 255)
+    foreach ($port in 0, 68) {
+        $client = New-Object System.Net.Sockets.UdpClient ([Net.Sockets.AddressFamily]::InterNetwork)
+        try {
+            $client.Client.SetSocketOption('Socket', 'ReuseAddress', $true)
+            $client.Client.Bind((New-Object System.Net.IPEndPoint ([Net.IPAddress]::Parse($Server)), $port))
+            $client.Client.ReceiveTimeout = 4000
+            $null = $client.Send($request, $request.Length, $Server, 4011)
+            while ($true) {
+                $peer = New-Object System.Net.IPEndPoint ([Net.IPAddress]::Any), 0
+                $reply = $client.Receive([ref] $peer)
+                if ($reply.Length -lt 241 -or $reply[0] -ne 2 -or $reply[4] -ne 0x4E) { continue }
+                $answer = @{ File = [Text.Encoding]::ASCII.GetString($reply, 108, 128).Trim([char]0); Bcd = '' }
+                for ($i = 240; $i -lt $reply.Length - 1 -and $reply[$i] -ne 255; $i += 2 + $reply[$i + 1]) {
+                    if ($reply[$i] -eq 0) { $i--; continue }
+                    $text = [Text.Encoding]::ASCII.GetString($reply, $i + 2, $reply[$i + 1]).Trim([char]0)
+                    if ($reply[$i] -eq 67 -and $text) { $answer.File = $text }
+                    if ($reply[$i] -eq 252) { $answer.Bcd = $text }
+                }
+                return $answer
+            }
+        }
+        catch [System.Net.Sockets.SocketException] { }
+        finally { $client.Close() }
+    }
+}
+
 function Get-Sha256([byte[]] $Bytes) {
     $algorithm = [Security.Cryptography.SHA256]::Create()
     [BitConverter]::ToString($algorithm.ComputeHash($Bytes)).Replace('-', '')
@@ -117,6 +153,7 @@ try {
         if (-not $result.Success) { throw 'le rôle WDS ne s''est pas installé' }
         $code = Invoke-Logged $wdsUtil @('/Initialize-Server', "/RemInst:$(Join-Path $WorkDirectory 'RemoteInstall')", '/Standalone')
         if ($code -ne 0) { throw "wdsutil /Initialize-Server : code $code" }
+        $null = Invoke-Logged $wdsUtil @('/Set-Server', '/AnswerClients:All')
     }
     if ((Get-Service WDSServer).Status -ne 'Running') { Start-Service WDSServer }
     if (-not $Address) { $Address = @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object AddressFamily -eq 'InterNetwork')[0].IPAddressToString }
@@ -170,6 +207,14 @@ try {
         # Une architecture que cette version de WDS ne connaît pas est laissée telle quelle, avec un avertissement.
         elseif ($architecture -in 'x86uefi', 'arm64') { Add-Check "Programme $architecture" 'IGNORE' $value }
         else { Add-Check "Programme $architecture" 'ECHEC' $value }
+    }
+
+    Write-Section 'Réponse aux postes'
+    foreach ($client in @{ Name = 'x64uefi'; Number = 7 }, @{ Name = 'x86'; Number = 0 }) {
+        $expected = ([string] $programsNow[$client.Name] -split ' \| ')[0]
+        $answer = Get-BootAnswer $Address $client.Number
+        if (-not $answer) { Add-Check "Programme donné à un poste $($client.Name)" 'IGNORE' 'WDS ne répond pas à une demande venue de son propre serveur' }
+        else { Confirm-Equal "Programme donné à un poste $($client.Name)" $expected $answer.File; Write-Host "  BCD annoncé : $($answer.Bcd)" }
     }
 
     Write-Section 'TFTP'

@@ -60,6 +60,58 @@ public sealed class PxeWdsTests : IDisposable
         Assert.Equal("tftp://192.168.1.20", Assert.IsType<CollectIpxeProgramsAction>(steps[^1].Actions[0]).Source);
     }
 
+    /// <summary>iPXE n'accepte qu'une adresse dans <c>next-server</c> : un nom est résolu à l'écriture.</summary>
+    [Fact]
+    public void Server_name_is_replaced_by_its_address()
+    {
+        var preset = Preset(p => p.Deployment.Pxe.ServerAddress = "fog.exemple.local");
+        var settings = PxeSettings.FromPreset(preset)!;
+        Assert.Contains("set ntl-script tftp://SERVEUR_PXE/default.ipxe\n", Autoexec(settings), StringComparison.Ordinal);
+        Assert.Contains("set next-server SERVEUR_PXE\n", Autoexec(settings), StringComparison.Ordinal);
+
+        var resolved = Autoexec(settings with { Server = "192.168.1.30" });
+        Assert.Contains("set ntl-script tftp://192.168.1.30/default.ipxe\n", resolved, StringComparison.Ordinal);
+        Assert.Contains("set next-server 192.168.1.30\n", resolved, StringComparison.Ordinal);
+
+        var actions = PxePlanner.CreateArtifacts(Deploy.Global(preset)).First().Actions;
+        Assert.Contains("autoexec.ipxe", Assert.Single(actions.OfType<PowerShellAction>()).Script, StringComparison.Ordinal);
+    }
+
+    /// <summary>WDS donne ses propres fichiers : l'adresse web du script suffit.</summary>
+    [Theory]
+    [InlineData(DhcpServerKinds.Wds, false, "wds.exemple.local")]
+    [InlineData(DhcpServerKinds.Wds, true, "wds.exemple.local")]
+    [InlineData(DhcpServerKinds.Wds | DhcpServerKinds.Windows, false, null)]
+    public void Script_address_is_enough_for_wds_alone(DhcpServerKinds servers, bool linux, string? expected)
+    {
+        var preset = Preset(p =>
+        {
+            p.Deployment.Pxe.ServerAddress = null;
+            p.Deployment.Pxe.DhcpServers = servers;
+            if (linux)
+            {
+                Linux(p);
+                p.Deployment.Pxe.Linux.Url = "http://wds.exemple.local/labo";
+                p.Deployment.Pxe.Linux.Folder = @"{output}\web";
+                p.Deployment.Pxe.Wds.Iis = true;
+            }
+            else
+            {
+                p.Deployment.Pxe.IpxeBootFile = "http://wds.exemple.local/labo/menu.ipxe";
+            }
+        });
+
+        var settings = PxeSettings.FromPreset(preset);
+        Assert.Equal(expected, settings?.Server);
+        Assert.Equal(expected is null, PresetValidator.Validate(preset).Any(i => i.Code == "NTL-PXE-102"));
+        if (settings is not null)
+        {
+            Assert.Contains($"set ntl-script http://wds.exemple.local/labo/{(linux ? "boot" : "menu")}.ipxe\n", Autoexec(settings), StringComparison.Ordinal);
+            Assert.Equal("http://wds.exemple.local/labo", settings.Wds!.WebUrl);
+            Assert.Equal(linux ? "Labo" : "web", settings.Wds.WebFolder);
+        }
+    }
+
     [Theory]
     [InlineData(10, "choose --default script --timeout 10000 ntl-entry")]
     [InlineData(0, "choose --default script ntl-entry")]
@@ -161,6 +213,111 @@ public sealed class PxeWdsTests : IDisposable
         Assert.Contains(@"KEPT|Boot\x86\wdsmgfw.efi", result);
         Assert.Contains(@"FILTER|\boot\* \tmp\* boot\* tmp\* outils\*", result);
         Assert.Contains("GONE|False|0", result);
+    }
+
+    /// <summary>Un passage coupé, un dossier du même nom et un script coupé avant le déplacement ne perdent aucun fichier d'origine.</summary>
+    [Fact]
+    public void Original_files_survive_an_interrupted_run()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: true, "x86 x64 x86uefi x64uefi arm64", """
+            $script = Join-Path $remote 'default.ipxe'
+            Set-Content $script 'ancien'
+            $folder = Join-Path $remote 'Boot/NTLike'
+            $null = New-Item -ItemType Directory (Join-Path $folder 'a')
+            Set-Content (Join-Path $folder 'a/b.txt') 'à moi'
+            $before = Get-FakeServer
+            $null = New-Item -ItemType Directory (Join-Path $env:ProgramData 'NTLike')
+            $backup = Join-Path $env:ProgramData 'NTLike/wds-boot/0123'
+            ConvertTo-Json @{ Boot = @(); Filter = $null; Files = @(@{ Path = $script; Backup = $backup }); Iis = $null } -Depth 4 | Set-Content (Join-Path $env:ProgramData 'NTLike/wds-boot.json')
+            Install
+            'MOVED|' + (Get-Content $backup)
+            Install
+            Install -Remove
+            'BACK|' + ($before -eq (Get-FakeServer))
+            """);
+
+        Assert.Contains("MOVED|ancien", result);
+        Assert.Contains("BACK|True", result);
+    }
+
+    [Fact]
+    public void Uefi_programs_are_set_even_if_wdsutil_refuses_the_second_one()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: true, "x86 x64 x86uefi x64uefi arm64", """
+            $global:FakeUefiN12 = $false
+            $before = Get-FakeServer
+            Install
+            $v = Get-ItemProperty -LiteralPath ($wds + '\WDSPXE\Providers\BINLSVC\BootPrograms\x64uefi')
+            'BOOT|' + $v.Default + '|' + $v.'.n12'
+            Install -Remove
+            'BACK|' + ($before -eq (Get-FakeServer))
+            """);
+
+        Assert.Contains("BOOT|Boot/NTLike/secureboot/snponly-shimx64.efi|Boot/NTLike/secureboot/snponly-shimx64.efi", result);
+        Assert.Contains("BACK|True", result);
+    }
+
+    /// <summary>WDS désinstallé avant <c>-Remove</c> : le reste est quand même remis.</summary>
+    [Fact]
+    public void Removal_works_after_the_wds_role_is_gone()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: false, "x86 x64 x86uefi x64uefi arm64", """
+            Set-Content (Join-Path $remote 'default.ipxe') 'ancien'
+            Install
+            foreach ($key in @($global:Fake.Registry.Keys)) { $global:Fake.Registry.Remove($key) }
+            $global:Fake.Services.Remove('WDSServer')
+            Remove-Item -LiteralPath $remote -Recurse -Force
+            Save-FakeServer
+            Install -Remove
+            'IIS|' + ($global:Fake.Features -contains 'Web-Static-Content') + '|' + @($global:Fake.Grants).Count
+            'DATA|' + (Test-Path (Join-Path $env:ProgramData 'NTLike'))
+            """);
+
+        Assert.Contains("IIS|False|0", result);
+        Assert.Contains("DATA|False", result);
+    }
+
+    [Fact]
+    public void Web_address_is_read_back_and_a_missing_library_is_installed()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: false, "x86 x64 x86uefi x64uefi arm64", """
+            $global:FakeLibrary = $false
+            Install
+            'TOOLS|' + ($global:Fake.Features -contains 'Web-Scripting-Tools')
+            'READ|' + ($global:Calls -like 'web *')
+            $iis = [System.IO.File]::ReadAllText([Microsoft.Web.Administration.ServerManager]::File)
+            'OPEN|' + $iis.Contains('hiddenSegments=clear') + '|' + $iis.Contains('fileExtensions=clear')
+            $global:FakeWeb = 'refus 404'
+            'WARN|' + (([string](& $server 3>&1 6>$null)) -replace '\s')
+            Install -Remove
+            'GONE|' + ($global:Fake.Features -join ' ')
+            """);
+
+        Assert.Contains("TOOLS|True", result);
+        Assert.Contains("READ|web http://192.168.1.10/ntlike/Labo/casper/vmlinuz-6.8.0-31-generic", result);
+        Assert.Contains("OPEN|True|True", result);
+        Assert.Contains("WARN|http://192.168.1.10/ntlike/Labo/casper/vmlinuz-6.8.0-31-generic:refus404", result);
+        Assert.Contains("GONE|WDS WDS-Deployment", result);
     }
 
     /// <summary>L'essai sur un vrai serveur Windows ne se lance qu'à la demande : sa syntaxe est contrôlée ici.</summary>
@@ -282,8 +439,10 @@ public sealed class PxeWdsTests : IDisposable
         preset.Deployment.Pxe.Linux.Enabled = true;
     }
 
-    private static string Autoexec(Action<PxeWdsOptions> change) =>
-        PxePlanner.Files(PxeSettings.FromPreset(Preset(p => change(p.Deployment.Pxe.Wds)))!, DhcpServerKinds.Wds).Single(f => f.Name == DeploymentLayout.PxeAutoexecFileName).Content;
+    private static string Autoexec(Action<PxeWdsOptions> change) => Autoexec(PxeSettings.FromPreset(Preset(p => change(p.Deployment.Pxe.Wds)))!);
+
+    private static string Autoexec(PxeSettings settings) =>
+        PxePlanner.Files(settings, DhcpServerKinds.Wds).Single(f => f.Name == DeploymentLayout.PxeAutoexecFileName).Content;
 
     /// <summary>Lance le script généré sur <c>tests/EndToEnd/linux/wds/Serveur-Simule.ps1</c>.</summary>
     private List<string> RunServer(string slash, bool withIis, string architectures, string body)
@@ -311,7 +470,8 @@ public sealed class PxeWdsTests : IDisposable
         var result = PwshRunner.Run($$"""
             $ErrorActionPreference = 'Stop'
             . '{{fake}}' -State '{{Path.Combine(_folder, "etat.json")}}' -Root '{{Path.Combine(_folder, "serveur")}}' -Slash {{slash}} -Architectures {{string.Join(',', architectures.Split(' '))}} -WithIis:{{(withIis ? "$true" : "$false")}}
-            function Install { & '{{Path.Combine(pxe, "Set-NtlikeWdsBoot.ps1")}}' @args 3>$null 6>$null }
+            $server = '{{Path.Combine(pxe, "Set-NtlikeWdsBoot.ps1")}}'
+            function Install { & $server @args 3>$null 6>$null }
             {{body}}
             """);
         Assert.True(result.Succeeded, result.Output);
