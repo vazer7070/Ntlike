@@ -112,14 +112,28 @@ public sealed record PxeSettings(string Server, PxeBootFiles BootFiles)
             : null;
     }
 
-    /// <summary>Paramètres du preset, ou null si le serveur est inconnu.</summary>
-    public static PxeSettings? FromPreset(PxeOptions options, FogOptions? fog)
+    /// <summary>
+    /// Serveur PXE du preset ; pour WDS seul, qui donne ses propres fichiers, l'hôte du script iPXE suffit : celui de l'adresse choisie, ou de
+    /// l'image Linux.
+    /// </summary>
+    internal static string? ServerOf(Preset preset)
     {
-        if (ServerOf(options, fog) is not { } server)
+        var pxe = preset.Deployment.Pxe;
+        var server = ServerOf(pxe, preset.Deployment.Fog);
+        if (server is not null || pxe.DhcpServers != DhcpServerKinds.Wds)
         {
-            return null;
+            return server;
         }
 
+        var script = pxe.IpxeBootFile?.Trim() == PxeBootFiles.FogIpxe && LinuxNetworkSettings.IsRequested(preset) ? pxe.Linux.Url : pxe.IpxeBootFile;
+        return IsHttpUrl(script) && new Uri(script!.Trim()) is { HostNameType: UriHostNameType.Dns or UriHostNameType.IPv4 } address ? address.Host : null;
+    }
+
+    /// <summary>Paramètres du preset, ou null si le serveur est inconnu.</summary>
+    public static PxeSettings? FromPreset(PxeOptions options, FogOptions? fog) => ServerOf(options, fog) is { } server ? Create(options, server) : null;
+
+    private static PxeSettings Create(PxeOptions options, string server)
+    {
         var network = PxeNetwork.Of(options.Subnet, options.SubnetMask);
         PxeRange? range = null;
         if (network is not null && PxeNetwork.ParseIPv4(options.RangeStart) is { } start && PxeNetwork.ParseIPv4(options.RangeEnd) is { } end)
@@ -145,11 +159,12 @@ public sealed record PxeSettings(string Server, PxeBootFiles BootFiles)
     {
         ArgumentNullException.ThrowIfNull(preset);
         var (pxe, fog) = (preset.Deployment.Pxe, preset.Deployment.Fog);
-        if (FromPreset(pxe, fog) is not { } settings)
+        if (ServerOf(preset) is not { } server)
         {
             return null;
         }
 
+        var settings = Create(pxe, server);
         if (!fog.Enabled && LinuxNetworkSettings.IsRequested(preset) && pxe.IpxeBootFile?.Trim() == PxeBootFiles.FogIpxe
             && LinuxNetworkSettings.FromPreset(preset, string.Empty, p => p) is { } linux)
         {

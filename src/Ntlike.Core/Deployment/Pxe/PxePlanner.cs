@@ -124,7 +124,7 @@ public static class PxePlanner
         if (servers.HasFlag(DhcpServerKinds.Wds) && settings.Wds is { } wds)
         {
             files.Add(new PxeFile(DeploymentLayout.PxeWdsScriptFileName, PxeWds.ServerScript(settings, wds), "WDS"));
-            files.Add(new PxeFile(DeploymentLayout.PxeAutoexecFileName, PxeWds.Autoexec(wds), "iPXE démarré par WDS"));
+            files.Add(new PxeFile(DeploymentLayout.PxeAutoexecFileName, PxeWds.Autoexec(settings, wds), "iPXE démarré par WDS"));
         }
 
         return files;

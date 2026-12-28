@@ -42,7 +42,7 @@ public static partial class PresetValidator
                 return;
             }
 
-            if (wds.Script is null)
+            if (!wds.HasScript)
             {
                 Warning("NTL-PXE-132", "deployment.pxe.ipxeBootFile", "Aucun script iPXE : les postes n'ont que l'entrée Windows et leur disque.");
             }

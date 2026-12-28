@@ -177,6 +177,26 @@ public class PxeViewModelTests
         Assert.Equal(page.GeneratedFiles[1].Content, host.Host.Clipboard.Text);
     }
 
+    /// <summary>iPXE veut une adresse, et le script de WDS n'en porte aucune.</summary>
+    [Fact]
+    public async Task WdsMenu_IsWritten_WithTheServerNameResolved()
+    {
+        using var host = new FogHost();
+        host.Network.Names["fog.exemple.fr"] = "192.168.1.20";
+        var page = host.Pxe;
+        (page.WindowsDhcp, page.DnsmasqProxy, page.WdsServer, page.ServerAddress) = (false, false, true, "fog.exemple.fr");
+        foreach (var file in page.BootFiles.Take(4))
+        {
+            file.IsOffered = false;
+        }
+
+        host.Dialogs.FoldersToOpen.Enqueue(@"D:\PXE");
+        await page.GenerateCommand.ExecuteAsync(null);
+
+        Assert.Null(page.Generate.Error);
+        Assert.Contains("set next-server 192.168.1.20\n", host.Files.Files[@"D:\PXE\autoexec.ipxe"], StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task UnknownServerName_StillWritesTheFiles_AndSaysWhatToReplace()
     {

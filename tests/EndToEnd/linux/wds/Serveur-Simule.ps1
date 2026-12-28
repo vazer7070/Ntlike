@@ -8,12 +8,15 @@ param(
     [ValidateSet('Garder', 'Refuser', 'Convertir')][string]$Slash = 'Garder',
     # Architectures que ce wdsutil connaît.
     [string[]]$Architectures = @('x86', 'x64', 'x86uefi', 'x64uefi', 'arm64'),
-    [switch]$WithIis
+    [switch]$WithIis,
+    # IIS sans sa bibliothèque de configuration, tant que Web-Scripting-Tools n'est pas installé.
+    [switch]$WithoutLibrary
 )
 
 $global:FakePath = $State
 $global:FakeSlash = $Slash
 $global:FakeArchitectures = $Architectures
+$global:FakeLibrary = -not $WithoutLibrary
 $env:ProgramData = Join-Path $Root 'ProgramData'
 if (-not $env:SystemRoot) { $env:SystemRoot = Join-Path $Root 'Windows' }
 $env:SystemDrive = $Root
@@ -58,6 +61,7 @@ function Test-Path {
     param([Parameter(Position = 0)][string]$Path, [string]$LiteralPath)
     $p = $LiteralPath + $Path
     if ($p -like 'HKLM:*') { return $null -ne (Find-FakeKey $p) }
+    if ($p.EndsWith('Microsoft.Web.Administration.dll')) { return $global:Fake.Features -contains 'Web-Static-Content' -and ($global:FakeLibrary -or $global:Fake.Features -contains 'Web-Scripting-Tools') }
     return Microsoft.PowerShell.Management\Test-Path -LiteralPath $p
 }
 function Get-ItemProperty {
@@ -120,7 +124,7 @@ Set-Item -Path 'function:global:wdsutil.exe' -Value {
 # --- Fonctionnalités, droits, pare-feu ---
 function Get-WindowsFeature {
     param([string[]]$Name)
-    $all = 'WDS', 'WDS-Deployment', 'Web-Server', 'Web-WebServer', 'Web-Common-Http', 'Web-Static-Content', 'Web-Filtering'
+    $all = 'WDS', 'WDS-Deployment', 'Web-Server', 'Web-WebServer', 'Web-Common-Http', 'Web-Static-Content', 'Web-Filtering', 'Web-Scripting-Tools'
     foreach ($f in $all) { if (-not $Name -or $Name -contains $f) { [pscustomobject]@{ Name = $f; Installed = $global:Fake.Features -contains $f } } }
 }
 function Install-WindowsFeature {
@@ -153,6 +157,8 @@ Set-Item -Path 'function:global:icacls.exe' -Value {
     $global:LASTEXITCODE = 0
 }
 function New-NetFirewallRule { param($Name, $DisplayName, $Direction, $Protocol, $LocalPort, $Action) $global:Fake.Firewall = @($global:Fake.Firewall; "$Name $LocalPort"); Save-FakeServer }
+function Invoke-WebRequest { param([string]$Uri, [string]$Method, [switch]$UseBasicParsing, [int]$TimeoutSec) $global:Calls.Add("web $Uri"); if ($global:FakeWeb) { throw $global:FakeWeb } }
+$global:FakeWeb = $null
 function Remove-NetFirewallRule { [CmdletBinding()]param($Name) $global:Fake.Firewall = @($global:Fake.Firewall | Where-Object { $_ -notlike "$Name *" }); Save-FakeServer }
 
 # --- IIS : mêmes types et mêmes membres que Microsoft.Web.Administration ; rien n'est gardé sans CommitChanges ---
@@ -217,6 +223,13 @@ namespace Microsoft.Web.Administration
             base.Add(element); Own.Add(extension); return element;
         }
     }
+    public class RefusedCollection
+    {
+        private readonly List<string> own; private readonly string name;
+        public RefusedCollection(List<string> own, string name) { this.own = own; this.name = name; }
+        public int Count { get { return own.Contains(name + "=clear") ? 0 : 3; } }
+        public void Clear() { own.Add(name + "=clear"); }
+    }
     public class ConfigurationSection : ConfigurationElement
     {
         internal List<string> Own;
@@ -226,7 +239,8 @@ namespace Microsoft.Web.Administration
             foreach (var extension in new[] { ".htm", ".bin", ".iso" }.Concat(Own)) { var e = new ConfigurationElement(); e.SetAttributeValue("fileExtension", extension); ((List<ConfigurationElement>)all).Add(e); }
             all.Own = Own; return all;
         }
-        public override void SetAttributeValue(string name, object value) { Own.RemoveAll(o => o.StartsWith(name + "=")); Own.Add(name + "=" + value); }
+        public RefusedCollection GetCollection(string name) { return new RefusedCollection(Own, name); }
+        public override void SetAttributeValue(string name, object value) { var at = Own.FindIndex(o => o.StartsWith(name + "=")); if (at < 0) Own.Add(name + "=" + value); else Own[at] = name + "=" + value; }
     }
     public class Configuration
     {
