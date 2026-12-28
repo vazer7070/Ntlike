@@ -2,7 +2,7 @@
   "$schema": "../docs/presets.schema.json",
   "schemaVersion": 1,
   "name": "Windows 11 Entreprise + domaine (jonction hors ligne)",
-  "description": "Poste d'entreprise joint au domaine sans contact avec un contrôleur pendant l'installation : fichier produit par « djoin /provision » (un par poste), pilotes et mises à jour intégrés, .NET Framework 3.5, compte de support dont le mot de passe vient d'une variable d'environnement. Le disque 0 est effacé. À fournir à côté du preset : Domaine\\PC-0042.txt (djoin), dossiers Pilotes et MisesAJour.",
+  "description": "Poste d'entreprise joint au domaine sans contact avec un contrôleur pendant l'installation : fichier produit par « djoin /provision » (un par poste), pilotes et mises à jour intégrés, .NET Framework 3.5, compte de support dont le mot de passe vient d'une variable d'environnement. Le seul disque interne est effacé. À fournir à côté du preset : Domaine\\PC-0042.txt (djoin), dossiers Pilotes et MisesAJour.",
   "author": "NTLike",
   "components": {
     "protect": [
