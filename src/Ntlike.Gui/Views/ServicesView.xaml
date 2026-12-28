@@ -95,7 +95,7 @@
             <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
           </DataGrid.InputBindings>
           <DataGrid.Columns>
-            <DataGridTemplateColumn Header="Nom" Width="3*" MinWidth="160" SortMemberPath="DisplayName">
+            <DataGridTemplateColumn Header="Nom" Width="2.7*" MinWidth="150" SortMemberPath="DisplayName">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <DockPanel ToolTip="{Binding ToolTip}" Background="Transparent">
@@ -121,7 +121,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Démarrage" Width="176" SortMemberPath="Mode">
+            <DataGridTemplateColumn Header="Démarrage" Width="160" SortMemberPath="Mode">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMode}"
@@ -129,7 +129,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Supprimer" Width="82" CanUserResize="False" SortMemberPath="IsRemoved"
+            <DataGridTemplateColumn Header="Supprimer" Width="88" CanUserResize="False" SortMemberPath="IsRemoved"
                                     Visibility="{Binding Data.AllowsRemoval, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
@@ -137,7 +137,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Choix" Width="1.4*" MinWidth="100" Binding="{Binding Choice, Mode=OneWay}">
+            <DataGridTextColumn Header="Choix" Width="2.5*" MinWidth="100" Binding="{Binding Choice, Mode=OneWay}">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource QuietCell}">
                   <Setter Property="ToolTip" Value="{Binding Choice}" />
