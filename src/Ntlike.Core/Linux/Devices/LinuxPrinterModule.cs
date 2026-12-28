@@ -242,7 +242,7 @@ public sealed partial class LinuxPrinterModule : LinuxModule
         // Fedora, Red Hat et openSUSE installent un pare-feu actif, qui n'ouvre pas ce port ; une racine seule n'en a pas.
         var firewall = context.Options.Security.Firewall;
         var isClosed = firewall.Enabled is { } enabled ? enabled && firewall.BlockIncoming : context.Image is { Family: LinuxFamily.RedHat or LinuxFamily.Suse, Kind: not LinuxImageKind.RootFileSystem };
-        if (printers.FindIndex(p => p.Shared) is var shared and >= 0 && isClosed && !firewall.Rules.Any(r => r.Direction == LinuxFirewallDirection.Incoming && r.Port.Trim() is "631" or "ipp" or "cups" or "CUPS" or ""))
+        if (printers.FindIndex(p => p.Shared) is var shared and >= 0 && isClosed && !firewall.Rules.Any(r => r is { Direction: LinuxFirewallDirection.Incoming, Block: false } && r.Port.Trim() is "631" or "ipp" or "cups" or "CUPS" or ""))
         {
             context.Warn("NTL-LDEV-116", PresetPath.Index(Root, shared) + ".shared", "Partage sans effet : le pare-feu ferme le port 631.");
         }

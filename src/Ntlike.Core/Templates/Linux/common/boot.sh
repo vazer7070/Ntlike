@@ -31,6 +31,8 @@ ntl_boot_password() {
     local hash file folder text
     ntl_boot_editor
     if [ -z "$(ntl_boot_grub)" ] && [ -n "$(ntl_boot_loader)" ]; then return 0; fi
+    # GRUB lit le clavier en QWERTY, sans accents ni touches mortes.
+    if [ -n "$(printf '%s' "$BOOT_PASSWORD" | LC_ALL=C tr -d ' -~')" ]; then ntl_warn 'Mot de passe du menu avec un caractère que GRUB ne permet pas de taper.'; fi
     hash=$(ntl_boot_hash)
     if [ -z "$hash" ]; then
         ntl_provide "$(case $NTL_FAMILY in redhat | suse) echo grub2-mkpasswd-pbkdf2 ;; *) echo grub-mkpasswd-pbkdf2 ;; esac)" grub-common grub2-tools-minimal grub2 grub || true
@@ -174,6 +176,7 @@ ntl_boot_find() { find "$1" -name "$2" -type f -printf '%d %p\n' | sort -k1,1n -
 ntl_boot_menu() {
     local store=$NTL_TARGET/usr/share/ntlike/boot path=$2 work file
     case $path in /*) path=$NTL_TARGET$path; [ -e "$path" ] || ntl_fail "Absent de l'image : $2" ;; *) path=$NTL_DIR/inputs/$path ;; esac
+    if [ -z "$(ntl_boot_grub)" ] && [ -n "$(ntl_boot_loader)" ]; then ntl_warn "Images du menu non posées : systemd-boot n'en montre pas."; return 0; fi
     rm -rf -- "${store:?}"
     mkdir -p -- "$store"
     if [ "$1" = theme ]; then
@@ -185,6 +188,7 @@ ntl_boot_menu() {
         rm -rf --one-file-system -- "${work:?}"
     else
         ntl_picture "$path" "$store/background" || ntl_fail 'Image illisible par GRUB, et aucun programme pour la convertir.'
+        ntl_boot_background "${NTL_PICTURE##*/}"
     fi
     for file in /usr/share/grub/unicode.pf2 /usr/share/grub2/unicode.pf2 /boot/grub2/fonts/unicode.pf2 /boot/grub/fonts/unicode.pf2; do
         if [ -f "$NTL_TARGET$file" ]; then cp -- "$NTL_TARGET$file" "$store/"; break; fi
@@ -194,6 +198,37 @@ ntl_boot_menu() {
     # shellcheck disable=SC2034
     NTL_SETTING_BOOT=1
     ntl_setting_finish
+}
+
+# Thème qui ne montre que le fond, pour un GRUB sans « background_image » : ntl_boot_background IMAGE
+ntl_boot_background() {
+    base64 -d <<<'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4cOECAATkAnECaf5bAAAAAElFTkSuQmCC' >"$store/select_c.png"
+    printf 'title-text: ""
+desktop-image: "%s"
+desktop-image-scale-method: "stretch"
+desktop-color: "#000000"
++ boot_menu {
+  left = 10%%
+  top = 25%%
+  width = 80%%
+  height = 50%%
+  item_color = "#ffffff"
+  selected_item_color = "#000000"
+  selected_item_pixmap_style = "select_*.png"
+  item_height = 24
+  item_padding = 8
+  item_spacing = 4
+}
++ label {
+  id = "__timeout__"
+  left = 0
+  top = 85%%
+  width = 100%%
+  align = "center"
+  color = "#ffffff"
+  text = "%%d"
+}
+' "$1" >"$store/background.txt"
 }
 
 # Script du menu : les images sont recopiées à côté de grub.cfg, que GRUB sait lire même si la racine est chiffrée ou dans LVM.
@@ -243,17 +278,24 @@ if [ -f "$store/theme/theme.txt" ]; then
     (cd "$store" && find theme -name "*.pf2" -print) | sort | while IFS= read -r font; do printf "  loadfont \"\$prefix/ntlike/%s\"\n" "$font"; done
     printf "  set theme=\$prefix/ntlike/theme/theme.txt\n  export theme\n"
 else
-    for picture in "$store"/background.*; do
+    for picture in "$store"/background.png "$store"/background.jpg; do
+        [ -f "$picture" ] || continue
         cat <<EOF
   unset theme
-  insmod gfxterm_background
-  background_image -m stretch \$prefix/ntlike/${picture##*/}
-  set menu_color_normal=white/black
-  set menu_color_highlight=black/light-gray
-  set color_normal=white/black
-  set color_highlight=black/light-gray
-  export color_normal
-  export color_highlight
+  if insmod gfxterm_background ; then
+    background_image -m stretch \$prefix/ntlike/${picture##*/}
+    set menu_color_normal=white/black
+    set menu_color_highlight=black/light-gray
+    set color_normal=white/black
+    set color_highlight=black/light-gray
+    export color_normal
+    export color_highlight
+  else
+    # Chargeur UEFI signé de Fedora et de Red Hat : ce module lui manque, un thème montre la même image.
+    insmod gfxmenu
+    set theme=\$prefix/ntlike/background.txt
+    export theme
+  fi
 EOF
     done
 fi

@@ -1,9 +1,11 @@
 using System.Net;
 using Ntlike.Core.Linux.Devices;
+using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Security;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Tests.Shared;
 
@@ -103,6 +105,32 @@ public sealed class LinuxFirewallTests
 
         linux.Security.Firewall.BlockOutgoing = false;
         Assert.Empty(LinuxFirewallNeeds.Closed(preset, null));
+    }
+
+    [Fact]
+    public void Every_directory_and_subscription_has_its_ports()
+    {
+        var preset = new Preset { System = PresetSystem.Linux };
+        var linux = preset.Linux;
+        linux.Security.Firewall = new() { Enabled = true, BlockOutgoing = true };
+        var domain = linux.Domain;
+        (domain.Enabled, domain.Directory, domain.Domain, domain.Server) = (true, LinuxDirectory.FreeIpa, "exemple.test", "ipa.exemple.test");
+        string[] Needs(LinuxImageInfo? image = null) => [.. LinuxFirewallNeeds.Closed(preset, image).Select(n => n.ToString())];
+
+        Assert.Equal(["DNS : 53/udp", "domaine : ipa.exemple.test, 88/tcp", "domaine : ipa.exemple.test, 389/tcp", "domaine : ipa.exemple.test, 443/tcp", "domaine : ipa.exemple.test, 464/tcp", "heure : ipa.exemple.test, 123/udp"], Needs());
+
+        (domain.Directory, domain.Client, domain.TimeFromDomain) = (LinuxDirectory.ActiveDirectory, LinuxDomainClient.Winbind, false);
+        Assert.Contains("domaine : ipa.exemple.test, 445/tcp", Needs());
+
+        domain.Directory = LinuxDirectory.Ldap;
+        domain.Ldap.Servers.AddRange(["ldaps://192.0.2.7", "ldap://192.0.2.8:1389"]);
+        Assert.Equal(["annuaire : 192.0.2.7, 636/tcp", "annuaire : 192.0.2.8, 1389/tcp"], Needs());
+        (domain.Ldap.SignIn, domain.Ldap.KerberosServer) = (LinuxLdapSignIn.Kerberos, "192.0.2.9:750");
+        Assert.Contains("Kerberos : 192.0.2.9, 750/tcp", Needs());
+
+        domain.Enabled = false;
+        linux.Registration.Key = SecretValue.FromPlain("jeton");
+        Assert.Equal(["DNS : 53/udp", "abonnement : contracts.canonical.com, 443/tcp"], Needs(LinuxSamples.UbuntuServer()));
     }
 
     /// <summary>nftables : la chaîne de sortie n'existe que si elle sert.</summary>
