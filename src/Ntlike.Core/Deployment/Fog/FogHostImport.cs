@@ -368,6 +368,12 @@ public sealed class FogHostImportOptions
     /// <summary>Met à jour un hôte déjà enregistré (même adresse MAC ou même nom) ; sinon il est laissé de côté.</summary>
     public bool UpdateExisting { get; init; }
 
+    /// <summary>Si renseigné, impose un nom formé du préfixe et de l’unique MAC de référence de la ligne.</summary>
+    public string? MacNamePrefix { get; init; }
+
+    public static bool IsValidMacNamePrefix(string value) =>
+        value.Length is >= 1 and <= 3 && value.All(char.IsAsciiLetter);
+
     /// <summary>Image des lignes qui n'en nomment pas.</summary>
     public int? DefaultImageId { get; init; }
 
@@ -464,6 +470,12 @@ public static class FogHostImporter
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(csv);
         ArgumentNullException.ThrowIfNull(options);
+        var prefix = options.MacNamePrefix;
+        if (prefix is not null && !FogHostImportOptions.IsValidMacNamePrefix(prefix))
+        {
+            throw new ArgumentException("Le préfixe du nom doit contenir de 1 à 3 lettres de A à Z.", nameof(options));
+        }
+
         var page = new FogQuery { Length = 500 };
         var hosts = await client.ListAllAsync<FogHost>(FogClasses.Host, page, cancellationToken).ConfigureAwait(false);
         var macs = await client.ListAllAsync<FogMacAddressAssociation>("macaddressassociation", page, cancellationToken).ConfigureAwait(false);
@@ -485,16 +497,72 @@ public static class FogHostImporter
             ["hardwareModelID"] = await NamesAsync(FogClasses.HardwareModel, IsFilled("hardwareModelID")).ConfigureAwait(false),
         };
 
-        var hostByMac = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in macs)
+        // Une adresse peut apparaître dans les deux inventaires. Garder tous ses propriétaires.
+        var ownersByMac = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        var unsuitable = new HashSet<string>(StringComparer.Ordinal);
+        var primaryByHost = new Dictionary<int, string>();
+        foreach (var host in hosts)
         {
-            if (row.HostId is { } id && FogMacAddress.TryNormalize(row.Mac, out var mac))
+            IndexMac(host.Id, host.PrimaryMac, host.Pending == true, primary: true);
+            foreach (var address in host.Macs ?? [])
             {
-                hostByMac[mac] = id;
+                IndexMac(host.Id, address, host.Pending == true);
             }
         }
 
-        var hostByName = ByName(hosts, h => h.Name);
+        foreach (var row in macs)
+        {
+            var excluded = row.Pending == true || row.Primary == false || row.ClientIgnore == true || row.ImageIgnore == true;
+            IndexMac(row.HostId, row.Mac, excluded, row.Primary == true);
+        }
+
+        void IndexMac(int? id, string? value, bool excluded, bool primary = false)
+        {
+            if (!FogMacAddress.TryNormalize(value, out var mac))
+            {
+                return;
+            }
+
+            if (id is > 0)
+            {
+                if (!ownersByMac.TryGetValue(mac, out var owners))
+                {
+                    ownersByMac.Add(mac, owners = []);
+                }
+
+                owners.Add(id.Value);
+                if (primary && !primaryByHost.TryAdd(id.Value, mac) && primaryByHost[id.Value] != mac)
+                {
+                    unsuitable.Add(primaryByHost[id.Value]);
+                    unsuitable.Add(mac);
+                }
+            }
+
+            if (excluded || id is not > 0)
+            {
+                unsuitable.Add(mac);
+            }
+        }
+
+        // En mode strict, refuser aussi la première ligne d’un doublon, quel que soit l’ordre du fichier.
+        var duplicates = new HashSet<string>(StringComparer.Ordinal);
+        if (prefix is not null && options.Mapping.TryGetValue(FogHostField.Macs, out var index) && index >= 0)
+        {
+            var firstLine = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (line, cells) in csv.Rows)
+            {
+                foreach (var part in FogHostCsv.SplitAddresses(index < cells.Count ? cells[index] : null))
+                {
+                    if (FogMacAddress.TryNormalize(part, out var mac) && !firstLine.TryAdd(mac, line) && firstLine[mac] != line)
+                    {
+                        duplicates.Add(mac);
+                    }
+                }
+            }
+        }
+
+        var hostsByName = hosts.Where(h => h.Id is > 0 && !string.IsNullOrEmpty(h.Name))
+            .ToLookup(h => h.Name!, h => h.Id!.Value, StringComparer.OrdinalIgnoreCase);
         var imageByName = ByName(images, i => i.Name);
         var snapinByName = ByName(snapins, s => s.Name);
         var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -535,6 +603,33 @@ public static class FogHostImporter
             if (addresses.Count == 0)
             {
                 return Invalid("Aucune adresse MAC");
+            }
+
+            if (prefix is not null)
+            {
+                var mac = addresses[0];
+                if (addresses.Count != 1 || mac == "00:00:00:00:00:00" || (int.Parse(mac.AsSpan(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) & 1) != 0)
+                {
+                    return Invalid("Indiquez une seule adresse MAC individuelle et non nulle pour nommer le poste.");
+                }
+
+                if (duplicates.Contains(mac))
+                {
+                    return Invalid($"L’adresse MAC {mac} figure sur plusieurs lignes.");
+                }
+
+                if (unsuitable.Contains(mac))
+                {
+                    return Invalid($"FOG ne confirme pas {mac} comme adresse de référence utilisable.");
+                }
+
+                var expected = prefix.ToUpperInvariant() + mac.Replace(":", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
+                if (name is not null && !name.Equals(expected, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Invalid($"Le nom « {name} » ne correspond pas au nom attendu « {expected} ».");
+                }
+
+                name = expected;
             }
 
             // Comme FOG : un poste sans nom prend son adresse MAC.
@@ -586,8 +681,14 @@ public static class FogHostImporter
                 return Invalid($"Le nom du groupe « {tooLong} » dépasse {FogGroupDefinition.MaxNameLength} caractères");
             }
 
-            var owners = addresses.Where(hostByMac.ContainsKey).Select(m => hostByMac[m]).Distinct().ToList();
-            var sameName = hostByName.TryGetValue(name, out var byName) ? byName : (int?)null;
+            var owners = addresses.Where(ownersByMac.ContainsKey).SelectMany(m => ownersByMac[m]).Distinct().ToList();
+            var namedHosts = hostsByName[name].Distinct().ToList();
+            if (namedHosts.Count > 1)
+            {
+                return Invalid($"Le nom « {name} » appartient à plusieurs hôtes.");
+            }
+
+            int? sameName = namedHosts.Count == 1 ? namedHosts[0] : null;
             if (owners.Count > 1)
             {
                 return Invalid("Ces adresses MAC sont à plusieurs hôtes");
@@ -596,6 +697,19 @@ public static class FogHostImporter
             if (owners.Count == 1 && sameName is { } named && named != owners[0])
             {
                 return Invalid($"Le nom « {name} » est à un autre hôte");
+            }
+
+            if (prefix is not null)
+            {
+                if ((owners.Count == 1) != sameName.HasValue)
+                {
+                    return Invalid($"Le nom « {name} » et la MAC {addresses[0]} ne désignent pas le même hôte dans FOG.");
+                }
+
+                if (sameName is { } id && primaryByHost.TryGetValue(id, out var primary) && addresses[0] != primary)
+                {
+                    return Invalid($"La MAC principale de « {name} » dans FOG est {primary}.");
+                }
             }
 
             var existing = owners.Count == 1 ? owners[0] : sameName;
