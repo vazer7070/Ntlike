@@ -122,6 +122,21 @@ public sealed class UpdateAdvisorTests : IDisposable
         Assert.Equal(UpdateAdviceState.Included, same.State);
     }
 
+    /// <summary>Les anciens dossiers ne disent pas depuis quelle cumulative la pile est comprise, seulement si leur image l'avait.</summary>
+    [Theory]
+    [InlineData(true, 8146, UpdateAdviceState.Included)]
+    [InlineData(true, 8027, UpdateAdviceState.Missing)]
+    [InlineData(false, 8146, UpdateAdviceState.Missing)]
+    public async Task ServicingStack_OfAnOldFolder_IsJudgedByTheLevelOfItsImage(bool wasIncluded, int revision, UpdateAdviceState expected)
+    {
+        Add("2021-08 Servicing Stack Update for Windows 10 Version 1809 for x64-based Systems (KB5005112)", "8/10/2021");
+        var stack = await One(Target(17763), UpdateKind.ServicingStack);
+        var answer = new StoredAnswer { Kind = stack.Kind, Update = stack.Update, ReadAt = stack.ReadAt!.Value, WasIncluded = wasIncluded, ImageRevision = 8146 };
+        using var catalog = _site.CreateCatalog();
+        var advice = Assert.Single(await new UpdateAdvisor(catalog).RecallAsync(Target(17763) with { Revision = revision }, [stack.Kind], false, [answer], CancellationToken.None));
+        Assert.Equal(expected, advice.State);
+    }
+
     [Fact]
     public async Task ServicingStack_OlderThanTheImageLevel_IsIncluded()
     {

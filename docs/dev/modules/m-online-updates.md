@@ -24,7 +24,7 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - **Cache** : `%LOCALAPPDATA%\NTLike\Catalogues\MicrosoftUpdate` ; 6 h pour une recherche, 3 jours pour les fichiers. Une réponse plus ancienne sert quand le
   catalogue est injoignable (`CatalogRead.CacheOnly`).
 - **Réponses gardées avec les fichiers** : `ntlike-catalogue.json`, à côté de `ntlike-updates.json`, garde la dernière réponse par type (mise à jour trouvée ou
-  absence, date, image qui la contenait déjà). Un dossier préparé suffit donc sans réseau ni cache.
+  absence, date, image qui la contenait déjà ; pour la pile de maintenance, révision à partir de laquelle une image l'a déjà). Un dossier préparé suffit donc sans réseau ni cache.
 
 ## Conseils
 

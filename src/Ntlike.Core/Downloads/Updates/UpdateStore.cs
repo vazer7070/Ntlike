@@ -63,6 +63,9 @@ internal sealed record StoredAnswer
     public int? ImageRevision { get; init; }
 
     public DateOnly? ImageDate { get; init; }
+
+    /// <inheritdoc cref="UpdateAdvice.CoveredFrom"/>
+    public int? CoveredFrom { get; init; }
 }
 
 /// <summary>
@@ -252,6 +255,7 @@ public sealed class UpdateStore
                 WasIncluded = a.State == UpdateAdviceState.Included,
                 ImageRevision = target.Revision,
                 ImageDate = target.Date,
+                CoveredFrom = a.CoveredFrom,
             })
             .ToList();
         if (answers.Count == 0)

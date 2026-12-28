@@ -318,6 +318,40 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         Assert.Equal(result.Issues.Where(i => i != warning).Select(i => i.Message), preview.Issues.Select(i => i.Message));
     }
 
+    /// <summary>Dossier préparé en ligne pour une image à jour, puis copié sans le cache sur un poste sans réseau.</summary>
+    [Theory]
+    [InlineData(6691)]
+    [InlineData(6456)]
+    public async Task NoNetwork_ServicingStackAlreadyInTheImage_IsNotMissing(int revision)
+    {
+        _site.Updates.Clear();
+        _site.Updates.Add(new SiteUpdate(CatalogSite.Id(1), "2025-12 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5071546) (19045.6691)", "12/9/2025")
+        {
+            Files = [("windows10.0-kb5071546-x64.msu", DownloadSandbox.RandomBytes(500, 1))],
+        });
+        _site.Updates.Add(new SiteUpdate(CatalogSite.Id(2), "2025-10 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5066791) (19045.6456)", "10/14/2025"));
+        _site.Updates.Add(new SiteUpdate(CatalogSite.Id(3), "2023-10 Servicing Stack Update for Windows 10 Version 22H2 for x64-based Systems (KB5031539)", "10/10/2023")
+        {
+            Files = [("ssu-19041.3562-x64.msu", DownloadSandbox.RandomBytes(500, 2))],
+        });
+        var request = CreateRequest(revision);
+        request.KnownImages[0].Build = 19045;
+        var online = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative, UpdateKind.ServicingStack), request, OnlineUpdateMode.Download);
+        Assert.Contains(online.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere && i.Message.Contains("KB5031539", StringComparison.Ordinal));
+
+        _site.IsDown = true;
+        Directory.Delete(_sandbox.At("cache"), recursive: true);
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative, UpdateKind.ServicingStack), request, OnlineUpdateMode.Download);
+        Assert.DoesNotContain(result.Issues, i => i.Severity == IssueSeverity.Error);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere && i.Message.Contains("KB5031539", StringComparison.Ordinal));
+        Assert.Equal(online.Updates.Select(u => u.Kb), result.Updates.Select(u => u.Kb));
+
+        // Une image plus ancienne que toute cumulative connue a encore besoin de la pile.
+        request.KnownImages[0].ServicePackBuild = 2006;
+        var old = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative, UpdateKind.ServicingStack), request, OnlineUpdateMode.Download);
+        Assert.Contains(old.Issues, i => i.Code == UpdateIssueCodes.OnlineUnavailable && i.Message.Contains("pile de maintenance", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task NoNetwork_NoAnswer_UsesTheLastFiles_WithAWarning()
     {
