@@ -23,6 +23,12 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
 
     public string? Edition { get; init; }
 
+    /// <summary>
+    /// Contenu d'origine, gardé avec la construction : une reprise peut refaire la comparaison. Null pour <c>ntlike image verify</c>, qui le
+    /// garde dans l'espace de travail jusqu'à la comparaison.
+    /// </summary>
+    public string? SourceFile { get; init; }
+
     /// <summary>Retraits du preset que les protections empêchent.</summary>
     public IReadOnlyList<KeptRemoval> Kept { get; init; } = [];
 
@@ -107,10 +113,10 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
         var functions = Selected;
         var content = await ProtectedImageContent.ReadAsync(
             functions, inventory ?? new OfflineImageInventory(files), dism, LocalPathFileSystem.PathForThisComputer(MountDirectory), cancellationToken).ConfigureAwait(false);
-        var source = ProtectionReport.SourceFileFor(Layout, Index);
+        var source = SourceFile ?? ProtectionReport.SourceFileFor(Layout, Index);
         if (ReadsSource)
         {
-            files.CreateDirectory(Layout.TempDirectory);
+            files.CreateDirectory(WinPath.GetDirectoryName(source)!);
             ProtectionReport.WriteJson(files, source, content);
             return null;
         }
@@ -118,7 +124,7 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
         var report = content.Compare(functions, ProtectionReport.ReadJson<ProtectedImageContent>(files, source), Kept) with { Index = Index, Edition = Edition };
         files.CreateDirectory(Layout.LogDirectory);
         ProtectionReport.WriteJson(files, ProtectionReport.FileFor(Layout, Index), report);
-        if (files.FileExists(source))
+        if (SourceFile is null && files.FileExists(source))
         {
             files.Delete(source, recurse: false);
         }
@@ -184,6 +190,7 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
                     {
                         ReadsSource = kept is null,
                         Edition = target.Name,
+                        SourceFile = WinPath.Combine(BuildJournals.FolderOf(context.Layout.Root, context.Identity.Id), $"protections-{target.Index}.json"),
                         Kept = kept ?? [],
                     },
                 ],

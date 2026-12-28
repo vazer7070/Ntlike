@@ -89,6 +89,25 @@ public sealed class VerifyProtectionsActionTests : IDisposable
         Assert.False(_files.FileExists(ProtectionReport.SourceFileFor(Layout, 1)));
     }
 
+    /// <summary>Une construction coupée entre ce contrôle et l'enregistrement de l'image le refait, avec le même contenu d'origine.</summary>
+    [Fact]
+    public async Task CheckDoneAgainByAResume_StillKnowsTheOrigin()
+    {
+        var plan = new PlanBuilder().Build(new Preset { Components = { Protect = ["printing"] } }, TestContexts.IsoRequest(1));
+        var (before, after) = plan.Steps.SelectMany(s => s.Actions).OfType<VerifyProtectionsAction>().ToList() is [var first, var last] ? (first, last) : throw new InvalidOperationException();
+        Task<ProtectionReport?> RunAsync(VerifyProtectionsAction action) =>
+            (action with { MountDirectory = Image, Layout = Layout, SourceFile = _folder[plan.Identity!.Id + ".json"] }).VerifyAsync(_files, null, _dism, CancellationToken.None);
+
+        Assert.Equal(before.SourceFile, after.SourceFile);
+        Assert.Contains(plan.Identity!.Id, before.SourceFile, StringComparison.Ordinal);
+        await RunAsync(before);
+        WriteHives(null, rpc: false, spoolerStart: 4);
+
+        Assert.True(after.CanRepeat);
+        Assert.False((await RunAsync(after))!.Succeeded);
+        Assert.Equal(ProtectionState.Incomplete, (await RunAsync(after))!.Functions[0].State);
+    }
+
     [Fact]
     public async Task WithoutItsOrigin_OnlyWhatIsPresentIsSaid()
     {
