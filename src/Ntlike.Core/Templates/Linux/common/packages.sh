@@ -134,7 +134,7 @@ ntl_apply_effect() {
     mapfile -t list < <(ntl_awk -F '\t' '$1 == "asked" || $1 == "dependent" || $1 == "unused" { print $2 }' "$work/effect")
     mapfile -t alone < <(ntl_values alone "$work/effect")
     [ $((${#list[@]} + ${#alone[@]})) -gt 0 ] || return 0
-    ntl_values idle "$work/effect" >"$work/before"
+    ntl_values idle "$work/effect" | LC_ALL=C sort >"$work/before"
     NTL_KEEP_CONFIGURATION=$(ntl_values configuration "$work/request")
     if [ "${#list[@]}" -gt 0 ]; then "ntl_remove_$(ntl_backend)" "${list[@]}"; fi
     if [ "${#alone[@]}" -gt 0 ]; then "ntl_empty_$(ntl_backend)" "${alone[@]}"; fi
@@ -142,7 +142,8 @@ ntl_apply_effect() {
     ntl_has awk grep sort comm cat || return 0
     ntl_links_clean
     ntl_packages_table >"$work/table" 2>/dev/null || return 0
-    ntl_packages_effect "$work/table" </dev/null >"$work/after"
+    # Sans la liste des paquets de base, que le gestionnaire ne connaît pas : sudo, venu avec un métapaquet, partirait au prochain nettoyage.
+    NTL_BASE_PACKAGES='' ntl_packages_effect "$work/table" </dev/null >"$work/after"
     # Le métapaquet du noyau aussi : apt l'emporterait au prochain nettoyage, et le noyau n'aurait plus de mises à jour.
     mapfile -t idle < <(
         ntl_values idle "$work/after" | LC_ALL=C sort | LC_ALL=C comm -13 "$work/before" -

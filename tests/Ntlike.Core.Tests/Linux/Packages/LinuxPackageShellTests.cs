@@ -163,6 +163,30 @@ public class LinuxPackageShellTests
         Assert.Equal("[ancien]\nbaseurl=https://ancien.example\n", trial.Read("/depots/ancien.repo"));
     }
 
+    /// <summary>apt ne connaît pas les paquets de base de NTLike : sudo, venu avec un métapaquet retiré, partirait au prochain nettoyage du poste.</summary>
+    [Fact]
+    public void What_a_removed_metapackage_brought_stays_wanted()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string tools = """
+            NTL_FAMILY=debian
+            ntl_packages_table() {
+                [ -n "${gone:-}" ] || printf '%s\t%s\t1\tmetapackages\t%s\t\t\n' ubuntu-minimal '' sudo,rsyslog,ubuntu-pro-client ubuntu-pro-client a ''
+                printf '%s\ta\t1\t\t\t\t\n' rsyslog sudo
+                printf 'vlc\t\t1\t\tlibvlc5\t\t\nlibvlc5\ta\t1\t\t\t\t\n'
+            }
+            ntl_remove_debian() { gone=1; }
+            apt-mark() { echo "apt-mark $*" >&2; }
+
+            """;
+
+        Assert.Contains("apt-mark manual rsyslog sudo\n", Run(tools, "ntl_packages_remove remove ubuntu-pro-client"), StringComparison.Ordinal);
+    }
+
     /// <summary>Ce qui est venu avec le noyau repart ; ce que l'image avait, le noyau, le chargeur et ce que l'installeur a demandé par son nom restent.</summary>
     [Fact]
     public void What_the_installer_put_back_leaves_again()
