@@ -300,10 +300,56 @@ public sealed class PxeProbeTests
         var report = await new PxeProbe(new PxeProbeOptions { Clients = [PxeProbeClient.UefiX64] }, network).RunAsync();
 
         Assert.Equal(offer, Assert.Single(report.Offers));
-        var error = Assert.Single(report.Checks);
-        Assert.Equal(PxeCheckStatus.Error, error.Status);
-        Assert.Equal("proxyDHCP", error.Subject);
-        Assert.DoesNotContain("UDP 68", error.Message);
+        var error = Assert.Single(report.Checks, c => c is { Subject: "proxyDHCP", Status: PxeCheckStatus.Error });
+        Assert.Contains("10.0.0.7", error.Message);
+        Assert.DoesNotContain(report.Checks, c => c.Message.Contains("UDP 68", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_unreachable_proxy_does_not_hide_the_other_answers()
+    {
+        PxeOffer Silent(PxeProbeClient client, string server) => PxeTests.Offer(client, server, null, address: "0.0.0.0", vendorClass: "PXEClient");
+        var network = new FakeNetwork
+        {
+            Offers =
+            [
+                Bios(), X64(), Ipxe(),
+                Silent(PxeProbeClient.Bios, "10.9.0.7"), Silent(PxeProbeClient.UefiX64, "10.9.0.7"), Silent(PxeProbeClient.UefiX64, "10.9.0.8"),
+            ],
+            ProxyFailure = new SocketException((int)SocketError.NetworkUnreachable),
+            Files =
+            {
+                ["undionly.kkpxe"] = [1, 2, 3],
+                ["secureboot/snponly-shimx64.efi"] = PxeTests.Executable(0x8664),
+                ["default.ipxe"] = "#!ipxe\nchain http://10.0.0.5/fog/service/ipxe/boot.php\n"u8.ToArray(),
+            },
+            Pages = { ["http://10.0.0.5/fog/service/ipxe/boot.php"] = "#!ipxe\n"u8.ToArray() },
+        };
+        var said = new List<PxeCheck>();
+
+        var report = await new PxeProbe(new PxeProbeOptions(), network).RunAsync(new Relay(said.Add));
+
+        Assert.False(report.Succeeded);
+        Assert.Equal(said, report.Checks);
+        Assert.Equal(6, report.Offers.Count);
+        var errors = report.Checks.Where(c => c.Status == PxeCheckStatus.Error).ToList();
+        Assert.All(errors, e => Assert.Equal("proxyDHCP", e.Subject));
+        Assert.Equal(2, errors.Count);
+        Assert.Contains("10.9.0.7", errors[0].Message);
+        Assert.Contains("10.9.0.8", errors[1].Message);
+        Assert.Equal(
+            ["DHCP", "BIOS", "UEFI x64", "iPXE", "TFTP", "TFTP", "TFTP", "FOG"],
+            report.Checks.Where(c => c.Status == PxeCheckStatus.Ok).Select(c => c.Subject));
+    }
+
+    [Fact]
+    public async Task An_unsent_tftp_request_is_a_result()
+    {
+        // Le port 0 est refusé à l'envoi, comme une adresse sans route.
+        var result = await new PxeProbeNetwork { TftpPort = 0 }.ReadTftpAsync("127.0.0.1", "a.efi", TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.NotNull(result.Error);
     }
 
     [Fact]
@@ -394,6 +440,11 @@ public sealed class PxeProbeTests
                 // Arrêt demandé, ou certificat refusé par le diagnostic.
             }
         }
+    }
+
+    private sealed class Relay(Action<PxeCheck> report) : IProgress<PxeCheck>
+    {
+        public void Report(PxeCheck value) => report(value);
     }
 
     private sealed class FakeNetwork : IPxeProbeNetwork

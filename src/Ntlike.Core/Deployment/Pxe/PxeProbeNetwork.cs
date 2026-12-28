@@ -132,6 +132,19 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
     public async Task<PxeFileResult> ReadTftpAsync(string server, string file, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var result = new PxeFileResult($"tftp://{server}/{file.TrimStart('/')}");
+        try
+        {
+            return await ReadTftpAsync(result, server, file, timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SocketException ex)
+        {
+            // Aucune route vers ce serveur : les autres points restent vérifiés.
+            return result with { Error = ex.Message };
+        }
+    }
+
+    private async Task<PxeFileResult> ReadTftpAsync(PxeFileResult result, string server, string file, TimeSpan timeout, CancellationToken cancellationToken)
+    {
         var addresses = await ResolveAsync(server, cancellationToken).ConfigureAwait(false);
         if (addresses.Count == 0)
         {

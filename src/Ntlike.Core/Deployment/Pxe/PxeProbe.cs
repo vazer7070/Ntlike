@@ -168,11 +168,23 @@ public sealed class PxeProbe(PxeProbeOptions options, IPxeProbeNetwork? network 
         {
             var offers = await _network.DiscoverAsync(options.Clients, options.DhcpTimeout, cancellationToken).ConfigureAwait(false);
             all = offers.ToList();
+            var unreachable = new HashSet<IPAddress>();
             foreach (var proxy in offers.Where(o => o.Packet is { AnnouncesBootServer: true, BootFile: null } && !o.Client.Http))
             {
-                if (await _network.RequestBootServerAsync(proxy, TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false) is { } answer)
+                try
                 {
-                    all.Add(answer);
+                    if (await _network.RequestBootServerAsync(proxy, TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false) is { } answer)
+                    {
+                        all.Add(answer);
+                    }
+                }
+                catch (System.Net.Sockets.SocketException ex)
+                {
+                    // Ce serveur répond à chaque poste simulé : une ligne suffit, et les autres réponses comptent toujours.
+                    if (unreachable.Add(proxy.From))
+                    {
+                        Add([PxeDiagnostic.ProxyUnavailable(proxy.From, ex.Message)]);
+                    }
                 }
             }
         }
@@ -180,12 +192,6 @@ public sealed class PxeProbe(PxeProbeOptions options, IPxeProbeNetwork? network 
         {
             Add([PxeDiagnostic.InterfacesUnavailable(ex.Message)]);
             return new PxeReport(checks, all ?? []);
-        }
-        catch (System.Net.Sockets.SocketException ex) when (all is not null)
-        {
-            // Le DHCP a déjà répondu. Le problème concerne l’interrogation du serveur de démarrage.
-            Add([PxeDiagnostic.ProxyUnavailable(ex.Message)]);
-            return new PxeReport(checks, all);
         }
         catch (System.Net.Sockets.SocketException ex)
         {
