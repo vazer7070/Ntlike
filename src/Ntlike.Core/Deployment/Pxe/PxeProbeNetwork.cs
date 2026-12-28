@@ -143,7 +143,7 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
         var result = new PxeFileResult($"tftp://{server}/{file.TrimStart('/')}");
         try
         {
-            return await ReadTftpAsync(result, server, file, timeout, cancellationToken).ConfigureAwait(false);
+            return await ReadTftpAsync(result, server, file, content, timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (SocketException ex)
         {
@@ -152,7 +152,7 @@ public sealed class PxeProbeNetwork : IPxeProbeNetwork
         }
     }
 
-    private async Task<PxeFileResult> ReadTftpAsync(PxeFileResult result, string server, string file, TimeSpan timeout, CancellationToken cancellationToken)
+    private async Task<PxeFileResult> ReadTftpAsync(PxeFileResult result, string server, string file, Stream? content, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var addresses = await ResolveAsync(server, cancellationToken).ConfigureAwait(false);
         if (addresses.Count == 0)
