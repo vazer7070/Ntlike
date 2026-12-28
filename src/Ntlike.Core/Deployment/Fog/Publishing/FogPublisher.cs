@@ -70,9 +70,16 @@ public sealed partial class FogPublisher : IDisposable
     /// <summary>Nom de l'entrée de menu qui démarre l'inscription rapide.</summary>
     internal static string QuickRegistrationEntryName(FogRegistrationOptions registration) => "ntlike.reg." + registration.Slug.Trim();
 
+    /// <summary>Nom de l'entrée que FOG crée pour le profil d'inscription.</summary>
+    private static string ProfileEntryName(FogRegistrationOptions registration) => "fog.reg." + registration.Slug.Trim();
+
     /// <summary>Nom de l'entrée PXE créée pour le mode d'inscription du preset.</summary>
     internal static string RegistrationEntryName(FogRegistrationOptions registration) =>
-        UsesProfile(registration) ? "fog.reg." + registration.Slug.Trim() : QuickRegistrationEntryName(registration);
+        UsesProfile(registration) ? ProfileEntryName(registration) : QuickRegistrationEntryName(registration);
+
+    /// <summary>Entrée du même identifiant dans l'autre mode, laissée par un ancien modèle de nom.</summary>
+    private static string FormerRegistrationEntryName(FogRegistrationOptions registration) =>
+        UsesProfile(registration) ? QuickRegistrationEntryName(registration) : ProfileEntryName(registration);
 
     /// <summary>Un modèle numéroté passe par un profil d'inscription ; les autres, par l'inscription rapide de FOG.</summary>
     internal static bool UsesProfile(FogRegistrationOptions registration) => registration.NameMask.Contains('*', StringComparison.Ordinal);
@@ -920,6 +927,12 @@ public sealed partial class FogPublisher : IDisposable
                     return;
                 }
 
+                if (Fog.Registration.Enabled && Same(name, FormerRegistrationEntryName(Fog.Registration)))
+                {
+                    draft.Warnings.Add($"L'entrée de menu « {name} » vient de l'ancien modèle de nom : elle n'est plus choisie par défaut.");
+                    return;
+                }
+
                 await MakeDefaultAsync(draft, name, entry?.Id).ConfigureAwait(false);
             }
         }
@@ -930,7 +943,7 @@ public sealed partial class FogPublisher : IDisposable
         /// </summary>
         private async Task MakeDefaultAsync(Draft draft, string name, int? entryId)
         {
-            var entries = await Client.ListAllAsync<FogPxeMenuEntry>(FogClasses.PxeMenu, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false);
+            var entries = await MenuEntriesAsync().ConfigureAwait(false);
             var current = entries.Where(e => e.Default == true).MaxBy(e => e.Id ?? 0);
             var target = entries.FirstOrDefault(e => entryId is not null && e.Id == entryId);
             if (target is not null && current?.Id == target.Id && target.Parent is null or 0 && target?.Default == true)

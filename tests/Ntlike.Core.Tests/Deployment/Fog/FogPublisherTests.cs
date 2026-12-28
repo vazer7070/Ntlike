@@ -727,6 +727,100 @@ public sealed class FogPublisherTests : IDisposable
         Assert.False((await PublishAsync()).HasChanges);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedNameTemplate_LeavesNoOldEntryThatWipesUnknownHosts(bool startsWithProfile)
+    {
+        const string profile = "fog.reg.ntlike", quick = "ntlike.reg.ntlike";
+        var (before, after) = startsWithProfile ? ("SW-***", "SW-{SYSSERIAL}") : ("SW-{SYSSERIAL}", "SW-***");
+        var (oldEntry, newEntry) = startsWithProfile ? (profile, quick) : (quick, profile);
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = before;
+        Fog.Registration.DefaultForUnknownHosts = true;
+        await PublishAsync();
+        Assert.True((bool)_server.Named("pxemenuoptions", oldEntry)["default"]!);
+
+        Fog.Registration.NameMask = after;
+        Fog.Registration.DefaultForUnknownHosts = Fog.Registration.DeployImmediately = false;
+        _server.Writes.Clear();
+        var preview = (await PreviewAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration);
+        Assert.Empty(_server.Writes);
+        _server.Probes.Clear();
+        Assert.Empty((await CheckAsync()).Problems);
+        Assert.Contains("PUT pxemenuoptions/join", _server.Probes);
+        Assert.Contains(startsWithProfile ? "PUT regprofile/join" : "PUT setting/join", _server.Probes);
+        var published = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration);
+
+        Assert.Equal(preview.Changes, published.Changes);
+        Assert.Contains($"entrée « {oldEntry} » : masquée, plus par défaut", published.Changes.Select(c => c.ToString()));
+        Assert.Contains(published.Changes, c => startsWithProfile ? c is { Label: "ancien profil", After: "désactivé" } : c is { Label: "déploiement de l'inscription rapide", After: "non" });
+        var entry = _server.Named("pxemenuoptions", oldEntry);
+        Assert.Equal((false, FogPxeMenuVisibility.DoNotList), ((bool)entry["default"]!, (int)entry["regMenu"]!));
+        Assert.Equal(!startsWithProfile, (bool)Assert.Single(_server.All("regprofile"))["enabled"]!);
+        Assert.Equal("0", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
+        Assert.False((await PublishAsync()).HasChanges);
+
+        // Retour au premier modèle : son entrée reparaît, l'autre est masquée à son tour.
+        Fog.Registration.NameMask = before;
+        Assert.False((await PublishAsync()).HasFailures);
+        Assert.Equal(FogPxeMenuVisibility.NotRegistered, (int)_server.Named("pxemenuoptions", oldEntry)["regMenu"]!);
+        Assert.Equal(FogPxeMenuVisibility.DoNotList, (int)_server.Named("pxemenuoptions", newEntry)["regMenu"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task ChangedNameTemplate_KeepsTheQuickDeploymentThatAnotherPresetUses()
+    {
+        Fog.Registration.Enabled = true;
+        await PublishAsync();
+        Fog.Registration.Slug = "autre";
+        await PublishAsync();
+
+        Fog.Registration.NameMask = "PC-***";
+        Assert.False((await PublishAsync()).HasFailures);
+
+        Assert.Equal("1", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
+        Assert.Equal(FogPxeMenuVisibility.DoNotList, (int)_server.Named("pxemenuoptions", "ntlike.reg.autre")["regMenu"]!);
+        Assert.Equal(FogPxeMenuVisibility.NotRegistered, (int)_server.Named("pxemenuoptions", "ntlike.reg.ntlike")["regMenu"]!);
+    }
+
+    [Theory]
+    [InlineData("PC-***", "PC-{SYSSERIAL}", "fog.reg.ntlike")]
+    [InlineData("PC-{SYSSERIAL}", "PC-***", "ntlike.reg.ntlike")]
+    public async Task ChangedNameTemplate_DoesNotMakeTheOldEntryTheDefaultAgain(string before, string after, string entry)
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = before;
+        Fog.Menu.Enabled = true;
+        Fog.Menu.DefaultEntry = entry;
+        await PublishAsync();
+
+        Fog.Registration.NameMask = after;
+        var preview = (await PreviewAsync()).Items[^1];
+        var published = (await PublishAsync()).Items[^1];
+
+        Assert.Contains(entry, Assert.Single(published.Warnings), StringComparison.Ordinal);
+        Assert.Equal(preview.Warnings, published.Warnings);
+        Assert.False((bool)_server.Named("pxemenuoptions", entry)["default"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Theory]
+    [InlineData("GET regprofile", false)]
+    [InlineData("GET regprofile", true)]
+    public async Task QuickRegistration_NeedsTheProfilesOnlyWhenAnOldEntryExists(string denied, bool hasEntry)
+    {
+        _server.Denied.Add(denied);
+        Fog.Registration.Enabled = true;
+        if (hasEntry)
+        {
+            _server.Add("pxemenuoptions", new JsonObject { ["name"] = "fog.reg.ntlike", ["args"] = "mode=autoreg regprofile=ntlike", ["default"] = true, ["parent"] = 0 });
+        }
+
+        Assert.Equal(hasEntry, (await PublishAsync()).HasFailures);
+    }
+
     [Fact]
     public async Task DefaultEntry_WinsOverALaterOne()
     {

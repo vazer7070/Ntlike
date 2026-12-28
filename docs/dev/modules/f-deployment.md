@@ -331,7 +331,7 @@ annulation arrête tout.
 | Groupes | Créés s'ils manquent. Leurs hôtes reçoivent l'image, les snapins, les arguments du noyau et, avec `GroupActiveDirectory`, la jonction au domaine. Le mot de passe est renvoyé à tous les hôtes à chaque fois. |
 | Active Directory | Réglages `FOG_AD_DEFAULT_*`. Le mot de passe est renvoyé à chaque fois : FOG ne le restitue pas. Il compte comme une différence (« mot de passe envoyé »). |
 | WinPE | Envoyé par l'interface web, fichier par fichier selon son SHA-256, puis désigné par l'entrée de menu. |
-| Inscription | Nom avec `*` : profil d'inscription. Sinon (`{SYSSERIAL}`, `MAC`) : réglages `FOG_QUICKREG_*` et entrée `ntlike.reg.<identifiant>`. |
+| Inscription | Nom avec `*` : profil d'inscription. Sinon (`{SYSSERIAL}`, `MAC`) : réglages `FOG_QUICKREG_*` et entrée `ntlike.reg.<identifiant>`. L'entrée du même identifiant dans l'autre mode est masquée et n'est plus par défaut ; le profil est désactivé, ou `FOG_QUICKREG_IMG_WHEN_REG` arrêté si aucune autre entrée `ntlike.reg.*` ne l'emploie. |
 | Entrée par défaut | FOG retient celle du plus grand numéro parmi les entrées marquées : les suivantes sont démarquées, et l'entrée passe au menu principal. |
 | Menu | Réglages `FOG_PXE_MENU_*`, `FOG_NO_MENU` et méthodes de démarrage sur le disque. |
 

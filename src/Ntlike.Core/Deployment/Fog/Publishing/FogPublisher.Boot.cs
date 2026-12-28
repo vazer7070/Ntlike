@@ -137,8 +137,11 @@ public sealed partial class FogPublisher
             await EntryAsync(draft, definition, useMedia).ConfigureAwait(false);
         }
 
-        /// <summary>Crée l'entrée de menu ou met à jour ce que NTLike y écrit ; sa visibilité et son rang restent ceux du serveur.</summary>
-        private async Task<int?> EntryAsync(Draft draft, FogPxeMenuEntryDefinition definition, bool useMedia = false)
+        /// <summary>
+        /// Crée l'entrée de menu ou met à jour ce que NTLike y écrit ; sa visibilité et son rang restent ceux du serveur, sauf si
+        /// <paramref name="show"/> fait reparaître une entrée que NTLike a masquée.
+        /// </summary>
+        private async Task<int?> EntryAsync(Draft draft, FogPxeMenuEntryDefinition definition, bool useMedia = false, bool show = false)
         {
             if (definition.Validate() is { Count: > 0 } errors)
             {
@@ -203,6 +206,12 @@ public sealed partial class FogPublisher
                 changes["args"] = args;
             }
 
+            if (show && existing.RegMenu == FogPxeMenuVisibility.DoNotList)
+            {
+                draft.Changes.Add(new FogPublishChange("entrée de menu", "masquée", "visible"));
+                changes["regMenu"] = definition.RegMenu;
+            }
+
             if (changes.Count > 0 || (useMedia && definition.WinpeId is null))
             {
                 Needs(FogClasses.PxeMenu, FogRight.Edit);
@@ -225,6 +234,7 @@ public sealed partial class FogPublisher
             var name = string.IsNullOrWhiteSpace(options.Name) ? Preset.Name : options.Name.Trim();
             var mask = options.NameMask.Trim();
             CheckRegistration(draft);
+            await RetireQuickRegistrationAsync(draft).ConfigureAwait(false);
 
             var profiles = await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false);
             var existing = profiles.FirstOrDefault(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
@@ -358,7 +368,9 @@ public sealed partial class FogPublisher
             {
                 RequireSetting("FOG_QUICKREG_IMG_ID");
             }
-            else
+
+            var hadProfile = await RetireProfileAsync(draft).ConfigureAwait(false);
+            if (!options.DeployImmediately)
             {
                 await SwitchAsync(draft, "FOG_QUICKREG_IMG_WHEN_REG", "déploiement immédiat", false).ConfigureAwait(false);
             }
@@ -411,7 +423,8 @@ public sealed partial class FogPublisher
                         Description = string.IsNullOrWhiteSpace(options.Name) ? Preset.Name : options.Name.Trim(),
                         Args = "mode=autoreg",
                         RegMenu = FogPxeMenuVisibility.NotRegistered,
-                    }).ConfigureAwait(false);
+                    },
+                    show: hadProfile).ConfigureAwait(false);
             }
             else
             {
@@ -428,6 +441,95 @@ public sealed partial class FogPublisher
                 }
             }
         }
+
+        /// <summary>
+        /// Le modèle de nom n'a plus de numéro : le profil du même identifiant est désactivé, sinon son entrée effacerait encore des
+        /// postes. Vrai si ce profil existe.
+        /// </summary>
+        private async Task<bool> RetireProfileAsync(Draft draft)
+        {
+            var slug = draft.Name;
+            var entry = await RetireEntryAsync(draft).ConfigureAwait(false);
+            FogRegistrationProfile? profile = null;
+            try
+            {
+                profile = (await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false))
+                    .FirstOrDefault(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (FogApiException) when (entry is null)
+            {
+                // L'inscription rapide n'a pas besoin du droit de lire les profils.
+            }
+
+            if (profile is { Id: { } id } && profile.Enabled != false)
+            {
+                draft.Changes.Add(new FogPublishChange("ancien profil", "actif", "désactivé"));
+                Needs(FogClasses.RegistrationProfile, FogRight.Edit);
+                if (apply)
+                {
+                    await Client.UpdateAsync(FogClasses.RegistrationProfile, id, new FogRegistrationProfile { Enabled = false }, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return profile is not null;
+        }
+
+        /// <summary>
+        /// Le modèle de nom a maintenant un numéro : l'inscription rapide du même identifiant ne déploie plus, sauf si l'entrée d'un
+        /// autre preset l'emploie.
+        /// </summary>
+        private async Task RetireQuickRegistrationAsync(Draft draft)
+        {
+            var name = FormerRegistrationEntryName(Fog.Registration);
+            var entries = await MenuEntriesAsync().ConfigureAwait(false);
+            var isUsed = entries.Any(e => Same(e.Name, name) && IsActive(e));
+            var isShared = entries.Any(e => e.Name?.StartsWith("ntlike.reg.", StringComparison.OrdinalIgnoreCase) == true && !Same(e.Name, name) && IsActive(e));
+            if (isUsed && !isShared)
+            {
+                await SwitchAsync(draft, "FOG_QUICKREG_IMG_WHEN_REG", "déploiement de l'inscription rapide", false).ConfigureAwait(false);
+            }
+
+            await RetireEntryAsync(draft).ConfigureAwait(false);
+
+            static bool IsActive(FogPxeMenuEntry entry) => entry.Default == true || entry.RegMenu != FogPxeMenuVisibility.DoNotList;
+        }
+
+        /// <summary>Masque l'entrée de l'ancien modèle de nom, qui n'est plus l'entrée par défaut ; rend cette entrée si elle existe.</summary>
+        private async Task<FogPxeMenuEntry?> RetireEntryAsync(Draft draft)
+        {
+            var name = FormerRegistrationEntryName(Fog.Registration);
+            if (await Client.FindPxeMenuEntryAsync(name, cancellationToken).ConfigureAwait(false) is not { Id: { } id } entry)
+            {
+                return null;
+            }
+
+            var states = new List<string>();
+            if (entry.RegMenu != FogPxeMenuVisibility.DoNotList)
+            {
+                states.Add("masquée");
+            }
+
+            if (entry.Default == true)
+            {
+                states.Add("plus par défaut");
+            }
+
+            if (states.Count > 0)
+            {
+                draft.Changes.Add(new FogPublishChange($"entrée « {entry.Name} »", null, string.Join(", ", states)));
+                Needs(FogClasses.PxeMenu, FogRight.Edit);
+                if (apply)
+                {
+                    var changes = new JsonObject { ["default"] = false, ["regMenu"] = FogPxeMenuVisibility.DoNotList };
+                    await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, changes, cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return entry;
+        }
+
+        private Task<IReadOnlyList<FogPxeMenuEntry>> MenuEntriesAsync() =>
+            Client.ListAllAsync<FogPxeMenuEntry>(FogClasses.PxeMenu, new FogQuery { Length = 500 }, cancellationToken);
 
         private void CheckRegistration(Draft draft)
         {

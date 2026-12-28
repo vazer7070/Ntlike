@@ -222,8 +222,15 @@ internal sealed class FogServerModel : HttpMessageHandler
 
         if (method == HttpMethod.Put)
         {
+            var wasEnabled = IsOn(item["enabled"]);
             foreach (var (name, value) in JsonNode.Parse(body)!.AsObject())
             {
+                // Le compteur d'un profil enregistré n'avance que par les inscriptions (RegProfile::save).
+                if ((fogClass, name) == ("regprofile", "nextNumber"))
+                {
+                    continue;
+                }
+
                 // Seule une capture change ce numéro (Route::$serverOwnedFields).
                 if ((fogClass, name) == ("image", "generation") && value?.ToString() != item[name]?.ToString())
                 {
@@ -231,6 +238,11 @@ internal sealed class FogServerModel : HttpMessageHandler
                 }
 
                 item[name] = value?.DeepClone();
+            }
+
+            if (fogClass == "regprofile" && IsOn(item["enabled"]) != wasEnabled && All("pxemenuoptions").FirstOrDefault(e => e["id"]!.ToString() == item["menuID"]?.ToString()) is { } entry)
+            {
+                entry["regMenu"] = wasEnabled ? FogPxeMenuVisibility.DoNotList : FogPxeMenuVisibility.NotRegistered;
             }
 
             if (fogClass == "group" && item["imageID"] is { } image)
@@ -258,12 +270,22 @@ internal sealed class FogServerModel : HttpMessageHandler
         else if (fogClass == "regprofile")
         {
             ProfileGroups[id] = [];
-            if (created["manageMenu"] is JsonValue manage && manage.ToString() is "true" or "1")
+            if (IsOn(created["manageMenu"]))
             {
-                created["menuID"] = Add("pxemenuoptions", new JsonObject { ["name"] = "fog.reg." + created["slug"], ["description"] = created["name"]!.DeepClone(), ["default"] = false, ["parent"] = 20 });
+                created["menuID"] = Add("pxemenuoptions", new JsonObject
+                {
+                    ["name"] = "fog.reg." + created["slug"],
+                    ["description"] = created["name"]!.DeepClone(),
+                    ["args"] = "mode=autoreg regprofile=" + created["slug"],
+                    ["regMenu"] = IsOn(created["enabled"]) ? FogPxeMenuVisibility.NotRegistered : FogPxeMenuVisibility.DoNotList,
+                    ["default"] = false,
+                    ["parent"] = 20,
+                });
             }
         }
     }
+
+    private static bool IsOn(JsonNode? value) => value?.ToString() is "true" or "1";
 
     private HttpResponseMessage Join(string fogClass, JsonObject body)
     {
