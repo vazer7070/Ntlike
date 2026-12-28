@@ -136,6 +136,15 @@ public class FogArtifactsPlannerTests
         Assert.Contains("**Jonction au domaine : les postes déployés ne seront pas joints**", combined, StringComparison.Ordinal);
         Assert.Contains("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence", combined, StringComparison.Ordinal);
 
+        // Sans nom de repli, la jonction du fichier de réponses se fait aussi après l'installation.
+        var moved = Readme(p =>
+        {
+            (p.Domain.Mode, p.Domain.Domain, p.Domain.Username) = (DomainJoinMode.Unattend, "corp.contoso.local", "svc-join");
+            (p.Unattend.Enabled, p.Unattend.ComputerNameMode, p.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "PC-{SERIAL}");
+            p.Unattend.ComputerNameFallback = ComputerNameFallback.None;
+        });
+        Assert.Contains("**Jonction au domaine : les postes déployés ne seront pas joints**", moved, StringComparison.Ordinal);
+
         var kept = Readme(p => p.PostSetup.DeletePayloadWhenDone = false);
         Assert.Contains(@"supprimez `%SystemRoot%\Setup\NTLike\Scripts\PostSetup.ps1` de la machine de référence", kept, StringComparison.Ordinal);
     }

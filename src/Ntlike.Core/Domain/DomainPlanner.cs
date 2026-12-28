@@ -133,18 +133,20 @@ public static class DomainPlanner
         && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
         && ComputerNameRule.FromOptions(unattend) is not null;
 
+    /// <summary>Signalé par le plan, et par le fichier de réponses, qui peut être créé seul.</summary>
+    internal static ValidationIssue JoinMovedIssue { get; } =
+        new(IssueSeverity.Info, DomainIssueCodes.JoinMoved, "La jonction est faite après l'installation, sous le nom du modèle.")
+        {
+            Path = "domain.mode",
+            Detail = "Le fichier de réponses joindrait l'ordinateur avant que son adresse ou son numéro de série soit lu.",
+        };
+
     /// <summary>Ce que le nom change à la jonction choisie dans le preset.</summary>
     private static void PlanNameIssues(PlanContext context, DomainJoinOptions domain)
     {
         if (IsMovedToPostSetup(context.Preset.Unattend, context.Preset.Domain))
         {
-            PlanIssues.AddOnce(
-                context,
-                new ValidationIssue(IssueSeverity.Info, DomainIssueCodes.JoinMoved, "La jonction est faite après l'installation, sous le nom du modèle.")
-                {
-                    Path = "domain.mode",
-                    Detail = "Le fichier de réponses joindrait l'ordinateur avant que son adresse ou son numéro de série soit lu.",
-                });
+            PlanIssues.AddOnce(context, JoinMovedIssue);
         }
 
         if (domain.CheckExistingAccount && domain.Mode is not (DomainJoinMode.PostSetup or DomainJoinMode.None or DomainJoinMode.Workgroup))

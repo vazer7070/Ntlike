@@ -159,6 +159,7 @@ public static partial class PresetValidator
                 CheckFogNameMask(r.NameMask, root + "nameMask");
             }
 
+            CheckFogWindowsName(r, root + "nameMask");
             CheckFogGroups(r.Groups, root + "groups");
             var groups = Items(r.Groups).Count(g => Has(g.Item));
             if (Has(r.NameMask))
@@ -211,6 +212,30 @@ public static partial class PresetValidator
             }
         }
 
+        /// <summary>
+        /// Nom de l'inscription et nom de Windows. L'adresse seule (<c>MAC</c>) n'est pas un nom choisi, et un nom aléatoire sans nom de
+        /// repli est remplacé par celui de FOG : rien à comparer.
+        /// </summary>
+        private void CheckFogWindowsName(FogRegistrationOptions r, string path)
+        {
+            if (!Has(r.NameMask) || ComputerNameRule.FromPreset(P) is not { } windows
+                || r.NameMask.Trim().Equals("MAC", StringComparison.OrdinalIgnoreCase)
+                || (FogRegistrationPlugin.UsesWindowsTokens(r.NameMask) && FogRegistrationPlugin.MaskError(r) is not null)
+                || (windows.TakesNameOfFog && FogWindowsHost.IsRequested(P))
+                || windows.Pattern.Equals(r.NameMask.Trim().Replace("{SYSSERIAL}", "{SERIAL}", StringComparison.OrdinalIgnoreCase), StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var waits = windows.IsStrict && FogWindowsHost.IsRequested(P) && Domain.DomainPlanner.EffectiveJoin(P.Unattend, P.Domain).Mode == DomainJoinMode.PostSetup;
+            FogWarning(
+                "NTL-FOG-042",
+                path,
+                "FOG et Windows ne donnent pas le même nom au poste.",
+                $"Inscription : {Show(r.NameMask)} ; fichier de réponses : {Show(windows.Pattern)}."
+                    + (waits ? " L'ordinateur ne rejoindra pas le domaine tant que les noms diffèrent." : string.Empty));
+        }
+
         /// <summary>Extension d'inscription : modèle de nom, installation, domaine et disque.</summary>
         private void CheckFogPlugin(FogRegistrationOptions r, FogRegistrationPluginOptions plugin)
         {
@@ -229,14 +254,6 @@ public static partial class PresetValidator
                 if (FogRegistrationPlugin.MaskError(r) is { } problem)
                 {
                     FogError("NTL-FOG-041", root + "nameMask", problem);
-                }
-                else if (ComputerNameRule.FromPreset(P) is { } windows && !windows.Pattern.Equals(r.NameMask.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    FogWarning(
-                        "NTL-FOG-042",
-                        root + "nameMask",
-                        "FOG et Windows ne donnent pas le même nom au poste.",
-                        $"Inscription : {Show(r.NameMask)} ; fichier de réponses : {Show(windows.Pattern)}.");
                 }
             }
 

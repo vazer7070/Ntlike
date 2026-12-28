@@ -45,6 +45,23 @@ public sealed class UnattendCommandTests : IDisposable
         Assert.DoesNotContain(UnattendPassword.Encode(TestPresets.AccountPassword), result.Errors);
     }
 
+    /// <summary>Le fichier seul ne joint pas l'ordinateur : la commande le dit.</summary>
+    [Fact]
+    public void A_join_moved_after_the_installation_is_said()
+    {
+        var preset = TestPresets.WithSecrets();
+        preset.Domain.Mode = DomainJoinMode.Unattend;
+        (preset.Unattend.ComputerNameMode, preset.Unattend.ComputerName) = (ComputerNameMode.Pattern, "UC{MAC:12}");
+        preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
+
+        var result = _host.Run("unattend", "generate", _directory.Save(preset));
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.DoesNotContain("UnattendedJoin", result.Output);
+        Assert.Contains("NTL-DOM-037", result.Errors);
+        Assert.Contains("ajoutés à l'image par « ntlike build »", result.Errors);
+    }
+
     /// <summary>La carte y est quand Windows joint le domaine avant tout script ; sinon, le script de l'image la règle seul.</summary>
     [Theory]
     [InlineData(DomainJoinMode.Unattend, true)]

@@ -97,6 +97,25 @@ public sealed class PresetSummaryTests
         Assert.Equal(expected, lines.Any(l => l.StartsWith("Lancement : ", StringComparison.Ordinal)));
     }
 
+    /// <summary>Sans nom de repli, la jonction du fichier de réponses se fait après l'installation, sauf avec un compte créé à l'avance.</summary>
+    [Theory]
+    [InlineData(ComputerNameFallback.None, false, "Jonction après l'installation : corp.contoso.local", "Sans nom calculé, le poste n'est ni renommé ni joint au domaine")]
+    [InlineData(ComputerNameFallback.None, true, "Jonction par le fichier de réponses : corp.contoso.local", "Sans nom calculé, le poste n'est pas renommé")]
+    [InlineData(ComputerNameFallback.OtherIdentifier, false, "Jonction par le fichier de réponses : corp.contoso.local", null)]
+    public void The_join_is_the_one_that_is_made(ComputerNameFallback fallback, bool unsecure, string join, string? without)
+    {
+        var preset = new Preset();
+        (preset.Unattend.Enabled, preset.Unattend.ComputerNameMode, preset.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "UC{MAC:12}");
+        preset.Unattend.ComputerNameFallback = fallback;
+        (preset.Domain.Mode, preset.Domain.Domain, preset.Domain.UnsecureJoin) = (DomainJoinMode.Unattend, "corp.contoso.local", unsecure);
+
+        var lines = PresetSummary.Describe(preset).SelectMany(s => s.Groups).Select(g => g.Title).ToList();
+
+        Assert.Contains(join, lines);
+        Assert.Equal(without, lines.SingleOrDefault(l => l.StartsWith("Sans nom calculé", StringComparison.Ordinal)));
+        Assert.Equal(join.Contains("après", StringComparison.Ordinal), lines.Any(l => l.StartsWith("Lancement : ", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Every_section_appears_when_everything_is_active()
     {

@@ -282,6 +282,73 @@ public class PresetValidatorTests
         Assert.Equal(expected, PresetValidator.Validate(preset).Select(i => i.Code).Where(c => c is "NTL-FOG-123" or "NTL-FOG-124"));
     }
 
+    /// <summary>Sans nom de repli, la jonction du fichier de réponses est faite après l'installation : mêmes conséquences.</summary>
+    [Theory]
+    [InlineData(ComputerNameFallback.None, true)]
+    [InlineData(ComputerNameFallback.OtherIdentifier, false)]
+    public void A_join_moved_after_the_installation_is_checked_as_one(ComputerNameFallback fallback, bool moved)
+    {
+        var preset = StrictJoin(fallback);
+        preset.Unattend.EmbedInImage = false;
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.GenerateCaptureKit = true;
+        preset.Deployment.Wds.Enabled = true;
+        preset.Deployment.Wds.ImportInstallImage = true;
+
+        var codes = PresetValidator.Validate(preset).Select(i => i.Code).ToList();
+
+        Assert.Equal(moved, codes.Contains("NTL-FOG-123"));
+        Assert.Equal(moved, codes.Contains("NTL-WDS-110"));
+    }
+
+    [Theory]
+    [InlineData(ComputerNameFallback.None, false, "Sans elle, le poste n'est ni renommé ni joint.")]
+    [InlineData(ComputerNameFallback.None, true, "Sans elle, le poste n'est pas renommé.")]
+    [InlineData(ComputerNameFallback.OtherIdentifier, false, "Sans elle, le nom vient de la carte filaire intégrée.")]
+    public void The_missing_address_of_FOG_says_what_the_computer_becomes(ComputerNameFallback fallback, bool unsecure, string detail)
+    {
+        var preset = StrictJoin(fallback);
+        preset.Unattend.ComputerNameAddress = ComputerNameAddress.FogHost;
+        preset.Domain.UnsecureJoin = unsecure;
+
+        Assert.Equal(detail, PresetValidator.Validate(preset).Single(i => i.Code == "NTL-UNATT-155").Detail);
+    }
+
+    /// <summary>Le nom de l'inscription compte avec ou sans extension ; l'adresse seule n'est pas un nom choisi.</summary>
+    [Theory]
+    [InlineData("PC-{SYSSERIAL}", "PC-{SERIAL}", false)]
+    [InlineData("PC-{SYSSERIAL}", "UC{MAC:12}", true)]
+    [InlineData("PC-***", "UC{MAC:12}", true)]
+    [InlineData("mac", "UC{MAC:12}", false)]
+    [InlineData("PC-***", "PC-{RANDOM:6}", false)]
+    public void FOG_and_Windows_must_give_the_same_name(string mask, string pattern, bool reported)
+    {
+        var preset = StrictJoin(ComputerNameFallback.None);
+        preset.Unattend.ComputerName = pattern;
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.Publish.Enabled = true;
+        preset.Deployment.Fog.Registration.Enabled = true;
+        preset.Deployment.Fog.Registration.NameMask = mask;
+
+        var issue = PresetValidator.Validate(preset).SingleOrDefault(i => i.Code == "NTL-FOG-042");
+
+        Assert.Equal(reported, issue is not null);
+        if (reported)
+        {
+            Assert.Contains("L'ordinateur ne rejoindra pas le domaine tant que les noms diffèrent.", issue!.Detail, StringComparison.Ordinal);
+        }
+    }
+
+    private static Preset StrictJoin(ComputerNameFallback fallback)
+    {
+        var preset = new Preset();
+        (preset.Unattend.Enabled, preset.Unattend.ComputerNameMode, preset.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "UC{MAC:12}");
+        preset.Unattend.ComputerNameFallback = fallback;
+        (preset.Domain.Mode, preset.Domain.Domain, preset.Domain.Username) = (DomainJoinMode.Unattend, "corp.contoso.local", "svc-join");
+        preset.Domain.Password = SecretValue.PromptAtBuild("Jonction");
+        return preset;
+    }
+
     [Fact]
     public void Validate_RandomNameWithAsterisk_IsAccepted()
     {

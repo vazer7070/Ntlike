@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Domain;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -176,7 +177,7 @@ internal static class FogArtifactsPlanner
             s.Append("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence.\n");
         }
 
-        if (preset.Domain.Mode == DomainJoinMode.PostSetup)
+        if (DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain).Mode == DomainJoinMode.PostSetup)
         {
             s.Append("- **Jonction au domaine : les postes déployés ne seront pas joints** par la post-installation ; choisissez le client FOG ou le fichier de réponses.\n");
         }
