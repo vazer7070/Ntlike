@@ -65,7 +65,7 @@ public sealed partial class UnattendGenerator
 
         // La règle du disque applique l'image sans l'installation de Windows : la passe windowsPE ne règle alors rien.
         var bySetup = scenario == UnattendScenario.MediaInstall && s.SetupDisk is null;
-        if (!bySetup && s.UserProductKey is { } productKey)
+        if (!bySetup && (s.SetupDisk is null ? s.UserProductKey : s.MediaProductKey) is { } productKey)
         {
             shell.Add(Text("ProductKey", productKey));
         }

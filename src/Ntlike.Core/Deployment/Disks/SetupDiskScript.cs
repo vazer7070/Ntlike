@@ -20,6 +20,12 @@ internal sealed record SetupDiskSettings
     /// <summary>Nom de l'édition, si l'index n'est pas connu. Sans l'un ni l'autre, une image à plusieurs éditions la demande.</summary>
     public string? ImageName { get; init; }
 
+    /// <summary>
+    /// Valeurs <c>EditionID</c> de l'édition voulue, d'après la clé ou <c>ei.cfg</c>, quand ni l'index ni le nom ne la désignent : la
+    /// seule édition de l'image qui en porte une est installée.
+    /// </summary>
+    public IReadOnlyList<string> EditionIds { get; init; } = [];
+
     /// <summary>Clavier du poste (ex. <c>040c:0000040c</c>).</summary>
     public string? InputLocale { get; init; }
 
@@ -163,10 +169,17 @@ internal static class SetupDiskScript
         foreach (var path in drivers)
         {
             s.Line("if exist \"" + path + "\\\" dism /Image:W:\\ /Add-Driver /Driver:\"" + path + "\" /Recurse /LogPath:\"%NTL_WORK%\\dism-drivers.log\"");
+            s.Line("if exist \"" + path + "\\\" " + Failed + "call :ntl_log \"AVERTISSEMENT : des pilotes n'ont pas pu etre ajoutes, voir dism-drivers.log.\"");
         }
 
-        s.Line("if exist \"%NTL_SRC%\\sources\\$OEM$\\$$\\\" robocopy \"%NTL_SRC%\\sources\\$OEM$\\$$\" W:\\Windows /E /R:1 /W:1 >>\"%NTL_LOG%\"");
-        s.Line("if exist \"%NTL_SRC%\\sources\\$OEM$\\$1\\\" robocopy \"%NTL_SRC%\\sources\\$OEM$\\$1\" W:\\ /E /R:1 /W:1 >>\"%NTL_LOG%\"");
+        foreach (var (folder, target) in new[] { ("$$", "W:\\Windows"), ("$1", "W:\\") })
+        {
+            // robocopy rend 8 ou plus si un fichier n'a pas été copié, 1 à 7 sinon.
+            var source = "%NTL_SRC%\\sources\\$OEM$\\" + folder;
+            s.Line("if exist \"" + source + "\\\" robocopy \"" + source + "\" " + target + " /E /R:1 /W:1 >>\"%NTL_LOG%\"");
+            s.Line("if exist \"" + source + "\\\" if %ERRORLEVEL% GEQ 8 call :ntl_log \"AVERTISSEMENT : des fichiers de sources\\$OEM$\\" + folder + " n'ont pas ete copies.\"");
+        }
+
         s.Line("if not exist W:\\Windows\\Panther md W:\\Windows\\Panther");
         s.Line("copy /y \"%NTL_XML%\" W:\\Windows\\Panther\\unattend.xml >nul");
         s.Line(Failed + "goto ntl_failed");
@@ -227,6 +240,18 @@ internal static class SetupDiskScript
         s.Line("set \"NTL_SWM=\"");
         s.Line("if /i \"%NTL_FOUND:~-4%\"==\".swm\" set \"NTL_SWM=%~1\\sources\\install*.swm\"");
         s.Line("goto :eof");
+        if (AsksByEditionId(settings))
+        {
+            s.Line(":ntl_match");
+            s.Line("for /f \"tokens=2 delims=: \" %%E in ('dism /English /Get-ImageInfo /ImageFile:\"%NTL_IMAGE%\" /Index:%~1 ^| find \"Edition : \"') do for %%K in ("
+                + string.Join(' ', SafeIds(settings)) + ") do if /i \"%%E\"==\"%%K\" call :ntl_matched %~1");
+            s.Line("goto :eof");
+            s.Line(":ntl_matched");
+            s.Line("set /a NTL_MATCH+=1");
+            s.Line("set NTL_EDITION=/Index:%~1");
+            s.Line("goto :eof");
+        }
+
         s.Line(":ntl_log");
         s.Line("echo %~1");
         s.Line(">>\"%NTL_LOG%\" echo [%date% %time%] %~1");
@@ -257,6 +282,14 @@ internal static class SetupDiskScript
         s.Line("set NTL_EDITION=/Index:1");
         s.Line(Info + " /Index:2 >nul");
         s.Line(Failed + "goto ntl_edition_done");
+        if (AsksByEditionId(settings))
+        {
+            s.Line("set /a NTL_MATCH=0");
+            s.Line("for /f \"tokens=2 delims=: \" %%N in ('dism /English /Get-ImageInfo /ImageFile:\"%NTL_IMAGE%\" ^| find \"Index : \"') do call :ntl_match %%N");
+            s.Line("call :ntl_log \"Edition " + string.Join(" ou ", SafeIds(settings)) + " : %NTL_MATCH% dans l'image\"");
+            s.Line("if \"%NTL_MATCH%\"==\"1\" goto ntl_edition_done");
+        }
+
         s.Line(Info);
         s.Line("set \"NTL_CHOICE=\"");
         s.Line("set /p \"NTL_CHOICE=Index de l'edition a installer, Entree pour laisser faire l'installation de Windows : \"");
@@ -267,6 +300,10 @@ internal static class SetupDiskScript
         s.Line(Failed + "goto ntl_no_edition");
         s.Line(":ntl_edition_done");
     }
+
+    private static bool AsksByEditionId(SetupDiskSettings settings) => settings.ImageIndex is null && !IsSafeName(settings.ImageName) && SafeIds(settings).Count > 0;
+
+    private static List<string> SafeIds(SetupDiskSettings settings) => settings.EditionIds.Where(IsSafeId).ToList();
 
     /// <summary>Seul un disque désigné avec certitude est effacé.</summary>
     private static void AppendDisk(NetworkKitScripts.CmdBuilder s, SetupDiskSettings settings)
@@ -289,7 +326,9 @@ internal static class SetupDiskScript
     }
 
     /// <summary>Le nom passe tel quel dans un script ASCII ; sinon, l'édition est demandée.</summary>
-    private static bool IsSafeName(string? name) => !string.IsNullOrWhiteSpace(name) && name.All(c => c is >= ' ' and <= '~' and not ('"' or '%' or '^' or '!'));
+    internal static bool IsSafeName(string? name) => !string.IsNullOrWhiteSpace(name) && name.All(c => c is >= ' ' and <= '~' and not ('"' or '%' or '^' or '!'));
+
+    internal static bool IsSafeId(string id) => id.Length > 0 && id.All(char.IsAsciiLetterOrDigit);
 
     private static bool IsSafePath(string path) => path.Length > 0 && !path.EndsWith('\\') && path.All(c => c is >= ' ' and <= '~' and not '"');
 }

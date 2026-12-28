@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Presets;
 using static Ntlike.Core.Unattend.UnattendXml;
 
@@ -119,15 +118,7 @@ internal static class UnattendDiskLayout
                 detail: "Échecs de DiskConfiguration et InstallTo signalés pour des fichiers acceptés en 23H2.");
         }
 
-        if (rule)
-        {
-            issues.Info(
-                UnattendIssueCodes.DiskRuleScript,
-                "Un script choisit le disque et installe Windows ; dans le doute, l'installation de Windows le demande.",
-                "unattend.targetDisk",
-                detail: "Disque : " + TargetDiskText.Describe(options.TargetDisk, options.DiskId) + ". Motif du choix : C:\\Windows\\Logs\\NTLike\\deploy.log.");
-        }
-        else
+        if (!rule)
         {
             issues.Info(
                 UnattendIssueCodes.DiskIdNotStable,

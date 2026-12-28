@@ -667,7 +667,10 @@ La même règle, `targetDisk`, sert au fichier de réponses (`unattend`), au kit
   une taille ou un modèle illisible : NTLike demande au lieu de choisir.
 - **Fichier de réponses** : avec `number` seul, l'installation de Windows partitionne le disque `diskId`, comme avant. Avec une autre
   règle, un script du fichier de réponses choisit le disque, le partitionne et y applique l'image. S'il ne peut pas trancher, l'écran
-  de choix du disque s'ouvre et rien n'est effacé. Le client WDS ne sait pas lancer ce script : le disque s'y choisit sur le poste
+  de choix du disque s'ouvre et rien n'est effacé. L'édition vient de `editionIndex` ou `editionName`, sinon de la clé, puis de
+  `media.editionConfig` ; à défaut, le poste la demande. Les réglages d'installation d'un fragment windowsPE sont alors sans effet
+  (`NTL-UNATT-099`). Sans WinPE-StorageWMI, absent des supports Windows, un SSD SATA n'est pas reconnu et le numéro de série d'un NVMe
+  peut différer (`NTL-UNATT-098`). Le client WDS ne sait pas lancer ce script : le disque s'y choisit sur le poste
   (`NTL-UNATT-095`).
 - **FOG** : la règle est écrite dans la fiche de chaque hôte (`smallsize=1`, `largesize=1`, `diskselect=multi` ou disque principal) ;
   FOG ne lit pas ces réglages sur un groupe au démarrage. Ce qu'il ne sait pas appliquer est signalé (`NTL-FOG-071`).
@@ -1044,7 +1047,8 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
 - Sans `confirmBeforeWipe`, le disque que la règle désigne est effacé sans question. Si elle n'en désigne aucun avec certitude,
   si le disque est en lecture seule, hors ligne, membre d'un ensemble de disques ou trop petit pour l'image, le poste affiche ses
   disques, le motif, et l'opérateur tape le numéro du disque à effacer.
-- Lire les disques demande `WinPE-WMI`, `WinPE-Scripting` et, sans confirmation, `WinPE-StorageWMI`, que NTLike ajoute au WinPE de
+- Lire les disques demande `WinPE-WMI`, `WinPE-Scripting` et, sans confirmation ou pour reconnaître un SSD, un numéro de série ou des
+  partitions à garder, `WinPE-StorageWMI`, que NTLike ajoute au WinPE de
   l'ADK. Avec le boot.wim du support, le kit demande le disque sur le poste s'il ne peut pas lire ce qu'il lui faut
   (`NTL-NET-028`, `NTL-NET-029`).
 - `X:\NTLike\deploy.log`, copié dans `C:\Windows\Logs\NTLike` du poste, liste chaque disque vu (numéro, modèle, taille, bus, numéro

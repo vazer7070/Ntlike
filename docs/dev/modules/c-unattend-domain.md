@@ -181,7 +181,11 @@ les passes effectivement écrites.
   `urn:ntlike:setup` (`install.cmd`, `disks.vbs`, `layout.txt`), que les dernières commandes windowsPE extraient et lancent. `install.cmd`
   contrôle support, édition et micrologiciel avant tout effacement, puis fait le travail de l'installation : partitions, image, pilotes,
   `$OEM$`, `Panther\unattend.xml`, Windows RE, démarrage. Le moindre doute rend la main à l'installation, dont la page des disques s'ouvre
-  (NTL-UNATT-097). Un fragment qui décrit déjà le disque l'emporte (NTL-UNATT-096). Le client WDS n'exécute pas ces commandes : le disque s'y choisit sur le poste (NTL-UNATT-095).
+  (NTL-UNATT-097). L'édition est celle de l'index ou du nom choisi, sinon la seule de l'image que désigne la clé, puis `ei.cfg` ; sinon le
+  poste la demande. La clé (preset, `PID.txt`, GVLK d'un serveur) est aussi écrite en specialize, puisque l'installation ne la pose pas. Les
+  commandes du script passent après celles des fragments windowsPE, dont les autres réglages d'installation restent sans effet
+  (NTL-UNATT-099). Sans WinPE-StorageWMI, absent du boot.wim, `disks.vbs` lit les types de partitions par `diskpart` ; un SSD SATA et le
+  numéro de série d'un NVMe lui échappent (NTL-UNATT-098). Un fragment qui décrit déjà le disque l'emporte (NTL-UNATT-096). Le client WDS n'exécute pas ces commandes : le disque s'y choisit sur le poste (NTL-UNATT-095).
 
 ### 3.6 Commandes
 
@@ -520,6 +524,8 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 | 095 | Avertissement | Règle de disque et fichier du client WDS : le disque est choisi sur le poste. |
 | 096 | Avertissement | Règle de disque sans effet : un fragment décrit déjà le disque. |
 | 097 | Info | Règle de disque : un script choisit le disque et installe Windows. |
+| 098 | Avertissement | Règle de disque qui demande WinPE-StorageWMI (SSD, numéro de série), absent du boot.wim. |
+| 099 | Avertissement | Fragment windowsPE dont des réglages sont sans effet avec la règle de disque. |
 
 ### 8.2 `NTL-DOM-*`
 

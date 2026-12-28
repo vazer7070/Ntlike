@@ -61,6 +61,12 @@ public static class UnattendIssueCodes
     /// <summary>Un script du fichier de réponses installe Windows sur le disque que la règle choisit.</summary>
     public const string DiskRuleScript = "NTL-UNATT-097";
 
+    /// <summary>La règle du disque demande WinPE-StorageWMI, que le boot.wim des supports n'a pas.</summary>
+    public const string DiskRuleNeedsStorage = "NTL-UNATT-098";
+
+    /// <summary>Réglages d'un fragment windowsPE que la règle du disque n'applique pas.</summary>
+    public const string DiskRuleIgnoresFragment = "NTL-UNATT-099";
+
     // ----- Langue, région, fuseau -----
     public const string LanguageInvalid = "NTL-UNATT-050";
     public const string LanguageUnknown = "NTL-UNATT-051";

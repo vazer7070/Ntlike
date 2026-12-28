@@ -49,6 +49,10 @@ public sealed partial class UnattendGenerator
         private (string Key, string Value)? _edition;
         private bool _productKeyResolved;
         private string? _productKey;
+        private bool _setupKeyResolved;
+        private string? _setupKey;
+        private bool _mediaKeyResolved;
+        private string? _mediaKey;
 
         public GenerationState(UnattendRequest request)
         {
@@ -141,11 +145,44 @@ public sealed partial class UnattendGenerator
             {
                 if (!_productKeyResolved)
                 {
-                    _productKey = ResolveUserProductKey();
+                    _productKey = ResolveProductKey(Options.ProductKey, "unattend.productKey");
                     _productKeyResolved = true;
                 }
 
                 return _productKey;
+            }
+        }
+
+        /// <summary>Clé écrite dans <c>PID.txt</c>, que l'installation de Windows lit sur le support (null = aucune ou invalide).</summary>
+        public string? SetupProductKey
+        {
+            get
+            {
+                if (!_setupKeyResolved)
+                {
+                    _setupKey = ResolveProductKey(Request.Media?.SetupProductKey, "media.setupProductKey");
+                    _setupKeyResolved = true;
+                }
+
+                return _setupKey;
+            }
+        }
+
+        /// <summary>
+        /// Clé d'une installation depuis un support : celle du fichier de réponses ; celle de <c>PID.txt</c> si la règle du disque prend la
+        /// place de l'installation de Windows ; sinon la clé KMS publiée (GVLK) d'une édition serveur sélectionnée.
+        /// </summary>
+        public string? MediaProductKey
+        {
+            get
+            {
+                if (!_mediaKeyResolved)
+                {
+                    _mediaKey = UserProductKey ?? (SetupDisk is null ? null : SetupProductKey) ?? ResolveGvlk();
+                    _mediaKeyResolved = true;
+                }
+
+                return _mediaKey;
             }
         }
 
@@ -463,9 +500,22 @@ public sealed partial class UnattendGenerator
             return string.IsNullOrWhiteSpace(name) ? null : ("/IMAGE/NAME", name.Trim());
         }
 
-        private string? ResolveUserProductKey()
+        private string? ResolveGvlk()
         {
-            var raw = Options.ProductKey;
+            if (!Options.AutoProductKey || EditionSelection is null || !IsServer || ProductKeyCatalog.FindGvlk(EditionId, TargetBuild) is not { } gvlk)
+            {
+                return null;
+            }
+
+            Issues.Info(
+                UnattendIssueCodes.GenericKeyInserted,
+                $"Clé KMS publique ajoutée pour {ShortText.Quote(gvlk.Name)} : activez par un serveur KMS ou avec votre clé.",
+                "unattend.productKey");
+            return gvlk.Key;
+        }
+
+        private string? ResolveProductKey(string? raw, string path)
+        {
             if (string.IsNullOrWhiteSpace(raw))
             {
                 return null;
@@ -473,7 +523,7 @@ public sealed partial class UnattendGenerator
 
             if (UnattendValidation.CheckProductKey(raw) is { } error)
             {
-                Issues.Error(UnattendIssueCodes.ProductKeyInvalid, $"Clé de produit invalide : {error}.", "unattend.productKey");
+                Issues.Error(UnattendIssueCodes.ProductKeyInvalid, $"Clé de produit invalide : {error}.", path);
                 return null;
             }
 
@@ -500,7 +550,7 @@ public sealed partial class UnattendGenerator
                 Issues.Warn(
                     UnattendIssueCodes.ProductKeyEditionMismatch,
                     $"La clé de produit est celle de {ShortText.Quote(entry.Name)}, pas de l'édition traitée ({editionId}).",
-                    "unattend.productKey");
+                    path);
             }
 
             return key;

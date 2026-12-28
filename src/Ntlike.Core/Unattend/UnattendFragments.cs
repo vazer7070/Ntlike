@@ -285,11 +285,33 @@ public sealed partial class UnattendGenerator
             {
                 var target = state.FragmentTarget(component.Pass, component.Name, component.Architecture, component.Element);
                 UnattendFragments.Merge(target, component.Element);
+                WarnIgnoredByDiskRule(state, component, path);
                 if (AnswerFileSecretScan.Find(component.Element.ToString()) != AnswerFileSecrets.None)
                 {
                     state.MarkSecret();
                 }
             }
+        }
+    }
+
+    /// <summary>Réglages de l'installation de Windows encore appliqués quand la règle du disque prend sa place : l'environnement de WinPE.</summary>
+    private static readonly string[] AppliedBeforeDiskRule = ["RunSynchronous", "RunAsynchronous", "Display", "EnableFirewall", "EnableNetwork", "LogPath", "PageFile"];
+
+    private static void WarnIgnoredByDiskRule(GenerationState state, FragmentComponent component, string path)
+    {
+        if (state.SetupDisk is null || component.Pass != WindowsPEPass || !component.Name.Equals("Microsoft-Windows-Setup", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var ignored = component.Element.Elements().Select(e => e.Name.LocalName).Except(AppliedBeforeDiskRule, StringComparer.Ordinal).ToList();
+        if (ignored.Count > 0)
+        {
+            state.Issues.Warn(
+                UnattendIssueCodes.DiskRuleIgnoresFragment,
+                $"Réglage avancé sans effet avec la règle du disque : {ShortText.Cut(string.Join(", ", ignored), 50)}.",
+                path + ".xml",
+                detail: "Le script applique l'image à la place de l'installation de Windows. Avec un disque par numéro, elle lit ces réglages.");
         }
     }
 
