@@ -7,11 +7,14 @@ public sealed class LinuxDirectoryScriptTests
 {
     private const string Sssd = "/etc/sssd/sssd.conf";
 
+    /// <summary>Sans être administrateur, le propriétaire d'un fichier ne se change pas.</summary>
+    private const string OrdinaryAccount = "NTL_DIR=/absent; chown() { :; }";
+
     [NonWindowsFact]
     public void TheLdapSectionIsWrittenAndStaysPrivate()
     {
         using var trial = new LinuxStepTrial().WithFile(Sssd, "[sssd]\nservices = nss\n[domain/ancien]\nid_provider = files\n");
-        trial.InRoot("NTL_DIR=/absent", """
+        trial.InRoot(OrdinaryAccount, """
             for i in 1 2; do
                 ntl_domain directory=ldap name=exemple.lan domain=exemple.lan 'uri=ldap://a.exemple.lan, ldaps://b' base=dc=exemple,dc=lan schema=rfc2307bis signIn=ldap bind=cn=lecture,dc=exemple,dc=lan \
                     startTls=1 trust=1 short=1 offline=1 sudo=1 ssh=1 allow=user:alice 'allow=group:Postes Linux' 'line=ldap_page_size = 500' 'line=[nss]' 'line=filter_users = root'
@@ -37,7 +40,7 @@ public sealed class LinuxDirectoryScriptTests
     public void AnAnonymousClearLdapReadsWithoutPassword()
     {
         using var trial = new LinuxStepTrial().WithFile("/etc/systemd/system/sssd-nss.socket.wants/sssd-nss.socket");
-        trial.InRoot("NTL_DIR=/absent", """
+        trial.InRoot(OrdinaryAccount, """
             ntl_domain directory=ldap name=ldap uri=ldap://10.0.0.2 base=o=exemple schema=ad signIn=krb5 realm=EXEMPLE.LAN server=kdc 'filter=(uid=a*)'
             ntl_ldap_sssd
             """);
@@ -58,7 +61,7 @@ public sealed class LinuxDirectoryScriptTests
     public void KerberosNeedsNoDnsDomain()
     {
         using var trial = new LinuxStepTrial();
-        trial.InRoot("NTL_DIR=/absent", """
+        trial.InRoot(OrdinaryAccount, """
             set -u
             ntl_domain directory=ldap name=ldap uri=ldap://10.0.0.2 base=o=exemple schema=rfc2307 signIn=ldap
             ntl_ldap_sssd

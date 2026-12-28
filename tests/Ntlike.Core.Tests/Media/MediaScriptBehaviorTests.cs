@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -546,11 +547,14 @@ public sealed class MediaScriptBehaviorTests : IDisposable
 
         Assert.False(result.Succeeded);
         var kept = PathOf("out", "Poste Bureau (3).iso");
-        Assert.Contains(kept, result.Output.ReplaceLineEndings(string.Empty), StringComparison.Ordinal);
+        Assert.Contains(Joined(kept), Joined(result.Output), StringComparison.Ordinal);
         Assert.Equal("ISO", File.ReadAllText(kept));
         Assert.Equal("ANCIEN", File.ReadAllText(iso));
         Assert.Equal("AUTRE", File.ReadAllText(PathOf("out", "Poste Bureau (2).iso")));
         Assert.Equal(3, Directory.GetFiles(PathOf("out")).Length);
+
+        // PowerShell coupe un long message selon la largeur de la console.
+        static string Joined(string text) => Regex.Replace(text, @"\x1B\[[0-9;]*m|[\s|]", string.Empty, RegexOptions.CultureInvariant);
     }
 
     [UnixPowerShellFact]
