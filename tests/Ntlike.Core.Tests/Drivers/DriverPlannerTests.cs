@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Imaging;
@@ -5,6 +6,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Components;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Tests.Drivers;
@@ -44,12 +46,21 @@ public class DriverPlannerTests
         return TestContexts.Create(preset, request, kind, architecture: architecture, build: kind == ImageTargetKind.Install ? 26100 : null, inputs: inputs);
     }
 
+    private static readonly Lazy<X509Certificate2> Signer = new(() => TestCatalog.Certificate("Contoso"));
+
+    /// <summary>Pilotes signés : le catalogue de chaque dossier couvre ses .inf.</summary>
     private static InMemoryPlanInputs Infs(params (string Path, string Content)[] files)
     {
         var inputs = new InMemoryPlanInputs();
         foreach (var (path, content) in files)
         {
             inputs.AddText(path, content, path.Contains("utf16", StringComparison.OrdinalIgnoreCase) ? Encoding.Unicode : null);
+        }
+
+        foreach (var folder in files.GroupBy(f => WinPath.GetDirectoryName(f.Path)!, StringComparer.OrdinalIgnoreCase))
+        {
+            var catalog = TestCatalog.Build(Signer.Value, folder.Select(f => inputs.TryReadBytes(f.Path)!));
+            inputs.AddBytes(WinPath.Combine(folder.Key, "contoso.cat"), catalog).AddBytes(WinPath.Combine(folder.Key, "legacy.cat"), catalog);
         }
 
         return inputs;

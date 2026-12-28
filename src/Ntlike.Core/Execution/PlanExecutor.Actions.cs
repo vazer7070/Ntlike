@@ -215,6 +215,12 @@ public sealed partial class PlanExecutor
 
                 if (result is not null)
                 {
+                    var isSuccess = !result.TimedOut && successCodes.Contains(result.ExitCode);
+                    if (!result.TimedOut && ReportDrivers(context, action, tracker, isSuccess))
+                    {
+                        return true;
+                    }
+
                     if (result.TimedOut)
                     {
                         failure = $"délai maximal dépassé ({action.TimeoutSeconds} s) : processus arrêté";
@@ -254,6 +260,42 @@ public sealed partial class PlanExecutor
 
             throw new ExecutionActionException(message) { ErrorCode = errorCode, Reason = failure };
         }
+
+        /// <summary>
+        /// Une ligne de rapport par pilote. Un pilote refusé n'arrête pas la construction : DISM a traité tous les autres. Rend vrai si la commande
+        /// en échec est réglée ainsi ; l'étape échoue quand aucun de ses pilotes n'a été accepté.
+        /// </summary>
+        private bool ReportDrivers(StepContext context, RunProcessAction action, OutputTracker tracker, bool isSuccess)
+        {
+            var drivers = tracker.Drivers.ToList();
+            if (drivers.Count == 0)
+            {
+                return false;
+            }
+
+            var refused = drivers.Where(d => !d.IsAdded).ToList();
+            var isSettled = !isSuccess && refused.Count > 0 && drivers.Count == drivers[0].Count
+                && (refused.Count < drivers.Count || HasAddedDriver(context) || context.Step.Actions[^1] != action);
+            foreach (var driver in drivers.Where(d => d.IsAdded))
+            {
+                Contribute(context, new ReportEntry(ReportSections.Drivers, ReportStatus.Added, WinPath.GetFileName(driver.Path)) { Detail = driver.Path });
+            }
+
+            // Le code final est celui du dernier refus : il n'explique sûrement qu'un refus unique.
+            var code = refused.Count == 1 && tracker.DismErrorCode is { } text ? $" ({text}{(DismErrors.Find(text) is { } known ? " : " + known.Explanation : string.Empty)})" : string.Empty;
+            foreach (var driver in refused)
+            {
+                Contribute(context, new ReportEntry(ReportSections.Drivers, ReportStatus.Refused, WinPath.GetFileName(driver.Path)) { Detail = $"{driver.Message}{code}\n{driver.Path}" });
+                if (isSettled || isSuccess)
+                {
+                    AddWarning(context, $"Pilote refusé par DISM : {driver.Path}{code}");
+                }
+            }
+
+            return isSettled;
+        }
+
+        private static bool HasAddedDriver(StepContext context) => context.Report?.Exists(e => e is { Section: ReportSections.Drivers, Status: ReportStatus.Added }) == true;
 
         private static string FailureText(ProcessResult result, OutputTracker tracker)
         {
@@ -882,6 +924,9 @@ public sealed partial class PlanExecutor
             /// <summary>Lignes données au rapport de construction (<see cref="ReportEntry.LinePrefix"/>).</summary>
             public System.Collections.Concurrent.ConcurrentQueue<ReportEntry> Report { get; } = new();
 
+            /// <summary>Pilotes traités par <c>/Add-Driver</c>.</summary>
+            public System.Collections.Concurrent.ConcurrentQueue<Dism.Parsing.DismDriverResult> Drivers { get; } = new();
+
             public IReadOnlyList<string> LastLines => _lastLines.ToList();
 
             public void OnLine(string line)
@@ -897,6 +942,11 @@ public sealed partial class PlanExecutor
                     if (DismOutput.TryParseErrorCode(line) is { } code)
                     {
                         DismErrorCode = code;
+                    }
+
+                    if (Dism.Parsing.DismDriverResult.TryParse(line) is { } driver)
+                    {
+                        Drivers.Enqueue(driver);
                     }
                 }
 

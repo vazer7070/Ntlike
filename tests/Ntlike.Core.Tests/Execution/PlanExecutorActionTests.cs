@@ -2,6 +2,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Reports;
 using static Ntlike.Core.Tests.Execution.TestPlans;
 
 namespace Ntlike.Core.Tests.Execution;
@@ -72,6 +73,57 @@ public sealed class PlanExecutorActionTests
 
         Assert.True(result.Success);
         Assert.True(result.RebootRequired);
+    }
+
+    private const string AddedDrivers = """
+        Searching for driver packages to install...
+        Found 3 driver package(s) to install.
+        Installing 1 of 3 - D:\p\a\a.inf: The driver package was successfully installed.
+        Installing 2 of 3 - D:\p\b\b.inf: Error - An error occurred. The driver package could not be installed.
+        Installing 3 of 3 - D:\p\c\c.inf: The driver package was successfully installed.
+
+        Error: 50
+        """;
+
+    private static RunProcessAction AddDriver(string path) => new("dism.exe", "/Add-Driver " + path) { OutputKind = ProcessOutputKind.Dism, Description = "Ajoute " + path };
+
+    [Fact]
+    public async Task Refused_driver_is_named_and_does_not_stop_the_build()
+    {
+        _runner.On("/Add-Driver", FakeProcessRunner.Exit(50, AddedDrivers));
+
+        var result = await Execute(AddDriver(@"D:\p"));
+
+        var step = Assert.Single(result.Steps);
+        Assert.Equal(StepOutcome.SucceededWithWarnings, step.Outcome);
+        Assert.Contains(@"D:\p\b\b.inf", Assert.Single(step.Warnings), StringComparison.Ordinal);
+        Assert.Equal(
+            [("a.inf", ReportStatus.Added), ("c.inf", ReportStatus.Added), ("b.inf", ReportStatus.Refused)],
+            step.Report.Select(e => (e.Name, e.Status)));
+        Assert.Contains("could not be installed", step.Report[2].Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Step_fails_when_none_of_its_drivers_is_accepted()
+    {
+        _runner.On("a.inf", FakeProcessRunner.Exit(50, @"Installing 1 of 1 - D:\a.inf: Error - An error occurred."));
+        _runner.On("b.inf", FakeProcessRunner.Exit(50, @"Installing 1 of 1 - D:\b.inf: Error - An error occurred."));
+
+        var step = Assert.Single((await Execute(AddDriver(@"D:\a.inf"), AddDriver(@"D:\b.inf"))).Steps);
+
+        Assert.Equal(StepOutcome.Failed, step.Outcome);
+        Assert.Equal([ReportStatus.Refused, ReportStatus.Refused], step.Report.Select(e => e.Status));
+    }
+
+    [Fact]
+    public async Task Interrupted_driver_command_is_a_failure()
+    {
+        _runner.On("/Add-Driver", FakeProcessRunner.Exit(2, """
+            Installing 1 of 3 - D:\p\a\a.inf: The driver package was successfully installed.
+            Installing 2 of 3 - D:\p\b\b.inf: Error - An error occurred.
+            """));
+
+        Assert.Equal(StepOutcome.Failed, Assert.Single((await Execute(AddDriver(@"D:\p"))).Steps).Outcome);
     }
 
     [Fact]

@@ -164,7 +164,9 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `updates.autoOrder` | `true` | Ordonne les mises à jour : pile de maintenance, cumulatives de point de contrôle, cumulative, paquet d'activation, autres, .NET. |
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
-| `drivers.sources` | `[]` | Pilotes : `path` (dossier ou fichier .inf), `recurse` (`true`), `targets` (`install`), `enabled`, `label` (libellé libre). |
+| `drivers.sources` | `[]` | Pilotes : `path` (dossier ou fichier .inf), `recurse` (`true`), `targets` (`install`), `enabled`, `label` (libellé libre), `onlyForHardware` (`false` ; `true` : seulement les pilotes du matériel de `drivers.hardware`, pour chaque image à part). |
+| `drivers.hardware` | `[]` | Matériel des ordinateurs à servir : fichiers ou dossiers (`.materiel.json` de NTLike, `pnputil /enum-devices`, `Get-PnpDevice` en CSV, `.nfo` de msinfo32). La construction vérifie ensuite que chaque périphérique a un pilote dans l'image. |
+| `drivers.skipDuplicates` | `false` | D'un même pilote présent plusieurs fois, n'ajoute que la version la plus récente. |
 | `drivers.packs` | `[]` | Packs de pilotes des constructeurs, téléchargés avant la construction (voir [ci-dessous](#driverspacks--packs-des-constructeurs)). |
 | `drivers.forceUnsigned` | `false` | Accepte les pilotes non signés (déconseillé). |
 | `drivers.skipArchitectureMismatch` | `true` | Ignore les .inf qui ne déclarent pas l'architecture de l'image. |
@@ -223,6 +225,7 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | `address` | — | Pack hors catalogue : .cab, .zip, ou .exe d'un des trois constructeurs. |
 | `sha256` | — | Empreinte de ce fichier ; obligatoire pour une adresse http ou un .exe. |
 | `latest` | `false` | Cherche un pack plus récent à chaque construction ; sinon celui déjà téléchargé ressert sans réseau. |
+| `onlyForHardware` | `false` | N'ajoute que les pilotes du matériel de `drivers.hardware`, pour chaque image à part ; sans effet pour les pilotes copiés par FOG. |
 
 - Sans `osVersion`, le pack est celui de la version de l'image, sinon de la version la plus proche avant, avec un avertissement ;
   les images de démarrage reçoivent le pack Windows PE du constructeur, s'il en publie un.
@@ -1350,6 +1353,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-DRV-104` | Erreur | Entrée vide dans la liste des pilotes à supprimer. |
 | `NTL-DRV-105` | Avertissement | Le motif retire tous les pilotes tiers (par exemple `*.inf`). |
 | `NTL-DRV-106` | Avertissement | Pilote de Windows à supprimer dont dépend le démarrage, le disque, le réseau, le clavier ou l'affichage. |
+| `NTL-DRV-107` | Avertissement | `onlyForHardware` sans aucune liste dans `drivers.hardware` : tous les pilotes sont ajoutés. |
 
 ### Registre
 

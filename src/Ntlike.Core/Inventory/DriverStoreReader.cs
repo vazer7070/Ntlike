@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Registry;
 
@@ -86,7 +87,39 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
         }
 
         Visit(ids, string.Empty);
-        return new DriverDatabase(Read(cancellationToken), matches);
+        var drivers = Read(cancellationToken);
+        var known = matches.Select(m => m.Item2.InfName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var driver in drivers.Where(d => d is { IsInbox: false, PackageFolder: not null } && !known.Contains(d.PublishedName!)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            matches.AddRange(MatchesOfInf(driver));
+        }
+
+        return new DriverDatabase(drivers, matches);
+    }
+
+    /// <summary>Identifiants d'un pilote tiers que la base ne donne pas encore : lus dans son .inf, dans le magasin de l'image.</summary>
+    private IEnumerable<(string, DriverDatabaseMatch)> MatchesOfInf(ImageDriverInfo driver)
+    {
+        if (files.TryRead($@"{Repository}\{driver.PackageFolder}\{driver.InfName}") is not { } content)
+        {
+            yield break;
+        }
+
+        var platform = DriverPlatform.Of(
+            driver.Architecture?.ToLowerInvariant() switch { "x86" => ImageArchitecture.X86, "arm64" => ImageArchitecture.Arm64, _ => ImageArchitecture.Amd64 }, build: null);
+        foreach (var model in InfModels.Read(InfParser.Parse(InfParser.Decode(content)), platform))
+        {
+            if (model.HardwareId.Length > 0)
+            {
+                yield return (model.HardwareId, new DriverDatabaseMatch(driver.PublishedName!, model.FeatureScore, true));
+            }
+
+            foreach (var id in model.CompatibleIds)
+            {
+                yield return (id, new DriverDatabaseMatch(driver.PublishedName!, model.FeatureScore, false));
+            }
+        }
     }
 
     /// <summary>

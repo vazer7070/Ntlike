@@ -785,6 +785,7 @@ internal static partial class NetworkKitPlanner
             {
                 steps.AddRange(DriverPlanner.AddDrivers(context));
                 steps.AddRange(DriverPlanner.RemoveInboxDrivers(context));
+                steps.AddRange(DriverPlanner.VerifyHardware(context));
             }
 
             steps.Add(StartnetInImage(context, settings));

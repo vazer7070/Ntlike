@@ -55,6 +55,10 @@ public sealed record HardwareDevice
     [JsonIgnore]
     public string? MainId => HardwareIds.FirstOrDefault(i => !i.Contains("&REV_", StringComparison.OrdinalIgnoreCase)) ?? HardwareIds.FirstOrDefault() ?? CompatibleIds.FirstOrDefault() ?? InstanceId;
 
+    /// <summary>Nom à montrer ; l'identifiant s'il n'en a pas.</summary>
+    [JsonIgnore]
+    public string DisplayName => string.IsNullOrWhiteSpace(Name) ? MainId ?? "Périphérique inconnu" : Name;
+
     /// <summary>Un pilote est à chercher pour ce périphérique : ni disque, ni écran, ni périphérique logiciel.</summary>
     [JsonIgnore]
     public bool NeedsDriver => AllIds.Any() && !DeviceIds.IsSoftware(HardwareIds.FirstOrDefault() ?? CompatibleIds[0]);

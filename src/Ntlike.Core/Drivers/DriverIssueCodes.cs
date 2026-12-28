@@ -56,4 +56,22 @@ public static class DriverIssueCodes
 
     /// <summary>Modèle introuvable : le pack du seul modèle au nom approchant est utilisé (avertissement).</summary>
     public const string PackOfAnotherModel = "NTL-DRV-031";
+
+    /// <summary>Pilotes sans signature valide (avertissement).</summary>
+    public const string SignatureInvalid = "NTL-DRV-032";
+
+    /// <summary>Pilotes laissés de côté, inutiles au matériel importé (information).</summary>
+    public const string NotNeeded = "NTL-DRV-033";
+
+    /// <summary>Liste de matériel introuvable ou non reconnue, alors qu'un filtre en dépend (erreur).</summary>
+    public const string HardwareUnreadable = "NTL-DRV-034";
+
+    /// <summary>Aucun pilote de la source ne sert au matériel importé (avertissement).</summary>
+    public const string NoneNeeded = "NTL-DRV-035";
+
+    /// <summary>Exemplaires en trop d'un même pilote laissés de côté (information).</summary>
+    public const string DuplicatesSkipped = "NTL-DRV-036";
+
+    /// <summary>Liste de matériel introuvable ou non reconnue, dont seule la vérification dépend (avertissement).</summary>
+    public const string HardwareIgnored = "NTL-DRV-037";
 }

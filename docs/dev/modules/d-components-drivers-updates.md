@@ -472,6 +472,12 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-DRV-007` | Avertissement | .inf illisible, conservé. |
 | `NTL-DRV-009` | Erreur | Fichier qui n'est pas un .inf. |
 | `NTL-DRV-010` | Avertissement | Motif qui retire tous les pilotes tiers. |
+| `NTL-DRV-032` | Avertissement | Pilotes sans signature valide : DISM les refusera (images x64 et ARM64). |
+| `NTL-DRV-033` | Information | Pilotes écartés, sans usage pour le matériel importé (nombre, taille, noms). |
+| `NTL-DRV-034` | Erreur | Liste de matériel introuvable ou non reconnue, alors qu'un filtre en dépend. |
+| `NTL-DRV-035` | Avertissement | Aucun pilote de la source ne sert au matériel importé dans cette image. |
+| `NTL-DRV-036` | Information | Exemplaires en trop d'un même pilote écartés. |
+| `NTL-DRV-037` | Avertissement | Liste de matériel ignorée : seule la vérification de l'image en dépend. |
 
 Un message tient en une phrase de 120 caractères au plus ; l'explication est dans `ValidationIssue.Detail`.
 Les problèmes sont dédoublonnés (gravité, code, message et chemin) : une même source signalée pour plusieurs éditions

@@ -1,10 +1,13 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.System;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads;
+using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -184,7 +187,7 @@ public static class DriverPlanner
             return null;
         }
 
-        var label = string.IsNullOrWhiteSpace(source.Label) ? path : source.Label.Trim();
+        var label = DriverChoice.LabelOf(source, path);
         var image = DismImageRef.Offline(target.MountDirectory);
         var isInf = WinPath.GetExtension(path).Equals(".inf", StringComparison.OrdinalIgnoreCase);
         var actions = new List<PlanAction>();
@@ -196,7 +199,7 @@ public static class DriverPlanner
                 DriverIssueCodes.NotInspected,
                 $"Les pilotes de {PlanningSupport.QuotePath(path)} ne sont pas vérifiés.",
                 optionPath + ".path",
-                "Le dossier est passé tel quel à DISM, sans tri par architecture.");
+                "Le dossier est passé tel quel à DISM, sans aucun tri.");
             actions.Add(isInf
                 ? AddDriver(context, image, path, recurse: false, forceUnsigned, $"Ajoute le pilote {WinPath.GetFileName(path)}")
                 : AddDriver(context, image, path, source.Recurse, forceUnsigned, FolderDescription(path, source.Recurse)));
@@ -279,6 +282,52 @@ public static class DriverPlanner
             return null;
         }
 
+        var report = new List<ReportEntry>();
+        var choice = DriverChoice.For(context);
+        var files = choice.Read(path, source.Recurse, label, target).Where(f => kept.Exists(d => d.Path == f.Path)).ToList();
+        if (source.OnlyForHardware && choice.NotNeeded(files, target) is { Count: > 0 } unused)
+        {
+            LeaveOut(unused, DriverIssueCodes.NotNeeded, "sans usage pour le matériel importé");
+            if (kept.Count == 0)
+            {
+                PlanningSupport.AddIssueOnce(
+                    context,
+                    IssueSeverity.Warning,
+                    DriverIssueCodes.NoneNeeded,
+                    $"{PlanningSupport.QuotePath(label)} : aucun pilote pour le matériel importé dans {ImageLabel(target)}.",
+                    optionPath);
+                return null;
+            }
+        }
+
+        if (options.SkipDuplicates && choice.Duplicates(target) is { Count: > 0 } duplicates)
+        {
+            // Le pilote gardé vient peut-être d'une autre source, dont le filtre l'écarte : l'exemplaire en trop reste alors.
+            var extra = files.Where(f => kept.Exists(d => d.Path == f.Path) && duplicates.TryGetValue(f.Path, out var skip) && IsAdded(choice, context, target, options, skip.ReplacedBy!.Path)).Select(f => duplicates[f.Path]).ToList();
+            if (extra.Count > 0)
+            {
+                LeaveOut(extra, DriverIssueCodes.DuplicatesSkipped, "déjà dans une version égale ou plus récente");
+                if (kept.Count == 0)
+                {
+                    return new PlanStep { Id = context.StepId("drivers-add"), Title = $"Pilotes : {label}", Phase = PlanPhase.Drivers, TargetLabel = target.Label, Report = report, Actions = [new MessageAction("Tous les pilotes sont déjà dans une autre source.")] };
+                }
+            }
+        }
+
+        if (target.Architecture != ImageArchitecture.X86
+            && files.Where(f => kept.Exists(d => d.Path == f.Path) && f.HasModels && f.Signature is { IsValid: false }).ToList() is { Count: > 0 } unsigned)
+        {
+            PlanningSupport.AddIssueOnce(
+                context,
+                IssueSeverity.Warning,
+                DriverIssueCodes.SignatureInvalid,
+                $"{PlanningSupport.QuotePath(label)} : {unsigned.Count} pilote{(unsigned.Count > 1 ? "s" : string.Empty)} sans signature valide{(forceUnsigned ? "." : ", que DISM refusera.")}",
+                optionPath,
+                string.Join("\n", unsigned.Take(ListedSkippedDrivers).Select(f => $"{f.FileName} : {f.Signature!.Reason}")
+                    .Concat(unsigned.Count > ListedSkippedDrivers ? [$"… et {unsigned.Count - ListedSkippedDrivers} autres"] : Array.Empty<string>())
+                    .Append(unsigned[0].Signature!.SecureBootEffect!)));
+        }
+
         if (!scan.IsDirectory)
         {
             actions.Add(AddDriver(context, image, path, recurse: false, forceUnsigned, $"Ajoute le pilote {WinPath.GetFileName(path)}"));
@@ -302,7 +351,69 @@ public static class DriverPlanner
             }
         }
 
-        return Step(context, target, label, actions);
+        return Step(context, target, label, actions, report);
+
+        void LeaveOut(IReadOnlyList<SkippedDriver> drivers, string code, string reason)
+        {
+            skipped.AddRange(kept.Where(d => drivers.Any(s => s.Driver.Path == d.Path)));
+            kept = scan.Drivers.Except(skipped).ToList();
+            var size = DriverSelection.SizeOf(context.Inputs, drivers.Select(d => d.Driver), files.Where(f => kept.Exists(d => d.Path == f.Path)));
+            var text = $"{drivers.Count} pilote{(drivers.Count > 1 ? "s" : string.Empty)} sur {files.Count} écarté{(drivers.Count > 1 ? "s" : string.Empty)}{(size > 0 ? $" ({DownloadText.Size(size)})" : string.Empty)}";
+            var names = string.Join("\n", drivers.Take(ListedSkippedDrivers).Select(d => d.Driver.FileName + (d.ReplacedBy is { } other ? $" {d.Driver.Info.DriverVersion} : {other.Info.DriverVersion} dans {other.Source}" : string.Empty)))
+                + (drivers.Count > ListedSkippedDrivers ? $"\n… et {drivers.Count - ListedSkippedDrivers} autres" : string.Empty);
+            PlanningSupport.AddIssueOnce(context, IssueSeverity.Info, code, $"{PlanningSupport.QuotePath(label)} : {text} pour {ImageLabel(target)}, {reason}.", optionPath, names);
+            report.Add(new ReportEntry(ReportSections.Drivers, ReportStatus.Info, label) { Detail = $"{text}, {reason}" });
+        }
+    }
+
+    /// <summary>Un pilote est bien ajouté à l'image par une autre source, malgré les filtres de celle-ci.</summary>
+    private static bool IsAdded(DriverChoice choice, PlanContext context, ImageTarget target, DriverOptions options, string inf)
+    {
+        foreach (var source in options.Sources.Where(s => s is { Enabled: true } && (s.Targets & target.AsTargetFlag) != ImageTargets.None && !string.IsNullOrWhiteSpace(s.Path)))
+        {
+            if (PlanningSupport.ExpandPath(context, source.Path, out _) is { } path && (WinPath.EqualsPath(path, inf) || WinPath.IsUnder(inf, path)))
+            {
+                var files = choice.Read(path, source.Recurse, DriverChoice.LabelOf(source, path), target);
+                if (files.Any(f => WinPath.EqualsPath(f.Path, inf))
+                    && (!source.OnlyForHardware || choice.Hardware.IsEmpty || !DriverSelection.NotNeeded(files, choice.Hardware.List.Computers, target.AsTargetFlag).Any(s => WinPath.EqualsPath(s.Driver.Path, inf))))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Contrôle, une fois les pilotes de l'image courante ajoutés et retirés, que chaque périphérique des listes de matériel
+    /// (<see cref="DriverOptions.Hardware"/>) y a le sien.
+    /// </summary>
+    public static IEnumerable<PlanStep> VerifyHardware(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Target is not { } target || context.Preset.Drivers is not { Hardware.Count: > 0 } || DriverChoice.For(context).Hardware is not { } hardware)
+        {
+            return [];
+        }
+
+        foreach (var problem in hardware.Problems.Where(_ => !context.Issues.Exists(i => i.Code == DriverIssueCodes.HardwareUnreadable)))
+        {
+            PlanningSupport.AddIssueOnce(
+                context, IssueSeverity.Warning, DriverIssueCodes.HardwareIgnored, $"Liste de matériel {PlanningSupport.QuotePath(problem.Path)} ignorée.", "drivers.hardware", $"{problem.Path}\n{problem.Text}");
+        }
+
+        return hardware.IsEmpty ? [] :
+        [
+            new PlanStep
+            {
+                Id = context.StepId("drivers-verify"),
+                Title = "Vérification des pilotes du matériel importé",
+                Phase = PlanPhase.Drivers,
+                TargetLabel = target.Label,
+                Actions = [new VerifyDriversAction(hardware.List, target.MountDirectory, target.AsTargetFlag) { ImageName = ImageLabel(target) }],
+            },
+        ];
     }
 
     /// <summary>
@@ -369,8 +480,9 @@ public static class DriverPlanner
     private static string FolderDescription(string path, bool recurse) =>
         recurse ? $"Ajoute les pilotes de {path} (sous-dossiers compris)" : $"Ajoute les pilotes de {path}";
 
-    private static PlanStep Step(PlanContext context, ImageTarget target, string label, List<PlanAction> actions) => new()
+    private static PlanStep Step(PlanContext context, ImageTarget target, string label, List<PlanAction> actions, List<ReportEntry>? report = null) => new()
     {
+        Report = report ?? [],
         Id = context.StepId("drivers-add"),
         Title = $"Pilotes : {label}",
         Phase = PlanPhase.Drivers,
