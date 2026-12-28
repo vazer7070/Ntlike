@@ -168,7 +168,7 @@ class NtlikeRegistration extends \FOG\Base\Hook
         return array_map('strval', array_keys($found));
     }
 
-    /** Adresse qui nomme le poste. 02… est fabriquee par FOG pour un poste inscrit derriere un dock partage. */
+    /** Adresse qui nomme le poste. 02:... est fabriquee par FOG pour un poste inscrit derriere un dock partage. */
     private function reference(array $known, array $ignored)
     {
         foreach ($known as $digits) {

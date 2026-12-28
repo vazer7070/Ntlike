@@ -112,9 +112,9 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
             var docked = await FindAsync(client, inside);
             Assert.Equal(NameOf(inside), docked.Name);
             Assert.Equal(inside, docked.PrimaryMac?.ToLowerInvariant());
-            var marked = await client.ListAllAsync<FogMacAssociation>(FogClasses.MacAssociation, new FogQuery().Where("hostID", docked.Id!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            Assert.True(marked.Single(m => m.Mac!.Equals(dock, StringComparison.OrdinalIgnoreCase)).IgnoresImaging);
-            Assert.False(marked.Single(m => m.Mac!.Equals(inside, StringComparison.OrdinalIgnoreCase)).IgnoresImaging);
+            var marked = await client.ListAllAsync<FogMacAddressAssociation>(FogClasses.MacAssociation, new FogQuery().Where("hostID", docked.Id!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            Assert.True(marked.Single(m => m.Mac!.Equals(dock, StringComparison.OrdinalIgnoreCase)).ImageIgnore);
+            Assert.False(marked.Single(m => m.Mac!.Equals(inside, StringComparison.OrdinalIgnoreCase)).ImageIgnore);
 
             // Un dock partagé sans autre carte : chaque poste s'inscrit, sans nom tiré du dock ni jonction.
             var shared = Dock();
@@ -138,6 +138,25 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
             Assert.NotEqual("1", refused.UseAd);
 
             Assert.False((await RunAsync(client, preset, apply: false)).Items.Single(i => i.Kind == FogPublishKind.Plugin).Changes.Count > 0);
+
+            // Un hôte modifié à la main revient au preset ; celui dont une tâche est en cours garde son image.
+            var drifted = await client.RegisterHostAsync(new FogHostRegistration { Name = "essai-" + serial, Macs = [Dock(), RandomMac()], Groups = [group] });
+            _hosts.Add(drifted.Id!.Value);
+            await client.UpdateHostAsync(before.Id!.Value, new FogHostUpdate { AdOu = "OU=Ailleurs", Enforce = false });
+            var sync = new FogHostSync(client, preset, new FogPublishInputs { Build = 26200 }, new FogHostSyncOptions { Rename = true });
+            foreach (var row in await sync.CheckAsync())
+            {
+                output.WriteLine($"{row.Name} : {row.State} {string.Join(" ; ", row.Changes)} {string.Join(" ; ", row.Notes)}");
+            }
+
+            var synced = await sync.ApplyAsync(await sync.CheckAsync());
+            Assert.DoesNotContain(synced, r => r.State == FogHostSyncState.Failed);
+            var corrected = (await client.GetHostAsync(drifted.Id!.Value))!;
+            Assert.StartsWith("UCA4BB", corrected.Name, StringComparison.Ordinal);
+            Assert.Equal((image, "1", "np.example.test", true), (corrected.ImageId, corrected.UseAd, corrected.AdDomain, corrected.Enforce));
+            Assert.StartsWith("a4:bb", corrected.PrimaryMac?.ToLowerInvariant(), StringComparison.Ordinal);
+            Assert.Equal("OU=Postes,DC=np,DC=example,DC=test", (await client.GetHostAsync(before.Id!.Value))!.AdOu);
+            Assert.All(await sync.CheckAsync(), r => Assert.Equal(FogHostSyncState.Unchanged, r.State));
 
             // Extension retirée du preset : la règle part, et plus rien ne change à l'inscription.
             preset.Deployment.Fog.Registration.Plugin.Enabled = false;
@@ -233,9 +252,7 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
 
     private async Task<FogPublishReport> RunAsync(FogApiClient client, Preset preset, bool apply)
     {
-        var root = Directory.CreateDirectory(_temp.Combine("server")).FullName;
-        Directory.CreateDirectory(Path.Combine(root, "opt", "fog"));
-        await File.WriteAllTextAsync(Path.Combine(root, "opt", "fog", ".fogsettings"), "fogprogramdir='/base'\n");
+        var root = RootedFogShell.Prepare(_temp.Combine("server"));
         if (!Directory.Exists(Path.Combine(root, "base")))
         {
             Directory.CreateSymbolicLink(Path.Combine(root, "base"), Variable("BASE"));
@@ -245,7 +262,7 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
             client,
             preset,
             new FogPublishInputs { Build = 26200 },
-            openShell: _ => Task.FromResult<IFogServerShell?>(new RootedShell(root)));
+            openShell: _ => Task.FromResult<IFogServerShell?>(new RootedFogShell(root)));
         var report = apply ? await publisher.PublishAsync() : await publisher.PreviewAsync();
         foreach (var item in report.Items)
         {
@@ -296,28 +313,5 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
         {
             Directory.Delete(plugin, true);
         }
-    }
-
-    /// <summary>Le serveur est cette machine : les commandes y sont lancées avec le dossier de FOG de l'essai.</summary>
-    private sealed class RootedShell(string root) : IFogServerShell
-    {
-        private readonly FogDirectImageTests.LocalShell _shell = new();
-        private readonly string _home = Directory.CreateDirectory(Path.Combine(root, "home")).FullName;
-
-        public void Dispose() => _shell.Dispose();
-
-        public Task<IReadOnlyList<FogServerFile>> ListAsync(string directory, CancellationToken cancellationToken) => _shell.ListAsync(Home(directory), cancellationToken);
-
-        public Task CreateDirectoryAsync(string directory, CancellationToken cancellationToken) => _shell.CreateDirectoryAsync(Home(directory), cancellationToken);
-
-        public Task UploadAsync(Stream content, string path, DateTime? modifiedUtc, Action<long>? sent, CancellationToken cancellationToken) =>
-            _shell.UploadAsync(content, Home(path), modifiedUtc, sent, cancellationToken);
-
-        public Task DeleteAsync(string path, CancellationToken cancellationToken) => _shell.DeleteAsync(Home(path), cancellationToken);
-
-        public Task<FogServerCommandResult> RunAsync(string command, string? input, CancellationToken cancellationToken) =>
-            _shell.RunAsync($"cd {FogDriverKit.ShellQuote(_home)}; export NTLIKE_ROOT={FogDriverKit.ShellQuote(root)}; {command}", input, cancellationToken);
-
-        private string Home(string path) => Path.IsPathRooted(path) ? path : Path.Combine(_home, path);
     }
 }

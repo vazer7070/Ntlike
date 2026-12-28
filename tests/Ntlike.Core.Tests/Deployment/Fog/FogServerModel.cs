@@ -31,6 +31,7 @@ internal sealed class FogServerModel : HttpMessageHandler
             ("FOG_BOOT_EXIT_TYPE", "sanboot"), ("FOG_EFI_BOOT_EXIT_TYPE", "sanboot"), ("FOG_REGISTRATION_ENABLED", "1"),
             ("FOG_QUICKREG_AUTOPOP", "0"), ("FOG_QUICKREG_SYS_NAME", "PC-*"), ("FOG_QUICKREG_IMG_ID", ""), ("FOG_QUICKREG_IMG_WHEN_REG", "0"),
             ("FOG_QUICKREG_GROUP_ASSOC", ""), ("FOG_QUICKREG_PROD_KEY_BIOS", "0"), ("SCHEDULERGLOBALENABLED", "1"),
+            ("FOG_PLUGINSYS_ENABLED", "0"), ("FOG_HOST_IDENTIFY_SMBIOS", "log"),
         })
         {
             Add("setting", new JsonObject { ["name"] = name, ["value"] = value });
@@ -50,6 +51,9 @@ internal sealed class FogServerModel : HttpMessageHandler
 
     /// <summary>Groupes de chaque profil d'inscription.</summary>
     public Dictionary<int, HashSet<int>> ProfileGroups { get; } = [];
+
+    /// <summary>Hôtes dont une tâche est en cours : FOG refuse alors de changer leur image, et celle de leurs groupes.</summary>
+    public HashSet<int> Busy { get; } = [];
 
     /// <summary>Médias WinPE : nom, empreintes par champ.</summary>
     public Dictionary<int, (string Name, Dictionary<string, string> Files)> WinPE { get; } = [];
@@ -189,9 +193,22 @@ internal sealed class FogServerModel : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
 
+        if (segments.Length == 3 && (fogClass, segments[2]) == ("plugin", "install"))
+        {
+            var plugin = All("plugin").Single(i => (int)i["id"]! == int.Parse(segments[1], CultureInfo.InvariantCulture));
+            (plugin["state"], plugin["installed"]) = ("1", "1");
+            return Json(plugin);
+        }
+
         if (segments.Length == 2 && segments[1] == "join")
         {
             return Join(fogClass, JsonNode.Parse(body)!.AsObject());
+        }
+
+        if (route == "task/current")
+        {
+            var tasks = new JsonArray([.. Busy.Select(h => (JsonNode)new JsonObject { ["id"] = 9000 + h, ["hostID"] = h, ["stateID"] = 3 })]);
+            return Json(new JsonObject { ["data"] = tasks, ["page"] = new JsonObject { ["start"] = 0, ["returned"] = tasks.Count }, ["links"] = new JsonObject { ["next"] = null } });
         }
 
         if (segments.Length == 1)
@@ -223,6 +240,12 @@ internal sealed class FogServerModel : HttpMessageHandler
 
         if (method == HttpMethod.Put)
         {
+            var id = (int)item["id"]!;
+            if (JsonNode.Parse(body)!["imageID"] is not null && (fogClass == "group" ? Members(id).Any(h => Busy.Contains((int)h["id"]!)) : fogClass == "host" && Busy.Contains(id)))
+            {
+                return FakeFogServer.Problem(HttpStatusCode.UnprocessableEntity, "validation.invalid", "There is a host in a tasking");
+            }
+
             var wasEnabled = IsOn(item["enabled"]);
             foreach (var (name, value) in JsonNode.Parse(body)!.AsObject())
             {

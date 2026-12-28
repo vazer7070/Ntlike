@@ -61,11 +61,30 @@ public sealed class FogRegistrationPlugin
     public static bool UsesWindowsTokens(string? mask) =>
         mask is not null && (mask.Contains("{MAC", StringComparison.OrdinalIgnoreCase) || mask.Contains("{SERIAL", StringComparison.OrdinalIgnoreCase) || mask.Contains("{RANDOM", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Hôte inscrit dont l'extension n'a pas pu donner le nom : il attend un nom avant toute jonction.</summary>
+    /// <summary>
+    /// Hôte inscrit dont l'extension n'a pas pu donner le nom : il garde celui de FOG (son adresse, 12 chiffres) et attend un nom avant
+    /// toute jonction.
+    /// </summary>
     public static bool IsToRename(FogHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        return host.Description?.StartsWith(ToRenameMark, StringComparison.Ordinal) == true;
+        return IsMarked(host) && host.Name is { Length: NetworkAddress.Length } name && name.All(char.IsAsciiHexDigit);
+    }
+
+    /// <summary>La description porte encore la marque de l'extension.</summary>
+    internal static bool IsMarked(FogHost host) => host.Description?.StartsWith(ToRenameMark, StringComparison.Ordinal) == true;
+
+    /// <summary>Description sans la marque ni la raison écrites par l'extension.</summary>
+    internal static string WithoutMark(string description)
+    {
+        const string End = ". ";
+        if (!description.StartsWith(ToRenameMark, StringComparison.Ordinal))
+        {
+            return description;
+        }
+
+        var end = description.IndexOf(End, StringComparison.Ordinal);
+        return end < 0 ? string.Empty : description[(end + End.Length)..].Trim();
     }
 
     /// <summary>L'inscription du preset passe par l'extension.</summary>

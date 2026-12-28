@@ -1,0 +1,249 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Deployment.Fog.Registration;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.Platform;
+using Ntlike.Core.Tests.Unattend;
+using Ntlike.Core.Unattend;
+
+namespace Ntlike.Core.Tests.Deployment.Fog;
+
+/// <summary>Test qui lance <c>php</c>.</summary>
+public sealed class PhpFactAttribute : FactAttribute
+{
+    public PhpFactAttribute()
+    {
+        if (OperatingSystem.IsWindows() || !(Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(':').Any(d => File.Exists(Path.Combine(d, "php"))))
+        {
+            Skip = "php est introuvable.";
+        }
+    }
+}
+
+/// <summary>Extension d'inscription : contenu, calcul du nom, installation. Un vrai FOG : <see cref="FogRegistrationLiveTests"/>.</summary>
+public sealed class FogRegistrationPluginTests : IDisposable
+{
+    private readonly TempDirectory _temp = new();
+    private readonly FogServerModel _server = new();
+
+    public void Dispose()
+    {
+        _server.Dispose();
+        _temp.Dispose();
+    }
+
+    private static Preset Preset()
+    {
+        var preset = new Preset { Name = "Poste standard" };
+        var fog = preset.Deployment.Fog;
+        fog.Enabled = true;
+        fog.ServerUrl = FakeFogServer.ServerUrl;
+        fog.Publish.Enabled = true;
+        fog.Ssh.Enabled = true;
+        fog.Registration.Enabled = true;
+        fog.Registration.NameMask = "UC{MAC:12}";
+        fog.Registration.Groups.Add("Salle d'essai");
+        fog.Registration.Plugin.Enabled = true;
+        preset.Unattend.ComputerNameIgnoredAddresses = ["00-50-B6"];
+        preset.Domain.Mode = DomainJoinMode.FogClient;
+        preset.Domain.Domain = "corp.example.test";
+        preset.Domain.OrganizationalUnit = @"OU=L'été\$x,DC=corp";
+        preset.Domain.Username = "jonction";
+        preset.Domain.Password = SecretValue.FromPlain("secret-domaine");
+        return preset;
+    }
+
+    [Fact]
+    public void No_file_of_the_plugin_holds_the_account_or_its_password()
+    {
+        var plugin = FogRegistrationPlugin.FromPreset(Preset(), "Image");
+        foreach (var (name, content) in plugin.Files().Concat(plugin.Kit()))
+        {
+            Assert.DoesNotContain("secret-domaine", content, StringComparison.Ordinal);
+            Assert.DoesNotContain("jonction\"", content, StringComparison.Ordinal);
+            Assert.DoesNotContain("@@", content, StringComparison.Ordinal);
+            Assert.DoesNotContain('\r', content);
+            Assert.True(content.All(char.IsAscii), name);
+            Assert.True(name.EndsWith(".sh", StringComparison.Ordinal) || content.StartsWith("<?php", StringComparison.Ordinal), name);
+        }
+    }
+
+    [PhpFact]
+    public void The_rule_read_by_php_is_the_preset()
+    {
+        var plugin = FogRegistrationPlugin.FromPreset(Preset(), "Image");
+        var file = _temp.Combine("rule.php");
+        File.WriteAllText(file, plugin.Rule);
+
+        var rule = JsonNode.Parse(Php($"echo json_encode(include '{file}');"))!;
+
+        Assert.Equal("UC{MAC:12}", rule["pattern"]!.ToString());
+        Assert.Equal(@"OU=L'été\$x,DC=corp", rule["ou"]!.ToString());
+        Assert.Equal("corp.example.test", rule["domain"]!.ToString());
+        Assert.Equal(["Salle d'essai"], rule["groups"]!.AsArray().Select(g => g!.ToString()));
+        Assert.Equal(["Image"], rule["images"]!.AsArray().Select(g => g!.ToString()));
+        Assert.Equal(["0050B6"], rule["ignored"]!.AsArray().Select(g => g!.ToString()));
+        Assert.Equal((true, true, false), ((bool)rule["join"]!, (bool)rule["enforce"]!, (bool)rule["strict"]!));
+    }
+
+    /// <summary>Même nom que sur le poste et que dans l'inventaire, pour les mêmes tirages que <see cref="ComputerNameExpectationTests"/>.</summary>
+    [PhpFact]
+    public void Php_and_the_expectation_give_the_same_name()
+    {
+        var cases = ComputerNameExpectationTests.Samples(400).ToList();
+        File.WriteAllText(_temp.Combine("hook.php"), FogRegistrationPlugin.FromPreset(Preset(), null).Files()["src/Hooks/NtlikeRegistration.php"]);
+        var script = new StringBuilder("namespace FOG\\Base { class Hook { public function __construct() {} public function registerInstalled($h) {} } }\nnamespace {\n")
+            .AppendLine($"require '{_temp.Combine("hook.php")}';")
+            .AppendLine("$hook = new \\FOG\\Plugins\\Ntlike\\Hooks\\NtlikeRegistration();")
+            .AppendLine("$serial = new ReflectionMethod($hook, 'serial'); $name = new ReflectionMethod($hook, 'computeName');");
+        foreach (var (rule, mac, serial) in cases)
+        {
+            var address = NetworkAddress.IsIgnored(mac, rule.IgnoredAddresses) ? string.Empty : NetworkAddress.Complete(mac) ?? string.Empty;
+            script.AppendLine($"$_POST['sysserial'] = {FogRegistrationPlugin.PhpQuote(serial)}; echo implode('|', $name->invoke($hook, {FogRegistrationPlugin.PhpQuote(rule.Pattern)}, {(rule.IsStrict ? "true" : "false")}, {FogRegistrationPlugin.PhpQuote(address)}, $serial->invoke($hook))), \"\\n\";");
+        }
+
+        var names = Php(script.Append('}').ToString()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal(cases.Count, names.Length);
+        for (var i = 0; i < cases.Count; i++)
+        {
+            var expected = ComputerNameExpectation.Compute(cases[i].Rule, cases[i].Mac, cases[i].Serial);
+            Assert.True(names[i].Split('|')[0] == (expected.Name ?? string.Empty), $"{cases[i]} : {expected} / {names[i]}");
+        }
+    }
+
+    [Theory]
+    [InlineData("PC-***", true, null)]
+    [InlineData("UC{MAC:12}", true, null)]
+    [InlineData("UC{MAC:12}", false, "FOG")]
+    [InlineData("UC{MAC:99}", true, "")]
+    [InlineData("UC{MAC:6}*", true, "mélangent")]
+    [InlineData("UC{MAC:6}{SYSSERIAL}", true, "mélangent")]
+    public void The_words_of_windows_need_the_plugin(string mask, bool plugin, string? problem)
+    {
+        var registration = new FogRegistrationOptions { NameMask = mask, Plugin = { Enabled = plugin } };
+        var error = FogRegistrationPlugin.MaskError(registration);
+        if (problem is null)
+        {
+            Assert.Null(error);
+        }
+        else
+        {
+            Assert.NotNull(error);
+            if (problem.Length > 3)
+            {
+                Assert.Contains(problem, error, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("a4bbcc000001", "[NTLike] a renommer : raison. Bureau", true, "Bureau")]
+    [InlineData("PC-1", "[NTLike] a renommer : raison. ", false, "")]
+    [InlineData("a4bbcc000001", "Bureau. Salle", false, "Bureau. Salle")]
+    public void A_host_waits_for_its_name_until_someone_gives_it(string name, string description, bool waits, string rest)
+    {
+        Assert.Equal(waits, FogRegistrationPlugin.IsToRename(new FogHost { Name = name, Description = description }));
+        Assert.Equal(rest, FogRegistrationPlugin.WithoutMark(description));
+    }
+
+    /// <summary>Le vrai installateur, sur un dossier : deux presets partagent l'extension, qui part avec le dernier.</summary>
+    [NonWindowsFact]
+    public async Task Each_preset_keeps_its_own_rule()
+    {
+        var root = RootedFogShell.Prepare(_temp.Combine("server"));
+        var cache = Directory.CreateDirectory(Path.Combine(root, "base", "cache")).FullName;
+        var target = Path.Combine(root, "base", "plugins", "ntlike");
+        using var shell = new RootedFogShell(root);
+        var server = new FogPluginServer(shell, null);
+        var (first, second) = (Preset(), Preset());
+        (first.Deployment.Fog.Registration.Slug, second.Deployment.Fog.Registration.Slug) = ("un", "deux");
+        Assert.Empty(await server.ReadAsync(default));
+
+        await server.InstallAsync(FogRegistrationPlugin.FromPreset(first, "A"), default);
+        File.WriteAllText(Path.Combine(cache, "pluginsrc.1.json"), "{}");
+        await server.InstallAsync(FogRegistrationPlugin.FromPreset(second, "B"), default);
+        Assert.Equal(4, (await server.ReadAsync(default)).Count);
+        Assert.Empty(Directory.EnumerateFiles(cache));
+        Assert.Empty(Directory.EnumerateFiles(target, "*.ntlike", SearchOption.AllDirectories));
+
+        Assert.False(await server.RemoveAsync("un", default));
+        Assert.Equal(["deux.php"], Directory.EnumerateFiles(Path.Combine(target, "config", "rules")).Select(Path.GetFileName));
+        Assert.True(await server.RemoveAsync("deux", default));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [NonWindowsFact]
+    public async Task A_publication_installs_and_starts_the_plugin_once_then_removes_it()
+    {
+        var root = RootedFogShell.Prepare(_temp.Combine("server"));
+        var target = Path.Combine(root, "base", "plugins", "ntlike");
+        Directory.CreateDirectory(Path.Combine(root, "base"));
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = "0", ["installed"] = "0" });
+        var preset = Preset();
+
+        var preview = await RunAsync(false);
+        Assert.False(Directory.Exists(target));
+        Assert.Empty(_server.Writes);
+        var item = Item(preview);
+        Assert.Equal(FogPublishOutcome.Created, item.Outcome);
+        Assert.Contains("nom UC{MAC:12}", item.Notes);
+        Assert.Contains("domaine corp.example.test", item.Notes);
+
+        var published = await RunAsync(true);
+        Assert.False(published.HasFailures, string.Join('\n', published.Items));
+        Assert.Equal("1", _server.Named("plugin", "ntlike")["installed"]!.ToString());
+        Assert.Equal("1", _server.Setting("FOG_PLUGINSYS_ENABLED"));
+        Assert.Contains(_server.All("regprofile").Select(p => p["nameMask"]?.ToString()).Append(_server.Setting("FOG_QUICKREG_SYS_NAME")), m => m == "MAC");
+        Assert.Equal(FogPublishOutcome.Unchanged, Item(await RunAsync(true)).Outcome);
+
+        preset.Domain.OrganizationalUnit = "OU=Autre";
+        Assert.Equal("règle " + preset.Deployment.Fog.Registration.Slug, Assert.Single(Item(await RunAsync(true)).Changes).Label);
+
+        preset.Deployment.Fog.Registration.Plugin.Enabled = false;
+        preset.Deployment.Fog.Registration.NameMask = "MAC";
+        Assert.False((await RunAsync(true)).HasFailures);
+        Assert.False(Directory.Exists(target));
+        Assert.Equal("0", _server.Named("plugin", "ntlike")["state"]!.ToString());
+
+        async Task<FogPublishReport> RunAsync(bool apply)
+        {
+            using var client = _server.Client();
+            using var publisher = new FogPublisher(client, preset, new FogPublishInputs { Build = 26200 }, openShell: _ => Task.FromResult<IFogServerShell?>(new RootedFogShell(root)));
+            return apply ? await publisher.PublishAsync() : await publisher.PreviewAsync();
+        }
+
+        static FogPublishItem Item(FogPublishReport report) => report.Items.Single(i => i.Kind == FogPublishKind.Plugin);
+    }
+
+    [Fact]
+    public async Task Without_ssh_nothing_is_registered_under_a_wrong_name()
+    {
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, Preset(), new FogPublishInputs { Build = 26200 });
+
+        var report = await publisher.PublishAsync();
+
+        Assert.Equal(FogPublishOutcome.Skipped, report.Items.Single(i => i.Kind == FogPublishKind.Plugin).Outcome);
+        Assert.True(report.HasFailures);
+        Assert.Empty(_server.All("regprofile"));
+    }
+
+    private string Php(string code)
+    {
+        var file = _temp.Combine("run.php");
+        File.WriteAllText(file, "<?php\n" + code);
+        using var process = Process.Start(new ProcessStartInfo("php", ["-d", "display_errors=stderr", file]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        var errors = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0 && errors.Result.Length == 0, errors.Result + output);
+        return output;
+    }
+}
