@@ -222,9 +222,10 @@ internal sealed class DriverPackGetCommand(IAnsiConsole console, ErrorConsole er
         }
 
         errors.Console.WriteNote($"Téléchargement : {pack.FullName}" + (pack.Size is { } size ? $" ({FrenchFormat.Size(size)})" : string.Empty));
-        var path = await DownloadProgressView.RunAsync(errors.Console, progress => settings.Archive
+        Task<string> ReceiveAsync() => DownloadProgressView.RunAsync(errors.Console, progress => settings.Archive
             ? ArchiveAsync(Path.Combine(folder, FileNameOf(pack)), pack, progress, cancellationToken)
-            : store.GetAsync(folder, pack, progress, cancellationToken)).ConfigureAwait(false);
+            : store.GetAsync(folder, pack, progress, cancellationToken));
+        var path = await (settings.IsAddress ? ChecksumAdvice.RunAsync(ReceiveAsync) : ReceiveAsync()).ConfigureAwait(false);
         if (settings.Json)
         {
             console.WriteJson(new DriverPackGetJson(path, DriverPackJson.Of(pack)));

@@ -40,7 +40,21 @@ savoir où sont les anciens catalogues. NTLike s'annonce `NTLike/<version>`. Auc
 
 - Reçoit `<fichier>.partiel` ; `<fichier>.partiel.json` note l'adresse (sans ses paramètres), la taille, le validateur et l'empreinte. Le fichier
   prend son nom quand la taille et l'empreinte sont exactes.
-- Reprise par `Range` et `If-Range`. Fichier changé ou serveur sans reprise : nouveau départ, signalé dans `Notice`.
+- Reprise par `Range` et `If-Range`. Fichier changé ou serveur sans reprise : nouveau départ, signalé dans `Notice`, trois fois au plus par session.
+- **Version** : sans empreinte attendue, une reprise n'est demandée que si le serveur a donné un ETag fort ou une date, et la réponse doit confirmer
+  cette version : deux fichiers de même taille ne sont jamais mélangés. Un ETag doit être répété ; une date envoyée par `If-Range` peut manquer dans le
+  206 (RFC 9110, 15.3.7). Avec une empreinte, le contrôle final suffit.
+- **Sans version ni empreinte** : chaque coupure recommence le fichier ; le quatrième recommencement est refusé et `VersionUnknown` demande l'empreinte. La page
+  remet alors l'adresse à côté du champ de l'empreinte, `download url` et `drivers packs get` proposent `--sha256`.
+- **Plage reçue** (206) : elle commence à la position demandée, sa longueur est celle annoncée, et la taille totale est connue (réponse, catalogue ou état).
+  La fin d'une plage n'est pas la fin du fichier : la suite est demandée.
+- **416** : `bytes */taille` égale à ce qui est reçu termine le fichier ; une taille plus petite le recommence.
+- **Réponse inutilisable à une reprise** (416 sans taille valable, 206 multipart, de mauvaise plage ou sans total, 200 partiel) : le fichier est redemandé une
+  seule fois sans `Range`, et le reste de la session s'en passe. Le `.partiel` n'est vidé qu'à l'arrivée d'un 200 valable ; sinon, erreur et partie reçue gardée.
+- **200 avec `Content-Range`** : refusé seulement si la plage annoncée ne couvre pas tout le fichier.
+- **Taille attendue de zéro** : la source est consultée quand même ; un fichier vide n'est accepté que si le serveur le confirme.
+- **Annulation** : un jeton déjà annulé n'ouvre pas le `.partiel` ; annulé pendant la vérification ou le dernier avancement, le fichier complet reste en
+  `.partiel` et n'est pas publié.
 - Nouvelles tentatives espacées après une erreur réseau ; le compteur repart à zéro dès que des octets arrivent. Silence de 60 s = coupure.
 - Empreinte calculée au fil de l'eau ; à la reprise, la partie présente est relue (étape `Verify`).
 - Place vérifiée avant de commencer, préparation comprise.
@@ -55,7 +69,10 @@ Un `.esd` de Microsoft contient le support entier : image 1 = fichiers du suppor
 3. `/Export-Image` des éditions vers `sources\install.wim` ;
 4. le dossier prend son nom définitif, le `.esd` est supprimé (sauf `KeepEsd`).
 
-L'avancement suit celui de DISM, pondéré par la taille des images. Annulation ou échec : le dossier de travail est supprimé, le `.esd` reste. Windows et les
+Un remplacement passe par `<nom>.ancien.preparation`, supprimé une fois le nouveau support en place, même s'il vient d'une préparation coupée.
+
+L'avancement suit celui de DISM, pondéré par la taille des images. Annulation ou échec : le dossier de travail est supprimé, le `.esd` reste. Disque plein :
+reconnu au code 112 de DISM ou à la place libre mesurée avant ce nettoyage. Windows et les
 droits d'administrateur sont nécessaires (`PreparationBlocker`). Une ISO ne demande aucune préparation.
 
 ## Bibliothèque (`ImageLibrary`)

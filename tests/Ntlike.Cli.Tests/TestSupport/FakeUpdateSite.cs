@@ -20,6 +20,9 @@ internal sealed class FakeUpdateSite : HttpMessageHandler, IUpdateCatalog
     /// <summary>Autres fichiers servis, par nom.</summary>
     public Dictionary<string, byte[]> Contents { get; } = [];
 
+    /// <summary>Coupe chaque envoi avant sa fin.</summary>
+    public bool Cuts { get; set; }
+
     public UpdateCatalogException? Failure { get; set; }
 
     public bool HasMore { get; set; }
@@ -72,10 +75,10 @@ internal sealed class FakeUpdateSite : HttpMessageHandler, IUpdateCatalog
     {
         var name = request.RequestUri!.Segments[^1];
         Downloads.Add(name);
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            RequestMessage = request, Content = new ByteArrayContent(Contents.TryGetValue(name, out var content) ? content : _files.Values.SelectMany(f => f).First(f => f.Name == name).Content),
-        });
+        var bytes = Contents.TryGetValue(name, out var known) ? known : _files.Values.SelectMany(f => f).First(f => f.Name == name).Content;
+        var content = new ByteArrayContent(bytes, 0, Cuts ? bytes.Length / 2 : bytes.Length);
+        content.Headers.ContentLength = bytes.Length;
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = content });
     }
 
     private static bool Contains(CatalogUpdate update, string word) => (update.Id + " " + update.Title).Contains(word, StringComparison.OrdinalIgnoreCase);

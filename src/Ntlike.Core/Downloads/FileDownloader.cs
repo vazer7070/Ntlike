@@ -190,13 +190,19 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
         {
             using var stall = new StallGuard(_options, cancellationToken);
             await using var content = await stall.RunAsync(token => new HttpOrigin(http, uri, _options.Time).OpenAsync(received, validator, token)).ConfigureAwait(false);
-            return content.Offset == received && content.Total == size && content.Validator == validator;
+            return content.Offset == received && content.Total == size && IsSameVersion(validator, content.Validator);
         }
-        catch (Exception ex) when (ex is DownloadException or TransientDownloadException)
+        catch (Exception ex) when (ex is DownloadException or TransientDownloadException or UnusableRangeException)
         {
             return false;
         }
     }
+
+    /// <summary>
+    /// La réponse à une reprise confirme la version de départ. Une date envoyée par <c>If-Range</c> n'est pas toujours répétée ; un ETag l'est.
+    /// </summary>
+    private static bool IsSameVersion(string? expected, string? received) =>
+        expected is not null && (received == expected || (received is null && !expected.StartsWith('"')));
 
     /// <summary>Le texte est un chemin de fichier, local ou réseau.</summary>
     internal static bool IsFilePath(string address)
@@ -282,6 +288,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
         private string _fileName = string.Empty;
         private long _lastReport;
         private int _restarts;
+        private bool _rangesRefused;
 
         public Session(FileDownloader owner, DownloadRequest request, IDownloadOrigin origin, IProgress<DownloadProgress>? progress)
         {
@@ -458,8 +465,8 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
 
             var validator = _request.IsMirrored && _checksum is not null ? null : _validator;
             // Sans empreinte ni version de départ, une plage de la bonne taille peut appartenir à un autre fichier.
-            var offset = _checksum is null && validator is null ? 0 : _position;
-            await using var content = await stall.RunAsync(token => _origin.OpenAsync(offset, validator, token)).ConfigureAwait(false);
+            var offset = _rangesRefused || (_checksum is null && validator is null) ? 0 : _position;
+            await using var content = await OpenAsync(stall, offset, validator).ConfigureAwait(false);
             Accept(content);
             if (content.Offset == _position && content.Total == _position)
             {
@@ -492,6 +499,42 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 await WriteAsync(read, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        /// <summary>Ouvre le fichier ; après une réponse inutilisable à une reprise, le demande une fois entier, puis plus jamais par plage.</summary>
+        private async Task<OriginContent> OpenAsync(StallGuard stall, long offset, string? validator)
+        {
+            if (offset > 0)
+            {
+                try
+                {
+                    var part = await stall.RunAsync(token => _origin.OpenAsync(offset, validator, token)).ConfigureAwait(false);
+                    if (HasKnownEnd(part))
+                    {
+                        return part;
+                    }
+
+                    await part.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (UnusableRangeException)
+                {
+                    // La partie reçue reste jusqu'à la réponse complète.
+                }
+
+                _rangesRefused = true;
+            }
+
+            var content = await stall.RunAsync(token => _origin.OpenAsync(0, validator, token)).ConfigureAwait(false);
+            if (_rangesRefused && content.RangeEnd is not null)
+            {
+                await content.DisposeAsync().ConfigureAwait(false);
+                throw new DownloadException(DownloadErrorKind.Server, "Le serveur répond par une partie inattendue du fichier.");
+            }
+
+            return content;
+        }
+
+        /// <summary>La fin d'une plage ne prouve pas la fin du fichier. Le total peut aussi provenir du catalogue ou de la reprise.</summary>
+        private bool HasKnownEnd(OriginContent content) => content.RangeEnd is not { } end || ((content.Total ?? _total) is { } size && end < size);
 
         private async Task<int> ReadAsync(Stream stream, CancellationToken cancellationToken)
         {
@@ -539,8 +582,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 throw new DownloadException(DownloadErrorKind.WrongLanguage, $"Le serveur propose une autre langue ({actual}).");
             }
 
-            // La fin d'une plage ne prouve pas la fin du fichier. Le total peut aussi provenir du catalogue ou de la reprise.
-            if (content.RangeEnd is { } end && ((content.Total ?? _total) is not { } size || end >= size))
+            if (!HasKnownEnd(content))
             {
                 throw new DownloadException(DownloadErrorKind.Server, "La taille totale du fichier est inconnue ou incompatible avec la plage reçue.");
             }
@@ -554,7 +596,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             var resumed = _position > 0;
             // Certains serveurs ignorent If-Range. Sans empreinte finale, exiger la même version avant de raccorder les octets.
             var changed = resumed && (content.Offset != _position
-                || (_checksum is null && (_validator is null || content.Validator != _validator))
+                || (_checksum is null && !IsSameVersion(_validator, content.Validator))
                 || (_total is not null && content.Total is not null && content.Total != _total)
                 || content.Total < _position);
             if (changed)
@@ -562,7 +604,11 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 Restart(content);
             }
 
-            _validator = content.Validator;
+            if (!resumed || changed || !IsSameVersion(_validator, content.Validator))
+            {
+                _validator = content.Validator;
+            }
+
             if (content.Total is not null)
             {
                 _total = content.Total;
@@ -579,19 +625,22 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
 
         private void Restart(OriginContent content)
         {
-            var fileChanged = content.Validator != _validator || (_request.Size is null && content.Total != _total);
+            var isUnversioned = _checksum is null && _validator is null && !_rangesRefused;
+            var fileChanged = content.Validator != _validator || (_total is not null && content.Total is not null && content.Total != _total);
             if (++_restarts > _options.MaxRestarts)
             {
-                throw new DownloadException(DownloadErrorKind.ResumeNotSupported, "Le serveur coupe la connexion et ne permet pas la reprise.");
+                throw isUnversioned
+                    ? new DownloadException(
+                        DownloadErrorKind.VersionUnknown, "Le serveur n'identifie pas la version du fichier : indiquez son empreinte SHA-256 pour permettre la reprise.")
+                    : new DownloadException(DownloadErrorKind.ResumeNotSupported, "Le serveur coupe la connexion et ne permet pas la reprise.");
             }
 
             Truncate();
             _total = _request.Size;
-            Report(
-                DownloadStage.Download,
-                0,
-                content.Total,
-                fileChanged ? "Le fichier a changé sur le serveur : téléchargement repris du début." : "Le serveur ne permet pas la reprise : téléchargement repris du début.");
+            var reason = fileChanged ? "Le fichier a changé sur le serveur"
+                : isUnversioned ? "Le serveur n'identifie pas la version du fichier"
+                : "Le serveur ne permet pas la reprise";
+            Report(DownloadStage.Download, 0, content.Total, reason + " : téléchargement repris du début.");
             if (content.Offset != 0)
             {
                 throw new TransientDownloadException(new DownloadException(DownloadErrorKind.Server, "Le fichier a changé sur le serveur."));

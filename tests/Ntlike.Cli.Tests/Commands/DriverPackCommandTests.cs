@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Presets;
 
@@ -101,6 +103,19 @@ public sealed class DriverPackCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, free.ExitCode);
         Assert.StartsWith(Path.Combine(_directory.Path, "Fujitsu", "u7413"), free.Output.Trim());
         Assert.Equal(ExitCodes.InvalidArguments, Run("get", "https://pilotes.test/outil.exe", "-o", _directory.Path).ExitCode);
+    }
+
+    [Fact]
+    public void Get_Address_WithoutAVersion_AsksForTheFingerprint()
+    {
+        _host.Updates.Contents["u7413.zip"] = FakeDriverPackCatalog.Zip();
+        _host.Updates.Cuts = true;
+        _host.Services.AddSingleton(new FileDownloader(new HttpClient(_host.Updates, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [TimeSpan.Zero, TimeSpan.Zero] }));
+
+        var cut = Run("get", "https://pilotes.test/u7413.zip", "--manufacturer", "Fujitsu", "-o", _directory.Path);
+
+        Assert.Equal(ExitCodes.RemoteServiceFailed, cut.ExitCode);
+        Assert.Contains("Ajoutez --sha256 <EMPREINTE>.", cut.Errors);
     }
 
     [Fact]

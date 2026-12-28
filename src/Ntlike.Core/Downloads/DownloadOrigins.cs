@@ -31,6 +31,9 @@ internal sealed class TransientDownloadException(DownloadException error, TimeSp
     public TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
+/// <summary>La réponse à une demande de reprise ne peut pas être raccordée : le fichier entier reste à demander.</summary>
+internal sealed class UnusableRangeException(DownloadException error) : Exception(error.Message, error);
+
 /// <summary>Origine d'un fichier : serveur HTTP ou dossier du réseau.</summary>
 internal interface IDownloadOrigin
 {
@@ -91,7 +94,7 @@ internal sealed class HttpOrigin(HttpClient client, Uri address, TimeProvider ti
                     !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) || from != offset || to == long.MaxValue ||
                     (response.Content.Headers.ContentLength is { } length && length != to - from + 1))
                 {
-                    throw new DownloadException(DownloadErrorKind.Server, "Le serveur répond par une partie inattendue du fichier.");
+                    throw Unusable("Le serveur répond par une partie inattendue du fichier.");
                 }
 
                 return new OriginContent(await BodyAsync(response, cancellationToken).ConfigureAwait(false), offset, range.Length, validator, name, response)
@@ -100,9 +103,10 @@ internal sealed class HttpOrigin(HttpClient client, Uri address, TimeProvider ti
                 };
 
             case HttpStatusCode.OK:
-                if (response.Content.Headers.Contains("Content-Range"))
+                // L'en-tête n'a pas de sens ici ; il ne compte que s'il annonce une partie du fichier.
+                if (response.Content.Headers.ContentRange is { From: { } first, To: { } last } given && (first != 0 || (given.Length is { } size && last != size - 1)))
                 {
-                    throw new DownloadException(DownloadErrorKind.Server, "Le serveur présente une partie du fichier comme un fichier complet.");
+                    throw Unusable("Le serveur présente une partie du fichier comme un fichier complet.");
                 }
 
                 return new OriginContent(
@@ -113,7 +117,7 @@ internal sealed class HttpOrigin(HttpClient client, Uri address, TimeProvider ti
                 if (response.Content.Headers.ContentRange is not { HasRange: false, Length: { } total } unsatisfied ||
                     !unsatisfied.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) || total > offset)
                 {
-                    throw new DownloadException(DownloadErrorKind.Server, "Le serveur refuse la reprise sans confirmer la taille du fichier.");
+                    throw Unusable("Le serveur refuse la reprise sans confirmer la taille du fichier.");
                 }
 
                 return new OriginContent(Stream.Null, offset, total, validator, name, response);
@@ -123,6 +127,12 @@ internal sealed class HttpOrigin(HttpClient client, Uri address, TimeProvider ti
 
             default:
                 throw DownloadHttp.FromStatus(response.StatusCode);
+        }
+
+        Exception Unusable(string message)
+        {
+            var error = new DownloadException(DownloadErrorKind.Server, message);
+            return offset > 0 ? new UnusableRangeException(error) : error;
         }
     }
 

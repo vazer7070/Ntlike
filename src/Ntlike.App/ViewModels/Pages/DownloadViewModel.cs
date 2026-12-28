@@ -94,6 +94,7 @@ public sealed partial class DownloadViewModel : PageViewModel
         ];
         _system = SystemChoices[0];
         queue.ImageReady += (_, item) => OpenWhenReady(item);
+        queue.ChecksumNeeded += (_, item) => OfferChecksum(item);
         queue.LibraryChanged += (_, _) => _ = RefreshLibraryAsync();
         operation.IdleChanged += (_, _) => NotifyCommands();
     }
@@ -345,6 +346,15 @@ public sealed partial class DownloadViewModel : PageViewModel
         {
             Address = string.Empty;
             Sha256 = string.Empty;
+        }
+    }
+
+    /// <summary>Remet l'adresse à côté du champ de l'empreinte, sauf si une autre est en cours de saisie.</summary>
+    private void OfferChecksum(DownloadItem item)
+    {
+        if (string.IsNullOrWhiteSpace(Address))
+        {
+            Address = item.Entry.Address;
         }
     }
 

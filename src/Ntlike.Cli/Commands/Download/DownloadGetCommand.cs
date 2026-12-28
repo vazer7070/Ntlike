@@ -273,7 +273,7 @@ internal sealed class DownloadUrlCommand(IAnsiConsole console, ErrorConsole erro
     }
 
     public override Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken) =>
-        DownloadAsync(settings, library => library.Add(settings.Address, settings.Sha256, settings.AllowHttp), cancellationToken);
+        ChecksumAdvice.RunAsync(() => DownloadAsync(settings, library => library.Add(settings.Address, settings.Sha256, settings.AllowHttp), cancellationToken));
 
     protected override Task PrepareLibraryAsync(ImageLibrary library, Settings settings, CancellationToken cancellationToken) =>
         Downloads.RenewAsync(library, settings.Address, settings.Sha256, settings.AllowHttp, cancellationToken);
