@@ -192,7 +192,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             await using var content = await stall.RunAsync(token => new HttpOrigin(http, uri, _options.Time).OpenAsync(received, validator, token)).ConfigureAwait(false);
             return content.Offset == received && content.Total == size && content.Validator == validator;
         }
-        catch (Exception ex) when (ex is DownloadException or TransientDownloadException)
+        catch (Exception ex) when (ex is DownloadException or TransientDownloadException or UnusableRangeException)
         {
             return false;
         }
@@ -282,6 +282,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
         private string _fileName = string.Empty;
         private long _lastReport;
         private int _restarts;
+        private bool _rangesRefused;
 
         public Session(FileDownloader owner, DownloadRequest request, IDownloadOrigin origin, IProgress<DownloadProgress>? progress)
         {
@@ -458,8 +459,8 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
 
             var validator = _request.IsMirrored && _checksum is not null ? null : _validator;
             // Sans empreinte ni version de départ, une plage de la bonne taille peut appartenir à un autre fichier.
-            var offset = _checksum is null && validator is null ? 0 : _position;
-            await using var content = await stall.RunAsync(token => _origin.OpenAsync(offset, validator, token)).ConfigureAwait(false);
+            var offset = _rangesRefused || (_checksum is null && validator is null) ? 0 : _position;
+            await using var content = await OpenAsync(stall, offset, validator).ConfigureAwait(false);
             Accept(content);
             if (content.Offset == _position && content.Total == _position)
             {
@@ -492,6 +493,42 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 await WriteAsync(read, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        /// <summary>Ouvre le fichier ; après une réponse inutilisable à une reprise, le demande une fois entier, puis plus jamais par plage.</summary>
+        private async Task<OriginContent> OpenAsync(StallGuard stall, long offset, string? validator)
+        {
+            if (offset > 0)
+            {
+                try
+                {
+                    var part = await stall.RunAsync(token => _origin.OpenAsync(offset, validator, token)).ConfigureAwait(false);
+                    if (HasKnownEnd(part))
+                    {
+                        return part;
+                    }
+
+                    await part.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (UnusableRangeException)
+                {
+                    // La partie reçue reste jusqu'à la réponse complète.
+                }
+
+                _rangesRefused = true;
+            }
+
+            var content = await stall.RunAsync(token => _origin.OpenAsync(0, validator, token)).ConfigureAwait(false);
+            if (_rangesRefused && content.RangeEnd is not null)
+            {
+                await content.DisposeAsync().ConfigureAwait(false);
+                throw new DownloadException(DownloadErrorKind.Server, "Le serveur répond par une partie inattendue du fichier.");
+            }
+
+            return content;
+        }
+
+        /// <summary>La fin d'une plage ne prouve pas la fin du fichier. Le total peut aussi provenir du catalogue ou de la reprise.</summary>
+        private bool HasKnownEnd(OriginContent content) => content.RangeEnd is not { } end || ((content.Total ?? _total) is { } size && end < size);
 
         private async Task<int> ReadAsync(Stream stream, CancellationToken cancellationToken)
         {
@@ -539,8 +576,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 throw new DownloadException(DownloadErrorKind.WrongLanguage, $"Le serveur propose une autre langue ({actual}).");
             }
 
-            // La fin d'une plage ne prouve pas la fin du fichier. Le total peut aussi provenir du catalogue ou de la reprise.
-            if (content.RangeEnd is { } end && ((content.Total ?? _total) is not { } size || end >= size))
+            if (!HasKnownEnd(content))
             {
                 throw new DownloadException(DownloadErrorKind.Server, "La taille totale du fichier est inconnue ou incompatible avec la plage reçue.");
             }
@@ -579,7 +615,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
 
         private void Restart(OriginContent content)
         {
-            var fileChanged = content.Validator != _validator || (_request.Size is null && content.Total != _total);
+            var fileChanged = content.Validator != _validator || (_total is not null && content.Total is not null && content.Total != _total);
             if (++_restarts > _options.MaxRestarts)
             {
                 throw new DownloadException(DownloadErrorKind.ResumeNotSupported, "Le serveur coupe la connexion et ne permet pas la reprise.");

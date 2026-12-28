@@ -405,17 +405,96 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
     }
 
+    /// <summary>Réponses inutilisables à une demande de reprise ; le fichier entier, lui, est bien servi.</summary>
+    [Theory]
+    [InlineData(416, null, false)]
+    [InlineData(416, null, true)]
+    [InlineData(416, "bytes */900000000", true)]
+    [InlineData(206, null, true)]
+    [InlineData(206, "bytes 0-9/3000000", true)]
+    [InlineData(206, "bytes {0}-2999999/*", false)]
+    [InlineData(206, "bytes {0}-2999999/*", true)]
+    [InlineData(200, "bytes {0}-2999999/3000000", false)]
+    public async Task An_unusable_answer_to_a_resume_asks_once_for_the_whole_file(int status, string? range, bool hasChecksum)
+    {
+        var request = await PauseWithoutLengthAsync(hasChecksum);
+        var asked = new List<long?>();
+        using var http = new HttpClient(new RangeHandler(offset =>
+        {
+            asked.Add(offset);
+            return offset is { } start ? Refusal(status, range, start) : Whole(_content);
+        }));
+
+        var result = await new FileDownloader(http, Options()).DownloadAsync(request, _progress);
+
+        Assert.Equal(2, asked.Count);
+        Assert.NotNull(asked[0]);
+        Assert.Null(asked[1]);
+        Assert.Equal(hasChecksum, result.IsVerified);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+        Assert.Contains(_progress.Values, p => p.Notice == "Le serveur ne permet pas la reprise : téléchargement repris du début.");
+    }
+
+    [Theory]
+    [InlineData(404, null, "")]
+    [InlineData(206, "bytes 0-3/8", "abcd")]
+    [InlineData(200, "bytes 0-3/8", "abcd")]
+    [InlineData(200, null, "<html>")]
+    public async Task What_was_received_stays_until_the_whole_file_arrives(int status, string? range, string text)
+    {
+        var request = await PauseWithoutLengthAsync(hasChecksum: true);
+        var received = FileDownloader.ReceivedBytes(Destination);
+        var requests = 0;
+        using var http = new HttpClient(new RangeHandler(offset =>
+        {
+            requests++;
+            var response = offset is null ? Reply(status, range, text) : Reply(416, null, "");
+            response.Content.Headers.ContentType = text == "<html>" ? new("text/html") : null;
+            return response;
+        }));
+
+        await Assert.ThrowsAsync<DownloadException>(() => new FileDownloader(http, Options()).DownloadAsync(request));
+
+        Assert.Equal(2, requests);
+        Assert.Equal(received, FileDownloader.ReceivedBytes(Destination));
+        await Create().DownloadAsync(request);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    /// <summary>Met en pause un fichier de taille inconnue.</summary>
+    private async Task<DownloadRequest> PauseWithoutLengthAsync(bool hasChecksum)
+    {
+        Serve().HideLength = true;
+        var request = Request() with { Size = null, Sha256 = hasChecksum ? Request().Sha256 : null, AllowInsecure = true };
+        await PauseAtAsync(500_000, request);
+        return request;
+    }
+
+    private static HttpResponseMessage Refusal(int status, string? range, long start) =>
+        Reply(status, range is null ? null : string.Format(System.Globalization.CultureInfo.InvariantCulture, range, start), "", hideLength: true);
+
+    private static HttpResponseMessage Whole(byte[] content)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
+        response.Headers.ETag = new("\"v1\"");
+        return response;
+    }
+
     private sealed class RangeHandler(Func<long?, HttpResponseMessage> reply) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(reply(request.Headers.Range?.Ranges.Single().From));
     }
 
-    private static HttpResponseMessage Reply(int status, string range, string text, bool hideLength = false)
+    private static HttpResponseMessage Reply(int status, string? range, string text, bool hideLength = false)
     {
         var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent(System.Text.Encoding.ASCII.GetBytes(text)) };
         response.Headers.ETag = new("\"v1\"");
-        response.Content.Headers.Add("Content-Range", range);
+        if (range is not null)
+        {
+            response.Content.Headers.Add("Content-Range", range);
+        }
+
         if (hideLength)
         {
             response.Content.Headers.ContentLength = null;
