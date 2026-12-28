@@ -1912,8 +1912,8 @@ ntlike image inventory D:\ISO\ubuntu.iso --path /etc/netplan
 
 Cherche dans le nom et le résumé des paquets que proposent les dépôts d'une image Linux, tels que le preset les change. Les dépôts sont lus par le
 gestionnaire de paquets de l'image dans le système Linux des constructions, sans rien écrire dans l'image ; la liste est gardée sur l'ordinateur et
-sert aussi aux autres commandes et à l'application, qui signalent alors un nom inconnu. Une image sans système à ouvrir (installeur Debian,
-Anaconda, installeur SUSE) ne montre que les paquets de son support.
+sert aussi aux autres commandes et à l'application, qui signalent alors un nom inconnu. Pour une image sans système à ouvrir (installeur Debian,
+Anaconda, installeur SUSE), ce sont les paquets de son support et ceux des dépôts du poste ; RHEL et SUSE n'ouvrent les leurs qu'aux abonnés.
 
 | Option | Description |
 |---|---|
@@ -1931,7 +1931,7 @@ ntlike image search D:\ISO\ubuntu.iso code --preset poste.ntlike.json --json
 | Propriété JSON | Contenu |
 |---|---|
 | `date`, `count` | Date de la lecture ; nombre de paquets que les dépôts proposent. |
-| `mediaOnly` | `true` si seuls les paquets du support sont connus. |
+| `partial` | `true` si un dépôt n'a pas pu être lu : un nom absent n'est alors pas signalé. |
 | `packages` | Paquets trouvés : `name`, `version`, `section` (section d'un dépôt deb, nom du dépôt ailleurs), `sizeBytes` (une fois installé), `summary`. |
 
 ### `ntlike image unmount`

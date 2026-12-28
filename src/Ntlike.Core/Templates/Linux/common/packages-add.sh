@@ -63,6 +63,20 @@ ntl_apt_update() {
     rm -f -- "${log:?}"
 }
 
+# ntl_packages_architectures NOM… : un paquet d'une autre architecture (« wine32:i386 ») n'est lisible qu'une fois celle-ci acceptée.
+ntl_packages_architectures() {
+    local name arch
+    [ "$NTL_FAMILY" = debian ] || return 0
+    for name in "$@"; do
+        arch=${name%%[=/]*} arch=${arch#*:}
+        case $arch in amd64 | arm64 | armhf | i386 | ppc64el | riscv64 | s390x) ;; *) continue ;; esac
+        if { dpkg --print-architecture; dpkg --print-foreign-architectures; } | grep -xF -- "$arch" >/dev/null; then continue; fi
+        dpkg --add-architecture "$arch"
+        rm -f /run/ntlike-apt-updated
+        printf 'Architecture ajoutée : %s\n' "$arch"
+    done
+}
+
 # Un dépôt illisible n'arrête rien : l'ajout échoue de lui-même si un paquet manque.
 ntl_packages_refresh() {
     case $NTL_FAMILY in
@@ -94,6 +108,7 @@ ntl_packages_install() {
     mapfile -t names < <(ntl_values package "$work/request")
     mapfile -t optional < <(ntl_values group "$work/request")
     recommended=$(ntl_values recommended "$work/request")
+    ntl_packages_architectures "${names[@]}"
     ntl_packages_refresh
     "ntl_install_$NTL_FAMILY" "$work" "$recommended"
     rm -rf -- "${work:?}"

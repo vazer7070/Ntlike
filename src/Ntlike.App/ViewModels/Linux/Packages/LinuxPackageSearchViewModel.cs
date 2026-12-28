@@ -88,7 +88,7 @@ public sealed partial class LinuxPackageSearchViewModel : ObservableObject
 
     /// <summary>« 82 107 paquets, lus le 24/12/2026 04:20 » ; null tant que rien n'est lu.</summary>
     public string? Status => _index is not { } index ? null : string.Create(
-        CultureInfo.GetCultureInfo("fr-FR"), $"{index.Packages.Count:N0} paquets{(index.IsPartial ? " du support" : string.Empty)}, lus le {index.Date.LocalDateTime:g}");
+        CultureInfo.GetCultureInfo("fr-FR"), $"{index.Packages.Count:N0} paquets{(index.IsPartial ? " (liste incomplète)" : string.Empty)}, lus le {index.Date.LocalDateTime:g}");
 
     public string EmptyText => _session.LinuxImage is null ? "Aucune image" : Source.IsReading ? string.Empty : _index is null ? "Dépôts non lus" : "Aucun paquet";
 

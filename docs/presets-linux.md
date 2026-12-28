@@ -84,7 +84,7 @@ Quand l'installation ne trouve ses paquets ou les mises à jour demandées que c
 | `block` | Paquets qui ne reviendront pas, même comme dépendance d'un autre ; `*` accepté. |
 | `excludeFiles` | Fichiers effacés et refusés aux mises à jour (`/usr/share/man`), `*` accepté ; `!` devant une exception. |
 | `installGroups` | Groupes du catalogue à ajouter, par identifiant ; `gnome:full` pour la version complète. |
-| `install` | Paquets à ajouter depuis les dépôts, avec une version (`nom=version`) ou une suite (`nom/noble-backports`) facultative ; `@groupe` pour dnf et pacman, `tache^` pour apt, `pattern:nom` pour zypper. |
+| `install` | Paquets à ajouter depuis les dépôts, avec une version (`nom=version`) ou une suite (`nom/noble-backports`) facultative, ou une architecture (`wine32:i386`, que NTLike fait accepter par l'image) ; `@groupe` pour dnf et pacman, `tache^` pour apt, `pattern:nom` pour zypper. |
 | `files` | Fichiers `.deb`, `.rpm`… de l'ordinateur, ou dossiers qui en contiennent. |
 | `recommended` | Ajoute aussi les paquets recommandés ; null = choix de la distribution. |
 | `upgrade` | Paquets mis à jour pendant la construction : `none` (par défaut), `security` (correctifs de sécurité seulement), `all`. |

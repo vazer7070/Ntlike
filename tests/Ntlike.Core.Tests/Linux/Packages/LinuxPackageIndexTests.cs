@@ -284,22 +284,33 @@ public sealed class LinuxPackageIndexTests : IDisposable
         }
     }
 
-    /// <summary>Un nom d'une autre architecture n'est pas celui du même paquet dans celle de l'image.</summary>
+    /// <summary>
+    /// Un nom d'une autre architecture n'est pas celui du même paquet dans celle de l'image, et fait accepter la sienne ; un nom que plusieurs
+    /// paquets fournissent serait refusé par apt.
+    /// </summary>
     [Fact]
-    public void Names_of_other_architectures_are_looked_for_as_such()
+    public void Names_are_checked_as_apt_will_read_them()
     {
         const string tools = """
             NTL_FAMILY=debian
-            ntl_packages_refresh() { :; }
-            dpkg() { echo amd64; }
-            apt-cache() { case $1 in pkgnames) echo htop ;; dumpavail) printf 'Package: wine32\nArchitecture: i386\nVersion: 1\n\n' ;; esac; }
+            foreign=''
+            ntl_packages_refresh() { echo "lecture $foreign"; }
+            dpkg() { case $1 in --print-architecture) echo amd64 ;; --add-architecture) foreign=$2 ;; *) echo "$foreign" ;; esac; }
+            apt-cache() {
+                case $1 in
+                    pkgnames) echo htop ;;
+                    dumpavail) printf 'Package: wine32\nArchitecture: i386\nVersion: 1\n\nPackage: htop\nArchitecture: amd64\nVersion: 1\nProvides: seul, choix\n\n' ;;
+                    showpkg) printf 'Package: %s\nReverse Provides: \nhtop 1 (= )\nhtop:i386 1 (= )\n' "$2"; [ "$2" != choix ] || echo 'atop 2 (= )' ;;
+                esac
+            }
 
             """;
         if (LinuxStepTrial.IsAvailable)
         {
             Assert.Equal(
-                "Introuvables dans les dépôts : wine32 htop:i386\ncode 1",
-                LinuxStepTrial.Functions(tools, "(ntl_packages_verify package htop:amd64 package htop:any package wine32:i386 package wine32 package htop:i386) 2>&1 || echo \"code $?\"").Trim());
+                "Architecture ajoutée : i386\nlecture i386\nIntrouvables dans les dépôts : wine32 htop:i386 choix (à choisir : atop htop)\ncode 1",
+                LinuxStepTrial.Functions(
+                    tools, "(ntl_packages_verify package htop:amd64 package htop:any package wine32:i386 package wine32 package htop:i386 package seul package choix) 2>&1 || echo \"code $?\"").Trim());
         }
     }
 

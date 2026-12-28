@@ -70,12 +70,14 @@ ntl_list_arch() {
 
 # ntl_packages_verify GENRE NOM… : « package NOM » arrête la construction s'il est inconnu, « optional NOM » avertit. Tous sont dits à la fois.
 ntl_packages_verify() {
-    local work name kind missing=() doubtful=()
+    local work name kind names=() missing=() doubtful=()
     work=$(mktemp -d)
     ntl_pairs "$@" >"$work/request"
-    ntl_packages_refresh
     ntl_values package "$work/request" >"$work/names"
     ntl_values optional "$work/request" >>"$work/names"
+    mapfile -t names <"$work/names"
+    ntl_packages_architectures "${names[@]}"
+    ntl_packages_refresh
     ntl_verify_names <"$work/names" | LC_ALL=C sort -u >"$work/plain"
     ntl_awk -F '\t' '{ print $2 }' "$work/plain" | LC_ALL=C sort -u >"$work/wanted"
     "ntl_verify_$NTL_FAMILY" "$work" <"$work/wanted" | LC_ALL=C sort -u >"$work/unknown"
@@ -83,9 +85,21 @@ ntl_packages_verify() {
         if ! ntl_awk -F '\t' -v name="$name" 'NR == FNR { unknown[$0]; next } $1 == name { found = $2 in unknown } END { exit !found }' "$work/unknown" "$work/plain"; then continue; fi
         if [ "$kind" = package ]; then missing+=("$name"); else doubtful+=("$name"); fi
     done <"$work/request"
+    [ "$NTL_FAMILY" != debian ] || ntl_verify_virtual "$work"
     rm -rf -- "${work:?}"
     [ "${#doubtful[@]}" -eq 0 ] || ntl_warn "Introuvables dans les dépôts : ${doubtful[*]}"
     [ "${#missing[@]}" -eq 0 ] || ntl_fail "Introuvables dans les dépôts : ${missing[*]}"
+}
+
+# apt refuse un nom que plusieurs paquets fournissent (mail-transport-agent) : les paquets à choisir sont dits ici, pas après les longues étapes.
+ntl_verify_virtual() {
+    local name choices
+    ntl_values package "$1/request" | ntl_verify_names | ntl_awk -F '\t' '$2 !~ /:/ { print $2 }' | LC_ALL=C sort -u >"$1/wanted"
+    LC_ALL=C comm -23 "$1/wanted" <({ cat "$1/unknown"; apt-cache pkgnames; } | LC_ALL=C sort -u) >"$1/virtual"
+    while IFS= read -r name; do
+        choices=$(apt-cache showpkg "$name" | sed '1,/^Reverse Provides:/d; s/[ :].*//; /^$/d' | sort -u | paste -sd ' ') || choices=''
+        [[ $choices != *' '* ]] || missing+=("$name (à choisir : $choices)")
+    done <"$1/virtual"
 }
 
 # « demande<TAB>nom » pour ce qui désigne un seul paquet : ni groupe, ni tâche, ni motif, ni fichier.
