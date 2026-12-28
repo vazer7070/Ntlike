@@ -7,6 +7,7 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 
@@ -37,6 +38,12 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         function Test-NtlikeAdministrator { return $true }
         function Test-NtlikeLocalSystem { return ($env:NTL_TEST_SYSTEM -eq '1') }
         function Get-NtlikeLocalMacs { return $env:NTL_TEST_MACS -split ',' }
+        function Read-Host {
+            param([string]$Prompt)
+            Write-Host "ASK|$Prompt"
+            if (-not $env:NTL_TEST_ANSWER) { throw 'PowerShell is in NonInteractive mode.' }
+            return $env:NTL_TEST_ANSWER
+        }
         function Get-CimInstance { param($Namespace, $ClassName, $Filter, $ErrorAction) }
         function Get-Service { param([string]$Name, $ErrorAction) if (($env:NTL_TEST_SERVICES -split ',') -contains $Name) { return $Name } }
         function Stop-Service { param([string]$Name, [switch]$Force, $ErrorAction) Write-Host "STOP|$Name" }
@@ -465,13 +472,146 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         using var server = CaptureServer(authority);
         server.Routes["GET api/v1/task/current"] = """{"data":[{"hostID":9}],"page":{"start":0},"links":{"next":"?start=1"}}""";
         server.Reply = request => otherCard && request.Contains("aa%3Abb%3Add", StringComparison.OrdinalIgnoreCase)
-            ? """{"data":[{"hostID":6,"mac":"00:15:5d:aa:bb:dd"}]}"""
+            ? """{"data":[{"hostID":6,"mac":"00:15:5d:aa:bb:dd","primary":true}]}"""
             : request.Contains("start=1", StringComparison.Ordinal) ? """{"data":[{"hostID":5,"id":18}]}""" : null;
 
         var lines = TryCapture(server, authority, otherCard ? "00:15:5d:aa:bb:cc,00:15:5d:aa:bb:dd" : "00:15:5d:aa:bb:cc");
 
         Assert.Contains(lines, line => line.StartsWith("THROW|", StringComparison.Ordinal) && line.Contains(otherCard ? "plusieurs hôtes" : "tâche active", StringComparison.OrdinalIgnoreCase));
         Assert.DoesNotContain(server.Requests, r => !r.StartsWith("GET ", StringComparison.Ordinal));
+    }
+
+    /// <summary>FOG retient l'hôte dont la MAC principale est là : une station d'accueil inscrite ailleurs ne gêne pas.</summary>
+    [Theory]
+    [InlineData("00:15:5d:aa:bb:cc,00:15:5d:aa:bb:dd", false)]
+    [InlineData("00:15:5d:aa:bb:dd,00:15:5d:aa:bb:cc", false)]
+    [InlineData("00:15:5d:aa:bb:cc,00:15:5d:aa:bb:dd", true)]
+    public void Host_of_the_main_address_wins_over_a_dock_of_another_host(string macs, bool none)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        var known = server.Reply;
+        server.Reply = request => request.Contains("aa%3Abb%3Add", StringComparison.OrdinalIgnoreCase)
+            ? """{"data":[{"id":2,"hostID":6,"mac":"00:15:5d:aa:bb:dd","pending":false,"primary":false,"imageIgnore":false}]}"""
+            : none && request.Contains("aa%3Abb%3Acc", StringComparison.OrdinalIgnoreCase)
+                ? """{"data":[{"id":1,"hostID":5,"mac":"00:15:5d:aa:bb:cc","pending":false,"primary":false,"imageIgnore":false}]}"""
+                : known!(request);
+
+        var lines = Capture(server, authority, macs: macs);
+
+        if (none)
+        {
+            Assert.Contains(lines, l => l.StartsWith("THROW|", StringComparison.Ordinal) && l.Contains("plusieurs hôtes", StringComparison.Ordinal));
+            Assert.DoesNotContain(server.Requests, r => !r.StartsWith("GET ", StringComparison.Ordinal));
+            return;
+        }
+
+        Assert.Contains("[NTLike] Hôte FOG : REFERENCE (n° 5).", lines);
+        Assert.Contains(lines, l => l.Contains("Tâche de capture créée (n° 9)", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, l => l.StartsWith("ASK|", StringComparison.Ordinal) || l.StartsWith("WARN|", StringComparison.Ordinal));
+    }
+
+    /// <summary>Ordinateur connu par une MAC secondaire seulement : sa fiche, ou celle d'un poste qui partage la station d'accueil.</summary>
+    [Theory]
+    [InlineData("o", "", true)]
+    [InlineData("n", "", false)]
+    [InlineData(null, "", false)]
+    [InlineData(null, " -Force", true)]
+    public void Missing_main_address_is_confirmed(string? answer, string force, bool goesOn)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority, primary: "00:15:5d:00:00:01");
+
+        var lines = Capture(server, authority, force, answer: answer);
+
+        Assert.Contains("WARN|La MAC principale de l'hôte FOG « REFERENCE » (00:15:5d:00:00:01) n'est pas sur cet ordinateur.", lines);
+        Assert.Equal(force.Length == 0, lines.Any(l => l.StartsWith("ASK|", StringComparison.Ordinal)));
+        Assert.Equal(goesOn, lines.Any(l => l.Contains("Tâche de capture créée (n° 9)", StringComparison.Ordinal)));
+        Assert.Equal(goesOn, server.Requests.Any(r => !r.StartsWith("GET ", StringComparison.Ordinal)));
+        Assert.Equal(answer is null && !goesOn, lines.Any(l => l.StartsWith("THROW|", StringComparison.Ordinal) && l.Contains("-Force", StringComparison.Ordinal)));
+    }
+
+    /// <summary>FOG met une nouvelle image dans son premier groupe et capture dans le groupe principal : le groupe du preset le devient avant la tâche.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Image_is_captured_in_the_chosen_storage_group(bool known)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        if (known)
+        {
+            server.Routes["GET api/v1/image"] = """{"data":[{"id":7,"name":"Poste NTLike","isEnabled":true,"protected":0}]}""";
+        }
+
+        var groups = new SortedDictionary<int, bool> { [1] = true };
+        string Rows() => string.Join(',', groups.Select(g => $$"""{"id":{{70 + g.Key}},"imageID":7,"storagegroupID":{{g.Key}},"primary":{{(g.Value ? "true" : "false")}}}"""));
+        string? atTask = null;
+        var reply = server.Reply!;
+        server.Reply = request =>
+        {
+            var body = server.Requests[^1].Split("\r\n\r\n", 2)[^1];
+            switch (request)
+            {
+                case "POST /fog/api/v1/image" when body.Contains("\"storagegroups\":[3]", StringComparison.Ordinal):
+                    groups[3] = false;
+                    break;
+                case "PUT /fog/api/v1/image/join":
+                    Assert.Contains("\"ids\":[7]", body);
+                    Assert.Contains("\"storagegroups\":[3]", body);
+                    groups[3] = false;
+                    return string.Empty;
+                case "PUT /fog/api/v1/imageassociation/71" or "PUT /fog/api/v1/imageassociation/73":
+                    groups[request[^1] - '0'] = body == """{"primary":1}""";
+                    return string.Empty;
+                case "GET /fog/api/v1/imageassociation?filter=imageID%3D7":
+                    return $$"""{"data":[{{Rows()}}]}""";
+                case "POST /fog/api/v1/host/5/task":
+                    atTask = Rows();
+                    break;
+            }
+
+            return reply(request);
+        };
+
+        var lines = Capture(server, authority, group: 3);
+
+        Assert.True(lines.Any(l => l.Contains("Tâche de capture créée (n° 9)", StringComparison.Ordinal)), string.Join('\n', lines));
+        Assert.Equal("""{"id":71,"imageID":7,"storagegroupID":1,"primary":false},{"id":73,"imageID":7,"storagegroupID":3,"primary":true}""", atTask);
+    }
+
+    [Fact]
+    public void Capture_stops_if_the_storage_group_is_not_confirmed()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        server.Routes["GET api/v1/imageassociation"] = """{"data":[{"id":71,"imageID":7,"storagegroupID":1,"primary":true}]}""";
+        server.Routes["PUT api/v1/image/join"] = string.Empty;
+
+        var lines = Capture(server, authority, group: 3);
+
+        Assert.Contains("THROW|FOG ne confirme pas le groupe de stockage n° 3 comme groupe principal de l'image.", lines);
+        Assert.DoesNotContain(server.Requests, r => r.Contains("/imageassociation/71 ", StringComparison.Ordinal) || r.Contains("/host/5/task ", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -498,6 +638,15 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         Assert.Equal(!ignoredUpdate, server.Requests.Any(r => r.StartsWith("POST /fog/api/v1/host/5/task ", StringComparison.Ordinal)));
     }
 
+    /// <summary>Crée la tâche sans sysprep.</summary>
+    private IReadOnlyList<string> Capture(FakeFogTlsServer server, X509Certificate2 authority, string arguments = "", string macs = "00:15:5d:aa:bb:cc", string? answer = null, int? group = null) =>
+        Run(arguments: "-CreateCaptureTask -SkipSysprep" + arguments, configure: p =>
+        {
+            p.Deployment.Fog.ServerUrl = server.Url;
+            p.Deployment.Fog.CaFingerprint = "sha256:" + FogCertificatePinning.ComputeFingerprint(authority);
+            p.Deployment.Fog.StorageGroupId = group;
+        }, macs: macs, answer: answer);
+
     private IReadOnlyList<string> TryCapture(FakeFogTlsServer server, X509Certificate2 authority, string macs = "00:15:5d:aa:bb:cc")
     {
         var lines = Run(arguments: "-CreateCaptureTask", configure: p =>
@@ -511,14 +660,72 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         return lines;
     }
 
-    private static FakeFogTlsServer CaptureServer(X509Certificate2 authority, X509Certificate2? issuer = null, string name = "localhost")
+    /// <summary>Le kit retient l'hôte que FOG choisit au démarrage PXE, et capture dans le groupe du preset, sur un vrai serveur.</summary>
+    [LiveFogFact]
+    public async Task Real_server_gets_the_task_on_the_host_that_pxe_finds()
     {
+        static string Variable(string name) => Environment.GetEnvironmentVariable("NTLIKE_FOG_" + name)!;
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        string Mac(int n) => FogMacAddress.Normalize($"02{suffix}{n:x2}");
+        var group = 0;
+        void Configure(Preset p)
+        {
+            var fog = p.Deployment.Fog;
+            fog.ServerUrl = Variable("URL");
+            fog.ApiToken = SecretValue.FromPlain(Variable("TOKEN"));
+            fog.CaFingerprint = Variable("CA_FINGERPRINT");
+            fog.ImageName = "nd-kit-" + suffix;
+            fog.StorageGroupId = group == 0 ? null : group;
+        }
+
+        using var client = await FogApiClient.CreateAsync(FogApiClientOptions.FromPreset(Deploy.Preset(Configure).Deployment.Fog));
+        async Task<int> CreateAsync(string fogClass, System.Text.Json.Nodes.JsonObject body) => (await client.SendAsync(HttpMethod.Post, fogClass, body: body))!.Value.GetProperty("id").GetInt32();
+        group = await CreateAsync("storagegroup", new() { ["name"] = "nd-kit-" + suffix });
+        var node = await CreateAsync("storagenode", new()
+        {
+            ["name"] = "nd-kit-" + suffix, ["storagegroupID"] = group, ["isMaster"] = "1", ["isEnabled"] = "1", ["ip"] = "127.9." + (group % 250) + ".9", ["path"] = "/images",
+            ["ftppath"] = "/images", ["user"] = "nd", ["pass"] = "nd", ["interface"] = "lo", ["maxClients"] = 10,
+        });
+        var portable = (await client.RegisterHostAsync(new FogHostRegistration { Name = "ndp-" + suffix, Macs = [Mac(1)] })).Id!.Value;
+        var other = (await client.RegisterHostAsync(new FogHostRegistration { Name = "nda-" + suffix, Macs = [Mac(2), Mac(3)] })).Id!.Value;
+        try
+        {
+            // Carte intégrée du portable, et station d'accueil inscrite sur l'autre hôte.
+            var lines = Run(arguments: "-CreateCaptureTask -SkipSysprep", configure: Configure, macs: Mac(3) + "," + Mac(1), token: Variable("TOKEN"));
+            var task = Assert.Single(await client.ListActiveTasksAsync(), t => t.HostId == portable || t.HostId == other);
+            Assert.Equal((portable, group, node), (task.HostId, task.StorageGroupId, task.StorageNodeId));
+            Assert.DoesNotContain(lines, l => l.StartsWith("ASK|", StringComparison.Ordinal));
+            await client.CancelTaskAsync(task.Id!.Value);
+
+            // La station d'accueil seule : FOG trouve l'autre hôte, le kit demande.
+            lines = Run(arguments: "-CreateCaptureTask -SkipSysprep", configure: Configure, macs: Mac(3), token: Variable("TOKEN"), answer: "n");
+            Assert.Contains(lines, l => l.StartsWith("WARN|La MAC principale de l'hôte FOG « nda-", StringComparison.Ordinal));
+            Assert.DoesNotContain(await client.ListActiveTasksAsync(), t => t.HostId == other);
+        }
+        finally
+        {
+            await client.DeleteHostAsync(portable);
+            await client.DeleteHostAsync(other);
+            if (await client.FindImageByNameAsync("nd-kit-" + suffix) is { Id: { } image })
+            {
+                await client.DeleteImageAsync(image);
+            }
+
+            await client.DeleteAsync("storagenode", node);
+            await client.DeleteAsync("storagegroup", group);
+        }
+    }
+
+    private static FakeFogTlsServer CaptureServer(X509Certificate2 authority, X509Certificate2? issuer = null, string name = "localhost", string primary = "00:15:5d:aa:bb:cc")
+    {
+        // Comme FOG 1.8.1 : la fiche d'un hôte porte sa MAC principale et toutes ses adresses.
+        string Host(int image) => $$"""{"id":5,"name":"REFERENCE","description":"","imageID":{{image}},"pending":false,"primac":"{{primary}}","macs":["{{primary}}","00:15:5d:aa:bb:cc"]}""";
         var server = new FakeFogTlsServer(authority, issuer, name);
-        server.Routes["GET api/v1/macaddressassociation"] = """{"data":[{"hostID":"5","mac":"00:15:5D:AA:BB:CC","pending":"0"}]}""";
+        server.Routes["GET api/v1/macaddressassociation"] = $$"""{"data":[{"id":1,"hostID":"5","mac":"00:15:5D:AA:BB:CC","pending":"0","primary":{{(primary == "00:15:5d:aa:bb:cc" ? "true" : "false")}},"imageIgnore":false}]}""";
         server.Reply = request => request == "GET /fog/api/v1/host/5" && server.Requests.Any(r => r.StartsWith("PUT /fog/api/v1/host/5 ", StringComparison.Ordinal))
-            ? """{"id":5,"name":"REFERENCE","imageID":7}"""
+            ? Host(7)
             : null;
-        server.Routes["GET api/v1/host/5"] = """{"id":5,"name":"REFERENCE","imageID":0}""";
+        server.Routes["GET api/v1/host/5"] = Host(0);
         server.Routes["GET api/v1/image"] = """{"data":[]}""";
         server.Routes["POST api/v1/image"] = """{"id":7,"name":"Poste NTLike","isEnabled":"1"}""";
         server.Routes["PUT api/v1/host/5"] = string.Empty;
@@ -528,7 +735,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
     }
 
     /// <summary>Exécute le script du kit (commandes simulées) ; renvoie les lignes de sortie, avertissements préfixés par « WARN| ».</summary>
-    private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null, string macs = "00:15:5d:aa:bb:cc")
+    private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null, string macs = "00:15:5d:aa:bb:cc", string? answer = null, string token = "fog_essai")
     {
         var context = Deploy.Global(Deploy.Preset(p =>
         {
@@ -565,10 +772,11 @@ public sealed partial class FogCaptureScriptTests : IDisposable
                 ["NTL_TEST_ROOT"] = _root.FullName,
                 ["NTL_TEST_SERVICES"] = services,
                 ["NTL_TEST_MACS"] = macs,
+                ["NTL_TEST_ANSWER"] = answer ?? string.Empty,
                 ["NTL_TEST_SYSTEM"] = system ? "1" : "0",
-                ["NTLIKE_FOG_TOKEN"] = "fog_essai",
-                ["NO_PROXY"] = "localhost",
-                ["no_proxy"] = "localhost",
+                ["NTLIKE_FOG_TOKEN"] = token,
+                ["NO_PROXY"] = "localhost,127.0.0.1",
+                ["no_proxy"] = "localhost,127.0.0.1",
             });
         Assert.True(run.ExitCode == 0, run.StandardError);
         return run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

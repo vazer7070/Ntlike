@@ -78,7 +78,8 @@ Appelée après la mise à jour de `boot.wim` et l'écriture du fichier de répo
    `.iso` est ajouté.
 4. Sont refusés (NTL-ISO-007) : les caractères interdits, les noms réservés (`CON`, `COM1`…) et un point ou une espace
    finale. Sont aussi refusés un ISO situé dans le support (NTL-ISO-005) et un ISO identique à l'ISO source
-   (NTL-ISO-006).
+   (NTL-ISO-006). `WinPath.ComparisonPath` compare les deux chemins comme Windows : `.` et `..`, préfixes `\\?\` et `\\.\`,
+   points et espaces finaux.
 5. Nom par défaut : `SanitizeFileName` remplace les caractères interdits par `_`, limite le nom à 100 caractères et
    ajoute `_` après un nom réservé. Exemple : `com1.preset` devient `com1_.preset`.
 
@@ -147,8 +148,17 @@ ses notes en avertissement.
   `CultureInfo.InvariantCulture` : `/` et `:` sont remplacés par les séparateurs de la culture de l'hôte.
 - La racine est toujours entre guillemets, sans `\` final.
 - Les lignes de référence de toutes les combinaisons sont dans `OscdimgCommandLineTests`.
-- Le script lance oscdimg sans réinterpréter la ligne. Il affiche la progression par paliers de 10 %, supprime l'ISO
-  partiel en cas d'échec et vérifie que l'ISO produit n'est pas vide.
+- Le script lance oscdimg sans réinterpréter la ligne. Il affiche la progression par paliers de 10 % et vérifie que
+  l'ISO produit n'est pas vide.
+
+### Remplacement d'un ISO existant
+
+- L'ISO est écrit sous `<sortie>.partial.iso`, à côté de la sortie. Ce fichier est effacé au début de `CreateIso.ps1` et par le
+  `Finally` de l'étape : le `finally` du script ne s'exécute pas quand l'annulation arrête PowerShell.
+- Avant la création, l'ancien ISO perd son attribut « lecture seule » et est ouvert en écriture sans partage : s'il est monté ou
+  ouvert, le script s'arrête tout de suite.
+- À la fin : `File.Replace` sans tenir compte des métadonnées (partage où le compte ne peut pas modifier les droits), sinon
+  suppression puis renommage. Si les deux échouent, le nouvel ISO est gardé sous `<nom> (2).iso` et le message donne son chemin.
 
 ### Repli IMAPI2 (sans ADK)
 

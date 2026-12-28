@@ -21,7 +21,8 @@
 - **« Utiliser »** envoie `OpenSourceRequest` : la page « Source » ouvre l'image.
 - **« Créer un ISO… »** passe par `BuildService.CreateIsoPlanAsync` et `PlanRunService`, avec les options ISO du preset.
 - **Barre d'état** : `DownloadActivity` (`IBackgroundActivity`) montre le nom et le pourcentage de `IDownloadStatus` ; un clic ouvre la page.
-- **Empreinte absente** : signalée dans le journal seulement.
+- **Empreinte absente** : signalée dans le journal seulement. Si la reprise en demande une (`DownloadQueue.ChecksumNeeded`), l'adresse revient dans son champ, sauf
+  saisie en cours ; redonnée avec une empreinte, elle remplace le téléchargement en échec.
 - **Réglages** : `AppSettings.ImagesFolder` (null = `Images` dans l'espace de travail), `AppSettings.KeepDownloadedEsd`.
 
 ## Linux

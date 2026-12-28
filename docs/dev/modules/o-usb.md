@@ -26,6 +26,7 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 - **Rien n'est effacé avant `usb:disk`** : une image illisible ou trop grande s'arrête à `usb:source`.
 - **Annulation ou échec** : la portée lance `CloseSource.ps1`, qui démonte l'ISO et supprime sa copie locale. La clé garde `INACHEVEE`.
 - **Reprise** : depuis `usb:source`. `PrepareDisk.ps1` accepte le disque choisi, un disque vide, ou la clé qu'il a formatée (`cle.txt`), et rien d'autre.
+  La signature est notée aussi quand diskpart échoue après `clean` : le second essai et la reprise restent possibles.
 - **État** entre les scripts : `Temp\usb\etat.json`. Les scripts relisent le disque avant chaque écriture (`Assert-NtlikeUsbLetters`).
 - **ISO** : un montage refusé (partage réseau, fichier fragmenté) passe par une copie locale.
 - **bootsect** : celui du support, sinon l'ADK, sinon `System32`. Sans lui, un avertissement : la clé démarre en UEFI.

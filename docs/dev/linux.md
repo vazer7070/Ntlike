@@ -264,6 +264,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - `prefix` et `rootflags` : le sous-volume btrfs de la racine et celui d'un `/boot` à part sont deux valeurs.
 - Famille Red Hat : les chargeurs signés viennent de la partition UEFI du disque ouvert (`ntl_disk_copy_esp`).
 - Le même code prépare l'image FOG et le disque (`ntl_disk_identity`) : identifiant, clés SSH, baux, journaux, historiques, cloud-init.
+- `TarScanner` lit les archives tar, fichiers creux compris (`tar -S`, formats GNU et pax) ; `sqfstar` refuse ceux-ci : `ntl_archive_read` passe alors par `tar` et un
+  dossier provisoire.
 - `archive.sh` : archives avec attributs étendus et capacités, `.wsl`, dossier ; `ntl_content_save` livre le contenu de l'ISO, découpé au besoin.
 - `image.sh` : une image de disque est travaillée sur une copie brute, agrandie au besoin ; partitions, LVM et LUKS sont retrouvés d'après leur contenu et `fstab`.
   Un échange placé après la racine est refait à la fin du disque, avec ses identifiants (`ntl_image_swap`) ; une autre partition arrête l'agrandissement.

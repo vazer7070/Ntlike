@@ -60,9 +60,9 @@ Il faut Hyper-V sur l'ordinateur de construction et un commutateur externe reli�
 40 Go, 120 minutes au plus. `ntlike fog capture` relance la capture seule.
 
 En cas d’interruption, NTLike vérifie le nom, l’adresse MAC et la description de l’hôte de capture avant de le reprendre.
-Une MAC ambiguë, une autre tâche ou un nom déjà pris sans la bonne MAC bloque la reprise.
+Une MAC ambiguë, une autre tâche ou un nom déjà pris (capture d'un autre ordinateur, par exemple) bloque la capture, avant la construction.
 Vérifier la fiche dans FOG et le nom de la VM dans Hyper-V. Si l’identité de l’hôte a changé pendant la capture,
-NTLike le conserve et signale le contrôle à effectuer.
+NTLike le conserve et signale le contrôle à effectuer. Une image protégée dans FOG n'est pas remplacée.
 
 ### Sans machine
 
@@ -72,6 +72,7 @@ C'est la méthode des images Linux. Pour Windows, il faut un système Linux (**E
 Si le remplacement échoue après le transfert, NTLike tente de remettre l’ancienne image en place.
 Après une coupure, relancer la même publication. Si le dossier cible est absent, NTLike restaure d’abord la sauvegarde
 `dev/ntlike-….previous`. Si les deux dossiers existent, comparer leur contenu avant de relancer.
+Une ancienne image déjà remplacée mais pas encore effacée s'appelle `dev/ntlike-….old.…` : la publication suivante l'efface.
 Les noms composés et les sous-dossiers ont désormais chacun leur propre dossier temporaire.
 Un transfert interrompu avec une version antérieure peut donc devoir repartir de zéro. Vérifier les anciens dossiers avant de les retirer.
 
@@ -92,8 +93,9 @@ Pour une image personnalisée à la main ou des logiciels qui doivent déjà êt
 
 5. La machine s'arrête. La démarrer par le réseau : FOG capture.
 
-Avec `-CreateCaptureTask`, vérifier que les cartes physiques utilisables désignent le même hôte FOG
-et que sa MAC principale lui appartient. Retirer les stations d’accueil partagées en cas de conflit.
+Avec `-CreateCaptureTask`, l'hôte est retrouvé par les adresses MAC de l'ordinateur. Si elles désignent plusieurs hôtes (station d'accueil
+inscrite ailleurs), le kit retient, comme FOG, celui dont la MAC principale est sur l'ordinateur ; sans un seul hôte de ce genre, il s'arrête.
+Si la MAC principale de l'hôte trouvé n'est pas sur l'ordinateur, le kit demande une confirmation ; `-Force` s'en passe.
 Le kit refuse une tâche déjà active, une image protégée ou plusieurs images du même nom.
 Si FOG ne confirme pas l’association de l’image ou la création de la tâche, le kit s’arrête avant Sysprep.
 Vérifier la fiche et les tâches dans FOG avant de relancer, car une écriture peut déjà avoir eu lieu.
@@ -110,9 +112,11 @@ La post-installation s'exécute sur la machine de référence, pas sur les poste
 remplis sont écrits.
 
 Pour nommer les postes d’après l’inventaire, renseigner **Préfixe du nom par MAC** avec `UC` puis cliquer sur **Vérifier**.
-Une ligne avec `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`. Utiliser une seule MAC stable par poste, par exemple celle de la carte intégrée.
-Écarter les docks partagés. Une adresse répétée invalide toutes les lignes qui la contiennent dans ce mode.
-Si le fichier indique un nom différent ou si le nom et la MAC ne correspondent pas au même hôte dans FOG, la ligne est refusée.
+Une ligne avec `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`. Le préfixe compte 1 à 3 lettres, chiffres ou tirets, dont une lettre (`UC-`, `P1`).
+Si une ligne donne plusieurs adresses, la première nomme le poste et devient la principale, les autres sont ajoutées : mettre en tête une MAC stable,
+par exemple celle de la carte intégrée. Écarter les docks partagés : une adresse répétée invalide toutes les lignes qui la contiennent dans ce mode.
+Un poste déjà inscrit sous un autre nom est renommé avec **Mettre à jour les postes inscrits**, si la première adresse est sa MAC principale et
+si le nouveau nom est libre. La ligne est refusée si le fichier indique un nom différent ou si le nom est déjà pris.
 Ce réglage concerne l’import CSV. L’inscription PXE d’une machine inconnue conserve ses propres règles.
 
 **Importer…** lit un CSV : séparateur, encodage et colonnes sont reconnus, et **Vérifier** montre chaque ligne avant l'écriture.
@@ -140,15 +144,21 @@ Si le réglage de nommage `FOG_QUICKREG_SYS_NAME` est inaccessible, NTLike refus
 
 Avec le déploiement immédiat, choisir cette inscription par défaut peut **effacer sans confirmation** tout poste inconnu qui démarre par le réseau.
 L'avertissement `NTL-FOG-219` couvre la case **Démarrée par défaut par les postes inconnus** et le choix de la même entrée dans **Menu PXE**.
+Un nom sans compteur règle l'inscription rapide de tout le serveur : l'entrée `fog.reg` de FOG fait alors la même chose. L'avertissement couvre
+aussi ce choix, et l'aperçu de publication le donne quand une telle entrée est déjà celle par défaut sur le serveur.
 
 Si l'image demandée manque ou si FOG refuse sa publication, NTLike bloque l'inscription avec déploiement immédiat et ignore les réglages
 du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un avertissement sur l'ancienne affectation.
 FOG applique les écritures une à une. En cas d'échec, vérifier l'image et le menu actifs sur le serveur avant tout démarrage réseau.
-La publication ne désactive pas une configuration antérieure et ne vérifie pas le contenu du disque capturé.
+Quand le modèle de nom gagne ou perd son compteur, l'inscription précédente du même identifiant ne sert plus : son entrée est masquée et
+n'est plus choisie par défaut, son profil est désactivé (ou le déploiement de l'inscription rapide arrêté). L'aperçu montre chacun de ces changements.
+Une inscription refusée faute d'image ou de groupe laisse la précédente active ; celle d'un autre identifiant n'est pas touchée. Le contenu du disque capturé
+n'est pas vérifié.
 
 Lorsqu’un groupe est demandé, NTLike vérifie sa publication avant de changer l’inscription. Une erreur sur le groupe bloque aussi
 les réglages du menu PXE. L’inscription rapide utilise le premier groupe et exige le réglage `FOG_QUICKREG_GROUP_ASSOC`.
 Un profil numéroté tient compte de tous les groupes demandés. Leur association au profil nécessite le compte web FOG.
+Si elle échoue, un nouveau profil reste désactivé jusqu'à la prochaine publication réussie.
 
 ## Tâches
 
@@ -162,6 +172,9 @@ ntlike fog task list --preset poste.ntlike.json
 ```
 
 - Tous les postes d'un groupe doivent avoir une image, sinon FOG refuse la tâche.
+- FOG n'accepte une image de tâche que pour un groupe. Celle qui est choisie pour un poste devient donc la sienne dans FOG, avant la tâche ; la
+  confirmation l'annonce, et elle le reste si la tâche échoue. Une tâche déjà active sur le poste empêche ce changement.
+- Une capture remplace l'image nommée dans la confirmation.
 - Un multicast envoie à tous la même image, celle de l'hôte au plus petit numéro.
 - Les dates sont à l'heure du serveur FOG.
 
@@ -209,7 +222,7 @@ Page **PXE** : choisir le serveur DHCP, donner l'adresse du serveur TFTP (celle 
 
 Si le diagnostic PXE signale une erreur de lecture des interfaces, vérifier la carte sélectionnée et les autorisations du système.
 Une erreur proxyDHCP après une réponse DHCP concerne la liaison avec le serveur de démarrage sur le port UDP 4011.
-Les réponses déjà reçues restent dans le rapport.
+Le diagnostic continue avec les autres réponses reçues.
 
 ![Page PXE](images/pxe.png)
 
@@ -271,11 +284,13 @@ Chaque constat vient avec son remède.
 
 ## Plusieurs nœuds de stockage
 
-Une image faite sans machine va sur le nœud maître du **Groupe de stockage** choisi. Si ce nœud n'est pas le serveur FOG, donner son accès
-SSH dans **Capture**, **Nœud de stockage sur une autre machine**. Le groupe choisi devient le groupe principal d'une image déjà connue : les
-postes la lisent là, et FOG la recopie dans ses autres groupes.
+L'image va sur le nœud maître du **Groupe de stockage** choisi, qu'elle soit capturée par la machine virtuelle ou par le kit de la machine
+de référence, ou faite sans machine. FOG met toujours une nouvelle image dans son premier groupe : NTLike donne ensuite le rôle de groupe
+principal au groupe choisi, pour une image nouvelle ou déjà connue. Les postes la lisent là, et FOG la recopie dans ses autres groupes.
 
-Si le groupe choisi ne contient aucun nœud actif avec un dossier d’images, l’envoi s’arrête.
+Sans machine, si ce nœud n'est pas le serveur FOG, donner son accès SSH dans **Capture**, **Nœud de stockage sur une autre machine**.
+
+Si le groupe choisi ne contient aucun nœud actif avec un dossier d’images, NTLike s’arrête avant la construction ou l’envoi.
 Lorsque FOG fournit l’adresse du nœud, NTLike vérifie que la connexion SSH par défaut y mène avant d’envoyer les fichiers.
 Un accès distinct configuré dans **Capture** reste utilisable avec un avertissement si la correspondance est incertaine.
 Lors d’un changement de groupe principal, NTLike attend la confirmation du nouveau groupe avant de retirer ce rôle à l’ancien.

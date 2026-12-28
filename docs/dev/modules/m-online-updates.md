@@ -9,6 +9,7 @@ est dans `src/Ntlike.Core/Downloads/Updates/`, les tests dans `tests/Ntlike.Core
 | `CatalogPageParser.cs`, `UpdateCatalogClient.cs` | Recherche, pages, fichiers, cache |
 | `UpdateTitle.cs` | Type, KB, build, version, architecture et titre court d'après un titre anglais |
 | `UpdateAdvisor.cs` | Ce qu'il faut à une image, et ce qu'elle contient déjà |
+| `PresetUpdateFiles.cs` | Fichiers des paquets du preset, pour ne pas chercher ce qui y est déjà |
 | `UpdateStore.cs` | Dossier des fichiers : `Updates\Windows11-24H2-x64\KB…`, liste `ntlike-updates.json` |
 | `OnlineUpdateResolver.cs` | `updates.online` : copie du preset complétée avant la planification |
 | `DriverCabinet.cs` | Extraction d'un pilote `.cab` (`expand -F:*`) |
@@ -23,7 +24,7 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - **Cache** : `%LOCALAPPDATA%\NTLike\Catalogues\MicrosoftUpdate` ; 6 h pour une recherche, 3 jours pour les fichiers. Une réponse plus ancienne sert quand le
   catalogue est injoignable (`CatalogRead.CacheOnly`).
 - **Réponses gardées avec les fichiers** : `ntlike-catalogue.json`, à côté de `ntlike-updates.json`, garde la dernière réponse par type (mise à jour trouvée ou
-  absence, date, image qui la contenait déjà). Un dossier préparé suffit donc sans réseau ni cache.
+  absence, date, image qui la contenait déjà ; pour la pile de maintenance, révision à partir de laquelle une image l'a déjà). Un dossier préparé suffit donc sans réseau ni cache.
 
 ## Conseils
 
@@ -42,17 +43,25 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 
 | Mode | Réseau | Utilisé par |
 |---|---|---|
-| `Offline` | non | aperçu de l'interface, `validate`, reprise (`--start-at`) |
+| `Offline` | non | aperçu de l'interface, `validate` |
+| `Resume` | non | reprise (`build --start-at`) |
 | `Search` | recherche | `plan`, `build --what-if`, `export-script` hors de Windows |
 | `Download` | recherche et téléchargement | « Appliquer », `build`, `export-script` sous Windows |
 
 - Catalogue injoignable : la dernière réponse, du cache ou du dossier, sert quel que soit son âge ; un avertissement donne sa date (`NTL-UPD-024`). Ce que l'image
   a déjà, ou que le catalogue n'a pas, ne manque donc pas. Sans réponse, les derniers fichiers du dossier de la version servent (`NTL-UPD-024`) ; sans aucun
   fichier, une seule erreur (`NTL-UPD-025`), et la construction peut continuer sans eux.
-- Un paquet local ne couvre que ses destinations explicites et l'architecture identifiée. Pour une cumulative, le fichier doit porter
-  le numéro KB de la cible. Un point de contrôle dans le même dossier ne suffit pas. Les fichiers .NET groupés peuvent porter d'autres numéros.
+- Un paquet local ne couvre que ses destinations. Comme dans le plan, seules deux architectures connues et différentes l'écartent.
+  `PresetUpdateFiles` lit les dossiers selon `recurse` ; un dossier illisible ici est jugé sur son nom. Pour une cumulative, un fichier doit porter
+  le numéro KB de la cible, ou n'en porter aucun et être le seul .msu de son dossier `KB…`. Un point de contrôle ne suffit pas.
+  Les fichiers .NET groupés peuvent porter d'autres numéros.
+- Un paquet automatique dont le nom ne dit pas le type, mais dont le catalogue connaît la KB, reçoit ce type dans la copie du preset : un .cab du
+  programme d'installation va alors dans le support. Non reconnu comme tel, il ne remplace pas la mise à jour en ligne.
 - Le plan déduplique chaque chemin par destination, y compris si un dossier et un fichier explicite se recoupent.
 - `updates get <source> --output C:\NTLike\Updates` prépare le même dossier pour un poste sans réseau.
+- Contenu des fichiers : relu en entier (empreinte) par `Download` et `Resume`, avant l'usage. `Offline` et `Search` se contentent de la taille et de la date
+  notées dans `ntlike-updates.json` au dernier contrôle ; si elles ont changé (dossier copié), le fichier est relu une fois par processus, avec son avancement.
+- Une reprise dont un fichier manque ou a changé porte l'erreur `NTL-UPD-025` : elle ne télécharge rien et ne prend pas une autre mise à jour.
 - Le dossier `Updates` de l'espace de travail est rempli avant la planification : ses fichiers sont vérifiés et utilisés sur place.
 
 ## Vérifié, non vérifié
@@ -65,7 +74,8 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 ## Limites
 
 - Les anciens dossiers `KB…` ne sont pas supprimés.
-- Pour les mises à jour automatiques, sélectionner des index de même version et architecture. En cas de mélange, `NTL-UPD-027`
-  indique les index à séparer et aucune recherche partielle n'est lancée.
+- Une seule recherche par construction : les index doivent être servis par les mêmes mises à jour (24H2 et 25H2, Windows 10 2004 à 22H2 ; un serveur
+  est toujours à part), sur la même architecture. La révision et la date les plus anciennes décident. Sinon, `NTL-UPD-027` indique les index à
+  séparer et rien n'est cherché. Une édition de version inconnue reçoit les mises à jour des autres, avec un avertissement (`NTL-UPD-026`).
 - L'interface lit l'inventaire CBS de l'édition déjà montée. Seules les identités explicites `Package_for_KB…` installées sont reconnues.
   L'inventaire de Windows ne décrit ni le support Setup ni WinRE. La CLI et les plans n'ouvrent aucun nouveau montage pour cette recherche.

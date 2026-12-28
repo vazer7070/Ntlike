@@ -179,6 +179,32 @@ public sealed class UpdateCommandTests : IDisposable
     }
 
     [Fact]
+    public void Resume_RefusesAFileThatChanged_WhilePlanAndValidateDoNotReadIt()
+    {
+        _host.Runner.Handler = _ => FakeProcessRunner.Ok();
+        Assert.Equal(ExitCodes.Success, Build("--yes").ExitCode);
+        var path = Directory.GetFiles(_directory.Path, Lcu, SearchOption.AllDirectories).Single();
+        var written = File.GetLastWriteTimeUtc(path);
+        var bytes = File.ReadAllBytes(path);
+        bytes[0] ^= 1;
+        File.WriteAllBytes(path, bytes);
+        File.SetLastWriteTimeUtc(path, written);
+        var requests = _host.Runner.Requests.Count;
+
+        var resumed = Build("--yes", "--start-at", "etape:inconnue");
+        Assert.Equal(ExitCodes.ValidationFailed, resumed.ExitCode);
+        Assert.Contains("NTL-UPD-025", resumed.Output);
+        Assert.Equal(requests, _host.Runner.Requests.Count);
+
+        foreach (var command in new[] { "validate", "plan" })
+        {
+            var result = Run(200, command, Save(), "--source", Wim, "--index", "6", "--workspace", _directory.Path);
+            Assert.Equal(ExitCodes.Success, result.ExitCode);
+            Assert.DoesNotContain("Contrôle de", result.All);
+        }
+    }
+
+    [Fact]
     public void WhatIf_AndPlan_OnlyNameThem()
     {
         var simulated = Build("--what-if");

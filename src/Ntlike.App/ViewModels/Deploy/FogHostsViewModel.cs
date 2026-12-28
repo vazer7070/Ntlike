@@ -179,6 +179,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
         var selected = SelectedHost?.Id;
         _checking = true;
         _all = hosts.Where(h => h.Id is > 0)
+            .DistinctBy(h => h.Id)
             .Select(h => new FogHostRow(
                 h,
                 macs[h.Id!.Value].Any() ? macs[h.Id.Value].ToList() : h.PrimaryMac is { Length: > 0 } primary ? [primary] : [],

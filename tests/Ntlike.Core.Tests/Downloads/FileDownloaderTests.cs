@@ -296,6 +296,86 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
     }
 
+    /// <summary>Après <c>If-Range</c>, un 206 peut se passer de <c>Last-Modified</c> : il confirme déjà la version.</summary>
+    [Fact]
+    public async Task A_resume_confirmed_without_repeating_the_date_continues()
+    {
+        using var http = new HttpClient(new DatedHandler(_content, null));
+
+        await PauseThenResumeAsync(http);
+
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Theory]
+    [InlineData("\"v2\"")]
+    [InlineData("2026-02-02")]
+    public async Task A_resume_with_another_version_than_the_date_restarts(string version)
+    {
+        var changed = DownloadSandbox.RandomBytes(_content.Length, seed: 2);
+        var handler = new DatedHandler(_content, version);
+        using var http = new HttpClient(handler);
+
+        await PauseThenResumeAsync(http, () => handler.Content = changed, restarts: true);
+
+        Assert.Equal(changed, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Fact]
+    public async Task A_renewed_link_confirmed_without_the_date_continues()
+    {
+        using var http = new HttpClient(new DatedHandler(_content, null));
+        var request = Request() with { Sha256 = null, AllowInsecure = true };
+        await PauseAtAsync(500_000, request, new FileDownloader(http, Options()));
+
+        Assert.True(await new FileDownloader(http, Options()).CanContinueAsync(request with { Address = request.Address + "?jeton=2" }, CancellationToken.None));
+    }
+
+    private async Task PauseThenResumeAsync(HttpClient http, Action? change = null, bool restarts = false)
+    {
+        var request = Request() with { Sha256 = null, AllowInsecure = true };
+        await PauseAtAsync(500_000, request, new FileDownloader(http, Options()));
+        change?.Invoke();
+
+        await new FileDownloader(http, Options()).DownloadAsync(request, _progress);
+
+        Assert.Equal(restarts, _progress.Values.Any(p => p.Notice == "Le fichier a changé sur le serveur : téléchargement repris du début."));
+        Assert.Equal(restarts, _progress.Values.Any(p => p is { Stage: DownloadStage.Download, Bytes: 0 }));
+    }
+
+    /// <summary>Serveur sans ETag, qui coupe chaque plage après 1 Mo.</summary>
+    private sealed class DatedHandler(byte[] content, string? rangeVersion) : HttpMessageHandler
+    {
+        public byte[] Content { get; set; } = content;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var start = (int?)request.Headers.Range?.Ranges.Single().From;
+            var response = new HttpResponseMessage(start is null ? HttpStatusCode.OK : HttpStatusCode.PartialContent)
+            {
+                Content = new ByteArrayContent(Content, start ?? 0, start is null ? Content.Length : Math.Min(Content.Length - start.Value, 1_000_000)),
+            };
+            response.Content.Headers.ContentLength = Content.Length - (start ?? 0);
+            var version = start is null ? "2026-01-01" : rangeVersion;
+            if (start is not null)
+            {
+                Assert.NotNull(request.Headers.IfRange?.Date);
+                response.Content.Headers.ContentRange = new(start.Value, Content.Length - 1, Content.Length);
+            }
+
+            if (version?.StartsWith('"') == true)
+            {
+                response.Headers.ETag = new(version);
+            }
+            else if (version is not null)
+            {
+                response.Content.Headers.LastModified = DateTimeOffset.Parse(version, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal);
+            }
+
+            return Task.FromResult(response);
+        }
+    }
+
     [Fact]
     public async Task Server_without_ranges_restarts_and_says_so()
     {
@@ -323,6 +403,30 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         Assert.Equal(5, _server.Requests.Count);
     }
 
+    /// <summary>Le serveur accepte la reprise : c'est la version du fichier qui manque.</summary>
+    [Fact]
+    public async Task A_file_without_a_version_that_keeps_being_cut_asks_for_its_checksum()
+    {
+        var file = Serve();
+        file.ETag = null;
+        for (var i = 0; i < 20; i++)
+        {
+            file.Cuts.Enqueue(1_000_000);
+        }
+
+        var request = Request() with { Sha256 = null, AllowInsecure = true };
+        var error = await Assert.ThrowsAsync<DownloadException>(() => Create().DownloadAsync(request, _progress));
+
+        Assert.Equal(DownloadErrorKind.VersionUnknown, error.Kind);
+        Assert.Equal("Le serveur n'identifie pas la version du fichier : indiquez son empreinte SHA-256 pour permettre la reprise.", error.Message);
+        Assert.InRange(error.Message.Length, 1, 120);
+        Assert.Contains(_progress.Values, p => p.Notice == "Le serveur n'identifie pas la version du fichier : téléchargement repris du début.");
+
+        var result = await Create().DownloadAsync(Request());
+        Assert.True(result.IsVerified);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
     [Fact]
     public async Task Partial_response_without_a_total_does_not_replace_an_existing_image()
     {
@@ -343,6 +447,8 @@ public sealed class FileDownloaderTests : IAsyncLifetime
     [InlineData(206, "bytes 0-2/4", true)]
     [InlineData(206, "bytes 0-4/*", true)]
     [InlineData(200, "bytes 0-3/8", false)]
+    [InlineData(200, "bytes 4-7/8", false)]
+    [InlineData(200, "bytes 4-7/*", false)]
     public async Task Inconsistent_range_is_rejected_before_publication(int status, string range, bool hideLength)
     {
         using var http = new HttpClient(new RangeHandler(_ => Reply(status, range, "abcd", hideLength)));
@@ -405,17 +511,115 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
     }
 
+    [Theory]
+    [InlineData("bytes 0-3/4")]
+    [InlineData("bytes 0-3/*")]
+    [InlineData("bytes */4")]
+    [InlineData("illisible")]
+    public async Task A_whole_file_is_accepted_whatever_header_repeats_its_range(string range)
+    {
+        using var http = new HttpClient(new RangeHandler(_ =>
+        {
+            var response = Reply(200, null, "abcd");
+            response.Content.Headers.TryAddWithoutValidation("Content-Range", range);
+            return response;
+        }));
+
+        await new FileDownloader(http, Options()).DownloadAsync(Request() with { Size = null, Sha256 = null, AllowInsecure = true });
+
+        Assert.Equal("abcd", await File.ReadAllTextAsync(Destination));
+    }
+
+    /// <summary>Réponses inutilisables à une demande de reprise ; le fichier entier, lui, est bien servi.</summary>
+    [Theory]
+    [InlineData(416, null, false)]
+    [InlineData(416, null, true)]
+    [InlineData(416, "bytes */900000000", true)]
+    [InlineData(206, null, true)]
+    [InlineData(206, "bytes 0-9/3000000", true)]
+    [InlineData(206, "bytes {0}-2999999/*", false)]
+    [InlineData(206, "bytes {0}-2999999/*", true)]
+    [InlineData(200, "bytes {0}-2999999/3000000", false)]
+    public async Task An_unusable_answer_to_a_resume_asks_once_for_the_whole_file(int status, string? range, bool hasChecksum)
+    {
+        var request = await PauseWithoutLengthAsync(hasChecksum);
+        var asked = new List<long?>();
+        using var http = new HttpClient(new RangeHandler(offset =>
+        {
+            asked.Add(offset);
+            return offset is { } start ? Refusal(status, range, start) : Whole(_content);
+        }));
+
+        var result = await new FileDownloader(http, Options()).DownloadAsync(request, _progress);
+
+        Assert.Equal(2, asked.Count);
+        Assert.NotNull(asked[0]);
+        Assert.Null(asked[1]);
+        Assert.Equal(hasChecksum, result.IsVerified);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+        Assert.Contains(_progress.Values, p => p.Notice == "Le serveur ne permet pas la reprise : téléchargement repris du début.");
+    }
+
+    [Theory]
+    [InlineData(404, null, "")]
+    [InlineData(206, "bytes 0-3/8", "abcd")]
+    [InlineData(200, "bytes 0-3/8", "abcd")]
+    [InlineData(200, null, "<html>")]
+    public async Task What_was_received_stays_until_the_whole_file_arrives(int status, string? range, string text)
+    {
+        var request = await PauseWithoutLengthAsync(hasChecksum: true);
+        var received = FileDownloader.ReceivedBytes(Destination);
+        var requests = 0;
+        using var http = new HttpClient(new RangeHandler(offset =>
+        {
+            requests++;
+            var response = offset is null ? Reply(status, range, text) : Reply(416, null, "");
+            response.Content.Headers.ContentType = text == "<html>" ? new("text/html") : null;
+            return response;
+        }));
+
+        await Assert.ThrowsAsync<DownloadException>(() => new FileDownloader(http, Options()).DownloadAsync(request));
+
+        Assert.Equal(2, requests);
+        Assert.Equal(received, FileDownloader.ReceivedBytes(Destination));
+        await Create().DownloadAsync(request);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    /// <summary>Met en pause un fichier de taille inconnue.</summary>
+    private async Task<DownloadRequest> PauseWithoutLengthAsync(bool hasChecksum)
+    {
+        Serve().HideLength = true;
+        var request = Request() with { Size = null, Sha256 = hasChecksum ? Request().Sha256 : null, AllowInsecure = true };
+        await PauseAtAsync(500_000, request);
+        return request;
+    }
+
+    private static HttpResponseMessage Refusal(int status, string? range, long start) =>
+        Reply(status, range is null ? null : string.Format(System.Globalization.CultureInfo.InvariantCulture, range, start), "", hideLength: true);
+
+    private static HttpResponseMessage Whole(byte[] content)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
+        response.Headers.ETag = new("\"v1\"");
+        return response;
+    }
+
     private sealed class RangeHandler(Func<long?, HttpResponseMessage> reply) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(reply(request.Headers.Range?.Ranges.Single().From));
     }
 
-    private static HttpResponseMessage Reply(int status, string range, string text, bool hideLength = false)
+    private static HttpResponseMessage Reply(int status, string? range, string text, bool hideLength = false)
     {
         var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent(System.Text.Encoding.ASCII.GetBytes(text)) };
         response.Headers.ETag = new("\"v1\"");
-        response.Content.Headers.Add("Content-Range", range);
+        if (range is not null)
+        {
+            response.Content.Headers.Add("Content-Range", range);
+        }
+
         if (hideLength)
         {
             response.Content.Headers.ContentLength = null;
@@ -614,7 +818,7 @@ public sealed class FileDownloaderTests : IAsyncLifetime
 
     private FileDownloader Create(FileDownloaderOptions? options = null) => new(_client, options ?? Options());
 
-    private async Task PauseAtAsync(long bytes, DownloadRequest? request = null)
+    private async Task PauseAtAsync(long bytes, DownloadRequest? request = null, FileDownloader? downloader = null)
     {
         using var pause = new CancellationTokenSource();
         var watcher = new Watcher(p =>
@@ -624,7 +828,7 @@ public sealed class FileDownloaderTests : IAsyncLifetime
                 pause.Cancel();
             }
         });
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create().DownloadAsync(request ?? Request(), watcher, pause.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => (downloader ?? Create()).DownloadAsync(request ?? Request(), watcher, pause.Token));
     }
 
     private async Task<DownloadException> FailsAsync(DownloadErrorKind kind, DownloadRequest request, FileDownloaderOptions? options = null, Action? beforeRetry = null)

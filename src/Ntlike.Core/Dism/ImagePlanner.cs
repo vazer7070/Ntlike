@@ -876,7 +876,7 @@ public static partial class ImagePlanner
 
         if (context.SourceKind is SourceKind.Esd or SourceKind.Swm
             && layout.Format != InstallImageFormat.Wim
-            && WinPath.EqualsPath(layout.FinalImage, context.Request.SourcePath))
+            && WinPath.EqualsPath(WinPath.ComparisonPath(layout.FinalImage), WinPath.ComparisonPath(context.Request.SourcePath.Trim())))
         {
             AddIssueOnce(context, IssueSeverity.Error, "NTL-DISM-031",
                 "L'image finale remplacerait la source : déplacez la source hors du dossier de sortie.",

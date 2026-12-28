@@ -43,6 +43,8 @@ FOG. Le code est dans `src/Ntlike.Core/Downloads/Drivers/`, les tests dans `test
 - Sans fenêtre, 30 minutes au plus ; le résultat doit contenir un `.inf`. L'archive est supprimée ensuite.
 - Un `.exe` d'un autre constructeur n'est jamais lancé.
 - Deux packs de mêmes constructeur, modèle et système : le second va dans `<système> (3f2a)`, suffixe tiré de son adresse. L'archive reçue porte toujours ce suffixe.
+- Un dossier supprimé à la main rend son nom, même si sa note est restée. Un dossier présent, une note illisible ou une note qui désigne un dossier présent
+  le gardent.
 
 | Constructeur | Paramètres | Codes acceptés |
 |---|---|---|
@@ -55,7 +57,8 @@ FOG. Le code est dans `src/Ntlike.Core/Downloads/Drivers/`, les tests dans `test
 `IDriverPackResolver.ResolveAsync` suit le même contrat que `IOnlineUpdateResolver` et ses modes ([module M](m-online-updates.md)).
 
 - **Pack déjà extrait** : il sert sans lire le catalogue s'il est sûrement celui du modèle (identifiant, ou même nom sans identifiant contraire) et du système ;
-  `latest` cherche plus récent à chaque fois.
+  `latest` cherche plus récent à chaque fois. Une adresse sans empreinte accepte l'extraction la plus récente de cette adresse, sans changer sa note ;
+  l'inverse, une empreinte demandée et une extraction qui n'en a pas, télécharge de nouveau.
 - **Sinon le catalogue décide**. S'il ne donne rien, les packs extraits servent, même d'un nom approchant.
 - **Catalogue injoignable** : sa dernière copie sert, avec sa date (`NTL-DRV-029`).
 - « FOG, envoyer maintenant », `fog drivers` et `fog publish` ne prennent que les packs des modèles de FOG.
@@ -69,6 +72,7 @@ boîte « Pack de pilotes » (`IDriverPackPicker.PickAsync`), que la page FOG ou
 
 - Vérifié par les tests, sur des catalogues d'exemple et un serveur local : lecture, champs absents, fichier abîmé, cache, choix, empreinte fausse, signature
   refusée, extraction simulée, délai dépassé, construction.
+- **Taille** : celle du catalogue est montrée ; elle n'est contrôlée que sans SHA-256 ni SHA-1, car son unité n'est pas confirmée.
 - **Jamais essayé avec les vrais fichiers** : aucun catalogue ni pack n'a été téléchargé.
 - **Dell** : structure et extraction documentées par Dell ; non confirmés : valeurs d'`osCode`, `Cryptography/Hash`, `size`, `dateTime`, `dellVersion`, code 2,
   packs Windows PE sans modèle.

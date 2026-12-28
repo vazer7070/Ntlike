@@ -8,7 +8,7 @@ namespace Ntlike.Core.Utilities;
 /// les éléments d'une image montée par DISM que personne n'a encore ouverts (étiquette <c>IO_REPARSE_TAG_WIM</c>), les fichiers à
 /// la demande de OneDrive et les fichiers d'un volume dédupliqué de Windows Server.
 /// </remarks>
-internal static class FileTree
+public static class FileTree
 {
     /// <summary>Attentes, en millisecondes, quand un autre programme (antivirus, indexation) tient un fichier un instant.</summary>
     private static readonly int[] RetryDelays = [50, 100, 200, 300, 350, 1000, 2000, 3000, 3000];

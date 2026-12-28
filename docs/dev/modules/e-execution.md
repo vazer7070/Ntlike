@@ -28,7 +28,7 @@ des utilitaires publics partagés avec l'interface en ligne de commande et l'int
 | `Execution/DismPatternMatcher.cs`, `DismOutput.cs` | Résolution des motifs des actions DISM dynamiques ; progression et codes d'erreur de dism.exe. |
 | `Execution/RegistryOperationCheck.cs` | Validation des opérations de registre avant toute écriture (exécuteur, export, aperçu). |
 | `Execution/SecretMasker.cs`, `RecordingSecretResolver.cs` | Masquage des secrets ; mémorisation des secrets résolus pendant la planification. |
-| `Execution/ExecutionLog.cs`, `SafeFileName.cs` | Journal texte horodaté ; nom de fichier sûr dérivé d'un identifiant ou d'un nom de valeur (internes). |
+| `Execution/ExecutionLog.cs`, `SafeFileName.cs` | Journal texte horodaté ; nom de fichier sûr dérivé d'un identifiant ou d'un nom de valeur, noms réservés par Windows compris. |
 
 Tests : `tests/Ntlike.Core.Tests/Execution/**` (voir « Tests » plus bas).
 

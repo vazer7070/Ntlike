@@ -185,8 +185,10 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | `includePreviews` | `false` | Accepte les préversions. |
 | `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`). |
 
-- Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes.
+- Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes, qui le vérifient de nouveau.
+  Un aperçu et `ntlike validate` se contentent de sa taille et de sa date.
 - Une mise à jour déjà contenue dans l'image, ou déjà dans `packages`, n'est pas ajoutée.
+- Les éditions choisies doivent être servies par les mêmes mises à jour (24H2 et 25H2, par exemple). Sinon, le plan porte une erreur : construisez-les séparément.
 - Sans réseau, la dernière réponse du catalogue et les fichiers déjà téléchargés servent, avec un avertissement ; si un fichier manque, le plan porte une erreur.
   Pour construire sans elles : `enabled` à `false`, ou `ntlike build --no-online-updates`.
 - `ntlike validate` ne cherche rien ; `ntlike plan` et `ntlike build --what-if` nomment ce qui serait téléchargé.
@@ -552,7 +554,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.ipxeFilesBaseUrl` | `${boot-url}/ntlike` | Adresse du dossier qui publie les fichiers du kit (`BCD`, `boot.sdi`, `boot.wim`) ; par défaut, dossier `ntlike` à la racine web de FOG. |
 | `fog.ipxeMenuEntryName`, `fog.ipxeMenuDescription` | `ntlike.winpe`, `NTLike WinPE` | Nom de l'entrée dans FOG (unique) et libellé affiché par iPXE (sans accent de préférence). |
 | `fog.publish.enabled` | `false` | Publie sur le serveur FOG à la fin de la construction. |
-| `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. |
+| `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. Sans `createImage`, une image absente est quand même créée si la capture d'un Windows doit la remplir et qu'une inscription ou un groupe la demande. |
 | `fog.publish.activeDirectoryDefaults` | `false` | Écrit dans FOG les valeurs Active Directory de `domain`. |
 | `fog.publish.groups` | `[]` | Groupes créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins. |
 | `fog.publish.groupKernelArguments` | — | Arguments du noyau de FOG donnés à ces groupes. |
@@ -610,11 +612,11 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). Sans `embedSharePassword`, le mot de passe est demandé à chaque démarrage du kit. |
 | `network.embedSharePassword` | `false` | Intègre ce mot de passe au WinPE, **en clair** : quiconque obtient le kit ou démarre un poste en PXE peut le lire. |
 | `network.diskLayout`, `network.diskId` | `uefiGpt`, `0` | Partitionnement du disque du poste (effacé), avec les dispositions et les tailles de `unattend`. |
-| `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. |
+| `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. Avec `false`, seulement si le disque n'est pas le seul disque interne du poste : voir [Kit de déploiement réseau](#kit-de-déploiement-réseau). |
 | `network.autoDetectFirmware` | `false` | Choisit GPT ou MBR d'après le mode de démarrage du poste (UEFI ou BIOS), au lieu de s'arrêter s'il ne correspond pas à `diskLayout`. |
 | `network.driversByModel`, `network.autoReboot` | `true` | Pilotes du dossier `Drivers\<Modèle>` du modèle détecté ; redémarrage à la fin. |
 | `network.kitImageSource` | `auto` | Origine du WinPE : ADK s'il est installé, sinon boot.wim du support (`auto`) ; `adk`, `mediaBootImage` ou `none` (scripts et instructions seulement). |
-| `network.winPEOptionalComponents` | `[]` | Composants facultatifs de l'ADK à ajouter au WinPE (`WinPE-WMI`) ; les scripts du kit n'en demandent aucun. |
+| `network.winPEOptionalComponents` | `[]` | Composants facultatifs de l'ADK à ajouter au WinPE (`WinPE-WMI`). NTLike ajoute de lui-même ceux dont le kit a besoin (`confirmBeforeWipe` à `false`, `useBootEx`). |
 | `network.keyboardLayout`, `network.networkTimeoutSeconds` | —, `120` | Clavier du WinPE (`040c:0000040c` ; absent : celui du fichier de réponses) et attente du réseau (10 à 3600 secondes). |
 | `network.useBootEx` | `false` | Écrit des fichiers de démarrage signés « Windows UEFI CA 2023 » si l'image les contient et si le micrologiciel du poste accepte ce certificat. |
 | `network.stageImage`, `network.publishToShare` | `true`, `false` | Copie l'image produite dans le contenu du partage préparé par NTLike (`Output\NetworkKit\Share`) ; copie ce contenu vers `sharePath` à la fin de la construction. |
@@ -917,6 +919,14 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
   l'écrit en clair dans le WinPE, que toute machine du réseau peut télécharger (PXE, http).
 - Le disque indiqué est **entièrement effacé**, après confirmation au clavier. Désactivez `confirmBeforeWipe` seulement si
   aucun poste ne peut démarrer le kit par erreur.
+- Sans `confirmBeforeWipe`, le disque `diskId` est effacé sans question s'il est le seul disque interne du poste (ATA, SATA, SAS,
+  SCSI, RAID, NVMe, eMMC ou UFS), en ligne et accessible en écriture. Les clés USB, dont celle de démarrage, et les lecteurs vides
+  ne comptent pas. Dans les autres cas, le poste affiche ses disques et demande `OUI`.
+- Ce contrôle demande PowerShell et `WinPE-StorageWMI`, que NTLike ajoute au WinPE de l'ADK. Le boot.wim du support ne les a pas :
+  la confirmation est alors demandée sur le poste (`NTL-NET-028`). Si vous construisez le WinPE vous-même, `NetworkKit\README.md`
+  donne les commandes.
+- `X:\NTLike\deploy.log`, copié dans `C:\Windows\Logs\NTLike` du poste, liste les disques vus (numéro, modèle, taille, bus, numéro
+  de série) et le motif de la décision.
 - `diskLayout` doit correspondre au mode de démarrage des postes ; sinon le kit s'arrête sans modifier le disque, sauf avec
   `autoDetectFirmware`.
 - Si l'image a plusieurs éditions traitées, le kit demande laquelle déployer (celle d'`imageIndex` par défaut), sauf sans
@@ -1562,7 +1572,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-216` | Avertissement | Groupes d'un profil d'inscription sans compte de l'interface web de FOG. |
 | `NTL-FOG-217` | Avertissement | Plusieurs groupes sans numéro dans le nom : FOG n'accepte que le premier. |
 | `NTL-FOG-218` | Avertissement | Clé de produit d'inscription ignorée : FOG n'enregistre que celle du firmware. |
-| `NTL-FOG-219` | Avertissement | Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question. |
+| `NTL-FOG-219` | Avertissement | Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question : l'entrée par défaut du menu est celle du preset, ou `fog.reg` si le nom n'a pas de numéro. |
 | `NTL-FOG-220` | Erreur | Durée du menu PXE négative. |
 | `NTL-FOG-221` | Erreur | Méthode de démarrage sur le disque inconnue de FOG. |
 | `NTL-FOG-222` | Avertissement | Aucun menu PXE alors que le preset y ajoute ou y choisit une entrée. |

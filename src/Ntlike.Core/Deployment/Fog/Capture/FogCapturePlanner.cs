@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Media;
@@ -53,6 +54,13 @@ public static class FogCapturePlanner
             AnswerFileIssueCode = "NTL-FOG-034",
         }));
     }
+
+    /// <summary>
+    /// La construction d'un Windows remplit l'image dans FOG après la publication : par la machine de capture, ou par SSH.
+    /// </summary>
+    internal static bool FillsPublishedImage(Preset preset) =>
+        preset is { System: PresetSystem.Windows, Deployment.Fog: { Enabled: true, Capture.Enabled: true } fog }
+        && (FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Machine || FogSshSettings.ForImages(fog) is not null);
 
     /// <summary>Capture d'un disque virtuel déjà fait (<see cref="DiskPath"/>) : celui d'une image Linux.</summary>
     public static IEnumerable<PlanStep> CaptureDisk(PlanContext context) =>

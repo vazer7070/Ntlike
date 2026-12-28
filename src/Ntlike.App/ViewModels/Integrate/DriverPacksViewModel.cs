@@ -133,7 +133,7 @@ public sealed partial class DriverPacksViewModel : ObservableObject
         foreach (var row in Search.Rows)
         {
             row.IsInPreset = Find(Search.Reference(row)) is not null;
-            row.IsStored = _stored.Any(s => s.Pack.IsSameArchive(row.Pack));
+            row.IsStored = DriverPackStore.Find(_stored, row.Pack) is not null;
         }
     }
 
@@ -184,7 +184,7 @@ public sealed partial class DriverPacksViewModel : ObservableObject
             Edited();
         }
 
-        if (!_stored.Any(s => s.Pack.IsSameArchive(pack)))
+        if (DriverPackStore.Find(_stored, pack) is null)
         {
             WorkspaceFolders.Prepare(Root, IntegrationPaths.FromSession(_session).WorkspaceRoot);
             _downloader.Add(Root, pack, () =>

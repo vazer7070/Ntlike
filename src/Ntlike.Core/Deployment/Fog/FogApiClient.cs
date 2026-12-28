@@ -599,11 +599,10 @@ public sealed partial class FogApiClient : IDisposable
 
     internal static bool UsesImage(int taskTypeId) => ImageTaskTypes.Contains(taskTypeId);
 
-    private async Task EnsureHostTaskPreconditionsAsync(int hostId, int taskTypeId, CancellationToken cancellationToken, bool imageGiven = false)
+    private async Task EnsureHostTaskPreconditionsAsync(int hostId, int taskTypeId, CancellationToken cancellationToken)
     {
-        var host = await GetHostAsync(hostId, cancellationToken).ConfigureAwait(false)
-            ?? throw new FogPreconditionException(FogPreconditionReason.HostNotFound, $"L'hôte FOG n° {hostId} est introuvable.");
-        if (UsesImage(taskTypeId) && !imageGiven)
+        var host = await RequireHostAsync(hostId, cancellationToken).ConfigureAwait(false);
+        if (UsesImage(taskTypeId))
         {
             if (!host.HasImage)
             {
@@ -615,6 +614,15 @@ public sealed partial class FogApiClient : IDisposable
             await EnsureImageUsableAsync(host.ImageId!.Value, taskTypeId, cancellationToken).ConfigureAwait(false);
         }
 
+        await EnsureNoActiveTaskAsync(host, hostId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<FogHost> RequireHostAsync(int hostId, CancellationToken cancellationToken) =>
+        await GetHostAsync(hostId, cancellationToken).ConfigureAwait(false)
+            ?? throw new FogPreconditionException(FogPreconditionReason.HostNotFound, $"L'hôte FOG n° {hostId} est introuvable.");
+
+    private async Task EnsureNoActiveTaskAsync(FogHost host, int hostId, CancellationToken cancellationToken)
+    {
         var active = await ListActiveTasksAsync(cancellationToken).ConfigureAwait(false);
         if (active.FirstOrDefault(t => t.HostId == hostId) is { } existing)
         {
@@ -631,14 +639,16 @@ public sealed partial class FogApiClient : IDisposable
             ?? throw new FogPreconditionException(FogPreconditionReason.ImageNotFound, $"L'image FOG n° {imageId} est introuvable.");
         if (image.IsEnabled == false)
         {
-            throw new FogPreconditionException(FogPreconditionReason.ImageDisabled, $"L'image FOG « {image.Name} » est désactivée.");
+            throw new FogPreconditionException(FogPreconditionReason.ImageDisabled, DisabledImage(image.Name));
         }
 
         if (image.Protected == true && taskTypeId is FogTaskTypes.Capture or FogTaskTypes.CaptureDebug)
         {
-            Warn($"L'image FOG « {image.Name} » est protégée : le serveur peut refuser de la remplacer par une capture.");
+            Warn($"L'image FOG « {image.Name} » est protégée : une capture lancée par l'API la remplace quand même.");
         }
     }
+
+    internal static string DisabledImage(string? name) => $"L'image FOG « {name} » est désactivée.";
 
     // ----- Plomberie HTTP -----
 

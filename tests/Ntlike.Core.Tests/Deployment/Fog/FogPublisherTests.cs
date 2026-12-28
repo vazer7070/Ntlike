@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -131,7 +133,20 @@ public sealed class FogPublisherTests : IDisposable
         var image = _server.Named("image", "Poste standard");
         Assert.Equal((2, 19, "ancien"), ((int)image["imageTypeID"]!, (int)image["compress"]!, image["path"]!.ToString()));
         Assert.Equal((10, 3), ((int)image["osID"]!, (int)image["imagePartitionTypeID"]!));
-        Assert.Equal(id, (int)Assert.Single(_server.All("imageassociation"))["imageID"]!);
+        Assert.Equal([(id, 1), (id, 4)], _server.All("imageassociation").Select(a => ((int)a["imageID"]!, (int)a["storagegroupID"]!)));
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    /// <summary>FOG capture dans le groupe principal, et met d'abord une nouvelle image dans son premier groupe.</summary>
+    [Fact]
+    public async Task NewImage_HasTheRequestedStorageGroupAsItsMainOne()
+    {
+        Fog.StorageGroupId = 4;
+
+        Assert.Equal(Created, Assert.Single((await PublishAsync()).Items).Outcome);
+
+        var main = Assert.Single(_server.All("imageassociation"), a => a["primary"]!.ToString() is "true" or "1");
+        Assert.Equal(4, (int)main["storagegroupID"]!);
         Assert.False((await PublishAsync()).HasChanges);
     }
 
@@ -293,6 +308,48 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Equal(0, (int)_server.Named("host", "PC-1")["imageID"]!);
     }
 
+    /// <summary>FOG liste deux fois un hôte à deux adresses principales, ou que l'inscription d'une machine décale d'une page à l'autre.</summary>
+    [Fact]
+    public async Task GroupHosts_AHostListedTwiceStopsNothing_AndOnlyTheMembersAreRead()
+    {
+        Fog.Publish.CreateImage = false;
+        var image = _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        for (var g = 1; g <= 2; g++)
+        {
+            Fog.Publish.Groups.Add($"Salle {g}");
+            var group = _server.Add("group", new JsonObject { ["name"] = $"Salle {g}" });
+            for (var h = 0; h < 120; h++)
+            {
+                _server.AddHost($"PC-{g}-{h}", group);
+            }
+        }
+
+        var other = _server.AddHost("AUTRE");
+        foreach (var name in new[] { "PC-1-0", "PC-1-1", "AUTRE" })
+        {
+            var host = _server.Named("host", name);
+            _server.Add("host", (JsonObject)host.DeepClone(), (int)host["id"]!);
+        }
+
+        var reads = new List<string>();
+        _server.Intercept = r =>
+        {
+            if (r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.EndsWith("/host", StringComparison.Ordinal))
+            {
+                reads.Add(Uri.UnescapeDataString(r.RequestUri.Query));
+            }
+
+            return null;
+        };
+
+        var report = await PublishAsync();
+
+        Assert.False(report.HasFailures, string.Join('\n', report.Items));
+        Assert.All(_server.All("host").Where(h => (int)h["id"]! != other), h => Assert.Equal(image, (int)h["imageID"]!));
+        Assert.Equal(8, reads.Count);
+        Assert.All(reads, q => Assert.Contains("filter=id=", q, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -440,6 +497,54 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Equal("43", _server.Setting("FOG_QUICKREG_IMG_ID"));
         Assert.Equal("0", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
         Assert.False((bool)_server.Named("pxemenuoptions", entry)["default"]!);
+    }
+
+    /// <summary>La capture d'un Windows vient après la publication : l'inscription a besoin de la définition de l'image tout de suite.</summary>
+    [Theory]
+    [InlineData(FogCaptureMethod.Machine, false)]
+    [InlineData(FogCaptureMethod.Direct, true)]
+    public async Task CaptureAfterThePublication_GetsItsImageEvenWithoutTheOption(FogCaptureMethod method, bool hasAccess)
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Registration.Enabled = true;
+        Fog.Capture.Enabled = true;
+        Fog.Capture.Method = method;
+        Fog.OsId = FogOperatingSystems.Windows11;
+        (Fog.Ssh.Enabled, Fog.Ssh.UserName) = (hasAccess, "fogadmin");
+        SetAccount();
+
+        var steps = DeploymentPlanner.CreateArtifacts(Deploy.Global(_preset)).ToList();
+        var action = steps.ActionsOf<FogPublishAction>().Single();
+        Assert.True(steps.FindIndex(s => s.Actions.Contains(action)) < steps.FindIndex(s => s.Actions.Any(a => a is FogCaptureAction or PublishFogImageAction)));
+        var observer = new RecordingObserver();
+        var result = await new PlanExecutor(new FakeProcessRunner(), new InMemoryFileSystem(), new FakeDismService(), services: new Services(_server))
+            .ExecuteAsync(TestPlans.Plan([.. steps.Where(s => s.Actions.Contains(action))]), null, observer);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("Image « Poste standard » : créée (nécessaire à la capture qui suit)", observer.Outputs);
+        var image = Assert.Single(_server.All("image"));
+        Assert.Equal(image["id"]!.ToString(), _server.Setting("FOG_QUICKREG_IMG_ID"));
+
+        // La commande des scripts exportés fait de même, sans jamais retoucher une image existante.
+        image["osID"] = 9;
+        Assert.False((await PublishAsync()).HasChanges);
+        Assert.Equal(9, (int)image["osID"]!);
+        _server.All("image").Single()["name"] = "Autre";
+        var preview = (await PreviewAsync()).Items[0];
+        Assert.Equal((FogPublishKind.Image, "Image « Poste standard » : à créer (nécessaire à la capture qui suit)"), (preview.Kind, preview.ToString()));
+    }
+
+    [Fact]
+    public async Task CaptureThatSendsNothing_DoesNotCreateTheImage()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Registration.Enabled = true;
+        Fog.Capture.Enabled = true;
+        Fog.Capture.Method = FogCaptureMethod.Direct;
+        Fog.Ssh.Enabled = false;
+
+        Assert.Equal(Failed, Assert.Single((await PublishAsync()).Items).Outcome);
+        Assert.Empty(_server.Writes);
     }
 
     [Theory]
@@ -657,6 +762,140 @@ public sealed class FogPublisherTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QuickRegistrationOfFog_ByDefaultWarnsThatUnknownHostsAreWiped(bool chosenByThePreset)
+    {
+        _server.Add("pxemenuoptions", new JsonObject { ["name"] = "fog.reg", ["args"] = "mode=autoreg", ["regMenu"] = 0, ["default"] = !chosenByThePreset, ["parent"] = 0 });
+        Fog.Registration.Enabled = true;
+        if (chosenByThePreset)
+        {
+            Fog.Menu.Enabled = true;
+            Fog.Menu.DefaultEntry = "fog.reg";
+        }
+
+        Assert.Equal(chosenByThePreset, PresetValidator.Validate(_preset).Any(i => i is { Code: "NTL-FOG-219", Path: "deployment.fog.menu.defaultEntry" }));
+        var checks = await CheckAsync();
+        Assert.Empty(checks.Problems);
+        Assert.Contains("fog.reg", Assert.Single(checks.Warnings), StringComparison.Ordinal);
+        foreach (var report in new[] { await PreviewAsync(), await PublishAsync(), await PublishAsync() })
+        {
+            Assert.False(report.HasFailures);
+            var warning = Assert.Single(report.Items[^1].Warnings);
+            Assert.Contains("« fog.reg »", warning, StringComparison.Ordinal);
+            Assert.Contains("sera effacé et installé sans question", warning, StringComparison.Ordinal);
+            Assert.Empty(report.Items.SkipLast(1).SelectMany(i => i.Warnings));
+        }
+
+        Assert.Equal("1", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
+        Assert.True((bool)_server.Named("pxemenuoptions", "fog.reg")["default"]!);
+    }
+
+    [Theory]
+    [InlineData("sans déploiement")]
+    [InlineData("profil")]
+    [InlineData("autre entrée par défaut")]
+    [InlineData("entrée du preset par défaut")]
+    [InlineData("autre profil")]
+    [InlineData("sous-menu")]
+    public async Task QuickRegistrationOfFog_DoesNotWarnWhenNothingIsWiped(string reason)
+    {
+        var entry = new JsonObject { ["name"] = "fog.reg", ["args"] = "mode=autoreg", ["regMenu"] = 0, ["default"] = true, ["parent"] = 0 };
+        _server.Add("pxemenuoptions", entry);
+        Fog.Registration.Enabled = true;
+        switch (reason)
+        {
+            case "sans déploiement":
+                Fog.Registration.DeployImmediately = false;
+                break;
+            case "profil":
+                Fog.Registration.NameMask = "PC-***";
+                break;
+            case "autre entrée par défaut":
+                Fog.Menu.Enabled = true;
+                Fog.Menu.DefaultEntry = "fog.local";
+                break;
+            case "entrée du preset par défaut":
+                Fog.Registration.DefaultForUnknownHosts = true;
+                break;
+            case "autre profil":
+                entry["args"] = "mode=autoreg regprofile=salle12";
+                break;
+            default:
+                entry["parent"] = 20;
+                break;
+        }
+
+        Assert.Empty((await CheckAsync()).Warnings);
+        Assert.Empty((await PreviewAsync()).Items.SelectMany(i => i.Warnings));
+        Assert.Empty((await PublishAsync()).Items.SelectMany(i => i.Warnings));
+    }
+
+    [Fact]
+    public async Task ProfileGroups_RefusedAccountLeavesNoProfile()
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "PC-***";
+        Fog.Registration.Groups.Add("Salle 1");
+        _server.Intercept = request => request.RequestUri!.Query.Contains("sub=login", StringComparison.Ordinal)
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":"Invalid Login"}""") }
+            : null;
+
+        Assert.Equal(Failed, (await PublishAsync()).Items[^1].Outcome);
+
+        Assert.Empty(_server.All("regprofile"));
+        Assert.DoesNotContain(_server.All("pxemenuoptions"), e => e["name"]!.ToString().StartsWith("fog.reg.", StringComparison.Ordinal));
+        _server.Intercept = null;
+        Assert.False((await PublishAsync()).HasFailures);
+        Assert.Single(_server.ProfileGroups[(int)Assert.Single(_server.All("regprofile"))["id"]!]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProfileGroups_FailedAssociationLeavesTheProfileDisabledUntilRetry(bool isKnown)
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "PC-***";
+        if (isKnown)
+        {
+            await PublishAsync();
+            _server.Named("regprofile", "Poste standard")["enabled"] = false;
+        }
+
+        Fog.Registration.Groups.Add("Salle 1");
+        _server.Intercept = request => request.Method == HttpMethod.Post && request.RequestUri!.Query.Contains("node=regprofile", StringComparison.Ordinal)
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError) { Content = new StringContent("{}") }
+            : null;
+
+        Assert.Equal(Failed, (await PublishAsync()).Items[^1].Outcome);
+        Assert.False((bool)Assert.Single(_server.All("regprofile"))["enabled"]!);
+
+        _server.Intercept = null;
+        Assert.False((await PublishAsync()).HasFailures);
+        var profile = Assert.Single(_server.All("regprofile"));
+        Assert.True((bool)profile["enabled"]!);
+        Assert.Single(_server.ProfileGroups[(int)profile["id"]!]);
+        Assert.Equal(FogPxeMenuVisibility.NotRegistered, (int)_server.Named("pxemenuoptions", "fog.reg.ntlike")["regMenu"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task ProfileGroups_WithoutAccountAreOnlyReported()
+    {
+        _account = false;
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "PC-***";
+        Fog.Registration.Groups.Add("Salle 1");
+
+        var item = (await PublishAsync()).Items[^1];
+
+        Assert.Equal(Created, item.Outcome);
+        Assert.Contains("compte de l'interface web", Assert.Single(item.Warnings), StringComparison.Ordinal);
+        Assert.True((bool)Assert.Single(_server.All("regprofile"))["enabled"]!);
+    }
+
+    [Theory]
     [InlineData("PC-**-**")]
     [InlineData("UC{MAC:12}")]
     [InlineData("pc-{mac}")]
@@ -725,6 +964,104 @@ public sealed class FogPublisherTests : IDisposable
         Assert.True((await PublishAsync()).HasChanges);
         Assert.False((bool)entry["default"]!);
         Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedNameTemplate_LeavesNoOldEntryThatWipesUnknownHosts(bool startsWithProfile)
+    {
+        const string profile = "fog.reg.ntlike", quick = "ntlike.reg.ntlike";
+        var (before, after) = startsWithProfile ? ("SW-***", "SW-{SYSSERIAL}") : ("SW-{SYSSERIAL}", "SW-***");
+        var (oldEntry, newEntry) = startsWithProfile ? (profile, quick) : (quick, profile);
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = before;
+        Fog.Registration.DefaultForUnknownHosts = true;
+        await PublishAsync();
+        Assert.True((bool)_server.Named("pxemenuoptions", oldEntry)["default"]!);
+
+        Fog.Registration.NameMask = after;
+        Fog.Registration.DefaultForUnknownHosts = Fog.Registration.DeployImmediately = false;
+        _server.Writes.Clear();
+        var preview = (await PreviewAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration);
+        Assert.Empty(_server.Writes);
+        _server.Probes.Clear();
+        Assert.Empty((await CheckAsync()).Problems);
+        Assert.Contains("PUT pxemenuoptions/join", _server.Probes);
+        Assert.Contains(startsWithProfile ? "PUT regprofile/join" : "PUT setting/join", _server.Probes);
+        var published = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration);
+
+        Assert.Equal(startsWithProfile ? Updated : Created, preview.Outcome);
+        foreach (var line in new[] { preview.ToString(), published.ToString() })
+        {
+            Assert.Contains($"entrée « {oldEntry} » : masquée, plus par défaut", line, StringComparison.Ordinal);
+            Assert.Contains(startsWithProfile ? "ancien profil : actif → désactivé" : "déploiement de l'inscription rapide : oui → non", line, StringComparison.Ordinal);
+        }
+
+        var entry = _server.Named("pxemenuoptions", oldEntry);
+        Assert.Equal((false, FogPxeMenuVisibility.DoNotList), ((bool)entry["default"]!, (int)entry["regMenu"]!));
+        Assert.Equal(!startsWithProfile, (bool)Assert.Single(_server.All("regprofile"))["enabled"]!);
+        Assert.Equal("0", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
+        Assert.False((await PublishAsync()).HasChanges);
+
+        // Retour au premier modèle : son entrée reparaît, l'autre est masquée à son tour.
+        Fog.Registration.NameMask = before;
+        Assert.False((await PublishAsync()).HasFailures);
+        Assert.Equal(FogPxeMenuVisibility.NotRegistered, (int)_server.Named("pxemenuoptions", oldEntry)["regMenu"]!);
+        Assert.Equal(FogPxeMenuVisibility.DoNotList, (int)_server.Named("pxemenuoptions", newEntry)["regMenu"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task ChangedNameTemplate_KeepsTheQuickDeploymentThatAnotherPresetUses()
+    {
+        Fog.Registration.Enabled = true;
+        await PublishAsync();
+        Fog.Registration.Slug = "autre";
+        await PublishAsync();
+
+        Fog.Registration.NameMask = "PC-***";
+        Assert.False((await PublishAsync()).HasFailures);
+
+        Assert.Equal("1", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
+        Assert.Equal(FogPxeMenuVisibility.DoNotList, (int)_server.Named("pxemenuoptions", "ntlike.reg.autre")["regMenu"]!);
+        Assert.Equal(FogPxeMenuVisibility.NotRegistered, (int)_server.Named("pxemenuoptions", "ntlike.reg.ntlike")["regMenu"]!);
+    }
+
+    [Theory]
+    [InlineData("PC-***", "PC-{SYSSERIAL}", "fog.reg.ntlike")]
+    [InlineData("PC-{SYSSERIAL}", "PC-***", "ntlike.reg.ntlike")]
+    public async Task ChangedNameTemplate_DoesNotMakeTheOldEntryTheDefaultAgain(string before, string after, string entry)
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = before;
+        Fog.Menu.Enabled = true;
+        Fog.Menu.DefaultEntry = entry;
+        await PublishAsync();
+
+        Fog.Registration.NameMask = after;
+        var preview = (await PreviewAsync()).Items[^1];
+        var published = (await PublishAsync()).Items[^1];
+
+        Assert.Contains(entry, Assert.Single(published.Warnings), StringComparison.Ordinal);
+        Assert.Equal(preview.Warnings, published.Warnings);
+        Assert.False((bool)_server.Named("pxemenuoptions", entry)["default"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Theory]
+    [InlineData("GET regprofile", false)]
+    [InlineData("GET regprofile", true)]
+    public async Task QuickRegistration_NeedsTheProfilesOnlyWhenAnOldEntryExists(string denied, bool hasEntry)
+    {
+        _server.Denied.Add(denied);
+        Fog.Registration.Enabled = true;
+        if (hasEntry)
+        {
+            _server.Add("pxemenuoptions", new JsonObject { ["name"] = "fog.reg.ntlike", ["args"] = "mode=autoreg regprofile=ntlike", ["default"] = true, ["parent"] = 0 });
+        }
+
+        Assert.Equal(hasEntry, (await PublishAsync()).HasFailures);
     }
 
     [Fact]
@@ -881,7 +1218,7 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Empty(_server.Writes);
         Assert.Equal("Espace libre sur le nœud FOG « principal » : 0 Mo, environ 400 Mo nécessaires.", Assert.Single(warnings));
         Assert.Equal(
-            ["POST image", "POST snapin", "POST group", "PUT group/join", "PUT setting/join", "POST pxemenuoptions", "POST regprofile", "PUT pxemenuoptions/join"],
+            ["POST image", "POST snapin", "POST group", "PUT group/join", "PUT setting/join", "POST pxemenuoptions", "POST regprofile", "PUT regprofile/join", "PUT pxemenuoptions/join"],
             _server.Probes);
 
         // Une fois publié, seul le mot de passe du domaine, que FOG ne restitue pas, serait encore écrit.

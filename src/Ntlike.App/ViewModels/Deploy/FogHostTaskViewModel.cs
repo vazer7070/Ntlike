@@ -105,7 +105,7 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
         ? "Groupe " + _group.Trim()
         : _hosts is [var one] ? one.Name : FinishText.Count(_hosts.Count, "poste");
 
-    /// <summary>Image de cette tâche, sans changer celle du poste ; seulement pour un groupe ou une tâche planifiée.</summary>
+    /// <summary>Image de cette tâche. FOG n'en accepte une que pour un groupe : elle devient celle de chaque poste visé seul.</summary>
     public FogIdFieldViewModel Image { get; }
 
     public FogIdFieldViewModel Snapin { get; }
@@ -187,11 +187,14 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
             }
         }
 
+        // La liste a pu être relue depuis l'ouverture du formulaire.
+        var hosts = _owner.Find(_hosts.Select(h => h.Id).ToList()) is { } current && current.Count == _hosts.Count ? current : _hosts;
+        var changes = options.ImageId is { } chosen && string.IsNullOrWhiteSpace(_group) ? ImageChanges(hosts, chosen) : [];
         var victims = Known(_group) is { } known ? "du groupe " + known.Name : "de " + TargetText;
         var question = IsErasing
             ? $"{label} : effacer le disque {victims}{(image is null ? string.Empty : $" et y mettre « {image} »")} ?"
-            : TaskType is FogTaskTypes.Capture or FogTaskTypes.CaptureDebug ? $"{label} : remplacer l'image « {_hosts[0].Image} » du serveur ?" : null;
-        if (question is not null && !_context.Dialogs.Confirm("Tâche", question, isDanger: true))
+            : TaskType is FogTaskTypes.Capture or FogTaskTypes.CaptureDebug ? CaptureQuestion(label, hosts) : null;
+        if (question is not null && !_context.Dialogs.Confirm("Tâche", string.Join(Environment.NewLine, [question, .. changes]), isDanger: true))
         {
             return;
         }
@@ -217,7 +220,7 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
         }
         else
         {
-            done = await _owner.ForEachAsync(label, _hosts, (client, host, token) => client.LaunchTaskAsync(FogTaskTarget.Host(host.Id), options, schedule, token), Operation);
+            done = await _owner.ForEachAsync(label, hosts, (client, host, token) => client.LaunchTaskAsync(FogTaskTarget.Host(host.Id), options, schedule, token), Operation);
         }
 
         if (done)
@@ -225,6 +228,11 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
             _context.Log.Success($"FOG : {label}, {TargetText}{(schedule is null ? string.Empty : ", " + schedule)}.");
             _owner.ClosePanel();
             Launched?.Invoke(this, EventArgs.Empty);
+        }
+
+        if (changes.Count > 0)
+        {
+            await _owner.RefreshAsync();
         }
 
         if (newGroup)
@@ -249,6 +257,24 @@ public sealed partial class FogHostTaskViewModel : ObservableObject
         Debug = Debug ? true : null,
         Conflicts = ReplaceExisting ? FogGroupTaskConflicts.Replace : FogGroupTaskConflicts.Exclude,
     };
+
+    /// <summary>Une ligne par image que les postes vont perdre.</summary>
+    private List<string> ImageChanges(IReadOnlyList<FogHostRow> hosts, int chosen) => hosts
+        .Where(h => h.Host.ImageId != chosen)
+        .GroupBy(h => h.Host.ImageId is > 0 ? h.Host.ImageId : null)
+        .Select(g => $"Image de {(g.Count() == 1 ? g.First().Name : FinishText.Count(g.Count(), "poste"))} : {ImageLabel(chosen, null)}"
+            + (g.Key is { } old ? $" au lieu de {ImageLabel(old, g.First().Image)}." : ", jusqu'ici sans image."))
+        .ToList();
+
+    private string ImageLabel(int id, string? name) =>
+        (string.IsNullOrEmpty(name) ? _context.Connection.Lists.Images.FirstOrDefault(i => i.Id == id)?.Name : name) is { } known ? $"« {known} »" : $"n° {id}";
+
+    /// <summary>Null si aucun poste n'a d'image : il n'y a rien à remplacer.</summary>
+    private string? CaptureQuestion(string label, IReadOnlyList<FogHostRow> hosts)
+    {
+        var images = hosts.Where(h => h.Host.ImageId is > 0).DistinctBy(h => h.Host.ImageId).Select(h => ImageLabel(h.Host.ImageId!.Value, h.Image)).ToList();
+        return images.Count == 0 ? null : $"{label} : remplacer {(images.Count == 1 ? "l'image" : "les images")} {string.Join(", ", images)} du serveur ?";
+    }
 
     private FogTaskSchedule? Schedule()
     {

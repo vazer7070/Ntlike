@@ -279,6 +279,22 @@ public sealed class DownloadCommandTests : IDisposable
     }
 
     [Fact]
+    public void Url_WithoutAVersion_AsksForTheFingerprint()
+    {
+        var hash = _files.Add(Server + "perso.iso", 5000);
+        (_files.CutAfter, _files.KeepsCutting, _files.Version) = (1000, true, null);
+        var folder = _directory.File("images");
+
+        var cut = _host.Run("download", "url", Server + "perso.iso", "-o", folder);
+        var good = _host.Run("download", "url", Server + "perso.iso", "--sha256", hash, "-o", folder);
+
+        Assert.Equal(ExitCodes.RemoteServiceFailed, cut.ExitCode);
+        Assert.Contains("n'identifie pas la version du fichier", cut.Errors);
+        Assert.Contains("Ajoutez --sha256 <EMPREINTE>.", cut.Errors);
+        Assert.Equal(ExitCodes.Success, good.ExitCode);
+    }
+
+    [Fact]
     public void Page_ShowsTheOfficialAddress()
     {
         Assert.Equal("https://pages.exemple.local/10", _host.Run("download", "page", "windows10").Output.Trim());
@@ -461,6 +477,11 @@ public sealed class DownloadCommandTests : IDisposable
         /// <summary>Coupe la première réponse après ces octets.</summary>
         public int? CutAfter { get; set; }
 
+        /// <summary>Coupe toute réponse complète, et pas seulement la première.</summary>
+        public bool KeepsCutting { get; set; }
+
+        public string? Version { get; set; } = "\"v1\"";
+
         public string Add(string address, int size)
         {
             var bytes = new byte[size];
@@ -482,10 +503,10 @@ public sealed class DownloadCommandTests : IDisposable
             var from = (int)(request.Headers.Range?.Ranges.First().From ?? 0);
             var body = bytes[from..];
             HttpContent content = CutAfter is { } cut && from == 0 ? new CutContent(body, cut) : new ByteArrayContent(body);
-            CutAfter = null;
+            CutAfter = KeepsCutting ? CutAfter : null;
             content.Headers.ContentLength = body.Length;
             var response = new HttpResponseMessage(request.Headers.Range is null ? HttpStatusCode.OK : HttpStatusCode.PartialContent) { Content = content };
-            response.Headers.ETag = new EntityTagHeaderValue("\"v1\"");
+            response.Headers.ETag = Version is null ? null : new EntityTagHeaderValue(Version);
             response.Headers.AcceptRanges.Add("bytes");
             if (request.Headers.Range is not null)
             {

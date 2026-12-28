@@ -148,6 +148,30 @@ public sealed class OnlineUpdatesViewModelTests : IDisposable
     });
 
     [Fact]
+    public void LocalFolder_WithTheCumulative_IsInThePreset() => UiThread.Run(async () =>
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_workspace, "MAJ", "KB5072033")).FullName;
+        var file = Path.Combine(folder, "windows11.0-kb5072033-x64.msu");
+        File.WriteAllBytes(file, [1]);
+        _host.Session.Preset.Updates.Packages.Add(new UpdatePackage { Path = Path.Combine(_workspace, "MAJ") });
+        var online = await OpenAsync();
+        Assert.Equal(("Dans le preset", false), (online.Rows[0].StateText, online.Rows[0].IsChecked));
+        Assert.Equal("À ajouter", online.Rows[1].StateText);
+
+        // Un dossier ajouté ensuite est lu aussi, et le contenu est relu quand la page revient.
+        _host.Session.Preset.Updates.Packages.Clear();
+        File.WriteAllBytes(Path.Combine(_workspace, "MAJ", "windows11.0-kb5072000-x64-ndp481.msu"), [1]);
+        _host.Session.Preset.Updates.Packages.Add(new UpdatePackage { Path = Path.Combine(_workspace, "MAJ"), Recurse = false });
+        online.MarkPreset();
+        await online.PackagesReading;
+        Assert.Equal(["À ajouter", "Dans le preset"], online.Rows.Take(2).Select(r => r.StateText));
+        File.Delete(Path.Combine(_workspace, "MAJ", "windows11.0-kb5072000-x64-ndp481.msu"));
+        online.Reload();
+        await online.PackagesReading;
+        Assert.Equal("À ajouter", online.Rows[1].StateText);
+    });
+
+    [Fact]
     public void Download_AddsThePackagesWithTheirKindAndTargets() => UiThread.Run(async () =>
     {
         var online = await OpenAsync();

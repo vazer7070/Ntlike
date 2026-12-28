@@ -68,8 +68,9 @@ public static class LinuxPlanBuilder
             plan.Steps.AddRange(LinuxNetworkModule.CreateArtifacts(context));
             plan.Steps.AddRange(DeploymentPlanner.CreateArtifacts(common));
             plan.Steps.AddRange(FogHostName.CreateArtifacts(common));
-            plan.Steps.AddRange(FogDirectImagePlanner.Publish(context));
-            plan.Steps.AddRange(FogPublishPlanner.Publish(common));
+            var fogImage = FogDirectImagePlanner.Publish(context).ToList();
+            plan.Steps.AddRange(fogImage);
+            plan.Steps.AddRange(FogPublishPlanner.Publish(common, imageComesBefore: fogImage.Count > 0));
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.AfterBuild));
         }
 
@@ -114,7 +115,7 @@ public static class LinuxPlanBuilder
     /// <summary>Même fichier de l'ordinateur ; la casse ne compte pas sous Windows, elle compte sous Linux.</summary>
     private static bool IsSameFile(string first, string second)
     {
-        var (a, b) = (WinPath.TrimTrailingSeparator(WinPath.Normalize(first.Trim())), WinPath.TrimTrailingSeparator(WinPath.Normalize(second.Trim())));
+        var (a, b) = (WinPath.TrimTrailingSeparator(WinPath.ComparisonPath(first.Trim())), WinPath.TrimTrailingSeparator(WinPath.ComparisonPath(second.Trim())));
         return string.Equals(a, b, IsLinux(a) && IsLinux(b) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
         static bool IsLinux(string path) => path.StartsWith(WinPath.Separator) && !WinPath.IsUnc(path);

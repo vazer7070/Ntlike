@@ -249,8 +249,30 @@ public class NetworkKitPlannerTests
 
         var media = Deploy.Global(KitPreset(n => n.ConfirmBeforeWipe = false));
         var readme = Plan(media).OutputFile(@"NetworkKit\README.md").Content;
-        Assert.Contains(NetworkKitIssueCodes.UnattendedDiskCheck, media.Codes(IssueSeverity.Warning));
+        var issue = Assert.Single(media.Issues, i => i.Code == NetworkKitIssueCodes.UnattendedDiskCheck);
+        Assert.Equal(IssueSeverity.Warning, issue.Severity);
+        Assert.Contains("la confirmation sera demandée sur le poste", issue.Message, StringComparison.Ordinal);
         Assert.Contains("WinPE-StorageWMI", readme, StringComparison.Ordinal);
+        Assert.DoesNotContain("- `WinPE-StorageWMI`", readme, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnattendedKit_WithoutBootImage_GivesTheRealPackageCommandsInOrder()
+    {
+        var context = Deploy.Global(KitPreset(n => n.ConfirmBeforeWipe = false), TestContexts.WimRequest());
+
+        var steps = Plan(context);
+
+        const string Dism = "Dism /Image:\"C:\\WinPE_amd64\\mount\" /Add-Package /PackagePath:\"%WinPERoot%\\amd64\\WinPE_OCs\\";
+        var commands = steps.OutputFile(@"NetworkKit\README.md").Content.Split('\n').Where(l => l.Contains("/Add-Package", StringComparison.Ordinal)).ToList();
+        string[] packages = ["WinPE-WMI", "WinPE-NetFx", "WinPE-Scripting", "WinPE-PowerShell", "WinPE-StorageWMI"];
+        Assert.Equal(packages.Select(p => Dism + p + ".cab\""), commands.Where(l => l.StartsWith("Dism", StringComparison.Ordinal)));
+        Assert.Equal(
+            packages.Select(p => "if exist \"%WinPERoot%\\amd64\\WinPE_OCs\\en-us\\" + p + "_en-us.cab\" " + Dism + "en-us\\" + p + "_en-us.cab\""),
+            commands.Where(l => l.StartsWith("if exist", StringComparison.Ordinal)));
+        Assert.Equal(packages.Length * 2, commands.Count);
+        Assert.Contains(NetworkKitIssueCodes.UnattendedDiskCheck, context.Codes(IssueSeverity.Warning));
+        Assert.Empty(steps.Named("net-kit-components"));
     }
 
     [Fact]

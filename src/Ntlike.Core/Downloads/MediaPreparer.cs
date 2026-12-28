@@ -23,6 +23,9 @@ public sealed class MediaPreparer(IDismService dism)
 
     private const int FirstEditionIndex = 4;
 
+    /// <summary>Place libre du disque d'un chemin ; null si elle est inconnue.</summary>
+    internal Func<string, long?> FreeSpace { get; init; } = DiskSpace.Free;
+
     /// <summary>Place à prévoir pour préparer un fichier : <c>install.wim</c> est moins compressé que le <c>.esd</c>.</summary>
     public static long EstimateSpace(long esdSize) => esdSize + (esdSize / 2) + (1024L * 1024 * 1024);
 
@@ -128,10 +131,13 @@ public sealed class MediaPreparer(IDismService dism)
         }
         catch (Exception ex)
         {
+            // Avant le nettoyage, qui libère la place.
+            var isFull = ex is DismException dismFailure && (IsDiskFull(dismFailure) || FreeSpaceIsLow(mediaFolder));
             if (started)
             {
                 TryDeleteFolder(work);
             }
+
             if (ex is DownloadException or OperationCanceledException)
             {
                 throw;
@@ -139,7 +145,7 @@ public sealed class MediaPreparer(IDismService dism)
 
             throw ex switch
             {
-                DismException when FreeSpaceIsLow(mediaFolder) => new DownloadException(DownloadErrorKind.DiskFull, "Le disque est plein : libérez de la place, puis relancez la préparation.", ex),
+                DismException when isFull => new DownloadException(DownloadErrorKind.DiskFull, "Le disque est plein : libérez de la place, puis relancez la préparation.", ex),
                 DismException dismError => new DownloadException(
                     DownloadErrorKind.Preparation, "DISM n'a pas pu préparer l'image" + (dismError.ErrorCode is { } code ? $" ({code})." : "."), ex),
                 IOException or UnauthorizedAccessException => new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex),
@@ -201,8 +207,9 @@ public sealed class MediaPreparer(IDismService dism)
             throw;
         }
 
-        if (isReplacing)
+        if (replace)
         {
+            // Aussi l'ancien support d'un remplacement coupé entre ses deux renommages.
             TryDeleteFolder(replaced);
         }
     }
@@ -230,7 +237,13 @@ public sealed class MediaPreparer(IDismService dism)
         }
     }
 
-    private static bool FreeSpaceIsLow(string path) => DiskSpace.Free(path) < 512L * 1024 * 1024;
+    private static bool IsDiskFull(DismException error)
+    {
+        const uint DiskFull = 112;
+        return DismErrors.Find(error.ErrorCode)?.Code == DiskFull || DismErrors.FindByExitCode(error.ExitCode)?.Code == DiskFull;
+    }
+
+    private bool FreeSpaceIsLow(string path) => FreeSpace(path) < 512L * 1024 * 1024;
 
     private static bool IsSetupMedia(IReadOnlyList<WimImageInfo> images) =>
         images.Count >= FirstEditionIndex && images[0].Name.Contains("Setup Media", StringComparison.OrdinalIgnoreCase);

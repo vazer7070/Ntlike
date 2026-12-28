@@ -61,6 +61,53 @@ public sealed class LinuxMediaShellTests : IDisposable
         Assert.Equal(["lib/a"], Place("printf a >\"$inputs/un\"; printf xxxxxxxx >\"$folder/original\"", "un a /lib/a"));
     }
 
+    /// <summary>sqfstar refuse un fichier creux : l'archive passe par tar.</summary>
+    [Theory]
+    [InlineData("gnu.tar.gz")]
+    [InlineData("pax-0.0.tar.gz")]
+    [InlineData("pax-0.1.tar.gz")]
+    [InlineData("pax-1.0.tar.gz")]
+    [InlineData("bsdtar.tar.gz")]
+    public void A_sparse_archive_becomes_a_squashfs(string name)
+    {
+        if (!LinuxStepTrial.IsAvailable || !Environment.IsPrivilegedProcess || !File.Exists("/usr/bin/sqfstar") || !File.Exists("/usr/bin/pv"))
+        {
+            return;
+        }
+
+        var archive = Path.Combine(AppContext.BaseDirectory, "TestData", "Linux", "archives", name);
+        var (code, text) = Run($"""
+            set -eo pipefail
+            ntl_archive_read "{archive}" "$folder/media/source.squashfs" >/dev/null 2>&1
+            ls "$folder/media"
+            unsquashfs -no-progress -quiet -dest "$folder/lu" "$folder/media/source.squashfs" >/dev/null
+            cd "$folder/lu/var/lib"
+            sha256sum creux | cut -c 1-16
+            stat -c '%s %h %U' creux vide
+            readlink lien
+            """);
+        Assert.True(code == 0, text);
+        Assert.Equal("source.squashfs\ne8516dcfa13d2d52\n3000000 2 root\n100000 1 root\ncreux\n", text);
+    }
+
+    [Fact]
+    public void A_cut_archive_is_still_an_error()
+    {
+        if (!LinuxStepTrial.IsAvailable || !Environment.IsPrivilegedProcess || !File.Exists("/usr/bin/sqfstar") || !File.Exists("/usr/bin/pv"))
+        {
+            return;
+        }
+
+        var (code, text) = Run($"""
+            set -eo pipefail
+            head -c 1000 "{Path.Combine(AppContext.BaseDirectory, "TestData", "Linux", "archives", "gnu.tar.gz")}" >"$folder/coupee.tar.gz"
+            ntl_archive_read "$folder/coupee.tar.gz" "$folder/media/source.squashfs" 2>/dev/null
+            echo suite
+            """);
+        Assert.NotEqual(0, code);
+        Assert.DoesNotContain("suite", text);
+    }
+
     [Fact]
     public void The_source_is_never_replaced()
     {

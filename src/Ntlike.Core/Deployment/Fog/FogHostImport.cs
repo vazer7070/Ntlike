@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Deployment.Fog;
 
@@ -368,11 +369,12 @@ public sealed class FogHostImportOptions
     /// <summary>Met à jour un hôte déjà enregistré (même adresse MAC ou même nom) ; sinon il est laissé de côté.</summary>
     public bool UpdateExisting { get; init; }
 
-    /// <summary>Si renseigné, impose un nom formé du préfixe et de l’unique MAC de référence de la ligne.</summary>
+    /// <summary>Si renseigné, impose un nom formé du préfixe et de la première MAC de la ligne ; les autres sont des adresses supplémentaires.</summary>
     public string? MacNamePrefix { get; init; }
 
+    /// <summary>1 à 3 caractères, dont une lettre, qui donnent avec une MAC un nom d'ordinateur valide.</summary>
     public static bool IsValidMacNamePrefix(string value) =>
-        value.Length is >= 1 and <= 3 && value.All(char.IsAsciiLetter);
+        value.Any(char.IsAsciiLetter) && ComputerNameRules.Problems(value + "000000000000").Count == 0;
 
     /// <summary>Image des lignes qui n'en nomment pas.</summary>
     public int? DefaultImageId { get; init; }
@@ -437,6 +439,9 @@ public sealed class FogHostImportRow
     /// <summary>Hôte déjà enregistré.</summary>
     public int? ExistingId { get; init; }
 
+    /// <summary>Nom actuel de cet hôte s'il diffère de <see cref="Name"/>, sinon null.</summary>
+    public string? ExistingName { get; init; }
+
     /// <summary>Motif d'une ligne inutilisable.</summary>
     public string? Problem { get; init; }
 }
@@ -473,7 +478,7 @@ public static class FogHostImporter
         var prefix = options.MacNamePrefix;
         if (prefix is not null && !FogHostImportOptions.IsValidMacNamePrefix(prefix))
         {
-            throw new ArgumentException("Le préfixe du nom doit contenir de 1 à 3 lettres de A à Z.", nameof(options));
+            throw new ArgumentException("Le préfixe du nom attend 1 à 3 lettres, chiffres ou tirets, dont une lettre et sans tiret au début.", nameof(options));
         }
 
         var page = new FogQuery { Length = 500 };
@@ -563,6 +568,7 @@ public static class FogHostImporter
 
         var hostsByName = hosts.Where(h => h.Id is > 0 && !string.IsNullOrEmpty(h.Name))
             .ToLookup(h => h.Name!, h => h.Id!.Value, StringComparer.OrdinalIgnoreCase);
+        var nameByHost = hosts.Where(h => h.Id is > 0 && !string.IsNullOrEmpty(h.Name)).DistinctBy(h => h.Id).ToDictionary(h => h.Id!.Value, h => h.Name!);
         var imageByName = ByName(images, i => i.Name);
         var snapinByName = ByName(snapins, s => s.Name);
         var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -608,14 +614,14 @@ public static class FogHostImporter
             if (prefix is not null)
             {
                 var mac = addresses[0];
-                if (addresses.Count != 1 || mac == "00:00:00:00:00:00" || (int.Parse(mac.AsSpan(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) & 1) != 0)
+                if (addresses.Find(a => a == "00:00:00:00:00:00" || (int.Parse(a.AsSpan(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) & 1) != 0) is { } unusable)
                 {
-                    return Invalid("Indiquez une seule adresse MAC individuelle et non nulle pour nommer le poste.");
+                    return Invalid($"L’adresse MAC {unusable} ne désigne pas une carte réseau.");
                 }
 
-                if (duplicates.Contains(mac))
+                if (addresses.Find(duplicates.Contains) is { } shared)
                 {
-                    return Invalid($"L’adresse MAC {mac} figure sur plusieurs lignes.");
+                    return Invalid($"L’adresse MAC {shared} figure sur plusieurs lignes.");
                 }
 
                 if (unsuitable.Contains(mac))
@@ -632,9 +638,12 @@ public static class FogHostImporter
                 name = expected;
             }
 
-            // Comme FOG : un poste sans nom prend son adresse MAC.
-            name ??= addresses[0].Replace(":", string.Empty, StringComparison.Ordinal);
-            if (FogHostNames.Validate(name) is { } nameProblem)
+            var owners = addresses.Where(ownersByMac.ContainsKey).SelectMany(m => ownersByMac[m]).Distinct().ToList();
+            var current = name is null && owners.Count == 1 ? nameByHost.GetValueOrDefault(owners[0]) : null;
+
+            // Un poste sans nom garde celui qu'il a dans FOG ; un nouveau prend son adresse MAC, comme FOG le fait.
+            name ??= current ?? addresses[0].Replace(":", string.Empty, StringComparison.Ordinal);
+            if (current is null && FogHostNames.Validate(name) is { } nameProblem)
             {
                 return Invalid(nameProblem);
             }
@@ -681,7 +690,6 @@ public static class FogHostImporter
                 return Invalid($"Le nom du groupe « {tooLong} » dépasse {FogGroupDefinition.MaxNameLength} caractères");
             }
 
-            var owners = addresses.Where(ownersByMac.ContainsKey).SelectMany(m => ownersByMac[m]).Distinct().ToList();
             var namedHosts = hostsByName[name].Distinct().ToList();
             if (namedHosts.Count > 1)
             {
@@ -701,18 +709,20 @@ public static class FogHostImporter
 
             if (prefix is not null)
             {
-                if ((owners.Count == 1) != sameName.HasValue)
+                if (owners.Count == 0 && sameName is not null)
                 {
-                    return Invalid($"Le nom « {name} » et la MAC {addresses[0]} ne désignent pas le même hôte dans FOG.");
+                    return Invalid($"Le nom « {name} » est déjà dans FOG avec une autre adresse MAC.");
                 }
 
-                if (sameName is { } id && primaryByHost.TryGetValue(id, out var primary) && addresses[0] != primary)
+                // La première adresse peut manquer à l'hôte que désigne une adresse supplémentaire.
+                if (owners.Count == 1 && (primaryByHost.TryGetValue(owners[0], out var primary) ? primary != addresses[0] : !ownersByMac.ContainsKey(addresses[0])))
                 {
-                    return Invalid($"La MAC principale de « {name} » dans FOG est {primary}.");
+                    return Invalid($"La MAC principale de « {nameByHost.GetValueOrDefault(owners[0])} » dans FOG est {primary ?? "inconnue"}.");
                 }
             }
 
             var existing = owners.Count == 1 ? owners[0] : sameName;
+            var existingName = existing is { } known ? nameByHost.GetValueOrDefault(known) : null;
             var domain = Cell(FogHostField.Domain);
             var ignored = unusedColumns.Where(i => At(i) is not null).Select(i => csv.Headers[i]).ToList();
             var printerIds = Associated("printers", printers);
@@ -741,6 +751,7 @@ public static class FogHostImporter
                 JoinsDomain = domain is null ? null : At(csv.JoinsDomainColumn) != "0",
                 OrganizationalUnit = Cell(FogHostField.OrganizationalUnit),
                 ExistingId = existing,
+                ExistingName = string.Equals(existingName, name, StringComparison.OrdinalIgnoreCase) ? null : existingName,
                 Action = existing is null ? FogHostImportAction.Create : options.UpdateExisting ? FogHostImportAction.Update : FogHostImportAction.Skip,
             };
 

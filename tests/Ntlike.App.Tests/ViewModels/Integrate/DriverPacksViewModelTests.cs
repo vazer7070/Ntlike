@@ -218,6 +218,23 @@ public sealed class DriverPacksViewModelTests : IDisposable
     });
 
     [Fact]
+    public void FreeEntry_AtTheAddressOfAStoredPack_IsNotDownloadedAgain() => UiThread.Run(async () =>
+    {
+        Catalog.Packs[0] = Catalog.Packs[0] with { Size = _host.Host.UpdateCatalog.Contents[FakeDriverPackCatalog.Archive].LongLength };
+        var tab = await OpenAsync();
+        tab.Search.Rows[0].IsChecked = true;
+        tab.AddCheckedCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+        await tab.StoreReading;
+
+        tab.Search.Free.Address = Catalog.Packs[0].Address;
+        tab.Search.Free.AddCommand.Execute(null);
+
+        Assert.Equal(2, Packs.Count);
+        Assert.Empty(tab.Downloads);
+    });
+
+    [Fact]
     public void EveryPropertyIsEditable_AndReloaded() => UiThread.Run(async () =>
     {
         var tab = await OpenAsync();

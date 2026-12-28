@@ -188,8 +188,9 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 `GenerateCaptureKit` (par défaut). `prepare-capture.ps1` (Windows PowerShell 5.1) :
 
 1. vérifications : droits d'administrateur, compte (voir ci-dessous), BitLocker, fichier de réponses ;
-2. avec `-CreateCaptureTask` : hôte retrouvé par son adresse MAC, image associée ou créée d'après `fog-image.json`,
-   aucune tâche active, puis création de la tâche de capture (type 2). Le jeton d'API est demandé (ou lu dans la
+2. avec `-CreateCaptureTask` : hôte retrouvé par ses adresses MAC (entre plusieurs, celui dont la MAC principale est là, comme
+   `getHostByMacAddresses` de FOG ; MAC principale absente : confirmation, ou `-Force`), image associée ou créée d'après
+   `fog-image.json`, aucune tâche active, puis création de la tâche de capture (type 2). Le jeton d'API est demandé (ou lu dans la
    variable d'environnement `NTLIKE_FOG_TOKEN`) et n'est jamais écrit sur disque. Un certificat que Windows ne reconnaît
    pas est contrôlé d'après l'autorité de FOG : `fog-ca.crt` (copie de `CaCertificatePath`) ou celle que le serveur publie,
    comparée à `-CaFingerprint` (`CaFingerprint` par défaut). La racine et le nom du serveur doivent correspondre ; rien
@@ -326,12 +327,12 @@ annulation arrête tout.
 
 | Élément | Comportement |
 |---|---|
-| Image | Créée complète. Une image existante ne reçoit que les valeurs données par le preset (et le système, s'il est connu). |
+| Image | Créée complète. Une image existante ne reçoit que les valeurs données par le preset (et le système, s'il est connu). Sans `CreateImage`, elle est seulement cherchée ; si elle manque alors que la capture d'un Windows suit et qu'une inscription ou un groupe la demande, sa définition est créée. L'image d'un Linux est faite par l'étape d'avant : le contrôle préalable ne l'attend pas. |
 | Snapins | Le nom du fichier sur le serveur porte l'empreinte du contenu : il n'est renvoyé que s'il change, sous un nouveau nom, puis désigné. Un installateur absent de l'ordinateur est repris du paquet de la construction. |
 | Groupes | Créés s'ils manquent. Leurs hôtes reçoivent l'image, les snapins, les arguments du noyau et, avec `GroupActiveDirectory`, la jonction au domaine. Le mot de passe est renvoyé à tous les hôtes à chaque fois. |
 | Active Directory | Réglages `FOG_AD_DEFAULT_*`. Le mot de passe est renvoyé à chaque fois : FOG ne le restitue pas. Il compte comme une différence (« mot de passe envoyé »). |
 | WinPE | Envoyé par l'interface web, fichier par fichier selon son SHA-256, puis désigné par l'entrée de menu. |
-| Inscription | Nom avec `*` : profil d'inscription. Sinon (`{SYSSERIAL}`, `MAC`) : réglages `FOG_QUICKREG_*` et entrée `ntlike.reg.<identifiant>`. |
+| Inscription | Nom avec `*` : profil d'inscription, actif seulement une fois ses groupes donnés. Sinon (`{SYSSERIAL}`, `MAC`) : réglages `FOG_QUICKREG_*` et entrée `ntlike.reg.<identifiant>`. L'entrée du même identifiant dans l'autre mode est masquée et n'est plus par défaut ; le profil est désactivé, ou `FOG_QUICKREG_IMG_WHEN_REG` arrêté si aucune autre entrée `ntlike.reg.*` ne l'emploie. |
 | Entrée par défaut | FOG retient celle du plus grand numéro parmi les entrées marquées : les suivantes sont démarquées, et l'entrée passe au menu principal. |
 | Menu | Réglages `FOG_PXE_MENU_*`, `FOG_NO_MENU` et méthodes de démarrage sur le disque. |
 
@@ -345,7 +346,7 @@ Avant la construction, `CheckAsync` signale tout ce qui empêcherait la suite :
 | Publication | Connexion, certificat, compte ; ce que l'aperçu refuse déjà ; droits d'écriture nécessaires aux différences trouvées ; session web si elle sert ; groupe de stockage ; place des nœuds (avertissement). |
 | Pilotes par modèle | Clé SSH du serveur, compte, dossier inscriptible (sinon `sudo`), place contre la taille des dossiers locaux. |
 | Image sans machine | Image protégée ; nœud de stockage du groupe, et accès SSH qui y mène ; compte, dossier inscriptible, place pour ce qui reste à envoyer. |
-| Capture | Hyper-V, son service et son commutateur, nom de la machine ; connexion, compte, nom d'hôte et droits FOG. |
+| Capture | Hyper-V, son service et son commutateur, nom de la machine ; connexion, compte, image protégée ou désactivée, groupe de stockage, nom d'hôte et droits FOG. |
 
 `FogApiClient.HasRightAsync` lit un droit sans rien écrire : FOG contrôle la permission avant de lire le corps, et refuse ensuite
 celui qui n'est pas un objet.
@@ -354,7 +355,7 @@ celui qui n'est pas un objet.
 
 | Besoin | Membres |
 |---|---|
-| Tâches, maintenant ou planifiées | `LaunchTaskAsync(FogTaskTarget, FogTaskOptions, FogTaskSchedule?)`, `CancelTasksAsync`, `ListScheduledTasksAsync`, `CancelScheduledTaskAsync` ; cron à l'heure du serveur FOG |
+| Tâches, maintenant ou planifiées | `LaunchTaskAsync(FogTaskTarget, FogTaskOptions, FogTaskSchedule?)`, `CancelTasksAsync`, `ListScheduledTasksAsync`, `CancelScheduledTaskAsync` ; cron à l'heure du serveur FOG ; l'image choisie pour un hôte est d'abord écrite sur sa fiche, puis relue sur la tâche |
 | Suivi | `ListActiveTasksAsync`, `ListMulticastSessionsAsync`, `ListTaskHistoryAsync`, `ListHistoryAsync` |
 | Groupes | `CreateGroupAsync`, `UpdateGroupAsync`, `DeleteGroupAsync`, `ListGroupHostIdsAsync`, `AddHostsToGroupAsync`, `RemoveHostsFromGroupAsync`, `AddSnapinsToGroupAsync` |
 | Snapins et réglages | `UpdateSnapinAsync`, `UploadSnapinFileAsync`, `DeleteSnapinAsync`, `ListSettingsAsync`, `UpdateSettingAsync` |
@@ -440,11 +441,17 @@ première, l'édition d'`ImageIndex`. Une image .swm est reconnue à son extensi
 
 1. micrologiciel : `wpeutil UpdateBootInfo` puis `PEFirmwareType` (1 = BIOS, 2 = UEFI) ; arrêt si la disposition ne
    correspond pas, ou adaptation avec `AutoDetectFirmware` ;
-2. avec `ConfirmBeforeWipe`, affichage du détail de `DiskId` puis confirmation (`OUI`).
-   En mode automatique, contrôle de la copie locale du script et de deux inventaires CIM concordants avant DiskPart.
-   Le disque doit être unique, identifié, en ligne, accessible en écriture et sur bus ATA, RAID, SAS, SATA ou NVMe.
-   Le kit ADK ajoute `WinPE-StorageWMI` et ses dépendances. Un WinPE fourni séparément doit les inclure.
-   Un inventaire incomplet ou ambigu arrête la procédure. Prévoir un contrôle distinct de l'identité du poste sur le serveur PXE.
+2. avec `ConfirmBeforeWipe`, `list disk` puis détail de `DiskId` (dans cet ordre : `diskpart /s` s'arrête à la première erreur) et
+   confirmation (`OUI`). Sinon `UnattendedDiskCheck` compare deux inventaires CIM (`MSFT_Disk`, `Win32_DiskDrive`), sans les disques
+   USB (`BusType` 7) ni ceux sans taille :
+   - code 0 : `DiskId` est le seul disque interne, identifié, en ligne, accessible en écriture, de bus SCSI (1), ATA (3), RAID (8),
+     SAS (10), SATA (11), eMMC (13), NVMe (17) ou UFS (19) ; il est effacé sans question ;
+   - code 3 : la copie locale du script diskpart ne vise pas `DiskId` ; arrêt ;
+   - autre code, ou PowerShell absent du WinPE : liste des disques et confirmation, comme avec `ConfirmBeforeWipe`.
+
+   Les disques vus (numéro, modèle, taille, bus, numéro de série) et le motif vont à l'écran et dans `deploy.log` ; sans PowerShell,
+   ce sont ceux de diskpart (sans numéro de série). Le kit ADK ajoute `WinPE-StorageWMI` et ses dépendances ; sans image construite,
+   le README donne les commandes `Add-Package` dans l'ordre. Prévoir un contrôle distinct de l'identité du poste sur le serveur PXE.
 3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`) ou BIOS/MBR (système actif `S:`, Windows `W:`), avec une partition
    de récupération `R:` à la suite pour `UefiGptWithRecovery` et `BiosMbrWithRecovery` (type GPT de Windows RE, ou `27` en
    MBR ; elle est aussi créée quand `AutoDetectFirmware` change de disposition) ; tailles reprises de

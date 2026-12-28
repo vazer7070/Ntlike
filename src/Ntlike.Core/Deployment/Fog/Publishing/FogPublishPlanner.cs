@@ -1,4 +1,6 @@
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Network;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -8,7 +10,9 @@ namespace Ntlike.Core.Deployment.Fog.Publishing;
 /// <summary>Publication sur le serveur FOG à la fin de la construction (<c>deployment.fog.publish</c>).</summary>
 public static class FogPublishPlanner
 {
-    public static IEnumerable<PlanStep> Publish(PlanContext context)
+    /// <param name="context">Contexte du plan.</param>
+    /// <param name="imageComesBefore">Une étape déjà planifiée crée l'image dans FOG.</param>
+    public static IEnumerable<PlanStep> Publish(PlanContext context, bool imageComesBefore = false)
     {
         ArgumentNullException.ThrowIfNull(context);
         var fog = context.Preset.Deployment.Fog;
@@ -41,6 +45,8 @@ public static class FogPublishPlanner
             PresetDirectory = string.IsNullOrWhiteSpace(context.Request.PresetDirectory) ? context.Layout.Root : context.Request.PresetDirectory,
             OutputDirectory = context.Layout.OutputDirectory,
             WorkspaceDirectory = context.Layout.Root,
+            ImageComesBefore = imageComesBefore,
+            CaptureFollows = FogCapturePlanner.FillsPublishedImage(context.Preset) && !ImagePlanner.DescribeFinalInstallImage(context).Skipped,
         };
         var details = Describe(context.Preset, inputs);
         if (details.Count == 0)

@@ -84,10 +84,10 @@ public static class UpdateIssueCodes
     /// <summary>Catalogue ou téléchargement en échec, sans fichier déjà téléchargé (erreur).</summary>
     public const string OnlineUnavailable = "NTL-UPD-025";
 
-    /// <summary>Version de Windows de la source inconnue : rien n'est cherché (avertissement).</summary>
+    /// <summary>Version de Windows inconnue : rien n'est cherché, ou l'édition reçoit les mises à jour des autres (avertissement).</summary>
     public const string OnlineUnknownVersion = "NTL-UPD-026";
 
-    /// <summary>Les éditions sélectionnées demandent des recherches distinctes par version et architecture (erreur).</summary>
+    /// <summary>Les éditions sélectionnées ne sont pas servies par les mêmes mises à jour (erreur).</summary>
     public const string OnlineSeveralVersions = "NTL-UPD-027";
 
     /// <summary>Type non cherché, son image n'étant pas traitée (information).</summary>

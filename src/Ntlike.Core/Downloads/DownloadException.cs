@@ -36,6 +36,9 @@ public enum DownloadErrorKind
     /// <summary>Le serveur coupe la connexion et ne permet pas de reprendre.</summary>
     ResumeNotSupported,
 
+    /// <summary>Le serveur coupe la connexion et n'identifie pas la version du fichier : l'empreinte permettrait la reprise.</summary>
+    VersionUnknown,
+
     /// <summary>Le fichier proposé est dans une autre langue.</summary>
     WrongLanguage,
 

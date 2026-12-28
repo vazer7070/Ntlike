@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Drivers;
@@ -90,7 +91,7 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
     [InlineData(false)]
     public async Task Archive_of_unexpected_size_never_replaces_the_destination(bool cached)
     {
-        var pack = await _site.PackAsync(DriverPackSite.DellPack);
+        var pack = (await _site.PackAsync(DriverPackSite.DellPack)) with { Sha256 = null };
         var path = _site.Sandbox.At("previous.exe");
         var original = cached ? DriverPackSite.DellBytes : DownloadSandbox.RandomBytes(44);
         File.WriteAllBytes(path, original);
@@ -101,6 +102,27 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
         Assert.Equal(DownloadErrorKind.SizeMismatch, error.Kind);
         Assert.Equal(original, File.ReadAllBytes(path));
         Assert.Empty(_site.Runner.Programs);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_strong_checksum_wins_over_the_size_of_the_catalog(bool sha1)
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPack);
+        pack = pack with
+        {
+            Size = pack.Size / 1024,
+            Sha256 = sha1 ? null : pack.Sha256,
+            Sha1 = sha1 ? Convert.ToHexString(SHA1.HashData(DriverPackSite.DellBytes)) : null,
+        };
+        var path = _site.Sandbox.At("current.exe");
+
+        await _site.Store.DownloadArchiveAsync(path, pack);
+        await _site.Store.DownloadArchiveAsync(path, pack);
+
+        Assert.Equal(DriverPackSite.DellBytes, File.ReadAllBytes(path));
+        Assert.Equal(1, _site.Server.Hits(pack.Address));
     }
 
     [Fact]
@@ -256,6 +278,41 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deleted_folder_gets_its_name_back(bool newRevision)
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPE);
+        var folder = await _site.Store.GetAsync(_site.Root, pack);
+        Directory.Delete(folder, recursive: true);
+        if (newRevision)
+        {
+            var bytes = DriverPackSite.Cabinet("second");
+            _site.Serve(pack.Address, bytes);
+            pack = pack with { Md5 = DriverPackSite.Md5(bytes) };
+        }
+
+        Assert.Equal(folder, DriverPackStore.FolderOf(_site.Root, pack));
+        Assert.Equal(folder, await _site.Store.GetAsync(_site.Root, pack));
+        Assert.Equal(folder + ".json", Assert.Single(Directory.GetFiles(_site.Root, "*.json", SearchOption.AllDirectories)));
+        Assert.Equal(folder, DriverPackStore.Find(_site.Root, pack));
+    }
+
+    [Fact]
+    public async Task A_note_that_shares_a_present_folder_keeps_its_name()
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPE);
+        await _site.Store.GetAsync(_site.Root, pack);
+        var other = pack with { Model = "Latitude 5450" };
+        await _site.Store.GetAsync(_site.Root, other);
+        var shared = DriverPackStore.FolderOf(_site.Root, other);
+        Assert.False(Directory.Exists(shared));
+        Assert.True(File.Exists(shared + ".json"));
+
+        Assert.NotEqual(shared, DriverPackStore.FolderOf(_site.Root, other with { Md5 = new string('3', 32) }));
+    }
+
     [Fact]
     public async Task Newly_required_checksum_is_not_satisfied_by_a_pack_downloaded_without_one()
     {
@@ -268,6 +325,28 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
 
         Assert.NotEqual(old, verified);
         Assert.Equal(2, _site.Server.Hits(pack.Address));
+    }
+
+    [Fact]
+    public async Task An_address_alone_reuses_the_most_recent_extraction_and_keeps_its_note()
+    {
+        var first = await _site.PackAsync(DriverPackSite.DellPE);
+        await _site.Store.GetAsync(_site.Root, first);
+        var bytes = DriverPackSite.Cabinet("second");
+        var second = first with { Md5 = DriverPackSite.Md5(bytes), Date = first.Date!.Value.AddMonths(1) };
+        _site.Serve(first.Address, bytes);
+        var recent = await _site.Store.GetAsync(_site.Root, second);
+        var notes = Notes();
+
+        // Mêmes constructeur et système que le catalogue : la note garde l'empreinte.
+        var free = new DriverPack { Manufacturer = first.Manufacturer, Model = first.Model, Os = first.Os, Address = first.Address };
+        Assert.Equal(recent, await _site.Store.GetAsync(_site.Root, free));
+
+        Assert.Equal(notes, Notes());
+        Assert.Equal(recent, await _site.Store.GetAsync(_site.Root, second));
+        Assert.Equal(2, _site.Server.Hits(first.Address));
+
+        List<string> Notes() => [.. Directory.GetFiles(_site.Root, "*.json", SearchOption.AllDirectories).Order().Select(f => f + File.ReadAllText(f))];
     }
 
     [Theory]

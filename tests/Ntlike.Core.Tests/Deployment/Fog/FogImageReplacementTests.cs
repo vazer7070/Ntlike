@@ -82,6 +82,67 @@ public sealed class FogImageReplacementTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(_directory + "/dev"));
     }
 
+    /// <summary>L'ancienne image, déjà remplacée, ne peut pas être effacée : l'envoi a réussi, et le suivant n'est pas bloqué.</summary>
+    [Theory]
+    [InlineData("exit 42")]
+    [InlineData("[ -f \"$0.once\" ] && exit 42; : > \"$0.once\"; /bin/rm -f \"$last/d1p1.img\"; kill -9 $PPID")]
+    public async Task Interrupted_deletion_of_the_replaced_image_never_blocks_the_next_publication(string failure)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var tools = FogDirectImageTests.LocalShell.FakeFree(_directory, 100);
+        using var shell = new FogDirectImageTests.LocalShell { Programs = tools };
+        var publisher = new FogImagePublisher(shell, _directory);
+        var target = Image(_directory + "/salle12", "ancienne");
+        File.WriteAllText(target + "/d1p2.img", "reste");
+        var source = Image(_directory + "/source", "nouvelle");
+        var remove = tools + "/rm";
+        File.WriteAllText(remove, $"#!/bin/sh\nfor last do :; done\n[ -d \"$last\" ] || exit 0\n{failure}\n");
+        File.SetUnixFileMode(remove, (UnixFileMode)0x1ED);
+
+        // Rien ne bloque l'envoi suivant, même si l'effacement échoue encore.
+        var warnings = new List<string>();
+        await publisher.PublishAsync(source, "salle12", warn: warnings.Add);
+        await publisher.PublishAsync(source, "salle12", warn: warnings.Add);
+        Assert.Equal(2, warnings.Count);
+        Assert.All(warnings, w => Assert.StartsWith("Ancienne image à supprimer sur le serveur : ", w));
+        Assert.Equal("nouvelle", File.ReadAllText(target + "/d1p1.img"));
+        Assert.False(Path.Exists(_directory + "/dev/ntlike-salle12.previous"));
+
+        File.Delete(remove);
+        warnings.Clear();
+        File.WriteAllText(source + "/d1p1.img", "suivante");
+        await publisher.PublishAsync(source, "salle12", warn: warnings.Add);
+        Assert.Empty(warnings);
+        Assert.Equal("suivante", File.ReadAllText(target + "/d1p1.img"));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory + "/dev"));
+    }
+
+    [Fact]
+    public async Task Space_of_a_replaced_image_left_behind_counts_as_free()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var shell = new FogDirectImageTests.LocalShell { Programs = FogDirectImageTests.LocalShell.FakeFree(_directory, 100) };
+        var publisher = new FogImagePublisher(shell, _directory);
+        var source = Image(_directory + "/source", new string('n', 150_000));
+        var problems = new List<string>();
+
+        await publisher.CheckAsync(source, "salle12", false, problems.Add);
+        Assert.Contains("Espace libre", Assert.Single(problems));
+
+        problems.Clear();
+        Image(_directory + "/dev/ntlike-salle12.old.a1b2c3", new string('a', 200_000));
+        await publisher.CheckAsync(source, "salle12", false, problems.Add);
+        Assert.Empty(problems);
+    }
+
     [Fact]
     public async Task A_directory_left_beside_a_live_image_is_never_discarded_silently()
     {

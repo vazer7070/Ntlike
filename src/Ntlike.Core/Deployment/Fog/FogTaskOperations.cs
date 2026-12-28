@@ -21,7 +21,7 @@ public sealed class FogTaskOptions
 
     public string? Name { get; init; }
 
-    /// <summary>Image à déployer ; null = image de chaque hôte.</summary>
+    /// <summary>Image de la tâche ; null = celle de chaque hôte. Pour un hôte, elle remplace la sienne (<see cref="FogApiClient.LaunchTaskAsync"/>).</summary>
     public int? ImageId { get; init; }
 
     /// <summary>Éteint le poste à la fin, au lieu de le redémarrer.</summary>
@@ -85,7 +85,6 @@ public sealed class FogTaskOptions
     {
         var json = new JsonObject { ["taskTypeID"] = TaskTypeId };
         FogRequestJson.Add(json, "taskName", Name);
-        FogRequestJson.Add(json, "imageID", ImageId);
         FogRequestJson.Add(json, "shutdown", Shutdown);
         FogRequestJson.Add(json, "wol", Wake);
         FogRequestJson.Add(json, "debug", Debug);
@@ -102,6 +101,7 @@ public sealed class FogTaskOptions
 
         if (target.IsGroup)
         {
+            FogRequestJson.Add(json, "imageID", ImageId);
             json["conflicts"] = Conflicts == FogGroupTaskConflicts.Replace ? "replace" : "exclude";
             FogRequestJson.Add(json, "splitByStorageGroup", SplitByStorageGroup);
         }

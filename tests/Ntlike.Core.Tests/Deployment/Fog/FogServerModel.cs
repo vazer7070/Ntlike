@@ -11,7 +11,7 @@ namespace Ntlike.Core.Tests.Deployment.Fog;
 /// <summary>
 /// Serveur FOG en mémoire : les objets créés sont gardés, comme sur un vrai serveur, ce qui permet de publier deux fois de suite.
 /// Il reproduit les comportements relevés sur FOG 1.8.1 (jonctions qui ne font qu'ajouter, image d'un groupe donnée à ses
-/// hôtes, entrée de menu créée par un profil, liste des hôtes sans réglages Active Directory).
+/// hôtes, entrée de menu créée par un profil, image toujours mise d'abord dans le premier groupe de stockage, liste des hôtes sans réglages Active Directory).
 /// </summary>
 internal sealed class FogServerModel : HttpMessageHandler
 {
@@ -207,7 +207,8 @@ internal sealed class FogServerModel : HttpMessageHandler
             var rows = All(fogClass).AsEnumerable();
             foreach (var condition in query.GetValueOrDefault("filter", string.Empty).Split('&', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Split('=', 2)))
             {
-                rows = rows.Where(r => string.Equals(r[condition[0]]?.ToString(), condition[1], StringComparison.OrdinalIgnoreCase));
+                // Une virgule sépare les valeurs admises.
+                rows = rows.Where(r => condition[1].Split(',').Contains(r[condition[0]]?.ToString(), StringComparer.OrdinalIgnoreCase));
             }
 
             var data = new JsonArray(rows.Select(r => (JsonNode)Row(fogClass, r)).ToArray());
@@ -222,8 +223,15 @@ internal sealed class FogServerModel : HttpMessageHandler
 
         if (method == HttpMethod.Put)
         {
+            var wasEnabled = IsOn(item["enabled"]);
             foreach (var (name, value) in JsonNode.Parse(body)!.AsObject())
             {
+                // Le compteur d'un profil enregistré n'avance que par les inscriptions (RegProfile::save).
+                if ((fogClass, name) == ("regprofile", "nextNumber"))
+                {
+                    continue;
+                }
+
                 // Seule une capture change ce numéro (Route::$serverOwnedFields).
                 if ((fogClass, name) == ("image", "generation") && value?.ToString() != item[name]?.ToString())
                 {
@@ -231,6 +239,11 @@ internal sealed class FogServerModel : HttpMessageHandler
                 }
 
                 item[name] = value?.DeepClone();
+            }
+
+            if (fogClass == "regprofile" && IsOn(item["enabled"]) != wasEnabled && All("pxemenuoptions").FirstOrDefault(e => e["id"]!.ToString() == item["menuID"]?.ToString()) is { } entry)
+            {
+                entry["regMenu"] = wasEnabled ? FogPxeMenuVisibility.DoNotList : FogPxeMenuVisibility.NotRegistered;
             }
 
             if (fogClass == "group" && item["imageID"] is { } image)
@@ -255,15 +268,44 @@ internal sealed class FogServerModel : HttpMessageHandler
         {
             GroupSnapins[id] = [];
         }
+        else if (fogClass == "image")
+        {
+            AddStorageGroups(id, created["storagegroups"] as JsonArray ?? []);
+            created.Remove("storagegroups");
+        }
         else if (fogClass == "regprofile")
         {
             ProfileGroups[id] = [];
-            if (created["manageMenu"] is JsonValue manage && manage.ToString() is "true" or "1")
+            if (IsOn(created["manageMenu"]))
             {
-                created["menuID"] = Add("pxemenuoptions", new JsonObject { ["name"] = "fog.reg." + created["slug"], ["description"] = created["name"]!.DeepClone(), ["default"] = false, ["parent"] = 20 });
+                created["menuID"] = Add("pxemenuoptions", new JsonObject
+                {
+                    ["name"] = "fog.reg." + created["slug"],
+                    ["description"] = created["name"]!.DeepClone(),
+                    ["args"] = "mode=autoreg regprofile=" + created["slug"],
+                    ["regMenu"] = IsOn(created["enabled"]) ? FogPxeMenuVisibility.NotRegistered : FogPxeMenuVisibility.DoNotList,
+                    ["default"] = false,
+                    ["parent"] = 20,
+                });
             }
         }
     }
+
+    /// <summary>Une image sans groupe reçoit d'abord le premier, qui devient le principal ; les autres s'ajoutent.</summary>
+    private void AddStorageGroups(int imageId, JsonArray groups)
+    {
+        var known = All("imageassociation").Where(a => (int)a["imageID"]! == imageId).Select(a => (int)a["storagegroupID"]!).ToHashSet();
+        var first = known.Count == 0 ? All("storagegroup").Select(g => (int)g["id"]!).Take(1) : [];
+        foreach (var group in first.Concat(groups.Select(g => (int)g!)))
+        {
+            if (known.Add(group))
+            {
+                Add("imageassociation", new JsonObject { ["imageID"] = imageId, ["storagegroupID"] = group, ["primary"] = known.Count == 1 });
+            }
+        }
+    }
+
+    private static bool IsOn(JsonNode? value) => value?.ToString() is "true" or "1";
 
     private HttpResponseMessage Join(string fogClass, JsonObject body)
     {
@@ -286,11 +328,7 @@ internal sealed class FogServerModel : HttpMessageHandler
 
                         break;
                     case "storagegroups":
-                        foreach (var group in value!.AsArray())
-                        {
-                            Add("imageassociation", new JsonObject { ["imageID"] = id, ["storagegroupID"] = (int)group! });
-                        }
-
+                        AddStorageGroups(id, value!.AsArray());
                         break;
                     default:
                         item[name] = value?.DeepClone();

@@ -83,6 +83,27 @@ public sealed class MediaPreparerTests : IDisposable
         Assert.Equal([_esd], Directory.EnumerateFileSystemEntries(_sandbox.Folder));
     }
 
+    /// <summary>Le nettoyage rend la place : elle se mesure avant lui.</summary>
+    [Theory]
+    [InlineData(5, "5", 333)]
+    [InlineData(-2147024784, "0x80070070", 733)]
+    [InlineData(112, "112", 733)]
+    [InlineData(112, null, null)]
+    public async Task A_disk_filled_by_the_preparation_is_named(int exitCode, string? errorCode, int? freeMegabytes)
+    {
+        _dism.Before = _ => throw new DismException("échec", exitCode, errorCode, string.Empty);
+        var preparer = new MediaPreparer(_dism)
+        {
+            FreeSpace = _ => (Directory.Exists(_media + MediaPreparer.WorkExtension) ? freeMegabytes : 733) * 1024L * 1024,
+        };
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() => preparer.PrepareAsync(_esd, _media));
+
+        Assert.Equal(DownloadErrorKind.DiskFull, error.Kind);
+        Assert.Equal("Le disque est plein : libérez de la place, puis relancez la préparation.", error.Message);
+        Assert.Equal([_esd], Directory.EnumerateFileSystemEntries(_sandbox.Folder));
+    }
+
     [Fact]
     public async Task Folder_created_during_preparation_is_not_replaced_without_permission()
     {
@@ -166,6 +187,17 @@ public sealed class MediaPreparerTests : IDisposable
 
         Assert.Equal("original", File.ReadAllText(existing));
         Assert.True(File.Exists(Path.Combine(_media, "sources", "install.wim")));
+    }
+
+    [Fact]
+    public async Task Replacement_cut_between_its_two_renames_leaves_no_hidden_backup()
+    {
+        Directory.CreateDirectory(_media + MediaPreparer.ReplacedExtension);
+
+        await new MediaPreparer(_dism).PrepareAsync(_esd, _media, replace: true);
+
+        Assert.True(File.Exists(Path.Combine(_media, "sources", "install.wim")));
+        Assert.False(Directory.Exists(_media + MediaPreparer.ReplacedExtension));
     }
 
     [Fact]

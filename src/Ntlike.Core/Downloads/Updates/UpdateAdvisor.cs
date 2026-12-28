@@ -118,6 +118,9 @@ public sealed record UpdateAdvice
     /// <summary>Date de la réponse du catalogue ; null en cas d'échec.</summary>
     public DateTimeOffset? ReadAt { get; init; }
 
+    /// <summary>Pile de maintenance : plus petite révision d'une cumulative au moins aussi récente ; une image de ce niveau l'a déjà.</summary>
+    internal int? CoveredFrom { get; init; }
+
     /// <summary>Raison d'un échec.</summary>
     public UpdateCatalogException? Error { get; init; }
 
@@ -216,7 +219,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
 
                 advices.Add(found.Count == 0
                     ? new UpdateAdvice { Kind = kind, State = UpdateAdviceState.NotFound, ReadAt = reading.Oldest, Address = address }
-                    : Judge(kind, found[0], target, cumulatives, reading.Oldest, address));
+                    : Judge(kind, found[0], target, CoveredFrom(kind, found[0], cumulatives), reading.Oldest, address));
             }
             catch (UpdateCatalogException ex)
             {
@@ -256,13 +259,16 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
 
         // Une réponse peut provenir d'une autre image. Seul le résultat de la recherche est réutilisable.
         var candidate = new Candidate(update, UpdateTitle.Parse(update.Title, update.Products));
-        return Judge(answer.Kind, candidate, target, [], answer.ReadAt, address);
+
+        // Les anciens dossiers ne gardent que le verdict : il vaut pour une image au moins aussi à jour que la leur.
+        var coveredFrom = answer.Kind == UpdateKind.ServicingStack ? answer.CoveredFrom ?? (answer.WasIncluded ? answer.ImageRevision : null) : null;
+        return Judge(answer.Kind, candidate, target, coveredFrom, answer.ReadAt, address);
     }
 
     private static UpdateAdvice Judge(
-        UpdateKind kind, Candidate best, UpdateTarget target, IReadOnlyList<Candidate> cumulatives, DateTimeOffset? readAt, string address)
+        UpdateKind kind, Candidate best, UpdateTarget target, int? coveredFrom, DateTimeOffset? readAt, string address)
     {
-        var included = IsIncluded(kind, best, target, cumulatives);
+        var included = IsIncluded(kind, best, target, coveredFrom);
         return new UpdateAdvice
         {
             Kind = kind,
@@ -271,10 +277,14 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             State = included ? UpdateAdviceState.Included : UpdateAdviceState.Missing,
             NeedsVerification = !included && target.Date >= best.Update.Date
                 && !(kind == UpdateKind.Cumulative && best.Title.Revision.HasValue && target.Revision is > 0),
+            CoveredFrom = coveredFrom,
             ReadAt = readAt,
             Address = address,
         };
     }
+
+    private static int? CoveredFrom(UpdateKind kind, Candidate best, IReadOnlyList<Candidate> cumulatives) =>
+        kind == UpdateKind.ServicingStack && best.Update.Date is { } date ? cumulatives.Where(c => c.Update.Date >= date).Min(c => c.Title.Revision) : null;
 
     /// <summary>Mises à jour possibles, la meilleure d'abord.</summary>
     private async Task<IReadOnlyList<Candidate>> FindAsync(
@@ -352,7 +362,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             .ToList();
     }
 
-    private static bool IsIncluded(UpdateKind kind, Candidate best, UpdateTarget target, IReadOnlyList<Candidate> cumulatives)
+    private static bool IsIncluded(UpdateKind kind, Candidate best, UpdateTarget target, int? coveredFrom)
     {
         if (kind == UpdateKind.Cumulative && best.Title.Revision is { } revision && target.Revision is { } current && current > 0)
         {
@@ -366,8 +376,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         }
 
         // Une cumulative au moins aussi récente que la pile de maintenance est déjà dans l'image : la pile aussi.
-        return kind == UpdateKind.ServicingStack && best.Update.Date is { } date && target.Revision is { } level && level > 0
-            && cumulatives.Any(c => c.Title.Revision <= level && c.Update.Date >= date);
+        return target.Revision is { } level && level > 0 && coveredFrom <= level;
     }
 
     /// <summary>
@@ -386,6 +395,9 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         };
         return new[] { release }.Concat(shared.Where(b => b != release.Build).Select(b => WindowsReleases.Find(b, isServer: false)).OfType<WindowsRelease>());
     }
+
+    /// <summary>Version de base des mises à jour d'une version : la même pour toutes celles que les mêmes fichiers servent.</summary>
+    internal static WindowsRelease ServicedAs(WindowsRelease release) => Family(release).MinBy(r => r.Build)!;
 
     private static string Query(UpdateKind kind, WindowsRelease release, ImageArchitecture architecture, bool withVersion)
     {

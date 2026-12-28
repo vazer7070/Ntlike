@@ -161,14 +161,18 @@ function Invoke-NtlikeUsbDiskpart([string[]]$Lines) {
 }
 
 function Clear-NtlikeUsbDisk([string[]]$Lines) {
-    # Un volume encore ouvert (Explorateur, antivirus) fait parfois échouer le premier essai.
+    # Un volume encore ouvert (Explorateur, antivirus) fait parfois échouer le premier essai, souvent au formatage : « clean » a déjà
+    # changé la signature. Elle est notée tout de suite, pour ce nouvel essai et pour une reprise ; une clé échangée ensuite est refusée.
     $code = Invoke-NtlikeUsbDiskpart $Lines
     if ($code -eq 0) { return }
     Write-Host "diskpart : code $code, nouvel essai."
+    try { Set-NtlikeUsbMark } catch { Write-Host $_.Exception.Message }
     Start-Sleep -Seconds 5
     Assert-NtlikeUsbErasable (Get-NtlikeUsbDisk) -Chosen
     $code = Invoke-NtlikeUsbDiskpart $Lines
-    if ($code -ne 0) { throw "La clé n'a pas pu être préparée (diskpart, code $code)." }
+    if ($code -eq 0) { return }
+    try { Set-NtlikeUsbMark } catch { Write-Host $_.Exception.Message }
+    throw "La clé n'a pas pu être préparée (diskpart, code $code)."
 }
 
 function Open-NtlikeUsbDevice([bool]$Write) {

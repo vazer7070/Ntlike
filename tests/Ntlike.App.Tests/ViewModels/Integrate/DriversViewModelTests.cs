@@ -8,6 +8,7 @@ using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Tests.ViewModels.Integrate;
@@ -291,6 +292,22 @@ public class DriversViewModelTests
         Assert.Empty(page.Contents.Summary);
         await page.Inspection;
     });
+
+    [Theory]
+    [InlineData(@"D:\")]
+    [InlineData("d:/")]
+    [InlineData(@"D:\Pilotes")]
+    [InlineData(@"D:\Pilotes\")]
+    public void FolderOfEachDriver_IsRelativeToTheSource_EvenAtADriveRoot(string root)
+    {
+        using var host = new IntegrateHost();
+        var folder = WinPath.TrimTrailingSeparator(root);
+        host.Inputs.AddText(WinPath.Combine(folder, "a.inf"), "[Version]").AddText(WinPath.Combine(folder, "Net", "x64", "a.inf"), "[Version]");
+
+        var drivers = DriverSourceAnalyzer.Analyze([new DriverSourceRequest("x", root, Recurse: true, ImageTargets.Install)], host.Inputs).Drivers;
+
+        Assert.Equal(["", @"Net\x64"], drivers.Select(d => d.Folder).Order());
+    }
 
     [Fact]
     public void CancelledAnalysisKeepsWhatWasRead()

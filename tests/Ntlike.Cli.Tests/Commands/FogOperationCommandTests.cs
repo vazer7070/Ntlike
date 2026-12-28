@@ -78,6 +78,27 @@ public sealed class FogOperationCommandTests : IDisposable
         Assert.Equal(ExitCodes.CompletedWithErrors, _host.Run("fog", "publish", PresetFile(), "--what-if").ExitCode);
     }
 
+    [Theory]
+    [InlineData("PC-**-**", 1, "un seul bloc d'étoiles")]
+    [InlineData("UC{MAC:12}", 1, "FOG attend MAC seul")]
+    [InlineData("PC-***", -1, "Premier numéro négatif")]
+    public void Publish_RefusedRegistrationSaysWhy(string mask, int next, string reason)
+    {
+        var preset = FogPreset();
+        (preset.Deployment.Fog.Registration.Enabled, preset.Deployment.Fog.Registration.NameMask, preset.Deployment.Fog.Registration.NextNumber) = (true, mask, next);
+        var file = _directory.Save(preset, "inscription.ntlike.json");
+        _host.Interactive = true;
+
+        foreach (var result in new[] { _host.Run("fog", "publish", file, "--yes"), _host.Run("fog", "publish", file, "--what-if"), _host.Run("fog", "publish", file) })
+        {
+            Assert.Equal(ExitCodes.CompletedWithErrors, result.ExitCode);
+            Assert.Contains("Inscription « ntlike » : échec", result.Output, StringComparison.Ordinal);
+            Assert.Contains(reason, result.Output, StringComparison.Ordinal);
+        }
+
+        Assert.All(_server.Requests, r => Assert.Equal("GET", r.Method));
+    }
+
     [Fact]
     public void Publish_RefusedOrMissingTokenStopsBeforeTheFirstItem()
     {

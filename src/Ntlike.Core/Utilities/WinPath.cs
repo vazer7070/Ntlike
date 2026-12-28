@@ -43,16 +43,19 @@ public static class WinPath
     /// <summary>
     /// Réduit les segments « . » et « .. » pour comparer des chemins Windows, même sur un hôte Linux.
     /// La racine d'un lecteur et les deux premiers éléments d'un partage UNC ne peuvent pas être remontés.
+    /// Sur un lecteur ou un partage, les points et espaces finaux tombent comme sous Windows, sauf derrière <c>\\?\</c>.
     /// </summary>
     internal static string ComparisonPath(string path)
     {
         var normalized = Normalize(path);
         // Seuls les préfixes de lecteurs et de partages sont des alias. Garder les chemins de volume par GUID.
-        if (normalized.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        var literal = normalized.StartsWith(@"\\?\", StringComparison.Ordinal);
+        var device = literal || normalized.StartsWith(@"\\.\", StringComparison.Ordinal);
+        if (device && normalized[4..].StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
         {
             normalized = @"\\" + normalized[8..];
         }
-        else if (normalized.StartsWith(@"\\?\", StringComparison.Ordinal) && normalized.Length >= 7 &&
+        else if (device && normalized.Length >= 7 &&
             char.IsAsciiLetter(normalized[4]) && normalized[5] == ':' && normalized[6] == Separator)
         {
             normalized = normalized[4..];
@@ -67,16 +70,30 @@ public static class WinPath
         }
 
         var parts = new List<string>();
-        foreach (var part in normalized[rootLength..].Split(Separator, StringSplitOptions.RemoveEmptyEntries))
+        var fixedParts = unc ? 2 : 0;
+        var segments = normalized[rootLength..].Split(Separator, StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < segments.Length; i++)
         {
+            var part = segments[i];
             if (part == "..")
             {
-                if (parts.Count > (unc ? 2 : 0))
+                if (parts.Count > fixedParts)
                 {
                     parts.RemoveAt(parts.Count - 1);
                 }
+
+                continue;
             }
-            else if (part != ".")
+
+            // Windows retire tous les points et espaces finaux du dernier élément, un seul point final des autres.
+            if (part != "." && !literal && rootLength > 1 && parts.Count >= fixedParts)
+            {
+                part = i == segments.Length - 1 && !normalized.EndsWith(Separator) ? part.TrimEnd('.', ' ')
+                    : part.EndsWith('.') && !part.EndsWith("..", StringComparison.Ordinal) ? part[..^1]
+                    : part;
+            }
+
+            if (part.Length > 0 && part != ".")
             {
                 parts.Add(part);
             }
@@ -221,7 +238,7 @@ public static class WinPath
     }
 
     /// <summary>Préfixe des fichiers d'un dossier, avec un seul séparateur final, même à la racine d'un lecteur.</summary>
-    internal static string DirectoryPrefix(string directory)
+    public static string DirectoryPrefix(string directory)
     {
         var path = TrimTrailingSeparator(Normalize(directory));
         return path.EndsWith(Separator) ? path : path + Separator;

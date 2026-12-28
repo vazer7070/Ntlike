@@ -13,6 +13,12 @@ public sealed partial class FogPublisher
         private int? _winpeId;
         private bool _winpeFailed;
 
+        /// <summary>Entrée par défaut choisie par cette publication.</summary>
+        private string? _defaultEntry;
+
+        /// <summary>Entrées que cette publication ne laisse plus par défaut.</summary>
+        private readonly HashSet<int> _formerDefaults = [];
+
         /// <summary>Entrée qui enchaîne le script iPXE de l'image Linux ; null si le preset n'en demande pas.</summary>
         private FogPxeMenuEntryDefinition? LinuxNetworkEntry()
         {
@@ -137,8 +143,11 @@ public sealed partial class FogPublisher
             await EntryAsync(draft, definition, useMedia).ConfigureAwait(false);
         }
 
-        /// <summary>Crée l'entrée de menu ou met à jour ce que NTLike y écrit ; sa visibilité et son rang restent ceux du serveur.</summary>
-        private async Task<int?> EntryAsync(Draft draft, FogPxeMenuEntryDefinition definition, bool useMedia = false)
+        /// <summary>
+        /// Crée l'entrée de menu ou met à jour ce que NTLike y écrit ; sa visibilité et son rang restent ceux du serveur, sauf si
+        /// <paramref name="show"/> fait reparaître une entrée que NTLike a masquée.
+        /// </summary>
+        private async Task<int?> EntryAsync(Draft draft, FogPxeMenuEntryDefinition definition, bool useMedia = false, bool show = false)
         {
             if (definition.Validate() is { Count: > 0 } errors)
             {
@@ -203,6 +212,12 @@ public sealed partial class FogPublisher
                 changes["args"] = args;
             }
 
+            if (show && existing.RegMenu == FogPxeMenuVisibility.DoNotList)
+            {
+                draft.Changes.Add(new FogPublishChange("entrée de menu", "masquée", "visible"));
+                changes["regMenu"] = definition.RegMenu;
+            }
+
             if (changes.Count > 0 || (useMedia && definition.WinpeId is null))
             {
                 Needs(FogClasses.PxeMenu, FogRight.Edit);
@@ -229,10 +244,23 @@ public sealed partial class FogPublisher
             var profiles = await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false);
             var existing = profiles.FirstOrDefault(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
             var profileId = existing?.Id;
+
+            // Lus avant toute écriture : un compte web refusé ne laisse pas un profil actif sans ses groupes.
+            var groups = await MissingProfileGroupsAsync(draft, profileId).ConfigureAwait(false);
+            var known = draft.Changes.Count;
+            await RetireQuickRegistrationAsync(draft).ConfigureAwait(false);
             if (existing is null)
             {
+                // Les différences d'un élément créé ne sont pas montrées ; celles-ci touchent une autre entrée du serveur.
+                draft.Notes.AddRange(draft.Changes.Skip(known).Select(c => c.ToString()));
+                draft.Changes.RemoveRange(known, draft.Changes.Count - known);
                 draft.Created = true;
                 Needs(FogClasses.RegistrationProfile, FogRight.Create);
+                if (groups.Count > 0)
+                {
+                    Needs(FogClasses.RegistrationProfile, FogRight.Edit);
+                }
+
                 if (apply)
                 {
                     var created = await Client.CreateAsync(
@@ -247,11 +275,18 @@ public sealed partial class FogPublisher
                             ImageId = _imageId,
                             ProductKey = options.UseFirmwareProductKey,
                             Deploy = options.DeployImmediately,
-                            Enabled = true,
+                            Enabled = groups.Count == 0,
                             ManageMenu = options.AddMenuEntry || options.DefaultForUnknownHosts,
                         },
                         cancellationToken).ConfigureAwait(false);
                     profileId = created.Id;
+                    if (groups.Count > 0)
+                    {
+                        // Actif seulement avec ses groupes : un poste inscrit entre-temps serait déployé sans leurs snapins.
+                        var id = profileId ?? throw new InvalidOperationException("FOG n'a pas donné l'identifiant du profil créé.");
+                        await AddProfileGroupsAsync(id, groups).ConfigureAwait(false);
+                        await Client.UpdateAsync(FogClasses.RegistrationProfile, id, new FogRegistrationProfile { Enabled = true }, cancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
             else
@@ -259,6 +294,7 @@ public sealed partial class FogPublisher
                 draft.Notes.Add(existing.NextNumber is { } next
                     ? $"Compteur conservé sur le serveur à {Text(next)}. FOG saute les noms déjà utilisés."
                     : "FOG conserve son compteur. Sa valeur n’est pas disponible.");
+                var before = draft.Changes.Count;
                 var changes = new FogRegistrationProfile();
                 if (draft.Compare("nom", existing.Name, name))
                 {
@@ -283,19 +319,24 @@ public sealed partial class FogPublisher
                 changes.ProductKey = Flag(draft, "clé du firmware", existing.ProductKey, options.UseFirmwareProductKey);
                 changes.Enabled = Flag(draft, "actif", existing.Enabled, true);
                 changes.ManageMenu = Flag(draft, "entrée de menu", existing.ManageMenu, options.AddMenuEntry || options.DefaultForUnknownHosts);
-                if (draft.Changes.Count > 0)
+                var hasChanges = draft.Changes.Count > before;
+                if (hasChanges)
                 {
                     Needs(FogClasses.RegistrationProfile, FogRight.Edit);
                 }
 
-                if (apply && draft.Changes.Count > 0)
+                if (apply && groups.Count > 0)
+                {
+                    await AddProfileGroupsAsync(existing.Id!.Value, groups).ConfigureAwait(false);
+                }
+
+                if (apply && hasChanges)
                 {
                     await Client.UpdateAsync(FogClasses.RegistrationProfile, existing.Id!.Value, changes, cancellationToken).ConfigureAwait(false);
                 }
             }
 
             draft.Id = profileId;
-            await ProfileGroupsAsync(draft, profileId).ConfigureAwait(false);
             await SwitchAsync(draft, "FOG_REGISTRATION_ENABLED", "inscription par le réseau", true).ConfigureAwait(false);
 
             // L'entrée est créée et nommée par FOG.
@@ -308,33 +349,35 @@ public sealed partial class FogPublisher
         private static bool? Flag(Draft draft, string label, bool? before, bool after) =>
             draft.Compare(label, before == true ? "oui" : "non", after ? "oui" : "non") ? after : null;
 
-        /// <summary>Groupes du profil : l'API de FOG ne les accepte pas, l'interface web si.</summary>
-        private async Task ProfileGroupsAsync(Draft draft, int? profileId)
+        /// <summary>Groupes demandés que le profil n'a pas encore : l'API de FOG ne les accepte pas, l'interface web si.</summary>
+        private async Task<IReadOnlyList<string>> MissingProfileGroupsAsync(Draft draft, int? profileId)
         {
             var names = Names(Fog.Registration.Groups);
             if (names.Count == 0)
             {
-                return;
+                return [];
             }
 
             if (await SessionAsync().ConfigureAwait(false) is not { } session)
             {
                 draft.Warnings.Add("Les groupes du profil demandent un compte de l'interface web de FOG : ils n'ont pas été donnés.");
-                return;
+                return [];
             }
 
             var current = profileId is { } id ? await session.ListProfileGroupIdsAsync(id, cancellationToken).ConfigureAwait(false) : [];
             var missing = names.Where(n => !_groups.TryGetValue(n, out var group) || !current.Contains(group)).ToList();
-            if (missing.Count == 0)
+            if (missing.Count > 0)
             {
-                return;
+                draft.Changes.Add(new FogPublishChange("groupes", null, string.Join(", ", missing)));
             }
 
-            draft.Changes.Add(new FogPublishChange("groupes", null, string.Join(", ", missing)));
-            if (apply && profileId is { } target)
-            {
-                await session.AddProfileGroupsAsync(target, missing.Select(n => _groups[n]), cancellationToken).ConfigureAwait(false);
-            }
+            return missing;
+        }
+
+        private async Task AddProfileGroupsAsync(int profileId, IReadOnlyList<string> names)
+        {
+            var session = await SessionAsync().ConfigureAwait(false) ?? throw new InvalidOperationException("Le compte de l'interface web de FOG n'est plus disponible.");
+            await session.AddProfileGroupsAsync(profileId, names.Select(n => _groups[n]), cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -358,7 +401,9 @@ public sealed partial class FogPublisher
             {
                 RequireSetting("FOG_QUICKREG_IMG_ID");
             }
-            else
+
+            var hadProfile = await RetireProfileAsync(draft).ConfigureAwait(false);
+            if (!options.DeployImmediately)
             {
                 await SwitchAsync(draft, "FOG_QUICKREG_IMG_WHEN_REG", "déploiement immédiat", false).ConfigureAwait(false);
             }
@@ -411,7 +456,8 @@ public sealed partial class FogPublisher
                         Description = string.IsNullOrWhiteSpace(options.Name) ? Preset.Name : options.Name.Trim(),
                         Args = "mode=autoreg",
                         RegMenu = FogPxeMenuVisibility.NotRegistered,
-                    }).ConfigureAwait(false);
+                    },
+                    show: hadProfile).ConfigureAwait(false);
             }
             else
             {
@@ -428,6 +474,96 @@ public sealed partial class FogPublisher
                 }
             }
         }
+
+        /// <summary>
+        /// Le modèle de nom n'a plus de numéro : le profil du même identifiant est désactivé, sinon son entrée effacerait encore des
+        /// postes. Vrai si ce profil existe.
+        /// </summary>
+        private async Task<bool> RetireProfileAsync(Draft draft)
+        {
+            var slug = draft.Name;
+            var entry = await RetireEntryAsync(draft).ConfigureAwait(false);
+            FogRegistrationProfile? profile = null;
+            try
+            {
+                profile = (await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false))
+                    .FirstOrDefault(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (FogApiException) when (entry is null)
+            {
+                // L'inscription rapide n'a pas besoin du droit de lire les profils.
+            }
+
+            if (profile is { Id: { } id } && profile.Enabled != false)
+            {
+                draft.Changes.Add(new FogPublishChange("ancien profil", "actif", "désactivé"));
+                Needs(FogClasses.RegistrationProfile, FogRight.Edit);
+                if (apply)
+                {
+                    await Client.UpdateAsync(FogClasses.RegistrationProfile, id, new FogRegistrationProfile { Enabled = false }, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return profile is not null;
+        }
+
+        /// <summary>
+        /// Le modèle de nom a maintenant un numéro : l'inscription rapide du même identifiant ne déploie plus, sauf si l'entrée d'un
+        /// autre preset l'emploie.
+        /// </summary>
+        private async Task RetireQuickRegistrationAsync(Draft draft)
+        {
+            var name = FormerRegistrationEntryName(Fog.Registration);
+            var entries = await MenuEntriesAsync().ConfigureAwait(false);
+            var isUsed = entries.Any(e => Same(e.Name, name) && IsActive(e));
+            var isShared = entries.Any(e => e.Name?.StartsWith("ntlike.reg.", StringComparison.OrdinalIgnoreCase) == true && !Same(e.Name, name) && IsActive(e));
+            if (isUsed && !isShared)
+            {
+                await SwitchAsync(draft, "FOG_QUICKREG_IMG_WHEN_REG", "déploiement de l'inscription rapide", false).ConfigureAwait(false);
+            }
+
+            await RetireEntryAsync(draft).ConfigureAwait(false);
+
+            static bool IsActive(FogPxeMenuEntry entry) => entry.Default == true || entry.RegMenu != FogPxeMenuVisibility.DoNotList;
+        }
+
+        /// <summary>Masque l'entrée de l'ancien modèle de nom, qui n'est plus l'entrée par défaut ; rend cette entrée si elle existe.</summary>
+        private async Task<FogPxeMenuEntry?> RetireEntryAsync(Draft draft)
+        {
+            var name = FormerRegistrationEntryName(Fog.Registration);
+            if (await Client.FindPxeMenuEntryAsync(name, cancellationToken).ConfigureAwait(false) is not { Id: { } id } entry)
+            {
+                return null;
+            }
+
+            var states = new List<string>();
+            if (entry.RegMenu != FogPxeMenuVisibility.DoNotList)
+            {
+                states.Add("masquée");
+            }
+
+            if (entry.Default == true)
+            {
+                states.Add("plus par défaut");
+                _formerDefaults.Add(id);
+            }
+
+            if (states.Count > 0)
+            {
+                draft.Changes.Add(new FogPublishChange($"entrée « {entry.Name} »", null, string.Join(", ", states)));
+                Needs(FogClasses.PxeMenu, FogRight.Edit);
+                if (apply)
+                {
+                    var changes = new JsonObject { ["default"] = false, ["regMenu"] = FogPxeMenuVisibility.DoNotList };
+                    await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, changes, cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return entry;
+        }
+
+        private Task<IReadOnlyList<FogPxeMenuEntry>> MenuEntriesAsync() =>
+            Client.ListAllAsync<FogPxeMenuEntry>(FogClasses.PxeMenu, new FogQuery { Length = 500 }, cancellationToken);
 
         private void CheckRegistration(Draft draft)
         {
@@ -476,11 +612,37 @@ public sealed partial class FogPublisher
             if (entry?.Default == true)
             {
                 draft.Changes.Add(new FogPublishChange("entrée par défaut", name, "aucune inscription automatique"));
+                _formerDefaults.Add(id);
                 Needs(FogClasses.PxeMenu, FogRight.Edit);
                 if (apply)
                 {
                     await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, new JsonObject { ["default"] = false }, cancellationToken: cancellationToken).ConfigureAwait(false);
                 }
+            }
+        }
+
+        /// <summary>
+        /// L'inscription rapide règle tout le serveur : l'entrée par défaut en place, celle de FOG ou d'un autre preset, inscrit et
+        /// déploie alors les postes inconnus. L'entrée de ce preset est déjà signalée par <see cref="PresetValidator"/>.
+        /// </summary>
+        private async Task WarnDefaultRegistrationAsync(Draft draft)
+        {
+            var options = Fog.Registration;
+            if (draft.Skipped || !options.Enabled || !options.DeployImmediately || UsesProfile(options))
+            {
+                return;
+            }
+
+            // Même règle que FOG ; l'aperçu tient compte de ce qui n'est pas encore écrit.
+            var entries = await MenuEntriesAsync().ConfigureAwait(false);
+            var entry = _defaultEntry is { } chosen
+                ? entries.FirstOrDefault(e => Same(e.Name, chosen))
+                : entries.Where(e => e.Default == true && !_formerDefaults.Contains(e.Id ?? 0)).MaxBy(e => e.Id ?? 0) is { Parent: null or 0 } current ? current : null;
+            var arguments = entry?.Args?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+            if (arguments.Contains("mode=autoreg", StringComparer.Ordinal) && !arguments.Any(a => a.StartsWith("regprofile=", StringComparison.Ordinal))
+                && !Same(entry!.Name, RegistrationEntryName(options)))
+            {
+                draft.Warnings.Add($"{WipesUnknownHosts} Entrée par défaut : « {entry.Name} ».");
             }
         }
 

@@ -348,7 +348,7 @@ public sealed class FogServerCommandTests : IDisposable
     {
         _server
             .On("GET task/current", """{"data":[{"id":45,"hostID":12,"stateID":3,"typeID":1,"pct":37,"createdTime":"2026-12-22 08:15:00"},{"id":46,"hostID":13,"stateID":1,"typeID":2}]}""")
-            .On("GET host", """{"data":[{"id":12,"name":"PC-001"}]}""");
+            .On("GET host", """{"data":[{"id":12,"name":"PC-001"},{"id":12,"name":"PC-001"}]}""");
 
         var text = _host.Run("fog", "task", "list", "--preset", PresetFile());
         var json = _host.Run("fog", "task", "list", "-p", PresetFile(), "--json");
@@ -438,6 +438,25 @@ public sealed class FogServerCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, accepted.ExitCode);
         Assert.Contains("(capture)", accepted.Output);
         Assert.Single(_server.Requests, r => r.Method == "POST");
+    }
+
+    /// <summary>FOG ignore l'image d'une tâche d'hôte : elle devient celle de l'hôte, et la confirmation le dit.</summary>
+    [Fact]
+    public void Capture_WithAnotherImage_ChangesTheHostFirst()
+    {
+        HostAndImage().On("GET image", """{"data":[{"id":8,"name":"Autre"}]}""").On("GET image/8", """{"id":8,"name":"Autre","isEnabled":true}""")
+            .On("GET task/current", """{"data":[]}""").On("PUT host/12", """{"id":12,"imageID":8}""")
+            .On("POST host/12/task", """{"tasks":[{"id":46}]}""", HttpStatusCode.Created).On("GET task/46", """{"id":46,"imageID":8}""");
+        _host.Interactive = true;
+        _host.Input.Add("o");
+
+        var result = _host.Run("fog", "task", "capture", "PC-001", "--image", "Autre", "--preset", PresetFile());
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Contains("image Autre (n° 8) au lieu de ", result.Output);
+        Assert.Contains("Autre (n° 8) devient l'image de l'hôte dans FOG.", result.Output);
+        Assert.Contains("le contenu de l'image Autre (n° 8) sera remplacé par le disque de PC-001.", result.Output);
+        Assert.Equal(["PUT host/12", "POST host/12/task"], _server.Calls.Where(c => !c.StartsWith("GET", StringComparison.Ordinal)));
     }
 
     [Fact]

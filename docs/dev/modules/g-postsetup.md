@@ -288,6 +288,8 @@ copié ensuite dans l'image comme un installateur local : le poste n'a plus beso
 - **Chocolatey** : non. Un `.nupkg` ne contient le plus souvent qu'un script qui télécharge l'installateur : l'embarquer ne
   rendrait pas le poste indépendant du réseau. Utilisez l'installateur de l'éditeur, winget, ou un dépôt interne.
 - Une version ou une empreinte imposée est gardée d'une construction à l'autre ; sinon le contenu est repris une fois par construction.
+- Ce qui est gardé est comparé à son empreinte à chaque construction, et récupéré de nouveau s'il est abîmé (`IsIntact`) ; un aperçu ne regarde que la
+  présence et la taille (`IsComplete`).
 - Un échec arrête la construction, sauf avec `continueOnError` : le poste revient alors au téléchargement ou à winget.
 
 ### Un logiciel seul (snapins de FOG)
