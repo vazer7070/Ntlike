@@ -172,6 +172,9 @@ L'extension s'installe dans `/opt/fog/plugins/ntlike`. À chaque inscription d'u
 et l'unité d'organisation, l'application forcée et le disque, puis écrit une ligne dans le journal PHP du serveur. Le compte de jonction et son mot de
 passe viennent des réglages chiffrés de FOG : aucun fichier de l'extension n'a de secret.
 
+Sans accès SSH : lancer `sudo sh install.sh` du dossier `FOG\Registration` sur le serveur, et activer les extensions dans FOG (`FOG_PLUGINSYS_ENABLED`).
+La publication active ensuite l'extension, sans pouvoir comparer sa règle.
+
 Un poste suit le preset qui publie l'image que FOG lui a donnée ; un groupe ne sert que si aucun preset ne la cite. Une image publiée n'a qu'une
 règle : la publication retire celle d'un ancien identifiant, et l'aperçu la montre « retirée ».
 

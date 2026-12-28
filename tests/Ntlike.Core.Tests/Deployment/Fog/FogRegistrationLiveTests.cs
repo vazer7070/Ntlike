@@ -222,6 +222,12 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
             second.Domain.OrganizationalUnit = "OU=Neuve";
             Assert.False((await RunAsync(client, second, apply: true)).HasFailures);
             await RegisteredAsync("OU=Neuve");
+
+            // Sans SSH, l'extension déjà sur le serveur suffit, même désactivée.
+            await FogPluginServer.DeactivateAsync(client, default);
+            Assert.False((await RunAsync(client, second, apply: true, ssh: false)).HasFailures);
+            Assert.True((await FogPluginServer.FindAsync(client, default))!.IsActive);
+            await RegisteredAsync("OU=Neuve");
         }
         finally
         {
@@ -297,7 +303,7 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
         }
     }
 
-    private async Task<FogPublishReport> RunAsync(FogApiClient client, Preset preset, bool apply)
+    private async Task<FogPublishReport> RunAsync(FogApiClient client, Preset preset, bool apply, bool ssh = true)
     {
         var root = RootedFogShell.Prepare(_temp.Combine("server"));
         if (!Directory.Exists(Path.Combine(root, "base")))
@@ -309,7 +315,7 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
             client,
             preset,
             new FogPublishInputs { Build = 26200 },
-            openShell: _ => Task.FromResult<IFogServerShell?>(new RootedFogShell(root)));
+            openShell: _ => Task.FromResult<IFogServerShell?>(ssh ? new RootedFogShell(root) : null));
         var report = apply ? await publisher.PublishAsync() : await publisher.PreviewAsync();
         foreach (var item in report.Items)
         {

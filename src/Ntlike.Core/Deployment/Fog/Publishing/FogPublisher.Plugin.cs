@@ -18,14 +18,41 @@ public sealed partial class FogPublisher
         private async Task PluginAsync(Draft draft)
         {
             _pluginFailed = true;
-            var plugin = FogRegistrationPlugin.FromPreset(Preset, _imageName);
-            if (await ServerAsync().ConfigureAwait(false) is not { } server)
+            var server = await ServerAsync().ConfigureAwait(false);
+            if (server is not null)
+            {
+                await InstallPluginAsync(draft, server).ConfigureAwait(false);
+            }
+            else if (await FogPluginServer.FindAsync(Client, cancellationToken).ConfigureAwait(false) is null)
             {
                 draft.Skipped = true;
-                draft.Warnings.Add("l'installation demande l'accès SSH au serveur FOG");
+                draft.Warnings.Add("FOG ne la connaît pas : activez l'accès SSH, ou lancez install.sh puis activez FOG_PLUGINSYS_ENABLED");
                 return;
             }
+            else
+            {
+                draft.Warnings.Add("règle non comparée sans accès SSH : après un changement du preset, relancez install.sh");
+            }
 
+            await SwitchAsync(draft, FogPluginServer.SystemSetting, "extensions de FOG", true).ConfigureAwait(false);
+            var row = await FogPluginServer.FindAsync(Client, cancellationToken).ConfigureAwait(false);
+            if (row?.IsActive != true)
+            {
+                draft.Changes.Add(new FogPublishChange("extension", "inactive", "active"));
+                Needs(FogClasses.Plugin, FogRight.Edit);
+                if (apply)
+                {
+                    await FogPluginServer.ActivateAsync(Client, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            _pluginFailed = false;
+        }
+
+        /// <summary>Compare puis installe l'extension et la règle du preset par SSH.</summary>
+        private async Task InstallPluginAsync(Draft draft, FogPluginServer server)
+        {
+            var plugin = FogRegistrationPlugin.FromPreset(Preset, _imageName);
             if (!await server.IsAllowedAsync(cancellationToken).ConfigureAwait(false))
             {
                 throw new FogServerShellException("Le compte SSH ne peut pas agir en root sur le serveur FOG (sudo).");
@@ -46,20 +73,6 @@ public sealed partial class FogPublisher
             {
                 await server.InstallAsync(plugin, cancellationToken).ConfigureAwait(false);
             }
-
-            await SwitchAsync(draft, FogPluginServer.SystemSetting, "extensions de FOG", true).ConfigureAwait(false);
-            var row = await FogPluginServer.FindAsync(Client, cancellationToken).ConfigureAwait(false);
-            if (row?.IsActive != true)
-            {
-                draft.Changes.Add(new FogPublishChange("extension", "inactive", "active"));
-                Needs(FogClasses.Plugin, FogRight.Edit);
-                if (apply)
-                {
-                    await FogPluginServer.ActivateAsync(Client, cancellationToken).ConfigureAwait(false);
-                }
-            }
-
-            _pluginFailed = false;
         }
 
         /// <summary>Le preset n'emploie plus l'extension : sa règle est retirée du serveur.</summary>

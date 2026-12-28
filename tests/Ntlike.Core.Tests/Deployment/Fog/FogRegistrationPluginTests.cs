@@ -322,6 +322,31 @@ public sealed class FogRegistrationPluginTests : IDisposable
         Assert.Equal(FogPublishOutcome.Skipped, report.Items.Single(i => i.Kind == FogPublishKind.Plugin).Outcome);
         Assert.True(report.HasFailures);
         Assert.Empty(_server.All("regprofile"));
+        Assert.DoesNotContain(_server.Writes, w => w.Contains("setting", StringComparison.Ordinal));
+    }
+
+    /// <summary>Installée à la main avec le kit : FOG la connaît, active ou non.</summary>
+    [Theory]
+    [InlineData("1")]
+    [InlineData("0")]
+    public async Task Without_ssh_a_plugin_installed_by_hand_is_enough(string active)
+    {
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = active, ["installed"] = active });
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, Preset(), new FogPublishInputs { Build = 26200 });
+        var problems = new List<string>();
+        await publisher.CheckAsync(problems.Add, _ => { });
+        Assert.Empty(problems);
+        Assert.Empty(_server.Writes);
+
+        var report = await publisher.PublishAsync();
+
+        Assert.False(report.HasFailures, string.Join('\n', report.Items));
+        var item = report.Items.Single(i => i.Kind == FogPublishKind.Plugin);
+        Assert.Contains("non comparée", Assert.Single(item.Warnings), StringComparison.Ordinal);
+        Assert.Equal(active == "0", item.Changes.Any(c => c.Label == "extension"));
+        Assert.Equal(("1", "1"), (_server.Named("plugin", "ntlike")["state"]!.ToString(), _server.Named("plugin", "ntlike")["installed"]!.ToString()));
+        Assert.Equal("1", _server.Setting("FOG_PLUGINSYS_ENABLED"));
     }
 
     private string Php(string code)
