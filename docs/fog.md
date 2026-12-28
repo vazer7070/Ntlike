@@ -59,6 +59,11 @@ hôte sont supprimés ensuite.
 Il faut Hyper-V sur l'ordinateur de construction et un commutateur externe relié au réseau de FOG. Valeurs par défaut : 4096 Mo, disque de
 40 Go, 120 minutes au plus. `ntlike fog capture` relance la capture seule.
 
+En cas d’interruption, NTLike vérifie le nom, l’adresse MAC et la description de l’hôte de capture avant de le reprendre.
+Une MAC ambiguë, une autre tâche ou un nom déjà pris sans la bonne MAC bloque la reprise.
+Vérifier la fiche dans FOG et le nom de la VM dans Hyper-V. Si l’identité de l’hôte a changé pendant la capture,
+NTLike le conserve et signale le contrôle à effectuer.
+
 ### Sans machine
 
 **Capture**, **Méthode**, **Directe**. NTLike écrit lui-même les fichiers de l'image, les envoie dans `/images` par SSH et crée sa définition.
