@@ -113,7 +113,7 @@ public static class LinuxPlanBuilder
     /// <summary>Même fichier de l'ordinateur ; la casse ne compte pas sous Windows, elle compte sous Linux.</summary>
     private static bool IsSameFile(string first, string second)
     {
-        var (a, b) = (WinPath.TrimTrailingSeparator(WinPath.Normalize(first.Trim())), WinPath.TrimTrailingSeparator(WinPath.Normalize(second.Trim())));
+        var (a, b) = (WinPath.TrimTrailingSeparator(WinPath.ComparisonPath(first.Trim())), WinPath.TrimTrailingSeparator(WinPath.ComparisonPath(second.Trim())));
         return string.Equals(a, b, IsLinux(a) && IsLinux(b) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
         static bool IsLinux(string path) => path.StartsWith(WinPath.Separator) && !WinPath.IsUnc(path);
