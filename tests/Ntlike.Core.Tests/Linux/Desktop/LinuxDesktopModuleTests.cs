@@ -226,6 +226,26 @@ public sealed class LinuxDesktopModuleTests
         Assert.Equal(command, text.Trim().Replace(trial.In("/ouvrir"), "OUVRE", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("https://exemple.fr/a?b=1&c=50%25$x", "SCRIPT")]
+    [InlineData("https://exemple.fr/a?b=1&c=2", "xdg-open \"https://exemple.fr/a?b=1&c=2\"")]
+    public void An_address_opened_with_the_session_is_not_rewritten_by_the_desktop(string target, string command)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var text = LinuxStepTrial.Functions(
+            $"target={LinuxShell.Quote(target)}",
+            """
+            ntl_write() { printf '%s' "$3" | sed 's|^exec xdg-open|printf %s|' | bash; printf '\n'; }
+            ntl_desktop_autostart() { sed -n 's/^Exec=//p' <<<"$2"; }
+            ntl_desktop_shortcut a 'A Exec=b' "$target" '' false '' '' 1
+            """);
+        Assert.Equal(command == "SCRIPT" ? $"{target}\n/usr/local/lib/ntlike/session/a" : command, text.Trim());
+    }
+
     [Fact]
     public void Shortcuts_keep_the_other_actions_of_the_first_session()
     {
