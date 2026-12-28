@@ -790,7 +790,16 @@ ntl_desktop_shortcut() {
         ntl_desktop_session_line shortcut "/usr/local/share/ntlike/desktop/$file.desktop"
         NTL_DESKTOP_ICONS=1
     fi
-    if [ -n "$login" ]; then ntl_desktop_autostart "$file" "$content" "$terminal"; fi
+    if [ -n "$login" ]; then
+        # Xfce 4.14 ne lit pas « %% » dans Exec, et systemd y remplace « $NOM » : une adresse passe par un script.
+        if [[ $command == "xdg-open "* && $target == *[%\$\\\"\`]* ]]; then
+            ntl_write "/usr/local/lib/ntlike/session/$file" 0755 "#!/bin/bash
+exec xdg-open $(printf '%q' "$target")
+"
+            content=${content/$'\n'Exec=*$'\n'Icon=/$'\n'Exec=/usr/local/lib/ntlike/session/$file$'\n'Icon=}
+        fi
+        ntl_desktop_autostart "$file" "$content" "$terminal"
+    fi
 }
 NTL_DESKTOP_ICONS=''
 

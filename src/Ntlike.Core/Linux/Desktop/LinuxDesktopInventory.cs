@@ -82,7 +82,7 @@ public sealed record LinuxDesktopInventory
     private static List<LinuxNamedItem> ReadAutostart(ILinuxRoot root, string language)
     {
         var folders = root.List("/etc/xdg").Where(e => e.Type is LinuxEntryType.Directory or LinuxEntryType.Link).Select(e => $"/etc/xdg/{e.Name}/autostart").Order(StringComparer.Ordinal)
-            .Concat(["/etc/xdg/autostart", "/usr/etc/xdg/autostart", "/usr/local/share/gnome/autostart", "/usr/share/gnome/autostart"]);
+            .Concat(["/etc/xdg/autostart", "/usr/etc/xdg/autostart", "/usr/local/share/gnome/autostart", "/usr/share/gnome/autostart", "/usr/local/share/mate/autostart", "/usr/share/mate/autostart", "/etc/skel/.config/autostart"]);
         return folders.SelectMany(folder => root.List(folder).Where(e => e.Name.EndsWith(".desktop", StringComparison.Ordinal)).Select(e => (e.Name, Path: folder + "/" + e.Name)))
             .DistinctBy(e => e.Name, StringComparer.Ordinal)
             .Select(e => (e.Name, Values: ReadDesktopFile(root, e.Path)))

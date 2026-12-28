@@ -321,7 +321,7 @@ Quand l'installation ne trouve ses paquets ou les mises à jour demandées que c
 | `shortcuts[].inMenu` | Le raccourci est dans le menu des applications ; par défaut `true`. |
 | `shortcuts[].atLogin` | La cible s'ouvre avec chaque session, pour tous les comptes. |
 | `shortcuts[].terminal` | La commande s'exécute dans un terminal. |
-| `removeAutostart` | Programmes que l'image lance avec chaque session et qu'elle ne lancera plus (`update-notifier.desktop`) : nom de leur fichier dans `/etc/xdg/autostart`. Les programmes restent installés. |
+| `removeAutostart` | Programmes que l'image lance avec chaque session et qu'elle ne lancera plus (`update-notifier.desktop`) : nom de leur fichier dans `/etc/xdg/autostart`, le modèle des comptes ou les comptes présents. Les programmes restent installés. |
 | `fonts` | Polices ajoutées : fichiers ou dossiers de l'ordinateur. |
 | `dconf` | Clés de la base dconf (GNOME, Cinnamon, MATE, Budgie). |
 | `dconf[].key` | Clé complète (`/org/gnome/desktop/interface/clock-show-seconds`). |

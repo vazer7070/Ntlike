@@ -383,6 +383,21 @@ ntl_disk_leave() {
     rm -rf -- "$NTL_ROOT/var/lib/apt/lists"/* "$NTL_ROOT/var/cache/apt/archives"/*.deb
 }
 
+# ntl_disk_live_kernel NOM IMAGE NOYAU : une image live d'Ubuntu ou de Mint garde son noyau sur le support, et n'en laisse que les modules dans son
+# système. NOYAU : son chemin sur le support.
+ntl_disk_live_kernel() {
+    local root=$NTL_SESSION/disks/$1/root file=$NTL_SESSION/tmp/vmlinuz version
+    ntl_iso_extract "$2" "/${3#/}" "$file"
+    if [ ! -f "$file" ]; then return 0; fi
+    version=$(ntl_kernel_version "$file")
+    if [ -n "$version" ] && [ -e "$root/usr/lib/modules/$version/modules.builtin" ] && [ ! -e "$root/boot/vmlinuz-$version" ]; then
+        mkdir -p -- "$root/boot"
+        cat -- "$file" >"$root/boot/vmlinuz-$version"
+        chmod 0600 "$root/boot/vmlinuz-$version"
+    fi
+    rm -f -- "$file"
+}
+
 # ntl_disk_prepare NOM : noyau, chargeurs et outils que demandent les partitions, réseau.
 ntl_disk_prepare() {
     local tools

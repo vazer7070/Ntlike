@@ -28,7 +28,8 @@ ntl_disk_packages() {
     done
     if [ "$machine" = x86_64 ]; then bios=1; fi
     ntl_kernel_versions
-    if [ "${#NTL_KERNELS[@]}" -eq 0 ]; then kernel=$(ntl_disk_kernel); names+=("$kernel"); fi
+    # Des modules seuls ne démarrent rien.
+    if [ "${#NTL_KERNELS[@]}" -eq 0 ] || { [ "$NTL_FAMILY" = debian ] && ! ls /boot/vmlinu[xz]-* >/dev/null 2>&1; }; then kernel=$(ntl_disk_kernel); names+=("$kernel"); fi
     case $NTL_FAMILY in
         debian)
             [ "$machine" != aarch64 ] || machine=arm64

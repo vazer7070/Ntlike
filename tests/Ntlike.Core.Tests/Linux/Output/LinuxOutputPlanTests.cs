@@ -52,6 +52,16 @@ public sealed class LinuxOutputPlanTests
         Assert.DoesNotContain(plan.Issues, i => i.Severity >= IssueSeverity.Warning && i.Code != "NTL-PRESET-024");
     }
 
+    /// <summary>Le système d'une image live n'a que les modules de son noyau : le fichier est sur le support.</summary>
+    [Fact]
+    public void The_disk_of_a_live_image_takes_the_kernel_of_the_medium()
+    {
+        var script = Script(Plan(LinuxSamples.UbuntuServer(), l => l.Output.Disk.Enabled = true), "linux-output-disk");
+
+        Assert.Matches("\nntl_disk_live_kernel disk \"\\$SOURCE\" '/?casper/[^']+'\nntl_disk_prepare disk", script.Body);
+        Assert.Equal("/images/x.iso", script.HostPaths["SOURCE"]);
+    }
+
     [Fact]
     public void Each_system_has_its_own_files()
     {

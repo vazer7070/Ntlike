@@ -172,6 +172,7 @@ modifications, puis `Rebuild` refait l'image. Un installeur reçoit la charge et
   couches faites, y sont mises par `ntl_casper_sizes` (`ntl-size:SYSTÈME`), et `kernel: default:` nomme le noyau resté dans les systèmes quand un retrait
   (en-têtes, microprogrammes) a emporté `linux-generic` : l'installeur le reprendrait sur le réseau, ou s'arrêterait sans lui.
 - Ubuntu Desktop 24.04 et les images plus anciennes n'ont pas de noyau dans leurs systèmes : l'installeur le pose, avec ce qu'il demande et recommande.
+  Les systèmes installés par ubiquity en ont les modules seuls : `ntl_disk_live_kernel` donne à un disque produit le fichier du support.
   `ntl_packages_remember` note les paquets de l'image finie, et l'étape « packages-remove-again » retire à la fin de l'installation ceux qui sont revenus.
   Sans réponses écrites par NTLike, `ntl_media_kernel` donne à l'installeur le noyau choisi par le preset.
 - Une couche ajoutée porte le nom de sa couche du dessous suivi de `.ntlike` : casper déduit l'empilement de ces noms. Celle de la session live est choisie par
