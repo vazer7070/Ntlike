@@ -62,9 +62,8 @@ ntl_archive_save() {
 
 # ntl_archive_read ARCHIVE SQUASHFS : une archive de système, telle quelle, dans un squashfs qui s'ouvre comme une couche.
 ntl_archive_read() {
-    local size percent tool=cat
+    local tool=cat folder=$2.root
     mkdir -p -- "$(dirname -- "$2")"
-    size=$(stat -c %s -- "$1")
     case $(od -An -tx1 -N 6 -- "$1" | tr -d ' ') in
         1f8b*) if command -v pigz >/dev/null; then tool='pigz -dc'; else tool='gzip -dc'; fi ;;
         fd377a585a00) tool='xz -T0 -dc' ;;
@@ -72,8 +71,23 @@ ntl_archive_read() {
         425a68*) tool='bzip2 -dc' ;;
         04224d18*) tool='lz4 -dc' ;;
     esac
+    if ntl_archive_feed "$1" "$tool" sqfstar -comp zstd -Xcompression-level 3 -b 1M -no-progress -quiet "$2"; then return 0; fi
+    # sqfstar refuse les archives creuses (tar -S), que tar lit : elles passent par un dossier.
+    printf 'Lecture par un dossier provisoire.\n'
+    rm -rf --one-file-system -- "$2" "$folder"
+    mkdir -- "$folder"
+    ntl_archive_feed "$1" "$tool" tar -C "$folder" --numeric-owner --same-owner --acls --xattrs --xattrs-include='*' -xpf -
+    mksquashfs "$folder" "$2" -comp zstd -Xcompression-level 3 -b 1M -noappend -no-progress -quiet -xattrs >&2
+    rm -rf --one-file-system -- "$folder"
+}
+
+# ntl_archive_feed ARCHIVE LECTEUR COMMANDE… : donne à la commande l'archive décompressée par le lecteur.
+ntl_archive_feed() {
+    local archive=$1 tool=$2 size percent
+    shift 2
+    size=$(stat -c %s -- "$archive")
     # shellcheck disable=SC2086
-    { pv -n -s "$size" -- "$1" 2>&4 | $tool | sqfstar -comp zstd -Xcompression-level 3 -b 1M -no-progress -quiet "$2" >&2; } 4>&1 | while IFS= read -r percent; do ntl_progress "$((percent > 100 ? 100 : percent))"; done
+    { pv -n -s "$size" -- "$archive" 2>&4 | $tool | "$@" >&2; } 4>&1 | while IFS= read -r percent; do ntl_progress "$((percent > 100 ? 100 : percent))"; done
 }
 
 # ntl_archive_compression NOM : « compression bloc » d'un squashfs ; same : ceux du squashfs ouvert, zstd pour un autre système.
