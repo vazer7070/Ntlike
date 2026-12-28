@@ -320,6 +320,6 @@ public sealed partial class LinuxDomainModule
     private static void CheckClear(LinuxCheckContext context, LinuxDomainOptions domain, string path) => context.Warn(
         "NTL-LDOM-128",
         path + ".startTls",
-        string.IsNullOrWhiteSpace(domain.Account) ? "Comptes et groupes lus en clair dans l'annuaire." : "Mot de passe du compte de lecture envoyé en clair à l'annuaire.",
+        string.IsNullOrWhiteSpace(domain.Account) || domain.Password is null or { IsEmpty: true } ? "Comptes et groupes lus en clair dans l'annuaire." : "Mot de passe du compte de lecture envoyé en clair à l'annuaire.",
         domain.Ldap.SignIn == LinuxLdapSignIn.Kerberos ? null : "SSSD chiffre toujours l'ouverture de session par StartTLS : elle échoue si le serveur ne l'accepte pas ou si son certificat est inconnu.");
 }

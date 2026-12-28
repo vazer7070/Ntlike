@@ -555,7 +555,7 @@ public sealed partial class LinuxDomainViewModel : AdditionPageViewModel
         DomainName.Placeholder = IsLdap && Model.Domain.Length == 0 && name.Length > 0 ? name : "contoso.local";
         Realm.Placeholder = name.Length > 0 ? name.ToUpperInvariant() : "CONTOSO.LOCAL";
         SearchBase.Placeholder = Ldap.SearchBase is null && LinuxLdapDirectory.SearchBase(Model) is { Length: > 0 } root ? root : "dc=contoso,dc=local";
-        CertificateAuthority.Placeholder = IsFreeIpa ? "Donné par le serveur" : "Celles du système";
+        CertificateAuthority.Placeholder = IsFreeIpa ? "Donné par le serveur" : "Autorités du système";
         HomeFolder.Placeholder = IsActiveDirectory ? Model.ShortNames ? "/home/%u" : "/home/%u@%d" : "Celui de l'annuaire";
         Shell.Placeholder = IsActiveDirectory ? "/bin/bash" : "Celui de l'annuaire";
         Password.Label = IsJoined && Model.Method == LinuxDomainMethod.OneTimePassword ? "Mot de passe à usage unique" : "Mot de passe";

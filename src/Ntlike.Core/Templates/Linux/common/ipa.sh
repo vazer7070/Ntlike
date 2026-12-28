@@ -131,6 +131,18 @@ if os.environ.pop("NTL_DNS", "") != "1":
 sys.argv = ["ipa-client-install"] + sys.argv[1:] + (["--password=" + secret] if once else [])
 ipa_client_install.run()'
 
+NTL_IPA_AUTOMOUNT='import os
+import socket
+import sys
+
+name = os.environ.pop("NTL_FQDN")
+socket.gethostname = lambda: name
+
+from ipaclient.install.ipa_client_automount import main
+
+sys.argv[0] = "ipa-client-automount"
+main()'
+
 # Une tentative.
 ntl_ipa_enroll() {
     local options=() once='' dns='' secret=${PASSWORD:-} folder code=0
@@ -207,14 +219,15 @@ ntl_ipa_renew() {
     return "$code"
 }
 
-# Dossiers montés à la demande. ipa-client-install le ferait, mais tairait un échec, et chercherait l'ordinateur sous le nom du noyau.
+# Dossiers montés à la demande. ipa-client-install le ferait, mais tairait un échec, et chercherait l'ordinateur sous le nom du noyau,
+# qui est à la construction celui d'une autre machine.
 ntl_ipa_automount() {
     local try code=0
     [ -n "${NTL_DOM[automount]:-}" ] && [ -n "${NTL_DOM[found]:-}" ] || return 0
     for try in 1 2 3; do
         if grep -q '^ipa_automount_location' /etc/sssd/sssd.conf; then return 0; fi
         code=0
-        ipa-client-automount --unattended "--server=${NTL_DOM[found]}" "--location=${NTL_DOM[automount]}" || code=$?
+        NTL_FQDN=${NTL_DOM[fqdn]} LC_ALL=C.UTF-8 "$(ntl_ipa_python)" -I -c "$NTL_IPA_AUTOMOUNT" --unattended "--server=${NTL_DOM[found]}" "--location=${NTL_DOM[automount]}" || code=$?
         [ "$code" -ne 0 ] || return 0
         [ "$try" -eq 3 ] || sleep 5
     done

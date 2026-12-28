@@ -106,9 +106,9 @@ public sealed class LinuxDirectoryScriptTests
     [NonWindowsFact]
     public void MountedFoldersAreTriedAgainThenReported()
     {
-        const string Tools = "sleep() { :; }\nipa-client-automount() { echo \"$*\"; [ \"$FAIL\" = 0 ]; }";
-        const string Call = "ntl_domain domain=exemple.lan automount=paris\nNTL_DOM[found]=ipa.exemple.lan\nntl_ipa_automount";
-        const string Line = "--unattended --server=ipa.exemple.lan --location=paris\n";
+        const string Tools = "sleep() { :; }\nntl_ipa_python() { echo python; }\npython() { echo \"$NTL_FQDN ${*:4}\"; [ \"$FAIL\" = 0 ]; }";
+        const string Call = "ntl_domain domain=exemple.lan automount=paris\nNTL_DOM[found]=ipa.exemple.lan NTL_DOM[fqdn]=pc01.exemple.lan\nntl_ipa_automount";
+        const string Line = "pc01.exemple.lan --unattended --server=ipa.exemple.lan --location=paris\n";
         using var trial = new LinuxStepTrial().WithFile(Sssd, "[domain/exemple.lan]\n");
         Assert.Equal(Line, trial.InRoot(Tools, "FAIL=0\n" + Call));
         Assert.Equal(Line + Line + Line + "##ntlike warning Dossiers montés non réglés : paris\n", trial.InRoot(Tools, "FAIL=1\n" + Call));
