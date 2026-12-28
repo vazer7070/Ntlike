@@ -534,6 +534,11 @@ try {
         Confirm-Equal 'Rapport du poste : nom' (Invoke-Guest { $env:COMPUTERNAME }) $script:computerReport.name.current
         Confirm-Equal 'Rapport du poste : image' (Invoke-Guest { (Get-ItemProperty 'HKLM:\SOFTWARE\NTLike\Build' -ErrorAction SilentlyContinue).Id }) $script:computerReport.image.id
         foreach ($phase in 'PostSetup', 'FirstLogon') { Confirm-That "Rapport du poste : phase $phase" { $phase -in @($script:computerReport.phases | ForEach-Object name) } }
+        Confirm-That 'Rapport du poste : aucun mot de passe' {
+            $written = [IO.File]::ReadAllText((Join-Path $ReportDirectory "rapport-$part.json"))
+            $known = @($env:NTLIKE_ESSAI_MOTDEPASSE, $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE | Where-Object { $_ })
+            if ($known | Where-Object { $written.Contains($_) }) { 'mot de passe trouvé' } else { $true }
+        }
         Confirm-That 'Rapport du poste : logiciels' {
             $expected = @($options.postSetup.software | Where-Object { $_.enabled -ne $false } | ForEach-Object name)
             $absent = @($expected | Where-Object { $_ -notin @($script:computerReport.software | ForEach-Object name) })
