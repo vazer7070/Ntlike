@@ -98,6 +98,11 @@ internal sealed partial class InterruptedWorld : IFileSystem, IProcessRunner
         if (request.FileName == "outil.exe")
         {
             var words = CommandLine.Split(request.Arguments);
+            if (words[0] == "vérifier")
+            {
+                return Result(_files.EnumerateFiles(words[1], "*", true).Any() ? 1 : 0);
+            }
+
             Write(() => Tool(words), () => _files.AddFile(words[2], "moitié"));
         }
         else

@@ -297,7 +297,7 @@ public sealed partial class ApplyViewModel
             (_journals, Interrupted) = await Task.Run(() =>
             {
                 var all = _build.Journals.List(root);
-                return (all, all.FirstOrDefault(j => j.State == BuildState.Running && !_build.Journals.IsRunning(j)));
+                return (all, all.FirstOrDefault(_build.Journals.IsInterrupted));
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

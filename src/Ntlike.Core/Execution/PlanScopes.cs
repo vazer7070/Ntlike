@@ -76,6 +76,13 @@ public static class PlanScopes
         return steps.Count - 1;
     }
 
+    /// <summary>
+    /// Étape qui vérifie le dossier de montage juste avant l'ouverture <paramref name="openingIndex"/>, ou -1. Sans elle, le montage échouerait
+    /// dans un dossier occupé et son retour arrière démonterait l'image d'un autre.
+    /// </summary>
+    internal static int MountCheckOf(IReadOnlyList<PlanStep> steps, int openingIndex) =>
+        openingIndex > 0 && steps[openingIndex].OpensScope is not null && StepFingerprint.Name(steps[openingIndex - 1].Id).EndsWith(":mount.verify", StringComparison.Ordinal) ? openingIndex - 1 : -1;
+
     /// <summary>Index d'une étape par identifiant (exact, puis insensible à la casse), ou -1.</summary>
     public static int IndexOf(IReadOnlyList<PlanStep> steps, string stepId)
     {

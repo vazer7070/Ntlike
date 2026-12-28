@@ -205,6 +205,7 @@ public sealed partial class PlanExecutor
             if (journal.CanResume)
             {
                 Undo(journal);
+                journal.OpenScopes = await StillMountedAsync().ConfigureAwait(false);
             }
 
             SaveJournal();
@@ -228,9 +229,22 @@ public sealed partial class PlanExecutor
             {
                 (stop.State, stop.Error, stop.Seconds, stop.Warnings, stop.Report) = (JournalStepState.Pending, error, seconds, warnings!, report!);
             }
-
-            journal.OpenScopes = [];
         }
+
+        /// <summary>Images de cette construction que ni la remise en état ni le retour arrière n'ont pu démonter : la reprise ou l'abandon s'en chargera.</summary>
+        private async Task<List<JournalScope>> StillMountedAsync()
+        {
+            JournalScope[] closed = [.. _options.Resume?.Closed ?? [], .. _rolledBack.Select(ToJournal)];
+            if (!closed.Any(s => s.MountDirectory is not null) || _plan.System != PresetSystem.Windows)
+            {
+                return [];
+            }
+
+            var mounted = await _owner.GetMountedImagesAsync().ConfigureAwait(false);
+            return [.. closed.Where(s => s.MountDirectory is not null && (mounted is null || s.FindIn(mounted) is not null)).DistinctBy(s => s.MountDirectory, StringComparer.OrdinalIgnoreCase)];
+        }
+
+        private static JournalScope ToJournal(OpenScope scope) => new(scope.Scope.ScopeId, scope.Step.Id, scope.Scope.MountDirectory, scope.Scope.ImageFile);
 
         private async Task ReadOutputsAsync(BuildJournal journal, BuildContents contents)
         {
@@ -270,7 +284,7 @@ public sealed partial class PlanExecutor
             Tick(journal);
             if (journal.State == BuildState.Running)
             {
-                journal.OpenScopes = [.. _scopes.Select(s => new JournalScope(s.Scope.ScopeId, s.Step.Id, s.Scope.MountDirectory, s.Scope.ImageFile))];
+                journal.OpenScopes = [.. _scopes.Select(ToJournal)];
             }
 
             try

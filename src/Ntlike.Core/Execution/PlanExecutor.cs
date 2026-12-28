@@ -74,6 +74,19 @@ public sealed partial class PlanExecutor
     /// <summary>Attente entre deux tentatives (remplaçable dans les tests).</summary>
     internal Func<TimeSpan, CancellationToken, Task> DelayAsync { get; set; } = static (delay, token) => Task.Delay(delay, token);
 
+    /// <summary>Images montées sur cet ordinateur ; null si DISM ne peut pas le dire.</summary>
+    internal async Task<IReadOnlyList<MountedImageInfo>?> GetMountedImagesAsync()
+    {
+        try
+        {
+            return await _dism.GetMountedImagesAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is DismException or InvalidOperationException or IOException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Horloge du journal (remplaçable dans les tests).</summary>
     internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.Now;
 
@@ -130,6 +143,9 @@ public sealed partial class PlanExecutor
         private readonly ExecutionLog _log;
         private readonly ExecutionResult _result = new();
         private readonly List<OpenScope> _scopes = new();
+
+        /// <summary>Portées annulées, de la plus externe à la plus interne.</summary>
+        private readonly List<OpenScope> _rolledBack = new();
         private readonly HashSet<string> _scriptNames = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _restricted = new(StringComparer.OrdinalIgnoreCase);
         private string? _pendingRightsNote;
@@ -270,6 +286,11 @@ public sealed partial class PlanExecutor
             {
                 Refuse(ExecutionErrorCodes.ResumeStepNotFound, $"Étape de reprise introuvable dans le plan : « {requested} ».");
                 return -1;
+            }
+
+            if (PlanScopes.MountCheckOf(_plan.Steps, index) is >= 0 and var check)
+            {
+                index = check;
             }
 
             var step = _plan.Steps[index];
@@ -586,6 +607,7 @@ public sealed partial class PlanExecutor
             {
                 var scope = _scopes[^1];
                 _scopes.RemoveAt(_scopes.Count - 1);
+                _rolledBack.Insert(0, scope);
                 Note($"Retour arrière de la portée « {scope.Scope.ScopeId} » (ouverte par l'étape {scope.Step.Id}).");
                 var context = new StepContext(scope.Step, new List<string>());
                 foreach (var action in scope.Scope.Rollback)

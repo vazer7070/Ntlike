@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
@@ -48,7 +49,16 @@ public sealed record JournalFile(string Path, long Bytes, DateTimeOffset Modifie
 }
 
 /// <summary>Portée ouverte : ce qu'un arrêt brutal laisse derrière lui.</summary>
-public sealed record JournalScope(string Id, string StepId, string? MountDirectory = null, string? ImageFile = null);
+public sealed record JournalScope(string Id, string StepId, string? MountDirectory = null, string? ImageFile = null)
+{
+    /// <summary>L'image de la construction, montée dans son dossier ; null si le dossier n'a rien, ou l'image d'un autre.</summary>
+    internal MountedImageInfo? FindIn(IEnumerable<MountedImageInfo> mounted) => At(mounted) is { } image && (ImageFile is null || WinPath.EqualsPath(image.ImageFile, ImageFile)) ? image : null;
+
+    /// <summary>Une autre image occupe le dossier : elle n'est ni démontée ni effacée.</summary>
+    internal bool IsTaken(IEnumerable<MountedImageInfo> mounted) => At(mounted) is not null && FindIn(mounted) is null;
+
+    private MountedImageInfo? At(IEnumerable<MountedImageInfo> mounted) => mounted.FirstOrDefault(m => MountDirectory is not null && WinPath.EqualsPath(m.MountDir, MountDirectory));
+}
 
 /// <summary>Fichier produit par la construction.</summary>
 public sealed record JournalOutput(string Label, string Path, long Bytes, string? Sha256 = null);
@@ -163,6 +173,7 @@ public sealed class BuildJournal
     /// <summary>Image source, puis fichiers dont dépend toute la construction.</summary>
     public List<JournalFile> Sources { get; set; } = [];
 
+    /// <summary>Portées ouvertes ; pour une construction en échec ou annulée, celles que son retour arrière n'a pas pu fermer.</summary>
     public List<JournalScope> OpenScopes { get; set; } = [];
 
     /// <summary>Dossiers de travail présents à la dernière étape finie : s'il en manque un, tout est à refaire.</summary>

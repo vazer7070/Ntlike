@@ -460,7 +460,7 @@ secrets. `details` n'est présent qu'avec `--commands`.
 
 Construit l'image, après confirmation. Après un échec, les images sont démontées sans enregistrer et la commande de reprise
 est affichée. Une seule construction à la fois par ordinateur (code 9). Si l'espace de travail contient une construction
-interrompue (programme fermé, coupure de courant), la commande est refusée (code 2) sans `--resume` ni `--restart`.
+interrompue (programme fermé, coupure de courant, image restée montée), la commande est refusée (code 2) sans `--resume` ni `--restart`.
 
 | Option | Description |
 |---|---|
