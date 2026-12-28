@@ -47,7 +47,23 @@ public sealed partial class FogPublisher
                 }
             }
 
+            await CheckJoinAccountAsync(draft).ConfigureAwait(false);
             _pluginFailed = false;
+        }
+
+        /// <summary>L'extension donne aux postes le compte des réglages de FOG : sans lui, le client ne peut pas les joindre.</summary>
+        private async Task CheckJoinAccountAsync(Draft draft)
+        {
+            if (!FogRegistrationPlugin.GivesDomain(Preset))
+            {
+                return;
+            }
+
+            var account = Fog.Publish.ActiveDirectoryDefaults ? JoinUser(Preset.Domain) : (await SettingsAsync().ConfigureAwait(false)).GetValueOrDefault("FOG_AD_DEFAULT_USER")?.Value;
+            if (string.IsNullOrWhiteSpace(account))
+            {
+                draft.Warnings.Add("FOG n'a pas de compte de jonction par défaut : les postes inscrits ne seront pas joints");
+            }
         }
 
         /// <summary>Compare puis installe l'extension et la règle du preset par SSH.</summary>

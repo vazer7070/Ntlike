@@ -332,6 +332,7 @@ public sealed class FogRegistrationPluginTests : IDisposable
     public async Task Without_ssh_a_plugin_installed_by_hand_is_enough(string active)
     {
         _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = active, ["installed"] = active });
+        _server.Named("setting", "FOG_AD_DEFAULT_USER")["value"] = "compte-fog";
         using var client = _server.Client();
         using var publisher = new FogPublisher(client, Preset(), new FogPublishInputs { Build = 26200 });
         var problems = new List<string>();
@@ -383,6 +384,26 @@ public sealed class FogRegistrationPluginTests : IDisposable
         {
             Assert.Equal("tapé", secrets.Resolve(preset.Deployment.Fog.Ssh.Password, "SSH"));
         }
+    }
+
+    /// <summary>Le compte vient des réglages de FOG, ou du preset s'il les publie.</summary>
+    [Theory]
+    [InlineData("", false, true)]
+    [InlineData("compte-fog", false, false)]
+    [InlineData("", true, false)]
+    public async Task A_domain_without_any_join_account_is_said(string account, bool publishes, bool warns)
+    {
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = "1", ["installed"] = "1" });
+        _server.Named("setting", "FOG_AD_DEFAULT_USER")["value"] = account;
+        var preset = Preset();
+        preset.Deployment.Fog.Publish.ActiveDirectoryDefaults = publishes;
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, preset, new FogPublishInputs { Build = 26200 });
+
+        var report = await publisher.PreviewAsync();
+
+        Assert.False(report.HasFailures, string.Join('\n', report.Items));
+        Assert.Equal(warns, report.Items.Single(i => i.Kind == FogPublishKind.Plugin).Warnings.Any(w => w.Contains("compte de jonction", StringComparison.Ordinal)));
     }
 
     private static Preset WithoutPlugin()
