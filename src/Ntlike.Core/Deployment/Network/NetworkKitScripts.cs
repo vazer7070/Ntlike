@@ -13,7 +13,7 @@ namespace Ntlike.Core.Deployment.Network;
 /// <param name="Layout">Disposition prévue (UEFI/GPT ou BIOS/MBR, avec ou sans partition de récupération).</param>
 /// <param name="AutoDetectFirmware">Adapte la disposition au micrologiciel détecté au lieu d'arrêter.</param>
 /// <param name="IncludeBiosLayout">Un script diskpart BIOS/MBR est fourni (disposition BIOS ou détection automatique hors ARM64).</param>
-/// <param name="ConfirmBeforeWipe">Demande de taper OUI avant d'effacer le disque.</param>
+/// <param name="ConfirmBeforeWipe">Demande toujours de taper OUI avant d'effacer le disque.</param>
 /// <param name="DriversByModel">Ajoute les pilotes de <c>Drivers\&lt;modèle&gt;</c>.</param>
 /// <param name="AutoReboot">Redémarre à la fin.</param>
 /// <param name="ImageRelativePath">Image relative au partage (ex. <c>Images\install.wim</c>).</param>
@@ -220,21 +220,41 @@ internal static class NetworkKitScripts
     /// <summary>Test du code de la ligne précédente. Un code de DISM comme 0x800F081E est négatif pour cmd : <c>if errorlevel 1</c> ne le verrait pas.</summary>
     private const string Failed = "if %ERRORLEVEL% NEQ 0 ";
 
-    // BusType de MSFT_Disk : ATA, RAID, SAS, SATA et NVMe. Compter aussi les périphériques que le fournisseur
-    // de stockage pourrait omettre. Le contrôle ne lit que l'inventaire et la copie locale du script diskpart.
+    /// <summary>
+    /// Contrôle du disque sans confirmation. Disques visibles et motif de la décision sur la sortie ; une exception fait demander
+    /// la confirmation, ou arrêter avec <c>$code</c> = 3 (le script diskpart viserait un autre disque que celui annoncé).
+    /// Les disques USB (clé de démarrage) et les lecteurs vides ne sont pas des cibles. Deux inventaires, car le fournisseur de
+    /// stockage peut omettre un périphérique. Bus : valeurs de BusType de MSFT_Disk.
+    /// </summary>
     internal const string UnattendedDiskCheck =
-        "$ErrorActionPreference='Stop'; Set-StrictMode -Version 2; "
+        "$ErrorActionPreference='Stop'; Set-StrictMode -Version 2; $code=1; "
         + "$lines=@(Get-Content -LiteralPath $env:NTL_PART | Where-Object { $_ -notmatch '^\\s*(rem\\s|$)' }); "
         + "if ($env:NTL_DISK -notmatch '^[0-9]+$' -or $lines.Count -lt 2 -or $lines[0] -ne ('select disk '+$env:NTL_DISK) "
-        + "-or @($lines -match '^\\s*sel').Count -ne 1) { throw 'Script diskpart incoherent' }; "
-        + "$drives=@(Get-CimInstance -ClassName Win32_DiskDrive); "
-        + "$disks=@(Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_Disk); "
-        + "if ($drives.Count -ne 1 -or $disks.Count -ne 1) { throw 'Nombre de disques ambigu' }; "
-        + "$d=$disks[0]; "
-        + "if ([string]$d.Number -ne $env:NTL_DISK -or [string]$drives[0].Index -ne $env:NTL_DISK "
-        + "-or $d.BusType -notin 3,8,10,11,17 -or $d.IsOffline -ne $false -or $d.IsReadOnly -ne $false "
-        + "-or $d.Size -le 0 -or [string]::IsNullOrWhiteSpace($d.UniqueId)) { throw 'Disque non admissible' }; "
-        + "'Controle du disque reussi'";
+        + "-or @($lines -match '^\\s*sel').Count -ne 1) { $code=3; throw 'Script diskpart incoherent' }; "
+        + "$bus=@{1='SCSI';3='ATA';7='USB';8='RAID';10='SAS';11='SATA';13='eMMC';17='NVMe';19='UFS'}; "
+        + "$drives=@(Get-CimInstance -ClassName Win32_DiskDrive); $disks=@(); $failure=''; "
+        + "try { $disks=@(Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_Disk) } "
+        + "catch { $failure='Inventaire du stockage impossible : '+$_.Exception.Message }; "
+        + "foreach ($x in $disks) { $type=[string]$bus[[int]$x.BusType]; if (-not $type) { $type=[string]$x.BusType }; "
+        + "'Disque {0} : {1}, {2} Go, bus {3}, serie {4}' -f $x.Number,$x.FriendlyName,[math]::Round($x.Size/1GB),$type,([string]$x.SerialNumber).Trim() }; "
+        + "foreach ($x in $drives) { if (@($disks | Where-Object { $_.Number -eq $x.Index }).Count -eq 0) { "
+        + "'Disque {0} : {1}, {2} Go, interface {3}, serie {4}' -f $x.Index,$x.Model,[math]::Round($x.Size/1GB),$x.InterfaceType,([string]$x.SerialNumber).Trim() } }; "
+        + "if ($failure) { throw $failure }; "
+        + "$usb=@($disks | Where-Object { $_.BusType -eq 7 } | ForEach-Object { [string]$_.Number }); "
+        + "$targets=@($disks | Where-Object { $_.BusType -ne 7 -and $_.Size -gt 0 }); "
+        + "$seen=@($drives | Where-Object { $_.Size -gt 0 -and $_.InterfaceType -ne 'USB' -and $usb -notcontains [string]$_.Index }); "
+        + "if ($targets.Count -gt 1 -or $seen.Count -gt 1) { throw 'Plusieurs disques internes' }; "
+        + "if ($targets.Count -eq 0 -and $seen.Count -eq 0) { throw 'Aucun disque interne' }; "
+        + "if ($targets.Count -ne 1 -or $seen.Count -ne 1 -or [string]$targets[0].Number -ne [string]$seen[0].Index) { throw 'Inventaires de disques divergents' }; "
+        + "$d=$targets[0]; "
+        + "if ([string]$d.Number -ne $env:NTL_DISK) { throw ('Le seul disque interne est le disque '+$d.Number+', pas le disque '+$env:NTL_DISK) }; "
+        + "if (-not $bus.ContainsKey([int]$d.BusType)) { throw 'Type de bus inconnu' }; "
+        + "if ($d.IsOffline -ne $false -or $d.IsReadOnly -ne $false) { throw 'Disque hors ligne ou en lecture seule' }; "
+        + "if ([string]::IsNullOrWhiteSpace($d.UniqueId)) { throw 'Disque sans identifiant' }; "
+        + "'Disque '+$env:NTL_DISK+' retenu : seul disque interne'";
+
+    /// <summary>Commande de contrôle : code 0 (disque retenu), 3 (arrêt), autre (confirmation).</summary>
+    internal const string UnattendedDiskCommand = "$code=1; try { " + UnattendedDiskCheck + " } catch { $_.Exception.Message; exit $code }";
 
     /// <summary><c>Scripts\deploy.cmd</c> du partage : partitionnement, application de l'image, pilotes, fichier de réponses, démarrage.</summary>
     public static string Deploy(KitSettings settings)
@@ -302,33 +322,7 @@ internal static class NetworkKitScripts
 
         s.Line(":ntl_layout_ok");
         s.Line("call :ntl_log \"Micrologiciel %NTL_MODE%, disque cible %NTL_DISK%, image %NTL_IMAGE% index %NTL_INDEX%\"");
-        if (settings.ConfirmBeforeWipe)
-        {
-            s.Line(">\"%NTL_WORK%\\listdisk.txt\" echo select disk %NTL_DISK%");
-            s.Line(Failed + "goto ntl_fail_target");
-            s.Line(">>\"%NTL_WORK%\\listdisk.txt\" echo list disk");
-            s.Line(Failed + "goto ntl_fail_target");
-            s.Line(">>\"%NTL_WORK%\\listdisk.txt\" echo detail disk");
-            s.Line(Failed + "goto ntl_fail_target");
-            s.Line("diskpart /s \"%NTL_WORK%\\listdisk.txt\"");
-            s.Line(Failed + "goto ntl_fail_target");
-            s.Line("echo.");
-            s.Line("echo ATTENTION : TOUTES les donnees du disque %NTL_DISK% vont etre effacees.");
-            s.Line("set \"NTL_ANSWER=\"");
-            s.Line("set /p \"NTL_ANSWER=Tapez OUI pour effacer le disque %NTL_DISK% et deployer Windows : \"");
-            s.Line("if not defined NTL_ANSWER goto ntl_cancelled");
-            s.Line("if /i not \"%NTL_ANSWER%\"==\"OUI\" goto ntl_cancelled");
-        }
-        else
-        {
-            s.Line("set \"NTL_PS=X:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"");
-            s.Line("if not exist \"%NTL_PS%\" goto ntl_fail_target");
-            s.Line("copy /y \"%NTL_PART%\" \"%NTL_WORK%\\partition.txt\" >>\"%NTL_LOG%\" 2>&1");
-            s.Line(Failed + "goto ntl_fail_target");
-            s.Line("set \"NTL_PART=%NTL_WORK%\\partition.txt\"");
-            s.Line("\"%NTL_PS%\" -NoLogo -NoProfile -NonInteractive -Command \"" + UnattendedDiskCheck + "\" >>\"%NTL_LOG%\" 2>&1");
-            s.Line(Failed + "goto ntl_fail_target");
-        }
+        AppendTargetCheck(s, settings);
 
         // Partitionnement et application.
         s.Line("call :ntl_log \"Partitionnement du disque %NTL_DISK%\"");
@@ -459,7 +453,7 @@ internal static class NetworkKitScripts
             "ntl_fail_mismatch",
             "le poste a demarre en mode %NTL_MODE% alors que la disposition prevue est " + expected
             + ". Changez le mode de demarrage du poste ou activez la detection automatique. Le disque n'a pas ete modifie.");
-        Failure("ntl_fail_target", "controle du disque %NTL_DISK% impossible ou ambigu. Aucun effacement. Voir %NTL_LOG%.");
+        Failure("ntl_fail_target", "disque %NTL_DISK% introuvable ou script de partitionnement incoherent, voir %NTL_LOG%. Le disque n'a pas ete modifie.");
         Failure("ntl_fail_diskpart", "echec du partitionnement, voir %NTL_LOG%.");
         Failure("ntl_fail_apply", "echec de l'application de l'image, voir %NTL_WORK%\\dism-apply.log.");
         Failure("ntl_fail_unattend", "copie du fichier de reponses impossible.");
@@ -497,6 +491,61 @@ internal static class NetworkKitScripts
         s.Line("copy /y \"%NTL_WORK%\\*.log\" W:\\Windows\\Logs\\NTLike\\ >nul 2>&1");
         s.Line("goto :eof");
         return s.ToString();
+    }
+
+    /// <summary>
+    /// Dernier contrôle avant l'effacement : confirmation au clavier. Sans <see cref="KitSettings.ConfirmBeforeWipe"/>, elle n'est
+    /// demandée que si le disque cible n'est pas, de façon certaine, le seul disque interne du poste.
+    /// </summary>
+    private static void AppendTargetCheck(CmdBuilder s, KitSettings settings)
+    {
+        const string Disks = "\"%NTL_WORK%\\disks.txt\"";
+        const string List = "\"%NTL_WORK%\\listdisk.txt\"";
+
+        // Le résultat est gardé avant d'afficher la liste et de la copier dans le journal.
+        void ShowDisks()
+        {
+            s.Line("set \"NTL_CODE=%ERRORLEVEL%\"");
+            s.Line("type " + Disks);
+            s.Line("type " + Disks + " >>\"%NTL_LOG%\"");
+        }
+
+        if (!settings.ConfirmBeforeWipe)
+        {
+            s.Line("set \"NTL_PS=X:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"");
+            s.Line("if exist \"%NTL_PS%\" goto ntl_check_disk");
+            s.Line("call :ntl_log \"PowerShell absent du WinPE : confirmation demandee.\"");
+            s.Line("goto ntl_confirm");
+            s.Line(":ntl_check_disk");
+            s.Line("copy /y \"%NTL_PART%\" \"%NTL_WORK%\\partition.txt\" >>\"%NTL_LOG%\" 2>&1");
+            s.Line(Failed + "goto ntl_fail_target");
+            s.Line("set \"NTL_PART=%NTL_WORK%\\partition.txt\"");
+            s.Line("\"%NTL_PS%\" -NoLogo -NoProfile -NonInteractive -Command \"" + UnattendedDiskCommand + "\" >" + Disks + " 2>&1");
+            ShowDisks();
+            s.Line("if \"%NTL_CODE%\"==\"0\" goto ntl_wipe");
+            s.Line("if \"%NTL_CODE%\"==\"3\" goto ntl_fail_target");
+            s.Line("call :ntl_log \"Disque %NTL_DISK% non retenu automatiquement : confirmation demandee.\"");
+            s.Line(":ntl_confirm");
+        }
+
+        // diskpart /s s'arrête à la première erreur : la liste passe avant le disque désigné, qui peut manquer.
+        s.Line(">" + List + " echo list disk");
+        s.Line(">>" + List + " echo select disk %NTL_DISK%");
+        s.Line(">>" + List + " echo detail disk");
+        s.Line("diskpart /s " + List + " >" + Disks + " 2>&1");
+        ShowDisks();
+        s.Line("if not \"%NTL_CODE%\"==\"0\" goto ntl_fail_target");
+        s.Line("echo.");
+        s.Line("echo ATTENTION : TOUTES les donnees du disque %NTL_DISK% vont etre effacees.");
+        s.Line("set \"NTL_ANSWER=\"");
+        s.Line("set /p \"NTL_ANSWER=Tapez OUI pour effacer le disque %NTL_DISK% et deployer Windows : \"");
+        s.Line("if not defined NTL_ANSWER goto ntl_cancelled");
+        s.Line("if /i not \"%NTL_ANSWER%\"==\"OUI\" goto ntl_cancelled");
+        s.Line("call :ntl_log \"Effacement du disque %NTL_DISK% confirme au clavier.\"");
+        if (!settings.ConfirmBeforeWipe)
+        {
+            s.Line(":ntl_wipe");
+        }
     }
 
     /// <summary>Choix de l'image parmi <c>menu.txt</c> et <c>menu-local.txt</c> ; rien n'est demandé s'il n'y en a qu'une.</summary>

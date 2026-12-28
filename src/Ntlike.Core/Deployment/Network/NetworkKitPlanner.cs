@@ -449,7 +449,10 @@ internal static partial class NetworkKitPlanner
 
     private static string AdkArchitectureLabel(NetworkKitInfo kit) => DeploymentSupport.AdkArchitecture(kit.Architecture);
 
-    /// <summary>Composants facultatifs à ajouter (dépendances comprises, dans l'ordre d'installation).</summary>
+    /// <summary>
+    /// Composants facultatifs à ajouter (dépendances comprises, dans l'ordre d'installation), par le plan ou, si l'image n'est pas
+    /// construite, par les commandes du mode d'emploi. Vide pour le boot.wim du support, qui n'en reçoit pas.
+    /// </summary>
     private static IReadOnlyList<string> Components(PlanContext context, NetworkKitInfo kit, KitSettings settings)
     {
         var network = context.Preset.Deployment.Network;
@@ -467,17 +470,22 @@ internal static partial class NetworkKitPlanner
 
         if (!settings.ConfirmBeforeWipe)
         {
-            var adk = kit.Source == KitBuildSource.Adk;
-            if (adk && !requested.Contains("WinPE-StorageWMI", StringComparer.OrdinalIgnoreCase))
+            if (!requested.Contains("WinPE-StorageWMI", StringComparer.OrdinalIgnoreCase))
             {
                 requested.Add("WinPE-StorageWMI");
             }
 
+            var adk = kit.Source == KitBuildSource.Adk;
             context.Report(adk ? IssueSeverity.Info : IssueSeverity.Warning, NetworkKitIssueCodes.UnattendedDiskCheck,
-                adk ? "WinPE-StorageWMI et PowerShell sont inclus pour contrôler le disque avant effacement."
-                    : "Sans confirmation, le kit exige WinPE-StorageWMI et PowerShell dans votre WinPE.",
+                adk ? "Confirmation demandée sur le poste seulement s'il a plusieurs disques internes ou un disque non contrôlable."
+                    : "Sans PowerShell dans le WinPE, la confirmation sera demandée sur le poste.",
                 "Deployment.Network.ConfirmBeforeWipe",
-                "Le déploiement s'arrête si le contrôle échoue ou si plusieurs disques sont visibles. Activez la confirmation pour examiner le disque avant de décider.");
+                kit.Source switch
+                {
+                    KitBuildSource.Adk => "WinPE-StorageWMI et PowerShell sont ajoutés au kit pour contrôler le disque.",
+                    KitBuildSource.MediaBootImage => "Le boot.wim des supports Windows n'a pas PowerShell : utilisez le WinPE de l'ADK.",
+                    _ => "Le mode d'emploi du dossier NetworkKit donne les paquets à ajouter.",
+                });
         }
 
         if (settings.UseBootEx)
@@ -496,7 +504,7 @@ internal static partial class NetworkKitPlanner
             }
         }
 
-        if (requested.Count > 0 && kit.Source != KitBuildSource.Adk)
+        if (requested.Count > 0 && kit.Source == KitBuildSource.MediaBootImage)
         {
             if (network.WinPEOptionalComponents.Count > 0)
             {
@@ -937,9 +945,9 @@ internal static partial class NetworkKitPlanner
             : " sans confirmation.**\n\n");
         if (!settings.ConfirmBeforeWipe)
         {
-            s.Append("Le WinPE doit inclure PowerShell et WinPE-StorageWMI. Sans ces composants ou si les inventaires divergent, le kit s'arrête avant effacement. ");
-            s.Append("Un seul disque identifié, en ligne et accessible en écriture, de type ATA, RAID, SAS, SATA ou NVMe, doit correspondre au numéro prévu. ");
-            s.Append("Le numéro du disque ne garantit pas l'identité du poste. Vérifiez le matériel et le ciblage PXE en laboratoire.\n\n");
+            s.Append("La confirmation (`OUI`) est demandée si le poste a plusieurs disques internes, si le seul n'a pas ce numéro, ");
+            s.Append("ou si le WinPE n'a pas PowerShell et WinPE-StorageWMI. Clés USB et lecteurs vides ne comptent pas. ");
+            s.Append("Disques vus et motif : `X:\\NTLike\\deploy.log`.\n\n");
         }
 
         s.Append("## Étapes\n\n");
@@ -1010,6 +1018,11 @@ internal static partial class NetworkKitPlanner
             {
                 s.Append(components.Count > 0 ? string.Empty : "rem facultatif : ");
                 s.Append("Dism /Image:\"C:\\WinPE_").Append(architecture).Append("\\mount\" /Add-Package /PackagePath:\"%WinPERoot%\\").Append(architecture).Append("\\WinPE_OCs\\").Append(component).Append(".cab\"\n");
+                if (components.Count > 0)
+                {
+                    var language = "%WinPERoot%\\" + architecture + "\\WinPE_OCs\\" + AdkLanguage + "\\" + component + "_" + AdkLanguage + ".cab";
+                    s.Append("if exist \"").Append(language).Append("\" Dism /Image:\"C:\\WinPE_").Append(architecture).Append("\\mount\" /Add-Package /PackagePath:\"").Append(language).Append("\"\n");
+                }
             }
 
             s.Append("rem pilotes réseau et de stockage : Dism /Image:\"C:\\WinPE_").Append(architecture).Append("\\mount\" /Add-Driver /Driver:DOSSIER /Recurse\n");

@@ -440,11 +440,17 @@ première, l'édition d'`ImageIndex`. Une image .swm est reconnue à son extensi
 
 1. micrologiciel : `wpeutil UpdateBootInfo` puis `PEFirmwareType` (1 = BIOS, 2 = UEFI) ; arrêt si la disposition ne
    correspond pas, ou adaptation avec `AutoDetectFirmware` ;
-2. avec `ConfirmBeforeWipe`, affichage du détail de `DiskId` puis confirmation (`OUI`).
-   En mode automatique, contrôle de la copie locale du script et de deux inventaires CIM concordants avant DiskPart.
-   Le disque doit être unique, identifié, en ligne, accessible en écriture et sur bus ATA, RAID, SAS, SATA ou NVMe.
-   Le kit ADK ajoute `WinPE-StorageWMI` et ses dépendances. Un WinPE fourni séparément doit les inclure.
-   Un inventaire incomplet ou ambigu arrête la procédure. Prévoir un contrôle distinct de l'identité du poste sur le serveur PXE.
+2. avec `ConfirmBeforeWipe`, `list disk` puis détail de `DiskId` (dans cet ordre : `diskpart /s` s'arrête à la première erreur) et
+   confirmation (`OUI`). Sinon `UnattendedDiskCheck` compare deux inventaires CIM (`MSFT_Disk`, `Win32_DiskDrive`), sans les disques
+   USB (`BusType` 7) ni ceux sans taille :
+   - code 0 : `DiskId` est le seul disque interne, identifié, en ligne, accessible en écriture, de bus SCSI (1), ATA (3), RAID (8),
+     SAS (10), SATA (11), eMMC (13), NVMe (17) ou UFS (19) ; il est effacé sans question ;
+   - code 3 : la copie locale du script diskpart ne vise pas `DiskId` ; arrêt ;
+   - autre code, ou PowerShell absent du WinPE : liste des disques et confirmation, comme avec `ConfirmBeforeWipe`.
+
+   Les disques vus (numéro, modèle, taille, bus, numéro de série) et le motif vont à l'écran et dans `deploy.log` ; sans PowerShell,
+   ce sont ceux de diskpart (sans numéro de série). Le kit ADK ajoute `WinPE-StorageWMI` et ses dépendances ; sans image construite,
+   le README donne les commandes `Add-Package` dans l'ordre. Prévoir un contrôle distinct de l'identité du poste sur le serveur PXE.
 3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`) ou BIOS/MBR (système actif `S:`, Windows `W:`), avec une partition
    de récupération `R:` à la suite pour `UefiGptWithRecovery` et `BiosMbrWithRecovery` (type GPT de Windows RE, ou `27` en
    MBR ; elle est aussi créée quand `AutoDetectFirmware` change de disposition) ; tailles reprises de

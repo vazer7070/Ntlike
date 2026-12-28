@@ -126,7 +126,7 @@ public class NetworkKitScriptsTests
     {
         var deploy = NetworkKitScripts.Deploy(Settings(confirm: false, drivers: false, reboot: false));
 
-        Assert.DoesNotContain("Tapez OUI", deploy, StringComparison.Ordinal);
+        Assert.Contains("if \"%NTL_CODE%\"==\"0\" goto ntl_wipe", deploy, StringComparison.Ordinal);
         Assert.DoesNotContain("/Add-Driver", deploy, StringComparison.Ordinal);
         Assert.DoesNotContain("wpeutil reboot\r\n", deploy, StringComparison.Ordinal);
         Assert.Contains("tapez wpeutil reboot pour redemarrer", deploy, StringComparison.Ordinal);
@@ -137,19 +137,23 @@ public class NetworkKitScriptsTests
     {
         var deploy = NetworkKitScripts.Deploy(Settings(confirm: false) with { DiskId = 2 });
         var copy = deploy.IndexOf("set \"NTL_PART=%NTL_WORK%\\partition.txt\"", StringComparison.Ordinal);
-        var check = deploy.IndexOf(NetworkKitScripts.UnattendedDiskCheck, StringComparison.Ordinal);
-        var stop = deploy.IndexOf("if %ERRORLEVEL% NEQ 0 goto ntl_fail_target", check, StringComparison.Ordinal);
+        var check = deploy.IndexOf(NetworkKitScripts.UnattendedDiskCommand, StringComparison.Ordinal);
+        var stop = deploy.IndexOf("if \"%NTL_CODE%\"==\"3\" goto ntl_fail_target", StringComparison.Ordinal);
+        var ask = deploy.IndexOf("set /p \"NTL_ANSWER=Tapez OUI", StringComparison.Ordinal);
         var wipe = deploy.IndexOf("diskpart /s \"%NTL_PART%\"", StringComparison.Ordinal);
-        Assert.True(copy > 0 && copy < check && check < stop && stop < wipe);
-        Assert.Contains("if not exist \"%NTL_PS%\" goto ntl_fail_target", deploy, StringComparison.Ordinal);
+        Assert.True(copy > 0 && copy < check && check < stop && stop < ask && ask < wipe);
         Assert.Contains("set \"NTL_DISK=2\"", deploy, StringComparison.Ordinal);
         Assert.Contains(":ntl_fail_target\r\n", deploy, StringComparison.Ordinal);
         Assert.DoesNotContain(NetworkKitScripts.UnattendedDiskCheck, NetworkKitScripts.Deploy(Settings()), StringComparison.Ordinal);
-        ScriptChecks.AssertPowerShell51(NetworkKitScripts.UnattendedDiskCheck);
+        Assert.All(deploy.Split("\r\n"), l => Assert.True(l.Length < 8191, "ligne trop longue pour cmd.exe"));
+        Assert.DoesNotContain('"', NetworkKitScripts.UnattendedDiskCommand);
+        Assert.DoesNotContain('%', NetworkKitScripts.UnattendedDiskCommand);
+        ScriptChecks.AssertPowerShell51(NetworkKitScripts.UnattendedDiskCommand);
     }
 
+    /// <summary>Verdict : vide = effacement sans question, sinon le motif de la confirmation (ou de l'arrêt, code 3).</summary>
     [Fact]
-    public void UnattendedDiskCheck_RequiresOneIdentifiedWritableDiskAndMatchingScript()
+    public void UnattendedDiskCheck_AcceptsTheOnlyInternalDisk_AndSaysWhyOtherwise()
     {
         if (!ScriptChecks.PowerShellAvailable)
         {
@@ -163,57 +167,173 @@ public class NetworkKitScriptsTests
             function Get-Content($LiteralPath) { $linesForTest }
             function Get-CimInstance($ClassName, $Namespace) {
                 if ($ClassName -eq 'Win32_DiskDrive') { return $physical }
-                if ($ClassName -eq 'MSFT_Disk') { return $storage }
+                if ($ClassName -eq 'MSFT_Disk') { if ($noStorage) { throw 'classe absente' }; return $storage }
                 throw 'unexpected class'
             }
-            function Test-Target([string]$name, [bool]$expected) {
-                $ok=$true
-                try { $null = & { CHECK_DISK } } catch { $ok=$false }
-                if ($ok -ne $expected) { throw ('Unexpected verdict: '+$name) }
+            function New-Disk($Number, $BusType, $Size = 512GB) {
+                [pscustomobject]@{Number=$Number; FriendlyName="Modele $Number"; SerialNumber=" SN$Number "; BusType=[uint16]$BusType; IsOffline=$false; IsReadOnly=$false; Size=$Size; UniqueId='test'}
+            }
+            function New-Drive($Index, $InterfaceType = 'SCSI', $Size = 512GB) {
+                [pscustomobject]@{Index=$Index; Model="Modele $Index"; SerialNumber="SN$Index"; InterfaceType=$InterfaceType; Size=$Size}
+            }
+            function Test-Target([string]$name, [string]$expected, [int]$exit = 1) {
+                $code=1; $verdict=''
+                try { $script:output = @(& { CHECK_DISK }) } catch { $verdict=$_.Exception.Message }
+                if (($verdict -eq '') -ne ($expected -eq '') -or -not $verdict.StartsWith($expected)) { throw ('Unexpected verdict: '+$name+' / '+$verdict) }
             }
             $linesForTest=@('rem NTLike','select disk 2','clean')
-            $physical=@([pscustomobject]@{Index=2})
-            $disk=[pscustomobject]@{Number=2; BusType=17; IsOffline=$false; IsReadOnly=$false; Size=1024; UniqueId='test'}
-            $storage=@($disk)
-            Test-Target 'NVMe' $true
+            $noStorage=$false
+            $physical=@(New-Drive 2)
+            foreach ($type in 1,3,8,10,11,13,17,19) { $storage=@(New-Disk 2 $type); Test-Target "bus $type" '' }
+            if ($output[0] -ne 'Disque 2 : Modele 2, 512 Go, bus UFS, serie SN2') { throw $output[0] }
+            if ($output[1] -ne 'Disque 2 retenu : seul disque interne') { throw $output[1] }
+
+            $storage=@((New-Disk 2 17), (New-Disk 0 7 16GB))
+            $physical=@((New-Drive 2), (New-Drive 0 'USB' 16GB))
+            Test-Target 'USB boot key' ''
+            $physical=@((New-Drive 2), (New-Drive 0 'SCSI' 16GB))
+            Test-Target 'UASP key' ''
+            $storage=@(New-Disk 2 17)
+            $physical=@((New-Drive 2), (New-Drive 1 'USB' $null))
+            Test-Target 'empty card reader' ''
+            if ($output[1] -ne 'Disque 1 : Modele 1, 0 Go, interface USB, serie SN1') { throw $output[1] }
+            $physical=@((New-Drive 2), (New-Drive 1 'SCSI' $null))
+            Test-Target 'empty internal reader' ''
+
+            $physical=@((New-Drive 2), (New-Drive 3))
+            Test-Target 'second disk missing in storage' 'Plusieurs disques internes'
+            $storage=@((New-Disk 2 17), (New-Disk 3 11))
+            Test-Target 'two internal disks' 'Plusieurs disques internes'
+            $physical=@(New-Drive 2)
             $storage=@()
-            Test-Target 'empty' $false
-            $storage=@($disk,$disk)
-            Test-Target 'multiple' $false
-            $storage=@($disk)
-            $physical+=@([pscustomobject]@{Index=3})
-            Test-Target 'second disk missing in storage' $false
-            $physical=@([pscustomobject]@{Index=2})
-            $disk.Number=0
-            Test-Target 'wrong number' $false
-            $disk.Number=2
-            $disk.BusType=7
-            Test-Target 'USB' $false
-            $disk.BusType=0
-            Test-Target 'unknown bus' $false
-            $disk.BusType=11
-            $disk.IsOffline=$true
-            Test-Target 'offline' $false
-            $disk.IsOffline=$false
-            $disk.IsReadOnly=$true
-            Test-Target 'read only' $false
-            $disk.IsReadOnly=$false
-            $disk.UniqueId=''
-            Test-Target 'missing identifier' $false
-            $disk.UniqueId='test'
-            Test-Target 'SATA' $true
+            Test-Target 'empty storage' 'Inventaires de disques divergents'
+            $storage=@(New-Disk 3 17)
+            Test-Target 'other number in storage' 'Inventaires de disques divergents'
+            $physical=@(New-Drive 3)
+            Test-Target 'wrong number' 'Le seul disque interne est le disque 3, pas le disque 2'
+            $physical=@(New-Drive 2 'USB')
+            $storage=@(New-Disk 2 7)
+            Test-Target 'USB only' 'Aucun disque interne'
+            $physical=@(New-Drive 2)
+            $storage=@(New-Disk 2 0)
+            Test-Target 'unknown bus' 'Type de bus inconnu'
+            $storage=@(New-Disk 2 11); $storage[0].IsOffline=$true
+            Test-Target 'offline' 'Disque hors ligne'
+            $storage=@(New-Disk 2 11); $storage[0].IsReadOnly=$true
+            Test-Target 'read only' 'Disque hors ligne'
+            $storage=@(New-Disk 2 11); $storage[0].UniqueId=''
+            Test-Target 'missing identifier' 'Disque sans identifiant'
+            $noStorage=$true
+            Test-Target 'no storage provider' 'Inventaire du stockage impossible : classe absente'
+            $noStorage=$false
+
+            $storage=@(New-Disk 2 11)
             $linesForTest=@('select disk 0','clean')
-            Test-Target 'inconsistent script' $false
+            Test-Target 'inconsistent script' 'Script diskpart incoherent'
             $linesForTest=@('select disk 2','clean','select disk 1')
-            Test-Target 'second selection' $false
+            Test-Target 'second selection' 'Script diskpart incoherent'
             $linesForTest=@('select disk 2','clean')
+            Test-Target 'consistent script' ''
             function Get-CimInstance { throw 'unavailable' }
-            Test-Target 'no inventory' $false
+            Test-Target 'no inventory' 'unavailable'
             'verified'
             """.Replace("CHECK_DISK", NetworkKitScripts.UnattendedDiskCheck, StringComparison.Ordinal);
         var result = PowerShellRunner.Run(script);
         Assert.True(result.ExitCode == 0, result.StandardError);
         Assert.Contains("verified", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>Codes lus par deploy.cmd : 0 (effacement), 3 (arrêt), autre (confirmation).</summary>
+    [Theory]
+    [InlineData("select disk 0", "[pscustomobject]@{Index=0; Model='M'; SerialNumber='S'; InterfaceType='SCSI'; Size=1GB}", 0, "retenu")]
+    [InlineData("select disk 0", "", 1, "Aucun disque interne")]
+    [InlineData("select disk 1", "", 3, "Script diskpart incoherent")]
+    public void UnattendedDiskCommand_ReturnsItsVerdict(string selection, string drive, int code, string reason)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = PowerShellRunner.Run($$"""
+            $env:NTL_DISK='0'
+            $env:NTL_PART='simulation'
+            function Get-Content($LiteralPath) { '{{selection}}'; 'clean' }
+            function Get-CimInstance($ClassName, $Namespace) {
+                if ($ClassName -eq 'Win32_DiskDrive') { {{drive}} }
+                elseif ('{{drive.Length}}' -ne '0') { [pscustomobject]@{Number=0; FriendlyName='M'; SerialNumber='S'; BusType=17; IsOffline=$false; IsReadOnly=$false; Size=1GB; UniqueId='u'} }
+            }
+            {{NetworkKitScripts.UnattendedDiskCommand}}
+            """);
+
+        Assert.Equal(code, result.ExitCode);
+        Assert.Contains(reason, result.StandardOutput, StringComparison.Ordinal);
+        Assert.Empty(result.StandardError);
+    }
+
+    /// <summary>
+    /// Contrôle du disque de deploy.cmd exécuté par cmd.exe, PowerShell et diskpart remplacés : effacement, arrêt ou question.
+    /// Arguments : confirmation demandée par le preset, code du contrôle (« absent » : sans PowerShell), code de diskpart, réponse.
+    /// </summary>
+    [WindowsFact]
+    public void Deploy_TargetCheck_WipesAsksOrStops()
+    {
+        AssertTarget(false, "0", 0, "", "WIPE");
+        AssertTarget(false, "3", 0, "OUI", "STOP");
+        AssertTarget(false, "1", 0, "OUI", "WIPE");
+        AssertTarget(false, "1", 0, "non", "CANCEL");
+        AssertTarget(false, "absent", 0, "OUI", "WIPE");
+        AssertTarget(false, "absent", 0, "", "CANCEL");
+        AssertTarget(false, "1", 5, "OUI", "STOP");
+        AssertTarget(true, "absent", 0, "OUI", "WIPE");
+        AssertTarget(true, "absent", 5, "OUI", "STOP");
+    }
+
+    private static void AssertTarget(bool confirm, string check, int diskpart, string answer, string expected)
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-target-").FullName;
+        try
+        {
+            var script = NetworkKitScripts.Deploy(Settings(confirm: confirm));
+            var start = script.IndexOf(":ntl_layout_ok", StringComparison.Ordinal);
+            var end = script.IndexOf("call :ntl_log \"Partitionnement du disque", StringComparison.Ordinal);
+            var labels = script.IndexOf(":ntl_log\r\n", StringComparison.Ordinal);
+            var body = script[start..end]
+                .Replace("X:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", Path.Combine(folder, "ps.cmd"), StringComparison.Ordinal)
+                .Replace("\"%NTL_PS%\" -NoLogo -NoProfile -NonInteractive -Command \"" + NetworkKitScripts.UnattendedDiskCommand + "\"", "cmd /d /c \"%NTL_PS%\"", StringComparison.Ordinal)
+                .Replace("diskpart /s \"%NTL_WORK%\\listdisk.txt\"", "cmd /d /c \"" + Path.Combine(folder, "diskpart.cmd") + "\"", StringComparison.Ordinal);
+            File.WriteAllText(
+                Path.Combine(folder, "deploy.cmd"),
+                "@echo off\r\nset \"NTL_WORK=" + folder + "\"\r\nset \"NTL_LOG=" + folder + "\\deploy.log\"\r\nset \"NTL_DISK=0\"\r\nset \"NTL_PART=" + folder + "\\part.txt\"\r\n"
+                + "cmd /c exit 1\r\n" + body + "echo RESULT=WIPE\r\nexit /b 0\r\n:ntl_fail_target\r\necho RESULT=STOP\r\nexit /b 1\r\n:ntl_cancelled\r\necho RESULT=CANCEL\r\nexit /b 2\r\n" + script[labels..]);
+            File.WriteAllText(Path.Combine(folder, "part.txt"), "select disk 0\r\nclean\r\n");
+            File.WriteAllText(Path.Combine(folder, "diskpart.cmd"), "@echo INVENTAIRE DISKPART\r\n@exit /b " + diskpart + "\r\n");
+            if (check != "absent")
+            {
+                File.WriteAllText(Path.Combine(folder, "ps.cmd"), "@echo INVENTAIRE CIM\r\n@exit /b " + check + "\r\n");
+            }
+
+            using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"{Path.Combine(folder, "deploy.cmd")}\"") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
+            process.StandardInput.WriteLine(answer);
+            process.StandardInput.Close();
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+
+            Assert.Contains("RESULT=" + expected, output, StringComparison.Ordinal);
+            var asked = confirm || check is "1" or "absent";
+            var log = File.ReadAllText(Path.Combine(folder, "deploy.log"));
+            Assert.Equal(!confirm && check != "absent", log.Contains("INVENTAIRE CIM", StringComparison.Ordinal));
+            Assert.Equal(asked, log.Contains("INVENTAIRE DISKPART", StringComparison.Ordinal));
+            Assert.Equal(asked && diskpart == 0, output.Contains("Tapez OUI", StringComparison.Ordinal));
+            if (asked)
+            {
+                Assert.Equal(["list disk", "select disk 0", "detail disk"], File.ReadAllLines(Path.Combine(folder, "listdisk.txt")).Select(l => l.TrimEnd()));
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [Fact]
