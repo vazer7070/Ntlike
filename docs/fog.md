@@ -69,6 +69,12 @@ NTLike le conserve et signale le contrôle à effectuer.
 **Capture**, **Méthode**, **Directe**. NTLike écrit lui-même les fichiers de l'image, les envoie dans `/images` par SSH et crée sa définition.
 C'est la méthode des images Linux. Pour Windows, il faut un système Linux (**Espace de travail**, **Linux**), mais ni Hyper-V ni commutateur.
 
+Si le remplacement échoue après le transfert, NTLike tente de remettre l’ancienne image en place.
+Après une coupure, relancer la même publication. Si le dossier cible est absent, NTLike restaure d’abord la sauvegarde
+`dev/ntlike-….previous`. Si les deux dossiers existent, comparer leur contenu avant de relancer.
+Les noms composés et les sous-dossiers ont désormais chacun leur propre dossier temporaire.
+Un transfert interrompu avec une version antérieure peut donc devoir repartir de zéro. Vérifier les anciens dossiers avant de les retirer.
+
 Un disque Linux a sa racine en dernier : FOG l'agrandit à la taille du disque du poste. Il démarre en BIOS et en UEFI.
 
 ### Avec une machine de référence
