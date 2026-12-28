@@ -22,7 +22,7 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Suppression du fichier de réponses en fin d'installation | jusqu'à une heure après la première session ; immédiate depuis, non essayé |
 | Lancement avec une clé du constructeur, reprise après une coupure de courant | non essayés sur un vrai poste |
 | Cartes réseau, proxy et lecteurs réseau | essayés avec des commandes simulées seulement |
-| Choix du disque par une règle, dans le fichier de réponses (28 décembre 2026) | réussi, 7 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et deux disques, rien d'effacé, disque demandé |
+| Choix du disque par une règle, dans le fichier de réponses (28 décembre 2026) | réussi, 7 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et deux disques, rien d'effacé, disque demandé. Ajoutés depuis et simulés seulement : partitions lues par `diskpart`, édition trouvée d'après la clé |
 | Disque occupé, partitions gardées, NVMe ou USB, démarrage en BIOS ou par une clé USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
 | Nom de repli **Aucun**, compte préparé par WDS, nom avec `{RANDOM}` : attente, tâche planifiée, contrôle du compte ordinateur | essayés avec un Windows et un annuaire simulés |
@@ -158,8 +158,8 @@ Essais du 22 au 28 décembre 2026.
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |
 | Wi-Fi | Le profil n'est ajouté que si le poste a une carte Wi-Fi. |
 | Kit réseau | Un seul disque par déploiement. BitLocker n'est pas activé. Un disque dynamique, un espace de stockage ou un membre de RAID fait poser la question. |
-| Règle du disque | Le choix automatique s'appuie sur VBScript et WMI dans WinPE. Sans eux, le disque est demandé. Le client WDS ne l'applique pas : le disque se choisit sur le poste. |
-| Disque dans FOG | FOG ne reconnaît ni modèle, ni plage de taille, ni NVMe : il demande alors le disque si le poste en a plusieurs. Il n'inventorie qu'un disque par poste. |
+| Règle du disque | Le choix automatique s'appuie sur VBScript et WMI dans WinPE. Sans eux, le disque est demandé. Dans l'installation de Windows, un SSD SATA n'est pas reconnu et le numéro de série d'un NVMe peut différer : le disque est alors demandé. Le client WDS ne l'applique pas : le disque se choisit sur le poste. |
+| Disque dans FOG | FOG ne reconnaît ni modèle, ni plage de taille, ni NVMe : il demande alors le disque si le poste en a plusieurs. Il n'inventorie qu'un disque par poste. Revenir à **Choisi par FOG** n'efface pas la règle déjà écrite sur les hôtes : la publication les compte. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 
