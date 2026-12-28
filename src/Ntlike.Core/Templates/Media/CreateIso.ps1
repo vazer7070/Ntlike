@@ -127,6 +127,10 @@ namespace Ntlike.Media
 if (-not (Test-Path -LiteralPath $NtlMedia -PathType Container)) { throw "Dossier du support introuvable : $NtlMedia" }
 $NtlMedia = Get-NtlikeFullPath $NtlMedia
 $NtlIsoPath = Get-NtlikeFullPath $NtlIsoPath
+if (Test-NtlikePathUnder -Path $NtlIsoPath -Root $NtlMedia) { throw "L'ISO de sortie serait dans le support lui-même." }
+if ($NtlSourceIso -and [string]::Equals($NtlIsoPath, (Get-NtlikeFullPath $NtlSourceIso), [StringComparison]::OrdinalIgnoreCase)) {
+    throw "L'ISO de sortie remplacerait l'ISO source."
+}
 
 # Fichiers d'amorçage : premier candidat complet (certificat 2023 si ses fichiers sont présents, voir l'étape précédente).
 $NtlCandidate = Select-NtlikeBootCandidate -Candidates $NtlCandidates
