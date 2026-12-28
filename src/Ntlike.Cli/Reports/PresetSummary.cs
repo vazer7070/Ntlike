@@ -338,6 +338,7 @@ internal static partial class PresetSummary
         }
 
         yield return Statement(preset.System == PresetSystem.Linux && options.LinuxHostName, "Nom du poste donné par FOG au système Linux");
+        yield return Statement(preset is { System: PresetSystem.Linux, PostSetup.Report: { Enabled: true, SendToFog: true } }, "Rapport de chaque ordinateur vers FOG");
         yield return Statement(options.Capture.Enabled, FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "Image FOG faite et envoyée à la fin de la construction" : "Capture automatique par une machine virtuelle");
         yield return Statement(options.Registration.Enabled, $"Inscription des postes inconnus : {options.Registration.NameMask}{(options.Registration.DeployImmediately ? ", déploiement immédiat" : string.Empty)}");
         if (options.Registration is { Enabled: true, Plugin: { Enabled: true } plugin })

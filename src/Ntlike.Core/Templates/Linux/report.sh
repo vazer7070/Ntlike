@@ -35,8 +35,8 @@ line() { if [ -r "$root$1" ]; then head -n 1 -- "$root$1" 2>/dev/null | tr -d '\
 value() { if [ -r "$root$1" ]; then sed -n "s/^$2=//p" "$root$1" | tail -n 1 | sed 's/^"\(.*\)"$/\1/;s/\\\(.\)/\1/g'; fi; }
 
 # Champ d'une étape de results.json, que run.sh écrit une par ligne.
-field() { sed -n "s/.*\"$1\": \"\(\(\\\\.\|[^\"\\\\]\)*\)\".*/\1/p" <<<"$2" | head -n 1 | sed 's/\\\(.\)/\1/g'; }
-number() { sed -n "s/.*\"$1\": \([0-9]*\).*/\1/p" <<<"$2" | head -n 1; }
+field() { sed -n "s/.*\"$1\": \"\(\(\\\\.\|[^\"\\\\]\)*\)\".*/\1/p" <<<"$2" | sed -n 1p | sed 's/\\\(.\)/\1/g'; }
+number() { sed -n "s/.*\"$1\": \([0-9]*\).*/\1/p" <<<"$2" | sed -n 1p; }
 
 failed=() review=() waiting=() notes=() software=() devices=() phase='' code=0
 
@@ -89,10 +89,10 @@ host=$(line /proc/sys/kernel/hostname)
 if [ -n "$expected_name" ] && [ "${host,,}" != "${expected_name,,}" ] && [ "${host%%.*}" != "$expected_name" ] && [ "$code" = 0 ]; then review+=("Nom $host au lieu de $expected_name"); fi
 domain='' joined=false channel=null
 for file in "$root/etc/sssd/sssd.conf" "$root"/etc/sssd/conf.d/*.conf; do
-    if [ -z "$domain" ] && [ -r "$file" ]; then domain=$(sed -n 's/^[[:space:]]*\(ad_domain\|ipa_domain\)[[:space:]]*=[[:space:]]*//p' "$file" | head -n 1); fi
+    if [ -z "$domain" ] && [ -r "$file" ]; then domain=$(sed -n 's/^[[:space:]]*\(ad_domain\|ipa_domain\)[[:space:]]*=[[:space:]]*//p' "$file" | sed -n 1p); fi
 done
 if [ -z "$domain" ] && [ -r "$root/etc/samba/smb.conf" ] && grep -Eiq '^[[:space:]]*security[[:space:]]*=[[:space:]]*ads' "$root/etc/samba/smb.conf"; then
-    domain=$(sed -n 's/^[[:space:]]*realm[[:space:]]*=[[:space:]]*//Ip' "$root/etc/samba/smb.conf" | head -n 1)
+    domain=$(sed -n 's/^[[:space:]]*realm[[:space:]]*=[[:space:]]*//Ip' "$root/etc/samba/smb.conf" | sed -n 1p)
     domain=${domain,,}
 fi
 if [ -n "$domain" ] && [ -s "$root/etc/krb5.keytab" ]; then
@@ -139,9 +139,9 @@ if [ "${#missing[@]}" -gt 0 ]; then
     review+=("${#missing[@]} pilote$plural manquant$plural : ${text:2}")
 fi
 if [ -z "$root" ]; then
-    mapfile -t firmware < <(dmesg 2>/dev/null | sed -n 's/.*Direct firmware load for \([^ ]*\) failed.*/\1/p' | sort -u | head -n 5)
+    mapfile -t firmware < <(dmesg 2>/dev/null | sed -n 's/.*Direct firmware load for \([^ ]*\) failed.*/\1/p' | sort -u | sed -n 1,5p)
     for text in "${firmware[@]}"; do notes+=("Microprogramme absent : $text"); done
-    mapfile -t units < <(systemctl list-units --failed --plain --no-legend 2>/dev/null | awk '{ print $1 }' | head -n 5)
+    mapfile -t units < <(systemctl list-units --failed --plain --no-legend 2>/dev/null | awk '{ print $1 }' | sed -n 1,5p)
     for text in "${units[@]}"; do notes+=("Service en échec : $text"); done
 fi
 

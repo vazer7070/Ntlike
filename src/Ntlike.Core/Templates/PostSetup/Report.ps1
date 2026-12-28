@@ -64,12 +64,12 @@ function Get-ReportStatePath { return (Join-Path $ReportHome 'Report.state.json'
 
 function Get-ReportState {
     # First : premier rapport ; Reference : préparation d'une capture, dont l'image garde les journaux ; Stamp : ce que le dernier
-    # rapport a vu ; Sent et File : dernier rapport déposé dans le dossier partagé.
-    $state = @{ First = [long]0; Reference = [long]0; Stamp = ''; Sent = ''; File = ''; Expected = '' }
+    # rapport a vu ; Sent et File : dernier rapport déposé dans le dossier partagé ; Final : plus rien à attendre ni à envoyer.
+    $state = @{ First = [long]0; Reference = [long]0; Stamp = ''; Sent = ''; File = ''; Expected = ''; Final = '' }
     $saved = Read-ReportJson -Path (Get-ReportStatePath)
     if ($saved) {
         foreach ($name in @('First', 'Reference')) { if ($saved.$name) { $state[$name] = [long]$saved.$name } }
-        foreach ($name in @('Stamp', 'Sent', 'File', 'Expected')) { if ($saved.$name) { $state[$name] = [string]$saved.$name } }
+        foreach ($name in @('Stamp', 'Sent', 'File', 'Expected', 'Final')) { if ($saved.$name) { $state[$name] = [string]$saved.$name } }
     }
     return $state
 }
@@ -641,7 +641,10 @@ function Invoke-Report {
     $file = Join-Path $ReportLogs 'Report.json'
     $written = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
     # Rien n'a bougé depuis le dernier rapport, déjà remis : il est refait toutes les six heures au plus tôt.
-    if (($Trigger -eq 'Task') -and $written -and ($stamp -eq $state.Stamp) -and (((Get-Date).ToUniversalTime() - $written.LastWriteTimeUtc).TotalHours -lt 6) -and ((-not $ReportOptions.Folder) -or ($state.Sent -eq $stamp))) { return 0 }
+    if (($Trigger -eq 'Task') -and $written -and ($stamp -eq $state.Stamp) -and (((Get-Date).ToUniversalTime() - $written.LastWriteTimeUtc).TotalHours -lt 6) -and ((-not $ReportOptions.Folder) -or ($state.Sent -eq $stamp))) {
+        if ($state.Final) { Unregister-ReportTask }
+        return 0
+    }
 
     $report = New-Report -State $state -Trigger $Trigger
     $text = ConvertTo-Json -InputObject $report -Depth 6
@@ -655,6 +658,7 @@ function Invoke-Report {
         $delivered = [bool](Send-ReportToFolder -Text $text -Report $report -State $state)
         if ($delivered) { $state.Sent = $stamp }
     }
+    $state.Final = $(if ($delivered -and $script:ReportSettled -and (-not $script:ReportUnfinished) -and (-not $ReportOptions.EveryStartup)) { $stamp } else { '' })
     Save-ReportState -State $state
 
     if ($Trigger -eq 'Snapin') {
@@ -668,7 +672,7 @@ function Invoke-Report {
     }
 
     if ($Trigger -eq 'Task') {
-        if (($delivered -and $script:ReportSettled -and (-not $script:ReportUnfinished) -and (-not $ReportOptions.EveryStartup)) -or (($age -gt 31) -and (-not $ReportOptions.EveryStartup))) { Unregister-ReportTask }
+        if ($state.Final -or (($age -gt 31) -and (-not $ReportOptions.EveryStartup))) { Unregister-ReportTask }
     }
     if ($Trigger -eq 'Request') { [Console]::Out.WriteLine((Get-ReportLine -Report $report)) }
     return 0

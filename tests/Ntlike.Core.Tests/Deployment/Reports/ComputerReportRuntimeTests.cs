@@ -237,6 +237,20 @@ public class ComputerReportRuntimeTests
         Assert.False(computer.TaskRegistered);
     }
 
+    /// <summary>Tout est fini dès la post-installation : la tâche s'en va à son premier passage, sans refaire le rapport.</summary>
+    [UnixPowerShellFact]
+    public void Task_LeavesAtOnce_WhenNothingIsExpected()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0);
+        computer.Run("Register");
+        Assert.Equal(ComputerVerdict.Right, computer.Report().Verdict);
+        Assert.True(computer.TaskRegistered);
+
+        Assert.Equal("PostSetup", computer.Report("Task").Trigger);
+        Assert.False(computer.TaskRegistered);
+    }
+
     [UnixPowerShellFact]
     public void Task_StaysWhenAskedAtEveryStartup()
     {

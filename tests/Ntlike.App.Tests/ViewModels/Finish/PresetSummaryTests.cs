@@ -104,6 +104,7 @@ public class PresetSummaryTests
         ["Unattend.AutoLogon.Enabled"] = "fichier de réponses",
         ["Additions.Proxy.Exceptions"] = "proxy",
         ["Domain.LocalAdministrators"] = "jonction au domaine",
+        ["PostSetup.Report.IgnoredDevices"] = "rapport de chaque ordinateur",
         ["Deployment.Fog.Publish.Groups"] = "publication sur le serveur",
         ["Deployment.Fog.Registration.Groups"] = "inscription automatique",
         ["Deployment.Fog.Registration.Plugin.Images"] = "extension d'inscription",

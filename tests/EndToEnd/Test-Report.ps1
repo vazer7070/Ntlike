@@ -90,7 +90,7 @@ try {
     Confirm-That 'Version et révision' { if ("$($report.image.version)".EndsWith("$($version.CurrentBuildNumber).$($version.UBR)")) { $true } else { $report.image.version } } $report.image.version
     Confirm-Equal 'Domaine' $info.CsPartOfDomain $report.domain.joined
     Confirm-Equal 'Démarrage UEFI' ("$($info.BiosFirmwareType)" -eq 'Uefi') $report.start.uefi
-    $macs = @(Get-NetAdapter -Physical | Where-Object MacAddress | ForEach-Object { $_.MacAddress -replace '-', ':' })
+    $macs = @(Get-NetAdapter -Physical | Where-Object MacAddress | ForEach-Object { $_.MacAddress -replace '-' })
     Confirm-That 'Adresses des cartes réseau' { $missing = @($macs | Where-Object { $_ -notin @($report.computer.addresses) }); if ($missing) { "absentes : $($missing -join ', ')" } else { $true } } ($macs -join ', ')
     $volume = Get-Volume -DriveLetter $env:SystemDrive[0]
     Confirm-That 'Place du disque' { [Math]::Abs([double]$report.disk.free - $volume.SizeRemaining) -lt 2GB -and [Math]::Abs([double]$report.disk.size - $volume.Size) -lt 1GB } ('{0:N1} Go libres' -f ($report.disk.free / 1GB))
