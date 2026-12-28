@@ -20,6 +20,8 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Chocolatey pendant l'installation | coupé par un redémarrage de Windows ; corrigé depuis, correction non essayée |
 | Commandes de première session du fichier de réponses | perdues ; corrigé depuis, correction non essayée |
 | Suppression du fichier de réponses en fin d'installation | jusqu'à une heure après la première session ; immédiate depuis, non essayé |
+| Lancement avec une clé du constructeur, reprise après une coupure de courant | non essayés sur un vrai poste |
+| Cartes réseau, proxy et lecteurs réseau | essayés avec des commandes simulées seulement |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
 construire d'abord une image, et l'installer dans une machine virtuelle.
@@ -71,7 +73,10 @@ Seul l'import dans WDS a été essayé. Le démarrage d'iPXE par WDS pour instal
 | Chocolatey | Pas de téléchargement pendant la construction : le poste a besoin d'Internet. |
 | winget | Microsoft ne prend pas en charge `winget.exe` sous le compte SYSTEM. Certains paquets échouent ; choisir alors **Première ouverture de session**, ou le fichier MSI. |
 | Stratégies de groupe | Les Préférences d'une GPO ne sont pas reprises. |
-| Clé OEM | Hors édition Entreprise, un Windows 10 ou 11 installé avec une clé du constructeur n'exécute pas `SetupComplete.cmd` : logiciels et scripts prévus avant la première session ne s'exécutent pas. |
+| Clé du constructeur (OEM) | Hors éditions Entreprise et Server, Windows ignore `SetupComplete.cmd`. Garder **Lancement** à **Automatique** ; avec **SetupComplete.cmd**, les logiciels et scripts prévus avant la première session ne s'exécutent pas. |
+| Lancement automatique | Au premier démarrage, un événement 7000 ou 7009 peut paraître une fois dans le journal Système : le service NTLikeLaunch crée la tâche de lancement puis s'efface. |
+| Type de réseau d'une carte | Posé seulement si la carte est reliée pendant la post-installation. |
+| Lecteurs réseau | Une fenêtre de PowerShell peut paraître un instant à l'ouverture de session. |
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |
 | Wi-Fi | Le profil n'est ajouté que si le poste a une carte Wi-Fi. |
 | Kit réseau | Un seul disque, effacé en entier. BitLocker n'est pas activé. |
@@ -120,7 +125,9 @@ NTLike n'écrit aucun secret dans ses journaux. **Oublier les mots de passe sais
 
 - Les arguments secrets d'un installateur se voient dans la liste des processus du poste pendant l'installation.
 - Pour chaque utilisateur, un script ou des arguments secrets sont lisibles par tous les utilisateurs du poste.
-- Une stratégie de journalisation des blocs de script PowerShell écrit les secrets dans le journal d'événements.
+- Le mot de passe d'un compte commun de lecteur réseau peut être retrouvé par tout utilisateur du poste.
+- Une stratégie de journalisation des blocs de script PowerShell écrit dans le journal d'événements le texte des scripts qui contiennent un secret :
+  NTLike le signale sans l'effacer.
 - Un poste arrêté avant la fin de l'installation garde ses secrets : l'effacer.
 
 Utiliser des comptes limités : jonction seule, lecture seule du partage, jeton FOG à durée courte. Changer leur mot de passe après un déploiement.

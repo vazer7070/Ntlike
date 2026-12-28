@@ -49,6 +49,7 @@ ntlike wds scripts poste.ntlike.json -o wds
 - WDS n'accepte que des `.wim` : NTLike exporte d'abord une image `.esd` ou `.swm`.
 - Le partage REMINST de WDS est lisible par tout utilisateur du domaine. Un fichier de réponses qui contient des mots de passe n'est joint
   qu'avec **Même s'il contient des mots de passe**.
+- Les cartes réseau du preset sont réglées sur le poste installé, pas dans le fichier de réponses du client WDS.
 - Un import complet a pris 21 minutes sur un serveur d'essai (Windows 11 Entreprise).
 
 ## Gérer le serveur
