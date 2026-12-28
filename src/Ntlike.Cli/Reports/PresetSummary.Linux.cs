@@ -269,9 +269,9 @@ internal static partial class PresetSummary
     {
         yield return Statement(options.Password is not null, "Menu de démarrage protégé par un mot de passe");
         yield return Value("Fond du menu", options.Background);
-        yield return Value("Thème du menu", options.MenuTheme);
+        yield return Value("Thème GRUB", options.MenuTheme);
         yield return Value("Logo de l'écran de démarrage", options.Logo);
-        yield return Value("Thème de l'écran de démarrage", options.SplashTheme);
+        yield return Value("Thème Plymouth", options.SplashTheme);
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeDesktop(LinuxDesktopOptions options)

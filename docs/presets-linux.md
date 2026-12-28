@@ -915,7 +915,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LSEC-106` | Erreur | Destination d'une règle invalide. |
 | `NTL-LSEC-107` | Erreur | Origine et destination de familles différentes (IPv4 et IPv6). |
 | `NTL-LSEC-108` | Avertissement | Sorties à refuser alors que le pare-feu n'est pas activé. |
-| `NTL-LSEC-109` | Avertissement | Le pare-feu ferme en sortie ce dont le preset a besoin : DNS, heure, domaine, dépôts, FOG, partages, imprimantes, proxy. |
+| `NTL-LSEC-109` | Avertissement | Le pare-feu ferme en sortie ce dont le preset a besoin : DNS, heure, domaine ou annuaire, abonnement, dépôts, FOG, partages, imprimantes, proxy. |
 | `NTL-LSEC-110` | Erreur | Port SSH invalide. |
 | `NTL-LSEC-111` | Erreur | Utilisateur ou groupe SSH invalide. |
 | `NTL-LSEC-112` | Avertissement | SSH sans mot de passe, et aucun compte n'a de clé, ni `root` s'il peut entrer. |

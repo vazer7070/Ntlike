@@ -204,6 +204,45 @@ public sealed class LinuxBootTests
         Assert.False(Directory.Exists(trial.In("/etc/grub.d")));
     }
 
+    /// <summary>Le GRUB signé de Fedora n'a pas « background_image » : la fonction de ce nom montre l'image par un thème.</summary>
+    [NonWindowsFact]
+    public void The_background_is_also_a_theme()
+    {
+        using var trial = new LinuxStepTrial().WithFile("/usr/share/pixmaps/fond.jpg", string.Empty);
+        File.WriteAllBytes(trial.In("/usr/share/pixmaps/fond.jpg"), Convert.FromBase64String(Simple));
+        trial.InRoot(Tools, "ntl_boot_menu fond /usr/share/pixmaps/fond.jpg", hasTarget: true);
+
+        Assert.Equal(Convert.FromBase64String(Simple), File.ReadAllBytes(trial.In("/usr/share/ntlike/boot/background.jpg")));
+        Assert.Contains("desktop-image: \"background.jpg\"\n", trial.Read("/usr/share/ntlike/boot/background.txt"), StringComparison.Ordinal);
+        Assert.Contains("  width = 80%\n", trial.Read("/usr/share/ntlike/boot/background.txt"), StringComparison.Ordinal);
+        var script = trial.Read("/etc/grub.d/06_ntlike");
+        Assert.True(script.IndexOf("function background_image {", StringComparison.Ordinal) < script.IndexOf("background_image -m stretch", StringComparison.Ordinal));
+        Assert.Contains("set theme=\\$prefix/ntlike/background.txt\n", script, StringComparison.Ordinal);
+    }
+
+    [NonWindowsFact]
+    public void Systemd_boot_shows_no_picture()
+    {
+        using var trial = new LinuxStepTrial().WithFile("/efi/loader/loader.conf", "timeout 3\n").WithFile("/fond.png", "x");
+        var text = trial.InRoot(Tools + "\nntl_boot_grub() { :; }", "ntl_boot_menu fond /fond.png", hasTarget: true);
+
+        Assert.Contains("##ntlike warning Images du menu non posées", text, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(trial.In("/usr/share/ntlike/boot")));
+    }
+
+    /// <summary>GRUB lit le clavier en QWERTY.</summary>
+    [NonWindowsFact]
+    public void A_password_that_cannot_be_typed_in_grub_is_said()
+    {
+        foreach (var (password, isSaid) in new[] { ("Sesame 42~!", false), ("Sésame", true) })
+        {
+            using var trial = new LinuxStepTrial();
+            var text = trial.InRoot(Tools, $"BOOT_PASSWORD='{password}'; ntl_boot_password", hasTarget: true);
+            Assert.Equal(isSaid, text.Contains("##ntlike warning Mot de passe du menu avec un caractère", StringComparison.Ordinal));
+            Assert.DoesNotContain(password, text, StringComparison.Ordinal);
+        }
+    }
+
     private const string Tools = """
         ntl_boot_hash() { printf grub.pbkdf2.sha512.1.AA.BB; }
         ntl_boot_grub() { echo grub-mkconfig; }
