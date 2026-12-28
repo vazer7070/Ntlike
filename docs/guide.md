@@ -96,9 +96,18 @@ Retirer, désactiver, ou créer des tâches. **Importer (.xml)…** reprend une 
 
 ![Mises à jour](images/mises-a-jour.png)
 
-- **Paquets** : fichiers `.msu` et `.cab`, rangés dans le bon ordre.
+- **Paquets** : fichiers `.msu` et `.cab`, rangés dans le bon ordre. **Éditions** réserve une mise à jour à un index (`6`) ou à un identifiant
+  (`Enterprise*`) ; vide : toutes.
 - **En ligne** : **Mises à jour de la source** cherche les dernières pour l'image ouverte ; la recherche accepte un numéro de KB ou un
-  identifiant matériel. **Télécharger et ajouter** les fige dans le preset. **À chaque construction** cherche les nouvelles à chaque fois.
+  identifiant matériel. **Télécharger et ajouter** les fige dans le preset. **À chaque construction** cherche les nouvelles à chaque fois, une
+  fois par version de Windows si la source en réunit plusieurs.
+- **Composants** : Microsoft Defender à jour dans l'image ou au premier démarrage ; winget, Terminal, Windows App Runtime, PowerShell 7 ou WSL dans leur
+  dernière version.
+
+Une mise à jour que l'image contient déjà est passée. À la fin, le rapport liste les mises à jour de chaque image et nomme celles qui manquent.
+
+**Garder l'image une fois mise à jour** : la construction suivante repart de l'édition gardée si la source, les retraits, les mises à jour et les
+pilotes n'ont pas changé. `ntlike updates cache` montre la place occupée ; **Vider** la libère.
 
 Chaque fichier est contrôlé avec l'empreinte de Microsoft. **Mises à jour définitives (/ResetBase)** réduit l'image, sans désinstallation possible
 ensuite. [Référence](presets.md#updatesonline--mises-à-jour-en-ligne).
@@ -235,6 +244,10 @@ Les mots de passe sont effacés du poste dès qu'ils ne servent plus. Ce qui res
 Sur un poste déployé à partir d'une image capturée avec le kit FOG, ce journal est `CloneSetup.log`.
 
 Journaux du poste : `C:\Windows\Logs\NTLike`.
+
+**Options**, **Rapport de chaque ordinateur** : à la fin du premier démarrage, l'ordinateur note son image, son nom, son domaine, ses pilotes manquants, ses
+logiciels et ses erreurs, avec un verdict. Le rapport part par FOG, dans un dossier partagé, ou reste dans `C:\Windows\Logs\NTLike\Report.json`.
+[Lire les rapports](fog.md#rapports).
 
 ### Commandes
 

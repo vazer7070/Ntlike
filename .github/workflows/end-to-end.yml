@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; disques : choix du disque cible, avec deux disques ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; disques : choix du disque cible, avec deux disques ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, disques, fog, linux, inventaire, machine]
+        options: [complet, installation, retraits, correctifs, disques, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -205,6 +205,43 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rapport-essai-retraits
+          path: D:\ntlike\rapport
+          retention-days: 14
+
+  correctifs:
+    name: Mises à jour de l'image
+    if: inputs.mode == 'correctifs'
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      - name: Image
+        shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          . ./tests/EndToEnd/Common.ps1
+          Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
+      - name: Mises à jour
+        shell: pwsh
+        env:
+          VARIANTE: ${{ inputs.variante }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $kinds = if ($env:VARIANTE -eq 'leger') { @('dotNet') } else { 'dotNet', 'safeOS', 'cumulative' }
+          ./tests/EndToEnd/Test-Updates.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-maj -ReportDirectory D:\ntlike\rapport -Download $kinds -Defender
+          exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-essai-correctifs
           path: D:\ntlike\rapport
           retention-days: 14
 

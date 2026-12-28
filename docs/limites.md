@@ -25,6 +25,8 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Choix du disque par une règle, dans le fichier de réponses (28 décembre 2026) | réussi, 7 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et deux disques, rien d'effacé, disque demandé. Ajoutés depuis et simulés seulement : partitions lues par `diskpart`, édition trouvée d'après la clé |
 | Disque occupé, partitions gardées, NVMe ou USB, démarrage en BIOS ou par une clé USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
+| Rapport de chaque ordinateur | réussi avec un serveur FOG 1.8.1 et son agent sous Linux ; jamais sur un vrai Windows, avec l'ancien client FOG ni sur un partage de domaine |
+| Mises à jour déjà présentes, second passage, Defender, composants de Microsoft, `/ResetBase` au premier démarrage | essayés avec un DISM et un catalogue simulés |
 | Nom de repli **Aucun**, compte préparé par WDS, nom avec `{RANDOM}` : attente, tâche planifiée, contrôle du compte ordinateur | essayés avec un Windows et un annuaire simulés |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
@@ -144,6 +146,10 @@ Essais du 22 au 28 décembre 2026.
 | Fonction protégée | Garde ce que NTLike connaît et les dépendances déclarées par Windows ; un logiciel peut avoir d'autres besoins. Sans image ouverte, les services requis et leurs fichiers ne sont connus qu'à la construction. |
 | Retraits et mises à jour | Une fois Windows installé, une mise à jour peut ramener des fichiers, applications système, tâches ou services retirés. |
 | Taille d'une capacité ou d'une fonctionnalité | Celle d'une capacité n'apparaît que si ses paquets la déclarent ; celle d'une fonctionnalité n'est pas connue. |
+| Support étendu (ESU) | Les mises à jour de Windows 10 postérieures au 14 octobre 2025 ne s'intègrent pas à une image : la dernière qui s'intègre est utilisée. Les éditions LTSC ont leurs propres dates. |
+| Mise à jour déjà présente | Certains paquets de Windows 11 24H2 et suivants ne s'ouvrent pas sans DISM : leur numéro KB ou leur révision décide. Un script exporté ne fait pas ce contrôle. |
+| `/ResetBase` au premier démarrage | Le nettoyage commence dix minutes après l'ouverture de session. Ne pas éteindre ni capturer le poste avant la fin (`ResetBase.log`). |
+| Rapport de chaque ordinateur | FOG garde 4 096 octets par snapin : le rapport qu'il reçoit est raccourci, le rapport complet reste sur l'ordinateur et dans le dossier partagé. L'ordinateur écrit dans ce dossier avec son propre compte ; sans domaine, le partage doit accepter les anonymes. Une image Linux n'envoie son rapport que par FOG. |
 | Avancement | Compté en étapes, pas en temps : l'export de l'image ou l'ISO peuvent sembler arrêtés. |
 | Chocolatey | Pas de téléchargement pendant la construction : le poste a besoin d'Internet. |
 | winget | Microsoft ne prend pas en charge `winget.exe` sous le compte SYSTEM. Certains paquets échouent ; choisir alors **Première ouverture de session**, ou le fichier MSI. |
