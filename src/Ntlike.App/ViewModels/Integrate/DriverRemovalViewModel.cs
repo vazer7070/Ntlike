@@ -167,13 +167,13 @@ public sealed partial class DriverRemovalViewModel : ObservableObject
 
     private void Apply(IReadOnlyList<ContentRow> rows, RowAction action)
     {
-        if (action == RowAction.Remove && !Confirm(rows.Where(r => r.Risk is not null && r.IsRemoved != true).ToList()))
+        // La case d'un pilote que rien ne retirera annule la demande.
+        var withdraws = rows.All(r => r.IsOverruled);
+        if (action == RowAction.Remove && !withdraws && !Confirm(rows.Where(r => r.Risk is not null && r.IsRemoved != true).ToList()))
         {
             return;
         }
 
-        // La case d'un pilote que rien ne retirera annule la demande.
-        var withdraws = rows.All(r => r.IsOverruled);
         foreach (var row in rows)
         {
             if (action == RowAction.Remove && !withdraws)

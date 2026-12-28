@@ -147,7 +147,7 @@ public sealed class VerifyProtectionsActionTests : IDisposable
         var report = await (last with { MountDirectory = Image, Layout = Layout }).VerifyAsync(_files, null, _dism, CancellationToken.None);
 
         Assert.Equal(["Chaine", @"Windows\System32\chaine.dll"], report!.Functions[0].Kept);
-        Assert.Equal(@"Conservé pour l'impression : Chaine, Windows\System32\chaine.dll.", VerifyProtectionsAction.Describe(report).First().Line);
+        Assert.Equal("Conservé pour l'impression : Chaine, chaine.dll.", VerifyProtectionsAction.Describe(report).First().Line);
     }
 
     /// <summary>Sans le fichier d'un de ses services, la fonction est incomplète, que le service soit encore là ou non.</summary>

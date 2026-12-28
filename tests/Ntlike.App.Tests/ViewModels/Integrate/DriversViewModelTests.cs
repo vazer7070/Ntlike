@@ -475,24 +475,24 @@ public class DriversViewModelTests
         host.WithMountedImage();
         var page = Page(host);
         await page.OnActivatedAsync();
-        var printer = page.Inbox.List.Find("prnms003.inf")!;
-        var bluetooth = page.Inbox.List.Find("bth.inf")!;
-        Assert.Equal((RowChoice.Kept, "Conservé pour l'impression"), (printer.Choice, printer.ChoiceText));
-        Assert.Equal("À retirer", bluetooth.ChoiceText);
+        ContentRow Printer() => page.Inbox.List.Find("prnms003.inf")!;
+        ContentRow Bluetooth() => page.Inbox.List.Find("bth.inf")!;
+        Assert.Equal((RowChoice.Kept, "Conservé pour l'impression"), (Printer().Choice, Printer().ChoiceText));
+        Assert.Equal("À retirer", Bluetooth().ChoiceText);
         Assert.EndsWith(", 1 à retirer", page.Inbox.Summary, StringComparison.Ordinal);
 
         // Le niveau et les protections se règlent sur une autre page.
         preset.Components.Protect.Clear();
         preset.Components.Level = RemovalLevel.Native;
         await page.OnActivatedAsync();
-        Assert.Equal((RowChoice.None, "Exclu : natif"), (printer.Choice, printer.ChoiceText));
+        Assert.Equal((RowChoice.None, "Exclu : natif"), (Printer().Choice, Printer().ChoiceText));
         Assert.DoesNotContain("à retirer", page.Inbox.Summary, StringComparison.Ordinal);
 
-        bluetooth.IsRemoved = true;
+        Bluetooth().IsRemoved = true;
         Assert.Equal(["prnms*.inf"], preset.Drivers.RemoveInboxDrivers);
         preset.Components.Level = RemovalLevel.Unlimited;
         await page.OnActivatedAsync();
-        Assert.Equal("À retirer", printer.ChoiceText);
+        Assert.Equal("À retirer", Printer().ChoiceText);
     });
 
     private static List<ImageDriverInfo> InboxDrivers() =>
