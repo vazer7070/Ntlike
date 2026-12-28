@@ -279,7 +279,7 @@ public sealed partial class LinuxNetworkModule : LinuxModule
     /// que le réseau annonce.
     /// </summary>
     internal static bool IsLocalDomain(LinuxOptions options) =>
-        options.Domain.Enabled && IsLocal(options.Domain.Domain) && Clean(options.Domain.DnsServers).Count + Clean(options.Network.DnsServers).Count == 0;
+        options.Domain.Enabled && IsLocal(options.Domain.DnsDomain) && Clean(options.Domain.DnsServers).Count + Clean(options.Network.DnsServers).Count == 0;
 
     private static bool IsLocal(string name) => name.Trim().TrimEnd('.') is var text && (text.Equals("local", StringComparison.OrdinalIgnoreCase) || text.EndsWith(".local", StringComparison.OrdinalIgnoreCase));
 
@@ -293,7 +293,7 @@ public sealed partial class LinuxNetworkModule : LinuxModule
         var domains = Clean(network.DnsServers).Count > 0 ? [] : Clean(network.SearchDomains).Where(IsLocal).ToList();
         if (context.Target.Kind == LinuxTargetKind.Installed && IsLocalDomain(context.Options))
         {
-            domains.Add(context.Options.Domain.Domain.Trim().TrimEnd('.').ToLowerInvariant());
+            domains.Add(context.Options.Domain.DnsDomain.Trim().TrimEnd('.').ToLowerInvariant());
         }
 
         return domains.Count == 0

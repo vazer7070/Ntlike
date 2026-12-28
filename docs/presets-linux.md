@@ -337,38 +337,53 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `permissions[].owner` | Propriétaire et groupe ; null = inchangés. |
 | `permissions[].recursive` | S'applique aussi à tout le contenu du dossier. |
 
-#### `linux.domain` : jonction à un domaine
+#### `linux.domain` : jonction à un domaine, ou comptes d'un annuaire
 
 | Propriété | Rôle |
 |---|---|
 | `enabled` | Pris en compte. |
-| `domain` | Domaine (`exemple.local`). |
-| `netbiosDomain` | Nom court du domaine (`EXEMPLE`) ; null = demandé au contrôleur. |
+| `directory` | Annuaire : `activeDirectory` (par défaut), `freeIpa` (FreeIPA, Red Hat IdM), `ldap` (annuaire LDAP, sans jonction). |
+| `domain` | Domaine (`exemple.local`) ; facultatif pour `ldap` quand `ldap.searchBase` le donne. |
+| `netbiosDomain` | Nom court du domaine (`EXEMPLE`) ; null = demandé au contrôleur. Active Directory. |
+| `realm` | Domaine Kerberos de FreeIPA, ou de `ldap` avec `ldap.signIn` à `kerberos` ; null = le domaine en majuscules. |
+| `certificateAuthority` | Certificat de l'autorité de FreeIPA ou de LDAP (PEM, DER ou PKCS #7) ; null = celui que donne FreeIPA, ou les autorités du système. |
+| `ldap.servers` | Serveurs LDAP, du préféré au dernier : `ldap1.exemple.local`, `ldap://ldap1:389`, `ldaps://ldap1` ; vide = trouvés par le DNS du domaine (`_ldap._tcp`). |
+| `ldap.searchBase` | Base de recherche (`dc=exemple,dc=local`) ; null = d'après le domaine. |
+| `ldap.schema` | Disposition des comptes et des groupes : `rfc2307` (membres par leur nom, `memberUid` ; par défaut), `rfc2307bis` (membres par leur entrée, `member`), `activeDirectory`. |
+| `ldap.startTls` | Chiffre les connexions `ldap://` par StartTLS ; par défaut `true`. |
+| `ldap.verifyCertificate` | Refuse un serveur dont le certificat n'est pas valable ; par défaut `true`. |
+| `ldap.signIn` | Qui vérifie les mots de passe : `ldap` (l'annuaire ; par défaut), `kerberos` (le domaine `realm`). |
+| `ldap.kerberosServer` | Serveur Kerberos ; null = trouvé par le DNS. |
+| `ldap.accessFilter` | Filtre LDAP des comptes acceptés (`(memberOf=cn=postes,ou=groups,dc=exemple,dc=local)`), quand `allow` est vide. |
 | `method` | Moyen de joindre le domaine : `account` (avec un compte du domaine ; par défaut), `oneTimePassword` (avec le mot de passe à usage unique d'un ordinateur déjà créé dans l'annuaire), `keytab` (hors ligne : fichier de clés (`.keytab`) ou fichier de `djoin /provision`). |
 | `when` | Quand le domaine est joint, sauf pour `keytab` : `firstBoot` (au premier démarrage de chaque poste ; par défaut), `install` (à la fin de l'installation), `build` (à la construction, pour un seul poste au nom fixe : l'image ne reçoit que les clés de l'ordinateur). |
-| `account` | Compte autorisé à joindre des ordinateurs. |
-| `password` | Son mot de passe, ou le mot de passe à usage unique (vide : celui d'un compte ordinateur réinitialisé). |
+| `account` | Compte autorisé à joindre des ordinateurs. Pour `ldap`, nom complet du compte de lecture (`cn=lecture,dc=exemple,dc=local`) ; null = lecture anonyme. |
+| `password` | Son mot de passe, ou le mot de passe à usage unique (vide : celui d'un compte ordinateur réinitialisé d'Active Directory). |
 | `keytabFile` | Fichier de clés de l'ordinateur ou fichier de `djoin`, pour `keytab`. |
 | `keepPassword` | Garde toujours le mot de passe de l'ordinateur : la même image peut être redéployée sur le même poste. |
-| `organizationalUnit` | Unité d'organisation (`OU=Postes,DC=exemple,DC=local`). |
-| `server` | Contrôleur de domaine à joindre ; null = trouvé par le DNS. |
+| `organizationalUnit` | Unité d'organisation (`OU=Postes,DC=exemple,DC=local`). Active Directory. |
+| `server` | Contrôleur de domaine ou serveur FreeIPA à joindre ; null = trouvé par le DNS. |
 | `dnsServers` | Serveurs DNS du domaine, si le réseau ne les donne pas. |
-| `client` | Service qui relie le poste au domaine : `sssd` (SSSD ; par défaut), `winbind` (winbind, de Samba). |
+| `client` | Service qui relie le poste au domaine : `sssd` (SSSD ; par défaut), `winbind` (winbind, de Samba, pour Active Directory seulement). |
 | `installPackages` | Ajoute depuis les dépôts les paquets nécessaires ; par défaut `true`. |
 | `allow` | Utilisateurs et groupes (`@groupe`) qui peuvent ouvrir une session ; vide = tous. |
 | `administrators` | Utilisateurs et groupes (`@groupe`) du domaine qui administrent le poste. |
 | `passwordlessSudo` | Ils administrent sans saisir de mot de passe. |
 | `shortNames` | Noms d'utilisateurs sans le domaine (`dupont` et non `dupont@exemple.local`) ; par défaut `true`. |
 | `createHomes` | Crée le dossier personnel à la première ouverture de session ; par défaut `true`. |
-| `homeFolder` | Dossier personnel, avec `%u` (utilisateur) et `%d` (domaine) ; null = `/home/%u`, ou `/home/%u@%d` avec les noms complets. |
-| `shell` | Interpréteur de commandes ; null = `/bin/bash`. |
+| `homeFolder` | Dossier personnel, avec `%u` (utilisateur) et `%d` (domaine) ; null = `/home/%u`, ou `/home/%u@%d` avec les noms complets. Avec FreeIPA et LDAP, il remplace celui de l'annuaire. |
+| `shell` | Interpréteur de commandes ; null = `/bin/bash`. Avec FreeIPA et LDAP, il remplace celui de l'annuaire. |
 | `offlineLogin` | Ouvre les sessions déjà ouvertes une fois quand le domaine est injoignable ; par défaut `true`. |
 | `directoryIds` | Prend les numéros d'utilisateurs et de groupes de l'annuaire (`uidNumber`, `gidNumber`) au lieu de les calculer. |
+| `sudoRules` | Applique les règles sudo de FreeIPA ou de LDAP ; par défaut `true`. |
+| `sshKeys` | Accepte dans SSH les clés publiques de FreeIPA ou de LDAP (`sshPublicKey`) ; par défaut `true`. |
+| `automountLocation` | Emplacement FreeIPA dont le poste monte les dossiers (`default`) ; null = aucun. |
+| `forceJoin` | Inscrit dans FreeIPA un poste qui y est déjà, après un redéploiement ; par défaut `true`. |
 | `groupPolicyAccess` | Applique les stratégies de groupe d'accès de Windows (SSSD). |
 | `dynamicDns` | Le poste inscrit son adresse dans le DNS du domaine ; par défaut `true`. |
-| `timeFromDomain` | Prend l'heure des contrôleurs de domaine, sauf si `linux.identity.timeServers` en nomme d'autres ; par défaut `true`. |
+| `timeFromDomain` | Prend l'heure des contrôleurs de domaine, ou des serveurs de temps que FreeIPA annonce dans le DNS, sauf si `linux.identity.timeServers` en nomme d'autres ; par défaut `true`. |
 | `extraLines` | Lignes ajoutées à `sssd.conf` (section du domaine) ou à `smb.conf` (`[global]`) ; une ligne `[section]` en ouvre une autre. |
-| `joinArguments` | Arguments ajoutés à la commande de jonction (`--use-ldaps` pour adcli). |
+| `joinArguments` | Arguments ajoutés à la commande de jonction (`--use-ldaps` pour adcli, `--ssh-trust-dns` pour ipa-client-install). |
 | `retryCount` | Nombre de tentatives quand le domaine ne répond pas ; par défaut `10`. |
 | `retryDelaySeconds` | Secondes entre deux tentatives ; par défaut `30`. |
 
@@ -658,6 +673,17 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LDOM-122` | Avertissement | Nom tiré au hasard et jonction à la fin de l'installation. |
 | `NTL-LDOM-123` | Avertissement | Nom d'ordinateur de plus de 15 caractères. |
 | `NTL-LDOM-124` | Avertissement | Mot de passe à usage unique avec winbind. |
+| `NTL-LDOM-125` | Avertissement | Client FreeIPA absent des dépôts officiels du système. |
+| `NTL-LDOM-126` | Erreur | Base de recherche LDAP invalide. |
+| `NTL-LDOM-127` | Erreur | Serveur LDAP invalide. |
+| `NTL-LDOM-128` | Avertissement | Annuaire LDAP lu en clair, avec le mot de passe du compte de lecture s'il y en a un. |
+| `NTL-LDOM-129` | Avertissement | Certificat du serveur LDAP non vérifié. |
+| `NTL-LDOM-130` | Avertissement | Compte de lecture sans mot de passe, ou l'inverse : lecture anonyme. |
+| `NTL-LDOM-131` | Erreur | Fichier avec une clé privée au lieu du certificat de l'autorité. |
+| `NTL-LDOM-132` | Avertissement | Compte de lecture sans son nom complet. |
+| `NTL-LDOM-133` | Avertissement | Filtre LDAP sans effet, ou parenthèse manquante. |
+| `NTL-LDOM-134` | Avertissement | Winbind sans effet avec FreeIPA et LDAP. |
+| `NTL-LDOM-135` | Erreur | Domaine Kerberos invalide. |
 | `NTL-LDSK-101` | Erreur | Environnement de bureau impossible. |
 | `NTL-LDSK-102` | Avertissement | Environnement installé et retiré. |
 | `NTL-LDSK-103` | Erreur | Session impossible. |

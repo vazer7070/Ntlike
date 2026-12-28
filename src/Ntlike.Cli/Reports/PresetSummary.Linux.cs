@@ -291,7 +291,40 @@ internal static partial class PresetSummary
             yield break;
         }
 
-        yield return Statement(true, $"Jonction au domaine {options.Domain} {(options.Method == LinuxDomainMethod.Keytab ? "hors ligne" : options.When switch
+        foreach (var group in options.Directory == LinuxDirectory.Ldap ? DescribeLdap(options) : DescribeJoin(options))
+        {
+            yield return group;
+        }
+
+        var isActiveDirectory = options.Directory == LinuxDirectory.ActiveDirectory;
+        var isJoined = options.Directory != LinuxDirectory.Ldap;
+        yield return List("Serveurs DNS", options.DnsServers);
+        yield return Statement(isActiveDirectory && options.Client == LinuxDomainClient.Winbind, "Service : Winbind");
+        yield return List("Sessions autorisées", options.Allow);
+        yield return List("Administrateurs du poste", options.Administrators);
+        yield return Statement(options.PasswordlessSudo, "Administration sans mot de passe");
+        yield return Statement(!options.ShortNames, "Noms d'utilisateurs avec le domaine");
+        yield return Value("Dossier personnel", options.HomeFolder);
+        yield return Statement(isActiveDirectory && options.GroupPolicyAccess, "Stratégies de groupe d'accès appliquées");
+        yield return Value("Nom court du domaine", isActiveDirectory ? options.NetbiosDomain : null);
+        yield return Value("Interpréteur de commandes", options.Shell);
+        yield return Statement(!options.OfflineLogin, "Sessions refusées hors connexion");
+        yield return Statement(!options.CreateHomes, "Dossiers personnels non créés");
+        yield return Statement(options.DirectoryIds && (isActiveDirectory || (!isJoined && options.Ldap.Schema == LinuxLdapSchema.ActiveDirectory)), "Numéros d'utilisateurs de l'annuaire");
+        yield return Statement(!isActiveDirectory && !options.SudoRules, "Règles sudo de l'annuaire ignorées");
+        yield return Statement(!isActiveDirectory && !options.SshKeys, "Clés SSH de l'annuaire ignorées");
+        yield return Statement(isJoined && !options.DynamicDns, "Adresse absente du DNS du domaine");
+        yield return Statement(isJoined && !options.TimeFromDomain, "Heure indépendante du domaine");
+        yield return Statement(isJoined && options.KeepPassword, "Mot de passe de l'ordinateur jamais changé");
+        yield return Statement(!options.InstallPackages, "Paquets du domaine non ajoutés");
+        yield return Statement(isJoined && !string.IsNullOrWhiteSpace(options.JoinArguments), "Arguments ajoutés à la jonction");
+        yield return Statement(options.ExtraLines.Count > 0, $"Lignes ajoutées à la configuration : {Number(options.ExtraLines.Count)}");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeJoin(LinuxDomainOptions options)
+    {
+        var isFreeIpa = options.Directory == LinuxDirectory.FreeIpa;
+        yield return Statement(true, $"Jonction au domaine {(isFreeIpa ? "FreeIPA " : null)}{options.Domain} {(options.Method == LinuxDomainMethod.Keytab ? "hors ligne" : options.When switch
         {
             LinuxDomainTime.Install => "à la fin de l'installation",
             LinuxDomainTime.Build => "à la construction",
@@ -299,27 +332,35 @@ internal static partial class PresetSummary
         })}");
         yield return Value("Compte", options.Method == LinuxDomainMethod.Account ? options.Account : options.Method == LinuxDomainMethod.OneTimePassword ? "mot de passe à usage unique" : null);
         yield return Value("Fichier", options.Method == LinuxDomainMethod.Keytab ? options.KeytabFile : null);
-        yield return Value("Unité d'organisation", options.OrganizationalUnit);
-        yield return Value("Contrôleur", options.Server);
-        yield return List("Serveurs DNS", options.DnsServers);
-        yield return Statement(options.Client == LinuxDomainClient.Winbind, "Service : Winbind");
-        yield return List("Sessions autorisées", options.Allow);
-        yield return List("Administrateurs du poste", options.Administrators);
-        yield return Statement(options.PasswordlessSudo, "Administration sans mot de passe");
-        yield return Statement(!options.ShortNames, "Noms d'utilisateurs avec le domaine");
-        yield return Value("Dossier personnel", options.HomeFolder);
-        yield return Statement(options.GroupPolicyAccess, "Stratégies de groupe d'accès appliquées");
-        yield return Value("Nom court du domaine", options.NetbiosDomain);
-        yield return Value("Interpréteur de commandes", options.Shell);
-        yield return Statement(!options.OfflineLogin, "Sessions refusées hors connexion");
-        yield return Statement(!options.CreateHomes, "Dossiers personnels non créés");
-        yield return Statement(options.DirectoryIds, "Numéros d'utilisateurs de l'annuaire");
-        yield return Statement(!options.DynamicDns, "Adresse absente du DNS du domaine");
-        yield return Statement(!options.TimeFromDomain, "Heure indépendante du domaine");
-        yield return Statement(options.KeepPassword, "Mot de passe de l'ordinateur jamais changé");
-        yield return Statement(!options.InstallPackages, "Paquets du domaine non ajoutés");
-        yield return Statement(!string.IsNullOrWhiteSpace(options.JoinArguments), "Arguments ajoutés à la jonction");
-        yield return Statement(options.ExtraLines.Count > 0, $"Lignes ajoutées à la configuration : {Number(options.ExtraLines.Count)}");
+        yield return Value("Unité d'organisation", isFreeIpa ? null : options.OrganizationalUnit);
+        yield return Value(isFreeIpa ? "Serveur" : "Contrôleur", options.Server);
+        if (!isFreeIpa)
+        {
+            yield break;
+        }
+
+        yield return Value("Domaine Kerberos", options.Realm);
+        yield return Value("Certificat de l'autorité", options.CertificateAuthority);
+        yield return Value("Dossiers montés", options.AutomountLocation);
+        yield return Statement(!options.ForceJoin, "Poste déjà inscrit refusé");
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeLdap(LinuxDomainOptions options)
+    {
+        var ldap = options.Ldap;
+        var isKerberos = ldap.SignIn == LinuxLdapSignIn.Kerberos;
+        yield return Statement(true, $"Comptes de l'annuaire LDAP {LinuxLdapDirectory.Name(options)}");
+        yield return List("Serveurs", ldap.Servers);
+        yield return Value("Base de recherche", LinuxLdapDirectory.SearchBase(options));
+        yield return Value("Schéma", ldap.Schema switch { LinuxLdapSchema.Rfc2307bis => "RFC 2307bis", LinuxLdapSchema.ActiveDirectory => "Active Directory", _ => null });
+        yield return Value("Compte de lecture", options.Account);
+        yield return Statement(LinuxLdapDirectory.IsClear(options), "Annuaire lu en clair");
+        yield return Statement(!ldap.VerifyCertificate, "Certificat du serveur non vérifié");
+        yield return Value("Certificat de l'autorité", options.CertificateAuthority);
+        yield return Statement(isKerberos, "Mots de passe vérifiés par Kerberos");
+        yield return Value("Domaine Kerberos", isKerberos ? options.Realm : null);
+        yield return Value("Serveur Kerberos", isKerberos ? ldap.KerberosServer : null);
+        yield return Value("Filtre des sessions", ldap.AccessFilter);
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribePrinters(IReadOnlyList<LinuxPrinterOptions> printers)

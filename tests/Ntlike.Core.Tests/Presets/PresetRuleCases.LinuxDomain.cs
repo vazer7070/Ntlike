@@ -25,6 +25,7 @@ internal sealed class LinuxDomainRuleCases : IRuleCaseSource
         ["LDOM-108 DNS"] = LinuxRuleCase.Of("NTL-LDOM-108", Error, "domain.dnsServers[0]", l => Join(l).DnsServers.Add("dc1.exemple.local")),
         ["LDOM-109 compte"] = LinuxRuleCase.Of("NTL-LDOM-109", Error, "domain.account", l => Join(l).Account = null),
         ["LDOM-110 mot de passe"] = LinuxRuleCase.Of("NTL-LDOM-110", Error, "domain.password", l => Join(l).Password = null),
+        ["LDOM-110 usage unique de FreeIPA"] = LinuxRuleCase.Of("NTL-LDOM-110", Error, "domain.password", l => (Ipa(l).Method, l.Domain.Password) = (LinuxDomainMethod.OneTimePassword, null)),
         ["LDOM-111 compte réinitialisé"] = LinuxRuleCase.Of("NTL-LDOM-111", Info, "domain.password", l => (Join(l).Method, l.Domain.Password) = (LinuxDomainMethod.OneTimePassword, null)),
         ["LDOM-112 clés"] = LinuxRuleCase.Of("NTL-LDOM-112", Error, "domain.keytabFile", l => Join(l).Method = LinuxDomainMethod.Keytab),
         ["LDOM-113 sans système"] = LinuxRuleCase.Of("NTL-LDOM-113", Warning, "domain.when", l => Join(l).When = LinuxDomainTime.Build, LinuxSamples.DebianInstaller()),
@@ -43,7 +44,35 @@ internal sealed class LinuxDomainRuleCases : IRuleCaseSource
         ["LDOM-122 nom au hasard"] = LinuxRuleCase.Of("NTL-LDOM-122", Warning, "identity.hostName", l => (Join(l).When, l.Identity.HostName) = (LinuxDomainTime.Install, "PC-{RAND:5}")),
         ["LDOM-123 nom long"] = LinuxRuleCase.Of("NTL-LDOM-123", Warning, "identity.hostName", l => { Join(l); l.Identity.HostName = "poste-de-comptabilite"; }),
         ["LDOM-124 winbind"] = LinuxRuleCase.Of("NTL-LDOM-124", Warning, "domain.client", l => (Join(l).Method, l.Domain.Client) = (LinuxDomainMethod.OneTimePassword, LinuxDomainClient.Winbind)),
+        ["LDOM-125 Arch"] = LinuxRuleCase.Of("NTL-LDOM-125", Warning, "domain.directory", l => Ipa(l), LinuxSamples.Arch()),
+        ["LDOM-125 openSUSE"] = LinuxRuleCase.Of("NTL-LDOM-125", Warning, "domain.directory", l => Ipa(l), LinuxSamples.Leap16()),
+        ["LDOM-126 base"] = LinuxRuleCase.Of("NTL-LDOM-126", Error, "domain.ldap.searchBase", l => Ldap(l).Ldap.SearchBase = "exemple"),
+        ["LDOM-127 serveur"] = LinuxRuleCase.Of("NTL-LDOM-127", Error, "domain.ldap.servers[0]", l => Ldap(l).Ldap.Servers[0] = "http://ldap1"),
+        ["LDOM-128 en clair"] = LinuxRuleCase.Of("NTL-LDOM-128", Warning, "domain.ldap.startTls", l => Ldap(l).Ldap.StartTls = false),
+        ["LDOM-129 certificat"] = LinuxRuleCase.Of("NTL-LDOM-129", Warning, "domain.ldap.verifyCertificate", l => Ldap(l).Ldap.VerifyCertificate = false),
+        ["LDOM-130 sans mot de passe"] = LinuxRuleCase.Of("NTL-LDOM-130", Warning, "domain.password", l => Ldap(l).Password = null),
+        ["LDOM-130 sans compte"] = LinuxRuleCase.Of("NTL-LDOM-130", Warning, "domain.account", l => Ldap(l).Account = null),
+        ["LDOM-131 clé privée"] = LinuxRuleCase.Of("NTL-LDOM-131", Error, "domain.certificateAuthority", l => Ipa(l).CertificateAuthority = "/ac/racine.pfx"),
+        ["LDOM-132 compte de lecture"] = LinuxRuleCase.Of("NTL-LDOM-132", Warning, "domain.account", l => Ldap(l).Account = "lecture"),
+        ["LDOM-133 filtre sans effet"] = LinuxRuleCase.Of("NTL-LDOM-133", Warning, "domain.ldap.accessFilter", l => { Ldap(l).Ldap.AccessFilter = "(uid=a*)"; l.Domain.Allow.Add("alice"); }),
+        ["LDOM-133 parenthèse"] = LinuxRuleCase.Of("NTL-LDOM-133", Warning, "domain.ldap.accessFilter", l => Ldap(l).Ldap.AccessFilter = "(|(uid=a*)(uid=b*)"),
+        ["LDOM-134 winbind"] = LinuxRuleCase.Of("NTL-LDOM-134", Warning, "domain.client", l => Ipa(l).Client = LinuxDomainClient.Winbind),
+        ["LDOM-135 domaine Kerberos"] = LinuxRuleCase.Of("NTL-LDOM-135", Error, "domain.realm", l => Ipa(l).Realm = "EXEMPLE LAN"),
     };
+
+    private static LinuxDomainOptions Ipa(LinuxOptions options)
+    {
+        Join(options).Directory = LinuxDirectory.FreeIpa;
+        return options.Domain;
+    }
+
+    private static LinuxDomainOptions Ldap(LinuxOptions options)
+    {
+        var domain = Join(options);
+        (domain.Directory, domain.Account) = (LinuxDirectory.Ldap, "cn=lecture,dc=exemple,dc=local");
+        domain.Ldap.Servers.Add("ldap1.exemple.local");
+        return domain;
+    }
 
     private static LinuxDomainOptions Join(LinuxOptions options)
     {

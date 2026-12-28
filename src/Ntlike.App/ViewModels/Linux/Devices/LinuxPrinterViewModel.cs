@@ -154,7 +154,7 @@ public sealed class LinuxPrinterViewModel : LinuxRowViewModel<LinuxPrinterOption
 
         var options = query.Sections.Linux;
         options.Printers = [.. linux.Printers.Select(NtlikeJson.Clone)];
-        options.Domain.Enabled = linux.Domain.Enabled;
+        options.Domain.Enabled = linux.Domain.HasKerberos;
         options.Security.Firewall = NtlikeJson.Clone(linux.Security.Firewall);
         return query with { ItemPath = FormattableString.Invariant($"linux.printers[{index}]") };
     }

@@ -267,7 +267,7 @@ public sealed partial class LinuxShareModule : LinuxModule
                 context.Error("NTL-LDEV-130", path + ".account", "Compte du partage manquant.");
             }
         }
-        else if (share.SignIn == LinuxShareSignIn.Kerberos && !context.Options.Domain.Enabled)
+        else if (share.SignIn == LinuxShareSignIn.Kerberos && !context.Options.Domain.HasKerberos)
         {
             context.Warn("NTL-LDEV-131", path + ".signIn", "Ticket Kerberos demandé sans jonction à un domaine.");
         }

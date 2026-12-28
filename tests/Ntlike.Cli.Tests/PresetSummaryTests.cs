@@ -4,6 +4,7 @@ using System.Text.Json;
 using Ntlike.Cli.Reports;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Devices;
+using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Linux.Settings;
@@ -57,7 +58,7 @@ public sealed class PresetSummaryTests
     private static readonly string[] LinuxDetails =
     [
         .. In("linux.kernel.signing", "certificateFile"),
-        .. In("linux.domain", "password retryCount retryDelaySeconds"),
+        .. In("linux.domain", "password retryCount retryDelaySeconds keytabFile automountLocation forceJoin"),
         .. In("linux.install", "partitions volumeGroup"),
         .. In("linux.output.archive.wsl", "name user askAccount systemd icon"),
     ];
@@ -124,6 +125,49 @@ public sealed class PresetSummaryTests
         Assert.DoesNotContain("alice", text, StringComparison.Ordinal);
         Assert.Contains("http://proxy.exemple.local:3128", text, StringComparison.Ordinal);
         Assert.Contains("https://miroir.exemple.local/ubuntu?a=b@c", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>FreeIPA et LDAP ne montrent que leurs réglages.</summary>
+    [Theory]
+    [InlineData(LinuxDirectory.FreeIpa, "realm certificateAuthority sudoRules sshKeys automountLocation forceJoin server when")]
+    [InlineData(LinuxDirectory.Ldap, "certificateAuthority sudoRules sshKeys account ldap.servers ldap.searchBase ldap.schema ldap.startTls ldap.verifyCertificate ldap.signIn ldap.accessFilter")]
+    public void Every_option_of_a_directory_appears(LinuxDirectory directory, string shown)
+    {
+        var silent = Options(PresetSystem.Linux).Where(o => Name(o).StartsWith("linux.domain.", StringComparison.Ordinal)).Where(o => !Changes(o)).Select(o => Name(o)["linux.domain.".Length..]).ToList();
+
+        Assert.Empty(shown.Split(' ').Intersect(silent));
+        Assert.Contains("groupPolicyAccess", silent);
+        Assert.Contains("netbiosDomain", silent);
+
+        bool Changes(PropertyInfo[] option)
+        {
+            Preset without = Create(), with = Create();
+            Set(with, option, Active(option[^1], new Preset(), option));
+            return JsonSerializer.Serialize(PresetSummary.Describe(without)) != JsonSerializer.Serialize(PresetSummary.Describe(with));
+        }
+
+        Preset Create()
+        {
+            var preset = new Preset { System = PresetSystem.Linux };
+            (preset.Linux.Domain.Enabled, preset.Linux.Domain.Directory, preset.Linux.Domain.Domain) = (true, directory, "exemple.lan");
+            return preset;
+        }
+    }
+
+    [Fact]
+    public void A_directory_is_described_in_a_few_lines()
+    {
+        var preset = new Preset { System = PresetSystem.Linux };
+        var domain = preset.Linux.Domain;
+        (domain.Enabled, domain.Directory, domain.Ldap.SearchBase) = (true, LinuxDirectory.Ldap, "dc=exemple,dc=lan");
+        (domain.Ldap.SignIn, domain.Ldap.KerberosServer, domain.Realm) = (LinuxLdapSignIn.Kerberos, "kdc.exemple.lan", "EXEMPLE.LAN");
+        Assert.Contains("Comptes de l'annuaire LDAP exemple.lan", Titles());
+        Assert.Contains("Serveur Kerberos", string.Join('\n', Titles()), StringComparison.Ordinal);
+
+        (domain.Directory, domain.Domain) = (LinuxDirectory.FreeIpa, "exemple.lan");
+        Assert.Contains("Jonction au domaine FreeIPA exemple.lan au premier démarrage", Titles());
+
+        List<string> Titles() => [.. PresetSummary.Describe(preset).SelectMany(s => s.Groups).Select(g => g.Title)];
     }
 
     private static IEnumerable<string> Sections(Preset preset) => PresetSummary.Describe(preset).Select(s => s.Id).Order(StringComparer.Ordinal);

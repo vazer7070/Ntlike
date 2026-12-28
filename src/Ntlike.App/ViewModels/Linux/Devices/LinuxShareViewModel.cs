@@ -132,7 +132,7 @@ public sealed class LinuxShareViewModel : LinuxRowViewModel<LinuxShareOptions>
 
         var options = query.Sections.Linux;
         options.Shares = [.. linux.Shares.Select(NtlikeJson.Clone)];
-        options.Domain.Enabled = linux.Domain.Enabled;
+        options.Domain.Enabled = linux.Domain.HasKerberos;
         options.Desktop.Environment = linux.Desktop.Environment;
         return query with { ItemPath = FormattableString.Invariant($"linux.shares[{index}]") };
     }
