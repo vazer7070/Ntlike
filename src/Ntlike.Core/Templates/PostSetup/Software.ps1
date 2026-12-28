@@ -531,11 +531,28 @@ function Install-NtlikeEmbeddedPackage {
 
     $folder = Split-Path -Parent $Description
     $package = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($Description))
+    if ($package.id -ne $Item.PackageId) { throw ('Paquet intégré inattendu : {0} au lieu de {1}.' -f $package.id, $Item.PackageId) }
     Write-NtlikeLog -Message ('Paquet {0} {1}, récupéré à la construction.' -f $package.id, $package.version)
+
+    # Contrôler tout le paquet avant de modifier le poste en installant la première dépendance.
+    $hasMain = $false
     foreach ($installer in @($package.installers)) {
+        if ($installer.main -isnot [bool]) { throw 'Indicateur d''installateur principal incorrect.' }
+        if ($installer.main) { $hasMain = $true }
+        if ($installer.kind -notin @('Msi', 'Msix', 'Exe')) { throw ('Type d''installateur inconnu : {0}' -f $installer.kind) }
+        if ([string]::IsNullOrWhiteSpace($installer.file) -or $installer.file -match '^[\\/]|:|(^|[\\/])\.\.?([\\/]|$)') {
+            throw ('Chemin d''installateur incorrect : {0}' -f $installer.file)
+        }
         $path = Join-Path $folder $installer.file
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw ('Installateur introuvable : {0}' -f $path) }
+        if ((Get-Item -LiteralPath $path -Force -ErrorAction Stop).Length -eq 0) { throw ('Installateur vide : {0}' -f $path) }
         if ($installer.sha256) { Assert-NtlikeFileHash -Path $path -Sha256 $installer.sha256 }
+    }
+
+    if (-not $hasMain) { throw ('Paquet sans installateur principal : {0}' -f $package.id) }
+
+    foreach ($installer in @($package.installers)) {
+        $path = Join-Path $folder $installer.file
         $reboot = @($installer.rebootExitCodes | ForEach-Object { [int]$_ })
         $codes = @(0, 3010, 1641) + @($installer.successExitCodes | ForEach-Object { [int]$_ }) + $reboot
         $part = @{ Key = $Item.Key; Name = $Item.Name; Arguments = [string]$installer.arguments; TimeoutMinutes = $Item.TimeoutMinutes; SecretFile = $null; WorkingDirectory = $null }
