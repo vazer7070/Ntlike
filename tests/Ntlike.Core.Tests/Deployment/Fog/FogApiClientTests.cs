@@ -388,6 +388,60 @@ public class FogApiClientTests
     }
 
     [Fact]
+    public async Task FindHostByMac_FollowsPagesAndAcceptsRepeatedAssociationsOfOneHost()
+    {
+        _server.OnJson(HttpMethod.Get, "macaddressassociation?filter=mac=00:1a:2b:3c:4d:5e",
+                   """{"data":[{"hostID":4,"pending":true}],"links":{"next":"macaddressassociation?cursor=abc"}}""")
+               .OnJson(HttpMethod.Get, "macaddressassociation?cursor=abc",
+                   """{"data":[{"hostID":3,"mac":"00:1a:2b:3c:4d:5f"},{"hostID":7},{"hostID":7,"mac":"00-1A-2B-3C-4D-5E"},{"hostID":7,"mac":"001a2b3c4d5e"}]}""")
+               .OnJson(HttpMethod.Get, "host/7", """{"id":7,"name":"PC07"}""");
+        using var client = Client();
+
+        var host = await client.FindHostByMacAsync("001A2B3C4D5E");
+
+        Assert.Equal(7, host?.Id);
+        Assert.Single(_server.To(HttpMethod.Get, "host/7"));
+    }
+
+    [Fact]
+    public async Task FindHostByMac_RefusesConflictingOwnersAcrossPages()
+    {
+        _server.OnJson(HttpMethod.Get, "macaddressassociation?filter=mac=00:1a:2b:3c:4d:5e",
+                   """{"data":[{"hostID":4,"mac":"00:1a:2b:3c:4d:5e"}],"links":{"next":"macaddressassociation?start=1"}}""")
+               .OnJson(HttpMethod.Get, "macaddressassociation?start=1", """{"data":[{"hostID":7,"mac":"00:1a:2b:3c:4d:5e"}]}""")
+               .OnJson(HttpMethod.Get, "host/4", """{"id":4}""");
+        using var client = Client();
+
+        var error = await Assert.ThrowsAsync<FogApiException>(() => client.FindHostByMacAsync("001A2B3C4D5E"));
+
+        Assert.Contains("plusieurs", error.Message);
+        Assert.Empty(_server.To(HttpMethod.Get, "host/4"));
+    }
+
+    [Theory]
+    [InlineData("""{"id":8,"macs":["00:1a:2b:3c:4d:5e"]}""")]
+    [InlineData("""{"id":7,"macs":["00:1a:2b:3c:4d:5f"]}""")]
+    [InlineData("""{"id":7}""")]
+    public async Task FindHostByMac_RequiresConfirmationWhenTheAssociationOmitsItsMac(string reply)
+    {
+        _server.OnJson(HttpMethod.Get, "macaddressassociation?filter=mac=00:1a:2b:3c:4d:5e", """{"data":[{"hostID":7}]}""")
+               .OnJson(HttpMethod.Get, "host/7", reply);
+        using var client = Client();
+
+        await Assert.ThrowsAsync<FogApiException>(() => client.FindHostByMacAsync("001A2B3C4D5E"));
+    }
+
+    [Fact]
+    public async Task FindHostByMac_AcceptsThePrimaryMacWhenTheAssociationOmitsIt()
+    {
+        _server.OnJson(HttpMethod.Get, "macaddressassociation?filter=mac=00:1a:2b:3c:4d:5e", """{"data":[{"hostID":7}]}""")
+               .OnJson(HttpMethod.Get, "host/7", """{"id":7,"primac":"00-1A-2B-3C-4D-5E"}""");
+        using var client = Client();
+
+        Assert.Equal(7, (await client.FindHostByMacAsync("001A2B3C4D5E"))?.Id);
+    }
+
+    [Fact]
     public async Task FindHostByMac_ReturnsNull_WhenUnknown_AndRejectsInvalidMac()
     {
         _server.OnJson(HttpMethod.Get, "macaddressassociation?filter=mac=00:1a:2b:3c:4d:5e", """{"data":[]}""");
@@ -469,6 +523,42 @@ public class FogApiClientTests
         var host = await client.FindHostByNameAsync("PC01");
 
         Assert.Equal(5, host?.Id);
+    }
+
+    [Fact]
+    public async Task FindHostByName_FollowsFilteredPagesAndDeduplicatesById()
+    {
+        _server.OnJson(HttpMethod.Get, "host?filter=name=PC01", """{"data":[{"id":1,"name":"PC010"}],"links":{"next":"host?cursor=abc"}}""")
+               .OnJson(HttpMethod.Get, "host?cursor=abc", """{"data":[{"id":5,"name":"pc01"},{"id":"5","name":"PC01"}]}""");
+        using var client = Client();
+
+        Assert.Equal(5, (await client.FindHostByNameAsync("PC01"))?.Id);
+    }
+
+    [Theory]
+    [InlineData("""{"data":[{"id":8,"name":"pc01"}]}""")]
+    [InlineData("""{"data":[{"name":"PC01"}]}""")]
+    [InlineData("""{"data":[{"id":7,"name":"PC01"}],"links":{"next":"host?cursor=more"}}""")]
+    [InlineData("""{"data":[],"links":{"next":"host?cursor=another"}}""")]
+    [InlineData("""{"data":[null]}""")]
+    [InlineData("""{"data":[{"id":7,"name":"PC01"}],"links":{"next":"group?cursor=more"}}""")]
+    public async Task FindHostByName_RefusesAmbiguousOrIncompleteResults(string page)
+    {
+        _server.OnJson(HttpMethod.Get, "host?filter=name=PC01", """{"data":[{"id":7,"name":"PC01"}],"links":{"next":"host?cursor=more"}}""")
+               .OnJson(HttpMethod.Get, "host?cursor=more", page);
+        using var client = Client();
+
+        await Assert.ThrowsAsync<FogApiException>(() => client.FindHostByNameAsync("PC01"));
+        Assert.Equal(2, _server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task FindByName_AlsoRejectsMultipleLocalMatches()
+    {
+        _server.OnJson(HttpMethod.Get, "group", """[{"id":3,"name":"Salle*"},{"id":7,"name":"salle*"}]""");
+        using var client = Client();
+
+        await Assert.ThrowsAsync<FogApiException>(() => client.FindGroupByNameAsync("Salle*"));
     }
 
     [Fact]
