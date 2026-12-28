@@ -219,8 +219,8 @@ sans arrêter la construction. Ce que l'image n'avait pas au départ n'est pas u
 ### Dépendances
 
 `DependencyGraph.From(facts)` relie les éléments d'une image ; `DependencyGraph.Catalog` ne contient que les catalogues, quand aucune image
-n'est montée. `Broken` ne compte un élément que si
-toutes ses possibilités disparaissent : perdre un membre d'un groupe de services ne suffit pas. Sur les ruches de la même image : 656 services, dont 393 pilotes ; 255 citent un autre service (356 liens) ; 2003 liens en tout avec le
+n'est montée. `Broken` ne compte un élément que si toutes ses possibilités disparaissent : perdre un membre d'un groupe de services ne suffit
+pas. Sur les ruches de la même image : 656 services, dont 393 pilotes ; 255 citent un autre service (356 liens) ; 2003 liens en tout avec le
 catalogue ; lecture en 0,2 s, graphe en 0,2 s. Les plus demandés : `DcomLaunch` et `RpcEptMapper` (179 services), `RpcSs` (178), `FltMgr` (26).
 Un preset qui retire `HTTP`, `LanmanWorkstation`, `WinHttpAutoProxySvc` et `wlansvc.dll` casse 33 éléments.
 
