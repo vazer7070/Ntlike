@@ -36,9 +36,9 @@ internal static class DomainJoinWait
                 $utf8 = New-Object System.Text.UTF8Encoding($true)
                 $hasSecrets = $Body -match 'NtlikeHookSecrets\[\d'
                 if ($hasSecrets) {
-                    # Secrets de l'étape : dans un fichier à côté d'elle, comme pendant la post-installation.
-                    $secrets = ConvertTo-Json -Compress -InputObject @($script:NtlikeHookSecrets | ForEach-Object { '=' + $_ })
-                    [System.IO.File]::WriteAllText($path + '.json', $secrets, $utf8)
+                    # Secrets de l'étape : dans un fichier à côté d'elle, comme pendant la post-installation, écrit sans applet de commande.
+                    $secrets = @(foreach ($secret in $script:NtlikeHookSecrets) { [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([string]$secret)) })
+                    [System.IO.File]::WriteAllText($path + '.secrets', [string]::Join("`n", $secrets))
                 }
                 $quote = { param([string]$Value) "'" + $Value.Replace("'", "''") + "'" }
                 $text = New-Object System.Text.StringBuilder
@@ -78,7 +78,7 @@ internal static class DomainJoinWait
             if ($user) { Write-NtlikeLog -Message ('Effectif au prochain redémarrage : la session de {0} est ouverte.' -f $user) }
             else { & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /r /t 5 }
         }
-        '@.Replace('Complete-NtlikeWait', 'Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath ''\NTLike\'' -Confirm:$false; Remove-Item -LiteralPath ($PSCommandPath + ''.json'') -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $PSCommandPath -Force'))
+        '@.Replace('Complete-NtlikeWait', 'Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath ''\NTLike\'' -Confirm:$false; Remove-Item -LiteralPath ($PSCommandPath + ''.secrets'') -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $PSCommandPath -Force'))
                 [System.IO.File]::WriteAllText($path, $text.ToString(), $utf8)
                 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
                 $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $path)
@@ -96,7 +96,7 @@ internal static class DomainJoinWait
             if (-not $NtlikeWaiting) { return }
             Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath '\NTLike\' -Confirm:$false
             $file = Join-Path $NtlikeRoot ('State\Waiting\' + $NtlikeWaiting + '.ps1')
-            Remove-Item -LiteralPath ($file + '.json') -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath ($file + '.secrets') -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $file -Force
         }
         """;

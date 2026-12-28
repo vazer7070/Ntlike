@@ -159,7 +159,7 @@ public sealed class DomainJoinWaitTests
         Assert.Contains(first, l => l.StartsWith("icacls.exe|", StringComparison.Ordinal) && l.EndsWith("/inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F", StringComparison.Ordinal));
         ScriptChecks.AssertPowerShell51(File.ReadAllText(WaitingFile(root)));
         Assert.DoesNotContain("Secret!", File.ReadAllText(WaitingFile(root)), StringComparison.Ordinal);
-        Assert.Equal(["DomainJoin.ps1", "DomainJoin.ps1.json"], WaitingFolder(root));
+        Assert.Equal(["DomainJoin.ps1", "DomainJoin.ps1.secrets"], WaitingFolder(root));
 
         // Toujours sans carte : rien n'est joint, rien n'est supprimé.
         var second = Next(root);

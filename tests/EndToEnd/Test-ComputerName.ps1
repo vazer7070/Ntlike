@@ -103,18 +103,18 @@ Register-NtlikeWait -Name '$waitTask' -Body `$body
     $task = Get-ScheduledTask -TaskName $waitTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue
     Confirm-That 'Tâche enregistrée' { [bool]$task }
     Confirm-That 'Fichier de l''étape' { Test-Path -LiteralPath $file }
-    Confirm-That 'Secrets hors du texte de l''étape' { (Test-Path -LiteralPath "$file.json") -and -not [IO.File]::ReadAllText($file).Contains('Mot#de') }
+    Confirm-That 'Secrets hors du texte de l''étape' { (Test-Path -LiteralPath "$file.secrets") -and -not [IO.File]::ReadAllText($file).Contains('Mot#de') }
     if ($task) {
         Confirm-That 'Au démarrage' { $task.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }
         $readers = @((Get-Acl -LiteralPath $file).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
         Confirm-Equal 'Accès au fichier de l''étape' 'S-1-5-18 S-1-5-32-544' ($readers -join ' ')
-        $readers = @((Get-Acl -LiteralPath "$file.json").Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+        $readers = @((Get-Acl -LiteralPath "$file.secrets").Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
         Confirm-Equal 'Accès au fichier des secrets' 'S-1-5-18 S-1-5-32-544' ($readers -join ' ')
         Start-ScheduledTask -TaskName $waitTask -TaskPath '\NTLike\'
         $limit = (Get-Date).AddMinutes(3)
         while ((Get-Date) -lt $limit -and ((Test-Path -LiteralPath $file) -or -not (Test-Path -LiteralPath $done))) { Start-Sleep -Seconds 1 }
         Confirm-Equal 'Étape rejouée par SYSTEM avec ses secrets' 'S-1-5-18 2026-12-28 Mot#de "passe" d''été' $(if (Test-Path -LiteralPath $done) { [IO.File]::ReadAllText($done) })
-        Confirm-That 'Fichiers supprimés après réussite' { -not (Test-Path -LiteralPath $file) -and -not (Test-Path -LiteralPath "$file.json") }
+        Confirm-That 'Fichiers supprimés après réussite' { -not (Test-Path -LiteralPath $file) -and -not (Test-Path -LiteralPath "$file.secrets") }
         Confirm-That 'Tâche supprimée après réussite' { -not (Get-ScheduledTask -TaskName $waitTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue) }
         $log = Join-Path $work "$waitTask.log"
         Confirm-That 'Journal de l''étape' { (Test-Path -LiteralPath $log) -and [IO.File]::ReadAllText($log).Contains('Nouvel essai au démarrage.') }
