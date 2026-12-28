@@ -72,6 +72,7 @@ C'est la méthode des images Linux. Pour Windows, il faut un système Linux (**E
 Si le remplacement échoue après le transfert, NTLike tente de remettre l’ancienne image en place.
 Après une coupure, relancer la même publication. Si le dossier cible est absent, NTLike restaure d’abord la sauvegarde
 `dev/ntlike-….previous`. Si les deux dossiers existent, comparer leur contenu avant de relancer.
+Une ancienne image déjà remplacée mais pas encore effacée s'appelle `dev/ntlike-….old.…` : la publication suivante l'efface.
 Les noms composés et les sous-dossiers ont désormais chacun leur propre dossier temporaire.
 Un transfert interrompu avec une version antérieure peut donc devoir repartir de zéro. Vérifier les anciens dossiers avant de les retirer.
 

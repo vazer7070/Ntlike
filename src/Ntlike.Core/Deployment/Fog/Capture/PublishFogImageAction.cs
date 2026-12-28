@@ -96,7 +96,7 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
                 throw new InvalidOperationException(NeedsNodeAccess(destination!));
             }
 
-            var sent = await new FogImagePublisher(shell, root, SudoPassword()).PublishAsync(LocalFolder, path, context.ReportProgress, cancellationToken).ConfigureAwait(false);
+            var sent = await new FogImagePublisher(shell, root, SudoPassword()).PublishAsync(LocalFolder, path, context.ReportProgress, context.Warn, cancellationToken).ConfigureAwait(false);
             context.Report($"{FrenchFormat.Size(sent)} envoyés dans {ssh.Host}:{root}/{path}");
         }
 

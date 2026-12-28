@@ -62,6 +62,12 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
             var known = await FogServerUpload.ReadAsync(shell, Staging(path), cancellationToken).ConfigureAwait(false);
             var bytes = files.Where(f => isRebuilt || !FogServerUpload.Has(known, f.Name, f.Length, f.LastWriteTimeUtc)).Sum(f => f.Length);
             var freed = known.Values.Where(k => files.All(f => f.Name != k.RelativePath)).Sum(k => k.Length);
+            var used = await shell.RunAsync($"du -ck {Replaced(path)} 2>/dev/null | tail -n 1 | cut -f 1", null, cancellationToken).ConfigureAwait(false);
+            if (long.TryParse(used.Output, out var replaced))
+            {
+                freed += replaced * 1024;
+            }
+
             if ((free * 1024) + freed < bytes)
             {
                 fail($"Espace libre dans {Root} : {FrenchFormat.Size(free * 1024.0)}, {FrenchFormat.Size(bytes)} à envoyer.");
@@ -73,10 +79,11 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
     /// <param name="folder">Dossier de l'image sur l'ordinateur.</param>
     /// <param name="path">Dossier de l'image sous la racine du serveur.</param>
     /// <param name="progress">Avancement, de 0 à 100.</param>
+    /// <param name="warn">Reçoit ce qui reste à faire sur le serveur, l'image étant en place.</param>
     /// <param name="cancellationToken">Annulation.</param>
     /// <returns>Octets envoyés.</returns>
     /// <exception cref="FogServerShellException">Droits, place ou connexion.</exception>
-    public async Task<long> PublishAsync(string folder, string path, Action<double>? progress = null, CancellationToken cancellationToken = default)
+    public async Task<long> PublishAsync(string folder, string path, Action<double>? progress = null, Action<string>? warn = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!IsImagePath(path))
@@ -95,7 +102,7 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
         var previous = staging + ".previous";
 
         // Une coupure SSH a pu laisser l’ancienne image dans le dossier de secours.
-        // Si les deux existent, ne jamais décider lequel peut être jeté.
+        // Si les deux existent, ne jamais décider lequel peut être jeté. Une image déjà remplacée a un autre nom : elle s'efface.
         await _administrator.RunAsync(
             $$"""
             target={{Quote(target)}}
@@ -108,6 +115,7 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
                 fi
                 mv -T -- "$previous" "$target" || exit 1
             fi
+            rm -rf -- {{Replaced(path)}} || true
             mkdir -p "$staging" && chmod 775 "$staging" && chown "$OWNER" "$staging"
             """,
             "Dossier de travail",
@@ -137,6 +145,7 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
         }
 
         // Le compte de stockage de FOG, propriétaire de la racine, garde la main sur ses images.
+        // Une fois la nouvelle image en place, l'ancienne change de nom : « .previous » ne désigne qu'un remplacement inachevé.
         await _administrator.RunAsync(
             $$"""
             target={{Quote(target)}}
@@ -164,10 +173,25 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
                 fi
                 exit 1
             fi
-            if [ "$saved" = 1 ]; then rm -rf -- "$previous"; fi
+            if [ "$saved" = 1 ]; then
+                old=$(mktemp -d "$staging.old.XXXXXX") && mv -T -- "$previous" "$old" || true
+            fi
             """,
             target,
             cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _administrator.RunAsync(
+                $"rm -rf -- {Replaced(path)} || true; for f in {Replaced(path)} {Quote(previous)}; do [ ! -e \"$f\" ] || {{ echo \"$f\"; exit 1; }}; done",
+                "Ancienne image à supprimer sur le serveur",
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // L'envoi a réussi : l'image doit encore être inscrite dans FOG.
+            warn?.Invoke(ex.Message);
+        }
+
         progress?.Invoke(100);
         return done;
     }
@@ -192,6 +216,9 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
 
         return $"{Root}/dev/ntlike-{name}";
     }
+
+    /// <summary>Images déjà remplacées, qui restent à effacer : motif du shell.</summary>
+    private string Replaced(string path) => Quote(Staging(path) + ".old.") + "*";
 
     private static string Quote(string value) => FogDriverKit.ShellQuote(value);
 }
