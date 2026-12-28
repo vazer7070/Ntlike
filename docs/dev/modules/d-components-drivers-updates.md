@@ -192,7 +192,7 @@ et ligne de commande lisent tous ce résultat, donc disent la même chose :
 - un motif que la fonction couvre en entier devient une entrée vide, à la même place (les chemins JSON des messages restent justes) ;
   un motif plus large reçoit des `!` ;
 - les services dont un service protégé dépend sont protégés avec lui ;
-- un service que l'utilisateur désactive lui-même reste désactivé (`NTL-COMP-126`) ;
+- un service que l'utilisateur désactive lui-même reste désactivé (`NTL-COMP-127`) ;
 - `components.level` écarte des listes entières : « Natif » garde applications, capacités, fonctionnalités, pilotes tiers et tâches
   désactivées ; « Mises à jour conservées » ajoute fichiers, applications système, tâches et services, sauf ce qu'il faut à la maintenance de
   Windows (fonction `servicing`) ; ni paquets, ni magasin réduit.
