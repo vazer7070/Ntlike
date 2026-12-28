@@ -283,7 +283,9 @@ public sealed class PreseedWriterTests
     private static string Choose(LinuxInstallOptions options)
     {
         var storage = LinuxStorage.Of(options);
-        var command = PreseedStorage.Command(storage, true, storage.Raid == LinuxRaid.None ? null : PreseedStorage.Raid(storage).Arrays);
+
+        // Les disques montés de l'ordinateur d'essai ne comptent pas.
+        var command = PreseedStorage.Command(storage, true, storage.Raid == LinuxRaid.None ? null : PreseedStorage.Raid(storage).Arrays).Replace("/proc/mounts", "/dev/null", StringComparison.Ordinal);
         var programs = new Dictionary<string, string>
         {
             ["list-devices"] = "printf '/dev/%s\\n' sda sdb sdc nvme0n1",
