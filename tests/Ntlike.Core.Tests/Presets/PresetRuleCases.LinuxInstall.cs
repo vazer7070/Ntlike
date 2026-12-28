@@ -63,7 +63,7 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-136 partition EFI"] = LinuxRuleCase.Of("NTL-LINS-136", Warning, "install.efiMegabytes", l => Enable(l).EfiMegabytes = 20, LinuxSamples.DebianInstaller()),
         ["LINS-137 étiquettes"] = LinuxRuleCase.Of(
             "NTL-LINS-137", Warning, "install.partitions[1].label",
-            l => { Enable(l); Partition(l, "/").Label = "poste"; Partition(l, "/home").Label = "poste"; l.Install.Partitions[1].Megabytes = 2000; }, LinuxSamples.DebianInstaller()),
+            l => { Enable(l); Partition(l, "/").Label = "poste"; Partition(l, "/home").Label = "poste"; l.Install.Partitions[0].Megabytes = 9000; }, LinuxSamples.DebianInstaller()),
         ["LINS-140 ZFS"] = LinuxRuleCase.Of("NTL-LINS-140", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.AlmaLinux()),
         ["LINS-141 btrfs"] = LinuxRuleCase.Of("NTL-LINS-141", Warning, "install.fileSystem", l => Enable(l).FileSystem = "btrfs", LinuxSamples.AlmaLinux() with { Version = "9.8" }),
         ["LINS-142 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-142", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.AlmaLinux() with { Edition = "boot" }),

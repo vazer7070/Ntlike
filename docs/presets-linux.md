@@ -784,7 +784,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-134` | Erreur | L'installeur Debian ne sait pas chiffrer un RAID. |
 | `NTL-LINS-135` | Avertissement | Réglage sans effet avec ZFS : l'installeur d'Ubuntu garde sa propre disposition sur un disque seul. |
 | `NTL-LINS-136` | Avertissement | Partition EFI de moins de 35 Mo : l'installeur de Debian la refuse, elle en fera 35. |
-| `NTL-LINS-137` | Avertissement | Étiquette donnée deux fois : l'installeur de Debian s'arrêterait, seule la première partition la portera. |
+| `NTL-LINS-137` | Avertissement | Étiquette donnée deux fois : l'installeur de Debian s'arrêterait, une seule partition la portera. |
 | `NTL-LINS-140` | Erreur | L'installeur de Fedora et de Red Hat ne sait pas créer de volume ZFS ou JFS. |
 | `NTL-LINS-141` | Avertissement | Btrfs ou F2FS demandé à une distribution dont le noyau ne l'a pas. |
 | `NTL-LINS-142` | Avertissement | Installation sans réseau d'une image qui ne porte aucun paquet. |
