@@ -91,7 +91,7 @@ public static class ComputerReportText
             ("Preset", r.Image.Preset),
             ("Construite", DateTimeOffset.TryParse(r.Image.Date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var built) ? FrenchFormat.DateAndTime(built) : string.Empty),
             ("Construction", r.Image.Id),
-            ("Windows", $"{r.Image.Edition} {r.Image.Release} ({r.Image.Version})".Trim()),
+            ("Système", $"{r.Image.Edition} {r.Image.Release} ({r.Image.Version})".Trim()),
             ("Installée", When(r.Image.Installed)),
             ("Déployée", When(entry.Deployed)));
         yield return Section(

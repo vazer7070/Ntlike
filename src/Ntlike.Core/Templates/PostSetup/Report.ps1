@@ -377,7 +377,7 @@ function New-Report {
 
     # Client FOG
     $fog = Get-ReportFogClient
-    if ($ReportOptions.FogClient -and $done) {
+    if ($ReportOptions.FogClient -and $done -and ($Trigger -ne 'Snapin')) {
         if (-not $fog) { $null = $failed.Add('Client FOG absent') }
         elseif (-not $fog.running) { $null = $review.Add('Client FOG arrêté') }
         elseif ($fog.approved -eq $false) { $null = $waiting.Add('Client FOG en attente d''acceptation') }

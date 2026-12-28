@@ -5,7 +5,7 @@
 set -uo pipefail
 export LC_ALL=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 root=${NTL_ROOT:-} limit=3600
-preset=@@PRESET_VALUE@@ expected_name=@@NAME@@ expected_domain=@@DOMAIN@@ expected_unit=@@UNIT@@ expected_fog=@@FOG@@
+preset=@@PRESET_VALUE@@ expected_name=@@NAME@@ expected_domain=@@DOMAIN@@ expected_unit=@@UNIT@@
 
 json() {
     local text=$1
@@ -120,7 +120,6 @@ for unit in fog-agent FOGService; do
         break
     fi
 done
-if [ "$expected_fog" = 1 ] && [ "$fog" = null ]; then failed+=('Client FOG absent'); fi
 
 # Matériel sans pilote : stockage, réseau, affichage, son et sans-fil ; microprogrammes que le noyau n'a pas trouvés.
 missing=()

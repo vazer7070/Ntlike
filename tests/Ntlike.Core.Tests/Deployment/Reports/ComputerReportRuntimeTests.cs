@@ -199,6 +199,9 @@ public class ComputerReportRuntimeTests
         computer.Phase("PostSetup", 0);
         Assert.Equal(["Client FOG absent"], computer.Report().Reasons);
 
+        // Demandé par FOG : un client l'a bien lancé.
+        Assert.Empty(computer.Report("Snapin").Reasons);
+
         computer.Cim["Win32_Service"] = [new { Name = "fog-agent", State = "Running", PathName = "\"C:\\Program Files\\FOG\\fog-agent.exe\" service" }];
         var folder = Directory.CreateDirectory(Path.Combine(computer.Root, "programdata", "FOG", "agent")).FullName;
         File.WriteAllText(Path.Combine(folder, "config.json"), """{"server_url":"https://fog.example/fog","host_id":0,"pending_token":"Pa55-Ntlike-Secret-7419"}""");

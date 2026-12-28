@@ -55,7 +55,7 @@ public sealed class ComputerReportLiveTests
             Assert.Equal((ComputerVerdict.Missing, name.ToUpperInvariant()), (missing.Verdict, missing.Name));
 
             Assert.Null(Assert.Single(await FogReportSource.RequestAsync(client, [missing])).Error);
-            var task = Assert.Single(await client.ListAllAsync<FogSnapinTask>(FogClasses.SnapinTask, new FogQuery().Where("hostID", host.Value.ToString(CultureInfo.InvariantCulture))));
+            var task = Assert.Single(await client.ListAllAsync<FogSnapinTask>(FogClasses.SnapinTask), t => t.HostId == host);
 
             using var computer = new ReportSandbox(preset).Done();
             computer.Registry["Build|Preset"] = name;

@@ -89,7 +89,7 @@ public sealed class LinuxReportTests : IDisposable
 
         var (_, report) = Run();
         Assert.Equal(ComputerVerdict.Failed, report.Verdict);
-        Assert.Equal(["Installer « VLC » : dépôt injoignable", "Non joint au domaine corp.example", "Client FOG absent", "Nom poste-01 au lieu de accueil", @"1 pilote(s) manquant(s) : PCI\VEN_8086&DEV_15F3"], report.Reasons);
+        Assert.Equal(["Installer « VLC » : dépôt injoignable", "Non joint au domaine corp.example", "Nom poste-01 au lieu de accueil", @"1 pilote(s) manquant(s) : PCI\VEN_8086&DEV_15F3"], report.Reasons);
         Assert.True(Assert.Single(report.Devices).IsDriverMissing);
         Assert.Equal("échec (code 100) : dépôt injoignable", Assert.Single(report.Journal).Trim());
 
