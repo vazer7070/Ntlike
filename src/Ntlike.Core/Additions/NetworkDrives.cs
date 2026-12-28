@@ -18,11 +18,11 @@ internal static partial class NetworkDrives
         return value.Length == 1 && char.IsAsciiLetter(value[0]) ? char.ToUpperInvariant(value[0]) : null;
     }
 
-    /// <summary>Dossier partagé (<c>\\serveur\partage</c>) ou adresse WebDAV.</summary>
+    /// <summary>Dossier partagé (<c>\\serveur\partage</c>, <c>%LOGONSERVER%\partage</c>) ou adresse WebDAV.</summary>
     public static bool IsPath(string? text)
     {
         var value = text?.Trim() ?? string.Empty;
-        return Share().IsMatch(value) || (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Host.Length > 0);
+        return Share().IsMatch(value) || FromVariable().IsMatch(value) || (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Host.Length > 0);
     }
 
     /// <summary>Serveur d'un dossier partagé ou d'une adresse WebDAV, ou null.</summary>
@@ -31,7 +31,7 @@ internal static partial class NetworkDrives
         var value = text?.Trim() ?? string.Empty;
         return Share().Match(value) is { Success: true } share
             ? share.Groups[1].Value
-            : IsPath(value) ? new Uri(value).Host : null;
+            : IsPath(value) && !FromVariable().IsMatch(value) ? new Uri(value).Host : null;
     }
 
     /// <summary>Script <c>Network\Drives.ps1</c> : lecteurs du preset, sans mot de passe, puis traitement.</summary>
@@ -40,4 +40,8 @@ internal static partial class NetworkDrives
 
     [GeneratedRegex(@"^\\\\([^\\/:*?""<>|]+)\\[^\\/:*?""<>|]+(\\[^\\/:*?""<>|]+)*\\?$", RegexOptions.CultureInvariant)]
     private static partial Regex Share();
+
+    /// <summary>Chemin qui commence par une variable de l'utilisateur.</summary>
+    [GeneratedRegex(@"^%[^\\/:*?""<>|%]+%(\\[^\\/:*?""<>|]+)*\\?$", RegexOptions.CultureInvariant)]
+    private static partial Regex FromVariable();
 }

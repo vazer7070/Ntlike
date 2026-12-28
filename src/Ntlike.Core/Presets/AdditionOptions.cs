@@ -212,7 +212,7 @@ public sealed class NetworkDriveAddition
     /// <summary>Lettre (<c>S</c>).</summary>
     public string Letter { get; set; } = string.Empty;
 
-    /// <summary>Dossier partagé (<c>\\serveur\partage</c>, variables acceptées) ou adresse WebDAV (<c>https://…</c>).</summary>
+    /// <summary>Dossier partagé (<c>\\serveur\partage</c>, <c>%LOGONSERVER%\partage</c>) ou adresse WebDAV (<c>https://…</c>).</summary>
     public string Path { get; set; } = string.Empty;
 
     /// <summary>Nom affiché dans l'Explorateur.</summary>

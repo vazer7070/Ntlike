@@ -14,6 +14,8 @@ stratégies), `media`. Les tâches planifiées d'`additions` sont dans la page �
 - Un mot de passe saisi est chiffré aussitôt. Sans chiffrement disponible, le choix est « Demandé », « Variable » ou « En clair ».
 - « Cet ordinateur » (`ILocalNetwork`) reprend les cartes, le proxy et les lecteurs du poste qui exécute NTLike, sans rien y modifier. Une
   carte à adresse fixe est désignée par son adresse MAC ; un mot de passe de lecteur n'est pas lisible.
+- « Importer… » des cartes (`NetworkTable`) lit un tableau d'une ligne par poste. Avec une adresse MAC, le nom du poste n'est pas repris : pendant
+  l'installation, un poste ne connaît pas toujours le sien.
 - Le magasin d'un certificat ajouté est déduit de son contenu : racine, intermédiaire, éditeur, personnel pour un `.pfx`.
 - Une icône prise sur l'ordinateur est copiée par `settings.files` dans `ProgramData\NTLike\Icones` ; les copies inutilisées sont retirées en
   quittant la page.

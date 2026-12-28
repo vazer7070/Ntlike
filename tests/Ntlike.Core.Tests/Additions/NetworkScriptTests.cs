@@ -31,10 +31,10 @@ public sealed class NetworkScriptTests : IDisposable
             [pscustomobject]@{ ifIndex = 9; Name = 'VPN'; InterfaceDescription = 'Contoso VPN'; MacAddress = ''; Status = 'Up'; PhysicalMediaType = ''; InterfaceGuid = '{9}'; HardwareInterface = $false }
         )
         function Get-NetAdapter { [CmdletBinding()] param([switch]$Physical) if ($Physical) { $global:Cards | Where-Object HardwareInterface } else { $global:Cards } }
-        function Get-NetIPInterface { [CmdletBinding()] param($InterfaceIndex, $AddressFamily) [pscustomobject]@{ Dhcp = $env:NTL_DHCP } }
+        function Get-NetIPInterface { [CmdletBinding()] param($InterfaceIndex, $AddressFamily) if ($AddressFamily -ne 'IPv6' -or -not $env:NTL_NOIPV6) { [pscustomobject]@{ Dhcp = $env:NTL_DHCP } } }
         function Set-NetIPInterface { [CmdletBinding()] param($InterfaceIndex, $AddressFamily, $Dhcp) Write-Call Set-NetIPInterface $InterfaceIndex $AddressFamily $Dhcp }
-        function Set-NetAdapter { [CmdletBinding(SupportsShouldProcess)] param($Name, $VlanID) if ($env:NTL_VLAN) { throw $env:NTL_VLAN }; Write-Call Set-NetAdapter $Name $VlanID }
-        function Rename-NetAdapter { [CmdletBinding()] param($Name, $NewName) Write-Call Rename-NetAdapter $Name $NewName; ($global:Cards | Where-Object Name -eq $Name).Name = $NewName }
+        function Set-NetAdapter { [CmdletBinding(SupportsShouldProcess)] param($InputObject, $VlanID) if ($env:NTL_VLAN) { throw $env:NTL_VLAN }; Write-Call Set-NetAdapter $InputObject.Name $VlanID; $InputObject | Add-Member VlanID $VlanID -Force }
+        function Rename-NetAdapter { [CmdletBinding()] param($InputObject, $NewName) Write-Call Rename-NetAdapter $InputObject.Name $NewName; $InputObject.Name = $NewName }
         function Disable-NetAdapterBinding { [CmdletBinding()] param($Name, $ComponentID) Write-Call Disable-NetAdapterBinding $Name $ComponentID }
         function Set-NetAdapterPowerManagement { [CmdletBinding()] param($Name, $WakeOnMagicPacket) Write-Call Set-NetAdapterPowerManagement $Name $WakeOnMagicPacket }
         function Set-DnsClient { [CmdletBinding()] param($InterfaceIndex, $ConnectionSpecificSuffix) Write-Call Set-DnsClient $InterfaceIndex $ConnectionSpecificSuffix }
@@ -46,9 +46,10 @@ public sealed class NetworkScriptTests : IDisposable
         function Invoke-CimMethod { [CmdletBinding()] param($InputObject, $MethodName, $Arguments) }
         function New-Item { [CmdletBinding()] param($ItemType, $Path, [switch]$Force) if ($Path -like 'HK*') { Write-Call New-Item $Path } else { Microsoft.PowerShell.Management\New-Item -ItemType $ItemType -Path $Path -Force } }
         function New-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name, $Value, $PropertyType, [switch]$Force) Write-Call New-ItemProperty $LiteralPath $Name $Value }
-        function Get-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name) if ($LiteralPath -like 'HKCU:\Software\NTLike\*') { return $global:Marks } }
+        function Get-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name) if ($LiteralPath -like 'HKCU:\Software\NTLike\*') { return $global:Marks }; if ($LiteralPath -like 'HKCU:\Network\*') { return $global:Remembered[$LiteralPath.Substring(14)] } }
         $global:Disks = @()
         $global:Marks = $null
+        $global:Remembered = @{}
 
         """;
 
@@ -79,7 +80,7 @@ public sealed class NetworkScriptTests : IDisposable
     {
         var environment = new Dictionary<string, string>
         {
-            ["NTL_FAIL"] = "jamais", ["NTL_DHCP"] = "Disabled", ["NTL_VLAN"] = string.Empty, ["COMPUTERNAME"] = "PC-12", ["USERNAME"] = "marie",
+            ["NTL_FAIL"] = "jamais", ["NTL_DHCP"] = "Disabled", ["NTL_VLAN"] = string.Empty, ["NTL_NOIPV6"] = string.Empty, ["COMPUTERNAME"] = "PC-12", ["USERNAME"] = "marie",
             ["LOCALAPPDATA"] = Path.Combine(_folder, "Local"),
         };
         foreach (var (name, value) in variables)
@@ -189,6 +190,46 @@ public sealed class NetworkScriptTests : IDisposable
         Assert.Empty(Calls(RunAdapters(setup: true, ("NTL_DHCP", "Enabled"))));
         WriteAdapters(new NetworkAdapterAddition { Match = "Ethernet", Dhcp = false });
         Assert.Equal(["Set-NetIPInterface 5 IPv4 Disabled"], Calls(RunAdapters(setup: true)));
+    }
+
+    /// <summary>IPv6 absent de l'ordinateur ou de la carte : rien n'y est réglé, et ce n'est pas une erreur.</summary>
+    [Fact]
+    public void Nothing_is_asked_to_a_missing_ipv6()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        WriteAdapters(new NetworkAdapterAddition { Match = "Ethernet", Metric = 5, Mtu = 1400 });
+        Assert.Equal(
+            ["netsh interface ipv4 set interface interface=5 metric=5", "netsh interface ipv4 set subinterface interface=5 mtu=1400 store=persistent"],
+            Calls(RunAdapters(setup: false, ("NTL_NOIPV6", "1"), ("NTL_DHCP", "Enabled"))));
+
+        WriteAdapters(new NetworkAdapterAddition { Match = "Ethernet", Mtu = 900 });
+        Assert.Equal(["netsh interface ipv4 set subinterface interface=5 mtu=900 store=persistent"], Calls(RunAdapters(setup: false, ("NTL_DHCP", "Enabled"))));
+
+        WriteAdapters(new NetworkAdapterAddition { Match = "Ethernet", DisableIpv6 = true, Addresses = { "fd00::10/64" }, Gateways = { "fe80::1" }, DnsServers = { "fd00::2" } });
+        Assert.Equal(["Disable-NetAdapterBinding Ethernet ms_tcpip6"], Calls(RunAdapters(setup: false, ("NTL_DHCP", "Enabled"))));
+    }
+
+    /// <summary>« L'objet existe déjà » au second passage : l'adresse est reprise depuis le début ; un VLAN déjà réglé ne coupe pas la carte.</summary>
+    [Fact]
+    public void An_address_left_by_the_first_run_is_replaced()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        WriteAdapters(new NetworkAdapterAddition { Match = "Ethernet", Dhcp = false, Addresses = { "10.0.0.5/8" }, Vlan = 3 });
+        var lines = Run("""
+            function netsh.exe { Write-Call netsh @args; $global:LASTEXITCODE = 0; if ("$args" -like '*source=static*' -and -not $global:Reset) { $global:LASTEXITCODE = 1 }; if ("$args" -like '*source=dhcp*') { $global:Reset = $true } }
+            ($global:Cards | Where-Object ifIndex -eq 5) | Add-Member VlanID 3
+            & (Join-Path $NtlikeRoot 'Network/Adapters.ps1')
+            """);
+        const string Static = "netsh interface ipv4 set address name=5 source=static address=10.0.0.5 mask=255.0.0.0 gateway=none";
+        Assert.Equal([Static, "netsh interface ipv4 set address name=5 source=dhcp", Static], Calls(lines));
     }
 
     /// <summary>Chaque ligne ne concerne que ses postes ; une carte déjà réglée n'est pas reprise.</summary>
@@ -333,6 +374,15 @@ public sealed class NetworkScriptTests : IDisposable
             """ + RunDrives);
         Assert.Equal(["remove T: True True", @"map T: \\127.0.0.1\c False"], Calls(lines));
         Assert.Contains("D: est un disque du poste", Log);
+
+        // Retenu par le profil sans être connecté : sa lettre est libérée d'abord.
+        lines = Run(Session + """
+            $global:Remembered = @{ S = [pscustomobject]@{ RemotePath = '\\ancien\b' } }
+            $global:Disks = @([pscustomobject]@{ Letter = 'T'; DriveType = 4; ProviderName = '\\127.0.0.1\c' })
+            $global:Marks = [pscustomobject]@{ P = '\\127.0.0.1\d' }
+
+            """ + RunDrives);
+        Assert.Equal(["remove S: True True", @"map S: \\127.0.0.1\b False"], Calls(lines).Where(c => !c.Contains(" D:", StringComparison.Ordinal)).Take(2));
     }
 
     /// <summary>Le serveur absent est attendu cinq minutes ; un mot de passe refusé n'est essayé qu'une fois.</summary>
@@ -370,12 +420,23 @@ public sealed class NetworkScriptTests : IDisposable
 
         WriteDrives(445, ("S", @"\\srv\a", null, null, false));
         var functions = File.ReadAllText(Path.Combine(_folder, "Network", "Drives.ps1"));
-        var start = functions.IndexOf("function Get-NtlEndpoint", StringComparison.Ordinal);
+        var start = functions.IndexOf("function Get-NtlWebEndpoint", StringComparison.Ordinal);
         var end = functions.IndexOf("# Un serveur absent", StringComparison.Ordinal);
         var lines = Run(functions[start..end] + """
             foreach ($path in @('\\srv\a\b', '\\srv@SSL\DavWWWRoot', '\\srv@SSL@8443\a', '\\srv@8080\a', 'https://nuage.contoso.com/dav', 'http://nuage:81/')) { Write-Host ((Get-NtlEndpoint $path) -join ':') }
-            """);
+            """, ("HTTPS_PROXY", string.Empty), ("https_proxy", string.Empty), ("HTTP_PROXY", string.Empty), ("http_proxy", string.Empty), ("ALL_PROXY", string.Empty), ("all_proxy", string.Empty));
         Assert.Equal(["srv:445", "srv:443", "srv:8443", "srv:8080", "nuage.contoso.com:443", "nuage:81"], lines);
+
+        // Derrière un proxy, c'est lui qu'il faut joindre.
+        lines = Run(functions[start..end] + """
+            foreach ($path in @('\\srv\a', 'https://nuage.contoso.com/dav')) { Write-Host ((Get-NtlEndpoint $path) -join ':') }
+            """, ("HTTPS_PROXY", "http://proxy:3128"), ("https_proxy", "http://proxy:3128"));
+        // Windows lit le proxy de la session, pas ces variables.
+        Assert.Equal("srv:445", lines[0]);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal("proxy:3128", lines[1]);
+        }
     }
 
     /// <summary>Extraits complets, comme les écrit le module.</summary>

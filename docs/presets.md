@@ -311,6 +311,10 @@ pendant la post-installation, avant les logiciels ; les fichiers qui contiennent
 | `category` | Type du réseau : `keep`, `private`, `public`. |
 | `disableIpv6`, `disableNetBios`, `wakeOnLan`, `enabled` | IPv6 et NetBIOS coupés, réveil par le réseau, ligne active. |
 
+Pour un parc entier, le bouton « Importer… » de l'onglet « Cartes » lit un fichier `.csv` d'une ligne par poste. Sa première ligne nomme
+les colonnes : `mac`, ou `poste` (nom ou numéro de série), `adresse`, `masque` (`255.255.255.0` ou `24`), `passerelle`, `dns`, `suffixe`, `vlan`.
+Avec une adresse MAC, le nom du poste n'est pas repris.
+
 Les lignes sont lues dans l'ordre et une carte ne reçoit que la première qui la désigne. Une adresse fixe ou un nouveau nom ne
 sert qu'à une carte, connectée de préférence. Exemple pour deux postes :
 
@@ -348,7 +352,7 @@ est posée dans l'image, puis `netsh winhttp` règle les services pendant la pos
 
 | Propriété | Contenu |
 |---|---|
-| `letter`, `path` | Lettre et dossier partagé (`\\serveur\partage`, `\\serveur\%USERNAME%$`) ou adresse WebDAV (`https://…`). |
+| `letter`, `path` | Lettre et dossier partagé (`\\serveur\partage`, `\\serveur\%USERNAME%$`, `%LOGONSERVER%\partage`) ou adresse WebDAV (`https://…`). |
 | `label` | Nom affiché dans l'Explorateur, pour un dossier partagé. |
 | `account`, `password` | Compte commun et son mot de passe (secret) ; sans compte, chacun se connecte avec le sien. |
 | `mode` | `everySession` : à chaque ouverture de session ; `once` : une fois par utilisateur, qui peut ensuite retirer le lecteur. |
@@ -1305,7 +1309,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-ADD-232` | Erreur | Passerelle ou serveur DNS : adresse IP attendue. |
 | `NTL-ADD-233` | Erreur | Suffixe DNS, nouveau nom de carte ou poste invalide. |
 | `NTL-ADD-234` | Erreur | Métrique, MTU ou VLAN hors limites. |
-| `NTL-ADD-235` | Avertissement | La même adresse fixe serait donnée à tous les postes. |
+| `NTL-ADD-235` | Avertissement | La même adresse fixe serait donnée à plusieurs postes. |
 | `NTL-ADD-236` | Avertissement | Passerelle hors du réseau de la carte. |
 | `NTL-ADD-237` | Avertissement | Carte déjà réglée par une ligne précédente. |
 | `NTL-ADD-238` | Avertissement | Le fichier de réponses joint le domaine avant que cette carte ne soit réglée. |
@@ -1322,6 +1326,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-ADD-250` | Avertissement | `C:` ou `D:`, d'habitude un disque du poste. |
 | `NTL-ADD-251` | Avertissement | Compte commun connecté une seule fois : Windows redemandera le mot de passe. |
 | `NTL-ADD-252` | Avertissement | Deux comptes pour un même serveur, ce que Windows refuse. |
+| `NTL-ADD-253` | Avertissement | Adresse IPv6 ignorée : IPv6 est désactivé sur la carte. |
+| `NTL-ADD-254` | Avertissement | Adresse fixe déjà donnée par une ligne précédente. |
 
 ### Commandes libres
 

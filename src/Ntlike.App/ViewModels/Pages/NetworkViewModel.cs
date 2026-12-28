@@ -10,7 +10,7 @@ namespace Ntlike.App.ViewModels.Pages;
 /// <summary>Réseau et sécurité : cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes et stratégies de groupe.</summary>
 public sealed partial class NetworkViewModel : AdditionPageViewModel
 {
-    private const long MaxHostsSize = 4 * 1024 * 1024;
+    private const long MaxTextSize = 4 * 1024 * 1024;
 
     private readonly AdditionServices _services;
 
@@ -31,7 +31,9 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
             [
                 new("Ajouter", new RelayCommand(() => Adapters!.Add([new NetworkAdapterAddition()]))),
                 new("Cet ordinateur", new RelayCommand(() => AddFromComputer(Adapters!, computer.ReadCards(), "Aucune carte connectée sur cet ordinateur."))),
+                new("Importer…", ImportAdaptersCommand, "Fichier .csv, une ligne par poste : poste ou mac ; adresse ; masque ; passerelle ; dns"),
             ],
+            AddPaths = paths => ImportingAdapters = ImportAdaptersAsync(paths),
             Templates = NetworkAdapterViewModel.Templates,
             TemplatesText = "Modèles",
         };
@@ -142,6 +144,9 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
     /// <summary>Fin de l'ajout de certificats déposés.</summary>
     internal Task AddingCertificates { get; private set; } = Task.CompletedTask;
 
+    /// <summary>Fin de l'import d'un tableau de cartes déposé.</summary>
+    internal Task ImportingAdapters { get; private set; } = Task.CompletedTask;
+
     /// <summary>Fin de l'import d'un fichier hosts déposé.</summary>
     internal Task ImportingHosts { get; private set; } = Task.CompletedTask;
 
@@ -200,6 +205,18 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
     private void AddWifiProfiles(IReadOnlyList<string> paths) => Wifi.Add(Portable(paths).Select(p => new WifiProfileAddition { ProfileFile = p }));
 
     [RelayCommand]
+    private async Task ImportAdapters()
+    {
+        if (_services.Dialogs.OpenFile("Tableau des cartes", "Tableaux (*.csv;*.txt)|*.csv;*.txt|" + AdditionServices.AllFiles, _services.Paths.PresetDirectory) is { } file)
+        {
+            await ImportAdaptersAsync([file]);
+        }
+    }
+
+    private Task ImportAdaptersAsync(IReadOnlyList<string> files) =>
+        ImportAsync(files, Adapters, NetworkTable.Parse, "Première ligne attendue : poste ou mac, adresse, masque, passerelle, dns.");
+
+    [RelayCommand]
     private async Task ImportHosts()
     {
         if (_services.Dialogs.OpenFile("Fichier hosts", AdditionServices.AllFiles, _services.Paths.PresetDirectory) is { } file)
@@ -208,19 +225,23 @@ public sealed partial class NetworkViewModel : AdditionPageViewModel
         }
     }
 
-    private async Task ImportHostsAsync(IReadOnlyList<string> files)
+    private Task ImportHostsAsync(IReadOnlyList<string> files) =>
+        ImportAsync(files, Hosts, HostsText.Parse, "Aucune ligne « adresse nom » dans ce fichier.");
+
+    /// <summary>Ajoute à une liste les lignes de fichiers texte.</summary>
+    private async Task ImportAsync(IReadOnlyList<string> files, AdditionListViewModel list, Func<string, IReadOnlyList<object>> parse, string nothing)
     {
         foreach (var file in files)
         {
-            var content = await _services.Inspector.ReadAsync(file, MaxHostsSize, CancellationToken.None);
-            var entries = content is null ? [] : HostsText.Parse(PlanInputText.Decode(content));
+            var content = await _services.Inspector.ReadAsync(file, MaxTextSize, CancellationToken.None);
+            var entries = content is null ? [] : parse(PlanInputText.Decode(content));
             if (entries.Count == 0)
             {
-                _services.Dialogs.ShowError(Title, content is null ? "Lecture impossible." : "Aucune ligne « adresse nom » dans ce fichier.");
+                _services.Dialogs.ShowError(Title, content is null ? "Lecture impossible." : nothing);
                 continue;
             }
 
-            Hosts.Add(entries);
+            list.Add(entries);
         }
     }
 

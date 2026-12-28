@@ -84,6 +84,8 @@ internal sealed class AddingRuleCases : IRuleCaseSource
         ["ADD-250 disque du poste"] = Add("NTL-ADD-250", Warning, "networkDrives[0].letter", a => a.NetworkDrives.Add(new() { Letter = "D", Path = @"\\srv\a" })),
         ["ADD-251 une fois avec un compte"] = Add("NTL-ADD-251", Warning, "networkDrives[0].mode", a => a.NetworkDrives.Add(new() { Letter = "S", Path = @"\\srv\a", Account = "a", Mode = NetworkDriveMode.Once })),
         ["ADD-252 deux comptes"] = Add("NTL-ADD-252", Warning, "networkDrives[1].account", a => a.NetworkDrives.AddRange([new() { Letter = "S", Path = @"\\srv\a" }, new() { Letter = "T", Path = @"\\SRV\b", Account = "a" }])),
+        ["ADD-253 IPv6 désactivé"] = Add("NTL-ADD-253", Warning, "networkAdapters[0].dnsServers", a => a.NetworkAdapters.Add(new() { DisableIpv6 = true, DnsServers = { "10.0.0.1", "fd00::1" } })),
+        ["ADD-254 adresse déjà donnée"] = Add("NTL-ADD-254", Warning, "networkAdapters[1].addresses", a => a.NetworkAdapters.AddRange([new() { Match = "00-aa-22-33-44-55", Addresses = { "10.0.0.1/8" } }, new() { Match = "00-aa-22-33-44-56", Addresses = { "10.0.0.1/8" } }])),
 
         ["CMD-101 vide"] = Command("NTL-CMD-101", Error, string.Empty, new()),
         ["CMD-102 fichier ignoré"] = Command("NTL-CMD-102", Warning, ".path", new() { Path = @"D:\a.ps1", Content = "Get-Date" }),

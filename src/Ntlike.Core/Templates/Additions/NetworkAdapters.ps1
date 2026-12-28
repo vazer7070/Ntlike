@@ -102,7 +102,13 @@ function Set-NtlAddresses($Item, [int]$Index) {
         $ntlAddress, $ntlMask = $Item.Ipv4[0].Split(' ')
         $ntlGateway = 'none'
         if ($Item.Gateways4.Count -gt 0) { $ntlGateway = $Item.Gateways4[0] }
-        Invoke-NtlNetsh "interface ipv4 set address $ntlName source=static address=$ntlAddress mask=$ntlMask gateway=$ntlGateway"
+        $ntlCommand = "interface ipv4 set address $ntlName source=static address=$ntlAddress mask=$ntlMask gateway=$ntlGateway"
+        try { Invoke-NtlNetsh $ntlCommand }
+        catch {
+            # « L'objet existe déjà » : adresse ou passerelle gardée d'un réglage précédent.
+            Invoke-NtlNetsh "interface ipv4 set address $ntlName source=dhcp" -Optional
+            Invoke-NtlNetsh $ntlCommand
+        }
         $ntlFirst = 1
     }
     elseif (-not $Item.Dhcp) {
@@ -173,19 +179,24 @@ function Set-NtlCard($Item, $Card, [string]$FirstName) {
     $ntlKeys = @($FirstName, (Get-NtlMac $Card))
     $ntlAnswers = { param($List) @($List | Where-Object { $ntlKeys -contains $_ }).Count -gt 0 }
 
-    if ($null -ne $Item.Vlan) {
+    # Les noms donnés à ces commandes acceptent des motifs.
+    $ntlEscaped = [System.Management.Automation.WildcardPattern]::Escape($Card.Name)
+
+    if ($null -ne $Item.Vlan -and [string]$Card.VlanID -ne [string]$Item.Vlan) {
         Invoke-NtlSetting "$ntlLabel, VLAN" {
-            Set-NetAdapter -Name $Card.Name -VlanID $Item.Vlan -Confirm:$false
+            Set-NetAdapter -InputObject $Card -VlanID $Item.Vlan -Confirm:$false
             # La carte redémarre.
             for ($ntlTry = 0; $ntlTry -lt 10 -and -not (Get-NetIPInterface -InterfaceIndex $ntlIndex -ErrorAction SilentlyContinue); $ntlTry++) { Start-Sleep -Seconds 1 }
         }
     }
-    if ($Item.DisableIpv6) { Invoke-NtlSetting "$ntlLabel, IPv6" { Disable-NetAdapterBinding -Name $Card.Name -ComponentID ms_tcpip6 } }
-    if ($Item.WakeOnLan) { Invoke-NtlSetting "$ntlLabel, réveil par le réseau" { Set-NetAdapterPowerManagement -Name $Card.Name -WakeOnMagicPacket Enabled } }
+    if ($Item.DisableIpv6) { Invoke-NtlSetting "$ntlLabel, IPv6" { Disable-NetAdapterBinding -Name $ntlEscaped -ComponentID ms_tcpip6 } }
+    if ($Item.WakeOnLan) { Invoke-NtlSetting "$ntlLabel, réveil par le réseau" { Set-NetAdapterPowerManagement -Name $ntlEscaped -WakeOnMagicPacket Enabled } }
     foreach ($ntlFamily in @('ipv4', 'ipv6')) {
-        if ($ntlFamily -eq 'ipv6' -and $Item.DisableIpv6) { continue }
+        # IPv6 peut aussi être retiré de tout l'ordinateur.
+        if ($ntlFamily -eq 'ipv6' -and ($Item.DisableIpv6 -or -not (Get-NetIPInterface -InterfaceIndex $ntlIndex -AddressFamily IPv6 -ErrorAction SilentlyContinue))) { continue }
         if ($null -ne $Item.Metric) { Invoke-NtlSetting "$ntlLabel, métrique" { Invoke-NtlNetsh "interface $ntlFamily set interface interface=$ntlIndex metric=$($Item.Metric)" } }
-        if ($null -ne $Item.Mtu) { Invoke-NtlSetting "$ntlLabel, MTU" { Invoke-NtlNetsh "interface $ntlFamily set subinterface interface=$ntlIndex mtu=$($Item.Mtu) store=persistent" } }
+        # 1280 est la plus petite valeur d'IPv6.
+        if ($null -ne $Item.Mtu -and ($ntlFamily -eq 'ipv4' -or $Item.Mtu -ge 1280)) { Invoke-NtlSetting "$ntlLabel, MTU" { Invoke-NtlNetsh "interface $ntlFamily set subinterface interface=$ntlIndex mtu=$($Item.Mtu) store=persistent" } }
     }
     if (& $ntlAnswers $NtlAnswered.Addresses) { Write-NtlikeLog -Message "$ntlLabel : adresses du fichier de réponses gardées." }
     else { Invoke-NtlSetting "$ntlLabel, adresses" { Set-NtlAddresses $Item $ntlIndex } }
@@ -197,7 +208,7 @@ function Set-NtlCard($Item, $Card, [string]$FirstName) {
         if ($Item.Suffix) { Invoke-NtlSetting "$ntlLabel, suffixe DNS" { Set-DnsClient -InterfaceIndex $ntlIndex -ConnectionSpecificSuffix $Item.Suffix } }
     }
     if ($Item.DisableNetBios -and -not (& $ntlAnswers $NtlAnswered.NetBios)) { Invoke-NtlSetting "$ntlLabel, NetBIOS" { Disable-NtlNetBios $Card } }
-    if ($Item.NewName -and $Card.Name -cne $Item.NewName) { Invoke-NtlSetting "$ntlLabel, nom" { Rename-NetAdapter -Name $Card.Name -NewName $Item.NewName } }
+    if ($Item.NewName -and $Card.Name -cne $Item.NewName) { Invoke-NtlSetting "$ntlLabel, nom" { Rename-NetAdapter -InputObject $Card -NewName $Item.NewName } }
     if ($Item.Category -and -not $Setup) { Invoke-NtlSetting "$ntlLabel, type de réseau" { Set-NtlCategory $Item $Card } }
     if ($ntlErrors.Count -eq $ntlFailures) { Write-NtlikeLog -Message "$ntlLabel réglée ($(Get-NtlMac $Card))." }
 }

@@ -56,4 +56,6 @@ public static class AdditionPresetIssues
     public const string DriveLetterUsed = "NTL-ADD-250";
     public const string DriveOnceAccount = "NTL-ADD-251";
     public const string DriveServerAccounts = "NTL-ADD-252";
+    public const string AdapterIpv6Disabled = "NTL-ADD-253";
+    public const string AdapterSameAddress = "NTL-ADD-254";
 }
