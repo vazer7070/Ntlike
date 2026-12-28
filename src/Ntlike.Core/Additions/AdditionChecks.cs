@@ -29,6 +29,11 @@ internal static partial class AdditionChecks
         {
             var issues = Each(a.Certificates, "additions.certificates", i => i.Enabled, Certificate)
                 .Concat(Each(a.WifiProfiles, "additions.wifiProfiles", i => i.Enabled, Wifi))
+                .Concat(Each(a.NetworkAdapters, "additions.networkAdapters", i => i.Enabled, Adapter))
+                .Concat(AdaptersTogether(preset, "additions.networkAdapters"))
+                .Concat(a.Proxy is null ? [] : Proxy(a.Proxy, "additions.proxy"))
+                .Concat(Each(a.NetworkDrives, "additions.networkDrives", i => i.Enabled, Drive))
+                .Concat(DrivesTogether(a.NetworkDrives, "additions.networkDrives"))
                 .Concat(Each(a.Hosts, "additions.hosts", i => i.Enabled, Hosts))
                 .Concat(Each(a.FirewallRules, "additions.firewallRules", i => i.Enabled, Firewall))
                 .Concat(Each(a.EnvironmentVariables, "additions.environmentVariables", i => i.Enabled, Variable))

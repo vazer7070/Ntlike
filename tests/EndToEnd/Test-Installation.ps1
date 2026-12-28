@@ -148,6 +148,8 @@ try {
     $network = if ($WithoutNetwork -or $LateNetwork) { @{} } else { @{ SwitchName = $script:NetworkName } }
     $unplugged = [bool]$LateNetwork -and -not $WithoutNetwork
     New-VM -Name $name -Generation 2 -MemoryStartupBytes ($MemoryMegabytes * 1MB) -VHDPath $disk -Path $WorkDirectory @network | Out-Null
+    # Seconde carte, que le preset désigne par son adresse MAC ; débranchée, elle garde son adresse fixe.
+    if (-not $WithoutNetwork) { Add-VMNetworkAdapter -VMName $name -Name 'Fixe' -StaticMacAddress '00155D00FE01' }
     Set-VM -Name $name -ProcessorCount ([Environment]::ProcessorCount) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
     if (-not $VirtualDisk) { Add-VMDvdDrive -VMName $name -Path $Iso }
     Set-VMFirmware -VMName $name -FirstBootDevice $(if ($VirtualDisk) { Get-VMHardDiskDrive -VMName $name } else { Get-VMDvdDrive -VMName $name }) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
@@ -254,6 +256,8 @@ try {
     $guest = Invoke-Guest $readState
     Write-Host "Ouverture automatique : $($guest.AutoLogon)"
     Confirm-Equal 'Ouvertures automatiques restantes' "$($options.unattend.autoLogon.logonCount - 1)|" "$($guest.Count)|$($guest.Kept)"
+    # Partage que le lecteur réseau T: attend à l'ouverture de session suivante.
+    Invoke-Guest { $null = New-SmbShare -Name Essai -Path 'C:\Essai' -ReadAccess ([Security.Principal.SecurityIdentifier] 'S-1-1-0').Translate([Security.Principal.NTAccount]).Value -ErrorAction SilentlyContinue }
     $bootTime = { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('s') }
     $before = "$(Invoke-Guest $bootTime)"
     Invoke-Guest { & shutdown.exe /r /t 5 | Out-Null }
@@ -333,6 +337,15 @@ try {
             WebView2 = Test-Path 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application'
             Redemarrages = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074 } -Oldest -ErrorAction SilentlyContinue | ForEach-Object { '{0:HH:mm:ss} {1} : {2}' -f $_.TimeCreated, $_.ProviderName, (($_.Properties | ForEach-Object Value) -join ' ; ') })
             CommandesSession = @(Select-String -LiteralPath 'C:\Windows\Panther\UnattendGC\setupact.log' -Pattern 'FirstLogon', 'SynchronousCommand', 'RunOnce', 'AutoLogon', 'reboot' -ErrorAction SilentlyContinue | Select-Object -Last 80 | ForEach-Object Line)
+            Cartes = @(Get-NetAdapter | ForEach-Object { '{0} | {1} | {2}' -f $_.Name, $_.MacAddress, $_.Status })
+            AdressesFixes = @(Get-NetIPAddress -PrefixOrigin Manual -ErrorAction SilentlyContinue | Where-Object InterfaceAlias -like 'Essai*' | ForEach-Object { '{0} | {1}/{2}' -f $_.InterfaceAlias, $_.IPAddress, $_.PrefixLength })
+            ServeursDns = @(Get-DnsClientServerAddress -InterfaceAlias 'Essai fixe' -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object ServerAddresses)
+            LiaisonIPv6 = "$((Get-NetAdapterBinding -Name 'Essai fixe' -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue).Enabled)"
+            NetBios = "$((Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "InterfaceIndex=$((Get-NetAdapter -Name Essai -ErrorAction SilentlyContinue).ifIndex -as [int])").TcpipNetbiosOptions)"
+            TypeReseau = "$((Get-NetConnectionProfile -InterfaceAlias Essai -ErrorAction SilentlyContinue).NetworkCategory)"
+            ProxyServices = (& netsh.exe winhttp show proxy | Out-String)
+            ProxyComptes = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue).ProxyServer)|$((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue).ProxySettingsPerUser)"
+            Lecteurs = @(Get-Content -LiteralPath (Join-Path (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid").ProfileImagePath 'AppData\Local\NTLike\NetworkDrives.log') -Encoding UTF8 -ErrorAction SilentlyContinue)
             Adresses = @(Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object IPAddress)
             ErreursInstallation = "$(Get-Content 'C:\Windows\Panther\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)$(Get-Content 'C:\Windows\Panther\UnattendGC\setuperr.log' -Tail 25 -ErrorAction SilentlyContinue | Out-String)"
             Journaux = @(Get-ChildItem 'C:\Windows\Logs\NTLike', 'C:\Windows\debug\netsetup.log' -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object { [ordered]@{ Nom = $_.Name; Texte = (Read-Log $_.FullName) } })
@@ -399,6 +412,16 @@ try {
     $root = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 (, [IO.File]::ReadAllBytes((Join-Path $inputs 'Certificats\racine.cer')))
     Confirm-That 'Certificat racine approuvé' { $root.Thumbprint -in $facts.CertificatsRacine }
     Confirm-That 'Certificat du poste avec sa clé' { 'CN=NTLike Essai Poste True' -in $facts.CertificatsPersonnels }
+    Confirm-That 'Carte réseau choisie par son adresse MAC' { if (@($facts.Cartes | Where-Object { $_ -like 'Essai fixe | 00-15-5D-00-FE-01 | *' }).Count -eq 1) { $true } else { $facts.Cartes -join ' ; ' } }
+    Confirm-That 'Adresse fixe' { if ('Essai fixe | 192.0.2.50/24' -in $facts.AdressesFixes) { $true } else { $facts.AdressesFixes -join ' ; ' } }
+    Confirm-Equal 'Serveur DNS de la carte' '192.0.2.53' ($facts.ServeursDns -join ',')
+    Confirm-Equal 'IPv6 retiré de la carte' 'False' $facts.LiaisonIPv6
+    Confirm-That 'Première carte connectée renommée' { if (@($facts.Cartes | Where-Object { $_ -like 'Essai | *' }).Count -eq 1) { $true } else { $facts.Cartes -join ' ; ' } }
+    Confirm-Equal 'NetBIOS désactivé' '2' $facts.NetBios
+    Confirm-That 'Type de réseau' { if ($facts.TypeReseau -in 'Private', 'DomainAuthenticated') { $true } else { $facts.TypeReseau } } $facts.TypeReseau
+    Confirm-That 'Proxy des services' { if ($facts.ProxyServices.Contains('proxy.ntlike.test:3128')) { $true } else { $facts.ProxyServices } }
+    Confirm-Equal 'Proxy de tous les comptes' 'proxy.ntlike.test:3128|0' $facts.ProxyComptes
+    Confirm-That 'Lecteur réseau connecté' { if (@($facts.Lecteurs | Where-Object { $_ -like '*T: connecté à \\localhost\Essai.' }).Count -ge 1) { $true } else { $facts.Lecteurs -join ' ; ' } }
     Confirm-Equal 'Fichier hosts' $options.additions.hosts[0].address $facts.Hote
     foreach ($rule in $options.additions.firewallRules) { Confirm-That "Règle du pare-feu : $($rule.name)" { @($facts.Parefeu | Where-Object { $_ -like "$($rule.name) *" }).Count -eq 1 } }
     Confirm-That 'Variable NTLIKE_ESSAI' { "NTLIKE_ESSAI=$($options.additions.environmentVariables[0].value)" -in $facts.Variables }

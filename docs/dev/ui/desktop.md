@@ -1,6 +1,6 @@
 # Interface — Bureau, réseau et sécurité, support
 
-Sections écrites : `settings.appearance`, `additions` (raccourcis, polices, certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes,
+Sections écrites : `settings.appearance`, `additions` (raccourcis, polices, cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, hosts, variables, imprimantes,
 stratégies), `media`. Les tâches planifiées d'`additions` sont dans la page « Tâches planifiées ».
 
 ## Décisions
@@ -12,6 +12,8 @@ stratégies), `media`. Les tâches planifiées d'`additions` sont dans la page �
 - L'examen suit la saisie de 300 ms, hors du fil de l'interface, et s'arrête quand la page est quittée. Un élément désactivé n'a pas de remarque.
 - Une erreur sur un champ vide s'affiche « À indiquer. » ; le message du moteur est en infobulle.
 - Un mot de passe saisi est chiffré aussitôt. Sans chiffrement disponible, le choix est « Demandé », « Variable » ou « En clair ».
+- « Cet ordinateur » (`ILocalNetwork`) reprend les cartes, le proxy et les lecteurs du poste qui exécute NTLike, sans rien y modifier. Une
+  carte à adresse fixe est désignée par son adresse MAC ; un mot de passe de lecteur n'est pas lisible.
 - Le magasin d'un certificat ajouté est déduit de son contenu : racine, intermédiaire, éditeur, personnel pour un `.pfx`.
 - Une icône prise sur l'ordinateur est copiée par `settings.files` dans `ProgramData\NTLike\Icones` ; les copies inutilisées sont retirées en
   quittant la page.
@@ -21,6 +23,7 @@ stratégies), `media`. Les tâches planifiées d'`additions` sont dans la page �
 
 ## Limites
 
-- Les remarques qui comparent deux éléments (doublons) n'apparaissent que dans « Appliquer ».
+- Les remarques qui comparent deux éléments (doublons) n'apparaissent que dans « Appliquer », sauf pour les cartes et les lecteurs réseau, examinés
+  avec toute leur liste.
 - Un mot de passe demandé à la construction ou lu dans une variable n'est pas essayé.
 - Le contenu du support n'est montré que pour un support extrait ou un dossier, pas pour une image `.wim` seule.

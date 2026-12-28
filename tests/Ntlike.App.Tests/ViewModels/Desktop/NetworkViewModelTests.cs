@@ -348,7 +348,7 @@ public class NetworkViewModelTests
     {
         using var bench = new DesktopBench();
         var page = await bench.OpenAsync<NetworkViewModel>();
-        AdditionListViewModel[] lists = [page.Certificates, page.Wifi, page.Firewall, page.Hosts, page.Variables, page.Printers, page.Policies];
+        AdditionListViewModel[] lists = [page.Drives, page.Certificates, page.Wifi, page.Firewall, page.Hosts, page.Variables, page.Printers, page.Policies];
         foreach (var list in lists)
         {
             Assert.Equal(list.Title, list.Header);

@@ -79,6 +79,7 @@ public static class UnattendPlanner
             Secrets = context.Secrets,
             OfflineDomainBlob = ReadBlob(context, out var blobReported),
             ExtraSpecializeCommands = context.Contributions.SpecializeCommands.ToList(),
+            NetworkAdapters = context.Preset.Additions.NetworkAdapters,
             ExtraFirstLogonCommands = context.Contributions.FirstLogonCommands.ToList(),
         };
         var document = Generate(context, request, blobReported);
@@ -155,6 +156,7 @@ public static class UnattendPlanner
             UseResolvedEdition = true,
             ExtraWinPECommands = contributions.WinPECommands.ToList(),
             ExtraSpecializeCommands = contributions.SpecializeCommands.ToList(),
+            NetworkAdapters = context.Preset.Additions.NetworkAdapters,
             ExtraFirstLogonCommands = contributions.FirstLogonCommands.ToList(),
         };
         var document = Generate(context, request, blobReported);

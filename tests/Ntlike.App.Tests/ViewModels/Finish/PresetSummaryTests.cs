@@ -91,6 +91,7 @@ public class PresetSummaryTests
         ["Unattend.Fragments"] = "fichier de réponses",
         ["Unattend.WinPEDriverPaths"] = "fichier de réponses",
         ["Unattend.AutoLogon.Enabled"] = "fichier de réponses",
+        ["Additions.Proxy.Exceptions"] = "proxy",
         ["Domain.LocalAdministrators"] = "jonction au domaine",
         ["Deployment.Fog.Publish.Groups"] = "publication sur le serveur",
         ["Deployment.Fog.Registration.Groups"] = "inscription automatique",

@@ -14,6 +14,15 @@ public sealed class AdditionOptions
     /// <summary>Profils Wi-Fi disponibles pour tous les utilisateurs.</summary>
     public List<WifiProfileAddition> WifiProfiles { get; set; } = new();
 
+    /// <summary>Cartes réseau, réglées dans l'ordre de la liste avant une jonction au domaine.</summary>
+    public List<NetworkAdapterAddition> NetworkAdapters { get; set; } = new();
+
+    /// <summary>Proxy.</summary>
+    public ProxyAddition Proxy { get; set; } = new();
+
+    /// <summary>Lecteurs réseau de tous les utilisateurs.</summary>
+    public List<NetworkDriveAddition> NetworkDrives { get; set; } = new();
+
     /// <summary>Lignes ajoutées au fichier <c>hosts</c>.</summary>
     public List<HostsEntry> Hosts { get; set; } = new();
 
@@ -106,6 +115,115 @@ public sealed class WifiProfileAddition
     public bool Hidden { get; set; }
 
     public bool AutoConnect { get; set; } = true;
+
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Type d'un réseau pour le pare-feu et le partage.</summary>
+public enum NetworkCategoryKind
+{
+    /// <summary>Choix de Windows conservé.</summary>
+    Keep,
+    Private,
+    Public,
+}
+
+/// <summary>Réglages d'une carte réseau. Une valeur vide laisse le réglage de Windows.</summary>
+public sealed class NetworkAdapterAddition
+{
+    /// <summary>Nom (<c>Ethernet</c>), motif du nom ou du modèle (<c>Intel*</c>) ou adresse MAC ; null = première carte connectée.</summary>
+    public string? Match { get; set; }
+
+    /// <summary>Postes concernés : nom, numéro de série ou adresse MAC, motifs acceptés ; vide = tous.</summary>
+    public List<string> Computers { get; set; } = new();
+
+    /// <summary>Adresse IPv4 obtenue automatiquement.</summary>
+    public bool Dhcp { get; set; } = true;
+
+    /// <summary>Adresses fixes, avec leur préfixe (<c>192.168.1.10/24</c>).</summary>
+    public List<string> Addresses { get; set; } = new();
+
+    /// <summary>Passerelles, IPv4 et IPv6.</summary>
+    public List<string> Gateways { get; set; } = new();
+
+    public List<string> DnsServers { get; set; } = new();
+
+    /// <summary>Suffixe DNS de la connexion.</summary>
+    public string? DnsSuffix { get; set; }
+
+    /// <summary>Priorité de la carte : la plus petite métrique l'emporte.</summary>
+    public int? Metric { get; set; }
+
+    public int? Mtu { get; set; }
+
+    /// <summary>Numéro du réseau virtuel (VLAN), si le pilote le permet.</summary>
+    public int? Vlan { get; set; }
+
+    /// <summary>Nouveau nom de la carte dans Windows.</summary>
+    public string? NewName { get; set; }
+
+    /// <summary>Type du réseau auquel la carte est reliée.</summary>
+    public NetworkCategoryKind Category { get; set; } = NetworkCategoryKind.Keep;
+
+    public bool DisableIpv6 { get; set; }
+
+    public bool DisableNetBios { get; set; }
+
+    /// <summary>Réveil par le réseau (paquet magique).</summary>
+    public bool WakeOnLan { get; set; }
+
+    public bool Enabled { get; set; } = true;
+}
+
+public enum ProxyScope
+{
+    /// <summary>Tous les comptes et les services de l'ordinateur.</summary>
+    Machine,
+
+    /// <summary>Réglage de départ des nouveaux comptes, qu'ils peuvent changer.</summary>
+    NewAccounts,
+}
+
+public sealed class ProxyAddition
+{
+    /// <summary><c>proxy:3128</c>, ou une adresse par protocole (<c>http=proxy:3128;https=proxy:3129</c>).</summary>
+    public string? Server { get; set; }
+
+    /// <summary>Adresses jointes sans proxy (<c>*.contoso.com</c>, <c>10.*</c>) ; <c>&lt;local&gt;</c> = noms sans point.</summary>
+    public List<string> Exceptions { get; set; } = new();
+
+    /// <summary>Adresse d'un script de configuration automatique (<c>http://proxy/proxy.pac</c>).</summary>
+    public string? AutoConfigUrl { get; set; }
+
+    public ProxyScope Scope { get; set; } = ProxyScope.Machine;
+}
+
+public enum NetworkDriveMode
+{
+    /// <summary>À chaque ouverture de session.</summary>
+    EverySession,
+
+    /// <summary>Une fois par utilisateur, qui peut ensuite le retirer.</summary>
+    Once,
+}
+
+public sealed class NetworkDriveAddition
+{
+    /// <summary>Lettre (<c>S</c>).</summary>
+    public string Letter { get; set; } = string.Empty;
+
+    /// <summary>Dossier partagé (<c>\\serveur\partage</c>, variables acceptées) ou adresse WebDAV (<c>https://…</c>).</summary>
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>Nom affiché dans l'Explorateur.</summary>
+    public string? Label { get; set; }
+
+    /// <summary>Compte commun à tous les utilisateurs ; null = compte de chacun.</summary>
+    public string? Account { get; set; }
+
+    public SecretValue? Password { get; set; }
+
+    public NetworkDriveMode Mode { get; set; } = NetworkDriveMode.EverySession;
 
     public bool Enabled { get; set; } = true;
 }

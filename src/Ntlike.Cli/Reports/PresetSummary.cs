@@ -342,6 +342,9 @@ internal static partial class PresetSummary
     {
         yield return List("Certificats", options.Certificates.Where(c => c.Enabled).Select(c => c.Path));
         yield return List("Réseaux Wi-Fi", options.WifiProfiles.Where(w => w.Enabled).Select(w => string.IsNullOrWhiteSpace(w.ProfileFile) ? w.Ssid : w.ProfileFile));
+        yield return List("Cartes réseau", options.NetworkAdapters.Where(a => a.Enabled).Select(Adapter));
+        yield return List("Proxy", Proxy(options.Proxy));
+        yield return List("Lecteurs réseau", options.NetworkDrives.Where(d => d.Enabled).Select(d => $"{d.Letter.Trim().TrimEnd(':').ToUpperInvariant()}: {d.Path}"));
         yield return List("Fichier hosts", options.Hosts.Where(h => h.Enabled).Select(h => $"{h.Address} {string.Join(' ', h.Names)}"));
         yield return List("Règles de pare-feu", options.FirewallRules.Where(r => r.Enabled).Select(r => r.Name));
         yield return List("Variables d'environnement", options.EnvironmentVariables.Where(v => v.Enabled).Select(v => v.Name));
@@ -356,6 +359,21 @@ internal static partial class PresetSummary
             power.Plan != PowerPlanKind.Keep || !string.IsNullOrWhiteSpace(power.PlanFile) || power.Hibernate is not null
             || (power.DisplayTimeoutAc ?? power.DisplayTimeoutDc ?? power.SleepTimeoutAc ?? power.SleepTimeoutDc) is not null,
             "Alimentation réglée");
+    }
+
+    private static IEnumerable<string> Proxy(ProxyAddition item)
+    {
+        var servers = new[] { item.Server, item.AutoConfigUrl }.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).ToList();
+        return servers.Count == 0
+            ? []
+            : [.. servers, .. item.Exceptions.Select(e => "sans proxy : " + e), .. item.Scope == ProxyScope.NewAccounts ? ["nouveaux comptes seulement"] : Array.Empty<string>()];
+    }
+
+    /// <summary>« Ethernet : 192.168.1.10/24 (PC-01) ».</summary>
+    private static string Adapter(NetworkAdapterAddition item)
+    {
+        var addresses = item.Addresses.Count > 0 ? string.Join(", ", item.Addresses) : item.Dhcp ? "adresse automatique" : "aucune adresse";
+        return $"{(string.IsNullOrWhiteSpace(item.Match) ? "Première carte connectée" : item.Match.Trim())} : {addresses}{(item.Computers.Count > 0 ? $" ({string.Join(", ", item.Computers)})" : string.Empty)}";
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeMedia(MediaOptions options)

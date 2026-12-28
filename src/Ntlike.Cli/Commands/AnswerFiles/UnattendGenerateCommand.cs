@@ -197,6 +197,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
             TargetImage = settings.Build is null ? edition : null,
             Secrets = context.Secrets,
             OfflineDomainBlob = blob,
+            NetworkAdapters = preset.Additions.NetworkAdapters,
             InstallImageIndex = media?.FinalIndex,
             UseResolvedEdition = media is not null,
 

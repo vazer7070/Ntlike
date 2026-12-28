@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Additions;
@@ -69,6 +70,45 @@ internal static class ScheduledTasks
                     new XElement(Ns + "Command", task.Program!.Trim()),
                     string.IsNullOrWhiteSpace(task.Arguments) ? null : new XElement(Ns + "Arguments", task.Arguments.Trim()))));
         return "<?xml version=\"1.0\"?>\r\n" + document.ToString().ReplaceLineEndings("\r\n") + "\r\n";
+    }
+
+    /// <summary>
+    /// Tâche <c>\NTLike\NetworkDrives</c> : dans la session de l'utilisateur, à son ouverture et à chaque connexion à un réseau
+    /// (événement 10000 de <c>NetworkProfile</c> : Wi-Fi ou VPN établi plus tard).
+    /// </summary>
+    public static string BuildNetworkDrivesXml()
+    {
+        const string Channel = "Microsoft-Windows-NetworkProfile/Operational";
+        var query = new XElement(
+            "QueryList",
+            new XElement("Query", new XAttribute("Id", "0"), new XAttribute("Path", Channel), new XElement("Select", new XAttribute("Path", Channel), "*[System[EventID=10000]]")));
+        var document = new XElement(
+            Ns + "Task",
+            new XAttribute("version", "1.2"),
+            new XElement(Ns + "RegistrationInfo", new XElement(Ns + "URI", @"\NTLike\NetworkDrives")),
+            new XElement(
+                Ns + "Triggers",
+                new XElement(Ns + "LogonTrigger", new XElement(Ns + "Enabled", "true")),
+                new XElement(Ns + "EventTrigger", new XElement(Ns + "Enabled", "true"), new XElement(Ns + "Subscription", query.ToString(SaveOptions.DisableFormatting)))),
+            new XElement(
+                Ns + "Principals",
+                new XElement(Ns + "Principal", new XAttribute("id", "Author"), new XElement(Ns + "GroupId", "S-1-5-32-545"), new XElement(Ns + "RunLevel", "LeastPrivilege"))),
+            new XElement(
+                Ns + "Settings",
+                new XElement(Ns + "MultipleInstancesPolicy", "Parallel"),
+                new XElement(Ns + "DisallowStartIfOnBatteries", "false"),
+                new XElement(Ns + "StopIfGoingOnBatteries", "false"),
+                new XElement(Ns + "StartWhenAvailable", "true"),
+                new XElement(Ns + "Enabled", "true"),
+                new XElement(Ns + "ExecutionTimeLimit", "PT15M")),
+            new XElement(
+                Ns + "Actions",
+                new XAttribute("Context", "Author"),
+                new XElement(
+                    Ns + "Exec",
+                    new XElement(Ns + "Command", @"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"),
+                    new XElement(Ns + "Arguments", $@"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{PayloadConventions.RootCmdExpression}\{NetworkAdapters.Folder}\{NetworkDrives.ScriptName}"""))));
+        return document.ToString();
     }
 
     private static XElement Trigger(ScheduledTaskAddition task)

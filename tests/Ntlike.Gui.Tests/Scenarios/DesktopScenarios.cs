@@ -47,7 +47,7 @@ internal sealed class DesktopScenarios : IGuiScenarioSource
             media.Explorer.Rows.First(r => r.Path == "sources").IsExpanded = true;
             foreach (var (list, index) in new[]
             {
-                (desktop.Shortcuts, 3), (desktop.Fonts, 2), (network.Certificates, 1), (network.Wifi, 1), (network.Firewall, 3), (network.Hosts, 2),
+                (desktop.Shortcuts, 3), (desktop.Fonts, 2), (network.Adapters, 2), (network.Drives, 1), (network.Certificates, 1), (network.Wifi, 1), (network.Firewall, 3), (network.Hosts, 2),
                 (network.Variables, 2), (network.Printers, 1), (network.Policies, 1), (media.Files, 2),
             })
             {
@@ -137,6 +137,23 @@ internal sealed class DesktopScenarios : IGuiScenarioSource
                 new FirewallRuleAddition { Name = "Ping (IPv4)", Protocol = FirewallProtocol.IcmpV4 },
                 new FirewallRuleAddition { Name = "Bloquer la télémétrie", Direction = FirewallDirection.Outbound, Action = FirewallAction.Block, Protocol = FirewallProtocol.Any, Service = "DiagTrack" },
                 new FirewallRuleAddition { Name = "Port invalide", LocalPorts = "99999" },
+            },
+            NetworkAdapters =
+            {
+                new NetworkAdapterAddition
+                {
+                    Match = "00-15-5D-01-02-03", Computers = { "CAISSE-*" }, Dhcp = false, Addresses = { "192.168.1.10/24", "fd00::10/64" }, Gateways = { "192.168.1.1" },
+                    DnsServers = { "192.168.1.2", "192.168.1.3" }, DnsSuffix = "contoso.com", NewName = "Caisse", Metric = 10, Vlan = 20, Category = NetworkCategoryKind.Private, DisableIpv6 = true, DisableNetBios = true,
+                },
+                new NetworkAdapterAddition { Match = "Intel*", WakeOnLan = true },
+                new NetworkAdapterAddition { Addresses = { "192.168.1.300/24" }, Gateways = { "passerelle" } },
+            },
+            Proxy = { Server = "proxy.contoso.com:3128", AutoConfigUrl = "http://proxy.contoso.com/proxy.pac", Exceptions = { "*.contoso.com", "10.*", "<local>" } },
+            NetworkDrives =
+            {
+                new NetworkDriveAddition { Letter = "S", Path = @"\\serveur\partage", Label = "Commun" },
+                new NetworkDriveAddition { Letter = "T", Path = @"\\nas\archives", Account = @"nas\lecture", Password = SecretValue.FromPlain("secret"), Mode = NetworkDriveMode.Once },
+                new NetworkDriveAddition { Letter = "S", Path = @"serveur\partage" },
             },
             Hosts =
             {

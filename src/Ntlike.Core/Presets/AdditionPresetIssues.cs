@@ -34,4 +34,26 @@ public static class AdditionPresetIssues
     public const string PolicyPath = "NTL-ADD-200";
     public const string PowerDuration = "NTL-ADD-210";
     public const string AppearanceImage = "NTL-ADD-220";
+    public const string AdapterMatch = "NTL-ADD-230";
+    public const string AdapterAddress = "NTL-ADD-231";
+    public const string AdapterServer = "NTL-ADD-232";
+    public const string AdapterText = "NTL-ADD-233";
+    public const string AdapterNumber = "NTL-ADD-234";
+    public const string AdapterSharedAddress = "NTL-ADD-235";
+    public const string AdapterGateway = "NTL-ADD-236";
+    public const string AdapterDuplicate = "NTL-ADD-237";
+    public const string AdapterAfterJoin = "NTL-ADD-238";
+    public const string AdapterFragment = "NTL-ADD-239";
+    public const string ProxyServer = "NTL-ADD-240";
+    public const string ProxyAutoConfig = "NTL-ADD-241";
+    public const string ProxyExceptions = "NTL-ADD-242";
+    public const string ProxyExceptionsUseless = "NTL-ADD-243";
+    public const string DriveLetter = "NTL-ADD-245";
+    public const string DrivePath = "NTL-ADD-246";
+    public const string DriveAccount = "NTL-ADD-247";
+    public const string DrivePasswordReadable = "NTL-ADD-248";
+    public const string DriveDuplicate = "NTL-ADD-249";
+    public const string DriveLetterUsed = "NTL-ADD-250";
+    public const string DriveOnceAccount = "NTL-ADD-251";
+    public const string DriveServerAccounts = "NTL-ADD-252";
 }

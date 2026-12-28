@@ -124,6 +124,7 @@ public sealed partial class AnswerFileService
                 Scenario = UnattendScenario.Sysprep,
                 Options = options,
                 Domain = request.Preset.Domain,
+                NetworkAdapters = request.Preset.Additions.NetworkAdapters,
                 Architecture = request.Edition?.Architecture is { } known && known != ImageArchitecture.Unknown ? known : ImageArchitecture.Amd64,
                 TargetImage = request.Edition,
                 Secrets = secrets,
