@@ -11,7 +11,11 @@ namespace Ntlike.App.ViewModels.Remove;
 /// </summary>
 public sealed partial class DependencyPanelViewModel : ObservableObject
 {
+    private const int MaxTitle = 32;
     private const int MaxText = 100;
+
+    /// <summary>L'avertissement partage sa ligne avec deux boutons.</summary>
+    private const int MaxWarning = 60;
     private const int MaxLines = 25;
 
     private readonly Action<IReadOnlyList<DependencyItem>> _remove;
@@ -71,25 +75,26 @@ public sealed partial class DependencyPanelViewModel : ObservableObject
         RequiredBy = Join(requiredBy.Select(Short));
         RequiredByDetail = Lines(requiredBy);
 
-        // Plusieurs besoins pour un lien : un seul suffit.
-        var needs = showsLinks ? graph.DependsOn(subject).Select(l => l.Needs.Where(n => !own.Contains(n)).ToList()).Where(n => n.Count > 0).ToList() : [];
+        // Plusieurs besoins pour un lien : un seul suffit. Le dossier d'une application n'est pas un autre élément.
+        var needs = showsLinks ? graph.DependsOn(subject).Where(l => l.Item.Kind is not (DependencyKind.App or DependencyKind.SystemApp) || l.Needs.All(n => n.Kind != DependencyKind.File)).Select(l => l.Needs.Where(n => !own.Contains(n)).ToList()).Where(n => n.Count > 0).ToList() : [];
         DependsOn = Join(needs.Select(n => string.Join(" ou ", n.Where(i => i.IsPresent || !graph.HasImage).DefaultIfEmpty(n[0]).Take(2).Select(Short))));
         DependsOnDetail = Lines(needs.SelectMany(n => n).Distinct().ToList());
 
         var broken = graph.Broken(outcome.IsRemoved, subject);
         _broken = broken.Select(b => b.Item).Where(outcome.CanRemove).ToList();
         _causes = broken.Select(b => b.Cause).Distinct().ToList();
-        Warning = broken.Count == 0 ? null : (broken.Count == 1 ? "Ne fonctionnera plus : " : "Ne fonctionneront plus : ") + Join(broken.Select(b => Short(b.Item)));
+        Warning = broken.Count == 0 ? null : (broken.Count == 1 ? "Ne fonctionnera plus : " : "Ne fonctionneront plus : ") + Join(broken.Select(b => Short(b.Item)), MaxWarning);
         WarningDetail = Lines(broken.Select(b => b.Item).ToList());
         OnPropertyChanged(nameof(CanRemoveToo));
     }
 
-    private static string Short(DependencyItem item) => item.Title is { Length: > 0 } title ? title
+    /// <summary>Nom affiché, ou nom technique s'il est plus court qu'un long titre.</summary>
+    private static string Short(DependencyItem item) => item.Title is { Length: > 0 } title && (title.Length <= MaxTitle || item.Kind == DependencyKind.Function) ? title
         : item.Kind is DependencyKind.File or DependencyKind.Task ? item.Name.TrimEnd('\\')[(item.Name.TrimEnd('\\').LastIndexOf('\\') + 1)..]
         : item.Name.Split('~', '_')[0] is { Length: > 0 } name ? name : item.Name;
 
     /// <summary>« A, B, C et 12 autres » ; null si la liste est vide.</summary>
-    private static string? Join(IEnumerable<string> names)
+    private static string? Join(IEnumerable<string> names, int width = MaxText)
     {
         var list = names.Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
         if (list.Count == 0)
@@ -98,7 +103,7 @@ public sealed partial class DependencyPanelViewModel : ObservableObject
         }
 
         var shown = 1;
-        while (shown < list.Count && list.Take(shown + 1).Sum(n => n.Length + 2) <= MaxText)
+        while (shown < list.Count && list.Take(shown + 1).Sum(n => n.Length + 2) <= width)
         {
             shown++;
         }

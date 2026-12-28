@@ -35,6 +35,11 @@ public sealed class DependencyGraph
         }
 
         AddCatalog(protections);
+        foreach (var item in _items.Values.Where(i => string.IsNullOrWhiteSpace(i.Title)))
+        {
+            item.Title = TitleOf(item);
+        }
+
         _byAlias = _items.Values.SelectMany(i => i.Aliases.Select(a => (Item: i, Alias: a))).ToLookup(p => (p.Item.Kind, Key(p.Alias)), p => p.Item);
         _patterns = _items.Values.Where(i => i.Kind != DependencyKind.File && Wildcard.HasWildcards(i.Name)).ToLookup(i => i.Kind);
         _needs = _links.ToLookup(l => l.Item);
@@ -433,6 +438,20 @@ public sealed class DependencyGraph
                 }
             }
         }
+    }
+
+    /// <summary>Nom que les catalogues donnent à un élément, avec sa langue ; null s'ils ne le connaissent pas.</summary>
+    private static string? TitleOf(DependencyItem item)
+    {
+        ComponentCatalogEntry? entry = item.Kind switch
+        {
+            DependencyKind.App => CatalogMatcher.FindAppx(item.Name),
+            DependencyKind.Capability => CatalogMatcher.FindCapability(item.Name),
+            DependencyKind.Feature => CatalogMatcher.FindFeature(item.Name),
+            DependencyKind.Package => CatalogMatcher.FindPackage(item.Name),
+            _ => null,
+        };
+        return entry is null ? null : item.Name.Split('~') is { Length: >= 5 } parts && parts[3].Length > 0 ? $"{entry.Name} — {parts[3]}" : entry.Name;
     }
 
     private static string WithoutVersion(string identity) => identity.LastIndexOf('~') is > 0 and var end ? identity[..end] : identity;

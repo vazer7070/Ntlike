@@ -69,7 +69,7 @@
                 Padding="0" Margin="0,0,0,10" AutomationProperties.Name="Type de composant">
       <TabControl.ItemContainerStyle>
         <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
-          <Setter Property="Padding" Value="10,8" />
+          <Setter Property="Padding" Value="7,8" />
         </Style>
       </TabControl.ItemContainerStyle>
     </TabControl>
@@ -84,7 +84,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Text="{Binding LevelNote}" ToolTip="{Binding LevelDetail}" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+      <TextBlock Text="{Binding LevelNote, Converter={StaticResource FrenchSpacing}}" ToolTip="{Binding LevelDetail}" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
                  Visibility="{Binding LevelNote, Converter={StaticResource NullToVisibility}}" />
     </StackPanel>
 

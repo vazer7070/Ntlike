@@ -13,7 +13,7 @@ public sealed partial class ProtectionListViewModel : ObservableObject
 {
     private readonly Func<Preset> _preset;
     private readonly Action _changed;
-    private readonly IReadOnlyList<ProtectionRow> _all;
+    private IReadOnlyList<ProtectionRow> _all;
 
     internal ProtectionListViewModel(Func<Preset> preset, Action changed)
     {
@@ -45,23 +45,33 @@ public sealed partial class ProtectionListViewModel : ObservableObject
 
     internal void Set(ProtectionRow row, bool value) => Set(Selection.Contains(row) ? Selection : [row], value);
 
+    /// <summary>Fonctions protégées en tête, à l'ouverture de la page ou d'un preset.</summary>
+    internal void Arrange()
+    {
+        _all = _all.OrderByDescending(r => r.IsProtected).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        ApplySearch();
+    }
+
     /// <summary>Aligne les lignes sur le preset.</summary>
     internal void Refresh(RemovalOutcome outcome)
     {
         var own = Protected.Where(id => id is not null).Select(id => id.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var kept = outcome.Removals.Kept.ToLookup(k => k.Function.Id, StringComparer.OrdinalIgnoreCase);
-        var active = outcome.Removals.Functions.Select(f => f.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var row in _all)
         {
             // Une fonction entraînée par une autre est protégée sans être cochée.
-            var needing = own.Contains(row.Id) || !active.Contains(row.Id) ? null
-                : _all.FirstOrDefault(r => own.Contains(r.Id) && ProtectionCatalog.Default.Resolve([r.Id]).Any(f => f.Id == row.Id))?.Name;
+            var needing = own.Contains(row.Id) ? null : _all.FirstOrDefault(r => own.Contains(r.Id) && Requires(r.Id, row.Id, []))?.Name;
             row.Update(own.Contains(row.Id), needing, kept[row.Id].Select(k => k.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
         }
 
         var count = outcome.Removals.Kept.DistinctBy(k => (k.List, k.Name.ToUpperInvariant())).Count();
         Summary = $"{RemoveText.Count(_all.Count(r => r.IsProtected), "fonction protégée", "fonctions protégées")}, {RemoveText.Count(count, "élément conservé", "éléments conservés")}";
     }
+
+    /// <summary>Vrai si une fonction en demande une autre, directement ou non.</summary>
+    private static bool Requires(string id, string other, HashSet<string> seen) =>
+        seen.Add(id) && ProtectionCatalog.Default.Find(id) is { } function
+        && function.Requires.Exists(r => string.Equals(r, other, StringComparison.OrdinalIgnoreCase) || Requires(r, other, seen));
 
     private List<string> Protected => _preset().Components.Protect;
 
@@ -79,9 +89,11 @@ public sealed partial class ProtectionListViewModel : ObservableObject
         _changed();
     }
 
-    partial void OnSearchTextChanged(string value)
+    partial void OnSearchTextChanged(string value) => ApplySearch();
+
+    private void ApplySearch()
     {
-        var terms = ChecklistViewModel.Fold(value).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var terms = ChecklistViewModel.Fold(SearchText).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Rows.ReplaceAll(_all.Where(r => terms.All(t => r.SearchKey.Contains(t, StringComparison.Ordinal))));
     }
 }

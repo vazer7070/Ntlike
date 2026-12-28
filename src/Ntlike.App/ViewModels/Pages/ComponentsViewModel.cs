@@ -204,7 +204,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         }
     }
 
-    /// <summary>« 12 retraits du preset sont exclus par ce niveau. », ou null.</summary>
+    /// <summary>« 12 retraits dépassent ce niveau : ils ne sont pas faits. », ou null.</summary>
     [ObservableProperty]
     private string? _levelNote;
 
@@ -442,6 +442,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         OnPropertyChanged(nameof(CleanApps));
         OnPropertyChanged(nameof(Level));
         RefreshChoices();
+        Protections.Arrange();
         RefreshLevel();
         ApplyFilter();
     }
@@ -685,7 +686,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
 
         var excluded = _outcome.Removals.Excluded;
         LevelNote = excluded.Count == 0 ? null
-            : excluded.Count == 1 ? "1 retrait du preset est exclu par ce niveau." : $"{excluded.Count} retraits du preset sont exclus par ce niveau.";
+            : excluded.Count == 1 ? "1 retrait dépasse ce niveau : il n'est pas fait." : $"{excluded.Count} retraits dépassent ce niveau : ils ne sont pas faits.";
         LevelDetail = excluded.Count == 0 ? null
             : string.Join(Environment.NewLine, excluded.Take(25).Select(e => e.Name)) + (excluded.Count > 25 ? Environment.NewLine + "…" : string.Empty);
         UpdateSummary();

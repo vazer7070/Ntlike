@@ -4,6 +4,16 @@
   "name": "Déploiement WDS",
   "description": "Image importée dans WDS avec un fichier de réponses sans secret ; démarrage PXE sur le WinPE du kit de déploiement réseau (le boot.wim du support Windows 11 est refusé par WDS). Pas de mode « mains libres ». Le compte de lecture du partage est demandé à la construction. À adapter : serveur et partage.",
   "author": "NTLike",
+  "components": {
+    "protect": [
+      "domain",
+      "printing",
+      "remote-desktop",
+      "remote-management",
+      "security",
+      "windows-update"
+    ]
+  },
   "registry": {
     "tweaks": [
       "privacy.disable-telemetry",
