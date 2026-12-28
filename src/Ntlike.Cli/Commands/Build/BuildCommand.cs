@@ -55,6 +55,14 @@ internal sealed class BuildCommand(
         [Description("Avec --start-at : l'image est toujours montée.")]
         public bool ResumeInOpenScopes { get; set; }
 
+        [CommandOption("--resume")]
+        [Description("Continue la construction arrêtée de l'espace de travail.")]
+        public bool Resume { get; set; }
+
+        [CommandOption("--restart")]
+        [Description("Abandonne la construction interrompue de l'espace de travail et recommence.")]
+        public bool Restart { get; set; }
+
         [CommandOption("--keep-temp")]
         [Description("Conserve les scripts temporaires.")]
         public bool KeepTemporaryFiles { get; set; }
@@ -70,23 +78,28 @@ internal sealed class BuildCommand(
         public override ValidationResult Validate() =>
             ResumeInOpenScopes && string.IsNullOrWhiteSpace(StartAt)
                 ? ValidationResult.Error("--resume-in-open-scopes s'utilise avec --start-at.")
-                : base.Validate();
+                : new[] { Resume, Restart, WhatIf, !string.IsNullOrWhiteSpace(StartAt) }.Count(o => o) > 1 && (Resume || Restart)
+                    ? ValidationResult.Error("--resume, --restart, --start-at et --what-if ne se combinent pas.")
+                    : base.Validate();
     }
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        BuildJournal? stopped = null;
         if (!settings.WhatIf)
         {
-            if (PresetFiles.Load(settings.PresetPath).Preset.System == PresetSystem.Windows)
+            var preset = PresetFiles.Load(settings.PresetPath).Preset;
+            if (preset.System == PresetSystem.Windows)
             {
                 host.RequireElevatedWindows("La construction d'une image", "Ailleurs : --what-if, ou « ntlike export-script ».");
             }
 
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
+            stopped = await FindStoppedAsync(settings, HostPaths.Workspace(settings.Workspace, preset, host.IsWindows), preset.Name, cancellationToken).ConfigureAwait(false);
         }
 
         // Une reprise garde les fichiers de la construction interrompue : le plan doit rester le même.
-        var online = settings.StartAt is not null
+        var online = settings.StartAt is not null || stopped is not null
             ? settings.WhatIf ? OnlineUpdateMode.Offline : OnlineUpdateMode.Resume
             : settings.WhatIf ? OnlineUpdateMode.Search : OnlineUpdateMode.Download;
 
@@ -95,6 +108,7 @@ internal sealed class BuildCommand(
         {
             OnlineUpdates = settings.OnlineUpdates(online),
             DriverPacks = online,
+            Timestamp = stopped?.PlanDate,
         };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
@@ -117,7 +131,13 @@ internal sealed class BuildCommand(
             return ExitCodes.ValidationFailed;
         }
 
-        if (!settings.WhatIf && !settings.Yes && !await Confirmation.AskAsync(console, $"Exécuter ces {prepared.Plan.Steps.Count} étapes ?", cancellationToken).ConfigureAwait(false))
+        var resume = stopped is null ? null : await runner.AnalyzeAsync(stopped, prepared.Plan, masker, cancellationToken).ConfigureAwait(false);
+        if (resume is not null)
+        {
+            WriteResume(resume, prepared.Plan, masker);
+        }
+
+        if (!settings.WhatIf && !settings.Yes && !await Confirmation.AskAsync(console, $"Exécuter ces {prepared.Plan.Steps.Count - (resume?.KeptSteps ?? 0)} étapes ?", cancellationToken).ConfigureAwait(false))
         {
             errors.Console.WriteWarning("construction abandonnée : rien n'a été exécuté.");
             return ExitCodes.Cancelled;
@@ -142,6 +162,8 @@ internal sealed class BuildCommand(
                 KeepTemporaryFiles = settings.KeepTemporaryFiles,
                 LockFile = runner.LockFile,
                 SensitiveValues = prepared.Secrets.Values,
+                Journal = !settings.WhatIf && resume is null && prepared.Plan.Contents is not null ? BuildJournal.For(prepared.Plan, masker) : null,
+                Resume = resume,
             },
             new ConsoleExecutionObserver(console, settings.Verbose, masker, settings.WhatIf),
             cancellationToken).ConfigureAwait(false);
@@ -170,14 +192,87 @@ internal sealed class BuildCommand(
             {
                 WriteOutputs(prepared);
             }
+
+            if (result.ReportFile is { } report)
+            {
+                console.WriteMarkupLine($"Rapport : {masker.Apply(report)}");
+            }
         }
 
         if (!result.Success && !settings.WhatIf && !string.IsNullOrWhiteSpace(result.ResumeStepId))
         {
-            console.WriteMarkupLine($"Reprise : {ResumeCommand(context.Arguments, result.ResumeStepId)}");
+            var canResume = !result.Completed && settings.StartAt is null && runner.Journals.Resumable(prepared.Plan.Layout.Root) is not null;
+            console.WriteMarkupLine($"Reprise : {(canResume ? ResumeCommand(context.Arguments) : ResumeCommand(context.Arguments, result.ResumeStepId))}");
         }
 
         return ExecutionReport.ExitCode(result);
+    }
+
+    /// <summary>Construction que <c>--resume</c> continue ; sans choix, refuse d'en commencer une autre par-dessus les images d'une construction interrompue.</summary>
+    private async Task<BuildJournal?> FindStoppedAsync(Settings settings, string workspace, string preset, CancellationToken cancellationToken)
+    {
+        if (settings.Resume)
+        {
+            var stopped = runner.Journals.Resumable(workspace) ?? throw new CliException(ExitCodes.InvalidArguments, $"Aucune construction à reprendre dans {workspace}.");
+
+            // Un preset renommé ou déplacé est le même ; avec un autre nom et un autre fichier, c'est une autre image qui sortirait.
+            return string.Equals(stopped.Preset, preset, StringComparison.Ordinal) || WinPath.EqualsPath(stopped.PresetFile, HostPaths.ToAbsolute(settings.PresetPath))
+                ? stopped
+                : throw new CliException(ExitCodes.InvalidArguments, $"La construction à reprendre est celle du preset « {stopped.Preset} ».", stopped.PresetFile);
+        }
+
+        if (runner.Journals.Interrupted(workspace) is not { } interrupted || settings.StartAt is not null)
+        {
+            return null;
+        }
+
+        if (!settings.Restart)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, $"{ExecutionErrorCodes.InterruptedBuild} : {interrupted.StopText}.", "--resume la continue, --restart l'abandonne et recommence.");
+        }
+
+        var result = await runner.AbandonAsync(interrupted, new ConsoleExecutionObserver(console, settings.Verbose), cancellationToken).ConfigureAwait(false);
+        return result.Success ? null : throw new CliException(ExecutionReport.ExitCode(result), result.Error ?? "La construction interrompue n'a pas pu être abandonnée.");
+    }
+
+    /// <summary>Où la construction s'est arrêtée, ce qui a changé et ce qui est gardé.</summary>
+    private void WriteResume(BuildResume resume, BuildPlan plan, SecretMasker masker)
+    {
+        if (resume.Stopped is { } stopped)
+        {
+            console.WriteMarkupLine($"Arrêt : étape {stopped.Number}, {stopped.Title}");
+        }
+
+        foreach (var change in resume.Changes)
+        {
+            console.WriteMarkupLine($"  {ChangeLabel(change.Kind)} : {masker.Apply(change.Name)}");
+        }
+
+        if (resume.Reason is { } reason)
+        {
+            console.WriteWarning($"{masker.Apply(reason)} {resume.RedoneSteps} étape(s) finie(s) à refaire.");
+        }
+
+        if (resume.KeepsModifiedSource)
+        {
+            console.WriteWarning("la source a déjà été modifiée par la construction : elle repart de cet état.");
+        }
+
+        if (resume.IsComplete)
+        {
+            console.WriteMarkupLine($"[bold]Toutes les étapes étaient finies.[/]");
+            return;
+        }
+
+        console.WriteMarkupLine($"[bold]Reprise à l'étape {resume.NextStep + 1} sur {plan.Steps.Count}[/] : {masker.Apply(plan.Steps[resume.NextStep].Title)}");
+
+        static string ChangeLabel(ResumeChangeKind kind) => kind switch
+        {
+            ResumeChangeKind.Added => "Étape ajoutée",
+            ResumeChangeKind.Removed => "Étape retirée",
+            ResumeChangeKind.File => "Fichier modifié",
+            _ => "Étape modifiée",
+        };
     }
 
     /// <summary>Fichiers produits, là où le preset les a demandés.</summary>
@@ -196,8 +291,8 @@ internal sealed class BuildCommand(
         }
     }
 
-    /// <summary>Commande de reprise : mêmes arguments, avec l'étape de reprise.</summary>
-    internal static string ResumeCommand(IEnumerable<string> arguments, string stepId)
+    /// <summary>Commande de reprise : mêmes arguments, avec l'étape de reprise ; sans étape, <c>--resume</c>.</summary>
+    internal static string ResumeCommand(IEnumerable<string> arguments, string? stepId = null)
     {
         var kept = new List<string>();
         var skipNext = false;
@@ -215,7 +310,7 @@ internal sealed class BuildCommand(
                 continue;
             }
 
-            if (argument.StartsWith("--start-at=", StringComparison.Ordinal) || argument.StartsWith("--start-at:", StringComparison.Ordinal) || argument is "--resume-in-open-scopes")
+            if (argument.StartsWith("--start-at=", StringComparison.Ordinal) || argument.StartsWith("--start-at:", StringComparison.Ordinal) || argument is "--resume-in-open-scopes" or "--resume" or "--restart")
             {
                 continue;
             }
@@ -223,7 +318,7 @@ internal sealed class BuildCommand(
             kept.Add(argument);
         }
 
-        return CommandLine.Join(["ntlike", .. kept, "--start-at", stepId]);
+        return CommandLine.Join(stepId is null ? ["ntlike", .. kept, "--resume"] : ["ntlike", .. kept, "--start-at", stepId]);
     }
 
     private void WriteSummary(PreparedPlan prepared, Settings settings)

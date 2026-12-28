@@ -1,4 +1,5 @@
 using Ntlike.Core.Planning;
+using Ntlike.Core.Reports;
 
 namespace Ntlike.Core.Execution;
 
@@ -48,6 +49,12 @@ public interface IProcessRunner
 /// <param name="Name">Racine du volume (<c>C:\</c>).</param>
 /// <param name="FreeBytes">Place disponible.</param>
 public sealed record VolumeSpace(string Name, long FreeBytes);
+
+/// <summary>État d'un fichier, ou d'un dossier avec tout ce qu'il contient ; il change avec le contenu.</summary>
+/// <param name="Bytes">Taille.</param>
+/// <param name="Modified">Dernière modification, à la seconde.</param>
+/// <param name="Files">Nombre de fichiers.</param>
+public sealed record FileStamp(long Bytes, DateTimeOffset Modified, int Files = 1);
 
 /// <summary>Accès au système de fichiers utilisé par l'exécuteur (remplaçable dans les tests).</summary>
 public interface IFileSystem
@@ -114,6 +121,23 @@ public interface IFileSystem
 
     /// <summary>Volume d'un chemin, qui peut ne pas exister encore ; null s'il est inconnu (partage réseau, disque absent).</summary>
     VolumeSpace? GetVolumeSpace(string path) => null;
+
+    /// <summary>
+    /// Écrit un texte UTF-8 d'un seul coup et jusqu'au disque : une coupure laisse l'ancien contenu ou le nouveau, jamais une moitié. Le dossier est créé.
+    /// </summary>
+    void WriteDurable(string path, string content) => WriteAllText(path, content, TextFileEncoding.Utf8);
+
+    /// <summary>Taille et date d'un fichier ou d'un dossier ; null s'il est absent ou illisible.</summary>
+    FileStamp? GetStamp(string path) => null;
+
+    /// <summary>Envoie au disque tout ce qui est écrit sur le volume d'un chemin ; sans effet quand le système le refuse.</summary>
+    void FlushVolume(string path)
+    {
+    }
+
+    /// <summary>Lit un fichier ; null s'il est absent.</summary>
+    /// <exception cref="IOException">Lecture impossible.</exception>
+    Stream? OpenRead(string path) => null;
 }
 
 /// <summary>Options d'exécution d'un plan.</summary>
@@ -166,6 +190,15 @@ public sealed class ExecutionOptions
     public string? LockFile { get; init; }
 
     /// <summary>
+    /// Journal de la construction, tenu dans l'espace de travail pendant l'exécution (<see cref="BuildJournal.For"/>) : il permet la reprise
+    /// et donne le rapport. Null : ni l'un ni l'autre.
+    /// </summary>
+    public BuildJournal? Journal { get; init; }
+
+    /// <summary>Construction à reprendre ; remplace <see cref="Journal"/> et <see cref="StartAtStepId"/>.</summary>
+    public BuildResume? Resume { get; init; }
+
+    /// <summary>
     /// Verrou commun à tous les programmes de cet ordinateur, scripts exportés compris : deux constructions simultanées
     /// chargeraient les mêmes ruches <c>HKLM\NTLIKE_*</c>. Null hors Windows.
     /// </summary>
@@ -213,6 +246,9 @@ public sealed class StepResult
 
     /// <summary>Avertissements de l'étape (échecs tolérés, éléments introuvables, vérifications…).</summary>
     public List<string> Warnings { get; } = new();
+
+    /// <summary>Lignes données au rapport de construction, dans l'ordre.</summary>
+    public List<ReportEntry> Report { get; } = new();
 
     public TimeSpan Duration { get; set; }
 }
@@ -265,6 +301,9 @@ public sealed class ExecutionResult
     /// </summary>
     public string? ResumeStepId { get; set; }
 
+    /// <summary>Rapport HTML de la construction, ou null.</summary>
+    public string? ReportFile { get; set; }
+
     /// <summary>Erreurs survenues pendant les retours arrière (consignées, jamais levées).</summary>
     public List<string> RollbackErrors { get; } = new();
 }
@@ -295,6 +334,9 @@ public static class ExecutionErrorCodes
 
     /// <summary>Une vérification faite avant la première étape a échoué : rien n'a été modifié.</summary>
     public const string ChecksFailed = "NTL-EXEC-008";
+
+    /// <summary>L'espace de travail contient une construction interrompue : à reprendre ou à abandonner d'abord.</summary>
+    public const string InterruptedBuild = "NTL-EXEC-009";
 }
 
 /// <summary>Observateur des événements d'exécution (interface graphique, console).</summary>

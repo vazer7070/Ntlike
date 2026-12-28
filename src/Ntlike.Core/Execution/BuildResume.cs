@@ -1,0 +1,503 @@
+using Ntlike.Core.Dism;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Execution;
+
+/// <summary>Nature d'un changement entre la construction interrompue et le plan d'aujourd'hui.</summary>
+public enum ResumeChangeKind
+{
+    Added,
+    Removed,
+    Changed,
+
+    /// <summary>Fichier de l'ordinateur modifié depuis.</summary>
+    File,
+}
+
+/// <summary>Changement depuis l'interruption : étape du plan, ou fichier.</summary>
+public sealed record ResumeChange(ResumeChangeKind Kind, string Name);
+
+/// <summary>
+/// Reprise d'une construction : ce qui a changé depuis, ce qui est vraiment fait, et ce qu'il faut remettre en état avant de continuer.
+/// </summary>
+/// <remarks>
+/// Le journal repris (<see cref="Journal"/>) porte la décision : l'exécution saute ses étapes finies et fait les autres. Une image montée
+/// intacte est gardée si l'étape coupée peut être refaite sur place ; sinon elle est démontée sans enregistrer, et ses étapes sont refaites
+/// depuis le montage ou le dernier point de reprise. La reprise donne ainsi les fichiers d'une construction d'une traite.
+/// </remarks>
+public sealed class BuildResume
+{
+    private BuildResume(BuildJournal journal) => Journal = journal;
+
+    /// <summary>Journal du plan d'aujourd'hui, avec les étapes déjà faites.</summary>
+    public BuildJournal Journal { get; }
+
+    /// <summary>Titre de l'étape où la construction s'est arrêtée, et son rang à partir de 1 ; null si elle s'est arrêtée entre deux étapes finies.</summary>
+    public (int Number, string Title)? Stopped { get; private init; }
+
+    /// <summary>Première étape à faire (index).</summary>
+    public int NextStep => Math.Max(0, Journal.NextStep);
+
+    /// <summary>Toutes les étapes étaient finies : il ne reste qu'à écrire le rapport.</summary>
+    public bool IsComplete => Journal.NextStep < 0;
+
+    /// <summary>Étapes gardées.</summary>
+    public int KeptSteps => Journal.Steps.Count(s => s.IsFinished);
+
+    /// <summary>Étapes finies à refaire.</summary>
+    public int RedoneSteps { get; private init; }
+
+    public IReadOnlyList<ResumeChange> Changes { get; private init; } = [];
+
+    /// <summary>Pourquoi des étapes finies sont refaites ; null s'il n'y en a pas.</summary>
+    public string? Reason { get; private init; }
+
+    /// <summary>La source, déjà modifiée par la construction, ne peut pas retrouver son état d'origine.</summary>
+    public bool KeepsModifiedSource { get; private init; }
+
+    /// <summary>Actions à exécuter avant la première étape : remontage, démontage sans enregistrer, nettoyage.</summary>
+    public IReadOnlyList<PlanAction> Recovery { get; private init; } = [];
+
+    /// <summary>Compare une construction interrompue au plan d'aujourd'hui et à l'état de l'ordinateur ; ne modifie rien.</summary>
+    /// <param name="old">Construction à reprendre.</param>
+    /// <param name="plan">Plan refait avec la date de la construction (<see cref="BuildJournal.PlanDate"/>).</param>
+    /// <param name="files">Fichiers de l'ordinateur.</param>
+    /// <param name="dism">Images montées.</param>
+    /// <param name="tools">Emplacement de dism.exe.</param>
+    /// <param name="masker">Celui de l'exécution.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public static async Task<BuildResume> AnalyzeAsync(
+        BuildJournal old,
+        BuildPlan plan,
+        IFileSystem files,
+        IDismService dism,
+        IToolLocator tools,
+        SecretMasker? masker = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(dism);
+        ArgumentNullException.ThrowIfNull(tools);
+        var analysis = new Analysis(old, plan, BuildJournal.For(plan, masker), files, dism, tools);
+        return await analysis.RunAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Plan qui rend l'ordinateur propre après une construction interrompue : ruches, images montées, session Linux, fichiers temporaires.</summary>
+    public static BuildPlan AbandonPlan(BuildJournal journal, IToolLocator tools)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        ArgumentNullException.ThrowIfNull(tools);
+        var layout = new WorkspaceLayout(journal.Workspace);
+        var actions = new List<PlanAction>();
+        if (journal.System == PresetSystem.Linux)
+        {
+            // L'ouverture d'une session range ce que les autres ont laissé.
+            actions.AddRange([new OpenLinuxSessionAction { Space = 0 }, new CloseLinuxSessionAction()]);
+        }
+        else
+        {
+            foreach (var scope in journal.OpenScopes.AsEnumerable().Reverse().Where(s => s.MountDirectory is not null))
+            {
+                actions.AddRange(Discard(tools, layout, scope.MountDirectory!));
+            }
+
+            actions.Add(DismCommand.Create(tools, layout, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM") with { AllowFailure = true });
+            actions.AddRange(journal.OpenScopes.Where(s => s.MountDirectory is not null && WinPath.IsUnder(s.MountDirectory, layout.MountDirectory)).Select(s => Empty(s.MountDirectory!)));
+        }
+
+        actions.AddRange([new DeletePathAction(layout.TempDirectory) { Description = "Fichiers temporaires" }, new DeletePathAction(layout.ScratchDirectory) { Description = "Fichiers temporaires de DISM" }]);
+        return new BuildPlan
+        {
+            Title = $"Abandon de {journal.Preset}",
+            PresetName = journal.Preset,
+            System = journal.System,
+            Layout = layout,
+            Steps = [new PlanStep { Id = "abandon", Title = "Remise en état de l'ordinateur", Phase = PlanPhase.Cleanup, Actions = actions }],
+        };
+    }
+
+    /// <summary>
+    /// Étapes à refaire quand la portée ouverte par <paramref name="opening"/> est annulée : son ouverture et ce qui suit, sauf ce qu'un point
+    /// de reprise a enregistré.
+    /// </summary>
+    internal static void Undo(BuildJournal journal, BuildPlan plan, int opening)
+    {
+        var committed = -1;
+        if (plan.Steps[opening].OpensScope is { } scope)
+        {
+            var last = PlanScopes.LastStepOf(plan.Steps, opening);
+            for (var i = opening + 1; i <= last; i++)
+            {
+                if (plan.Steps[i].Commits?.ScopeId == scope.ScopeId && journal.Steps[i].State is JournalStepState.Succeeded or JournalStepState.Warnings)
+                {
+                    committed = i;
+                }
+            }
+        }
+
+        journal.Steps[opening].Reset();
+        for (var i = Math.Max(opening, committed) + 1; i < journal.Steps.Count; i++)
+        {
+            journal.Steps[i].Reset();
+        }
+    }
+
+    private static IEnumerable<PlanAction> Discard(IToolLocator tools, WorkspaceLayout layout, string mount) =>
+    [
+        DismCommand.Create(tools, layout, DismArgs.RemountImage(mount), $"Remontage de {mount}") with { AllowFailure = true },
+        DismCommand.Create(tools, layout, DismArgs.UnmountImage(mount, commit: false), $"Démontage de {mount} sans enregistrer") with { AllowFailure = true, Retries = 2, RetryDelaySeconds = 10 },
+    ];
+
+    /// <summary>Ce qu'un montage perdu a laissé dans son dossier.</summary>
+    private static DeletePathAction Empty(string mount) => new(mount) { TakeOwnership = true, Description = "Reste du dossier de montage" };
+
+    private sealed class Analysis(BuildJournal old, BuildPlan plan, BuildJournal journal, IFileSystem files, IDismService dism, IToolLocator tools)
+    {
+        private readonly List<ResumeChange> _changes = [];
+        private readonly List<PlanAction> _recovery = [];
+        private List<MountedImageInfo> _mounted = [];
+        private string? _reason;
+
+        /// <summary>DISM enregistrait l'image, maintenant perdue : son fichier a, ou non, reçu les modifications.</summary>
+        private bool _wasSaving;
+
+        public async Task<BuildResume> RunAsync(CancellationToken cancellationToken)
+        {
+            var finished = old.Steps.Count(s => s.IsFinished);
+            var stopped = old.Steps.FindIndex(s => s.State == JournalStepState.Running);
+            var changed = CompareSteps(stopped);
+            journal.Logs.AddRange(old.Logs);
+            journal.Resumed.AddRange(old.Resumed);
+            (journal.Seconds, journal.KeptSeconds) = (old.Seconds, old.KeptSeconds);
+            journal.Sources = [.. journal.Sources.Select(s => old.Sources.FirstOrDefault(o => WinPath.EqualsPath(o.Path, s.Path)) ?? s)];
+            if (old.OpenScopes.Count > 0 && plan.System == PresetSystem.Windows)
+            {
+                try
+                {
+                    _mounted = [.. await dism.GetMountedImagesAsync(cancellationToken).ConfigureAwait(false)];
+                }
+                catch (Exception ex) when (ex is DismException or InvalidOperationException or IOException or PlatformNotSupportedException)
+                {
+                    // État inconnu : les images sont considérées comme perdues.
+                }
+            }
+
+            if (SourceProblem() is { } problem)
+            {
+                Restart(problem);
+            }
+            else if (changed is { } index && journal.Steps.Skip(index).Any(s => s.IsFinished))
+            {
+                Rewind(index);
+            }
+            else
+            {
+                Continue(stopped, changed);
+            }
+
+            // Une étape commencée et gardée est refaite.
+            journal.Steps.Where(s => s.State == JournalStepState.Running).ToList().ForEach(s => s.Reset());
+            await CheckImageAsync(cancellationToken).ConfigureAwait(false);
+            var kept = journal.Steps.Count(s => s.IsFinished);
+            return new BuildResume(journal)
+            {
+                Stopped = stopped >= 0 ? (stopped + 1, old.Steps[stopped].Title) : null,
+                Changes = _changes,
+                Recovery = _recovery,
+                RedoneSteps = Math.Max(0, finished - kept),
+                Reason = kept < finished ? _reason : null,
+                KeepsModifiedSource = kept == 0 && finished > 0 && journal.ModifiesSource,
+            };
+        }
+
+        /// <summary>
+        /// Reprend l'état des étapes de même rang et de même définition, jusqu'à la première différence, dont l'index est rendu ; null si
+        /// rien de fait n'a changé.
+        /// </summary>
+        private int? CompareSteps(int stopped)
+        {
+            var known = Named(old.Steps).ToDictionary(p => p.Key, p => p.Step, StringComparer.Ordinal);
+            var now = Named(journal.Steps).ToList();
+            foreach (var (key, step) in now)
+            {
+                if (!known.Remove(key, out var before))
+                {
+                    _changes.Add(new ResumeChange(ResumeChangeKind.Added, Label(step)));
+                }
+                else if (before.Fingerprint != step.Fingerprint)
+                {
+                    _changes.Add(new ResumeChange(ResumeChangeKind.Changed, Label(step)));
+                }
+            }
+
+            _changes.AddRange(known.Values.Select(s => new ResumeChange(ResumeChangeKind.Removed, Label(s))));
+            var last = Math.Max(stopped, old.Steps.FindLastIndex(s => s.IsFinished));
+            for (var i = 0; i <= last; i++)
+            {
+                var before = old.Steps[i];
+                if (i >= journal.Steps.Count || StepFingerprint.Name(before.Id) != StepFingerprint.Name(journal.Steps[i].Id) || before.Fingerprint != journal.Steps[i].Fingerprint)
+                {
+                    CopyFinished(i);
+                    return i;
+                }
+
+                if (before.IsFinished && before.Inputs.Where(f => files.GetStamp(f.Path) != f.Stamp).ToList() is { Count: > 0 } moved)
+                {
+                    _changes.AddRange(moved.Select(f => new ResumeChange(ResumeChangeKind.File, f.Path)));
+                    CopyFinished(i);
+                    return i;
+                }
+
+                Copy(i);
+            }
+
+            return null;
+
+            // Les étapes qui suivent la différence restent « finies » jusqu'à la décision : c'est elles qu'il faut défaire.
+            void CopyFinished(int from)
+            {
+                for (var i = from; i < Math.Min(old.Steps.Count, journal.Steps.Count); i++)
+                {
+                    Copy(i);
+                }
+            }
+
+            void Copy(int i)
+            {
+                var (source, target) = (old.Steps[i], journal.Steps[i]);
+                (target.State, target.Started, target.Seconds, target.Error) = (source.State, source.Started, source.Seconds, source.Error);
+                (target.Warnings, target.Report, target.Inputs) = ([.. source.Warnings], [.. source.Report], [.. source.Inputs]);
+            }
+        }
+
+        private static IEnumerable<(string Key, JournalStep Step)> Named(IEnumerable<JournalStep> steps) => steps
+            .GroupBy(s => StepFingerprint.Name(s.Id), StringComparer.Ordinal)
+            .SelectMany(g => g.Select((s, i) => ($"{g.Key}#{i}", s)));
+
+        private static string Label(JournalStep step) => step.Target is null || step.Title.Contains(step.Target, StringComparison.Ordinal) ? step.Title : $"{step.Title} ({step.Target})";
+
+        private string? SourceProblem()
+        {
+            if (!journal.ModifiesSource && old.Sources.FirstOrDefault(f => f.Files > 0 && files.GetStamp(f.Path) != f.Stamp) is { } source)
+            {
+                _changes.Add(new ResumeChange(ResumeChangeKind.File, source.Path));
+                return "La source a changé.";
+            }
+
+            return old.Folders.FirstOrDefault(f => !files.DirectoryExists(f)) is { } folder ? $"Dossier disparu : {folder}." : null;
+        }
+
+        private void Restart(string reason)
+        {
+            _reason = reason;
+            Close(0);
+            journal.Steps.ForEach(s => s.Reset());
+        }
+
+        /// <summary>Une étape finie, ou coupée, n'est plus la même : retour au dernier état que le plan sait refaire à l'identique.</summary>
+        private void Rewind(int index)
+        {
+            const string reason = "Des étapes déjà faites ont changé.";
+            var openings = PlanScopes.OpenScopesBefore(plan.Steps, index);
+            var still = openings.Count(s => old.OpenScopes.Any(o => o.StepId == s.Id && o.Id == s.OpensScope!.ScopeId));
+            if (still > 0)
+            {
+                var opening = plan.Steps.IndexOf(openings[still - 1]);
+                if (!IsCommittedAfter(opening, index))
+                {
+                    _reason = reason;
+                    Close(still - 1);
+                    Undo(journal, plan, opening);
+                    return;
+                }
+            }
+            else if (plan.System == PresetSystem.Linux)
+            {
+                // Une session part toujours de la source ; ce qui est hors d'elle ne dépend que du plan.
+                _reason = reason;
+                Undo(journal, plan, openings.Count > 0 ? plan.Steps.IndexOf(openings[0]) : index);
+                return;
+            }
+            else if (openings.Count == 0 && plan.Steps.Skip(index).Where((_, i) => journal.Steps[index + i].State != JournalStepState.Pending).All(CanRedo))
+            {
+                _reason = reason;
+                Close(0);
+                for (var i = index; i < journal.Steps.Count; i++)
+                {
+                    journal.Steps[i].Reset();
+                }
+
+                return;
+            }
+
+            Restart(reason);
+        }
+
+        private bool IsCommittedAfter(int opening, int index) =>
+            Enumerable.Range(opening, plan.Steps.Count - opening).Any(i => i >= index && plan.Steps[i].Commits?.ScopeId == plan.Steps[opening].OpensScope!.ScopeId && journal.Steps[i].IsFinished);
+
+        /// <summary>Rien de fait n'a changé : garde ce qui est encore debout.</summary>
+        private void Continue(int stopped, int? changed)
+        {
+            if (old.OpenScopes.Count == 0)
+            {
+                if (stopped >= 0 && changed is null && plan.Steps[stopped].Proof is { } proof && !files.FileExists(proof.Gone) && files.FileExists(proof.Present))
+                {
+                    journal.Steps[stopped].State = JournalStepState.Succeeded;
+                }
+
+                return;
+            }
+
+            var openings = old.OpenScopes.Select(s => PlanScopes.IndexOf(plan.Steps, s.StepId)).ToList();
+            var step = stopped >= 0 && stopped < plan.Steps.Count ? plan.Steps[stopped] : null;
+            if (plan.System == PresetSystem.Linux && step?.ClosesScope is not null && changed is null)
+            {
+                // La session s'est fermée avec le programme qui la tenait.
+                journal.Steps[stopped].State = JournalStepState.Succeeded;
+                return;
+            }
+
+            var lost = old.OpenScopes.FindIndex(s => !IsMounted(s));
+            var inner = old.OpenScopes.Count - 1;
+            if (lost < 0)
+            {
+                lost = old.OpenScopes.Count;
+            }
+
+            if (lost == inner && step?.ClosesScope is { } closed && closed.ScopeId == old.OpenScopes[inner].Id && step.Actions.Count == 1 && changed is null && IsReleased(old.OpenScopes[inner]))
+            {
+                // DISM retire le montage en dernier : l'image est enregistrée, seule l'inscription au journal manque.
+                journal.Steps[stopped].State = JournalStepState.Succeeded;
+                Remount(inner);
+                return;
+            }
+
+            _wasSaving = lost == inner && (step?.Commits?.ScopeId ?? step?.ClosesScope?.ScopeId) == old.OpenScopes[inner].Id;
+            if (step is not null && (changed is not null || !CanRepeat(step)))
+            {
+                _reason = $"L'étape coupée ne peut pas être refaite sur place : {step.Title}.";
+                lost = Math.Min(lost, step.ClosesScope is not null && step.Actions.Count > 1 ? Math.Max(0, inner - 1) : inner);
+            }
+
+            if (lost > inner)
+            {
+                Remount(old.OpenScopes.Count);
+                return;
+            }
+
+            _reason ??= plan.System == PresetSystem.Linux ? null : "L'image montée est perdue.";
+            if (openings.Any(i => i < 0))
+            {
+                Restart("Des étapes déjà faites ont changé.");
+                return;
+            }
+
+            Remount(lost);
+            Close(lost);
+            Undo(journal, plan, openings[lost]);
+        }
+
+        private MountedImageInfo? Mounted(JournalScope scope) => scope.MountDirectory is { } mount ? _mounted.FirstOrDefault(m => WinPath.EqualsPath(m.MountDir, mount)) : null;
+
+        /// <summary>L'image est là, ou se remonte telle qu'elle était : c'est ce que dit DISM après un redémarrage.</summary>
+        private bool IsMounted(JournalScope scope) => Mounted(scope) is { } image && (image.IsOk || image.NeedsRemount);
+
+        private bool IsReleased(JournalScope scope) =>
+            scope.MountDirectory is { } mount && Mounted(scope) is null && (!files.DirectoryExists(mount) || !files.EnumerateFiles(mount, "*", recurse: false).Any());
+
+        /// <summary>Rend accessibles les images gardées qui attendent d'être remontées.</summary>
+        private void Remount(int count)
+        {
+            foreach (var scope in old.OpenScopes.Take(count).Where(s => Mounted(s) is { NeedsRemount: true }))
+            {
+                _recovery.Add(DismCommand.Create(tools, plan.Layout, DismArgs.RemountImage(scope.MountDirectory!), $"Remontage de {scope.MountDirectory}"));
+            }
+        }
+
+        /// <summary>Annule les portées ouvertes, de la plus interne à celle d'index <paramref name="downTo"/>.</summary>
+        private void Close(int downTo)
+        {
+            for (var i = old.OpenScopes.Count - 1; i >= downTo; i--)
+            {
+                var scope = old.OpenScopes[i];
+                if (scope.MountDirectory is { } mount)
+                {
+                    _recovery.AddRange(Discard(tools, plan.Layout, mount).Skip(Mounted(scope) is { NeedsRemount: true } ? 0 : 1));
+                    _recovery.Add(DismCommand.Create(tools, plan.Layout, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM") with { AllowFailure = true });
+                    if (WinPath.IsUnder(mount, plan.Layout.MountDirectory))
+                    {
+                        _recovery.AddRange([Empty(mount), new CreateDirectoryAction(mount) { Description = "Dossier de montage" }]);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Une image à remonter depuis son fichier doit être lisible : la coupure a pu survenir pendant son enregistrement.</summary>
+        private async Task CheckImageAsync(CancellationToken cancellationToken)
+        {
+            if (old.State != BuildState.Running || plan.System != PresetSystem.Windows || journal.NextStep is not (>= 0 and var next))
+            {
+                return;
+            }
+
+            // Première image que la reprise montera sans l'avoir refaite.
+            var opening = plan.Steps.Skip(next).TakeWhile(s => s.OpensScope is not null || s.Phase is PlanPhase.Mount).FirstOrDefault(s => s.OpensScope is { ImageFile: not null } && s.Actions.Count == 1);
+            if (opening?.OpensScope is not { ImageFile: { } image } scope || !journal.Steps.Take(next).Any(s => s.IsFinished))
+            {
+                return;
+            }
+
+            if (!_wasSaving && files.FileExists(image))
+            {
+                try
+                {
+                    if ((await dism.GetImageInfoAsync(image, cancellationToken).ConfigureAwait(false)).Count > 0)
+                    {
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is DismException or InvalidOperationException or IOException)
+                {
+                    // Fichier abîmé.
+                }
+            }
+
+            var commit = plan.Steps.Skip(plan.Steps.IndexOf(opening)).Where((s, i) => s.Commits?.ScopeId == scope.ScopeId && journal.Steps[plan.Steps.IndexOf(opening) + i].IsFinished).LastOrDefault()?.Commits;
+            if (commit?.CopyFile is { } copy && files.FileExists(copy))
+            {
+                _recovery.Add(new CopyAction(copy, image) { Recurse = false, Description = "Image du point de reprise" });
+                return;
+            }
+
+            Restart(_wasSaving ? "L'image a été perdue pendant son enregistrement." : $"Image abîmée : {image}.");
+        }
+
+        /// <summary>L'étape, coupée n'importe où, donne le même résultat si on la recommence dans l'image déjà modifiée.</summary>
+        private static bool CanRepeat(PlanStep step) => step.OpensScope is null && step.Actions.Concat(step.Finally).All(a => a switch
+        {
+            WriteTextFileAction or CreateDirectoryAction or DeletePathAction or MessageAction or ApplyRegistryAction or UnhidePackagesAction => true,
+            CopyAction copy => copy.Overwrite,
+            RunProcessAction process => IsProgram(process, "reg") || IsSave(process, step),
+            HostedAction hosted => hosted.CanRepeat,
+            _ => false,
+        });
+
+        /// <summary>Enregistrement, avec ou sans démontage : tant que l'image est montée intacte, il suffit de recommencer.</summary>
+        private static bool IsSave(RunProcessAction process, PlanStep step) =>
+            (step.Commits is not null && process.Arguments.Contains("/Commit-Image", StringComparison.OrdinalIgnoreCase))
+            || (step.ClosesScope is not null && step.Actions.Count == 1 && process.Arguments.Contains("/Unmount-Image", StringComparison.OrdinalIgnoreCase));
+
+        private static bool IsProgram(RunProcessAction process, string name) => WinPath.GetFileNameWithoutExtension(process.FileName).Equals(name, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Hors d'une image, l'étape remplace entièrement ce qu'elle a écrit.</summary>
+        private static bool CanRedo(PlanStep step) =>
+            step.Phase is PlanPhase.Iso or PlanPhase.Artifacts or PlanPhase.Publish || step.Actions.All(a => a is WriteTextFileAction or CreateDirectoryAction or MessageAction);
+    }
+}

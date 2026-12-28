@@ -5,6 +5,7 @@ using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Validation;
 using Ntlike.Gui.Tests.Infrastructure;
 
@@ -66,6 +67,25 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             ShowRun(host, RunStage.Failed);
         }),
 
+        // Construction interrompue par une fermeture brutale.
+        new("interrompue", static (host, _) =>
+        {
+            OpenIso(host);
+            AddBuild(host, BuildState.Running, Start, "Mise à jour du poste standard des salles de formation");
+        }),
+
+        // La même, au-dessus des constructions faites avant elle.
+        new("constructions", static (host, _) =>
+        {
+            OpenIso(host);
+            AddBuild(host, BuildState.Running, Start, "Poste standard");
+            AddBuild(host, BuildState.Succeeded, Start.AddDays(-1), "Poste standard");
+            AddBuild(host, BuildState.Failed, Start.AddDays(-2), "Mise à jour du poste standard des salles de formation du bâtiment nord");
+            AddBuild(host, BuildState.Abandoned, Start.AddDays(-2.5), "Poste standard");
+            AddBuild(host, BuildState.CompletedWithErrors, Start.AddDays(-9), "Serveur de fichiers");
+            host.Get<ApplyViewModel>().SelectedTab = ApplyViewModel.HistoryTab;
+        }),
+
         // Exécution arrêtée par les vérifications qui la précèdent.
         new("verifications", static (host, _) =>
         {
@@ -82,6 +102,31 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             host.Get<ApplyViewModel>().ServiceWinREPerEdition = true;
         }),
     ];
+
+    /// <summary>Écrit le journal d'une construction dans l'espace de travail, comme le moteur.</summary>
+    private static void AddBuild(TestHost host, BuildState state, DateTimeOffset date, string preset)
+    {
+        var build = host.Get<BuildService>();
+        var name = host.Session.Preset.Name;
+        host.Session.Preset.Name = preset;
+        var journal = BuildJournal.For(build.CreatePreviewPlan(build.CreateRequest(date)));
+        host.Session.Preset.Name = name;
+        var stop = state is BuildState.Succeeded or BuildState.CompletedWithErrors ? journal.Steps.Count : journal.Steps.FindIndex(s => s.Phase == PlanPhase.Registry);
+        foreach (var step in journal.Steps.Take(stop))
+        {
+            step.State = JournalStepState.Succeeded;
+        }
+
+        if (stop < journal.Steps.Count)
+        {
+            journal.Steps[stop].State = state == BuildState.Running ? JournalStepState.Running : JournalStepState.Pending;
+        }
+
+        (journal.State, journal.Updated, journal.Seconds) = (state, date.AddMinutes(48), 2880);
+        journal.Logs.Add($@"C:\NTLike\Logs\ntlike-{date:yyyyMMdd-HHmmss}.log");
+        journal.Report = state is BuildState.Running or BuildState.Abandoned ? null : journal.Folder + @"\rapport.html";
+        new BuildJournals(host.Get<IFileSystem>()).Save(journal);
+    }
 
     private enum RunStage
     {
@@ -189,7 +234,22 @@ internal sealed class FinishScenarios : IGuiScenarioSource
 
         if (stage == RunStage.Succeeded)
         {
-            End(new ExecutionResult { Success = true, Completed = true, Duration = TimeSpan.FromMinutes(47.5) });
+            const string report = @"C:\NTLike\Output\Poste standard.rapport";
+            host.Get<IFileSystem>().WriteAllText(report + ".json", new BuildReport
+            {
+                Id = "20261222-140500-3F2A91",
+                Images = [new ReportImage("Windows 11 Professionnel") { BytesBefore = 17_825_792_000, BytesAfter = 13_314_398_617 }],
+                Sections =
+                [
+                    new ReportSection(ReportSections.Components, "Composants",
+                    [
+                        .. Enumerable.Range(0, 42).Select(i => new ReportEntry(ReportSections.Components, ReportStatus.Removed, $"Application {i}")),
+                        new ReportEntry(ReportSections.Components, ReportStatus.Returned, "Microsoft.Windows.DevHome"),
+                    ]),
+                    new ReportSection(ReportSections.Drivers, "Pilotes", [.. Enumerable.Range(0, 18).Select(i => new ReportEntry(ReportSections.Drivers, ReportStatus.Added, $"pilote{i}.inf"))]),
+                ],
+            }.ToJson(), TextFileEncoding.Utf8);
+            End(new ExecutionResult { Success = true, Completed = true, Duration = TimeSpan.FromMinutes(47.5), ReportFile = report + ".html" });
             return;
         }
 

@@ -32,7 +32,7 @@ internal sealed partial class LinuxStepTrial : IDisposable
 
     public static BuildPlan Plan(Action<LinuxOptions> change, LinuxImageInfo? image = null, string source = "/images/x.iso")
     {
-        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux, Build = { ImageIdentity = false } };
         change(preset.Linux);
         return new PlanBuilder().Build(preset, new BuildRequest { SourcePath = source, WorkspaceRoot = "/travail", LinuxImage = image ?? Image });
     }

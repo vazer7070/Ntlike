@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Execution;
@@ -97,6 +98,9 @@ public sealed partial class PlanExecutor
         {
         }
 
+        /// <summary>Cause seule, sans le titre de l'action.</summary>
+        public string? Reason { get; init; }
+
         /// <summary>Code de la commande en échec (celui que dism.exe écrit, sinon son code de sortie), ou null.</summary>
         public uint? ErrorCode { get; init; }
     }
@@ -112,7 +116,7 @@ public sealed partial class PlanExecutor
     private sealed record OpenScope(ScopeOpen Scope, PlanStep Step, bool Resumed = false);
 
     /// <summary>Étape en cours (ou portée en retour arrière) et destination de ses avertissements.</summary>
-    private sealed record StepContext(PlanStep Step, List<string> Warnings);
+    private sealed record StepContext(PlanStep Step, List<string> Warnings, List<ReportEntry>? Report = null);
 
     /// <summary>État d'une exécution.</summary>
     private sealed partial class Run : IDisposable
@@ -187,6 +191,7 @@ public sealed partial class PlanExecutor
                 LogSummary();
             }
 
+            await EndJournalAsync().ConfigureAwait(false);
             return _result;
         }
 
@@ -248,6 +253,12 @@ public sealed partial class PlanExecutor
         /// <summary>Index de la première étape à exécuter, ou -1 si la reprise est refusée.</summary>
         private int ResolveStart()
         {
+            if (!WhatIf && _options.Resume is { } resume)
+            {
+                Note($"Reprise de la construction {resume.Journal.Id} à l'étape {resume.NextStep + 1}/{StepCount} : {_plan.Steps[Math.Min(resume.NextStep, StepCount - 1)].Title}.");
+                return 0;
+            }
+
             var requested = _options.StartAtStepId?.Trim();
             if (string.IsNullOrEmpty(requested))
             {
@@ -294,7 +305,7 @@ public sealed partial class PlanExecutor
             var nextIndex = steps.Count;
             PlanStep? stoppedStep = null;
             RestrictWorkspace();
-            if (!WhatIf && _scopes.Count == 0 && startIndex < steps.Count)
+            if (!WhatIf && (_scopes.Count == 0 || _options.Resume is not null) && startIndex < steps.Count)
             {
                 try
                 {
@@ -306,11 +317,24 @@ public sealed partial class PlanExecutor
                 }
             }
 
+            await RecoverAsync().ConfigureAwait(false);
+            BeginJournal(startIndex);
             for (var i = 0; i < steps.Count; i++)
             {
                 var step = steps[i];
                 if (i < startIndex)
                 {
+                    MarkNotExecuted(step, StepOutcome.Skipped);
+                    continue;
+                }
+
+                if (IsAlreadyDone(i))
+                {
+                    if (i >= _followed)
+                    {
+                        FollowScopes(step, i);
+                    }
+
                     MarkNotExecuted(step, StepOutcome.Skipped);
                     continue;
                 }
@@ -325,10 +349,10 @@ public sealed partial class PlanExecutor
                 if (step.OpensScope?.RequiredFile is { } required && !WhatIf && !Files.FileExists(required))
                 {
                     var last = PlanScopes.LastStepOf(steps, i);
-                    MarkNotExecuted(step, StepOutcome.NotRun, $"{step.TargetLabel ?? step.Title} ignoré, fichier absent : {required}");
+                    MarkDiscarded(i, $"{step.TargetLabel ?? step.Title} ignoré, fichier absent : {required}");
                     while (i < last)
                     {
-                        MarkNotExecuted(steps[++i], StepOutcome.NotRun);
+                        MarkDiscarded(++i);
                     }
 
                     continue;
@@ -373,13 +397,13 @@ public sealed partial class PlanExecutor
                 }
 
                 _result.Completed = true;
-                var failed = _result.Steps.Where(s => s.Outcome == StepOutcome.Failed).ToList();
+                var failed = FailedSteps();
                 _result.Success = failed.Count == 0;
                 if (failed.Count > 0)
                 {
                     _result.ErrorCode = ExecutionErrorCodes.CompletedWithErrors;
-                    _result.Error = $"Plan terminé avec {ActionText.Count(failed.Count, "étape", "étapes")} en échec : {string.Join(", ", failed.Select(s => s.StepId))}.";
-                    _result.ResumeStepId = PlanScopes.SafeResumeStepId(_plan, failed[0].StepId);
+                    _result.Error = $"Plan terminé avec {ActionText.Count(failed.Count, "étape", "étapes")} en échec : {string.Join(", ", failed)}.";
+                    _result.ResumeStepId = PlanScopes.SafeResumeStepId(_plan, failed[0]);
                 }
 
                 return;
@@ -427,7 +451,8 @@ public sealed partial class PlanExecutor
                 Log(ExecutionLogLevel.Info, $"Ouverture de la portée « {opened.ScopeId} ».");
             }
 
-            var context = new StepContext(step, result.Warnings);
+            JournalStarted(step, index);
+            var context = new StepContext(step, result.Warnings, result.Report);
             string? error = null;
             var cancelled = false;
             try
@@ -493,8 +518,10 @@ public sealed partial class PlanExecutor
                 }
             }
 
+            AddPlannedReport(step, result);
             stopwatch.Stop();
             result.Duration = stopwatch.Elapsed;
+            JournalFinished(index, result);
             Log(
                 result.Outcome is StepOutcome.Failed or StepOutcome.Cancelled ? ExecutionLogLevel.Error : ExecutionLogLevel.Info,
                 $"Étape {number}/{StepCount} {OutcomeText(result.Outcome)} ({ActionText.Duration(result.Duration)})"
@@ -521,9 +548,9 @@ public sealed partial class PlanExecutor
                     var warning = $"Portée « {opened.ScopeId} » non ouverte : {ActionText.Count(skipped.Count, "étape non exécutée", "étapes non exécutées")} ({string.Join(", ", skipped.Select(s => s.Id))}).";
                     _observer.Warning(warning);
                     Log(ExecutionLogLevel.Warning, warning);
-                    foreach (var other in skipped)
+                    for (var other = index + 1; other <= last; other++)
                     {
-                        MarkNotExecuted(other, StepOutcome.NotRun);
+                        MarkDiscarded(other);
                     }
                 }
             }
@@ -578,10 +605,27 @@ public sealed partial class PlanExecutor
             }
         }
 
+        /// <summary>Étape écartée alors que le plan continue : la reprise ne la refera pas.</summary>
+        private void MarkDiscarded(int index, string? warning = null)
+        {
+            MarkNotExecuted(_plan.Steps[index], StepOutcome.NotRun, warning);
+            JournalFinished(index, _result.Steps[^1]);
+        }
+
+        /// <summary>Identifiants des étapes en échec, exécutions précédentes de la même construction comprises.</summary>
+        private List<string> FailedSteps() =>
+            [.. _plan.Steps.Where((s, i) => _result.Steps.Any(r => r.StepId == s.Id && r.Outcome == StepOutcome.Failed)
+                || (Journal?.Steps[i].State == JournalStepState.Failed)).Select(s => s.Id)];
+
         private void MarkNotExecuted(PlanStep step, StepOutcome outcome, string? warning = null)
         {
             var result = new StepResult { StepId = step.Id, Title = step.Title, Outcome = outcome };
             _result.Steps.Add(result);
+            if (outcome == StepOutcome.NotRun)
+            {
+                AddPlannedReport(step, result);
+            }
+
             if (warning is not null)
             {
                 warning = _masker.Apply(warning);
@@ -660,6 +704,26 @@ public sealed partial class PlanExecutor
                 _observer.Warning(error);
             }
         }
+
+        /// <summary>Ligne du rapport de construction, secrets masqués.</summary>
+        private void Contribute(StepContext context, ReportEntry entry) => context.Report?.Add(Complete(context.Step, entry));
+
+        /// <summary>Lignes que le plan attribue à l'étape, selon son issue.</summary>
+        private void AddPlannedReport(PlanStep step, StepResult result) =>
+            result.Report.AddRange((step.Report.Count > 0 ? step.Report : result.Report.Count > 0 ? [] : StepReport.Of(step)).Select(e => Complete(step, result.Outcome switch
+            {
+                StepOutcome.Succeeded or StepOutcome.SucceededWithWarnings => e,
+                StepOutcome.NotRun => e with { Status = ReportStatus.NotRun },
+                _ => e with { Status = ReportStatus.Failed, Detail = result.Error },
+            })));
+
+        private ReportEntry Complete(PlanStep step, ReportEntry entry) => entry with
+        {
+            Name = _masker.Apply(entry.Name),
+            Detail = entry.Detail is null ? null : _masker.Apply(entry.Detail),
+            Image = entry.Image ?? step.TargetLabel,
+            StepId = step.Id,
+        };
 
         private void AddWarning(StepContext context, string message)
         {

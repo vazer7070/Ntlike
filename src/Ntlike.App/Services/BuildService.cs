@@ -76,6 +76,7 @@ public sealed class BuildService
         _fileSystem = fileSystem ?? throw new ArgumentNullException(nameof(fileSystem));
         _dism = dism ?? throw new ArgumentNullException(nameof(dism));
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
+        Journals = new BuildJournals(fileSystem);
         _registry = registry;
         _inputs = inputs ?? PhysicalPlanInputs.Instance;
         _linuxPackages = linuxPackages ?? services?.GetService(typeof(LinuxPackageIndexStore)) as LinuxPackageIndexStore;
@@ -152,16 +153,18 @@ public sealed class BuildService
     /// <param name="request">Demande ; null = <see cref="CreateRequest"/>.</param>
     /// <param name="preview">Plan d'aperçu (rien n'est demandé).</param>
     /// <param name="cancellationToken">Abandonne l'attente du résultat.</param>
+    /// <param name="isResuming">Plan d'une construction à reprendre, à la date de celle-ci.</param>
     /// <exception cref="InvalidOperationException">Aucune source n'est choisie.</exception>
     /// <exception cref="OperationCanceledException">Annulation, ou saisie d'un secret annulée par l'utilisateur.</exception>
-    public async Task<BuildPlan> CreatePlanAsync(BuildRequest? request = null, bool preview = false, CancellationToken cancellationToken = default)
+    public async Task<BuildPlan> CreatePlanAsync(BuildRequest? request = null, bool preview = false, CancellationToken cancellationToken = default, bool isResuming = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var effective = request ?? CreateRequest();
         var preset = Snapshot(_session.Preset);
 
         // Premier passage sans saisie : c'est l'aperçu, et il révèle les secrets à demander.
-        var online = await CompleteAsync(preset, effective, preview ? OnlineUpdateMode.Offline : OnlineUpdateMode.Download, cancellationToken);
+        // Une reprise garde les fichiers de la construction arrêtée : le plan doit rester le même.
+        var online = await CompleteAsync(preset, effective, preview ? OnlineUpdateMode.Offline : isResuming ? OnlineUpdateMode.Resume : OnlineUpdateMode.Download, cancellationToken);
         var probe = new PreviewSecretResolver(_secrets);
         var plan = await Task.Run(() => Build(online, effective, probe, isPreview: true), cancellationToken);
         if (preview)
@@ -313,10 +316,23 @@ public sealed class BuildService
         var effective = With(
             options,
             (nameof(ExecutionOptions.SensitiveValues), MergeSecrets(plan, options.SensitiveValues)),
-            (nameof(ExecutionOptions.LockFile), options.LockFile ?? ExecutionOptions.MachineLockFile));
-        var executor = new PlanExecutor(_runner, _fileSystem, _dism, _tools, _registry, _services);
-        return executor.ExecuteAsync(plan, effective, observer, cancellationToken);
+            (nameof(ExecutionOptions.LockFile), options.LockFile ?? ExecutionOptions.MachineLockFile),
+            (nameof(ExecutionOptions.Journal), options.Journal ?? (options.WhatIf || options.Resume is not null || plan.Contents is null ? null : BuildJournal.For(plan, GetMasker(plan)))));
+        return CreateExecutor().ExecuteAsync(plan, effective, observer, cancellationToken);
     }
+
+    /// <summary>Constructions de l'espace de travail.</summary>
+    public BuildJournals Journals { get; }
+
+    /// <summary>Compare une construction arrêtée à un plan refait et à l'état de l'ordinateur ; ne modifie rien.</summary>
+    public Task<BuildResume> AnalyzeResumeAsync(BuildJournal journal, BuildPlan plan, CancellationToken cancellationToken = default) =>
+        BuildResume.AnalyzeAsync(journal, plan, _fileSystem, _dism, _tools, GetMasker(plan), cancellationToken);
+
+    /// <summary>Abandonne une construction interrompue : images démontées sans enregistrer, fichiers temporaires effacés.</summary>
+    public Task<ExecutionResult> AbandonAsync(BuildJournal journal, CancellationToken cancellationToken = default) =>
+        Journals.AbandonAsync(journal, CreateExecutor(), _tools, new ExecutionOptions { LockFile = ExecutionOptions.MachineLockFile }, observer: null, cancellationToken);
+
+    private PlanExecutor CreateExecutor() => new(_runner, _fileSystem, _dism, _tools, _registry, _services);
 
     /// <summary>
     /// Script Windows PowerShell 5.1 autonome équivalent au plan : mêmes outils que l'exécution (dism.exe du système ou de

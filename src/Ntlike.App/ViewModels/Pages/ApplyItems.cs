@@ -1,4 +1,6 @@
 using Ntlike.App.Services.Finish;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
@@ -61,6 +63,14 @@ public sealed record PreconditionRow(Precondition Item)
 public sealed record ArtifactRow(string Label, string Path, bool Exists)
 {
     public string StatusText => Exists ? Label : $"{Label} introuvable";
+}
+
+/// <summary>Construction de l'espace de travail, ou exécution de cette session qui n'en est pas une (simulation, clé USB).</summary>
+/// <param name="Report">Rapport HTML, ou null.</param>
+/// <param name="Journal">Construction à effacer, ou null.</param>
+public sealed record BuildRow(DateTimeOffset Date, string Title, string StateText, PlanRunState State, string DurationText, string? LogFile, string? Report, BuildJournal? Journal)
+{
+    public string DateText => FrenchFormat.DateAndTime(Date);
 }
 
 /// <summary>Où vont les contenus sensibles (mots de passe) d'un script exporté.</summary>

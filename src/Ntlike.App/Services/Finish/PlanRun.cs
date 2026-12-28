@@ -83,6 +83,9 @@ public sealed record PlanRunOptions
     /// <summary>Étape de reprise ; null = depuis le début.</summary>
     public string? StartAtStepId { get; init; }
 
+    /// <summary>Construction arrêtée à continuer ; elle remplace <see cref="StartAtStepId"/>.</summary>
+    public BuildResume? Resume { get; init; }
+
     /// <summary>Fichiers que l'exécution doit produire, proposés à la fin.</summary>
     public IReadOnlyList<RunArtifact> Artifacts { get; init; } = [];
 

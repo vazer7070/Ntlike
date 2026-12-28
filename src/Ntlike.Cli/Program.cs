@@ -12,6 +12,7 @@ using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
+using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Commands.Secret;
 using Ntlike.Cli.Commands.Usb;
 using Spectre.Console.Cli;
@@ -94,7 +95,8 @@ public static class Program
             .WithDescription("Construit l'image décrite par un preset ; --what-if simule.")
             .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--index", "6", "--iso", @"D:\ISO\Win11-perso.iso")
             .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--yes", "--log", @"D:\Journaux\build.log")
-            .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--what-if");
+            .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--what-if")
+            .WithExample("build", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--resume");
 
         config.AddCommand<ExportScriptCommand>("export-script")
             .WithDescription("Exporte le plan d'un preset en script autonome, PowerShell ou bash.")
@@ -456,8 +458,29 @@ public static class Program
                 .WithDescription("Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage).")
                 .WithExample("image", "remount", "--dir", @"C:\Montage");
             image.AddCommand<ImageCleanupCommand>("cleanup")
-                .WithDescription("Supprime les points de montage orphelins ou endommagés.")
-                .WithExample("image", "cleanup");
+                .WithDescription("Abandonne la construction interrompue et supprime les points de montage orphelins ou endommagés.")
+                .WithExample("image", "cleanup")
+                .WithExample("image", "cleanup", "--workspace", @"D:\NTLike");
+        });
+
+        config.AddBranch("report", report =>
+        {
+            report.SetDescription("Constructions faites, et leurs rapports.");
+            report.AddCommand<ReportListCommand>("list")
+                .WithDescription("Liste les constructions d'un espace de travail.")
+                .WithExample("report", "list")
+                .WithExample("report", "list", "--workspace", @"D:\NTLike", "--json");
+            report.AddCommand<ReportShowCommand>("show")
+                .WithDescription("Affiche un rapport : demandé, fait, échecs, fichiers produits.")
+                .WithExample("report", "show")
+                .WithExample("report", "show", @"D:\ISO\Poste.rapport.json", "--json");
+            report.AddCommand<ReportCompareCommand>("compare")
+                .WithDescription("Compare deux constructions : demandes, applications, paquets, services, tailles.")
+                .WithExample("report", "compare", "avant.rapport.json", "apres.rapport.json")
+                .WithExample("report", "compare", "20261228-143012-3F2A91", "20261229-091500-B81D07", "-o", "differences.html");
+            report.AddCommand<ReportDeleteCommand>("delete")
+                .WithDescription("Efface le journal et le rapport d'une construction ; les images restent.")
+                .WithExample("report", "delete", "20261228-143012-3F2A91", "--yes");
         });
 
         config.AddBranch("iso", iso =>

@@ -51,6 +51,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     private readonly ActivityLog _log;
     private readonly IMessenger _messenger;
     private readonly IUsbKeyDialog _usbKey;
+    private readonly StoppedBuildOpener? _opener;
     private CancellationTokenSource? _checking;
     private PlanRun? _observedRun;
     private string? _planError;
@@ -70,7 +71,8 @@ public sealed partial class ApplyViewModel : PageViewModel
         BusyService busy,
         ActivityLog log,
         IMessenger messenger,
-        IUsbKeyDialog? usbKey = null)
+        IUsbKeyDialog? usbKey = null,
+        StoppedBuildOpener? opener = null)
         : base(session)
     {
         _build = build;
@@ -86,6 +88,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         _log = log;
         _messenger = messenger;
         _usbKey = usbKey ?? new NoUsbKeyDialog();
+        _opener = opener;
         _summary = PresetSummary.Describe(session.Preset);
         session.PresetReplaced += (_, _) => OnPresetReplaced();
         runs.PropertyChanged += OnRunsChanged;
@@ -137,6 +140,8 @@ public sealed partial class ApplyViewModel : PageViewModel
     [NotifyCanExecuteChangedFor(nameof(ResumeCommand))]
     [NotifyCanExecuteChangedFor(nameof(SavePlanCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportScriptCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeBuildCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AbandonBuildCommand))]
     private bool _isWorking;
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -356,7 +361,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     public override Task OnActivatedAsync()
     {
         _isActive = true;
-        return CheckAsync();
+        return Task.WhenAll(CheckAsync(), RefreshBuildsAsync());
     }
 
     public override void OnDeactivated()
@@ -369,7 +374,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private Task RefreshAsync() => CheckAsync();
+    private Task RefreshAsync() => Task.WhenAll(CheckAsync(), RefreshBuildsAsync());
 
     /// <summary>Ouvre une page ; paramètre : nom du type du view model.</summary>
     [RelayCommand]
@@ -424,7 +429,7 @@ public sealed partial class ApplyViewModel : PageViewModel
         const string title = "Appliquer le preset";
         return WorkAsync(title, async () =>
         {
-            if (CreateRequest() is not { } request)
+            if (CreateRequest() is not { } request || !await LeaveInterruptedAsync(title))
             {
                 return;
             }
@@ -485,7 +490,18 @@ public sealed partial class ApplyViewModel : PageViewModel
         {
             if (ResumeStep is { } step && Run is { } run && await PrepareHostAsync(title, _preconditions.CheckResume(CreateRequest()), run.Plan.Layout))
             {
-                await _runs.RunAsync(run.Plan, run.Options with { StartAtStepId = step.Step.Id, ContinueOnError = ContinueOnError });
+                // Sans autre choix, le journal sait ce qu'un point de reprise a gardé.
+                if (ReferenceEquals(step, run.ResumeStep) && await FindStoppedAsync(run.Plan) is { } resume)
+                {
+                    if (ConfirmResume(title, run.Plan, resume))
+                    {
+                        await _runs.RunAsync(run.Plan, run.Options with { Resume = resume, StartAtStepId = null, ContinueOnError = ContinueOnError });
+                    }
+
+                    return;
+                }
+
+                await _runs.RunAsync(run.Plan, run.Options with { Resume = null, StartAtStepId = step.Step.Id, ContinueOnError = ContinueOnError });
             }
         });
     }
@@ -687,6 +703,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     {
         Summary = PresetSummary.Describe(Session.Preset);
         ExportedScript = null;
+        OnBuildOptionsChanged();
         if (_isActive)
         {
             _ = CheckAsync();
@@ -1062,6 +1079,9 @@ public sealed partial class ApplyViewModel : PageViewModel
                 break;
             case nameof(PlanRunService.IsRunning):
                 OnPropertyChanged(nameof(IsRunning));
+                OnPropertyChanged(nameof(HasInterrupted));
+                ResumeBuildCommand.NotifyCanExecuteChanged();
+                AbandonBuildCommand.NotifyCanExecuteChanged();
                 ApplyCommand.NotifyCanExecuteChanged();
                 SimulateCommand.NotifyCanExecuteChanged();
                 ResumeCommand.NotifyCanExecuteChanged();
@@ -1122,6 +1142,12 @@ public sealed partial class ApplyViewModel : PageViewModel
         OnPropertyChanged(nameof(ResultWarning));
         OnPropertyChanged(nameof(ResumeText));
         OnPropertyChanged(nameof(UsbSource));
+        if (Run is { IsRunning: false } finished)
+        {
+            _ = ShowFiguresAsync(finished);
+            _ = RefreshBuildsAsync();
+        }
+
         ResumeCommand.NotifyCanExecuteChanged();
         CancelRunCommand.NotifyCanExecuteChanged();
     }

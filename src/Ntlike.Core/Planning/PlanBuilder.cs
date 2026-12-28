@@ -14,6 +14,7 @@ using Ntlike.Core.Media;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Updates;
@@ -64,6 +65,7 @@ public sealed class PlanBuilder
             PresetFile = request.PresetFile,
             Layout = layout,
             CreatedAt = context.Timestamp,
+            Identity = context.Identity,
         };
 
         plan.Issues.AddRange(issues);
@@ -94,6 +96,7 @@ public sealed class PlanBuilder
 
             context.BeginEdition(target);
             Add(ImagePlanner.Mount(context));
+            Add(ImageSnapshotPlanner.Before(context));
             Add(ImagePlanner.SetEdition(context));
             target = context.Target!;
             Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
@@ -105,6 +108,7 @@ public sealed class PlanBuilder
             Add(SystemContentPlanner.Remove(context));
             Add(DriverPlanner.RemoveInboxDrivers(context));
             Add(ComponentPlanner.ProvisionApps(context));
+            Add(ResumePointPlanner.Keep(context));
 
             // Winre.wim : traité une seule fois, puis recopié dans les éditions suivantes de même version.
             if (preset.BootImage.ServiceWinRE)
@@ -123,7 +127,10 @@ public sealed class PlanBuilder
             Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
             Add(UpdatePlanner.Cleanup(context));
             Add(SystemContentPlanner.Finish(context));
+            Add(BuildIdentityPlanner.Apply(context));
+            Add(ImageSnapshotPlanner.After(context));
             Add(ImagePlanner.Unmount(context));
+            Add(ResumePointPlanner.Release(context));
             context.EndEdition();
         }
 
@@ -178,6 +185,18 @@ public sealed class PlanBuilder
         Add(VirtualDiskPlanner.Create(context));
         Add(DeploymentPlanner.CreateArtifacts(context));
         Add(BuildCommandPlanner.At(context, BuildStage.AfterBuild));
+
+        plan.Contents = new BuildContents
+        {
+            SourcePath = request.SourcePath,
+            Indexes = [.. request.Indexes],
+            Editions = [.. ResolveEditions(request).Select(e => e.Info?.Name is { Length: > 0 } name ? name : $"Édition {e.Index}")],
+            ModifiesSource = request.ExistingMountDirectory is not null
+                || (WinPath.IsUnder(ImagePlanner.WorkingInstallImage(context), WinPath.Normalize(request.SourcePath)) && context.SourceKind is not SourceKind.Iso),
+            WinREPerEdition = request.ServiceWinREPerEdition,
+            Outputs = BuildOutputs.Of(context),
+            WritesReport = preset.Build.Report,
+        };
 
         plan.PlanningIssues = context.Issues.ToList();
         var merged = ValidationIssues.Merge(plan.Issues, context.Issues);

@@ -1,4 +1,5 @@
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Planning;
@@ -59,10 +60,48 @@ public sealed record ScopeOpen(string ScopeId, IReadOnlyList<PlanAction> Rollbac
     /// avertissement le dit (ex. Winre.wim d'une image dont il a été retiré).
     /// </summary>
     public string? RequiredFile { get; init; }
+
+    /// <summary>Dossier où l'étape monte une image ; null pour une portée qui n'en monte pas (session Linux). Sert à la reprise.</summary>
+    public string? MountDirectory { get; init; }
+
+    /// <summary>Fichier image monté dans <see cref="MountDirectory"/>.</summary>
+    public string? ImageFile { get; init; }
 }
 
 /// <summary>Fermeture normale d'une portée.</summary>
 public sealed record ScopeClose(string ScopeId);
+
+/// <summary>Enregistrement de l'image d'une portée ouverte.</summary>
+/// <param name="ScopeId">Portée de l'image.</param>
+/// <param name="CopyFile">Copie de l'image enregistrée, reprise si l'image est abîmée ; null sans copie.</param>
+public sealed record ScopeCommit(string ScopeId, string? CopyFile = null);
+
+/// <summary>Une étape est terminée si <paramref name="Gone"/> n'existe plus et si <paramref name="Present"/> existe.</summary>
+public sealed record StepProof(string Gone, string Present);
+
+/// <summary>Ce que construit un plan : source, éditions et fichiers attendus. Sert au journal, à la reprise et au rapport.</summary>
+public sealed record BuildContents
+{
+    public required string SourcePath { get; init; }
+
+    /// <summary>Éditions traitées, ou systèmes d'une image Linux.</summary>
+    public IReadOnlyList<string> Editions { get; init; } = [];
+
+    /// <summary>Index demandés ; vide = tous.</summary>
+    public IReadOnlyList<int> Indexes { get; init; } = [];
+
+    /// <summary>La source elle-même est modifiée : une construction reprise à son début n'en retrouve pas l'état d'origine.</summary>
+    public bool ModifiesSource { get; init; }
+
+    /// <summary>WinRE est traité dans chaque édition (<see cref="BuildRequest.ServiceWinREPerEdition"/>).</summary>
+    public bool WinREPerEdition { get; init; }
+
+    /// <summary>Nom montré et chemin de chaque fichier produit.</summary>
+    public IReadOnlyList<(string Label, string Path)> Outputs { get; init; } = [];
+
+    /// <summary>Écrire le rapport à côté du premier fichier produit.</summary>
+    public bool WritesReport { get; init; } = true;
+}
 
 /// <summary>Place occupée sur le volume d'un chemin.</summary>
 public sealed record DiskSpaceNeed(string Path, long Bytes)
@@ -115,6 +154,23 @@ public sealed class PlanStep
     /// <summary>Place que l'étape occupera, estimée au plus bas : une exécution réelle avertit si elle manque.</summary>
     public IReadOnlyList<DiskSpaceNeed> DiskSpace { get; init; } = [];
 
+    /// <summary>
+    /// Lignes du rapport de construction qui valent si l'étape réussit ; après un échec, elles deviennent <see cref="ReportStatus.Failed"/>, et
+    /// <see cref="ReportStatus.NotRun"/> si l'étape n'est pas exécutée.
+    /// </summary>
+    public IReadOnlyList<ReportEntry> Report { get; init; } = [];
+
+    /// <summary>
+    /// Preuve que l'étape est allée au bout, pour celles qui ne peuvent pas être refaites après avoir supprimé leur source ; sert à une
+    /// construction coupée entre la fin de l'étape et son inscription au journal.
+    /// </summary>
+    public StepProof? Proof { get; init; }
+
+    /// <summary>
+    /// Point de reprise : l'étape enregistre l'image montée sans la démonter. Une construction coupée plus loin reprend après elle.
+    /// </summary>
+    public ScopeCommit? Commits { get; init; }
+
     public override string ToString() => $"{Id} — {Title}";
 }
 
@@ -132,6 +188,12 @@ public sealed class BuildPlan
     public string? PresetFile { get; init; }
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.Now;
+
+    /// <summary>Identité écrite dans l'image et dans le rapport ; null pour un plan qui ne construit pas d'image.</summary>
+    public BuildIdentity? Identity { get; init; }
+
+    /// <summary>Source et fichiers attendus ; null pour un plan qui ne construit pas d'image (clé USB, ISO d'un dossier).</summary>
+    public BuildContents? Contents { get; set; }
 
     public required WorkspaceLayout Layout { get; init; }
 

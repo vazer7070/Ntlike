@@ -10,6 +10,9 @@ public sealed partial class PlanExecutor
     /// <summary>Identifiant de l'étape « Vérifications », montrée à l'observateur sans faire partie du plan.</summary>
     public const string ChecksStepId = "checks";
 
+    /// <summary>Identifiant de l'étape « Remise en état » d'une reprise, montrée comme celle des vérifications.</summary>
+    public const string RecoveryStepId = "recovery";
+
     private sealed partial class Run
     {
         /// <summary>Vérifie, sans rien modifier, ce que demanderont les étapes à exécuter ; faux si l'exécution s'arrête là.</summary>
@@ -20,7 +23,7 @@ public sealed partial class PlanExecutor
                 return true;
             }
 
-            var steps = _plan.Steps.Skip(startIndex).ToList();
+            var steps = _plan.Steps.Where((_, i) => i >= startIndex && !IsAlreadyDone(i)).ToList();
             var actions = steps.SelectMany(s => s.Actions.Concat(s.Finally)).OfType<HostedAction>().Where(a => a.HasChecks).ToList();
             var space = MissingSpace(steps);
             if (actions.Count == 0 && space.Count == 0)
@@ -92,7 +95,7 @@ public sealed partial class PlanExecutor
 
             _result.Cancelled = cancelled;
             _result.FailedStepId = step.Id;
-            _result.ResumeStepId = steps[0].Id;
+            _result.ResumeStepId = steps.Count > 0 ? steps[0].Id : null;
             _result.ErrorCode = cancelled ? ExecutionErrorCodes.Cancelled : ExecutionErrorCodes.ChecksFailed;
             _result.Error = cancelled ? "Exécution annulée pendant les vérifications." : string.Join(" ", problems);
             return false;

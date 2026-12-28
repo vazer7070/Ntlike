@@ -1,3 +1,4 @@
+using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Tests.Dism.Planning;
 
@@ -110,7 +111,9 @@ internal sealed class OfflineImageHarness : IDisposable
     public void AddList(string key, string name, params string[] values) => _registry.Add($"{key}\t{name}\tm\t{string.Join('|', values)}");
 
     /// <summary>Exécute le script d'une étape sur l'image ; échoue si le script échoue.</summary>
-    public OfflineImageResult Run(PlanStep step)
+    /// <param name="step">Étape dont le script est lancé.</param>
+    /// <param name="wrap">Le script est enveloppé comme par l'exécuteur.</param>
+    public OfflineImageResult Run(PlanStep step, bool wrap = false)
     {
         var action = Assert.Single(step.Actions.OfType<PowerShellAction>());
         var script = action.Script.Replace("$mount = 'C:\\NTLike\\Mount\\Install'", $"$mount = '{Root}'", StringComparison.Ordinal);
@@ -122,7 +125,7 @@ internal sealed class OfflineImageHarness : IDisposable
         var run = _ps.RunScript(
             FakeRegistry.Replace("\r\n", "\n", StringComparison.Ordinal)
             + $"[Ntlike.Offline.Registry]::Load('{before}')\n"
-            + script
+            + (wrap ? ScriptWarnings.Wrap(script) : script)
             + $"\n[Ntlike.Offline.Registry]::Save('{after}')\n");
         Assert.True(run.ExitCode == 0 && File.Exists(after), run.Output + run.Error);
         return new OfflineImageResult(

@@ -9,7 +9,7 @@ public static class WorkspaceFolders
 {
     /// <summary>Dossiers de NTLike dans l'espace de travail ; ce que l'utilisateur y ajoute d'autre garde ses droits.</summary>
     public static IReadOnlyList<string> Names { get; } =
-        ["Logs", "Temp", "Media", "Mount", "Scratch", "Output", "Images", "Updates", "Drivers", "Software", "Capture"];
+        ["Logs", "Temp", "Media", "Mount", "Scratch", "Output", "Images", "Updates", "Drivers", "Software", "Capture", "Constructions"];
 
     /// <summary>Crée un dossier, réservé aux administrateurs sous Windows ; un dossier déjà présent garde ses droits.</summary>
     /// <remarks>Les droits vont au premier dossier créé : l'espace de travail entier s'il n'existait pas.</remarks>

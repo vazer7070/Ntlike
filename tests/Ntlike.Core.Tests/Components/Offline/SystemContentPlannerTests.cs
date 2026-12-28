@@ -7,6 +7,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Tests.Dism.Planning;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.TestSupport;
@@ -259,6 +260,36 @@ public class SystemContentPlannerTests
         Assert.Contains("AVERTISSEMENT : Protege : Accès refusé", result.Output, StringComparison.Ordinal);
         Assert.Contains("2 éléments retirés.", result.Output, StringComparison.Ordinal);
         Assert.Contains("Motifs sans correspondance : Absent.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EachRemovalHasItsLineInTheReport(bool isBuild)
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        image.AddNumber(@"NTLIKE_SYSTEM\ControlSet001\Services\DiagTrack", "Type", 16);
+        image.AddNumber(@"NTLIKE_SYSTEM\ControlSet001\Services\Protege", "Type", 1);
+        image.AddNumber(@"NTLIKE_SYSTEM\ControlSet001\Services\Protege", "REFUS", 1);
+
+        var result = image.Run(Step(p => p.Services.Remove = ["DiagTrack", "Protege", "Absent"], "services-remove"), wrap: isBuild);
+
+        var lines = result.Output.Split('\n').Select(l => ReportEntry.TryParse(l.Trim())).OfType<ReportEntry>().ToList();
+        if (!isBuild)
+        {
+            Assert.DoesNotContain("##ntlike", result.Output, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.Equal(
+            [("services", ReportStatus.Removed, "DiagTrack"), ("services", ReportStatus.Refused, "Protege"), ("services", ReportStatus.NotFound, "Absent")],
+            lines.Select(e => (e.Section, e.Status, e.Name)));
+        Assert.Contains("Accès refusé", lines[1].Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -28,7 +28,7 @@ internal static partial class PresetSummary
     {
         ArgumentNullException.ThrowIfNull(preset);
         PresetSummarySection[] sections = preset.System == PresetSystem.Linux
-            ? [.. LinuxSections(preset.Linux), Commands(preset), .. Deployments(preset).Where(s => s.Id is "deployment.fog" or "deployment.pxe")]
+            ? [.. LinuxSections(preset.Linux), Commands(preset), Build(preset), .. Deployments(preset).Where(s => s.Id is "deployment.fog" or "deployment.pxe")]
             : [.. WindowsSections(preset), .. Deployments(preset)];
         return sections.Where(s => s.Groups.Count > 0).ToList();
     }
@@ -50,10 +50,23 @@ internal static partial class PresetSummary
         Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
         Section("media", "Support d'installation", DescribeMedia(preset.Media)),
         Section("output", "Image et support produits", DescribeOutput(preset.Output)),
+        Build(preset),
     ];
 
     private static PresetSummarySection Commands(Preset preset) =>
         Section("commands", "Commandes de construction", [List("Commandes", preset.Commands.Where(c => c.Enabled).Select(c => $"{c.Name} — {StageLabel(c.Stage)}"))]);
+
+    private static PresetSummarySection Build(Preset preset) => Section(
+        "build",
+        "Construction",
+        [
+            Statement(!preset.Build.Report, "Sans rapport"),
+            Statement(preset is { System: PresetSystem.Windows, Build.Inventory: false }, "Sans inventaire avant et après"),
+            Statement(!preset.Build.ImageIdentity, "Aucune trace de la construction dans l'image"),
+            Statement(
+                preset is { System: PresetSystem.Windows, Build.ResumePoint: not ResumePointKind.None },
+                "Point de reprise après les mises à jour" + (preset.Build.ResumePoint == ResumePointKind.Copy ? ", avec une copie" : string.Empty)),
+        ]);
 
     private static PresetSummarySection[] Deployments(Preset preset) =>
     [

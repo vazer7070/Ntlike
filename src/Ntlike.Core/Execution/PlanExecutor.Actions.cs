@@ -4,6 +4,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Execution;
@@ -207,6 +208,11 @@ public sealed partial class PlanExecutor
                     AddWarning(context, warning);
                 }
 
+                foreach (var entry in tracker.Report)
+                {
+                    Contribute(context, entry);
+                }
+
                 if (result is not null)
                 {
                     if (result.TimedOut)
@@ -246,7 +252,7 @@ public sealed partial class PlanExecutor
                 return false;
             }
 
-            throw new ExecutionActionException(message) { ErrorCode = errorCode };
+            throw new ExecutionActionException(message) { ErrorCode = errorCode, Reason = failure };
         }
 
         private static string FailureText(ProcessResult result, OutputTracker tracker)
@@ -693,6 +699,13 @@ public sealed partial class PlanExecutor
                 return;
             }
 
+            var section = action switch
+            {
+                DisableFeaturesAction => ReportSections.Features,
+                RemoveDriversAction => ReportSections.Drivers,
+                _ => ReportSections.Components,
+            };
+            var done = action is DisableFeaturesAction { RemovePayload: false } ? ReportStatus.Changed : ReportStatus.Removed;
             var image = DismImageRef.Offline(action.ImagePath);
             Log(ExecutionLogLevel.Info, $"Lecture des {kind} de l'image {action.ImagePath} (motifs : {string.Join(", ", patterns)}).");
             DismPatternMatches matches;
@@ -725,12 +738,14 @@ public sealed partial class PlanExecutor
             if (matches.Count == 0)
             {
                 AddWarning(context, $"Aucun élément ne correspond aux motifs « {string.Join(", ", patterns)} » parmi les {kind} de l'image {action.ImagePath}.");
+                ContributeAll(patterns.Where(p => !RemovalPatterns.IsKeep(p)), ReportStatus.NotFound);
                 return;
             }
 
             if (matches.UnmatchedPatterns.Count > 0)
             {
                 Note($"Motifs sans correspondance : {string.Join(", ", matches.UnmatchedPatterns)}.");
+                ContributeAll(matches.UnmatchedPatterns, ReportStatus.NotFound);
             }
 
             Note($"{ActionText.Count(matches.Count, "élément retenu", "éléments retenus")} : {string.Join(", ", matches.Select(m => m.DisplayName))}.");
@@ -749,6 +764,7 @@ public sealed partial class PlanExecutor
                 {
                     await RunProcessAsync(context, command, token).ConfigureAwait(false);
                     removed++;
+                    Contribute(context, new ReportEntry(section, done, match.DisplayName) { Detail = Identity(match) });
                 }
                 catch (ExecutionActionException ex)
                 {
@@ -757,9 +773,11 @@ public sealed partial class PlanExecutor
                     {
                         removed++;
                         Note($"Déjà retiré avec un autre paquet : {match.Name}.");
+                        Contribute(context, new ReportEntry(section, done, match.DisplayName) { Detail = Identity(match) });
                         continue;
                     }
 
+                    Contribute(context, new ReportEntry(section, ReportStatus.Refused, match.DisplayName) { Detail = ex.Reason ?? ex.Message });
                     if (!action.ContinueOnItemError)
                     {
                         throw;
@@ -771,6 +789,16 @@ public sealed partial class PlanExecutor
             }
 
             Note(ActionText.RemovalResult(action, removed, failures));
+
+            void ContributeAll(IEnumerable<string> names, ReportStatus status)
+            {
+                foreach (var name in names)
+                {
+                    Contribute(context, new ReportEntry(section, status, name));
+                }
+            }
+
+            static string? Identity(DismPatternMatch match) => match.Name == match.DisplayName ? null : match.Name;
         }
 
         /// <summary>Relit les paquets de l'image ; faux aussi si la liste est illisible.</summary>
@@ -830,6 +858,9 @@ public sealed partial class PlanExecutor
             /// <summary>Avertissements écrits par le programme (<see cref="PowerShellAction.WarningPrefix"/>).</summary>
             public System.Collections.Concurrent.ConcurrentQueue<string> Warnings { get; } = new();
 
+            /// <summary>Lignes données au rapport de construction (<see cref="ReportEntry.LinePrefix"/>).</summary>
+            public System.Collections.Concurrent.ConcurrentQueue<ReportEntry> Report { get; } = new();
+
             public IReadOnlyList<string> LastLines => _lastLines.ToList();
 
             public void OnLine(string line)
@@ -857,6 +888,12 @@ public sealed partial class PlanExecutor
                 if (text.StartsWith(PowerShellAction.WarningPrefix, StringComparison.Ordinal))
                 {
                     Warnings.Enqueue(text[PowerShellAction.WarningPrefix.Length..]);
+                    return;
+                }
+
+                if (ReportEntry.TryParse(text) is { } entry)
+                {
+                    Report.Enqueue(entry);
                     return;
                 }
 

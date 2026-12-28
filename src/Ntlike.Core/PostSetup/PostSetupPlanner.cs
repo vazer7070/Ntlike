@@ -1,6 +1,7 @@
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -210,6 +211,10 @@ public static class PostSetupPlanner
         return launchers;
     }
 
+    private const string OnTarget = "sur l'ordinateur installé";
+
+    private static ReportEntry Installed(string name) => new(ReportSections.Software, ReportStatus.Added, name) { Detail = OnTarget };
+
     private static List<PlanStep> BuildSteps(PlanContext context, PostSetupModel model)
     {
         var target = context.RequireTarget();
@@ -263,6 +268,7 @@ public static class PostSetupPlanner
                 Actions = actions,
                 OnFailure = software.Item.ContinueOnError ? FailurePolicy.Continue : FailurePolicy.Abort,
                 IsLongRunning = software.CopyFolder || software.Download is not null,
+                Report = [Installed(software.DisplayName)],
             });
         }
 
@@ -294,6 +300,11 @@ public static class PostSetupPlanner
             Phase = PlanPhase.PostSetup,
             TargetLabel = target.Label,
             Actions = scriptActions,
+            Report =
+            [
+                .. model.Software.Where(s => s.LocalSource is null && s.Download is null).Select(s => Installed(s.DisplayName)),
+                .. model.Scripts.Select(s => new ReportEntry(ReportSections.Commands, ReportStatus.Added, s.DisplayName) { Detail = OnTarget }),
+            ],
         });
 
         // 3. Fichiers sensibles : dossier des secrets réservé à SYSTEM et aux Administrateurs.

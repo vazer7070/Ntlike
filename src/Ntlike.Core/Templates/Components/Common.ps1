@@ -500,6 +500,20 @@ function Write-NtlWarning {
     Write-NtlLine ('AVERTISSEMENT : ' + ($Text -replace '\s+', ' '))
 }
 
+# Ligne du rapport de construction : rien dans un script exporté.
+$NtlSection = 'components'
+function Write-NtlReport {
+    param([string]$Status, [string]$Name, [string]$Detail)
+    if (-not (Test-Path -LiteralPath 'Variable:NtlReport')) {
+        return
+    }
+    $entry = @{ section = $NtlSection; status = $Status; name = $Name }
+    if ($Detail) {
+        $entry['detail'] = $Detail
+    }
+    Write-NtlLine ('##ntlike report ' + (ConvertTo-Json -InputObject $entry -Compress))
+}
+
 $script:NtlRemoved = 0
 
 # Retire un élément ; un échec est signalé sans arrêter les autres.
@@ -509,9 +523,11 @@ function Invoke-NtlRemoval {
         & $NtlAction
         $script:NtlRemoved++
         Write-NtlLine ('Retiré : ' + $NtlLabel)
+        Write-NtlReport -Status 'removed' -Name $NtlLabel
     }
     catch {
         Write-NtlWarning ($NtlLabel + ' : ' + $_.Exception.GetBaseException().Message)
+        Write-NtlReport -Status 'refused' -Name $NtlLabel -Detail $_.Exception.GetBaseException().Message
     }
 }
 
@@ -527,6 +543,9 @@ function Write-NtlSummary {
     $unmatched = @($Set['Remove'] | Where-Object { -not $Set['Used'].ContainsKey($_) })
     if ($unmatched.Count -gt 0) {
         Write-NtlLine ('Motifs sans correspondance : ' + ($unmatched -join ', ') + '.')
+        foreach ($pattern in $unmatched) {
+            Write-NtlReport -Status 'notFound' -Name $pattern
+        }
     }
 }
 

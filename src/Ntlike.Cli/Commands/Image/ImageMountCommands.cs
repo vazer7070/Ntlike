@@ -6,6 +6,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Dism.Parsing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -237,13 +238,42 @@ internal sealed class ImageRemountCommand(IAnsiConsole console, IHostEnvironment
 }
 
 /// <summary>Supprime les points de montage orphelins ou endommagés.</summary>
-internal sealed class ImageCleanupCommand(IAnsiConsole console, IHostEnvironment host, IDismService dism) : AsyncCommand
+internal sealed class ImageCleanupCommand(IAnsiConsole console, IHostEnvironment host, IDismService dism, PlanRunner runner) : AsyncCommand<ImageCleanupCommand.Settings>
 {
-    public override async Task<int> ExecuteAsync(CommandContext context, CancellationToken cancellationToken)
+    internal sealed class Settings : CommandSettings
     {
-        host.RequireElevatedWindows("Le nettoyage des points de montage", ImageArguments.OtherSystemAdvice);
-        await dism.CleanupMountpointsAsync(cancellationToken).ConfigureAwait(false);
-        console.WriteMarkupLine($"[green]Points de montage orphelins nettoyés.[/]");
+        [CommandOption("-w|--workspace <DOSSIER>")]
+        [Description("Espace de travail dont la construction interrompue est abandonnée. Par défaut : C:\\NTLike, ou ~/NTLike sous Linux.")]
+        public string? Workspace { get; set; }
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var workspace = HostPaths.Workspace(settings.Workspace, host.IsWindows ? null : new Preset { System = PresetSystem.Linux }, host.IsWindows);
+        var interrupted = runner.Journals.Interrupted(workspace);
+        if (interrupted?.System != PresetSystem.Linux)
+        {
+            host.RequireElevatedWindows("Le nettoyage des points de montage", ImageArguments.OtherSystemAdvice);
+        }
+
+        if (interrupted is not null)
+        {
+            console.WriteRawLine(interrupted.StopText);
+            var result = await runner.AbandonAsync(interrupted, new ConsoleExecutionObserver(console), cancellationToken).ConfigureAwait(false);
+            if (!result.Success)
+            {
+                throw new CliException(ExecutionReport.ExitCode(result), result.Error ?? "La construction interrompue n'a pas pu être abandonnée.");
+            }
+
+            console.WriteMarkupLine($"[green]Construction abandonnée[/] : {interrupted.Preset}");
+        }
+
+        if (host.IsWindows)
+        {
+            await dism.CleanupMountpointsAsync(cancellationToken).ConfigureAwait(false);
+            console.WriteMarkupLine($"[green]Points de montage orphelins nettoyés.[/]");
+        }
+
         return ExitCodes.Success;
     }
 }

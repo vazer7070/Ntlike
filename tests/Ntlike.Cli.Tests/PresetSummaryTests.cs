@@ -21,7 +21,7 @@ public sealed class PresetSummaryTests
     {
         [PresetSystem.Windows] = name => name is not (nameof(Preset.SchemaVersion) or nameof(Preset.Name) or nameof(Preset.System) or nameof(Preset.Description) or nameof(Preset.Author)
             or nameof(Preset.CreatedAt) or nameof(Preset.ModifiedAt) or nameof(Preset.Linux)),
-        [PresetSystem.Linux] = name => name is nameof(Preset.Linux) or nameof(Preset.Commands),
+        [PresetSystem.Linux] = name => name is nameof(Preset.Linux) or nameof(Preset.Commands) or nameof(Preset.Build),
     };
 
     /// <summary>Options qui précisent un réglage affiché, ou que seul un autre mode affiche (nom de l'ordinateur, domaine).</summary>
@@ -62,6 +62,9 @@ public sealed class PresetSummaryTests
         .. In("linux.domain", "password retryCount retryDelaySeconds keytabFile automountLocation forceJoin"),
         .. In("linux.install", "partitions volumeGroup"),
         .. In("linux.output.archive.wsl", "name user askAccount systemd icon"),
+
+        // Images Windows seulement.
+        .. In("build", "inventory resumePoint"),
     ];
 
     [Theory]
@@ -115,7 +118,7 @@ public sealed class PresetSummaryTests
             Set(preset, option, Active(option[^1], new Preset(), option));
         }
 
-        var expected = typeof(LinuxOptions).GetProperties().Select(p => "linux." + Camel(p.Name)).Concat(["commands", "deployment.fog", "deployment.pxe"]);
+        var expected = typeof(LinuxOptions).GetProperties().Select(p => "linux." + Camel(p.Name)).Concat(["commands", "build", "deployment.fog", "deployment.pxe"]);
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), Sections(preset));
     }

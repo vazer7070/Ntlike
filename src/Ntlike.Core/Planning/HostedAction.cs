@@ -1,5 +1,6 @@
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Planning;
@@ -54,6 +55,18 @@ public abstract record HostedAction : PlanAction
     /// </summary>
     public virtual Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken) => Task.CompletedTask;
 
+    /// <summary>
+    /// Ce qui change le résultat de l'opération : une construction interrompue ne reprend après elle que si rien n'y a changé. Jamais de
+    /// secret, pas même son empreinte.
+    /// </summary>
+    public virtual IEnumerable<string?> Definition => [Summary, .. Details, Command, CommandOptions];
+
+    /// <summary>L'opération n'a de sens que dans NTLike (<see cref="Command"/> est null) : un script exporté le dit et continue.</summary>
+    public virtual bool IsProgramOnly => false;
+
+    /// <summary>L'opération, coupée au milieu, peut être refaite dans une image déjà modifiée (ex. simple lecture).</summary>
+    public virtual bool CanRepeat => false;
+
     /// <summary>Faux si <see cref="CheckAsync"/> n'a rien à contrôler : l'opération n'est alors pas annoncée parmi les vérifications.</summary>
     public virtual bool HasChecks => true;
 }
@@ -106,6 +119,11 @@ public interface IHostedActionContext
 
     /// <summary>Avertissement ajouté au résultat de l'étape.</summary>
     void Warn(string message);
+
+    /// <summary>Ajoute une ligne au rapport de construction, dans la section qu'elle nomme.</summary>
+    void Contribute(ReportEntry entry)
+    {
+    }
 
     /// <summary>
     /// Problème qui empêcherait l'opération. Pendant <see cref="HostedAction.CheckAsync"/>, il est retenu et le contrôle

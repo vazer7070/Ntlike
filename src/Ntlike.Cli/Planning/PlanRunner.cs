@@ -26,6 +26,22 @@ internal sealed class PlanRunner(
         return new PlanExecutor(runner, files, service, tools, registry, services).ExecuteAsync(plan, options, observer, cancellationToken);
     }
 
+    /// <summary>Constructions de cet ordinateur.</summary>
+    public BuildJournals Journals { get; } = new(files);
+
+    /// <summary>Compare une construction arrêtée au plan d'aujourd'hui.</summary>
+    public Task<BuildResume> AnalyzeAsync(BuildJournal journal, BuildPlan plan, SecretMasker masker, CancellationToken cancellationToken) =>
+        BuildResume.AnalyzeAsync(journal, plan, files, dism.Create(new DismServiceOptions { LogPath = plan.Layout.DismLogFile, ScratchDirectory = plan.Layout.ScratchDirectory }), tools, masker, cancellationToken);
+
+    /// <summary>Abandonne une construction interrompue : images démontées, fichiers temporaires effacés.</summary>
+    public Task<ExecutionResult> AbandonAsync(BuildJournal journal, IExecutionObserver observer, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        var layout = new WorkspaceLayout(journal.Workspace);
+        var executor = new PlanExecutor(runner, files, dism.Create(new DismServiceOptions { LogPath = layout.DismLogFile }), tools, registry, services);
+        return Journals.AbandonAsync(journal, executor, tools, new ExecutionOptions { LockFile = LockFile }, observer, cancellationToken);
+    }
+
     /// <summary>Verrou des exécutions sur cet ordinateur (<see cref="ExecutionOptions.LockFile"/>).</summary>
     public string? LockFile { get; init; } = ExecutionOptions.MachineLockFile is { } path ? host.ToLocalPath(path) : null;
 

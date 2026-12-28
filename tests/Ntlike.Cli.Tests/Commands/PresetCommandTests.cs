@@ -190,13 +190,14 @@ public sealed class PresetCommandTests : IDisposable
         preset.PostSetup.Software.Add(new SoftwareItem { Name = "Outil FOG", PackageId = "outil", Kind = SoftwareKind.Winget, Phase = PostSetupPhase.FirstLogon, Snapin = SoftwareSnapin.Only });
         preset.Media.RemovePaths.Add("support");
         preset.Output.VirtualDisk.Enabled = true;
+        preset.Build.ResumePoint = ResumePointKind.Commit;
         preset.Deployment.Fog.Registration.Enabled = true;
         preset.Deployment.Pxe.Enabled = true;
 
         var sections = PresetSummary.Describe(preset);
 
         Assert.Equal(
-            ["components", "features", "updates", "drivers", "registry", "services", "settings", "additions", "commands", "unattend", "domain", "postSetup", "bootImage", "media", "output", "deployment.fog", "deployment.wds", "deployment.network", "deployment.pxe"],
+            ["components", "features", "updates", "drivers", "registry", "services", "settings", "additions", "commands", "unattend", "domain", "postSetup", "bootImage", "media", "output", "build", "deployment.fog", "deployment.wds", "deployment.network", "deployment.pxe"],
             sections.Select(s => s.Id));
         var text = string.Join("\n", sections.SelectMany(s => s.Groups).SelectMany(g => g.Items.Prepend(g.Title)));
         Assert.Contains("disque 0", text, StringComparison.OrdinalIgnoreCase);

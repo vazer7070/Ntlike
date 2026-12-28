@@ -1,6 +1,7 @@
 using Ntlike.Core.Dism;
 using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -162,6 +163,7 @@ public sealed class PlanContext
         Tools = tools ?? DefaultToolLocator.Instance;
         SourceKind = request.ResolveSourceKind();
         Timestamp = request.Timestamp ?? DateTimeOffset.Now;
+        Identity = BuildIdentity.For(preset.Name, Timestamp, layout.Root);
 
         switch (SourceKind)
         {
@@ -196,6 +198,9 @@ public sealed class PlanContext
     public SourceKind SourceKind { get; }
 
     public DateTimeOffset Timestamp { get; }
+
+    /// <summary>Identité de cette construction, écrite dans l'image et dans le rapport.</summary>
+    public BuildIdentity Identity { get; }
 
     /// <summary>Racine du support Windows (contient <c>sources\</c>), ou null si la source est un simple fichier image.</summary>
     public string? MediaRoot { get; set; }

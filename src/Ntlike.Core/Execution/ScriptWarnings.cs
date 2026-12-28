@@ -23,7 +23,10 @@ internal static class ScriptWarnings
     /// <summary>Préfixe des avertissements d'un Windows PowerShell anglais (script de l'utilisateur lancé par la construction).</summary>
     public const string EnglishPrefix = "WARNING: ";
 
+    /// <summary>Fait écrire les lignes du rapport de construction (<c>Write-NtlReport</c>, Templates/Components/Common.ps1).</summary>
+    private const string Report = "$NtlReport = $true; ";
+
     /// <summary>Script à écrire pour l'exécution (mêmes fins de ligne).</summary>
     public static string Wrap(string script) =>
-        Open + script + (script.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n") + Close;
+        Open + Report + script + (script.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n") + Close;
 }

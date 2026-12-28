@@ -1,0 +1,435 @@
+using System.Text.Json;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Reports;
+using Ntlike.Core.Utilities;
+using Xunit.Abstractions;
+
+namespace Ntlike.Core.Tests.Execution;
+
+/// <summary>Une construction coupée n'importe où, puis reprise, donne les fichiers d'une construction d'une traite.</summary>
+public sealed class BuildResumeTests(ITestOutputHelper output)
+{
+    private const string Root = @"C:\NTLike", Source = @"D:\source", Wim = Root + @"\Media\sources\install.wim";
+    private static readonly DateTimeOffset Date = new(2026, 12, 28, 14, 30, 0, TimeSpan.Zero);
+
+    /// <summary>Choix d'un plan d'essai.</summary>
+    private sealed record Choices
+    {
+        public bool Commits { get; init; }
+
+        public bool Copies { get; init; }
+
+        public string FirstPackage { get; init; } = "maj.msu";
+
+        public string Late { get; init; } = "Bonjour";
+
+        public bool HasExtraStep { get; init; }
+
+        public string Iso { get; init; } = "sortie.iso";
+    }
+
+    public static TheoryData<bool, bool, bool> Cuts => new() { { false, false, false }, { false, false, true }, { true, false, false }, { true, true, true } };
+
+    [Theory]
+    [MemberData(nameof(Cuts))]
+    public async Task Cut_at_any_write_then_resumed_gives_the_same_files(bool commits, bool copies, bool isPowerCut)
+    {
+        var choices = new Choices { Commits = commits, Copies = copies };
+        var whole = Create();
+        Assert.True((await Run(whole, Plan(choices), null)).Success);
+        var expected = Results(whole);
+        var (writes, kept) = (whole.Writes, 0);
+        Assert.InRange(writes, 60, 400);
+
+        for (var cut = 1; cut <= writes; cut++)
+        {
+            var world = Create();
+            world.DieAt(cut);
+            await Run(world, Plan(choices), null);
+            Assert.True(world.IsDead);
+            world.Revive(isPowerCut);
+            var resume = await Analyze(world, Plan(choices));
+            kept += resume?.KeptSteps ?? 0;
+            var result = await Run(world, Plan(choices), resume);
+
+            Assert.True(result.Success, $"Coupure {cut} : {result.Error}\n{string.Join('\n', result.Warnings)}");
+            Assert.True(expected.SequenceEqual(Results(world)), $"Coupure {cut}, reprise à {resume?.NextStep} :\n{string.Join('\n', Results(world))}\nau lieu de\n{string.Join('\n', expected)}");
+            Assert.Empty(world.Mounts);
+        }
+
+        output.WriteLine($"{writes} coupures, {kept / (double)writes:F1} étapes gardées en moyenne sur {Plan(choices).Steps.Count}.");
+        Assert.True(kept > writes);
+    }
+
+    [Fact]
+    public async Task Cut_again_while_resuming_still_gives_the_same_files()
+    {
+        var choices = new Choices { Commits = true };
+        var whole = Create();
+        await Run(whole, Plan(choices), null);
+        for (var cut = 5; cut < whole.Writes; cut += 7)
+        {
+            foreach (var second in new[] { 1, 2, 3, 6, 11, 20 })
+            {
+                var world = Create();
+                world.DieAt(cut);
+                await Run(world, Plan(choices), null);
+                world.Revive();
+                var resume = await Analyze(world, Plan(choices));
+                world.DieAt(second);
+                await Run(world, Plan(choices), resume);
+                world.Revive(afterPowerCut: true);
+                var result = await Run(world, Plan(choices), await Analyze(world, Plan(choices)));
+                Assert.True(result.Success, $"Coupures {cut} puis {second} : {result.Error}");
+                Assert.True(Results(whole).SequenceEqual(Results(world)), $"Coupures {cut} puis {second}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task An_intact_image_is_kept_and_only_the_cut_step_is_done_again()
+    {
+        var (world, resume) = await Stop(new Choices(), "fichiers");
+
+        Assert.Equal("fichiers", Name(resume));
+        Assert.Empty(resume.Recovery);
+        Assert.Equal(0, resume.RedoneSteps);
+        world.Commands.Clear();
+        Assert.True((await Run(world, Plan(new Choices()), resume)).Success);
+        Assert.Single(world.Commands, c => c.Contains("maj.msu", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_dism_command_cut_in_the_middle_starts_the_image_again()
+    {
+        var (_, resume) = await Stop(new Choices(), "paquets-suite");
+
+        Assert.Equal("mount", Name(resume));
+        Assert.Contains("DISM suite", resume.Reason);
+        Assert.Contains(resume.Recovery, a => a is RunProcessAction { Arguments: var text } && text.Contains("/Discard", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_resume_point_keeps_the_long_steps()
+    {
+        var (world, resume) = await Stop(new Choices { Commits = true }, "paquets-suite");
+        Assert.Equal("mount", Name(resume));
+        Assert.True(resume.Journal.Steps.Single(s => s.Id.Contains(":paquets:", StringComparison.Ordinal) && s.Id.StartsWith("install#1", StringComparison.Ordinal)).IsFinished);
+        world.Commands.Clear();
+        await Run(world, Plan(new Choices { Commits = true }), resume);
+        Assert.Single(world.Commands, c => c.Contains("maj.msu", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_image_damaged_by_the_cut_is_taken_from_the_copy()
+    {
+        var choices = new Choices { Commits = true, Copies = true };
+        var (world, _) = await Stop(choices, "paquets-suite");
+        world.Files.AddFile(Wim, "abîmé");
+        var resume = await Analyze(world, Plan(choices));
+        Assert.Contains(resume!.Recovery, a => a is CopyAction);
+        Assert.True((await Run(world, Plan(choices), resume)).Success);
+
+        (world, _) = await Stop(new Choices { Commits = true }, "paquets-suite");
+        world.Files.AddFile(Wim, "abîmé");
+        resume = await Analyze(world, Plan(new Choices { Commits = true }));
+        Assert.Equal(0, resume!.KeptSteps);
+        Assert.Contains("abîmée", resume.Reason);
+    }
+
+    [Fact]
+    public async Task An_image_lost_while_it_was_saved_is_not_trusted()
+    {
+        var (world, _) = await Stop(new Choices(), "install#1:unmount");
+        world.Mounts[Root + @"\Mount\Install"].Status = "Invalid";
+        var resume = await Analyze(world, Plan(new Choices()));
+        Assert.Equal(0, resume!.KeptSteps);
+        Assert.Contains("pendant son enregistrement", resume.Reason);
+    }
+
+    [Fact]
+    public async Task A_changed_step_goes_back_before_it()
+    {
+        // Dans l'image ouverte : elle est remontée.
+        var (world, _) = await Stop(new Choices(), "fichiers");
+        var changed = new Choices { FirstPackage = "autre.msu" };
+        var resume = await Analyze(world, Plan(changed));
+        Assert.Equal("mount", Name(resume!));
+        Assert.Equal([new ResumeChange(ResumeChangeKind.Changed, "Étape paquets"), new ResumeChange(ResumeChangeKind.Changed, "Étape paquets")], resume!.Changes);
+        await Run(world, Plan(changed), resume);
+        var whole = Create();
+        await Run(whole, Plan(changed), null);
+        Assert.Equal(Results(whole), Results(world));
+
+        // Déjà enregistrée : tout est refait depuis la source.
+        (world, _) = await Stop(new Choices(), "export");
+        resume = await Analyze(world, Plan(changed));
+        Assert.Equal(0, resume!.KeptSteps);
+        await Run(world, Plan(changed), resume);
+        Assert.Equal(Results(whole), Results(world));
+
+        // Une étape à venir : rien à refaire.
+        (world, _) = await Stop(new Choices(), "export");
+        resume = await Analyze(world, Plan(new Choices { Iso = "autre.iso" }));
+        Assert.Equal("export", Name(resume!));
+        Assert.Single(resume!.Changes);
+    }
+
+    [Fact]
+    public async Task An_added_step_is_seen_despite_the_numbers_of_the_others()
+    {
+        var (world, _) = await Stop(new Choices(), "fichiers");
+        var resume = await Analyze(world, Plan(new Choices { HasExtraStep = true }));
+        Assert.Equal([ResumeChangeKind.Added, ResumeChangeKind.Added], resume!.Changes.Select(c => c.Kind));
+    }
+
+    [Fact]
+    public async Task A_changed_source_starts_everything_again()
+    {
+        var (world, _) = await Stop(new Choices(), "fichiers");
+        world.Files.AddFile(Source + @"\sources\install.wim", Image("neuf"));
+        var resume = await Analyze(world, Plan(new Choices()));
+        Assert.Equal((0, "La source a changé."), (resume!.KeptSteps, resume.Reason));
+        Assert.Contains(resume.Changes, c => c.Kind == ResumeChangeKind.File);
+        Assert.True((await Run(world, Plan(new Choices()), resume)).Success);
+        Assert.Contains("neuf", world.Files.ReadAllText(Root + @"\Media\sources\install.esd"));
+    }
+
+    [Fact]
+    public async Task An_optional_failure_before_the_cut_still_counts()
+    {
+        var world = Create();
+        world.Failing.Add("pilote.inf");
+        world.DieAt(WritesBefore(new Choices(), "export"));
+        await Run(world, Plan(new Choices()), null);
+        world.Revive();
+        var result = await Run(world, Plan(new Choices()), await Analyze(world, Plan(new Choices())));
+
+        Assert.True(result.Completed);
+        Assert.False(result.Success);
+        Assert.Equal(ExecutionErrorCodes.CompletedWithErrors, result.ErrorCode);
+    }
+
+    [Fact]
+    public async Task A_failed_build_resumes_where_its_rollback_left_it()
+    {
+        var world = Create();
+        world.Failing.Add("suite.msu");
+        var result = await Run(world, Plan(new Choices { Commits = true }), null);
+        Assert.False(result.Completed);
+        Assert.Empty(world.Mounts);
+        var journal = Journals(world).Resumable(Root)!;
+        Assert.Equal(BuildState.Failed, journal.State);
+        Assert.Null(Journals(world).Interrupted(Root));
+
+        world.Failing.Clear();
+        world.Commands.Clear();
+        var resume = await Analyze(world, Plan(new Choices { Commits = true }));
+        Assert.True((await Run(world, Plan(new Choices { Commits = true }), resume)).Success);
+        Assert.Single(world.Commands, c => c.Contains("maj.msu", StringComparison.Ordinal));
+        var whole = Create();
+        await Run(whole, Plan(new Choices { Commits = true }), null);
+        Assert.Equal(Results(whole), Results(world));
+        Assert.Null(Journals(world).Resumable(Root));
+    }
+
+    [Fact]
+    public async Task Abandon_leaves_nothing_mounted()
+    {
+        var (world, _) = await Stop(new Choices(), "winre-paquets");
+        Assert.Equal(2, world.Mounts.Count);
+        world.Revive(afterPowerCut: true);
+        var journal = Journals(world).Interrupted(Root)!;
+        var result = await new PlanExecutor(world, world, world.Dism).ExecuteAsync(BuildResume.AbandonPlan(journal, DefaultToolLocator.Instance));
+        Assert.True(result.Success, result.Error);
+        Assert.Empty(world.Mounts);
+        Assert.DoesNotContain(world.Files.Directories, d => d.StartsWith(Root + @"\Temp", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_journal_survives_a_damaged_file()
+    {
+        var (world, resume) = await Stop(new Choices(), "fichiers");
+        var folder = resume.Journal.Folder;
+        var text = world.Files.ReadAllText(folder + @"\journal.json");
+        for (var length = 0; length < text.Length; length += 97)
+        {
+            world.Files.AddFile(folder + @"\journal.json", text[..length]);
+            Assert.NotNull(Journals(world).Interrupted(Root));
+        }
+
+        world.Files.Delete(folder + @"\journal.json", recurse: false);
+        Assert.NotNull(Journals(world).Interrupted(Root));
+    }
+
+    [Fact]
+    public void Fingerprints_hold_no_secret()
+    {
+        var masker = new SecretMasker(["S3cret!"]);
+        PlanStep Step(string password) => TestPlans.Step("x", new WriteTextFileAction(@"C:\a.xml", password) { Sensitive = true }, new PowerShellAction("net use /user:x " + password), TestPlans.Run("/password:" + password));
+
+        Assert.Equal(StepFingerprint.Of(Step("S3cret!"), masker), StepFingerprint.Of(Step("Autre1!"), new SecretMasker(["Autre1!"])));
+        Assert.NotEqual(StepFingerprint.Of(TestPlans.Step("x", new WriteTextFileAction(@"C:\a", "1"))), StepFingerprint.Of(TestPlans.Step("x", new WriteTextFileAction(@"C:\a", "2"))));
+    }
+
+    private static string Name(BuildResume resume) => resume.Journal.Steps[resume.NextStep].Id.Split(':')[1];
+
+    private static BuildJournals Journals(InterruptedWorld world) => new(world) { IsAlive = _ => false };
+
+    private static async Task<BuildResume?> Analyze(InterruptedWorld world, BuildPlan plan) =>
+        Journals(world).Resumable(Root) is { } journal ? await BuildResume.AnalyzeAsync(journal, plan, world, world.Dism, DefaultToolLocator.Instance) : null;
+
+    private static async Task<ExecutionResult> Run(InterruptedWorld world, BuildPlan plan, BuildResume? resume)
+    {
+        var executor = new PlanExecutor(world, world, world.Dism) { DelayAsync = (_, _) => Task.CompletedTask };
+        try
+        {
+            return await executor.ExecuteAsync(plan, new ExecutionOptions { Journal = resume is null ? BuildJournal.For(plan) : null, Resume = resume });
+        }
+        catch (InterruptedWorld.KilledException) when (world.IsDead)
+        {
+            return new ExecutionResult { Error = "arrêté" };
+        }
+    }
+
+    /// <summary>Construction arrêtée au milieu de la première étape de ce nom.</summary>
+    private static async Task<(InterruptedWorld World, BuildResume Resume)> Stop(Choices choices, string step)
+    {
+        var world = Create();
+        world.DieAt(WritesBefore(choices, step) + 1);
+        await Run(world, Plan(choices), null);
+        world.Revive();
+        return (world, (await Analyze(world, Plan(choices)))!);
+    }
+
+    /// <summary>Nombre d'écritures jusqu'à l'inscription du début de cette étape au journal, comprise.</summary>
+    private static int WritesBefore(Choices choices, string step)
+    {
+        var world = Create();
+        var count = 0;
+        var observer = new Counter(id =>
+        {
+            if (count == 0 && (":" + id).Contains($":{step}:", StringComparison.Ordinal))
+            {
+                count = world.Writes;
+            }
+        });
+        var plan = Plan(choices);
+        new PlanExecutor(world, world, world.Dism).ExecuteAsync(plan, new ExecutionOptions { Journal = BuildJournal.For(plan) }, observer).GetAwaiter().GetResult();
+        return count;
+    }
+
+    private sealed class Counter(Action<string> started) : IExecutionObserver
+    {
+        public void StepStarted(PlanStep step, int stepNumber, int stepCount)
+        {
+        }
+
+        public void ActionStarted(PlanStep step, PlanAction action) => started(step.Id);
+
+        public void Output(string line)
+        {
+        }
+
+        public void Progress(double percent)
+        {
+        }
+
+        public void Warning(string message)
+        {
+        }
+
+        public void StepCompleted(PlanStep step, StepResult result)
+        {
+        }
+    }
+
+    private static string Image(string mark) => JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>>
+    {
+        [1] = new() { ["système.txt"] = mark, ["Winre.wim"] = JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>> { [1] = new() { ["re.txt"] = "re" } }) },
+        [2] = new() { ["système.txt"] = "deux" },
+    });
+
+    private static InterruptedWorld Create()
+    {
+        var world = new InterruptedWorld();
+        world.Files.AddFile(Source + @"\setup.exe", "setup").AddFile(Source + @"\sources\install.wim", Image("un")).AddDirectory(Root + @"\Temp");
+        return world;
+    }
+
+    /// <summary>Fichiers qui comptent : le support et les résultats, sans le journal ni les fichiers de travail.</summary>
+    private static List<string> Results(InterruptedWorld world) => [.. world.Files.Files.Where(f => f.Key.StartsWith(Root + @"\Media", StringComparison.OrdinalIgnoreCase) || (f.Key.StartsWith(Root + @"\Output", StringComparison.OrdinalIgnoreCase) && !f.Key.Contains(".rapport.", StringComparison.Ordinal)))
+        .Select(f => $"{f.Key} = {f.Value.Content}").Order(StringComparer.Ordinal)];
+
+    /// <summary>Plan de la même forme que ceux de NTLike : support recopié, éditions montées, WinRE dans la première, reconstruction, ISO.</summary>
+    private static BuildPlan Plan(Choices choices)
+    {
+        var steps = new List<PlanStep>();
+        void Add(string scope, string name, PlanAction[] actions, PlanAction[]? last = null, ScopeOpen? opens = null, ScopeClose? closes = null, ScopeCommit? commits = null, StepProof? proof = null, FailurePolicy policy = FailurePolicy.Abort, PlanPhase phase = PlanPhase.Files) =>
+            steps.Add(new PlanStep
+            {
+                Id = $"{scope}:{name}:{steps.Count + 1:D3}",
+                Title = name == "paquets-suite" ? "DISM suite" : "Étape " + name,
+                Phase = phase,
+                Actions = [.. actions],
+                Finally = [.. last ?? []],
+                OpensScope = opens,
+                ClosesScope = closes,
+                Commits = commits,
+                Proof = proof,
+                OnFailure = policy,
+            });
+
+        static RunProcessAction Dism(string arguments) => new("dism.exe", arguments);
+        static PlanAction[] Rollback(string mount) => [Dism($"/Unmount-Image /MountDir:\"{mount}\" /Discard") with { AllowFailure = true }, Dism("/Cleanup-Mountpoints") with { AllowFailure = true }];
+
+        Add("global", "support", [new DeletePathAction(Root + @"\Media"), new CopyAction(Source, Root + @"\Media")], phase: PlanPhase.Prepare);
+        foreach (var index in new[] { 1, 2 })
+        {
+            var (scope, mount) = ($"install#{index}", Root + @"\Mount\Install");
+            Add(scope, "mount.verify", [new CreateDirectoryAction(mount)], phase: PlanPhase.Mount);
+            Add(scope, "mount", [Dism($"/Mount-Image /ImageFile:\"{Wim}\" /Index:{index} /MountDir:\"{mount}\"")], opens: new ScopeOpen(scope, Rollback(mount)) { MountDirectory = mount, ImageFile = Wim }, phase: PlanPhase.Mount);
+            if (choices.HasExtraStep)
+            {
+                Add(scope, "ajout", [new MessageAction("ajout")]);
+            }
+
+            Add(scope, "paquets", [Dism($"/Image:\"{mount}\" /Add-Package /PackagePath:{choices.FirstPackage}")], phase: PlanPhase.Updates);
+            if (choices.Commits)
+            {
+                var copy = choices.Copies ? Root + $@"\Constructions\point-{index}.wim" : null;
+                Add(scope, "point", [Dism($"/Commit-Image /MountDir:\"{mount}\""), .. copy is null ? Array.Empty<PlanAction>() : [new CopyAction(Wim, copy)]], commits: new ScopeCommit(scope, copy));
+            }
+
+            Add(scope, "paquets-suite", [Dism($"/Image:\"{mount}\" /Add-Package /PackagePath:suite.msu")], phase: PlanPhase.Updates);
+            if (index == 1)
+            {
+                var (re, work) = (Root + @"\Mount\WinRE", Root + @"\Temp\re\winre.wim");
+                Add("winre#1", "mount", [new CreateDirectoryAction(re), new RunProcessAction("outil.exe", $"copier {mount}\\Winre.wim {work}"), Dism($"/Mount-Image /ImageFile:\"{work}\" /Index:1 /MountDir:\"{re}\"")],
+                    opens: new ScopeOpen("winre#1", [.. Rollback(re), new DeletePathAction(Root + @"\Temp\re")]) { MountDirectory = re, ImageFile = work }, phase: PlanPhase.Mount);
+                Add("winre#1", "winre-paquets", [Dism($"/Image:\"{re}\" /Add-Package /PackagePath:re.msu")]);
+                Add("winre#1", "winre-fichier", [new WriteTextFileAction(re + @"\note.txt", "re")]);
+                Add("winre#1", "unmount", [Dism($"/Unmount-Image /MountDir:\"{re}\" /Commit"), new RunProcessAction("outil.exe", $"copier {work} {mount}\\Winre.wim")], closes: new ScopeClose("winre#1"), phase: PlanPhase.Unmount);
+            }
+
+            Add(scope, "pilotes", [Dism($"/Image:\"{mount}\" /Add-Driver /PackagePath:pilote.inf")], policy: FailurePolicy.Continue);
+            Add(scope, "fichiers", [new WriteTextFileAction(mount + @"\bonjour.txt", choices.Late), new WriteTextFileAction(mount + @"\deux.txt", "2")]);
+            Add(scope, "unmount", [Dism($"/Unmount-Image /MountDir:\"{mount}\" /Commit")], closes: new ScopeClose(scope), phase: PlanPhase.Unmount);
+        }
+
+        Add("global", "export", [new DeletePathAction(Root + @"\Temp\export.wim"), new RunProcessAction("outil.exe", $"copier {Wim} {Root}\\Temp\\export.wim"), new RunProcessAction("outil.exe", $"copier {Root}\\Temp\\export.wim {Root}\\Media\\sources\\install.esd"), new DeletePathAction(Wim)],
+            proof: new StepProof(Wim, Root + @"\Media\sources\install.esd"), phase: PlanPhase.Export);
+        Add("global", "réponses", [new WriteTextFileAction(Root + @"\Media\autounattend.xml", "<unattend/>")], phase: PlanPhase.Media);
+        Add("global", "iso", [new CreateDirectoryAction(Root + @"\Output"), new RunProcessAction("outil.exe", $"assembler {Root}\\Media {Root}\\Output\\{choices.Iso}")], phase: PlanPhase.Iso);
+        return new BuildPlan
+        {
+            PresetName = "Poste",
+            Layout = new WorkspaceLayout(Root),
+            CreatedAt = Date,
+            Identity = BuildIdentity.For("Poste", Date, Root),
+            Contents = new BuildContents { SourcePath = Source, Outputs = [("ISO", $@"{Root}\Output\{choices.Iso}")] },
+            Steps = steps,
+        };
+    }
+}

@@ -42,5 +42,13 @@ public sealed class LocalPathFileSystem(IFileSystem inner) : IFileSystem
 
     public VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(Local(path));
 
+    public void WriteDurable(string path, string content) => inner.WriteDurable(Local(path), content);
+
+    public FileStamp? GetStamp(string path) => inner.GetStamp(Local(path));
+
+    public void FlushVolume(string path) => inner.FlushVolume(Local(path));
+
+    public Stream? OpenRead(string path) => inner.OpenRead(Local(path));
+
     private static string Local(string path) => path.Replace('\\', '/');
 }

@@ -13,5 +13,6 @@ public static class FinishServices
         services.TryAddSingleton<OutputAnalyzer>();
         services.TryAddSingleton<PlanRunService>();
         services.TryAddSingleton<ExecutionPreconditions>();
+        services.TryAddSingleton<StoppedBuildOpener>();
     }
 }
