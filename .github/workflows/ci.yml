@@ -71,6 +71,9 @@ jobs:
           # Petite image capturée puis montée par DISM.
           NTLIKE_RUN_DISM_TESTS: "1"
         run: dotnet test Ntlike.sln -c Release --no-build --logger "trx;LogFilePrefix=tests" --results-directory TestResults
+      - name: Computer name and waiting step
+        shell: pwsh
+        run: ./tests/EndToEnd/Test-ComputerName.ps1 -ReportDirectory "$env:GITHUB_WORKSPACE/TestResults" -Configuration Release -NoBuild
       - name: Publish GUI (NTLikeGui.exe)
         run: dotnet publish src/Ntlike.Gui/Ntlike.Gui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
       - name: Publish CLI (ntlike.exe)

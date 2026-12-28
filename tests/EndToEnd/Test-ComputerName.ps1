@@ -3,11 +3,11 @@
   Nom de l'ordinateur sur une vraie machine Windows : carte choisie par chaque règle, adresses ignorées, adresse déposée par FOG, puis
   étape en attente rejouée par le planificateur de tâches et supprimée. L'ordinateur n'est ni renommé ni joint.
 .DESCRIPTION
-  À lancer en administrateur depuis le dépôt compilé : les fonctions sont celles que NTLike écrit dans l'image, lues par un essai du
-  projet, et tournent dans Windows PowerShell 5.1.
+  À lancer en administrateur depuis le dépôt : les fonctions sont celles que NTLike écrit dans l'image, lues par un essai du projet, et
+  tournent dans Windows PowerShell 5.1. -NoBuild : le projet est déjà compilé dans la configuration donnée.
 #>
 [CmdletBinding()]
-param([Parameter(Mandatory)] [string] $ReportDirectory)
+param([Parameter(Mandatory)] [string] $ReportDirectory, [string] $Configuration = 'Debug', [switch] $NoBuild)
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $work = Join-Path $env:SystemDrive 'NTLike essai nom'
@@ -45,7 +45,7 @@ try {
     Write-Section 'Fonctions de NTLike'
     $env:NTLIKE_WRITE_NAMING_SCRIPTS = $work
     $project = Join-Path $root 'tests/Ntlike.Core.Tests/Ntlike.Core.Tests.csproj'
-    $code = Invoke-Logged 'dotnet' @('test', $project, '--nologo', '--filter', 'FullyQualifiedName~NamingScripts_AreWrittenForTheEndToEndTest') -Quiet
+    $code = Invoke-Logged 'dotnet' (@('test', $project, '--nologo', '-c', $Configuration, '--filter', 'FullyQualifiedName~NamingScripts_AreWrittenForTheEndToEndTest') + @(if ($NoBuild) { '--no-build' })) -Quiet
     if ($code -ne 0 -or -not (Test-Path (Join-Path $work 'nom.ps1'))) { throw "Fonctions non écrites (code $code)." }
 
     Write-Section 'Cartes réseau'
