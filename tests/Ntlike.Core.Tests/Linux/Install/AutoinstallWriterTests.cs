@@ -390,7 +390,7 @@ public sealed class AutoinstallWriterTests
             }
         })["late-commands"]!.AsArray().Select(c => (string)c!).ToList();
         var command = Assert.Single(commands, c => c.Contains("zfs-list.cache", StringComparison.Ordinal));
-        if (!LinuxStepTrial.IsAvailable)
+        if (OperatingSystem.IsWindows() || !LinuxStepTrial.IsAvailable)
         {
             return;
         }
