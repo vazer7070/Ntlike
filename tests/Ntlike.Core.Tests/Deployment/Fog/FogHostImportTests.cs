@@ -71,6 +71,19 @@ public sealed class FogHostImportTests : IDisposable
         Assert.Equal(["020000000002", "UCA4BBCC010203"], _server.All("host").Select(h => h["name"]!.ToString()).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>Le dock, écrit en premier dans l'inventaire, ne nomme pas l'hôte ; partagé, il n'est donné qu'une fois.</summary>
+    [Fact]
+    public async Task Docks_ComeLastAndAreIgnoredByFog()
+    {
+        var csv = FogHostCsv.Parse("mac\n00:50:b6:00:00:09|a4:00:00:00:00:01\n00:50:b6:00:00:09|a4:00:00:00:00:02\n00:50:b6:00:00:09\n");
+        var rows = await FogHostImporter.CheckAsync(_client, csv, new FogHostImportOptions { Mapping = csv.SuggestMapping(), MacNamePrefix = "UC", IgnoredAddresses = ["00-50-B6"] });
+
+        Assert.Equal(["UCA40000000001", "UCA40000000002"], rows.Take(2).Select(r => r.Name));
+        Assert.Equal(["a4:00:00:00:00:01", "00:50:b6:00:00:09"], rows[0].Macs);
+        Assert.Equal(["a4:00:00:00:00:02"], rows[1].Macs);
+        Assert.Contains("docks", rows[2].Problem, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("PC-1;02:00:00:00:00:01|02:00:00:00:00:02;Salle 1\nPC-2;02:00:00:00:00:03;Salle 1\n")]
     [InlineData("PC-1;02:00:00:00:00;Salle 1\nPC-2;02:00:00:00:00:03;Salle 1\n")]

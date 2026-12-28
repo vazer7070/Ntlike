@@ -57,6 +57,37 @@ public class DomainViewModelTests
         Assert.Equal((domain, credentials, offline, workgroup), (page.Join.HasDomain, page.Join.HasCredentials, page.Join.IsOffline, page.Join.Workgroup.IsVisible));
     });
 
+    /// <summary>Avec l'intégration FOG, le domaine du preset est donné au serveur : il se saisit aussi dans ce mode.</summary>
+    [Fact]
+    public void Le_client_FOG_recoit_le_domaine_du_preset() => UiThread.Run(async () =>
+    {
+        var preset = new Preset();
+        preset.Deployment.Fog.Enabled = true;
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenDomainAsync();
+        page.Join.Mode = DomainJoinMode.FogClient;
+        Assert.Equal((true, true, true, false), (page.Join.HasDomain, page.Join.HasCredentials, page.Join.Unit.IsVisible, page.Join.HasAdministrators));
+    });
+
+    /// <summary>Sans nom de repli, la jonction du fichier de réponses se fait après l'installation : ses réglages se montrent.</summary>
+    [Fact]
+    public void Sans_nom_de_repli_la_jonction_montre_ses_tentatives() => UiThread.Run(async () =>
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenDomainAsync();
+        page.Join.Mode = DomainJoinMode.Unattend;
+        page.ComputerName.Mode = ComputerNameMode.Pattern;
+        page.ComputerName.Name.Text = "UC{MAC:12}";
+        Assert.False(page.Join.IsPostSetup);
+
+        page.ComputerName.Fallback = ComputerNameFallback.None;
+        Assert.True(page.Join.IsPostSetup);
+        host.AssertDirty(() => page.Join.CheckExistingAccount = true);
+        Assert.True(host.Domain.CheckExistingAccount);
+    });
+
     [Fact]
     public void Un_autre_preset_recharge_la_page() => UiThread.Run(async () =>
     {

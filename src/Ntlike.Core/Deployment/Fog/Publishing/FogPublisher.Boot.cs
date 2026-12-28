@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Presets;
 
@@ -418,7 +419,7 @@ public sealed partial class FogPublisher
                 draft.Changes.Add(new FogPublishChange("image", null, _imageName));
             }
 
-            await SettingAsync(draft, "FOG_QUICKREG_SYS_NAME", "modèle de nom", options.NameMask.Trim()).ConfigureAwait(false);
+            await SettingAsync(draft, "FOG_QUICKREG_SYS_NAME", "modèle de nom", FogRegistrationPlugin.ServerMask(options)).ConfigureAwait(false);
             await SwitchAsync(draft, "FOG_QUICKREG_PROD_KEY_BIOS", "clé du firmware", options.UseFirmwareProductKey).ConfigureAwait(false);
             if (groups.Count > 1)
             {
@@ -567,6 +568,11 @@ public sealed partial class FogPublisher
 
         private void CheckRegistration(Draft draft)
         {
+            if (_pluginFailed && FogRegistrationPlugin.UsesWindowsTokens(Fog.Registration.NameMask))
+            {
+                throw new InvalidOperationException("Inscription refusée. L'extension qui nomme les postes n'est pas en place.");
+            }
+
             if (_imageId is null && !_imageExpected)
             {
                 if (Fog.Registration.DeployImmediately)

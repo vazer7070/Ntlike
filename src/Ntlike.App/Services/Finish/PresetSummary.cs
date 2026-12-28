@@ -37,6 +37,7 @@ public static class PresetSummary
                 fog is { Enabled: true, Publish.Enabled: true } ? "publication sur le serveur" : null,
                 fog is { Enabled: true, Menu.Enabled: true } ? "réglages du menu PXE" : null,
                 fog is { Enabled: true, Registration.Enabled: true } ? "inscription automatique" : null,
+                fog is { Enabled: true, Registration: { Enabled: true, Plugin.Enabled: true } } ? "extension d'inscription" : null,
                 fog is { Enabled: true, ModelDrivers.Enabled: true } ? "pilotes par modèle" : null,
                 fog is { Enabled: true, Capture.Enabled: true } ? FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "image FOG" : "capture automatique" : null);
         }

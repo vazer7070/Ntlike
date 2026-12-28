@@ -17,7 +17,7 @@ public static class UnattendAccounts
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(domain);
         return (options.LocalAccounts ?? []).Any(a => !string.IsNullOrWhiteSpace(a?.Name))
-            || domain.Mode is DomainJoinMode.Unattend or DomainJoinMode.OfflineBlob
+            || Domain.DomainPlanner.EffectiveJoin(options, domain).Mode is DomainJoinMode.Unattend or DomainJoinMode.OfflineBlob
             || (options.AdministratorPassword is not null && (isServer || options.EnableBuiltInAdministrator));
     }
 

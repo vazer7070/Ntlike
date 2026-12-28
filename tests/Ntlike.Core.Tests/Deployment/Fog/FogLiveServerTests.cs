@@ -14,12 +14,27 @@ namespace Ntlike.Core.Tests.Deployment.Fog;
 public sealed class LiveFogFactAttribute : FactAttribute
 {
     private bool _needsSnapinStorage;
+    private bool _needsLocalServer;
 
     public LiveFogFactAttribute()
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NTLIKE_FOG_URL")))
         {
             Skip = "Aucun serveur FOG d'essai (variables NTLIKE_FOG_*, voir tests/EndToEnd/fog/start-fog.sh).";
+        }
+    }
+
+    /// <summary>Le serveur doit être sur cette machine, avec son dossier accessible (extensions).</summary>
+    public bool NeedsLocalServer
+    {
+        get => _needsLocalServer;
+        set
+        {
+            _needsLocalServer = value;
+            if (value && Skip is null && !Directory.Exists(Environment.GetEnvironmentVariable("NTLIKE_FOG_BASE")))
+            {
+                Skip = "Le dossier du serveur FOG d'essai n'est pas accessible (NTLIKE_FOG_BASE).";
+            }
         }
     }
 

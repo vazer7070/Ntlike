@@ -1,0 +1,235 @@
+using Ntlike.Core.Domain;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
+using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.PostSetup;
+using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Unattend;
+
+namespace Ntlike.Core.Tests.Domain;
+
+/// <summary>
+/// Jonction qui attend le démarrage suivant (nom impossible, nom pris par un autre poste) et comptes ordinateurs repris : scripts
+/// exécutés par <c>pwsh</c>, commandes de Windows et annuaire simulés. L'étape enregistrée est vraiment relancée depuis son fichier.
+/// </summary>
+public sealed class DomainJoinWaitTests
+{
+    private const string Password = "J0in'Secret!";
+    private const string ThisComputer = "4c4c4544-0042-3510-8054-b7c04f4e3132";
+    private const string OtherComputer = "4c4c4544-0042-3510-8054-b7c04f4e9999";
+
+    /// <summary>Commandes communes au premier démarrage et aux suivants ; l'état du poste et de l'annuaire est dans des variables d'environnement.</summary>
+    private const string Mocks = """
+        $ErrorActionPreference = 'Stop'
+        function Say { param([string]$Text) [Console]::Out.WriteLine($Text) }
+        function Wait-NtlikeNetwork { param([int]$TimeoutSeconds) return $true }
+        function Get-NtlikeAutoLogon { return $null }
+        function Restore-NtlikeAutoLogon { param($Previous) }
+        function Get-NtlikeSystemAccountName { return 'SYSTEM' }
+        function Start-Sleep { param([int]$Seconds) }
+        function Resolve-DnsName { throw 'introuvable' }
+        function Get-CimInstance { param($Namespace, $ClassName, $Filter, $ErrorAction)
+            if ($ClassName -eq 'Win32_ComputerSystem') { return [pscustomobject]@{ PartOfDomain = $false; Domain = 'WORKGROUP'; UserName = $env:NTL_USER } }
+            if ($ClassName -eq 'Win32_ComputerSystemProduct') { return [pscustomobject]@{ UUID = $env:NTL_UUID } }
+            if (($ClassName -eq 'Win32_NetworkAdapter') -and $env:NTL_MAC) { return [pscustomobject]@{ Index = 1; MACAddress = $env:NTL_MAC; PNPDeviceID = 'PCI\1'; NetConnectionStatus = 2 } }
+        }
+        function Get-ItemProperty { param([string]$Path, [string]$Name)
+            if ($Path -like '*\ActiveComputerName') { return [pscustomobject]@{ ComputerName = 'DESKTOP-A1B2C3D' } }
+            $pending = 'DESKTOP-A1B2C3D'
+            if ($script:pending) { $pending = $script:pending }
+            return [pscustomobject]@{ ComputerName = $pending }
+        }
+        function Rename-Computer { param([string]$NewName, [switch]$Force, $ErrorAction) Say "RENAME|$NewName"; $script:pending = $NewName }
+        function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction) }
+        function Add-Computer { param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction) Say "JOIN|$script:pending|$($Credential.UserName)" }
+        function New-ScheduledTaskAction { param($Execute, $Argument) return $Argument }
+        function New-ScheduledTaskTrigger { param([switch]$AtStartup) return 'startup' }
+        function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return $UserId }
+        function New-ScheduledTaskSettingsSet { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, $MultipleInstances, $ExecutionTimeLimit) }
+        function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Principal, $Settings, [switch]$Force) Say "TASK|$TaskPath$TaskName|$Principal|$Trigger" }
+        function Unregister-ScheduledTask { param($TaskName, $TaskPath, [switch]$Confirm) Say "END|$TaskPath$TaskName" }
+
+        """;
+
+    /// <summary>Annuaire : un compte par ligne « nom|netbootGUID|description » ; NTL_AD_READONLY refuse netbootGUID.</summary>
+    private const string FakeAccounts = """
+        function Get-NtlikeDomainAccount { param([string]$Domain, [string]$User, [string]$Password, [string]$Name)
+            if ($env:NTL_AD -eq 'down') { throw 'annuaire injoignable' }
+            if (-not $script:accounts) {
+                $script:accounts = @{}
+                foreach ($line in ($env:NTL_AD -split ';')) { if ($line) { $f = $line.Split('|'); $guid = $null; if ($f[1]) { $guid = ([guid]$f[1]).ToByteArray() }
+                    $account = [pscustomobject]@{ Properties = @{ netbootGUID = [pscustomobject]@{ Value = $guid }; description = [pscustomobject]@{ Value = $f[2] } } }
+                    $account | Add-Member -MemberType ScriptMethod -Name RefreshCache -Value { $this.Properties['netbootGUID'].Value = $null }
+                    $account | Add-Member -MemberType ScriptMethod -Name CommitChanges -Value { if ($env:NTL_AD_READONLY -and $this.Properties['netbootGUID'].Value) { throw 'accès refusé' }; Say ("SAVED|{0}|{1}" -f $this.Properties['netbootGUID'].Value.Count, $this.Properties['description'].Value) }
+                    $script:accounts[$f[0]] = $account } }
+            }
+            return $script:accounts[$Name]
+        }
+
+        """;
+
+    private static PostSetupJoinSettings Settings(bool check = false, ComputerNameFallback fallback = ComputerNameFallback.None) => new(
+        "corp.contoso.local", @"CORP\svc-join", Password, null, ComputerNameMode.Pattern, "UC{MAC:12}", 2, 1, 60, [], Reboot: true,
+        new ComputerNameRule("UC{MAC:12}", ComputerNameAddress.BuiltInWiredFirst, [], fallback), check);
+
+    /// <summary>Premier démarrage : le script de jonction tel que la post-installation le lance.</summary>
+    private static string[] First(TempDirectory root, PostSetupJoinSettings settings, params (string Name, string Value)[] state)
+    {
+        var step = DomainJoinScripts.PostSetupJoin(settings);
+        if (settings.CheckAccount)
+        {
+            // L'annuaire simulé remplace la vraie lecture, dans le script comme dans l'étape enregistrée.
+            step = step.Replace("$ntlDomainName = ", FakeAccounts + "$ntlDomainName = ", StringComparison.Ordinal);
+        }
+
+        var file = Path.Combine(root.FullName, "step.ps1");
+        File.WriteAllText(file, step);
+        return Execute(root, """
+            function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Say "LOG|$Level|$Message" }
+            function Request-NtlikeReboot { Say 'REBOOT' }
+            function Set-NtlikeStepStatus { param([string]$Status, [string]$Message) Say "STEP|$Status" }
+            """ + $"\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
+            + $"$block = [scriptblock]::Create([System.IO.File]::ReadAllText({PowerShellLiteral.Quote(file)}))\n& $block\n", state);
+    }
+
+    /// <summary>Démarrage suivant : le fichier enregistré, lancé comme par la tâche planifiée.</summary>
+    private static string[] Next(TempDirectory root, params (string Name, string Value)[] state) =>
+        Execute(root, $". {PowerShellLiteral.Quote(WaitingFile(root))}\n", state);
+
+    private static string WaitingFile(TempDirectory root) => Path.Combine(root.FullName, "NTLike", "State", "Waiting", "DomainJoin.ps1");
+
+    private static string[] Execute(TempDirectory root, string body, (string Name, string Value)[] state)
+    {
+        var tools = Directory.CreateDirectory(Path.Combine(root.FullName, "System32")).FullName;
+        foreach (var tool in new[] { "icacls.exe", "shutdown.exe" })
+        {
+            var path = Path.Combine(tools, tool);
+            if (!OperatingSystem.IsWindows() && !File.Exists(path))
+            {
+                File.WriteAllText(path, $"#!/bin/sh\necho \"{tool}|$*\" >&2\n");
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["NTL_UUID"] = ThisComputer, ["NTL_MAC"] = string.Empty, ["NTL_USER"] = string.Empty, ["NTL_AD"] = string.Empty, ["NTL_AD_READONLY"] = string.Empty };
+        foreach (var (name, value) in state)
+        {
+            environment[name] = value;
+        }
+
+        var run = PowerShellRunner.Run($"$env:SystemRoot = {PowerShellLiteral.Quote(root.FullName)}\n" + Mocks + body, environment);
+        Assert.True(run.ExitCode == 0, run.StandardError + run.StandardOutput);
+        Assert.DoesNotContain(Password, run.StandardOutput, StringComparison.Ordinal);
+        return (run.StandardOutput + run.StandardError).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    [UnixPowerShellFact]
+    public void Without_a_name_the_join_waits_and_happens_at_a_later_start()
+    {
+        using var root = new TempDirectory();
+
+        var first = First(root, Settings());
+
+        Assert.DoesNotContain(first, l => l.StartsWith("JOIN|", StringComparison.Ordinal) || l.StartsWith("RENAME|", StringComparison.Ordinal));
+        Assert.DoesNotContain("REBOOT", first);
+        Assert.Contains("LOG|Error|Jonction au domaine corp.contoso.local en attente : aucun identifiant ne donne le nom de l'ordinateur.", first);
+        Assert.Contains(@"TASK|\NTLike\DomainJoin|SYSTEM|startup", first);
+        Assert.Contains("STEP|Deferred", first);
+        Assert.Contains(first, l => l.StartsWith("icacls.exe|", StringComparison.Ordinal) && l.EndsWith("/inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F", StringComparison.Ordinal));
+        ScriptChecks.AssertPowerShell51(File.ReadAllText(WaitingFile(root)));
+
+        // Toujours sans carte : rien n'est joint, rien n'est supprimé.
+        var second = Next(root);
+        Assert.Empty(second);
+        Assert.True(File.Exists(WaitingFile(root)));
+
+        var third = Next(root, ("NTL_MAC", "a4:bb:cc:01:02:03"));
+        Assert.Equal(["RENAME|UCA4BBCC010203", @"JOIN|UCA4BBCC010203|CORP\svc-join", @"END|\NTLike\DomainJoin", "shutdown.exe|/r /t 5"], third);
+        Assert.False(File.Exists(WaitingFile(root)));
+        var log = File.ReadAllText(Path.Combine(root.FullName, "DomainJoin.log"));
+        Assert.Contains("Poste joint au domaine corp.contoso.local.", log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Password, log, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void An_open_session_is_not_restarted_and_the_step_gives_up_after_thirty_days()
+    {
+        using var root = new TempDirectory();
+        First(root, Settings());
+
+        var text = File.ReadAllText(WaitingFile(root));
+        var open = Next(root, ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_USER", @"CORP\jean"));
+        Assert.DoesNotContain(open, l => l.StartsWith("shutdown", StringComparison.Ordinal));
+
+        var expired = System.Text.RegularExpressions.Regex.Replace(text, "ParseExact\\('\\d{14}'", "ParseExact('20200101000000'");
+        Assert.NotEqual(text, expired);
+        File.WriteAllText(WaitingFile(root), expired);
+        Assert.Equal([@"END|\NTLike\DomainJoin"], Next(root, ("NTL_MAC", "a4:bb:cc:01:02:03")));
+        Assert.False(File.Exists(WaitingFile(root)));
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData(ComputerNameFallback.None, false)]
+    [InlineData(ComputerNameFallback.OtherIdentifier, true)]
+    public void Another_name_in_FOG_stops_a_strict_name_only(ComputerNameFallback fallback, bool joins)
+    {
+        using var root = new TempDirectory();
+        Directory.CreateDirectory(Path.Combine(root.FullName, "Setup"));
+        File.WriteAllText(Path.Combine(root.FullName, "Setup", "ntlike-fog-host.txt"), "name=PC-COMPTA\r\nmac=a4:bb:cc:01:02:03\r\n");
+
+        var output = First(root, Settings(check: true, fallback), ("NTL_MAC", "a4:bb:cc:01:02:03"));
+
+        Assert.Equal(joins, output.Any(l => l.StartsWith("JOIN|", StringComparison.Ordinal)));
+        Assert.Contains(output, l => l.Contains("FOG nomme cet ordinateur PC-COMPTA", StringComparison.Ordinal));
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData("", true, "LOG|Info|Aucun compte UCA4BBCC010203 dans le domaine : la jonction le crée.")]
+    [InlineData("UCA4BBCC010203|" + ThisComputer + "|", true, "LOG|Info|Le compte UCA4BBCC010203 est celui de cet ordinateur : il est repris.")]
+    [InlineData("UCA4BBCC010203||NTLike " + ThisComputer, true, "LOG|Info|Le compte UCA4BBCC010203 est celui de cet ordinateur : il est repris.")]
+    [InlineData("UCA4BBCC010203||", true, "SAVED|16|")]
+    [InlineData("UCA4BBCC010203||Accueil", true, "LOG|Warning|Le compte UCA4BBCC010203 existe, sans identifiant d'ordinateur : rien ne prouve à qui il appartient.")]
+    [InlineData("UCA4BBCC010203|" + OtherComputer + "|", false, "LOG|Error|Jonction au domaine corp.contoso.local en attente : le compte UCA4BBCC010203 appartient à un autre ordinateur (" + OtherComputer + ").")]
+    [InlineData("down", true, "LOG|Warning|Compte UCA4BBCC010203 non vérifié dans l'annuaire : annuaire injoignable")]
+    public void An_account_of_another_computer_stops_the_join(string directory, bool joins, string line)
+    {
+        using var root = new TempDirectory();
+
+        var output = First(root, Settings(check: true, ComputerNameFallback.OtherIdentifier), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_AD", directory));
+
+        Assert.Contains(line, output);
+        Assert.Equal(joins, output.Any(l => l.StartsWith("JOIN|", StringComparison.Ordinal)));
+        Assert.Equal(!joins, output.Any(l => l.StartsWith("TASK|", StringComparison.Ordinal)));
+        Assert.Equal(joins, output.Contains("RENAME|UCA4BBCC010203"));
+    }
+
+    [UnixPowerShellFact]
+    public void The_identifier_goes_to_an_empty_description_when_the_account_may_not_write_the_other_attribute()
+    {
+        using var root = new TempDirectory();
+
+        var written = First(root, Settings(check: true), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_AD", "UCA4BBCC010203||"), ("NTL_AD_READONLY", "1"));
+        var kept = First(root, Settings(check: true), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_AD", "UCA4BBCC010203||Accueil"), ("NTL_AD_READONLY", "1"));
+
+        Assert.Contains("SAVED|0|NTLike " + ThisComputer, written);
+        Assert.Contains("LOG|Warning|L'identifiant de l'ordinateur n'a pas pu être noté sur le compte UCA4BBCC010203.", kept);
+    }
+
+    [Fact]
+    public void The_scripts_are_windows_powershell_51()
+    {
+        ScriptChecks.AssertPowerShell51(DomainJoinScripts.PostSetupJoin(Settings(check: true)));
+        ScriptChecks.AssertPowerShell51(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: true));
+        ScriptChecks.AssertPowerShell51(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: false));
+    }
+
+    [Fact]
+    public void Usual_settings_keep_the_script_free_of_the_waiting_step()
+    {
+        var script = DomainJoinScripts.PostSetupJoin(Settings(fallback: ComputerNameFallback.OtherIdentifier));
+
+        Assert.DoesNotContain("NtlikeWait", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("DirectoryServices", script, StringComparison.Ordinal);
+    }
+}

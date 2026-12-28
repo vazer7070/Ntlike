@@ -582,6 +582,15 @@ POST /host/{id}/task  {"taskTypeID":1,"taskName":"NTLike deploy","shutdown":fals
 - **Post-download scripts** moved to `/opt/fog/fos-scripts/<groupID>/postdownload/`. They are edited with the "Post Download" editor (`postdownload.edit`) or by root, limited to 1000 files, 16 MiB per file and 64 MiB per tree, and served by `service/fosscripts.php` **without a token**. I found no REST class for them [docs/adr/0047-*:30-110]. H.
 - **PKI plan** (`CONTEXT-new-pki-plan.md:1-65`): tiered Root, Secure Boot Intermediate, Web TLS Intermediate (RFC 1918 name constraints) and a Client Comm leaf. The legacy `ca.cert.der` trust is preserved, so already-deployed clients need no change. Bring-your-own CA is configured via `.fogsettings`. M: this is a plan document.
 
+### 9.1 Registration plugins and shared docks (checked on a local 1.8.1 server)
+- **External plugins** live in `FOG_BASE_DIR/plugins` (`/opt/fog/plugins`). Their files are linked under the web root, so anything that is not `.php` is served to everybody. Caches to delete after an install: `pluginsrc.*.json`, `srcmap.*.json`, `filelist.*.json`.
+- **Activation**: `FOG_PLUGINSYS_ENABLED` = 1, then `POST /plugin/{id}/install`; `PUT /plugin/{id}` with `state` 0 stops it.
+- **`HOST_REGISTER`** fires after the host is saved and before `_deployHost` creates the task, with the host's current name and image.
+- **`FOG_HOST_IDENTIFY_SMBIOS`**: `off`, `log` (default), `enforce`, `register`. With `register`, a new PC behind a known dock gets a host with a synthetic `02:…` address; its real addresses are not stored. FOS must have posted `service/inventory.php` for the first PC.
+- **`macaddressassociation`** rows carry `imageIgnore` and `clientIgnore`, writable with `PUT`. To change the primary address, clear the old one first.
+- **`PUT /group/{id}`** with `imageID` answers 422 while one member has a task in progress.
+- **FOS** only reports interfaces that have a link: a built-in card without a cable is unknown to FOG.
+
 ---
 
 ## 10. Suggested NTLike integration flow (derived, not from FOG docs)

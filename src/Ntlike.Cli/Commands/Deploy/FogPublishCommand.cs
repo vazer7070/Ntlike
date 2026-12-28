@@ -41,7 +41,7 @@ internal sealed record FogPublishJson(bool Preview, bool HasChanges, bool HasFai
 }
 
 /// <summary>Publie l'image, les snapins, les groupes, le WinPE, l'inscription et le menu d'un preset sur le serveur FOG.</summary>
-internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector, IHostEnvironment host)
+internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole errors, FogConnector connector, IHostEnvironment host, IFogShells shells)
     : FogCommand<FogPublishCommand.Settings>(console, errors, connector)
 {
     internal sealed class Settings : FogServerSettings
@@ -88,7 +88,8 @@ internal sealed class FogPublishCommand(IAnsiConsole console, ErrorConsole error
             connection.Preset,
             FogPublishInputs.FromOutput(OutputDirectory(settings, connection.Preset), PresetFilesDirectory(settings), host.ToLocalPath(HostPaths.Workspace(settings.Workspace, connection.Preset, host.IsWindows))),
             connection.Secrets.Resolver,
-            token => Connector.SignInAsync(connection, token));
+            token => Connector.SignInAsync(connection, token),
+            token => Core.Deployment.Fog.Publishing.FogConnector.OpenShellAsync(connection.Preset.Deployment.Fog, connection.Secrets.Resolver, shells, token));
         if (settings.WhatIf)
         {
             return Finish(settings, await publisher.PreviewAsync(settings.Json ? null : new Lines(this, preview: true), cancellationToken).ConfigureAwait(false));

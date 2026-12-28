@@ -54,7 +54,10 @@ public sealed class FogRegistrationOptions
     /// <summary>Nom du profil ; null = nom du preset.</summary>
     public string? Name { get; set; }
 
-    /// <summary>Nom des postes : <c>{SYSSERIAL}</c> = numéro de série, <c>***</c> = numéro à trois chiffres.</summary>
+    /// <summary>
+    /// Nom des postes : <c>{SYSSERIAL}</c> = numéro de série, <c>***</c> = numéro à trois chiffres. Avec l'extension
+    /// (<see cref="Plugin"/>), aussi les mots de Windows : <c>UC{MAC:12}</c>, <c>PC-{SERIAL:8}</c>.
+    /// </summary>
     public string NameMask { get; set; } = "PC-{SYSSERIAL}";
 
     /// <summary>Premier numéro d'un nom numéroté.</summary>
@@ -77,6 +80,59 @@ public sealed class FogRegistrationOptions
 
     /// <summary>Clé de produit à enregistrer sur l'hôte. FOG n'accepte que celle du firmware (<see cref="UseFirmwareProductKey"/>).</summary>
     public string? ProductKey { get; set; }
+
+    /// <summary>Extension du serveur FOG qui finit l'inscription : nom, domaine, unité d'organisation, disque.</summary>
+    public FogRegistrationPluginOptions Plugin { get; set; } = new();
+
+    /// <summary>
+    /// Usage de l'identité SMBIOS à l'inscription (<c>FOG_HOST_IDENTIFY_SMBIOS</c>) ; null = réglage du serveur inchangé. Avec
+    /// <see cref="FogSmbiosIdentity.Register"/>, un ordinateur neuf branché sur un dock déjà connu s'inscrit quand même.
+    /// </summary>
+    public FogSmbiosIdentity? SmbiosIdentity { get; set; }
+}
+
+/// <summary>Ce que FOG fait du numéro de série et de l'identifiant du firmware d'un poste.</summary>
+public enum FogSmbiosIdentity
+{
+    /// <summary>Ignorés : seule l'adresse MAC compte.</summary>
+    Off,
+
+    /// <summary>Désaccords écrits dans le journal, sans effet (valeur d'origine de FOG).</summary>
+    Log,
+
+    /// <summary>Un ordinateur reconnu par son firmware garde son hôte, quel que soit le dock.</summary>
+    Enforce,
+
+    /// <summary>Comme <see cref="Enforce"/>, et un ordinateur neuf sur un dock déjà connu s'inscrit à part.</summary>
+    Register,
+}
+
+/// <summary>
+/// Extension « ntlike » de FOG : à l'inscription automatique d'un poste du preset, elle calcule son nom avec les mots de Windows et
+/// complète l'hôte. Elle s'installe par l'accès SSH (<see cref="FogOptions.Ssh"/>) et ne contient aucun secret.
+/// </summary>
+public sealed class FogRegistrationPluginOptions
+{
+    /// <summary>Installe et active l'extension pendant la publication.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Images dont les postes sont concernés, en plus de celle du preset.</summary>
+    public List<string> Images { get; set; } = new();
+
+    /// <summary>Groupes dont les postes sont concernés, en plus de ceux de l'inscription.</summary>
+    public List<string> Groups { get; set; } = new();
+
+    /// <summary>
+    /// Donne au poste le domaine et l'unité d'organisation de <c>domain</c>, quand la jonction est faite par le client FOG. Le compte
+    /// est celui des réglages de FOG.
+    /// </summary>
+    public bool JoinDomain { get; set; } = true;
+
+    /// <summary>Le client FOG applique le nom et le domaine même si une session est ouverte.</summary>
+    public bool Enforce { get; set; } = true;
+
+    /// <summary>Disque principal du poste pour FOS (<c>/dev/nvme0n1</c>) ; null = choisi par FOS.</summary>
+    public string? PrimaryDisk { get; set; }
 }
 
 /// <summary>Comportement du menu PXE de FOG. Une valeur null laisse le réglage du serveur.</summary>

@@ -192,6 +192,18 @@ internal static partial class PresetSummary
             ComputerNameMode.Prompt => "Nom de l'ordinateur demandé pendant l'installation",
             _ => "Nom de l'ordinateur aléatoire",
         });
+        if (options.ComputerNameMode == ComputerNameMode.Pattern)
+        {
+            yield return Statement(options.ComputerNameAddress != ComputerNameAddress.BuiltInWiredFirst, "Nom d'après " + options.ComputerNameAddress switch
+            {
+                ComputerNameAddress.BuiltInWiredOnly => "la carte filaire intégrée seulement",
+                ComputerNameAddress.AnyConnected => "n'importe quelle carte connectée",
+                _ => "l'adresse principale de l'hôte FOG",
+            });
+            yield return Statement(options.ComputerNameFallback == ComputerNameFallback.None, "Sans nom calculé, le poste n'est ni renommé ni joint au domaine");
+        }
+
+        yield return List("Adresses ignorées pour le nom", options.ComputerNameIgnoredAddresses);
         yield return List("Comptes locaux", options.LocalAccounts.Select(a => a.Name + (a.IsAdministrator ? " (administrateur)" : " (utilisateur)")));
         yield return Statement(options.EnableBuiltInAdministrator, "Compte Administrateur intégré activé");
         yield return Statement(options.AutoLogon.Enabled, $"Ouverture de session automatique : {options.AutoLogon.Username} ({Number(options.AutoLogon.LogonCount)} fois)");
@@ -231,6 +243,7 @@ internal static partial class PresetSummary
         }
 
         yield return Value("Unité d'organisation", options.OrganizationalUnit);
+        yield return Statement(options.CheckExistingAccount, "Pas de jonction sur le compte d'un autre ordinateur");
         yield return List("Administrateurs locaux ajoutés", options.LocalAdministrators);
     }
 
@@ -299,6 +312,13 @@ internal static partial class PresetSummary
         yield return Statement(preset.System == PresetSystem.Linux && options.LinuxHostName, "Nom du poste donné par FOG au système Linux");
         yield return Statement(options.Capture.Enabled, FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "Image FOG faite et envoyée à la fin de la construction" : "Capture automatique par une machine virtuelle");
         yield return Statement(options.Registration.Enabled, $"Inscription des postes inconnus : {options.Registration.NameMask}{(options.Registration.DeployImmediately ? ", déploiement immédiat" : string.Empty)}");
+        if (options.Registration is { Enabled: true, Plugin: { Enabled: true } plugin })
+        {
+            yield return Statement(true, $"Extension d'inscription sur le serveur FOG{(plugin.JoinDomain && preset.Domain.Mode == DomainJoinMode.FogClient ? ", avec le domaine" : string.Empty)}");
+            yield return Value("Disque principal des postes inscrits", plugin.PrimaryDisk);
+        }
+
+        yield return Statement(options.Registration is { Enabled: true, SmbiosIdentity: not null }, $"Reconnaissance des postes par leur firmware : {options.Registration.SmbiosIdentity?.ToString().ToLowerInvariant()}");
         yield return Statement(options.Menu.Enabled, "Menu PXE réglé");
         yield return options.ModelDrivers.Enabled ? List("Pilotes par modèle", options.ModelDrivers.Models.Where(m => m.Enabled).Select(m => $"{m.Model} — {(m.Pack is { } pack ? "pack " + PackName(pack) : m.Path)}")) : null;
     }

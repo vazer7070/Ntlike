@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Ntlike.Core.Deployment.Fog;
@@ -20,6 +21,8 @@ public static class FogClasses
     public const string Inventory = "inventory";
     public const string Module = "module";
     public const string MulticastSession = "multicastsession";
+    public const string MacAssociation = "macaddressassociation";
+    public const string Plugin = "plugin";
     public const string PowerManagement = "powermanagement";
     public const string Printer = "printer";
     public const string PxeMenu = "pxemenuoptions";
@@ -479,4 +482,14 @@ public sealed class FogSnapinUpdate
         FogRequestJson.Add(json, "returnCodes", ReturnCodes);
         return json;
     }
+}
+
+/// <summary>Numéro de série relevé par FOS (<c>/inventory</c>).</summary>
+internal sealed class FogInventorySerial : FogEntity
+{
+    [JsonPropertyName("hostID")]
+    public int? HostId { get; set; }
+
+    [JsonPropertyName("sysserial")]
+    public string? Serial { get; set; }
 }

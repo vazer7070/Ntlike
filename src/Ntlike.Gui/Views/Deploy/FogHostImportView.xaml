@@ -60,14 +60,25 @@
           </StackPanel>
           <CheckBox Grid.Column="2" IsChecked="{Binding UpdateExisting}" Content="Mettre à jour les postes inscrits" VerticalAlignment="Bottom" Margin="8,0,0,6" />
         </Grid>
-        <WrapPanel Margin="0,0,0,8" VerticalAlignment="Center">
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
           <TextBlock Text="Préfixe du nom par MAC" VerticalAlignment="Center" />
-          <TextBox Text="{Binding MacNamePrefix, UpdateSourceTrigger=PropertyChanged}" Width="82" Margin="8,0"
-                   infra:Placeholder.Text="Facultatif" AutomationProperties.Name="Préfixe du nom par MAC" />
-          <TextBlock Text="Ex. UC + première MAC du poste" VerticalAlignment="Center" Style="{StaticResource CaptionText}" />
-          <TextBlock Text="1 à 3 lettres (chiffres et - admis)" Margin="8,0,0,0" VerticalAlignment="Center"
+          <TextBox Grid.Column="1" Text="{Binding MacNamePrefix, UpdateSourceTrigger=PropertyChanged}" Width="82" Margin="8,0,16,0"
+                   infra:Placeholder.Text="Facultatif" ToolTip="UC : UC suivi de la première adresse MAC du poste" AutomationProperties.Name="Préfixe du nom par MAC" />
+          <TextBlock Grid.Column="2" Text="Docks ignorés" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Gardés par l'hôte, mais ni pour le nommer ni pour le reconnaître" />
+          <ContentControl Grid.Column="3" Content="{Binding Docks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" deploy:FogField.Label="Docks ignorés" />
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="1 à 3 lettres (chiffres et - admis)" Margin="0,4,0,0"
                      Foreground="{StaticResource DangerBrush}" Visibility="{Binding InvalidPrefix, Converter={StaticResource BoolToVisibility}}" />
-        </WrapPanel>
+        </Grid>
         <Expander Header="Autres colonnes" IsExpanded="{Binding HasOtherColumns, Mode=OneWay}" Margin="0,0,0,4">
           <ItemsControl ItemsSource="{Binding OtherColumns}" ItemsPanel="{StaticResource ColumnsPanel}" ItemTemplate="{StaticResource ColumnTemplate}" Focusable="False" />
         </Expander>

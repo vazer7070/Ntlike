@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
@@ -25,10 +26,11 @@ public sealed partial class FogHostRow : ObservableObject
         Groups = FogInventory.Text(host.Extra, "groups") ?? string.Empty;
         LastContact = new[] { "lastcheckin", "agentCheckin", "lastping" }.Select(n => FogInventory.Date(host.Extra, n)).Max();
         IsPending = host.Pending == true;
+        IsToRename = FogRegistrationPlugin.IsToRename(host);
 
         // Le code du dernier ping ne dit rien d'un poste jamais joint. 111 : le poste répond, port fermé.
         var answers = FogInventory.Date(host.Extra, "lastping") is not null && FogInventory.Number(host.Extra, "pingstatuscode") is 0 or 111;
-        State = IsPending ? "À approuver" : FogInventory.Date(host.Extra, "lastping") is null ? string.Empty : answers ? "En ligne" : "Hors ligne";
+        State = IsPending ? "À approuver" : IsToRename ? "À renommer" : FogInventory.Date(host.Extra, "lastping") is null ? string.Empty : answers ? "En ligne" : "Hors ligne";
     }
 
     public FogHost Host { get; }
@@ -58,6 +60,15 @@ public sealed partial class FogHostRow : ObservableObject
 
     public bool IsPending { get; }
 
+    /// <summary>L'extension d'inscription n'a pas pu donner son nom à ce poste.</summary>
+    public bool IsToRename { get; }
+
+    /// <summary>L'état demande une action.</summary>
+    public bool NeedsAction => IsPending || IsToRename;
+
+    /// <summary>Raison laissée par l'extension d'inscription.</summary>
+    public string? StateDetail => IsToRename ? Host.Description : null;
+
     public string State { get; }
 
     internal bool Matches(string text) =>
@@ -80,7 +91,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
     [NotifyPropertyChangedFor(nameof(TargetText), nameof(HasTargets))]
     private FogHostRow? _selectedHost;
 
-    /// <summary>Formulaire ouvert à la place de la liste : <see cref="FogHostFormViewModel"/>, <see cref="FogHostImportViewModel"/> ou <see cref="FogHostTaskViewModel"/>.</summary>
+    /// <summary>Formulaire ouvert à la place de la liste : <see cref="FogHostFormViewModel"/>, <see cref="FogHostImportViewModel"/>, <see cref="FogHostSyncViewModel"/> ou <see cref="FogHostTaskViewModel"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsListVisible))]
     private object? _panel;
@@ -185,7 +196,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
                 macs[h.Id!.Value].Any() ? macs[h.Id.Value].ToList() : h.PrimaryMac is { Length: > 0 } primary ? [primary] : [],
                 models.GetValueOrDefault(h.Id.Value),
                 OnTargetsChanged) { IsChecked = picked.Contains(h.Id.Value) })
-            .OrderByDescending(h => h.IsPending)
+            .OrderByDescending(h => h.NeedsAction)
             .ThenBy(h => h.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         _checking = false;
@@ -224,6 +235,20 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
 
     [RelayCommand(CanExecute = nameof(CanUseServer))]
     private void Import() => Panel = new FogHostImportViewModel(Context, this);
+
+    private bool CanApplyPreset => CanUseServer && FogHostSync.Groups(Session.Preset).Count > 0;
+
+    /// <summary>Compare les postes des groupes du preset à ce qu'il demande, avant de les corriger.</summary>
+    [RelayCommand(CanExecute = nameof(CanApplyPreset))]
+    private async Task ApplyPresetAsync()
+    {
+        var panel = new FogHostSyncViewModel(Context, this);
+        Panel = panel;
+        await panel.CheckAsync();
+    }
+
+    /// <summary>Relit la liste cachée par un formulaire qui reste ouvert.</summary>
+    internal Task ReloadBehindAsync() => ReadAsync();
 
     /// <summary>Referme le formulaire.</summary>
     [RelayCommand]
@@ -323,6 +348,8 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
 
     public override void OnVisibleChanged(bool isVisible)
     {
+        // Les groupes du preset ont pu changer dans un autre onglet.
+        ApplyPresetCommand.NotifyCanExecuteChanged();
         if (isVisible && !IsLoaded && CanUseServer)
         {
             _ = ReadAsync();
@@ -354,6 +381,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
         EditCommand.NotifyCanExecuteChanged();
         LaunchCommand.NotifyCanExecuteChanged();
         ImportCommand.NotifyCanExecuteChanged();
+        ApplyPresetCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         ApproveCommand.NotifyCanExecuteChanged();
     }

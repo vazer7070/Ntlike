@@ -1,4 +1,5 @@
 using Ntlike.Core.Deployment.Fog.Capture;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Linux.Deployment.Network;
@@ -100,6 +101,11 @@ public static class FogPublishPlanner
         else if (publish.UploadWinPE)
         {
             lines.Add($"WinPE et entrée de menu « {fog.IpxeMenuEntryName?.Trim()} »");
+        }
+
+        if (FogRegistrationPlugin.IsRequested(preset))
+        {
+            lines.Add("Extension d'inscription sur le serveur FOG");
         }
 
         if (fog.Registration.Enabled)

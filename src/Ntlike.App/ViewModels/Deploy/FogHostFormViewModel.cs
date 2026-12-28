@@ -3,8 +3,10 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Unattend;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -20,7 +22,9 @@ public sealed partial class FogHostFormViewModel : ObservableObject
     private readonly List<string> _groups = [];
     private readonly List<string> _removedGroups = [];
     private readonly List<string> _snapins = [];
+    private readonly List<string> _docks = [];
     private IReadOnlyList<string> _initialGroups = [];
+    private IReadOnlyList<string> _initialDocks = [];
 
     /// <summary>Snapins du poste lus à l'ouverture, avec le texte qui les montre dans le champ.</summary>
     private IReadOnlyList<(FogSnapinLink Link, string Text)> _initialSnapins = [];
@@ -75,6 +79,7 @@ public sealed partial class FogHostFormViewModel : ObservableObject
         Groups = new FogNamesFieldViewModel(() => _groups, static () => { });
         RemovedGroups = new FogNamesFieldViewModel(() => _removedGroups, static () => { });
         Snapins = new FogNamesFieldViewModel(() => _snapins, static () => { });
+        Docks = new FogNamesFieldViewModel(() => _docks, static () => { }) { Placeholder = FogRegistrationViewModel.DocksPlaceholder };
         if (IsNew)
         {
             JoinsDomain = false;
@@ -109,6 +114,9 @@ public sealed partial class FogHostFormViewModel : ObservableObject
     /// <summary>Snapins du poste ; en lot, snapins à ajouter.</summary>
     public FogNamesFieldViewModel Snapins { get; }
 
+    /// <summary>Adresses de docks de l'hôte, que FOG ignore pour l'imagerie et pour l'agent ; en lot, adresses ou préfixes à écarter.</summary>
+    public FogNamesFieldViewModel Docks { get; }
+
     /// <summary>Effet d'un champ laissé vide en lot.</summary>
     public string UnchangedText => IsBulk ? "Inchangée" : string.Empty;
 
@@ -142,6 +150,7 @@ public sealed partial class FogHostFormViewModel : ObservableObject
 
         FogHost? host = null;
         IReadOnlyList<FogSnapinLink> links = [];
+        IReadOnlyList<string> docks = [];
         await Operation.RunAsync("Lecture du poste", async (_, token) =>
         {
             var client = _context.Connection.Require();
@@ -149,6 +158,8 @@ public sealed partial class FogHostFormViewModel : ObservableObject
             links = (await client.ListAllAsync<FogSnapinLink>(FogClasses.SnapinAssociation, new FogQuery().Where("hostID", row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)), token))
                 .Where(l => l.HostId == row.Id)
                 .ToList();
+
+            docks = await FogDocks.ReadIgnoredAsync(client, row.Id, token);
 
             // Image, groupe ou snapin créé dans l'interface web depuis la connexion.
             var lists = _context.Connection.Lists;
@@ -183,9 +194,13 @@ public sealed partial class FogHostFormViewModel : ObservableObject
             .Select(l => (l, names.GetValueOrDefault(l.SnapinId!.Value) ?? l.SnapinId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)))
             .ToList();
         _snapins.AddRange(_initialSnapins.Select(s => s.Text).Distinct(StringComparer.OrdinalIgnoreCase));
+        _initialDocks = docks;
+        _docks.AddRange(docks);
+        Docks.SetKnown(host.Macs is { Count: > 0 } known ? known : row.Macs);
         Image.Reload();
         Groups.Reload();
         Snapins.Reload();
+        Docks.Reload();
     }
 
     /// <summary>Reprend la jonction au domaine du preset.</summary>
@@ -227,9 +242,28 @@ public sealed partial class FogHostFormViewModel : ObservableObject
         }
     }
 
+    /// <summary>Adresses de docks ajoutées ou retirées depuis l'ouverture.</summary>
+    private async Task UpdateDocksAsync(FogApiClient client, int hostId, CancellationToken token)
+    {
+        if (_docks.FirstOrDefault(d => NetworkAddress.Digits(d) is not { Length: >= NetworkAddress.VendorLength }) is { } invalid)
+        {
+            throw new ArgumentException($"Adresse de dock invalide : « {invalid} ».");
+        }
+
+        if (_docks.Except(_initialDocks, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } added)
+        {
+            await FogDocks.IgnoreAsync(client, hostId, added, token);
+        }
+
+        if (_initialDocks.Except(_docks, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } removed)
+        {
+            await FogDocks.UseAsync(client, hostId, removed, token);
+        }
+    }
+
     private async Task CreateAsync(FogApiClient client, CancellationToken token)
     {
-        await client.RegisterHostAsync(
+        var created = await client.RegisterHostAsync(
             new FogHostRegistration
             {
                 Name = Name.Trim(),
@@ -247,6 +281,10 @@ public sealed partial class FogHostFormViewModel : ObservableObject
                 Snapins = SnapinIds(Snapins.Names),
             },
             token);
+        if (created.Id is { } id)
+        {
+            await UpdateDocksAsync(client, id, token);
+        }
     }
 
     private async Task UpdateAsync(FogApiClient client, FogHostRow host, CancellationToken token)
@@ -277,6 +315,7 @@ public sealed partial class FogHostFormViewModel : ObservableObject
                 token);
         }
 
+        await UpdateDocksAsync(client, host.Id, token);
         foreach (var group in await GroupIdsAsync(client, Groups.Names.Except(_initialGroups, StringComparer.OrdinalIgnoreCase), token))
         {
             await client.AddHostsToGroupAsync(group, [host.Id], token);

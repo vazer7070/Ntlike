@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Security;
+using Ntlike.Core.Unattend;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -200,6 +202,10 @@ internal sealed class FogHostEditCommand(IAnsiConsole console, ErrorConsole erro
         [Description("Snapin à dissocier ; répétable.")]
         public string[] RemovedSnapins { get; set; } = [];
 
+        [CommandOption("--ignore-mac <ADRESSE>")]
+        [Description("Adresse d'un dock, ou préfixe, que FOG ignore pour l'imagerie et l'agent ; répétable.")]
+        public string[] IgnoredMacs { get; set; } = [];
+
         [CommandOption("--no-domain")]
         [Description("Arrête la jonction au domaine par le client FOG.")]
         public bool NoDomain { get; set; }
@@ -214,12 +220,17 @@ internal sealed class FogHostEditCommand(IAnsiConsole console, ErrorConsole erro
                 return ValidationResult.Error(problem);
             }
 
+            if (FogHostImportCommand.InvalidAddress(IgnoredMacs) is { } address)
+            {
+                return address;
+            }
+
             if (NoDomain && Domain is not null)
             {
                 return ValidationResult.Error("--domain et --no-domain ne s'utilisent pas ensemble.");
             }
 
-            return ChangesHost || Groups.Length + Snapins.Length + RemovedGroups.Length + RemovedSnapins.Length > 0
+            return ChangesHost || Groups.Length + Snapins.Length + RemovedGroups.Length + RemovedSnapins.Length + IgnoredMacs.Length > 0
                 ? base.Validate()
                 : ValidationResult.Error("Indiquez ce qui change (--name, --image, --group…).");
         }
@@ -260,6 +271,21 @@ internal sealed class FogHostEditCommand(IAnsiConsole console, ErrorConsole erro
                     ProductKey = settings.ProductKey,
                 },
                 cancellationToken).ConfigureAwait(false);
+        }
+
+        if (settings.IgnoredMacs.Length > 0)
+        {
+            try
+            {
+                if ((await FogDocks.IgnoreAsync(client, id, settings.IgnoredMacs, cancellationToken).ConfigureAwait(false)).Count == 0)
+                {
+                    Errors.WriteWarning($"{host.Name} : aucune autre adresse à ignorer.");
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new CliException(ExitCodes.RemoteServiceFailed, ex.Message, null, ex);
+            }
         }
 
         foreach (var group in await FogNames.GroupsAsync(client, settings.Groups, cancellationToken).ConfigureAwait(false))
@@ -387,6 +413,10 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
         [Description("Groupe ajouté à tous les hôtes, créé s'il manque ; répétable.")]
         public string[] Groups { get; set; } = [];
 
+        [CommandOption("--ignore-mac <ADRESSE>")]
+        [Description("Adresse d'un dock, ou préfixe de constructeur, que FOG ignore ; répétable. Par défaut : ceux du preset.")]
+        public string[] IgnoredMacs { get; set; } = [];
+
         [CommandOption("--what-if")]
         [Description("Contrôle les lignes, sans rien écrire.")]
         public bool WhatIf { get; set; }
@@ -398,6 +428,7 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
         public override ValidationResult Validate() =>
             !File.Exists(CsvPath) ? ValidationResult.Error($"Fichier introuvable : {CsvPath}")
             : MacNamePrefix is not null && !FogHostImportOptions.IsValidMacNamePrefix(MacNamePrefix) ? ValidationResult.Error("--mac-prefix attend 1 à 3 lettres, chiffres ou tirets, dont une lettre et sans tiret au début.")
+            : InvalidAddress(IgnoredMacs) is { } address ? address
             : Columns.FirstOrDefault(c => ParseColumn(c) is null) is { } invalid ? ValidationResult.Error($"--column attend CHAMP=COLONNE : « {invalid} ».")
             : base.Validate();
     }
@@ -425,6 +456,7 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
                 MacNamePrefix = settings.MacNamePrefix,
                 DefaultImageId = image?.Id,
                 Groups = settings.Groups,
+                IgnoredAddresses = settings.IgnoredMacs.Length > 0 ? settings.IgnoredMacs : connection.Preset.Unattend.ComputerNameIgnoredAddresses ?? [],
             },
             cancellationToken).ConfigureAwait(false);
         var changes = rows.Count(r => r.Action is FogHostImportAction.Create or FogHostImportAction.Update);
@@ -493,6 +525,12 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
 
         console.WriteFull(table);
     }
+
+    /// <summary>Erreur de la première entrée qui n'est ni une adresse ni un préfixe ; null si toutes conviennent.</summary>
+    internal static ValidationResult? InvalidAddress(string[] entries) =>
+        entries.FirstOrDefault(e => NetworkAddress.Digits(e) is not { Length: >= NetworkAddress.VendorLength }) is { } invalid
+            ? ValidationResult.Error($"--ignore-mac attend une adresse ou un préfixe de six chiffres (ex. 00-50-B6) : « {invalid} ».")
+            : null;
 
     private static Dictionary<FogHostField, int> Mapping(FogHostCsv csv, string[] columns)
     {

@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Deployment.Fog.Registration;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Presets;
@@ -19,6 +21,9 @@ public static partial class PresetValidator
 
     [GeneratedRegex("^[A-Za-z0-9-]*$", RegexOptions.CultureInvariant)]
     private static partial Regex WindowsNameCharacters();
+
+    [GeneratedRegex("^/dev/[A-Za-z0-9/_:.-]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex FogDiskPath();
 
     private sealed partial class Checker
     {
@@ -144,7 +149,16 @@ public static partial class PresetValidator
                 FogError("NTL-FOG-212", root + "nextNumber", $"Premier numéro {Number(r.NextNumber)} invalide : 0 ou plus.");
             }
 
-            CheckFogNameMask(r.NameMask, root + "nameMask");
+            if (r.Plugin is { Enabled: true } plugin)
+            {
+                CheckFogPlugin(r, plugin);
+            }
+
+            if (r.Plugin is not { Enabled: true } || !FogRegistrationPlugin.UsesWindowsTokens(r.NameMask))
+            {
+                CheckFogNameMask(r.NameMask, root + "nameMask");
+            }
+
             CheckFogGroups(r.Groups, root + "groups");
             var groups = Items(r.Groups).Count(g => Has(g.Item));
             if (Has(r.NameMask))
@@ -175,6 +189,15 @@ public static partial class PresetValidator
                     "Utilisez la clé du micrologiciel, ou celle du fichier de réponses.");
             }
 
+            if (r.SmbiosIdentity is not FogSmbiosIdentity.Register && NetworkAddress.Prefixes(P.Unattend?.ComputerNameIgnoredAddresses).Count > 0)
+            {
+                FogInfo(
+                    "NTL-FOG-045",
+                    root + "smbiosIdentity",
+                    "Un ordinateur neuf sur un dock déjà connu de FOG serait pris pour un autre.",
+                    "Inscrivez-le d'après son firmware : FOG lui crée alors son propre hôte.");
+            }
+
             var defaultEntry = menu?.DefaultEntry?.Trim();
             var defaultInMenu = Has(r.Slug) && Has(r.NameMask)
                 && (string.Equals(defaultEntry, FogPublisher.RegistrationEntryName(r), StringComparison.OrdinalIgnoreCase)
@@ -185,6 +208,50 @@ public static partial class PresetValidator
                     "NTL-FOG-219",
                     r.DefaultForUnknownHosts ? root + "defaultForUnknownHosts" : "deployment.fog.menu.defaultEntry",
                     FogPublisher.WipesUnknownHosts);
+            }
+        }
+
+        /// <summary>Extension d'inscription : modèle de nom, installation, domaine et disque.</summary>
+        private void CheckFogPlugin(FogRegistrationOptions r, FogRegistrationPluginOptions plugin)
+        {
+            const string root = "deployment.fog.registration.";
+            if (Fog!.Ssh is not { Enabled: true })
+            {
+                FogWarning(
+                    "NTL-FOG-040",
+                    "deployment.fog.ssh.enabled",
+                    "Sans accès SSH, l'extension d'inscription est à installer à la main.",
+                    "Son installateur est écrit avec les fichiers de FOG, dans « Registration ».");
+            }
+
+            if (FogRegistrationPlugin.UsesWindowsTokens(r.NameMask))
+            {
+                if (FogRegistrationPlugin.MaskError(r) is { } problem)
+                {
+                    FogError("NTL-FOG-041", root + "nameMask", problem);
+                }
+                else if (ComputerNameRule.FromPreset(P) is { } windows && !windows.Pattern.Equals(r.NameMask.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    FogWarning(
+                        "NTL-FOG-042",
+                        root + "nameMask",
+                        "FOG et Windows ne donnent pas le même nom au poste.",
+                        $"Inscription : {Show(r.NameMask)} ; fichier de réponses : {Show(windows.Pattern)}.");
+                }
+            }
+
+            if (FogRegistrationPlugin.GivesDomain(P) && Fog.Publish is not { ActiveDirectoryDefaults: true })
+            {
+                FogInfo(
+                    "NTL-FOG-043",
+                    "deployment.fog.publish.activeDirectoryDefaults",
+                    "Le compte de jonction des postes inscrits est celui déjà réglé dans FOG.",
+                    "Pour y mettre celui du preset, cochez les réglages Active Directory par défaut de la publication.");
+            }
+
+            if (Has(plugin.PrimaryDisk) && !FogDiskPath().IsMatch(plugin.PrimaryDisk.Trim()))
+            {
+                FogWarning("NTL-FOG-044", root + "plugin.primaryDisk", $"Disque {Show(plugin.PrimaryDisk)} : chemin Linux attendu (ex. « /dev/nvme0n1 »).");
             }
         }
 
@@ -199,7 +266,7 @@ public static partial class PresetValidator
 
             if (FogHostNames.RegistrationMaskError(mask) is { } problem)
             {
-                FogError("NTL-FOG-223", path, problem);
+                FogError("NTL-FOG-223", path, problem, FogRegistrationPlugin.UsesWindowsTokens(mask) ? "L'extension d'inscription de NTLike accepte ce modèle." : null);
                 return;
             }
 
@@ -269,6 +336,9 @@ public static partial class PresetValidator
 
         private void FogError(string code, string path, string message, string? detail = null) =>
             _issues.Add(new ValidationIssue(IssueSeverity.Error, code, message) { Path = path, Detail = detail });
+
+        private void FogInfo(string code, string path, string message, string? detail = null) =>
+            _issues.Add(new ValidationIssue(IssueSeverity.Info, code, message) { Path = path, Detail = detail });
 
         private void FogWarning(string code, string path, string message, string? detail = null) =>
             _issues.Add(new ValidationIssue(IssueSeverity.Warning, code, message) { Path = path, Detail = detail });

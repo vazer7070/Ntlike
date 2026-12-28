@@ -99,7 +99,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`fog status`](#ntlike-fog-status) | Affiche la version, les services et le stockage du serveur FOG. | tous |
 | [`fog publish`](#ntlike-fog-publish) | Publie un preset sur le serveur FOG : image, snapins, groupes, WinPE, inscription, menu. | tous |
 | [`fog capture`](#ntlike-fog-capture) | Capture par FOG l'image déjà construite (Hyper-V, administrateur), ou envoie l'image faite sans machine (SSH). | Windows, administrateur ; tous sans machine |
-| [`fog hostname`](#ntlike-fog-hostname) | Installe sur le serveur FOG le script qui nomme les postes Linux au déploiement (SSH). | tous |
+| [`fog hostname`](#ntlike-fog-hostname) | Installe sur le serveur FOG le script qui donne au poste déployé son nom d'hôte (SSH). | tous |
 | [`fog drivers`](#ntlike-fog-drivers) | Envoie les pilotes par modèle au serveur FOG (SSH). | tous |
 | [`fog ssh-key`](#ntlike-fog-ssh-key) | Affiche l'empreinte de la clé SSH du serveur. | tous |
 | [`fog images`](#ntlike-fog-images) | Liste les images du serveur FOG. | tous |
@@ -107,6 +107,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`fog snapins`](#ntlike-fog-snapins) | Liste les snapins. | tous |
 | [`fog hosts list`](#ntlike-fog-hosts-list) | Liste les hôtes, ou trouve celui qui porte une adresse MAC. | tous |
 | [`fog hosts import`](#ntlike-fog-hosts-import) | Enregistre les hôtes d'un fichier CSV. | tous |
+| [`fog hosts sync`](#ntlike-fog-hosts-sync) | Corrige les hôtes des groupes d'un preset : image, domaine, nom, docks. | tous |
 | [`fog hosts create`](#ntlike-fog-hosts-create) | Enregistre un hôte. | tous |
 | [`fog hosts edit`](#ntlike-fog-hosts-edit) | Modifie un hôte : seules les options données changent. | tous |
 | [`fog hosts delete`](#ntlike-fog-hosts-delete) | Supprime des hôtes. | tous |
@@ -126,6 +127,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`fog registration list`](#ntlike-fog-registration-list) | Liste les profils d'inscription. | tous |
 | [`fog registration set`](#ntlike-fog-registration-set) | Crée ou modifie un profil d'inscription. | tous |
 | [`fog registration delete`](#ntlike-fog-registration-delete) | Supprime un profil d'inscription. | tous |
+| [`fog plugin`](#ntlike-fog-plugin) | Montre l'extension d'inscription du serveur FOG, ou retire la règle d'un preset (SSH). | tous |
 | [`fog api`](#ntlike-fog-api) | Envoie une requête à l'API de FOG et affiche la réponse JSON. | tous |
 | [`fog artifacts`](#ntlike-fog-artifacts) | Génère le kit de capture, l'entrée de menu iPXE et les snapins d'un preset. | tous |
 | [`pxe config`](#ntlike-pxe-config) | Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq) et le script de WDS. | tous |
@@ -1101,6 +1103,7 @@ ntlike fog test --server https://fog.exemple.local/fog --token-env FOG_JETON
 | `server`, `apiUrl`, `version` | Serveur, API et version de FOG. |
 | `encrypted`, `certificate` | HTTPS ; vérification du certificat : `none`, `system`, `pinned` ou `ignored`. |
 | `authentication`, `authenticated` | Mode (`none`, `bearer`, `oAuth`, `legacyTokens`) ; jeton accepté. |
+| `smbiosIdentity` | Conduite derrière un dock partagé (`FOG_HOST_IDENTIFY_SMBIOS`) : `off`, `log`, `enforce` ou `register` ; absente si le compte ne lit pas les réglages. |
 | `identity` | Identité annoncée par le serveur. |
 
 ### `ntlike fog status`
@@ -1140,7 +1143,7 @@ ntlike fog publish poste.ntlike.json --server https://fog.contoso.local/fog --to
 |---|---|
 | `preview`, `hasChanges`, `hasFailures` | Simulation ; changements ; échecs. |
 | `items` | Éléments, avec les propriétés ci-dessous. |
-| `items[].kind` | `image`, `snapin`, `group`, `activeDirectory`, `winPE`, `menuEntry`, `registration` ou `menuSettings`. |
+| `items[].kind` | `image`, `snapin`, `group`, `activeDirectory`, `winPE`, `menuEntry`, `registration`, `plugin` ou `menuSettings`. |
 | `items[].name`, `id` | Nom et numéro FOG. |
 | `items[].outcome` | `unchanged`, `created`, `updated`, `skipped` ou `failed`. |
 | `items[].changes`, `notes`, `warnings`, `error` | Champs changés, remarques, avertissements, erreur. |
@@ -1169,8 +1172,10 @@ ntlike fog capture poste.ntlike.json --yes
 
 ### `ntlike fog hostname`
 
-Installe par SSH, dans les scripts de FOS du serveur, celui qui écrit le nom du poste dans FOG dans chaque système Linux déployé
-(FOS ne le fait que pour Windows). Une fois suffit pour toutes les images. Avec les
+Installe par SSH, dans les scripts de FOS du serveur, celui qui donne au poste le nom de son hôte FOG. Avec un preset Linux, il
+l'écrit dans chaque système Linux déployé (FOS ne le fait que pour Windows). Avec un preset Windows, il dépose le nom et l'adresse
+principale de l'hôte dans `C:\Windows\Setup\ntlike-fog-host.txt`, lus par le modèle de nom et par la jonction. Une fois suffit pour
+toutes les images. Avec les
 [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
@@ -1262,6 +1267,7 @@ un avertissement nomme les colonnes et les objets qui ne le sont pas. Code 3 si 
 |---|---|
 | `--column <CHAMP=COLONNE>` | Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable. |
 | `--group <GROUPE>` | Groupe ajouté à tous les hôtes, créé s'il manque ; répétable. |
+| `--ignore-mac <ADRESSE>` | Adresse d'un dock, ou préfixe de constructeur, que FOG ignore ; répétable. Par défaut : ceux du preset. |
 | `--image <IMAGE>` | Image des lignes qui n'en nomment pas (nom ou numéro). |
 | `--mac-prefix <PRÉFIXE>` | Impose un nom composé de 1 à 3 lettres, chiffres ou tirets, puis des 12 chiffres hexadécimaux de la première MAC. |
 | `--update` | Met à jour les hôtes déjà enregistrés. Une ligne sans nom garde celui de l'hôte. |
@@ -1281,8 +1287,36 @@ Avec `--update`, l'hôte dont c'est l'adresse principale est renommé si le nouv
 Le nom du CSV, s’il est renseigné, doit correspondre. Sont refusés, même avec `--update` : une MAC partagée entre plusieurs lignes, un nom pris par
 un autre hôte, une première adresse secondaire, ignorée ou en attente d'approbation. Les autres lignes restent importables.
 
+Une adresse ignorée passe après les autres sur sa ligne et ne donne pas de nom ; l'hôte la garde, mais FOG ne s'en sert plus ni pour
+l'imagerie ni pour l'agent. Déjà donnée à un autre hôte, elle est laissée de côté.
+
 JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id`, `existingName` (nom actuel, s'il diffère) et
 `problem`.
+
+### `ntlike fog hosts sync`
+
+Compare chaque hôte des groupes du preset (publication et inscription) à ce qu'il demande : image, domaine, unité, compte de jonction,
+nom imposé, adresses de docks à ignorer. Montre les écarts, puis écrit seulement ce qui diffère et relit chaque hôte. Convient à une
+tâche planifiée avec `--yes` : code 0 si tout est conforme ou corrigé, 7 si un hôte a échoué, 8 si le serveur ou ses groupes manquent.
+
+| Option | Description |
+|---|---|
+| `--password` | Envoie le mot de passe de jonction à tous les hôtes, même conformes. |
+| `--rename` | Renomme aussi les hôtes d'après leur adresse principale et le modèle de nom. |
+| `--what-if` | Montre les écarts, sans rien écrire. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog hosts sync poste.ntlike.json --what-if
+ntlike fog hosts sync poste.ntlike.json --rename --yes --json
+```
+
+Le domaine n'est donné que si le client FOG fait la jonction ; ce que le preset laisse vide (unité, compte) vient des réglages de FOG.
+FOG ne dit pas quel mot de passe il garde : il est envoyé avec un domaine nouveau, ou à tous avec `--password`. Avec `--rename`, deux
+hôtes ne reçoivent jamais le même nom ; celui dont l'adresse manque ou est ignorée garde le sien. L'image d'un hôte dont une tâche est
+en cours n'est pas changée.
+
+JSON : `id`, `name`, `state` (`unchanged`, `toUpdate`, `updated`, `failed`), `changes` (`label`, `before`, `after`) et `notes`.
 
 ### `ntlike fog hosts create`
 
@@ -1317,6 +1351,7 @@ JSON : comme [`fog hosts list`](#ntlike-fog-hosts-list).
 | `--domain-user <COMPTE>` | Compte de jonction. |
 | `--enforce` | Impose le nom et la jonction même si une session est ouverte. |
 | `--group <GROUPE>` | Groupe à rejoindre, créé s'il manque ; répétable. |
+| `--ignore-mac <ADRESSE>` | Adresse d'un dock, ou préfixe, que FOG ignore pour l'imagerie et l'agent ; répétable. |
 | `--image <IMAGE>` | Image (nom ou numéro). |
 | `--mac <ADRESSE>` | Adresse MAC ; répétable. |
 | `-n`, `--name <NOM>` | Nouveau nom. |
@@ -1330,6 +1365,7 @@ JSON : comme [`fog hosts list`](#ntlike-fog-hosts-list).
 ```powershell
 ntlike fog hosts edit PC-001 --image Win11 --group "Salle 12" --preset poste.ntlike.json
 ntlike fog hosts edit PC-001 --name PC-100 --no-domain --preset poste.ntlike.json
+ntlike fog hosts edit PC-001 --ignore-mac 00-50-B6 --preset poste.ntlike.json
 ```
 
 ### `ntlike fog hosts delete`
@@ -1613,6 +1649,24 @@ plusieurs blocs d'étoiles (`PC-**-**`) est accepté avec un avertissement : FOG
 ```powershell
 ntlike fog registration delete salle12 --preset poste.ntlike.json --yes
 ```
+
+### `ntlike fog plugin`
+
+Montre l'[extension d'inscription](presets.md#fog) installée par `fog publish` : active ou non, règle du preset à jour ou non,
+règles des autres presets.
+
+| Option | Description |
+|---|---|
+| `--host-key <EMPREINTE>` | Empreinte acceptée de la clé SSH du serveur (SHA256:…) ; remplace celle du preset. |
+| `--remove` | Retire la règle du preset, et l'extension si aucune autre règle ne reste. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike fog plugin poste.ntlike.json
+ntlike fog plugin poste.ntlike.json --remove --yes
+```
+
+JSON : `active`, `upToDate` et `rules`.
 
 ### `ntlike fog api`
 

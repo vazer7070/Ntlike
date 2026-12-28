@@ -138,8 +138,8 @@ Le CSV exporté par FOG est accepté tel quel. FOG n'y met ni le mot de passe de
 L'exemple `PC-***` donne `PC-000` si le premier numéro vaut zéro. Ce numéro sert uniquement à créer un profil.
 L’aperçu de publication indique la valeur du compteur existant quand FOG la fournit.
 FOG conserve ce compteur et saute les noms déjà utilisés. Le premier nom libre peut donc différer de l'exemple.
-Utiliser un seul bloc d'étoiles. `PC-**-**` et le modèle Windows `UC{MAC:12}` bloquent la publication avant toute écriture (`NTL-FOG-223`).
-Le masque FOG `MAC` donne l'adresse seule, sans préfixe.
+Utiliser un seul bloc d'étoiles. `PC-**-**` bloque la publication avant toute écriture (`NTL-FOG-223`), comme le modèle Windows `UC{MAC:12}`
+sans l'[extension d'inscription](#extension-dinscription). Le masque FOG `MAC` donne l'adresse seule, sans préfixe.
 Si le réglage de nommage `FOG_QUICKREG_SYS_NAME` est inaccessible, NTLike refuse de configurer l’inscription rapide.
 
 Avec le déploiement immédiat, choisir cette inscription par défaut peut **effacer sans confirmation** tout poste inconnu qui démarre par le réseau.
@@ -159,6 +159,48 @@ Lorsqu’un groupe est demandé, NTLike vérifie sa publication avant de changer
 les réglages du menu PXE. L’inscription rapide utilise le premier groupe et exige le réglage `FOG_QUICKREG_GROUP_ASSOC`.
 Un profil numéroté tient compte de tous les groupes demandés. Leur association au profil nécessite le compte web FOG.
 Si elle échoue, un nouveau profil reste désactivé jusqu'à la prochaine publication réussie.
+
+### Extension d'inscription
+
+Sans elle, FOG donne à un poste inconnu l'image et le premier groupe, jamais le domaine ni un nom avec préfixe.
+
+1. **Pilotes**, **Accès SSH** : compte `root`, ou compte qui a `sudo` sans mot de passe.
+2. **Inscription** : cocher **Finir l'inscription par l'extension NTLike du serveur**, et choisir un modèle comme `UC{MAC:12}`.
+3. **Image**, **Publier** : l'aperçu montre l'extension, sa règle et les postes qu'elle concerne.
+
+L'extension s'installe dans `/opt/fog/plugins/ntlike`. À chaque inscription d'un poste d'une image ou d'un groupe du preset, elle donne le nom, le domaine
+et l'unité d'organisation, l'application forcée et le disque, puis écrit une ligne dans le journal PHP du serveur. Le compte de jonction et son mot de
+passe viennent des réglages chiffrés de FOG : aucun fichier de l'extension n'a de secret.
+
+Un nom déjà pris n'est jamais volé : le poste garde son adresse comme nom, n'est pas joint, et la liste **Postes** le montre **À renommer**.
+
+```powershell
+ntlike fog plugin poste.ntlike.json                  # état et règles sur le serveur
+ntlike fog plugin poste.ntlike.json --remove --yes
+```
+
+### Appliquer aux postes déjà inscrits
+
+**Appliquer aux postes…** compare chaque hôte des groupes du preset à ce qu'il demande : image, domaine, unité, application forcée et, si la case est
+cochée, nom d'après l'adresse principale. Seuls les écarts cochés sont écrits, puis relus. Deux hôtes n'ont jamais le même nom.
+
+```powershell
+ntlike fog hosts sync poste.ntlike.json --rename --what-if
+ntlike fog hosts sync poste.ntlike.json --rename --yes --json
+```
+
+Dans le Planificateur de tâches : code 0 si tout est conforme ou corrigé, 7 si un hôte n'a pas pu l'être, 8 si le serveur ou ses groupes manquent.
+
+### Docks et adaptateurs USB
+
+Un dock partagé présente la même adresse pour plusieurs portables. FOG prend alors le deuxième portable pour le premier.
+
+1. **Inscription**, **Adresses ignorées** : adresse du dock, ou début commun à ses adresses (`00:50:B6`). Aucun poste n'en tire son nom.
+2. **Reconnaître les postes** : **Par le firmware, même neuf sur un dock connu**. C'est le réglage `FOG_HOST_IDENTIFY_SMBIOS`, commun à tout le serveur.
+3. Postes déjà inscrits : **Postes**, **Modifier…**, **Docks ignorés**. L'adresse reste sur l'hôte ; FOG ne s'en sert plus pour l'imagerie ni pour l'agent.
+   Un dock qui est la seule adresse de l'hôte n'est pas écarté : FOG ne le reconnaîtrait plus.
+
+`ntlike fog test` dit ce que ferait un dock partagé avec les réglages actuels.
 
 ## Tâches
 
@@ -315,6 +357,8 @@ Serveur FOG 1.8.1 et machines virtuelles QEMU :
 | Ubuntu Server 26.04 installé par le menu de FOG, en UEFI et par NFS | sans intervention ; nom donné par l'adresse MAC, compte créé, secrets effacés au premier démarrage |
 | Image FOG d'un disque Windows virtuel | déployée par FOS sur un disque plus grand (GPT, UEFI) ; NTFS agrandi, fichiers identiques. Windows de remplacement, jamais démarré |
 | Agent FOG sous Linux | inscrit seul, snapin installé avec ses arguments, code de retour reçu par FOG |
+| Extension d'inscription : deux postes inscrits après la publication, dock partagé, réinstallation, nom déjà pris | nom, image, groupe, domaine et disque donnés ; nom pris refusé. Inscriptions envoyées comme le fait FOS, sans machine ; extension installée sur place, pas par SSH |
+| Mise en accord des postes et renommage | hôtes corrigés et relus ; seconde vérification sans écart |
 | Pilotes par modèle | modèle reconnu, fichiers copiés |
 
 Le reste est dans [limites.md](limites.md#fog-et-démarrage-réseau).

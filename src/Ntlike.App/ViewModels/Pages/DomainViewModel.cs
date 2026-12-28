@@ -88,6 +88,7 @@ public sealed partial class DomainViewModel : UnattendPageViewModel
     {
         base.OnEdited();
         RefreshDomain();
+        Join.RefreshMoment();
         Offline.Refresh();
     }
 

@@ -75,6 +75,7 @@ public sealed partial class FogPublisher
             FogClasses.Setting => "les réglages",
             FogClasses.PxeMenu => "des entrées de menu",
             FogClasses.RegistrationProfile => "des profils d'inscription",
+            FogClasses.Plugin => "les extensions",
             _ => fogClass,
         };
     }

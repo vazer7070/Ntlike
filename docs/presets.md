@@ -414,6 +414,7 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 | `disableDynamicUpdate` | `false` | Désactive la mise à jour dynamique pendant l'installation. |
 | `winPEDriverPaths` | `[]` | Pilotes chargés pendant l'installation (contrôleur de stockage, par exemple). |
 | `computerNameMode`, `computerName` | `random`, — | Nom de l'ordinateur : voir [Nom de l'ordinateur](#nom-de-lordinateur). |
+| `computerNameAddress`, `computerNameIgnoredAddresses`, `computerNameFallback` | `builtInWiredFirst`, `[]`, `otherIdentifier` | Modèle : carte de référence, adresses ignorées et nom de repli. |
 | `registeredOwner`, `registeredOrganization` | — | Propriétaire et organisation enregistrés. |
 | `localAccounts` | `[]` | Comptes locaux : `name` (20 caractères au plus), `displayName`, `description`, `password` (secret), `isAdministrator` (`true`). |
 | `enableBuiltInAdministrator`, `administratorPassword` | `false`, — | Administrateur intégré et son mot de passe (secret). |
@@ -446,6 +447,7 @@ que depuis le support : ils demandent `writeToMedia`.
 | `domain.unsecureJoin`, `domain.machinePassword` | `false`, — | Mode `unattend` : jonction à un compte ordinateur créé à l'avance, sans compte de jonction ; mot de passe éventuel de ce compte ordinateur (secret, en clair dans le fichier de réponses). |
 | `domain.offlineBlobFile`, `domain.blobMethod` | —, `unattend` | Fichier produit par `djoin /provision /savefile` et façon de l'appliquer (`unattend` ou `requestOdj`). |
 | `domain.retryCount`, `domain.retryDelaySeconds`, `domain.rebootAfterJoin` | `10`, `30`, `true` | Jonction après installation : tentatives (1 à 100), délai entre deux tentatives (0 à 3600 secondes), redémarrage. |
+| `domain.checkExistingAccount` | `false` | Jonction après installation : s'arrête si le compte de ce nom appartient à un autre ordinateur (identifiant SMBIOS noté sur le compte). |
 | `domain.localAdministrators` | `[]` | Groupes ou comptes du domaine ajoutés aux administrateurs locaux après la jonction : `CORP\Support-Postes`, `support@corp.contoso.local`, ou le nom seul si `domain.domain` est renseigné. |
 | `postSetup.software` | `[]` | Logiciels (tableau suivant). |
 | `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`, ou `registry` : texte ou fichier .reg importé par `reg.exe`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution), ainsi que `secretArguments`, `workingDirectory`, `conditions`, `restartAfter` et `registryView` décrits plus bas. |
@@ -570,6 +572,10 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.registration.deployImmediately`, `fog.registration.addMenuEntry`, `fog.registration.defaultForUnknownHosts` | `true`, `true`, `false` | Déploie l'image après l'inscription ; entrée du menu PXE ; entrée choisie par défaut, sans aucune touche. |
 | `fog.registration.groups` | `[]` | Groupes rejoints par le poste. |
 | `fog.registration.useFirmwareProductKey`, `fog.registration.productKey` | `false`, — | Enregistre sur l'hôte la clé de produit du firmware ; FOG n'accepte pas d'autre clé à l'inscription. |
+| `fog.registration.plugin.enabled` | `false` | Extension « ntlike » du serveur FOG, installée par SSH à la publication : à l'inscription automatique, elle calcule le nom avec les jetons de Windows (`nameMask` `UC{MAC:12}`, `PC-{SERIAL:8}`), refuse un nom déjà pris et complète l'hôte. |
+| `fog.registration.plugin.images`, `fog.registration.plugin.groups` | `[]` | Images et groupes concernés, en plus de l'image publiée et des groupes de l'inscription. |
+| `fog.registration.plugin.joinDomain`, `fog.registration.plugin.enforce`, `fog.registration.plugin.primaryDisk` | `true`, `true`, — | Donne le domaine et l'unité quand le client FOG fait la jonction (compte des réglages de FOG, aucun secret dans l'extension) ; nom et domaine appliqués même session ouverte ; disque principal pour FOS (`/dev/nvme0n1`). |
+| `fog.registration.smbiosIdentity` | — | Réglage `FOG_HOST_IDENTIFY_SMBIOS` du serveur : `off`, `log`, `enforce` ou `register` (un ordinateur neuf sur un dock déjà connu s'inscrit à part) ; absent = inchangé. |
 | `fog.menu.enabled`, `fog.menu.timeoutSeconds`, `fog.menu.defaultEntry` | `false`, —, — | Applique les réglages du menu PXE : durée d'affichage et entrée par défaut. |
 | `fog.menu.hidden`, `fog.menu.hiddenTimeoutSeconds`, `fog.menu.noMenu` | — | Menu masqué et attente de la touche qui l'affiche ; aucun menu : un poste sans tâche démarre sur son disque. |
 | `fog.menu.biosExitType`, `fog.menu.efiExitType` | — | Méthode de démarrage sur le disque en BIOS et en UEFI (`sanboot`, `grub`, `grub_first_hdd`, `grub_first_cdrom`, `grub_first_found_windows`, `refind_efi`, `exit`). |
@@ -843,6 +849,21 @@ Un nom calculé par un modèle est corrigé sur le poste s'il enfreint ces règl
 
 Un nom fixe avec un déploiement en série (WDS, kit réseau, image capturée par FOG) donnerait le même nom à tous les postes.
 
+Avec un modèle, trois réglages disent d'où vient l'identifiant et quoi faire sans lui :
+
+| Propriété | Défaut | Rôle |
+|---|---|---|
+| `computerNameAddress` | `builtInWiredFirst` | Carte qui remplace `{MAC}` : filaire intégrée d'abord (puis Wi-Fi intégré, puis USB), filaire intégrée seulement (`builtInWiredOnly`), n'importe quelle carte connectée (`anyConnected`) ou adresse principale de l'hôte FOG (`fogHost`). |
+| `computerNameIgnoredAddresses` | `[]` | Adresses MAC ou préfixes de constructeur (6 à 12 chiffres) jamais utilisés : docks et adaptateurs USB qui passent d'un poste à l'autre. Sert aussi à l'extension d'inscription de FOG, à `fog hosts import` et à `fog hosts sync`. |
+| `computerNameFallback` | `otherIdentifier` | Sans l'identifiant demandé : l'autre identifiant, puis des caractères aléatoires ; ou `none` : le poste n'est pas renommé et sa jonction au domaine attend. |
+
+Avec `none`, la jonction par le fichier de réponses est faite après l'installation, puisque le nom n'est connu qu'à ce moment. Sans
+nom, elle est retentée à chaque démarrage, sans jamais créer de compte sous un autre nom ; la raison est dans le journal de la
+post-installation. La carte retenue, son adresse et la règle y sont écrites aussi.
+
+Avec `fogHost`, un script de FOS dépose l'adresse et le nom de l'hôte dans le Windows déployé ; il s'installe par SSH avec
+`ntlike build` ou `ntlike fog hostname`. Sans cette fiche, la carte filaire intégrée sert.
+
 ## Jonction au domaine
 
 | Mode (`domain.mode`) | Fonctionnement | Points d'attention |
@@ -871,6 +892,10 @@ compte de jonction, supprimez l'ancien compte ordinateur avant la réinstallatio
 de Windows vaut pour tous les modes. En mode `postSetup`, NTLike arrête les tentatives et explique cette erreur dans le journal
 de la post-installation ; il arrête aussi les tentatives si les identifiants sont refusés, pour ne pas verrouiller le compte de
 jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`.
+
+**Compte d'un autre ordinateur.** Avec `domain.checkExistingAccount`, une jonction après l'installation cherche d'abord le compte de ce
+nom. S'il porte l'identifiant SMBIOS d'un autre ordinateur, la jonction s'arrête et le dit ; s'il porte celui du poste, c'est une
+réinstallation et le compte est repris. Un compte sans identifiant est repris avec un avertissement.
 
 ## Déploiement : FOG, WDS et kit réseau
 
@@ -1408,6 +1433,9 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-151` | Erreur | Nom d'ordinateur réservé : abréviation SDDL de deux lettres (`BA`, `SY`, `DC`…), `GATEWAY`, `GW`, `TAC` ou mot réservé de Windows (`SERVER`, `DOMAIN`, `USERS`…). |
 | `NTL-UNATT-152` | Erreur | Fragment invalide : XML mal formé, composant sans nom ou passe inconnue. |
 | `NTL-UNATT-153` | Avertissement | Fragment d'une passe de Windows PE alors que le fichier de réponses n'est pas écrit sur le support. |
+| `NTL-UNATT-154` | Erreur | Adresse ignorée invalide : adresse MAC ou préfixe de 6 à 12 chiffres hexadécimaux attendu. |
+| `NTL-UNATT-155` | Avertissement | Nom d'après l'adresse de l'hôte FOG, sans intégration FOG ou sans accès SSH pour installer le script qui la donne au poste. |
+| `NTL-UNATT-156` | Information | Carte de référence ou nom de repli choisis sans modèle de nom : sans effet. |
 
 ### Domaine
 
@@ -1438,6 +1466,9 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-DOM-123` | Avertissement | Jonction hors ligne avec un déploiement en série (WDS, FOG, kit réseau) : tous les postes réutiliseraient le même compte ordinateur. |
 | `NTL-DOM-124` | Information | Jonction hors ligne avec un nom d'ordinateur non fixe : donnez au poste le nom utilisé lors de `djoin /provision /machine`. |
 | `NTL-DOM-125` | Erreur | Domaine du compte de jonction (`credentialDomain`) invalide : nom NetBIOS ou DNS attendu. |
+| `NTL-DOM-140` | Avertissement | Jonction par le client FOG et inscription automatique sans l'extension qui donne le domaine : les postes inscrits seuls ne sont pas joints. |
+| `NTL-DOM-141` | Avertissement | Jonction par le client FOG et inscription sans déploiement immédiat : l'agent attend une approbation dans FOG. |
+| `NTL-DOM-142` | Information | `checkExistingAccount` sans jonction après l'installation : sans effet. |
 
 ### Post-installation
 
@@ -1514,6 +1545,12 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 
 | Code | Gravité | Signification |
 |---|---|---|
+| `NTL-FOG-040` | Avertissement | Extension d'inscription sans accès SSH : à installer à la main avec `{output}\FOG\Registration\install.sh`. |
+| `NTL-FOG-041` | Erreur | Modèle de nom de l'extension invalide, ou jetons de FOG et de Windows mélangés. |
+| `NTL-FOG-042` | Avertissement | Modèle de nom de l'inscription différent de celui du fichier de réponses. |
+| `NTL-FOG-043` | Information | L'extension donne le domaine, mais le compte de jonction reste celui des réglages de FOG. |
+| `NTL-FOG-044` | Avertissement | Disque principal qui n'est pas un chemin Linux (`/dev/…`). |
+| `NTL-FOG-045` | Information | Docks connus (`computerNameIgnoredAddresses`) et inscription sans `smbiosIdentity` `register` : un ordinateur neuf sur un dock déjà connu est pris pour un autre. |
 | `NTL-FOG-101` | Erreur | Adresse du serveur FOG invalide : adresse de l'interface web attendue (`https://fog.exemple.local/fog` ; sans schéma, https est supposé). |
 | `NTL-FOG-102` | Avertissement | Identifiants de l'API FOG envoyés en http : NTLike s'y refuse sans `allowInsecureHttp`, et FOG 1.8 les refuse aussi (sauf réglage contraire du serveur). |
 | `NTL-FOG-103` | Avertissement | Adresse du serveur FOG par défaut (`fog-server`). |

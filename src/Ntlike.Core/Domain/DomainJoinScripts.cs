@@ -17,6 +17,8 @@ namespace Ntlike.Core.Domain;
 /// <param name="NetworkTimeoutSeconds">Attente maximale du réseau.</param>
 /// <param name="LocalAdministrators">Comptes du domaine ajoutés aux administrateurs locaux après la jonction.</param>
 /// <param name="Reboot">Demande un redémarrage après la jonction.</param>
+/// <param name="NameRule">Règle du modèle de nom (carte de référence, adresses ignorées, repli) ; null = réglages habituels.</param>
+/// <param name="CheckAccount">Vérifie d'abord à qui appartient le compte ordinateur de ce nom.</param>
 internal sealed record PostSetupJoinSettings(
     string Domain,
     string Username,
@@ -28,8 +30,18 @@ internal sealed record PostSetupJoinSettings(
     int RetryDelaySeconds,
     int NetworkTimeoutSeconds,
     IReadOnlyList<string> LocalAdministrators,
-    bool Reboot)
+    bool Reboot,
+    ComputerNameRule? NameRule = null,
+    bool CheckAccount = false)
 {
+    /// <summary>Modèle de nom, s'il y en a un.</summary>
+    public ComputerNameRule? Pattern => NameMode != ComputerNameMode.Pattern || ComputerName is null
+        ? null
+        : NameRule ?? new ComputerNameRule(ComputerName, ComputerNameAddress.BuiltInWiredFirst, [], ComputerNameFallback.OtherIdentifier);
+
+    /// <summary>La jonction peut attendre le démarrage suivant : nom impossible à calculer, ou déjà pris par un autre poste.</summary>
+    public bool CanWait => CheckAccount || Pattern is { IsStrict: true };
+
     /// <summary>N'affiche jamais le mot de passe.</summary>
     public override string ToString() => $"Jonction de {Domain} avec {Username}";
 }
@@ -159,15 +171,25 @@ internal static class DomainJoinScripts
             }
         }
 
-        var namePattern = settings.NameMode == ComputerNameMode.Pattern ? settings.ComputerName : null;
+        var namePattern = settings.Pattern;
         var fixedName = settings.NameMode == ComputerNameMode.Fixed ? settings.ComputerName : null;
         Line("# Jonction au domaine après l'installation (NTLike, module Unattend et domaine).");
-        if (namePattern is not null)
+        if (settings.CanWait)
+        {
+            Line("$ntlSelf = [string]$MyInvocation.MyCommand.ScriptBlock");
+            Block(DomainJoinWait.Functions);
+        }
+
+        if (namePattern is not null || settings.CheckAccount)
         {
             Block(ComputerNamePatternScript.Definition);
         }
 
         Block(JoinFunctions);
+        if (settings.CheckAccount)
+        {
+            Block(DomainAccountGuard.Functions);
+        }
         Line();
         Line($"$ntlDomainName = {q(settings.Domain)}");
         Line($"$ntlRetryCount = {Int(settings.RetryCount)}");
@@ -175,6 +197,11 @@ internal static class DomainJoinScripts
         Line("$ntlComputerSystem = Get-CimInstance -ClassName Win32_ComputerSystem");
         Line("if ($ntlComputerSystem.PartOfDomain -and ($ntlComputerSystem.Domain -eq $ntlDomainName)) {");
         Line("    Write-NtlikeLog -Message \"Le poste est déjà membre du domaine $ntlDomainName : jonction ignorée.\"");
+        if (settings.CanWait)
+        {
+            Line("    Complete-NtlikeWait");
+        }
+
         Line("}");
         Line("else {");
         Line($"    if (-not (Wait-NtlikeNetwork -TimeoutSeconds {Int(settings.NetworkTimeoutSeconds)})) {{");
@@ -204,6 +231,27 @@ internal static class DomainJoinScripts
                 Line("    }");
             }
 
+            if (settings.CanWait)
+            {
+                Block(namePattern is { IsStrict: true } ? DomainJoinWait.StrictNameBlock : DomainJoinWait.OtherNameBlock, "    ");
+            }
+        }
+
+        if (settings.CanWait)
+        {
+            if (settings.CheckAccount)
+            {
+                Line();
+                Line($"    $ntlJoinUser = {q(settings.Username)}");
+                Line($"    $ntlDirectoryPassword = {q(settings.Password)}");
+                Block(DomainAccountGuard.Block, "    ");
+            }
+
+            Block(DomainJoinWait.WaitBlock, "    ");
+        }
+
+        if (fixedName is not null || namePattern is not null)
+        {
             Block(RenameBlock, "    ");
         }
 
@@ -227,6 +275,16 @@ internal static class DomainJoinScripts
         }
 
         Block(JoinBlock, "    ");
+        if (settings.CheckAccount)
+        {
+            Block(DomainAccountGuard.MarkBlock, "    ");
+        }
+
+        if (settings.CanWait)
+        {
+            Line("    Complete-NtlikeWait");
+        }
+
         if (settings.LocalAdministrators.Count > 0)
         {
             Line();
@@ -358,13 +416,27 @@ internal static class DomainJoinScripts
     /// </summary>
     /// <param name="pattern">Modèle de nom.</param>
     /// <param name="reboot">Demande un redémarrage ; faux si la jonction au domaine s'en charge.</param>
-    public static string RenameFromPattern(string pattern, bool reboot = true)
+    public static string RenameFromPattern(string pattern, bool reboot = true) =>
+        RenameFromPattern(new ComputerNameRule(pattern, ComputerNameAddress.BuiltInWiredFirst, [], ComputerNameFallback.OtherIdentifier), reboot);
+
+    /// <inheritdoc cref="RenameFromPattern(string, bool)"/>
+    /// <param name="rule">Modèle, carte de référence et repli.</param>
+    /// <param name="reboot">Demande un redémarrage ; faux si la jonction au domaine s'en charge.</param>
+    public static string RenameFromPattern(ComputerNameRule rule, bool reboot)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
+        ArgumentNullException.ThrowIfNull(rule);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rule.Pattern);
         var script = new StringBuilder();
         void Line(string text = "") => script.Append(text).Append("\r\n");
         Line("# Nom de l'ordinateur calculé selon le modèle du preset (NTLike, module Unattend et domaine).");
-        foreach (var line in ComputerNamePatternScript.Definition.Split('\n'))
+        // Avec une jonction, c'est elle qui attend et qui renomme.
+        var waits = rule.IsStrict && reboot;
+        if (waits)
+        {
+            Line("$ntlSelf = [string]$MyInvocation.MyCommand.ScriptBlock");
+        }
+
+        foreach (var line in ((waits ? DomainJoinWait.Functions + "\n" : string.Empty) + ComputerNamePatternScript.Definition).Split('\n'))
         {
             Line(line.TrimEnd('\r'));
         }
@@ -379,7 +451,21 @@ internal static class DomainJoinScripts
         Line("    Write-NtlikeLog -Message \"Un renommage en $ntlPendingName est déjà en attente : le modèle de nom n'est pas appliqué.\"");
         Line("}");
         Line("else {");
-        Line($"    $ntlDesiredName = {ComputerNamePatternScript.Invocation(pattern.Trim())}");
+        Line($"    $ntlDesiredName = {ComputerNamePatternScript.Invocation(rule with { Pattern = rule.Pattern.Trim() })}");
+        if (rule.IsStrict)
+        {
+            Line("    if (-not $ntlDesiredName) {");
+            Line("        Write-NtlikeLog -Message \"L'ordinateur garde le nom $ntlActiveName.\" -Level Warning");
+            if (waits)
+            {
+                Line($"        Register-NtlikeWait -Name '{DomainJoinWait.RenameTask}' -Body $ntlSelf");
+            }
+
+            Line("        Set-NtlikeStepStatus -Status Deferred -Message 'aucun identifiant ne donne le nom de l''ordinateur'");
+            Line("        return");
+            Line("    }");
+        }
+
         Line("    if ($ntlDesiredName -eq $ntlActiveName) {");
         Line("        Write-NtlikeLog -Message \"Le poste porte déjà le nom $ntlDesiredName.\"");
         Line("    }");
@@ -392,6 +478,11 @@ internal static class DomainJoinScripts
         }
 
         Line("    }");
+        if (waits)
+        {
+            Line("    Complete-NtlikeWait");
+        }
+
         Line("}");
         return script.ToString();
     }

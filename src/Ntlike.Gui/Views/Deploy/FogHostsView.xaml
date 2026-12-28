@@ -14,6 +14,7 @@
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <Button Content="Actualiser" Command="{Binding RefreshCommand}" Margin="8,0,0,0" />
+          <Button Content="Appliquer aux postes…" Command="{Binding ApplyPresetCommand}" ToolTip="Compare les postes des groupes du preset à ce qu'il demande" Margin="8,0,0,0" />
           <Button Content="Importer…" Command="{Binding ImportCommand}" Margin="8,0,0,0" />
           <Button Content="Nouveau…" Command="{Binding AddCommand}" Margin="8,0,0,0" />
         </StackPanel>
@@ -73,7 +74,7 @@
             <DataGridTemplateColumn Header="État" Width="84" SortMemberPath="State">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <TextBlock Text="{Binding State}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                  <TextBlock Text="{Binding State}" ToolTip="{Binding StateDetail}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                     <TextBlock.Style>
                       <Style TargetType="TextBlock">
                         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
@@ -81,7 +82,7 @@
                           <DataTrigger Binding="{Binding State}" Value="En ligne">
                             <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
                           </DataTrigger>
-                          <DataTrigger Binding="{Binding IsPending}" Value="True">
+                          <DataTrigger Binding="{Binding NeedsAction}" Value="True">
                             <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
                           </DataTrigger>
                         </Style.Triggers>

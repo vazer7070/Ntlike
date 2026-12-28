@@ -207,6 +207,30 @@ public class UnattendViewModelTests
     }
 
     [Fact]
+    public async Task Carte_de_reference_adresses_ignorees_et_nom_de_repli_s_ecrivent()
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenUnattendAsync();
+        var name = page.General.ComputerName;
+        name.Mode = ComputerNameMode.Pattern;
+        name.Name.Text = "UC{MAC:12}";
+
+        host.AssertDirty(() => name.Address = ComputerNameAddress.BuiltInWiredOnly);
+        host.AssertDirty(() => name.Fallback = ComputerNameFallback.None);
+        name.IgnoredAddresses.Text = "00:50:B6 ; 00:50";
+        Assert.Equal((ComputerNameAddress.BuiltInWiredOnly, ComputerNameFallback.None), (host.Unattend.ComputerNameAddress, host.Unattend.ComputerNameFallback));
+        Assert.Equal(["00:50:B6", "00:50"], host.Unattend.ComputerNameIgnoredAddresses);
+
+        await page.Check;
+        Assert.NotNull(name.IgnoredAddresses.Issue);
+        name.IgnoredAddresses.Text = "00:50:B6";
+        await page.Check;
+        Assert.Null(name.IgnoredAddresses.Issue);
+    }
+
+    [Fact]
     public async Task Les_partitions_manuelles_partent_de_la_disposition_et_deviennent_un_fragment()
     {
         var preset = new Preset();

@@ -62,7 +62,7 @@ public static class DomainPlanner
             return [];
         }
 
-        var domain = context.Preset.Domain;
+        var domain = EffectiveJoin(context.Preset.Unattend, context.Preset.Domain);
         PlanComputerNamePattern(context, domain);
         if (domain.Mode == DomainJoinMode.None)
         {
@@ -75,7 +75,11 @@ public static class DomainPlanner
             return [];
         }
 
-        PlanIssues.AddOnce(context, DomainJoinValidator.Validate(domain, context.Preset.Unattend));
+
+        // Avec FOG, le compte du preset sert à la publication et à la mise en accord des hôtes.
+        var issues = DomainJoinValidator.Validate(domain, context.Preset.Unattend);
+        PlanIssues.AddOnce(context, context.Preset.Deployment.Fog.Enabled ? issues.Where(i => i.Code != DomainIssueCodes.FogCredentialsIgnored) : issues);
+        PlanNameIssues(context, domain);
         var steps = new List<PlanStep>();
         switch (domain.Mode)
         {
@@ -111,6 +115,51 @@ public static class DomainPlanner
         unattend.Enabled && (unattend.EmbedInImage || unattend.WriteToMedia) && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile);
 
     /// <summary>
+    /// Jonction réellement faite. Un modèle sans nom de repli (<see cref="ComputerNameFallback.None"/>) n'est connu qu'une fois
+    /// Windows installé : le fichier de réponses joindrait le poste sous un nom aléatoire, et la post-installation s'en charge à sa
+    /// place, avec le même compte. Un compte ordinateur pré-créé (<see cref="DomainJoinOptions.UnsecureJoin"/>) n'a pas de compte de
+    /// jonction : rien n'est changé.
+    /// </summary>
+    public static DomainJoinOptions EffectiveJoin(UnattendOptions? unattend, DomainJoinOptions domain)
+    {
+        ArgumentNullException.ThrowIfNull(domain);
+        return IsMovedToPostSetup(unattend, domain) ? domain.With(DomainJoinMode.PostSetup) : domain;
+    }
+
+    /// <summary>La jonction par le fichier de réponses est remplacée par une jonction après l'installation.</summary>
+    internal static bool IsMovedToPostSetup(UnattendOptions? unattend, DomainJoinOptions domain) =>
+        domain is { Mode: DomainJoinMode.Unattend, UnsecureJoin: false }
+        && unattend is { Enabled: true, ComputerNameFallback: ComputerNameFallback.None }
+        && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+        && ComputerNameRule.FromOptions(unattend) is not null;
+
+    /// <summary>Ce que le nom change à la jonction choisie dans le preset.</summary>
+    private static void PlanNameIssues(PlanContext context, DomainJoinOptions domain)
+    {
+        if (IsMovedToPostSetup(context.Preset.Unattend, context.Preset.Domain))
+        {
+            PlanIssues.AddOnce(
+                context,
+                new ValidationIssue(IssueSeverity.Info, DomainIssueCodes.JoinMoved, "La jonction est faite après l'installation, sous le nom du modèle.")
+                {
+                    Path = "domain.mode",
+                    Detail = "Le fichier de réponses joindrait l'ordinateur avant que son adresse ou son numéro de série soit lu.",
+                });
+        }
+
+        if (domain.CheckExistingAccount && domain.Mode is not (DomainJoinMode.PostSetup or DomainJoinMode.None or DomainJoinMode.Workgroup))
+        {
+            PlanIssues.AddOnce(
+                context,
+                new ValidationIssue(IssueSeverity.Warning, DomainIssueCodes.AccountNotChecked, "Le compte ordinateur existant n'est vérifié qu'avec une jonction après l'installation.")
+                {
+                    Path = "domain.checkExistingAccount",
+                    Detail = "Le programme d'installation, djoin et le client FOG joignent l'ordinateur sans cette vérification.",
+                });
+        }
+    }
+
+    /// <summary>
     /// Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) : le fichier de réponses impose un nom aléatoire, puis un
     /// extrait SetupComplete renomme le poste hors domaine, avant les logiciels et les scripts, dont les conditions portent sur
     /// ce nom. L'extrait de jonction après l'installation reprend ce nom, demande lui-même le redémarrage et ne renomme le poste
@@ -120,7 +169,8 @@ public static class DomainPlanner
     private static void PlanComputerNamePattern(PlanContext context, DomainJoinOptions domain)
     {
         if (domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup or DomainJoinMode.PostSetup)
-            || ResolveComputerName(context) is not { Mode: ComputerNameMode.Pattern, Name: { } pattern })
+            || ResolveComputerName(context) is not { Mode: ComputerNameMode.Pattern, Name: { } }
+            || ComputerNameRule.FromOptions(context.Preset.Unattend) is not { } rule)
         {
             return;
         }
@@ -128,7 +178,7 @@ public static class DomainPlanner
         context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
         {
             Label = ComputerNameLabel,
-            PowerShell = DomainJoinScripts.RenameFromPattern(pattern, reboot: domain.Mode != DomainJoinMode.PostSetup),
+            PowerShell = DomainJoinScripts.RenameFromPattern(rule, reboot: domain.Mode != DomainJoinMode.PostSetup),
             Stage = PostSetupHookStage.Early,
             Order = ComputerNameHookOrder,
         });
@@ -355,7 +405,9 @@ public static class DomainPlanner
             DomainJoinValidator.EffectiveRetryDelaySeconds(domain),
             context.Preset.PostSetup.NetworkTimeoutSeconds > 0 ? context.Preset.PostSetup.NetworkTimeoutSeconds : 300,
             LocalAdministratorMembers(domain),
-            domain.RebootAfterJoin);
+            domain.RebootAfterJoin,
+            computerName.Mode == ComputerNameMode.Pattern ? ComputerNameRule.FromOptions(context.Preset.Unattend) : null,
+            domain.CheckExistingAccount);
 
         context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
         {

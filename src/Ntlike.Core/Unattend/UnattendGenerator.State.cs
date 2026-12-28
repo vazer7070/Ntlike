@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Ntlike.Core.Domain;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
@@ -52,7 +53,7 @@ public sealed partial class UnattendGenerator
         {
             Request = request;
             Options = request.Options;
-            Domain = request.Domain ?? new DomainJoinOptions();
+            Domain = DomainPlanner.EffectiveJoin(request.Options, request.Domain ?? new DomainJoinOptions());
             _secrets = request.Secrets ?? SecretResolver.Basic;
 
             var architecture = Options.Architecture ?? request.Architecture;

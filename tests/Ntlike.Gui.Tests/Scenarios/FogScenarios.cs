@@ -91,6 +91,29 @@ internal sealed class FogScenarios : IGuiScenarioSource
             form.When = FogTaskWhen.Once;
         }),
 
+        // Extension d'inscription, docks ignorés, et postes comparés au preset.
+        new("fog-identite", static (host, dism) =>
+        {
+            Connect(host, dism, configure: static preset =>
+            {
+                preset.Domain.Mode = DomainJoinMode.FogClient;
+                preset.Domain.OrganizationalUnit = "OU=Postes,DC=exemple,DC=fr";
+                preset.Unattend.ComputerNameIgnoredAddresses.Add("00:50:B6");
+                var registration = preset.Deployment.Fog.Registration;
+                registration.NameMask = "UC{MAC:12}";
+                registration.Plugin.Enabled = true;
+                registration.Plugin.PrimaryDisk = "/dev/nvme0n1";
+                registration.SmbiosIdentity = FogSmbiosIdentity.Register;
+            });
+            var fog = host.Get<FogViewModel>();
+            Wait(fog.Hosts.RefreshAsync());
+            fog.Hosts.ApplyPresetCommand.Execute(null);
+            var panel = (FogHostSyncViewModel)fog.Hosts.Panel!;
+            Wait(Task.Delay(300));
+            panel.Rename = true;
+            Wait(panel.CheckAsync());
+        }),
+
         // Certificat refusé, valeurs à corriger.
         new("fog-erreur", static (host, _) =>
         {
@@ -117,10 +140,11 @@ internal sealed class FogScenarios : IGuiScenarioSource
     ];
 
     /// <summary>Preset complet et serveur rempli, connexion ouverte.</summary>
-    internal static void Connect(TestHost host, FakeDismService dism, string address = FakeFogSite.Url)
+    internal static void Connect(TestHost host, FakeDismService dism, string address = FakeFogSite.Url, Action<Preset>? configure = null)
     {
         var preset = CreatePreset();
         preset.Deployment.Fog.ServerUrl = address;
+        configure?.Invoke(preset);
         host.Session.LoadPreset(preset, @"C:\Presets\postes-fog.ntlike.json");
         SampleImage.Mount(host, dism);
         Fill(host.Get<FakeFogSite>());

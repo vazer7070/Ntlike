@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Ntlike.Core.Deployment.Fog.Registration;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Deployment.Fog;
@@ -381,6 +383,12 @@ public sealed class FogHostImportOptions
 
     /// <summary>Groupes ajoutés à tous les hôtes.</summary>
     public IReadOnlyList<string> Groups { get; init; } = [];
+
+    /// <summary>
+    /// Adresses et préfixes de constructeur des docks : elles passent après les autres sur leur ligne, puis FOG les ignore pour
+    /// l'imagerie et l'agent.
+    /// </summary>
+    public IReadOnlyList<string> IgnoredAddresses { get; init; } = [];
 }
 
 /// <summary>Ce que l'import fera d'une ligne.</summary>
@@ -407,6 +415,9 @@ public sealed class FogHostImportRow
     public string Name { get; init; } = string.Empty;
 
     public IReadOnlyList<string> Macs { get; init; } = [];
+
+    /// <summary>Adresses de docks de la ligne, comprises dans <see cref="Macs"/>, que FOG doit ignorer.</summary>
+    public IReadOnlyList<string> IgnoredMacs { get; init; } = [];
 
     public string? Description { get; init; }
 
@@ -481,6 +492,7 @@ public static class FogHostImporter
             throw new ArgumentException("Le préfixe du nom attend 1 à 3 lettres, chiffres ou tirets, dont une lettre et sans tiret au début.", nameof(options));
         }
 
+        var docks = NetworkAddress.Prefixes(options.IgnoredAddresses);
         var page = new FogQuery { Length = 500 };
         var hosts = await client.ListAllAsync<FogHost>(FogClasses.Host, page, cancellationToken).ConfigureAwait(false);
         var macs = await client.ListAllAsync<FogMacAddressAssociation>("macaddressassociation", page, cancellationToken).ConfigureAwait(false);
@@ -611,6 +623,19 @@ public static class FogHostImporter
                 return Invalid("Aucune adresse MAC");
             }
 
+            // L'adresse propre de l'ordinateur d'abord : FOG en fait la principale.
+            var ignoredMacs = addresses.Where(a => NetworkAddress.IsIgnored(a, docks)).ToList();
+            if (ignoredMacs.Count == addresses.Count)
+            {
+                return Invalid("Toutes les adresses de la ligne sont celles de docks");
+            }
+
+            // Un dock déjà donné à un autre hôte ne peut pas l'être deux fois : FOG refuserait la ligne.
+            var own = addresses.Except(ignoredMacs).ToList();
+            var ownHosts = own.Where(ownersByMac.ContainsKey).SelectMany(m => ownersByMac[m]).ToHashSet();
+            ignoredMacs.RemoveAll(a => seen.ContainsKey(a) || (ownersByMac.TryGetValue(a, out var holders) && !holders.IsSubsetOf(ownHosts)));
+            addresses = [.. own, .. ignoredMacs];
+
             if (prefix is not null)
             {
                 var mac = addresses[0];
@@ -619,7 +644,7 @@ public static class FogHostImporter
                     return Invalid($"L’adresse MAC {unusable} ne désigne pas une carte réseau.");
                 }
 
-                if (addresses.Find(duplicates.Contains) is { } shared)
+                if (own.Find(duplicates.Contains) is { } shared)
                 {
                     return Invalid($"L’adresse MAC {shared} figure sur plusieurs lignes.");
                 }
@@ -738,6 +763,7 @@ public static class FogHostImporter
                 Line = line,
                 Name = name,
                 Macs = addresses,
+                IgnoredMacs = ignoredMacs,
                 Description = Cell(FogHostField.Description),
                 ImageName = imageName,
                 ImageId = imageId,
@@ -874,8 +900,12 @@ public static class FogHostImporter
                 result = row.Groups.FirstOrDefault(refused.ContainsKey) is { } missing
                     ? new FogHostImportResult(row, row.ExistingId, $"groupe « {missing} » : {refused[missing]}")
                     : new FogHostImportResult(row, await SendAsync(client, row, groups, cancellationToken).ConfigureAwait(false), null);
+                if (result is { Error: null, HostId: { } host } && row.IgnoredMacs.Count > 0)
+                {
+                    await FogDocks.IgnoreAsync(client, host, row.IgnoredMacs, cancellationToken).ConfigureAwait(false);
+                }
             }
-            catch (Exception ex) when (ex is FogApiException or ArgumentException or InvalidDataException)
+            catch (Exception ex) when (ex is FogApiException or ArgumentException or InvalidDataException or InvalidOperationException)
             {
                 result = new FogHostImportResult(row, row.ExistingId, ex.Message);
             }

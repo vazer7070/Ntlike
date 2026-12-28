@@ -39,5 +39,26 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <StackPanel Visibility="{Binding IsPattern, Converter={StaticResource BoolToVisibility}}">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="16" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="Carte de référence" Style="{StaticResource LabelText}" />
+          <ComboBox ItemsSource="{Binding Addresses}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Address}"
+                    infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Carte de référence" />
+          <post:FieldIssueLine DataContext="{Binding AddressIssue.Issue}" />
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+          <TextBlock Text="Nom de repli" Style="{StaticResource LabelText}" />
+          <ComboBox ItemsSource="{Binding Fallbacks}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Fallback}"
+                    infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Nom de repli" />
+        </StackPanel>
+      </Grid>
+      <post:TextFieldView DataContext="{Binding IgnoredAddresses}" />
+    </StackPanel>
   </StackPanel>
 </UserControl>

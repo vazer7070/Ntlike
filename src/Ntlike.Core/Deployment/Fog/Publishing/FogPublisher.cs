@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Fog.Capture;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -20,6 +22,7 @@ public sealed partial class FogPublisher : IDisposable
     private readonly FogPublishInputs _inputs;
     private readonly ISecretResolver _secrets;
     private readonly Func<CancellationToken, Task<FogWebSession?>> _signIn;
+    private readonly Func<CancellationToken, Task<IFogServerShell?>> _openShell;
     private FogWebSession? _session;
 
     /// <param name="client">Client de l'API ; reste à l'appelant.</param>
@@ -27,18 +30,21 @@ public sealed partial class FogPublisher : IDisposable
     /// <param name="inputs">Fichiers et version de Windows.</param>
     /// <param name="secrets">Résolution des secrets, au moment de les envoyer.</param>
     /// <param name="signIn">Ouvre la session de l'interface web quand elle est nécessaire ; null ou résultat null = sans compte.</param>
+    /// <param name="openShell">Ouvre l'accès SSH au serveur quand il est nécessaire ; null ou résultat null = sans accès.</param>
     public FogPublisher(
         FogApiClient client,
         Preset preset,
         FogPublishInputs? inputs = null,
         ISecretResolver? secrets = null,
-        Func<CancellationToken, Task<FogWebSession?>>? signIn = null)
+        Func<CancellationToken, Task<FogWebSession?>>? signIn = null,
+        Func<CancellationToken, Task<IFogServerShell?>>? openShell = null)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
         _preset = preset ?? throw new ArgumentNullException(nameof(preset));
         _inputs = inputs ?? new FogPublishInputs();
         _secrets = secrets ?? SecretResolver.Basic;
         _signIn = signIn ?? (_ => Task.FromResult<FogWebSession?>(null));
+        _openShell = openShell ?? (_ => Task.FromResult<IFogServerShell?>(null));
     }
 
     /// <summary>Compare le preset et le serveur, sans rien écrire.</summary>
@@ -53,8 +59,12 @@ public sealed partial class FogPublisher : IDisposable
     public Task<FogPublishReport> PublishAsync(IProgress<FogPublishProgress>? progress = null, CancellationToken cancellationToken = default) =>
         RunAsync(apply: true, progress, cancellationToken);
 
-    /// <summary>Ferme la session de l'interface web.</summary>
-    public void Dispose() => _session?.Dispose();
+    /// <summary>Ferme la session de l'interface web et l'accès SSH.</summary>
+    public void Dispose()
+    {
+        _session?.Dispose();
+        _shell?.Dispose();
+    }
 
     /// <summary>Compte de jonction au domaine, sous la forme attendue par le client FOG.</summary>
     internal static string? JoinUser(DomainJoinOptions domain)
@@ -183,7 +193,7 @@ public sealed partial class FogPublisher : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             if (Fog.Registration is { Enabled: true } registration)
             {
-                var problem = registration.NextNumber < 0 ? "Premier numéro négatif." : FogHostNames.RegistrationMaskError(registration.NameMask);
+                var problem = registration.NextNumber < 0 ? "Premier numéro négatif." : FogRegistrationPlugin.MaskError(registration);
                 if (problem is not null)
                 {
                     var refusedItem = new Draft(FogPublishKind.Registration, registration.Slug.Trim()) { Error = problem }.Finish(!apply);
@@ -241,11 +251,21 @@ public sealed partial class FogPublisher : IDisposable
                 AddWinPE(work);
             }
 
+            if (FogRegistrationPlugin.IsRequested(Preset))
+            {
+                work.Add((FogPublishKind.Plugin, string.Empty, PluginAsync));
+            }
+            else if (await MayRetirePluginAsync().ConfigureAwait(false))
+            {
+                work.Add((FogPublishKind.Plugin, string.Empty, RetirePluginAsync));
+            }
+
             if (Fog.Registration.Enabled)
             {
                 work.Add((FogPublishKind.Registration, Fog.Registration.Slug.Trim(), async d =>
                 {
                     await (UsesProfile(Fog.Registration) ? ProfileAsync(d) : QuickRegistrationAsync(d)).ConfigureAwait(false);
+                    await SmbiosIdentityAsync(d).ConfigureAwait(false);
                     if (!Fog.Menu.Enabled)
                     {
                         await WarnDefaultRegistrationAsync(d).ConfigureAwait(false);
@@ -282,7 +302,8 @@ public sealed partial class FogPublisher : IDisposable
                 await act(draft).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is FogApiException or FogPreconditionException or FogCertificateException or SecretResolutionException
-                or IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
+                or IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException
+                or FogServerShellException)
             {
                 draft.Error = ex.Message;
             }
@@ -796,8 +817,8 @@ public sealed partial class FogPublisher : IDisposable
                 if (apply && _imageId is { } image)
                 {
                     // Un succès sur le groupe ne garantit pas que tous les membres ont reçu l'image.
-                    await Client.UpdateGroupAsync(groupId, new FogGroupDefinition { ImageId = image }, cancellationToken).ConfigureAwait(false);
-                    var saved = await GroupMembersAsync(ids, details: false).ConfigureAwait(false);
+                    var written = await GroupImageAsync(draft, groupId, image, hosts).ConfigureAwait(false);
+                    var saved = await GroupMembersAsync(written, details: false).ConfigureAwait(false);
                     if (saved.FirstOrDefault(h => h.ImageId != image) is { } unchanged)
                     {
                         throw new InvalidOperationException($"FOG n'a pas confirmé l'image « {_imageName} » pour l'hôte n° {unchanged.Id}. Vérifiez le groupe avant de relancer.");
@@ -813,6 +834,15 @@ public sealed partial class FogPublisher : IDisposable
             var domain = Preset.Domain;
             var unit = domain.OrganizationalUnit?.Trim() ?? string.Empty;
             var user = JoinUser(domain) ?? string.Empty;
+            var unnamed = hosts.Where(FogRegistrationPlugin.IsToRename).ToList();
+            if (unnamed.Count > 0)
+            {
+                // Un compte d'ordinateur serait créé sous ce nom provisoire.
+                draft.Warnings.Add($"Sans domaine tant que leur nom n'est pas donné : {string.Join(", ", unnamed.Select(h => h.Name))}.");
+                hosts = hosts.Except(unnamed).ToList();
+                ids = hosts.Select(h => h.Id!.Value).ToList();
+            }
+
             var outdated = hosts.Where(h => h.UseAd != "1" || !Same(h.AdDomain, name) || !Same(h.AdOu, unit) || !Same(h.AdUser, user))
                 .Select(h => h.Id!.Value).ToList();
             if (outdated.Count > 0)
@@ -837,6 +867,46 @@ public sealed partial class FogPublisher : IDisposable
                 var json = new JsonObject();
                 FogRequestJson.AddAd(json, true, name, unit, user, domain.Password, owner._secrets);
                 await Client.JoinAsync(FogClasses.Host, targets, json, cancellationToken).ConfigureAwait(false);
+                var saved = await GroupMembersAsync(outdated, details: true).ConfigureAwait(false);
+                if (saved.FirstOrDefault(h => h.UseAd != "1" || !Same(h.AdDomain, name) || !Same(h.AdOu, unit)) is { } unchanged)
+                {
+                    throw new InvalidOperationException($"FOG n'a pas confirmé le domaine « {name} » pour l'hôte n° {unchanged.Id}. Vérifiez le groupe avant de relancer.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Donne l'image aux membres et rend ceux qui l'ont reçue. FOG refuse tout le groupe quand un seul membre a une tâche en cours :
+        /// les autres sont alors écrits un par un.
+        /// </summary>
+        private async Task<IReadOnlyList<int>> GroupImageAsync(Draft draft, int groupId, int image, List<FogHost> hosts)
+        {
+            var ids = hosts.Select(h => h.Id!.Value).ToList();
+            try
+            {
+                await Client.UpdateGroupAsync(groupId, new FogGroupDefinition { ImageId = image }, cancellationToken).ConfigureAwait(false);
+                return ids;
+            }
+            catch (FogApiException ex) when (ex.StatusCode is System.Net.HttpStatusCode.UnprocessableEntity)
+            {
+                var busy = (await Client.ListActiveTasksAsync(cancellationToken).ConfigureAwait(false)).Select(t => t.HostId ?? 0).ToHashSet();
+                var skipped = hosts.Where(h => h.ImageId != image && busy.Contains(h.Id!.Value)).ToList();
+                if (!ids.Any(busy.Contains))
+                {
+                    throw;
+                }
+
+                foreach (var host in hosts.Where(h => h.ImageId != image && !busy.Contains(h.Id!.Value)))
+                {
+                    await Client.UpdateHostAsync(host.Id!.Value, new FogHostUpdate { ImageId = image }, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (skipped.Count > 0)
+                {
+                    draft.Warnings.Add($"Image non donnée, tâche en cours : {string.Join(", ", skipped.Select(h => h.Name))}.");
+                }
+
+                return ids.Except(skipped.Select(h => h.Id!.Value)).ToList();
             }
         }
 

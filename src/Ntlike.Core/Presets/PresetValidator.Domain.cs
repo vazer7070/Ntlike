@@ -67,6 +67,12 @@ public static partial class PresetValidator
                         "domain.mode",
                         "Le client FOG joint le poste avec le domaine indiqué sur son hôte dans FOG.",
                         "Seul un hôte approuvé reçoit les identifiants : déploiement FOG récent, ou approbation dans FOG.");
+                    CheckFogRegistrationJoin();
+                    if (FogEnabled && Has(d.Domain))
+                    {
+                        CheckDomainName(d);
+                    }
+
                     break;
             }
 
@@ -93,7 +99,7 @@ public static partial class PresetValidator
                         "Supprimez ce fichier après l'installation.");
                 }
             }
-            else if (d.Mode == DomainJoinMode.Unattend)
+            else if (d.Mode == DomainJoinMode.Unattend && !JoinMovedToPostSetup)
             {
                 Warning(
                     "NTL-DOM-110",
@@ -102,7 +108,7 @@ public static partial class PresetValidator
                     "Utilisez un compte limité à la jonction, ou une jonction hors ligne ou après installation.");
             }
 
-            if (d.Mode == DomainJoinMode.PostSetup)
+            if (d.Mode == DomainJoinMode.PostSetup || JoinMovedToPostSetup)
             {
                 if (P.PostSetup?.WaitForNetwork == false)
                 {
@@ -126,7 +132,8 @@ public static partial class PresetValidator
                     "Utilisez un compte limité à la jonction.");
             }
 
-            if (!joins || d.Mode == DomainJoinMode.FogClient || d.Mode == DomainJoinMode.OfflineBlob)
+            // Avec FOG, domaine, unité et compte servent à la publication, à l'extension d'inscription et aux hôtes.
+            if (!joins || (d.Mode == DomainJoinMode.FogClient && !FogEnabled) || d.Mode == DomainJoinMode.OfflineBlob)
             {
                 var ignored = new List<string>();
                 if (d.Mode != DomainJoinMode.FogClient && d.Mode != DomainJoinMode.OfflineBlob && Has(d.Domain))
@@ -155,7 +162,38 @@ public static partial class PresetValidator
                 }
             }
 
+            if (d.CheckExistingAccount && d.Mode != DomainJoinMode.PostSetup && !JoinMovedToPostSetup)
+            {
+                Info("NTL-DOM-142", "domain.checkExistingAccount", "Vérification du compte existant : seulement pour une jonction après l'installation.");
+            }
+
             CheckLocalAdministrators(d, joins && d.Mode != DomainJoinMode.FogClient);
+        }
+
+        /// <summary>Un poste qui s'inscrit seul n'a dans FOG que ce que l'inscription lui donne.</summary>
+        private void CheckFogRegistrationJoin()
+        {
+            if (Fog is not { Enabled: true, Registration: { Enabled: true } registration })
+            {
+                return;
+            }
+
+            if (!Deployment.Fog.Registration.FogRegistrationPlugin.GivesDomain(P))
+            {
+                Warning(
+                    "NTL-DOM-140",
+                    "deployment.fog.registration.plugin.enabled",
+                    "FOG ne donne pas de domaine aux postes qui s'inscrivent seuls : ils ne seront pas joints.",
+                    "Activez l'extension d'inscription, avec le domaine, ou corrigez ensuite les hôtes : « Appliquer aux postes ».");
+            }
+
+            if (!registration.DeployImmediately)
+            {
+                Warning(
+                    "NTL-DOM-141",
+                    "deployment.fog.registration.deployImmediately",
+                    "Sans déploiement à l'inscription, le client FOG attend une approbation avant de joindre le poste.");
+            }
         }
 
         /// <summary>Un blob de jonction hors ligne ne vaut que pour un poste : déploiement en série et nom d'ordinateur.</summary>

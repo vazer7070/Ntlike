@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Registry;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Presets;
 
@@ -221,7 +222,13 @@ public sealed partial class FogPublishViewModel : FogSectionViewModel
         return await Task.Run(
             async () =>
             {
-                using var publisher = new FogPublisher(client, preset, inputs, Connection.Secrets, t => Connection.SignInAsync(preset.Deployment.Fog.Publish, t));
+                using var publisher = new FogPublisher(
+                    client,
+                    preset,
+                    inputs,
+                    Connection.Secrets,
+                    t => Connection.SignInAsync(preset.Deployment.Fog.Publish, t),
+                    t => FogConnector.OpenShellAsync(preset.Deployment.Fog, Connection.Secrets, Context.Services.GetService(typeof(IFogServerShellFactory)) as IFogServerShellFactory, t));
                 return apply
                     ? await publisher.PublishAsync(relay, token).ConfigureAwait(false)
                     : await publisher.PreviewAsync(relay, token).ConfigureAwait(false);

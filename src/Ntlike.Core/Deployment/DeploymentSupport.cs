@@ -1,4 +1,5 @@
 using Ntlike.Core.Dism;
+using Ntlike.Core.Domain;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -161,7 +162,7 @@ internal static class DeploymentSupport
         return HasSecret(unattend.AdministratorPassword)
             || unattend.LocalAccounts.Any(a => HasSecret(a.Password))
             || (unattend.AutoLogon.Enabled && HasSecret(unattend.AutoLogon.Password))
-            || (preset.Domain.Mode == DomainJoinMode.Unattend && HasSecret(preset.Domain.UnsecureJoin ? preset.Domain.MachinePassword : preset.Domain.Password))
+            || (DomainPlanner.EffectiveJoin(unattend, preset.Domain).Mode == DomainJoinMode.Unattend && HasSecret(preset.Domain.UnsecureJoin ? preset.Domain.MachinePassword : preset.Domain.Password))
             || (preset.Domain.Mode == DomainJoinMode.OfflineBlob && preset.Domain.BlobMethod == OfflineBlobMethod.Unattend);
     }
 

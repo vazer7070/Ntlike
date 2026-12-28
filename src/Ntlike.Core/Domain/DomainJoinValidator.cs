@@ -43,6 +43,8 @@ public static class DomainIssueCodes
     public const string BlobEncoding = "NTL-DOM-034";
     public const string RebootNotRequested = "NTL-DOM-035";
     public const string ModeUnknown = "NTL-DOM-036";
+    public const string JoinMoved = "NTL-DOM-037";
+    public const string AccountNotChecked = "NTL-DOM-038";
 }
 
 /// <summary>Compte ou groupe du domaine (<c>DOMAINE\Nom</c>, <c>nom@domaine</c> ou <c>Nom</c>).</summary>

@@ -4,6 +4,7 @@ using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Domain;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -133,21 +134,38 @@ public sealed partial class DomainSectionViewModel : SectionViewModel
 
     public IssueSlot RebootIssue { get; }
 
+    /// <summary>Ne joint pas le poste sous un nom qui appartient à un autre ordinateur.</summary>
+    public bool CheckExistingAccount
+    {
+        get => Domain.CheckExistingAccount;
+        set => Write(Domain.CheckExistingAccount, value, v => Domain.CheckExistingAccount = v);
+    }
+
     /// <summary>Comptes et groupes du domaine ajoutés aux administrateurs du poste.</summary>
     public StringListEditorViewModel Administrators { get; }
 
     public IssueSlot AdministratorsIssue { get; }
 
-    /// <summary>Un domaine est joint avec ses propres réglages (tous les modes sauf le client FOG, qui a les siens).</summary>
-    public bool HasDomain => Mode is DomainJoinMode.Unattend or DomainJoinMode.PostSetup or DomainJoinMode.OfflineBlob;
+    /// <summary>Jonction par le client FOG, avec des réglages que NTLike donne au serveur.</summary>
+    private bool GivesDomainToFog => Mode == DomainJoinMode.FogClient && Session.Preset.Deployment.Fog.Enabled;
+
+    /// <summary>Un domaine est joint avec les réglages du preset ; sans l'intégration FOG, le client FOG n'a que ceux de son serveur.</summary>
+    public bool HasDomain => Mode is DomainJoinMode.Unattend or DomainJoinMode.PostSetup or DomainJoinMode.OfflineBlob || GivesDomainToFog;
+
+    /// <summary>Le poste ajoute des comptes du domaine à ses administrateurs.</summary>
+    public bool HasAdministrators => HasDomain && Mode != DomainJoinMode.FogClient;
 
     public bool CanBeUnsecure => Mode == DomainJoinMode.Unattend;
 
-    public bool HasCredentials => Mode == DomainJoinMode.PostSetup || (Mode == DomainJoinMode.Unattend && !Domain.UnsecureJoin);
+    public bool HasCredentials => Mode == DomainJoinMode.PostSetup || GivesDomainToFog || (Mode == DomainJoinMode.Unattend && !Domain.UnsecureJoin);
 
     public bool IsOffline => Mode == DomainJoinMode.OfflineBlob;
 
-    public bool IsPostSetup => Mode == DomainJoinMode.PostSetup;
+    /// <summary>La jonction est faite après l'installation, par choix ou faute de connaître le nom plus tôt.</summary>
+    public bool IsPostSetup => DomainPlanner.EffectiveJoin(Options, Domain).Mode == DomainJoinMode.PostSetup;
+
+    /// <summary>Le nom du poste a changé : la jonction peut changer de moment.</summary>
+    internal void RefreshMoment() => OnPropertyChanged(nameof(IsPostSetup));
 
     /// <summary>La jonction passe par le fichier de réponses, qui est désactivé.</summary>
     public bool NeedsAnswerFile => !Options.Enabled && (Mode == DomainJoinMode.Unattend || (IsOffline && Domain.BlobMethod == OfflineBlobMethod.Unattend));
@@ -182,7 +200,7 @@ public sealed partial class DomainSectionViewModel : SectionViewModel
         DomainName.IsVisible = HasDomain;
 
         // Hors ligne, l'unité se choisit à la création du fichier ; une valeur du preset reste visible, avec sa remarque.
-        Unit.IsVisible = Mode is DomainJoinMode.Unattend or DomainJoinMode.PostSetup || (IsOffline && !string.IsNullOrWhiteSpace(Domain.OrganizationalUnit));
+        Unit.IsVisible = Mode is DomainJoinMode.Unattend or DomainJoinMode.PostSetup || GivesDomainToFog || (IsOffline && !string.IsNullOrWhiteSpace(Domain.OrganizationalUnit));
         MachinePassword.IsVisible = CanBeUnsecure && Domain.UnsecureJoin;
         OnPropertyChanged(string.Empty);
     }

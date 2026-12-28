@@ -2,6 +2,7 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Deployment.Wds;
@@ -76,6 +77,8 @@ public static class DeploymentPlanner
         var steps = new List<PlanStep>(network.Steps);
         steps.AddRange(FogArtifactsPlanner.CreateArtifacts(context, kit));
         steps.AddRange(FogModelDriversPlanner.CreateArtifacts(context));
+        steps.AddRange(FogWindowsHost.CreateArtifacts(context));
+        steps.AddRange(FogRegistrationPlugin.CreateArtifacts(context));
         steps.AddRange(PxePlanner.CreateArtifacts(context));
         var wds = WdsPlanner.CreateArtifacts(context, kit);
         steps.AddRange(wds.Steps);

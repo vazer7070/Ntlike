@@ -318,6 +318,97 @@ public class FogHostsTests
         Assert.Equal("Nouveau", Assert.Single(host.Connection.Lists.Snapins).Name);
     });
 
+    /// <summary>Un dock se marque et se rétablit depuis la fiche ; il reste à l'hôte.</summary>
+    [Fact]
+    public void DockOfAHost_IsIgnoredThenUsedAgain() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        var id = host.Site.AddHost("PC-01", "00:50:b6:00:00:01");
+        host.Site.Add("macaddressassociation", new() { ["hostID"] = id, ["mac"] = "a4:00:00:00:00:01", ["primary"] = false });
+        var page = await LoadAsync(host, 0);
+
+        var form = await EditAsync();
+        Assert.Contains("00:50:b6:00:00:01", form.Docks.Suggestions);
+        form.Docks.Text = "00:50:B6";
+        await form.SaveCommand.ExecuteAsync(null);
+        Assert.Null(form.Operation.Error);
+        var (dock, own) = (host.Site.All("macaddressassociation")[0], host.Site.All("macaddressassociation")[1]);
+        Assert.Equal(("1", "1", "0", "1"), (dock["imageIgnore"]!.ToString(), dock["clientIgnore"]!.ToString(), dock["primary"]!.ToString(), own["primary"]!.ToString()));
+
+        form = await EditAsync();
+        Assert.Equal("00:50:b6:00:00:01", form.Docks.Text);
+        form.Docks.Text = string.Empty;
+        await form.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(("0", "0"), (dock["imageIgnore"]!.ToString(), dock["clientIgnore"]!.ToString()));
+
+        form = await EditAsync();
+        form.Docks.Text = "00:50";
+        await form.SaveCommand.ExecuteAsync(null);
+        Assert.Contains("Adresse de dock invalide", form.Operation.Error, StringComparison.Ordinal);
+
+        async Task<FogHostFormViewModel> EditAsync()
+        {
+            page.Hosts.SelectedHost = page.Hosts.Hosts[0];
+            await page.Hosts.EditCommand.ExecuteAsync(null);
+            return Assert.IsType<FogHostFormViewModel>(page.Hosts.Panel);
+        }
+    });
+
+    /// <summary>Un poste que l'extension n'a pas pu nommer se voit en tête de liste, avec sa raison.</summary>
+    [Fact]
+    public void HostWithoutItsName_IsShownFirst() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        host.Site.AddHost("a40000000009", "a4:00:00:00:00:09");
+        host.Site.Named("host", "a40000000009")["description"] = "[NTLike] a renommer : nom UCA40000000009 deja pris. ";
+        var page = await LoadAsync(host, 2);
+        var first = page.Hosts.Hosts[0];
+        Assert.Equal(("a40000000009", "À renommer", true), (first.Name, first.State, first.NeedsAction));
+        Assert.Contains("deja pris", first.StateDetail, StringComparison.Ordinal);
+        Assert.Null(page.Hosts.Hosts[1].StateDetail);
+    });
+
+    // ----- Appliquer aux postes -----
+
+    [Fact]
+    public void PresetIsAppliedToTheHostsOfItsGroups_AfterTheirDifferencesAreShown() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        var (image, old) = (host.Site.AddImage("Win11"), host.Site.AddImage("Ancienne"));
+        var rooms = host.Site.AddGroup("Salles");
+        host.Site.AddHost("PC-01", "a4:00:00:00:00:01", null, old, rooms);
+        host.Site.AddHost("PC-02", "a4:00:00:00:00:02", null, image, rooms);
+        host.Site.AddHost("PC-03", "a4:00:00:00:00:03", null, old, rooms);
+        host.Site.AddHost("AILLEURS", "a4:00:00:00:00:04", null, old);
+        var page = await LoadAsync(host, 0);
+        Assert.False(page.Hosts.ApplyPresetCommand.CanExecute(null));
+
+        host.Host.Session.Preset.Name = "Win11";
+        page.Image.PublishNow.Groups.Text = "Salles";
+        page.Hosts.OnVisibleChanged(true);
+        await page.Hosts.ApplyPresetCommand.ExecuteAsync(null);
+        var panel = Assert.IsType<FogHostSyncViewModel>(page.Hosts.Panel);
+        Assert.Null(panel.Operation.Error);
+        Assert.Equal(["PC-01", "PC-03"], panel.Rows.Select(r => r.Name));
+        Assert.StartsWith("Image : ", panel.Rows[0].Changes, StringComparison.Ordinal);
+        Assert.Equal("2 à corriger, 1 conforme(s)", panel.Summary);
+        Assert.False(panel.CanRename);
+        Assert.Empty(host.Site.Writes);
+
+        // Seuls les hôtes cochés sont corrigés.
+        panel.Rows[1].IsChecked = false;
+        await panel.ApplyCommand.ExecuteAsync(null);
+        Assert.Equal((image.ToString(), old.ToString()), (host.Site.Named("host", "PC-01")["imageID"]!.ToString(), host.Site.Named("host", "PC-03")["imageID"]!.ToString()));
+        Assert.Equal(old.ToString(), host.Site.Named("host", "AILLEURS")["imageID"]!.ToString());
+        Assert.Equal(["Corrigé", "À corriger"], panel.Rows.Select(r => r.State));
+        Assert.Same(panel, page.Hosts.Panel);
+
+        // Un choix changé demande une nouvelle vérification.
+        panel.SendPassword = true;
+        Assert.Null(panel.Summary);
+        Assert.False(panel.ApplyCommand.CanExecute(null));
+    });
+
     // ----- Importation -----
 
     [Fact]

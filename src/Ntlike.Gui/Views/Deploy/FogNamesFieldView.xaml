@@ -14,7 +14,7 @@
     <ComboBox DockPanel.Dock="Right" Width="36" Margin="8,0,0,0" ItemsSource="{Binding Suggestions}" SelectedItem="{Binding Picked}"
               ToolTip="Ajouter depuis le serveur" AutomationProperties.Name="Ajouter depuis le serveur"
               Visibility="{Binding HasSuggestions, Converter={StaticResource BoolToVisibility}}" />
-    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Noms séparés par « ; »"
+    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Placeholder}"
              AutomationProperties.Name="{Binding Path=(deploy:FogField.Label), RelativeSource={RelativeSource Self}}" />
   </DockPanel>
 </UserControl>

@@ -22,6 +22,17 @@ internal sealed class UnattendScenarios : IGuiScenarioSource
         Tab("reponses-commandes", 4, DomainJoinMode.FogClient),
         Tab("reponses-xml", UnattendViewModel.FragmentsTab, DomainJoinMode.PostSetup),
         Tab("reponses-apercu", UnattendViewModel.PreviewTab, DomainJoinMode.Unattend),
+        new("reponses-nom", static (host, dism) =>
+        {
+            var preset = CreatePreset(DomainJoinMode.Unattend);
+            preset.Unattend.ComputerName = "UC{MAC:12}";
+            preset.Unattend.ComputerNameAddress = ComputerNameAddress.FogHost;
+            preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
+            preset.Unattend.ComputerNameIgnoredAddresses.AddRange(["00:50:B6", "A4:BB:6D"]);
+            preset.Domain.CheckExistingAccount = true;
+            host.Session.LoadPreset(preset, @"D:\Presets\postes-atelier.ntlike.json");
+            SampleImage.Mount(host, dism);
+        }),
         new("reponses-erreurs", static (host, dism) =>
         {
             var preset = new Preset();
@@ -31,6 +42,7 @@ internal sealed class UnattendScenarios : IGuiScenarioSource
             preset.Unattend.EditionIndex = 42;
             preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
             preset.Unattend.ComputerName = "POSTE DE L'ATELIER/{SERIAL}";
+            preset.Unattend.ComputerNameIgnoredAddresses.Add("dock");
             preset.Unattend.LocalAccounts.Add(new() { Name = "Poste/1", Password = SecretValue.FromPlain("x") });
             preset.Unattend.HidePasswords = false;
             preset.Unattend.DisableUac = true;

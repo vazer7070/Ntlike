@@ -213,6 +213,9 @@ public sealed partial class FogNamesFieldViewModel : ObservableObject
         _changed = changed ?? throw new ArgumentNullException(nameof(changed));
     }
 
+    /// <summary>Texte du champ vide.</summary>
+    public string Placeholder { get; init; } = "Noms séparés par « ; »";
+
     /// <summary>Noms du serveur qui ne sont pas encore choisis.</summary>
     public ObservableCollection<string> Suggestions { get; } = [];
 

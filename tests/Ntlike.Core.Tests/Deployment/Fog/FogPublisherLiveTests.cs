@@ -13,6 +13,7 @@ namespace Ntlike.Core.Tests.Deployment.Fog;
 /// s'appellent <c>np-…</c> et sont supprimés ; les réglages du serveur sont remis comme avant.
 /// <c>NTLIKE_FOG_WEB_USER</c> et <c>NTLIKE_FOG_WEB_PASSWORD</c> donnent un compte de l'interface web (facultatif).
 /// </summary>
+[Collection("Réglages du serveur FOG")]
 public sealed class FogPublisherLiveTests(ITestOutputHelper output) : IDisposable
 {
     private readonly TempDirectory _temp = new();
