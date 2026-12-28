@@ -67,6 +67,7 @@ public static partial class PresetValidator
                         "domain.mode",
                         "Le client FOG joint le poste avec le domaine indiqué sur son hôte dans FOG.",
                         "Seul un hôte approuvé reçoit les identifiants : déploiement FOG récent, ou approbation dans FOG.");
+                    CheckFogRegistrationJoin();
                     break;
             }
 
@@ -155,7 +156,38 @@ public static partial class PresetValidator
                 }
             }
 
+            if (d.CheckExistingAccount && d.Mode != DomainJoinMode.PostSetup && !JoinMovedToPostSetup)
+            {
+                Info("NTL-DOM-142", "domain.checkExistingAccount", "Vérification du compte existant : seulement pour une jonction après l'installation.");
+            }
+
             CheckLocalAdministrators(d, joins && d.Mode != DomainJoinMode.FogClient);
+        }
+
+        /// <summary>Un poste qui s'inscrit seul n'a dans FOG que ce que l'inscription lui donne.</summary>
+        private void CheckFogRegistrationJoin()
+        {
+            if (Fog is not { Enabled: true, Registration: { Enabled: true } registration })
+            {
+                return;
+            }
+
+            if (!Deployment.Fog.Registration.FogRegistrationPlugin.GivesDomain(P))
+            {
+                Warning(
+                    "NTL-DOM-140",
+                    "deployment.fog.registration.plugin.enabled",
+                    "FOG ne donne pas de domaine aux postes qui s'inscrivent seuls : ils ne seront pas joints.",
+                    "Activez l'extension d'inscription, avec le domaine, ou corrigez ensuite les hôtes : « Appliquer aux postes ».");
+            }
+
+            if (!registration.DeployImmediately)
+            {
+                Warning(
+                    "NTL-DOM-141",
+                    "deployment.fog.registration.deployImmediately",
+                    "Sans déploiement à l'inscription, le client FOG attend une approbation avant de joindre le poste.");
+            }
         }
 
         /// <summary>Un blob de jonction hors ligne ne vaut que pour un poste : déploiement en série et nom d'ordinateur.</summary>

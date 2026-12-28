@@ -36,6 +36,25 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["FOG-213 modèle vide"] = Error("NTL-FOG-213", Registration + "nameMask", p => Register(p).NameMask = " "),
         ["FOG-223 blocs disjoints"] = Error("NTL-FOG-223", Registration + "nameMask", p => Register(p).NameMask = "PC-**-**"),
         ["FOG-223 jeton Windows"] = Error("NTL-FOG-223", Registration + "nameMask", p => Register(p).NameMask = "UC{MAC:12}"),
+        ["FOG-040 extension sans SSH"] = Warning("NTL-FOG-040", "deployment.fog.ssh.enabled", p => Plugin(p)),
+        ["FOG-041 jetons mélangés"] = Error("NTL-FOG-041", Registration + "nameMask", p => { Plugin(p); p.Deployment.Fog.Registration.NameMask = "PC-{MAC:6}-**"; }),
+        ["FOG-041 nom trop long"] = Error("NTL-FOG-041", Registration + "nameMask", p => { Plugin(p); p.Deployment.Fog.Registration.NameMask = "SALLE{MAC:12}"; }),
+        ["FOG-042 noms différents"] = Warning("NTL-FOG-042", Registration + "nameMask", p =>
+        {
+            Plugin(p);
+            (p.Unattend.Enabled, p.Unattend.ComputerNameMode, p.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "PC-{SERIAL:8}");
+        }),
+        ["FOG-043 compte de FOG"] = Info("NTL-FOG-043", Publish + "activeDirectoryDefaults", p => { Plugin(p); FogJoin(p); }),
+        ["FOG-044 disque"] = Warning("NTL-FOG-044", Registration + "plugin.primaryDisk", p => Plugin(p).PrimaryDisk = "nvme0n1"),
+        ["FOG-045 dock partagé"] = Info("NTL-FOG-045", Registration + "smbiosIdentity", p => { Register(p); p.Unattend.ComputerNameIgnoredAddresses.Add("00:50:B6"); }),
+        ["DOM-140 inscription sans domaine"] = Warning("NTL-DOM-140", Registration + "plugin.enabled", p => { Register(p); FogJoin(p); }),
+        ["DOM-140 extension sans domaine"] = Warning("NTL-DOM-140", Registration + "plugin.enabled", p => { Plugin(p).JoinDomain = false; FogJoin(p); }),
+        ["DOM-141 sans déploiement"] = Warning("NTL-DOM-141", Registration + "deployImmediately", p => { Plugin(p); FogJoin(p); p.Deployment.Fog.Registration.DeployImmediately = false; }),
+        ["DOM-142 compte vérifié pour rien"] = Info("NTL-DOM-142", "domain.checkExistingAccount", p => { FogJoin(p); p.Domain.CheckExistingAccount = true; }),
+        ["UNATT-154 adresse ignorée"] = Error("NTL-UNATT-154", "unattend.computerNameIgnoredAddresses[1]", p => { p.Unattend.Enabled = true; p.Unattend.ComputerNameIgnoredAddresses.AddRange(["00-50-B6", "00:50"]); }),
+        ["UNATT-155 adresse de FOG sans FOG"] = Warning("NTL-UNATT-155", "unattend.computerNameAddress", p => FogNamed(p)),
+        ["UNATT-155 adresse de FOG sans SSH"] = Warning("NTL-UNATT-155", "deployment.fog.ssh.enabled", p => { Fog(p); FogNamed(p); }),
+        ["UNATT-156 sans modèle"] = Info("NTL-UNATT-156", "unattend.computerNameMode", p => { p.Unattend.Enabled = true; p.Unattend.ComputerNameFallback = ComputerNameFallback.None; }),
         ["FOG-214 caractère refusé"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "PC_***"),
         ["FOG-214 nom trop long"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "SALLE-INFORMATIQUE-**"),
         ["FOG-214 chiffres seuls"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "2026***"),
@@ -71,6 +90,25 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
     };
 
     private static RuleCase Error(string code, string path, Action<Preset> arrange) => new(code, IssueSeverity.Error, arrange, path);
+
+    private static RuleCase Info(string code, string path, Action<Preset> arrange) => new(code, IssueSeverity.Info, arrange, path);
+
+    /// <summary>Inscription complétée par l'extension, avec un nom de Windows.</summary>
+    private static FogRegistrationPluginOptions Plugin(Preset preset)
+    {
+        var registration = Register(preset);
+        registration.NameMask = "UC{MAC:12}";
+        registration.Plugin.Enabled = true;
+        return registration.Plugin;
+    }
+
+    private static void FogJoin(Preset preset) => (preset.Domain.Mode, preset.Domain.Domain) = (DomainJoinMode.FogClient, "corp.contoso.local");
+
+    private static void FogNamed(Preset preset)
+    {
+        (preset.Unattend.Enabled, preset.Unattend.ComputerNameMode, preset.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "UC{MAC:12}");
+        preset.Unattend.ComputerNameAddress = ComputerNameAddress.FogHost;
+    }
 
     private static RuleCase Warning(string code, string path, Action<Preset> arrange) => new(code, IssueSeverity.Warning, arrange, path);
 

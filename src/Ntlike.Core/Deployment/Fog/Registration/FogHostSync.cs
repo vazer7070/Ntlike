@@ -113,7 +113,7 @@ public sealed class FogHostSync(FogApiClient client, Preset preset, FogPublishIn
             throw new InvalidOperationException($"Aucun de ces groupes n'est sur le serveur : {string.Join(", ", names)}.");
         }
 
-        var imageName = inputs.ImageDefinition(preset).Name ?? preset.Name;
+        var imageName = inputs.ImageName(preset);
         var image = ids.Count == 0 ? null : (await client.FindImageByNameAsync(imageName, cancellationToken).ConfigureAwait(false))?.Id;
         var busy = ids.Count == 0 ? [] : (await client.ListActiveTasksAsync(cancellationToken).ConfigureAwait(false)).Select(t => t.HostId ?? 0).ToHashSet();
         var domain = GivesDomain && ids.Count > 0 ? await DomainAsync(cancellationToken).ConfigureAwait(false) : null;

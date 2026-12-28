@@ -260,6 +260,7 @@ public static partial class PresetValidator
         private void CheckComputerName(UnattendOptions u)
         {
             const string path = "unattend.computerName";
+            CheckComputerNameAddress(u);
             var name = u.ComputerName?.Trim();
             if (name == "*" && u.ComputerNameMode is ComputerNameMode.Fixed or ComputerNameMode.Pattern)
             {
@@ -355,6 +356,43 @@ public static partial class PresetValidator
 
                     CheckComputerNameCharacters(NameToken().Replace(name, string.Empty));
                     break;
+            }
+        }
+
+        /// <summary>Carte de référence, adresses ignorées et nom de repli d'un modèle.</summary>
+        private void CheckComputerNameAddress(UnattendOptions u)
+        {
+            foreach (var (index, entry) in Items(u.ComputerNameIgnoredAddresses))
+            {
+                if (NetworkAddress.Digits(entry) is not { Length: >= NetworkAddress.VendorLength })
+                {
+                    ErrorDetailed(
+                        "NTL-UNATT-154",
+                        $"unattend.computerNameIgnoredAddresses[{Number(index)}]",
+                        $"Adresse ignorée {Show(entry)} : adresse MAC ou préfixe de constructeur attendu.",
+                        "De 6 à 12 chiffres hexadécimaux, ex. « 00:50:B6 ».");
+                }
+            }
+
+            if (u.ComputerNameMode != ComputerNameMode.Pattern)
+            {
+                if (u.ComputerNameAddress != ComputerNameAddress.BuiltInWiredFirst || u.ComputerNameFallback != ComputerNameFallback.OtherIdentifier)
+                {
+                    InfoDetailed("NTL-UNATT-156", "unattend.computerNameMode", "Carte de référence et nom de repli : sans effet sans modèle de nom.");
+                }
+
+                return;
+            }
+
+            if (u.ComputerNameAddress == ComputerNameAddress.FogHost && P.Deployment?.Fog is not { Enabled: true, Ssh.Enabled: true })
+            {
+                WarningDetailed(
+                    "NTL-UNATT-155",
+                    FogEnabled ? "deployment.fog.ssh.enabled" : "unattend.computerNameAddress",
+                    FogEnabled
+                        ? "Sans accès SSH, le script qui donne au poste l'adresse de FOG est à installer à la main."
+                        : "L'adresse de l'hôte FOG ne sera pas connue du poste : l'intégration FOG est désactivée.",
+                    "Sans elle, le nom vient de la carte filaire intégrée.");
             }
         }
 

@@ -147,3 +147,36 @@ internal sealed class FogPluginServer(IFogServerShell shell, string? sudoPasswor
         }
     }
 }
+
+/// <summary>État de l'extension sur le serveur FOG.</summary>
+/// <param name="IsActive">Installée et activée dans FOG.</param>
+/// <param name="IsUpToDate">Même contenu que celui du preset.</param>
+/// <param name="Rules">Règles en place, une par preset publié (identifiant de son inscription).</param>
+public sealed record FogPluginStatus(bool IsActive, bool IsUpToDate, IReadOnlyList<string> Rules)
+{
+    /// <summary>État lu par SSH et par l'API, sans rien écrire.</summary>
+    /// <exception cref="FogServerShellException">Accès SSH refusé, ou compte sans droit root.</exception>
+    public static async Task<FogPluginStatus> ReadAsync(FogApiClient client, IFogServerShell shell, string? sudoPassword, FogRegistrationPlugin plugin, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plugin);
+        var installed = await new FogPluginServer(shell, sudoPassword).ReadAsync(cancellationToken).ConfigureAwait(false);
+        const string Folder = "config/rules/";
+        return new FogPluginStatus(
+            installed.Count > 0 && (await FogPluginServer.FindAsync(client, cancellationToken).ConfigureAwait(false))?.IsActive == true,
+            plugin.Hashes().All(h => installed.TryGetValue(h.Key, out var hash) && hash == h.Value),
+            [.. installed.Keys.Where(k => k.StartsWith(Folder, StringComparison.Ordinal)).Select(k => Path.GetFileNameWithoutExtension(k)).Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>Retire la règle du preset ; l'extension part, désactivée, avec la dernière règle.</summary>
+    /// <returns>Vrai si l'extension n'est plus sur le serveur.</returns>
+    public static async Task<bool> RemoveAsync(FogApiClient client, IFogServerShell shell, string? sudoPassword, string slug, CancellationToken cancellationToken = default)
+    {
+        var isGone = await new FogPluginServer(shell, sudoPassword).RemoveAsync(slug, cancellationToken).ConfigureAwait(false);
+        if (isGone)
+        {
+            await FogPluginServer.DeactivateAsync(client, cancellationToken).ConfigureAwait(false);
+        }
+
+        return isGone;
+    }
+}

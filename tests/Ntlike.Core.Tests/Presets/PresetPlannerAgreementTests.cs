@@ -49,6 +49,7 @@ public class PresetPlannerAgreementTests
         "NTL-DOM-109", "NTL-DOM-120",
         "NTL-DRV-020", "NTL-DRV-021", "NTL-DRV-022", "NTL-DRV-023", "NTL-DRV-024", "NTL-DRV-101", "NTL-DRV-104",
         "NTL-FILE-107",
+        "NTL-FOG-041",
         "NTL-FOG-110", "NTL-FOG-111", "NTL-FOG-113", "NTL-FOG-114", "NTL-FOG-115",
         "NTL-FOG-131", "NTL-FOG-133", "NTL-FOG-135", "NTL-FOG-136", "NTL-FOG-137", "NTL-FOG-138",
         "NTL-FOG-140", "NTL-FOG-141", "NTL-FOG-142", "NTL-FOG-145",
@@ -60,7 +61,7 @@ public class PresetPlannerAgreementTests
         "NTL-PXE-103", "NTL-PXE-104", "NTL-PXE-105", "NTL-PXE-106", "NTL-PXE-107", "NTL-PXE-108",
         "NTL-PXE-133", "NTL-PXE-134", "NTL-PXE-137",
         "NTL-REG-101",
-        "NTL-UNATT-106", "NTL-UNATT-112", "NTL-UNATT-124", "NTL-UNATT-132", "NTL-UNATT-138", "NTL-UNATT-139", "NTL-UNATT-141",
+        "NTL-UNATT-106", "NTL-UNATT-112", "NTL-UNATT-124", "NTL-UNATT-132", "NTL-UNATT-138", "NTL-UNATT-139", "NTL-UNATT-141", "NTL-UNATT-154",
         "NTL-UPD-022", "NTL-UPD-101",
         "NTL-VHD-102", "NTL-VHD-104",
     ];

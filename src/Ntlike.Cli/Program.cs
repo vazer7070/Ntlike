@@ -266,6 +266,10 @@ public static class Program
                     .WithDescription("Enregistre les hôtes d'un fichier CSV.")
                     .WithExample("fog", "hosts", "import", "postes.csv", "--preset", "poste.ntlike.json", "--what-if")
                     .WithExample("fog", "hosts", "import", "postes.csv", "--preset", "poste.ntlike.json", "--group", "\"Salle 12\"", "--update", "--yes");
+                hosts.AddCommand<FogHostSyncCommand>("sync")
+                    .WithDescription("Corrige les hôtes des groupes d'un preset : image, domaine, nom, docks.")
+                    .WithExample("fog", "hosts", "sync", "poste.ntlike.json", "--what-if")
+                    .WithExample("fog", "hosts", "sync", "poste.ntlike.json", "--rename", "--yes");
                 hosts.AddCommand<FogHostCreateCommand>("create")
                     .WithDescription("Enregistre un hôte.")
                     .WithExample("fog", "hosts", "create", "PC-001", "--mac", "AA-BB-CC-DD-EE-FF", "--image", "Win11", "--preset", "poste.ntlike.json");
@@ -341,6 +345,10 @@ public static class Program
                     .WithDescription("Supprime un profil d'inscription.")
                     .WithExample("fog", "registration", "delete", "salle12", "--preset", "poste.ntlike.json", "--yes");
             });
+            fog.AddCommand<FogPluginCommand>("plugin")
+                .WithDescription("Montre l'extension d'inscription du serveur FOG, ou retire la règle d'un preset (SSH).")
+                .WithExample("fog", "plugin", "poste.ntlike.json")
+                .WithExample("fog", "plugin", "poste.ntlike.json", "--remove", "--yes");
             fog.AddCommand<FogApiCommand>("api")
                 .WithDescription("Envoie une requête à l'API de FOG et affiche la réponse JSON.")
                 .WithExample("fog", "api", "get", "host", "--filter", "name=PC-001", "--preset", "poste.ntlike.json")

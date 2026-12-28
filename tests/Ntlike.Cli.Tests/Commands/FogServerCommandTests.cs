@@ -64,6 +64,16 @@ public sealed class FogServerCommandTests : IDisposable
     }
 
     [Fact]
+    public void Test_TellsWhatASharedDockWouldDo()
+    {
+        _server.On("GET system/info", """{"version":"1.8.1"}""").On("GET whoami", """{"name":"ntlike"}""")
+            .On("GET setting", """{"data":[{"id":1,"name":"FOG_HOST_IDENTIFY_SMBIOS","value":"log"}]}""");
+
+        Assert.Contains("FOG_HOST_IDENTIFY_SMBIOS=log : un ordinateur neuf sur un dock connu est pris pour l'hôte de ce dock.", _host.Run("fog", "test", PresetFile()).Output);
+        Assert.Contains("\"smbiosIdentity\": \"log\"", _host.Run("fog", "test", PresetFile(), "--json").Output);
+    }
+
+    [Fact]
     public void Test_WithoutToken_ChecksThePublicRouteOnly()
     {
         _server.On("GET system/info", """{"version":"1.8.1"}""");

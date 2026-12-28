@@ -205,6 +205,73 @@ public sealed class FogAdminCommandTests : IDisposable
     }
 
     [Fact]
+    public void HostSync_ShowsThenCorrectsTheHostsOfThePreset()
+    {
+        _server.On("GET group", """{"data":[{"id":3,"name":"Salle 12"}]}""").On("GET groupassociation", """{"data":[{"id":1,"groupID":3,"hostID":12},{"id":2,"groupID":3,"hostID":13}]}""")
+            .On("GET image", """{"data":[{"id":2,"name":"Win11"}]}""").On("GET task/current", """{"data":[]}""")
+            .On("GET host/12", """{"id":12,"name":"PC-001","imageID":2}""").On("GET host/13", """{"id":13,"name":"PC-002","imageID":9,"imagename":"Ancienne"}""")
+            .On("PUT host/13", """{"id":13}""");
+        var preset = SyncPreset();
+
+        var preview = _host.Run("fog", "hosts", "sync", preset, "--what-if");
+        Assert.True(preview.ExitCode == ExitCodes.Success, preview.All);
+        Assert.Contains("image : Ancienne → Win11", preview.Output);
+        Assert.Contains("1 hôte(s) conforme(s)", preview.Output);
+        Assert.DoesNotContain("PUT host/13", _server.Calls);
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("fog", "hosts", "sync", preset).ExitCode);
+
+        // FOG répond, mais sa fiche ne change pas : la correction est un échec.
+        var done = _host.Run("fog", "hosts", "sync", preset, "--yes", "--json");
+        Assert.Equal(ExitCodes.CompletedWithErrors, done.ExitCode);
+        using var document = JsonDocument.Parse(done.Output);
+        Assert.Equal(["unchanged", "failed"], document.RootElement.EnumerateArray().Select(r => r.GetProperty("state").GetString()!));
+        using var body = Body("PUT host/13");
+        Assert.Equal("""{"imageID":2}""", body.RootElement.GetRawText());
+
+        var unnamed = _host.Run("fog", "hosts", "sync", preset, "--rename", "--yes");
+        Assert.Equal(ExitCodes.ValidationFailed, unnamed.ExitCode);
+    }
+
+    [Fact]
+    public void Plugin_IsShownAndItsRuleRemoved()
+    {
+        _host.Services.AddSingleton<IFogShells>(new FakeFogShells());
+        _server.On("GET plugin", """{"data":[]}""");
+        var preset = SyncPreset();
+
+        var status = _host.Run("fog", "plugin", preset, "--host-key", FakeFogShells.HostKey);
+        Assert.True(status.ExitCode == ExitCodes.Success, status.All);
+        Assert.Contains("absente", status.Output);
+        var removed = _host.Run("fog", "plugin", preset, "--host-key", FakeFogShells.HostKey, "--remove", "--yes");
+        Assert.True(removed.ExitCode == ExitCodes.Success, removed.All);
+        Assert.Contains("Extension retirée", removed.Output);
+        Assert.Contains("\"upToDate\": false", _host.Run("fog", "plugin", preset, "--host-key", FakeFogShells.HostKey, "--json").Output);
+    }
+
+    [Fact]
+    public void HostEdit_IgnoresADock()
+    {
+        KnownHost().On("GET macaddressassociation", """{"data":[{"id":7,"hostID":12,"mac":"00:50:b6:00:00:01","primary":"0"}]}""");
+
+        var alone = Run("fog", "hosts", "edit", "PC-001", "--ignore-mac", "00-50-B6");
+        var invalid = Run("fog", "hosts", "edit", "PC-001", "--ignore-mac", "00-50");
+
+        Assert.Equal(ExitCodes.RemoteServiceFailed, alone.ExitCode);
+        Assert.Contains("seule adresse", alone.Errors);
+        Assert.Equal(ExitCodes.InvalidArguments, invalid.ExitCode);
+    }
+
+    private string SyncPreset()
+    {
+        var preset = new Core.Presets.Preset { Name = "Win11" };
+        var fog = preset.Deployment.Fog;
+        (fog.Enabled, fog.ServerUrl, fog.ApiToken) = (true, FakeFogServer.Url, Core.Security.SecretValue.FromPlain(TestPresets.FogToken));
+        fog.Publish.Groups.Add("Salle 12");
+        (fog.Ssh.Enabled, fog.Ssh.UserName, fog.Ssh.Password) = (true, "fogadmin", Core.Security.SecretValue.FromPlain("motdepasse-ssh"));
+        return _directory.Save(preset);
+    }
+
+    [Fact]
     public void HostImport_ShowsTheRenamedHost()
     {
         _server.On("GET host", """{"data":[{"id":12,"name":"PC-001","primac":"a4:bb:cc:01:02:03"}]}""").On("GET image", """{"data":[]}""")

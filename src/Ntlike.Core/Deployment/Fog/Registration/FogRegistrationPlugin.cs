@@ -164,7 +164,7 @@ public sealed class FogRegistrationPlugin
         }
 
         var directory = DeploymentLayout.FogRegistrationDirectory(context.Layout);
-        var plugin = FromPreset(preset, new FogPublishInputs().ImageDefinition(preset).Name);
+        var plugin = FromPreset(preset, new FogPublishInputs().ImageName(preset));
         yield return new PlanStep
         {
             Id = context.StepId("fog-registration"),

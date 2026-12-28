@@ -1705,6 +1705,28 @@
             "null"
           ]
         },
+        "computerNameAddress": {
+          "enum": [
+            "builtInWiredFirst",
+            "builtInWiredOnly",
+            "anyConnected",
+            "fogHost"
+          ],
+          "default": "builtInWiredFirst"
+        },
+        "computerNameIgnoredAddresses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "computerNameFallback": {
+          "enum": [
+            "otherIdentifier",
+            "none"
+          ],
+          "default": "otherIdentifier"
+        },
         "registeredOwner": {
           "type": [
             "string",
@@ -2169,6 +2191,10 @@
         "rebootAfterJoin": {
           "type": "boolean",
           "default": true
+        },
+        "checkExistingAccount": {
+          "type": "boolean",
+          "default": false
         },
         "localAdministrators": {
           "type": "array",
@@ -3314,6 +3340,51 @@
                   "type": [
                     "string",
                     "null"
+                  ]
+                },
+                "plugin": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "default": false
+                    },
+                    "images": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "joinDomain": {
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "enforce": {
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "primaryDisk": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "smbiosIdentity": {
+                  "enum": [
+                    "off",
+                    "log",
+                    "enforce",
+                    "register",
+                    null
                   ]
                 }
               },

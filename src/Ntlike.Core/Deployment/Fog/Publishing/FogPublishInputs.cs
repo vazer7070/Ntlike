@@ -71,6 +71,13 @@ public sealed class FogPublishInputs
     internal FogImageDefinition ImageDefinition(Preset preset) =>
         FogImageDefinition.FromOptions(preset.Deployment.Fog, preset.Name, Build, IsServer, OsId ?? (preset.System == PresetSystem.Linux ? FogOperatingSystems.Linux : null));
 
+    /// <summary>Nom de l'image du preset sur le serveur.</summary>
+    public string ImageName(Preset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        return ImageDefinition(preset).Name ?? preset.Name;
+    }
+
     /// <summary>Le système d'exploitation vient du preset ou de la construction, pas d'une supposition.</summary>
     internal bool KnowsOs(Preset preset) => preset.Deployment.Fog.OsId is not null || OsId is not null || Build is not null || IsServer || preset.System == PresetSystem.Linux;
 

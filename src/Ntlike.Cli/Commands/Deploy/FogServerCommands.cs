@@ -2,7 +2,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Presets;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -43,6 +45,9 @@ internal sealed record FogConnectionJson
     /// <summary>Vrai si le serveur a accepté le jeton.</summary>
     public required bool Authenticated { get; init; }
 
+    /// <summary>Réglage <c>FOG_HOST_IDENTIFY_SMBIOS</c> : un dock partagé confond-il deux ordinateurs ? Absent s'il n'est pas lisible.</summary>
+    public FogSmbiosIdentity? SmbiosIdentity { get; init; }
+
     /// <summary>Compte reconnu par le serveur, tel qu'il le décrit (jamais de jeton).</summary>
     public IReadOnlyDictionary<string, string>? Identity { get; init; }
 }
@@ -76,6 +81,7 @@ internal sealed class FogTestCommand(IAnsiConsole console, ErrorConsole errors, 
             FogLegacyTokenCredentials => FogAuthentication.LegacyTokens,
             _ => FogAuthentication.Bearer,
         };
+        var docks = info.Identity is null ? null : await ReadIdentityModeAsync(connection.Client, cancellationToken).ConfigureAwait(false);
         if (settings.Json)
         {
             Console.WriteJson(new FogConnectionJson
@@ -87,6 +93,7 @@ internal sealed class FogTestCommand(IAnsiConsole console, ErrorConsole errors, 
                 Certificate = connection.Certificate,
                 Authentication = authentication,
                 Authenticated = info.Identity is not null,
+                SmbiosIdentity = docks,
                 Identity = identity.Count == 0 ? null : identity,
             });
             return ExitCodes.Success;
@@ -109,6 +116,11 @@ internal sealed class FogTestCommand(IAnsiConsole console, ErrorConsole errors, 
             FogAuthentication.LegacyTokens => "jetons global et utilisateur acceptés",
             _ => "jeton porteur accepté",
         });
+        if (docks is { } mode)
+        {
+            table.AddTextRow("Docks", $"{FogDocks.IdentitySetting}={FogDocks.Value(mode)} : {FogDocks.Describe(mode)}");
+        }
+
         foreach (var (name, value) in identity)
         {
             table.AddTextRow("Identité : " + name, value);
@@ -116,6 +128,19 @@ internal sealed class FogTestCommand(IAnsiConsole console, ErrorConsole errors, 
 
         Console.WriteFull(table);
         return ExitCodes.Success;
+    }
+
+    /// <summary>Conduite de FOG derrière un dock ; null sur un ancien FOG, ou si le compte ne lit pas les réglages.</summary>
+    private static async Task<FogSmbiosIdentity?> ReadIdentityModeAsync(FogApiClient client, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await client.ListSettingsAsync(cancellationToken).ConfigureAwait(false)).TryGetValue(FogDocks.IdentitySetting, out var setting) ? FogDocks.Parse(setting.Value) : null;
+        }
+        catch (FogApiException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
