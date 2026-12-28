@@ -79,7 +79,6 @@ public sealed record ImageUpdates(string Image)
     public string? Error { get; init; }
 
     /// <summary>Révision que donne la mise à jour cumulative installée (<c>26100.<b>6584</b></c>).</summary>
-    [JsonIgnore]
     public int? Revision => Updates.Where(u => u.IsInstalled).Select(u => CbsIdentity.TryParse(u.Identity)?.Revision).Max();
 
     /// <summary>Lit une image montée ; un magasin illisible est dit dans <see cref="Error"/>.</summary>

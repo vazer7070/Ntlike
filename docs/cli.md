@@ -898,11 +898,19 @@ Affiche la place occupée par ce qui est gardé d'une construction à l'autre : 
 | `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
 | `--clear` | Supprime tout. |
 | `--older-than <JOURS>` | Avec `--clear` : ne supprime que ce qui date de plus de ce nombre de jours. |
-| `--json` | Sortie JSON : `workspace`, `size` et `freed` (`downloads`, `extracted`, `images`, `total`, en octets). |
+| `--json` | Sortie JSON (place occupée, place libérée). |
 
 ```powershell
 ntlike updates cache --clear --older-than 30
 ```
+
+Avec `--json` :
+
+| Propriété | Contenu |
+|---|---|
+| `workspace` | Espace de travail. |
+| `size` | Place occupée, en octets : `downloads`, `extracted`, `images`, `total`. |
+| `freed` | Avec `--clear` : place libérée, dans la même forme. |
 
 ## Packs de pilotes
 

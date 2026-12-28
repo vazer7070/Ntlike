@@ -45,6 +45,7 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<ILinuxCatalogs, FakeLinuxCatalogs>();
         services.AddSingleton<IUpdateCatalog>(UpdateCatalog);
         services.AddSingleton(new FileDownloader(new HttpClient(UpdateCatalog, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
+        services.AddSingleton(_ => new Ntlike.Core.Updates.PackageCache(Path.Combine(_packages.FullName, "extraits")));
         services.AddSingleton<IDriverPackCatalog>(DriverPacks);
         services.AddSingleton<IComputerIdentityReader>(DriverPacks);
         services.AddSingleton<FakeFogSite>();

@@ -152,6 +152,15 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         }
     }
 
+    /// <summary>Date du jour, pour la fin du support.</summary>
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
+
+    /// <summary>Support terminé de l'édition affichée ; null tant qu'il dure.</summary>
+    public string? SupportText => Target is { Support: { } support } target ? support.Describe(target.Release.Name, DateOnly.FromDateTime(Time.GetLocalNow().Date)) : null;
+
+    /// <summary>Ce que l'on peut encore intégrer.</summary>
+    public string? SupportAdvice => Target?.Support?.Advice;
+
     /// <summary>Texte d'une liste vide.</summary>
     public string? EmptyText =>
         IsLoading || Rows.Count > 0 || Error is not null ? null
@@ -202,6 +211,8 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     internal void SourceChanged()
     {
         OnPropertyChanged(nameof(EmptyText));
+        OnPropertyChanged(nameof(SupportText));
+        OnPropertyChanged(nameof(SupportAdvice));
         EnsureShown();
     }
 

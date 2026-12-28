@@ -29,6 +29,7 @@ public sealed class ImageUpdateReader(IDismService dism, IImageInventory invento
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(imageFile);
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        var open = 0;
         try
         {
             ImageUpdates? recovery = null;
@@ -43,7 +44,11 @@ public sealed class ImageUpdateReader(IDismService dism, IImageInventory invento
         }
         finally
         {
-            FileTree.Delete(folder);
+            // Une image que DISM n'a pas pu démonter garde son dossier : son contenu n'est pas à supprimer.
+            if (open == 0)
+            {
+                FileTree.Delete(folder);
+            }
         }
 
         async Task<ImageUpdates> ReadImageAsync(string file, int number, string name, string label, Func<string, Task>? inside)
@@ -52,6 +57,7 @@ public sealed class ImageUpdateReader(IDismService dism, IImageInventory invento
             var mount = Path.Combine(folder, name);
             Directory.CreateDirectory(mount);
             await dism.MountAsync(file, number, mount, readOnly: true, null, cancellationToken).ConfigureAwait(false);
+            open++;
             try
             {
                 var updates = await ImageUpdates.ReadAsync(label, mount, inventory, cancellationToken).ConfigureAwait(false);
@@ -65,6 +71,7 @@ public sealed class ImageUpdateReader(IDismService dism, IImageInventory invento
             finally
             {
                 await dism.UnmountAsync(mount, commit: false, null, CancellationToken.None).ConfigureAwait(false);
+                open--;
             }
         }
     }

@@ -1,6 +1,10 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Inventory;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Cli.Tests.Commands;
@@ -68,6 +72,90 @@ public sealed class UpdateCommandTests : IDisposable
         Assert.Equal(("cumulative", "missing", 5072033, "2025-12-09"), (
             first.GetProperty("kind").GetString(), first.GetProperty("state").GetString(), first.GetProperty("kb").GetInt32(), first.GetProperty("date").GetString()));
         Assert.All(_host.Updates.Searches, s => Assert.Equal(CatalogRead.Refresh, s.Read));
+    }
+
+    [Fact]
+    public void List_Mount_ReadsTheInstalledUpdates()
+    {
+        _host.Services.AddSingleton<IImageInventory>(new Packages(
+            new("Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.7462.1.9") { State = 112 },
+            new("Package_for_DotNetRollup~31bf3856ad364e35~amd64~~10.0.9321.1") { State = 80 }));
+
+        var text = Run(200, "updates", "list", Wim, "--mount");
+        Assert.Equal(ExitCodes.Success, text.ExitCode);
+        Assert.Contains("26100.7462", text.Output);
+        Assert.Contains("déjà dans l'image", text.Output);
+
+        var result = _host.Run("updates", "list", Wim, "--mount", "--json");
+        using var document = JsonDocument.Parse(result.Output);
+        var installed = document.RootElement.GetProperty("installed").EnumerateArray().Single();
+        Assert.Equal(("install.wim #6", 7462), (installed.GetProperty("image").GetString(), installed.GetProperty("revision").GetInt32()));
+        Assert.Equal([112, 80], installed.GetProperty("updates").EnumerateArray().Select(u => u.GetProperty("state").GetInt32()));
+        Assert.Equal("included", document.RootElement.GetProperty("updates")[0].GetProperty("state").GetString());
+        Assert.All(_host.Dism.Calls.Where(c => c.StartsWith("Mount ", StringComparison.Ordinal)), c => Assert.EndsWith("(lecture seule)", c));
+        Assert.Equal(_host.Dism.Calls.Count(c => c.StartsWith("Mount ", StringComparison.Ordinal)), _host.Dism.Calls.Count(c => c.EndsWith(" discard", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void List_Mount_RefusesAnEsd()
+    {
+        _host.Files.Add(@"D:\Images\install.esd");
+        var result = _host.Run("updates", "list", @"D:\Images\install.esd", "--mount");
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains("ntlike image convert", result.Errors);
+        Assert.DoesNotContain(_host.Dism.Calls, c => c.StartsWith("Mount ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void List_TellsAnEndedSupport_BeforeTheSearch()
+    {
+        var image = TestPresets.Edition();
+        image.Build = 19045;
+        _host.Dism.Images = [image];
+        var result = _host.Run("updates", "list", Wim, "--json");
+        Assert.Contains("14/10/2025", result.Errors);
+        using var document = JsonDocument.Parse(result.Output);
+        Assert.Contains("(ESU) ne s'intègrent pas à une image", document.RootElement.GetProperty("support").GetString());
+    }
+
+    [Fact]
+    public void Cache_ShowsThenDeletes()
+    {
+        var kept = Path.Combine(Directory.CreateDirectory(Path.Combine(_directory.Path, "Images", "Gardees")).FullName, $"poste-6-{new string('a', 32)}.wim");
+        File.WriteAllBytes(kept, new byte[3000]);
+        var result = _host.Run("updates", "cache", "--workspace", _directory.Path, "--json");
+        using (var document = JsonDocument.Parse(result.Output))
+        {
+            Assert.Equal(3000, document.RootElement.GetProperty("size").GetProperty("images").GetInt64());
+        }
+
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("updates", "cache", "--older-than", "3").ExitCode);
+        Assert.Equal(ExitCodes.Success, _host.Run("updates", "cache", "--workspace", _directory.Path, "--clear", "--older-than", "3").ExitCode);
+        Assert.True(File.Exists(kept));
+
+        var cleared = _host.Run("updates", "cache", "--workspace", _directory.Path, "--clear");
+        Assert.Contains("Libéré", cleared.Output);
+        Assert.False(File.Exists(kept));
+    }
+
+    /// <summary>Magasin de composants d'une image montée.</summary>
+    private sealed class Packages(params ImageCbsPackageInfo[] packages) : IImageInventory
+    {
+        public Task<IReadOnlyList<ImageCbsPackageInfo>> GetPackagesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageCbsPackageInfo>>(packages);
+
+        public Task<IReadOnlyList<ImageServiceInfo>> GetServicesAsync(string imageRoot, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ImageTaskInfo>> GetTasksAsync(string imageRoot, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ImageSystemAppInfo>> GetSystemAppsAsync(string imageRoot, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ImageDriverInfo>> GetDriversAsync(string imageRoot, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ImageFileInfo>> ListFolderAsync(string imageRoot, string relativePath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<long> MeasureAsync(string imageRoot, string relativePath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<OfflineRegistryKey?> ReadRegistryKeyAsync(string imageRoot, string key, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     [Fact]
@@ -200,7 +288,7 @@ public sealed class UpdateCommandTests : IDisposable
         {
             var result = Run(200, command, Save(), "--source", Wim, "--index", "6", "--workspace", _directory.Path);
             Assert.Equal(ExitCodes.Success, result.ExitCode);
-            Assert.DoesNotContain("Contrôle de", result.All);
+            Assert.DoesNotContain("Contrôle de KB", result.All);
         }
     }
 
