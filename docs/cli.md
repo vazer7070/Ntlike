@@ -490,6 +490,8 @@ repart de la première étape à faire. Si le preset, un de ses fichiers ou l'im
 et dit combien d'étapes finies sont refaites. Un secret changé n'est pas détecté. Le journal et le rapport de chaque
 construction sont dans le dossier `Constructions` de l'espace de travail.
 
+`--start-at` continue la dernière construction de ce preset et de cette source : son rapport garde les étapes d'avant, avec leurs échecs.
+
 ### `ntlike export-script`
 
 Exporte le plan en script Windows PowerShell 5.1 ou, pour une image Linux, en script bash (`.sh`) ou en script PowerShell qui le lance dans

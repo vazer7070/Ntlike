@@ -567,5 +567,9 @@ inventaires, le point de reprise et le rapport.
   de l'étape.
 - **Comptes** : un chemin sous `Users` ou `home` perd le nom du compte dans le rapport (`BuildReport.Anonymous`) ; le journal le garde.
 
-Limites : `--start-at` ne regarde pas le journal ; une construction dont le preset n'était pas enregistré ne se reprend que si le même
+- **Étape choisie** (`BuildJournal.StartingAt`, pour `StartAtStepId`) : la même construction continue dans son journal. Les étapes d'avant
+  gardent leur état, leurs lignes et leur empreinte ; une étape en échec qui n'est pas refaite laisse la construction « terminée avec des
+  erreurs ». Seules celles d'une image jamais enregistrée comptent comme non faites.
+
+Limites : une construction dont le preset n'était pas enregistré ne se reprend que si le même
 preset est ouvert.

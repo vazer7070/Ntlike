@@ -65,6 +65,31 @@ public sealed class ReportCommandTests : IDisposable
     }
 
     [Fact]
+    public void Starting_at_a_step_continues_the_report_of_the_same_build()
+    {
+        Assert.Equal(ExitCodes.Success, Build("Poste").ExitCode);
+        var before = Report();
+        var steps = before["steps"]!.AsArray();
+        var media = Journal()["steps"]!.AsArray().Select(s => (string)s!["id"]!).Last();
+
+        var again = Build("Poste", "--start-at", media);
+
+        Assert.Equal(ExitCodes.Success, again.ExitCode);
+        Assert.Single(List());
+        var after = Report();
+        Assert.Equal((string)before["id"]!, (string)after["id"]!);
+        Assert.Equal(steps.Select(s => (string)s!["state"]!), after["steps"]!.AsArray().Select(s => (string)s!["state"]!));
+        Assert.Equal(before["sections"]!.ToJsonString(), after["sections"]!.ToJsonString());
+        Assert.Equal(1, (int)after["resumed"]!);
+
+        // Un autre preset n'a rien à voir avec elle.
+        Assert.Equal(ExitCodes.Success, Build("Serveur", "--start-at", media).ExitCode);
+        Assert.Equal(2, List().Count);
+
+        JsonNode Report() => JsonNode.Parse(_host.Run("report", "show", "--json").Output)!;
+    }
+
+    [Fact]
     public void Resume_does_not_finish_the_build_of_another_preset()
     {
         Interrupt("Poste");
@@ -149,8 +174,8 @@ public sealed class ReportCommandTests : IDisposable
     private void Interrupt(string preset)
     {
         Assert.Equal(ExitCodes.Success, Build(preset).ExitCode);
-        var path = _host.Files.Files.Keys.Single(f => f.EndsWith(@"\journal.json", StringComparison.OrdinalIgnoreCase));
-        var journal = JsonNode.Parse(_host.Files.Files[path])!;
+        var path = JournalFile();
+        var journal = Journal();
         journal["state"] = "running";
         journal["processId"] = int.MaxValue;
         var steps = journal["steps"]!.AsArray();
@@ -161,6 +186,10 @@ public sealed class ReportCommandTests : IDisposable
 
         _host.Files.Files[path] = journal.ToJsonString();
     }
+
+    private string JournalFile() => _host.Files.Files.Keys.Single(f => f.EndsWith(@"\journal.json", StringComparison.OrdinalIgnoreCase));
+
+    private JsonNode Journal() => JsonNode.Parse(_host.Files.Files[JournalFile()])!;
 
     private JsonArray List() => JsonNode.Parse(_host.Run("report", "list", "--json").Output)!.AsArray();
 

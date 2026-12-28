@@ -414,6 +414,55 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         BuildJournal? Read() => Journals(world).List(Root).FirstOrDefault();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Starting_at_a_step_keeps_what_the_build_had_done(bool isCorrected)
+    {
+        // Un pilote refusé, puis l'ISO refaite seule : les pilotes manquent toujours.
+        var world = Create();
+        world.Failing.Add("pilote.inf");
+        var plan = Plan(new Choices());
+        await Run(world, plan, null);
+        var before = Journals(world).List(Root).Single();
+        Assert.Equal(BuildState.CompletedWithErrors, before.State);
+        var step = plan.Steps.Single(s => s.Id.Contains(isCorrected ? ":support:" : ":iso:", StringComparison.Ordinal)).Id;
+        if (isCorrected)
+        {
+            world.Failing.Clear();
+        }
+
+        var journal = BuildJournal.StartingAt(plan, step, before);
+        var result = await new PlanExecutor(world, world, world.Dism).ExecuteAsync(plan, new ExecutionOptions { StartAtStepId = step, Journal = journal, LogFile = Root + @"\Logs\deux.log" });
+
+        Assert.True(result.Completed, result.Error);
+        var after = Journals(world).List(Root).Single();
+        if (isCorrected)
+        {
+            Assert.Equal(BuildState.Succeeded, after.State);
+            return;
+        }
+
+        Assert.False(result.Success);
+        Assert.Equal((BuildState.CompletedWithErrors, before.Id), (after.State, after.Id));
+        Assert.Equal(before.Steps.Select(s => (s.Id, s.State, s.Error, s.Report.Count)), after.Steps.Select(s => (s.Id, s.State, s.Error, s.Report.Count)));
+        Assert.Single(after.Resumed);
+        Assert.Contains(Root + @"\Logs\deux.log", after.Logs);
+        Assert.Contains("échec", world.Files.ReadAllText(after.Report!), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Starting_after_an_image_that_was_never_saved_does_not_count_its_steps()
+    {
+        var (world, _) = await Stop(new Choices(), "fichiers");
+        var plan = Plan(new Choices());
+        var earlier = Journals(world).Interrupted(Root)!;
+
+        var journal = BuildJournal.StartingAt(plan, plan.Steps[^1].Id, earlier);
+
+        Assert.Equal(["support", "mount.verify"], journal.Steps.Where(s => s.IsFinished).Select(s => s.Id.Split(':')[1]));
+    }
+
     [Fact]
     public async Task A_corrected_step_after_a_failure_does_not_start_everything_again()
     {

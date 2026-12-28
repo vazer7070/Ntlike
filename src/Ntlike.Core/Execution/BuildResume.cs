@@ -281,8 +281,8 @@ public sealed class BuildResume
         /// </summary>
         private int? CompareSteps(int stopped)
         {
-            var known = Named(old.Steps).ToDictionary(p => p.Key, p => p.Step, StringComparer.Ordinal);
-            var now = Named(journal.Steps).ToList();
+            var known = BuildJournal.Named(old.Steps).ToDictionary(p => p.Key, p => p.Step, StringComparer.Ordinal);
+            var now = BuildJournal.Named(journal.Steps).ToList();
             foreach (var (key, step) in now)
             {
                 if (!known.Remove(key, out var before))
@@ -339,10 +339,6 @@ public sealed class BuildResume
                 (target.Warnings, target.Report, target.Inputs) = ([.. source.Warnings], [.. source.Report], [.. source.Inputs]);
             }
         }
-
-        private static IEnumerable<(string Key, JournalStep Step)> Named(IEnumerable<JournalStep> steps) => steps
-            .GroupBy(s => StepFingerprint.Name(s.Id), StringComparer.Ordinal)
-            .SelectMany(g => g.Select((s, i) => ($"{g.Key}#{i}", s)));
 
         private static string Label(JournalStep step) => step.Target is null || step.Title.Contains(step.Target, StringComparison.Ordinal) ? step.Title : $"{step.Title} ({step.Target})";
 

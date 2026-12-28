@@ -239,6 +239,78 @@ public sealed class BuildJournal
     [JsonIgnore]
     public bool CanResume => State is BuildState.Running or BuildState.Failed or BuildState.Cancelled && Format <= CurrentFormat;
 
+    /// <summary>Images que l'exécution précédente n'a pas pu démonter.</summary>
+    [JsonIgnore]
+    internal IReadOnlyList<JournalScope> Left { get; private set; } = [];
+
+    /// <summary>
+    /// Journal d'un plan commencé à une étape choisie (<see cref="ExecutionOptions.StartAtStepId"/>) : celles d'avant gardent ce que la
+    /// construction précédente en a fait, échecs compris, et leur empreinte d'alors.
+    /// </summary>
+    /// <param name="plan">Plan d'une construction.</param>
+    /// <param name="stepId">Première étape à faire.</param>
+    /// <param name="earlier">Construction dont les fichiers servent ; null si elle n'est pas connue.</param>
+    /// <param name="masker">Masque les secrets connus avant toute empreinte.</param>
+    public static BuildJournal StartingAt(BuildPlan plan, string stepId, BuildJournal? earlier, SecretMasker? masker = null)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(stepId);
+        var journal = For(plan, masker);
+        var start = PlanScopes.IndexOf(plan.Steps, stepId.Trim());
+        if (earlier is null or { State: BuildState.Abandoned } || earlier.Format > CurrentFormat || start < 0)
+        {
+            return journal;
+        }
+
+        start = PlanScopes.MountCheckOf(plan.Steps, start) is >= 0 and var check ? check : start;
+        var known = Named(earlier.Steps).ToDictionary(p => p.Key, p => p.Step, StringComparer.Ordinal);
+        foreach (var ((key, step), i) in Named(journal.Steps).ToList().Select(p => (p, journal.Steps.IndexOf(p.Step))).Where(p => p.Item2 < start))
+        {
+            if (known.TryGetValue(key, out var before) && (before.IsFinished || IsStop(before)))
+            {
+                journal.Steps[i] = new JournalStep
+                {
+                    Id = step.Id,
+                    Title = before.Title,
+                    Phase = step.Phase,
+                    Target = step.Target,
+                    Fingerprint = before.Fingerprint,
+                    State = before.IsFinished ? before.State : JournalStepState.Failed,
+                    Started = before.Started,
+                    Seconds = before.Seconds,
+                    Error = before.Error,
+                    Warnings = [.. before.Warnings],
+                    Report = [.. before.Report],
+                    Inputs = [.. before.Inputs],
+                };
+            }
+        }
+
+        if (earlier.OpenScopes is [var open, ..])
+        {
+            if (earlier.State != BuildState.Running)
+            {
+                journal.Left = earlier.OpenScopes;
+            }
+            else if (PlanScopes.IndexOf(plan.Steps, open.StepId) is >= 0 and var opening && opening < start && !PlanScopes.OpenScopesBefore(plan.Steps, start).Contains(plan.Steps[opening]))
+            {
+                // Image jamais enregistrée : ce qui y a été fait n'est nulle part.
+                BuildResume.Undo(journal, plan, opening);
+            }
+        }
+
+        journal.Logs.AddRange(earlier.Logs);
+        journal.Resumed.AddRange(earlier.Resumed);
+        (journal.Seconds, journal.KeptSeconds) = (earlier.Seconds, earlier.KeptSeconds);
+        journal.Sources = [.. journal.Sources.Select(s => earlier.Sources.FirstOrDefault(o => WinPath.EqualsPath(o.Path, s.Path)) ?? s)];
+        return journal;
+    }
+
+    /// <summary>Étapes avec un nom qui reste le même quand une autre s'ajoute au plan.</summary>
+    internal static IEnumerable<(string Key, JournalStep Step)> Named(IEnumerable<JournalStep> steps) => steps
+        .GroupBy(s => StepFingerprint.Name(s.Id), StringComparer.Ordinal)
+        .SelectMany(g => g.Select((s, i) => ($"{g.Key}#{i}", s)));
+
     /// <summary>Journal d'un plan qui n'a pas commencé.</summary>
     /// <param name="plan">Plan d'une construction (<see cref="BuildPlan.Contents"/> et <see cref="BuildPlan.Identity"/>).</param>
     /// <param name="masker">Masque les secrets connus avant toute empreinte.</param>

@@ -73,7 +73,7 @@ public sealed partial class PlanExecutor
             (_journals, _journalStart, _journalSeconds) = (new BuildJournals(Files), _owner.Clock(), journal.Seconds);
             (journal.State, journal.Error, journal.ErrorCode) = (BuildState.Running, null, null);
             (journal.ProcessId, journal.ProcessStarted) = BuildJournals.ThisProcess;
-            if (_options.Resume is not null)
+            if (_options.Resume is not null || journal.Steps.Exists(s => s.IsFinished))
             {
                 journal.Resumed.Add(_journalStart);
                 journal.KeptSeconds += Math.Round(journal.Steps.Where(s => s.IsFinished).Sum(s => s.Seconds), 1);
@@ -234,7 +234,7 @@ public sealed partial class PlanExecutor
         /// <summary>Images de cette construction que ni la remise en état ni le retour arrière n'ont pu démonter : la reprise ou l'abandon s'en chargera.</summary>
         private async Task<List<JournalScope>> StillMountedAsync()
         {
-            JournalScope[] closed = [.. _options.Resume?.Closed ?? [], .. _rolledBack.Select(ToJournal)];
+            JournalScope[] closed = [.. _options.Resume?.Closed ?? [], .. Journal!.Left, .. _rolledBack.Select(ToJournal)];
             if (!closed.Any(s => s.MountDirectory is not null) || _plan.System != PresetSystem.Windows)
             {
                 return [];

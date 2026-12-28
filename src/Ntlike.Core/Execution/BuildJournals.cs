@@ -93,6 +93,11 @@ public sealed class BuildJournals(IFileSystem files)
         return all.FirstOrDefault(IsInterrupted) ?? all.Take(1).FirstOrDefault(j => j.CanResume && j.State != BuildState.Running);
     }
 
+    /// <summary>Dernière construction de ce preset (nom ou fichier) depuis cette source, si elle ne travaille plus ; null sinon.</summary>
+    public BuildJournal? LastOf(string workspace, string preset, string? presetFile, string source) =>
+        List(workspace).FirstOrDefault(j => (string.Equals(j.Preset, preset, StringComparison.Ordinal) || (presetFile is not null && WinPath.EqualsPath(j.PresetFile, presetFile)))
+            && WinPath.EqualsPath(j.Sources.FirstOrDefault()?.Path, source)) is { } last && !IsRunning(last) ? last : null;
+
     /// <summary>
     /// Abandonne une construction : images démontées sans enregistrer, ruches déchargées, fichiers temporaires effacés. Si l'ordinateur ne
     /// peut pas être remis en état, elle reste à reprendre ou à abandonner.

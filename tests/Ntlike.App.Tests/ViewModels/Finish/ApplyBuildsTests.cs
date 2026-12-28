@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
@@ -121,6 +122,22 @@ public class ApplyBuildsTests
         await page.DeleteBuildCommand.ExecuteAsync(page.Builds.Single(b => b.Journal is not null));
         Assert.Null(Assert.Single(page.Builds).Journal);
         Assert.DoesNotContain(host.Files.Files.Keys, f => f.Contains(@"\Constructions\", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void Starting_at_a_step_keeps_the_journal_of_the_build() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var plan = (await BuildAsync(host)).Run!.Plan;
+        var service = host.Get<BuildService>();
+        var before = service.Journals.Read(plan.Layout.Root, plan.Identity!.Id)!;
+
+        var result = await service.ExecuteAsync(plan, new ExecutionOptions { StartAtStepId = plan.Steps[^1].Id });
+
+        Assert.True(result.Success, result.Error);
+        var after = service.Journals.Read(plan.Layout.Root, plan.Identity.Id)!;
+        Assert.Equal(before.Steps.Select(s => (s.State, s.Report.Count)), after.Steps.Select(s => (s.State, s.Report.Count)));
+        Assert.Single(after.Resumed);
     });
 
     [Fact]
