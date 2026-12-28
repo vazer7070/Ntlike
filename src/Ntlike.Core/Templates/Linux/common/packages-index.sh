@@ -8,7 +8,7 @@ ntl_packages_index() {
 }
 
 # ntl_packages_list : une ligne « nom<TAB>version<TAB>section ou dépôt<TAB>octets installés<TAB>résumé » par paquet, puis « =nom » pour ce qu'un
-# paquet fournit sous un autre nom. Les dépôts doivent avoir été lus. SUSE : voir ntl_index_rpm, sur la machine qui construit.
+# paquet fournit sous un autre nom et « =nom:architecture » pour ceux d'une autre architecture que l'image accepte. Les dépôts doivent avoir été lus. SUSE : voir ntl_index_rpm, sur la machine qui construit.
 ntl_packages_list() {
     case $NTL_FAMILY in
         debian) apt-cache dumpavail | ntl_list_debian "$(dpkg --print-architecture)" ;;
@@ -29,7 +29,7 @@ ntl_list_debian() {
                 printf "%s\t%s\t%s\t%.0f\t%s\n", name, version, section, size * 1024, summary
                 count = split(provides, names, /, */)
                 for (i = 1; i <= count; i++) { virtual = names[i]; sub(/[ (:].*/, "", virtual); if (virtual != "") print "=" virtual }
-            }
+            } else if (name != "") print "=" name ":" arch
             name = version = section = summary = provides = arch = ""; size = 0
         }
         /^$/ { flush(); next }
@@ -90,12 +90,15 @@ ntl_packages_verify() {
 
 # « demande<TAB>nom » pour ce qui désigne un seul paquet : ni groupe, ni tâche, ni motif, ni fichier.
 ntl_verify_names() {
-    local name plain
+    local name plain native=''
+    if [ "$NTL_FAMILY" = debian ]; then native=$(dpkg --print-architecture); fi
     while IFS= read -r name; do
         case $name in @* | /* | *^ | *[*?[]*) continue ;; esac
         plain=${name%%[=<>]*}
         case $NTL_FAMILY in
-            debian) plain=${plain%%/*} plain=${plain%%:*} ;;
+            debian)
+                plain=${plain%%/*}
+                case ${plain#*:} in "$plain" | any | all | native | "$native") plain=${plain%%:*} ;; esac ;;
             redhat) plain=${plain%%/*} ;;
             suse) case $plain in pattern:* | patch:* | product:*) continue ;; esac; plain=${plain##*:} ;;
             arch) plain=${plain##*/} ;;

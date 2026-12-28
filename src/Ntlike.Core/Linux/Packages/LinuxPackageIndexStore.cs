@@ -14,7 +14,7 @@ public sealed class LinuxPackageIndexStore(string folder)
     private const int MaxFiles = 20;
 
     /// <summary>Dernière liste lue : une vérification relancée à chaque modification ne la relit pas.</summary>
-    private (string Path, DateTime Date, bool IsPartial, LinuxPackageIndex Index)? _last;
+    private (string Path, DateTime Date, LinuxPackageIndex Index)? _last;
 
     private readonly Lock _sync = new();
 
@@ -25,14 +25,17 @@ public sealed class LinuxPackageIndexStore(string folder)
     public string Folder { get; } = folder;
 
     /// <summary>Nom de la liste : l'image (son contenu, et non son chemin) et tout ce que le preset change à ses dépôts.</summary>
-    public static string Key(LinuxImageInfo image, LinuxRepositoryOptions repositories)
+    public static string Key(LinuxImageInfo image, LinuxOptions options)
     {
         ArgumentNullException.ThrowIfNull(image);
-        ArgumentNullException.ThrowIfNull(repositories);
+        ArgumentNullException.ThrowIfNull(options);
+
+        // Sans système dans l'image, l'installation choisit aussi les dépôts du poste.
+        var install = image.HasRoot ? null : new object?[] { options.Install.Mirror, options.Install.Offline == true, options.Install.ThirdParty };
         var identity = JsonSerializer.Serialize(new object?[]
         {
             image.Kind.ToString(), image.Distribution, image.Version, image.Codename, image.Edition, image.Architecture, image.Date, image.Label,
-            image.Layers.Sum(l => l.Size), image.Disk?.Size, repositories,
+            image.Layers.Sum(l => l.Size), image.Disk?.Size, options.Repositories, install,
         });
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..32];
     }
@@ -42,8 +45,7 @@ public sealed class LinuxPackageIndexStore(string folder)
 
     /// <summary>Liste déjà lue, ou null ; un fichier abîmé est oublié.</summary>
     /// <param name="key">Nom (<see cref="Key"/>).</param>
-    /// <param name="isPartial">L'image n'a pas de système : la liste est celle du support.</param>
-    public LinuxPackageIndex? Find(string key, bool isPartial = false)
+    public LinuxPackageIndex? Find(string key)
     {
         var path = PathOf(key);
         try
@@ -51,7 +53,7 @@ public sealed class LinuxPackageIndexStore(string folder)
             var date = File.GetLastWriteTimeUtc(path);
             lock (_sync)
             {
-                if (_last is { } last && last.Path == path && last.Date == date && last.IsPartial == isPartial)
+                if (_last is { } last && last.Path == path && last.Date == date)
                 {
                     return last.Index;
                 }
@@ -60,12 +62,12 @@ public sealed class LinuxPackageIndexStore(string folder)
             LinuxPackageIndex index;
             using (var stream = File.OpenRead(path))
             {
-                index = LinuxPackageIndex.Read(stream, isPartial);
+                index = LinuxPackageIndex.Read(stream);
             }
 
             lock (_sync)
             {
-                _last = (path, date, isPartial, index);
+                _last = (path, date, index);
             }
 
             return index;
@@ -81,17 +83,17 @@ public sealed class LinuxPackageIndexStore(string folder)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentNullException.ThrowIfNull(preset);
-        return Find(Key(image, preset.Linux.Repositories), !image.HasRoot);
+        return Find(Key(image, preset.Linux));
     }
 
     /// <summary>Range une liste produite ailleurs et rend son contenu.</summary>
     /// <exception cref="InvalidDataException">Autre chose qu'une liste.</exception>
-    public LinuxPackageIndex Add(string key, string file, bool isPartial = false)
+    public LinuxPackageIndex Add(string key, string file)
     {
         LinuxPackageIndex index;
         using (var stream = File.OpenRead(file))
         {
-            index = LinuxPackageIndex.Read(stream, isPartial);
+            index = LinuxPackageIndex.Read(stream);
         }
 
         Directory.CreateDirectory(Folder);

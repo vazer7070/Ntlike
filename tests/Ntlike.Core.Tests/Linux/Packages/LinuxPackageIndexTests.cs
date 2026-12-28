@@ -81,7 +81,7 @@ public sealed class LinuxPackageIndexTests : IDisposable
 
         var file = Path.Combine(_directory, "lue");
         File.WriteAllBytes(file, Zip(List));
-        store.Add(LinuxPackageIndexStore.Key(image, preset.Linux.Repositories), file);
+        store.Add(LinuxPackageIndexStore.Key(image, preset.Linux), file);
 
         Assert.NotNull(store.Find(image, preset));
         Assert.False(File.Exists(file));

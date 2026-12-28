@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using Ntlike.Core.Linux.Packages.Databases;
 
 namespace Ntlike.Core.Linux.Packages;
 
@@ -15,8 +16,12 @@ public sealed record LinuxAvailablePackage(string Name, string Version, string S
 public sealed class LinuxPackageIndex
 {
     private const string Header = "#ntlike 1 ";
+    private static readonly string[] Architectures = ["amd64", "arm64", "armhf", "i386", "ppc64el", "riscv64", "s390x"];
     private readonly Dictionary<string, LinuxAvailablePackage> _byName;
     private readonly HashSet<string> _virtual;
+
+    /// <summary>Autres architectures dont les paquets sont dans la liste (« nom:i386 »).</summary>
+    private readonly HashSet<string> _foreign;
 
     public LinuxPackageIndex(IEnumerable<LinuxAvailablePackage> packages, IEnumerable<string>? provided = null, DateTimeOffset date = default)
     {
@@ -24,11 +29,16 @@ public sealed class LinuxPackageIndex
         _byName = new Dictionary<string, LinuxAvailablePackage>(StringComparer.Ordinal);
         foreach (var package in packages)
         {
-            _byName.TryAdd(package.Name, package);
+            // Un dépôt garde souvent les versions précédentes ; celui des mises à jour en porte une autre.
+            if (!_byName.TryGetValue(package.Name, out var known) || DebianVersion.Compare(package.Version, known.Version) > 0)
+            {
+                _byName[package.Name] = package;
+            }
         }
 
         Packages = [.. _byName.Values.OrderBy(p => p.Name, StringComparer.Ordinal)];
         _virtual = provided?.ToHashSet(StringComparer.Ordinal) ?? [];
+        _foreign = _virtual.Where(v => v.Contains(':', StringComparison.Ordinal)).Select(v => v[(v.LastIndexOf(':') + 1)..]).ToHashSet(StringComparer.Ordinal);
         Date = date;
     }
 
@@ -38,7 +48,7 @@ public sealed class LinuxPackageIndex
     /// <summary>Date de la lecture des dépôts.</summary>
     public DateTimeOffset Date { get; }
 
-    /// <summary>Paquets du support d'installation seulement : un nom absent n'est pas forcément inconnu du poste.</summary>
+    /// <summary>Un dépôt du poste manque à la liste, ou elle n'a que les paquets du support : un nom absent n'est pas forcément inconnu.</summary>
     public bool IsPartial { get; init; }
 
     public LinuxAvailablePackage? Find(string name) => _byName.GetValueOrDefault(name);
@@ -95,6 +105,13 @@ public sealed class LinuxPackageIndex
         var end = name.AsSpan().IndexOfAny("=<>");
         name = end > 0 ? name[..end].Trim() : name;
 
+        // Un paquet d'une autre architecture n'est dans la liste que si l'image l'accepte déjà.
+        if (name.Split(':') is [_, var arch] && arch is not ("any" or "all" or "native") && Architectures.Contains(arch) && !_foreign.Contains(arch)
+            || name[(name.LastIndexOf('.') + 1)..] is "i686")
+        {
+            return true;
+        }
+
         // « nom/suite », « dépôt/nom », « nom:architecture », « dépôt:nom », « pattern:nom ».
         if (name.StartsWith("pattern:", StringComparison.Ordinal) || Has(name) || name.Split('/', ':').Any(Has))
         {
@@ -132,13 +149,14 @@ public sealed class LinuxPackageIndex
 
     /// <summary>Lit une liste écrite par <c>ntl_index</c>, compressée par gzip.</summary>
     /// <exception cref="InvalidDataException">Autre chose qu'une liste, ou liste coupée.</exception>
-    public static LinuxPackageIndex Read(Stream stream, bool isPartial = false)
+    public static LinuxPackageIndex Read(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
         using var zip = new GZipStream(stream, CompressionMode.Decompress, leaveOpen: true);
         using var reader = new StreamReader(zip);
         if (reader.ReadLine() is not { } header || !header.StartsWith(Header, StringComparison.Ordinal)
-            || !DateTimeOffset.TryParse(header[Header.Length..], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
+            || header[Header.Length..].Split(' ') is not [var written, .. var marks]
+            || !DateTimeOffset.TryParse(written, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
         {
             throw new InvalidDataException("Liste de paquets illisible.");
         }
@@ -168,7 +186,7 @@ public sealed class LinuxPackageIndex
             }
         }
 
-        return new LinuxPackageIndex(packages, provided, date) { IsPartial = isPartial };
+        return new LinuxPackageIndex(packages, provided, date) { IsPartial = marks.Contains("partial") };
     }
 
     /// <summary>Nombre de fautes entre deux noms (lettre en trop, absente, changée, deux lettres échangées), ou <paramref name="limit"/> + 1 au-delà.</summary>
