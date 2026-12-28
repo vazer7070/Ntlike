@@ -137,6 +137,19 @@ public sealed class FogPublisherTests : IDisposable
         Assert.False((await PublishAsync()).HasChanges);
     }
 
+    /// <summary>FOG capture dans le groupe principal, et met d'abord une nouvelle image dans son premier groupe.</summary>
+    [Fact]
+    public async Task NewImage_HasTheRequestedStorageGroupAsItsMainOne()
+    {
+        Fog.StorageGroupId = 4;
+
+        Assert.Equal(Created, Assert.Single((await PublishAsync()).Items).Outcome);
+
+        var main = Assert.Single(_server.All("imageassociation"), a => a["primary"]!.ToString() is "true" or "1");
+        Assert.Equal(4, (int)main["storagegroupID"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
     [Fact]
     public async Task Snapin_IsSentAgainOnlyWhenItsFilesChange()
     {

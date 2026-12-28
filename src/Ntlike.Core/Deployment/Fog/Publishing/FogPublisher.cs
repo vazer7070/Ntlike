@@ -351,6 +351,11 @@ public sealed partial class FogPublisher : IDisposable
             if (existing?.Id is not { } id)
             {
                 Needs(FogClasses.Image, FogRight.Create);
+                if (Fog.StorageGroupId is not null)
+                {
+                    Needs(FogClasses.Image, FogRight.Edit);
+                }
+
                 if (!owner._inputs.KnowsOs(Preset))
                 {
                     draft.Notes.Add("système supposé : " + SystemName(definition.OsId));
@@ -374,7 +379,14 @@ public sealed partial class FogPublisher : IDisposable
                     throw new InvalidOperationException("FOG n'a pas renvoyé d'identifiant d'image valide.");
                 }
 
-                draft.Id = _imageId = created.Id;
+                draft.Id = created.Id;
+                if (Fog.StorageGroupId is { } storageGroup)
+                {
+                    // FOG met une nouvelle image dans son premier groupe, où la capture irait. Encore vide, elle peut en changer.
+                    await FogImageDestination.AttachAsync(Client, created.Id.Value, storageGroup, cancellationToken).ConfigureAwait(false);
+                }
+
+                _imageId = created.Id;
                 return;
             }
 

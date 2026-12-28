@@ -157,6 +157,16 @@ public sealed class FogCaptureTests
         Assert.DoesNotContain(server.Requests, r => r.Method != HttpMethod.Get && r.Body != "[]");
     }
 
+    [Fact]
+    public async Task Disabled_image_is_reported_before_the_build()
+    {
+        var context = new HostedContext(Server([4], existingHost: true, image: """{"id":7,"name":"Poste NTLike","osID":10,"isEnabled":0}"""));
+
+        await Action().CheckAsync(context, default);
+
+        Assert.Contains("L'image FOG « Poste NTLike » est désactivée.", context.Problems);
+    }
+
     /// <summary>FOG capture dans le groupe principal de l'image, et met d'abord une nouvelle image dans son groupe par défaut.</summary>
     [Theory]
     [InlineData(false)]

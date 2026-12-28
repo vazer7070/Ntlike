@@ -639,7 +639,7 @@ public sealed partial class FogApiClient : IDisposable
             ?? throw new FogPreconditionException(FogPreconditionReason.ImageNotFound, $"L'image FOG n° {imageId} est introuvable.");
         if (image.IsEnabled == false)
         {
-            throw new FogPreconditionException(FogPreconditionReason.ImageDisabled, $"L'image FOG « {image.Name} » est désactivée.");
+            throw new FogPreconditionException(FogPreconditionReason.ImageDisabled, DisabledImage(image.Name));
         }
 
         if (image.Protected == true && taskTypeId is FogTaskTypes.Capture or FogTaskTypes.CaptureDebug)
@@ -647,6 +647,8 @@ public sealed partial class FogApiClient : IDisposable
             Warn($"L'image FOG « {image.Name} » est protégée : une capture lancée par l'API la remplace quand même.");
         }
     }
+
+    internal static string DisabledImage(string? name) => $"L'image FOG « {name} » est désactivée.";
 
     // ----- Plomberie HTTP -----
 

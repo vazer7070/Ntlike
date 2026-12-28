@@ -59,6 +59,11 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             context.Fail(PublishFogImageAction.ProtectedImage(ImageName));
         }
 
+        if (image?.IsEnabled == false)
+        {
+            context.Fail(FogApiClient.DisabledImage(ImageName));
+        }
+
         if (mac is not null)
         {
             try
