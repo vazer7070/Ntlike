@@ -119,53 +119,6 @@ ntl_identity_language() {
     ntl_value "$file" '' LANG "LANG=$1"
 }
 
-# ntl_identity_language_packs LANGUE… : traductions des dépôts, pour ce qui est installé.
-ntl_identity_language_packs() {
-    local name code country pair package wanted=()
-    for name in "$@"; do
-        code=${name%%[_.@]*}
-        case ${code,,} in c | posix | '') continue ;; esac
-        pair=${name%%[.@]*} country=${pair,,}; country=${country//_/-}
-        case $NTL_FAMILY in
-            debian) wanted+=("locales ") ;;
-            redhat) wanted+=("glibc-langpack-$code " "langpacks-$pair langpacks-$code " "langpacks-core-$code ") ;;
-            suse) wanted+=("glibc-locale ") ;;
-        esac
-        case $NTL_FAMILY in
-            debian)
-                if [ "$NTL_ID" != debian ]; then
-                    wanted+=("language-pack-$code ")
-                    if [ -e /usr/bin/gnome-shell ]; then wanted+=("language-pack-gnome-$code "); fi
-                    if [ -e /usr/bin/plasmashell ]; then wanted+=("language-pack-kde-$code "); fi
-                fi
-                for package in firefox-esr:firefox-esr-l10n thunderbird:thunderbird-l10n thunderbird:thunderbird-locale libreoffice-common:libreoffice-l10n \
-                    libreoffice-common:libreoffice-help hunspell-en-us:hunspell manpages:manpages; do
-                    if [ -e "/var/lib/dpkg/info/${package%%:*}.list" ]; then wanted+=("${package#*:}-$country ${package#*:}-$code "); fi
-                done ;;
-            suse) zypper --non-interactive addlocale "$pair" || ntl_warn "Traductions non ajoutées : $pair" ;;
-            arch)
-                for package in firefox:firefox-i18n thunderbird:thunderbird-i18n libreoffice-fresh:libreoffice-fresh libreoffice-still:libreoffice-still hunspell:hunspell; do
-                    if pacman -Qq "${package%%:*}" >/dev/null 2>&1; then wanted+=("${package#*:}-$country ${package#*:}-$code "); fi
-                done ;;
-        esac
-    done
-    # Chaque entrée : des noms possibles, du plus précis au plus général ; le premier que les dépôts connaissent est pris.
-    if [ "$NTL_FAMILY" = debian ]; then apt-get -q update || true; elif [ "$NTL_FAMILY" = arch ]; then pacman -Sy >/dev/null || true; fi
-    local choice found=()
-    for choice in "${wanted[@]}"; do
-        for package in $choice; do
-            case $NTL_FAMILY in
-                debian) apt-cache show --no-all-versions "$package" >/dev/null 2>&1 || continue ;;
-                arch) pacman -Si "$package" >/dev/null 2>&1 || continue ;;
-                redhat) [ -n "$(dnf -q repoquery "$package" 2>/dev/null)" ] || rpm -q --quiet "$package" || continue ;;
-            esac
-            case " ${found[*]} " in *" $package "*) ;; *) found+=("$package") ;; esac
-            break
-        done
-    done
-    [ ${#found[@]} -eq 0 ] || ntl_setting_packages "${found[@]}"
-}
-
 # ntl_identity_keyboard DISPOSITION VARIANTE OPTIONS : une option vide garde celle du système.
 ntl_identity_keyboard() {
     local layout=$1 variant=$2 options=$3 file=/etc/default/keyboard text

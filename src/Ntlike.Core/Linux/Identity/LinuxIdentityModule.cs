@@ -139,22 +139,6 @@ public sealed partial class LinuxIdentityModule : LinuxModule
     {
         var identity = context.Options.Identity;
         List<string> languages = [.. new[] { identity.Language }.Concat(identity.Locales).OfType<string>().Where(l => l.Length > 0).Distinct(StringComparer.Ordinal)];
-        if (languages.Count > 0 && identity.LanguagePacks)
-        {
-            yield return new LinuxStep
-            {
-                Name = "language-packs",
-                Title = "Traductions",
-                Phase = PlanPhase.EnableFeatures,
-                Stage = LinuxStage.Install,
-                Lines = languages,
-                Body = "ntl_identity_language_packs \"$@\"",
-                Arguments = languages,
-                NeedsNetwork = true,
-                ContinueOnError = true,
-            };
-        }
-
         foreach (var step in Region(context, identity, languages).Concat(Accounts(context, identity)))
         {
             yield return step;

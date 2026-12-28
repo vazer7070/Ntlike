@@ -81,6 +81,28 @@ public class LinuxPackageModuleTests
     [Fact]
     public void An_empty_preset_changes_nothing() => Assert.Empty(Steps(_ => { }));
 
+    /// <summary>Les langues du système et celles des paquets font une seule étape ; seules, celles du système n'arrêtent pas la construction.</summary>
+    [Fact]
+    public void Translations_are_a_single_step()
+    {
+        var step = Assert.Single(Planned(l => (l.Identity.Language, l.Identity.Locales) = ("fr_FR.UTF-8", ["C.UTF-8", "de_DE.UTF-8", "fr_FR@euro"])));
+        Assert.Equal(("packages-languages", true), (step.Name, step.ContinueOnError));
+        Assert.Equal(["system", "fr_FR.UTF-8", "system", "de_DE.UTF-8"], step.Arguments);
+
+        step = Assert.Single(Planned(l =>
+        {
+            (l.Identity.Language, l.Identity.Locales) = ("fr_FR.UTF-8", ["de_DE.UTF-8"]);
+            l.Packages.Languages.AddRange(["fr-fr", "pt_BR"]);
+        }));
+        Assert.False(step.ContinueOnError);
+        Assert.Equal(["full", "fr-fr", "full", "pt_BR", "system", "de_DE.UTF-8"], step.Arguments);
+        Assert.Equal(["fr-fr", "pt_BR", "de_DE.UTF-8"], step.Lines);
+
+        Assert.Empty(Planned(l => (l.Identity.Language, l.Identity.LanguagePacks) = ("fr_FR.UTF-8", false)));
+
+        static List<LinuxStep> Planned(Action<LinuxOptions> change) => [.. LinuxPlans.Steps(new LinuxPackageModule(), change, LinuxSamples.UbuntuServer())];
+    }
+
     [Fact]
     public void Removals_carry_every_choice()
     {

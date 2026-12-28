@@ -269,6 +269,36 @@ public class LinuxPackageShellTests
             ntl_languages_install() { echo "$*"; }
             """;
 
-        Assert.Equal(expected is null ? "##ntlike warning Aucune traduction trouvée : pt_BR\n" : expected + "\n", Run(tools, $"ntl_languages_add {code}"));
+        Assert.Equal(expected is null ? "##ntlike warning Aucune traduction trouvée : pt_BR\n" : expected + "\n", Run(tools, $"ntl_languages_add full {code}"));
+    }
+
+    /// <summary>La langue du système apporte les traductions de ce qui est installé, sans dictionnaire ni avertissement quand il n'y en a pas.</summary>
+    [Theory]
+    [InlineData("debian", "", "locales language-pack-fr")]
+    [InlineData("debian", "manpages libreoffice-common", "locales language-pack-fr manpages-fr libreoffice-l10n-fr")]
+    [InlineData("suse", "", "glibc-locale")]
+    [InlineData("suse", "hunspell", "glibc-locale myspell-fr_FR")]
+    [InlineData("arch", "", "")]
+    [InlineData("arch", "hunspell firefox", "hunspell-fr firefox-i18n-fr")]
+    [InlineData("redhat", "", "langpacks-fr glibc-langpack-fr")]
+    public void Language_of_the_system_follows_what_is_installed(string family, string installed, string expected)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var tools = $$"""
+            NTL_FAMILY={{family}}
+            ntl_packages_refresh() { :; }
+            ntl_zypper() { :; }
+            ntl_has() { false; }
+            ntl_installed() { case " {{installed}} " in *" $1 "*) ;; *) false ;; esac; }
+            ntl_packages_known() { grep -xF -f <(ntl_lines locales language-pack-fr task-french hunspell-fr manpages-fr libreoffice-l10n-fr langpacks-fr glibc-langpack-fr glibc-locale myspell-fr_FR man-pages-fr firefox-i18n-fr) || true; }
+            ntl_languages_install() { echo "$*"; }
+            """;
+
+        Assert.Equal(expected.Length == 0 ? string.Empty : expected + "\n", Run(tools, "ntl_languages_add system fr_FR.UTF-8"));
+        Assert.Equal(family is "debian" ? "locales\n" : family is "suse" ? "glibc-locale\n" : string.Empty, Run(tools.Replace("installed() {", "installed() { false; return;", StringComparison.Ordinal), "ntl_languages_add system xx_XX"));
     }
 }

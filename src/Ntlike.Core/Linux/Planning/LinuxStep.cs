@@ -79,7 +79,7 @@ public enum LinuxStage
 }
 
 /// <summary>Modification du système installé, décrite par un module sans savoir où elle s'exécutera.</summary>
-public sealed class LinuxStep
+public sealed record LinuxStep
 {
     /// <summary>Nom stable, en minuscules (<c>packages-remove</c>) : identifiant d'étape et nom de fichier.</summary>
     public required string Name { get; init; }
@@ -142,4 +142,7 @@ public sealed class LinuxStep
 
     /// <summary>Nombre d'essais sur le poste, quand l'étape échoue.</summary>
     public int Attempts { get; init; } = 1;
+
+    /// <summary>Au premier démarrage, ne fait rien si la fin de l'installation l'a déjà faite.</summary>
+    internal bool SkipWhenInstalled { get; init; }
 }

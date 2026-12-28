@@ -16,7 +16,8 @@ export NTL_DIR NTL_TARGET NTL_MOMENT PATH=/usr/local/sbin:/usr/local/bin:/usr/sb
 maximum_restarts=@@RESTARTS@@ restart_when_done=@@RESTART@@
 export NTL_NETWORK_TIMEOUT=@@NETWORK@@
 
-# Une ligne par étape : NOM TITRE [stop] [network] [restart=always|requested] [timeout=MINUTES] [attempts=ESSAIS] [CONDITION=MOTIF…]
+# Une étape « installed » est passée quand install.sh a laissé ici le fichier du même nom : l'installation l'a faite.
+# Une ligne par étape : NOM TITRE [installed] [stop] [network] [restart=always|requested] [timeout=MINUTES] [attempts=ESSAIS] [CONDITION=MOTIF…]
 ntl_steps() {
     :
 @@STEPS@@
@@ -115,19 +116,21 @@ mask() {
 step() { if [ -n "$counting" ]; then total=$((total + 1)); else run_step "$@"; fi; }
 
 run_step() {
-    local name=$1 title=$2 log=$logs/$1.log stop='' network='' restart='' timeout=0 attempts=1 secrets=/dev/null conditions=()
+    local name=$1 title=$2 log=$logs/$1.log installed='' stop='' network='' restart='' timeout=0 attempts=1 secrets=/dev/null conditions=()
     local option reason message='' try=0 code=0 started=$SECONDS
     shift 2
     number=$((number + 1))
     if grep -q "^$name"$'\t' "$state/done"; then return 0; fi
     for option in "$@"; do
         case $option in
-            stop | network) printf -v "$option" 1 ;;
+            installed | stop | network) printf -v "$option" 1 ;;
             restart=* | timeout=* | attempts=*) printf -v "${option%%=*}" '%s' "${option#*=}" ;;
             *) conditions+=("$option") ;;
         esac
     done
-    if [ -n "$stop" ] && [ -e "$state/stopped" ]; then
+    if [ -n "$installed" ] && [ -e "$NTL_DIR/installed" ]; then
+        reason="déjà fait à l'installation"
+    elif [ -n "$stop" ] && [ -e "$state/stopped" ]; then
         reason='échec précédent'
     elif [ "${#conditions[@]}" -gt 0 ]; then
         reason=$(ntl_unmet "${conditions[@]}")

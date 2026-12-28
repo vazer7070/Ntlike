@@ -157,6 +157,39 @@ public sealed class LinuxWorkTests
         Assert.False(Directory.Exists(trial.In("/ntlike")));
     }
 
+    /// <summary>Ce que l'installation a déjà fait est passé et dit, sans attendre le réseau.</summary>
+    [Theory]
+    [InlineData(false, "fait")]
+    [InlineData(true, null)]
+    public void First_boot_steps_done_at_the_installation_are_skipped(bool isInstalled, string? expected)
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial();
+        var step = new LinuxStep { Name = "a", Title = "Étape", NeedsNetwork = isInstalled, SkipWhenInstalled = true, Body = "echo fait >>\"$TEMOIN\"" };
+        foreach (var file in LinuxPayload.Files(Context(new Preset { System = PresetSystem.Linux }), [step]).Where(f => f.Content is not null))
+        {
+            trial.WithFile("/ntlike/" + file.Path, file.Content!);
+        }
+
+        if (isInstalled)
+        {
+            trial.WithFile("/ntlike/installed", string.Empty);
+        }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (code, text) = LinuxMachine.Run(
+            $"TEMOIN={trial.In("/temoin")} NTL_MOMENT=firstboot NTL_HOLD=0 unshare --net --mount --propagation private -- bash {trial.In("/ntlike/run.sh")} {trial.In("/journaux")}");
+
+        Assert.True(code == 0, text);
+        Assert.Equal(expected, File.Exists(trial.In("/temoin")) ? File.ReadAllText(trial.In("/temoin")).Trim() : null);
+        Assert.Equal(isInstalled, text.Contains("[1/1] Étape : ignorée (déjà fait à l'installation)", StringComparison.Ordinal));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), text);
+    }
+
     private static LinuxPlanContext Context(Preset preset) => new(TestContexts.Create(preset, kind: null), Image);
 
     private sealed class Sample : LinuxModule

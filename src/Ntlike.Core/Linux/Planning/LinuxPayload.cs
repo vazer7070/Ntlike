@@ -71,6 +71,11 @@ public static class LinuxPayload
 
     private static IEnumerable<string> Options(LinuxStep step)
     {
+        if (step.SkipWhenInstalled)
+        {
+            yield return "installed";
+        }
+
         // Un logiciel ou un script de l'utilisateur en échec arrête ceux qui le suivent ; une modification de NTLike, jamais.
         if (step is { ContinueOnError: false, Stage: LinuxStage.Software or LinuxStage.Scripts })
         {

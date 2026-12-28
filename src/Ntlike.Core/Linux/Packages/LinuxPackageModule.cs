@@ -240,6 +240,20 @@ public sealed partial class LinuxPackageModule : LinuxModule
         }
     }
 
+    /// <summary>Langues du système à traduire, sauf celles que la liste des paquets demande déjà.</summary>
+    private static List<string> SystemLanguages(LinuxOptions options)
+    {
+        if (!options.Identity.LanguagePacks)
+        {
+            return [];
+        }
+
+        var known = options.Packages.Languages.Select(Code).Concat([string.Empty, "C", "POSIX"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. options.Identity.Locales.Prepend(options.Identity.Language ?? string.Empty).Where(l => known.Add(Code(l))).Select(l => l.Trim())];
+
+        static string Code(string? language) => (language ?? string.Empty).Trim().Split('.', '@')[0].Replace('-', '_');
+    }
+
     private static IEnumerable<LinuxStep> Additions(LinuxPlanContext context, LinuxPackageOptions options, IReadOnlyList<(LinuxInstallGroup? Group, bool IsFull)> groups)
     {
         var (family, distribution) = (context.Image.Family, context.Image.Distribution);
@@ -287,19 +301,25 @@ public sealed partial class LinuxPackageModule : LinuxModule
             };
         }
 
-        if (options.Languages.Count > 0)
+        var systemLanguages = SystemLanguages(context.Options);
+        if (options.Languages.Count + systemLanguages.Count > 0)
         {
+            var languages = new List<string>();
+            LinuxArguments.Add(languages, "full", options.Languages);
+            LinuxArguments.Add(languages, "system", systemLanguages);
             yield return new LinuxStep
             {
                 Name = "packages-languages",
                 Title = "Traductions",
                 Phase = PlanPhase.Software,
                 Stage = LinuxStage.Install,
-                Lines = options.Languages,
+                Lines = [.. options.Languages, .. systemLanguages],
                 Body = "ntl_languages_add \"$@\"",
-                Arguments = options.Languages,
+                Arguments = languages,
                 NeedsNetwork = true,
                 IsLongRunning = true,
+                // Celles du système sont ajoutées sans être demandées une à une : leur échec n'arrête pas la construction.
+                ContinueOnError = options.Languages.Count == 0,
             };
         }
 

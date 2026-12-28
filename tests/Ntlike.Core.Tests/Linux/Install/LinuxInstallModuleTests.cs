@@ -150,7 +150,7 @@ public sealed class LinuxInstallModuleTests
         Assert.Equal(main != profile, first.Contains(Useradd.Replace("'", "'\\''", StringComparison.Ordinal), StringComparison.Ordinal));
 
         // Compte, nom et script : une installation automatique a pu les faire.
-        Assert.Equal(main != profile ? 3 : 0, first.Split("if [ -e /var/lib/ntlike/installed ]; then exit 0; fi").Length - 1);
+        Assert.Equal(main != profile ? 3 : 0, first.Split('\n').Count(l => l.StartsWith("    step ", StringComparison.Ordinal) && l.Split(' ').Contains("installed")));
 
         // Sans système racine, l'installeur lance toujours les étapes du support.
         work = Collect(LinuxSamples.UbuntuLegacy(), Change);

@@ -450,19 +450,23 @@ ntl_exclude_arch() {
 
 # ---- Langues
 
-# ntl_languages_add CODE… : traductions de ce qui est installé, dictionnaires et polices.
+# ntl_languages_add GENRE LANGUE… : traductions de ce qui est installé ; « full » y ajoute dictionnaires et pages de manuel, « system » non.
 ntl_languages_add() {
-    local code short country pair work kind names name found=() told
+    local full code short country pair work kind names name found=() told
     ntl_packages_refresh
     work=$(mktemp -d)
-    for code in "$@"; do
-        code=${code%%[.@]*}; code=${code//-/_}
+    : >"$work/full"
+    while [ $# -gt 1 ]; do
+        full=''; [ "$1" != full ] || full=1
+        code=${2%%[.@]*}; code=${code//-/_}
+        shift 2
         short=${code%%_*}; short=${short,,}
         country=${code##*_}; country=${country,,}
         # Le chinois s'écrit de deux façons : sans pays, il est simplifié.
         case $short:$country in zh:zh | zh:hans) country=cn ;; zh:hant) country=tw ;; esac
         if [ "$country" = "$short" ] && [[ $code != *_* ]]; then country=''; fi
         pair=$short${country:+_${country^^}}
+        [ -z "$full" ] || printf '%s\n' "$pair" >>"$work/full"
         "ntl_languages_$NTL_FAMILY" | sed "s/^/$pair /" >>"$work/wanted"
         [ "$NTL_FAMILY" != suse ] || ntl_zypper addlocale "$pair" || ntl_warn "Traductions non ajoutées : $pair"
     done
@@ -485,7 +489,7 @@ ntl_languages_add() {
         told=''
         if [ "$NTL_FAMILY" = suse ]; then ! ntl_languages_known_suse "$pair" || told=1; fi
         [ -n "$told" ] || grep -qxF -- "$pair" "$work/translated" || ntl_warn "Aucune traduction trouvée : $pair"
-    done < <(cut -d ' ' -f 1 "$work/wanted" | sort -u)
+    done < <(sort -u "$work/full")
     rm -rf -- "${work:?}"
 }
 
@@ -513,11 +517,16 @@ ntl_languages_names() {
     done
 }
 
+# Un complément suit le logiciel installé ; « full » le prend dans tous les cas.
+ntl_languages_wants() { [ -n "$full" ] || ntl_installed "$1"; }
+
 ntl_languages_debian() {
     local name
+    echo 'word locales'
     ntl_languages_names text - language-pack
-    printf 'text'; for name in $(ntl_language_name "$short" "$country"); do printf ' task-%s' "$name"; done; echo
-    ntl_languages_names word - manpages hunspell
+    if [ -n "$full" ]; then printf 'text'; for name in $(ntl_language_name "$short" "$country"); do printf ' task-%s' "$name"; done; echo; fi
+    if ntl_languages_wants manpages; then ntl_languages_names word - manpages; fi
+    if ntl_languages_wants hunspell-en-us; then ntl_languages_names word - hunspell; fi
     if ntl_installed gnome-shell; then ntl_languages_names text - language-pack-gnome gnome-user-docs; fi
     if ntl_installed plasma-workspace; then ntl_languages_names text - language-pack-kde kde-l10n; fi
     if ntl_installed libreoffice-common; then ntl_languages_names text - libreoffice-l10n libreoffice-help; fi
@@ -534,13 +543,14 @@ ntl_languages_redhat() {
 }
 
 ntl_languages_suse() {
-    printf 'word myspell-%s myspell-%s hunspell-%s\n' "$pair" "$short" "$short"
+    echo 'word glibc-locale'
+    if ntl_languages_wants hunspell; then printf 'word myspell-%s myspell-%s hunspell-%s\n' "$pair" "$short" "$short"; fi
 }
 
 ntl_languages_arch() {
     local name
-    ntl_languages_names text _ man-pages
-    ntl_languages_names word _ hunspell
+    if ntl_languages_wants man-pages; then ntl_languages_names text _ man-pages; fi
+    if ntl_languages_wants hunspell; then ntl_languages_names word _ hunspell; fi
     for name in firefox thunderbird; do if ntl_installed "$name"; then ntl_languages_names text - "$name-i18n"; fi; done
     for name in libreoffice-fresh libreoffice-still; do if ntl_installed "$name"; then ntl_languages_names text - "$name"; fi; done
 }
