@@ -2,8 +2,8 @@
 # @@TITLE@@
 # @@HEADER@@
 # Usage : sudo bash @@FILE@@ [options]
-#   --list                      affiche les étapes sans rien exécuter
-#   --secrets DOSSIER           un fichier par secret demandé, nommé comme lui ; sans cette option, ils sont demandés
+#   --list                      affiche les étapes et les secrets demandés, sans rien exécuter
+#   --secrets DOSSIER           un fichier par secret, au nom donné par --list ; sans cette option, ils sont demandés
 #   --map 'ANCIEN=NOUVEAU'      remplace un dossier de l'ordinateur d'origine (ex. 'D:\ISO=/srv/iso') ; répétable
 #   --workspace DOSSIER         espace de travail et résultats ; par défaut @@WORKSPACE_HELP@@
 #   --work DOSSIER              dossier temporaire et cache ; par défaut /var/tmp/ntlike ; un dossier « ntlike » y est créé s'il a un autre nom
@@ -18,31 +18,107 @@ ntl_list() {
 @@LIST@@
 }
 
-# ntl_ask NOM [fichier] : secret demandé au lancement, ou lu dans le dossier de --secrets ; transmis aux étapes par leur entrée standard.
-# « fichier » : il a plusieurs lignes, le chemin d'un fichier qui le contient est demandé.
-ntl_ask() {
-    local value path=$NTL_SECRETS/$1
-    if [ -z "$NTL_SECRETS" ] && [ -n "${2:-}" ]; then IFS= read -r -p "Fichier de $1 : " path </dev/tty || return 1; fi
-    if [ -n "$NTL_SECRETS${2:-}" ]; then value=$(cat -- "$path") || return 1; else IFS= read -rs -p "$1 : " value </dev/tty || return 1; echo >/dev/tty; fi
-    printf -v "secret_$1" '%s' "$(printf '%s' "$value" | base64 -w0)"
+# Secrets : chacun dans secret_NUMÉRO, en base64 ; transmis aux étapes par leur entrée standard, jamais par une ligne de commande.
+declare -A NTL_GIVEN=()
+# Ceux de « --secrets - » : une ligne « NOM=base64 » chacun, sur l'entrée standard.
+ntl_given() {
+    local line
+    while IFS= read -r line; do
+        line=${line%$'\r'}
+        if [ -n "$line" ]; then NTL_GIVEN[${line%%=*}]=${line#*=}; fi
+    done
 }
 
-# ntl_send VARIABLE:SECRET…
+# ntl_need_secret NOM QUESTION [VARIABLE] : il pourra être lu ou demandé.
+ntl_need_secret() {
+    if [ -n "${3:-}" ] && [ -n "${!3:-}" ]; then return; fi
+    case $NTL_SECRETS in
+        -) [ -n "${NTL_GIVEN[$1]+x}" ] || ntl_missing "Secret absent : $2" ;;
+        '') { : </dev/tty; } 2>/dev/null || ntl_missing "Secret à donner : $2 (fichier $1 du dossier de --secrets${3:+, ou variable $3})" ;;
+        *) [ -r "$NTL_SECRETS/$1" ] || ntl_missing "Secret absent : $NTL_SECRETS/$1 ($2)" ;;
+    esac
+}
+
+# ntl_ask NUMÉRO NOM QUESTION ligne|texte|fichier [VARIABLE] : « texte » : il entre dans un fichier de configuration ; « fichier » : le chemin
+# d'un fichier qui le contient est demandé.
+ntl_ask() {
+    local id=$1 name=$2 label=$3 kind=$4 variable=${5:-} value path problem typed
+    while :; do
+        typed='' problem=''
+        if [ -n "$variable" ] && [ -n "${!variable:-}" ]; then
+            value=$(printf '%s' "${!variable}" | base64 -w0)
+        elif [ "$NTL_SECRETS" = - ]; then
+            value=${NTL_GIVEN[$name]}
+        elif [ -n "$NTL_SECRETS" ]; then
+            value=$(base64 -w0 -- "$NTL_SECRETS/$name") || return 1
+        elif [ "$kind" = fichier ]; then
+            typed=1
+            IFS= read -r -p "$label (fichier) : " path </dev/tty || return 1
+            value=$(base64 -w0 -- "$path") || continue
+        else
+            typed=1
+            IFS= read -rs -p "$label : " value </dev/tty || return 1
+            echo >/dev/tty
+            value=$(printf '%s' "$value" | base64 -w0)
+        fi
+        if [ "$kind" != fichier ]; then
+            value=$(printf '%s' "$value" | base64 -d)
+            if [ -n "$typed" ] && [ -z "$value" ]; then continue; fi
+            if [ "$kind" = texte ] && [[ $value == *[[:cntrl:]]* ]]; then problem='caractère de contrôle impossible'; fi
+            value=$(printf '%s' "$value" | base64 -w0)
+        fi
+        if [ -z "$problem" ]; then break; fi
+        printf '%s : %s\n' "$label" "$problem" >&2
+        if [ -z "$typed" ]; then return 1; fi
+    done
+    printf -v "secret_$id" '%s' "$value"
+}
+
+# ntl_value NUMÉRO
+ntl_value() { local -n encoded=secret_$1; printf '%s' "$encoded" | base64 -d; }
+
+# ntl_hash NUMÉRO : empreinte du mot de passe pour /etc/shadow, dans secret_NUMÉROh ; une empreinte est gardée telle quelle.
+ntl_hash() {
+    local value hash='^\$(5|6|7|y|gy|2[abxy])\$[./A-Za-z0-9$=,]+$'
+    value=$(ntl_value "$1")
+    if [ ${#value} -lt 40 ] || ! [[ $value =~ $hash ]]; then
+        # openssl ne lit que 256 octets.
+        if [ "$(printf '%s' "$value" | wc -c)" -gt 256 ]; then printf 'Mot de passe de plus de 256 octets.\n' >&2; return 1; fi
+        value=$(printf '%s\n' "$value" | openssl passwd -6 -stdin) || return 1
+    fi
+    printf -v "secret_${1}h" '%s' "$(printf '%s' "$value" | base64 -w0)"
+}
+
+# ntl_insert NUMÉRO [CARACTÈRE ÉCRITURE]… : le secret, comme l'écrit le format du fichier où il entre.
+ntl_insert() {
+    local value i letter
+    local -A written=()
+    value=$(ntl_value "$1")
+    shift
+    while [ $# -gt 0 ]; do written[_$1]=$2; shift 2; done
+    for ((i = 0; i < ${#value}; i++)); do letter=${value:i:1}; printf '%s' "${written[_$letter]-$letter}"; done
+}
+
+# ntl_compose NUMÉRO : texte qui contient des secrets.
+ntl_compose() { printf -v "secret_$1" '%s' "$("text_$1" | base64 -w0)"; }
+
+# ntl_read_secret NUMÉRO CHEMIN : contenu d'un fichier de l'ordinateur, que l'étape attend en base64.
+ntl_read_secret() {
+    local path
+    path=$(ntl_path "$2") && printf -v "secret_$1" '%s' "$(base64 -w0 -- "$path" | base64 -w0)"
+}
+
+# ntl_send VARIABLE:NUMÉRO… ; sans numéro : vide.
 ntl_send() {
     local pair
-    for pair in "$@"; do local -n value=secret_${pair#*:}; printf '%s=%s\n' "${pair%%:*}" "$value"; done
+    for pair in "$@"; do
+        printf '%s=' "${pair%%:*}"
+        if [ -n "${pair#*:}" ]; then local -n value=secret_${pair#*:}; printf '%s' "$value"; fi
+        printf '\n'
+    done
 }
 
-# ntl_ask_file NOM DESTINATION : fichier dont le contenu est secret ; son chemin est demandé, ou il est pris dans le dossier de --secrets.
-declare -A NTL_SECRET_FILES
-ntl_ask_file() {
-    local path
-    if [ -n "$NTL_SECRETS" ]; then path=$NTL_SECRETS/$1; else IFS= read -r -p "Fichier à écrire dans $2 ($1) : " path </dev/tty; fi
-    [ -r "$path" ] || { printf 'Fichier illisible : %s\n' "$path" >&2; return 1; }
-    NTL_SECRET_FILES[$1]=$path
-}
-
-# ntl_write_step_secrets CHEMIN VARIABLE:SECRET… : fichier des secrets d'une étape jointe à un support.
+# ntl_write_step_secrets CHEMIN VARIABLE:NUMÉRO… : fichier des secrets d'une étape jointe à un support.
 ntl_write_step_secrets() {
     local path=$1
     shift
@@ -51,8 +127,8 @@ ntl_write_step_secrets() {
     ntl_give "$path"
 }
 
-# ntl_write_secret NOM CHEMIN
-ntl_write_secret() { mkdir -p -- "$(dirname -- "$2")" && install -m 600 -- "${NTL_SECRET_FILES[$1]}" "$2" && ntl_give "$2"; }
+# ntl_write_secret NUMÉRO CHEMIN
+ntl_write_secret() { mkdir -p -- "$(dirname -- "$2")" && rm -f -- "$2" && (umask 077; ntl_value "$1" >"$2") && ntl_give "$2"; }
 
 # Ce qui manque est annoncé en une fois, avant la première étape.
 ntl_missing() { printf '%s\n' "$1" >&2; NTL_MISSING=1; }
@@ -60,7 +136,17 @@ ntl_need() { command -v "$1" >/dev/null || ntl_missing "Programme absent : $1"; 
 ntl_need_path() {
     local path
     path=$(ntl_path "$1")
-    [ -e "$path" ] || ntl_missing "Introuvable : $1 (option --map)"
+    [ -e "$path" ] || ntl_missing "Introuvable : $1 (option @@OPTION@@map)"
+}
+# Résultat dont le dossier est celui d'un ordinateur Windows : hors de WSL, il faut dire où le mettre.
+ntl_need_place() {
+    local path=${1//\\//} old
+    if [[ $(</proc/sys/kernel/osrelease) == *[Mm]icrosoft* ]]; then return; fi
+    while IFS=$'\t' read -r old _; do
+        old=${old//\\//} old=${old%/}
+        if [ "${path,,}" = "${old,,}" ] || [[ ${path,,} == "${old,,}"/* ]]; then return; fi
+    done <"$NTL_SHARE/maps"
+    ntl_missing "Chemin de Windows : $1 (option @@OPTION@@map)"
 }
 ntl_need_ntlike() {
     NTL_NTLIKE=${NTL_NTLIKE:-$(command -v ntlike || true)}
@@ -69,14 +155,25 @@ ntl_need_ntlike() {
     [ -f "$NTL_PRESET" ] || ntl_missing "Preset introuvable : $NTL_PRESET (option --preset)"
 }
 
-# ntl_ntlike COMMANDE… : opération que NTLike réalise lui-même (publication sur FOG…).
-ntl_ntlike() {
-    local preset=$NTL_PRESET workspace
-    workspace=$(ntl_path @@WORKSPACE@@) || return
+# ntl_ntlike [--no-yes] [VARIABLE:NUMÉRO…] -- COMMANDE… : opération que NTLike réalise lui-même (publication sur FOG…). Ses secrets passent par
+# l'environnement de ce seul appel.
+ntl_ntlike() (
+    preset=$NTL_PRESET yes=(--yes)
+    while [ "$1" != -- ]; do
+        if [ "$1" = --no-yes ]; then
+            yes=()
+        else
+            export "${1%%:*}=$(ntl_value "${1#*:}")"
+            case $NTL_NTLIKE in *.exe) export WSLENV="${WSLENV:+$WSLENV:}${1%%:*}" ;; esac
+        fi
+        shift
+    done
+    shift
+    workspace=$(ntl_path @@WORKSPACE@@) || exit
     # Dans WSL, le programme de Windows attend des chemins de Windows.
-    case $NTL_NTLIKE in *.exe) preset=$(wslpath -w "$preset") && workspace=$(wslpath -w "$workspace") || return ;; esac
-    "$NTL_NTLIKE" "$@" "$preset" --yes --workspace "$workspace" </dev/null
-}
+    case $NTL_NTLIKE in *.exe) preset=$(wslpath -w "$preset") && workspace=$(wslpath -w "$workspace") || exit ;; esac
+    "$NTL_NTLIKE" "$@" "$preset" "${yes[@]}" --workspace "$workspace" </dev/null
+)
 
 # ntl_translate FICHIER CHEMIN… : remplace dans un texte des chemins de l'ordinateur d'origine.
 ntl_translate() {
@@ -101,6 +198,7 @@ ntl_others() {
 
 # ntl_step NUMÉRO TITRE continuer|arreter
 ntl_step() {
+    if [ -n "$NTL_STEPS" ] && { [ $((10#$1)) -lt "${NTL_STEPS%-*}" ] || [ $((10#$1)) -gt "${NTL_STEPS#*-}" ]; }; then return 0; fi
     local line code=1 end="##ntlike end $RANDOM$RANDOM$RANDOM" shown='' full='' i
     printf '[%s/@@COUNT@@] %s\n' "$1" "$2"
     # Lu jusqu'à la marque de fin, pas jusqu'à la fin du tube : un démon laissé par l'étape la tiendrait ouverte.
@@ -142,22 +240,24 @@ ntl_main() {
     ntl_open
     ntl_files
     set +e
+    if [ "$NTL_SECRETS" = - ]; then ntl_given; fi
 @@CHECK@@
     [ -z "$NTL_MISSING" ] || exit 1
 @@RUN@@
     exit $((NTL_FAILED * 2))
 }
 
-NTL_SECRETS='' NTL_PRESET='' NTL_NTLIKE='' NTL_WORK=${NTLIKE_WORK:-/var/tmp/ntlike} NTL_WORKSPACE='' NTL_MAPS=()
+NTL_SECRETS='' NTL_STEPS='' NTL_PRESET='' NTL_NTLIKE='' NTL_WORK=${NTLIKE_WORK:-/var/tmp/ntlike} NTL_WORKSPACE='' NTL_MAPS=()
 inner=''
 options=()
 while [ $# -gt 0 ]; do
     case $1 in
         --list) ntl_list; exit 0 ;;
-        --secrets | --preset | --ntlike | --work | --workspace | --map | --inner)
+        --secrets | --preset | --ntlike | --work | --workspace | --map | --steps | --inner)
             [ $# -gt 1 ] || { printf 'Valeur absente : %s\n' "$1" >&2; exit 64; }
             case $1 in
                 --secrets) NTL_SECRETS=$2 ;;
+                --steps) [[ $2 =~ ^[0-9]+-[0-9]+$ ]] || { printf 'Forme attendue : --steps PREMIÈRE-DERNIÈRE\n' >&2; exit 64; }; NTL_STEPS=$2 ;;
                 --preset) NTL_PRESET=$2 ;;
                 --ntlike) NTL_NTLIKE=$2 ;;
                 --work) NTL_WORK=$2 ;;
@@ -176,6 +276,7 @@ workspace=@@WORKSPACE@@
 if [ -z "$NTL_WORKSPACE" ] && [[ $workspace == [A-Za-z]:* ]] && [[ $(</proc/sys/kernel/osrelease) != *[Mm]icrosoft* ]]; then NTL_WORKSPACE=$PWD/NTLike; fi
 if [ -n "$NTL_WORKSPACE" ]; then NTL_MAPS+=("$workspace=$(realpath -m -- "$NTL_WORKSPACE")"); fi
 
+@@TEXTS@@
 @@STEPS@@
 if [ -n "$inner" ]; then ntl_main "$inner"; fi
 [ "$(id -u)" = 0 ] || { echo 'Droits administrateur (root) nécessaires.' >&2; exit 77; }
@@ -197,5 +298,5 @@ trap 'if [ -f "$directory/pool/home" ]; then rmdir -- "$(<"$directory/pool/home"
 trap : INT TERM HUP
 unshare --mount --pid --fork --kill-child --mount-proc --propagation private -- bash "$0" --inner "$directory" "${options[@]}"
 code=$?
-[ "$code" -ne 0 ] || echo 'Terminé.'
+[ "$code" -ne 0 ] || [ -n "$NTL_STEPS" ] || echo 'Terminé.'
 exit "$code"

@@ -1,3 +1,4 @@
+using System.Text;
 using Ntlike.Core.Linux.Images;
 
 namespace Ntlike.Core.Linux.Install;
@@ -44,6 +45,24 @@ public sealed record LinuxVolume(LinuxVolumeKind Kind, string Mount, int? Megaby
         : Kind == LinuxVolumeKind.Swap ? "swap"
         : Mount is "/" or "" ? "root"
         : Mount.Trim('/').Replace('/', '-');
+
+    /// <summary>Octets d'une étiquette que ce système de fichiers accepte ; null sans limite utile. « mkfs.xfs » s'arrête au lieu de la couper.</summary>
+    public int? LabelLimit => FileSystem switch { "xfs" => 12, "ext2" or "ext3" or "ext4" or "jfs" => 16, "vfat" => 11, "swap" => 15, _ => null };
+
+    /// <summary>Étiquette du preset, coupée à cette limite ; null sans étiquette.</summary>
+    public string? Label
+    {
+        get
+        {
+            var label = Partition?.Label?.Trim() ?? string.Empty;
+            while (Encoding.UTF8.GetByteCount(label) > LabelLimit)
+            {
+                label = label[..^(label.Length > 1 && char.IsLowSurrogate(label[^1]) ? 2 : 1)].TrimEnd();
+            }
+
+            return label.Length > 0 ? label : null;
+        }
+    }
 }
 
 /// <summary>Disques et volumes que demande <c>linux.install</c> : un seul calcul pour les réponses de tous les installeurs et pour l'interface.</summary>
@@ -79,12 +98,38 @@ public sealed record LinuxStorage
     /// <summary>La disposition est celle que tout installeur sait faire seul : une racine sur un disque, en ext4, sans taille imposée.</summary>
     public bool IsPlain { get; init; }
 
+    /// <summary>« / » ou <c>/boot</c> que le chargeur de démarrage d'Anaconda ne lit pas : l'installation s'arrêterait. Null si tout convient.</summary>
+    internal LinuxVolume? Unreadable { get; init; }
+
     /// <summary>Taille minimale du disque principal, en Mo : la somme des tailles données et 5 Go pour ce qui prend le reste.</summary>
     public long MinimumMegabytes => Volumes.Where(v => v.Disk == 1).Sum(v => (long)(v.Megabytes ?? 5000));
 
     /// <param name="options">Réglages d'une installation.</param>
-    /// <param name="installer">Installeur : celui de Debian et ubiquity ne chiffrent que le groupe LVM, où tout volume à chiffrer va alors.</param>
-    public static LinuxStorage Of(LinuxInstallOptions options, LinuxInstaller installer = LinuxInstaller.None)
+    /// <param name="installer">Installeur : celui de Debian et ubiquity ne chiffrent que le groupe LVM, où tout volume à chiffrer va alors ; Anaconda veut parfois un <c>/boot</c>.</param>
+    /// <param name="distribution">Distribution de l'image, ou null.</param>
+    public static LinuxStorage Of(LinuxInstallOptions options, LinuxInstaller installer = LinuxInstaller.None, string? distribution = null)
+    {
+        var storage = Layout(options, installer);
+        if (installer != LinuxInstaller.Anaconda || options.Bootloader?.Trim() == "none" || (storage.Volumes.FirstOrDefault(v => v.Kind == LinuxVolumeKind.Boot) ?? storage.Volumes.FirstOrDefault(v => v.Mount == "/")) is not { } start || IsReadable(start))
+        {
+            return storage;
+        }
+
+        if (start.Kind == LinuxVolumeKind.Boot || options.BootMegabytes is not null)
+        {
+            return storage with { Unreadable = start };
+        }
+
+        var first = storage.Volumes.TakeWhile(v => v.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi).ToList();
+        return storage with { Volumes = [.. first, new LinuxVolume(LinuxVolumeKind.Boot, "/boot", DefaultBoot) { FileSystem = "ext4" }, .. storage.Volumes.Skip(first.Count)] };
+
+        // « stage2 » de la classe GRUB2 d'Anaconda : une partition, un RAID 1 ou un sous-volume btrfs, en clair. /boot est toujours en RAID 1.
+        bool IsReadable(LinuxVolume volume) => volume is { IsLogical: false, IsEncrypted: false }
+            && (volume.Kind == LinuxVolumeKind.Boot || storage.Raid is LinuxRaid.None or LinuxRaid.Raid1)
+            && (volume.FileSystem is "ext2" or "ext3" or "ext4" or "xfs" || (volume.FileSystem == "btrfs" && distribution != "rhel"));
+    }
+
+    private static LinuxStorage Layout(LinuxInstallOptions options, LinuxInstaller installer)
     {
         ArgumentNullException.ThrowIfNull(options);
         var isEncrypted = options.DiskPassphrase is { IsEmpty: false };

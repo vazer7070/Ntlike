@@ -84,6 +84,8 @@ yield return new LinuxStep
   sont donc ceux du système, sans préfixe. Une seule écriture sert aux trois.
 - Le corps est court : il appelle des fonctions de `Templates/Linux/common/<sujet>.sh`. Les données passent par `Arguments` ou `LinuxShell.Quote`, jamais par
   une concaténation. Les fichiers de l'ordinateur passent par `Inputs`, les secrets par `Secrets` (entrée standard, `ntl_secrets` en fait des variables).
+- Un chemin de l'ordinateur passe par `context.HostPath` : jetons remplacés, chemin relatif pris dans le dossier du preset. Une propriété qui en contient un
+  a sa ligne dans `PresetValidator.LinuxPaths.cs` (`NTL-PRESET-026` à `028`).
 - Une étape réussit deux fois de suite (idempotente) et ne suppose pas de réseau, sauf `NeedsNetwork`.
 - `LinuxStage.BasePackages` passe après la remise en ordre : une étape placée là ne compte plus sur aucun outil du système, pas même son gestionnaire de paquets.
 - `set -euo pipefail` est actif. Une fonction qui ne trouve pas sa cible appelle `ntl_warn` et continue ; une demande impossible à satisfaire appelle `ntl_fail`.
@@ -129,6 +131,8 @@ protocole (mots et marques en anglais) est décrit au début du fichier ; les é
   (`LinuxShell.Slug`) ; tout autre texte lu dans une image passe par `LinuxShell.Quote`.
 - Dossier de travail (`LinuxHostSettings.WorkFolder`) : toujours nommé « ntlike », dans celui qui est choisi s'il a un autre nom. Une seule construction à la fois
   s'en sert, script exporté compris (verrou). Le ménage ne retire que `session-n` et 12 chiffres hexadécimaux, `export.` et un numéro, et `cache`.
+- Fin d'une session : l'espace de noms rend « bye », puis le script efface son dossier de travail, plusieurs Go pour un poste de bureau. `StopTimeout` (20 s) ne
+  borne que l'attente de « bye » ; l'effacement va à son terme (`CleanAsync`, 10 minutes au plus), sinon le dossier reste jusqu'à la session suivante.
 - Couches (`ntl_open_layers`) : lues dans l'ISO à leur position, sans extraction ; un overlay reçoit les changements ; à la fermeture, les traces du travail sont
   effacées **dans la couche** et non dans la racine, où elles deviendraient des retraits.
 - ISO (`ntl_build_iso`) : refaite par xorriso à partir de l'original (fichier ou dossier extrait), avec les seuls fichiers changés ; démarrage repris à
@@ -213,11 +217,15 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   support de l'installeur monté, démonté ou servi par le réseau (`ntlike/.list`), puis lance `install.sh` dans le système installé.
 - Disques : `storage.sh` choisit et prépare sur le poste. Kickstart : `%pre` écrit la partie `part`. Agama : `inst.script` complète le profil avant `inst.auto`.
   AutoYaST : `pre-scripts` écrit `modified.xml`. archinstall : NTLike partitionne et monte, archinstall installe dans `/mnt` (`pre_mounted_config`).
+  `ntl_storage_clear` vide un ancien RAID avant de l'arrêter ; `ntl_storage_group` prend un autre nom si un disque non choisi porte déjà ce groupe LVM.
 - Chargeur de démarrage sur un autre disque : Anaconda exige que ce disque soit permis (`ignoredisk`) et porte `biosboot` ou, en UEFI, la partition EFI ; `%pre` les y met sans
   l'ajouter à `clearpart`. Agama : un `drive` de plus, `boot-disk`, sans rien à supprimer. AutoYaST : `boot_custom`.
+- SUSE Linux Enterprise 15 : le noyau et le système de base sont dans `Module-Basesystem`. `add_on_products` le prend à la source d'installation (`relurl://`), support, PXE ou miroir.
 - AutoYaST : `second_stage` est coupé, donc tout ce que YaST remet à cette étape (`do_online_update`, `final_reboot`) se fait dans les `chroot-scripts`. Le dernier,
   `ntlike-end.sh`, retire les copies du profil et attend une touche si `end` le demande.
 - archinstall n'active aucun écran de connexion de lui-même et s'arrête sur un nom qu'il ignore : `greeter` n'a que des noms connus de toutes ses versions depuis 3.0.9.
+  Il attend l'heure du réseau sans fin : `ntl_arch_time` l'attend une minute, puis lui passe `--skip-ntp`. Il ne connaît que les claviers de la console :
+  `ntl_arch_keyboard` écrit celui que donne `ntl_identity_keymap`, que l'initramfs copie pour la phrase de passe du disque.
 - Dépôt du support (`rpm.sh`, `RpmMediaPool`) : `ntlike/repo`, paquets et dépendances pris par `dnf` dans un système vide de la même version, index de `createrepo_c`.
 - `LiveRootMedia` (`FedoraLiveMedia`, `ArchisoMedia`) : le système entier est refait dans sa forme (squashfs, erofs, ext4 dans un squashfs) par
   `ntl_live_pack` ; son noyau et son initrd (dracut, mkinitcpio) suivent ceux du système (`ntl_live_kernel`) ; la somme et la signature d'archiso sont refaites ou retirées.
@@ -235,6 +243,9 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   `AnswerJson.Merge`, `AutoYastWriter.AddScripts`).
 - `PlanMedia` relit chaque fichier (`Validate`, `NTL-LINS-002`) : une erreur si NTLike l'a écrit, un avertissement si c'est celui de l'utilisateur.
 - `NTL-LINS-003` nomme les étapes de fin d'installation dont les secrets restent sur le support, et les scripts de première session dont l'image garde le secret (`LinuxStep.SecretNames`) ; `NTL-PXE-131` la remplace quand l'image est servie par le réseau.
+- Agama n'installe rien pour un fuseau, une langue ou un clavier qu'il ignore : `AgamaRegion` écrit ceux qu'il connaît (« UTC », « fr_FR.UTF-8 », la première
+  disposition), `ntl_profile_region` contrôle les deux derniers dans la session live, et l'étape « Nom, langue et heure » remet les valeurs du preset.
+- Anaconda s'arrête si son chargeur ne lit ni `/boot` ni « / » : `LinuxStorage.Of` ajoute alors `/boot` (LVM, RAID autre que 1, F2FS ; btrfs sur Red Hat).
 - Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
   montage de ses listes : une commande de fin les met toutes dans `fstab`.
 - Nom propre à un profil : le modèle voyage dans `NTL_HOST` jusqu'à `run.sh`, qui calcule le nom avant les étapes ; `/var/lib/ntlike/host` le garde pour le premier démarrage.
@@ -265,6 +276,14 @@ y est la même que celle du poste installé. Casper est essayé sur Xubuntu 20.0
 
 Les secrets d'une étape sont dans `secrets/NOM`, écrit par `LinuxSecretFile.Write`. Où que ce contenu soit copié, le script exporté reconnaît sa première ligne et
 demande chaque secret (`MOT_etape`), jamais le fichier.
+
+Un script exporté sans secrets part d'un second plan, fait par `DeferredSecretResolver` : chaque secret y est une marque, et l'exporteur en
+déduit ses questions (`ntl_ask`), ses empreintes (`ntl_hash`) et les textes à composer (`ntl_compose`), avec l'écriture que le format a donnée à la
+marque. Un module n'a rien à savoir de l'export, à trois conditions : résoudre un secret par `context.Secret` avec son chemin de preset, lire un
+fichier secret par `context.SecretFile`, ne pas découper ni transformer la valeur au moment du plan. Sinon l'export s'arrête en nommant
+`--sensitive-dir`. Un nouveau secret s'ajoute à `ExportedSecretsTests`. Une `HostedAction` déclare les siens dans `CommandSecrets` : le script les
+donne à ce seul appel de `ntlike`, en variables `NTLIKE_SECRET_…` (`PresetSecrets.EnvironmentVariable`). Le `.ps1` lance les parties bash
+(`--steps A-B`) et, entre elles, `ntlike` lui-même.
 
 Un fichier de réponses de l'utilisateur n'appelle pas `install.sh` : si une installation du menu en a un, ou si l'installation manuelle y reste, les étapes
 `Install` sont aussi au premier démarrage. Elles ne font rien quand l'installation a laissé `/var/lib/ntlike/installed`.

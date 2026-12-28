@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
@@ -8,8 +9,12 @@ using Ntlike.Core.Linux.Planning;
 namespace Ntlike.Core.Linux.Install;
 
 /// <summary>Kickstart : Fedora, RHEL et dérivées, depuis RHEL 8 et Fedora 30.</summary>
-public sealed class KickstartWriter : LinuxAnswerWriter
+public sealed partial class KickstartWriter : LinuxAnswerWriter
 {
+    /// <summary>Lignes qui donnent des paquets à l'installeur.</summary>
+    [GeneratedRegex(@"^\s*(rhsm|url|repo|cdrom|nfs|harddrive|hmc|liveimg|ostree\w+|%include)\b", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    private static partial Regex Packages();
+
     /// <summary>Nom d'ordinateur d'une installation supplémentaire, laissé aux étapes de NTLike.</summary>
     internal const string HostFile = "/tmp/ntlike-host";
 
@@ -88,9 +93,31 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             context.Error("NTL-LINS-140", "linux.install.fileSystem", $"L'installeur de Fedora et de Red Hat ne sait pas créer de volume {unknown}.");
         }
 
+        if (names.Contains("f2fs") && context.Image is { Distribution: not (null or "fedora") })
+        {
+            context.Warn("NTL-LINS-141", "linux.install.fileSystem", "F2FS absent du noyau de cette distribution : l'installation s'arrêtera.");
+        }
+
         if (names.Contains("btrfs") && context.Image is { Distribution: not (null or "fedora") } image && !(image.Distribution == "almalinux" && Major(image) >= 10))
         {
             context.Warn("NTL-LINS-141", "linux.install.fileSystem", "Btrfs absent du noyau de cette distribution : l'installation s'arrêtera.", "Red Hat Enterprise Linux et Rocky Linux l'ont retiré ; AlmaLinux le reprend depuis la version 10.");
+        }
+
+        if (LinuxStorage.Of(install, LinuxInstaller.Anaconda, context.Image?.Distribution).Unreadable is { } start)
+        {
+            context.Warn("NTL-LINS-144", start.Kind == LinuxVolumeKind.Boot ? "linux.install.partitions" : "linux.install.bootMegabytes", $"Le chargeur de démarrage ne lira pas « {start.Mount} » : l'installation s'arrêtera.", "Il faut une partition /boot en ext4 ou en xfs.");
+        }
+
+        if (install is { Layout: LinuxDiskLayout.Custom } && install.Partitions.Any(p => p.Keep && p.Mount?.Trim() == "/"))
+        {
+            context.Warn("NTL-LINS-146", "linux.install.partitions", "« / » gardée : l'installeur de Fedora et de Red Hat refuse une racine qui n'est pas vide.");
+        }
+
+        if (install.Offline != true && string.IsNullOrWhiteSpace(install.Mirror) && context.Image is { Distribution: "rhel" } red && !HasRepository(red) && !Packages().IsMatch(install.Extra ?? string.Empty))
+        {
+            context.Warn(
+                "NTL-LINS-145", "linux.install.mirror", "Cette image ne porte aucun paquet : Red Hat les donne après un enregistrement.",
+                "Donnez un miroir, l'ISO DVD, ou « rhsm --organization=… --activation-key=… » dans les lignes ajoutées.");
         }
 
         if (install.Offline == true && context.Image is { } media && !HasRepository(media))
@@ -179,7 +206,7 @@ public sealed class KickstartWriter : LinuxAnswerWriter
             var addresses = Values(link.Addresses);
             var (v4, v6) = (addresses.FirstOrDefault(a => !LinuxNetworkAddress.IsIpv6(a)), addresses.FirstOrDefault(LinuxNetworkAddress.IsIpv6));
             var gateways = Values(link.Gateways);
-            var parts = new List<string?> { "network", KickstartText.Option("device", link.Match) };
+            var parts = new List<string?> { "network", KickstartText.Option("device", LinuxAnswers.Mac(link.Match) ?? link.Match) };
             if (link.Dhcp || v4 is not null)
             {
                 parts.Add(link.Dhcp ? "--bootproto=dhcp" : "--bootproto=static");
@@ -281,6 +308,11 @@ public sealed class KickstartWriter : LinuxAnswerWriter
         if (before.Length + host.Length + storage.Length > 0)
         {
             text.Section("pre --interpreter=/bin/bash --log=/tmp/ntlike-pre.log", before + host + storage);
+        }
+
+        if (answers.AccountScript() is { } account)
+        {
+            text.Section("post --interpreter=/bin/bash", account);
         }
 
         if (answers.Install.Updates == true)

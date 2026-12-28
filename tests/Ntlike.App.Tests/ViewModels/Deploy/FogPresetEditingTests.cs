@@ -273,11 +273,16 @@ public class FogPresetEditingTests
 
     [Theory]
     [InlineData("PC-{SYSSERIAL}", 1, "PC-5CG1234XYZ")]
+    [InlineData("PC-***", 0, "PC-000")]
+    [InlineData("PC-***", 1, "PC-001")]
     [InlineData("PC-***", 7, "PC-007")]
+    [InlineData("PC-**-**", 1, "Modèle invalide")]
+    [InlineData("UC{MAC:12}", 1, "Modèle invalide")]
     [InlineData("A**B", 120, "A120B")]
     [InlineData("MAC", 1, "0A1B2C3D4E5F")]
     [InlineData("NOM-BEAUCOUP-TROP-LONG-*", 1, "0A1B2C3D4E5F")]
-    [InlineData("", 1, "0A1B2C3D4E5F")]
+    [InlineData("", 1, "Modèle invalide")]
+    [InlineData("PC-***", -1, "Modèle invalide")]
     public void NameMask_ShowsAnExample(string mask, int next, string expected)
     {
         using var host = new FogHost();

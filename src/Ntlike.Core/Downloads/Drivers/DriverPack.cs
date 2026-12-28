@@ -54,9 +54,21 @@ public sealed record DriverPack
     public bool IsSameArchive(DriverPack other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        return Address.Equals(other.Address, StringComparison.OrdinalIgnoreCase)
-            && (Sha256 ?? Sha1 ?? Md5) is var hash && (other.Sha256 ?? other.Sha1 ?? other.Md5) is var expected
-            && (hash is null || expected is null || hash.Equals(expected, StringComparison.OrdinalIgnoreCase));
+        // Une extraction sans empreinte ne peut pas confirmer une révision identifiée dans le catalogue.
+        if (!string.Equals(Sha256 ?? Sha1 ?? Md5, other.Sha256 ?? other.Sha1 ?? other.Md5, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // Sans empreinte, une adresse stable peut servir plusieurs versions successives.
+        if (!HasHash && (Size != other.Size || Date != other.Date || !string.Equals(Version, other.Version, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        // Le nom d'hôte est insensible à la casse, le chemin et les paramètres HTTP peuvent la distinguer.
+        return Address.Equals(other.Address, StringComparison.Ordinal) ||
+            (DownloadHttp.ParseAddress(Address) is { } uri && uri.Equals(DownloadHttp.ParseAddress(other.Address)));
     }
 
     /// <summary>« Dell Latitude 5450 », sans répéter le constructeur quand le modèle commence par lui.</summary>

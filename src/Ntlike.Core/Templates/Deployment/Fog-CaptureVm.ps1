@@ -11,7 +11,11 @@ $NtlSwitch = @@SWITCH@@
 $NtlMemoryMb = @@MEMORY@@
 $NtlNote = 'NTLike : capture FOG'
 
-function Get-NtlikeMachine { @(Get-VM -ErrorAction Stop | Where-Object { $_.Name -eq $NtlName }) | Select-Object -First 1 }
+function Get-NtlikeMachine {
+    $found = @(Get-VM -ErrorAction Stop | Where-Object { $_.Name -eq $NtlName })
+    if ($found.Count -gt 1) { throw "Plusieurs machines virtuelles portent le nom « $NtlName »." }
+    if ($found.Count -eq 1) { return $found[0] }
+}
 
 function Assert-NtlikeMachine {
     param($Vm)
@@ -76,10 +80,20 @@ function Test-NtlikeHyperV {
             Set-VMFirmware -VM $vm -EnableSecureBoot Off -BootOrder $adapter
             Write-Host "Machine virtuelle créée : $NtlName"
         }
-        'Start' { Start-VM -VM (Get-NtlikeMachine) }
+        'Start' {
+            $vm = Get-NtlikeMachine
+            Assert-NtlikeMachine $vm
+            if (-not $vm) { throw "Machine virtuelle de capture introuvable." }
+            Start-VM -VM $vm
+        }
         'State' {
             $vm = Get-NtlikeMachine
-            if ($vm) { Write-Output ('{0} {1}' -f (Get-VMNetworkAdapter -VM $vm).MacAddress, $vm.State) }
+            Assert-NtlikeMachine $vm
+            if ($vm) {
+                $adapters = @(Get-VMNetworkAdapter -VM $vm -ErrorAction Stop)
+                if ($adapters.Count -ne 1) { throw "La machine de capture doit avoir une seule carte réseau." }
+                Write-Output ('{0} {1}' -f $adapters[0].MacAddress, $vm.State)
+            }
         }
         'Remove' { Remove-NtlikeMachine }
     }

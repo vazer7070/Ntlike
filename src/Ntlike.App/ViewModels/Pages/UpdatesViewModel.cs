@@ -58,7 +58,8 @@ public sealed partial class UpdatesViewModel : PageViewModel
                 AnalyzeIfActive();
             }
 
-            if (e.PropertyName is nameof(ProjectSession.SourcePath) or nameof(ProjectSession.SelectedEdition))
+            if (e.PropertyName is nameof(ProjectSession.SourcePath) or nameof(ProjectSession.SelectedEdition)
+                or nameof(ProjectSession.Mounted) or nameof(ProjectSession.InstallImagePath))
             {
                 Online.SourceChanged();
             }
@@ -251,9 +252,17 @@ public sealed partial class UpdatesViewModel : PageViewModel
     /// <summary>Paquets téléchargés, avec leur type et leurs images.</summary>
     private void AddPackages(IReadOnlyList<UpdatePackage> packages)
     {
-        foreach (var model in packages.Where(p => !Options.Packages.Any(o => o is not null && WinPath.EqualsPath(o.Path, p.Path))))
+        foreach (var model in packages)
         {
-            Options.Packages.Add(model);
+            var existing = Options.Packages.FirstOrDefault(o => o is { Enabled: true } && o.Kind == model.Kind && WinPath.EqualsPath(o.Path, model.Path));
+            if (existing is null)
+            {
+                Options.Packages.Add(model);
+            }
+            else
+            {
+                existing.Targets |= model.Targets;
+            }
         }
 
         Load();

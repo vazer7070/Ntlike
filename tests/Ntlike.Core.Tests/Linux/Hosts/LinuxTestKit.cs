@@ -77,11 +77,22 @@ internal sealed class PrivateLinuxHost(string directory) : LinuxShellHost("Essai
     /// <summary>Le programme est déjà fini quand la session lui parle.</summary>
     public bool EndsEarly { get; set; }
 
+    /// <summary>Durée de l'effacement du dossier d'une session, en secondes ; une étape qui ne s'arrête pas n'a alors qu'une seconde.</summary>
+    public int? CleaningSeconds { get; set; }
+
     protected override Task<ILinuxTransport> ConnectAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(directory + "/run");
         LinuxMachine.DecoyOf(directory);
-        const string isolate = "mkdir -p /run/ntlike; mount --bind \"$0\" /run/ntlike; mount --bind \"$0/../resolv.conf\" /etc/resolv.conf || exit 70; exec /bin/bash \"$@\"";
+        const string isolate = "mkdir -p /run/ntlike; mount --bind \"$0\" /run/ntlike; mount --bind \"$0/../resolv.conf\" /etc/resolv.conf || exit 70; "
+            + "if [ -f \"$0/../rm\" ]; then export NTLIKE_STOP_DELAY=1; mount --bind \"$0/../rm\" /usr/bin/rm; fi; exec /bin/bash \"$@\"";
+        if (CleaningSeconds is { } seconds && !File.Exists(directory + "/rm"))
+        {
+            File.Copy("/usr/bin/rm", directory + "/rm.real");
+            File.WriteAllText(directory + "/rm", $"#!/bin/bash\nif [[ ${{*: -1}} =~ /session-n[0-9a-f]+$ ]]; then sleep {seconds}; fi\nexec {directory}/rm.real \"$@\"\n");
+            LinuxMachine.Run($"chmod 755 {directory}/rm {directory}/rm.real");
+        }
+
         string[] line = Instead is null
             ? ["--mount", "--propagation", "private", "--", "/bin/bash", "-c", isolate, directory + "/run", .. arguments]
             : ["--mount", "--", "/bin/bash", "-c", Instead];

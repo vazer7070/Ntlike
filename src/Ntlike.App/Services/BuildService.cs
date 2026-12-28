@@ -162,6 +162,8 @@ public sealed class BuildService
         var plan = await Task.Run(() => Build(online, effective, probe, isPreview: true), cancellationToken);
         if (preview)
         {
+            // Les questions du script sont affichées avec le plan : préparées ici, hors du fil de l'interface.
+            await Task.Run(() => OriginOf(plan)?.Script?.Value, cancellationToken);
             return plan;
         }
 
@@ -321,7 +323,7 @@ public sealed class BuildService
     {
         ArgumentNullException.ThrowIfNull(plan);
         return plan.System == PresetSystem.Linux
-            ? new BashScriptExporter().Export(plan)
+            ? new BashScriptExporter().Export(ForScript(plan, out var secrets), secrets: secrets)
             : new PowerShellScriptExporter().Export(plan, CompleteOptions(plan, options));
     }
 
@@ -333,13 +335,13 @@ public sealed class BuildService
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (IsWslScript(plan, path))
         {
-            File.WriteAllText(path, WslScriptExporter.Export(plan, Path.GetFileName(path)), WslScriptExporter.FileEncoding);
+            File.WriteAllText(path, WslScriptExporter.Export(ForScript(plan, out var secrets), Path.GetFileName(path), secrets), WslScriptExporter.FileEncoding);
             return;
         }
 
         if (plan.System == PresetSystem.Linux)
         {
-            File.WriteAllText(path, new BashScriptExporter().Export(plan, Path.GetFileName(path)), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(path, new BashScriptExporter().Export(ForScript(plan, out var secrets), Path.GetFileName(path), secrets), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             return;
         }
 
@@ -365,10 +367,45 @@ public sealed class BuildService
     private static bool IsWslScript(BuildPlan plan, string path) =>
         plan.System == PresetSystem.Linux && path.EndsWith(WslScriptExporter.FileExtension, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Plan à exporter en script Linux : d'un aperçu, celui où chaque secret est une question du script ; un plan aux secrets saisis reste
+    /// tel quel, et sert avec leurs fichiers.
+    /// </summary>
+    private static BuildPlan ForScript(BuildPlan plan, out DeferredSecretResolver? secrets)
+    {
+        secrets = null;
+        if (OriginOf(plan) is not { IsPreview: true, Script: { } script })
+        {
+            return plan;
+        }
+
+        BashScriptExporter.Compare(plan, script.Value.Plan);
+        secrets = script.Value.Secrets;
+        return script.Value.Plan;
+    }
+
     /// <summary>Fichiers sensibles que le script exporté (sans leur contenu) demandera à son lancement.</summary>
-    public static IReadOnlyList<SensitiveContentParameter> GetSensitiveParameters(BuildPlan plan) => plan is { System: PresetSystem.Linux }
-        ? [.. BashScriptExporter.Secrets(plan).Keys.Select(name => new SensitiveContentParameter(name, string.Empty, 0, name, name, false))]
-        : PowerShellScriptExporter.GetSensitiveParameters(plan);
+    public static IReadOnlyList<SensitiveContentParameter> GetSensitiveParameters(BuildPlan plan)
+    {
+        if (plan is not { System: PresetSystem.Linux })
+        {
+            return PowerShellScriptExporter.GetSensitiveParameters(plan);
+        }
+
+        if (OriginOf(plan) is { IsPreview: true, Script: { } script })
+        {
+            try
+            {
+                return [.. BashScriptExporter.Questions(script.Value.Plan, script.Value.Secrets).Select(q => new SensitiveContentParameter(q.Name, string.Empty, 0, q.Label, q.Name, false))];
+            }
+            catch (NotSupportedException)
+            {
+                // L'export le dira ; les secrets restent à choisir dans un dossier.
+            }
+        }
+
+        return [.. BashScriptExporter.Secrets(plan).Keys.Select(name => new SensitiveContentParameter(name, string.Empty, 0, name, name, false))];
+    }
 
     /// <summary>
     /// Écrit les contenus sensibles attendus par le paramètre <c>-SensitiveContentDirectory</c> du script. <b>Les mots de
@@ -445,9 +482,14 @@ public sealed class BuildService
     private BuildPlan Build(Preset preset, BuildRequest request, PresetValidationContext? validationContext, ISecretResolver secrets, bool isPreview, IPlanInputs? inputs = null)
     {
         var recorder = new RecordingSecretResolver(secrets);
-        var plan = new PlanBuilder(_tools, inputs ?? _inputs)
-            .Build(preset, request, recorder, validationContext ?? PresetValidationContexts.FromCatalogs(request));
-        Origins.AddOrUpdate(plan, new PlanOrigin(recorder, isPreview));
+        var context = validationContext ?? PresetValidationContexts.FromCatalogs(request);
+        var plan = new PlanBuilder(_tools, inputs ?? _inputs).Build(preset, request, recorder, context);
+        var script = !isPreview || plan.System != PresetSystem.Linux ? null : new Lazy<(BuildPlan, DeferredSecretResolver)>(() =>
+        {
+            var deferred = new DeferredSecretResolver();
+            return (new PlanBuilder(_tools, inputs ?? _inputs).Build(preset, request, deferred, context), deferred);
+        });
+        Origins.AddOrUpdate(plan, new PlanOrigin(recorder, isPreview, script));
         return plan;
     }
 
@@ -478,7 +520,8 @@ public sealed class BuildService
 
     /// <param name="Secrets">Valeurs résolues pendant la planification.</param>
     /// <param name="IsPreview">Les secrets « à saisir » ont été remplacés par <see cref="PreviewSecret"/>.</param>
-    private sealed record PlanOrigin(RecordingSecretResolver Secrets, bool IsPreview);
+    /// <param name="Script">Même plan pour un script Linux, où chaque secret est une question ; null pour un autre plan.</param>
+    private sealed record PlanOrigin(RecordingSecretResolver Secrets, bool IsPreview, Lazy<(BuildPlan Plan, DeferredSecretResolver Secrets)>? Script = null);
 
     /// <summary>Résolveur d'aperçu : ne demande rien et note les secrets « à saisir » rencontrés.</summary>
     private sealed class PreviewSecretResolver(ISecretResolver inner) : ISecretResolver

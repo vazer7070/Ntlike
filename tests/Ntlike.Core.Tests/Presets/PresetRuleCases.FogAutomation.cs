@@ -34,6 +34,8 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["FOG-211 identifiant de profil"] = Error("NTL-FOG-211", Registration + "slug", p => Register(p).Slug = "Salle A"),
         ["FOG-212 premier numéro"] = Error("NTL-FOG-212", Registration + "nextNumber", p => Register(p).NextNumber = -1),
         ["FOG-213 modèle vide"] = Error("NTL-FOG-213", Registration + "nameMask", p => Register(p).NameMask = " "),
+        ["FOG-223 blocs disjoints"] = Error("NTL-FOG-223", Registration + "nameMask", p => Register(p).NameMask = "PC-**-**"),
+        ["FOG-223 jeton Windows"] = Error("NTL-FOG-223", Registration + "nameMask", p => Register(p).NameMask = "UC{MAC:12}"),
         ["FOG-214 caractère refusé"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "PC_***"),
         ["FOG-214 nom trop long"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "SALLE-INFORMATIQUE-**"),
         ["FOG-214 chiffres seuls"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "2026***"),
@@ -47,6 +49,18 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["FOG-217 plusieurs groupes"] = Warning("NTL-FOG-217", Registration + "groups", p => Register(p).Groups.AddRange(["Salle 1", "Salle 2"])),
         ["FOG-218 clé de produit"] = Warning("NTL-FOG-218", Registration + "productKey", p => Register(p).ProductKey = "VK7JG-NPHTM-C97JM-9MPGT-3V66T"),
         ["FOG-219 sans aucune touche"] = Warning("NTL-FOG-219", Registration + "defaultForUnknownHosts", p => Register(p).DefaultForUnknownHosts = true),
+        ["FOG-219 inscription rapide par le menu"] = Warning("NTL-FOG-219", Menu + "defaultEntry", p =>
+        {
+            Register(p).NameMask = "MAC";
+            PxeMenu(p).DefaultEntry = " NTLIKE.REG.NTLIKE ";
+        }),
+        ["FOG-219 profil par le menu"] = Warning("NTL-FOG-219", Menu + "defaultEntry", p =>
+        {
+            var registration = Register(p);
+            registration.NameMask = "PC-***";
+            registration.Slug = "salle";
+            PxeMenu(p).DefaultEntry = "fog.reg.salle";
+        }),
         ["FOG-220 durée du menu"] = Error("NTL-FOG-220", Menu + "timeoutSeconds", p => PxeMenu(p).TimeoutSeconds = -1),
         ["FOG-221 démarrage inconnu"] = Error("NTL-FOG-221", Menu + "efiExitType", p => PxeMenu(p).EfiExitType = "refind"),
         ["FOG-222 aucun menu"] = Warning("NTL-FOG-222", Menu + "noMenu", p =>

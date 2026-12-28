@@ -55,7 +55,12 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
             return;
         }
 
-        var script = Export(Plan());
+        var plan = Plan();
+        plan.Steps[1].Actions.Add(new LinuxScriptAction(new LinuxScript
+        {
+            Name = "ailleurs", Place = LinuxPlace.Host, Body = ":", HostPaths = new Dictionary<string, string> { ["OUTPUT"] = @"D:\Images\x.iso" },
+        }));
+        var script = Export(plan);
 
         var (code, list) = Bash($"bash {script} --list");
         Assert.Equal(0, code);
@@ -66,6 +71,7 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(1, code);
         Assert.Contains("Programme absent : programme-inconnu", missing, StringComparison.Ordinal);
         Assert.Contains(@"Introuvable : D:\Fichiers\source.txt (option --map)", missing, StringComparison.Ordinal);
+        Assert.Contains(@"Chemin de Windows : D:\Images\x.iso (option --map)", missing, StringComparison.Ordinal);
         Assert.Contains("Preset introuvable", missing, StringComparison.Ordinal);
         Assert.DoesNotContain("[001/", missing, StringComparison.Ordinal);
         Assert.Equal(["cache"], Directory.GetDirectories(_directory + "/travail/ntlike").Select(d => Path.GetFileName(d)!));
@@ -161,12 +167,18 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         File.WriteAllText(_directory + "/fichiers/source.txt", "contenu");
         File.WriteAllText(_directory + "/ici.json", "{}");
         File.WriteAllText(_directory + "/bin/wsl.exe", $"#!/bin/bash\nprintf '%s\\n' \"$*\" >>{_directory}/wsl.txt\n[ \"$2\" = Ubuntu ] || exit 1\nshift 5\nexec \"$@\"\n");
-        File.WriteAllText(_directory + "/bin/wslpath", "#!/bin/bash\nprintf 'W:%s\\n' \"$2\"\n");
         File.WriteAllText(_directory + "/ntlike.exe", $"#!/bin/bash\nprintf '%s\\n' \"$@\" >{_directory}/appel\n");
         Bash($"chmod 755 {_directory}/bin/* {_directory}/ntlike.exe");
         var start = $"cd {_directory} && env TMPDIR={_directory}/temp PATH={_directory}/bin:$PATH {ScriptRuntime.Pwsh} -NoProfile -File construction.ps1";
 
+        // Le programme et le preset sont cherchés avant tout le reste ; rien n'est construit s'ils manquent.
         var (code, absent) = Bash(start);
+        Assert.Equal(1, code);
+        Assert.Contains("Programme absent : ntlike (option -Ntlike)", absent.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        (code, absent) = Bash(start + $" -Ntlike {_directory}/ntlike.exe");
+        Assert.Equal(1, code);
+        Assert.Contains(@"Preset introuvable : D:\Presets\essai.ntlike.json (option -Preset)", absent.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        (code, absent) = Bash(start + $" -Ntlike {_directory}/ntlike.exe -Preset ici.json");
         Assert.Equal(1, code);
         Assert.Contains("Distribution WSL absente ou en panne", absent.ReplaceLineEndings(" "), StringComparison.Ordinal);
 
@@ -179,7 +191,7 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(2, code);
         Assert.Equal("s3cret d'ici\\n|contenu", File.ReadAllText(_directory + "/sortie/Output/resultat.txt"));
         Assert.Equal("avant\n'@\naprès", File.ReadAllText(_directory + "/sortie/Output/texte.txt"));
-        Assert.Equal(["fog", "publish", "--image", "Ubuntu 26", $"W:{_directory}/ici.json", "--yes", "--workspace", $"W:{_directory}/sortie"], File.ReadAllLines(_directory + "/appel"));
+        Assert.Equal(["fog", "publish", "--image", "Ubuntu 26", _directory + "/ici.json", "--yes", "--workspace", _directory + "/sortie"], File.ReadAllLines(_directory + "/appel"));
         Assert.Contains("--distribution Ubuntu --user root --exec /bin/bash " + _directory + "/temp/ntlike-", File.ReadAllText(_directory + "/wsl.txt"), StringComparison.Ordinal);
         Assert.Empty(Directory.GetDirectories(_directory + "/temp", "ntlike-*"));
 

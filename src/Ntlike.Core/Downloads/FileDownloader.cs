@@ -131,6 +131,11 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
     public static string? Check(DownloadRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.Size is < 0)
+        {
+            return "La taille attendue ne peut pas être négative.";
+        }
+
         if (request.Sha256 is { } sha256 && !IsHash(sha256, SHA256.HashSizeInBytes))
         {
             return "L'empreinte SHA-256 doit compter 64 caractères hexadécimaux.";
@@ -295,11 +300,14 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
 
         public async Task<DownloadResult> RunAsync(CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             OpenPart();
             await ResumeAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
             CheckSpace();
             var attempt = 0;
-            while (_position != _total)
+            // Une taille attendue de zéro ne prouve ni l'existence ni la taille réelle de la source.
+            while (_position == 0 || _position != _total)
             {
                 var before = _written;
                 DownloadException error;
@@ -343,6 +351,12 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             }
 
             Report(DownloadStage.Download, _position, _total ?? _position);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                SaveStateQuietly();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             return Complete();
         }
 
@@ -443,7 +457,9 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             using var stall = new StallGuard(_options, cancellationToken);
 
             var validator = _request.IsMirrored && _checksum is not null ? null : _validator;
-            await using var content = await stall.RunAsync(token => _origin.OpenAsync(_position, validator, token)).ConfigureAwait(false);
+            // Sans empreinte ni version de départ, une plage de la bonne taille peut appartenir à un autre fichier.
+            var offset = _checksum is null && validator is null ? 0 : _position;
+            await using var content = await stall.RunAsync(token => _origin.OpenAsync(offset, validator, token)).ConfigureAwait(false);
             Accept(content);
             if (content.Offset == _position && content.Total == _position)
             {
@@ -463,7 +479,12 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                     return _position == _total;
                 }
 
-                if (_position + read > (_total ?? long.MaxValue))
+                if (content.RangeEnd is { } end && read > end + 1 - _position)
+                {
+                    throw new DownloadException(DownloadErrorKind.SizeMismatch, "Le serveur dépasse la plage d'octets annoncée.");
+                }
+
+                if (read > (_total ?? long.MaxValue) - _position)
                 {
                     throw new DownloadException(DownloadErrorKind.SizeMismatch, "Le serveur envoie plus de données qu'annoncé.");
                 }
@@ -518,6 +539,12 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 throw new DownloadException(DownloadErrorKind.WrongLanguage, $"Le serveur propose une autre langue ({actual}).");
             }
 
+            // La fin d'une plage ne prouve pas la fin du fichier. Le total peut aussi provenir du catalogue ou de la reprise.
+            if (content.RangeEnd is { } end && ((content.Total ?? _total) is not { } size || end >= size))
+            {
+                throw new DownloadException(DownloadErrorKind.Server, "La taille totale du fichier est inconnue ou incompatible avec la plage reçue.");
+            }
+
             if (_request.Size is { } expected && content.Total is { } announced && announced != expected)
             {
                 throw new DownloadException(
@@ -525,7 +552,11 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             }
 
             var resumed = _position > 0;
-            var changed = resumed && (content.Offset != _position || (_total is not null && content.Total is not null && content.Total != _total) || content.Total < _position);
+            // Certains serveurs ignorent If-Range. Sans empreinte finale, exiger la même version avant de raccorder les octets.
+            var changed = resumed && (content.Offset != _position
+                || (_checksum is null && (_validator is null || content.Validator != _validator))
+                || (_total is not null && content.Total is not null && content.Total != _total)
+                || content.Total < _position);
             if (changed)
             {
                 Restart(content);

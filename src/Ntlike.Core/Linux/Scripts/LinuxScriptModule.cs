@@ -149,7 +149,7 @@ public sealed class LinuxScriptModule : LinuxModule
                     _ => LinuxMoment.Image,
                 },
                 Stage = item.Moment == LinuxScriptMoment.ImageStart ? LinuxStage.Start : LinuxStage.Scripts,
-                Body = $"{source}\nntl_script_run {LinuxShell.Quote(file)} {minutes} '{codes}'{arguments}",
+                Body = $"{source}\n{(arguments.Contains("${NTL_WORDS[@]}", StringComparison.Ordinal) ? "ntl_script_words \"$SECRET_1\"\n" : string.Empty)}ntl_script_run {LinuxShell.Quote(file)} {minutes} '{codes}'{arguments}",
                 Lines = [line],
                 Inputs = input is null ? [] : [input],
                 Secrets = secrets,
@@ -222,6 +222,13 @@ public sealed class LinuxScriptModule : LinuxModule
         {
             secrets[prefix + "1"] = secret;
             return string.Concat(words.Select(w => " " + string.Join($"\"${prefix}1\"", w.Split(SecretMark).Select(LinuxShell.Quote))));
+        }
+
+        if (context.Common.Secrets.IsPlaceholder(secret))
+        {
+            // Secret encore inconnu : l'étape le découpe elle-même.
+            secrets["SECRET_1"] = secret;
+            return string.Concat(words.Select(w => " " + LinuxShell.Quote(w))) + " \"${NTL_WORDS[@]}\"";
         }
 
         var added = LinuxArguments.Split(secret) ?? [secret];

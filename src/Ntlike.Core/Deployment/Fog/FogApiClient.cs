@@ -304,11 +304,26 @@ public sealed partial class FogApiClient : IDisposable
     public async Task<FogHost?> FindHostByMacAsync(string mac, CancellationToken cancellationToken = default)
     {
         var normalized = FogMacAddress.Normalize(mac);
-        var page = await ListRouteAsync<FogMacAddressAssociation>("macaddressassociation", new FogQuery().Where("mac", normalized), cancellationToken).ConfigureAwait(false);
-        var association = page.Data.FirstOrDefault(a =>
-            a.Pending != true && a.HostId is > 0
-            && (a.Mac is null || string.Equals(FogMacAddress.TryNormalize(a.Mac, out var m) ? m : a.Mac, normalized, StringComparison.OrdinalIgnoreCase)));
-        return association is null ? null : await GetHostAsync(association.HostId!.Value, cancellationToken).ConfigureAwait(false);
+        bool Matches(string? address) => FogMacAddress.TryNormalize(address, out var value) && value == normalized;
+
+        var associations = await ListAllRouteAsync<FogMacAddressAssociation>(
+            "macaddressassociation", new FogQuery().Where("mac", normalized), cancellationToken, requireComplete: true).ConfigureAwait(false);
+        var association = UniqueMatch(associations.Where(a => a.Pending != true && (a.Mac is null || Matches(a.Mac))), a => a.HostId);
+        if (association?.HostId is not { } hostId)
+        {
+            return null;
+        }
+
+        var confirmed = associations.Any(a => a.Pending != true && a.HostId == hostId && Matches(a.Mac));
+        var host = await GetHostAsync(hostId, cancellationToken).ConfigureAwait(false);
+        if (host is null || host.Id != hostId ||
+            (!confirmed && !Matches(host.PrimaryMac) && host.Macs?.Any(Matches) != true))
+        {
+            throw new FogApiException(HttpStatusCode.OK, null, "Réponse incohérente",
+                "La fiche de l'hôte FOG ne confirme pas l'association avec l'adresse MAC demandée.");
+        }
+
+        return host;
     }
 
     /// <summary>Enregistre un hôte (<c>POST host</c>) : nom ≤ 15 caractères, MAC normalisées, champs AD (<c>ADPass</c> en base64 UTF-8).</summary>
@@ -451,9 +466,8 @@ public sealed partial class FogApiClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         await EnsureHostTaskPreconditionsAsync(hostId, request.TaskTypeId, cancellationToken).ConfigureAwait(false);
-        var created = await PostJsonAsync<FogTaskCreation>($"host/{Id(hostId)}/task", request.ToJson(), cancellationToken).ConfigureAwait(false);
-        return created.Tasks.FirstOrDefault(t => t.Id is > 0)?.Id
-            ?? throw new FogApiException(HttpStatusCode.OK, null, "Réponse inattendue", "La réponse de création de tâche ne contient aucun identifiant.");
+        var ids = await CreateTasksAsync($"host/{Id(hostId)}/task", request.ToJson(), cancellationToken).ConfigureAwait(false);
+        return ids[0];
     }
 
     /// <summary>Déploie un groupe (<c>POST group/{id}/task</c>) après vérification du groupe et de l'image éventuelle.</summary>
@@ -473,8 +487,7 @@ public sealed partial class FogApiClient : IDisposable
             await EnsureImageUsableAsync(imageId, request.TaskTypeId, cancellationToken).ConfigureAwait(false);
         }
 
-        var created = await PostJsonAsync<FogTaskCreation>($"group/{Id(groupId)}/task", request.ToJson(), cancellationToken).ConfigureAwait(false);
-        return created.Tasks.Where(t => t.Id is > 0).Select(t => t.Id!.Value).ToList();
+        return await CreateTasksAsync($"group/{Id(groupId)}/task", request.ToJson(), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Annule la tâche active d'un hôte (<c>DELETE host/{id}/cancel</c>) ; faux si aucune tâche n'était active (409).</summary>
@@ -750,7 +763,7 @@ public sealed partial class FogApiClient : IDisposable
     /// s'il reste sur l'API du serveur (indispensable en mode curseur, où <c>page.start</c> est nul) ; sinon la page
     /// suivante est demandée par décalage (<c>start</c>).
     /// </summary>
-    private async Task<List<T>> ListAllRouteAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken)
+    private async Task<List<T>> ListAllRouteAsync<T>(string route, FogQuery? query, CancellationToken cancellationToken, bool requireComplete = false)
     {
         var items = new List<T>();
         var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -758,19 +771,28 @@ public sealed partial class FogApiClient : IDisposable
         var offset = query?.Start ?? 0;
         for (var count = 1; ; count++)
         {
+            if (requireComplete && page.Data.Any(item => item is null))
+            {
+                break;
+            }
+
             items.AddRange(page.Data);
-            if (string.IsNullOrEmpty(page.Links?.Next) || page.Data.Count == 0 || count >= MaxPages)
+            if (string.IsNullOrEmpty(page.Links?.Next))
             {
                 return items;
+            }
+
+            if (page.Data.Count == 0 || count >= MaxPages)
+            {
+                break;
             }
 
             offset = (page.Page?.Start ?? offset) + page.Data.Count;
             if (ResolveNextLink(_options.Server, page.Links.Next) is { } nextPath)
             {
-                if (!visited.Add(nextPath))
+                if (!visited.Add(nextPath) || (requireComplete && nextPath.Split('?')[0].TrimEnd('/') != route))
                 {
-                    // Lien déjà suivi : la pagination du serveur boucle.
-                    return items;
+                    break;
                 }
 
                 page = await ListPathAsync<T>(nextPath, cancellationToken).ConfigureAwait(false);
@@ -780,6 +802,14 @@ public sealed partial class FogApiClient : IDisposable
                 page = await ListRouteAsync<T>(route, (query ?? new FogQuery()).CopyWithStart(offset), cancellationToken).ConfigureAwait(false);
             }
         }
+
+        if (requireComplete)
+        {
+            throw new FogApiException(HttpStatusCode.OK, null, "Recherche incomplète",
+                "La pagination de FOG ne permet pas de confirmer une correspondance unique.");
+        }
+
+        return items;
     }
 
     /// <summary>
@@ -800,8 +830,32 @@ public sealed partial class FogApiClient : IDisposable
         return new FogPage<T> { Data = found, Page = new FogPageInfo { Start = 0, Returned = found.Count } };
     }
 
-    private async Task<T?> FindByNameAsync<T>(string route, string name, Func<T, string?> getName, CancellationToken cancellationToken)
+    // Deux lignes du même objet peuvent se chevaucher entre pages. Deux identifiants distincts interdisent de choisir.
+    private static T? UniqueMatch<T>(IEnumerable<T> matches, Func<T, int?> getId)
         where T : class
+    {
+        T? found = null;
+        foreach (var item in matches)
+        {
+            var id = getId(item);
+            if (id is not > 0)
+            {
+                throw new FogApiException(HttpStatusCode.OK, null, "Réponse incomplète", "FOG a renvoyé une correspondance sans identifiant valide.");
+            }
+
+            if (found is not null && getId(found) != id)
+            {
+                throw new FogApiException(HttpStatusCode.OK, null, "Recherche ambiguë", "FOG a renvoyé plusieurs correspondances. Vérifiez la cible avant de continuer.");
+            }
+
+            found ??= item;
+        }
+
+        return found;
+    }
+
+    private async Task<T?> FindByNameAsync<T>(string route, string name, Func<T, string?> getName, CancellationToken cancellationToken)
+        where T : FogEntity
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         IEnumerable<T> candidates;
@@ -809,24 +863,30 @@ public sealed partial class FogApiClient : IDisposable
         {
             try
             {
-                candidates = (await ListRouteAsync<T>(route, new FogQuery().Where("name", name), cancellationToken).ConfigureAwait(false)).Data;
+                candidates = await ListAllRouteAsync<T>(route, new FogQuery().Where("name", name), cancellationToken, requireComplete: true).ConfigureAwait(false);
             }
             catch (FogApiException ex) when (ex.Code == FogProblemCodes.RequestUnknownFilter || ex.StatusCode == HttpStatusCode.UnprocessableEntity)
             {
-                candidates = await ListAllRouteAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
+                candidates = await ListAllRouteAsync<T>(route, null, cancellationToken, requireComplete: true).ConfigureAwait(false);
             }
         }
         else
         {
             // Les jokers et séparateurs du filtre seraient interprétés : filtrage local.
-            candidates = await ListAllRouteAsync<T>(route, null, cancellationToken).ConfigureAwait(false);
+            candidates = await ListAllRouteAsync<T>(route, null, cancellationToken, requireComplete: true).ConfigureAwait(false);
         }
 
-        return candidates.FirstOrDefault(item => string.Equals(getName(item), name, StringComparison.OrdinalIgnoreCase));
+        return UniqueMatch(candidates.Where(item => string.Equals(getName(item), name, StringComparison.OrdinalIgnoreCase)), item => item.Id);
     }
 
-    private Task<T> PostJsonAsync<T>(string route, JsonNode body, CancellationToken cancellationToken) =>
-        SendForJsonAsync<T>(
+    private async Task<T> PostJsonAsync<T>(string route, JsonNode body, CancellationToken cancellationToken)
+    {
+        using var response = await PostResponseAsync(route, body, cancellationToken).ConfigureAwait(false);
+        return await ReadJsonAsync<T>(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Task<HttpResponseMessage> PostResponseAsync(string route, JsonNode body, CancellationToken cancellationToken) =>
+        SendAsync(
             () =>
             {
                 var request = NewRequest(HttpMethod.Post, route);
@@ -834,6 +894,7 @@ public sealed partial class FogApiClient : IDisposable
                 AddIdempotencyKey(request);
                 return request;
             },
+            authenticate: true,
             cancellationToken);
 
     private Task<T> SendJsonAsync<T>(HttpMethod method, string route, JsonNode body, CancellationToken cancellationToken) =>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
@@ -52,6 +53,9 @@ public sealed record FogSnapinPackAction : HostedAction
 
     public override bool AsksConfirmation => false;
 
+    public override IReadOnlyList<HostedSecret> CommandSecrets => _job.SecretArguments is null || _job.Resolver is null ? []
+        : HostedSecret.Of(_job.Package.Path + ".secretArguments", _job.Package.SecretPurpose!, _job.Package.SecretArguments, _job.Resolver);
+
     public override bool HasChecks => false;
 
     public override bool UsesSecret(string value) => _job.SecretArguments == value;
@@ -90,9 +94,11 @@ public sealed record FogSnapinPackAction : HostedAction
 }
 
 /// <summary>Snapin et arguments secrets en clair. N'est pas un enregistrement : rien n'en est affiché.</summary>
-internal sealed class FogSnapinPackJob(FogSnapinPackage package, string? secretArguments)
+internal sealed class FogSnapinPackJob(FogSnapinPackage package, string? secretArguments, ISecretResolver? resolver = null)
 {
     public FogSnapinPackage Package { get; } = package;
 
     public string? SecretArguments { get; } = secretArguments;
+
+    public ISecretResolver? Resolver { get; } = resolver;
 }

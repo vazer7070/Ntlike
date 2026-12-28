@@ -34,7 +34,7 @@
 - **Fichier choisi** : taille exacte et empreinte lues au moment de « Télécharger » (`ResolveAsync`), pas avant.
 - **« Ouvrir après le téléchargement »** (`AppSettings.OpenDownloadedImage`) vaut pour toutes les images, adresse personnelle comprise ;
   `DownloadQueue.ImageReady` déclenche `OpenSourceRequest`.
-- **Clé USB et ISO** : pas proposés pour une image Linux.
+- **Clé USB** : proposée pour un ISO Linux (copie brute), pas pour un disque, une archive ou un `.squashfs`. **ISO** ne sert qu'à un dossier de support de Windows.
 
 ## Tests
 

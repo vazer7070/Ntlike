@@ -138,6 +138,25 @@ public sealed class LinuxIdentityModuleTests
         Assert.Null(Module.DescribeSecret(options, "linux.domain.password"));
     }
 
+    /// <summary>La commande refait toutes les langues déclarées, ce qui prend plusieurs minutes sur une petite machine.</summary>
+    [Theory]
+    [InlineData("fr_FR.utf8", "")]
+    [InlineData("en_US.utf8", "langues refaites\n")]
+    public void Languages_already_there_are_not_made_again(string known, string expected)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial().WithFile("/etc/locale.gen", "en_US.UTF-8 UTF-8\n# fr_FR.UTF-8 UTF-8\n").WithFile("/etc/default/locale").WithFile("/langues", known + "\n");
+        var tools = $"locale() {{ cat '{trial.In("/langues")}'; }}\nlocale-gen() {{ echo 'langues refaites'; echo fr_FR.utf8 >>'{trial.In("/langues")}'; }}\n";
+
+        Assert.Equal(expected, trial.InRoot(tools, "ntl_identity_language fr_FR.UTF-8", hasTarget: true));
+        Assert.Contains("\nfr_FR.UTF-8 UTF-8\n", trial.Read("/etc/locale.gen"), StringComparison.Ordinal);
+        Assert.Equal("LANG=fr_FR.UTF-8\n", trial.Read("/etc/default/locale"));
+    }
+
     [Fact]
     public void Installer_account_is_the_first_ordinary_one()
     {
