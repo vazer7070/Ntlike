@@ -19,6 +19,9 @@ internal static class FogKernelArguments
     /// <summary>L'hôte a déjà ces arguments, à l'ordre et aux espaces près.</summary>
     public static bool AreSame(string? left, string? right) => HaveSameWords(Words(left), Words(right));
 
+    /// <summary>Un de ces arguments est donné, avec ou sans valeur.</summary>
+    public static bool HasAny(string? arguments, IEnumerable<string> names) => Words(arguments).Select(Name).Intersect(names, StringComparer.Ordinal).Any();
+
     private static bool HaveSameWords(string[] left, string[] right) =>
         left.Order(StringComparer.Ordinal).SequenceEqual(right.Order(StringComparer.Ordinal), StringComparer.Ordinal);
 

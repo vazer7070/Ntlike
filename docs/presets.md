@@ -578,7 +578,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. Sans `createImage`, une image absente est quand même créée si la capture d'un Windows doit la remplir et qu'une inscription ou un groupe la demande. |
 | `fog.publish.activeDirectoryDefaults` | `false` | Écrit dans FOG les valeurs Active Directory de `domain`. |
 | `fog.publish.groups` | `[]` | Groupes créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins. |
-| `fog.publish.targetDisk` | `number` | Disque des hôtes de ces groupes, des postes importés d'un CSV et de ceux qui s'inscrivent avec l'extension : voir [Disque cible](#disque-cible). `number` laisse FOG choisir. |
+| `fog.publish.targetDisk` | `number` | Disque des hôtes de ces groupes, des postes importés d'un CSV et de ceux qui s'inscrivent avec l'extension : voir [Disque cible](#disque-cible). `number` ne change rien aux fiches : FOG choisit, sauf pour un hôte qui garde une règle publiée avant, ce qui est signalé. |
 | `fog.publish.groupKernelArguments` | — | Arguments du noyau de FOG donnés à ces groupes et à chacun de leurs hôtes : FOG n'applique pas au poste ceux de son groupe. Les autres arguments d'un hôte restent. |
 | `fog.publish.groupActiveDirectory` | `false` | Donne aux hôtes de ces groupes la jonction au domaine de `domain`, faite par le client FOG. |
 | `fog.publish.userName`, `fog.publish.password` | — | Compte de l'interface web de FOG, pour ce que l'API ne permet pas : envoyer un WinPE et donner des groupes à un profil d'inscription. |
