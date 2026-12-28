@@ -54,6 +54,7 @@ internal static partial class PostSetupAnalyzer
             PresetName = string.IsNullOrWhiteSpace(context.Preset.Name) ? "NTLike" : context.Preset.Name.Trim(),
             Timestamp = context.Timestamp,
             LogDirectory = otherWork || cleanup ? ResolveLogDirectory(options.LogDirectory, sink) : PostSetupPaths.DefaultLogDirectory,
+            Launch = Enum.IsDefined(options.Launch) ? options.Launch : PostSetupLaunch.Automatic,
             WaitForNetwork = options.WaitForNetwork,
             NetworkTimeoutSeconds = Math.Clamp(options.NetworkTimeoutSeconds, 0, 86_400),
             CleanupAnswerFiles = cleanup,
@@ -92,6 +93,9 @@ internal static partial class PostSetupAnalyzer
         AddHooks(model.UserHooks, contributions.UserFirstLogonHooks, user: true, sink);
         CheckGlobalRules(context, model, unattend, sink);
         model.LaunchedByAnswerFile = IsLaunchedByAnswerFile(context, model, unattend, sink);
+        model.LaunchedBySpecialize = model.NeedsPostSetup && model.Launch == PostSetupLaunch.BeforeOobe
+            && unattend.Enabled && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+            && (unattend.EmbedInImage || (unattend.WriteToMedia && context.MediaRoot is not null));
         return model;
     }
 
@@ -578,12 +582,15 @@ internal static partial class PostSetupAnalyzer
             }
 
             var folder = user ? PostSetupPaths.UserHooksFolder : PostSetupPaths.SecretsFolder;
+            var code = PowerShellLiteral.NormalizeNewLines(hook.PowerShell).TrimEnd('\r', '\n');
+            var (text, secrets) = hook.ContainsSecret ? HookSecrets.Extract(code, hook.Secrets) : (code, []);
             target.Add(new PlannedHook
             {
                 Hook = hook,
                 Key = key,
                 DisplayName = $"Extrait ({StageLabel(hook.Stage)}) : {label}",
-                Code = PowerShellLiteral.NormalizeNewLines(hook.PowerShell).TrimEnd('\r', '\n'),
+                Code = text,
+                Secrets = secrets,
                 RelativeFile = hook.ContainsSecret
                     ? WinPath.Combine(PayloadConventions.ScriptsFolder, folder, "Hook-" + key + ".ps1")
                     : null,
@@ -613,7 +620,8 @@ internal static partial class PostSetupAnalyzer
         }
 
         CheckChocolateyAddress(model, sink);
-        if (model.NeedsPostSetup && context.Target?.Info is { } info && !string.IsNullOrWhiteSpace(info.EditionId))
+        CheckLaunch(model, sink);
+        if (model.NeedsPostSetup && model.Launch == PostSetupLaunch.SetupComplete && context.Target?.Info is { } info && !string.IsNullOrWhiteSpace(info.EditionId))
         {
             var edition = info.EditionId.Trim();
             var server = (info.InstallationType ?? string.Empty).StartsWith("Server", StringComparison.OrdinalIgnoreCase)
@@ -622,7 +630,7 @@ internal static partial class PostSetupAnalyzer
                 || edition.StartsWith("IoTEnterprise", StringComparison.OrdinalIgnoreCase);
             if (!server && !enterprise)
             {
-                sink.Add(IssueSeverity.Info, PostSetupIssueCodes.OemKeySkipsSetupComplete, $"Édition {edition} : avec une clé du canal OEM, Windows n'exécute pas SetupComplete.cmd.", detail: "Installez avec une clé de vente, MAK ou KMS cliente (GVLK), puis appliquez la clé OEM. Trace : « will not run SetupComplete.cmd » dans %WINDIR%\\Panther\\UnattendGC\\setupact.log. Non vérifié pour une clé OEM inscrite dans le microprogramme.");
+                sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.OemKeySkipsSetupComplete, $"Édition {edition} : avec une clé OEM, Windows n'exécute pas SetupComplete.cmd et rien n'a lieu.", "postSetup.launch", "Le lancement automatique fonctionne avec toutes les clés. Trace de Windows : « will not run SetupComplete.cmd » dans %WINDIR%\\Panther\\UnattendGC\\setupact.log.");
             }
         }
 
@@ -648,6 +656,24 @@ internal static partial class PostSetupAnalyzer
         if (model.NeedsFirstLogon)
         {
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.FirstLogonContext, "La phase FirstLogon a les droits du premier utilisateur qui ouvre une session.", "postSetup", "Une installation pour la machine exige un compte administrateur ; FirstLogon.ps1 note l'absence d'élévation dans son journal.");
+        }
+    }
+
+    private static void CheckLaunch(PostSetupModel model, IssueSink sink)
+    {
+        if (!model.NeedsPostSetup)
+        {
+            return;
+        }
+
+        if (model.Launch == PostSetupLaunch.FirstLogon)
+        {
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.WaitsForLogon, "La post-installation n'aura lieu que lorsqu'une personne ouvrira une session.", "postSetup.launch", "Jonction au domaine, client FOG et suppression des mots de passe attendent aussi cette session.");
+        }
+
+        if (model.Launch == PostSetupLaunch.BeforeOobe && (model.Software.Any(s => s.NeedsNetwork) || model.SystemHooks.Any(h => h.Hook.Stage != PostSetupHookStage.Early)))
+        {
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.BeforeOobeNetwork, "Avant l'OOBE, le réseau peut manquer : téléchargements, jonction au domaine et client FOG peuvent échouer.", "postSetup.launch", "Windows n'a pas encore démarré tous ses services, et les comptes de l'OOBE n'existent pas. Les logiciels à télécharger sont repris plus tard.");
         }
     }
 

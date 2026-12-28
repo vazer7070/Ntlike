@@ -27,6 +27,18 @@ public enum PostSetupLaunchers
 
     /// <summary>Deferred.ps1 est présent : la tâche planifiée SYSTEM de report peut être créée sur le poste.</summary>
     DeferredTask = 16,
+
+    /// <summary>Valeur <c>HKLM\SYSTEM\Setup\FirstBoot\PostOobe</c> : au même moment que SetupComplete.cmd, clé OEM comprise.</summary>
+    PostOobe = 32,
+
+    /// <summary>Valeur <c>HKLM\SYSTEM\Setup\FirstBoot\PreOobe</c> : pendant l'installation, avant l'OOBE.</summary>
+    PreOobe = 64,
+
+    /// <summary>Commande RunSynchronous de la passe specialize, contribuée au fichier de réponses.</summary>
+    Specialize = 128,
+
+    /// <summary>Tâche SYSTEM au démarrage (créée par un service écrit dans l'image) : attend la fin de l'installation.</summary>
+    Startup = 256,
 }
 
 /// <summary>Aperçu de la post-installation d'une édition, sans effet sur le contexte.</summary>
@@ -97,6 +109,17 @@ public static class PostSetupPlanner
             context.Contributions.FirstLogonCommands.Add(CreateFirstLogonCommand());
         }
 
+        if (model.LaunchedBySpecialize
+            && !context.Contributions.SpecializeCommands.Any(c => c.CommandLine == PostSetupTriggers.SpecializeCommandLine))
+        {
+            context.Contributions.SpecializeCommands.Add(new UnattendCommand
+            {
+                Order = PostSetupPaths.FirstLogonCommandOrder,
+                CommandLine = PostSetupTriggers.SpecializeCommandLine,
+                Description = "NTLike - post-installation (avant l'OOBE)",
+            });
+        }
+
         return steps;
     }
 
@@ -157,7 +180,11 @@ public static class PostSetupPlanner
         var launchers = PostSetupLaunchers.None;
         if (model.NeedsPostSetup)
         {
-            launchers |= PostSetupLaunchers.SetupComplete;
+            launchers |= PostSetupTriggers.For(model.Launch);
+            if (!model.LaunchedBySpecialize)
+            {
+                launchers &= ~PostSetupLaunchers.Specialize;
+            }
         }
 
         if (model.LaunchedByAnswerFile)
@@ -312,7 +339,7 @@ public static class PostSetupPlanner
             });
         }
 
-        // 4. SetupComplete.cmd, après avoir conservé un SetupComplete.cmd d'origine.
+        // 4. SetupComplete.cmd, après avoir conservé un SetupComplete.cmd d'origine ; sinon celui d'une construction précédente est retiré.
         var setupComplete = files.FirstOrDefault(f => f.PathInImage == PostSetupPaths.SetupCompleteInImage);
         if (setupComplete is not null)
         {
@@ -328,14 +355,50 @@ public static class PostSetupPlanner
                     new CreateDirectoryAction(setupScripts),
                     new PowerShellAction(PreserveOemSetupCompleteScript(setupScripts))
                     {
-                        Description = $"Renommer un SetupComplete.cmd d'origine en {PostSetupPaths.OemSetupCompleteFileName} (exécuté par celui de NTLike dans un cmd.exe distinct)",
+                        Description = $"Renommer un SetupComplete.cmd d'origine en {PostSetupPaths.OemSetupCompleteFileName} (exécuté par PostSetup.ps1 dans un cmd.exe distinct)",
                     },
                     Write(context, setupComplete),
                 ],
             });
         }
+        else if (model.NeedsPostSetup)
+        {
+            steps.Add(new PlanStep
+            {
+                Id = context.StepId("postsetup.setupcomplete"),
+                Title = "Post-installation : SetupComplete.cmd de l'image",
+                Phase = PlanPhase.PostSetup,
+                TargetLabel = target.Label,
+                Actions =
+                [
+                    new PowerShellAction(RestoreSetupCompleteScript(InImage(PayloadConventions.SetupScriptsInImage)))
+                    {
+                        Description = "Retirer un SetupComplete.cmd de NTLike et rendre celui d'origine",
+                    },
+                ],
+            });
+        }
 
-        // 5. Registre hors ligne : Active Setup (chaque utilisateur) et RunOnce (FirstLogon.ps1).
+        // 5. Déclencheurs de la phase système dans la ruche SYSTEM hors ligne.
+        if (model.NeedsPostSetup)
+        {
+            var root = OfflineHives.MountedRoot(OfflineHiveKind.System);
+            steps.Add(new PlanStep
+            {
+                Id = context.StepId("postsetup.launch"),
+                Title = $"Post-installation : lancement — {PostSetupTriggers.Label(model.Launch)} ({PostSetupTriggers.Describe(Launchers(model))})",
+                Phase = PlanPhase.PostSetup,
+                TargetLabel = target.Label,
+                Actions =
+                [
+                    RegCommands.Load(context, root, InImage(OfflineHives.RelativeHivePath(OfflineHiveKind.System))),
+                    new ApplyRegistryAction(PostSetupTriggers.RegistryOperations(model.Launch, root)) { Description = "Déclencheurs de la post-installation" },
+                ],
+                Finally = [RegCommands.Unload(context, root)],
+            });
+        }
+
+        // 6. Registre hors ligne : Active Setup (chaque utilisateur) et RunOnce (FirstLogon.ps1).
         var operations = RegistryOperations(model, OfflineHives.MountedRoot(OfflineHiveKind.Software));
         if (operations.Count > 0)
         {
@@ -389,7 +452,7 @@ public static class PostSetupPlanner
 
     /// <summary>
     /// Script (exécuté pendant la construction) qui renomme un SetupComplete.cmd préexistant qui n'est pas celui de NTLike
-    /// en <see cref="PostSetupPaths.OemSetupCompleteFileName"/>, pour que celui de NTLike l'exécute en premier.
+    /// en <see cref="PostSetupPaths.OemSetupCompleteFileName"/>, pour que PostSetup.ps1 l'exécute en premier.
     /// </summary>
     internal static string PreserveOemSetupCompleteScript(string setupScriptsFolder)
     {
@@ -430,6 +493,28 @@ public static class PostSetupPlanner
             string.Empty,
         ]);
     }
+
+    /// <summary>
+    /// Script (exécuté pendant la construction) des choix sans SetupComplete.cmd : retire celui qu'une construction précédente a
+    /// écrit et rend celui d'origine.
+    /// </summary>
+    internal static string RestoreSetupCompleteScript(string setupScriptsFolder) => string.Join("\r\n",
+    [
+        "$ErrorActionPreference = 'Stop'",
+        "$folder = " + PowerShellLiteral.Quote(setupScriptsFolder),
+        "$current = Join-Path $folder " + PowerShellLiteral.Quote(PostSetupPaths.SetupCompleteFileName),
+        "$oem = Join-Path $folder " + PowerShellLiteral.Quote(PostSetupPaths.OemSetupCompleteFileName),
+        "if ((Test-Path -LiteralPath $current -PathType Leaf) -and [System.IO.File]::ReadAllText($current).Contains(" + PowerShellLiteral.Quote(PostSetupPaths.SetupCompleteMarker) + ")) {",
+        "    Remove-Item -LiteralPath $current -Force",
+        "    Write-Output 'SetupComplete.cmd de NTLike retiré.'",
+        "}",
+        "",
+        "if ((Test-Path -LiteralPath $oem -PathType Leaf) -and (-not (Test-Path -LiteralPath $current))) {",
+        "    Move-Item -LiteralPath $oem -Destination $current -Force",
+        "    Write-Output 'SetupComplete.cmd d''origine remis en place.'",
+        "}",
+        string.Empty,
+    ]);
 
     private static WriteTextFileAction Write(PlanContext context, PostSetupGeneratedFile file) =>
         new(context.InImage(file.PathInImage), file.Content)

@@ -18,9 +18,9 @@ internal static class PowerShellRunner
     /// sinon la page de codes OEM de la console (437, 850…) et les accents ne sont pas relus correctement.
     /// </summary>
     private const string Utf8Launcher = """
-        param([Parameter(Mandatory = $true)][string]$Path, [switch]$Resume)
+        param([Parameter(Mandatory = $true)][string]$Path, [switch]$Resume, [string]$Trigger)
         [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-        if ($Resume) { & $Path -Resume } else { & $Path }
+        if ($Resume) { & $Path -Resume } elseif ($Trigger) { & $Path -Trigger $Trigger } else { & $Path }
         exit $LASTEXITCODE
         """;
 
@@ -50,8 +50,8 @@ internal static class PowerShellRunner
         }
     }
 
-    /// <summary>Exécute un fichier .ps1 existant (sortie console en UTF-8, délai maximal de deux minutes), avec <c>-Resume</c> ou non.</summary>
-    public static PowerShellRun RunFile(string path, IReadOnlyDictionary<string, string>? environment = null, bool resume = false)
+    /// <summary>Exécute un fichier .ps1 existant (sortie console en UTF-8, délai maximal de deux minutes), avec <c>-Resume</c>, <c>-Trigger</c>, ou sans rien.</summary>
+    public static PowerShellRun RunFile(string path, IReadOnlyDictionary<string, string>? environment = null, bool resume = false, string? trigger = null)
     {
         var pwsh = Pwsh.Value ?? throw new InvalidOperationException("pwsh est introuvable.");
         var launcherDirectory = Directory.CreateTempSubdirectory("ntlike-pwsh-launcher-");
@@ -59,7 +59,7 @@ internal static class PowerShellRunner
         {
             var launcher = Path.Combine(launcherDirectory.FullName, "launcher.ps1");
             File.WriteAllText(launcher, Utf8Launcher, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            return Start(pwsh, launcher, path, environment, resume);
+            return Start(pwsh, launcher, path, environment, resume, trigger);
         }
         finally
         {
@@ -67,9 +67,9 @@ internal static class PowerShellRunner
         }
     }
 
-    private static PowerShellRun Start(string pwsh, string launcher, string path, IReadOnlyDictionary<string, string>? environment, bool resume)
+    private static PowerShellRun Start(string pwsh, string launcher, string path, IReadOnlyDictionary<string, string>? environment, bool resume, string? trigger)
     {
-        string[] arguments = ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", launcher, path, .. resume ? new[] { "-Resume" } : []];
+        string[] arguments = ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", launcher, path, .. resume ? new[] { "-Resume" } : [], .. trigger is null ? [] : new[] { "-Trigger", trigger }];
         var start = new ProcessStartInfo(pwsh, arguments)
         {
             RedirectStandardOutput = true,

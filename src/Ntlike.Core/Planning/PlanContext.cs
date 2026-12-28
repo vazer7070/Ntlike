@@ -97,6 +97,12 @@ public sealed class PostSetupHook
     /// <c>Sensitive = true</c>, masqué dans les journaux et supprimé du poste à la fin de la post-installation.
     /// </summary>
     public bool ContainsSecret { get; init; }
+
+    /// <summary>
+    /// Secrets en clair écrits entre apostrophes dans <see cref="PowerShell"/> : le module Post-installation les en sort, pour
+    /// qu'aucun journal de PowerShell (événement 4104) ne les garde.
+    /// </summary>
+    public IReadOnlyList<string> Secrets { get; init; } = [];
 }
 
 /// <summary>Contributions croisées entre modules pour l'édition en cours (réinitialisées pour chaque édition).</summary>

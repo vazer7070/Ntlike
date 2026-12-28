@@ -260,6 +260,7 @@ internal static class FogClientPlanner
             Order = fog.DelayClientUntilSetupComplete ? DelayedHookOrder : EarlyHookOrder,
             ContinueOnError = true,
             ContainsSecret = token is not null,
+            Secrets = token is null ? [] : [token],
         };
 
         return new ClientSetup(steps, hook);

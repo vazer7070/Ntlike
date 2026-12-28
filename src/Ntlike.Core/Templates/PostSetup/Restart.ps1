@@ -314,6 +314,11 @@ function Enable-NtlikeResume {
 
 function Clear-NtlikeProgress {
     # Fin de la phase : plus rien à reprendre.
+    if ($script:NtlikeScriptName -eq 'PostSetup') {
+        Set-NtlikePostSetupDone
+        Unregister-NtlikeLaunch -KeepTask:($script:NtlikeLaunch -eq 'BeforeOobe')
+    }
+
     if (-not $script:NtlikeResumeArmed) { return }
     Unregister-NtlikeResume
     Remove-Item -LiteralPath (Get-NtlikeProgressPath) -Force -ErrorAction SilentlyContinue
@@ -500,7 +505,7 @@ function Unprotect-NtlikeAutoLogon {
             Set-NtlikeLogonValue -Name 'AutoLogonCount' -Value ([int]$kept)
             if (([int]$kept -eq 0) -and ($null -ne $logon) -and (Test-NtlikeAutoLogonUser -Account $logon.DefaultUserName -Expected $user)) {
                 Set-NtlikeLogonValue -Name 'AutoAdminLogon' -Value '0'
-                Set-NtlikeLogonValue -Name 'DefaultPassword' -Value $null
+                Remove-NtlikeLogonPassword
             }
         }
 
@@ -527,8 +532,11 @@ function Test-NtlikeFinalRestartPending {
 
 function Test-NtlikePostSetupPending {
     # Vrai tant que la phase SetupComplete n'est pas terminée. PostSetup.ps1 efface son avancement avant de programmer le
-    # redémarrage final, et ne rend son verrou qu'après.
-    return ((Test-NtlikeResumePending -Name 'PostSetup') -or (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup'))
+    # redémarrage final, et ne rend son verrou qu'après. Un autre déclencheur que SetupComplete.cmd peut encore l'attendre.
+    if ((Test-NtlikeResumePending -Name 'PostSetup') -or (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup')) { return $true }
+    if (Test-NtlikeRestartOwed) { return $true }
+    if (-not (Test-Path -LiteralPath (Join-Path $NtlikeRoot 'Scripts\PostSetup.ps1') -PathType Leaf)) { return $false }
+    return ((-not (Test-NtlikePostSetupDone)) -and (Test-NtlikeLaunchRegistered))
 }
 
 function Wait-NtlikePostSetup {

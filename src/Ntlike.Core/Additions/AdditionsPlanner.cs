@@ -39,6 +39,9 @@ public static class AdditionsPlanner
         private readonly RegistryPlanner.OperationBatch _registry = new(context);
         private readonly List<PlanAction> _registryActions = [];
         private readonly List<PlanAction> _files = [];
+
+        /// <summary>Mots de passe des certificats, écrits dans leur extrait.</summary>
+        private readonly List<string> _hookSecrets = [];
         private readonly List<object?> _binaries = [];
         private readonly SortedSet<string> _restricted = new(StringComparer.Ordinal);
 
@@ -176,6 +179,7 @@ public static class AdditionsPlanner
                     ("Pfx", pfx),
                     ("Password", password)));
                 secret |= password is not null;
+                _hookSecrets.AddRange(new[] { password }.OfType<string>());
             }
 
             Hook("Certificats", "Certificates", order: 10, secret, ("ntlCertificates", deferred));
@@ -876,6 +880,7 @@ public static class AdditionsPlanner
                 Order = order,
                 ContinueOnError = true,
                 ContainsSecret = secret,
+                Secrets = secret ? _hookSecrets.ToList() : [],
             });
         }
     }

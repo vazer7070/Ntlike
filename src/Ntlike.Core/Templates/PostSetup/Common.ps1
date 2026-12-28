@@ -8,6 +8,7 @@
 #   $script:NtlikeScriptName    nom du script (PostSetup, FirstLogon, UserFirstLogon, Deferred, Snapin-…)
 #   $script:NtlikePresetName    nom du preset
 #   $script:NtlikeBuildStamp    horodatage de génération (aaaaMMjj-HHmmss, UTC), ou empreinte du script d'un snapin
+#   $script:NtlikeLaunch        déclencheur choisi (Automatic, SetupComplete, AfterOobe, BeforeOobe, FirstLogon ; Launch.ps1)
 #   $script:NtlikeMaximumRestarts  redémarrages intermédiaires permis dans une phase (Restart.ps1)
 #
 # Contrat des extraits (voir PayloadConventions) : Write-NtlikeLog, Wait-NtlikeNetwork,
@@ -25,6 +26,7 @@ $script:NtlikeRebootRequested = $false
 $script:NtlikeRebootReasons = New-Object System.Collections.Generic.List[string]
 $script:NtlikeSteps = New-Object System.Collections.Generic.List[object]
 $script:NtlikeCurrentStep = $null
+$script:NtlikeHookSecrets = @()
 $script:NtlikeWarningCount = 0
 $script:NtlikeErrorCount = 0
 $script:NtlikeStartTime = Get-Date
@@ -237,6 +239,17 @@ function Set-NtlikeStepStatus {
     }
 }
 
+function Read-NtlikeHookSecrets {
+    # Secrets d'un extrait, dans un fichier à côté de lui : PowerShell peut journaliser le texte d'un script (événement 4104), pas
+    # ce qu'il lit. Chaque texte commence par « = » : ConvertFrom-Json changerait sinon en date un secret qui y ressemble.
+    param([Parameter(Mandatory = $true)][string]$ScriptFile)
+
+    $path = $ScriptFile + '.json'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return @() }
+    $values = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
+    return @($values | ForEach-Object { ([string]$_).Substring(1) })
+}
+
 function Invoke-NtlikeStep {
     <#
     .SYNOPSIS
@@ -343,6 +356,7 @@ function Invoke-NtlikeStep {
             }
 
             $ScriptText = [System.IO.File]::ReadAllText($ScriptFile)
+            $script:NtlikeHookSecrets = @(Read-NtlikeHookSecrets -ScriptFile $ScriptFile)
             if (-not $ScriptText) { $ScriptText = ' ' }
         }
 
@@ -414,7 +428,12 @@ function Invoke-NtlikeStep {
             }
         }
 
-        if ($RemoveScriptFile -and $ScriptFile) { Remove-NtlikePath -Path $ScriptFile }
+        $script:NtlikeHookSecrets = @()
+        if ($RemoveScriptFile -and $ScriptFile) {
+            Remove-NtlikePath -Path $ScriptFile
+            Remove-NtlikePath -Path ($ScriptFile + '.json')
+        }
+
         $step.Seconds = [int]((Get-Date) - $started).TotalSeconds
         $script:NtlikeCurrentStep = $previousStep
         Write-NtlikeLog -Message ('<<< {0} : {1} ({2} s)' -f $Name, (Get-NtlikeStatusLabel -Status $step.Status), $step.Seconds)
@@ -889,7 +908,7 @@ function Complete-NtlikeSession {
 
     if ($Fatal) { $script:NtlikeRestartPending = $false }
     if ($script:NtlikeRestartPending) {
-        try { Invoke-NtlikeShutdown -Comment 'NTLike: redemarrage pendant la post-installation' }
+        try { $null = Request-NtlikeShutdown -Comment 'NTLike: redemarrage pendant la post-installation' }
         catch { Write-NtlikeLog -Message ('Redémarrage impossible ({0}) : la phase reprendra au prochain démarrage.' -f $_.Exception.Message) -Level Error }
     }
     else {

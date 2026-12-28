@@ -17,6 +17,28 @@ public enum PostSetupPhase
     EveryUserFirstLogon,
 }
 
+/// <summary>Ce qui lance la phase système de la post-installation (compte SYSTEM, avant la première ouverture de session).</summary>
+public enum PostSetupLaunch
+{
+    /// <summary>
+    /// SetupComplete.cmd et, pour les postes où Windows l'ignore (clé OEM), un second déclencheur au même moment puis un autre au
+    /// démarrage : le premier qui commence fait la phase, les autres ne font rien.
+    /// </summary>
+    Automatic,
+
+    /// <summary>SetupComplete.cmd seulement ; Windows l'ignore avec une clé OEM, sauf sur les éditions Entreprise et Server.</summary>
+    SetupComplete,
+
+    /// <summary>Après l'OOBE, sans SetupComplete.cmd : celui de l'image n'est ni remplacé ni exécuté par NTLike.</summary>
+    AfterOobe,
+
+    /// <summary>Pendant l'installation, avant l'OOBE (passe specialize du fichier de réponses) ; le réseau peut manquer.</summary>
+    BeforeOobe,
+
+    /// <summary>Sous le compte SYSTEM, dès qu'une personne ouvre la première session.</summary>
+    FirstLogon,
+}
+
 /// <summary>Type d'installation d'un logiciel de post-installation.</summary>
 public enum SoftwareKind
 {
@@ -331,6 +353,9 @@ public sealed class PostSetupOptions
     public List<SoftwareItem> Software { get; set; } = new();
 
     public List<ScriptItem> Scripts { get; set; } = new();
+
+    /// <summary>Ce qui lance la phase système (<see cref="PostSetupPhase.SetupComplete"/>).</summary>
+    public PostSetupLaunch Launch { get; set; }
 
     /// <summary>Attend une connexion réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction).</summary>
     public bool WaitForNetwork { get; set; } = true;
