@@ -73,6 +73,11 @@ public static class TargetDiskText
                 break;
         }
 
+        if (options.AllowUsb && options.Choice is (TargetDiskChoice.Number or TargetDiskChoice.NvmeThenSsd))
+        {
+            parts.Add("USB accepté");
+        }
+
         if (options.KeepOtherPartitions)
         {
             parts.Add("partitions autres que Windows gardées");

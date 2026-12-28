@@ -1284,8 +1284,8 @@ Avec `--update`, l'hôte dont c'est l'adresse principale est renommé si le nouv
 Le nom du CSV, s’il est renseigné, doit correspondre. Sont refusés, même avec `--update` : une MAC partagée entre plusieurs lignes, un nom pris par
 un autre hôte, une première adresse secondaire, ignorée ou en attente d'approbation. Les autres lignes restent importables.
 
-JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id`, `existingName` (nom actuel, s'il diffère) et
-`problem`.
+JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id`, `existingName` (nom actuel, s'il diffère),
+`disk` (disque choisi pour l'hôte) et `problem`.
 
 ### `ntlike fog hosts create`
 

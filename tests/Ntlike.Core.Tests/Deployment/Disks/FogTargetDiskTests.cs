@@ -64,6 +64,7 @@ public sealed class FogTargetDiskTests
     public void Describe_SaysTheWholeRule()
     {
         Assert.Equal("le disque 2", TargetDiskText.Describe(new TargetDiskOptions(), 2));
+        Assert.Equal("le disque 2, USB accepté", TargetDiskText.Describe(new TargetDiskOptions { AllowUsb = true }, 2));
         Assert.Equal(
             "le plus petit disque interne, modèle Samsung* ou WDC, 200 à 600 Go, seulement s'il est vide, partitions autres que Windows gardées",
             TargetDiskText.Describe(new TargetDiskOptions { Choice = TargetDiskChoice.Smallest, Models = ["Samsung*", "WDC"], MinSizeGb = 200, MaxSizeGb = 600, UsedDisk = UsedDiskAction.EmptyOnly, KeepOtherPartitions = true }, 0));

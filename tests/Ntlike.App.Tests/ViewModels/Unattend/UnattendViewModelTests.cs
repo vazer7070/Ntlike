@@ -225,12 +225,24 @@ public class UnattendViewModelTests
         Assert.Equal((false, false), (page.Disk.HasWipe, page.Disk.DiskId.IsVisible));
         Assert.Equal((TargetDiskChoice.NvmeThenSsd, UsedDiskAction.Ask), (host.Unattend.TargetDisk.Choice, host.Unattend.TargetDisk.UsedDisk));
         Assert.Equal(["Samsung*"], host.Unattend.TargetDisk.Models);
-        page.Disk.TargetDisk.MinSizeGb.Text = "900";
-        page.Disk.TargetDisk.MaxSizeGb.Text = "500";
-        Assert.NotNull(page.Disk.TargetDisk.MinSizeGb.Issue);
 
         page.Disk.Layout = DiskLayoutChoice.Manual;
         Assert.Equal((false, true, true), (page.Disk.HasRule, page.Disk.HasWipe, page.Disk.DiskId.IsVisible));
+    }
+
+    [Fact]
+    public async Task Une_plage_de_taille_vide_est_signalee_sous_la_taille_minimale()
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.DiskLayout = DiskLayoutKind.UefiGpt;
+        preset.Unattend.TargetDisk = new TargetDiskOptions { Choice = TargetDiskChoice.Only, MinSizeGb = 900, MaxSizeGb = 500, AllowUsb = true };
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenUnattendAsync();
+
+        Assert.Contains("plage vide", page.Disk.TargetDisk.MinSizeGb.Issue?.Message, StringComparison.Ordinal);
+        Assert.Equal(IssueSeverity.Warning, page.Disk.RuleIssue.Issue?.Severity);
+        Assert.True(page.Disk.TargetDisk.IsExpanded);
     }
 
     [Fact]
