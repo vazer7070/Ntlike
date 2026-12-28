@@ -251,6 +251,39 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Equal(2, File.ReadAllLines(PathOf("diskpart.txt")).Count(l => l == "clean"));
     }
 
+    /// <summary>Échec après « clean » : la signature a changé, par diskpart lui-même. <paramref name="failures"/> : essais ratés de suite.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Failure_after_clean_can_be_retried_and_resumed(int failures)
+    {
+        Tool("diskpart.exe", """
+            cat "$2" >> "$NTL_ROOT/diskpart.txt"
+            n=$(($(cat "$NTL_ROOT/essais" 2>/dev/null || echo 0) + 1)); echo $n > "$NTL_ROOT/essais"
+            FAIL
+            for l in $(sed -n 's/^assign letter=//p' "$2"); do mkdir -p "$NTL_ROOT/$l"; done
+            """.Replace("FAIL", $"if [ $n -le {failures} ]; then exit 5; fi", StringComparison.Ordinal));
+        var changing = $$"""
+            function Get-Disk {
+                $tries = 0
+                if (Test-Path '{{PathOf("essais")}}') { $tries = [int](Get-Content '{{PathOf("essais")}}') }
+                [pscustomobject]@{ Number = 2; Path = '{{DevicePath}}'; Size = 17179869184; SerialNumber = '4C530001'; PartitionStyle = 'MBR'; Signature = 305419896 + $tries; IsSystem = $false; IsBoot = $false }
+            }
+            """;
+        Media();
+        Succeeds(Run("source"));
+
+        var result = Run("disk", extra: changing);
+        if (failures == 2)
+        {
+            Assert.Contains("n'a pas pu être préparée (diskpart, code 5)", result.Output);
+            result = Run("disk", extra: changing);
+        }
+
+        Succeeds(result);
+        Assert.Equal(DevicePath + "|" + (305419896 + failures + 1), File.ReadAllText(PathOf("temp", "cle.txt")));
+    }
+
     [UnixPowerShellFact]
     public void Formatting_does_not_retry_on_a_disk_with_a_new_signature()
     {
