@@ -26,7 +26,7 @@ public sealed record VerifyDriversAction(HardwareList Hardware, string MountDire
 
     public override string Command => "drivers coverage";
 
-    public override string CommandOptions => $"--mounted {CommandLine.QuoteAlways(MountDirectory)} --image {NameOf(Image)}";
+    public override string CommandOptions => $"--mounted {CommandLine.QuoteAlways(MountDirectory)} --image {NameOf(Image)} --built";
 
     public override bool AsksConfirmation => false;
 

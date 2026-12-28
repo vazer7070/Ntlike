@@ -7,6 +7,7 @@ using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
+using Ntlike.Cli.Commands.Drivers;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Linux;
@@ -154,11 +155,40 @@ public static class Program
 
         config.AddBranch("drivers", drivers =>
         {
-            drivers.SetDescription("Pilotes des constructeurs.");
+            drivers.SetDescription("Pilotes : matériel relevé, couverture, export et packs des constructeurs.");
             drivers.AddExample("drivers", "packs", "search", "\"Latitude 5450\"");
+            drivers.AddBranch("hardware", hardware =>
+            {
+                hardware.SetDescription("Listes de matériel des ordinateurs à équiper.");
+                hardware.AddCommand<HardwareExportCommand>("export")
+                    .WithDescription("Relève le matériel de cet ordinateur (Windows).")
+                    .WithExample("drivers", "hardware", "export")
+                    .WithExample("drivers", "hardware", "export", "--output", @"\\serveur\Materiel\accueil.materiel.json");
+                hardware.AddCommand<HardwareScriptCommand>("script")
+                    .WithDescription("Écrit le script PowerShell qui relève le matériel d'un autre ordinateur.")
+                    .WithExample("drivers", "hardware", "script", "--output", @"D:\Export-NtlikeHardware.ps1");
+                hardware.AddCommand<HardwareImportCommand>("import")
+                    .WithDescription("Convertit des relevés pnputil, PowerShell, msinfo32 ou NTLite en une liste NTLike.")
+                    .WithExample("drivers", "hardware", "import", @"D:\Releves", "--output", @"D:\parc.materiel.json");
+                hardware.AddCommand<HardwareShowCommand>("show")
+                    .WithDescription("Montre les ordinateurs d'une liste, leurs disques et leurs périphériques.")
+                    .WithExample("drivers", "hardware", "show", @"D:\parc.materiel.json", "--missing")
+                    .WithExample("drivers", "hardware", "show", @"D:\parc.materiel.json", "--preset", "poste.ntlike.json");
+            });
+            drivers.AddCommand<DriverCoverageCommand>("coverage")
+                .WithDescription("Dit, par modèle, quels périphériques resteront sans pilote.")
+                .WithExample("drivers", "coverage", "poste.ntlike.json", "--mounted", @"D:\Mount")
+                .WithExample("drivers", "coverage", "--hardware", @"D:\parc.materiel.json", "--drivers", @"D:\Pilotes", "--build", "26100");
+            drivers.AddCommand<DriverExportCommand>("export")
+                .WithDescription("Copie les pilotes tiers de cet ordinateur ou d'une image, rangés par classe (administrateur).")
+                .WithExample("drivers", "export", "--output", @"D:\Pilotes\Poste", "--used")
+                .WithExample("drivers", "export", @"D:\Images\reference.vhdx", "--output", @"D:\Pilotes\Reference");
+            drivers.AddCommand<DriverSignatureCommand>("signature")
+                .WithDescription("Contrôle la signature des pilotes d'un dossier.")
+                .WithExample("drivers", "signature", @"D:\Pilotes");
             drivers.AddBranch("packs", packs =>
             {
-                packs.SetDescription("Cherche et télécharge les packs de pilotes de Dell, HP et Lenovo.");
+                packs.SetDescription("Packs de pilotes de Dell, HP et Lenovo : recherche, téléchargement et ménage du disque.");
                 packs.AddCommand<DriverPackSearchCommand>("search")
                     .WithDescription("Cherche un modèle dans les catalogues des constructeurs.")
                     .WithExample("drivers", "packs", "search", "\"Latitude 5450\"")
@@ -168,6 +198,16 @@ public static class Program
                     .WithDescription("Télécharge, vérifie et extrait le pack d'un modèle.")
                     .WithExample("drivers", "packs", "get", "\"Latitude 5450\"", "--os", "\"11 24H2\"", "--output", @"D:\Pilotes")
                     .WithExample("drivers", "packs", "get", "--manufacturer", "Dell", "--os", "\"PE 11\"", "--output", @"D:\Pilotes");
+                packs.AddCommand<DriverPackListCommand>("list")
+                    .WithDescription("Liste les packs gardés sur le disque, leur taille et leur dernier emploi.")
+                    .WithExample("drivers", "packs", "list");
+                packs.AddCommand<DriverPackDeleteCommand>("delete")
+                    .WithDescription("Supprime du disque le pack d'un modèle.")
+                    .WithExample("drivers", "packs", "delete", "\"Latitude 5450\"", "--yes");
+                packs.AddCommand<DriverPackPruneCommand>("prune")
+                    .WithDescription("Supprime du disque les anciennes révisions ou les packs inutilisés.")
+                    .WithExample("drivers", "packs", "prune", "--old-revisions")
+                    .WithExample("drivers", "packs", "prune", "--not-in", @"D:\Presets", "--unused-for", "180", "--yes");
             });
         });
 
@@ -243,6 +283,10 @@ public static class Program
                 .WithDescription("Envoie les pilotes par modèle au serveur FOG (SSH).")
                 .WithExample("fog", "drivers", "poste.ntlike.json", "--what-if")
                 .WithExample("fog", "drivers", "poste.ntlike.json", "--host-key", "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU", "--yes");
+            fog.AddCommand<FogModelsCommand>("models")
+                .WithDescription("Compare les modèles des postes de FOG aux pilotes par modèle du preset.")
+                .WithExample("fog", "models", "poste.ntlike.json")
+                .WithExample("fog", "models", "poste.ntlike.json", "--hardware", @"D:\Materiel", "--json");
             fog.AddCommand<FogSshKeyCommand>("ssh-key")
                 .WithDescription("Affiche l'empreinte de la clé SSH du serveur.")
                 .WithExample("fog", "ssh-key", "poste.ntlike.json")

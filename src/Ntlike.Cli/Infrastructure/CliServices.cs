@@ -55,6 +55,7 @@ public static class CliServices
             sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IProcessRunner>(), DriverPackCatalogClient.DefaultCacheFolder, sp.GetRequiredService<IToolLocator>()));
         services.AddSingleton(sp => new DriverPackStore(sp.GetRequiredService<FileDownloader>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>()));
         services.AddSingleton<IDriverPackResolver, DriverPackResolver>();
+        services.AddSingleton<Core.Drivers.Hardware.IHardwareCollector, Core.Drivers.Hardware.HardwareCollector>();
         services.AddSingleton<IComputerIdentityReader, ComputerIdentityReader>();
         services.AddSingleton(_ => new LinuxHostSettingsFile());
         services.AddSingleton<LinuxHostChoice>();

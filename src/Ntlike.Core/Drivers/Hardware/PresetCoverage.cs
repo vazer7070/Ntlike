@@ -51,6 +51,45 @@ public sealed record PresetCoverage(
     /// <summary>Windows installé, puis les images de démarrage.</summary>
     public static IReadOnlyList<ImageTargets> AllImages { get; } = [ImageTargets.Install, ImageTargets.BootSetup, ImageTargets.BootWinPE, ImageTargets.WinRE];
 
+    /// <summary>Nom court d'une image.</summary>
+    public static string NameOf(ImageTargets image) => image switch
+    {
+        ImageTargets.Install => "Windows installé",
+        ImageTargets.BootSetup => "boot.wim 2",
+        ImageTargets.BootWinPE => "boot.wim 1",
+        ImageTargets.WinRE => "WinRE",
+        _ => image.ToString(),
+    };
+
+    /// <summary>État d'une image pour un modèle, en quelques mots.</summary>
+    public static string TextOf(ImageCoverage coverage)
+    {
+        ArgumentNullException.ThrowIfNull(coverage);
+        static string Many(int count, string text) => $"{count} {text}";
+        var (missing, unknown) = (coverage.Missing.Count, coverage.Unknown.Count);
+        return coverage.Devices.Count == 0 ? "Aucun périphérique"
+            : missing > 0 ? Many(missing, "sans pilote") + (unknown > 0 ? ", " + Many(unknown, "à vérifier") : string.Empty)
+            : unknown > 0 ? Many(unknown, "à vérifier")
+            : "Complet";
+    }
+
+    /// <summary>État d'un périphérique, en un mot ou deux.</summary>
+    public static string TextOf(DriverCoverageState state) => state switch
+    {
+        DriverCoverageState.Covered => "Pilote ajouté",
+        DriverCoverageState.Windows => "Pilote de Windows",
+        DriverCoverageState.Generic => "Pilote générique",
+        DriverCoverageState.Unknown => "À vérifier",
+        _ => "Sans pilote",
+    };
+
+    /// <summary>Développe les chemins d'un preset comme la planification ; null = jeton sans valeur.</summary>
+    public static Func<string, string?> ExpanderOf(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return path => PlanningSupport.ExpandPath(context, path, out _);
+    }
+
     /// <summary>Sources d'un preset dont les packs sont déjà remplacés par leur dossier.</summary>
     /// <param name="preset">Preset.</param>
     /// <param name="expand">Développe un chemin ; null = jeton sans valeur.</param>

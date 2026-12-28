@@ -76,6 +76,9 @@ internal sealed class FakeDismService : IDismService, IDismServiceFactory
 
     public List<FeatureInfo> Features { get; } = [];
 
+    /// <summary>Effet d'une commande libre (fichiers écrits, échec).</summary>
+    public Action<string>? OnRun { get; set; }
+
     /// <summary>Exception levée par les opérations (DISM en échec).</summary>
     public Exception? Failure { get; set; }
 
@@ -154,6 +157,7 @@ internal sealed class FakeDismService : IDismService, IDismServiceFactory
     public Task<DismRunResult> RunAsync(string arguments, IProgress<double>? progress = null, IProgress<string>? output = null, CancellationToken cancellationToken = default)
     {
         Record($"Run {arguments}");
+        OnRun?.Invoke(arguments);
         return Task.FromResult(new DismRunResult(0, string.Empty));
     }
 
