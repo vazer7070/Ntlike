@@ -348,7 +348,7 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
             run.Add(
                 IssueSeverity.Error, DriverIssueCodes.PackUnavailable, entry.Path, $"Pack de pilotes {name} non obtenu : catalogue non lu.", string.Join("\n", failures.Select(f => f.Error)));
         }
-        else if (run.Mode == OnlineUpdateMode.Offline && known.Sources.Any(s => s.ReadAt is null))
+        else if (run.IsOffline && known.Sources.Any(s => s.ReadAt is null))
         {
             run.Add(IssueSeverity.Info, DriverIssueCodes.PackToDownload, entry.Path, $"Pack de pilotes à chercher au lancement : {name}.", null);
         }
@@ -407,6 +407,8 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
 
         public OnlineUpdateMode Mode { get; } = mode;
 
+        public bool IsOffline => Mode is OnlineUpdateMode.Offline or OnlineUpdateMode.Resume;
+
         public string Root { get; } = root;
 
         public DriverPackOs? Os { get; } = os;
@@ -423,7 +425,7 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
             if (_catalog is null)
             {
                 progress?.Report(new OnlineUpdateProgress("Lecture des catalogues de pilotes…"));
-                _catalog = await catalog.LoadAsync(Mode == OnlineUpdateMode.Offline ? DriverPackRead.CacheOnly : DriverPackRead.Normal, cancellationToken).ConfigureAwait(false);
+                _catalog = await catalog.LoadAsync(IsOffline ? DriverPackRead.CacheOnly : DriverPackRead.Normal, cancellationToken).ConfigureAwait(false);
             }
 
             return _catalog;

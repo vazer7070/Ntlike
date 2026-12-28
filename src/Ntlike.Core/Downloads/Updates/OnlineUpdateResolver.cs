@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using Ntlike.Core.Components;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -12,8 +15,11 @@ namespace Ntlike.Core.Downloads.Updates;
 /// <summary>Ce que la préparation peut faire.</summary>
 public enum OnlineUpdateMode
 {
-    /// <summary>Aucun accès au réseau : dernières réponses du catalogue et derniers fichiers (aperçu, reprise).</summary>
+    /// <summary>Aucun accès au réseau : dernières réponses du catalogue et derniers fichiers, sans relire ceux déjà contrôlés (aperçu).</summary>
     Offline,
+
+    /// <summary>Comme <see cref="Offline"/>, avant de s'en servir : le contenu des fichiers est relu, et aucun ne peut manquer (reprise).</summary>
+    Resume,
 
     /// <summary>Cherche dans le catalogue, sans rien télécharger (simulation).</summary>
     Search,
@@ -75,6 +81,9 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     private const string EnabledPath = "updates.online.enabled";
     private const string KindsPath = "updates.online.kinds";
 
+    /// <summary>Contrôles faits depuis le lancement : les aperçus se suivent, et une cumulative pèse plusieurs gigaoctets.</summary>
+    private readonly ConcurrentDictionary<UpdateFileCheck, bool> _checks = new();
+
     private const string WithoutThem = "Pour construire sans elles, désactivez « À chaque construction » (updates.online.enabled).";
 
     /// <inheritdoc />
@@ -101,14 +110,14 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
         var kinds = UsefulKinds(preset, request, online, target, issues);
         var store = UpdateStore.For(root, target);
-        var run = new Run(preset, target, online, store, mode, progress);
+        var run = new Run(preset, PresetUpdateFiles.Read(preset.Updates.Packages, p => Locate(preset, request, p), cancellationToken), target, online, store, mode, progress);
         if (kinds.Count > 0)
         {
             await ResolveAsync(run, kinds, cancellationToken).ConfigureAwait(false);
         }
 
         Report(run, issues);
-        return new OnlineUpdateResult { Preset = run.Updates.Count == 0 ? preset : Complete(run), Updates = run.Updates, Issues = issues };
+        return new OnlineUpdateResult { Preset = run.Updates.Count == 0 ? run.Preset : Complete(run), Updates = run.Updates, Issues = issues };
     }
 
     /// <summary>Racine des mises à jour d'un preset : dossier choisi, sinon celui de l'espace de travail ; null si le chemin est incorrect.</summary>
@@ -136,6 +145,19 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         return Path.IsPathRooted(folder) || WinPath.IsRooted(folder) ? folder : UpdateStore.Join(request.WorkspaceRoot, folder);
     }
 
+    /// <summary>Chemin complet d'un paquet ; null s'il ne peut pas être lu avant la construction (image montée, support et fichiers temporaires).</summary>
+    private static string? Locate(Preset preset, BuildRequest request, string path)
+    {
+        if (path.Contains("{mount}", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var layout = new WorkspaceLayout(request.WorkspaceRoot);
+        var full = PlanningSupport.ExpandPath(new PlanContext(preset, request, layout, SecretResolver.Basic), path, out _);
+        return full is null || new[] { layout.MediaDirectory, layout.MountDirectory, layout.TempDirectory }.Any(d => WinPath.IsUnder(full, d)) ? null : full;
+    }
+
     private static UpdateTarget? FindTarget(BuildRequest request, List<ValidationIssue> issues)
     {
         var editions = request.KnownImages.Where(i => request.Indexes.Count == 0 || request.Indexes.Contains(i.Index)).ToList();
@@ -154,12 +176,14 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             return null;
         }
 
-        var groups = targets.GroupBy(t => (t.Release, t.Architecture)).ToList();
-        var first = groups[0].First();
-        if (groups.Count > 1 || targets.Count != editions.Count)
+        // Des versions servies par les mêmes mises à jour (24H2 et 25H2) ne font qu'un groupe ; la plus récente le nomme.
+        var target = targets.MaxBy(t => t.Release.Build)!;
+        var unknown = editions.Where(i => UpdateTarget.From(i) is null).ToList();
+        if (targets.DistinctBy(t => (UpdateAdvisor.ServicedAs(t.Release), t.Architecture)).Count() > 1
+            || unknown.Any(i => i.Architecture != target.Architecture && (i.Architecture != ImageArchitecture.Unknown || WindowsReleases.Find(i.Build, i.IsServer) is not null)))
         {
             issues.Add(new ValidationIssue(
-                IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions, "Les éditions sélectionnées ne partagent pas une version et une architecture Windows connues.")
+                IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions, "Éditions de versions ou d'architectures différentes : mises à jour en ligne non cherchées.")
             {
                 Path = EnabledPath,
                 Detail = "Construisez chaque groupe séparément. " + string.Join(", ", editions.Select(i =>
@@ -168,11 +192,23 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             return null;
         }
 
-        // L'édition la moins à jour décide.
-        return first with
+        if (unknown.Count > 0)
         {
-            Revision = groups[0].Any(t => t.Revision is null) ? null : groups[0].Min(t => t.Revision),
-            Date = groups[0].Any(t => t.Date is null) ? null : groups[0].Min(t => t.Date),
+            issues.Add(new ValidationIssue(
+                IssueSeverity.Warning,
+                UpdateIssueCodes.OnlineUnknownVersion,
+                Shorten($"Version de Windows inconnue, mises à jour de {target.Name} utilisées : {Join(unknown.Select(i => $"index {i.Index}"))}."))
+            {
+                Path = EnabledPath,
+                Detail = Join(unknown.Select(i => $"Index {i.Index} : build {i.Build?.ToString(CultureInfo.InvariantCulture) ?? "non lu"}")),
+            });
+        }
+
+        // L'édition la moins à jour décide.
+        return target with
+        {
+            Revision = targets.Any(t => t.Revision is null) ? null : targets.Min(t => t.Revision),
+            Date = targets.Any(t => t.Date is null) ? null : targets.Min(t => t.Date),
         };
     }
 
@@ -202,7 +238,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     {
         var advisor = new UpdateAdvisor(catalog);
         IReadOnlyList<UpdateAdvice> advices = [];
-        if (run.Mode != OnlineUpdateMode.Offline)
+        if (!run.IsOffline)
         {
             advices = await advisor.AdviseAsync(
                 run.Target,
@@ -218,7 +254,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
 
         // Catalogue injoignable : ses dernières réponses disent encore ce qui manque à l'image et ce qu'elle a déjà.
-        var isOffline = run.Mode == OnlineUpdateMode.Offline;
+        var isOffline = run.IsOffline;
         var last = isOffline || advices.Any(a => a.State == UpdateAdviceState.Failed)
             ? await advisor.RecallAsync(run.Target, kinds, run.Online.IncludePreviews, run.Store.ReadAnswers(), cancellationToken).ConfigureAwait(false)
             : [];
@@ -233,6 +269,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             var advice = recalled ?? fresh;
             var read = recalled is null ? CatalogRead.Normal : CatalogRead.CacheOnly;
             var failures = run.LastUsed.Count + run.Missing.Count;
+            GiveKind(run, advice);
             switch (advice.State)
             {
                 case UpdateAdviceState.Included:
@@ -281,9 +318,24 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         {
             if ((run.Mode != OnlineUpdateMode.Download || unreachable is not null)
                 && run.Stored.FirstOrDefault(u => u.Id == update.Id) is { } stored
-                && await run.Store.IsIntactAsync(stored, cancellationToken).ConfigureAwait(false))
+                && await IsIntactAsync(run, stored, cancellationToken).ConfigureAwait(false))
             {
                 Add(run, stored);
+                return;
+            }
+
+            if (run.Mode == OnlineUpdateMode.Resume)
+            {
+                // Rien ne sera téléchargé, et le plan doit rester celui de la construction interrompue : elle a pu, elle aussi, se passer de ce fichier.
+                var error = new DownloadException(DownloadErrorKind.NotFound, "Fichier absent ou modifié depuis son téléchargement. Relancez la construction sans reprise.");
+                if (!run.Store.WasDownloaded(update.Id))
+                {
+                    await UseLastFilesAsync(run, advice.Kind, error, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+
+                run.Error ??= error;
+                run.Missing.Add(Name(advice));
                 return;
             }
 
@@ -320,12 +372,20 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     private static void Add(Run run, StoredUpdate stored) => run.Updates.Add(
         new OnlineUpdate(stored.Kind, stored.Kb, stored.Title, stored.Files.Sum(f => f.Size), run.Store.PathsOf(stored), IsPresent: true));
 
-    private static async Task UseLastFilesAsync(Run run, UpdateKind kind, Exception error, CancellationToken cancellationToken)
+    /// <summary>Un aperçu se contente d'un contrôle précédent ; une construction ou une reprise relit les fichiers qu'elle va utiliser.</summary>
+    private Task<bool> IsIntactAsync(Run run, StoredUpdate stored, CancellationToken cancellationToken) => run.Store.IsIntactAsync(
+        stored,
+        _checks,
+        rereads: run.Mode is OnlineUpdateMode.Download or OnlineUpdateMode.Resume,
+        run.Progress is null ? null : new DownloadForward(p => run.Progress.Report(Describe(stored.Kb is { } kb ? $"KB{kb}" : stored.Title, p))),
+        cancellationToken);
+
+    private async Task UseLastFilesAsync(Run run, UpdateKind kind, Exception error, CancellationToken cancellationToken)
     {
         StoredUpdate? last = null;
         foreach (var candidate in run.Stored.Where(u => u.Kind == kind && (run.Online.IncludePreviews || !UpdateTitle.Parse(u.Title).IsPreview)))
         {
-            if (await run.Store.IsIntactAsync(candidate, cancellationToken).ConfigureAwait(false))
+            if (await IsIntactAsync(run, candidate, cancellationToken).ConfigureAwait(false))
             {
                 last = candidate;
                 Add(run, candidate);
@@ -414,14 +474,42 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
     }
 
+    /// <summary>
+    /// Le catalogue connaît la KB d'un paquet automatique dont le nom ne dit pas le type : la copie du preset reçoit ce type, sans quoi
+    /// un .cab du programme d'installation irait dans l'image et non dans le support.
+    /// </summary>
+    private static void GiveKind(Run run, UpdateAdvice advice)
+    {
+        if (advice.Title?.Kb is not { } kb)
+        {
+            return;
+        }
+
+        var targets = UpdateAdvisor.Targets(advice.Kind, run.Preset.BootImage);
+        bool IsUntyped(UpdatePackage? package) => package is { Enabled: true } && !string.IsNullOrWhiteSpace(package.Path)
+            && (package.Targets & targets) != ImageTargets.None && run.Files.IsUntyped(package, run.Target.Architecture, advice.Kind, kb);
+        if (!run.Preset.Updates.Packages.Exists(IsUntyped))
+        {
+            return;
+        }
+
+        run.Preset = PresetSerializer.Load(PresetSerializer.Save(run.Preset)).Preset;
+        foreach (var package in run.Preset.Updates.Packages.Where(IsUntyped))
+        {
+            package.Kind = advice.Kind;
+        }
+    }
+
     /// <summary>Retire seulement les destinations déjà couvertes par un paquet compatible du preset.</summary>
     private static ImageTargets RemainingTargets(Run run, UpdateKind kind, int? kb) =>
-        RemainingTargets(run.Preset, run.Target.Architecture, kind, kb, UpdateAdvisor.Targets(kind, run.Preset.BootImage));
+        RemainingTargets(run.Preset, run.Files, run.Target.Architecture, kind, kb, UpdateAdvisor.Targets(kind, run.Preset.BootImage));
 
     /// <summary>Destinations sans paquet compatible, pour les propositions et le plan de construction.</summary>
-    public static ImageTargets RemainingTargets(Preset preset, ImageArchitecture architecture, UpdateKind kind, int? kb, ImageTargets missing)
+    public static ImageTargets RemainingTargets(
+        Preset preset, PresetUpdateFiles files, ImageArchitecture architecture, UpdateKind kind, int? kb, ImageTargets missing)
     {
         ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(files);
         if (kb is not { } number)
         {
             return missing;
@@ -429,21 +517,10 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
         foreach (var package in preset.Updates.Packages)
         {
-            if (package is not { Enabled: true } || !UpdateStore.IsFileOf(package.Path, number))
+            if (package is { Enabled: true } && !string.IsNullOrWhiteSpace(package.Path) && files.Holds(package, architecture, kind, number))
             {
-                continue;
+                missing &= ~package.Targets;
             }
-
-            var file = UpdateClassifier.Classify(package.Path.Trim(), package.Kind);
-            if (file.Architecture != architecture || !UpdateClassifier.PackageExtensions.Contains(file.Extension)
-                || (file.KindSource != UpdateKindSource.Default && file.Kind != kind)
-                || (kind == UpdateKind.SetupDynamicUpdate && file.Extension != ".cab")
-                || (kind == UpdateKind.Cumulative && file.KbNumber != number))
-            {
-                continue;
-            }
-
-            missing &= ~package.Targets;
         }
 
         return missing;
@@ -478,9 +555,13 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
     private static string Shorten(string message) => message.Length <= 120 ? message : message[..117] + "…";
 
-    private sealed class Run(Preset preset, UpdateTarget target, OnlineUpdateOptions online, UpdateStore store, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress)
+    private sealed class Run(
+        Preset preset, PresetUpdateFiles files, UpdateTarget target, OnlineUpdateOptions online, UpdateStore store, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress)
     {
-        public Preset Preset { get; } = preset;
+        /// <summary>Preset reçu, ou sa copie avec les types que le catalogue a donnés.</summary>
+        public Preset Preset { get; set; } = preset;
+
+        public PresetUpdateFiles Files { get; } = files;
 
         public UpdateTarget Target { get; } = target;
 
@@ -489,6 +570,8 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         public UpdateStore Store { get; } = store;
 
         public OnlineUpdateMode Mode { get; } = mode;
+
+        public bool IsOffline => Mode is OnlineUpdateMode.Offline or OnlineUpdateMode.Resume;
 
         public IProgress<OnlineUpdateProgress>? Progress { get; } = progress;
 

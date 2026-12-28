@@ -185,8 +185,10 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | `includePreviews` | `false` | Accepte les préversions. |
 | `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`). |
 
-- Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes.
+- Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes, qui le vérifient de nouveau.
+  Un aperçu et `ntlike validate` se contentent de sa taille et de sa date.
 - Une mise à jour déjà contenue dans l'image, ou déjà dans `packages`, n'est pas ajoutée.
+- Les éditions choisies doivent être servies par les mêmes mises à jour (24H2 et 25H2, par exemple). Sinon, le plan porte une erreur : construisez-les séparément.
 - Sans réseau, la dernière réponse du catalogue et les fichiers déjà téléchargés servent, avec un avertissement ; si un fichier manque, le plan porte une erreur.
   Pour construire sans elles : `enabled` à `false`, ou `ntlike build --no-online-updates`.
 - `ntlike validate` ne cherche rien ; `ntlike plan` et `ntlike build --what-if` nomment ce qui serait téléchargé.

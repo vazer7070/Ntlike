@@ -131,7 +131,9 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     public async Task Preview_never_marks_a_cumulative_with_a_damaged_checkpoint_as_present(OnlineUpdateMode mode)
     {
         var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
-        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072033).Paths[1]);
+        var checkpoint = first.Updates.Single(u => u.Kb == 5072033).Paths[1];
+        ChangeContentsOnly(checkpoint);
+        File.SetLastWriteTimeUtc(checkpoint, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var requests = _site.Requests.Count;
         var downloads = Downloads.Count();
 
@@ -144,6 +146,76 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         {
             Assert.Equal(requests, _site.Requests.Count);
         }
+    }
+
+    [Theory]
+    [InlineData(OnlineUpdateMode.Offline)]
+    [InlineData(OnlineUpdateMode.Search)]
+    public async Task Preview_DoesNotReadFilesThatWereChecked(OnlineUpdateMode mode)
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072033).Paths[0]);
+        var progress = new List<string>();
+
+        // Un contenu changé à taille et date égales ne se voit qu'à la construction : l'aperçu ne lit rien.
+        var preview = await CreateResolver().ResolveAsync(CreatePreset(), CreateRequest(), mode, new Recorder(p => progress.Add(p.Text)));
+        Assert.All(preview.Updates, u => Assert.True(u.IsPresent));
+        Assert.DoesNotContain(progress, t => t.StartsWith("Contrôle", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Preview_ReadsACopiedFolderOnce_AndSaysSo()
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        foreach (var path in first.Updates.SelectMany(u => u.Paths))
+        {
+            File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        }
+
+        var progress = new List<string>();
+        var resolver = CreateResolver();
+        for (var i = 0; i < 2; i++)
+        {
+            var preview = await resolver.ResolveAsync(CreatePreset(), CreateRequest(), OnlineUpdateMode.Offline, new Recorder(p => progress.Add(p.Text)));
+            Assert.All(preview.Updates, u => Assert.True(u.IsPresent));
+        }
+
+        Assert.Equal(4, progress.Count(t => t.StartsWith("Contrôle de KB", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Resume_ReadsTheFilesAgain_AndNeverGoesOnWithADamagedOne()
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        var requests = _site.Requests.Count;
+        var resumed = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Resume);
+        Assert.Equal(first.Updates.SelectMany(u => u.Paths), resumed.Updates.SelectMany(u => u.Paths));
+        Assert.DoesNotContain(resumed.Issues, i => i.Severity >= IssueSeverity.Warning);
+
+        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072033).Paths[0]);
+        resumed = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Resume);
+        var error = Assert.Single(resumed.Issues, i => i.Severity == IssueSeverity.Error);
+        Assert.Equal(UpdateIssueCodes.OnlineUnavailable, error.Code);
+        Assert.Contains("KB5072033", error.Message);
+        Assert.DoesNotContain(resumed.Updates, u => u.Kb == 5072033);
+        Assert.Equal(requests, _site.Requests.Count);
+
+        File.Delete(first.Updates.Single(u => u.Kb == 5072033).Paths[1]);
+        Assert.Contains((await ResolveAsync(CreatePreset(), OnlineUpdateMode.Resume)).Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public async Task Resume_KeepsTheLastFilesThatTheInterruptedBuildUsed()
+    {
+        await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        OfferNextMonth();
+        _site.FilesAreDown = true;
+        var build = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        Assert.Contains(build.Updates, u => u.Kb == 5072033);
+
+        var resumed = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Resume);
+        Assert.Equal(build.Updates.SelectMany(u => u.Paths), resumed.Updates.SelectMany(u => u.Paths));
+        Assert.DoesNotContain(resumed.Issues, i => i.Severity == IssueSeverity.Error);
     }
 
     [Theory]
@@ -318,6 +390,40 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         Assert.Equal(result.Issues.Where(i => i != warning).Select(i => i.Message), preview.Issues.Select(i => i.Message));
     }
 
+    /// <summary>Dossier préparé en ligne pour une image à jour, puis copié sans le cache sur un poste sans réseau.</summary>
+    [Theory]
+    [InlineData(6691)]
+    [InlineData(6456)]
+    public async Task NoNetwork_ServicingStackAlreadyInTheImage_IsNotMissing(int revision)
+    {
+        _site.Updates.Clear();
+        _site.Updates.Add(new SiteUpdate(CatalogSite.Id(1), "2025-12 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5071546) (19045.6691)", "12/9/2025")
+        {
+            Files = [("windows10.0-kb5071546-x64.msu", DownloadSandbox.RandomBytes(500, 1))],
+        });
+        _site.Updates.Add(new SiteUpdate(CatalogSite.Id(2), "2025-10 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5066791) (19045.6456)", "10/14/2025"));
+        _site.Updates.Add(new SiteUpdate(CatalogSite.Id(3), "2023-10 Servicing Stack Update for Windows 10 Version 22H2 for x64-based Systems (KB5031539)", "10/10/2023")
+        {
+            Files = [("ssu-19041.3562-x64.msu", DownloadSandbox.RandomBytes(500, 2))],
+        });
+        var request = CreateRequest(revision);
+        request.KnownImages[0].Build = 19045;
+        var online = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative, UpdateKind.ServicingStack), request, OnlineUpdateMode.Download);
+        Assert.Contains(online.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere && i.Message.Contains("KB5031539", StringComparison.Ordinal));
+
+        _site.IsDown = true;
+        Directory.Delete(_sandbox.At("cache"), recursive: true);
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative, UpdateKind.ServicingStack), request, OnlineUpdateMode.Download);
+        Assert.DoesNotContain(result.Issues, i => i.Severity == IssueSeverity.Error);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere && i.Message.Contains("KB5031539", StringComparison.Ordinal));
+        Assert.Equal(online.Updates.Select(u => u.Kb), result.Updates.Select(u => u.Kb));
+
+        // Une image plus ancienne que toute cumulative connue a encore besoin de la pile.
+        request.KnownImages[0].ServicePackBuild = 2006;
+        var old = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative, UpdateKind.ServicingStack), request, OnlineUpdateMode.Download);
+        Assert.Contains(old.Issues, i => i.Code == UpdateIssueCodes.OnlineUnavailable && i.Message.Contains("pile de maintenance", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task NoNetwork_NoAnswer_UsesTheLastFiles_WithAWarning()
     {
@@ -427,6 +533,52 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     }
 
     [Theory]
+    [InlineData(26200, 26100)]
+    [InlineData(26100, 26200)]
+    public async Task VersionsServedByTheSameUpdates_ShareOneSearch(int first, int second)
+    {
+        var request = CreateRequest();
+        request.Indexes = [];
+        request.KnownImages[0].Build = first;
+        request.KnownImages[0].ServicePackBuild = 7462;
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Pro", Build = second, ServicePackBuild = 6584, Architecture = ImageArchitecture.Amd64 });
+
+        // La moins à jour décide : la cumulative manque encore à l'index 2.
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
+        Assert.Equal(5072033, Assert.Single(result.Updates).Kb);
+        Assert.DoesNotContain(result.Issues, i => i.Severity >= IssueSeverity.Warning);
+        Assert.Contains("Windows11-25H2-x64", result.Updates[0].Paths[0]);
+    }
+
+    [Theory]
+    [InlineData(26100, "Server", ImageArchitecture.Amd64)]
+    [InlineData(22631, "Client", ImageArchitecture.Amd64)]
+    [InlineData(99999, "Client", ImageArchitecture.Arm64)]
+    public async Task ReallyDifferentEditions_AreStillRefused(int build, string installation, ImageArchitecture architecture)
+    {
+        var request = CreateRequest();
+        request.Indexes = [];
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Autre", Build = build, InstallationType = installation, Architecture = architecture });
+        var result = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Search);
+        Assert.Equal((IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions), (Assert.Single(result.Issues).Severity, result.Issues[0].Code));
+        Assert.Empty(_site.Requests);
+    }
+
+    [Fact]
+    public async Task EditionOfUnknownVersion_IsAWarning_AndTheOthersAreServed()
+    {
+        var request = CreateRequest();
+        request.Indexes = [];
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Insider", Build = 99999, Architecture = ImageArchitecture.Amd64 });
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
+        Assert.Equal(5072033, Assert.Single(result.Updates).Kb);
+        var issue = Assert.Single(result.Issues, i => i.Severity >= IssueSeverity.Warning);
+        Assert.Equal((IssueSeverity.Warning, UpdateIssueCodes.OnlineUnknownVersion), (issue.Severity, issue.Code));
+        Assert.Contains("index 2", issue.Message);
+        Assert.Contains("99999", issue.Detail);
+    }
+
+    [Theory]
     [InlineData(ImageArchitecture.Arm64)]
     [InlineData(ImageArchitecture.Unknown)]
     public async Task MixedArchitectures_NeverDownloadForTheFirstIndexOnly(ImageArchitecture other)
@@ -456,6 +608,117 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         Assert.Equal(5072033, Assert.Single(result.Updates).Kb);
         Assert.DoesNotContain(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere);
         Assert.Single(preset.Updates.Packages);
+    }
+
+    /// <summary>Crée des fichiers dans un dossier de l'utilisateur et rend le chemin demandé.</summary>
+    private string Local(string package, params string[] files)
+    {
+        foreach (var file in files)
+        {
+            var path = _sandbox.At(file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, [1]);
+        }
+
+        return _sandbox.At(package);
+    }
+
+    [Theory]
+    [InlineData("MAJ/KB5072033", "MAJ/KB5072033/" + Lcu, "MAJ/KB5072033/" + Checkpoint)]
+    [InlineData("MAJ", "MAJ/x64/" + Lcu)]
+    [InlineData("MAJ/KB5072033.msu", "MAJ/KB5072033.msu")]
+    [InlineData("KB5072033", "KB5072033/cumul-x64.msu")]
+    [InlineData("KB5072033/cumul.msu", "KB5072033/cumul.msu")]
+    public async Task LocalFolderOrFileWithoutArchitecture_CoversTheCumulative(string package, params string[] files)
+    {
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = Local(package, files) });
+
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Download);
+
+        Assert.Empty(result.Updates);
+        Assert.Single(result.Preset.Updates.Packages);
+        Assert.Empty(Downloads);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere && i.Message.Contains("KB5072033", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(@"D:\MAJ\KB5072033", true)]
+    [InlineData(@"D:\MAJ\KB5072033.msu", true)]
+    [InlineData(@"D:\KB5072033\cumul-x64.msu", true)]
+    [InlineData(@"D:\MAJ\KB5072033-arm64", false)]
+    [InlineData(@"D:\MAJ\KB5072033.exe", true)]
+    [InlineData(@"D:\MAJ", false)]
+    public async Task UnreadablePackage_IsKnownByItsName(string path, bool covered)
+    {
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = path });
+        Assert.Equal(covered, (await ResolveAsync(preset, OnlineUpdateMode.Search)).Updates.Count == 0);
+    }
+
+    [Theory]
+    [InlineData("KB5072033", "KB5072033/" + Checkpoint)]
+    [InlineData("KB5072033", "KB5072033/windows11.0-kb5072033-arm64.msu")]
+    [InlineData("KB5072033", "KB5072033/a.msu", "KB5072033/b.msu")]
+    [InlineData("KB5072033/a.msu", "KB5072033/a.msu", "KB5072033/b.msu")]
+    [InlineData("KB5072033", "KB5072033/sous-dossier/" + Lcu)]
+    [InlineData("KB5072033", "KB5072033/lisez-moi.txt")]
+    [InlineData("KB5072033.exe", "KB5072033.exe")]
+    public async Task LocalFolderWithoutTheCumulative_DoesNotReplaceIt(string package, params string[] files)
+    {
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = Local(package, files), Recurse = false });
+        Assert.Equal(5072033, Assert.Single((await ResolveAsync(preset, OnlineUpdateMode.Search)).Updates).Kb);
+    }
+
+    [Fact]
+    public async Task LocalFolder_WithoutNetwork_IsEnough()
+    {
+        // Seule la recherche est en cache : ni fichiers, ni dossier préparé.
+        await ResolveAsync(CreatePreset(UpdateKind.Cumulative), OnlineUpdateMode.Search);
+        foreach (var file in Directory.GetFiles(_sandbox.At("cache"), "*", SearchOption.AllDirectories).Where(f => File.ReadAllText(f).Contains(Lcu, StringComparison.Ordinal)))
+        {
+            File.Delete(file);
+        }
+
+        _site.IsDown = true;
+        _time.Advance(TimeSpan.FromDays(1));
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = Local("KB5072033", "KB5072033/" + Lcu, "KB5072033/" + Checkpoint) });
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Download);
+        Assert.DoesNotContain(result.Issues, i => i.Severity == IssueSeverity.Error);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere);
+    }
+
+    [Fact]
+    public async Task LocalSetupCab_OfAutomaticKind_ReceivesItsKind()
+    {
+        const string cab = @"D:\MAJ\windows11.0-kb5072003-x64_x.cab";
+        var preset = CreatePreset(UpdateKind.SetupDynamicUpdate);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = cab });
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Search);
+
+        Assert.Empty(result.Updates);
+        Assert.Equal((cab, UpdateKind.SetupDynamicUpdate), (Assert.Single(result.Preset.Updates.Packages).Path, result.Preset.Updates.Packages[0].Kind));
+        Assert.Equal(UpdateKind.Auto, Assert.Single(preset.Updates.Packages).Kind);
+
+        var plan = new PlanBuilder(new DefaultToolLocator(), new InMemoryPlanInputs().AddText(@"D:\ISO\win11.iso", "ISO").AddText(cab, "CAB"))
+            .Build(result.Preset, CreateRequest(), SecretResolver.Basic);
+        Assert.Contains(plan.Steps, s => s.Id.Contains("setup-du", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Issues, i => i.Code == UpdateIssueCodes.UnknownKind);
+    }
+
+    [Theory]
+    [InlineData(@"D:\MAJ\windows11.0-kb5072003-x64.cab", UpdateKind.Other)]
+    [InlineData(@"D:\MAJ\KB5072003", UpdateKind.Auto)]
+    [InlineData(@"D:\MAJ\windows11.0-kb5072003-arm64.cab", UpdateKind.Auto)]
+    public async Task LocalPackage_NotAppliedToTheMedia_DoesNotReplaceTheSetupUpdate(string path, UpdateKind kind)
+    {
+        var preset = CreatePreset(UpdateKind.SetupDynamicUpdate);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = path, Kind = kind });
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Search);
+        Assert.Equal(5072003, Assert.Single(result.Updates).Kb);
+        Assert.Equal(kind, result.Preset.Updates.Packages[0].Kind);
     }
 
     [Fact]
