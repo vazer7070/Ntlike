@@ -27,6 +27,8 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         public bool HasExtraStep { get; init; }
 
         public string Iso { get; init; } = "sortie.iso";
+
+        public bool IsWinReOptional { get; init; }
     }
 
     public static TheoryData<bool, bool, bool> Cuts => new() { { false, false, false }, { false, false, true }, { true, false, false }, { true, true, true } };
@@ -234,6 +236,107 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         Assert.Null(Journals(world).Resumable(Root));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cut_while_a_scope_is_left_out_leaves_it_out(bool isMissing)
+    {
+        // Winre.wim absent, ou son montage facultatif en échec : ses étapes sont écartées une à une.
+        InterruptedWorld Start()
+        {
+            var world = Create(hasWinRe: !isMissing);
+            if (!isMissing)
+            {
+                world.Failing.Add(@"/Mount-Image /ImageFile:""C:\NTLike\Temp\re");
+            }
+
+            return world;
+        }
+
+        var plan = Plan(new Choices { IsWinReOptional = true });
+        var whole = Start();
+        Assert.True((await Run(whole, plan, null)).Completed);
+        for (var cut = 1; cut <= whole.Writes; cut++)
+        {
+            var world = Start();
+            world.DieAt(cut);
+            await Run(world, plan, null);
+            world.Revive();
+            var result = await Run(world, plan, await Analyze(world, plan));
+            Assert.True(result.Completed, $"Coupure {cut} : {result.Error}");
+            Assert.True(Results(whole).SequenceEqual(Results(world)), $"Coupure {cut}");
+        }
+    }
+
+    [Theory]
+    [InlineData("export.wim", "export")]
+    [InlineData("assembler", "iso")]
+    [InlineData("suite.msu", "paquets-suite")]
+    public async Task A_step_that_stopped_the_build_is_done_again(string command, string step)
+    {
+        var world = Create();
+        world.Failing.Add(command);
+        Assert.False((await Run(world, Plan(new Choices()), null)).Completed);
+        var journal = Journals(world).Resumable(Root)!;
+        Assert.Contains($":{step}:", journal.Steps[journal.StoppedStep].Id, StringComparison.Ordinal);
+        Assert.Contains("en échec", journal.StopText, StringComparison.Ordinal);
+
+        world.Failing.Clear();
+        var result = await Run(world, Plan(new Choices()), await Analyze(world, Plan(new Choices())));
+
+        Assert.True(result.Success, result.Error);
+        var whole = Create();
+        await Run(whole, Plan(new Choices()), null);
+        Assert.Equal(Results(whole), Results(world));
+    }
+
+    [Theory]
+    [InlineData("assembler", "iso", false)]
+    [InlineData("suite.msu", "paquets-suite", true)]
+    [InlineData("pilote.inf", "pilotes", true)]
+    public async Task A_failure_written_just_before_the_cut_is_done_again(string command, string step, bool isMounted)
+    {
+        // Coupée entre l'inscription de l'échec et le retour arrière ; ou journal d'avant, qui gardait l'échec d'une construction arrêtée.
+        var world = Create();
+        world.Failing.Add(command);
+        var plan = Plan(new Choices());
+        var index = plan.Steps.FindIndex(s => s.Id.Contains($":{step}:", StringComparison.Ordinal));
+        for (var cut = 1; Read()?.Steps[index].State != JournalStepState.Failed; cut++)
+        {
+            world = Create();
+            world.Failing.Add(command);
+            world.DieAt(cut);
+            await Run(world, plan, null);
+            world.Revive();
+        }
+
+        Assert.Equal(isMounted, world.Mounts.Count > 0);
+        world.Failing.Clear();
+        var resume = await Analyze(world, plan);
+        Assert.False(resume!.Journal.Steps[index].IsFinished);
+        var result = await Run(world, plan, resume);
+
+        Assert.True(result.Success, result.Error);
+        var whole = Create();
+        await Run(whole, plan, null);
+        Assert.Equal(Results(whole), Results(world));
+
+        BuildJournal? Read() => Journals(world).List(Root).FirstOrDefault();
+    }
+
+    [Fact]
+    public async Task A_corrected_step_after_a_failure_does_not_start_everything_again()
+    {
+        var world = Create();
+        world.Failing.Add("sortie.iso");
+        await Run(world, Plan(new Choices()), null);
+
+        var resume = await Analyze(world, Plan(new Choices { Iso = "autre.iso" }));
+
+        Assert.Equal("iso", Name(resume!));
+        Assert.Equal(0, resume!.RedoneSteps);
+    }
+
     [Fact]
     public async Task Abandon_leaves_nothing_mounted()
     {
@@ -345,16 +448,16 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         }
     }
 
-    private static string Image(string mark) => JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>>
+    private static string Image(string mark, bool hasWinRe = true) => JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>>
     {
-        [1] = new() { ["système.txt"] = mark, ["Winre.wim"] = JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>> { [1] = new() { ["re.txt"] = "re" } }) },
+        [1] = !hasWinRe ? new() { ["système.txt"] = mark } : new() { ["système.txt"] = mark, ["Winre.wim"] = JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>> { [1] = new() { ["re.txt"] = "re" } }) },
         [2] = new() { ["système.txt"] = "deux" },
     });
 
-    private static InterruptedWorld Create()
+    private static InterruptedWorld Create(bool hasWinRe = true)
     {
         var world = new InterruptedWorld();
-        world.Files.AddFile(Source + @"\setup.exe", "setup").AddFile(Source + @"\sources\install.wim", Image("un")).AddDirectory(Root + @"\Temp");
+        world.Files.AddFile(Source + @"\setup.exe", "setup").AddFile(Source + @"\sources\install.wim", Image("un", hasWinRe)).AddDirectory(Root + @"\Temp");
         return world;
     }
 
@@ -407,7 +510,7 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
             {
                 var (re, work) = (Root + @"\Mount\WinRE", Root + @"\Temp\re\winre.wim");
                 Add("winre#1", "mount", [new CreateDirectoryAction(re), new RunProcessAction("outil.exe", $"copier {mount}\\Winre.wim {work}"), Dism($"/Mount-Image /ImageFile:\"{work}\" /Index:1 /MountDir:\"{re}\"")],
-                    opens: new ScopeOpen("winre#1", [.. Rollback(re), new DeletePathAction(Root + @"\Temp\re")]) { MountDirectory = re, ImageFile = work }, phase: PlanPhase.Mount);
+                    opens: new ScopeOpen("winre#1", [.. Rollback(re), new DeletePathAction(Root + @"\Temp\re")]) { MountDirectory = re, ImageFile = work, RequiredFile = mount + @"\Winre.wim" }, phase: PlanPhase.Mount, policy: choices.IsWinReOptional ? FailurePolicy.Continue : FailurePolicy.Abort);
                 Add("winre#1", "winre-paquets", [Dism($"/Image:\"{re}\" /Add-Package /PackagePath:re.msu")]);
                 Add("winre#1", "winre-fichier", [new WriteTextFileAction(re + @"\note.txt", "re")]);
                 Add("winre#1", "unmount", [Dism($"/Unmount-Image /MountDir:\"{re}\" /Commit"), new RunProcessAction("outil.exe", $"copier {work} {mount}\\Winre.wim")], closes: new ScopeClose("winre#1"), phase: PlanPhase.Unmount);

@@ -164,13 +164,17 @@ public sealed class BuildResume
         private List<MountedImageInfo> _mounted = [];
         private string? _reason;
 
+        /// <summary>Étape à refaire : coupée, ou en échec au moment de l'arrêt ; -1 si la construction s'est arrêtée entre deux étapes.</summary>
+        private int _cut = -1;
+
         /// <summary>DISM enregistrait l'image, maintenant perdue : son fichier a, ou non, reçu les modifications.</summary>
         private bool _wasSaving;
 
         public async Task<BuildResume> RunAsync(CancellationToken cancellationToken)
         {
-            var finished = old.Steps.Count(s => s.IsFinished);
-            var stopped = old.Steps.FindIndex(s => s.State == JournalStepState.Running);
+            _cut = FindCut();
+            var stopped = _cut;
+            var finished = Enumerable.Range(0, old.Steps.Count).Count(WasFinished);
             var changed = CompareSteps(stopped);
             journal.Logs.AddRange(old.Logs);
             journal.Resumed.AddRange(old.Resumed);
@@ -216,6 +220,27 @@ public sealed class BuildResume
             };
         }
 
+        /// <summary>L'étape à refaire ; une portée sans objet dont l'arrêt a empêché d'écarter toutes les étapes est à examiner de nouveau.</summary>
+        private int FindCut()
+        {
+            if (old.CutStep is >= 0 and var cut)
+            {
+                return cut;
+            }
+
+            return old.NextStep is > 0 and var next && next < plan.Steps.Count
+                && PlanScopes.OpenScopesBefore(plan.Steps, next).Select(s => plan.Steps.IndexOf(s)).Where(i => old.Steps[i].State == JournalStepState.NotRun && old.OpenScopes.TrueForAll(o => o.StepId != old.Steps[i].Id)).ToList() is [var opening, ..]
+                ? opening : -1;
+        }
+
+        /// <summary>État d'une étape de l'ancien journal : celle qui est à refaire compte comme commencée, celles qui la suivent comme à faire.</summary>
+        private JournalStepState StateOf(int index) => _cut < 0 || index < _cut ? old.Steps[index].State : index == _cut ? JournalStepState.Running : JournalStepState.Pending;
+
+        private bool WasFinished(int index) => StateOf(index) is not (JournalStepState.Pending or JournalStepState.Running);
+
+        /// <summary>L'étape a été coupée ; après un échec, au contraire, rien ne permet de la croire finie.</summary>
+        private bool WasRunning(int index) => old.Steps[index].State == JournalStepState.Running;
+
         /// <summary>
         /// Reprend l'état des étapes de même rang et de même définition, jusqu'à la première différence, dont l'index est rendu ; null si
         /// rien de fait n'a changé.
@@ -237,7 +262,7 @@ public sealed class BuildResume
             }
 
             _changes.AddRange(known.Values.Select(s => new ResumeChange(ResumeChangeKind.Removed, Label(s))));
-            var last = Math.Max(stopped, old.Steps.FindLastIndex(s => s.IsFinished));
+            var last = Enumerable.Range(0, old.Steps.Count).LastOrDefault(i => i == stopped || WasFinished(i), -1);
             for (var i = 0; i <= last; i++)
             {
                 var before = old.Steps[i];
@@ -247,7 +272,7 @@ public sealed class BuildResume
                     return i;
                 }
 
-                if (before.IsFinished && before.Inputs.Where(f => files.GetStamp(f.Path) != f.Stamp).ToList() is { Count: > 0 } moved)
+                if (WasFinished(i) && before.Inputs.Where(f => files.GetStamp(f.Path) != f.Stamp).ToList() is { Count: > 0 } moved)
                 {
                     _changes.AddRange(moved.Select(f => new ResumeChange(ResumeChangeKind.File, f.Path)));
                     CopyFinished(i);
@@ -271,7 +296,12 @@ public sealed class BuildResume
             void Copy(int i)
             {
                 var (source, target) = (old.Steps[i], journal.Steps[i]);
-                (target.State, target.Started, target.Seconds, target.Error) = (source.State, source.Started, source.Seconds, source.Error);
+                if (StateOf(i) == JournalStepState.Pending)
+                {
+                    return;
+                }
+
+                (target.State, target.Started, target.Seconds, target.Error) = (StateOf(i), source.Started, source.Seconds, source.Error);
                 (target.Warnings, target.Report, target.Inputs) = ([.. source.Warnings], [.. source.Report], [.. source.Inputs]);
             }
         }
@@ -357,7 +387,7 @@ public sealed class BuildResume
 
             var openings = old.OpenScopes.Select(s => PlanScopes.IndexOf(plan.Steps, s.StepId)).ToList();
             var step = stopped >= 0 && stopped < plan.Steps.Count ? plan.Steps[stopped] : null;
-            if (plan.System == PresetSystem.Linux && step?.ClosesScope is not null && changed is null)
+            if (plan.System == PresetSystem.Linux && step?.ClosesScope is not null && changed is null && WasRunning(stopped))
             {
                 // La session s'est fermée avec le programme qui la tenait.
                 journal.Steps[stopped].State = JournalStepState.Succeeded;
@@ -371,7 +401,7 @@ public sealed class BuildResume
                 lost = old.OpenScopes.Count;
             }
 
-            if (lost == inner && step?.ClosesScope is { } closed && closed.ScopeId == old.OpenScopes[inner].Id && step.Actions.Count == 1 && changed is null && IsReleased(old.OpenScopes[inner]))
+            if (lost == inner && step?.ClosesScope is { } closed && closed.ScopeId == old.OpenScopes[inner].Id && step.Actions.Count == 1 && changed is null && WasRunning(stopped) && IsReleased(old.OpenScopes[inner]))
             {
                 // DISM retire le montage en dernier : l'image est enregistrée, seule l'inscription au journal manque.
                 journal.Steps[stopped].State = JournalStepState.Succeeded;

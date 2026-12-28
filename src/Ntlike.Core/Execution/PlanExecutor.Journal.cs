@@ -18,6 +18,9 @@ public sealed partial class PlanExecutor
         /// <summary>Étapes du début déjà parcourues par <see cref="FollowScopes"/>.</summary>
         private int _followed;
 
+        /// <summary>Étape dont l'échec ou l'annulation a arrêté le plan ; -1 sinon.</summary>
+        private int _stoppedIndex = -1;
+
         private BuildJournal? Journal => WhatIf ? null : _options.Resume?.Journal ?? _options.Journal;
 
         /// <summary>Étape déjà faite par une exécution précédente de la même construction.</summary>
@@ -81,11 +84,13 @@ public sealed partial class PlanExecutor
                 journal.Logs.Add(log);
             }
 
-            for (var i = 0; i < startIndex; i++)
+            for (var i = 0; i < StepCount; i++)
             {
                 if (!journal.Steps[i].IsFinished)
                 {
-                    journal.Steps[i].State = JournalStepState.NotRun;
+                    // Une étape à faire ne garde pas l'erreur de l'essai précédent.
+                    journal.Steps[i].Reset();
+                    journal.Steps[i].State = i < startIndex ? JournalStepState.NotRun : JournalStepState.Pending;
                 }
             }
 
@@ -207,16 +212,23 @@ public sealed partial class PlanExecutor
 
         /// <summary>
         /// Après le retour arrière, ce qui a été fait dans une portée ouverte n'existe plus : tout est à refaire à partir de son ouverture, sauf
-        /// ce qu'un point de reprise a enregistré.
+        /// ce qu'un point de reprise a enregistré. L'étape qui a arrêté la construction est à refaire elle aussi, et garde son erreur.
         /// </summary>
         private void Undo(BuildJournal journal)
         {
+            var stop = _stoppedIndex >= 0 ? journal.Steps[_stoppedIndex] : null;
+            var (error, seconds, warnings, report) = (stop?.Error, stop?.Seconds ?? 0, stop?.Warnings.ToList(), stop?.Report.ToList());
             if (journal.OpenScopes.Count > 0 && journal.Steps.FindIndex(s => s.Id == journal.OpenScopes[0].StepId) is var opening and >= 0)
             {
                 BuildResume.Undo(journal, _plan, opening);
             }
 
             journal.Steps.Where(s => s.State == JournalStepState.Running).ToList().ForEach(s => s.Reset());
+            if (stop is not null)
+            {
+                (stop.State, stop.Error, stop.Seconds, stop.Warnings, stop.Report) = (JournalStepState.Pending, error, seconds, warnings!, report!);
+            }
+
             journal.OpenScopes = [];
         }
 

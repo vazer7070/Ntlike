@@ -362,7 +362,7 @@ public sealed partial class PlanExecutor
                 if (result.Outcome == StepOutcome.Cancelled)
                 {
                     stop = StopReason.Cancelled;
-                    stoppedStep = step;
+                    (stoppedStep, _stoppedIndex) = (step, i);
                     nextIndex = i + 1;
                     break;
                 }
@@ -373,7 +373,7 @@ public sealed partial class PlanExecutor
                     if (step.OnFailure == FailurePolicy.Abort && !_options.ContinueOnError)
                     {
                         stop = StopReason.Failed;
-                        stoppedStep = step;
+                        (stoppedStep, _stoppedIndex) = (step, i);
                         nextIndex = i + 1;
                         break;
                     }

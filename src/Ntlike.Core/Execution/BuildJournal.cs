@@ -190,9 +190,27 @@ public sealed class BuildJournal
     [JsonIgnore]
     public int NextStep => Steps.FindIndex(s => !s.IsFinished);
 
-    /// <summary>Étape où la construction s'est arrêtée (index) : celle qui était commencée, sinon la première à faire.</summary>
+    /// <summary>
+    /// Étape à refaire (index) : elle était commencée, ou son échec est la dernière chose inscrite, donc rien ne dit que le plan ait continué
+    /// après elle ; -1 si la construction s'est arrêtée entre deux étapes.
+    /// </summary>
+    internal int CutStep
+    {
+        get
+        {
+            var last = Steps.FindLastIndex(s => s.State is not (JournalStepState.Pending or JournalStepState.NotRun));
+            return last >= 0 && Steps[last].State is JournalStepState.Running or JournalStepState.Failed && !Steps.Exists(IsStop) ? last : -1;
+        }
+    }
+
+    /// <summary>L'arrêt de la construction : l'étape est à refaire et garde son erreur.</summary>
+    private static bool IsStop(JournalStep step) => step is { State: JournalStepState.Pending, Error: not null };
+
+    /// <summary>Étape où la construction s'est arrêtée (index) : celle qui a échoué ou était commencée, sinon la première à faire.</summary>
     [JsonIgnore]
-    public int StoppedStep => Steps.FindIndex(s => s.State == JournalStepState.Running) is >= 0 and var running ? running : Math.Clamp(NextStep, 0, Math.Max(0, Steps.Count - 1));
+    public int StoppedStep => Steps.FindIndex(IsStop) is >= 0 and var stop ? stop
+        : CutStep is >= 0 and var cut ? cut
+        : NextStep is >= 0 and var next ? next : Math.Max(0, Steps.Count - 1);
 
     /// <summary>« Construction interrompue le 28/12/2026 14:05 à l'étape 23 sur 61 : Ajout des mises à jour ».</summary>
     [JsonIgnore]
