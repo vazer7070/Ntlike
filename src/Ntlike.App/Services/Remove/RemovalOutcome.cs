@@ -71,6 +71,9 @@ public sealed class RemovalOutcome
             ? For(kept.Function)
             : null;
 
+    /// <summary>Raison pour laquelle une option (<see cref="EffectiveRemovals.TrimOption"/>…) n'est pas suivie, ou null.</summary>
+    public string? KeptOption(string option) => Removals.Kept.FirstOrDefault(k => k.Removal == option) is { } kept ? For(kept.Function) : null;
+
     private static string For(ProtectedFunction function) => $"Conservé pour {function.Purpose}";
 
     private RemovalVerdict Apply(RemovalVerdict asked, RemovalList list, Func<RemovalRules, RemovalVerdict> evaluate, Func<string, bool> matches)

@@ -106,6 +106,22 @@ public class ProtectionPageTests
     });
 
     [Fact]
+    public void Une_option_ecartee_par_une_fonction_protegee_le_dit() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        var page = await OpenAsync(image);
+        page.TrimComponentStore = true;
+        Assert.Null(page.TrimNote);
+        var updates = page.Protections.Rows.Single(r => r.Id == "windows-update");
+        updates.IsProtected = true;
+        Assert.Equal("Conservé pour Windows Update", page.TrimNote);
+        Assert.Null(page.UnhideNote);
+        Assert.True(page.TrimComponentStore);
+        updates.IsProtected = false;
+        Assert.Null(page.TrimNote);
+    });
+
+    [Fact]
     public void Une_fonction_en_entraine_d_autres_et_montre_ses_sources() => UiThread.Run(async () =>
     {
         using var image = CreateImage();

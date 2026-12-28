@@ -15,7 +15,7 @@ public sealed partial class DependencyPanelViewModel : ObservableObject
     private const int MaxText = 100;
 
     /// <summary>L'avertissement partage sa ligne avec deux boutons.</summary>
-    private const int MaxWarning = 60;
+    private const int MaxWarning = 50;
     private const int MaxLines = 25;
 
     private readonly Action<IReadOnlyList<DependencyItem>> _remove;
@@ -75,8 +75,8 @@ public sealed partial class DependencyPanelViewModel : ObservableObject
         RequiredBy = Join(requiredBy.Select(Short));
         RequiredByDetail = Lines(requiredBy);
 
-        // Plusieurs besoins pour un lien : un seul suffit. Le dossier d'une application n'est pas un autre élément.
-        var needs = showsLinks ? graph.DependsOn(subject).Where(l => l.Item.Kind is not (DependencyKind.App or DependencyKind.SystemApp) || l.Needs.All(n => n.Kind != DependencyKind.File)).Select(l => l.Needs.Where(n => !own.Contains(n)).ToList()).Where(n => n.Count > 0).ToList() : [];
+        // Plusieurs besoins pour un lien : un seul suffit. Le programme ou le dossier de l'élément lui-même n'est pas montré.
+        var needs = showsLinks ? graph.DependsOn(subject).Where(l => l.Needs.All(n => n.Kind != DependencyKind.File)).Select(l => l.Needs.Where(n => !own.Contains(n)).ToList()).Where(n => n.Count > 0).ToList() : [];
         DependsOn = Join(needs.Select(n => string.Join(" ou ", n.Where(i => i.IsPresent || !graph.HasImage).DefaultIfEmpty(n[0]).Take(2).Select(Short))));
         DependsOnDetail = Lines(needs.SelectMany(n => n).Distinct().ToList());
 

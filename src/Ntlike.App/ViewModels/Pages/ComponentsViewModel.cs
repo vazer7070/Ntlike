@@ -229,15 +229,30 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     public bool UnhidePackages
     {
         get => Options.UnhidePackages;
-        set => SetOption(Options.UnhidePackages, value, v => Options.UnhidePackages = v, nameof(UnhidePackages));
+        set
+        {
+            SetOption(Options.UnhidePackages, value, v => Options.UnhidePackages = v, nameof(UnhidePackages));
+            RefreshChoices();
+        }
     }
 
     /// <summary>Réduit le magasin de composants.</summary>
     public bool TrimComponentStore
     {
         get => Options.TrimComponentStore;
-        set => SetOption(Options.TrimComponentStore, value, v => Options.TrimComponentStore = v, nameof(TrimComponentStore));
+        set
+        {
+            SetOption(Options.TrimComponentStore, value, v => Options.TrimComponentStore = v, nameof(TrimComponentStore));
+            RefreshChoices();
+        }
     }
+
+    /// <summary>« Conservé pour … » d'une option qu'une fonction protégée écarte, ou null.</summary>
+    [ObservableProperty]
+    private string? _unhideNote;
+
+    [ObservableProperty]
+    private string? _trimNote;
 
     /// <summary>Retire les anciennes versions des applications et réunit leurs fichiers identiques.</summary>
     public bool CleanApps
@@ -684,6 +699,8 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
             row.RefreshParts();
         }
 
+        UnhideNote = _outcome.KeptOption(EffectiveRemovals.UnhideOption);
+        TrimNote = _outcome.KeptOption(EffectiveRemovals.TrimOption);
         var excluded = _outcome.Removals.Excluded;
         LevelNote = excluded.Count == 0 ? null
             : excluded.Count == 1 ? "1 retrait dépasse ce niveau : il n'est pas fait." : $"{excluded.Count} retraits dépassent ce niveau : ils ne sont pas faits.";

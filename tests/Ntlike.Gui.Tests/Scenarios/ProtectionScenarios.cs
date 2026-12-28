@@ -51,7 +51,7 @@ internal sealed class ProtectionScenarios : IGuiScenarioSource
             Components =
             {
                 Level = level,
-                Protect = { "domain", "printing" },
+                Protect = { "domain", "printing", "windows-update" },
                 RemoveAppx = { "Microsoft.VCLibs.140.00", "Clipchamp.Clipchamp", "Microsoft.Bing*" },
                 RemoveSystemApps = { "Microsoft.AAD.BrokerPlugin_*", "Microsoft.LockApp_*", "Microsoft.XboxGameCallableUI_*" },
                 RemovePackages = { "Microsoft-Windows-Printing-*", "Windows-Defender-Client-Package~*" },

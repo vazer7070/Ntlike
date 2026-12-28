@@ -35,7 +35,7 @@
              AutomationProperties.Name="Rechercher une fonction" />
     <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="{Binding Summary}" Style="{StaticResource CaptionText}" />
     <DataGrid x:Name="Functions" ItemsSource="{Binding Rows}" IsReadOnly="True" RowDetailsTemplate="{StaticResource DetailsTemplate}"
-              infra:GridCheckBoxes.KeepSelection="True" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Fonctions protégées">
+              ScrollViewer.HorizontalScrollBarVisibility="Disabled" infra:GridCheckBoxes.KeepSelection="True" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Fonctions protégées">
       <DataGrid.InputBindings>
         <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />
       </DataGrid.InputBindings>

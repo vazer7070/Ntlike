@@ -30,9 +30,11 @@ public sealed record ExcludedRemoval(RemovalList? List, string Name);
 /// </remarks>
 public sealed class EffectiveRemovals
 {
-    internal const string TrimOption = "réduction du magasin de composants";
+    /// <summary>Nom de l'option <c>components.trimComponentStore</c> dans <see cref="KeptRemoval.Removal"/> et <see cref="ExcludedRemoval.Name"/>.</summary>
+    public const string TrimOption = "réduction du magasin de composants";
 
-    internal const string UnhideOption = "paquets masqués rendus supprimables";
+    /// <summary>Nom de l'option <c>components.unhidePackages</c>.</summary>
+    public const string UnhideOption = "paquets masqués rendus supprimables";
 
     private static readonly RemovalList[] NativeLists = [RemovalList.Appx, RemovalList.Capabilities, RemovalList.Features, RemovalList.Drivers, RemovalList.DisabledTasks];
 
@@ -316,7 +318,7 @@ public sealed class EffectiveRemovals
 
     /// <summary>Nom court d'un motif : sans le joker final qui ne sépare qu'une version ou un éditeur.</summary>
     private static string Display(string pattern) =>
-        pattern.TrimEnd('*') is { Length: > 0 } text && !Wildcard.HasWildcards(text) ? text.TrimEnd('_', '~', '.', '\\') : pattern;
+        pattern.TrimEnd('*') is { Length: > 0 } text && !Wildcard.HasWildcards(text) ? text.TrimEnd('_', '~', '.', '-', '\\') : pattern;
 }
 
 /// <summary>Motif protégé et fonction à laquelle il est nécessaire, transmis aux actions de retrait.</summary>

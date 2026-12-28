@@ -220,10 +220,12 @@
         <StackPanel Orientation="Horizontal" Visibility="{Binding AllowsPackages, Converter={StaticResource BoolToVisibility}}">
           <CheckBox Content="Rendre supprimables les paquets masqués" IsChecked="{Binding UnhidePackages}" />
           <ContentPresenter Content="{Binding UnhideRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
+          <TextBlock Text="{Binding UnhideNote}" Style="{StaticResource CaptionText}" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Visibility="{Binding AllowsPackages, Converter={StaticResource BoolToVisibility}}">
           <CheckBox Content="Réduire le magasin de composants (plus de mises à jour)" IsChecked="{Binding TrimComponentStore}" />
           <ContentPresenter Content="{Binding TrimRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
+          <TextBlock Text="{Binding TrimNote}" Style="{StaticResource CaptionText}" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
         </StackPanel>
       </StackPanel>
     </Expander>
