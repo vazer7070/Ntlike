@@ -48,6 +48,13 @@ public sealed partial class LinuxRemovalsViewModel : ObservableObject
 
     public RowList<LinuxRemovalRow> Rows { get; } = [];
 
+    /// <summary>Nom complet d'un nom saisi, celui que montre l'image.</summary>
+    public Func<string, string> Normalize { get; init; } = n => n;
+
+    private IEnumerable<string> Names => _names().Select(Normalize);
+
+    private IEnumerable<string> Typed => LinuxText.Words(SearchText).Select(Normalize).Except(Names, StringComparer.Ordinal);
+
     /// <summary>Recherche, ou nom à ajouter.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AddCommand))]
@@ -62,7 +69,7 @@ public sealed partial class LinuxRemovalsViewModel : ObservableObject
 
     public void Load()
     {
-        var names = _names();
+        var names = Names.ToList();
         var search = SearchText.Trim();
         Rows.ReplaceAll(
         [
@@ -73,12 +80,12 @@ public sealed partial class LinuxRemovalsViewModel : ObservableObject
         AddCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanAdd => LinuxText.Words(SearchText).Except(_names(), StringComparer.Ordinal).Any();
+    private bool CanAdd => Typed.Any();
 
     [RelayCommand(CanExecute = nameof(CanAdd))]
     private void Add()
     {
-        _names().AddRange(LinuxText.Words(SearchText).Except(_names(), StringComparer.Ordinal).ToList());
+        _names().AddRange(Typed.ToList());
         SearchText = string.Empty;
         Load();
         _edited();
@@ -86,7 +93,7 @@ public sealed partial class LinuxRemovalsViewModel : ObservableObject
 
     private void OnChanged(LinuxRemovalRow row, bool isRemoved)
     {
-        _names().RemoveAll(n => n == row.Name);
+        _names().RemoveAll(n => Normalize(n) == row.Name);
         if (isRemoved)
         {
             _names().Add(row.Name);

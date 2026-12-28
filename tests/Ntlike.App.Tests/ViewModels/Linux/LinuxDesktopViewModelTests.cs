@@ -147,7 +147,7 @@ public sealed class LinuxDesktopViewModelTests
     {
         using var bench = new LinuxBench();
         var page = await bench.OpenAsync<LinuxDesktopViewModel>();
-        Assert.Equal("Lancés par l'image", page.AutostartHeader);
+        Assert.Equal("Programmes lancés par l'image", page.AutostartHeader);
         var row = page.Autostart.Rows.Single(r => r.Name == "update-notifier.desktop");
         Assert.Equal("Notificateur de mises à jour", row.Detail);
 
@@ -155,10 +155,19 @@ public sealed class LinuxDesktopViewModelTests
         page.Autostart.SearchText = "a/b";
         page.Autostart.AddCommand.Execute(null);
         await page.Inspection;
-        Assert.Equal(["update-notifier.desktop", "a/b"], bench.Linux.Desktop.RemoveAutostart);
-        Assert.Equal("Lancés par l'image (2 arrêtés)", page.AutostartHeader);
+        Assert.Equal(["update-notifier.desktop", "a/b.desktop"], bench.Linux.Desktop.RemoveAutostart);
+        Assert.Equal("Programmes lancés par l'image (2 arrêtés)", page.AutostartHeader);
         Assert.Equal(IssueSeverity.Error, page.Autostart.Issue.Issue?.Severity);
         Assert.True(bench.TakeDirty());
+
+        // Un preset peut taire « .desktop ».
+        bench.Linux.Desktop.RemoveAutostart = ["update-notifier"];
+        page.Autostart.SearchText = "update-notifier";
+        row = Assert.Single(page.Autostart.Rows);
+        Assert.True(row.IsRemoved);
+        Assert.False(page.Autostart.AddCommand.CanExecute(null));
+        row.IsRemoved = false;
+        Assert.Empty(bench.Linux.Desktop.RemoveAutostart);
     });
 
     [Fact]

@@ -147,9 +147,12 @@ public static class LinuxRootOutputs
         var scheme = LinuxDiskScheme.Of(context.Options);
         var size = output.Disk.Gigabytes is > 0 and var gigabytes ? ((long)gigabytes * 1024).ToString(CultureInfo.InvariantCulture) : "''";
         var options = string.Concat(new[] { scheme.Group is { } group ? " vg=" + group : string.Empty, scheme.IsEncrypted ? " crypt=1" : string.Empty, output.Disk.Grow ? " grow=1" : string.Empty });
+        var kernel = context.Image.Kind == LinuxImageKind.Casper ? LinuxBootMenus.Main(context.Image)?.Kernel : null;
         yield return Step(
             context, target, "disk", "Disque", context.HostScript(
-                "output-disk", $"ntl_disk_make {Name} '' {size}{options} <<<{LinuxShell.Quote(string.Join('\n', scheme.Lines))}\nntl_disk_prepare {Name}"),
+                "output-disk",
+                $"ntl_disk_make {Name} '' {size}{options} <<<{LinuxShell.Quote(string.Join('\n', scheme.Lines))}\n" + (kernel is null ? string.Empty : $"ntl_disk_live_kernel {Name} \"$SOURCE\" {LinuxShell.Quote(kernel)}\n") + $"ntl_disk_prepare {Name}",
+                kernel is null ? null : LiveMedia.Source(context)),
             [.. scheme.Lines.Select(Text)]);
         foreach (var step in Install(context, target, Name))
         {

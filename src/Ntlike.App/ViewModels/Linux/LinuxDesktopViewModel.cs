@@ -83,7 +83,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
             Actions = [new("Ajouter", new RelayCommand(() => Shortcuts!.Add([new LinuxShortcut()])))],
         };
         Autostart = new LinuxRemovalsViewModel(
-            "Programmes à ne plus lancer", Fields.Group("removeAutostart", () => Autostart?.Load()), () => Desktop.RemoveAutostart, OnChanged);
+            "Programmes à ne plus lancer", Fields.Group("removeAutostart", () => Autostart?.Load()), () => Desktop.RemoveAutostart, OnChanged) { Normalize = LinuxDesktopModule.ApplicationId };
         Dconf = new AdditionListViewModel("dconf", "Aucune clé", DconfSource.For(services), OnChanged)
         {
             CanDisable = false,
@@ -169,8 +169,8 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
     /// <summary>Programmes que l'image lance à chaque session ; cochés, ils ne le sont plus.</summary>
     public LinuxRemovalsViewModel Autostart { get; }
 
-    /// <summary>« Lancés par l'image (3 arrêtés) ».</summary>
-    public string AutostartHeader => Desktop.RemoveAutostart.Count switch { 0 => "Lancés par l'image", 1 => "Lancés par l'image (1 arrêté)", var n => $"Lancés par l'image ({n} arrêtés)" };
+    /// <summary>« Programmes lancés par l'image (3 arrêtés) ».</summary>
+    public string AutostartHeader => Desktop.RemoveAutostart.Count switch { 0 => "Programmes lancés par l'image", 1 => "Programmes lancés par l'image (1 arrêté)", var n => $"Programmes lancés par l'image ({n} arrêtés)" };
 
     public RowNames Fonts { get; }
 
