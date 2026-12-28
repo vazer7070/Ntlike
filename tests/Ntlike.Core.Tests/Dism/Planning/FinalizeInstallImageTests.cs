@@ -286,10 +286,13 @@ public class FinalizeInstallImageTests
         Assert.Empty(context.IssuesOf("NTL-DISM-031"));
     }
 
-    [Fact]
-    public void Output_ReplacingTheSource_IsAnError()
+    [Theory]
+    [InlineData(@"C:\NTLike\Output\install.esd")]
+    [InlineData(@"C:\NTLike\Temp\..\Output\INSTALL.esd")]
+    [InlineData(@"\\?\C:\NTLike\Output\install.esd")]
+    public void Output_ReplacingTheSource_IsAnError(string source)
     {
-        var request = Request(SourceKind.Esd, @"C:\NTLike\Output\install.esd", 1);
+        var request = Request(SourceKind.Esd, source, 1);
         var (_, context) = Finalize(Preset(o => o.Compression = CompressionKind.Recovery), request);
 
         Assert.Equal(IssueSeverity.Error, Assert.Single(context.IssuesOf("NTL-DISM-031")).Severity);

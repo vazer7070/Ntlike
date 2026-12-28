@@ -62,6 +62,24 @@ public class WinPathTests
     [InlineData(@"D:\NTLike\x", @"C:\NTLike", false)]
     public void IsUnder(string path, string root, bool expected) => Assert.Equal(expected, WinPath.IsUnder(path, root));
 
+    /// <summary>Mêmes règles que Windows : points et espaces finaux retirés, sauf derrière \\?\ ; un seul point retiré d'un dossier.</summary>
+    [Theory]
+    [InlineData(@"D:\ISO\win.iso.", @"D:\ISO\win.iso")]
+    [InlineData(@"D:\ISO\win.iso. . ", @"D:\ISO\win.iso")]
+    [InlineData(@"D:\ISO.\win.iso", @"D:\ISO\win.iso")]
+    [InlineData(@"D:\ISO..\win.iso", @"D:\ISO..\win.iso")]
+    [InlineData(@"D:\ISO \win.iso", @"D:\ISO \win.iso")]
+    [InlineData(@"D:\ISO \", @"D:\ISO ")]
+    [InlineData(@"D:\a\...", @"D:\a")]
+    [InlineData(@"\\nas\images\win.iso .", @"\\nas\images\win.iso")]
+    [InlineData(@"\\?\D:\ISO\win.iso.", @"D:\ISO\win.iso.")]
+    [InlineData(@"\\.\D:\ISO\.\win.iso.", @"D:\ISO\win.iso")]
+    [InlineData(@"//./D:/ISO/win.iso", @"D:\ISO\win.iso")]
+    [InlineData(@"\\.\UNC\nas\images\win.iso", @"\\nas\images\win.iso")]
+    [InlineData(@"\\?\Volume{x}\win.iso", @"\\?\Volume{x}\win.iso")]
+    [InlineData("/images/t/../x.iso.", @"\images\x.iso.")]
+    public void ComparisonPath(string input, string expected) => Assert.Equal(expected, WinPath.ComparisonPath(input));
+
     [Fact]
     public void EqualsPath_IgnoresCaseSeparatorsAndTrailingBackslash() =>
         Assert.True(WinPath.EqualsPath(@"C:\a\", "c:/A"));

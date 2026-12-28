@@ -541,11 +541,11 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). Sans `embedSharePassword`, le mot de passe est demandé à chaque démarrage du kit. |
 | `network.embedSharePassword` | `false` | Intègre ce mot de passe au WinPE, **en clair** : quiconque obtient le kit ou démarre un poste en PXE peut le lire. |
 | `network.diskLayout`, `network.diskId` | `uefiGpt`, `0` | Partitionnement du disque du poste (effacé), avec les dispositions et les tailles de `unattend`. |
-| `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. |
+| `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. Avec `false`, seulement si le disque n'est pas le seul disque interne du poste : voir [Kit de déploiement réseau](#kit-de-déploiement-réseau). |
 | `network.autoDetectFirmware` | `false` | Choisit GPT ou MBR d'après le mode de démarrage du poste (UEFI ou BIOS), au lieu de s'arrêter s'il ne correspond pas à `diskLayout`. |
 | `network.driversByModel`, `network.autoReboot` | `true` | Pilotes du dossier `Drivers\<Modèle>` du modèle détecté ; redémarrage à la fin. |
 | `network.kitImageSource` | `auto` | Origine du WinPE : ADK s'il est installé, sinon boot.wim du support (`auto`) ; `adk`, `mediaBootImage` ou `none` (scripts et instructions seulement). |
-| `network.winPEOptionalComponents` | `[]` | Composants facultatifs de l'ADK à ajouter au WinPE (`WinPE-WMI`) ; les scripts du kit n'en demandent aucun. |
+| `network.winPEOptionalComponents` | `[]` | Composants facultatifs de l'ADK à ajouter au WinPE (`WinPE-WMI`). NTLike ajoute de lui-même ceux dont le kit a besoin (`confirmBeforeWipe` à `false`, `useBootEx`). |
 | `network.keyboardLayout`, `network.networkTimeoutSeconds` | —, `120` | Clavier du WinPE (`040c:0000040c` ; absent : celui du fichier de réponses) et attente du réseau (10 à 3600 secondes). |
 | `network.useBootEx` | `false` | Écrit des fichiers de démarrage signés « Windows UEFI CA 2023 » si l'image les contient et si le micrologiciel du poste accepte ce certificat. |
 | `network.stageImage`, `network.publishToShare` | `true`, `false` | Copie l'image produite dans le contenu du partage préparé par NTLike (`Output\NetworkKit\Share`) ; copie ce contenu vers `sharePath` à la fin de la construction. |
@@ -847,6 +847,14 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
   l'écrit en clair dans le WinPE, que toute machine du réseau peut télécharger (PXE, http).
 - Le disque indiqué est **entièrement effacé**, après confirmation au clavier. Désactivez `confirmBeforeWipe` seulement si
   aucun poste ne peut démarrer le kit par erreur.
+- Sans `confirmBeforeWipe`, le disque `diskId` est effacé sans question s'il est le seul disque interne du poste (ATA, SATA, SAS,
+  SCSI, RAID, NVMe, eMMC ou UFS), en ligne et accessible en écriture. Les clés USB, dont celle de démarrage, et les lecteurs vides
+  ne comptent pas. Dans les autres cas, le poste affiche ses disques et demande `OUI`.
+- Ce contrôle demande PowerShell et `WinPE-StorageWMI`, que NTLike ajoute au WinPE de l'ADK. Le boot.wim du support ne les a pas :
+  la confirmation est alors demandée sur le poste (`NTL-NET-028`). Si vous construisez le WinPE vous-même, `NetworkKit\README.md`
+  donne les commandes.
+- `X:\NTLike\deploy.log`, copié dans `C:\Windows\Logs\NTLike` du poste, liste les disques vus (numéro, modèle, taille, bus, numéro
+  de série) et le motif de la décision.
 - `diskLayout` doit correspondre au mode de démarrage des postes ; sinon le kit s'arrête sans modifier le disque, sauf avec
   `autoDetectFirmware`.
 - Si l'image a plusieurs éditions traitées, le kit demande laquelle déployer (celle d'`imageIndex` par défaut), sauf sans

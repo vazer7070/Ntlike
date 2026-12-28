@@ -96,9 +96,9 @@ public class CreateIsoTests
             candidates[0]);
         Assert.StartsWith("""    [pscustomobject]@{ Certificate = 'Pca2011'; BootMode = 'BiosAndUefi'; BiosBootFile = 'C:\NTLike\Media\boot\etfsboot.com'; UefiBootFile = 'C:\NTLike\Media\efi\microsoft\boot\efisys.bin'; """, candidates[2], StringComparison.Ordinal);
         Assert.StartsWith("""    [pscustomobject]@{ Certificate = 'Pca2011'; BootMode = 'UefiOnly'; BiosBootFile = $null; """, candidates[3], StringComparison.Ordinal);
-        Assert.Contains("$NtlCandidate.Arguments + ' ' + (ConvertTo-NtlikeArgument $NtlTemporaryIso)", script, StringComparison.Ordinal);
+        Assert.Contains("$NtlCandidate.Arguments + ' ' + (ConvertTo-NtlikeArgument $NtlPartialIso)", script, StringComparison.Ordinal);
         Assert.Contains("Invoke-NtlikeProcess -FilePath $NtlOscdimg -Arguments $NtlArguments", script, StringComparison.Ordinal);
-        Assert.Contains("New-NtlikeImapiIso -MediaRoot $NtlMedia -IsoPath $NtlTemporaryIso", script, StringComparison.Ordinal);
+        Assert.Contains("New-NtlikeImapiIso -MediaRoot $NtlMedia -IsoPath $NtlPartialIso", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Remove-Item -LiteralPath $NtlIsoPath", script, StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(script);
 
@@ -117,6 +117,7 @@ public class CreateIsoTests
 
         var step = Assert.Single(steps);
         Assert.Equal("global:iso.create:001", step.Id);
+        Assert.EndsWith(".iso.partial.iso", Assert.IsType<DeletePathAction>(Assert.Single(step.Finally)).Path, StringComparison.Ordinal);
         Assert.Empty(context.Issues);
         Assert.Empty(step.Actions.OfType<RunProcessAction>());
         var candidates = CandidateLines(CreateScript(steps));
@@ -258,6 +259,8 @@ public class CreateIsoTests
     [InlineData(@"\\nas\images\win.iso", @"\\NAS\Images\..\win.iso", MediaIssues.OutputIsSource)]
     [InlineData(@"\\?\D:\ISO\win.iso", @"D:\ISO\win.iso", MediaIssues.OutputIsSource)]
     [InlineData(@"\\?\UNC\nas\images\win.iso", @"\\NAS\Images\win.iso", MediaIssues.OutputIsSource)]
+    [InlineData(@"\\.\D:\ISO\win.iso", @"D:\ISO\win.iso", MediaIssues.OutputIsSource)]
+    [InlineData(@"D:\ISO\win.iso.", @"D:\ISO\win.iso", MediaIssues.OutputIsSource)]
     [InlineData(@"D:\ISO\win.iso", @"..\media\sources\out.iso", MediaIssues.OutputInsideMedia)]
     [InlineData(@"D:\ISO\win.iso", @"C:\..\NTLike\Media\out.iso", MediaIssues.OutputInsideMedia)]
     public void IsoAliases_CannotReplaceTheSourceOrWriteIntoTheMedia(string source, string output, string code)

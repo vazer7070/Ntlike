@@ -1,5 +1,6 @@
 # --- Création de l'ISO amorçable (oscdimg de l'ADK, sinon IMAPI2 de Windows) ---
-# Variables : $NtlMedia (racine du support), $NtlIsoPath (ISO à créer), $NtlOscdimg (oscdimg.exe ou chaîne vide),
+# Variables : $NtlMedia (racine du support), $NtlIsoPath (ISO à créer), $NtlPartialIso (nom pendant la création),
+# $NtlOscdimg (oscdimg.exe ou chaîne vide),
 # $NtlLabel (étiquette oscdimg), $NtlImapiLabel (étiquette IMAPI2, 15 caractères), $NtlSplitImage (découpage demandé),
 # $NtlCandidates (fichiers d'amorçage par ordre de préférence, avec les arguments d'oscdimg correspondants).
 
@@ -124,6 +125,33 @@ namespace Ntlike.Media
     }
 }
 
+function Complete-NtlikeIso {
+    # Donne son nom définitif à l'ISO terminé. S'il ne peut pas remplacer l'ancien, il est gardé sous un autre nom.
+    param([Parameter(Mandatory = $true)][string]$Partial, [Parameter(Mandatory = $true)][string]$Target)
+    if ([System.IO.File]::Exists($Target)) {
+        try {
+            # $true : ignorer les droits et attributs non recopiés (partage où le compte peut seulement modifier les fichiers).
+            [System.IO.File]::Replace($Partial, $Target, [System.Management.Automation.Language.NullString]::Value, $true)
+            return
+        }
+        catch { Write-Host ('Remplacement direct impossible : {0}' -f $_.Exception.GetBaseException().Message) }
+    }
+    try {
+        [System.IO.File]::Delete($Target)
+        [System.IO.File]::Move($Partial, $Target)
+    }
+    catch {
+        $reason = $_.Exception.GetBaseException().Message
+        $number = 2
+        do {
+            $kept = [System.IO.Path]::Combine((Split-Path -Parent $Target), ('{0} ({1}){2}' -f [System.IO.Path]::GetFileNameWithoutExtension($Target), $number, [System.IO.Path]::GetExtension($Target)))
+            $number++
+        } while (Test-Path -LiteralPath $kept)
+        [System.IO.File]::Move($Partial, $kept)
+        throw ('Impossible de remplacer {0} : {1} Le nouvel ISO est {2}' -f $Target, $reason, $kept)
+    }
+}
+
 if (-not (Test-Path -LiteralPath $NtlMedia -PathType Container)) { throw "Dossier du support introuvable : $NtlMedia" }
 $NtlMedia = Get-NtlikeFullPath $NtlMedia
 $NtlIsoPath = Get-NtlikeFullPath $NtlIsoPath
@@ -143,6 +171,19 @@ $NtlBiosText = 'non'
 if ($NtlCandidate.BiosBootFile) { $NtlBiosText = $NtlCandidate.BiosBootFile }
 Write-Host ('Amorçage UEFI : {0} (certificat {1}) ; amorçage BIOS : {2}.' -f $NtlCandidate.UefiBootFile, $NtlCandidate.Certificate, $NtlBiosText)
 
+# Contrôles faits avant d'écrire l'ISO : ce qui empêcherait le remplacement final se voit tout de suite.
+if (Test-Path -LiteralPath $NtlIsoPath -PathType Container) { throw "La destination de l'ISO est un dossier : $NtlIsoPath" }
+$NtlPartialIso = Get-NtlikeFullPath $NtlPartialIso
+if ([System.IO.File]::Exists($NtlPartialIso)) { [System.IO.File]::Delete($NtlPartialIso) }   # reste d'une création interrompue
+$NtlPrevious = [System.IO.File]::Exists($NtlIsoPath)
+if ($NtlPrevious) {
+    try {
+        ([System.IO.FileInfo]$NtlIsoPath).IsReadOnly = $false
+        [System.IO.File]::Open($NtlIsoPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None).Dispose()
+    }
+    catch { throw ('Impossible de remplacer l''ISO existant {0} (ouvert ou monté ?) : {1}' -f $NtlIsoPath, $_.Exception.GetBaseException().Message) }
+}
+
 # Taille du support : limite FAT32 (4 Go par fichier) et espace libre du disque de destination.
 $NtlFiles = @(Get-ChildItem -LiteralPath $NtlMedia -Recurse -File -Force -ErrorAction SilentlyContinue)
 $NtlMediaBytes = [long](($NtlFiles | Measure-Object -Property Length -Sum).Sum)
@@ -158,13 +199,13 @@ if ($NtlIsoDirectory -match '^[A-Za-z]:') {
     try {
         $NtlDrive = New-Object System.IO.DriveInfo ($NtlIsoDirectory.Substring(0, 1))
         if ($NtlDrive.AvailableFreeSpace -lt $NtlMediaBytes) {
-            Write-Warning ('Espace libre probablement insuffisant sur {0} : {1:N2} Go libres pour un support de {2:N2} Go.' -f $NtlDrive.Name, ($NtlDrive.AvailableFreeSpace / 1GB), ($NtlMediaBytes / 1GB))
+            $NtlAdvice = ''
+            if ($NtlPrevious) { $NtlAdvice = ' L''ancien ISO est gardé jusqu''à la fin : supprimez-le pour libérer sa place.' }
+            Write-Warning ('Espace libre probablement insuffisant sur {0} : {1:N2} Go libres pour un support de {2:N2} Go.{3}' -f $NtlDrive.Name, ($NtlDrive.AvailableFreeSpace / 1GB), ($NtlMediaBytes / 1GB), $NtlAdvice)
         }
     }
     catch { }
 }
-
-if (Test-Path -LiteralPath $NtlIsoPath -PathType Container) { throw "La destination de l'ISO est un dossier : $NtlIsoPath" }
 
 $NtlUseOscdimg = $false
 if ($NtlOscdimg) {
@@ -173,31 +214,24 @@ if ($NtlOscdimg) {
 }
 
 # Écrire sur le même volume que la destination. L'ancienne ISO reste disponible pendant la construction.
-$NtlTemporaryIso = [System.IO.Path]::Combine($NtlIsoDirectory, ('ntl-' + [Guid]::NewGuid().ToString('N') + '.iso'))
 try {
     if ($NtlUseOscdimg) {
-        $NtlArguments = $NtlCandidate.Arguments + ' ' + (ConvertTo-NtlikeArgument $NtlTemporaryIso)
+        $NtlArguments = $NtlCandidate.Arguments + ' ' + (ConvertTo-NtlikeArgument $NtlPartialIso)
         Write-Host ('> "{0}" {1}' -f $NtlOscdimg, $NtlArguments)
         $NtlCode = Invoke-NtlikeProcess -FilePath $NtlOscdimg -Arguments $NtlArguments
         if ($NtlCode -ne 0) { throw "oscdimg a échoué (code $NtlCode)." }
     }
     else {
-        New-NtlikeImapiIso -MediaRoot $NtlMedia -IsoPath $NtlTemporaryIso -Label $NtlImapiLabel -BiosBootFile ([string]$NtlCandidate.BiosBootFile) -UefiBootFile $NtlCandidate.UefiBootFile
+        New-NtlikeImapiIso -MediaRoot $NtlMedia -IsoPath $NtlPartialIso -Label $NtlImapiLabel -BiosBootFile ([string]$NtlCandidate.BiosBootFile) -UefiBootFile $NtlCandidate.UefiBootFile
     }
 
-    if (-not (Test-Path -LiteralPath $NtlTemporaryIso -PathType Leaf)) { throw "L'ISO n'a pas été créé : $NtlIsoPath" }
-    $NtlIsoBytes = (Get-Item -LiteralPath $NtlTemporaryIso -ErrorAction Stop).Length
+    if (-not (Test-Path -LiteralPath $NtlPartialIso -PathType Leaf)) { throw "L'ISO n'a pas été créé : $NtlIsoPath" }
+    $NtlIsoBytes = (Get-Item -LiteralPath $NtlPartialIso -ErrorAction Stop).Length
     if ($NtlIsoBytes -le 0) { throw "L'ISO créé est vide : $NtlIsoPath" }
-    if ([System.IO.File]::Exists($NtlIsoPath)) {
-        try { [System.IO.File]::Replace($NtlTemporaryIso, $NtlIsoPath, [System.Management.Automation.Language.NullString]::Value) }
-        catch { throw ('Impossible de remplacer l''ISO existant {0} (ouvert ou monté ?) : {1}' -f $NtlIsoPath, $_.Exception.Message) }
-    }
-    else {
-        [System.IO.File]::Move($NtlTemporaryIso, $NtlIsoPath)
-    }
+    Complete-NtlikeIso -Partial $NtlPartialIso -Target $NtlIsoPath
 }
 finally {
-    if (Test-Path -LiteralPath $NtlTemporaryIso -PathType Leaf) { Remove-Item -LiteralPath $NtlTemporaryIso -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $NtlPartialIso -PathType Leaf) { Remove-Item -LiteralPath $NtlPartialIso -Force -ErrorAction SilentlyContinue }
 }
 
 Write-Host ('ISO créé : {0} ({1:N2} Go).' -f $NtlIsoPath, ($NtlIsoBytes / 1GB))

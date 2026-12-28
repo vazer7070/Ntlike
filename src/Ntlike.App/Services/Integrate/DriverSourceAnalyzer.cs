@@ -143,10 +143,8 @@ public static class DriverSourceAnalyzer
     private static string RelativeFolder(string root, string file)
     {
         var folder = WinPath.GetDirectoryName(file) ?? string.Empty;
-        var normalizedRoot = WinPath.TrimTrailingSeparator(WinPath.Normalize(root));
-        return folder.Length > normalizedRoot.Length && folder.StartsWith(normalizedRoot + @"\", StringComparison.OrdinalIgnoreCase)
-            ? folder[(normalizedRoot.Length + 1)..]
-            : string.Empty;
+        var prefix = WinPath.DirectoryPrefix(root);
+        return folder.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? folder[prefix.Length..] : string.Empty;
     }
 }
 
