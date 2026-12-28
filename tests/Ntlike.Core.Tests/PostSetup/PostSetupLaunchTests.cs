@@ -127,6 +127,7 @@ public class PostSetupLaunchTests
         Assert.Contains(@"HKLM\SYSTEM\Setup\FirstBoot\PostOobe"" /v NTLike /f", clean);
         Assert.Contains(@"delete ""HKLM\SYSTEM\CurrentControlSet\Services\NTLikeLaunch"" /f", clean);
         Assert.Contains(@"/delete /tn ""\NTLike\PostSetupLaunch"" /f", clean);
+        Assert.Contains(@"del /f /q ""%SystemRoot%\Setup\NTLike\State\PostSetup.restart-owed""", clean);
 
         // Le service ne s'efface qu'une fois la tâche créée.
         Assert.True(IndexOf(content, "/create /tn") < IndexOf(content, "if %ERRORLEVEL% NEQ 0 goto ntl_direct"));
@@ -456,8 +457,11 @@ public class PostSetupLaunchTests
         if (windowsRestarts)
         {
             // Windows redémarre de lui-même après la passe specialize : la reprise fait la suite, et rien n'est plus dû.
-            File.WriteAllText(Path.Combine(sandbox.Root, "uptime"), "5000");
+            // Ordinateur lent : il fonctionne depuis plus longtemps que le premier passage ne l'avait noté.
+            sandbox.RestartWindows();
+            File.WriteAllText(Path.Combine(sandbox.Root, "uptime"), "300000");
             Assert.Equal(0, sandbox.Run(resume: true).ExitCode);
+            Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.restart-owed")));
             Assert.Equal(["un.ps1", "deux"], Calls(sandbox));
         }
 
@@ -474,6 +478,42 @@ public class PostSetupLaunchTests
         Assert.Equal(["un.ps1", "deux"], Calls(sandbox));
         Assert.Empty(sandbox.Launchers);
         Assert.False(sandbox.ResumeRegistered());
+    }
+
+    /// <summary>
+    /// Avant l'OOBE, avec un redémarrage à la fin : Windows redémarre de lui-même, puis une session s'ouvre bien plus tard. Rien n'est
+    /// dû, et FirstLogon.ps1 n'attend pas.
+    /// </summary>
+    [Fact]
+    public void BeforeOobe_RestartOfWindowsReplacesTheFinalOne()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.BeforeOobe);
+        preset.PostSetup.RebootWhenDone = true;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Session", Phase = PostSetupPhase.FirstLogon, Content = "Write-Output 'ok'" });
+        using var sandbox = Create(preset, doubles: """
+            function Get-NtlikeUptime { if ($script:NtlikeContext -eq 'System') { return 60000 }; return 300000 }
+            function Invoke-NtlikeRestart { if ($script:NtlikeRebootWhenDone) { $null = Request-NtlikeShutdown -Comment 'essai' } }
+            function Start-Sleep { param([int]$Seconds, [int]$Milliseconds) if ($Seconds -ge 5) { [System.IO.File]::AppendAllText((Join-Path $TestRoot 'waits'), "x`n") } }
+            """);
+        sandbox.RegisterLaunch();
+        sandbox.SetSetup("SystemSetupInProgress", "1");
+
+        Assert.Equal(0, sandbox.Run(trigger: "Specialize").ExitCode);
+        Assert.True(File.Exists(sandbox.Payload("State", "PostSetup.restart-owed")));
+        Assert.False(File.Exists(sandbox.Payload("Scripts", "PostSetup.ps1")));
+
+        sandbox.RestartWindows();
+        sandbox.SetSetup("SystemSetupInProgress", null);
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.FirstLogonScriptName).ExitCode);
+
+        Assert.False(File.Exists(Path.Combine(sandbox.Root, "waits")));
+        Assert.Equal(0, sandbox.Restarts);
+        Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.restart-owed")));
     }
 
     /// <summary>Démarrage de l'ordinateur : la tâche de reprise puis la tâche de lancement, si elles existent.</summary>

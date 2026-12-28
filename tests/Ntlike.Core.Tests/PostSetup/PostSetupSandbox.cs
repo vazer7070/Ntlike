@@ -22,12 +22,12 @@ internal sealed class PostSetupSandbox : IDisposable
     /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume (enregistrée, jamais démarrée), la tâche de
     /// report démarrée à la fin de la première session est le fichier deferred.txt, la clé Winlogon est le dossier winlogon. Les
     /// valeurs de HKLM\SYSTEM\Setup sont les fichiers du dossier setup, avec user (session ouverte) et windeploy ; les déclencheurs
-    /// sont launch-task et launch-firstboot, le secret LSA lsa-DefaultPassword.
+    /// sont launch-task et launch-firstboot, le secret LSA lsa-DefaultPassword, la clé volatile d'un redémarrage dû restart-mark.
     /// </summary>
     private const string CommonDoubles = """
         function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }
         function Get-NtlikePowerShellPath { return (Get-Process -Id $PID).Path }
-        function Invoke-NtlikeShutdown { param([string]$Comment) Protect-NtlikeAutoLogon -BeforeRestart; [System.IO.File]::AppendAllText((Join-Path $TestRoot 'restarts.txt'), $script:NtlikeScriptName + "`n") }
+        function Invoke-NtlikeShutdown { param([string]$Comment) Protect-NtlikeAutoLogon -BeforeRestart; [System.IO.File]::Delete((Join-Path $TestRoot 'restart-mark')); [System.IO.File]::AppendAllText((Join-Path $TestRoot 'restarts.txt'), $script:NtlikeScriptName + "`n") }
         function Get-NtlikeLogonValue {
             param([string]$Name)
             $path = Join-Path (Join-Path $TestRoot 'winlogon') $Name
@@ -47,6 +47,8 @@ internal sealed class PostSetupSandbox : IDisposable
             if (-not [System.IO.File]::Exists($path)) { return 0 }
             return (3600000 * [System.IO.File]::ReadAllLines($path).Count)
         }
+        function Set-NtlikeRestartMark { [System.IO.File]::WriteAllText((Join-Path $TestRoot 'restart-mark'), 'x') }
+        function Test-NtlikeRestartMark { return [System.IO.File]::Exists((Join-Path $TestRoot 'restart-mark')) }
         function Get-NtlikeSetupValue {
             param([string]$Key, [string]$Name)
             $path = Join-Path (Join-Path $TestRoot 'setup') $Name
@@ -210,6 +212,9 @@ internal sealed class PostSetupSandbox : IDisposable
             File.WriteAllText(path, value);
         }
     }
+
+    /// <summary>Windows redémarre de lui-même : il perd ses clés volatiles.</summary>
+    public void RestartWindows() => File.Delete(Path.Combine(Root, "restart-mark"));
 
     /// <summary>Déclencheurs autres que SetupComplete.cmd, tels que la construction les écrit.</summary>
     public void RegisterLaunch()

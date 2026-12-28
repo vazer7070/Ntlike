@@ -152,6 +152,7 @@ public static class PostSetupTriggers
 
         Line("\"%SystemRoot%\\System32\\reg.exe\" delete \"" + service + "\" /f >nul 2>&1");
         Line("\"%SystemRoot%\\System32\\schtasks.exe\" /delete /tn \"" + task + "\" /f >nul 2>&1");
+        Line("del /f /q \"" + PostSetupPaths.OwedRestartOnTarget + "\" >nul 2>&1");
         Line("exit /b 0");
         return sb.ToString();
     }

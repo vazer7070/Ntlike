@@ -201,6 +201,8 @@ function Restore-NtlikeProgress {
     }
 
     $script:NtlikeResumeArmed = $true
+    # Un redémarrage dû avant l'OOBE vient peut-être d'avoir lieu : sa note s'efface ici.
+    if ($script:NtlikeContext -eq 'System') { $null = Test-NtlikeRestartOwed }
     if (($script:NtlikeRestartCount -gt 0) -or ($script:NtlikeDoneSteps.Count -gt 0)) {
         Write-NtlikeLog -Message ('Reprise après redémarrage ({0} sur {1}) : {2} étape(s) déjà terminée(s).' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $script:NtlikeDoneSteps.Count)
     }

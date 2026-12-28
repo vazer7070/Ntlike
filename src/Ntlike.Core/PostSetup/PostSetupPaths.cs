@@ -85,6 +85,9 @@ public static class PostSetupPaths
     /// <summary>Nom de la valeur de NTLike dans <see cref="FirstBootKey"/>.</summary>
     public const string FirstBootValueName = "NTLike";
 
+    /// <summary>Redémarrage demandé avant l'OOBE, à faire après elle (forme <c>.cmd</c>).</summary>
+    public const string OwedRestartOnTarget = PayloadConventions.RootCmdExpression + @"\State\PostSetup.restart-owed";
+
     /// <summary>Dossier d'état de la phase système, relatif à la racine de la charge utile.</summary>
     internal const string StateFolder = "State";
 

@@ -12,10 +12,12 @@
 # armée, les autres déclencheurs sont retirés. State\PostSetup.done empêche ensuite toute nouvelle exécution.
 #
 # Avant l'OOBE, Windows ne supporte pas d'être redémarré : le redémarrage est noté dans State\PostSetup.restart-owed, et la
-# tâche le lance une fois l'OOBE terminée ; un redémarrage de Windows survenu entre-temps suffit.
+# tâche le lance une fois l'OOBE terminée ; un redémarrage de Windows survenu entre-temps suffit : une clé volatile du
+# Registre, que Windows perd en redémarrant, le constate.
 # =============================================================================
 
 $script:NtlikeLaunchService = 'HKLM:\SYSTEM\CurrentControlSet\Services\NTLikeLaunch'
+$script:NtlikeRestartMarkKey = 'SOFTWARE\NTLikeRestartOwed'
 $script:NtlikeFirstBootKeys = @('HKLM:\SYSTEM\Setup\FirstBoot\PostOobe', 'HKLM:\SYSTEM\Setup\FirstBoot\PreOobe')
 
 function Get-NtlikeSetupValue {
@@ -129,13 +131,24 @@ function Test-NtlikeBeforeOobe {
     return (($script:NtlikeLaunch -eq 'BeforeOobe') -and ((Get-NtlikeSetupState) -ne 'Complete'))
 }
 
+function Set-NtlikeRestartMark {
+    # Clé volatile : elle disparaît au redémarrage, mais pas à un arrêt hybride (démarrage rapide), qui n'en est pas un.
+    [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($script:NtlikeRestartMarkKey, [Microsoft.Win32.RegistryKeyPermissionCheck]::Default, [Microsoft.Win32.RegistryOptions]::Volatile).Close()
+}
+
+function Test-NtlikeRestartMark {
+    # Vrai si Windows n'a pas redémarré depuis Set-NtlikeRestartMark.
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($script:NtlikeRestartMarkKey)
+    if ($null -eq $key) { return $false }
+    $key.Close()
+    return $true
+}
+
 function Test-NtlikeRestartOwed {
     # Vrai si un redémarrage demandé avant l'OOBE reste à faire. Redémarré depuis, l'ordinateur ne le doit plus.
     $path = Get-NtlikeOwedRestartPath
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
-    $saved = [long]0
-    try { $saved = [long][System.IO.File]::ReadAllText($path) } catch { }
-    if ([long](Get-NtlikeUptime) -ge $saved) { return $true }
+    if (Test-NtlikeRestartMark) { return $true }
     Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
     return $false
 }
@@ -151,7 +164,8 @@ function Request-NtlikeShutdown {
 
     $path = Get-NtlikeOwedRestartPath
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
-    [System.IO.File]::WriteAllText($path, [string](Get-NtlikeUptime))
+    [System.IO.File]::WriteAllText($path, $script:NtlikeBuildStamp)
+    Set-NtlikeRestartMark
     Write-NtlikeLog -Message 'Redémarrage remis à la fin de l''OOBE.'
     return $false
 }

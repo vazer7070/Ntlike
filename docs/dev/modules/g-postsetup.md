@@ -106,7 +106,8 @@ Le même PostSetup.ps1 peut donc partir d'ailleurs ; son paramètre `-Trigger` e
   témoin `State\PostSetup.done`. Une tâche ou une valeur qui survit ne trouve rien à faire et s'efface ; si PostSetup.ps1 n'existe
   plus, Launch.cmd retire tout.
 - **Avant l'OOBE**, un redémarrage arrêterait l'installation de Windows : il est noté dans `PostSetup.restart-owed` et la tâche le fait
-  ensuite, sauf si Windows a redémarré entre-temps. Les fichiers de réponses ne sont pas touchés avant la fin de l'installation.
+  ensuite, sauf si Windows a redémarré entre-temps : la clé volatile `HKLM\SOFTWARE\NTLikeRestartOwed` a alors disparu (l'horloge est corrigée
+  pendant l'OOBE et les durées de fonctionnement de deux démarrages ne se comparent pas). Les fichiers de réponses ne sont pas touchés avant la fin de l'installation.
 - Une construction efface d'abord les déclencheurs d'une construction précédente de la même image, et rend son
   SetupComplete.cmd d'origine si le choix ne s'en sert pas.
 
