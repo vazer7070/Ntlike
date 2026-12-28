@@ -42,6 +42,23 @@ public sealed class UpdateCommandTests : IDisposable
     }
 
     [Fact]
+    public void List_RecentImageWithoutPackageEvidence_StillOffersDotNet()
+    {
+        var image = TestPresets.Edition();
+        image.Created = new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc);
+        _host.Dism.Images = [image];
+
+        var text = Run(180, "updates", "list", Wim);
+        Assert.Contains("présence à vérifier", text.Output);
+        var result = _host.Run("updates", "list", Wim, "--json");
+        using var document = JsonDocument.Parse(result.Output);
+        var dotNet = document.RootElement.GetProperty("updates")[1];
+        Assert.Equal(5072000, dotNet.GetProperty("kb").GetInt32());
+        Assert.Equal("missing", dotNet.GetProperty("state").GetString());
+        Assert.True(dotNet.GetProperty("needsVerification").GetBoolean());
+    }
+
+    [Fact]
     public void List_Json()
     {
         var result = _host.Run("updates", "list", Wim, "--json", "--refresh");

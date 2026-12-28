@@ -98,4 +98,7 @@ public static class UpdateIssueCodes
 
     /// <summary>Mises à jour déjà contenues dans l'image ou déjà indiquées dans le preset (information).</summary>
     public const string OnlineAlreadyThere = "NTL-UPD-030";
+
+    /// <summary>Présence de la mise à jour non confirmée dans cette image (information).</summary>
+    public const string OnlineUnverified = "NTL-UPD-031";
 }
