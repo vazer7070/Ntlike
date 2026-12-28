@@ -59,7 +59,11 @@ public sealed partial class DriversViewModel : PageViewModel
         _host = host;
         Packs = packs;
         Hardware = hardware;
-        hardware.Edited += (_, _) => Session.MarkDirty();
+        hardware.Edited += (_, _) =>
+        {
+            Session.MarkDirty();
+            Contents!.SourcesChanged();
+        };
         hardware.Catalog.SourceAdded += (_, _) => Load();
         hardware.PackWanted += (_, model) =>
         {
@@ -185,6 +189,7 @@ public sealed partial class DriversViewModel : PageViewModel
                 Options.SkipDuplicates = value;
                 Session.MarkDirty();
                 OnPropertyChanged();
+                Contents.OptionsChanged();
                 Hardware.Invalidate();
             }
         }

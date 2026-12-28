@@ -215,6 +215,49 @@ public sealed class DriverHardwareViewModelTests : IDisposable
     });
 
     [Fact]
+    public void Contents_TellWhatTheFiltersLeaveOut() => UiThread.Run(async () =>
+    {
+        foreach (var (path, id, version) in new[]
+                 {
+                     (@"D:\Pilotes\Net\e1d.inf", DriverSamples.NetworkId, "12.19.2.45"), (@"D:\Pilotes\Autre\hdx.inf", @"PCI\VEN_10EC&DEV_0295", "6.0.1.1"),
+                     (@"D:\Pack\Net\e1d.inf", DriverSamples.NetworkId, "12.19.2.60"),
+                 })
+        {
+            _host.Inputs.AddText(path, DriverSamples.Inf(id, "Net", version));
+        }
+
+        _host.Inputs.AddBytes(@"D:\Pilotes\Autre\hdx.sys", new byte[3 * 1024 * 1024]);
+        Preset.Drivers.Sources.AddRange([new DriverSource { Path = @"D:\Pilotes" }, new DriverSource { Path = @"D:\Pack", Label = "Pack" }]);
+        await OpenAsync(List);
+        var contents = Page.Contents;
+        await contents.AnalyzeCommand.ExecuteAsync(null);
+        await contents.Measuring;
+        Assert.DoesNotContain(contents.Drivers, d => d.IsSkipped);
+
+        Page.Sources[0].OnlyForHardware = true;
+        await contents.Measuring;
+        Assert.Equal(("hdx.inf", "Sans usage"), contents.Drivers.Where(d => d.IsSkipped).Select(d => (d.FileName, d.Status)).Single());
+        Assert.EndsWith(", 1 ignoré, 2 à vérifier, 3 Mo de moins", contents.Summary, StringComparison.Ordinal);
+
+        Page.SkipDuplicates = true;
+        await contents.Measuring;
+        var old = contents.Drivers.Single(d => d.Status == "Version dépassée");
+        Assert.Equal("12.19.2.45", old.Version);
+        Assert.Contains("Gardé : 12.19.2.60 dans « Pack ».", old.ToolTip, StringComparison.Ordinal);
+        Assert.False(contents.IsStale);
+
+        // Une autre liste demande une nouvelle analyse.
+        Page.Hardware.Files.RemoveCommand.Execute(List);
+        Assert.True(contents.IsStale);
+        Page.Sources[0].OnlyForHardware = false;
+        Page.SkipDuplicates = false;
+        Assert.False(contents.IsStale);
+        Assert.DoesNotContain(contents.Drivers, d => d.IsSkipped);
+        await Page.Inspection;
+        await Page.Hardware.Comparison;
+    });
+
+    [Fact]
     public void DriversKeptByTheLevel_OrByAFunction_SayWhy() => UiThread.Run(async () =>
     {
         _host.Inventory.Drivers.Add(new("bth.inf") { ClassName = "Bluetooth", Provider = "Microsoft" });

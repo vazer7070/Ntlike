@@ -107,18 +107,29 @@ public static class DriverSelection
         ArgumentNullException.ThrowIfNull(kept);
         static string Folder(DriverFile driver) => WinPath.GetDirectoryName(driver.Path) ?? string.Empty;
         var used = kept.Select(Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var folders = skipped.Select(Folder).Where(f => !used.Contains(f)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f.Length).ToList();
+        var folders = skipped.Select(Folder).Where(f => !used.Contains(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var counted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var size = 0L;
         foreach (var file in folders.SelectMany(f => inputs.EnumerateFiles(f, "*", recurse: true)))
         {
-            // Un sous-dossier qui porte un pilote gardé n'est pas compté.
-            if (counted.Add(file) && !used.Any(u => file.StartsWith(WinPath.DirectoryPrefix(u), StringComparison.OrdinalIgnoreCase)))
+            // Un fichier revient au dossier de pilote le plus proche : celui d'un pilote gardé n'est pas compté.
+            if (counted.Add(file) && !used.Contains(NearestDriver(file)))
             {
                 size += inputs.GetFileSize(file) ?? 0;
             }
         }
 
         return size;
+
+        string NearestDriver(string file)
+        {
+            var folder = WinPath.GetDirectoryName(file) ?? string.Empty;
+            while (!folders.Contains(folder) && !used.Contains(folder) && WinPath.GetDirectoryName(folder) is { Length: > 0 } parent && parent.Length < folder.Length)
+            {
+                folder = parent;
+            }
+
+            return folder;
+        }
     }
 }

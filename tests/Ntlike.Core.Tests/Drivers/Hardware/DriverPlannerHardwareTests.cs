@@ -167,7 +167,7 @@ public class DriverPlannerHardwareTests
         var context = Context(ImageTargetKind.WinRE);
         var step = Assert.Single(DriverPlanner.VerifyHardware(context));
         var action = Assert.IsType<VerifyDriversAction>(Assert.Single(step.Actions));
-        Assert.Equal((ImageTargets.WinRE, true), (action.Image, action.CommandOptions.EndsWith("--image winRE", StringComparison.Ordinal)));
+        Assert.Equal((ImageTargets.WinRE, true), (action.Image, action.CommandOptions.EndsWith("--image winRE --built", StringComparison.Ordinal)));
         var database = new DriverDatabase([new ImageDriverInfo("net.inf") { PublishedName = "oem1.inf" }], [(@"PCI\VEN_8086&DEV_15FB", new DriverDatabaseMatch("oem1.inf", 0xFF, true))]);
         var hosted = new HostedContext(new Inventory(database));
 

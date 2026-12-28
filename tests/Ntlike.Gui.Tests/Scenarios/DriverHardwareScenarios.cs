@@ -64,6 +64,8 @@ internal sealed class DriverHardwareScenarios : IGuiScenarioSource
     {
         var root = Path.Combine(Path.GetTempPath(), "NTLike-materiel");
         Write(Path.Combine(root, "parc.materiel.json"), DriverSamples.Json(DriverSamples.Latitude, DriverSamples.OptiPlex));
+        Write(Path.Combine(root, "Pilotes", "Audio", "hdxdell.inf"), DriverSamples.Inf(@"HDAUDIO\FUNC_01&VEN_10EC&DEV_0236", "MEDIA", "6.0.9661.1") + new string(';', 1_400_000));
+        Write(Path.Combine(root, "Pilotes", "Wifi", "netwtw14.inf"), DriverSamples.Inf(@"PCI\VEN_8086&DEV_51F0", "Net", "23.60.1.2") + new string(';', 2_400_000));
         Write(Path.Combine(root, "Pilotes", "iaStorVD.inf"), DriverSamples.Inf(DriverSamples.StorageId, "SCSIAdapter"));
         var packs = DriverPackStore.DefaultRoot(Path.Combine(root, "Espace"));
         foreach (var (model, year) in new[] { ("Latitude 5450", 2025), ("Latitude 5450", 2026), ("OptiPlex 7010", 2026) })

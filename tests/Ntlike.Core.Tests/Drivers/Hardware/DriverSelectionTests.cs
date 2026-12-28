@@ -93,5 +93,8 @@ public class DriverSelectionTests
         Assert.Equal(1010, DriverSelection.SizeOf(inputs, [Other], [kept]));
         Assert.Equal(1010 + 7, DriverSelection.SizeOf(inputs, [Other, Raid], [kept]));
         Assert.Equal(0, DriverSelection.SizeOf(inputs, [Other], [kept, Driver(@"D:\p\other\b.inf", Inf([@"PCI\VEN_1&DEV_1"]))]));
+
+        // Un pilote gardé à la racine ne prend pas les fichiers des dossiers voisins.
+        Assert.Equal(1515, DriverSelection.SizeOf(inputs, [Other], [Driver(@"D:\p\racine.inf", Inf([@"PCI\VEN_1&DEV_1"]))]));
     }
 }
