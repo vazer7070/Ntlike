@@ -28,13 +28,15 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
     /// <param name="indexes">Éditions à détailler ; vide = toutes.</param>
     /// <param name="progress">Reçoit les étapes de la lecture (français).</param>
     /// <param name="cancellationToken">Annulation.</param>
+    /// <param name="whileOpen">Lit davantage l'image d'installation, l'ISO encore monté.</param>
     /// <exception cref="CliException">Source introuvable, sans image d'installation, ou ISO impossible à monter.</exception>
     /// <exception cref="DismException">DISM refuse le fichier image.</exception>
     public async Task<SourceInspection> InspectAsync(
         string source,
         IReadOnlyCollection<int> indexes,
         Action<string>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<SourceInspection, Task>? whileOpen = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentNullException.ThrowIfNull(indexes);
@@ -42,7 +44,7 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
         switch (kind)
         {
             case SourceKind.Iso:
-                return await InspectIsoAsync(source, indexes, progress, cancellationToken).ConfigureAwait(false);
+                return await InspectIsoAsync(source, indexes, progress, whileOpen, cancellationToken).ConfigureAwait(false);
 
             case SourceKind.MediaFolder:
                 if (!files.DirectoryExists(source))
@@ -51,7 +53,7 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
                 }
 
                 var image = FindInstallImage(source);
-                return new SourceInspection(source, kind, image, await ReadImagesAsync(image, indexes, progress, cancellationToken).ConfigureAwait(false), null);
+                return await UseAsync(new SourceInspection(source, kind, image, await ReadImagesAsync(image, indexes, progress, cancellationToken).ConfigureAwait(false), null), whileOpen).ConfigureAwait(false);
 
             default:
                 if (!files.FileExists(source))
@@ -59,11 +61,22 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
                     throw new CliException(ExitCodes.InvalidArguments, $"Fichier image introuvable : {source}");
                 }
 
-                return new SourceInspection(source, kind, source, await ReadImagesAsync(source, indexes, progress, cancellationToken).ConfigureAwait(false), null);
+                return await UseAsync(new SourceInspection(source, kind, source, await ReadImagesAsync(source, indexes, progress, cancellationToken).ConfigureAwait(false), null), whileOpen).ConfigureAwait(false);
         }
     }
 
-    private async Task<SourceInspection> InspectIsoAsync(string iso, IReadOnlyCollection<int> indexes, Action<string>? progress, CancellationToken cancellationToken)
+    private static async Task<SourceInspection> UseAsync(SourceInspection inspection, Func<SourceInspection, Task>? whileOpen)
+    {
+        if (whileOpen is not null)
+        {
+            await whileOpen(inspection).ConfigureAwait(false);
+        }
+
+        return inspection;
+    }
+
+    private async Task<SourceInspection> InspectIsoAsync(
+        string iso, IReadOnlyCollection<int> indexes, Action<string>? progress, Func<SourceInspection, Task>? whileOpen, CancellationToken cancellationToken)
     {
         if (!files.FileExists(iso))
         {
@@ -86,7 +99,7 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
                        ?? throw new CliException(ExitCodes.ExecutionFailed, "L'ISO est monté, mais aucune lettre de lecteur ne lui a été attribuée.", "Montez l'ISO dans l'Explorateur, puis indiquez son lecteur comme source.");
             var image = FindInstallImage(root);
             var images = await ReadImagesAsync(image, indexes, progress, cancellationToken).ConfigureAwait(false);
-            return new SourceInspection(iso, SourceKind.Iso, image, images, Value(lines, LabelMarker));
+            return await UseAsync(new SourceInspection(iso, SourceKind.Iso, image, images, Value(lines, LabelMarker)), whileOpen).ConfigureAwait(false);
         }
         finally
         {

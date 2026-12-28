@@ -28,6 +28,61 @@ public sealed partial class PlanExecutor
             }
 
             Log(ExecutionLogLevel.Info, "Action : " + ActionText.Title(action));
+            if (action.Guard is not { } guard)
+            {
+                await RunActionAsync(context, action, token).ConfigureAwait(false);
+                return;
+            }
+
+            var hosted = new HostedActionContext(this, context);
+            var prepared = await PrepareAsync(guard, action, hosted, token).ConfigureAwait(false);
+            if (prepared is null)
+            {
+                return;
+            }
+
+            try
+            {
+                try
+                {
+                    await RunActionAsync(context, prepared, token).ConfigureAwait(false);
+                }
+                catch (ExecutionActionException ex) when (!ReferenceEquals(prepared, action))
+                {
+                    Note($"{ex.Message} Nouvel essai avec l'action du plan.");
+                    prepared = action;
+                    await RunActionAsync(context, action, token).ConfigureAwait(false);
+                }
+            }
+            catch (ExecutionActionException ex)
+            {
+                guard.Failed(prepared, ex.Reason ?? ex.Message, hosted);
+                throw;
+            }
+
+            guard.Succeeded(prepared, hosted);
+        }
+
+        /// <summary>Un contrôle qui échoue n'empêche pas l'action.</summary>
+        private async Task<PlanAction?> PrepareAsync(ActionGuard guard, PlanAction action, HostedActionContext context, CancellationToken token)
+        {
+            try
+            {
+                return await guard.PrepareAsync(action, context, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Note("Contrôle préalable impossible : " + DescribeException(ex));
+                return action;
+            }
+        }
+
+        private async Task RunActionAsync(StepContext context, PlanAction action, CancellationToken token)
+        {
             try
             {
                 switch (action)

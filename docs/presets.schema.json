@@ -245,6 +245,12 @@
                 ],
                 "default": "install"
               },
+              "editions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "order": {
                 "type": [
                   "integer",
@@ -268,7 +274,9 @@
                   "languagePack",
                   "featureOnDemand",
                   "winPEComponent",
-                  "other"
+                  "other",
+                  "oobe",
+                  "windowsSecurity"
                 ],
                 "default": "auto"
               },
@@ -289,6 +297,14 @@
           "default": false
         },
         "resetBase": {
+          "type": "boolean",
+          "default": false
+        },
+        "resetBaseAtFirstStart": {
+          "type": "boolean",
+          "default": false
+        },
+        "keepServicedImage": {
           "type": "boolean",
           "default": false
         },
@@ -314,7 +330,9 @@
                   "languagePack",
                   "featureOnDemand",
                   "winPEComponent",
-                  "other"
+                  "other",
+                  "oobe",
+                  "windowsSecurity"
                 ]
               },
               "default": [
@@ -337,6 +355,44 @@
             }
           },
           "additionalProperties": false
+        },
+        "defender": {
+          "type": "object",
+          "properties": {
+            "inImage": {
+              "type": "boolean",
+              "default": false
+            },
+            "kit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "atFirstStart": {
+              "type": "boolean",
+              "default": false
+            },
+            "installer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "appInstaller",
+              "terminal",
+              "windowsAppRuntime",
+              "powerShell",
+              "wsl"
+            ]
+          }
         }
       },
       "additionalProperties": false,

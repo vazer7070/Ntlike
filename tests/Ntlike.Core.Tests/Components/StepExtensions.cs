@@ -17,8 +17,6 @@ internal static class StepExtensions
             .ToList();
 
     /// <summary>Commandes d'un script qui ajoute des paquets un à un.</summary>
-    private static IEnumerable<string> Calls(PowerShellAction script) => script.Script
-        .Split("\r\n")
-        .Select(l => l.Trim().TrimEnd(',').Trim('\''))
-        .Where(l => l.StartsWith("/Image:", StringComparison.Ordinal));
+    private static IEnumerable<string> Calls(PowerShellAction script) =>
+        System.Text.RegularExpressions.Regex.Matches(script.Script, "'(/Image:[^']*)'").Select(m => m.Groups[1].Value);
 }

@@ -121,22 +121,83 @@ public sealed class UpdateStore
     public static bool IsFileOf(string? path, int kb) => !string.IsNullOrWhiteSpace(path)
         && (Regex.IsMatch(path, $@"KB{kb.ToString(CultureInfo.InvariantCulture)}(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) || UpdateClassifier.Classify(path).KbNumber == kb);
 
+    /// <summary>Révision de Windows qu'apporte un fichier téléchargé, d'après le titre de sa mise à jour ; null s'il n'est pas dans la liste.</summary>
+    internal static int? RevisionOf(string path)
+    {
+        if (!File.Exists(path) || Path.GetDirectoryName(path) is not { Length: > 0 } folder || Path.GetDirectoryName(folder) is not { Length: > 0 } root)
+        {
+            return null;
+        }
+
+        var name = Path.GetFileName(folder);
+        return new UpdateStore(root).ReadManifest().Find(u => u.Folder.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } update ? UpdateTitle.Parse(update.Title).Revision : null;
+    }
+
     /// <summary>Paquets à intégrer pour les fichiers d'une mise à jour, avec leur type explicite.</summary>
     /// <param name="kind">Type de la mise à jour.</param>
     /// <param name="kb">Numéro KB : le fichier qui le porte est la cumulative cible, les autres ses points de contrôle.</param>
     /// <param name="paths">Fichiers.</param>
     /// <param name="build">Build de l'image.</param>
     /// <param name="targets">Images visées.</param>
-    public static IReadOnlyList<UpdatePackage> CreatePackages(UpdateKind kind, int? kb, IReadOnlyList<string> paths, int build, ImageTargets targets)
+    /// <param name="editions">Éditions qui les reçoivent ; null = toutes.</param>
+    public static IReadOnlyList<UpdatePackage> CreatePackages(
+        UpdateKind kind, int? kb, IReadOnlyList<string> paths, int build, ImageTargets targets, IReadOnlyList<string>? editions = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         var main = kind == UpdateKind.Cumulative && build >= UpdateClassifier.CheckpointFirstBuild && paths.Count > 1
             ? paths.FirstOrDefault(p => kb is not null && UpdateClassifier.Classify(p).KbNumber == kb) ?? paths.MaxBy(p => UpdateClassifier.Classify(p).KbNumber ?? 0)
             : null;
         return paths
-            .Select(p => new UpdatePackage { Path = p, Kind = main is null || p == main ? kind : UpdateKind.Checkpoint, Targets = targets })
-            .Select(p => p.Kind == UpdateKind.Checkpoint ? new UpdatePackage { Path = p.Path, Kind = p.Kind, Targets = targets & UpdateClassifier.ApplicableTargets(p.Kind) } : p)
+            .Select(p => new UpdatePackage { Path = p, Kind = main is null || p == main ? kind : UpdateKind.Checkpoint, Targets = targets, Editions = [.. editions ?? []] })
+            .Select(p =>
+            {
+                p.Targets = p.Kind == UpdateKind.Checkpoint ? targets & UpdateClassifier.ApplicableTargets(p.Kind) : targets;
+                return p;
+            })
             .ToList();
+    }
+
+    /// <summary>Dossiers de mises à jour d'un espace de travail : un par version de Windows.</summary>
+    public static IReadOnlyList<UpdateStore> All(string workspaceRoot)
+    {
+        var root = DefaultRoot(workspaceRoot);
+        return Directory.Exists(root)
+            ? [.. Directory.EnumerateDirectories(root).Prepend(root).Where(d => File.Exists(Path.Combine(d, ManifestName))).Order(StringComparer.Ordinal).Select(d => new UpdateStore(d))]
+            : [];
+    }
+
+    /// <summary>
+    /// Supprime les mises à jour téléchargées avant une date, toutes par défaut. Seuls les fichiers de la liste sont effacés : ce que
+    /// l'utilisateur a ajouté à côté reste.
+    /// </summary>
+    /// <returns>Place libérée.</returns>
+    public long Remove(DateTimeOffset? before = null)
+    {
+        var freed = 0L;
+        var kept = new List<StoredUpdate>();
+        foreach (var update in ReadManifest())
+        {
+            var files = update.Files.Select(f => new FileInfo(PathOf(update, f))).Where(f => f.Exists).ToList();
+            if (before is { } limit && files.Exists(f => f.LastWriteTimeUtc >= limit.UtcDateTime))
+            {
+                kept.Add(update);
+                continue;
+            }
+
+            foreach (var file in files)
+            {
+                freed += file.Length;
+                file.Delete();
+            }
+
+            if (Join(_folder, update.Folder) is var folder && Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+            }
+        }
+
+        AtomicFile.Write(ManifestPath, JsonSerializer.SerializeToUtf8Bytes(kept, ManifestJson));
+        return freed;
     }
 
     /// <summary>Mises à jour dont tous les fichiers sont présents, de la plus récente à la plus ancienne.</summary>

@@ -10,9 +10,10 @@ namespace Ntlike.Core.Reports;
 internal static class ResumePointPlanner
 {
     /// <summary>Enregistre l'image sans la démonter, une fois finies les longues opérations de DISM.</summary>
-    public static IEnumerable<PlanStep> Keep(PlanContext context)
+    /// <param name="always">L'image est enregistrée même sans point de reprise demandé.</param>
+    public static IEnumerable<PlanStep> Keep(PlanContext context, bool always = false)
     {
-        var kind = context.Preset.Build.ResumePoint;
+        var kind = context.Preset.Build.ResumePoint is ResumePointKind.None && always ? ResumePointKind.Commit : context.Preset.Build.ResumePoint;
         if (kind == ResumePointKind.None || context.Target is not { Kind: ImageTargetKind.Install, AlreadyMounted: false } target)
         {
             return [];
@@ -58,6 +59,6 @@ internal static class ResumePointPlanner
                 },
             ];
 
-    private static string CopyFile(PlanContext context, ImageTarget target) =>
+    internal static string CopyFile(PlanContext context, ImageTarget target) =>
         WinPath.Combine(BuildJournals.FolderOf(context.Layout.Root, context.Identity.Id), $"point-{target.Index}.wim");
 }

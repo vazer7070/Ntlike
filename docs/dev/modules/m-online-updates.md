@@ -26,11 +26,22 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - **Réponses gardées avec les fichiers** : `ntlike-catalogue.json`, à côté de `ntlike-updates.json`, garde la dernière réponse par type (mise à jour trouvée ou
   absence, date, image qui la contenait déjà ; pour la pile de maintenance, révision à partir de laquelle une image l'a déjà). Un dossier préparé suffit donc sans réseau ni cache.
 
+## Versions réunies dans une source
+
+- `UpdateGroup` réunit les éditions servies par les mêmes mises à jour (24H2 et 25H2, par exemple) et de même architecture. Chaque groupe a sa
+  recherche, sa révision la plus ancienne et ses messages, qui nomment les index (`NTL-UPD-027`).
+- Les paquets d'un groupe portent ses éditions (`UpdatePackage.Editions`) quand il y en a plusieurs ; `UpdateScheduler` les filtre.
+- `UpdateGroup.ServesMedia` désigne le groupe qui met à jour boot.wim et le programme d'installation : la build la plus récente parmi les
+  éditions de l'architecture de la première.
+- Une édition de version inconnue suit les autres avec un avertissement (`NTL-UPD-026`) ; une édition d'une autre architecture reste à part.
+- Support terminé (`WindowsSupport`) : la recherche s'arrête à la dernière mise à jour qui s'intègre, et `NTL-UPD-033` le dit avant tout téléchargement.
+
 ## Conseils
 
 - Recherches à la manière de Microsoft (`-Dynamic Cumulative Update for Windows 11 version 24H2 for x64`), puis filtre sur le titre analysé : type, version,
   architecture, préversion.
 - Versions activées par un petit paquet (25H2 et 26H2 sur 24H2, 22H2 sur 2004…) : la mise à jour de la base sert si le catalogue ne nomme pas la version.
+- **Édition montée en lecture seule** (`updates list --mount`, `ImageUpdateReader`) : les paquets CBS à l'état 112 jugent chaque type, WinRE et boot.wim compris.
 - **Déjà dans l'image** exige une révision suffisante pour la cumulative, une pile couverte par une cumulative connue ou une identité CBS installée de la bonne architecture.
 - **Présence à vérifier** conserve la proposition si la seule indication est la date de création de l'image. Le plan la signale par `NTL-UPD-031` et la CLI par `needsVerification`.
   La réponse du catalogue est réutilisable hors ligne. Le verdict est recalculé pour l'édition courante, y compris avec les anciens dossiers.
@@ -73,9 +84,5 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 
 ## Limites
 
-- Les anciens dossiers `KB…` ne sont pas supprimés.
-- Une seule recherche par construction : les index doivent être servis par les mêmes mises à jour (24H2 et 25H2, Windows 10 2004 à 22H2 ; un serveur
-  est toujours à part), sur la même architecture. La révision et la date les plus anciennes décident. Sinon, `NTL-UPD-027` indique les index à
-  séparer et rien n'est cherché. Une édition de version inconnue reçoit les mises à jour des autres, avec un avertissement (`NTL-UPD-026`).
-- L'interface lit l'inventaire CBS de l'édition déjà montée. Seules les identités explicites `Package_for_KB…` installées sont reconnues.
-  L'inventaire de Windows ne décrit ni le support Setup ni WinRE. La CLI et les plans n'ouvrent aucun nouveau montage pour cette recherche.
+- Les dossiers `KB…` remplacés ne sont supprimés que par `ntlike updates cache --clear` ou « Vider » : un preset peut encore les citer.
+- L'interface lit l'inventaire CBS de l'édition déjà montée. Sans montage, ni `--mount` dans la CLI, la présence est déduite de la révision et des dates.

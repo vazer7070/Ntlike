@@ -96,6 +96,7 @@ public class HelpTests
         "software download",
         "tools",
         "unattend generate",
+        "updates cache",
         "updates get",
         "updates list",
         "updates search",

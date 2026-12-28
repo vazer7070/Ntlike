@@ -43,6 +43,22 @@ internal sealed class OnlineScenarios : IGuiScenarioSource
             online.SearchCommand.Execute(null);
         }),
 
+        // Antivirus, composants publiés à part, fichiers gardés, support terminé.
+        new("composants", static (host, dism) =>
+        {
+            SampleImage.Mount(host, dism);
+            var updates = host.Session.Preset.Updates;
+            updates.Defender = new DefenderUpdateOptions { InImage = true, AtFirstStart = true, Kit = @"{preset}\defender-update-kit-x64.zip" };
+            updates.Components = [WindowsComponent.AppInstaller, WindowsComponent.PowerShell];
+            updates.KeepServicedImage = true;
+            updates.ResetBaseAtFirstStart = true;
+            host.Session.Settings.WorkspaceRoot = Path.Combine(Path.GetTempPath(), "NTLike-composants");
+            var folder = Path.Combine(host.Session.Settings.WorkspaceRoot, "Images", "Gardees");
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, $"poste-6-{new string('a', 32)}.wim"), new byte[3_400_000]);
+            host.Session.SelectedEdition!.Build = 19045;
+        }),
+
         // Catalogue injoignable.
         new("en-ligne-panne", static (host, dism) =>
         {

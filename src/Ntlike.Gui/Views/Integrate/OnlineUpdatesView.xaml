@@ -46,6 +46,8 @@
           <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
         </Grid>
       </DockPanel>
+      <TextBlock Text="{Binding SupportText}" ToolTip="{Binding SupportAdvice}" Style="{StaticResource WarningText}" TextWrapping="Wrap" Margin="0,0,0,4"
+                 Visibility="{Binding SupportText, Converter={StaticResource NullToVisibility}}" />
       <ProgressBar Style="{StaticResource LoadingLine}" AutomationProperties.Name="Recherche en cours" />
 
       <Grid integrate:FillPanel.Fill="True" MinHeight="170">

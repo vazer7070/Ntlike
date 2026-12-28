@@ -90,7 +90,7 @@ public static partial class ImagePlanner
 
         // Winre.wim traité d'une construction interrompue : il ne doit pas servir si celui de l'édition est absent cette fois.
         var staleWinRE = context.Preset.BootImage?.ServiceWinRE == true
-            ? WinREGroup.Create(request).Where(g => g.IsShared).Select(g => WinPath.GetDirectoryName(SharedWinRE(context, g))!)
+            ? WinREGroup.Create(request, context.Preset.Updates).Where(g => g.IsShared).Select(g => WinPath.GetDirectoryName(SharedWinRE(context, g))!)
             : [];
         var steps = new List<PlanStep>
         {
@@ -1135,6 +1135,18 @@ public static partial class ImagePlanner
             Proof = removeAfter.Length > 0 ? new StepProof(layout.WorkingImage, destination) : null,
         };
     }
+
+    /// <summary>Met un fichier à sa place finale, à la place de celui qui y est.</summary>
+    internal static PlanAction MoveFile(PlanContext context, string source, string destination) => Script(
+        context,
+        $"Remplacement de {destination}",
+        "remplacement d'une image",
+        """
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $NtlDestination)
+        Move-NtlikeFile -Source $NtlSource -Destination $NtlDestination
+        """,
+        ("NtlSource", source),
+        ("NtlDestination", destination));
 
     private static PlanStep SplitStep(PlanContext context, OutputLayout layout)
     {

@@ -29,6 +29,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
 
     private readonly Action<UpdatePackageItem> _orderChanged;
     private string _orderText;
+    private string _editionsText;
 
     /// <param name="changed">Appelé après chaque modification.</param>
     /// <param name="orderChanged">Appelé en plus quand l'ordre imposé change.</param>
@@ -38,6 +39,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
         Model = model;
         _orderChanged = orderChanged;
         _orderText = FormatOrder(model.Order);
+        _editionsText = FormatEditions(model.Editions);
         Path = new PathFieldViewModel(() => model.Path, value => model.Path = value ?? string.Empty, PathChanged, dialogs, paths)
         {
             Label = "Mise à jour",
@@ -83,6 +85,33 @@ public sealed partial class UpdatePackageItem : IntegrationItem
             }
         }
     }
+
+    /// <summary>Éditions qui la reçoivent, séparées par des virgules ; vide = toutes.</summary>
+    public string EditionsText
+    {
+        get => _editionsText;
+        set
+        {
+            if (!SetProperty(ref _editionsText, value ?? string.Empty))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(EditionsError));
+            var editions = ParseEditions(_editionsText);
+            if (EditionsError is null && !editions.SequenceEqual(Model.Editions ?? [], StringComparer.Ordinal))
+            {
+                Model.Editions = editions;
+                OnPropertyChanged(nameof(Editions));
+                Changed();
+            }
+        }
+    }
+
+    public string? EditionsError => ParseEditions(_editionsText).TrueForAll(EditionSelector.IsValid) ? null : "Index (6) ou identifiant (Professional) attendu.";
+
+    /// <summary>Colonne « Éditions ».</summary>
+    public string Editions => Model.Editions is { Count: > 0 } editions ? FormatEditions(editions) : "Toutes";
 
     /// <summary>Ordre imposé (nombre entier), vide si aucun.</summary>
     public string OrderText
@@ -242,6 +271,10 @@ public sealed partial class UpdatePackageItem : IntegrationItem
         ApplyAnalysis(null);
         base.PathChanged();
     }
+
+    private static string FormatEditions(IEnumerable<string>? editions) => string.Join(", ", editions ?? []);
+
+    private static List<string> ParseEditions(string text) => [.. text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
     private static string FormatOrder(int? order) => order?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 

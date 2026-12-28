@@ -206,6 +206,12 @@ public static class ComponentPlanner
             .Any(f => Wildcard.IsMatch("NetFx3", f));
     }
 
+    /// <summary>Des fonctionnalités viennent d'une source choisie par l'utilisateur : leurs fichiers ne sont pas ceux de l'image à jour.</summary>
+    internal static bool EnablesFromSource(Preset preset) =>
+        !string.IsNullOrWhiteSpace(preset.Features?.FeatureSource)
+        && !preset.Features.FeatureSource.Trim().Equals(new FeatureOptions().FeatureSource, StringComparison.OrdinalIgnoreCase)
+        && CatalogMatcher.NormalizePatterns(preset.Features.EnableFeatures).Count > 0;
+
     /// <summary>Capacités à ajouter (identités normalisées, sans doublon), telles que le preset les déclare.</summary>
     internal static IReadOnlyList<string> RequestedCapabilities(Preset preset) =>
         CatalogMatcher.NormalizePatterns(preset.Features?.AddCapabilities);
@@ -462,7 +468,8 @@ public static class ComponentPlanner
 
     private static IEnumerable<PlanStep> FeatureSteps(PlanContext context, FeatureOptions options)
     {
-        if (options.EnableFeatures is not { Count: > 0 } requested)
+        List<string> requested = [.. options.EnableFeatures ?? [], .. ComponentUpdates.Features(context.Preset)];
+        if (requested.Count == 0)
         {
             yield break;
         }

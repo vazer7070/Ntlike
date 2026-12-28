@@ -25,6 +25,8 @@ Mises à jour, Pilotes, Fonctionnalités, Ajouts (`ViewModels/Pages`, `ViewModel
 - **En ligne** (`OnlineUpdatesViewModel`) : l'onglet cherche à sa première ouverture, pas avant. Les paquets sont ajoutés à la fin du
   téléchargement, avec leur type et les images traitées ; si un autre preset a été ouvert entre-temps, il ne reçoit rien et le journal donne le dossier.
   Un pilote réseau vise aussi les images de démarrage.
+- **Composants** (`UpdateComponentsViewModel`) : tout est écrit dans `updates.defender`, `updates.components` et `updates.keepServicedImage`. La place
+  occupée est lue hors du fil de l'interface, et n'apparaît que s'il y a quelque chose à vider.
 - **Par modèle** (`DriverPacksViewModel`) : un pack coché entre tout de suite dans le preset (`drivers.packs`) ; s'il n'est pas encore téléchargé, la
   construction l'attend. Le système n'est écrit que s'il diffère de celui de l'image. La recherche est la même que dans la boîte « Pack de pilotes »,
   ouverte par la page FOG ([module N](../modules/n-driver-packs.md)).

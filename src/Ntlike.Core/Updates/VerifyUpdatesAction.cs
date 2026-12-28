@@ -1,0 +1,80 @@
+using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Inventory;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
+
+namespace Ntlike.Core.Updates;
+
+/// <summary>Relit les mises à jour d'une image après l'intégration, et dit celles qui manquent.</summary>
+/// <param name="Image">Nom de l'image.</param>
+/// <param name="MountDirectory">Dossier où elle est montée.</param>
+/// <param name="Expected">Mises à jour intégrées par le plan.</param>
+public sealed record VerifyUpdatesAction(string Image, string MountDirectory, IReadOnlyList<UpdateFileInfo> Expected) : HostedAction
+{
+    /// <summary>Nom de la ligne du rapport qui donne tout ce que l'image contient.</summary>
+    public const string ContentName = "Contenu de l'image";
+
+    public override string Summary => $"Mises à jour présentes dans {Image}";
+
+    public override IReadOnlyList<string> Details => [string.Join(", ", Expected.Select(UpdatePackageGuard.Name).Distinct(StringComparer.Ordinal))];
+
+    public override string? Command => null;
+
+    public override bool IsProgramOnly => true;
+
+    public override bool HasChecks => false;
+
+    /// <summary>L'image n'est que lue.</summary>
+    public override bool CanRepeat => true;
+
+    public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var updates = await ReadAsync(context.GetService<IImageInventory>() ?? new OfflineImageInventory(context.Files), cancellationToken).ConfigureAwait(false);
+        if (updates.Error is { } error)
+        {
+            context.Warn("Mises à jour non relues : " + error);
+            return;
+        }
+
+        var installed = updates.Updates.Where(u => u.State != 0).ToList();
+        context.Contribute(new ReportEntry(ReportSections.Updates, ReportStatus.Info, ContentName)
+        {
+            Detail = installed.Count == 0 ? "aucune mise à jour" : string.Join('\n', installed.Select(u => $"{u.Display} {u.Version}, {u.StateText}")),
+        });
+        foreach (var missing in updates.Missing)
+        {
+            context.Warn($"{missing} : absent de l'image après l'intégration.");
+            context.Contribute(new ReportEntry(ReportSections.Updates, ReportStatus.NotFound, missing) { Detail = "Absent de l'image après l'intégration" });
+        }
+    }
+
+    /// <summary>Mises à jour de l'image, et celles du plan qui n'y sont pas.</summary>
+    public async Task<ImageUpdates> ReadAsync(IImageInventory inventory, CancellationToken cancellationToken = default)
+    {
+        var updates = await ImageUpdates.ReadAsync(Image, MountDirectory, inventory, cancellationToken).ConfigureAwait(false);
+        return updates.Error is null
+            ? updates with { Missing = [.. Expected.Where(f => IsMissing(updates, f)).Select(UpdatePackageGuard.Name).Distinct(StringComparer.Ordinal)] }
+            : updates;
+    }
+
+    /// <summary>
+    /// Vrai si l'absence est prouvée. Le numéro d'un fichier n'est pas toujours celui du paquet installé (.NET, points de contrôle remplacés) :
+    /// il n'est retenu que pour les paquets qui le portent.
+    /// </summary>
+    private static bool IsMissing(ImageUpdates image, UpdateFileInfo file)
+    {
+        var installed = image.Updates.Where(u => u.IsInstalled).ToList();
+        var same = installed.Where(u => u.Kind == file.Kind).ToList();
+        return file.Kind switch
+        {
+            UpdateKind.ServicingStack or UpdateKind.DotNet or UpdateKind.SafeOS => same.Count == 0,
+            UpdateKind.Cumulative => same.Count == 0
+                || (file.KbNumber is { } kb && same.TrueForAll(u => u.Kb is not null) && !same.Exists(u => u.Kb == kb)
+                    && UpdateStore.RevisionOf(file.Path) is { } revision && image.Revision < revision),
+            UpdateKind.Enablement => file.KbNumber is { } number && !installed.Exists(u => u.Kb == number),
+            _ => false,
+        };
+    }
+}

@@ -116,7 +116,7 @@ public class PlanBuilderDismTests
 
         PlanAssert.WellFormed(plan.Steps, plan.Issues);
         Assert.Equal(
-            ["winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#4:winre.copy", "install#1:winre.copy"],
+            ["winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:updates-verify", "winre#1:unmount", "install#4:winre.copy", "install#1:winre.copy"],
             WinREKeys(plan));
 
         // La copie est faite pendant que l'édition est montée, avant son démontage.
@@ -137,7 +137,7 @@ public class PlanBuilderDismTests
 
         var plan = new PlanBuilder().Build(WinREPreset(), request);
 
-        Assert.Equal(["winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount"], WinREKeys(plan));
+        Assert.Equal(["winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:updates-verify", "winre#1:unmount"], WinREKeys(plan));
         Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-DISM-036");
         var scripts = plan.Steps.Where(s => Key(s) is "winre#1:mount" or "winre#1:unmount").Scripts().ToList();
         Assert.Equal(["$null", "$null"], scripts.Select(s => s.Variable("NtlShared")));
@@ -156,8 +156,8 @@ public class PlanBuilderDismTests
 
         Assert.Equal(
             [
-                "winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#2:winre.copy",
-                "winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:unmount", "install#4:winre.copy",
+                "winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:updates-verify", "winre#1:unmount", "install#2:winre.copy",
+                "winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:updates-verify", "winre#1:unmount", "install#4:winre.copy",
             ],
             WinREKeys(plan));
         Assert.Equal(2, plan.Issues.Count(i => i.Code == "NTL-DISM-036"));

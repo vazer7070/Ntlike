@@ -19,33 +19,51 @@ public sealed record UpdateTarget
     /// <summary>Date de création de l'image, si elle est connue.</summary>
     public DateOnly? Date { get; init; }
 
-    private HashSet<int>? InstalledKbs { get; init; }
+    /// <summary>Support de cette édition par Microsoft, s'il est connu.</summary>
+    public WindowsSupport? Support { get; init; }
 
-    /// <summary>Utilise uniquement les identités CBS explicites des paquets installés dans cette édition.</summary>
-    public UpdateTarget WithInstalledPackages(IEnumerable<ImageCbsPackageInfo> packages)
+    /// <summary>Mises à jour lues dans l'édition ; null si elle n'a pas été montée.</summary>
+    public ImageUpdates? Installed { get; init; }
+
+    /// <summary>Mises à jour lues dans WinRE ; null s'il n'a pas été monté.</summary>
+    public ImageUpdates? Recovery { get; init; }
+
+    /// <summary>
+    /// Juge désormais la présence d'après le magasin de composants de l'édition : numéro KB des manifestes, révision de la mise à jour
+    /// cumulative installée. Seuls les paquets installés de cette architecture comptent.
+    /// </summary>
+    /// <param name="packages">Paquets de l'édition.</param>
+    /// <param name="recovery">Paquets de WinRE, s'il a été lu.</param>
+    public UpdateTarget WithInstalledPackages(IEnumerable<ImageCbsPackageInfo> packages, IEnumerable<ImageCbsPackageInfo>? recovery = null)
     {
-        ArgumentNullException.ThrowIfNull(packages);
-        const string prefix = "Package_for_KB";
-        var installed = new HashSet<int>();
-        foreach (var package in packages)
+        var installed = Read(packages);
+        return this with { Installed = installed, Recovery = recovery is null ? Recovery : Read(recovery), Revision = installed.Revision ?? Revision };
+
+        ImageUpdates Read(IEnumerable<ImageCbsPackageInfo> from) => new(Name)
         {
-            if (!package.IsInstalled || !package.Identity.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var parts = package.Identity.Split('~');
-            if (parts.Length == 5 && parts[2].Equals(Architecture.ToString(), StringComparison.OrdinalIgnoreCase)
-                && int.TryParse(parts[0].AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var kb) && kb > 0)
-            {
-                installed.Add(kb);
-            }
-        }
-
-        return this with { InstalledKbs = installed };
+            Updates = [.. InstalledUpdate.From(from).Where(u => u.IsInstalled && CbsIdentity.TryParse(u.Identity)?.IsFor(Architecture) == true)],
+        };
     }
 
-    internal bool HasPackage(int? kb) => kb is { } number && InstalledKbs?.Contains(number) == true;
+    /// <summary>Même chose, d'après une lecture déjà faite ; un magasin illisible ne prouve rien.</summary>
+    public UpdateTarget With(SourceUpdates source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return this with
+        {
+            Installed = source.Edition.Error is null ? source.Edition : null,
+            Recovery = source.Recovery is { Error: null } recovery ? recovery : null,
+            Revision = source.Edition.Revision ?? Revision,
+        };
+    }
+
+    /// <summary>Image dont les paquets disent si une mise à jour de ce type est présente ; null si elle n'a pas été lue.</summary>
+    internal ImageUpdates? PackagesFor(UpdateKind kind) => kind switch
+    {
+        UpdateKind.SafeOS => Recovery,
+        UpdateKind.SetupDynamicUpdate => null,
+        _ => Installed,
+    };
 
     /// <summary>Nom affiché (<c>Windows 11 25H2 x64</c>).</summary>
     public string Name => Release.Name + " " + ArchitectureText(Architecture);
@@ -70,6 +88,7 @@ public sealed record UpdateTarget
                 Architecture = image.Architecture,
                 Revision = image.ServicePackBuild,
                 Date = image.Created is { } created ? DateOnly.FromDateTime(created) : null,
+                Support = WindowsSupport.For(release, image.EditionId),
             }
             : null;
     }
@@ -141,6 +160,12 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
     public static IReadOnlyList<UpdateKind> Kinds { get; } =
         [UpdateKind.Cumulative, UpdateKind.DotNet, UpdateKind.ServicingStack, UpdateKind.SafeOS, UpdateKind.SetupDynamicUpdate];
 
+    /// <summary>Types que l'on peut aussi demander, jamais proposés d'office.</summary>
+    public static IReadOnlyList<UpdateKind> OptionalKinds { get; } = [UpdateKind.Oobe];
+
+    /// <summary>Tous les types que le catalogue permet de chercher.</summary>
+    public static IReadOnlyList<UpdateKind> SearchableKinds { get; } = [.. Kinds, .. OptionalKinds];
+
     /// <summary>
     /// Images d'un paquet de ce type parmi celles que le preset traite. Vide : le paquet ne servirait à rien avec ces réglages.
     /// </summary>
@@ -171,6 +196,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         {
             UpdateKind.ServicingStack => release.Build < 20348,
             UpdateKind.SafeOS or UpdateKind.SetupDynamicUpdate => release.Build >= 10240,
+            UpdateKind.Oobe => release is { Family: WindowsFamily.Windows11, Build: >= 22000 },
             _ => Kinds.Contains(kind),
         };
     }
@@ -198,7 +224,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         var advices = new List<UpdateAdvice>();
         IReadOnlyList<Candidate> cumulatives = [];
         UpdateCatalogException? unreachable = null;
-        foreach (var kind in Kinds.Where(k => wanted.Contains(k) && Exists(k, target.Release)))
+        foreach (var kind in SearchableKinds.Where(k => wanted.Contains(k) && Exists(k, target.Release)))
         {
             var address = catalog.SearchAddress(Query(kind, target.Release, target.Architecture));
             if (unreachable is not null)
@@ -268,14 +294,18 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
     private static UpdateAdvice Judge(
         UpdateKind kind, Candidate best, UpdateTarget target, int? coveredFrom, DateTimeOffset? readAt, string address)
     {
-        var included = IsIncluded(kind, best, target, coveredFrom);
+        var packages = target.PackagesFor(kind);
+        var included = packages is { Error: null }
+            ? IsInstalled(kind, best, packages, target, coveredFrom)
+            : IsIncluded(kind, best, target, coveredFrom);
         return new UpdateAdvice
         {
             Kind = kind,
             Update = best.Update,
             Title = best.Title,
             State = included ? UpdateAdviceState.Included : UpdateAdviceState.Missing,
-            NeedsVerification = !included && target.Date >= best.Update.Date
+            // Un magasin où ce type de paquet n'a pas de numéro connu ne prouve pas l'absence.
+            NeedsVerification = !included && packages?.Updates.Any(u => u.Kind == kind && u.Kb is not null) != true && target.Date >= best.Update.Date
                 && !(kind == UpdateKind.Cumulative && best.Title.Revision.HasValue && target.Revision is > 0),
             CoveredFrom = coveredFrom,
             ReadAt = readAt,
@@ -294,7 +324,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         {
             foreach (var withVersion in release.Build is 10240 or 22000 ? new[] { true, false } : [true])
             {
-                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target.Architecture, includePreviews, read, reading, cancellationToken)
+                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target.Architecture, target.Support?.IntegrableUntil, includePreviews, read, reading, cancellationToken)
                     .ConfigureAwait(false);
                 if (found.Count > 0)
                 {
@@ -311,6 +341,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         UpdateKind kind,
         WindowsRelease release,
         ImageArchitecture architecture,
+        DateOnly? until,
         bool includePreviews,
         CatalogRead read,
         Reading reading,
@@ -341,7 +372,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
                 sorted &= date <= last;
                 last = date;
                 var title = UpdateTitle.Parse(update.Title, update.Products);
-                if (title.Kind == kind && title.IsFor(release, architecture) && (includePreviews || !title.IsPreview))
+                if (title.Kind == kind && title.IsFor(release, architecture) && (includePreviews || !title.IsPreview) && !(update.Date > until))
                 {
                     found.Add(new Candidate(update, title));
                 }
@@ -362,17 +393,15 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             .ToList();
     }
 
+    /// <summary>Présence d'après les paquets lus dans l'image : ce qui n'y est pas manque, sans doute possible.</summary>
+    private static bool IsInstalled(UpdateKind kind, Candidate best, ImageUpdates packages, UpdateTarget target, int? coveredFrom) =>
+        packages.Find(kind, best.Title.Kb, [], best.Title.Revision) is not null || (kind == UpdateKind.ServicingStack && IsIncluded(kind, best, target, coveredFrom));
+
     private static bool IsIncluded(UpdateKind kind, Candidate best, UpdateTarget target, int? coveredFrom)
     {
         if (kind == UpdateKind.Cumulative && best.Title.Revision is { } revision && target.Revision is { } current && current > 0)
         {
             return current >= revision;
-        }
-
-        // Les paquets de l'édition Windows ne décrivent ni WinRE ni le programme d'installation.
-        if ((kind is UpdateKind.Cumulative or UpdateKind.DotNet or UpdateKind.ServicingStack) && target.HasPackage(best.Title.Kb))
-        {
-            return true;
         }
 
         // Une cumulative au moins aussi récente que la pile de maintenance est déjà dans l'image : la pile aussi.
@@ -413,6 +442,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             UpdateKind.Cumulative => legacy ? "Security Monthly Quality Rollup" : "-Dynamic Cumulative Update",
             UpdateKind.DotNet => legacy ? "Security and Quality Rollup for .NET Framework" : "Cumulative Update for .NET Framework",
             UpdateKind.ServicingStack => "Servicing Stack Update",
+            UpdateKind.Oobe => "Out of Box Experience",
             UpdateKind.SafeOS => release.Family == WindowsFamily.Windows10 ? "Dynamic Update" : "Safe OS Dynamic Update",
             _ => release.Family == WindowsFamily.Windows10 ? "Dynamic Update" : "Setup Dynamic Update",
         };

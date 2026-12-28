@@ -29,7 +29,7 @@ le retour, rien ne gêne le démontage. L'instance peut être partagée.
 | `GetServicesAsync` | `Services` du jeu de contrôle courant ; pilotes compris (`IsDriver`). Une clé sans `Type` n'est pas un service. |
 | `GetTasksAsync` | `Schedule\TaskCache` et `Windows\System32\Tasks`. |
 | `GetSystemAppsAsync` | `Windows\SystemApps`, dossiers voisins et `InboxApplications`. |
-| `GetPackagesAsync` | `Component Based Servicing\Packages` ; `IsInstalled` : état 112. |
+| `GetPackagesAsync` | `Component Based Servicing\Packages` ; `IsInstalled` : état 112 ; `Kb` : article du manifeste `servicing\Packages\*.mum`, pour les seuls paquets de mise à jour. |
 | `GetDriversAsync` | Base `DriverDatabase`, complétée par les INF de `DriverStore\FileRepository`. |
 | `ListFolderAsync`, `MeasureAsync` | Fichiers de l'image, chemins relatifs à la racine. |
 | `ReadRegistryKeyAsync` | Clé « en ligne » : `HKLM`, `HKCR`, `HKU\.DEFAULT`, `HKCU` (utilisateur par défaut). |

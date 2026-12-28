@@ -440,7 +440,7 @@ public sealed class OnlineUpdatesViewModelTests : IDisposable
         _host.Session.LoadPreset(new Preset(), null);
         await online.Reading;
         Assert.False(online.IsEnabled);
-        Assert.All(online.Kinds, k => Assert.True(k.IsChecked));
+        Assert.All(online.Kinds, k => Assert.Equal(k != online.Kinds[^1], k.IsChecked));
         Assert.Equal("KB5072033", online.Rows[0].KbText);
     });
 

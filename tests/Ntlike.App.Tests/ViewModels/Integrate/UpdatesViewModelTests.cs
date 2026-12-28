@@ -344,7 +344,7 @@ public class UpdatesViewModelTests
         item.Enabled = false;
         Assert.False(model.Enabled);
         Assert.True(host.Session.IsDirty);
-        Assert.Equal(12, item.KindChoices.Count);
+        Assert.Equal(14, item.KindChoices.Count);
         Assert.Equal("Automatique", item.KindChoices[0].Label);
     });
 

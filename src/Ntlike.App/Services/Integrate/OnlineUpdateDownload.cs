@@ -7,6 +7,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.Services.Integrate;
@@ -22,6 +23,8 @@ public static class OnlineServices
         services.TryAddSingleton<IUpdateCatalog>(sp => new UpdateCatalogClient(sp.GetRequiredService<DownloadConnection>().Client));
         services.TryAddSingleton<IOnlineUpdateResolver, OnlineUpdateResolver>();
         services.TryAddSingleton<OnlineUpdateDownloader>();
+        services.TryAddSingleton(_ => new PackageCache(PackageCache.DefaultFolder));
+        services.TryAddSingleton(sp => new UpdateStorage(sp.GetRequiredService<PackageCache>()));
     }
 }
 

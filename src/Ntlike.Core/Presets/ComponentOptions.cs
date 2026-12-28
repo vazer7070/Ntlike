@@ -138,8 +138,58 @@ public sealed class UpdateOptions
     /// <summary>Avec <c>/ResetBase</c> : réduit la taille, mais les mises à jour intégrées ne pourront plus être désinstallées.</summary>
     public bool ResetBase { get; set; }
 
+    /// <summary>Le poste installé fait lui-même <c>/ResetBase</c>, en arrière-plan, après sa première ouverture de session.</summary>
+    public bool ResetBaseAtFirstStart { get; set; }
+
+    /// <summary>
+    /// Garde l'image une fois ses mises à jour intégrées : une construction de la même source, avec les mêmes mises à jour et les mêmes
+    /// retraits, repart d'elle au lieu de les intégrer de nouveau.
+    /// </summary>
+    public bool KeepServicedImage { get; set; }
+
     /// <summary>Mises à jour cherchées chez Microsoft à chaque construction.</summary>
     public OnlineUpdateOptions Online { get; set; } = new();
+
+    /// <summary>Antivirus Microsoft Defender : plateforme, moteur et définitions.</summary>
+    public DefenderUpdateOptions Defender { get; set; } = new();
+
+    /// <summary>Composants que Microsoft publie à part, ajoutés dans leur dernière version par winget.</summary>
+    public List<WindowsComponent> Components { get; set; } = new();
+}
+
+/// <summary>Mise à jour de l'antivirus Microsoft Defender.</summary>
+public sealed class DefenderUpdateOptions
+{
+    /// <summary>Met à jour la plateforme, le moteur et les définitions dans l'image (kit de Microsoft, KB4568292).</summary>
+    public bool InImage { get; set; }
+
+    /// <summary>Kit <c>defender-update-kit-*.zip</c>, ou son <c>defender-dism-*.cab</c> ; null = téléchargé chez Microsoft.</summary>
+    public string? Kit { get; set; }
+
+    /// <summary>Installe les dernières définitions au premier démarrage (<c>mpam-fe.exe</c>).</summary>
+    public bool AtFirstStart { get; set; }
+
+    /// <summary>Fichier <c>mpam-fe.exe</c> ; null = téléchargé chez Microsoft.</summary>
+    public string? Installer { get; set; }
+}
+
+/// <summary>Composant de Windows publié à part par Microsoft.</summary>
+public enum WindowsComponent
+{
+    /// <summary>Programme d'installation d'application, qui contient winget ; intégré à l'image.</summary>
+    AppInstaller,
+
+    /// <summary>Terminal Windows ; intégré à l'image.</summary>
+    Terminal,
+
+    /// <summary>Windows App Runtime ; installé au premier démarrage.</summary>
+    WindowsAppRuntime,
+
+    /// <summary>PowerShell 7 ; installé au premier démarrage.</summary>
+    PowerShell,
+
+    /// <summary>Sous-système Windows pour Linux ; ses fonctionnalités sont activées dans l'image, le reste installé au premier démarrage.</summary>
+    Wsl,
 }
 
 /// <summary>Mises à jour cherchées dans le catalogue Microsoft Update et téléchargées avant chaque construction.</summary>
@@ -169,6 +219,12 @@ public sealed class UpdatePackage
     public string Path { get; set; } = string.Empty;
 
     public ImageTargets Targets { get; set; } = ImageTargets.Install;
+
+    /// <summary>
+    /// Éditions d'install.wim qui le reçoivent, et leur WinRE : index (<c>6</c>) ou identifiants (<c>Professional</c>, <c>Enterprise*</c>).
+    /// Vide = toutes. Sans effet sur boot.wim ni sur le support, qui n'ont qu'une version.
+    /// </summary>
+    public List<string> Editions { get; set; } = new();
 
     /// <summary>Ordre manuel (prioritaire sur l'ordre automatique).</summary>
     public int? Order { get; set; }
@@ -232,6 +288,14 @@ public enum UpdateKind
 
     /// <summary>Autre paquet, intégré après la mise à jour cumulative.</summary>
     Other,
+
+    /// <summary>Mise à jour de l'assistant du premier démarrage (« Out of Box Experience »), install.wim uniquement.</summary>
+    Oobe,
+
+    /// <summary>
+    /// Application et plateforme Sécurité Windows (KB5007651, <c>securityhealthsetup.exe</c>) : copiée dans l'image, installée au premier démarrage.
+    /// </summary>
+    WindowsSecurity,
 }
 
 /// <summary>Pilotes.</summary>

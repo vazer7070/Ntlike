@@ -111,13 +111,23 @@ internal static partial class PresetSummary
 
     private static IEnumerable<PresetSummaryGroup?> DescribeUpdates(UpdateOptions options)
     {
-        yield return List("Mises à jour intégrées", options.Packages.Where(p => p.Enabled).Select(p => p.Path + Targets(p.Targets)));
+        yield return List("Mises à jour intégrées", options.Packages.Where(p => p.Enabled).Select(p => p.Path + Targets(p.Targets) + (p.Editions.Count == 0 ? string.Empty : $" [éditions : {string.Join(", ", p.Editions)}]")));
         yield return options.Online is { Enabled: true } online
             ? List("Mises à jour cherchées en ligne", online.Kinds.Select(UpdateClassifier.KindLabel))
             : null;
         yield return Statement(options.StartComponentCleanup, options.ResetBase
             ? "Nettoyage du magasin de composants, mises à jour rendues définitives (resetBase)"
             : "Nettoyage du magasin de composants");
+        yield return Statement(options.ResetBaseAtFirstStart, "Mises à jour rendues définitives par le poste, après sa première ouverture de session");
+        yield return Statement(options.KeepServicedImage, "Image mise à jour gardée pour la construction suivante");
+        yield return List("Microsoft Defender", new[]
+        {
+            options.Defender.InImage ? "à jour dans l'image" + From(options.Defender.Kit) : null,
+            options.Defender.AtFirstStart ? "dernières définitions au premier démarrage" + From(options.Defender.Installer) : null,
+        }.OfType<string>());
+        yield return List("Composants ajoutés", ComponentUpdates.All.Where(c => options.Components.Contains(c.Component)).Select(c => c.Name + (c.IsInImage ? " (dans l'image)" : " (au premier démarrage)")));
+
+        static string From(string? file) => string.IsNullOrWhiteSpace(file) ? string.Empty : $" ({file.Trim()})";
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeDrivers(DriverOptions options)

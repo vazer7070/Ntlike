@@ -86,7 +86,10 @@ public static class PresetSummary
             updates.Online is { Enabled: true } ? "dernières mises à jour en ligne" : null,
             updates.ResetBase
                 ? "nettoyage du magasin de composants avec /ResetBase"
-                : updates.StartComponentCleanup ? "nettoyage du magasin de composants" : null);
+                : updates.StartComponentCleanup ? "nettoyage du magasin de composants" : null,
+            updates.ResetBaseAtFirstStart ? "/ResetBase au premier démarrage" : null,
+            updates.Defender is { InImage: true } or { AtFirstStart: true } ? "Microsoft Defender à jour" : null,
+            Count(updates.Components?.Count ?? 0, "composant ajouté", "composants ajoutés"));
 
         var drivers = preset.Drivers;
         Add(

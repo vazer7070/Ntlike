@@ -19,6 +19,7 @@ using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
+using Ntlike.Core.Updates;
 using Ntlike.Platform.Windows;
 using Ntlike.Platform.Windows.Registry;
 using Ntlike.Platform.Windows.Wsl;
@@ -51,6 +52,9 @@ public static class CliServices
         services.AddSingleton<IUpdateCatalog>(sp => new UpdateCatalogClient(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton(sp => new FileDownloader(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IOnlineUpdateResolver, OnlineUpdateResolver>();
+        services.AddSingleton(_ => new PackageCache(PackageCache.DefaultFolder));
+        services.AddSingleton(sp => new UpdateStorage(sp.GetRequiredService<PackageCache>()));
+        services.AddSingleton<ImageUpdateReader>();
         services.AddSingleton<IDriverPackCatalog>(sp => new DriverPackCatalogClient(
             sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IProcessRunner>(), DriverPackCatalogClient.DefaultCacheFolder, sp.GetRequiredService<IToolLocator>()));
         services.AddSingleton(sp => new DriverPackStore(sp.GetRequiredService<FileDownloader>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>()));

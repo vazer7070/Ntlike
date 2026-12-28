@@ -94,6 +94,9 @@ public sealed record ImageSystemAppInfo(string FolderName)
 /// <summary>Paquet du magasin de composants, masqués compris (ruche SOFTWARE).</summary>
 public sealed record ImageCbsPackageInfo(string Identity)
 {
+    /// <summary>État d'un paquet installé.</summary>
+    public const int InstalledState = 112;
+
     /// <summary>État (<c>CurrentState</c>) : 112 = installé.</summary>
     public int? State { get; init; }
 
@@ -105,8 +108,11 @@ public sealed record ImageCbsPackageInfo(string Identity)
 
     public DateTimeOffset? InstalledAt { get; init; }
 
+    /// <summary>Article d'une mise à jour, que donne le manifeste du paquet (<c>Windows\servicing\Packages</c>).</summary>
+    public int? Kb { get; init; }
+
     /// <summary>L'état est « installé ».</summary>
-    public bool IsInstalled => State == 112;
+    public bool IsInstalled => State == InstalledState;
 }
 
 /// <summary>Pilote du magasin de pilotes d'une image, fournis avec Windows compris.</summary>

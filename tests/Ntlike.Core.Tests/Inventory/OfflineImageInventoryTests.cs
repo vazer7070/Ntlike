@@ -161,6 +161,28 @@ public sealed class OfflineImageInventoryTests : IDisposable
     }
 
     [Fact]
+    public async Task AnUpdate_HasTheKbOfItsManifest()
+    {
+        const string Rollup = "Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.6584.1.20";
+        const string Named = "Package_for_KB5054156~31bf3856ad364e35~amd64~~26100.5503.1.1";
+        const string Internal = "Package_for_KB5066613_GM~31bf3856ad364e35~amd64~~10.0.9319.1";
+        var packages = _software.Key(@"Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages");
+        foreach (var identity in new[] { Rollup, Named, Internal })
+        {
+            packages.Key(identity).Set("CurrentState", 112);
+        }
+
+        var folder = Directory.CreateDirectory(Path.Combine(_image.Path, "Windows", "servicing", "Packages")).FullName;
+        await File.WriteAllTextAsync(
+            Path.Combine(folder, Rollup + ".mum"),
+            Updates.InstalledUpdateTests.Manifest("""<package identifier="KB5065426"/>""", "https://support.microsoft.com/help/5065426"));
+        Save();
+
+        var found = (await _inventory.GetPackagesAsync(_image.Path)).ToDictionary(p => p.Identity);
+        Assert.Equal((5065426, 5054156, null), (found[Rollup].Kb, found[Named].Kb, found[Internal].Kb));
+    }
+
+    [Fact]
     public async Task Drivers_ComeFromTheDatabaseThenFromTheStore()
     {
         var drivers = new HiveBuilder();

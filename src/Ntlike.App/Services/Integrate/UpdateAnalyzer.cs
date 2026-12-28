@@ -161,7 +161,7 @@ public static partial class UpdateAnalyzer
             }
 
             context.BeginEdition(AnalysisContext.CreateTarget(context, edition, kind));
-            var steps = UpdatePlanner.IntegrateUpdates(context).ToList();
+            var steps = UpdatePlanner.IntegrateUpdates(context).Where(s => !s.Actions.All(a => a is VerifyUpdatesAction)).ToList();
             if (kind == ImageTargetKind.Install)
             {
                 steps.AddRange(ComponentPlanner.EnableFeatures(context));

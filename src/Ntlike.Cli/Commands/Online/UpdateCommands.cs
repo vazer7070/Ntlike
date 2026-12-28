@@ -67,7 +67,14 @@ internal sealed record UpdateJson
 }
 
 /// <summary>Mises à jour d'une source en JSON.</summary>
-internal sealed record UpdateListJson(string Source, string Windows, IReadOnlyList<UpdateJson> Updates);
+internal sealed record UpdateListJson(string Source, string Windows, IReadOnlyList<UpdateJson> Updates)
+{
+    /// <summary>Support de l'édition, s'il est terminé ou limité.</summary>
+    public string? Support { get; init; }
+
+    /// <summary>Mises à jour lues dans l'image montée.</summary>
+    public IReadOnlyList<ImageUpdates>? Installed { get; init; }
+}
 
 /// <summary>Résultats d'une recherche en JSON.</summary>
 internal sealed record UpdateSearchJson(string Query, int Page, bool HasMore, string Address, IReadOnlyList<UpdateJson> Updates);
@@ -78,19 +85,46 @@ internal sealed record UpdateGetJson(string Folder, IReadOnlyList<UpdateJson> Up
 /// <summary>Lecture d'une source et recherche de ses mises à jour, communes à <c>list</c> et <c>get</c>.</summary>
 internal static class UpdateSource
 {
-    public static async Task<UpdateTarget> ReadAsync(string source, int? index, IHostEnvironment host, SourceInspector inspector, IAnsiConsole notes, CancellationToken cancellationToken)
+    /// <param name="reader">Monte l'édition en lecture seule pour lire ses mises à jour ; null = juge d'après sa version.</param>
+    public static async Task<(UpdateTarget Target, SourceUpdates? Installed)> ReadAsync(
+        string source, int? index, IHostEnvironment host, SourceInspector inspector, IAnsiConsole notes, ImageUpdateReader? reader, TimeProvider? time, CancellationToken cancellationToken)
     {
+        SourceUpdates? installed = null;
         LinuxImages.Refuse(host, source, "Linux se met à jour pendant la construction : linux.packages.upgrade.", cancellationToken);
         host.RequireElevatedWindows("La lecture d'une source", "Sur un autre système, cherchez par texte ou par numéro KB : « ntlike updates search ».");
-        var inspection = await inspector.InspectAsync(source, index is { } one ? [one] : [], notes.WriteNote, cancellationToken).ConfigureAwait(false);
+        async Task ReadInstalledAsync(SourceInspection opened)
+        {
+            if (!Path.GetExtension(opened.ImageFile).Equals(".wim", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new CliException(ExitCodes.InvalidArguments, $"--mount demande un fichier .wim : {opened.ImageFile}", "Convertissez-le d'abord : « ntlike image convert ».");
+            }
+
+            var edition = index is { } wanted ? ImageArguments.Select(opened.Images, [wanted], opened.ImageFile)[0] : opened.Images[0];
+            var folder = Path.Combine(Path.GetTempPath(), "NTLike-" + Guid.NewGuid().ToString("N")[..8]);
+            installed = await reader!.ReadAsync(opened.ImageFile, edition.Index, folder, notes.WriteNote, cancellationToken).ConfigureAwait(false);
+        }
+
+        var inspection = await inspector.InspectAsync(
+            source, index is { } one ? [one] : [], notes.WriteNote, cancellationToken, reader is null ? null : ReadInstalledAsync).ConfigureAwait(false);
         var image = index is null ? inspection.Images.FirstOrDefault() : ImageArguments.Select(inspection.Images, [index.Value], inspection.ImageFile)[0];
-        return image is null
+        var target = image is null
             ? throw new CliException(ExitCodes.InvalidArguments, "La source ne contient aucune édition.")
             : UpdateTarget.From(image) ?? throw new CliException(
                 ExitCodes.InvalidArguments,
                 $"Windows build {image.Build?.ToString(CultureInfo.InvariantCulture) ?? "?"} inconnu.",
                 "Cherchez par texte ou par numéro KB : « ntlike updates search ».");
+        if (Support(target, time) is { } support)
+        {
+            notes.WriteWarning(support);
+            notes.WriteNote(target.Support!.Advice);
+        }
+
+        return (installed is null ? target : target.With(installed), installed);
     }
+
+    /// <summary>Fin du support de l'édition, si elle est passée.</summary>
+    public static string? Support(UpdateTarget target, TimeProvider? time) =>
+        target.Support?.Describe(target.Release.Name, DateOnly.FromDateTime((time ?? TimeProvider.System).GetUtcNow().UtcDateTime));
 
     public static Task<IReadOnlyList<UpdateAdvice>> AdviseAsync(IUpdateCatalog catalog, UpdateTarget target, bool previews, bool refresh, CancellationToken cancellationToken) =>
         new UpdateAdvisor(catalog).AdviseAsync(target, null, previews, refresh ? CatalogRead.Refresh : CatalogRead.Normal, null, cancellationToken);
@@ -109,7 +143,8 @@ internal static class UpdateSource
 }
 
 /// <summary>Affiche les mises à jour à ajouter à une source.</summary>
-internal sealed class UpdateListCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, SourceInspector inspector, IUpdateCatalog catalog)
+internal sealed class UpdateListCommand(
+    IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, SourceInspector inspector, IUpdateCatalog catalog, ImageUpdateReader reader, TimeProvider? time = null)
     : AsyncCommand<UpdateListCommand.Settings>
 {
     internal sealed class Settings : CommandSettings
@@ -126,6 +161,10 @@ internal sealed class UpdateListCommand(IAnsiConsole console, ErrorConsole error
         [Description("Accepte les préversions.")]
         public bool Previews { get; set; }
 
+        [CommandOption("--mount")]
+        [Description("Monte l'édition, WinRE et boot.wim en lecture seule pour lire les mises à jour déjà installées. Demande un .wim.")]
+        public bool Mount { get; set; }
+
         [CommandOption("--refresh")]
         [Description("Interroge le catalogue même si une réponse récente est gardée.")]
         public bool Refresh { get; set; }
@@ -140,11 +179,15 @@ internal sealed class UpdateListCommand(IAnsiConsole console, ErrorConsole error
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var source = HostPaths.ToAbsolute(settings.Source);
-        var target = await UpdateSource.ReadAsync(source, settings.Index, host, inspector, errors.Console, cancellationToken).ConfigureAwait(false);
+        var (target, installed) = await UpdateSource.ReadAsync(source, settings.Index, host, inspector, errors.Console, settings.Mount ? reader : null, time, cancellationToken).ConfigureAwait(false);
         var advices = await UpdateSource.AdviseAsync(catalog, target, settings.Previews, settings.Refresh, cancellationToken).ConfigureAwait(false);
         if (settings.Json)
         {
-            console.WriteJson(new UpdateListJson(source, target.Name, advices.Select(UpdateJson.Of).ToList()));
+            console.WriteJson(new UpdateListJson(source, target.Name, advices.Select(UpdateJson.Of).ToList())
+            {
+                Support = UpdateSource.Support(target, time),
+                Installed = installed?.All.ToList(),
+            });
         }
         else
         {
@@ -161,6 +204,23 @@ internal sealed class UpdateListCommand(IAnsiConsole console, ErrorConsole error
             }
 
             console.WriteFull(table);
+            if (installed is not null)
+            {
+                var present = ConsoleOutput.CreateTable("Image", "Déjà installé", "Version", "État");
+                foreach (var image in installed.All)
+                {
+                    foreach (var update in image.Updates.Where(u => u.State != 0))
+                    {
+                        present.AddTextRow(image.Image, update.Display, update.Version, update.StateText);
+                    }
+                }
+
+                console.WriteFull(present);
+                foreach (var image in installed.All.Where(i => i.Error is not null))
+                {
+                    errors.Console.WriteWarning($"{image.Image} : {image.Error}");
+                }
+            }
         }
 
         foreach (var failure in advices.Where(a => a.Error is not null).DistinctBy(a => a.Error!.Message))
@@ -240,7 +300,7 @@ internal sealed class UpdateSearchCommand(IAnsiConsole console, ErrorConsole err
 
 /// <summary>Télécharge des mises à jour.</summary>
 internal sealed class UpdateGetCommand(
-    IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, SourceInspector inspector, IUpdateCatalog catalog, FileDownloader downloader)
+    IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, SourceInspector inspector, IUpdateCatalog catalog, FileDownloader downloader, ImageUpdateReader reader, TimeProvider? time = null)
     : AsyncCommand<UpdateGetCommand.Settings>
 {
     internal sealed class Settings : CommandSettings
@@ -264,6 +324,10 @@ internal sealed class UpdateGetCommand(
         [CommandOption("-a|--all")]
         [Description("Numéro KB : télécharge toutes les mises à jour qui le portent.")]
         public bool All { get; set; }
+
+        [CommandOption("--mount")]
+        [Description("Source : monte l'édition et WinRE en lecture seule, pour ne pas télécharger ce qu'ils ont déjà.")]
+        public bool Mount { get; set; }
 
         [CommandOption("--previews")]
         [Description("Source : accepte les préversions.")]
@@ -302,7 +366,8 @@ internal sealed class UpdateGetCommand(
         }
         else
         {
-            var target = await UpdateSource.ReadAsync(HostPaths.ToAbsolute(text), settings.Index, host, inspector, errors.Console, cancellationToken).ConfigureAwait(false);
+            var (target, _) = await UpdateSource.ReadAsync(
+                HostPaths.ToAbsolute(text), settings.Index, host, inspector, errors.Console, settings.Mount ? reader : null, time, cancellationToken).ConfigureAwait(false);
             architecture = target.Architecture;
             store = UpdateStore.For(folder, target);
             var advices = await UpdateSource.AdviseAsync(catalog, target, settings.Previews, refresh: false, cancellationToken).ConfigureAwait(false);
@@ -369,5 +434,71 @@ internal sealed class UpdateGetCommand(
         }
 
         return found.Select(WithKind).ToList();
+    }
+}
+
+/// <summary>Place occupée par les mises à jour gardées, en JSON.</summary>
+internal sealed record UpdateCacheJson(string Workspace, UpdateStorageSize Size, UpdateStorageSize? Freed);
+
+/// <summary>Montre ou vide les mises à jour gardées.</summary>
+internal sealed class UpdateCacheCommand(IAnsiConsole console, ErrorConsole errors, UpdateStorage storage, IHostEnvironment host) : Command<UpdateCacheCommand.Settings>
+{
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandOption("-w|--workspace <DOSSIER>")]
+        [Description("Espace de travail. Par défaut : C:\\NTLike.")]
+        public string? Workspace { get; set; }
+
+        [CommandOption("--clear")]
+        [Description("Supprime tout : téléchargements, paquets extraits et éditions gardées.")]
+        public bool Clear { get; set; }
+
+        [CommandOption("--older-than <JOURS>")]
+        [Description("Avec --clear : ne supprime que ce qui date de plus de ce nombre de jours.")]
+        public int? OlderThan { get; set; }
+
+        [CommandOption("--json")]
+        [Description("Sortie JSON (place occupée, place libérée).")]
+        public bool Json { get; set; }
+
+        public override ValidationResult Validate() =>
+            OlderThan is < 1 ? ValidationResult.Error("--older-than attend un nombre de jours d'au moins 1.")
+            : OlderThan is not null && !Clear ? ValidationResult.Error("--older-than s'emploie avec --clear.")
+            : ValidationResult.Success();
+    }
+
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var workspace = HostPaths.Workspace(settings.Workspace, null, host.IsWindows);
+        UpdateStorageSize? freed;
+        try
+        {
+            freed = settings.Clear ? storage.Clear(workspace, settings.OlderThan is { } days ? TimeSpan.FromDays(days) : null) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new CliException(ExitCodes.ExecutionFailed, "Un fichier n'a pas pu être supprimé : " + ex.Message, "Attendez la fin d'une construction en cours, ou ouvrez une console administrateur.");
+        }
+
+        var size = storage.Read(workspace);
+        if (settings.Json)
+        {
+            console.WriteJson(new UpdateCacheJson(workspace, size, freed));
+            return ExitCodes.Success;
+        }
+
+        var table = freed is null ? ConsoleOutput.CreateTable("Contenu", "Taille") : ConsoleOutput.CreateTable("Contenu", "Taille", "Libéré");
+        void Row(string name, Func<UpdateStorageSize, long> part)
+        {
+            string?[] cells = [name, UpdateSource.Size(part(size)), .. freed is null ? (string?[])[] : [UpdateSource.Size(part(freed))]];
+            table.AddTextRow(cells);
+        }
+
+        Row("Mises à jour téléchargées", s => s.Downloads);
+        Row("Paquets extraits", s => s.Extracted);
+        Row("Éditions gardées", s => s.Images);
+        console.WriteFull(table);
+        errors.Console.WriteNote(workspace);
+        return ExitCodes.Success;
     }
 }

@@ -144,7 +144,7 @@ public sealed class OnlineKindOption(UpdateKind kind, string label, Func<OnlineU
         }
     }
 
-    private static int Rank(UpdateKind kind) => UpdateAdvisor.Kinds.TakeWhile(k => k != kind).Count();
+    private static int Rank(UpdateKind kind) => UpdateAdvisor.SearchableKinds.TakeWhile(k => k != kind).Count();
 
     internal void Reload() => OnPropertyChanged(nameof(IsChecked));
 }

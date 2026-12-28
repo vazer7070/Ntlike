@@ -106,6 +106,7 @@ public partial class DocumentationTests
         [typeof(UpdateListJson)] = "updates list",
         [typeof(UpdateSearchJson)] = "updates search",
         [typeof(UpdateGetJson)] = "updates get",
+        [typeof(UpdateCacheJson)] = "updates cache",
         [typeof(DriverPackSearchJson)] = "drivers packs search",
         [typeof(DriverPackJson)] = "drivers packs search",
         [typeof(DriverCatalogJson)] = "drivers packs search",

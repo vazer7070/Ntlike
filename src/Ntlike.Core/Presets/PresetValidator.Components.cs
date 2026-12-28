@@ -3,6 +3,7 @@ using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -258,6 +259,14 @@ public static partial class PresetValidator
                     }
 
                     CheckTargets(package.Targets, ProcessesBootWinPE, path + ".targets", "NTL-UPD-101", "NTL-UPD-102", $"La mise à jour {Brief(package.Path ?? string.Empty)}");
+                    foreach (var (j, edition) in Items(package.Editions))
+                    {
+                        if (!EditionSelector.IsValid(edition))
+                        {
+                            Error("NTL-UPD-106", Index(path + ".editions", j), $"Édition incorrecte : {Brief(edition)}.", "Un index (6) ou un identifiant (Professional, *Education*).");
+                        }
+                    }
+
                     if (Has(package.Path))
                     {
                         var extension = WinPath.GetExtension(package.Path.Trim());
@@ -266,7 +275,9 @@ public static partial class PresetValidator
                             Warning("NTL-UPD-104", path + ".path", $"{Brief(package.Path)} n'est ni un .msu, ni un .cab, ni un dossier.");
                         }
 
-                        var key = WinPath.Normalize(package.Path.Trim());
+                        // Le même fichier pour des éditions différentes n'est pas un doublon.
+                        var key = WinPath.Normalize(package.Path.Trim())
+                            + "|" + string.Join('|', (package.Editions ?? []).Select(e => e?.Trim()).Where(e => !string.IsNullOrEmpty(e)).Order(StringComparer.OrdinalIgnoreCase));
                         var previous = seen.GetValueOrDefault(key);
                         if ((previous & package.Targets) != ImageTargets.None)
                         {
@@ -282,6 +293,12 @@ public static partial class PresetValidator
                     Warning("NTL-UPD-103", "updates.resetBase", "Les mises à jour ne deviennent définitives (/ResetBase) qu'avec le nettoyage du magasin WinSxS.");
                 }
 
+                if (updates.ResetBaseAtFirstStart && updates.ResetBase && updates.StartComponentCleanup)
+                {
+                    Warning("NTL-UPD-107", "updates.resetBaseAtFirstStart", "Le magasin de composants est nettoyé deux fois : dans l'image, puis au premier démarrage.");
+                }
+
+                CheckDefender(updates.Defender);
                 CheckOnlineUpdates(updates.Online);
             }
 
@@ -332,6 +349,21 @@ public static partial class PresetValidator
             }
         }
 
+        private void CheckDefender(DefenderUpdateOptions? defender)
+        {
+            if (defender is { InImage: true } && Has(defender.Kit)
+                && WinPath.GetExtension(defender.Kit.Trim()) is var kit && !kit.Equals(".zip", StringComparison.OrdinalIgnoreCase) && !kit.Equals(".cab", StringComparison.OrdinalIgnoreCase))
+            {
+                Error("NTL-UPD-108", "updates.defender.kit", $"{Brief(defender.Kit)} n'est pas un kit de Microsoft Defender (.zip ou .cab).");
+            }
+
+            if (defender is { AtFirstStart: true } && Has(defender.Installer)
+                && !WinPath.GetExtension(defender.Installer.Trim()).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                Error("NTL-UPD-109", "updates.defender.installer", $"{Brief(defender.Installer)} n'est pas un programme (.exe).");
+            }
+        }
+
         private void CheckOnlineUpdates(OnlineUpdateOptions? online)
         {
             if (online is not { Enabled: true })
@@ -347,7 +379,7 @@ public static partial class PresetValidator
 
             for (var i = 0; i < kinds.Count; i++)
             {
-                if (!UpdateAdvisor.Kinds.Contains(kinds[i]))
+                if (!UpdateAdvisor.SearchableKinds.Contains(kinds[i]))
                 {
                     Warning("NTL-UPD-021", Index("updates.online.kinds", i), $"Le type « {CamelCase(kinds[i].ToString())} » ne se cherche pas en ligne : il est ignoré.");
                 }

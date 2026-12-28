@@ -28,7 +28,7 @@ internal static partial class PostSetupAnalyzer
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(issues);
         var options = context.Preset.PostSetup ?? new PostSetupOptions();
-        var softwareCandidates = (options.Software ?? [])
+        var softwareCandidates = (options.Software ?? []).Concat(Updates.ComponentUpdates.Software(context))
             .Select((item, index) => (item, index))
             .Where(x => x.item is { Enabled: true } && (withSnapins || x.item.Snapin != SoftwareSnapin.Only))
             .OrderBy(x => x.item.Order)
@@ -242,7 +242,7 @@ internal static partial class PostSetupAnalyzer
                     return null;
                 }
 
-                CheckKindRules(item, label, path, arguments, sink);
+                CheckKindRules(item, label, path, arguments, IsFromUser(context, index), sink);
                 CheckSysprep(item.Phase, arguments, label, path + ".arguments", sink);
                 return valid
                     ? new PlannedSoftware { Item = item, Index = index, Key = key, DisplayName = name, SuccessExitCodes = codes, Execution = execution, Detection = detection }
@@ -330,7 +330,7 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.UnexpectedExtension, $"{label} : extension « {extension} » inattendue pour le type {item.Kind}.", path + ".source", $"Attendu : {string.Join(", ", expected)}.");
         }
 
-        CheckKindRules(item, label, path, arguments, sink);
+        CheckKindRules(item, label, path, arguments, IsFromUser(context, index), sink);
         if (item.Kind is SoftwareKind.Command or SoftwareKind.Exe or SoftwareKind.PowerShell)
         {
             var text = fileName + " " + arguments;
@@ -379,11 +379,14 @@ internal static partial class PostSetupAnalyzer
         && SoftwareCatalog.Find(item.CatalogId) is { PerUser: true } entry
         && string.Equals(entry.WingetId, item.PackageId?.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    private static void CheckKindRules(SoftwareItem item, string label, string path, string? arguments, IssueSink sink)
+    /// <summary>Faux pour un programme de Microsoft que NTLike ajoute lui-même : lancé tel quel, il ne demande rien.</summary>
+    private static bool IsFromUser(PlanContext context, int index) => index < (context.Preset.PostSetup?.Software?.Count ?? 0);
+
+    private static void CheckKindRules(SoftwareItem item, string label, string path, string? arguments, bool isFromUser, IssueSink sink)
     {
         switch (item.Kind)
         {
-            case SoftwareKind.Exe when arguments is null:
+            case SoftwareKind.Exe when arguments is null && isFromUser:
                 sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ExeWithoutArguments, $"{label} : installateur .exe sans argument silencieux, il peut rester bloqué.", path + ".arguments", "Sans interface visible, il attend une réponse jusqu'au délai maximal.");
                 break;
             case SoftwareKind.Msi when arguments is not null && MsiRedundantSwitches.Any(s => (arguments + " ").Contains(s, StringComparison.OrdinalIgnoreCase)):

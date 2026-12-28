@@ -13,6 +13,37 @@ public abstract record PlanAction
 {
     /// <summary>Description lisible (français) affichée dans l'aperçu et les journaux.</summary>
     public string? Description { get; init; }
+
+    /// <summary>
+    /// Ce que NTLike contrôle juste avant l'action, d'après l'état de l'image à cet instant. Un script exporté n'en tient pas compte :
+    /// l'action, seule, y fait le même travail.
+    /// </summary>
+    public ActionGuard? Guard { get; init; }
+}
+
+/// <summary>Contrôle fait par NTLike autour d'une action (<see cref="PlanAction.Guard"/>).</summary>
+public abstract record ActionGuard
+{
+    /// <summary>
+    /// Action à exécuter, parfois allégée ; null s'il n'y a rien à faire. Si une action remplacée échoue, celle du plan est exécutée. Une
+    /// exception n'empêche pas l'action : elle est notée au journal.
+    /// </summary>
+    public abstract Task<PlanAction?> PrepareAsync(PlanAction action, IHostedActionContext context, CancellationToken cancellationToken);
+
+    /// <summary>L'action a réussi.</summary>
+    /// <param name="action">Action exécutée.</param>
+    /// <param name="context">Étape en cours.</param>
+    public virtual void Succeeded(PlanAction action, IHostedActionContext context)
+    {
+    }
+
+    /// <summary>L'action a échoué.</summary>
+    /// <param name="action">Action exécutée.</param>
+    /// <param name="reason">Raison, en une phrase.</param>
+    /// <param name="context">Étape en cours.</param>
+    public virtual void Failed(PlanAction action, string reason, IHostedActionContext context)
+    {
+    }
 }
 
 /// <summary>Type de sortie d'un processus, pour l'analyse de progression.</summary>

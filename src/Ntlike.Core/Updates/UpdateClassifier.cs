@@ -61,6 +61,9 @@ public sealed record UpdateFileInfo
     /// <summary>Images ciblées par le paquet (<see cref="UpdatePackage.Targets"/>).</summary>
     public ImageTargets Targets { get; init; } = ImageTargets.Install;
 
+    /// <summary>Éditions qui le reçoivent (<see cref="UpdatePackage.Editions"/>) ; vide = toutes.</summary>
+    public IReadOnlyList<string> Editions { get; init; } = [];
+
     /// <summary>Nom du fichier (ou du dossier).</summary>
     public string FileName => WinPath.GetFileName(Path);
 
@@ -82,6 +85,11 @@ public static partial class UpdateClassifier
     /// <summary>Extensions des paquets intégrables par <c>/Add-Package</c>.</summary>
     public static IReadOnlyList<string> PackageExtensions { get; } = [".msu", ".cab"];
 
+    /// <summary>Programme que l'on n'intègre pas à une image : il est installé au premier démarrage.</summary>
+    internal static bool IsInstaller(string path, UpdateKind kind) =>
+        WinPath.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase)
+        && (kind == UpdateKind.WindowsSecurity || WinPath.GetFileName(path).StartsWith("securityhealthsetup", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// Fichiers ignorés lors du parcours d'un dossier : <c>WSUSSCAN.cab</c> est le catalogue d'analyse contenu dans un
     /// .msu extrait, pas un paquet.
@@ -99,6 +107,9 @@ public static partial class UpdateClassifier
 
     /// <summary>Paquets d'activation connus (Windows 10 1909 à 22H2, Windows 11 23H2 et 25H2), reconnus même sans la taille.</summary>
     private static readonly HashSet<int> EnablementPackages = [4517245, 4562830, 5000736, 5003791, 5015684, 5027397, 5054156];
+
+    /// <summary>La mise à jour ne fait qu'activer une version de Windows déjà présente.</summary>
+    internal static bool IsEnablement(int kb) => EnablementPackages.Contains(kb);
 
     private static readonly char[] TokenSeparators = ['-', '_', '.', '~', ' ', '(', ')', '[', ']', '+'];
 
@@ -254,7 +265,8 @@ public static partial class UpdateClassifier
     public static bool AppliesTo(UpdateKind kind, ImageTargetKind target) => target switch
     {
         ImageTargetKind.Install => kind is UpdateKind.ServicingStack or UpdateKind.Cumulative or UpdateKind.Checkpoint or UpdateKind.Enablement
-            or UpdateKind.DotNet or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand or UpdateKind.Other,
+            or UpdateKind.DotNet or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand or UpdateKind.Other
+            or UpdateKind.Oobe or UpdateKind.WindowsSecurity,
         ImageTargetKind.WinRE => kind is UpdateKind.ServicingStack or UpdateKind.Cumulative or UpdateKind.WinPEComponent or UpdateKind.SafeOS
             or UpdateKind.Other,
         ImageTargetKind.BootWinPE or ImageTargetKind.BootSetup or ImageTargetKind.Kit => kind is UpdateKind.ServicingStack or UpdateKind.Cumulative
@@ -297,6 +309,8 @@ public static partial class UpdateClassifier
         UpdateKind.LanguagePack => "module linguistique",
         UpdateKind.FeatureOnDemand => "fonctionnalité à la demande",
         UpdateKind.WinPEComponent => "composant Windows PE",
+        UpdateKind.Oobe => "mise à jour du premier démarrage (OOBE)",
+        UpdateKind.WindowsSecurity => "application Sécurité Windows",
         UpdateKind.Other => "autre paquet",
         _ => "type automatique",
     };
@@ -347,6 +361,16 @@ public static partial class UpdateClassifier
     {
         var compact = Compact(stem);
         var isCab = extension == ".cab";
+        if (extension == ".exe")
+        {
+            return stem.StartsWith("securityhealthsetup", StringComparison.Ordinal) ? UpdateKind.WindowsSecurity : null;
+        }
+
+        if (isCab && tokens.Contains("oobe"))
+        {
+            return UpdateKind.Oobe;
+        }
+
         if (tokens.Contains("ssu") || compact.Contains("servicingstack", StringComparison.Ordinal))
         {
             return UpdateKind.ServicingStack;

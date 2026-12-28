@@ -150,6 +150,9 @@ public static class Program
                 .WithDescription("Télécharge les mises à jour d'une source, d'un numéro KB ou d'un identifiant du catalogue.")
                 .WithExample("updates", "get", @"D:\ISO\Win11.iso", "--output", @"D:\MAJ")
                 .WithExample("updates", "get", "KB5072033", "--architecture", "amd64", "--output", @"D:\MAJ");
+            updates.AddCommand<UpdateCacheCommand>("cache")
+                .WithDescription("Montre ou supprime les mises à jour gardées entre deux constructions.")
+                .WithExample("updates", "cache", "--clear", "--older-than", "60");
         });
 
         config.AddBranch("drivers", drivers =>
