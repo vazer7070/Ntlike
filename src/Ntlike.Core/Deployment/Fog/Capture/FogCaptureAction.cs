@@ -102,7 +102,9 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         context.Report($"Image « {captured?.Name ?? ImageName} » capturée.");
     }
 
-    private string CaptureTaskName => $"Capture NTLike : {ImageName}";
+    private const string TaskNamePrefix = "Capture NTLike";
+
+    private string CaptureTaskName => $"{TaskNamePrefix} : {ImageName}";
 
     private string HostNameTaken => $"L'hôte FOG « {HostName} » existe déjà : changez le nom de la machine de capture.";
 
@@ -209,7 +211,8 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             return (id, null);
         }
 
-        if (tasks.Count == 1 && tasks[0] is { Id: > 0, TypeId: FogTaskTypes.Capture } task && task.Name == CaptureTaskName)
+        // FOG ajoute « - hôte date » au nom demandé ; la capture interrompue pouvait viser une autre image.
+        if (tasks.Count == 1 && tasks[0] is { Id: > 0, TypeId: FogTaskTypes.Capture } task && task.Name?.StartsWith(TaskNamePrefix, StringComparison.Ordinal) == true)
         {
             return (id, task.Id);
         }
