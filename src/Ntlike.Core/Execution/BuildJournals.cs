@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Utilities;
 
@@ -74,17 +75,31 @@ public sealed class BuildJournals(IFileSystem files)
     }
 
     /// <summary>
-    /// Construction arrêtée par la fin brutale de son programme : ses images sont peut-être encore montées. Null s'il n'y en a pas, ou si
-    /// elle travaille encore.
+    /// La construction a peut-être laissé des images montées : son programme a disparu, ou son retour arrière n'a pas pu les démonter.
     /// </summary>
-    public BuildJournal? Interrupted(string workspace) => List(workspace).FirstOrDefault(j => j.State == BuildState.Running && !IsAlive(j));
+    public bool IsInterrupted(BuildJournal journal)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        return journal.State == BuildState.Running ? !IsAlive(journal) : journal is { CanResume: true, OpenScopes.Count: > 0 };
+    }
+
+    /// <summary>Dernière construction à reprendre ou à abandonner avant d'en commencer une autre (<see cref="IsInterrupted"/>), ou null.</summary>
+    public BuildJournal? Interrupted(string workspace) => List(workspace).FirstOrDefault(IsInterrupted);
 
     /// <summary>Construction que « Reprendre » continuerait : l'interrompue, sinon la dernière si elle a échoué ou a été annulée.</summary>
-    public BuildJournal? Resumable(string workspace)
+    public BuildJournal? Resumable(string workspace) => Resumable(List(workspace));
+
+    /// <summary>La même, dans une liste déjà lue (<see cref="List"/>).</summary>
+    public BuildJournal? Resumable(IReadOnlyList<BuildJournal> all)
     {
-        var all = List(workspace);
-        return all.FirstOrDefault(j => j.State == BuildState.Running && !IsAlive(j)) ?? all.Take(1).FirstOrDefault(j => j.CanResume && j.State != BuildState.Running);
+        ArgumentNullException.ThrowIfNull(all);
+        return all.FirstOrDefault(IsInterrupted) ?? all.Take(1).FirstOrDefault(j => j.CanResume && j.State != BuildState.Running);
     }
+
+    /// <summary>Dernière construction de ce preset (nom ou fichier) depuis cette source, si elle ne travaille plus ; null sinon.</summary>
+    public BuildJournal? LastOf(string workspace, string preset, string? presetFile, string source) =>
+        List(workspace).FirstOrDefault(j => (string.Equals(j.Preset, preset, StringComparison.Ordinal) || (presetFile is not null && WinPath.EqualsPath(j.PresetFile, presetFile)))
+            && WinPath.EqualsPath(j.Sources.FirstOrDefault()?.Path, source)) is { } last && !IsRunning(last) ? last : null;
 
     /// <summary>
     /// Abandonne une construction : images démontées sans enregistrer, ruches déchargées, fichiers temporaires effacés. Si l'ordinateur ne
@@ -94,7 +109,14 @@ public sealed class BuildJournals(IFileSystem files)
     {
         ArgumentNullException.ThrowIfNull(journal);
         ArgumentNullException.ThrowIfNull(executor);
-        var result = await executor.ExecuteAsync(BuildResume.AbandonPlan(journal, tools), options, observer, cancellationToken).ConfigureAwait(false);
+        var hasMounts = journal.System == PresetSystem.Windows && journal.OpenScopes.Exists(s => s.MountDirectory is not null);
+        var mounted = hasMounts ? await executor.GetMountedImagesAsync().ConfigureAwait(false) : null;
+        var result = await executor.ExecuteAsync(BuildResume.AbandonPlan(journal, tools, mounted), options, observer, cancellationToken).ConfigureAwait(false);
+        if (result.Success && hasMounts && await executor.GetMountedImagesAsync().ConfigureAwait(false) is { } left && journal.OpenScopes.Find(s => s.FindIn(left) is not null) is { } scope)
+        {
+            (result.Success, result.Error) = (false, $"L'image est restée montée : {scope.MountDirectory}.");
+        }
+
         if (result.Success)
         {
             (journal.State, journal.Updated, journal.OpenScopes) = (BuildState.Abandoned, DateTimeOffset.Now, []);

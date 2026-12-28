@@ -153,7 +153,7 @@ public static class BuildReportHtml
         _ => string.Empty,
     };
 
-    private static string Log(string log) => log.StartsWith("../", StringComparison.Ordinal)
+    private static string Log(string log) => log.Contains('/', StringComparison.Ordinal)
         ? $"<a href=\"{Encode(string.Join('/', log.Split('/').Select(p => p == ".." ? p : Uri.EscapeDataString(p))))}\">{Text(log.Split('/')[^1])}</a>"
         : Text(log);
 

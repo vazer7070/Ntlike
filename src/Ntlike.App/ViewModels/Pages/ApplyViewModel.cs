@@ -141,6 +141,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     [NotifyCanExecuteChangedFor(nameof(SavePlanCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportScriptCommand))]
     [NotifyCanExecuteChangedFor(nameof(ResumeBuildCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeRowCommand))]
     [NotifyCanExecuteChangedFor(nameof(AbandonBuildCommand))]
     private bool _isWorking;
 
@@ -1081,6 +1082,7 @@ public sealed partial class ApplyViewModel : PageViewModel
                 OnPropertyChanged(nameof(IsRunning));
                 OnPropertyChanged(nameof(HasInterrupted));
                 ResumeBuildCommand.NotifyCanExecuteChanged();
+                ResumeRowCommand.NotifyCanExecuteChanged();
                 AbandonBuildCommand.NotifyCanExecuteChanged();
                 ApplyCommand.NotifyCanExecuteChanged();
                 SimulateCommand.NotifyCanExecuteChanged();

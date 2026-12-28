@@ -22,6 +22,11 @@ public abstract record LinuxNetworkAction(string Iso, LinuxNetworkSettings Setti
 
     public override string CommandOptions => "--iso " + CommandLine.QuoteAlways(Iso);
 
+    public override IEnumerable<string?> Definition =>
+        [.. base.Definition, StepFingerprint.Describe(Settings with { Mirror = null }), .. new[] { Settings.Mirror?.Url, Settings.Mirror?.Proxy }.OfType<string>().Select(Core.Linux.Network.LinuxNetworkModule.HideUser)];
+
+    public override IEnumerable<string> Reads => IsRebuilt ? [] : [Iso];
+
     /// <summary>Ouvre l'ISO et calcule ce que le serveur doit recevoir.</summary>
     protected async Task<(LinuxNetworkFolder Web, LinuxNetworkFolder Nfs, LinuxNetworkMedia Media)> ReadAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

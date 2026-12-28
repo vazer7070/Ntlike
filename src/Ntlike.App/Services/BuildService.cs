@@ -317,9 +317,14 @@ public sealed class BuildService
             options,
             (nameof(ExecutionOptions.SensitiveValues), MergeSecrets(plan, options.SensitiveValues)),
             (nameof(ExecutionOptions.LockFile), options.LockFile ?? ExecutionOptions.MachineLockFile),
-            (nameof(ExecutionOptions.Journal), options.Journal ?? (options.WhatIf || options.Resume is not null || plan.Contents is null ? null : BuildJournal.For(plan, GetMasker(plan)))));
+            (nameof(ExecutionOptions.Journal), options.Journal ?? (options.WhatIf || options.Resume is not null || plan.Contents is null ? null : CreateJournal(plan, options.StartAtStepId))));
         return CreateExecutor().ExecuteAsync(plan, effective, observer, cancellationToken);
     }
+
+    /// <summary>À une étape choisie, la construction de ce plan continue dans son journal.</summary>
+    private BuildJournal CreateJournal(BuildPlan plan, string? startAt) => string.IsNullOrWhiteSpace(startAt)
+        ? BuildJournal.For(plan, GetMasker(plan))
+        : BuildJournal.StartingAt(plan, startAt, plan.Identity is { } identity ? Journals.Read(plan.Layout.Root, identity.Id) : null, GetMasker(plan));
 
     /// <summary>Constructions de l'espace de travail.</summary>
     public BuildJournals Journals { get; }

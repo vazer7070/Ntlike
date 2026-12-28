@@ -1,12 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Deployment.Fog;
@@ -121,6 +123,22 @@ internal abstract partial class FogSnapinPackage
     /// <summary>Fichiers écrits par NTLike ; leur contenu ne dépend que du preset.</summary>
     /// <param name="secretArguments">Arguments secrets en clair ; exigés si <see cref="SecretPurpose"/> n'est pas null.</param>
     public abstract IReadOnlyList<FogSnapinFile> GeneratedFiles(string? secretArguments);
+
+    /// <summary>
+    /// Contenu du paquet et champs du snapin, sans les arguments secrets ; pour la reprise (<see cref="HostedAction.Definition"/>).
+    /// </summary>
+    internal IEnumerable<string?> Definition =>
+    [
+        Name,
+        ZipFileName,
+        Origin,
+        StepFingerprint.Describe(ToUpload()),
+        .. Download?.Definition ?? [],
+        .. GeneratedFiles(SecretPurpose is null ? null : "secret").SelectMany(f => new[] { f.Name, Encoding.UTF8.GetString(f.Content) }),
+    ];
+
+    /// <summary>Ce que le paquet prend sur l'ordinateur.</summary>
+    internal IEnumerable<string> Reads => Source is not { } source ? [] : [CopyFolder ? WinPath.GetDirectoryName(source) ?? source : source];
 
     /// <summary>
     /// Snapins des logiciels actifs du preset, dans leur ordre. Un logiciel inutilisable est donné à <paramref name="refused"/>

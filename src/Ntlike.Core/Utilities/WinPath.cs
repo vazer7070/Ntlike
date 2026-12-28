@@ -9,6 +9,9 @@ public static class WinPath
 {
     public const char Separator = '\\';
 
+    /// <summary>Chemin d'un lecteur ou d'un partage : Windows n'y distingue pas les majuscules, un dossier de Linux si.</summary>
+    internal static bool HasDriveOrShare(string path) => IsUnc(path) || (path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':');
+
     /// <summary>Remplace les <c>/</c> par des <c>\</c> et réduit les séparateurs dupliqués (hors préfixe UNC).</summary>
     public static string Normalize(string path)
     {

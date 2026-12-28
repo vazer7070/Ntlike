@@ -18,6 +18,9 @@ public sealed partial class PlanExecutor
         /// <summary>Étapes du début déjà parcourues par <see cref="FollowScopes"/>.</summary>
         private int _followed;
 
+        /// <summary>Étape dont l'échec ou l'annulation a arrêté le plan ; -1 sinon.</summary>
+        private int _stoppedIndex = -1;
+
         private BuildJournal? Journal => WhatIf ? null : _options.Resume?.Journal ?? _options.Journal;
 
         /// <summary>Étape déjà faite par une exécution précédente de la même construction.</summary>
@@ -70,7 +73,7 @@ public sealed partial class PlanExecutor
             (_journals, _journalStart, _journalSeconds) = (new BuildJournals(Files), _owner.Clock(), journal.Seconds);
             (journal.State, journal.Error, journal.ErrorCode) = (BuildState.Running, null, null);
             (journal.ProcessId, journal.ProcessStarted) = BuildJournals.ThisProcess;
-            if (_options.Resume is not null)
+            if (_options.Resume is not null || journal.Steps.Exists(s => s.IsFinished))
             {
                 journal.Resumed.Add(_journalStart);
                 journal.KeptSeconds += Math.Round(journal.Steps.Where(s => s.IsFinished).Sum(s => s.Seconds), 1);
@@ -81,11 +84,13 @@ public sealed partial class PlanExecutor
                 journal.Logs.Add(log);
             }
 
-            for (var i = 0; i < startIndex; i++)
+            for (var i = 0; i < StepCount; i++)
             {
                 if (!journal.Steps[i].IsFinished)
                 {
-                    journal.Steps[i].State = JournalStepState.NotRun;
+                    // Une étape à faire ne garde pas l'erreur de l'essai précédent.
+                    journal.Steps[i].Reset();
+                    journal.Steps[i].State = i < startIndex ? JournalStepState.NotRun : JournalStepState.Pending;
                 }
             }
 
@@ -200,6 +205,7 @@ public sealed partial class PlanExecutor
             if (journal.CanResume)
             {
                 Undo(journal);
+                journal.OpenScopes = await StillMountedAsync().ConfigureAwait(false);
             }
 
             SaveJournal();
@@ -207,18 +213,38 @@ public sealed partial class PlanExecutor
 
         /// <summary>
         /// Après le retour arrière, ce qui a été fait dans une portée ouverte n'existe plus : tout est à refaire à partir de son ouverture, sauf
-        /// ce qu'un point de reprise a enregistré.
+        /// ce qu'un point de reprise a enregistré. L'étape qui a arrêté la construction est à refaire elle aussi, et garde son erreur.
         /// </summary>
         private void Undo(BuildJournal journal)
         {
+            var stop = _stoppedIndex >= 0 ? journal.Steps[_stoppedIndex] : null;
+            var (error, seconds, warnings, report) = (stop?.Error, stop?.Seconds ?? 0, stop?.Warnings.ToList(), stop?.Report.ToList());
             if (journal.OpenScopes.Count > 0 && journal.Steps.FindIndex(s => s.Id == journal.OpenScopes[0].StepId) is var opening and >= 0)
             {
                 BuildResume.Undo(journal, _plan, opening);
             }
 
             journal.Steps.Where(s => s.State == JournalStepState.Running).ToList().ForEach(s => s.Reset());
-            journal.OpenScopes = [];
+            if (stop is not null)
+            {
+                (stop.State, stop.Error, stop.Seconds, stop.Warnings, stop.Report) = (JournalStepState.Pending, error, seconds, warnings!, report!);
+            }
         }
+
+        /// <summary>Images de cette construction que ni la remise en état ni le retour arrière n'ont pu démonter : la reprise ou l'abandon s'en chargera.</summary>
+        private async Task<List<JournalScope>> StillMountedAsync()
+        {
+            JournalScope[] closed = [.. _options.Resume?.Closed ?? [], .. Journal!.Left, .. _rolledBack.Select(ToJournal)];
+            if (!closed.Any(s => s.MountDirectory is not null) || _plan.System != PresetSystem.Windows)
+            {
+                return [];
+            }
+
+            var mounted = await _owner.GetMountedImagesAsync().ConfigureAwait(false);
+            return [.. closed.Where(s => s.MountDirectory is not null && (mounted is null || s.FindIn(mounted) is not null)).DistinctBy(s => s.MountDirectory, StringComparer.OrdinalIgnoreCase)];
+        }
+
+        private static JournalScope ToJournal(OpenScope scope) => new(scope.Scope.ScopeId, scope.Step.Id, scope.Scope.MountDirectory, scope.Scope.ImageFile);
 
         private async Task ReadOutputsAsync(BuildJournal journal, BuildContents contents)
         {
@@ -258,7 +284,7 @@ public sealed partial class PlanExecutor
             Tick(journal);
             if (journal.State == BuildState.Running)
             {
-                journal.OpenScopes = [.. _scopes.Select(s => new JournalScope(s.Scope.ScopeId, s.Step.Id, s.Scope.MountDirectory, s.Scope.ImageFile))];
+                journal.OpenScopes = [.. _scopes.Select(ToJournal)];
             }
 
             try

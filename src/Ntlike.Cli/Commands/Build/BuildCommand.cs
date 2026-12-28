@@ -85,7 +85,7 @@ internal sealed class BuildCommand(
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        BuildJournal? stopped = null;
+        BuildJournal? stopped = null, earlier = null;
         if (!settings.WhatIf)
         {
             var preset = PresetFiles.Load(settings.PresetPath).Preset;
@@ -96,6 +96,10 @@ internal sealed class BuildCommand(
 
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
             stopped = await FindStoppedAsync(settings, HostPaths.Workspace(settings.Workspace, preset, host.IsWindows), preset.Name, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(settings.StartAt))
+            {
+                earlier = runner.Journals.LastOf(HostPaths.Workspace(settings.Workspace, preset, host.IsWindows), preset.Name, HostPaths.ToAbsolute(settings.PresetPath), settings.ToRequest().SourcePath);
+            }
         }
 
         // Une reprise garde les fichiers de la construction interrompue : le plan doit rester le même.
@@ -108,7 +112,9 @@ internal sealed class BuildCommand(
         {
             OnlineUpdates = settings.OnlineUpdates(online),
             DriverPacks = online,
-            Timestamp = stopped?.PlanDate,
+
+            // Une interrompue dont les images restent montées attend toujours d'être abandonnée.
+            Continued = stopped ?? (earlier is { State: BuildState.Running, OpenScopes.Count: > 0 } && !settings.ResumeInOpenScopes ? null : earlier),
         };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)
@@ -162,7 +168,7 @@ internal sealed class BuildCommand(
                 KeepTemporaryFiles = settings.KeepTemporaryFiles,
                 LockFile = runner.LockFile,
                 SensitiveValues = prepared.Secrets.Values,
-                Journal = !settings.WhatIf && resume is null && prepared.Plan.Contents is not null ? BuildJournal.For(prepared.Plan, masker) : null,
+                Journal = !settings.WhatIf && resume is null && prepared.Plan.Contents is not null ? BuildJournal.StartingAt(prepared.Plan, settings.StartAt ?? string.Empty, earlier, masker) : null,
                 Resume = resume,
             },
             new ConsoleExecutionObserver(console, settings.Verbose, masker, settings.WhatIf),

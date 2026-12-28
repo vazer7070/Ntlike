@@ -91,6 +91,8 @@ public sealed record PublishFogHostNameAction(FogSshSettings Ssh, ISecretResolve
 
     public override IReadOnlyList<HostedSecret> CommandSecrets => Ssh.Secrets(Secrets);
 
+    public override IEnumerable<string?> Definition => [.. base.Definition, HomeFolder, Script(), InstallScript()];
+
     /// <summary>Clé du serveur et compte.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

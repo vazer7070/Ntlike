@@ -1,10 +1,13 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Security;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Utilities;
 
@@ -48,12 +51,19 @@ public static partial class StepFingerprint
         [.. step.Actions.SelectMany(a => a switch
             {
                 CopyAction copy => [copy.Source],
+                PowerShellAction script => script.Reads,
                 LinuxScriptAction linux => linux.Script.Inputs.Select(i => i.HostPath),
                 RunProcessAction { Arguments: { } arguments } => FileOption().Matches(arguments).Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value),
+                HostedAction hosted => hosted.Reads,
                 _ => Enumerable.Empty<string>(),
             })
             .Where(p => WinPath.IsRooted(p) && !Working(layout).Any(f => WinPath.IsUnder(p, f)))
             .Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Réglages en texte, sans leurs secrets, pour <see cref="HostedAction.Definition"/>.</summary>
+    internal static string Describe(object? settings) => JsonSerializer.Serialize(settings, WithoutSecrets);
+
+    private static JsonSerializerOptions WithoutSecrets { get; } = new(NtlikeJson.CompactOptions) { Converters = { new SecretEraser() } };
 
     /// <summary>Dossiers que la construction écrit.</summary>
     private static string[] Working(WorkspaceLayout layout) =>
@@ -87,9 +97,16 @@ public static partial class StepFingerprint
         return NtlikeJson.Serialize(shown, indented: false);
     }
 
+    private sealed class SecretEraser : JsonConverter<SecretValue>
+    {
+        public override SecretValue? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer, SecretValue value, JsonSerializerOptions options) => writer.WriteStringValue(value.IsEmpty ? "vide" : "secret");
+    }
+
     [GeneratedRegex(@":\d+\z", RegexOptions.CultureInvariant)]
     private static partial Regex Sequence();
 
-    [GeneratedRegex("""/(?:PackagePath|Driver|LicensePath|DependencyPackagePath|CustomDataPath|Source|Apply-Unattend):(?:"([^"]+)"|([^\s"]+))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""/(?:PackagePath|Driver|LicensePath|DependencyPackagePath|CustomDataPath|Source|Apply-Unattend|Import-DefaultAppAssociations):(?:"([^"]+)"|([^\s"]+))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FileOption();
 }

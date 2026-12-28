@@ -548,12 +548,17 @@ inventaires, le point de reprise et le rapport.
   Avant de noter la fin d'une étape, le volume est synchronisé : une étape « finie » l'est sur le disque.
 - **Empreinte d'une étape** (`StepFingerprint`) : commandes, scripts, fichiers et opérations de registre. Un contenu sensible n'y entre
   pas, même haché : la reprise ne voit donc pas qu'un mot de passe a changé. Une nouvelle `HostedAction` donne dans `Definition` ce qui
-  change son effet, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée.
-- **Reprise** (`BuildResume.AnalyzeAsync`) : le plan est refait à la date de la construction (`PlanDate`), comparé étape par étape, puis
+  change son effet (`StepFingerprint.Describe` écrit des réglages sans leurs secrets), dans `Reads` les fichiers de l'ordinateur qu'elle
+  lit, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée. `PowerShellAction.Reads` fait de même pour un script.
+- **Reprise** (`BuildResume.AnalyzeAsync`) : le plan est refait avec la date, l'identifiant et l'espace de travail de la construction
+  (`BuildJournal.Continue`, quelle que soit la façon dont ce dossier est écrit), comparé étape par étape, puis
   confronté aux fichiers sources et à `dism /Get-MountedWimInfo`. L'image montée est gardée si elle est intacte (ou remontable) et si
   l'étape coupée peut être recommencée sur place : fichiers, registre, `reg`, enregistrement. Sinon, l'image est démontée sans
   enregistrer et refaite depuis le montage, ou depuis le point de reprise. Une image perdue pendant son enregistrement n'est pas crue :
-  copie du point de reprise, ou tout depuis la source.
+  copie du point de reprise, ou tout depuis la source. L'étape qui a échoué est toujours refaite, et la vérification du dossier de
+  montage précède toujours un montage, même avec `StartAtStepId`.
+- **Démontage impossible** : après un échec, `OpenScopes` garde les portées dont DISM montre encore l'image montée ; la construction compte
+  alors comme interrompue (`BuildJournals.IsInterrupted`). Une image montée au même endroit depuis un autre fichier n'est jamais touchée.
 - **Linux** : la session (boucles, montages) meurt avec le programme ; ses étapes sont refaites depuis la source.
 - **Processus** : les commandes lancées par NTLike meurent avec lui (`ChildProcesses`, objet « job » de Windows), sinon DISM écrirait
   encore dans l'image pendant la reprise.
@@ -563,5 +568,9 @@ inventaires, le point de reprise et le rapport.
   de l'étape.
 - **Comptes** : un chemin sous `Users` ou `home` perd le nom du compte dans le rapport (`BuildReport.Anonymous`) ; le journal le garde.
 
-Limites : `--start-at` ne regarde pas le journal ; une construction dont le preset n'était pas enregistré ne se reprend que si le même
+- **Étape choisie** (`BuildJournal.StartingAt`, pour `StartAtStepId`) : la même construction continue dans son journal. Les étapes d'avant
+  gardent leur état, leurs lignes et leur empreinte ; une étape en échec qui n'est pas refaite laisse la construction « terminée avec des
+  erreurs ». Seules celles d'une image jamais enregistrée comptent comme non faites.
+
+Limites : une construction dont le preset n'était pas enregistré ne se reprend que si le même
 preset est ouvert.

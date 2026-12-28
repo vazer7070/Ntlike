@@ -62,6 +62,8 @@ public sealed record LinuxDownloadAction(SoftwareDownload Download, string Build
 
     public override bool HasChecks => false;
 
+    public override IEnumerable<string?> Definition => [.. base.Definition, .. Download.Definition];
+
     /// <summary>Fichier obtenu.</summary>
     public string Path => WinPath.Combine(Download.Directory, Download.FileName!);
 

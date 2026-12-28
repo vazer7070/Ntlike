@@ -64,6 +64,63 @@ public sealed class ReportCommandTests : IDisposable
         Assert.Contains("Aucune construction à reprendre", nothing.Errors);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_workspace_may_be_typed_another_way(bool hasOldIdentifier)
+    {
+        Interrupt("Poste");
+        if (hasOldIdentifier)
+        {
+            // Écrit par une version qui distinguait les majuscules.
+            var file = JournalFile();
+            var journal = Journal();
+            var id = (string)journal["id"]!;
+            journal["id"] = id[..^6] + "ABCDEF";
+            _host.Files.Files.Keys.Where(f => f.Contains(id, StringComparison.Ordinal)).ToList().ForEach(f => _host.Files.Files.Remove(f));
+            _host.Files.Files[file.Replace(id, id[..^6] + "ABCDEF", StringComparison.Ordinal)] = journal.ToJsonString();
+        }
+
+        var before = (string)Journal()["id"]!;
+
+        var resumed = Build("Poste", "--resume", "--workspace", @"c:\ntlike");
+
+        Assert.Equal(ExitCodes.Success, resumed.ExitCode);
+        if (!hasOldIdentifier)
+        {
+            // L'identifiant changé ici à la main est aussi dans l'étape qui l'écrit dans l'image.
+            Assert.DoesNotContain("Étape modifiée", resumed.Output + resumed.Errors, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(["succeeded"], States());
+        Assert.Equal(before, (string)List()[0]!["id"]!);
+    }
+
+    [Fact]
+    public void Starting_at_a_step_continues_the_report_of_the_same_build()
+    {
+        Assert.Equal(ExitCodes.Success, Build("Poste").ExitCode);
+        var before = Report();
+        var steps = before["steps"]!.AsArray();
+        var media = Journal()["steps"]!.AsArray().Select(s => (string)s!["id"]!).Last();
+
+        var again = Build("Poste", "--start-at", media);
+
+        Assert.Equal(ExitCodes.Success, again.ExitCode);
+        Assert.Single(List());
+        var after = Report();
+        Assert.Equal((string)before["id"]!, (string)after["id"]!);
+        Assert.Equal(steps.Select(s => (string)s!["state"]!), after["steps"]!.AsArray().Select(s => (string)s!["state"]!));
+        Assert.Equal(before["sections"]!.ToJsonString(), after["sections"]!.ToJsonString());
+        Assert.Equal(1, (int)after["resumed"]!);
+
+        // Un autre preset n'a rien à voir avec elle.
+        Assert.Equal(ExitCodes.Success, Build("Serveur", "--start-at", media).ExitCode);
+        Assert.Equal(2, List().Count);
+
+        JsonNode Report() => JsonNode.Parse(_host.Run("report", "show", "--json").Output)!;
+    }
+
     [Fact]
     public void Resume_does_not_finish_the_build_of_another_preset()
     {
@@ -149,8 +206,8 @@ public sealed class ReportCommandTests : IDisposable
     private void Interrupt(string preset)
     {
         Assert.Equal(ExitCodes.Success, Build(preset).ExitCode);
-        var path = _host.Files.Files.Keys.Single(f => f.EndsWith(@"\journal.json", StringComparison.OrdinalIgnoreCase));
-        var journal = JsonNode.Parse(_host.Files.Files[path])!;
+        var path = JournalFile();
+        var journal = Journal();
         journal["state"] = "running";
         journal["processId"] = int.MaxValue;
         var steps = journal["steps"]!.AsArray();
@@ -161,6 +218,10 @@ public sealed class ReportCommandTests : IDisposable
 
         _host.Files.Files[path] = journal.ToJsonString();
     }
+
+    private string JournalFile() => _host.Files.Files.Keys.Single(f => f.EndsWith(@"\journal.json", StringComparison.OrdinalIgnoreCase));
+
+    private JsonNode Journal() => JsonNode.Parse(_host.Files.Files[JournalFile()])!;
 
     private JsonArray List() => JsonNode.Parse(_host.Run("report", "list", "--json").Output)!.AsArray();
 

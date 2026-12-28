@@ -16,6 +16,13 @@ public sealed partial class ApplyViewModel
 {
     private IReadOnlyList<BuildJournal> _journals = [];
 
+    /// <summary>Construction en échec ou annulée que « Reprendre » continue ; null s'il n'y en a pas.</summary>
+    private BuildJournal? _stopped;
+
+    /// <summary>Dernière lecture demandée et son numéro : une plus ancienne qui finit après elle est ignorée.</summary>
+    private Task _refresh = Task.CompletedTask;
+    private int _reading;
+
     // ---------------------------------------------------------------------------------------------------------------
     // Options de la construction (preset)
     // ---------------------------------------------------------------------------------------------------------------
@@ -101,12 +108,20 @@ public sealed partial class ApplyViewModel
 
     /// <summary>Continue la construction interrompue : preset et image rouverts, plan refait et comparé.</summary>
     [RelayCommand(CanExecute = nameof(CanUseInterrupted))]
-    private Task ResumeBuildAsync()
+    private Task ResumeBuildAsync() => ResumeJournalAsync(Interrupted);
+
+    private bool CanResumeRow(BuildRow? row) => row is { CanResume: true } && !IsWorking && !IsRunning;
+
+    /// <summary>Continue une construction en échec ou annulée, même après la fermeture de NTLike.</summary>
+    [RelayCommand(CanExecute = nameof(CanResumeRow))]
+    private Task ResumeRowAsync(BuildRow? row) => ResumeJournalAsync(row?.Journal);
+
+    private Task ResumeJournalAsync(BuildJournal? stopped)
     {
         const string title = "Reprendre la construction";
         return WorkAsync(title, async () =>
         {
-            if (Interrupted is not { } journal)
+            if (stopped is not { } journal)
             {
                 return;
             }
@@ -123,7 +138,7 @@ public sealed partial class ApplyViewModel
             (ModifyMediaInPlace, ServiceWinREPerEdition) = (journal.ModifiesSource, journal.WinREPerEdition);
             if (CreateRequest() is { } request)
             {
-                request.Timestamp = journal.PlanDate;
+                journal.Continue(request);
                 await ContinueAsync(title, journal, request);
             }
         });
@@ -289,16 +304,25 @@ public sealed partial class ApplyViewModel
     }
 
     /// <summary>Relit les constructions de l'espace de travail ; aucune exception n'en sort.</summary>
-    private async Task RefreshBuildsAsync()
+    private Task RefreshBuildsAsync() => _refresh = ReadBuildsAsync(++_reading);
+
+    private async Task ReadBuildsAsync(int reading)
     {
         try
         {
             var root = _build.Layout.Root;
-            (_journals, Interrupted) = await Task.Run(() =>
+            var (journals, interrupted, resumable) = await Task.Run(() =>
             {
                 var all = _build.Journals.List(root);
-                return (all, all.FirstOrDefault(j => j.State == BuildState.Running && !_build.Journals.IsRunning(j)));
+                return (all, all.FirstOrDefault(_build.Journals.IsInterrupted), _build.Journals.Resumable(all));
             });
+            if (reading != _reading)
+            {
+                await _refresh;
+                return;
+            }
+
+            (_journals, Interrupted, _stopped) = (journals, interrupted, ReferenceEquals(resumable, interrupted) ? null : resumable);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -313,7 +337,7 @@ public sealed partial class ApplyViewModel
         var logs = _journals.SelectMany(j => j.Logs).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Builds =
         [
-            .. _journals.Where(j => j.State != BuildState.Running).Select(j => new BuildRow(j.Updated, j.Preset, ReportText.State(j.State), StateOf(j.State), FinishText.Duration(TimeSpan.FromSeconds(j.Seconds)), j.Logs.LastOrDefault(), j.Report, j))
+            .. _journals.Where(j => j.State != BuildState.Running).Select(j => new BuildRow(j.Updated, j.Preset, ReportText.State(j.State), StateOf(j.State), FinishText.Duration(TimeSpan.FromSeconds(j.Seconds)), j.Logs.LastOrDefault(), j.Report, j) { CanResume = ReferenceEquals(j, _stopped) })
                 .Concat(History.Where(h => h.LogFile is null || !logs.Contains(h.LogFile)).Select(h => new BuildRow(h.StartedAt, h.Title, h.StateText, h.State, h.DurationText, h.LogFile, null, null)))
                 .OrderByDescending(r => r.Date),
         ];

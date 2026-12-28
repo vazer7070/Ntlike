@@ -25,6 +25,10 @@ public sealed record PublishFogDriversAction(FogDriverKit Kit, FogSshSettings Ss
 
     public override IReadOnlyList<HostedSecret> CommandSecrets => Ssh.Secrets(Secrets);
 
+    public override IEnumerable<string?> Definition => [.. base.Definition, Kit.FosScript(), Kit.InstallScript(), .. Kit.Models.SelectMany(m => m.Excluded)];
+
+    public override IEnumerable<string> Reads => Kit.Models.Select(m => m.Source);
+
     /// <summary>Clé du serveur, compte, dossier inscriptible et place.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

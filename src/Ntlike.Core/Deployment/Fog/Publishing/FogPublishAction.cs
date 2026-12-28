@@ -1,5 +1,6 @@
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Registration;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -24,6 +25,17 @@ public sealed record FogPublishAction : HostedAction
     public override string Command => "fog publish";
 
     public override IReadOnlyList<HostedSecret> CommandSecrets => _job.Secrets is FogResolvedSecrets known ? known.Used : [];
+
+    public override IEnumerable<string?> Definition =>
+    [
+        .. base.Definition,
+        StepFingerprint.Describe(_job.Preset.Deployment.Fog),
+        StepFingerprint.Describe(_job.Preset.Domain),
+        StepFingerprint.Describe(new { _job.Preset.Unattend.ComputerNameIgnoredAddresses, _job.Preset.Unattend.ComputerNameFallback }),
+        .. _job.Snapins.SelectMany(s => s.Definition),
+    ];
+
+    public override IEnumerable<string> Reads => _job.Snapins.SelectMany(s => s.Reads);
 
     /// <summary>Connexion, compte, droits d'écriture, session web si elle sert, groupe de stockage et place.</summary>
     public override Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken) =>
@@ -89,6 +101,9 @@ internal sealed class FogPublishJob(Preset preset, FogPublishInputs inputs, ISec
     public FogPublishInputs Inputs { get; } = inputs;
 
     public ISecretResolver Secrets { get; } = secrets;
+
+    /// <summary>Snapins envoyés.</summary>
+    public IReadOnlyList<FogSnapinPackage> Snapins { get; init; } = [];
 }
 
 /// <summary>Secrets résolus pendant la planification, gardés en mémoire pour l'exécution.</summary>

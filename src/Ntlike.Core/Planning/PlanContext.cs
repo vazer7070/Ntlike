@@ -164,6 +164,10 @@ public sealed class PlanContext
         SourceKind = request.ResolveSourceKind();
         Timestamp = request.Timestamp ?? DateTimeOffset.Now;
         Identity = BuildIdentity.For(preset.Name, Timestamp, layout.Root);
+        if (request.BuildId is { Length: > 0 } id)
+        {
+            Identity = Identity with { Id = id };
+        }
 
         switch (SourceKind)
         {

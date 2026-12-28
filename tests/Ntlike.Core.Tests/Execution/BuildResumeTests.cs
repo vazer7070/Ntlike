@@ -1,7 +1,10 @@
 using System.Text.Json;
+using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Xunit.Abstractions;
 
@@ -27,6 +30,8 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         public bool HasExtraStep { get; init; }
 
         public string Iso { get; init; } = "sortie.iso";
+
+        public bool IsWinReOptional { get; init; }
     }
 
     public static TheoryData<bool, bool, bool> Cuts => new() { { false, false, false }, { false, false, true }, { true, false, false }, { true, true, true } };
@@ -105,7 +110,7 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
     {
         var (_, resume) = await Stop(new Choices(), "paquets-suite");
 
-        Assert.Equal("mount", Name(resume));
+        Assert.Equal("mount.verify", Name(resume));
         Assert.Contains("DISM suite", resume.Reason);
         Assert.Contains(resume.Recovery, a => a is RunProcessAction { Arguments: var text } && text.Contains("/Discard", StringComparison.Ordinal));
     }
@@ -114,7 +119,7 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
     public async Task A_resume_point_keeps_the_long_steps()
     {
         var (world, resume) = await Stop(new Choices { Commits = true }, "paquets-suite");
-        Assert.Equal("mount", Name(resume));
+        Assert.Equal("mount.verify", Name(resume));
         Assert.True(resume.Journal.Steps.Single(s => s.Id.Contains(":paquets:", StringComparison.Ordinal) && s.Id.StartsWith("install#1", StringComparison.Ordinal)).IsFinished);
         world.Commands.Clear();
         await Run(world, Plan(new Choices { Commits = true }), resume);
@@ -155,7 +160,7 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         var (world, _) = await Stop(new Choices(), "fichiers");
         var changed = new Choices { FirstPackage = "autre.msu" };
         var resume = await Analyze(world, Plan(changed));
-        Assert.Equal("mount", Name(resume!));
+        Assert.Equal("mount.verify", Name(resume!));
         Assert.Equal([new ResumeChange(ResumeChangeKind.Changed, "Étape paquets"), new ResumeChange(ResumeChangeKind.Changed, "Étape paquets")], resume!.Changes);
         await Run(world, Plan(changed), resume);
         var whole = Create();
@@ -234,6 +239,243 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         Assert.Null(Journals(world).Resumable(Root));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_image_its_rollback_left_mounted_is_not_forgotten(bool abandons)
+    {
+        var world = Create();
+        world.Failing.Add("re.msu");
+        world.Failing.Add("/Discard");
+        var plan = Plan(new Choices());
+        await Run(world, plan, null);
+        Assert.Equal(2, world.Mounts.Count);
+        var journal = Journals(world).Interrupted(Root)!;
+        Assert.Equal(BuildState.Failed, journal.State);
+        Assert.Equal([Root + @"\Mount\Install", Root + @"\Mount\WinRE"], journal.OpenScopes.Select(s => s.MountDirectory));
+
+        // Encore occupée : elle reste à abandonner ou à reprendre.
+        var executor = new PlanExecutor(world, world, world.Dism) { DelayAsync = (_, _) => Task.CompletedTask };
+        if (abandons)
+        {
+            Assert.False((await Journals(world).AbandonAsync(journal, executor, DefaultToolLocator.Instance)).Success);
+            Assert.NotNull(Journals(world).Interrupted(Root));
+        }
+
+        world.Failing.Clear();
+        if (abandons)
+        {
+            Assert.True((await Journals(world).AbandonAsync(journal, executor, DefaultToolLocator.Instance)).Success);
+            Assert.Null(Journals(world).Interrupted(Root));
+            Assert.Empty(world.Mounts);
+            return;
+        }
+
+        var result = await Run(world, plan, await Analyze(world, plan));
+        Assert.True(result.Success, result.Error);
+        Assert.Empty(world.Mounts);
+        Assert.Null(Journals(world).Interrupted(Root));
+        var whole = Create();
+        await Run(whole, plan, null);
+        Assert.Equal(Results(whole), Results(world));
+    }
+
+    [Theory]
+    [InlineData(false, "reprise")]
+    [InlineData(true, "reprise")]
+    [InlineData(false, "étape")]
+    [InlineData(true, "abandon")]
+    public async Task The_image_someone_else_mounted_meanwhile_is_never_touched(bool isInterrupted, string how)
+    {
+        const string mount = Root + @"\Mount\Install";
+        var plan = Plan(new Choices());
+        InterruptedWorld world;
+        if (isInterrupted)
+        {
+            (world, _) = await Stop(new Choices(), "fichiers");
+            world.Mounts.Remove(mount);
+            world.Files.Delete(mount, recurse: true);
+        }
+        else
+        {
+            world = Create();
+            world.Failing.Add("suite.msu");
+            await Run(world, plan, null);
+            world.Failing.Clear();
+        }
+
+        world.Mounts[mount] = new Ntlike.Core.Imaging.MountedImageInfo { MountDir = mount, ImageFile = @"D:\perso.wim", Index = 1, Status = "Ok" };
+        world.Files.AddFile(mount + @"\travail.txt", "non enregistré");
+        switch (how)
+        {
+            case "abandon":
+                var journal = Journals(world).Interrupted(Root)!;
+                await Journals(world).AbandonAsync(journal, new PlanExecutor(world, world, world.Dism), DefaultToolLocator.Instance);
+                break;
+            case "reprise":
+                var result = await Run(world, plan, await Analyze(world, plan));
+                Assert.Contains(":mount.verify:", result.FailedStepId, StringComparison.Ordinal);
+                break;
+            default:
+                var opening = plan.Steps.First(s => s.OpensScope is not null).Id;
+                await new PlanExecutor(world, world, world.Dism).ExecuteAsync(plan, new ExecutionOptions { StartAtStepId = opening });
+                break;
+        }
+
+        Assert.Equal(@"D:\perso.wim", world.Mounts[mount].ImageFile);
+        Assert.Equal("non enregistré", world.Files.ReadAllText(mount + @"\travail.txt"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cut_while_a_scope_is_left_out_leaves_it_out(bool isMissing)
+    {
+        // Winre.wim absent, ou son montage facultatif en échec : ses étapes sont écartées une à une.
+        InterruptedWorld Start()
+        {
+            var world = Create(hasWinRe: !isMissing);
+            if (!isMissing)
+            {
+                world.Failing.Add(@"/Mount-Image /ImageFile:""C:\NTLike\Temp\re");
+            }
+
+            return world;
+        }
+
+        var plan = Plan(new Choices { IsWinReOptional = true });
+        var whole = Start();
+        Assert.True((await Run(whole, plan, null)).Completed);
+        for (var cut = 1; cut <= whole.Writes; cut++)
+        {
+            var world = Start();
+            world.DieAt(cut);
+            await Run(world, plan, null);
+            world.Revive();
+            var result = await Run(world, plan, await Analyze(world, plan));
+            Assert.True(result.Completed, $"Coupure {cut} : {result.Error}");
+            Assert.True(Results(whole).SequenceEqual(Results(world)), $"Coupure {cut}");
+        }
+    }
+
+    [Theory]
+    [InlineData("export.wim", "export")]
+    [InlineData("assembler", "iso")]
+    [InlineData("suite.msu", "paquets-suite")]
+    public async Task A_step_that_stopped_the_build_is_done_again(string command, string step)
+    {
+        var world = Create();
+        world.Failing.Add(command);
+        Assert.False((await Run(world, Plan(new Choices()), null)).Completed);
+        var journal = Journals(world).Resumable(Root)!;
+        Assert.Contains($":{step}:", journal.Steps[journal.StoppedStep].Id, StringComparison.Ordinal);
+        Assert.Contains("en échec", journal.StopText, StringComparison.Ordinal);
+
+        world.Failing.Clear();
+        var result = await Run(world, Plan(new Choices()), await Analyze(world, Plan(new Choices())));
+
+        Assert.True(result.Success, result.Error);
+        var whole = Create();
+        await Run(whole, Plan(new Choices()), null);
+        Assert.Equal(Results(whole), Results(world));
+    }
+
+    [Theory]
+    [InlineData("assembler", "iso", false)]
+    [InlineData("suite.msu", "paquets-suite", true)]
+    [InlineData("pilote.inf", "pilotes", true)]
+    public async Task A_failure_written_just_before_the_cut_is_done_again(string command, string step, bool isMounted)
+    {
+        // Coupée entre l'inscription de l'échec et le retour arrière ; ou journal d'avant, qui gardait l'échec d'une construction arrêtée.
+        var world = Create();
+        world.Failing.Add(command);
+        var plan = Plan(new Choices());
+        var index = plan.Steps.FindIndex(s => s.Id.Contains($":{step}:", StringComparison.Ordinal));
+        for (var cut = 1; Read()?.Steps[index].State != JournalStepState.Failed; cut++)
+        {
+            world = Create();
+            world.Failing.Add(command);
+            world.DieAt(cut);
+            await Run(world, plan, null);
+            world.Revive();
+        }
+
+        Assert.Equal(isMounted, world.Mounts.Count > 0);
+        world.Failing.Clear();
+        var resume = await Analyze(world, plan);
+        Assert.False(resume!.Journal.Steps[index].IsFinished);
+        var result = await Run(world, plan, resume);
+
+        Assert.True(result.Success, result.Error);
+        var whole = Create();
+        await Run(whole, plan, null);
+        Assert.Equal(Results(whole), Results(world));
+
+        BuildJournal? Read() => Journals(world).List(Root).FirstOrDefault();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Starting_at_a_step_keeps_what_the_build_had_done(bool isCorrected)
+    {
+        // Un pilote refusé, puis l'ISO refaite seule : les pilotes manquent toujours.
+        var world = Create();
+        world.Failing.Add("pilote.inf");
+        var plan = Plan(new Choices());
+        await Run(world, plan, null);
+        var before = Journals(world).List(Root).Single();
+        Assert.Equal(BuildState.CompletedWithErrors, before.State);
+        var step = plan.Steps.Single(s => s.Id.Contains(isCorrected ? ":support:" : ":iso:", StringComparison.Ordinal)).Id;
+        if (isCorrected)
+        {
+            world.Failing.Clear();
+        }
+
+        var journal = BuildJournal.StartingAt(plan, step, before);
+        var result = await new PlanExecutor(world, world, world.Dism).ExecuteAsync(plan, new ExecutionOptions { StartAtStepId = step, Journal = journal, LogFile = Root + @"\Logs\deux.log" });
+
+        Assert.True(result.Completed, result.Error);
+        var after = Journals(world).List(Root).Single();
+        if (isCorrected)
+        {
+            Assert.Equal(BuildState.Succeeded, after.State);
+            return;
+        }
+
+        Assert.False(result.Success);
+        Assert.Equal((BuildState.CompletedWithErrors, before.Id), (after.State, after.Id));
+        Assert.Equal(before.Steps.Select(s => (s.Id, s.State, s.Error, s.Report.Count)), after.Steps.Select(s => (s.Id, s.State, s.Error, s.Report.Count)));
+        Assert.Single(after.Resumed);
+        Assert.Contains(Root + @"\Logs\deux.log", after.Logs);
+        Assert.Contains("échec", world.Files.ReadAllText(after.Report!), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Starting_after_an_image_that_was_never_saved_does_not_count_its_steps()
+    {
+        var (world, _) = await Stop(new Choices(), "fichiers");
+        var plan = Plan(new Choices());
+        var earlier = Journals(world).Interrupted(Root)!;
+
+        var journal = BuildJournal.StartingAt(plan, plan.Steps[^1].Id, earlier);
+
+        Assert.Equal(["support", "mount.verify"], journal.Steps.Where(s => s.IsFinished).Select(s => s.Id.Split(':')[1]));
+    }
+
+    [Fact]
+    public async Task A_corrected_step_after_a_failure_does_not_start_everything_again()
+    {
+        var world = Create();
+        world.Failing.Add("sortie.iso");
+        await Run(world, Plan(new Choices()), null);
+
+        var resume = await Analyze(world, Plan(new Choices { Iso = "autre.iso" }));
+
+        Assert.Equal("iso", Name(resume!));
+        Assert.Equal(0, resume!.RedoneSteps);
+    }
+
     [Fact]
     public async Task Abandon_leaves_nothing_mounted()
     {
@@ -271,6 +513,54 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
 
         Assert.Equal(StepFingerprint.Of(Step("S3cret!"), masker), StepFingerprint.Of(Step("Autre1!"), new SecretMasker(["Autre1!"])));
         Assert.NotEqual(StepFingerprint.Of(TestPlans.Step("x", new WriteTextFileAction(@"C:\a", "1"))), StepFingerprint.Of(TestPlans.Step("x", new WriteTextFileAction(@"C:\a", "2"))));
+    }
+
+    /// <summary>Ce qui change un snapin, une commande, un dossier ou une image change son étape ; un secret, jamais.</summary>
+    [Fact]
+    public void What_changes_the_result_of_a_step_changes_its_fingerprint()
+    {
+        static Preset Create(Action<Preset>? change = null)
+        {
+            var preset = new Preset
+            {
+                Name = "Poste",
+                Settings = { OemFolder = @"D:\p\oem", Appearance = new AppearanceOptions { Wallpaper = @"D:\p\fond.jpg" }, DefaultAppAssociations = @"D:\p\associations.xml" },
+                Commands = [new BuildCommandItem { Name = "Avant", Stage = BuildStage.BeforeBuild, Kind = BuildCommandKind.PowerShell, Path = @"D:\p\etape.ps1" }],
+                PostSetup = { Software = [new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Exe, Source = @"D:\p\7z.exe", Arguments = "/S", SecretArguments = new SecretValue { Data = "S3cret!" } }] },
+                Deployment = { Fog = { Enabled = true, GenerateSnapins = true, ServerUrl = "http://fog", ApiToken = new SecretValue { Data = "J3ton!" }, Publish = { Enabled = true, UploadSnapins = true } } },
+            };
+            change?.Invoke(preset);
+            return preset;
+        }
+
+        static BuildPlan Build(Preset preset)
+        {
+            var request = TestSupport.TestContexts.IsoRequest(1);
+            request.Timestamp = Date;
+            return new PlanBuilder().Build(preset, request);
+        }
+
+        var plan = Build(Create());
+        List<string> Changed(Action<Preset> change)
+        {
+            var other = Build(Create(change));
+            Assert.Equal(plan.Steps.Select(s => s.Id), other.Steps.Select(s => s.Id));
+            return [.. plan.Steps.Zip(other.Steps).Where(p => StepFingerprint.Of(p.First) != StepFingerprint.Of(p.Second)).Select(p => StepFingerprint.Name(p.First.Id))];
+        }
+
+        var snapin = plan.Steps.Single(s => s.Actions.OfType<FogSnapinPackAction>().Any());
+        Assert.Contains(StepFingerprint.Name(snapin.Id), Changed(p => p.PostSetup.Software[0].Arguments = "/AUTRE"));
+        Assert.Contains(StepFingerprint.Name(snapin.Id), Changed(p => p.PostSetup.Software[0].Detection = new SoftwareDetection { Kind = DetectionKind.File, Path = @"C:\7z.exe" }));
+        Assert.Contains("global:fog-publish", Changed(p => p.Deployment.Fog.StorageGroupId = 3));
+        Assert.Empty(Changed(p =>
+        {
+            p.PostSetup.Software[0].SecretArguments!.Data = "Autre1!";
+            p.Deployment.Fog.ApiToken!.Data = "Autre2!";
+        }));
+
+        Assert.Equal([@"D:\p\7z.exe"], StepFingerprint.Inputs(snapin, plan.Layout));
+        var inputs = plan.Steps.SelectMany(s => StepFingerprint.Inputs(s, plan.Layout)).ToHashSet();
+        Assert.Superset(new HashSet<string> { @"D:\p\etape.ps1", @"D:\p\oem", @"D:\p\fond.jpg", @"D:\p\associations.xml" }, inputs);
     }
 
     private static string Name(BuildResume resume) => resume.Journal.Steps[resume.NextStep].Id.Split(':')[1];
@@ -345,16 +635,16 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         }
     }
 
-    private static string Image(string mark) => JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>>
+    private static string Image(string mark, bool hasWinRe = true) => JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>>
     {
-        [1] = new() { ["système.txt"] = mark, ["Winre.wim"] = JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>> { [1] = new() { ["re.txt"] = "re" } }) },
+        [1] = !hasWinRe ? new() { ["système.txt"] = mark } : new() { ["système.txt"] = mark, ["Winre.wim"] = JsonSerializer.Serialize(new Dictionary<int, Dictionary<string, string>> { [1] = new() { ["re.txt"] = "re" } }) },
         [2] = new() { ["système.txt"] = "deux" },
     });
 
-    private static InterruptedWorld Create()
+    private static InterruptedWorld Create(bool hasWinRe = true)
     {
         var world = new InterruptedWorld();
-        world.Files.AddFile(Source + @"\setup.exe", "setup").AddFile(Source + @"\sources\install.wim", Image("un")).AddDirectory(Root + @"\Temp");
+        world.Files.AddFile(Source + @"\setup.exe", "setup").AddFile(Source + @"\sources\install.wim", Image("un", hasWinRe)).AddDirectory(Root + @"\Temp");
         return world;
     }
 
@@ -388,7 +678,7 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         foreach (var index in new[] { 1, 2 })
         {
             var (scope, mount) = ($"install#{index}", Root + @"\Mount\Install");
-            Add(scope, "mount.verify", [new CreateDirectoryAction(mount)], phase: PlanPhase.Mount);
+            Add(scope, "mount.verify", [new CreateDirectoryAction(mount), new RunProcessAction("outil.exe", "vérifier " + mount)], phase: PlanPhase.Mount);
             Add(scope, "mount", [Dism($"/Mount-Image /ImageFile:\"{Wim}\" /Index:{index} /MountDir:\"{mount}\"")], opens: new ScopeOpen(scope, Rollback(mount)) { MountDirectory = mount, ImageFile = Wim }, phase: PlanPhase.Mount);
             if (choices.HasExtraStep)
             {
@@ -407,7 +697,7 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
             {
                 var (re, work) = (Root + @"\Mount\WinRE", Root + @"\Temp\re\winre.wim");
                 Add("winre#1", "mount", [new CreateDirectoryAction(re), new RunProcessAction("outil.exe", $"copier {mount}\\Winre.wim {work}"), Dism($"/Mount-Image /ImageFile:\"{work}\" /Index:1 /MountDir:\"{re}\"")],
-                    opens: new ScopeOpen("winre#1", [.. Rollback(re), new DeletePathAction(Root + @"\Temp\re")]) { MountDirectory = re, ImageFile = work }, phase: PlanPhase.Mount);
+                    opens: new ScopeOpen("winre#1", [.. Rollback(re), new DeletePathAction(Root + @"\Temp\re")]) { MountDirectory = re, ImageFile = work, RequiredFile = mount + @"\Winre.wim" }, phase: PlanPhase.Mount, policy: choices.IsWinReOptional ? FailurePolicy.Continue : FailurePolicy.Abort);
                 Add("winre#1", "winre-paquets", [Dism($"/Image:\"{re}\" /Add-Package /PackagePath:re.msu")]);
                 Add("winre#1", "winre-fichier", [new WriteTextFileAction(re + @"\note.txt", "re")]);
                 Add("winre#1", "unmount", [Dism($"/Unmount-Image /MountDir:\"{re}\" /Commit"), new RunProcessAction("outil.exe", $"copier {work} {mount}\\Winre.wim")], closes: new ScopeClose("winre#1"), phase: PlanPhase.Unmount);

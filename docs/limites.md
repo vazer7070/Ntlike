@@ -138,7 +138,7 @@ Essais du 22 au 28 décembre 2026.
 | Arch | Pas de version figée ni de mises à jour de sécurité seules. La signature du système modifié est remplacée par une somme de contrôle. |
 | Disque Linux ouvert comme source | En xfs, btrfs, LVM ou LUKS, son contenu n'est lu qu'à la construction. |
 | Téléchargement Linux | La somme de contrôle est vérifiée, pas la signature OpenPGP de sa liste. |
-| Reprise | Le preset doit être enregistré. Un mot de passe changé entre-temps n'est pas détecté. Une image perdue pendant son enregistrement est refaite depuis la source, ou depuis le point de reprise. |
+| Reprise | Le preset doit être enregistré. Un mot de passe changé entre-temps n'est pas détecté. Une image perdue pendant son enregistrement est refaite depuis la source, ou depuis le point de reprise. Si l'enregistrement échoue après l'écriture du fichier, les étapes sont refaites sur l'image déjà modifiée. |
 | Reprise d'une image Linux | Les étapes du système sont refaites depuis la source ; seule une construction coupée à sa fermeture est gardée. |
 | Rapport d'une image Linux | Pas d'inventaire avant et après : il dit seulement ce que les étapes ont fait. |
 | Fonction protégée | Garde ce que NTLike connaît et les dépendances déclarées par Windows ; un logiciel peut avoir d'autres besoins. Sans image ouverte, les services requis et leurs fichiers ne sont connus qu'à la construction. |

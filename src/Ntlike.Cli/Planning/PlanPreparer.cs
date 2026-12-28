@@ -102,8 +102,8 @@ internal sealed record PlanPreparationOptions(SecretMode Secrets, bool InspectSo
     /// <summary>Packs de pilotes des constructeurs (<c>drivers.packs</c>, modèles de FOG) : sans réseau, cherchés, ou téléchargés.</summary>
     public OnlineUpdateMode DriverPacks { get; init; } = OnlineUpdateMode.Offline;
 
-    /// <summary>Date du plan ; null = maintenant. Une reprise garde celle de la construction interrompue.</summary>
-    public DateTimeOffset? Timestamp { get; init; }
+    /// <summary>Construction que le plan continue ; null = une nouvelle.</summary>
+    public BuildJournal? Continued { get; init; }
 }
 
 /// <summary>
@@ -142,7 +142,8 @@ internal sealed class PlanPreparer(
         var notes = new List<string>();
         var request = settings.ToRequest();
         request.WorkspaceRoot = HostPaths.Workspace(settings.Workspace, loaded.Preset, host.IsWindows);
-        request.Timestamp = options.Timestamp ?? host.Now;
+        request.Timestamp = host.Now;
+        options.Continued?.Continue(request);
         request.BuildsOnWindows = options.ForScript ? null : HostPaths.ReadsWindowsPaths(host.IsWindows);
         if (loaded.Preset.System == PresetSystem.Linux)
         {

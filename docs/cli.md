@@ -460,7 +460,7 @@ secrets. `details` n'est présent qu'avec `--commands`.
 
 Construit l'image, après confirmation. Après un échec, les images sont démontées sans enregistrer et la commande de reprise
 est affichée. Une seule construction à la fois par ordinateur (code 9). Si l'espace de travail contient une construction
-interrompue (programme fermé, coupure de courant), la commande est refusée (code 2) sans `--resume` ni `--restart`.
+interrompue (programme fermé, coupure de courant, image restée montée), la commande est refusée (code 2) sans `--resume` ni `--restart`.
 
 | Option | Description |
 |---|---|
@@ -489,6 +489,8 @@ ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\
 repart de la première étape à faire. Si le preset, un de ses fichiers ou l'image montée a changé, il repart avant ce changement
 et dit combien d'étapes finies sont refaites. Un secret changé n'est pas détecté. Le journal et le rapport de chaque
 construction sont dans le dossier `Constructions` de l'espace de travail.
+
+`--start-at` continue la dernière construction de ce preset et de cette source : son rapport garde les étapes d'avant, avec leurs échecs.
 
 ### `ntlike export-script`
 
@@ -604,7 +606,7 @@ Format 1 de `<preset>.rapport.json` ; une propriété ajoutée ne change pas ce 
 | `state`, `error`, `started`, `ended`, `seconds` | Résultat, raison d'un échec, dates et temps passé. |
 | `resumed`, `savedSeconds` | Nombre de reprises ; temps épargné par les étapes gardées et winre.wim. |
 | `source`, `outputs` | Fichiers : `label`, `name`, `bytes`, `sha256`. |
-| `editions`, `logs` | Éditions ou systèmes ; journaux texte. |
+| `editions`, `logs` | Éditions ou systèmes ; journaux texte, relatifs au dossier du rapport (nom seul sur un autre disque). |
 | `sections` | `id`, `title` et `entries` : `section`, `status`, `name`, `detail`, `image`, `stepId`. |
 | `sections[].entries[].status` | `done`, `removed`, `added`, `changed`, `kept` (gardé par une protection), `returned` (retiré puis revenu), `notFound`, `refused` (`detail` dit pourquoi), `failed`, `notRun` ou `info`. |
 | `images` | Une par édition : `name`, `bytesBefore`, `bytesAfter`, `differences` (`kind`, `status`, `name`, `before`, `after`) et `content`, son inventaire à la fermeture. |

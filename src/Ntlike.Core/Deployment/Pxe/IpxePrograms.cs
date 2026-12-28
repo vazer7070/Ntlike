@@ -89,6 +89,10 @@ public sealed record CollectIpxeProgramsAction(IReadOnlyList<IpxeFile> Files, st
 
     public override IReadOnlyList<string> Details => [Source ?? "FOG " + IpxePrograms.Version, .. Files.Where(f => !f.IsOptional).Select(f => f.Path)];
 
+    public override IEnumerable<string?> Definition => [.. base.Definition, .. Files.Where(f => f.IsOptional).Select(f => f.Path)];
+
+    public override IEnumerable<string> Reads => Source is null ? [] : [Source.Trim()];
+
     public override bool HasChecks => false;
 
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)

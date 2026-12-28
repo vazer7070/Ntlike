@@ -223,7 +223,8 @@ par `DependOnService` compris :
 services de fonctionnalités désactivées.
 
 `protections-verify` compare l'image avec son contenu d'origine et écrit `Logs\protections-<index>.json` (`ProtectionReport.Read`). Il signale,
-sans arrêter la construction. Ce que l'image n'avait pas au départ n'est pas une perte. Les fichiers des services protégés sont contrôlés
+sans arrêter la construction. Ce que l'image n'avait pas au départ n'est pas une perte. Le contenu d'origine reste dans
+`Constructions\<id>\protections-<index>.json` : une reprise refait la comparaison avec lui. Les fichiers des services protégés sont contrôlés
 aussi, et ce que seule l'image a fait conserver est nommé (`RequestedRemovals`).
 
 ### Dépendances

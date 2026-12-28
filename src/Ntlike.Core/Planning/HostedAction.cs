@@ -67,6 +67,9 @@ public abstract record HostedAction : PlanAction
     /// </summary>
     public virtual IEnumerable<string?> Definition => [Summary, .. Details, Command, CommandOptions];
 
+    /// <summary>Fichiers et dossiers de l'ordinateur que l'opération lit : s'ils changent, une reprise refait l'étape.</summary>
+    public virtual IEnumerable<string> Reads => [];
+
     /// <summary>L'opération n'a de sens que dans NTLike (<see cref="Command"/> est null) : un script exporté le dit et continue.</summary>
     public virtual bool IsProgramOnly => false;
 

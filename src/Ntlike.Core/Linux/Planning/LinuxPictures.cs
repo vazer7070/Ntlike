@@ -48,6 +48,10 @@ public sealed record LinuxPictureAction(string Source, string Target, int MaxWid
 
     public override bool HasChecks => false;
 
+    public override IEnumerable<string?> Definition => [.. base.Definition, $"{MaxWidth}x{MaxHeight} {OnlyPng}"];
+
+    public override IEnumerable<string> Reads => [Source];
+
     /// <summary>Copie simple : l'étape de l'image convertit alors elle-même ce qu'il faut, avec un programme du système.</summary>
     internal string Bash => $"mkdir -p -- \"$(dirname -- {LinuxShell.HostPath(Target)})\"; cp -- {LinuxShell.HostPath(Source)} {LinuxShell.HostPath(Target)}";
 

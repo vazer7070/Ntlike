@@ -365,7 +365,7 @@ public sealed partial class LinuxNetworkModule : LinuxModule
         return url.Length == 0 || url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url;
     }
 
-    private static string HideUser(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.UserInfo.Length > 0 ? url.Replace(uri.UserInfo + "@", "•••@", StringComparison.Ordinal) : url;
+    internal static string HideUser(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.UserInfo.Length > 0 ? url.Replace(uri.UserInfo + "@", "•••@", StringComparison.Ordinal) : url;
 
     private static void CheckInterface(LinuxCheckContext context, LinuxNetworkOptions network, LinuxInterface item, int index)
     {

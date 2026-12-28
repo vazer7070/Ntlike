@@ -50,6 +50,9 @@ public sealed record SoftwareDownload
     /// <summary>Le contenu ne peut pas changer d'une construction à l'autre : il est gardé.</summary>
     public bool IsPinned => Url is not null ? Sha256 is not null : Version is not null;
 
+    /// <summary>Ce qui change le contenu récupéré, sans la partie masquée de l'adresse.</summary>
+    internal IEnumerable<string?> Definition => [Origin, Directory, FileName, Sha256, Version, Architecture.ToString(), MachineScope.ToString(), OverrideArguments, CustomArguments];
+
     /// <summary>Ce qui est récupéré, en quelques mots.</summary>
     public string Origin => Url is not null ? DisplayUrl ?? "(adresse masquée)" : "winget : " + PackageId + (Version is null ? string.Empty : " " + Version);
 }

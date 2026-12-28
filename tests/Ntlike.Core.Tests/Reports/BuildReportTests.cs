@@ -69,6 +69,72 @@ public sealed partial class BuildReportTests
         }
     }
 
+    /// <summary>Le rapport est écrit deux fois : dans le dossier de la construction, et à côté de l'ISO.</summary>
+    [Theory]
+    [InlineData(@"C:\NTLike\Output\poste.iso", "../Logs/a%20b.log")]
+    [InlineData(@"C:\NTLike\poste.iso", "Logs/a%20b.log")]
+    [InlineData(@"c:\Images\2026\poste.iso", "../../NTLike/Logs/a%20b.log")]
+    [InlineData(@"D:\Images\poste.iso", null)]
+    [InlineData(@"\\serveur\images\poste.iso", null)]
+    public void The_links_to_the_logs_lead_to_them(string iso, string? link)
+    {
+        var files = new InMemoryFileSystem();
+        var journal = Journal(Step("iso"));
+        journal.Outputs = [new JournalOutput("ISO", iso, 1)];
+        journal.Logs.Add(@"C:\NTLike\Logs\a b.log");
+        var plan = new BuildPlan { Layout = new WorkspaceLayout(@"C:\NTLike"), PresetName = "Poste" };
+
+        var beside = files.ReadAllText(BuildReportWriter.Write(files, plan, journal));
+
+        Assert.Contains("href=\"../../Logs/a%20b.log\"", files.ReadAllText(WinPath.Combine(journal.Folder, BuildReportWriter.HtmlName)), StringComparison.Ordinal);
+        Assert.Contains("a b.log", beside, StringComparison.Ordinal);
+        Assert.Equal(link is null ? [] : [link], Regex.Matches(beside, "href=\"([^\"]*)\"").Select(m => m.Groups[1].Value));
+    }
+
+    [Fact]
+    public void A_log_kept_in_a_personal_folder_is_only_named()
+    {
+        var files = new InMemoryFileSystem();
+        var journal = Journal(Step("iso"));
+        journal.Outputs = [new JournalOutput("ISO", @"C:\Images\poste.iso", 1)];
+        journal.Logs.Add(@"C:\Users\m.dupont\Journaux\2026.log");
+
+        var beside = files.ReadAllText(BuildReportWriter.Write(files, new BuildPlan { Layout = new WorkspaceLayout(@"C:\NTLike"), PresetName = "Poste" }, journal));
+
+        Assert.Contains("2026.log", beside, StringComparison.Ordinal);
+        Assert.DoesNotContain("dupont", beside, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"Copie de C:\Users\Jean Dupont\Images\fond.jpg : accès refusé", @"Copie de C:\Users\…\Images\fond.jpg : accès refusé")]
+    [InlineData(@"C:\Users\Jean d'Arc\a.txt", @"C:\Users\…\a.txt")]
+    [InlineData(@"Dossier 'C:\Users\Jean Dupont' absent", @"Dossier 'C:\Users\…' absent")]
+    [InlineData(@"C:\Users\m.dupont introuvable, voir D:\journal", @"C:\Users\… introuvable, voir D:\journal")]
+    [InlineData("/home/marie dupont/iso et /srv/iso", "/home/…/iso et /srv/iso")]
+    [InlineData("/home/marie et /srv/iso", "/home/… et /srv/iso")]
+    [InlineData("C:\\Users\\marie\nautre ligne\\x", "C:\\Users\\…\nautre ligne\\x")]
+    [InlineData(@"C:\Users\Public\Desktop\a.lnk", @"C:\Users\Public\Desktop\a.lnk")]
+    public void An_account_with_a_space_is_hidden_whole(string text, string expected) => Assert.Equal(expected, BuildReport.Anonymous(text));
+
+    /// <summary>L'image finale a une autre version que celle qui a été retirée : c'est la sienne qui est dite.</summary>
+    [Fact]
+    public void A_returned_app_has_the_version_of_the_final_image()
+    {
+        var after = Snapshot(1, "Microsoft.ZuneMusic", "Microsoft.Sans");
+        (after.Apps["Microsoft.ZuneMusic"], after.Apps["Microsoft.Sans"]) = ("11.2511.8.0", string.Empty);
+        var journal = Journal(Step(
+            "apps",
+            new("components", ReportStatus.Removed, "Microsoft.ZuneMusic_11.2502.2.0_neutral_~_8wekyb3d8bbwe"),
+            new("components", ReportStatus.Removed, "Microsoft.Sans_1.0.0.0_neutral_~_8wekyb3d8bbwe"),
+            new("components", ReportStatus.Removed, "Microsoft.Partie_1.0.0.0_neutral_~_8wekyb3d8bbwe")));
+
+        var entries = BuildReport.From(journal, [ReportImages.Compare("Pro", null, after)]).Sections[0].Entries;
+
+        Assert.Equal(
+            [(ReportStatus.Returned, "Microsoft.ZuneMusic", "11.2511.8.0"), (ReportStatus.Returned, "Microsoft.Sans", null), (ReportStatus.Removed, "Microsoft.Partie_1.0.0.0_neutral_~_8wekyb3d8bbwe", null)],
+            entries.Select(e => (e.Status, e.Name, e.Detail)));
+    }
+
     [Fact]
     public void The_json_is_read_back()
     {

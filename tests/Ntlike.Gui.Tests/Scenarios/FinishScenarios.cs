@@ -86,6 +86,16 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             host.Get<ApplyViewModel>().SelectedTab = ApplyViewModel.HistoryTab;
         }),
 
+        // Construction en échec avant la fermeture de NTLike : elle se reprend depuis sa ligne.
+        new("reprise", static (host, _) =>
+        {
+            OpenIso(host);
+            AddBuild(host, BuildState.Failed, Start, "Mise à jour du poste standard des salles de formation du bâtiment nord");
+            AddBuild(host, BuildState.Succeeded, Start.AddDays(-1), "Poste standard");
+            AddBuild(host, BuildState.Cancelled, Start.AddDays(-2), "Poste standard");
+            host.Get<ApplyViewModel>().SelectedTab = ApplyViewModel.HistoryTab;
+        }),
+
         // Exécution arrêtée par les vérifications qui la précèdent.
         new("verifications", static (host, _) =>
         {

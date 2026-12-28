@@ -27,6 +27,8 @@ public sealed record SaveFogWindowsImageAction(string Disk, string Folder, int L
 
     public override string CommandOptions => "--no-send";
 
+    public override IEnumerable<string?> Definition => [.. base.Definition, Disk, Level.ToString(CultureInfo.InvariantCulture)];
+
     public override Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken) => new OpenLinuxSessionAction { Tools = Tools }.CheckAsync(context, cancellationToken);
 
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)

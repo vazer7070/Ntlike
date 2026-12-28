@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
@@ -48,7 +49,16 @@ public sealed record JournalFile(string Path, long Bytes, DateTimeOffset Modifie
 }
 
 /// <summary>Portée ouverte : ce qu'un arrêt brutal laisse derrière lui.</summary>
-public sealed record JournalScope(string Id, string StepId, string? MountDirectory = null, string? ImageFile = null);
+public sealed record JournalScope(string Id, string StepId, string? MountDirectory = null, string? ImageFile = null)
+{
+    /// <summary>L'image de la construction, montée dans son dossier ; null si le dossier n'a rien, ou l'image d'un autre.</summary>
+    internal MountedImageInfo? FindIn(IEnumerable<MountedImageInfo> mounted) => At(mounted) is { } image && (ImageFile is null || WinPath.EqualsPath(image.ImageFile, ImageFile)) ? image : null;
+
+    /// <summary>Une autre image occupe le dossier : elle n'est ni démontée ni effacée.</summary>
+    internal bool IsTaken(IEnumerable<MountedImageInfo> mounted) => At(mounted) is not null && FindIn(mounted) is null;
+
+    private MountedImageInfo? At(IEnumerable<MountedImageInfo> mounted) => mounted.FirstOrDefault(m => MountDirectory is not null && WinPath.EqualsPath(m.MountDir, MountDirectory));
+}
 
 /// <summary>Fichier produit par la construction.</summary>
 public sealed record JournalOutput(string Label, string Path, long Bytes, string? Sha256 = null);
@@ -163,6 +173,7 @@ public sealed class BuildJournal
     /// <summary>Image source, puis fichiers dont dépend toute la construction.</summary>
     public List<JournalFile> Sources { get; set; } = [];
 
+    /// <summary>Portées ouvertes ; pour une construction en échec ou annulée, celles que son retour arrière n'a pas pu fermer.</summary>
     public List<JournalScope> OpenScopes { get; set; } = [];
 
     /// <summary>Dossiers de travail présents à la dernière étape finie : s'il en manque un, tout est à refaire.</summary>
@@ -190,9 +201,27 @@ public sealed class BuildJournal
     [JsonIgnore]
     public int NextStep => Steps.FindIndex(s => !s.IsFinished);
 
-    /// <summary>Étape où la construction s'est arrêtée (index) : celle qui était commencée, sinon la première à faire.</summary>
+    /// <summary>
+    /// Étape à refaire (index) : elle était commencée, ou son échec est la dernière chose inscrite, donc rien ne dit que le plan ait continué
+    /// après elle ; -1 si la construction s'est arrêtée entre deux étapes.
+    /// </summary>
+    internal int CutStep
+    {
+        get
+        {
+            var last = Steps.FindLastIndex(s => s.State is not (JournalStepState.Pending or JournalStepState.NotRun));
+            return last >= 0 && Steps[last].State is JournalStepState.Running or JournalStepState.Failed && !Steps.Exists(IsStop) ? last : -1;
+        }
+    }
+
+    /// <summary>L'arrêt de la construction : l'étape est à refaire et garde son erreur.</summary>
+    private static bool IsStop(JournalStep step) => step is { State: JournalStepState.Pending, Error: not null };
+
+    /// <summary>Étape où la construction s'est arrêtée (index) : celle qui a échoué ou était commencée, sinon la première à faire.</summary>
     [JsonIgnore]
-    public int StoppedStep => Steps.FindIndex(s => s.State == JournalStepState.Running) is >= 0 and var running ? running : Math.Clamp(NextStep, 0, Math.Max(0, Steps.Count - 1));
+    public int StoppedStep => Steps.FindIndex(IsStop) is >= 0 and var stop ? stop
+        : CutStep is >= 0 and var cut ? cut
+        : NextStep is >= 0 and var next ? next : Math.Max(0, Steps.Count - 1);
 
     /// <summary>« Construction interrompue le 28/12/2026 14:05 à l'étape 23 sur 61 : Ajout des mises à jour ».</summary>
     [JsonIgnore]
@@ -209,6 +238,92 @@ public sealed class BuildJournal
     /// <summary>La construction n'est pas allée au bout et n'a pas été abandonnée.</summary>
     [JsonIgnore]
     public bool CanResume => State is BuildState.Running or BuildState.Failed or BuildState.Cancelled && Format <= CurrentFormat;
+
+    /// <summary>
+    /// Donne à une demande la date, l'identifiant et l'espace de travail de cette construction, pour en refaire le même plan même si le
+    /// dossier est écrit autrement.
+    /// </summary>
+    public void Continue(BuildRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        (request.Timestamp, request.BuildId) = (PlanDate, Id);
+        if (WinPath.HasDriveOrShare(Workspace) && WinPath.EqualsPath(new WorkspaceLayout(request.WorkspaceRoot).Root, Workspace))
+        {
+            request.WorkspaceRoot = Workspace;
+        }
+    }
+
+    /// <summary>Images que l'exécution précédente n'a pas pu démonter.</summary>
+    [JsonIgnore]
+    internal IReadOnlyList<JournalScope> Left { get; private set; } = [];
+
+    /// <summary>
+    /// Journal d'un plan commencé à une étape choisie (<see cref="ExecutionOptions.StartAtStepId"/>) : celles d'avant gardent ce que la
+    /// construction précédente en a fait, échecs compris, et leur empreinte d'alors.
+    /// </summary>
+    /// <param name="plan">Plan d'une construction.</param>
+    /// <param name="stepId">Première étape à faire.</param>
+    /// <param name="earlier">Construction dont les fichiers servent ; null si elle n'est pas connue.</param>
+    /// <param name="masker">Masque les secrets connus avant toute empreinte.</param>
+    public static BuildJournal StartingAt(BuildPlan plan, string stepId, BuildJournal? earlier, SecretMasker? masker = null)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(stepId);
+        var journal = For(plan, masker);
+        var start = PlanScopes.IndexOf(plan.Steps, stepId.Trim());
+        if (earlier is null or { State: BuildState.Abandoned } || earlier.Format > CurrentFormat || start < 0)
+        {
+            return journal;
+        }
+
+        start = PlanScopes.MountCheckOf(plan.Steps, start) is >= 0 and var check ? check : start;
+        var known = Named(earlier.Steps).ToDictionary(p => p.Key, p => p.Step, StringComparer.Ordinal);
+        foreach (var ((key, step), i) in Named(journal.Steps).ToList().Select(p => (p, journal.Steps.IndexOf(p.Step))).Where(p => p.Item2 < start))
+        {
+            if (known.TryGetValue(key, out var before) && (before.IsFinished || IsStop(before)))
+            {
+                journal.Steps[i] = new JournalStep
+                {
+                    Id = step.Id,
+                    Title = before.Title,
+                    Phase = step.Phase,
+                    Target = step.Target,
+                    Fingerprint = before.Fingerprint,
+                    State = before.IsFinished ? before.State : JournalStepState.Failed,
+                    Started = before.Started,
+                    Seconds = before.Seconds,
+                    Error = before.Error,
+                    Warnings = [.. before.Warnings],
+                    Report = [.. before.Report],
+                    Inputs = [.. before.Inputs],
+                };
+            }
+        }
+
+        if (earlier.OpenScopes is [var open, ..])
+        {
+            if (earlier.State != BuildState.Running)
+            {
+                journal.Left = earlier.OpenScopes;
+            }
+            else if (PlanScopes.IndexOf(plan.Steps, open.StepId) is >= 0 and var opening && opening < start && !PlanScopes.OpenScopesBefore(plan.Steps, start).Contains(plan.Steps[opening]))
+            {
+                // Image jamais enregistrée : ce qui y a été fait n'est nulle part.
+                BuildResume.Undo(journal, plan, opening);
+            }
+        }
+
+        journal.Logs.AddRange(earlier.Logs);
+        journal.Resumed.AddRange(earlier.Resumed);
+        (journal.Seconds, journal.KeptSeconds) = (earlier.Seconds, earlier.KeptSeconds);
+        journal.Sources = [.. journal.Sources.Select(s => earlier.Sources.FirstOrDefault(o => WinPath.EqualsPath(o.Path, s.Path)) ?? s)];
+        return journal;
+    }
+
+    /// <summary>Étapes avec un nom qui reste le même quand une autre s'ajoute au plan.</summary>
+    internal static IEnumerable<(string Key, JournalStep Step)> Named(IEnumerable<JournalStep> steps) => steps
+        .GroupBy(s => StepFingerprint.Name(s.Id), StringComparer.Ordinal)
+        .SelectMany(g => g.Select((s, i) => ($"{g.Key}#{i}", s)));
 
     /// <summary>Journal d'un plan qui n'a pas commencé.</summary>
     /// <param name="plan">Plan d'une construction (<see cref="BuildPlan.Contents"/> et <see cref="BuildPlan.Identity"/>).</param>

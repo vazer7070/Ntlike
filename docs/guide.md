@@ -324,8 +324,10 @@ choisie. **Script** exporte la même construction en PowerShell, à lancer sur u
 
 - **Construction interrompue** (fermeture, panne, coupure) : la page la montre en haut. **Reprendre** continue à la dernière étape sûre ; **Abandonner**
   démonte les images sans les enregistrer et efface les fichiers temporaires.
-- **Rapport** : `<preset>.rapport.html`, à côté du résultat, dit ce qui a été demandé et ce qui a été fait. **Historique** garde les constructions ;
-  `ntlike report compare` en compare deux.
+- **Construction en échec ou annulée** : la dernière a **Reprendre** sur sa ligne de l'**Historique**, même après la fermeture de NTLike. L'étape en échec
+  est refaite.
+- **Rapport** : `<preset>.rapport.html`, à côté du résultat, dit ce qui a été demandé et ce qui a été fait, avant et après une reprise. **Historique** garde les
+  constructions ; `ntlike report compare` en compare deux.
 - **Point de reprise** : l'image est enregistrée après les mises à jour. Quelques minutes de plus par édition, et rien à refaire avant ce point si la
   suite échoue.
 

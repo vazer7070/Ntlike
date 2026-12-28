@@ -24,6 +24,8 @@ public sealed record DownloadSoftwareAction(SoftwareDownload Download, string Bu
         $"--item {Download.Index + 1} --dir {CommandLine.QuoteAlways(Download.Directory)}")
         + (Download.Architecture == ImageArchitecture.Unknown ? string.Empty : " --architecture " + ImageArchitectures.Tag(Download.Architecture));
 
+    public override IEnumerable<string?> Definition => [.. base.Definition, .. Download.Definition];
+
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);

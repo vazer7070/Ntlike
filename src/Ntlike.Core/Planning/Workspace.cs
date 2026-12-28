@@ -68,6 +68,9 @@ public sealed class BuildRequest
     /// <summary>Date utilisée dans les noms générés ; null = maintenant (fixer pour des sorties reproductibles).</summary>
     public DateTimeOffset? Timestamp { get; set; }
 
+    /// <summary>Identifiant de la construction continuée ; null = donné par la date et l'espace de travail.</summary>
+    public string? BuildId { get; set; }
+
     /// <summary>
     /// Traite Winre.wim séparément pour chaque édition (plus long). Par défaut, il est traité une seule fois, avec la
     /// première des éditions de même version, architecture et langue, puis recopié dans les autres ; une édition dont le
@@ -101,7 +104,8 @@ public sealed class WorkspaceLayout
     public WorkspaceLayout(string root)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
-        Root = WinPath.TrimTrailingSeparator(WinPath.Normalize(root));
+        var path = WinPath.TrimTrailingSeparator(WinPath.Normalize(root));
+        Root = path.Split(WinPath.Separator).Any(p => p is "." or "..") ? WinPath.ComparisonPath(path) : path;
     }
 
     public string Root { get; }

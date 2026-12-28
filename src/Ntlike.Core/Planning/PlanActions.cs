@@ -58,6 +58,9 @@ public sealed record PowerShellAction(string Script) : PlanAction
 
     public bool AllowFailure { get; init; }
 
+    /// <summary>Fichiers et dossiers de l'ordinateur que le script lit : s'ils changent, une reprise refait l'étape.</summary>
+    public IReadOnlyList<string> Reads { get; init; } = [];
+
     /// <summary>Sortie du script à analyser pour la progression (ex. <see cref="ProcessOutputKind.Dism"/> si le script lance dism.exe).</summary>
     public ProcessOutputKind OutputKind { get; init; } = ProcessOutputKind.Plain;
 }

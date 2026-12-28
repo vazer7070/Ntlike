@@ -62,6 +62,9 @@ public sealed class BuildResume
     /// <summary>Actions à exécuter avant la première étape : remontage, démontage sans enregistrer, nettoyage.</summary>
     public IReadOnlyList<PlanAction> Recovery { get; private init; } = [];
 
+    /// <summary>Portées que <see cref="Recovery"/> démonte.</summary>
+    internal IReadOnlyList<JournalScope> Closed { get; private init; } = [];
+
     /// <summary>Compare une construction interrompue au plan d'aujourd'hui et à l'état de l'ordinateur ; ne modifie rien.</summary>
     /// <param name="old">Construction à reprendre.</param>
     /// <param name="plan">Plan refait avec la date de la construction (<see cref="BuildJournal.PlanDate"/>).</param>
@@ -89,11 +92,15 @@ public sealed class BuildResume
     }
 
     /// <summary>Plan qui rend l'ordinateur propre après une construction interrompue : ruches, images montées, session Linux, fichiers temporaires.</summary>
-    public static BuildPlan AbandonPlan(BuildJournal journal, IToolLocator tools)
+    /// <param name="journal">Construction à abandonner.</param>
+    /// <param name="tools">Emplacement de dism.exe.</param>
+    /// <param name="mounted">Images montées, si elles sont connues : celle d'un autre n'est pas touchée.</param>
+    public static BuildPlan AbandonPlan(BuildJournal journal, IToolLocator tools, IReadOnlyList<MountedImageInfo>? mounted = null)
     {
         ArgumentNullException.ThrowIfNull(journal);
         ArgumentNullException.ThrowIfNull(tools);
         var layout = new WorkspaceLayout(journal.Workspace);
+        var scopes = journal.OpenScopes.Where(s => s.MountDirectory is not null && !s.IsTaken(mounted ?? [])).ToList();
         var actions = new List<PlanAction>();
         if (journal.System == PresetSystem.Linux)
         {
@@ -102,13 +109,13 @@ public sealed class BuildResume
         }
         else
         {
-            foreach (var scope in journal.OpenScopes.AsEnumerable().Reverse().Where(s => s.MountDirectory is not null))
+            foreach (var scope in scopes.AsEnumerable().Reverse())
             {
                 actions.AddRange(Discard(tools, layout, scope.MountDirectory!));
             }
 
             actions.Add(DismCommand.Create(tools, layout, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM") with { AllowFailure = true });
-            actions.AddRange(journal.OpenScopes.Where(s => s.MountDirectory is not null && WinPath.IsUnder(s.MountDirectory, layout.MountDirectory)).Select(s => Empty(s.MountDirectory!)));
+            actions.AddRange(scopes.Where(s => WinPath.IsUnder(s.MountDirectory!, layout.MountDirectory)).Select(s => Empty(s.MountDirectory!)));
         }
 
         actions.AddRange([new DeletePathAction(layout.TempDirectory) { Description = "Fichiers temporaires" }, new DeletePathAction(layout.ScratchDirectory) { Description = "Fichiers temporaires de DISM" }]);
@@ -161,21 +168,35 @@ public sealed class BuildResume
     {
         private readonly List<ResumeChange> _changes = [];
         private readonly List<PlanAction> _recovery = [];
+        private readonly List<JournalScope> _closed = [];
+
+        /// <summary>Portées que la construction croyait ouvertes ; aucune après un retour arrière.</summary>
+        private List<JournalScope> _open = old.OpenScopes;
         private List<MountedImageInfo> _mounted = [];
         private string? _reason;
+
+        /// <summary>Étape à refaire : coupée, ou en échec au moment de l'arrêt ; -1 si la construction s'est arrêtée entre deux étapes.</summary>
+        private int _cut = -1;
 
         /// <summary>DISM enregistrait l'image, maintenant perdue : son fichier a, ou non, reçu les modifications.</summary>
         private bool _wasSaving;
 
         public async Task<BuildResume> RunAsync(CancellationToken cancellationToken)
         {
-            var finished = old.Steps.Count(s => s.IsFinished);
-            var stopped = old.Steps.FindIndex(s => s.State == JournalStepState.Running);
+            if (old.State != BuildState.Running)
+            {
+                _open = [];
+            }
+
+            _cut = FindCut();
+            var stopped = _cut;
+            var finished = Enumerable.Range(0, old.Steps.Count).Count(WasFinished);
             var changed = CompareSteps(stopped);
             journal.Logs.AddRange(old.Logs);
             journal.Resumed.AddRange(old.Resumed);
             (journal.Seconds, journal.KeptSeconds) = (old.Seconds, old.KeptSeconds);
             journal.Sources = [.. journal.Sources.Select(s => old.Sources.FirstOrDefault(o => WinPath.EqualsPath(o.Path, s.Path)) ?? s)];
+            var isUnknown = false;
             if (old.OpenScopes.Count > 0 && plan.System == PresetSystem.Windows)
             {
                 try
@@ -185,7 +206,14 @@ public sealed class BuildResume
                 catch (Exception ex) when (ex is DismException or InvalidOperationException or IOException or PlatformNotSupportedException)
                 {
                     // État inconnu : les images sont considérées comme perdues.
+                    isUnknown = true;
                 }
+            }
+
+            if (old.State != BuildState.Running)
+            {
+                // Ce que le retour arrière n'a pas pu démonter ; ses étapes sont déjà à refaire.
+                Close([.. old.OpenScopes.Where(s => isUnknown || Mounted(s) is not null)]);
             }
 
             if (SourceProblem() is { } problem)
@@ -205,16 +233,47 @@ public sealed class BuildResume
             journal.Steps.Where(s => s.State == JournalStepState.Running).ToList().ForEach(s => s.Reset());
             await CheckImageAsync(cancellationToken).ConfigureAwait(false);
             var kept = journal.Steps.Count(s => s.IsFinished);
+            for (var i = 0; i < plan.Steps.Count; i++)
+            {
+                if (!journal.Steps[i].IsFinished && PlanScopes.MountCheckOf(plan.Steps, i) is >= 0 and var check)
+                {
+                    // Depuis, le dossier de montage a pu être occupé.
+                    journal.Steps[check].Reset();
+                }
+            }
+
             return new BuildResume(journal)
             {
                 Stopped = stopped >= 0 ? (stopped + 1, old.Steps[stopped].Title) : null,
                 Changes = _changes,
                 Recovery = _recovery,
+                Closed = _closed,
                 RedoneSteps = Math.Max(0, finished - kept),
                 Reason = kept < finished ? _reason : null,
                 KeepsModifiedSource = kept == 0 && finished > 0 && journal.ModifiesSource,
             };
         }
+
+        /// <summary>L'étape à refaire ; une portée sans objet dont l'arrêt a empêché d'écarter toutes les étapes est à examiner de nouveau.</summary>
+        private int FindCut()
+        {
+            if (old.CutStep is >= 0 and var cut)
+            {
+                return cut;
+            }
+
+            return old.NextStep is > 0 and var next && next < plan.Steps.Count
+                && PlanScopes.OpenScopesBefore(plan.Steps, next).Select(s => plan.Steps.IndexOf(s)).Where(i => old.Steps[i].State == JournalStepState.NotRun && _open.TrueForAll(o => o.StepId != old.Steps[i].Id)).ToList() is [var opening, ..]
+                ? opening : -1;
+        }
+
+        /// <summary>État d'une étape de l'ancien journal : celle qui est à refaire compte comme commencée, celles qui la suivent comme à faire.</summary>
+        private JournalStepState StateOf(int index) => _cut < 0 || index < _cut ? old.Steps[index].State : index == _cut ? JournalStepState.Running : JournalStepState.Pending;
+
+        private bool WasFinished(int index) => StateOf(index) is not (JournalStepState.Pending or JournalStepState.Running);
+
+        /// <summary>L'étape a été coupée ; après un échec, au contraire, rien ne permet de la croire finie.</summary>
+        private bool WasRunning(int index) => old.Steps[index].State == JournalStepState.Running;
 
         /// <summary>
         /// Reprend l'état des étapes de même rang et de même définition, jusqu'à la première différence, dont l'index est rendu ; null si
@@ -222,8 +281,8 @@ public sealed class BuildResume
         /// </summary>
         private int? CompareSteps(int stopped)
         {
-            var known = Named(old.Steps).ToDictionary(p => p.Key, p => p.Step, StringComparer.Ordinal);
-            var now = Named(journal.Steps).ToList();
+            var known = BuildJournal.Named(old.Steps).ToDictionary(p => p.Key, p => p.Step, StringComparer.Ordinal);
+            var now = BuildJournal.Named(journal.Steps).ToList();
             foreach (var (key, step) in now)
             {
                 if (!known.Remove(key, out var before))
@@ -237,7 +296,7 @@ public sealed class BuildResume
             }
 
             _changes.AddRange(known.Values.Select(s => new ResumeChange(ResumeChangeKind.Removed, Label(s))));
-            var last = Math.Max(stopped, old.Steps.FindLastIndex(s => s.IsFinished));
+            var last = Enumerable.Range(0, old.Steps.Count).LastOrDefault(i => i == stopped || WasFinished(i), -1);
             for (var i = 0; i <= last; i++)
             {
                 var before = old.Steps[i];
@@ -247,7 +306,7 @@ public sealed class BuildResume
                     return i;
                 }
 
-                if (before.IsFinished && before.Inputs.Where(f => files.GetStamp(f.Path) != f.Stamp).ToList() is { Count: > 0 } moved)
+                if (WasFinished(i) && before.Inputs.Where(f => files.GetStamp(f.Path) != f.Stamp).ToList() is { Count: > 0 } moved)
                 {
                     _changes.AddRange(moved.Select(f => new ResumeChange(ResumeChangeKind.File, f.Path)));
                     CopyFinished(i);
@@ -271,14 +330,15 @@ public sealed class BuildResume
             void Copy(int i)
             {
                 var (source, target) = (old.Steps[i], journal.Steps[i]);
-                (target.State, target.Started, target.Seconds, target.Error) = (source.State, source.Started, source.Seconds, source.Error);
+                if (StateOf(i) == JournalStepState.Pending)
+                {
+                    return;
+                }
+
+                (target.State, target.Started, target.Seconds, target.Error) = (StateOf(i), source.Started, source.Seconds, source.Error);
                 (target.Warnings, target.Report, target.Inputs) = ([.. source.Warnings], [.. source.Report], [.. source.Inputs]);
             }
         }
-
-        private static IEnumerable<(string Key, JournalStep Step)> Named(IEnumerable<JournalStep> steps) => steps
-            .GroupBy(s => StepFingerprint.Name(s.Id), StringComparer.Ordinal)
-            .SelectMany(g => g.Select((s, i) => ($"{g.Key}#{i}", s)));
 
         private static string Label(JournalStep step) => step.Target is null || step.Title.Contains(step.Target, StringComparison.Ordinal) ? step.Title : $"{step.Title} ({step.Target})";
 
@@ -305,7 +365,7 @@ public sealed class BuildResume
         {
             const string reason = "Des étapes déjà faites ont changé.";
             var openings = PlanScopes.OpenScopesBefore(plan.Steps, index);
-            var still = openings.Count(s => old.OpenScopes.Any(o => o.StepId == s.Id && o.Id == s.OpensScope!.ScopeId));
+            var still = openings.Count(s => _open.Any(o => o.StepId == s.Id && o.Id == s.OpensScope!.ScopeId));
             if (still > 0)
             {
                 var opening = plan.Steps.IndexOf(openings[still - 1]);
@@ -345,7 +405,7 @@ public sealed class BuildResume
         /// <summary>Rien de fait n'a changé : garde ce qui est encore debout.</summary>
         private void Continue(int stopped, int? changed)
         {
-            if (old.OpenScopes.Count == 0)
+            if (_open.Count == 0)
             {
                 if (stopped >= 0 && changed is null && plan.Steps[stopped].Proof is { } proof && !files.FileExists(proof.Gone) && files.FileExists(proof.Present))
                 {
@@ -355,23 +415,23 @@ public sealed class BuildResume
                 return;
             }
 
-            var openings = old.OpenScopes.Select(s => PlanScopes.IndexOf(plan.Steps, s.StepId)).ToList();
+            var openings = _open.Select(s => PlanScopes.IndexOf(plan.Steps, s.StepId)).ToList();
             var step = stopped >= 0 && stopped < plan.Steps.Count ? plan.Steps[stopped] : null;
-            if (plan.System == PresetSystem.Linux && step?.ClosesScope is not null && changed is null)
+            if (plan.System == PresetSystem.Linux && step?.ClosesScope is not null && changed is null && WasRunning(stopped))
             {
                 // La session s'est fermée avec le programme qui la tenait.
                 journal.Steps[stopped].State = JournalStepState.Succeeded;
                 return;
             }
 
-            var lost = old.OpenScopes.FindIndex(s => !IsMounted(s));
-            var inner = old.OpenScopes.Count - 1;
+            var lost = _open.FindIndex(s => !IsMounted(s));
+            var inner = _open.Count - 1;
             if (lost < 0)
             {
-                lost = old.OpenScopes.Count;
+                lost = _open.Count;
             }
 
-            if (lost == inner && step?.ClosesScope is { } closed && closed.ScopeId == old.OpenScopes[inner].Id && step.Actions.Count == 1 && changed is null && IsReleased(old.OpenScopes[inner]))
+            if (lost == inner && step?.ClosesScope is { } closed && closed.ScopeId == _open[inner].Id && step.Actions.Count == 1 && changed is null && WasRunning(stopped) && IsReleased(_open[inner]))
             {
                 // DISM retire le montage en dernier : l'image est enregistrée, seule l'inscription au journal manque.
                 journal.Steps[stopped].State = JournalStepState.Succeeded;
@@ -379,7 +439,7 @@ public sealed class BuildResume
                 return;
             }
 
-            _wasSaving = lost == inner && (step?.Commits?.ScopeId ?? step?.ClosesScope?.ScopeId) == old.OpenScopes[inner].Id;
+            _wasSaving = lost == inner && (step?.Commits?.ScopeId ?? step?.ClosesScope?.ScopeId) == _open[inner].Id;
             if (step is not null && (changed is not null || !CanRepeat(step)))
             {
                 _reason = $"L'étape coupée ne peut pas être refaite sur place : {step.Title}.";
@@ -388,7 +448,7 @@ public sealed class BuildResume
 
             if (lost > inner)
             {
-                Remount(old.OpenScopes.Count);
+                Remount(_open.Count);
                 return;
             }
 
@@ -404,7 +464,7 @@ public sealed class BuildResume
             Undo(journal, plan, openings[lost]);
         }
 
-        private MountedImageInfo? Mounted(JournalScope scope) => scope.MountDirectory is { } mount ? _mounted.FirstOrDefault(m => WinPath.EqualsPath(m.MountDir, mount)) : null;
+        private MountedImageInfo? Mounted(JournalScope scope) => scope.FindIn(_mounted);
 
         /// <summary>L'image est là, ou se remonte telle qu'elle était : c'est ce que dit DISM après un redémarrage.</summary>
         private bool IsMounted(JournalScope scope) => Mounted(scope) is { } image && (image.IsOk || image.NeedsRemount);
@@ -415,20 +475,22 @@ public sealed class BuildResume
         /// <summary>Rend accessibles les images gardées qui attendent d'être remontées.</summary>
         private void Remount(int count)
         {
-            foreach (var scope in old.OpenScopes.Take(count).Where(s => Mounted(s) is { NeedsRemount: true }))
+            foreach (var scope in _open.Take(count).Where(s => Mounted(s) is { NeedsRemount: true }))
             {
                 _recovery.Add(DismCommand.Create(tools, plan.Layout, DismArgs.RemountImage(scope.MountDirectory!), $"Remontage de {scope.MountDirectory}"));
             }
         }
 
         /// <summary>Annule les portées ouvertes, de la plus interne à celle d'index <paramref name="downTo"/>.</summary>
-        private void Close(int downTo)
+        private void Close(int downTo) => Close(_open.GetRange(downTo, _open.Count - downTo));
+
+        private void Close(List<JournalScope> scopes)
         {
-            for (var i = old.OpenScopes.Count - 1; i >= downTo; i--)
+            foreach (var scope in scopes.AsEnumerable().Reverse())
             {
-                var scope = old.OpenScopes[i];
-                if (scope.MountDirectory is { } mount)
+                if (scope.MountDirectory is { } mount && !scope.IsTaken(_mounted))
                 {
+                    _closed.Insert(0, scope);
                     _recovery.AddRange(Discard(tools, plan.Layout, mount).Skip(Mounted(scope) is { NeedsRemount: true } ? 0 : 1));
                     _recovery.Add(DismCommand.Create(tools, plan.Layout, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM") with { AllowFailure = true });
                     if (WinPath.IsUnder(mount, plan.Layout.MountDirectory))
