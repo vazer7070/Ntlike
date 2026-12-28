@@ -1,7 +1,7 @@
 using Ntlike.Core.Additions;
 using Ntlike.Core.Commands;
 using Ntlike.Core.Components;
-using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Components.System;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Dism;
@@ -54,7 +54,8 @@ public sealed class PlanBuilder
         }
 
         var issues = PresetValidator.Validate(preset, validationContext);
-        preset = BundleExpansion.Apply(preset);
+        var removals = EffectiveRemovals.Of(preset);
+        preset = removals.Preset;
 
         var layout = new WorkspaceLayout(request.WorkspaceRoot);
         var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools, _inputs);
@@ -99,15 +100,30 @@ public sealed class PlanBuilder
             Add(ImageSnapshotPlanner.Before(context));
             Add(ImagePlanner.SetEdition(context));
             target = context.Target!;
+            Add(VerifyProtectionsAction.ReadSource(context));
             Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
             Add(RegistryPlanner.UnhidePackages(context));
             Add(ComponentPlanner.RemoveComponents(context));
+
+            // Un paquet ajouté peut ramener ce qui vient d'être retiré.
+            var added = plan.Steps.Count;
             Add(UpdatePlanner.IntegrateUpdates(context));
+            if (plan.Steps.Count > added)
+            {
+                Add(ComponentPlanner.RemoveReturnedFeatures(context));
+            }
+
             Add(ComponentPlanner.EnableFeatures(context));
+            if (plan.Steps.Count > added)
+            {
+                Add(ComponentPlanner.RemoveReturned(context));
+            }
+
             Add(DriverPlanner.AddDrivers(context));
             Add(SystemContentPlanner.Remove(context));
             Add(DriverPlanner.RemoveInboxDrivers(context));
             Add(ComponentPlanner.ProvisionApps(context));
+            Add(SystemContentPlanner.CleanApps(context));
             Add(ResumePointPlanner.Keep(context));
 
             // Winre.wim : traité une seule fois, puis recopié dans les éditions suivantes de même version.
@@ -127,6 +143,7 @@ public sealed class PlanBuilder
             Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
             Add(UpdatePlanner.Cleanup(context));
             Add(SystemContentPlanner.Finish(context));
+            Add(VerifyProtectionsAction.Verify(context, removals.Kept));
             Add(BuildIdentityPlanner.Apply(context));
             Add(ImageSnapshotPlanner.After(context));
             Add(ImagePlanner.Unmount(context));

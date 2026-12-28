@@ -540,6 +540,9 @@ function Write-NtlSummary {
     else {
         Write-NtlLine ([string]$script:NtlRemoved + ' élément retiré.')
     }
+    foreach ($line in @(Get-NtlKept -Set $Set)) {
+        Write-NtlLine $line
+    }
     $unmatched = @($Set['Remove'] | Where-Object { -not $Set['Used'].ContainsKey($_) })
     if ($unmatched.Count -gt 0) {
         Write-NtlLine ('Motifs sans correspondance : ' + ($unmatched -join ', ') + '.')

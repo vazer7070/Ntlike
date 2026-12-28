@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
@@ -20,7 +21,7 @@ namespace Ntlike.Core.Updates;
 /// Windows PE. La mise à jour dynamique du programme d'installation est développée dans <c>sources</c> du support.
 /// </para>
 /// </summary>
-public static class UpdatePlanner
+public static partial class UpdatePlanner
 {
     /// <summary>Code de sortie de DISM pour 0x8007007E (module introuvable), toléré à l'ajout d'un paquet combiné à WinRE ou WinPE.</summary>
     public const int CombinedPackageModuleNotFound = unchecked((int)0x8007007E);
@@ -65,6 +66,41 @@ public static class UpdatePlanner
     /// </summary>
     internal static IEnumerable<PlanStep> DeferredSteps(PlanContext context) =>
         context.Target?.Kind == ImageTargetKind.Install ? Render(context, UpdateTiming.AfterFeatures) : [];
+
+    /// <summary>
+    /// Motifs des paquets et des capacités que le preset ajoute lui-même, par leur nom de fichier
+    /// (<c>Microsoft-Windows-LanguageFeatures-Basic-fr-fr-Package~31bf…~amd64~~.cab</c>) ou leur identité de capacité
+    /// (<c>Language.Basic~~~fr-FR~0.0.1.0</c>) : une capacité est un paquet, et inversement.
+    /// </summary>
+    internal static (IReadOnlyList<string> Packages, IReadOnlyList<string> Capabilities) RequestedPackages(PlanContext context)
+    {
+        var packages = new List<string>();
+        var capabilities = new List<string>();
+        foreach (var name in UpdateScheduler.Compute(context).Operations.SelectMany(o => o.Files).Select(f => f.FileName).Where(n => n.Contains('~')))
+        {
+            var identity = name[..name.IndexOf('~', StringComparison.Ordinal)];
+            packages.Add(identity + "~*");
+            var capability = identity.EndsWith("-Package", StringComparison.OrdinalIgnoreCase) ? identity[..^"-Package".Length] : identity;
+            var language = LanguagePackage().Match(capability);
+            capabilities.Add(language.Success
+                ? $"Language.{language.Groups[1].Value}~~~{language.Groups[2].Value}~*"
+                : capability.Replace("-FoD", string.Empty, StringComparison.OrdinalIgnoreCase).Replace('-', '.') + "~*");
+        }
+
+        foreach (var identity in ComponentPlanner.RequestedCapabilities(context.Preset))
+        {
+            var parts = identity.Split('~');
+            capabilities.Add(parts[0] + "~*" + (parts.Length > 3 && parts[3].Length > 0 ? parts[3] + "*" : string.Empty));
+            packages.Add(parts[0].StartsWith("Language.", StringComparison.OrdinalIgnoreCase) && parts.Length > 3
+                ? $"*LanguageFeatures-{parts[0]["Language.".Length..]}-{parts[3]}-*"
+                : $"*{parts[0].Replace('.', '-')}-*");
+        }
+
+        return (packages.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), capabilities.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
+    [GeneratedRegex(@"-LanguageFeatures-(\w+)-(\w+-\w+(?:-\w+)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LanguagePackage();
 
     private static List<PlanStep> Render(PlanContext context, UpdateTiming timing)
     {

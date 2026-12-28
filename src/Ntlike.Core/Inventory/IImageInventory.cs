@@ -31,6 +31,12 @@ public interface IImageInventory
     /// </summary>
     Task<string?> ResolveTextAsync(string imageRoot, string text, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
 
+    /// <summary>
+    /// Ce que l'image dit elle-même des besoins de ses éléments : services, programmes des tâches, manifestes des applications et des
+    /// paquets. Lecture longue, à garder tant que l'image ne change pas.
+    /// </summary>
+    Task<ImageDependencyFacts> ReadDependenciesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult(new ImageDependencyFacts());
+
     /// <summary>Ruches présentes dans l'image et leur état.</summary>
     Task<IReadOnlyList<ImageHiveInfo>> GetHivesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageHiveInfo>>([]);
 }

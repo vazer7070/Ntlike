@@ -39,11 +39,14 @@
                       <ColumnDefinition Width="26" />
                       <ColumnDefinition Width="130" />
                       <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <CheckBox IsChecked="{Binding IsIncluded}" IsEnabled="{Binding CanKeep}" Style="{StaticResource RowCheckBox}" HorizontalAlignment="Left"
                               AutomationProperties.Name="{Binding Text}" />
                     <TextBlock Grid.Column="1" Text="{Binding Type}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Text="{Binding Text}" Style="{StaticResource MonoCell}" ToolTip="{Binding Text}" />
+                    <TextBlock Grid.Column="3" Text="{Binding Note}" Style="{StaticResource CaptionText}" Foreground="{StaticResource SuccessBrush}"
+                               VerticalAlignment="Center" Margin="8,0,0,0" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -66,7 +69,7 @@
                 Padding="0" Margin="0,0,0,10" AutomationProperties.Name="Type de composant">
       <TabControl.ItemContainerStyle>
         <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
-          <Setter Property="Padding" Value="10,8" />
+          <Setter Property="Padding" Value="7,8" />
         </Style>
       </TabControl.ItemContainerStyle>
     </TabControl>
@@ -81,19 +84,27 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <TextBlock Text="{Binding LevelNote, Converter={StaticResource FrenchSpacing}}" ToolTip="{Binding LevelDetail}" Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+                 Visibility="{Binding LevelNote, Converter={StaticResource NullToVisibility}}" />
     </StackPanel>
 
     <!-- Motifs -->
     <ContentControl Grid.Row="2" Content="{Binding Patterns}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
                     Visibility="{Binding SelectedTab.IsPatterns, Converter={StaticResource BoolToVisibility}}" />
 
+    <ContentControl Grid.Row="2" Content="{Binding Protections}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                    Visibility="{Binding SelectedTab.IsProtections, Converter={StaticResource BoolToVisibility}}" />
+
     <!-- Éléments -->
-    <DockPanel Grid.Row="2" Visibility="{Binding SelectedTab.IsPatterns, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+    <DockPanel Grid.Row="2" Visibility="{Binding SelectedTab.IsList, Converter={StaticResource BoolToVisibility}}">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
         <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
                 Command="{Binding ReloadCommand}" ToolTip="Actualiser" AutomationProperties.Name="Actualiser" />
         <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
                   SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
+        <ComboBox DockPanel.Dock="Right" Width="200" Margin="8,0,0,0" ItemsSource="{Binding Levels}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                  SelectedValue="{Binding Level}" infra:ComboBoxWheel.PassThrough="True" ToolTip="Retraits proposés et faits"
+                  AutomationProperties.Name="Niveau de retrait" />
         <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher"
                  AutomationProperties.Name="Rechercher" />
       </DockPanel>
@@ -107,10 +118,16 @@
           <Button Content="Retirer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
         </StackPanel>
         <TextBlock DockPanel.Dock="Left" Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" />
-        <TextBlock Text="{Binding RemovedSize, StringFormat=' — {0}', Converter={StaticResource BytesToSize}}" Style="{StaticResource CaptionText}"
-                   VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+        <TextBlock DockPanel.Dock="Left" Text="{Binding RemovedSize, StringFormat=' — {0}', Converter={StaticResource BytesToSize}}" Style="{StaticResource CaptionText}"
+                   VerticalAlignment="Center" TextWrapping="NoWrap"
                    Visibility="{Binding RemovedSize, Converter={StaticResource NullToVisibility}}" />
+        <TextBlock Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="16,0,0,0"
+                   Visibility="{Binding SelectionSummary, Converter={StaticResource NullToVisibility}}">
+          <Run Text="{Binding SelectionSummary, Mode=OneWay}" /><Run Text="{Binding SelectionSize, Mode=OneWay, StringFormat=' — {0}', Converter={StaticResource BytesToSize}}" />
+        </TextBlock>
       </DockPanel>
+
+      <ContentControl DockPanel.Dock="Bottom" Content="{Binding Links}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
       <Grid>
         <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" IsReadOnly="True" RowDetailsTemplate="{StaticResource DetailsTemplate}"
@@ -173,7 +190,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Choix" Width="1.5*" MinWidth="110" Binding="{Binding Choice, Mode=OneWay}">
+            <DataGridTextColumn Header="Choix" Width="1.8*" MinWidth="110" Binding="{Binding Choice, Mode=OneWay}">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
                   <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
@@ -199,13 +216,16 @@
           <CheckBox Content="Supprimer les fichiers des fonctionnalités désactivées" IsChecked="{Binding RemoveFeaturePayload}" />
           <ContentPresenter Content="{Binding PayloadRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal">
+        <CheckBox Content="Retirer les anciennes versions des applications" IsChecked="{Binding CleanApps}" />
+        <StackPanel Orientation="Horizontal" Visibility="{Binding AllowsPackages, Converter={StaticResource BoolToVisibility}}">
           <CheckBox Content="Rendre supprimables les paquets masqués" IsChecked="{Binding UnhidePackages}" />
           <ContentPresenter Content="{Binding UnhideRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
+          <TextBlock Text="{Binding UnhideNote}" Style="{StaticResource CaptionText}" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal">
+        <StackPanel Orientation="Horizontal" Visibility="{Binding AllowsPackages, Converter={StaticResource BoolToVisibility}}">
           <CheckBox Content="Réduire le magasin de composants (plus de mises à jour)" IsChecked="{Binding TrimComponentStore}" />
           <ContentPresenter Content="{Binding TrimRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
+          <TextBlock Text="{Binding TrimNote}" Style="{StaticResource CaptionText}" Foreground="{StaticResource SuccessBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
         </StackPanel>
       </StackPanel>
     </Expander>

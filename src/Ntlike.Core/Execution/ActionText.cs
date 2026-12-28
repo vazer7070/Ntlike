@@ -33,6 +33,7 @@ internal static class ActionText
         UnhidePackagesAction unhide => $"Rendre supprimables les paquets CBS de la ruche {unhide.SoftwareMountKey}",
         DisableFeaturesAction features => $"Désactiver les fonctionnalités correspondant à : {Patterns(features.Patterns)}"
                                           + (features.RemovePayload ? " (avec suppression de la charge utile)" : string.Empty),
+        DismPatternAction { Returned: true } dynamic => $"Supprimer ce qui est revenu parmi les {DismPatternMatcher.KindLabel(dynamic)}",
         DismPatternAction dynamic => $"Supprimer les {DismPatternMatcher.KindLabel(dynamic)} correspondant à : {Patterns(dynamic.Patterns)}",
         HostedAction hosted => OneLine(hosted.Summary),
         _ => action.GetType().Name,

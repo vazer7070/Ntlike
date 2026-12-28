@@ -33,6 +33,12 @@ public abstract record HostedAction : PlanAction
     /// <summary>Faux si <see cref="Command"/> ne demande jamais de confirmation : elle n'a alors pas d'option <c>--yes</c>.</summary>
     public virtual bool AsksConfirmation => true;
 
+    /// <summary>
+    /// Vrai si un échec de <see cref="Command"/> dans un script exporté (ou l'absence de ntlike.exe) n'est qu'un avertissement. Pendant une
+    /// exécution par NTLike, l'action elle-même le signale par <see cref="IHostedActionContext.Warn"/>.
+    /// </summary>
+    public virtual bool AllowFailure => false;
+
     /// <summary>Vrai si l'opération emploie ce secret en clair ; permet de ne lire que les secrets utiles.</summary>
     public virtual bool UsesSecret(string value) => false;
 

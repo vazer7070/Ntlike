@@ -1,5 +1,5 @@
 # Paquets CBS désignés par les motifs : Visibility = 1 et suppression de Owners, pour que DISM accepte de les retirer.
-$set = New-NtlPatternSet -Patterns $patterns
+$set = New-NtlPatternSet -Patterns $patterns -Protected $protected
 $key = $software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'
 if (-not [Ntlike.Offline.Registry]::Exists($key)) {
     throw 'Liste des paquets introuvable dans le registre de l''image.'

@@ -36,6 +36,12 @@ public sealed record ImageServiceInfo(string Name)
     /// <summary>Services ou pilotes requis (<c>DependOnService</c>).</summary>
     public IReadOnlyList<string> Dependencies { get; init; } = [];
 
+    /// <summary>Groupes dont un service au moins doit démarrer avant (<c>DependOnGroup</c>).</summary>
+    public IReadOnlyList<string> GroupDependencies { get; init; } = [];
+
+    /// <summary>Pilotes (.inf) qui installent ce service (<c>Owners</c>).</summary>
+    public IReadOnlyList<string> Owners { get; init; } = [];
+
     /// <summary>Démarré ou arrêté par des déclencheurs (<c>TriggerInfo</c>).</summary>
     public bool HasTriggers { get; init; }
 }

@@ -143,6 +143,27 @@ public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
             return hives;
         });
 
+    /// <inheritdoc />
+    /// <remarks>Une ruche ou un manifeste illisible n'empêche pas la lecture du reste.</remarks>
+    public async Task<ImageDependencyFacts> ReadDependenciesAsync(string imageRoot, CancellationToken cancellationToken = default)
+    {
+        var services = await TryAsync(GetServicesAsync(imageRoot, cancellationToken)).ConfigureAwait(false);
+        var tasks = await TryAsync(GetTasksAsync(imageRoot, cancellationToken)).ConfigureAwait(false);
+        return await Run(imageRoot, cancellationToken, image => new DependencyFactsReader(image.Files, image.Hives).Read(services, tasks, cancellationToken)).ConfigureAwait(false);
+
+        static async Task<IReadOnlyList<T>> TryAsync<T>(Task<IReadOnlyList<T>> reading)
+        {
+            try
+            {
+                return await reading.ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return [];
+            }
+        }
+    }
+
     private static ImageServiceInfo? ReadService(RegistryHiveKey key, IndirectStringResolver texts)
     {
         // Une clé sans type (compteurs de performance de .NET, paramètres orphelins) n'est pas un service.
@@ -171,6 +192,8 @@ public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
             Account = key.GetString("ObjectName"),
             Group = key.GetString("Group") is { Length: > 0 } group ? group : null,
             Dependencies = key.GetValue("DependOnService")?.AsStrings() ?? [],
+            GroupDependencies = key.GetValue("DependOnGroup")?.AsStrings() ?? [],
+            Owners = key.GetValue("Owners")?.AsStrings() ?? [],
             HasTriggers = key.OpenSubKey("TriggerInfo") is { SubKeyCount: > 0 },
         };
     }

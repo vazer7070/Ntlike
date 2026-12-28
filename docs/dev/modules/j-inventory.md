@@ -15,6 +15,7 @@ pour les ruches ; il fonctionne aussi sous Linux, sur un dossier qui contient le
 | `ImageFileTree.cs` | Fichiers de l'image : casse indifférente, liens jamais suivis, chemins qui sortent de l'image refusés. |
 | `IndirectStringResolver.cs`, `PeStringTable.cs` | Textes désignés par une ressource (`@x.dll,-100`, `@x.inf,%nom%`). |
 | `ScheduledTaskReader.cs`, `SystemAppReader.cs`, `DriverStoreReader.cs` | Tâches, applications système, pilotes. |
+| `ImageDependencyFacts.cs`, `DependencyFactsReader.cs` | Faits dont `DependencyGraph` tire les liens. |
 
 Tests : `tests/Ntlike.Core.Tests/Inventory/**` (`HiveBuilder` et `PeBuilder` écrivent les fichiers lus).
 
@@ -32,6 +33,7 @@ le retour, rien ne gêne le démontage. L'instance peut être partagée.
 | `GetDriversAsync` | Base `DriverDatabase`, complétée par les INF de `DriverStore\FileRepository`. |
 | `ListFolderAsync`, `MeasureAsync` | Fichiers de l'image, chemins relatifs à la racine. |
 | `ReadRegistryKeyAsync` | Clé « en ligne » : `HKLM`, `HKCR`, `HKU\.DEFAULT`, `HKCU` (utilisateur par défaut). |
+| `ReadDependenciesAsync` | `DependOnService` et `DependOnGroup`, programmes des services et des tâches (classes COM suivies), `AppxManifest.xml` de `WindowsApps` et `SystemApps`, `servicing\Packages\*.mum`. |
 | `ResolveTextAsync` | Texte d'une ressource, dans la langue de l'image. |
 | `GetHivesAsync` | Ruches présentes, taille et état. |
 
@@ -75,5 +77,7 @@ sur Windows 11 25H2 : listes identiques, aucune cellule abîmée.
 
 - `ImageCbsPackageInfo.IsPermanent` indique une sous-clé `Owners` ; dans l'image examinée, tous les paquets en ont une.
 - `MeasureAsync` compte un fichier à plusieurs noms (liens physiques de `WinSxS`) pour chaque nom.
+- Un manifeste `.mum` ou `AppxManifest.xml` illisible est ignoré ; `UnreadPackages` compte les premiers. Aucun schéma public ne décrit `.mum` : les
+  éléments sont cherchés par leur nom, sans tenir compte de l'espace de noms.
 - Les horaires des tâches connues du seul registre ne sont pas décodés.
 - Les noms `ms-resource:` des applications système ne sont pas lus dans `resources.pri` : une table donne les plus courants.

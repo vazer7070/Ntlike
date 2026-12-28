@@ -186,11 +186,11 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
 
 1. **Source** : commandes `BeforeBuild` → préparation du support (extraction, copie) → image d'installation (export
    ESD/SWM vers WIM) → commandes `SourceReady`.
-2. **Chaque édition** : montage → changement d'édition → commandes `ImageMounted` → paquets masqués → retrait des composants par
-   DISM → mises à jour → fonctionnalités et capacités → pilotes → retrait des fichiers et du contenu système, que la maintenance
-   remettrait → applications provisionnées → WinRE → registre et services (commandes `RegistryLoaded`, ruches chargées) → paramètres DISM → fichiers → ajouts (applications, tâches…) → domaine
+2. **Chaque édition** : montage → changement d'édition → lecture des fonctions protégées → commandes `ImageMounted` → paquets masqués → retrait des composants par
+   DISM → mises à jour → fonctionnalités et capacités → second retrait de ce que ces ajouts ont ramené → pilotes → retrait des fichiers et du contenu système, que la maintenance
+   remettrait → applications provisionnées → anciennes versions des applications → WinRE → registre et services (commandes `RegistryLoaded`, ruches chargées) → paramètres DISM → fichiers → ajouts (applications, tâches…) → domaine
    (hors ligne) → déploiement (client FOG) → post-installation → fichier de réponses intégré → commandes `BeforeUnmount` →
-   nettoyage du magasin de composants → fin du retrait du contenu système → démontage avec enregistrement.
+   nettoyage du magasin de composants → fin du retrait du contenu système → vérification des fonctions protégées → démontage avec enregistrement.
    - WinRE : montage → pilotes → mises à jour → retrait des pilotes de Windows → fichiers → commandes `WinREMounted` → démontage.
 3. **Image d'installation finale** : renommage, éditions gardées, reconstruction, découpage.
 4. **boot.wim** (support complet et images de démarrage activées), index 1 puis 2 : montage → pilotes → mises à jour → retrait des

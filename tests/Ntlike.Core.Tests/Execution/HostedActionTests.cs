@@ -221,6 +221,15 @@ public sealed class HostedActionTests
         Assert.True(quiet.ExitCode == 0, quiet.ToString());
         Assert.DoesNotContain("--yes", File.ReadAllLines(received));
 
+        // Échec toléré : ntlike.exe absent ou en échec n'est qu'un avertissement.
+        var tolerant = Plan(new Hosted((_, _) => Task.CompletedTask) { Tolerant = true });
+        var absent = Export(tolerant, directory);
+        Assert.True(absent.ExitCode == 0, absent.ToString());
+        Assert.Contains("ntlike.exe introuvable", absent.Output);
+        File.WriteAllText(directory.Combine("refus.exe"), "#!/bin/sh\nexit 10\n");
+        File.SetUnixFileMode(directory.Combine("refus.exe"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Assert.Equal(0, Export(tolerant, directory, arguments: ["-NtlikePath", directory.Combine("refus.exe")]).ExitCode);
+
         // Options propres à l'action.
         File.Delete(received);
         var options = Export(Plan(new Hosted((_, _) => Task.CompletedTask) { Options = @"--dir ""C:\Mes logiciels\l'outil""" }), directory, arguments: ["-NtlikePath", directory.Combine("autre.exe")]);
@@ -253,6 +262,10 @@ public sealed class HostedActionTests
         public string? Options { get; init; }
 
         public bool Confirm { get; init; } = true;
+
+        public bool Tolerant { get; init; }
+
+        public override bool AllowFailure => Tolerant;
 
         public override string? CommandOptions => Options;
 

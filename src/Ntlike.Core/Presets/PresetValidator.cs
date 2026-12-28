@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
@@ -67,6 +68,9 @@ public static partial class PresetValidator
         private Preset P { get; } = preset;
 
         private PresetValidationContext Context { get; } = context;
+
+        /// <summary>Le preset sans les retraits que le niveau ou une fonction protégée écarte, aux mêmes places.</summary>
+        private Preset Removals { get; } = EffectiveRemovals.WithoutBundles(preset).Preset;
 
         private UnattendOptions? U => P.Unattend;
 

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
@@ -26,10 +27,7 @@ public static class BundleExpansion
             return preset;
         }
 
-        var copy = Copy(preset);
-        copy.Components = Copy(preset.Components!);
-        copy.Services = Copy(preset.Services ?? new ServiceOptions());
-        copy.Drivers = Copy(preset.Drivers ?? new DriverOptions());
+        var copy = CopyForRemovals(preset);
         foreach (var list in RemovalLists.All.Where(l => l != RemovalList.Services))
         {
             AddMissing(RemovalLists.Of(copy, list), bundles.SelectMany(b => RemovalLists.Of(b, list)));
@@ -51,11 +49,15 @@ public static class BundleExpansion
         return copy;
     }
 
-    /// <summary>Valeurs de registre des ensembles demandés, à écrire avant tout ce que le preset écrit lui-même.</summary>
+    /// <summary>
+    /// Valeurs de registre des ensembles demandés, à écrire avant tout ce que le preset écrit lui-même, sauf celles qui
+    /// toucheraient une fonction protégée.
+    /// </summary>
     public static IReadOnlyList<RegistryOperation> RegistryOperations(Preset preset, BundleCatalog? catalog = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        return DistinctOperations(Resolve(preset.Components?.RemoveBundles, catalog));
+        var functions = ProtectionCatalog.Default.Resolve(preset.Components?.Protect);
+        return DistinctOperations(Resolve(preset.Components?.RemoveBundles, catalog)).Where(o => !functions.Any(f => f.Needs(o))).ToList();
     }
 
     /// <summary>
@@ -140,6 +142,16 @@ public static class BundleExpansion
     {
         var seen = new HashSet<string>(target.Where(t => t is not null).Select(t => t.Trim()), StringComparer.OrdinalIgnoreCase);
         target.AddRange(items.Where(i => seen.Add(i.Trim())));
+    }
+
+    /// <summary>Copie dont les listes de retrait, de services et de pilotes peuvent être changées sans toucher au preset.</summary>
+    internal static Preset CopyForRemovals(Preset preset)
+    {
+        var copy = Copy(preset);
+        copy.Components = Copy(preset.Components!);
+        copy.Services = Copy(preset.Services ?? new ServiceOptions());
+        copy.Drivers = Copy(preset.Drivers ?? new DriverOptions());
+        return copy;
     }
 
     /// <summary>Copie superficielle dont les listes sont distinctes de celles de l'original.</summary>

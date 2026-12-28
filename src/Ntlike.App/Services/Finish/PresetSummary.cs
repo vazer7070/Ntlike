@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Linux;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Presets;
@@ -63,7 +64,10 @@ public static class PresetSummary
             Count(Filled(components.RemoveCapabilities), "capacité supprimée", "capacités supprimées"),
             Count(Filled(components.RemovePackages), "paquet supprimé", "paquets supprimés"),
             components.UnhidePackages ? "paquets masqués rendus supprimables" : null,
-            components.TrimComponentStore ? "magasin de composants réduit" : null);
+            components.TrimComponentStore ? "magasin de composants réduit" : null,
+            components.CleanApps ? "anciennes versions d'applications supprimées" : null,
+            Count(Filled(components.Protect), "fonction protégée", "fonctions protégées"),
+            components.Level is RemovalLevel.Unlimited ? null : "limite : " + EffectiveRemovals.LabelOf(components.Level));
         Add(
             IssuePages.Tasks,
             Count(Filled(components.RemoveTasks), "tâche supprimée", "tâches supprimées"),

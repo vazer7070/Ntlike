@@ -53,6 +53,37 @@ public sealed class ComponentOptions
     /// fonctionnalité, ni langue.
     /// </summary>
     public bool TrimComponentStore { get; set; }
+
+    /// <summary>
+    /// Fonctions protégées (identifiants du catalogue, ex. <c>printing</c>) : un retrait qui leur prendrait quelque chose le laisse
+    /// en place, le reste est retiré.
+    /// </summary>
+    public List<string> Protect { get; set; } = new();
+
+    /// <summary>Limite des retraits : ceux qui la dépassent ne sont pas faits.</summary>
+    public RemovalLevel Level { get; set; }
+
+    /// <summary>
+    /// Supprime de l'image les versions d'applications qui ne servent plus et fusionne les fichiers identiques des autres
+    /// (<c>/Optimize-ProvisionedAppxPackages</c>).
+    /// </summary>
+    public bool CleanApps { get; set; }
+}
+
+/// <summary>Ce que les retraits d'un preset peuvent toucher.</summary>
+public enum RemovalLevel
+{
+    /// <summary>Tout.</summary>
+    Unlimited,
+
+    /// <summary>
+    /// Applications, capacités, fonctionnalités, fichiers, applications système, tâches et services, sans rien de ce que demande
+    /// l'ajout d'une mise à jour ou d'une fonctionnalité.
+    /// </summary>
+    KeepUpdates,
+
+    /// <summary>Seulement ce que DISM sait retirer : applications, capacités, fonctionnalités et pilotes ajoutés.</summary>
+    Native,
 }
 
 /// <summary>Activation de fonctionnalités et ajouts hors ligne.</summary>

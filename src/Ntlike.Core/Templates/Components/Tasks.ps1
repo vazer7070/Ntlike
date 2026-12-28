@@ -1,6 +1,6 @@
 # Tâches planifiées : fichier XML de System32\Tasks et clés TaskCache. L'une des deux inscriptions peut manquer.
 $NtlSection = 'tasks'
-$set = New-NtlPatternSet -Patterns $patterns
+$set = New-NtlPatternSet -Patterns $patterns -Protected $protected
 $cache = $software + '\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache'
 $folder = Join-Path (Join-Path (Join-Path $mount 'Windows') 'System32') 'Tasks'
 $tasks = @{}

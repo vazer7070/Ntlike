@@ -1,6 +1,6 @@
 # Pilotes fournis avec Windows : dossier du DriverStore, fichiers de Windows\INF et base de pilotes (ruches DRIVERS et SYSTEM).
 $NtlSection = 'drivers'
-$set = New-NtlPatternSet -Patterns $patterns
+$set = New-NtlPatternSet -Patterns $patterns -Protected $protected
 $windows = Join-Path $mount 'Windows'
 $repository = Join-Path (Join-Path (Join-Path $windows 'System32') 'DriverStore') 'FileRepository'
 $inf = Join-Path $windows 'INF'

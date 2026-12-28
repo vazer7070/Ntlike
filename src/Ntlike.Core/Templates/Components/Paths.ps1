@@ -44,7 +44,7 @@ function Remove-NtlPath {
 }
 
 $mount = (Get-Item -LiteralPath $mount).FullName.TrimEnd('\', '/')
-$set = New-NtlPatternSet -Patterns $patterns
+$set = New-NtlPatternSet -Patterns $patterns -Protected $protected
 $kept = @($set['Keep'] | ForEach-Object { Find-NtlPath -Folder $mount -Segments ($_ -split '\\') })
 # Tout est cherché avant d'être retiré : un motif peut désigner ce qu'un autre emporte.
 $found = @(foreach ($pattern in $set['Remove']) {
@@ -53,7 +53,19 @@ $found = @(foreach ($pattern in $set['Remove']) {
         $path
     }
 })
+$guarded = @(foreach ($entry in $set['Protected']) {
+    foreach ($path in @(Find-NtlPath -Folder $mount -Segments ($entry['Pattern'] -split '\\'))) {
+        @{ Purpose = $entry['Purpose']; Path = $path }
+    }
+})
 foreach ($path in $found) {
+    foreach ($entry in $guarded) {
+        $separator = [System.IO.Path]::DirectorySeparatorChar
+        if (($path + $separator).StartsWith($entry['Path'] + $separator, [System.StringComparison]::OrdinalIgnoreCase) -or
+            ($entry['Path'] + $separator).StartsWith($path + $separator, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Add-NtlKept -Set $set -Purpose $entry['Purpose'] -Name (Get-NtlRelative $entry['Path'])
+        }
+    }
     if (Test-Path -LiteralPath $path) {
         Remove-NtlPath -Path $path -Kept $kept
     }

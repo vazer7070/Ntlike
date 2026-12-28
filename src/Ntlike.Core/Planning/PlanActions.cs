@@ -1,3 +1,4 @@
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Planning;
@@ -140,6 +141,17 @@ public abstract record DismPatternAction(string ImagePath, IReadOnlyList<string>
 {
     /// <summary>Continue si un élément ne peut pas être supprimé (consigné en avertissement).</summary>
     public bool ContinueOnItemError { get; init; } = true;
+
+    /// <summary>
+    /// Motifs des fonctions protégées, aussi présents dans <see cref="Patterns"/> précédés de <c>!</c> : le journal dit ce qui est
+    /// conservé, et pour quelle fonction.
+    /// </summary>
+    public IReadOnlyList<ProtectedPattern> Protected { get; init; } = [];
+
+    /// <summary>
+    /// Second passage, après l'ajout de paquets : seulement ce qui est revenu, et rien à signaler quand rien ne l'est.
+    /// </summary>
+    public bool Returned { get; init; }
 }
 
 /// <summary>Supprime les applications provisionnées dont le DisplayName ou le PackageName correspond.</summary>

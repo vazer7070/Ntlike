@@ -8,6 +8,14 @@ Pages du groupe « Alléger ». Sections écrites : `components`, `additions.tas
   `PathRemovals` (chemins) calculent l'état affiché et la plus petite modification de la liste ; ils ne décident pas de ce que fait le plan.
 - « Rétablir » retire ce qui a été écrit pour l'élément ; si un motif plus large ou un ensemble le retire encore, un `!` est ajouté.
 - Décocher un ensemble retire son identifiant ; s'il est exigé par un autre, chaque ligne de son contenu est conservée.
+- Les pages montrent ce que le plan fera : `RemovalOutcome` lit `EffectiveRemovals`. Un retrait écarté par une fonction protégée n'est pas coché
+  et dit « Conservé pour … » ; il reste écrit dans le preset et revient dès que la protection est décochée.
+- Le niveau cache les onglets, colonnes et options qu'il écarte ; une remarque compte les retraits déjà écrits qui le dépassent.
+- « Nécessaire à » et « Dépend de » ne portent que sur la ligne choisie. L'avertissement apparaît quand un élément retiré manque à un autre qui
+  reste ; « Les retirer aussi » et « Garder » (`DependencyEdits`) écrivent dans le preset, rien n'est bloqué. Le programme de l'élément lui-même
+  n'est pas cité.
+- La recherche trouve aussi un élément par ceux qui en ont besoin.
+- Les liens et les tailles sont lus en arrière-plan et gardés par image (`ImageContentsCache`).
 - Un élément protégé ou dangereux porte un badge ou une icône ; il n'est ni bloqué ni confirmé.
 - Sans image montée, les pages montrent les catalogues, les tâches connues (`KnownTasks`) et ce que le preset contient.
 - Un dossier de tâches s'écrit `\Dossier\*`. « Conserver » écrit dans `disableTasks` seulement si quelque chose désactive la tâche.
@@ -21,4 +29,4 @@ Pages du groupe « Alléger ». Sections écrites : `components`, `additions.tas
 ## Limites
 
 - `FileCopy` n'a pas d'option d'écrasement : une copie remplace toujours.
-- Les tailles viennent de l'image pour les applications système et les ensembles ; DISM ne les donne pas pour le reste.
+- Les tailles sont celles des fichiers de l'image. DISM n'en donne pas : une capacité n'a de taille que si ses paquets la déclarent.

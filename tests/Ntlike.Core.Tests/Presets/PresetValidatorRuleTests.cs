@@ -103,6 +103,22 @@ public class PresetValidatorRuleTests
         }, "features.addCapabilities[0]"),
         ["COMP-112 NetFx3 sans source"] = new("NTL-COMP-112", Error, p => { p.Features.EnableFeatures.Add("NetFx3"); p.Features.FeatureSource = null; }, "features.featureSource"),
         ["COMP-113 suppression des fichiers"] = new("NTL-COMP-113", Warning, p => { p.Components.DisableFeatures.Add("SMB1Protocol"); p.Components.RemoveFeaturePayload = true; }, "components.removeFeaturePayload"),
+        ["COMP-124 conservé pour une fonction protégée"] = new("NTL-COMP-124", Info, p =>
+        {
+            p.Components.Protect.Add("printing");
+            p.Services.Remove.Add("Spooler");
+        }, "components.protect[0]"),
+        ["COMP-125 retrait au-delà du niveau"] = new("NTL-COMP-125", Warning, p =>
+        {
+            p.Components.Level = RemovalLevel.Native;
+            p.Components.RemovePackages.Add("Contoso~*");
+        }, "components.level"),
+        ["COMP-126 fonction inconnue"] = new("NTL-COMP-126", Warning, p => p.Components.Protect.Add("fonction-absente"), "components.protect[0]"),
+        ["COMP-127 service nécessaire désactivé"] = new("NTL-COMP-127", Warning, p =>
+        {
+            p.Components.Protect.Add("printing");
+            p.Services.Changes.Add(new ServiceChange { Name = "Spooler", StartMode = ServiceStartMode.Disabled });
+        }, "services.changes[0]"),
         ["COMP-114 WebView2"] = new("NTL-COMP-114", Warning, p => p.Components.RemovePackages.Add("*WebView2*"), "components.removePackages[0]"),
         ["COMP-115 lien de compatibilité"] = new("NTL-COMP-115", Error, p => p.Components.RemovePaths.Add(@"Documents and Settings\Contoso"), "components.removePaths[0]"),
         ["COMP-116 ensemble inconnu"] = new("NTL-COMP-116", Warning, p => p.Components.RemoveBundles.Add("tout"), "components.removeBundles[0]"),

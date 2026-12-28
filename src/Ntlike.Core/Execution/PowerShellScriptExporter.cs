@@ -883,7 +883,8 @@ public sealed class PowerShellScriptExporter
                     break;
                 case HostedAction { Command: { } command } hosted:
                     code.Line($"Invoke-NtlHosted -Command {Literal(hosted.CommandOptions is { } options ? command + " " + options : command)} -Description {Literal(Mask(ActionText.Title(hosted)))}"
-                              + (hosted.AsksConfirmation ? string.Empty : " -NoConfirmation"));
+                              + (hosted.AsksConfirmation ? string.Empty : " -NoConfirmation")
+                              + (hosted.AllowFailure ? " -AllowFailure" : string.Empty));
                     break;
                 default:
                     code.Line("throw " + Literal($"Type d'action non pris en charge par l'export : {action.GetType().Name}."));
@@ -1274,6 +1275,7 @@ public sealed class PowerShellScriptExporter
                 .Append(" -Label ").Append(Literal(DismPatternMatcher.KindLabel(action)))
                 .Append(" -Image ").Append(Literal(action.ImagePath))
                 .Append(" -Patterns ").Append(StringArray(DismPatternMatcher.NormalizePatterns(action.Patterns)))
+                .Append(action.Protected.Count == 0 ? string.Empty : " -Protected " + StringArray(action.Protected.Select(p => $"{p.Purpose}|{p.Pattern}").ToList()))
                 .Append(" -ListArguments ").Append(Literal(list))
                 .Append(" -RemoveTemplate ").Append(Literal(template))
                 .Append(" -RemoveVerb ").Append(Literal(ActionText.ItemVerb(action)))
@@ -1281,6 +1283,11 @@ public sealed class PowerShellScriptExporter
             if (action is DisableFeaturesAction { RemovePayload: true })
             {
                 sb.Append(" -IncludeDisabled");
+            }
+
+            if (action.Returned)
+            {
+                sb.Append(" -Returned");
             }
 
             if (action.ContinueOnItemError)

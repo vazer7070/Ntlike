@@ -146,6 +146,8 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`image list`](#ntlike-image-list) | Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX, ou les couches d'une image Linux. | Windows, administrateur ; tous pour Linux |
 | [`image mount`](#ntlike-image-mount) | Monte une image dans un dossier vide. | Windows, administrateur |
 | [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes ou fichiers. | tous |
+| [`image dependencies`](#ntlike-image-dependencies) | Montre qui a besoin de quoi dans un Windows monté. | tous |
+| [`image verify`](#ntlike-image-verify) | Contrôle les fonctions protégées d'un preset dans un Windows monté. | tous |
 | [`image search`](#ntlike-image-search) | Cherche un paquet dans les dépôts d'une image Linux. | tous, avec un [système Linux](#ntlike-linux-status) |
 | [`image unmount`](#ntlike-image-unmount) | Démonte une image, avec (`--commit`) ou sans (`--discard`) ses modifications. | Windows, administrateur |
 | [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
@@ -232,7 +234,7 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément. |
 | 11 | Windows doit redémarrer avant la suite (installation de WSL) : relancez ensuite la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
@@ -777,13 +779,14 @@ ntlike linux set --linux-host auto --cache-limit 40
 ```powershell
 ntlike catalog list tweaks --category confidentialité --recommended
 ntlike catalog list services --search télémétrie
+ntlike catalog list protections
 ntlike catalog list software --json
 ntlike catalog list linux-remove --distribution "ubuntu 24.04"
 ```
 
 | Propriété JSON | Contenu |
 |---|---|
-| `kind`, `id`, `name`, `description`, `category` | Catalogue (`tweaks`…, `linuxSettings`, `linuxServices`, `linuxRemove`, `linuxInstall`, `linuxRepositories`, `linuxSoftware`), identifiant, nom, description et catégorie. |
+| `kind`, `id`, `name`, `description`, `category` | Catalogue (`tweaks`…, `protections`, `linuxSettings`, `linuxServices`, `linuxRemove`, `linuxInstall`, `linuxRepositories`, `linuxSoftware`), identifiant, nom, description et catégorie. |
 | `risk` | `safe`, `caution`, `risky` ou `dangerous`. |
 | `reference` | Nom technique : service, application, paquet, identifiant winget. |
 | `recommended`, `protected` | Réglage recommandé ; composant dont Windows dépend (avertissement). |
@@ -2048,6 +2051,65 @@ ntlike image inventory D:\ISO\ubuntu.iso --path /etc/netplan
 | `state` | État (`installed`, `enabled`…), mode de démarrage d'un service, `inbox` ou `added` pour un pilote ; nature d'un fichier. |
 | `version`, `sizeBytes` | Version et taille. |
 | `detail` | Programme, classe de pilote, nom complet du paquet, `hidden` pour un paquet masqué ; adresse d'un dépôt, valeur d'un réglage, droits d'un fichier. |
+
+### `ntlike image dependencies`
+
+Lit dans l'image elle-même qui a besoin de quoi : services et groupes de services, bibliothèques des applications, paquets parents, capacités,
+fonctionnalités, programmes et classes COM des tâches, pilotes. Le catalogue y ajoute les [fonctions](presets.md#fonctions-protégées) (impression,
+domaine…). Le nom peut être celui d'une fonction (`printing`), un chemin de l'image, ou une partie du nom ; `--preset` montre à la place ce qui ne
+fonctionnerait plus avec les retraits d'un preset.
+
+| Option | Description |
+|---|---|
+| `-a`, `--all` | Liens indirects aussi. |
+| `-p`, `--preset <FICHIER>` | Montre plutôt ce qui ne fonctionnerait plus avec les retraits de ce preset. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike image dependencies C:\Montage Spooler
+ntlike image dependencies C:\Montage printing --all --json
+ntlike image dependencies C:\Montage --preset poste.ntlike.json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `kind` | `function`, `app`, `systemApp`, `capability`, `feature`, `package`, `service`, `task`, `driver` ou `file`. |
+| `name`, `title` | Nom à écrire dans un preset, ou identifiant d'une fonction ; nom affiché. |
+| `present` | `false` si l'élément est cité mais absent de l'image. |
+| `requiredBy`, `dependsOn` | Éléments qui en ont besoin ; éléments dont il a besoin. |
+| `reason` | Où le lien est écrit : `DependOnService`, `manifeste`, `paquet parent`, `catalogue`… |
+| `alternatives` | Autres éléments qui rendraient le même service. |
+| `cause` | Avec `--preset` : retrait en cause. |
+
+### `ntlike image verify`
+
+Dit pour chaque [fonction protégée](presets.md#fonctions-protégées) du preset si l'image a encore tout ce qu'il lui faut : services et ceux dont ils
+dépendent, applications, capacités, fonctionnalités, paquets, tâches, pilotes et fichiers. Une construction fait ce contrôle elle-même. Ailleurs :
+`--before` avant de modifier l'image, puis la même commande sans cette option. Sans état d'origine, la commande dit seulement ce qui est présent.
+
+Le résultat est aussi écrit dans `Logs\protections-<index>.json` de l'espace de travail. Applications, capacités et fonctionnalités se lisent avec DISM :
+sous Linux, elles ne sont pas contrôlées. Code de sortie 10 s'il manque un élément. En plus des
+[options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--mounted <DOSSIER>` | Dossier de montage ou racine d'un Windows. |
+| `--before` | Garde l'état de l'image avant ses modifications ; la commande suivante compare. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike image verify poste.ntlike.json --mounted C:\Montage --before
+ntlike image verify poste.ntlike.json --mounted C:\Montage --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `index`, `edition` | Édition contrôlée. |
+| `functions` | Une fonction par élément : `id`, `name`, `state` (`complete`, `incomplete`, `absent` de l'image d'origine, ou `present` sans image d'origine), `itemCount`. |
+| `missing` | Ce que la fonction a perdu : `list`, `name`, `disabled` si l'élément est seulement désactivé. |
+| `notInstalled`, `kept` | Capacités et fonctionnalités non installées ; éléments que les retraits du preset auraient pris. |
+| `unread` | Listes que l'image n'a pas laissé lire. |
+| `succeeded` | `false` s'il manque un élément. |
 
 ### `ntlike image search`
 

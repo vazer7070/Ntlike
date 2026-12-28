@@ -99,6 +99,9 @@ public static class DismArgs
     public static string RemoveProvisionedAppx(DismImageRef image, string packageName) =>
         $"{Target(image)} /Remove-ProvisionedAppxPackage {O("PackageName", packageName)}";
 
+    /// <summary>Remplace les fichiers identiques des applications par des liens physiques (image hors ligne seulement).</summary>
+    public static string OptimizeProvisionedAppx(DismImageRef image) => $"{Target(image)} /Optimize-ProvisionedAppxPackages";
+
     public static string AddProvisionedAppx(DismImageRef image, string packagePath, IEnumerable<string>? dependencies = null, string? licensePath = null, string? regions = null)
     {
         var args = $"{Target(image)} /Add-ProvisionedAppxPackage {O("PackagePath", packagePath)}";

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.App.Services.Remove;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Linux.Images;
@@ -103,6 +104,7 @@ public sealed class ImageContentsCache
     private readonly IImageInventory _inventory;
     private readonly Dictionary<string, object> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly SemaphoreSlim _dependencyLock = new(1, 1);
 
     public ImageContentsCache(IDismService dism, IImageInventory inventory)
     {
@@ -144,6 +146,19 @@ public sealed class ImageContentsCache
     public Task<IReadOnlyList<ImageDriverInfo>> GetAllDriversAsync(MountedImageState image, bool refresh = false, CancellationToken cancellationToken = default) =>
         GetAsync("all-drivers", image.ImageRef, refresh, ct => _inventory.GetDriversAsync(image.MountDirectory, ct), cancellationToken);
 
+    /// <summary>
+    /// Liens entre les éléments de l'image. Lecture plus longue que les listes (manifestes des applications et des paquets) : elle ne
+    /// les fait pas attendre.
+    /// </summary>
+    public async Task<ImageDependencies> GetDependenciesAsync(MountedImageState image, bool refresh = false, CancellationToken cancellationToken = default) =>
+        (await GetAsync<ImageDependencies>(
+            "dependencies",
+            image.ImageRef,
+            refresh,
+            ct => Task.Run<IReadOnlyList<ImageDependencies>>(async () => [ImageDependencies.From(await _inventory.ReadDependenciesAsync(image.MountDirectory, ct).ConfigureAwait(false))], ct),
+            cancellationToken,
+            _dependencyLock).ConfigureAwait(false))[0];
+
     public void Invalidate()
     {
         lock (_cache)
@@ -159,10 +174,12 @@ public sealed class ImageContentsCache
         DismImageRef image,
         bool refresh,
         Func<CancellationToken, Task<IReadOnlyList<T>>> load,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SemaphoreSlim? gate = null)
     {
         var key = kind + "|" + image;
-        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        gate ??= _lock;
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             lock (_cache)
@@ -183,7 +200,7 @@ public sealed class ImageContentsCache
         }
         finally
         {
-            _lock.Release();
+            gate.Release();
         }
     }
 }

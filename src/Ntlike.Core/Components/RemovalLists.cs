@@ -63,6 +63,20 @@ public static class RemovalLists
         _ => throw new ArgumentOutOfRangeException(nameof(list), list, null),
     };
 
+    /// <summary>Nom français de ce que désigne une liste, au pluriel (« services »).</summary>
+    public static string Label(RemovalList list) => list switch
+    {
+        RemovalList.Appx => "applications",
+        RemovalList.SystemApps => "applications système",
+        RemovalList.Capabilities => "capacités",
+        RemovalList.Features => "fonctionnalités",
+        RemovalList.Packages => "paquets",
+        RemovalList.Paths => "fichiers",
+        RemovalList.Tasks or RemovalList.DisabledTasks => "tâches planifiées",
+        RemovalList.Services => "services",
+        _ => "pilotes",
+    };
+
     /// <summary>Liste du preset, modifiable (vide et sans effet si le preset n'a pas la section).</summary>
     public static List<string> Of(Preset preset, RemovalList list)
     {

@@ -1,3 +1,4 @@
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -58,6 +59,53 @@ public static class SystemContentPlanner
     }
 
     /// <summary>
+    /// Anciennes versions d'applications, une fois celles du preset ajoutées (<c>components.cleanApps</c>), puis fusion des fichiers
+    /// identiques de celles qui restent.
+    /// </summary>
+    public static IEnumerable<PlanStep> CleanApps(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Target is not { Kind: ImageTargetKind.Install } target || context.Preset.Components?.CleanApps != true)
+        {
+            return [];
+        }
+
+        return new[]
+        {
+            RegistryPlanner.BuildHiveStep(
+                context,
+                target,
+                "appx-old-remove",
+                "Suppression des anciennes versions d'applications",
+                PlanPhase.RemoveComponents,
+                [OfflineHiveKind.Software],
+                [
+                    new PowerShellAction(SystemScripts.Build(context, "OldApps.ps1", ("software", SystemScripts.HiveName(OfflineHiveKind.Software, null))))
+                    {
+                        Description = "Supprime les versions d'applications que plus rien n'utilise",
+                    },
+                ],
+                scope: null),
+            new PlanStep
+            {
+                Id = context.StepId("appx-optimize"),
+                Title = "Fusion des fichiers identiques des applications",
+                Phase = PlanPhase.RemoveComponents,
+                TargetLabel = target.Label,
+                Actions =
+                [
+                    DismCommand.Create(
+                        context,
+                        DismArgs.OptimizeProvisionedAppx(DismImageRef.Offline(target.MountDirectory)),
+                        "Remplace les fichiers identiques des applications par des liens (un échec n'arrête pas la construction)",
+                        servicing: true) with { AllowFailure = true },
+                ],
+                IsLongRunning = true,
+            },
+        }.OfType<PlanStep>();
+    }
+
+    /// <summary>
     /// Dernières étapes avant le démontage, une fois l'image complète : dossiers qui contiennent WinRE s'il vient d'être traité,
     /// puis réduction du magasin de composants (<c>components.trimComponentStore</c>).
     /// </summary>
@@ -114,7 +162,7 @@ public static class SystemContentPlanner
                 PlanPhase.RemoveComponents,
                 [OfflineHiveKind.Software],
                 [
-                    new PowerShellAction(SystemScripts.Build(context, "HiddenPackages.ps1", ("patterns", patterns), ("software", SystemScripts.HiveName(OfflineHiveKind.Software, null))))
+                    new PowerShellAction(SystemScripts.Build(context, "HiddenPackages.ps1", ("patterns", patterns), SystemScripts.Protected(context, RemovalList.Packages), ("software", SystemScripts.HiveName(OfflineHiveKind.Software, null))))
                     {
                         Description = $"Rend supprimables les paquets : {PlanningSupport.FormatList(patterns, 10)}",
                     },
@@ -138,7 +186,7 @@ public static class SystemContentPlanner
             PlanPhase.RemoveComponents,
             [hive],
             [
-                new PowerShellAction(SystemScripts.Build(context, template, ("patterns", patterns), (variable, SystemScripts.HiveName(hive, null))))
+                new PowerShellAction(SystemScripts.Build(context, template, ("patterns", patterns), SystemScripts.Protected(context, list), (variable, SystemScripts.HiveName(hive, null))))
                 {
                     Description = $"Supprime {label} : {PlanningSupport.FormatList(patterns, 10)}",
                 },

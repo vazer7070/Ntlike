@@ -10,6 +10,7 @@
       </ResourceDictionary.MergedDictionaries>
       <!-- Les colonnes d'une grille ne font pas partie de l'arbre visuel : la largeur de la page leur parvient par ce relais. -->
       <infra:BindingProxy x:Key="PageWidth" Data="{Binding ActualWidth, ElementName=Root}" />
+      <infra:BindingProxy x:Key="Page" Data="{Binding}" />
 
       <!-- Fiche d'un service à créer (ServiceAdditionRow). -->
       <DataTemplate x:Key="AdditionTemplate">
@@ -65,6 +66,7 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
           <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <StackPanel>
           <ContentControl Content="{Binding ImageStatus}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,0,8"
@@ -93,7 +95,7 @@
             <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
           </DataGrid.InputBindings>
           <DataGrid.Columns>
-            <DataGridTemplateColumn Header="Nom" Width="3*" MinWidth="160" SortMemberPath="DisplayName">
+            <DataGridTemplateColumn Header="Nom" Width="2.7*" MinWidth="150" SortMemberPath="DisplayName">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <DockPanel ToolTip="{Binding ToolTip}" Background="Transparent">
@@ -119,7 +121,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Démarrage" Width="176" SortMemberPath="Mode">
+            <DataGridTemplateColumn Header="Démarrage" Width="160" SortMemberPath="Mode">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMode}"
@@ -127,14 +129,15 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Supprimer" Width="82" CanUserResize="False" SortMemberPath="IsRemoved">
+            <DataGridTemplateColumn Header="Supprimer" Width="88" CanUserResize="False" SortMemberPath="IsRemoved"
+                                    Visibility="{Binding Data.AllowsRemoval, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" ToolTip="{Binding RemovalToolTip}" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Choix" Width="1.4*" MinWidth="100" Binding="{Binding Choice, Mode=OneWay}">
+            <DataGridTextColumn Header="Choix" Width="2.5*" MinWidth="100" Binding="{Binding Choice, Mode=OneWay}">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource QuietCell}">
                   <Setter Property="ToolTip" Value="{Binding Choice}" />
@@ -151,13 +154,16 @@
         <TextBlock Grid.Row="3" Text="Aucun service" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
 
-        <DockPanel Grid.Row="4" Margin="0,8,0,0">
+        <ContentControl Grid.Row="4" Content="{Binding Links}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+
+        <DockPanel Grid.Row="5" Margin="0,8,0,0">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button Content="Conseillés" Command="{Binding ApplySuggestionsCommand}" ToolTip="Applique les modes conseillés sans risque" />
             <Button Content="Rétablir" Margin="8,0,0,0" Command="{Binding ResetCommand}" />
             <Button Content="Conserver" Margin="8,0,0,0" Command="{Binding KeepCommand}" />
             <Button Content="Désactiver" Margin="8,0,0,0" Command="{Binding DisableCommand}" />
-            <Button Content="Supprimer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
+            <Button Content="Supprimer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RemoveCommand}"
+                    Visibility="{Binding AllowsRemoval, Converter={StaticResource BoolToVisibility}}" />
           </StackPanel>
           <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
         </DockPanel>

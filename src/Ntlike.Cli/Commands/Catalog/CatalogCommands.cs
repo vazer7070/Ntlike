@@ -3,6 +3,7 @@ using System.Globalization;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Services;
@@ -25,7 +26,7 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<catalogue>")]
-        [Description("tweaks, services, appx, capabilities, features, packages, software, linux-settings, linux-services, linux-remove, linux-install, linux-repositories ou linux-software.")]
+        [Description("tweaks, services, appx, capabilities, features, packages, software, protections, linux-settings, linux-services, linux-remove, linux-install, linux-repositories ou linux-software.")]
         public string Kind { get; set; } = string.Empty;
 
         [CommandOption("--search <TEXTE>")]
@@ -83,7 +84,8 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
         }
 
         var hasReference = items.Exists(i => i.Reference is not null);
-        var table = hasReference
+        var table = kind == CatalogKind.Protections ? ConsoleOutput.CreateTable("Identifiant", "Nom", "Catégorie", "Description")
+            : hasReference
             ? ConsoleOutput.CreateTable("Identifiant", "Nom", ReferenceTitle(kind), "Catégorie", "Risque")
             : ConsoleOutput.CreateTable("Identifiant", "Nom", "Catégorie", "Risque");
         foreach (var item in items)
@@ -91,6 +93,12 @@ internal sealed class CatalogListCommand(IAnsiConsole console, ErrorConsole erro
             var risk = ConsoleOutput.Styled($"[{CatalogItem.RiskColor(item.Entry.Risk)}]{RiskText(item)}[/]");
             Text[] start = [new(item.Entry.Id), new(item.Entry.Name)];
             Text category = new(item.Entry.Category ?? string.Empty);
+            if (kind == CatalogKind.Protections)
+            {
+                table.AddTextRow(item.Entry.Id, item.Entry.Name, item.Entry.Category, item.Entry.Description);
+                continue;
+            }
+
             table.AddRow(hasReference ? [.. start, new Text(item.Reference ?? string.Empty), category, risk] : [.. start, category, risk]);
         }
 
@@ -129,7 +137,7 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
     internal sealed class Settings : CommandSettings
     {
         [CommandArgument(0, "<catalogue>")]
-        [Description("tweaks, services, appx, capabilities, features, packages, software, linux-settings, linux-services, linux-remove, linux-install, linux-repositories ou linux-software.")]
+        [Description("tweaks, services, appx, capabilities, features, packages, software, protections, linux-settings, linux-services, linux-remove, linux-install, linux-repositories ou linux-software.")]
         public string Kind { get; set; } = string.Empty;
 
         [CommandArgument(1, "<id>")]
@@ -162,7 +170,7 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
         table.AddTextRow("Nom", entry.Name);
         AddOptional(table, "Description", entry.Description);
         AddOptional(table, "Catégorie", entry.Category);
-        table.AddTextRow("Risque", CatalogItem.RiskLabel(entry.Risk) + (item.Protected ? LinuxCatalogs.IsLinux(kind) ? " — le système en dépend" : " — Windows en dépend" : string.Empty));
+        AddOptional(table, "Risque", kind == CatalogKind.Protections ? null : CatalogItem.RiskLabel(entry.Risk) + (item.Protected ? LinuxCatalogs.IsLinux(kind) ? " — le système en dépend" : " — Windows en dépend" : string.Empty));
         AddOptional(table, CatalogListCommand.ReferenceTitle(kind), item.Reference);
         AddSpecific(table, entry);
         AddLinux(table, entry, system);
@@ -174,6 +182,11 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
         if (entry is TweakEntry tweak)
         {
             WriteOperations(tweak);
+        }
+
+        if (entry is ProtectedFunction protectedFunction)
+        {
+            WriteNeeds(protectedFunction);
         }
 
         foreach (var write in item.Also.Prepend(new CatalogWrite(item.PresetPath, item.PresetValues)).Where(w => w.Values.Count > 0))
@@ -243,6 +256,9 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
                 });
                 AddOptional(table, "Fonctionnalités dépendantes", string.Join(", ", feature.Children));
                 break;
+            case ProtectedFunction function:
+                AddOptional(table, "Avec", string.Join(", ", ProtectionCatalog.Default.RequiredBy(function).Select(f => f.Id)));
+                break;
             case SoftwareCatalogEntry software:
                 AddOptional(table, "Paquet Chocolatey", software.ChocolateyId);
                 AddOptional(table, "Installateur officiel", software.InstallerKind is null ? null : $"{software.InstallerKind} {software.SilentArguments}".TrimEnd());
@@ -301,6 +317,27 @@ internal sealed class CatalogShowCommand(IAnsiConsole console) : Command<Catalog
         { Min: { } min, Max: { } max } => string.Create(CultureInfo.InvariantCulture, $"{min} à {max}") + (input.Unit is { } unit ? " " + unit : string.Empty),
         _ => string.Join(" ", new[] { input.Default ?? (input.Example is { } example ? "ex. " + example : null), input.Unit }.OfType<string>()),
     };
+
+    /// <summary>Ce qu'une fonction garde, et d'où vient cette connaissance.</summary>
+    private void WriteNeeds(ProtectedFunction function)
+    {
+        var table = ConsoleOutput.CreateTable("Garde", "Éléments", "Source");
+        foreach (var (title, key, items) in new (string, string, IReadOnlyList<string>)[]
+        {
+            ("Applications", "appx", function.Appx), ("Applications système", "systemApps", function.SystemApps), ("Capacités", "capabilities", function.Capabilities),
+            ("Fonctionnalités", "features", function.Features), ("Paquets", "packages", function.Packages), ("Fichiers", "paths", function.Paths),
+            ("Dossiers", "folders", function.Folders), ("Tâches", "tasks", function.Tasks), ("Services", "services", function.Services),
+            ("Pilotes", "inboxDrivers", function.InboxDrivers), ("Registre", "registry", function.Registry), ("WinSxS", "componentStore", function.ComponentStore ? ["entier"] : []),
+        })
+        {
+            if (items.Count > 0)
+            {
+                table.AddTextRow(title, string.Join(", ", items), function.Sources.GetValueOrDefault(key));
+            }
+        }
+
+        console.WriteFull(table);
+    }
 
     private void WriteOperations(TweakEntry tweak)
     {

@@ -187,6 +187,7 @@ public static class Program
                 .WithDescription("Liste les entrées d'un catalogue.")
                 .WithExample("catalog", "list", "tweaks", "--category", "confidentialité")
                 .WithExample("catalog", "list", "services", "--search", "télémétrie")
+                .WithExample("catalog", "list", "protections")
                 .WithExample("catalog", "list", "software", "--json")
                 .WithExample("catalog", "list", "linux-remove", "--distribution", "\"ubuntu 24.04\"");
             catalog.AddCommand<CatalogShowCommand>("show")
@@ -444,6 +445,15 @@ public static class Program
                 .WithExample("image", "inventory", @"C:\Montage", "--only", "apps,services")
                 .WithExample("image", "inventory", @"C:\Montage", "--search", "xbox", "--json")
                 .WithExample("image", "inventory", @"D:\ISO\ubuntu.iso", "--only", "packages,snaps", "--search", "firefox");
+            image.AddCommand<ImageDependenciesCommand>("dependencies")
+                .WithDescription("Montre qui a besoin de quoi dans un Windows monté.")
+                .WithExample("image", "dependencies", @"C:\Montage", "Spooler")
+                .WithExample("image", "dependencies", @"C:\Montage", "printing", "--all", "--json")
+                .WithExample("image", "dependencies", @"C:\Montage", "--preset", "poste.ntlike.json");
+            image.AddCommand<ImageVerifyCommand>("verify")
+                .WithDescription("Contrôle les fonctions protégées d'un preset dans un Windows monté.")
+                .WithExample("image", "verify", "poste.ntlike.json", "--mounted", @"C:\Montage")
+                .WithExample("image", "verify", "poste.ntlike.json", "--mounted", @"C:\Montage", "--before");
             image.AddCommand<ImageSearchCommand>("search")
                 .WithDescription("Cherche un paquet dans les dépôts d'une image Linux.")
                 .WithExample("image", "search", @"D:\ISO\ubuntu.iso", "libreoffice")

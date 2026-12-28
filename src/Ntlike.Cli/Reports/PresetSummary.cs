@@ -2,6 +2,7 @@ using System.Globalization;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Execution;
 using Ntlike.Core.PostSetup;
@@ -94,6 +95,9 @@ internal static partial class PresetSummary
         yield return List("Tâches planifiées désactivées", options.DisableTasks);
         yield return List("Fichiers et dossiers supprimés", options.RemovePaths);
         yield return Statement(options.TrimComponentStore, "Magasin de composants réduit : plus aucune mise à jour ni fonctionnalité ajoutable");
+        yield return Statement(options.CleanApps, "Anciennes versions d'applications supprimées");
+        yield return List("Fonctions protégées", options.Protect.Select(p => ProtectionCatalog.Default.Find(p) is { } function ? $"{function.Id} — {function.Name}" : p));
+        yield return Statement(options.Level != RemovalLevel.Unlimited, "Limite des retraits : " + EffectiveRemovals.LabelOf(options.Level));
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeFeatures(FeatureOptions options)

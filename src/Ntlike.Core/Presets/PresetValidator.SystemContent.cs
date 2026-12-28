@@ -24,7 +24,7 @@ public static partial class PresetValidator
                 CheckContentList(RemovalList.SystemApps, components.RemoveSystemApps, "des applications système à supprimer", "NTL-COMP-120");
                 CheckContentList(RemovalList.Tasks, components.RemoveTasks, "des tâches à supprimer", null);
                 CheckContentList(RemovalList.DisabledTasks, components.DisableTasks, "des tâches à désactiver", null);
-                if (components.TrimComponentStore)
+                if (Removals.Components.TrimComponentStore)
                 {
                     Report(
                         IssueSeverity.Warning,
@@ -69,7 +69,7 @@ public static partial class PresetValidator
                 {
                     Report(IssueSeverity.Warning, "NTL-COMP-116", Index(List, i), $"Ensemble {Brief(id)} inconnu : il est ignoré.");
                 }
-                else if (bundle.Risk >= RiskLevel.Risky)
+                else if (bundle.Risk >= RiskLevel.Risky && (components.Protect is not { Count: > 0 } && components.Level == RemovalLevel.Unlimited || RemovalCoverage.Of(bundle, P) != BundleCoverage.None))
                 {
                     Report(IssueSeverity.Warning, "NTL-COMP-117", Index(List, i), $"{bundle.Name} : {Continuation(bundle.Description ?? string.Empty)}", bundle.Notes);
                 }
@@ -99,7 +99,7 @@ public static partial class PresetValidator
                 return;
             }
 
-            foreach (var (index, message, detail) in CriticalContent.Notices(list, patterns))
+            foreach (var (index, message, detail) in CriticalContent.Notices(list, RemovalLists.Of(Removals, list)))
             {
                 Report(IssueSeverity.Warning, criticalCode, Index(listPath, index), message, detail);
             }
