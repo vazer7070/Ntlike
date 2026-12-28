@@ -276,13 +276,7 @@ public sealed class AutoinstallWriterTests
         var folder = Directory.CreateTempSubdirectory("ntlike-storage-").FullName;
         try
         {
-            foreach (var (name, body) in tools)
-            {
-                var file = Path.Combine(folder, name);
-                await File.WriteAllTextAsync(file, "#!/bin/sh\n" + body.ReplaceLineEndings("\n") + "\n");
-                File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            }
-
+            await Tools(folder, tools);
             var answers = Path.Combine(folder, "auto.yaml");
             await File.WriteAllTextAsync(answers, Of(LinuxSamples.UbuntuServer(), o =>
             {
@@ -336,7 +330,8 @@ public sealed class AutoinstallWriterTests
 
     /// <summary>Ailleurs, les volumes ZFS que l'installeur créerait, sur les partitions du preset : aucun « format » en ZFS.</summary>
     [Theory]
-    [InlineData("raid", "raid-1", "raid-3", null)]
+    [InlineData("raid1", "disk1-3", "disk1-5", null)]
+    [InlineData("raid5", "raid-1", "raid-3", null)]
     [InlineData("disques", "disk1-3", "disk1-5", "disk2-1")]
     [InlineData("partitions", "disk1-3", "disk1-5", null)]
     public void Zfs_elsewhere_becomes_pools(string kind, string boot, string root, string? other)
@@ -354,7 +349,7 @@ public sealed class AutoinstallWriterTests
             else
             {
                 o.Install.MoreDisks.Add("first");
-                o.Install.Raid = kind == "raid" ? LinuxRaid.Raid1 : LinuxRaid.None;
+                o.Install.Raid = kind switch { "raid1" => LinuxRaid.Raid1, "raid5" => LinuxRaid.Raid5, _ => LinuxRaid.None };
             }
         })["storage"]!;
         var actions = storage["config"]!.AsArray();
@@ -371,6 +366,136 @@ public sealed class AutoinstallWriterTests
         // Un volume sous une autre partition serait caché par elle.
         Assert.Equal(kind != "partitions", volumes.Contains("ROOT/ubuntu_ntlike/var/lib/apt"));
         Assert.Contains("ROOT/ubuntu_ntlike/var/log", volumes);
+    }
+
+    /// <summary>Miroir : ZFS a une partition par disque et les autres volumes leur RAID, un volume ZFS chiffré aussi.</summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public void Zfs_keeps_its_own_copies_on_every_disk(int disks, bool isEncrypted)
+    {
+        var root = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.FileSystem = "zfs";
+            o.Install.Raid = LinuxRaid.Raid1;
+            o.Install.MoreDisks.AddRange(Enumerable.Repeat("largest", disks - 1));
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/", Lvm = false });
+            o.Install.Partitions.Add(new() { Mount = "swap", Megabytes = 1000, Lvm = false });
+            o.Install.Partitions.Add(new() { Mount = "/srv", Megabytes = 8000, FileSystem = "ext4", Lvm = false });
+            if (isEncrypted)
+            {
+                o.Install.DiskPassphrase = Plain("phrase");
+            }
+        });
+        var actions = root["storage"]!["config"]!.AsArray();
+        Assert.Contains("python3 /cdrom/ntlike/storage.py --mirror /autoinstall.yaml", root["late-commands"]!.AsArray().Select(c => (string?)c));
+        Assert.Equal("defaults,nofail", (string?)Assert.Single(actions, a => (string?)a!["path"] == "/boot/efi")!["options"]);
+        var pools = actions.Where(a => (string?)a!["type"] == "zpool").ToDictionary(a => (string)a!["pool"]!, a => $"{a!["vdevs"]!.ToJsonString()} {a["ntlike"]?["mirror"]!.ToJsonString()}");
+        string Copies(int number) => "[" + string.Join(',', Enumerable.Range(2, disks - 1).Select(d => $"\"disk{d}-{number}\"")) + "]";
+        Assert.Equal($"""["disk1-3"] {Copies(3)}""", pools["bpool"]);
+        var raids = actions.Where(a => (string?)a!["type"] == "raid").ToList();
+        Assert.All(raids, r => Assert.Equal((disks, true), (r!["devices"]!.AsArray().Count, r["ptable"] is null)));
+        if (isEncrypted)
+        {
+            var container = Assert.Single(actions, a => (string?)a!["type"] == "dm_crypt" && pools["rpool"] == $"[\"{a["id"]}\"] ")!;
+            Assert.Contains((string?)container["volume"], raids.Select(r => (string?)r!["id"]));
+            return;
+        }
+
+        Assert.Equal($"""["disk1-6"] {Copies(6)}""", pools["rpool"]);
+        Assert.Equal(["md0", "md1"], raids.Select(r => (string?)r!["name"]));
+        var sizes = Enumerable.Range(1, disks).Select(d => string.Join(' ', actions.Where(a => (string?)a!["device"] == $"disk{d}").Select(a => a!["size"]!.ToString()))).Distinct();
+        Assert.Equal("1M 512M 2048M 1000M 8000M -1", Assert.Single(sizes));
+        var formats = actions.Where(a => (string?)a!["type"] == "format").ToDictionary(a => (string)a!["volume"]!, a => (string?)a!["fstype"]);
+        Assert.Equal(("swap", "ext4"), (formats["raid0"], formats["raid1"]));
+    }
+
+    /// <summary>Fin de l'installation d'un RAID, jouée avec de faux outils : copies de ZFS, initramfs qui n'attend pas le disque perdu, échec noté.</summary>
+    [Theory]
+    [InlineData("zfs", LinuxRaid.Raid1, false)]
+    [InlineData("zfs", LinuxRaid.Raid1, true)]
+    [InlineData("zfs", LinuxRaid.Raid5, false)]
+    [InlineData("ext4", LinuxRaid.Raid1, false)]
+    public async Task Raid_starts_without_one_of_its_disks(string fileSystem, LinuxRaid raid, bool isRefused)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var folder = Directory.CreateTempSubdirectory("ntlike-miroir-").FullName;
+        try
+        {
+            string At(string name) => Path.Combine(folder, name);
+            await Tools(folder, new()
+            {
+                ["zpool"] = $"""
+                    echo "zpool $*" >>{At("fait")}
+                    case $1 in
+                        list) printf '%s\t24G\t2G\n' "$3"; if grep -q "attach -fw $3" {At("fait")}; then printf '\tmirror-0\t24G\n'; fi; printf '\t/dev/disk/by-id/A-%s\t24G\n' "$3" ;;
+                        attach) {(isRefused ? "echo 'device is too small'; exit 1" : ":")} ;;
+                    esac
+                    """,
+                ["udevadm"] = "case $6 in /dev/vdb*) echo \"/dev/disk/by-partuuid/$6 /dev/disk/by-label/x\" ;; *) echo \"/dev/disk/by-partuuid/x /dev/disk/by-id/B${6#/dev/}\" ;; esac",
+                ["mdadm"] = "printf 'MD_LEVEL=raid5\nMD_UUID=1:2:3:4\n'",
+                ["curtin"] = $"echo \"curtin $*\" >>{At("fait")}",
+            });
+            Directory.CreateDirectory(At("target/usr/bin"));
+            Directory.CreateDirectory(At("target") + folder);
+            await File.WriteAllTextAsync(At("target/usr/bin/dracut"), string.Empty);
+            await File.WriteAllTextAsync(At("zpool.cache"), "cache");
+            await File.WriteAllTextAsync(At("auto.yaml"), Of(LinuxSamples.UbuntuServer(), o =>
+            {
+                Account(o);
+                (o.Install.FileSystem, o.Install.Raid, o.Install.Disk) = (fileSystem, raid, "/dev/nvme0n1");
+                o.Install.MoreDisks.AddRange(["/dev/vdb", "/dev/vdc"]);
+            }));
+            await File.WriteAllTextAsync(At("storage.py"), LinuxShell.Template("install/storage.py").Replace("\"/target\"", $"\"{At("target")}\"", StringComparison.Ordinal).Replace("/etc/zfs/zpool.cache", At("zpool.cache"), StringComparison.Ordinal));
+            const string command = "export PATH=\"$1:$PATH\"; python3 -c 'import yaml' 2>/dev/null || exit 77; python3 \"$1/storage.py\" --mirror \"$1/auto.yaml\"";
+            using var process = Process.Start(new ProcessStartInfo("bash", ["-c", command, "bash", folder]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+            var output = await process.StandardOutput.ReadToEndAsync() + await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            if (process.ExitCode == 77)
+            {
+                return;
+            }
+
+            Assert.Equal(0, process.ExitCode);
+            var done = File.Exists(At("fait")) ? await File.ReadAllLinesAsync(At("fait")) : [];
+            var isRebuilt = done.Contains($"curtin in-target -t {At("target")} -- update-initramfs -u -k all");
+            if (isRefused)
+            {
+                Assert.Contains("device is too small", output);
+                Assert.Contains("device is too small", await File.ReadAllTextAsync(At("target/var/log/ntlike/install/mirror.log")));
+                Assert.True(File.Exists(At("target/etc/motd.d/ntlike")));
+                return;
+            }
+
+            Assert.Equal((string.Empty, true), (output, isRebuilt));
+            var attached = done.Where(l => l.StartsWith("zpool attach", StringComparison.Ordinal)).ToList();
+            var isOwn = fileSystem == "zfs" && raid == LinuxRaid.Raid1;
+            Assert.Equal(
+                isOwn
+                    ?
+                    [
+                        "zpool attach -fw bpool /dev/disk/by-id/A-bpool /dev/disk/by-partuuid//dev/vdb3", "zpool attach -fw bpool /dev/disk/by-id/A-bpool /dev/disk/by-id/Bvdc3",
+                        "zpool attach -fw rpool /dev/disk/by-id/A-rpool /dev/disk/by-partuuid//dev/vdb5", "zpool attach -fw rpool /dev/disk/by-id/A-rpool /dev/disk/by-id/Bvdc5",
+                    ]
+                    : [],
+                attached);
+            Assert.Equal(isOwn, File.Exists(At("target") + At("zpool.cache")));
+            Assert.Equal(
+                $"hostonly_cmdline=\"no\"\nkernel_cmdline+=\" rd.auto=1{(raid == LinuxRaid.Raid5 ? " rd.md.uuid=1:2:3:4" : string.Empty)} \"\n",
+                await File.ReadAllTextAsync(At("target/etc/dracut.conf.d/60-ntlike-raid.conf")));
+            Assert.Equal(raid == LinuxRaid.Raid5, File.Exists(At("target/etc/systemd/system/zfs-import-cache.service.d/ntlike.conf")));
+        }
+        finally
+        {
+            TestFolder.Delete(folder);
+        }
     }
 
     /// <summary>Montés sans cette liste, <c>/boot</c> et <c>/var/log</c> cacheraient la partition EFI et le journal.</summary>
@@ -495,6 +620,17 @@ public sealed class AutoinstallWriterTests
         var problem = LinuxAnswerWriter.For(Ntlike.Core.Linux.Images.LinuxInstaller.Subiquity)!.Validate(text, LinuxSamples.UbuntuServer()).First();
         Assert.Equal(line, problem.Line);
         Assert.Contains(word, problem.Message);
+    }
+
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static async Task Tools(string folder, Dictionary<string, string> tools)
+    {
+        foreach (var (name, body) in tools)
+        {
+            var file = Path.Combine(folder, name);
+            await File.WriteAllTextAsync(file, "#!/bin/sh\n" + body.ReplaceLineEndings("\n") + "\n");
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
     }
 
     private static IEnumerable<string?> Ids(JsonArray actions, string type) => actions.Where(a => (string?)a!["type"] == type).Select(a => (string?)a!["id"]);

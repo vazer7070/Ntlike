@@ -205,34 +205,26 @@ internal static partial class AutoinstallStorage
                     Fill(Disk(i), mine, _storage.HasGroup && (i == 1 || count == _storage.Disks.Count) ? groups : null);
                 }
             }
+            else if (_storage.Raid == LinuxRaid.Raid1 && _storage.Volumes.Any(IsOwnMirror))
+            {
+                Mirror(count, groups);
+            }
             else
             {
                 var members = new JsonArray();
                 for (var i = 1; i <= count; i++)
                 {
-                    var number = 0;
-                    foreach (var volume in _storage.Volumes.Where(v => v.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi))
-                    {
-                        // Une seule partition EFI est montée ; curtin remplit celles des autres disques.
-                        Add(Disk(i), $"{Disk(i)}-{++number}", i == 1 ? volume : volume with { Mount = string.Empty });
-                    }
-
+                    BootPartitions(i);
                     var member = $"{Disk(i)}-raid";
                     _actions.Add(new JsonObject { ["type"] = "partition", ["id"] = member, ["device"] = Disk(i), ["size"] = -1 });
                     members.Add(member);
                 }
 
-                var inside = _storage.Volumes.Where(v => !v.IsLogical && v.Kind is not (LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi)).ToList();
+                var inside = _storage.Volumes.Where(v => !v.IsLogical && !IsBootPartition(v)).ToList();
 
                 // Un volume ZFS se pose sur une partition, jamais sur le RAID entier.
                 var isWhole = inside.Count + (_storage.HasGroup ? 1 : 0) == 1 && inside.All(v => v.FileSystem != "zfs");
-                var raid = new JsonObject { ["type"] = "raid", ["id"] = "raid", ["name"] = "md0", ["raidlevel"] = Level(_storage.Raid), ["devices"] = members, ["spare_devices"] = new JsonArray() };
-                if (!isWhole)
-                {
-                    raid["ptable"] = "gpt";
-                }
-
-                _actions.Add(raid);
+                Raid("raid", 0, members, isWhole);
                 if (!isWhole)
                 {
                     Fill("raid", inside, _storage.HasGroup ? groups : null);
@@ -274,6 +266,83 @@ internal static partial class AutoinstallStorage
             }
 
             return _actions;
+        }
+
+        private static bool IsBootPartition(LinuxVolume volume) => volume.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi;
+
+        /// <summary>ZFS tient lui-même ses copies, qu'il vérifie et répare ; posé sur un RAID, il ne le peut pas.</summary>
+        private static bool IsOwnMirror(LinuxVolume volume) => volume is { FileSystem: "zfs", IsLogical: false, IsEncrypted: false };
+
+        /// <summary>Partitions de démarrage d'un disque de RAID. Une seule partition EFI est montée ; curtin remplit celles des autres disques.</summary>
+        private int BootPartitions(int disk)
+        {
+            var number = 0;
+            foreach (var volume in _storage.Volumes.Where(IsBootPartition))
+            {
+                Add(Disk(disk), $"{Disk(disk)}-{++number}", disk == 1 ? volume : volume with { Mount = string.Empty });
+            }
+
+            return number;
+        }
+
+        private void Raid(string id, int number, JsonArray members, bool isWhole)
+        {
+            var raid = new JsonObject
+            {
+                ["type"] = "raid", ["id"] = id, ["name"] = string.Create(CultureInfo.InvariantCulture, $"md{number}"), ["raidlevel"] = Level(_storage.Raid), ["devices"] = members,
+                ["spare_devices"] = new JsonArray(),
+            };
+            if (!isWhole)
+            {
+                raid["ptable"] = "gpt";
+            }
+
+            _actions.Add(raid);
+        }
+
+        /// <summary>
+        /// Miroir d'un système en ZFS : chaque volume a la même partition sur tous les disques. curtin ne crée un volume ZFS que sur l'une d'elles ;
+        /// <c>storage.py</c> y ajoute les autres à la fin de l'installation. Les autres volumes ont chacun leur RAID.
+        /// </summary>
+        private void Mirror(int count, List<string> groups)
+        {
+            var volumes = _storage.Volumes.Where(v => !v.IsLogical && !IsBootPartition(v)).OrderBy(v => v.Megabytes is null).ToList();
+            var places = new List<List<string>>();
+            for (var i = 1; i <= count; i++)
+            {
+                var number = BootPartitions(i);
+                var mine = new List<string>();
+                foreach (var size in volumes.Select(v => v.Megabytes).Concat(_storage.HasGroup ? [null] : []))
+                {
+                    var id = $"{Disk(i)}-{++number}";
+                    _actions.Add(new JsonObject { ["type"] = "partition", ["id"] = id, ["device"] = Disk(i), ["size"] = Size(size) });
+                    mine.Add(id);
+                }
+
+                places.Add(mine);
+            }
+
+            var raids = 0;
+            for (var i = 0; i < places[0].Count; i++)
+            {
+                var (volume, members) = (i < volumes.Count ? volumes[i] : null, places.ConvertAll(p => p[i]));
+                if (volume is not null && IsOwnMirror(volume))
+                {
+                    Pool(members[0], volume, members[1..]);
+                    continue;
+                }
+
+                var id = $"raid{raids}";
+                Raid(id, raids++, new JsonArray([.. members.Select(m => JsonValue.Create(m))]), isWhole: true);
+                if (volume is null)
+                {
+                    groups.Add(Container(id));
+                }
+                else
+                {
+                    Format(volume.IsEncrypted ? Container(id) : id, volume);
+                }
+            }
         }
 
         /// <summary>Partitions d'un disque ou d'un RAID ; ce qui prend le reste passe à la fin.</summary>
@@ -361,6 +430,11 @@ internal static partial class AutoinstallStorage
                 {
                     mount["options"] = options;
                 }
+                else if (item.Kind == LinuxVolumeKind.Efi && _storage.IsRedundant)
+                {
+                    // Le système démarre aussi quand le disque de cette partition manque.
+                    mount["options"] = "defaults,nofail";
+                }
 
                 _mounts.Add(mount);
             }
@@ -369,7 +443,7 @@ internal static partial class AutoinstallStorage
         /// <summary>
         /// Volume ZFS sur une partition. Pour la racine et <c>/boot</c>, ceux de l'installeur d'Ubuntu : son GRUB ne trouve le noyau qu'à ces noms.
         /// </summary>
-        private void Pool(string partition, LinuxVolume item)
+        private void Pool(string partition, LinuxVolume item, List<string>? copies = null)
         {
             const string system = "ubuntu_ntlike";
             var isRoot = item.Mount == "/";
@@ -393,11 +467,17 @@ internal static partial class AutoinstallStorage
                 files["dnodesize"] = "auto";
             }
 
-            _pools.Add(new JsonObject
+            var action = new JsonObject
             {
                 ["type"] = "zpool", ["id"] = name, ["vdevs"] = new JsonArray(partition), ["pool"] = name, ["mountpoint"] = item.Mount, ["pool_properties"] = pool, ["fs_properties"] = files,
                 ["default_features"] = !isBoot,
-            });
+            };
+            if (copies is not null)
+            {
+                action[HelperKey] = new JsonObject { ["mirror"] = new JsonArray([.. copies.Select(c => JsonValue.Create(c))]) };
+            }
+
+            _pools.Add(action);
             if (isBoot)
             {
                 Set("BOOT", "none", isMounted: false);

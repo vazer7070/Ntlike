@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 """Complète les réponses d'Ubuntu avec ce qui ne se connaît que sur le poste : les disques choisis, les partitions à garder ou à reprendre.
 
-Usage : storage.py /autoinstall.yaml     (early-commands : Subiquity relit ensuite le fichier)
+Usage : storage.py /autoinstall.yaml              (early-commands : Subiquity relit ensuite le fichier)
+        storage.py --mirror /autoinstall.yaml     (late-commands : ce qu'un RAID demande encore pour démarrer quand un disque manque)
 
 Les règles de linux.install.disk sont lues comme dans disks.sh, et le chemin trouvé remplace « match » : Subiquity trie les disques par WWN et
 n'écarte le support d'installation que pour certaines règles.
@@ -12,12 +13,15 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
 import yaml
 
 MIB = 1 << 20
+TARGET = "/target"
+CACHE = "/etc/zfs/zpool.cache"
 FLAGS = {
     "c12a7328-f81f-11d2-ba4b-00a0c93ec93b": "boot",
     "21686148-6449-6e6f-744e-656564454649": "bios_grub",
@@ -236,5 +240,69 @@ def keep(config, picked, others):
         config[position:position] = sorted([*others, *wanted], key=lambda a: a["offset"])
 
 
+def act(*command):
+    result = subprocess.run(command, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    text = result.stdout.decode(errors="replace").strip()
+    if result.returncode:
+        raise RuntimeError(f"{' '.join(command)} : {text[-500:] or result.returncode}")
+    return text
+
+
+def write(path, text, mode="w"):
+    os.makedirs(os.path.dirname(TARGET + path), exist_ok=True)
+    with open(TARGET + path, mode, encoding="utf-8") as file:
+        file.write(text)
+
+
+def lasting_name(path):
+    """Nom d'une partition qui ne suit pas l'ordre des disques."""
+    links = run("udevadm", "info", "-q", "symlink", "--root", "-n", path).split()
+    return next((link for place in ("/by-id/", "/by-partuuid/") for link in links if place in link), path)
+
+
+def mirror(path):
+    with open(path, encoding="utf-8") as file:
+        document = yaml.safe_load(file)
+    config = document.get("autoinstall", document).get("storage", {}).get("config", [])
+    disks, places = {a["id"]: a.get("path") or a.get("match", {}).get("path", "") for a in config if a["type"] == "disk"}, {}
+    for name, disk in disks.items():
+        mine = [a["id"] for a in config if a["type"] == "partition" and a["device"] == name]
+        places.update({part: f"{disk}{'p' if disk[-1:].isdigit() else ''}{number}" for number, part in enumerate(mine, 1)})
+
+    # Les copies d'un volume ZFS : curtin n'en a créé que la première.
+    pools = [a for a in config if a["type"] == "zpool"]
+    own = [a for a in pools if a.get("ntlike")]
+    for pool in own:
+        for copy in pool["ntlike"]["mirror"]:
+            lines = act("zpool", "list", "-vHP", pool["pool"]).splitlines()
+            first = next(line.split()[0] for line in lines if line.split()[0].startswith("/"))
+            act("zpool", "attach", "-fw", pool["pool"], first, lasting_name(places[copy]))
+        act("zpool", "set", "cachefile=" + CACHE, pool["pool"])
+    if own:
+        shutil.copy(CACHE, TARGET + CACHE)
+
+    has_dracut = os.path.exists(TARGET + "/usr/bin/dracut")
+    if has_dracut:
+        # Sans cela, dracut attend sans fin chaque partition montée quand il crée l'initramfs, dont la partition EFI du disque perdu.
+        words = ["rd.auto=1"]
+        if len(own) < len(pools):
+            # ZFS posé sur un RAID : rien ne le ferait attendre que le RAID incomplet démarre.
+            for raid in [a for a in config if a["type"] == "raid"]:
+                words += ["rd.md.uuid=" + line[8:] for line in act("mdadm", "--detail", "--export", "/dev/" + raid["name"]).splitlines() if line.startswith("MD_UUID=")]
+            write("/etc/systemd/system/zfs-import-cache.service.d/ntlike.conf", "[Unit]\nAfter=dracut-initqueue.service\n")
+        write("/etc/dracut.conf.d/60-ntlike-raid.conf", f'hostonly_cmdline="no"\nkernel_cmdline+=" {" ".join(words)} "\n')
+    if has_dracut or own:
+        act("curtin", "in-target", "-t", TARGET, "--", "update-initramfs", "-u", "-k", "all")
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if sys.argv[1] != "--mirror":
+        main(sys.argv[1])
+    else:
+        try:
+            mirror(sys.argv[2])
+        except Exception as error:  # pylint: disable=broad-except
+            # Comme le lanceur : l'installation se termine, l'échec est montré à l'ouverture de session.
+            print(f"storage.py : {error}")
+            write("/var/log/ntlike/install/mirror.log", f"{error}\n", "a")
+            write("/etc/motd.d/ntlike", "NTLike : le miroir des disques est incomplet (/var/log/ntlike/install/mirror.log).\n", "a")

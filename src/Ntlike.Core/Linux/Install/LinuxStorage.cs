@@ -92,6 +92,9 @@ public sealed record LinuxStorage
 
     public LinuxRaid Raid { get; init; }
 
+    /// <summary>Le système doit démarrer quand un disque manque.</summary>
+    public bool IsRedundant => Raid is LinuxRaid.Raid1 or LinuxRaid.Raid5 or LinuxRaid.Raid6 or LinuxRaid.Raid10;
+
     public bool IsEncrypted { get; init; }
 
     /// <summary>Un groupe LVM reçoit les volumes <see cref="LinuxVolume.IsLogical"/>.</summary>

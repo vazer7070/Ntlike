@@ -131,7 +131,7 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             parameters.Add("subiquity.autoinstallpath=/cdrom/" + path);
         }
 
-        if (AutoinstallStorage.NeedsHelper(answers.Storage) && !content.Files.Any(f => f.Path == LinuxMedia.PayloadFolder + "/storage.py"))
+        if ((AutoinstallStorage.NeedsHelper(answers.Storage) || answers.Storage.IsRedundant) && !content.Files.Any(f => f.Path == LinuxMedia.PayloadFolder + "/storage.py"))
         {
             content.Files.Add(new LinuxFile { Path = LinuxMedia.PayloadFolder + "/storage.py", Content = LinuxShell.Template("install/storage.py") });
         }
@@ -478,8 +478,7 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
 
         if (AutoinstallStorage.NeedsHelper(answers.Storage))
         {
-            // Un fichier donné seul porte le programme : l'image n'a rien de NTLike.
-            before.Add(answers.IsAlone ? $"python3 - /autoinstall.yaml <<'NTLIKE'\n{LinuxShell.Template("install/storage.py")}\nNTLIKE" : $"python3 {Cdrom}/storage.py /autoinstall.yaml");
+            before.Add(Helper("/autoinstall.yaml"));
         }
 
         List(root, "early-commands", before);
@@ -489,6 +488,11 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         if (AutoinstallStorage.BootDevice(answers) is { } device)
         {
             after.Add($"[ -d /sys/firmware/efi ] || curtin in-target -- grub-install {LinuxShell.Quote(device)}");
+        }
+
+        if (answers.Storage is { IsAsked: false, IsRedundant: true })
+        {
+            after.Add(Helper("--mirror /autoinstall.yaml"));
         }
 
         if (answers.Storage.Volumes.Any(v => v.FileSystem == "zfs"))
@@ -517,6 +521,9 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         }
 
         List(root, "late-commands", after);
+
+        // Un fichier donné seul porte le programme : l'image n'a rien de NTLike.
+        string Helper(string arguments) => answers.IsAlone ? $"python3 - {arguments} <<'NTLIKE'\n{LinuxShell.Template("install/storage.py")}\nNTLIKE" : $"python3 {Cdrom}/storage.py {arguments}";
     }
 
     private static void Text(JsonObject target, string key, string? value)
