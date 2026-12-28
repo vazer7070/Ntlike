@@ -112,14 +112,117 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     }
 
     [Fact]
-    public async Task NextMonth_ReusesTheCheckpoint()
+    public async Task Replaced_content_with_unchanged_size_and_timestamp_is_downloaded_again()
     {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        var path = first.Updates.Single(u => u.Kb == 5072033).Paths[0];
+        ChangeContentsOnly(path);
+
         await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+
+        Assert.Equal(DownloadSandbox.RandomBytes(5000, 1), File.ReadAllBytes(path));
+        Assert.Equal(2, Downloads.Count(name => name == Lcu));
+        Assert.Equal(1, Downloads.Count(name => name == Checkpoint));
+    }
+
+    [Theory]
+    [InlineData(OnlineUpdateMode.Offline)]
+    [InlineData(OnlineUpdateMode.Search)]
+    public async Task Preview_never_marks_a_cumulative_with_a_damaged_checkpoint_as_present(OnlineUpdateMode mode)
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072033).Paths[1]);
+        var requests = _site.Requests.Count;
+        var downloads = Downloads.Count();
+
+        var result = await ResolveAsync(CreatePreset(), mode);
+
+        Assert.DoesNotContain(result.Updates, u => u.Kb == 5072033 && u.IsPresent);
+        Assert.Contains(result.Updates, u => u.Kb == 5072000 && u.IsPresent);
+        Assert.Equal(downloads, Downloads.Count());
+        if (mode == OnlineUpdateMode.Offline)
+        {
+            Assert.Equal(requests, _site.Requests.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Damaged_files_are_never_used_as_a_fallback_when_the_catalog_is_down(bool keepAnswers)
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072000).Paths[0]);
+        if (!keepAnswers)
+        {
+            Directory.Delete(_sandbox.At("cache"), recursive: true);
+            File.Delete(Path.Combine(Folder, UpdateStore.AnswersName));
+        }
+
+        _site.IsDown = true;
+        _time.Advance(TimeSpan.FromDays(30));
+        var result = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+
+        Assert.DoesNotContain(result.Updates, u => u.Kb == 5072000);
+        Assert.DoesNotContain(result.Preset.Updates.Packages, p => p.Path.EndsWith(Net, StringComparison.Ordinal));
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineUnavailable && i.Severity == IssueSeverity.Error);
+        Assert.Contains(result.Updates, u => u.Kb == 5072033 && u.IsPresent);
+    }
+
+    private static void ChangeContentsOnly(string path)
+    {
+        var written = File.GetLastWriteTimeUtc(path);
+        var bytes = File.ReadAllBytes(path);
+        bytes[0] ^= 1;
+        File.WriteAllBytes(path, bytes);
+        File.SetLastWriteTimeUtc(path, written);
+    }
+
+    private void OfferNextMonth()
+    {
         _site.Updates.Add(new SiteUpdate(CatalogSite.Id(9), "2026-01 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB5080000) (26200.8000)", "1/13/2026")
         {
             Files = [("windows11.0-kb5080000-x64_4.msu", DownloadSandbox.RandomBytes(6000, 6)), (Checkpoint, DownloadSandbox.RandomBytes(3000, 2))],
         });
         _time.Advance(TimeSpan.FromDays(30));
+    }
+
+    [Fact]
+    public async Task NextMonth_DoesNotCopyADamagedCheckpoint()
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072033).Paths[1]);
+        OfferNextMonth();
+
+        var result = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+
+        Assert.Equal(DownloadSandbox.RandomBytes(3000, 2), File.ReadAllBytes(result.Updates.Single(u => u.Kb == 5080000).Paths[1]));
+        Assert.Equal(2, Downloads.Count(d => d == Checkpoint));
+    }
+
+    [Fact]
+    public async Task NoNetwork_UsesTheNewestIntactVersionWhenTheLatestIsDamaged()
+    {
+        await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        OfferNextMonth();
+        var latest = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        ChangeContentsOnly(latest.Updates.Single(u => u.Kb == 5080000).Paths[0]);
+        Directory.Delete(_sandbox.At("cache"), recursive: true);
+        File.Delete(Path.Combine(Folder, UpdateStore.AnswersName));
+        _site.IsDown = true;
+
+        var result = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+
+        Assert.Equal(5072033, Assert.Single(result.Updates, u => u.Kind == UpdateKind.Cumulative).Kb);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineLastFilesUsed && i.Severity == IssueSeverity.Warning);
+        Assert.DoesNotContain(result.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public async Task NextMonth_ReusesTheCheckpoint()
+    {
+        await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        OfferNextMonth();
         var result = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
         Assert.Equal(5080000, result.Updates[0].Kb);
         Assert.All(result.Updates[0].Paths, p => Assert.Equal("KB5080000", Path.GetFileName(Path.GetDirectoryName(p))));

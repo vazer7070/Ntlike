@@ -17,7 +17,7 @@ public sealed record StoredUpdateFile
 
     public long Size { get; init; }
 
-    /// <summary>Date d'écriture (UTC) au moment du contrôle : un fichier modifié depuis est vérifié de nouveau.</summary>
+    /// <summary>Date d'écriture (UTC) au moment du contrôle, utilisée faute d'empreinte publiée.</summary>
     public DateTime Written { get; init; }
 
     /// <summary>Empreinte SHA-256 ou SHA-1 vérifiée, en hexadécimal ; null si Microsoft n'en publie pas.</summary>
@@ -138,6 +138,29 @@ public sealed class UpdateStore
         .OrderByDescending(u => u.Date)
         .ThenByDescending(u => u.Kb)
         .ToList();
+
+    /// <summary>Vérifie tous les fichiers de la mise à jour retenue, points de contrôle compris.</summary>
+    internal async Task<bool> IsIntactAsync(StoredUpdate update, CancellationToken cancellationToken)
+    {
+        try
+        {
+            foreach (var file in update.Files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!await IsReadyAsync(PathOf(update, file), file.Hash, [update], null, cancellationToken).ConfigureAwait(false))
+                {
+                    return false;
+                }
+            }
+
+            return update.Files.Count > 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Un fichier peut devenir illisible après la lecture du manifeste.
+            return false;
+        }
+    }
 
     /// <summary>Chemins des fichiers d'une mise à jour téléchargée.</summary>
     public IReadOnlyList<string> PathsOf(StoredUpdate update)
@@ -318,12 +341,13 @@ public sealed class UpdateStore
             return false;
         }
 
-        if (known.Any(u => u.Files.Any(f => PathOf(u, f) == path && f.Hash == hash && f.Size == info.Length && f.Written == info.LastWriteTimeUtc)))
+        if (hash is not null)
         {
-            return true;
+            var actual = await HashAsync(path, hash.Length, progress, cancellationToken).ConfigureAwait(false);
+            return string.Equals(actual, hash, StringComparison.OrdinalIgnoreCase);
         }
 
-        return hash is not null && await HashAsync(path, hash.Length, progress, cancellationToken).ConfigureAwait(false) == hash;
+        return known.Any(u => u.Files.Any(f => PathOf(u, f) == path && f.Hash is null && f.Size == info.Length && f.Written == info.LastWriteTimeUtc));
     }
 
     private async Task<bool> CopyFromOtherAsync(string path, CatalogFile file, List<StoredUpdate> known, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
