@@ -4,6 +4,7 @@
   Avec -VirtualDisk, la machine démarre directement sur le disque virtuel produit (ouvert en lecture seule).
   Avec -LateNetwork, sa carte réseau n'est raccordée qu'à la fin de la configuration de Windows : aucune page ne doit réclamer Internet.
   Avec -WithoutNetwork, elle n'est jamais raccordée : seule la fin de l'installation, sans personne, est contrôlée.
+  Avec -PowerCut, elle est éteinte brutalement au milieu de la phase système, puis rallumée.
 .DESCRIPTION
   La machine n'a ni TPM ni démarrage sécurisé exigé : le contournement des vérifications de Windows 11 est donc essayé pour de vrai.
   Le poste est interrogé par PowerShell Direct avec le compte créé par le fichier de réponses.
@@ -21,6 +22,7 @@ param(
     [int] $MemoryMegabytes = 4096,
     [switch] $LateNetwork,
     [switch] $WithoutNetwork,
+    [switch] $PowerCut,
     [switch] $KeepMachine
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -86,6 +88,7 @@ $readState = {
         Uptime = ((Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime).TotalMinutes
         Configuring = [bool](Get-ItemProperty 'HKLM:\SYSTEM\Setup').OOBEInProgress
         Setup = Test-Path -LiteralPath 'C:\Windows\Setup\NTLike\State\PostSetup.resume.json'
+        Middle = Test-Path -LiteralPath 'C:\Essai\commande.txt'
         Count = $logon.AutoLogonCount
         Kept = $logon.NTLikeAutoLogonCount
         Commands = (Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce').GetValueNames() -join ', '
@@ -166,6 +169,7 @@ try {
     $lastRefusal = ''
     $closed = New-Object System.Collections.Generic.List[string]
     $withoutAddress = $null
+    $cut = $null
     while ((Get-Date) -lt $limit) {
         Start-Sleep -Seconds 15
         $minutes = ((Get-Date) - $started).TotalMinutes
@@ -181,6 +185,13 @@ try {
             $lastSession = Get-Date
             $logon = "utilisateur « $($guest.User) », ouverture automatique : $($guest.AutoLogon), RunOnce : $($guest.Commands)"
             if ($logon -ne $lastLogon) { Write-Host ('{0,5:N1} min : {1}' -f $minutes, $logon); $lastLogon = $logon }
+            if ($PowerCut -and $null -eq $cut -and $guest.Setup -and $guest.Middle) {
+                $cut = $minutes
+                Write-Host ('{0,5:N1} min : courant coupé au milieu de la phase système' -f $minutes)
+                Stop-VM -Name $name -TurnOff -Force
+                Start-VM -Name $name
+                continue
+            }
             if (-not $session) { $session = $true; $firstSession = $minutes; Write-Host ('{0,5:N1} min : session PowerShell ouverte avec le compte {1}' -f $minutes, $account); Show-Screen 'session' -Always }
             if ($unplugged -and ($minutes - $firstSession -ge 10 -or -not $guest.Configuring)) {
                 Show-Screen 'raccordement' -Always
@@ -224,6 +235,7 @@ try {
     Show-Screen 'fin' -Always
     Confirm-That 'Windows est installé et la première session est terminée' { [bool]$done } ('en {0:N0} min' -f ((Get-Date) - $started).TotalMinutes)
     Confirm-That 'Session ouverte sans personne après chaque redémarrage' { if ($closed.Count) { $closed -join ' ; ' } else { $true } }
+    if ($PowerCut) { Confirm-That 'Courant coupé au milieu de la phase système' { if ($null -ne $cut) { $true } else { 'la phase était finie avant la coupure' } } }
     Show-GuestIdentity
     try { [void](Invoke-Guest { $env:COMPUTERNAME }) }
     catch {
@@ -310,6 +322,11 @@ try {
             Reponses = @('C:\Windows\Panther\unattend.xml', 'C:\Windows\Panther\unattend-original.xml', 'C:\Windows\System32\Sysprep\unattend.xml', 'C:\unattend.xml' | Where-Object { Test-Path -LiteralPath $_ })
             Charge = @(Get-ChildItem 'C:\Windows\Setup\NTLike' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
             Taches = @(Get-ScheduledTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TaskName) $($_.State)" })
+            Declencheurs = @(
+                if (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\NTLikeLaunch') { 'service NTLikeLaunch' }
+                foreach ($trigger in 'PreOobe', 'PostOobe') { if ((Get-ItemProperty "HKLM:\SYSTEM\Setup\FirstBoot\$trigger" -ErrorAction SilentlyContinue).NTLike) { "FirstBoot\$trigger" } }
+                if (Get-ScheduledTask -TaskPath '\NTLike\' -TaskName PostSetupLaunch -ErrorAction SilentlyContinue) { 'tâche PostSetupLaunch' }
+            )
             EcranOuverture = $(try { Add-Type -AssemblyName System.Drawing; $picture = New-Object System.Drawing.Bitmap 'C:\Windows\Web\Screen\img100.jpg'; $pixel = $picture.GetPixel(5, 5); '{0},{1},{2}' -f $pixel.R, $pixel.G, $pixel.B; $picture.Dispose() } catch { $_.Exception.Message })
             EmpreinteEcran = "$((Get-FileHash -LiteralPath 'C:\Windows\Web\Screen\img100.jpg' -ErrorAction SilentlyContinue).Hash)"
             FondEcran = "$((Get-ItemProperty "Registry::HKEY_USERS\$sid\Control Panel\Desktop" -ErrorAction SilentlyContinue).WallPaper)"
@@ -467,6 +484,17 @@ try {
     $results = @{}
     foreach ($log in $facts.Journaux | Where-Object Nom -like '*.result.json') { $results[($log.Nom -replace '\.result\.json$', '')] = $log.Texte | ConvertFrom-Json }
     $witness = { param([string] $File) $line = @($facts.Essai | Where-Object { $_ -like "*\$File : *" })[0]; if ($line) { $line.Substring($line.IndexOf(' : ') + 3).Trim() } }
+    $launch = if ($options.postSetup.launch) { "$($options.postSetup.launch)" } else { 'automatic' }
+    $triggers = @{ automatic = 'SetupComplete', 'PostOobe', 'Startup'; setupComplete = @('SetupComplete'); afterOobe = 'PostOobe', 'Startup'; beforeOobe = 'Specialize', 'PreOobe', 'Startup'; firstLogon = @('Startup') }[$launch]
+    $used = @([regex]::Matches("$(($facts.Journaux | Where-Object Nom -eq 'PostSetup.log').Texte)", 'Déclencheur : (\w+)\.') | ForEach-Object { $_.Groups[1].Value })
+    Confirm-That "Phase système lancée une seule fois ($launch)" { if ($used.Count -eq 1 -and $used[0] -in $triggers) { $true } else { "déclencheurs : $($used -join ', ')" } } "$used"
+    Confirm-That 'Déclencheurs retirés' { if ($facts.Declencheurs) { $facts.Declencheurs -join ', ' } else { $true } }
+    foreach ($journal in @($results.Keys)) {
+        Confirm-That "Aucune étape exécutée deux fois : $journal" {
+            $twice = @($results[$journal].steps | Group-Object name | Where-Object Count -gt 1 | ForEach-Object Name)
+            if ($twice) { $twice -join ' ; ' } else { $true }
+        }
+    }
     foreach ($skipped in @{ Nom = 'Condition refusée'; Raison = 'condition non remplie' }, @{ Nom = '7-Zip (déjà présent)'; Raison = 'déjà présent' }) {
         Confirm-That "Ignoré : $($skipped.Nom)" {
             $step = $results['PostSetup'].steps | Where-Object { "$($_.name)".EndsWith(" : $($skipped.Nom)") }
@@ -481,24 +509,27 @@ try {
     Confirm-That 'Redémarrages de la première session (1 demandé)' { if ($results['FirstLogon'].restarts -ge 1) { $true } else { "$($results['FirstLogon'].restarts)" } } $results['FirstLogon'].restarts
     Confirm-Equal 'Argument secret reçu en entier' $env:NTLIKE_ESSAI_MOTDEPASSE.Length (& $witness 'secret.txt')
     Confirm-Equal 'Fichiers .reg importés (64 bits|32 bits)' 'valeur é|32' $facts.RegistreImporte
-    foreach ($secret in 'NTLIKE_ESSAI_MOTDEPASSE', 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE') {
-        $value = [Environment]::GetEnvironmentVariable($secret)
-        if (-not $value) { continue }
-        Confirm-That "Mot de passe absent des fichiers du poste : $secret" {
-            $found = @(Invoke-Guest {
-                param([string] $Value)
-                # En clair, en UTF-16 ou encodé (base64 d'un texte UTF-16, comme dans un fichier de réponses).
-                $latin = [Text.Encoding]::GetEncoding(28591)
-                $forms = $Value, $latin.GetString([Text.Encoding]::Unicode.GetBytes($Value)), [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($Value.Substring(0, $Value.Length - $Value.Length % 3)))
-                Get-ChildItem 'C:\Windows\Setup', 'C:\Windows\Panther', 'C:\Windows\Logs\NTLike', 'C:\Windows\debug', 'C:\Windows\Temp', 'C:\Windows\System32\Sysprep', 'C:\ProgramData\NTLike' -Recurse -File -Force -ErrorAction SilentlyContinue |
-                    Where-Object Length -lt 20MB | ForEach-Object {
-                        $file = $_.FullName
-                        try { $text = $latin.GetString([IO.File]::ReadAllBytes($file)) } catch { return }
-                        if (@($forms | Where-Object { $text.Contains($_) }).Count -gt 0) { $file }
-                    }
-            } @($value))
-            if ($found) { $found -join ', ' } else { $true }
-        }
+    # Mot de passe de la dernière ouverture automatique : effacé par la tâche de report, dans les minutes qui la suivent.
+    Confirm-That "Mot de passe de l'ouverture automatique effacé" {
+        $passwordLimit = (Get-Date).AddMinutes(15)
+        do {
+            $state = Invoke-Guest {
+                $logon = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+                [pscustomobject]@{
+                    Registre = [bool]$logon.PSObject.Properties['DefaultPassword']
+                    Taches = @(Get-ScheduledTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue | ForEach-Object TaskName) -join ', '
+                }
+            }
+            if (-not $state.Registre -and -not $state.Taches) { return $true }
+            Start-Sleep -Seconds 20
+        } while ((Get-Date) -lt $passwordLimit)
+        "valeur DefaultPassword $(if ($state.Registre) { 'présente' } else { 'absente' }), tâches : $($state.Taches)"
+    }
+    $secrets = @{}
+    foreach ($secret in 'NTLIKE_ESSAI_MOTDEPASSE', 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE') { if ([Environment]::GetEnvironmentVariable($secret)) { $secrets[$secret] = [Environment]::GetEnvironmentVariable($secret) } }
+    Confirm-That 'Aucun mot de passe sur le poste : fichiers, registre, journaux, tâches, secret LSA' {
+        $places = @(Invoke-Guest { param([string] $Search, [hashtable] $Secrets) & ([scriptblock]::Create($Search)) -Secrets $Secrets } @([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Find-Secrets.ps1')), $secrets))
+        if ($places) { ($places | ForEach-Object { "$($_.Lieu) ($($_.Forme), $($_.Secret))" }) -join ' ; ' } else { $true }
     }
 }
 catch {

@@ -201,25 +201,232 @@ function Get-NtlikePendingDeferredKeys {
 }
 
 function Get-NtlikeAnswerFiles {
-    # Copies connues du fichier de réponses (dont celle désignée par HKLM\SYSTEM\Setup!UnattendFile).
+    # Copies du fichier de réponses : emplacements où Windows le cherche, copies qu'il garde (reconnues à leur contenu) et
+    # fichier désigné par HKLM\SYSTEM\Setup!UnattendFile.
     $files = New-Object System.Collections.Generic.List[string]
-    $files.Add((Join-Path $env:SystemRoot 'Panther\unattend.xml'))
-    $files.Add((Join-Path $env:SystemRoot 'Panther\unattend-original.xml'))
-    $files.Add((Join-Path $env:SystemRoot 'Panther\Unattend\unattend.xml'))
-    $files.Add((Join-Path $env:SystemRoot 'Panther\Unattend\autounattend.xml'))
-    $files.Add((Join-Path $env:SystemRoot 'System32\Sysprep\unattend.xml'))
-    $files.Add((Join-Path $env:SystemDrive 'unattend.xml'))
-    $files.Add((Join-Path $env:SystemDrive 'autounattend.xml'))
-    try {
-        $pointer = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup' -Name 'UnattendFile' -ErrorAction Stop).UnattendFile
-        if ($pointer) {
-            $expanded = [Environment]::ExpandEnvironmentVariables([string]$pointer)
-            if (([System.IO.Path]::GetExtension($expanded) -eq '.xml') -and (-not $files.Contains($expanded))) { $files.Add($expanded) }
+    foreach ($path in @(
+            (Join-Path $env:SystemRoot 'Panther\unattend.xml')
+            (Join-Path $env:SystemRoot 'Panther\unattend-original.xml')
+            (Join-Path $env:SystemRoot 'Panther\Unattend\unattend.xml')
+            (Join-Path $env:SystemRoot 'Panther\Unattend\autounattend.xml')
+            (Join-Path $env:SystemRoot 'System32\Sysprep\unattend.xml')
+            (Join-Path $env:SystemDrive 'unattend.xml')
+            (Join-Path $env:SystemDrive 'autounattend.xml')
+        )) { $files.Add($path) }
+
+    foreach ($folder in @((Join-Path $env:SystemRoot 'Panther'), (Join-Path $env:SystemRoot 'System32\Sysprep'), (Join-Path $env:SystemDrive '$WINDOWS.~BT\Sources\Panther'))) {
+        foreach ($file in @(Get-ChildItem -LiteralPath $folder -Filter '*.xml' -File -Recurse -Force -ErrorAction SilentlyContinue)) {
+            if ($files.Contains($file.FullName) -or ($file.Length -gt 5MB)) { continue }
+            try {
+                if ([System.IO.File]::ReadAllText($file.FullName).Contains('urn:schemas-microsoft-com:unattend')) { $files.Add($file.FullName) }
+            }
+            catch { }
         }
     }
-    catch { }
 
+    $pointer = Get-NtlikeAnswerFilePointer
+    if ($pointer -and (-not $files.Contains($pointer))) { $files.Add($pointer) }
     return $files.ToArray()
+}
+
+function Get-NtlikeAnswerFilePointer {
+    # Fichier désigné par HKLM\SYSTEM\Setup!UnattendFile, ou $null.
+    $pointer = [Environment]::ExpandEnvironmentVariables([string](Get-NtlikeSetupValue -Key 'HKLM\SYSTEM\Setup' -Name 'UnattendFile'))
+    if ($pointer -like '*.xml') { return $pointer }
+    return $null
+}
+
+function Clear-NtlikeAnswerFilePointer {
+    # Le fichier désigné n'existe plus : la valeur ne désigne plus rien.
+    $pointer = Get-NtlikeAnswerFilePointer
+    if ($pointer -and (-not (Test-Path -LiteralPath $pointer))) {
+        Remove-NtlikeSetupValue -Name 'UnattendFile'
+    }
+}
+
+# Texte que Windows écrit lui-même à la place des secrets des passes terminées.
+$script:NtlikeMaskedSecret = '*SENSITIVE*DATA*DELETED*'
+
+function Get-NtlikeAnswerFileSecret {
+    # Éléments d'un fichier de réponses qui contiennent encore un secret : mots de passe et blob de jonction.
+    param([Parameter(Mandatory = $true)][System.Xml.XmlDocument]$Document)
+
+    $names = @('Password', 'AdministratorPassword', 'MachinePassword', 'DomainAccountPassword', 'AccountData')
+    foreach ($node in @($Document.SelectNodes('//*'))) {
+        if ($names -notcontains $node.LocalName) { continue }
+        # <Password><Value>…</Value><PlainText>…</PlainText></Password>, ou le texte seul (compte de jonction, blob).
+        $text = $node.InnerText
+        $value = @($node.ChildNodes | Where-Object { $_.LocalName -eq 'Value' })
+        if ($value.Count -gt 0) { $text = $value[0].InnerText }
+        elseif (@($node.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] }).Count -gt 0) { continue }
+        if ($text -and ($text.Trim() -ne $script:NtlikeMaskedSecret)) { $node }
+    }
+}
+
+function Hide-NtlikeAnswerFileSecrets {
+    <#
+    .SYNOPSIS
+        Remplace les mots de passe des copies gardées jusqu'à la première ouverture de session.
+    .DESCRIPTION
+        L'OOBE terminée, Windows a créé les comptes et rangé le mot de passe de l'ouverture automatique : il ne relit plus que les
+        commandes. Personne n'ouvrira peut-être jamais de session sur ce poste, et les mots de passe n'attendent pas.
+    #>
+    if ((Get-NtlikeSetupState) -ne 'Complete') { return }
+    foreach ($file in (Get-NtlikeAnswerFiles)) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        try {
+            $document = New-Object System.Xml.XmlDocument
+            $document.PreserveWhitespace = $true
+            $document.XmlResolver = $null
+            $document.Load($file)
+            $secrets = @(Get-NtlikeAnswerFileSecret -Document $document)
+            if ($secrets.Count -eq 0) { continue }
+            foreach ($secret in $secrets) { $secret.InnerText = $script:NtlikeMaskedSecret }
+            $document.Save($file)
+            Write-NtlikeLog -Message ('Mots de passe effacés dans {0}.' -f $file)
+        }
+        catch {
+            Write-NtlikeLog -Message ('Mots de passe non effacés dans {0} ({1}).' -f $file, $_.Exception.GetType().Name) -Level Warning
+        }
+    }
+}
+
+function Remove-NtlikeLogonSecret {
+    # Secret LSA « DefaultPassword », où Windows range le mot de passe de l'ouverture automatique : LsaStorePrivateData sans donnée
+    # le supprime. Renvoie le code Win32 ; 2 : il n'existe pas.
+    if (-not ('NtlikeLsa' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class NtlikeLsa
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UnicodeString { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ObjectAttributes { public int Length; public IntPtr RootDirectory; public IntPtr ObjectName; public int Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaOpenPolicy(IntPtr system, ref ObjectAttributes attributes, uint access, out IntPtr policy);
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaStorePrivateData(IntPtr policy, ref UnicodeString name, IntPtr data);
+
+    [DllImport("advapi32.dll")]
+    private static extern int LsaNtStatusToWinError(uint status);
+
+    [DllImport("advapi32.dll")]
+    private static extern uint LsaClose(IntPtr policy);
+
+    public static int Delete(string name)
+    {
+        ObjectAttributes attributes = new ObjectAttributes();
+        attributes.Length = Marshal.SizeOf(typeof(ObjectAttributes));
+        IntPtr policy;
+        uint status = LsaOpenPolicy(IntPtr.Zero, ref attributes, 0x20, out policy);
+        if (status != 0) { return LsaNtStatusToWinError(status); }
+        UnicodeString text = new UnicodeString();
+        text.Buffer = Marshal.StringToHGlobalUni(name);
+        text.Length = (ushort)(name.Length * 2);
+        text.MaximumLength = (ushort)(text.Length + 2);
+        try { return LsaNtStatusToWinError(LsaStorePrivateData(policy, ref text, IntPtr.Zero)); }
+        finally { Marshal.FreeHGlobal(text.Buffer); LsaClose(policy); }
+    }
+}
+'@
+    }
+
+    return [NtlikeLsa]::Delete('DefaultPassword')
+}
+
+function Remove-NtlikeLogonPassword {
+    # Mot de passe de l'ouverture automatique : valeur de Winlogon et secret LSA.
+    Set-NtlikeLogonValue -Name 'DefaultPassword' -Value $null
+    try {
+        $code = Remove-NtlikeLogonSecret
+        if ($code -eq 0) { Write-NtlikeLog -Message 'Mot de passe de l''ouverture automatique supprimé (secret LSA DefaultPassword).' }
+        elseif ($code -ne 2) { Write-NtlikeLog -Message ('Secret LSA DefaultPassword non supprimé (code {0}).' -f $code) -Level Warning }
+    }
+    catch {
+        Write-NtlikeLog -Message ('Secret LSA DefaultPassword non supprimé : {0}' -f $_.Exception.Message) -Level Warning
+    }
+}
+
+function Test-NtlikeLogonPasswordPending {
+    <#
+    .SYNOPSIS
+        Supprime le mot de passe d'une ouverture automatique terminée. Vrai si elle doit encore servir (nombre d'ouvertures restant).
+    .DESCRIPTION
+        Une ouverture automatique sans nombre est un choix sans fin de l'administrateur : elle n'est ni attendue ni touchée.
+    #>
+    try {
+        return (Update-NtlikeLogonPassword)
+    }
+    catch {
+        Write-NtlikeLog -Message ('Mot de passe de l''ouverture automatique : {0}' -f $_.Exception.Message) -Level Warning
+        return $false
+    }
+}
+
+function Update-NtlikeLogonPassword {
+    if ((Get-NtlikeSetupState) -ne 'Complete') { return $false }
+    if (Test-NtlikeCountedLogon) { return $true }
+    if (([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') -and ($null -eq (Get-NtlikeLogonValue -Name 'AutoLogonCount'))) { return $false }
+    Remove-NtlikeLogonPassword
+    return $false
+}
+
+function Test-NtlikeCountedLogon {
+    # Vrai si une ouverture automatique au nombre limité doit encore servir : son mot de passe part après la dernière.
+    $count = Get-NtlikeLogonValue -Name 'AutoLogonCount'
+    return (([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') -and ($null -ne $count) -and ([int]$count -gt 0))
+}
+
+function Get-NtlikeRemainingSecrets {
+    # Emplacements qui contiennent encore un secret, avec leur raison ; jamais sa valeur.
+    foreach ($file in (Get-NtlikeAnswerFiles)) {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        try {
+            $document = New-Object System.Xml.XmlDocument
+            $document.XmlResolver = $null
+            $document.Load($file)
+            if (@(Get-NtlikeAnswerFileSecret -Document $document).Count -gt 0) { $file }
+        }
+        catch { '{0} (illisible)' -f $file }
+    }
+
+    foreach ($name in @('Scripts\Secrets', 'Scripts\LogonSecrets', 'Scripts\UserHooks', 'Additions\Wifi', 'Additions\Certificates')) {
+        $folder = Join-Path $NtlikeRoot $name
+        if (@(Get-ChildItem -LiteralPath $folder -File -Recurse -Force -ErrorAction SilentlyContinue).Count -gt 0) { $folder }
+    }
+
+    if (-not (Test-NtlikeCountedLogon)) {
+        if ($null -ne (Get-NtlikeLogonValue -Name 'DefaultPassword')) { $script:NtlikeWinlogonKey + '!DefaultPassword' }
+        if ([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') { 'Secret LSA DefaultPassword (ouverture automatique sans fin)' }
+    }
+
+    if (-not $script:NtlikeSecretScripts) { return }
+    $policies = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\'
+    if ((Get-NtlikeSetupValue -Key ($policies + 'ScriptBlockLogging') -Name 'EnableScriptBlockLogging') -eq '1') { 'Journal Microsoft-Windows-PowerShell/Operational (blocs de script journalisés par stratégie)' }
+    if ((Get-NtlikeSetupValue -Key ($policies + 'Transcription') -Name 'EnableTranscripting') -eq '1') { 'Transcriptions PowerShell (imposées par stratégie)' }
+}
+
+function Write-NtlikeRemainingSecrets {
+    # Contrôle final : ce qui reste est dit par son emplacement. Une suppression reportée est contrôlée par Deferred.ps1.
+    try {
+        if (($script:NtlikeContext -eq 'System') -and (((Get-NtlikeDeferredState).Cleanup -eq 'Pending') -or (@(Get-NtlikePendingDeferredKeys).Count -gt 0))) { return }
+        $places = @(Get-NtlikeRemainingSecrets)
+        if (Test-NtlikeCountedLogon) { Write-NtlikeLog -Message 'Le mot de passe de l''ouverture automatique sert encore ; il part après la dernière.' }
+        if ($places.Count -eq 0) {
+            Write-NtlikeLog -Message 'Contrôle des secrets : aucun ne reste aux emplacements connus.'
+            return
+        }
+
+        foreach ($place in $places) { Write-NtlikeLog -Message ('Secret encore présent : {0}' -f $place) -Level Warning }
+    }
+    catch {
+        Write-NtlikeLog -Message ('Contrôle des secrets impossible : {0}' -f $_.Exception.Message) -Level Warning
+    }
 }
 
 function Get-NtlikeUserProfile {
@@ -314,7 +521,8 @@ function Remove-NtlikeAnswerFiles {
     $state = $null
     if ($script:NtlikeContext -eq 'Deferred') { $state = $script:NtlikeDeferredState }
     if ($null -eq $state) { $state = Get-NtlikeDeferredState }
-    if (Test-NtlikeFirstLogonPending -State $state) {
+    # Avant l'OOBE, Windows doit encore lire les fichiers.
+    if ((Test-NtlikeBeforeOobe) -or (Test-NtlikeFirstLogonPending -State $state)) {
         if ($script:NtlikeContext -eq 'System') {
             Register-NtlikeDeferredTask
             $state.Cleanup = 'Pending'
@@ -322,10 +530,13 @@ function Remove-NtlikeAnswerFiles {
             if ([long]$state.CleanupSince -le 0) {
                 $state.CleanupSince = [DateTime]::UtcNow.Ticks
                 if ($script:NtlikeRestartCount -gt 0) { $state.CleanupSince = $script:NtlikeStartTime.ToUniversalTime().Ticks }
+                # La session attendue est déjà ouverte : c'est elle qui a lancé la phase.
+                if ($script:NtlikeLaunch -eq 'FirstLogon') { $state.CleanupSince = $script:NtlikeStartTime.ToUniversalTime().AddHours(-1).Ticks }
             }
             Save-NtlikeDeferredState -State $state
         }
 
+        Hide-NtlikeAnswerFileSecrets
         Set-NtlikeStepStatus -Status 'Deferred' -Message 'première ouverture de session en attente'
         Write-NtlikeLog -Message 'Suppression des fichiers de réponses reportée après la première ouverture de session.' -Level Warning
         return $false
@@ -335,6 +546,7 @@ function Remove-NtlikeAnswerFiles {
         if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-NtlikePath -Path $file }
     }
 
+    Clear-NtlikeAnswerFilePointer
     return $true
 }
 
@@ -368,7 +580,9 @@ function Remove-NtlikePayloadFiles {
 }
 
 function Remove-NtlikeSecrets {
-    # Supprime Scripts\Secrets ; les arguments secrets des logiciels encore reportés restent jusqu'à leur installation.
+    # Supprime Scripts\Secrets ; les arguments secrets des logiciels encore reportés restent jusqu'à leur installation. Les
+    # profils Wi-Fi et les certificats restent si leur étape n'a pas eu lieu (arrêt après un échec bloquant).
+    foreach ($name in @('Additions\Wifi', 'Additions\Certificates')) { Remove-NtlikePath -Path (Join-Path $NtlikeRoot $name) }
     $folder = Join-Path $NtlikeRoot 'Scripts\Secrets'
     if (-not (Test-Path -LiteralPath $folder -PathType Container)) { return }
     $kept = @()
@@ -415,7 +629,7 @@ function Invoke-NtlikeRestart {
         return
     }
 
-    Invoke-NtlikeShutdown -Comment 'NTLike: redemarrage apres la post-installation'
+    if (-not (Request-NtlikeShutdown -Comment 'NTLike: redemarrage apres la post-installation')) { return }
     # FirstLogon.ps1 ne commence rien avant ce redémarrage.
     Set-NtlikeRunMarker -Path (Get-NtlikeFinalRestartPath)
 }

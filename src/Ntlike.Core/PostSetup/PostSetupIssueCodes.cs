@@ -155,4 +155,10 @@ public static class PostSetupIssueCodes
 
     /// <summary>Avertissement : commandes de première session du fichier de réponses qu'un redémarrage de la post-installation peut couper.</summary>
     public const string FirstLogonCommandsCut = "NTL-POST-049";
+
+    /// <summary>Avertissement : lancement avant l'OOBE d'éléments qui ont besoin du réseau.</summary>
+    public const string BeforeOobeNetwork = "NTL-POST-050";
+
+    /// <summary>Avertissement : lancement à la première session ; un poste où personne n'ouvre de session n'est pas configuré.</summary>
+    public const string WaitsForLogon = "NTL-POST-051";
 }

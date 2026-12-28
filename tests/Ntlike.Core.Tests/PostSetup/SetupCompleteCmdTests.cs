@@ -20,18 +20,22 @@ public class SetupCompleteCmdTests
         Assert.DoesNotContain("shutdown", content, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Le SetupComplete.cmd d'origine est exécuté par PostSetup.ps1 : une fois quel que soit le déclencheur, et avant tout le reste
+    /// (<see cref="PostSetupLaunchTests"/> l'exécute).
+    /// </summary>
     [Fact]
-    public void Generate_RunsTheOriginalScriptFirstInItsOwnCmd()
+    public void Generate_LeavesTheOriginalScriptToPostSetup()
     {
-        var content = Generate();
+        Assert.DoesNotContain("%NTL_SCRIPTS%", Generate());
 
-        var oem = IndexOf(content, "\"%SystemRoot%\\System32\\cmd.exe\" /d /c \"\"%NTL_SCRIPTS%\\SetupComplete.oem.cmd\"\" >>\"%NTL_LOG%\" 2>&1\r\n");
-        var powershell = IndexOf(content, "-File \"%NTL_ROOT%\\Scripts\\PostSetup.ps1\"");
-        Assert.True(oem < powershell);
-        Assert.True(IndexOf(content, "if not exist \"%NTL_SCRIPTS%\\SetupComplete.oem.cmd\" goto ntl_powershell") < oem);
-        Assert.True(IndexOf(content, "pushd \"%NTL_SCRIPTS%\"") < oem);
-        Assert.True(oem < IndexOf(content, "popd"));
-        Assert.Contains("SetupComplete.oem.cmd termine avec le code %ERRORLEVEL%.", content);
+        var body = Body(Preview(NewPreset(p => p.PostSetup.Software.Add(Exe("7-Zip")))).FileContent("PostSetup.ps1"));
+
+        var original = IndexOf(body, "Invoke-NtlikeOriginalSetupComplete -Path $original");
+        Assert.True(IndexOf(body, "$owner = $true") < original);
+        Assert.True(IndexOf(body, "Enable-NtlikeResume -Certain") < original);
+        Assert.True(original < IndexOf(body, "'Logiciel 01 : 7-Zip'"));
+        Assert.True(IndexOf(body, "if (Test-Path -LiteralPath $original -PathType Leaf) {") < original);
     }
 
     [Fact]

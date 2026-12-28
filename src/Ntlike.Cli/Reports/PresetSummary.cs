@@ -4,6 +4,7 @@ using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Execution;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Updates;
@@ -45,7 +46,7 @@ internal static partial class PresetSummary
         Commands(preset),
         Section("unattend", "Fichier de réponses", DescribeUnattend(preset.Unattend)),
         Section("domain", "Domaine", DescribeDomain(preset.Domain)),
-        Section("postSetup", "Post-installation", DescribePostSetup(preset.PostSetup)),
+        Section("postSetup", "Post-installation", DescribePostSetup(preset)),
         Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
         Section("media", "Support d'installation", DescribeMedia(preset.Media)),
         Section("output", "Image et support produits", DescribeOutput(preset.Output)),
@@ -233,12 +234,17 @@ internal static partial class PresetSummary
         yield return List("Administrateurs locaux ajoutés", options.LocalAdministrators);
     }
 
-    private static IEnumerable<PresetSummaryGroup?> DescribePostSetup(PostSetupOptions options)
+    private static IEnumerable<PresetSummaryGroup?> DescribePostSetup(Preset preset)
     {
+        var options = preset.PostSetup;
         yield return List("Logiciels", options.Software.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
             $"{s.Name} — {SoftwareSource(s)}{Suffix(s.Snapin == SoftwareSnapin.Only ? PostSetupPhase.SetupComplete : s.Phase, s.Conditions, s.RestartAfter, s.Embed, s.Snapin == SoftwareSnapin.Only)}"));
         yield return List("Scripts", options.Scripts.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
             $"{s.Name} — {(string.IsNullOrWhiteSpace(s.Path) ? "contenu du preset" : s.Path)}{Suffix(s.Phase, s.Conditions, s.RestartAfter)}"));
+        yield return Statement(
+            options.Launch != PostSetupLaunch.Automatic || options.Software.Any(s => s.Enabled) || options.Scripts.Any(s => s.Enabled)
+                || preset.Domain.Mode == DomainJoinMode.PostSetup || preset.Deployment.Fog is { Enabled: true, InstallClient: true },
+            $"Lancement : {PostSetupTriggers.Label(options.Launch)}");
         yield return Statement(options.RebootWhenDone, "Redémarrage à la fin de la post-installation");
     }
 

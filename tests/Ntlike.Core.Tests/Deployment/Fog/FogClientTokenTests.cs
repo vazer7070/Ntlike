@@ -16,7 +16,7 @@ namespace Ntlike.Core.Tests.Deployment.Fog;
 /// </summary>
 public class FogClientTokenTests
 {
-    private const string Token = "enroll-Pa55-7419-ZX";
+    internal const string Token = "enroll-Pa55-7419-ZX";
 
     private const string Msi = @"D:\Sources\FOG\fog-agent-1.0.0-x64.msi";
 
@@ -24,7 +24,7 @@ public class FogClientTokenTests
     /// Doublures de msiexec et du service : la simulation écrit, comme msiexec, la ligne de commande dans le journal détaillé
     /// (UTF-16) et sur ses deux sorties. Le jeton y est écrit en deux morceaux pour ne pas figurer dans le script.
     /// </summary>
-    private const string Doubles = """
+    internal const string Doubles = """
         class TestProcess {
             [int]$Handle = 1
             [int]$ExitCode

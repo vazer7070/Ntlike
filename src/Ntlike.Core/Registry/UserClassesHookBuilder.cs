@@ -31,6 +31,7 @@ public static class UserClassesHookBuilder
         Order = order,
         ContinueOnError = true,
         ContainsSecret = operations.Any(o => o is { Sensitive: true, Kind: RegistryOperationKind.SetValue }),
+        Secrets = operations.Where(o => o is { Sensitive: true, Kind: RegistryOperationKind.SetValue }).Select(o => o.Data ?? string.Empty).ToList(),
     };
 
     /// <summary>Script PowerShell 5.1 appliquant les opérations dans l'ordre ; lève une exception à la fin si l'une a échoué.</summary>

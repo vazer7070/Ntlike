@@ -14,6 +14,7 @@
 - Les arguments secrets sont chiffrés par Windows si c'est possible, sinon saisis à la construction ; « en clair » est un choix explicite. Une valeur enregistrée n'est jamais relue à l'écran.
 - Les nombres illisibles restent affichés avec une erreur et ne sont pas écrits dans le preset.
 - Les erreurs viennent de `PostSetupAnalyzer` et de `PresetValidator` ; `PostSetupText` n'en retire que le nom de l'élément, le détail est dans l'infobulle.
+- « Lancement » reprend les noms de `PostSetupTriggers.Label` ; son problème s'affiche sous la liste, et l'aperçu nomme les déclencheurs du plan.
 - L'aperçu vient du plan de construction. Un fichier sensible n'y est jamais affiché ni copié.
 - « Essayer » exécute la commande sur cet ordinateur : lignes, variables et codes de réussite viennent de `BuildCommandPlanner.Prepare`, comme dans la construction. Sa sortie reste dans la page et n'entre pas dans le journal.
 

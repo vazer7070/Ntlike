@@ -6,6 +6,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.App.ViewModels.PostSetup;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -35,6 +36,14 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
     /// <summary>L'aperçu n'a pas pu être calculé.</summary>
     [ObservableProperty]
     private string? _previewError;
+
+    /// <summary>Déclencheurs de la phase système, dans l'aperçu.</summary>
+    [ObservableProperty]
+    private string? _previewLaunch;
+
+    /// <summary>Problème du lancement choisi.</summary>
+    [ObservableProperty]
+    private FieldIssue? _launchIssue;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNoFile))]
@@ -112,6 +121,15 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
 
     public bool HasNoFile => Files.Count == 0 && !IsPreviewing;
 
+    public IReadOnlyList<Choice<PostSetupLaunch>> Launches => PostSetupText.Launches;
+
+    /// <summary>Ce qui lance la phase système sur le poste.</summary>
+    public PostSetupLaunch Launch
+    {
+        get => Options.Launch;
+        set => SetOption(Options.Launch, value, v => Options.Launch = v);
+    }
+
     public bool WaitForNetwork
     {
         get => Options.WaitForNetwork;
@@ -180,6 +198,7 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
             field.Reload();
         }
 
+        OnPropertyChanged(nameof(Launch));
         OnPropertyChanged(nameof(WaitForNetwork));
         OnPropertyChanged(nameof(RebootWhenDone));
         OnPropertyChanged(nameof(CleanupAnswerFiles));
@@ -191,6 +210,7 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
     protected override void ShowIssues(IReadOnlyList<LocatedIssue> issues)
     {
         List.SetIssues(issues);
+        LaunchIssue = FieldIssue.Worst(issues.Where(i => i.Model is null && i.Property == "launch").Select(i => FieldIssue.From(i.Issue)));
         foreach (var (property, field) in _options)
         {
             field.SetChecked(FieldIssue.Worst(issues.Where(i => i.Model is null && i.Property == property).Select(i => FieldIssue.From(i.Issue))));
@@ -242,14 +262,16 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
             IsPreviewing = true;
             try
             {
-                var files = await _generated.GetAsync(token);
+                var generated = await _generated.GetAsync(token);
                 token.ThrowIfCancellationRequested();
-                ShowFiles(files);
+                ShowFiles(generated.Files);
+                PreviewLaunch = generated.Launch;
                 PreviewError = null;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
             {
                 ShowFiles([]);
+                PreviewLaunch = null;
                 PreviewError = $"Aperçu impossible : {ex.Message}";
             }
             finally
@@ -275,9 +297,9 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
         OnPropertyChanged(nameof(HasNoFile));
     }
 
-    private void SetOption(bool current, bool value, Action<bool> set, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
+    private void SetOption<T>(T current, T value, Action<T> set, [System.Runtime.CompilerServices.CallerMemberName] string? property = null)
     {
-        if (current != value)
+        if (!EqualityComparer<T>.Default.Equals(current, value))
         {
             set(value);
             OnPropertyChanged(property);

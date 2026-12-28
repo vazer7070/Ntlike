@@ -133,6 +133,9 @@ internal sealed class PlannedHook
     /// <summary>Fichier séparé (extrait sensible), relatif à la racine de la charge utile ; null = code incorporé.</summary>
     public string? RelativeFile { get; init; }
 
+    /// <summary>Secrets sortis de <see cref="Code"/>, écrits à côté de <see cref="RelativeFile"/> (<see cref="HookSecrets"/>).</summary>
+    public IReadOnlyList<string> Secrets { get; init; } = [];
+
     public bool Sensitive => Hook.ContainsSecret;
 }
 
@@ -153,6 +156,12 @@ internal sealed class PostSetupModel
     public List<PlannedHook> SystemHooks { get; } = new();
 
     public List<PlannedHook> UserHooks { get; } = new();
+
+    /// <summary>Déclencheur choisi pour la phase système.</summary>
+    public PostSetupLaunch Launch { get; init; }
+
+    /// <summary>Un fichier de réponses de NTLike lance aussi la phase, dans la passe specialize.</summary>
+    public bool LaunchedBySpecialize { get; set; }
 
     public bool WaitForNetwork { get; init; }
 

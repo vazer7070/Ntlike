@@ -20,7 +20,9 @@ internal sealed class PostSetupSandbox : IDisposable
     /// <summary>
     /// Doublures communes : les processus « Windows PowerShell » sont lancés avec <c>pwsh</c>, le redémarrage intermédiaire ajoute
     /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume (enregistrée, jamais démarrée), la tâche de
-    /// report démarrée à la fin de la première session est le fichier deferred.txt, la clé Winlogon est le dossier winlogon.
+    /// report démarrée à la fin de la première session est le fichier deferred.txt, la clé Winlogon est le dossier winlogon. Les
+    /// valeurs de HKLM\SYSTEM\Setup sont les fichiers du dossier setup, avec user (session ouverte) et windeploy ; les déclencheurs
+    /// sont launch-task et launch-firstboot, le secret LSA lsa-DefaultPassword.
     /// </summary>
     private const string CommonDoubles = """
         function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }
@@ -35,7 +37,7 @@ internal sealed class PostSetupSandbox : IDisposable
         function Set-NtlikeLogonValue {
             param([string]$Name, $Value)
             $path = Join-Path (Join-Path $TestRoot 'winlogon') $Name
-            if ($null -eq $Value) { [System.IO.File]::Delete($path); return }
+            if ($null -eq $Value) { if ([System.IO.File]::Exists($path)) { [System.IO.File]::Delete($path) }; return }
             if (($Value -is [int]) -ne ($Name -like '*Count')) { throw ('Type de la valeur {0}' -f $Name) }
             [System.IO.File]::WriteAllText($path, [string]$Value)
         }
@@ -44,6 +46,30 @@ internal sealed class PostSetupSandbox : IDisposable
             $path = Join-Path $TestRoot 'restarts.txt'
             if (-not [System.IO.File]::Exists($path)) { return 0 }
             return (3600000 * [System.IO.File]::ReadAllLines($path).Count)
+        }
+        function Get-NtlikeSetupValue {
+            param([string]$Key, [string]$Name)
+            $path = Join-Path (Join-Path $TestRoot 'setup') $Name
+            if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllText($path) }
+            return $null
+        }
+        function Remove-NtlikeSetupValue { param([string]$Name) [System.IO.File]::Delete((Join-Path (Join-Path $TestRoot 'setup') $Name)) }
+        $TestAnswerFiles = (Get-Command Get-NtlikeAnswerFiles).ScriptBlock.ToString().Replace('$env:SystemRoot', '(Join-Path $TestRoot ''windows'')').Replace('$env:SystemDrive', '(Join-Path $TestRoot ''drive'')')
+        Set-Item -Path function:Get-NtlikeAnswerFiles -Value ([ScriptBlock]::Create($TestAnswerFiles))
+        function Test-NtlikeSetupProcess { return [System.IO.File]::Exists((Join-Path (Join-Path $TestRoot 'setup') 'windeploy')) }
+        function Get-NtlikeConsoleUser {
+            $path = Join-Path (Join-Path $TestRoot 'setup') 'user'
+            if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllText($path) }
+            return $null
+        }
+        function Test-NtlikeLaunchRegistered { return [System.IO.File]::Exists((Join-Path $TestRoot 'launch-task')) }
+        function Remove-NtlikeLaunchTask { [System.IO.File]::Delete((Join-Path $TestRoot 'launch-task')) }
+        function Remove-NtlikeFirstBootValue { [System.IO.File]::Delete((Join-Path $TestRoot 'launch-firstboot')) }
+        function Remove-NtlikeLogonSecret {
+            $path = Join-Path $TestRoot 'lsa-DefaultPassword'
+            if (-not [System.IO.File]::Exists($path)) { return 2 }
+            [System.IO.File]::Delete($path)
+            return 0
         }
         function Register-NtlikeResume { [System.IO.File]::WriteAllText((Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')), 'x') }
         function Unregister-NtlikeResume { Remove-Item -LiteralPath (Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')) -ErrorAction SilentlyContinue }
@@ -171,7 +197,44 @@ internal sealed class PostSetupSandbox : IDisposable
         return opened;
     }
 
-    public PowerShellRun Run(string script = PostSetupPaths.PostSetupScriptName, bool resume = false)
+    /// <summary>Valeur de l'installation de Windows (<c>ImageState</c>, <c>OOBEInProgress</c>…), <c>user</c> ou <c>windeploy</c> ; null l'enlève.</summary>
+    public void SetSetup(string name, string? value)
+    {
+        var path = Path.Combine(Create("setup"), name);
+        if (value is null)
+        {
+            File.Delete(path);
+        }
+        else
+        {
+            File.WriteAllText(path, value);
+        }
+    }
+
+    /// <summary>Déclencheurs autres que SetupComplete.cmd, tels que la construction les écrit.</summary>
+    public void RegisterLaunch()
+    {
+        File.WriteAllText(Path.Combine(Root, "launch-task"), "x");
+        File.WriteAllText(Path.Combine(Root, "launch-firstboot"), "x");
+    }
+
+    /// <summary>Déclencheurs encore en place : « task », « firstboot ».</summary>
+    public IReadOnlyList<string> Launchers => new[] { "task", "firstboot" }.Where(n => File.Exists(Path.Combine(Root, "launch-" + n))).ToList();
+
+    /// <summary>Fichier du dossier Windows ou de la racine du disque système du poste simulé (ex. <c>windows\Panther\unattend.xml</c>).</summary>
+    public string Computer(string relativePath, string? content = null)
+    {
+        var path = Path.Combine([Root, .. relativePath.Split('\\')]);
+        if (content is not null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+        }
+
+        return path;
+    }
+
+    public PowerShellRun Run(string script = PostSetupPaths.PostSetupScriptName, bool resume = false, string? trigger = null)
     {
         var temp = Create("temp");
         var environment = new Dictionary<string, string>
@@ -186,7 +249,7 @@ internal sealed class PostSetupSandbox : IDisposable
             environment["SystemRoot"] = Create("windows");
         }
 
-        return PowerShellRunner.RunFile(Payload("Scripts", script), environment, resume);
+        return PowerShellRunner.RunFile(Payload("Scripts", script), environment, resume, trigger);
     }
 
     public string Log(string name = "PostSetup") => File.ReadAllText(Path.Combine(Logs, name + ".log"));

@@ -67,6 +67,27 @@ public static class PostSetupPaths
     /// <summary>Tâche planifiée qui reprend FirstLogon.ps1 à l'ouverture de session suivante du même administrateur.</summary>
     public const string FirstLogonResumeTaskFullName = @"\NTLike\FirstLogonResume";
 
+    /// <summary>Script de lancement des déclencheurs autres que SetupComplete.cmd.</summary>
+    public const string LaunchScriptName = "Launch.cmd";
+
+    /// <summary>Définition de la tâche <see cref="LaunchTaskFullName"/>, que le service crée au premier démarrage.</summary>
+    public const string LaunchTaskFileName = "Launch.xml";
+
+    /// <summary>Tâche planifiée SYSTEM qui attend la fin de l'installation, puis lance PostSetup.ps1 si rien ne l'a fait.</summary>
+    public const string LaunchTaskFullName = @"\NTLike\PostSetupLaunch";
+
+    /// <summary>Service écrit dans l'image : il crée la tâche au premier démarrage, puis s'efface.</summary>
+    public const string LaunchServiceName = "NTLikeLaunch";
+
+    /// <summary>Clé de la ruche SYSTEM dont Windows exécute les valeurs autour de l'OOBE (sous-clés PreOobe et PostOobe).</summary>
+    public const string FirstBootKey = @"Setup\FirstBoot";
+
+    /// <summary>Nom de la valeur de NTLike dans <see cref="FirstBootKey"/>.</summary>
+    public const string FirstBootValueName = "NTLike";
+
+    /// <summary>Témoin de fin de PostSetup.ps1 : aucun déclencheur ne la relance.</summary>
+    public const string PostSetupMarkerOnTarget = PayloadConventions.RootCmdExpression + @"\State\PostSetup.done";
+
     /// <summary>Avancement de PostSetup.ps1 pendant un redémarrage intermédiaire ; absent le reste du temps.</summary>
     public const string PostSetupResumeStateOnTarget = PayloadConventions.RootCmdExpression + @"\State\PostSetup.resume.json";
 

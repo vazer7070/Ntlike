@@ -2635,6 +2635,16 @@
             "additionalProperties": false
           }
         },
+        "launch": {
+          "enum": [
+            "automatic",
+            "setupComplete",
+            "afterOobe",
+            "beforeOobe",
+            "firstLogon"
+          ],
+          "default": "automatic"
+        },
         "waitForNetwork": {
           "type": "boolean",
           "default": true

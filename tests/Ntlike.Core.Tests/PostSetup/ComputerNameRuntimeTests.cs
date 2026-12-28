@@ -12,7 +12,7 @@ namespace Ntlike.Core.Tests.PostSetup;
 public sealed class ComputerNameRuntimeTests
 {
     /// <summary>Poste simulé : nom provisoire, renommage en attente dans pending.txt, nom actif changé par un redémarrage.</summary>
-    private const string Computer = """
+    internal const string Computer = """
         $env:COMPUTERNAME = 'WIN-7Q2KD81LP0A'
         $TestPending = Join-Path $TestRoot 'pending.txt'
         if (($script:NtlikeScriptName -eq 'PostSetup') -and $Resume -and [System.IO.File]::Exists($TestPending)) { $env:COMPUTERNAME = [System.IO.File]::ReadAllText($TestPending) }

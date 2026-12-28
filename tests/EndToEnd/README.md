@@ -14,6 +14,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |
 | `linux/Test-Wsl.ps1` | Installe WSL 2 et la distribution « NTLike » avec `ntlike.exe`, construit des images Linux, en coupe une, exporte, réinstalle sans Internet, puis retire tout. |
 | `linux/Test-Wds.ps1` | Fait de WDS un serveur iPXE avec le script de NTLike, relit programmes, TFTP et IIS, puis retire tout et compare avec le départ. |
+| `Find-Secrets.ps1` | Cherche des mots de passe d'essai dans tout un Windows (fichiers, registre, journaux, tâches, secret LSA), sous toutes leurs formes, et dit où ils sont, jamais leur valeur. |
 | `Get-VmScreen.ps1` | Photographie l'écran de la machine virtuelle. |
 | `Show-Machine.ps1` | Décrit la machine d'essai (place, virtualisation, pilotes). |
 
@@ -33,6 +34,9 @@ Dans une console PowerShell ouverte en administrateur :
 ```powershell
 .\tests\EndToEnd\Invoke-FullTest.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\essai -Install -Domain
 ```
+
+`-Launch afterOobe` se passe de `SetupComplete.cmd`, que Windows ignore avec une clé OEM : la phase système part alors du
+second déclencheur. `-PowerCut` éteint la machine au milieu de cette phase, puis la rallume.
 
 `-Install`, `-Domain` et `-Wds` configurent la machine (Hyper-V, DHCP, NAT, rôle WDS) : utilisez une machine jetable. Sans ces
 options, seul le dossier de travail est modifié.

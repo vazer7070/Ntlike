@@ -51,6 +51,9 @@ $AnswerFileIsSensitive = @@ANSWER_SENSITIVE@@
 $CleanAnswerFiles = @@CLEAN_ANSWER_FILES@@
 $CaFile = @@CA_FILE@@
 
+# Lignes ajoutées à SetupComplete.cmd, exécutées aussi par la tâche des clones.
+$script:CloneLines = @()
+
 # Copies connues d'un fichier de réponses (programme d'installation de Windows, sysprep).
 $AnswerFileCopies = @(
     '%SystemRoot%\Panther\unattend.xml'
@@ -361,10 +364,12 @@ function Add-NtlikeSetupCompleteCommands {
     $existing = ''
     if (Test-Path -LiteralPath $path) { $existing = $encoding.GetString([IO.File]::ReadAllBytes($path)) }
     if ($existing.Contains($marker)) {
+        $script:CloneLines += $Lines
         Write-NtlikeStep ('SetupComplete.cmd contient déjà les lignes « ' + $Label + ' ».')
         return
     }
 
+    $script:CloneLines += $Lines
     $block = $marker + "`r`n" + ($Lines -join "`r`n") + "`r`n"
     if ($existing.Length -eq 0) {
         $updated = '@echo off' + "`r`n" + $block
@@ -388,6 +393,30 @@ function Add-NtlikeSetupCompleteCommands {
     }
 
     [IO.File]::WriteAllBytes($path, $encoding.GetBytes($updated))
+}
+
+function Register-NtlikeCloneTask {
+    # Windows n'exécute pas SetupComplete.cmd avec une clé OEM, sauf sur les éditions Entreprise et Server : une tâche SYSTEM
+    # exécute aussi ces lignes au premier démarrage du clone, une fois l'installation terminée, puis se supprime. Les exécuter
+    # deux fois ne change rien.
+    if ($script:CloneLines.Count -eq 0) { return }
+    $task = '\NTLike\CloneSetup'
+    $path = Join-Path $env:SystemRoot 'Setup\Scripts\NTLikeClone.cmd'
+    $content = @(
+        '@echo off'
+        'rem NTLike : lignes de SetupComplete.cmd, que Windows ignore avec une cle OEM'
+        ':ntl_wait'
+        'ping.exe -n 6 127.0.0.1 >nul'
+        'reg.exe query "HKLM\SYSTEM\Setup" /v SystemSetupInProgress 2>nul | find.exe "0x1" >nul'
+        'if %ERRORLEVEL% EQU 0 goto ntl_wait'
+        'reg.exe query "HKLM\SYSTEM\Setup" /v OOBEInProgress 2>nul | find.exe "0x1" >nul'
+        'if %ERRORLEVEL% EQU 0 goto ntl_wait'
+        'reg.exe query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State" /v ImageState 2>nul | find.exe "IMAGE_STATE_COMPLETE" >nul'
+        'if %ERRORLEVEL% NEQ 0 goto ntl_wait'
+    ) + $script:CloneLines + @(('schtasks.exe /delete /tn "' + $task + '" /f >nul 2>&1'), 'del /f /q "%~f0" & exit /b 0')
+    [IO.File]::WriteAllText($path, ($content -join "`r`n") + "`r`n", [Text.Encoding]::ASCII)
+    schtasks.exe /create /tn $task /sc onstart /ru System /f /tr 'cmd.exe /d /c %SystemRoot%\Setup\Scripts\NTLikeClone.cmd' | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-NtlikeStep ('Tâche ' + $task + ' non créée (code ' + $LASTEXITCODE + ') : avec une clé OEM, les lignes de SetupComplete.cmd ne seront pas exécutées.') -Level Warning }
 }
 
 function Initialize-NtlikeFogClientForCapture {
@@ -517,5 +546,6 @@ if ($SkipSysprep) {
     return
 }
 Remove-NtlikeStaleAnswerFiles
+Register-NtlikeCloneTask
 Write-NtlikeStep 'Lancement de sysprep : la machine s''arrêtera ; démarrez-la ensuite sur le réseau (PXE) pour la capture.'
 Invoke-NtlikeSysprep

@@ -5,6 +5,8 @@
   -Variant extreme retire tous les ensembles du catalogue, toutes les applications et réduit le magasin de composants.
   -Variant leger modifie peu l'image, sans la contrôler : seules l'installation et la première session sont vérifiées.
   -ExportedScript construit l'image avec le script exporté (Windows PowerShell 5.1) au lieu de NTLike.
+  -Launch change ce qui lance la phase système : afterOobe se passe de SetupComplete.cmd, comme un poste avec une clé OEM.
+  -PowerCut éteint la machine installée au milieu de cette phase, puis la rallume.
   -DownloadWithProgram télécharge l'adresse de -Image avec NTLike (« ntlike download url ») au lieu de curl.
   À lancer en administrateur sur une machine d'essai (Windows 11 ou Windows Server 2022 et ultérieur, 60 Go libres, Hyper-V pour -Install).
   Rien n'est modifié en dehors du dossier de travail, sauf avec -Wds (rôle WDS) et -Install (Hyper-V, DHCP, NAT) : réservez ces
@@ -23,6 +25,8 @@ param(
     [switch] $ExportedScript,
     # Sans disque virtuel, kit réseau ni snapins : l'ISO est construite, contrôlée et installée.
     [switch] $Quick,
+    [ValidateSet('', 'automatic', 'setupComplete', 'afterOobe', 'beforeOobe', 'firstLogon')] [string] $Launch = '',
+    [switch] $PowerCut,
     [string] $WorkDirectory = 'D:\ntlike',
     [switch] $Wds,
     [switch] $Install,
@@ -62,9 +66,10 @@ if ($Domain) {
     try { & (Join-Path $PSScriptRoot 'domain\Start-DomainController.ps1') -WorkDirectory (Join-Path $WorkDirectory 'domaine') }
     catch { Add-Check "Contrôleur de domaine d'essai" 'ECHEC' $_.Exception.Message }
 }
-if ($Domain -or $Quick -or -not $Wds) {
+if ($Domain -or $Quick -or $Launch -or -not $Wds) {
     $content = [IO.File]::ReadAllText($preset) | ConvertFrom-Json
     if (-not $Wds) { $content.deployment.wds.runImport = $false }
+    if ($Launch) { $content.postSetup | Add-Member -NotePropertyName launch -NotePropertyValue $Launch -Force }
     if ($Quick) {
         $content.output.virtualDisk.enabled = $false
         $content.deployment.network.enabled = $false
@@ -126,7 +131,7 @@ if (Test-Path -LiteralPath $iso) {
             $failures += $LASTEXITCODE
         }
         $machine = @{ Preset = $preset; ReportDirectory = $report; WorkDirectory = (Join-Path $WorkDirectory 'machine'); TimeoutMinutes = $InstallTimeoutMinutes; MemoryMegabytes = $(if ($Domain) { 3584 } else { 4096 }) }
-        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -Iso $iso -LateNetwork
+        & (Join-Path $PSScriptRoot 'Test-Installation.ps1') @machine -Iso $iso -LateNetwork -PowerCut:$PowerCut
         $failures += $LASTEXITCODE
         $virtualDisk = Join-Path $workspace 'Output\essai.vhdx'
         if (Test-Path -LiteralPath $virtualDisk) {

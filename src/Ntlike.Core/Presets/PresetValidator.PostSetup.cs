@@ -310,6 +310,17 @@ public static partial class PresetValidator
                 return;
             }
 
+            // Un redémarrage pendant la passe specialize ou l'OOBE arrête l'installation de Windows.
+            if (ps.Launch == PostSetupLaunch.BeforeOobe && restarts.Any(r => r.Phase == PostSetupPhase.SetupComplete))
+            {
+                Report(
+                    IssueSeverity.Warning,
+                    "NTL-POST-136",
+                    "postSetup.launch",
+                    "Avant l'OOBE, un redémarrage et les éléments qui le suivent attendent la fin de l'installation.",
+                    "Un redémarrage pendant l'installation de Windows l'interromprait.");
+            }
+
             // Après un redémarrage, FirstLogon.ps1 reprend à l'ouverture de session du même utilisateur. Pour un administrateur, la
             // post-installation garde elle-même l'ouverture automatique (Protect-NtlikeAutoLogon).
             var logons = restarts.Count(r => r.Phase == PostSetupPhase.FirstLogon);

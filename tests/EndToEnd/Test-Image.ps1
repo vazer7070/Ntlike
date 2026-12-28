@@ -273,7 +273,7 @@ try {
     # Comparée après l'installation : une mise à jour de Windows peut remettre sa propre image.
     [IO.File]::WriteAllText((Join-Path $ReportDirectory 'ecran-verrouillage.txt'), "$((Get-FileHash -LiteralPath (Join-Path $mount 'Windows\Web\Screen\img100.jpg') -ErrorAction SilentlyContinue).Hash)")
     foreach ($path in 'Essai\Fichiers\lisez-moi.txt', 'Essai\Fichiers\Sous dossier\été.txt', 'Windows\Web\Essai\dossier-windows.txt', 'Essai\racine.txt',
-        'Windows\Setup\Scripts\SetupComplete.cmd', 'Windows\Setup\NTLike\Scripts\PostSetup.ps1', 'Windows\Setup\NTLike\Scripts\FirstLogon.ps1',
+        $(if ("$($options.postSetup.launch)" -in '', 'automatic', 'setupComplete') { 'Windows\Setup\Scripts\SetupComplete.cmd' } else { 'Windows\Setup\NTLike\Scripts\Launch.cmd' }), 'Windows\Setup\NTLike\Scripts\PostSetup.ps1', 'Windows\Setup\NTLike\Scripts\FirstLogon.ps1',
         'Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1', 'Users\Default\AppData\Local\Microsoft\Windows\Shell\LayoutModification.json',
         'Essai\partout.txt', 'Essai\commande-imageMounted.txt', 'Essai\commande-registryLoaded.txt', 'Essai\commande-cmd.txt') {
         Confirm-That "L'image contient $path" { Test-Path -LiteralPath (Join-Path $mount $path) }

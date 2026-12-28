@@ -483,7 +483,7 @@ public sealed class UnattendPlannerTests
         var preset = PresetWith(u => { u.EmbedInImage = true; u.WriteToMedia = true; });
         var plan = new PlanBuilder().Build(preset, MultiEditionRequest(3, 6));
 
-        var files = plan.Steps.ActionsOf<WriteTextFileAction>().Where(a => a.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).Select(a => a.Path).ToList();
+        var files = plan.Steps.ActionsOf<WriteTextFileAction>().Where(a => a.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) && !a.Path.EndsWith(@"\Launch.xml", StringComparison.Ordinal)).Select(a => a.Path).ToList();
 
         Assert.Equal([PantherFile, PantherFile, MediaFile], files);
         Assert.DoesNotContain(plan.Issues, i => i.Severity == IssueSeverity.Error && i.Code.StartsWith("NTL-UNATT", StringComparison.Ordinal));

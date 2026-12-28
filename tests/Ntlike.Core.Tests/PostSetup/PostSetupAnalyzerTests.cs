@@ -58,7 +58,9 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-reporte")]
     [InlineData(PostSetupIssueCodes.AnswerFileCleanupDeferred, IssueSeverity.Info, "nettoyage-autologon")]
     [InlineData(PostSetupIssueCodes.FirstLogonCommandsCut, IssueSeverity.Warning, "commandes-session")]
-    [InlineData(PostSetupIssueCodes.OemKeySkipsSetupComplete, IssueSeverity.Info, "cle-oem")]
+    [InlineData(PostSetupIssueCodes.OemKeySkipsSetupComplete, IssueSeverity.Warning, "cle-oem")]
+    [InlineData(PostSetupIssueCodes.BeforeOobeNetwork, IssueSeverity.Warning, "avant-oobe-reseau")]
+    [InlineData(PostSetupIssueCodes.WaitsForLogon, IssueSeverity.Warning, "lancement-session")]
     [InlineData(PostSetupIssueCodes.EmptyHook, IssueSeverity.Warning, "extrait-vide")]
     [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Warning, "chocolatey-http")]
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-2022")]
@@ -322,13 +324,38 @@ public class PostSetupAnalyzerTests
     }
 
     [Fact]
-    public void OemNotice_OnlyBlamesOemChannelKeys()
+    public void OemNotice_OnlyBlamesOemKeysAndPointsToTheAutomaticChoice()
     {
         var issue = Assert.Single(Scenario("cle-oem"), i => i.Code == PostSetupIssueCodes.OemKeySkipsSetupComplete);
 
-        Assert.Contains("canal OEM", issue.Message);
-        Assert.Contains("clé de vente, MAK ou KMS cliente (GVLK)", issue.Detail);
+        Assert.Contains("avec une clé OEM", issue.Message);
+        Assert.Equal("postSetup.launch", issue.Path);
+        Assert.Contains("Le lancement automatique fonctionne avec toutes les clés", issue.Detail);
         Assert.Contains("will not run SetupComplete.cmd", issue.Detail);
+    }
+
+    /// <summary>Seul le choix qui ne compte que sur SetupComplete.cmd peut être ignoré par Windows, et pas sur toutes les éditions.</summary>
+    [Theory]
+    [InlineData(PostSetupLaunch.Automatic, "Professional", false)]
+    [InlineData(PostSetupLaunch.AfterOobe, "Professional", false)]
+    [InlineData(PostSetupLaunch.BeforeOobe, "Core", false)]
+    [InlineData(PostSetupLaunch.FirstLogon, "Professional", false)]
+    [InlineData(PostSetupLaunch.SetupComplete, "Professional", true)]
+    [InlineData(PostSetupLaunch.SetupComplete, "Education", true)]
+    [InlineData(PostSetupLaunch.SetupComplete, "Enterprise", false)]
+    [InlineData(PostSetupLaunch.SetupComplete, "EnterpriseS", false)]
+    [InlineData(PostSetupLaunch.SetupComplete, "ServerStandard", false)]
+    public void OemNotice_DependsOnTheTriggerAndTheEdition(PostSetupLaunch launch, string edition, bool expected)
+    {
+        var info = TestContexts.Windows11Pro();
+        info.EditionId = edition;
+        var preset = NewPreset(p =>
+        {
+            p.PostSetup.Launch = launch;
+            p.PostSetup.Software.Add(Exe("7-Zip"));
+        });
+
+        Assert.Equal(expected, Codes(preset, info: info).Contains(PostSetupIssueCodes.OemKeySkipsSetupComplete));
     }
 
     [Fact]
@@ -508,7 +535,16 @@ public class PostSetupAnalyzerTests
                 preset.Unattend.FirstLogonCommands.Add(new UnattendCommand { CommandLine = "cmd.exe /c echo x" });
                 preset.PostSetup.RebootWhenDone = true;
                 break;
+            case "avant-oobe-reseau":
+                options.Launch = PostSetupLaunch.BeforeOobe;
+                Add(Winget("Git", "Git.Git"));
+                break;
+            case "lancement-session":
+                options.Launch = PostSetupLaunch.FirstLogon;
+                Add(Exe("7-Zip"));
+                break;
             case "cle-oem":
+                options.Launch = PostSetupLaunch.SetupComplete;
                 info = TestContexts.Windows11Pro();
                 Add(Exe("7-Zip"));
                 break;

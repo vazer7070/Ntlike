@@ -364,6 +364,7 @@ public static class DomainPlanner
             Stage = PostSetupHookStage.Final,
             Order = JoinHookOrder,
             ContainsSecret = true,
+            Secrets = [password],
         });
 
         if (domain.RebootAfterJoin)

@@ -153,6 +153,7 @@ public static partial class ImagePlanner
             Order = 900,
             ContinueOnError = true,
             ContainsSecret = ProductKeyCatalog.FindByKey(key) is null,
+            Secrets = [key],
             PowerShell = MediaScripts.ToCrLf(
                 "$ntlEdition = " + MediaScripts.Literal(edition) + "\n"
                 + "$ntlCurrent = (Get-ItemProperty -LiteralPath 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion').EditionID\n"
@@ -160,7 +161,7 @@ public static partial class ImagePlanner
                 + "    Write-NtlikeLog -Message ('Édition déjà en place : ' + $ntlCurrent)\n"
                 + "}\n"
                 + "else {\n"
-                + "    $ntlArguments = '/online /Set-Edition:' + $ntlEdition + " + MediaScripts.Literal($" /ProductKey:{key} /AcceptEula /Quiet /NoRestart") + "\n"
+                + "    $ntlArguments = '/online /Set-Edition:' + $ntlEdition + " + MediaScripts.Literal(" /ProductKey:") + " + " + MediaScripts.Literal(key) + " + " + MediaScripts.Literal(" /AcceptEula /Quiet /NoRestart") + "\n"
                 + "    $null = Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\\dism.exe') -ArgumentList $ntlArguments -SuccessExitCodes 0, 3010 -TimeoutMinutes 90\n"
                 + "    Request-NtlikeReboot -Reason ('conversion en ' + $ntlEdition)\n"
                 + "}\n"),

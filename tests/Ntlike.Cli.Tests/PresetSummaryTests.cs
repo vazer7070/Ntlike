@@ -78,6 +78,24 @@ public sealed class PresetSummaryTests
             $"Absentes du résumé : {string.Join(' ', silent.Except(known))}\nPrésentes, ou inconnues : {string.Join(' ', known.Except(silent))}");
     }
 
+    [Theory]
+    [InlineData("rien", false)]
+    [InlineData("jonction", true)]
+    [InlineData("fog", true)]
+    [InlineData("choix", true)]
+    public void Launch_appears_when_the_system_phase_has_something_to_do(string reason, bool expected)
+    {
+        var preset = new Preset();
+        preset.Domain.Mode = reason == "jonction" ? DomainJoinMode.PostSetup : preset.Domain.Mode;
+        preset.Deployment.Fog.Enabled = reason == "fog";
+        preset.Deployment.Fog.InstallClient = true;
+        preset.PostSetup.Launch = reason == "choix" ? PostSetupLaunch.AfterOobe : PostSetupLaunch.Automatic;
+
+        var lines = PresetSummary.Describe(preset).SelectMany(s => s.Groups).Select(g => g.Title).ToList();
+
+        Assert.Equal(expected, lines.Any(l => l.StartsWith("Lancement : ", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Every_section_appears_when_everything_is_active()
     {

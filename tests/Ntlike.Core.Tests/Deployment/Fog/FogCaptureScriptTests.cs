@@ -48,6 +48,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         function Get-Service { param([string]$Name, $ErrorAction) if (($env:NTL_TEST_SERVICES -split ',') -contains $Name) { return $Name } }
         function Stop-Service { param([string]$Name, [switch]$Force, $ErrorAction) Write-Host "STOP|$Name" }
         function Set-Service { param([string]$Name, [string]$StartupType) Write-Host "SET|$Name|$StartupType" }
+        function schtasks.exe { Write-Host ('TASK|' + ($args -join ' ')); $global:LASTEXITCODE = [int]$env:NTL_TEST_TASK_CODE }
         function Start-Process {
             param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru)
             Write-Host "RUN|$(Split-Path -Leaf $FilePath)|$ArgumentList"
@@ -148,6 +149,32 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             + "sc config FOGService start= delayed-auto >nul\r\n"
             + "net start FOGService >nul 2>&1\r\n",
             File.ReadAllText(SetupComplete));
+    }
+
+    /// <summary>
+    /// Avec une clé OEM, Windows ignore SetupComplete.cmd : une tâche exécute les mêmes lignes sur le clone, une fois
+    /// l'installation finie, puis se supprime. Sans elle, l'agent FOG resterait désactivé.
+    /// </summary>
+    [Fact]
+    public void Clone_task_runs_the_same_lines_when_windows_ignores_setupcomplete()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var lines = Run();
+        Run();
+
+        var clone = File.ReadAllText(Path.Combine(Windows, "Setup", "Scripts", "NTLikeClone.cmd"));
+        ScriptChecks.AssertBatchFile(clone);
+        Assert.True(IndexOf(lines, @"TASK|/create /tn \NTLike\CloneSetup /sc onstart /ru System /f /tr cmd.exe /d /c %SystemRoot%\Setup\Scripts\NTLikeClone.cmd") < lines.ToList().FindIndex(l => l.StartsWith("RUN|sysprep.exe", StringComparison.Ordinal)));
+        var wait = clone.IndexOf("if %ERRORLEVEL% NEQ 0 goto ntl_wait", StringComparison.Ordinal);
+        var enable = clone.IndexOf("sc config fog-agent start= auto >nul\r\nnet start fog-agent >nul 2>&1\r\n", StringComparison.Ordinal);
+        var delete = clone.IndexOf("schtasks.exe /delete /tn \"\\NTLike\\CloneSetup\" /f", StringComparison.Ordinal);
+        Assert.True(wait > 0 && wait < enable && enable < delete, clone);
+        Assert.Equal(1, clone.Split("sc config fog-agent").Length - 1);
+        Assert.EndsWith("del /f /q \"%~f0\" & exit /b 0\r\n", clone, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -786,7 +813,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
     [GeneratedRegex(@"^schtasks\.exe /create /tn ""\\NTLike\\AnswerFileCleanup"" /sc onlogon /delay 0030:00 /ru System /f /tr ""([^""]+)"" >nul 2>&1$")]
     private static partial Regex ScheduledCommand();
 
-    [GeneratedRegex(@"\$files\.Add\(\(Join-Path \$env:(SystemRoot|SystemDrive) '([^']+)'\)\)")]
+    [GeneratedRegex(@"^\s*\(Join-Path \$env:(SystemRoot|SystemDrive) '([^']+\.xml)'\)\r?$", RegexOptions.Multiline)]
     private static partial Regex LibraryCopy();
 
     [GeneratedRegex(@"'(%[A-Za-z]+%[^']+)'")]
