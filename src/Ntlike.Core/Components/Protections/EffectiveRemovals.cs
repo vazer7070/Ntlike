@@ -36,6 +36,9 @@ public sealed class EffectiveRemovals
     /// <summary>Nom de l'option <c>components.unhidePackages</c>.</summary>
     public const string UnhideOption = "paquets masqués rendus supprimables";
 
+    /// <summary>Nom du retrait des anciennes versions d'applications (<c>components.cleanApps</c>) : au niveau « Natif », seule la fusion des fichiers, que DISM fait, reste.</summary>
+    public const string OldAppsOption = "anciennes versions d'applications";
+
     private static readonly RemovalList[] NativeLists = [RemovalList.Appx, RemovalList.Capabilities, RemovalList.Features, RemovalList.Drivers, RemovalList.DisabledTasks];
 
     private static readonly RemovalList[] KeepUpdatesLists = [.. NativeLists, RemovalList.Paths, RemovalList.SystemApps, RemovalList.Tasks, RemovalList.Services];
@@ -76,6 +79,9 @@ public sealed class EffectiveRemovals
         RemovalLevel.KeepUpdates => KeepUpdatesLists.Contains(list),
         _ => true,
     };
+
+    /// <summary>Vrai si le niveau laisse retirer les anciennes versions d'applications, ce que DISM ne sait pas faire.</summary>
+    public static bool AllowsOldApps(RemovalLevel level) => level != RemovalLevel.Native;
 
     /// <summary>
     /// Fonctions que le niveau conserve : à « Mises à jour conservées », la maintenance et Windows Update, avec leurs seules
@@ -242,6 +248,11 @@ public sealed class EffectiveRemovals
         Preset copy, RemovalLevel level, IReadOnlyList<ProtectedFunction> functions, List<KeptRemoval> kept, List<ExcludedRemoval> excluded)
     {
         var options = copy.Components!;
+        if (options.CleanApps && !AllowsOldApps(level))
+        {
+            excluded.Add(new ExcludedRemoval(null, OldAppsOption));
+        }
+
         foreach (var (isSet, name, clear) in new (bool, string, Action)[]
         {
             (options.TrimComponentStore, TrimOption, () => options.TrimComponentStore = false),

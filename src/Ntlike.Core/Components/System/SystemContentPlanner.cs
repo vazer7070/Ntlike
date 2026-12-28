@@ -1,3 +1,4 @@
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -60,7 +61,7 @@ public static class SystemContentPlanner
 
     /// <summary>
     /// Anciennes versions d'applications, une fois celles du preset ajoutées (<c>components.cleanApps</c>), puis fusion des fichiers
-    /// identiques de celles qui restent.
+    /// identiques de celles qui restent. Au niveau « Natif », seule cette fusion, que DISM fait, a lieu.
     /// </summary>
     public static IEnumerable<PlanStep> CleanApps(PlanContext context)
     {
@@ -72,7 +73,7 @@ public static class SystemContentPlanner
 
         return new[]
         {
-            RegistryPlanner.BuildHiveStep(
+            !EffectiveRemovals.AllowsOldApps(context.Preset.Components.Level) ? null : RegistryPlanner.BuildHiveStep(
                 context,
                 target,
                 "appx-old-remove",

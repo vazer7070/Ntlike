@@ -139,7 +139,7 @@ Les tableaux ci-dessous les décrivent.
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
 | `protect` | `[]` | Fonctions protégées : un retrait qui leur prendrait quelque chose le laisse en place, le reste est retiré ; liste dans [Fonctions protégées](#fonctions-protégées). |
 | `level` | `unlimited` | Limite des retraits : `unlimited` (tout), `keepUpdates` (rien de ce que demandent Windows Update et l'ajout d'une mise à jour ou d'une fonctionnalité) ou `native` (seulement ce que DISM sait retirer). Un ensemble dont `native` laisse des fichiers, applications système, tâches, services ou paquets n'écrit pas non plus ses valeurs de registre et ne désactive pas ses services. |
-| `cleanApps` | `false` | Supprime les anciennes versions d'applications que plus rien n'utilise et remplace les fichiers identiques des autres par des liens. |
+| `cleanApps` | `false` | Supprime les anciennes versions d'applications que plus rien n'utilise et remplace les fichiers identiques des autres par des liens. Au niveau `native`, seuls ces liens sont faits. |
 
 Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa place et même si un ensemble le retire :
 `["*", "!Microsoft.WindowsStore*"]` retire tout sauf le Store.

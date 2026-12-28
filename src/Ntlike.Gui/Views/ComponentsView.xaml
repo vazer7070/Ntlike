@@ -216,7 +216,7 @@
           <CheckBox Content="Supprimer les fichiers des fonctionnalités désactivées" IsChecked="{Binding RemoveFeaturePayload}" />
           <ContentPresenter Content="{Binding PayloadRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />
         </StackPanel>
-        <CheckBox Content="Retirer les anciennes versions des applications" IsChecked="{Binding CleanApps}" />
+        <CheckBox Content="Retirer les anciennes versions des applications" IsChecked="{Binding CleanApps}" Visibility="{Binding AllowsOldApps, Converter={StaticResource BoolToVisibility}}" />
         <StackPanel Orientation="Horizontal" Visibility="{Binding AllowsPackages, Converter={StaticResource BoolToVisibility}}">
           <CheckBox Content="Rendre supprimables les paquets masqués" IsChecked="{Binding UnhidePackages}" />
           <ContentPresenter Content="{Binding UnhideRisk, Mode=OneWay}" ContentTemplate="{StaticResource RiskBadgeTemplate}" VerticalAlignment="Center" Margin="8,0,0,0" />

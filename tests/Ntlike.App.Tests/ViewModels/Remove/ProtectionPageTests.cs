@@ -198,19 +198,22 @@ public class ProtectionPageTests
         page.Selection = [Row(page, PrintDialog), Row(page, "Microsoft-Windows-StepsRecorder-Package"), Row(page, Recorder)];
         page.RemoveCommand.Execute(null);
         image.Session.Preset.Components.TrimComponentStore = true;
+        image.Session.Preset.Components.CleanApps = true;
         Assert.Null(page.LevelNote);
+        Assert.True(page.AllowsOldApps);
 
         page.SelectedTab = page.Tabs.Single(t => t.Group == ComponentGroup.Package);
         page.Level = RemovalLevel.Native;
         Assert.Equal(RemovalLevel.Native, image.Session.Preset.Components.Level);
-        Assert.Equal("3 retraits dépassent ce niveau : ils ne sont pas faits.", page.LevelNote);
+        Assert.Equal("4 retraits dépassent ce niveau : ils ne sont pas faits.", page.LevelNote);
+        Assert.False(page.AllowsOldApps);
         Assert.DoesNotContain(page.Tabs, t => t.Group is ComponentGroup.Package or ComponentGroup.SystemApp);
         Assert.Contains(page.Tabs, t => t.Group == ComponentGroup.Capability);
         Assert.Null(page.SelectedTab.Group);
         Assert.False(page.AllowsPackages);
         Assert.DoesNotContain(page.Rows, r => r.Group is ComponentGroup.Package or ComponentGroup.SystemApp);
         Assert.Equal("1 élément retiré", page.Summary);
-        Assert.Equal(3, EffectiveRemovals.Of(image.Session.Preset).Excluded.Count);
+        Assert.Equal(4, EffectiveRemovals.Of(image.Session.Preset).Excluded.Count);
 
         page.Level = RemovalLevel.KeepUpdates;
         Assert.Contains(page.Tabs, t => t.Group == ComponentGroup.SystemApp);

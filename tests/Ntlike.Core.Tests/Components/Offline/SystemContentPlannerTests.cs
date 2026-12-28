@@ -293,6 +293,22 @@ public class SystemContentPlannerTests
         Assert.Contains("Accès refusé", lines[1].Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>Au niveau « Natif », rien n'est retiré en dehors de DISM : seule la fusion des fichiers identiques reste.</summary>
+    [Fact]
+    public void OldApps_StayAtLevelNative()
+    {
+        var preset = new Preset { Components = { CleanApps = true, Level = RemovalLevel.Native } };
+        var effective = EffectiveRemovals.Of(preset);
+
+        Assert.Equal(EffectiveRemovals.OldAppsOption, Assert.Single(effective.Excluded).Name);
+        Assert.Contains("appx-optimize", Assert.Single(SystemContentPlanner.CleanApps(TestContexts.Create(effective.Preset))).Id, StringComparison.Ordinal);
+
+        preset.Components.Level = RemovalLevel.KeepUpdates;
+        effective = EffectiveRemovals.Of(preset);
+        Assert.Empty(effective.Excluded);
+        Assert.Equal(2, SystemContentPlanner.CleanApps(TestContexts.Create(effective.Preset)).Count());
+    }
+
     /// <summary>La version d'un ensemble (.msixbundle) et celle de son paquet principal diffèrent : seul le manifeste les relie.</summary>
     [Fact]
     public void OldApps_LeaveOnlyWhatNothingUses()

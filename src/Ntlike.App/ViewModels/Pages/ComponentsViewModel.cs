@@ -214,6 +214,9 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     /// <summary>Faux si le niveau garde le magasin de composants et ses paquets.</summary>
     public bool AllowsPackages => EffectiveRemovals.Allows(Level, RemovalList.Packages);
 
+    /// <summary>Faux au niveau « Natif » : les anciennes versions d'applications ne sont pas retirées.</summary>
+    public bool AllowsOldApps => EffectiveRemovals.AllowsOldApps(Level);
+
     private ComponentOptions Options => Session.Preset.Components;
 
     private int? Build => (Session.Mounted?.Info ?? Session.SelectedEdition)?.Build;
@@ -716,6 +719,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     private void RefreshLevel()
     {
         OnPropertyChanged(nameof(AllowsPackages));
+        OnPropertyChanged(nameof(AllowsOldApps));
         var visible = _allTabs.Where(t => t.Group is not { } group || IsAllowed(group)).ToList();
         if (SelectedTab is not null && !visible.Contains(SelectedTab))
         {
