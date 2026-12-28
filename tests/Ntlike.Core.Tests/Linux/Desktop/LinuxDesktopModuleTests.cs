@@ -175,11 +175,11 @@ public sealed class LinuxDesktopModuleTests
         var plan = LinuxStepTrial.Plan(l =>
         {
             l.Desktop.Shortcuts.AddRange([new() { Name = "Intranet", Target = "https://x", AtLogin = true, InMenu = false, OnDesktop = false }, new() { Name = "ntlike desktop", Target = "top", AtLogin = true }]);
-            l.Desktop.RemoveAutostart = ["update-notifier.desktop", "l'été.desktop"];
+            l.Desktop.RemoveAutostart = ["update-notifier", "l'été.desktop"];
         });
         var body = string.Join('\n', LinuxStepTrial.Scripts(plan).Select(s => s.Body));
 
-        Assert.Contains("ntl_desktop_autostart_stop 'update-notifier.desktop' 'l'\\''été.desktop'", body, StringComparison.Ordinal);
+        Assert.Equal(["update-notifier.desktop", "l'été.desktop"], LinuxStepTrial.Scripts(plan).Single(s => s.Name.EndsWith("desktop-autostart", StringComparison.Ordinal)).Arguments);
         Assert.Matches("ntl_desktop_shortcut 'ntlike-intranet' 'Intranet' 'https://x' '' 'false' '' '' '1'", body);
         Assert.DoesNotContain("ntl_desktop_shortcut 'ntlike-desktop' ", body, StringComparison.Ordinal);
     }
@@ -191,13 +191,14 @@ public sealed class LinuxDesktopModuleTests
         {
             l.Desktop.Dark = true;
             l.Desktop.Shortcuts.Add(new() { Name = "Charte", Target = "/srv/Charte.pdf" });
+            l.Desktop.RemoveAutostart.Add("agent.desktop");
             l.Files.Write.Add(new() { Path = "/srv/Charte.pdf", Content = "x" });
             l.Scripts.Items.Add(new() { Name = "fin", Content = "true" });
             l.Files.Remove.Add("/srv/x");
         });
         var names = LinuxStepTrial.Scripts(plan).Select(s => s.Name[(s.Name.IndexOf('-', StringComparison.Ordinal) + 1)..]).ToList();
 
-        Assert.Equal(["desktop", "files", "script-01", "desktop-shortcuts", "files-remove"], names);
+        Assert.Equal(["desktop", "files", "script-01", "desktop-autostart", "desktop-shortcuts", "files-remove"], names);
     }
 
     [Theory]

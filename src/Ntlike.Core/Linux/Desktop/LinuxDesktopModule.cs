@@ -203,12 +203,6 @@ public sealed partial class LinuxDesktopModule : LinuxModule
             lines.Add("Passer l'assistant de première session");
         }
 
-        if (options.RemoveAutostart.Count > 0)
-        {
-            body.Add(Call("ntl_desktop_autostart_stop", options.RemoveAutostart.Select(ApplicationId)));
-            lines.AddRange(options.RemoveAutostart.Select(n => "Ne plus lancer " + n));
-        }
-
         // En dernier : une clé donnée par l'utilisateur l'emporte sur celles que les autres réglages posent.
         body.AddRange(options.Dconf.Select(d => Call(d.LoginScreen ? "ntl_desktop_greeter_set" : "ntl_desktop_dconf_set", [d.Key, d.Value.Trim(), .. d.Locked ? new[] { "verrou" } : []])));
         lines.AddRange(options.Dconf.Select(d => $"{d.Key} = {d.Value}{(d.Locked ? " (verrouillée)" : string.Empty)}"));
@@ -224,6 +218,21 @@ public sealed partial class LinuxDesktopModule : LinuxModule
                 Body = string.Join('\n', body),
                 Lines = lines,
                 Inputs = inputs,
+            };
+        }
+
+        if (options.RemoveAutostart.Count > 0)
+        {
+            // Après les logiciels et les scripts, qui en ajoutent.
+            yield return new LinuxStep
+            {
+                Name = "desktop-autostart",
+                Title = "Programmes de session",
+                Phase = PlanPhase.Settings,
+                Stage = LinuxStage.Deployment,
+                Body = "ntl_desktop_autostart_stop \"$@\"",
+                Arguments = options.RemoveAutostart.Select(ApplicationId).ToList(),
+                Lines = options.RemoveAutostart.Select(n => "Ne plus lancer " + n).ToList(),
             };
         }
 

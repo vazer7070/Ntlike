@@ -1,12 +1,12 @@
 # Bureau : programmes de l'ouverture de session, et image des comptes.
 
-# ntl_desktop_autostart_stop NOM[.desktop]… : programmes que le système lance à chaque session et qui n'y sont plus lancés. Le fichier reste,
-# caché : une mise à jour de son paquet ne le ramène pas.
+# ntl_desktop_autostart_stop NOM[.desktop]… : programmes que le système, le modèle des comptes ou un compte lance à chaque session et qui n'y
+# sont plus lancés. Le fichier reste, caché : une mise à jour de son paquet ne le ramène pas.
 ntl_desktop_autostart_stop() {
     local name file text found program unit
     for name in "$@"; do
         name=${name%.desktop}.desktop found='' program='' unit=''
-        for file in /etc/xdg/autostart /usr/etc/xdg/autostart /etc/xdg/*/autostart /usr/share/gnome/autostart; do
+        for file in /etc/xdg/autostart /usr/etc/xdg/autostart /etc/xdg/*/autostart /usr/share/{gnome,mate}/autostart /etc/skel/.config/autostart /home/*/.config/autostart; do
             file=$file/$name
             [ -f "$file" ] || continue
             found=1
@@ -17,14 +17,16 @@ ntl_desktop_autostart_stop() {
                 text=$(cat -- "$file")
                 unlink "$file"
                 printf '%s\n' "$text" >"$file"
+                chown --reference="${file%/*}" "$file"
             fi
             case $file in
                 /usr/etc/*) file=${file#/usr} ;;
-                /usr/share/gnome/*)
-                    # gnome-session lit /usr/local/share d'abord.
-                    mkdir -p /usr/local/share/gnome/autostart
-                    cat "$file" >"/usr/local/share/gnome/autostart/$name"
-                    file=/usr/local/share/gnome/autostart/$name
+                /usr/share/*)
+                    # gnome-session, cinnamon-session et mate-session lisent /usr/local/share d'abord.
+                    text=${file/share/local/share}
+                    mkdir -p "${text%/*}"
+                    cat "$file" >"$text"
+                    file=$text
                     ;;
             esac
             ntl_desktop_ini "$file" 'Desktop Entry' Hidden true
