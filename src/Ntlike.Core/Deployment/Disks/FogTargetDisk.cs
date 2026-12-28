@@ -1,3 +1,5 @@
+using Ntlike.Core.Deployment.Fog;
+
 namespace Ntlike.Core.Deployment.Disks;
 
 /// <summary>
@@ -93,13 +95,7 @@ public sealed record FogTargetDisk(string KernelDevice, string Arguments, IReadO
 
     /// <summary>Arguments de l'hôte avec ceux de la règle : les siens restent, sauf ceux qui choisissent le disque.</summary>
     /// <param name="current">Arguments actuels de l'hôte.</param>
-    public string MergeArguments(string? current)
-    {
-        var kept = (current ?? string.Empty)
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Where(a => !Managed.Contains(a.Split('=')[0], StringComparer.Ordinal));
-        return string.Join(' ', Arguments.Length == 0 ? kept : kept.Append(Arguments));
-    }
+    public string MergeArguments(string? current) => FogKernelArguments.Merge(current, Arguments, Managed);
 
     /// <summary>
     /// Lit le choix d'un poste tel qu'il s'écrit dans un fichier CSV : « seul », « plus petit », « plus grand », un chemin

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Planning;
@@ -140,6 +141,9 @@ public sealed class FogRegistrationPlugin
         var images = Names([imageName ?? string.Empty, .. options.Images ?? []]);
         var groups = Names([.. registration.Groups ?? [], .. options.Groups ?? []]);
         var domain = GivesDomain(preset) ? preset.Domain.Domain!.Trim() : null;
+        var publish = preset.Deployment.Fog.Publish;
+        var disk = string.IsNullOrWhiteSpace(options.PrimaryDisk) ? FogTargetDisk.From(publish.TargetDisk) : new FogTargetDisk(options.PrimaryDisk.Trim(), string.Empty, []);
+        var arguments = Names(publish.Groups ?? []).Intersect(groups, StringComparer.OrdinalIgnoreCase).Any() ? publish.GroupKernelArguments?.Trim() ?? string.Empty : string.Empty;
         var rule = new JsonObject
         {
             ["enabled"] = true,
@@ -153,7 +157,8 @@ public sealed class FogRegistrationPlugin
             ["domain"] = domain ?? string.Empty,
             ["ou"] = domain is null ? string.Empty : preset.Domain.OrganizationalUnit?.Trim() ?? string.Empty,
             ["enforce"] = options.Enforce,
-            ["disk"] = options.PrimaryDisk?.Trim() ?? string.Empty,
+            ["disk"] = disk?.KernelDevice ?? string.Empty,
+            ["arguments"] = disk?.MergeArguments(arguments) ?? arguments,
         };
 
         // Un fichier PHP, pas du JSON : FOG expose le dossier de ses extensions à son serveur web.

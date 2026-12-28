@@ -1,4 +1,5 @@
 using System.Text;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
@@ -46,7 +47,8 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
         fog.Registration.NameMask = "UC{MAC:12}";
         fog.Registration.Groups.Add(name);
         fog.Registration.Plugin.Enabled = true;
-        fog.Registration.Plugin.PrimaryDisk = "/dev/nvme0n1";
+        fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Smallest };
+        fog.Publish.GroupKernelArguments = "ntlike=inscrit";
         preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
         preset.Unattend.ComputerNameIgnoredAddresses = ["00:50:B6"];
         preset.Domain.Mode = DomainJoinMode.FogClient;
@@ -95,7 +97,7 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
                 Assert.Equal("OU=Postes,DC=np,DC=example,DC=test", host.AdOu);
                 Assert.Equal("jonction", host.AdUser);
                 Assert.True(host.Enforce);
-                Assert.Equal("/dev/nvme0n1", host.KernelDevice);
+                Assert.Equal("ntlike=inscrit smallsize=1", host.KernelArgs);
                 Assert.Contains(host.Id!.Value, await client.ListGroupHostIdsAsync(group));
                 Assert.Contains(await client.ListActiveTasksAsync(), t => t.HostId == host.Id && t.Name!.Contains(NameOf(address), StringComparison.Ordinal));
             }

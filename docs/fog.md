@@ -40,6 +40,7 @@ maintenant…** le fait sans reconstruire ; un aperçu montre d'abord les diffé
 | **Envoyer WinPE** | WinPE du [kit réseau](wds.md#kit-réseau) et son entrée dans le menu PXE. |
 | **Valeurs Active Directory du serveur** | Domaine, unité d'organisation et compte de jonction par défaut. |
 | **Groupes associés** | Créés s'ils manquent ; leurs postes reçoivent l'image, les snapins et, sur demande, le domaine. |
+| **Disque**, **Arguments du noyau** | Écrits sur la fiche de chaque poste de ces groupes : FOG n'applique pas ceux du groupe. |
 
 NTLike ne supprime rien sur le serveur. Après un échec, relancer : ce qui est déjà fait n'est pas refait.
 
@@ -134,6 +135,9 @@ ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12"
 
 Le CSV exporté par FOG est accepté tel quel. FOG n'y met ni le mot de passe de jonction ni la clé de produit.
 
+La colonne **Disque** montre celui que FOG a inventorié, un par poste. Dans un CSV, la colonne « disque » accepte : seul, plus petit, plus grand, un
+chemin `/dev/…` ou un numéro de série.
+
 **Inscription** permet de nommer un poste inconnu d'après son numéro de série (`PC-{SYSSERIAL}`), un compteur (`S12-***`) ou son adresse MAC.
 L'exemple `PC-***` donne `PC-000` si le premier numéro vaut zéro. Ce numéro sert uniquement à créer un profil.
 L’aperçu de publication indique la valeur du compteur existant quand FOG la fournit.
@@ -169,7 +173,7 @@ Sans elle, FOG donne à un poste inconnu l'image et le premier groupe, jamais le
 3. **Image**, **Publier** : l'aperçu montre l'extension, sa règle et les postes qu'elle concerne.
 
 L'extension s'installe dans `/opt/fog/plugins/ntlike`. À chaque inscription d'un poste d'une image ou d'un groupe du preset, elle donne le nom, le domaine
-et l'unité d'organisation, l'application forcée et le disque, puis écrit une ligne dans le journal PHP du serveur. Le compte de jonction et son mot de
+et l'unité d'organisation, l'application forcée, le disque et les arguments du noyau de **Publication**, puis écrit une ligne dans le journal PHP du serveur. Le compte de jonction et son mot de
 passe viennent des réglages chiffrés de FOG : aucun fichier de l'extension n'a de secret.
 
 Sans accès SSH : lancer `sudo sh install.sh` du dossier `FOG\Registration` sur le serveur, et activer les extensions dans FOG (`FOG_PLUGINSYS_ENABLED`).

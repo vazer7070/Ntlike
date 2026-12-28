@@ -24,7 +24,7 @@ public sealed class FogPublishOptions
     /// <summary>Groupes FOG créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins.</summary>
     public List<string> Groups { get; set; } = new();
 
-    /// <summary>Arguments du noyau de FOG donnés à ces groupes ; null = inchangés.</summary>
+    /// <summary>Arguments du noyau de FOG donnés à ces groupes et à chacun de leurs hôtes, qui n'appliquent pas ceux du groupe ; null = inchangés.</summary>
     public string? GroupKernelArguments { get; set; }
 
     /// <summary>
@@ -138,7 +138,7 @@ public sealed class FogRegistrationPluginOptions
     /// <summary>Le client FOG applique le nom et le domaine même si une session est ouverte.</summary>
     public bool Enforce { get; set; } = true;
 
-    /// <summary>Disque principal du poste pour FOS (<c>/dev/nvme0n1</c>) ; null = choisi par FOS.</summary>
+    /// <summary>Disque principal du poste pour FOS (<c>/dev/nvme0n1</c>) ; null = règle de la publication (<see cref="FogPublishOptions.TargetDisk"/>).</summary>
     public string? PrimaryDisk { get; set; }
 }
 

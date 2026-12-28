@@ -118,7 +118,8 @@ Cette commande écrit les scripts. Le WinPE se construit dans **Construction** o
 | `Scripts\menu-local.txt` | Vos autres images, une par ligne : `titre\|fichier\|index\|fichier de réponses`. NTLike n'y touche pas. |
 
 - Avec plusieurs images, le kit affiche un menu.
-- Le disque 0 est effacé après la saisie de `OUI`. Vérifier **Numéro du disque** sur un poste à plusieurs disques.
+- Le disque est effacé après la saisie de `OUI`. **Disque** dit lequel : seul disque interne, le plus petit, le plus grand, NVMe, puis SSD, ou un numéro
+  fixe, à vérifier sur un poste à plusieurs disques. `deploy.log` donne chaque disque vu et le motif du choix.
 - **Adapter au microprogramme (UEFI ou BIOS)** choisit GPT ou MBR d'après le poste. Sinon, un poste démarré dans l'autre mode n'est pas modifié.
 - Pilotes réseau ou de stockage absents de WinPE : les ajouter à **Windows PE** dans la page **Pilotes**.
 - L'ISO demande `oscdimg`, fourni par l'ADK.

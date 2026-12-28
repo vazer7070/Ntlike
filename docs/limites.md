@@ -22,7 +22,8 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Suppression du fichier de réponses en fin d'installation | jusqu'à une heure après la première session ; immédiate depuis, non essayé |
 | Lancement avec une clé du constructeur, reprise après une coupure de courant | non essayés sur un vrai poste |
 | Cartes réseau, proxy et lecteurs réseau | essayés avec des commandes simulées seulement |
-| Nom de repli **Aucun** : attente, tâche planifiée, contrôle du compte ordinateur | essayés avec un Windows et un annuaire simulés |
+| Choix du disque par une règle, dans le fichier de réponses et le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
+| Nom de repli **Aucun**, compte préparé par WDS, nom avec `{RANDOM}` : attente, tâche planifiée, contrôle du compte ordinateur | essayés avec un Windows et un annuaire simulés |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
 construire d'abord une image, et l'installer dans une machine virtuelle.
@@ -150,10 +151,13 @@ Essais du 22 au 28 décembre 2026.
 | Type de réseau d'une carte | Posé seulement si la carte est reliée pendant la post-installation. |
 | Lecteurs réseau | Une fenêtre de PowerShell peut paraître un instant à l'ouverture de session. |
 | Nom donné par FOG d'après la carte intégrée | FOS ne voit que les cartes reliées : un portable branché par un dock seulement ne peut pas être nommé ainsi. |
-| Compte ordinateur existant | Contrôlé seulement avec une jonction **Après l'installation**, si le compte porte l'identifiant SMBIOS noté par NTLike ou par WDS. |
+| Compte ordinateur existant | Contrôlé seulement avec une jonction **Après l'installation**, si le compte porte l'identifiant SMBIOS noté par NTLike ou par WDS, ou l'adresse que WDS note sur un compte préparé : elle est comparée aux cartes du poste. |
+| Hôte renommé dans FOG après le déploiement | Le poste garde la fiche du déploiement : le redéployer, ou supprimer `C:\Windows\Setup\ntlike-fog-host.txt`. |
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |
 | Wi-Fi | Le profil n'est ajouté que si le poste a une carte Wi-Fi. |
-| Kit réseau | Un seul disque, effacé en entier. BitLocker n'est pas activé. |
+| Kit réseau | Un seul disque par déploiement. BitLocker n'est pas activé. Un disque dynamique, un espace de stockage ou un membre de RAID fait poser la question. |
+| Règle du disque | Le choix automatique s'appuie sur VBScript et WMI dans WinPE. Sans eux, le disque est demandé. Le client WDS ne l'applique pas : le disque se choisit sur le poste. |
+| Disque dans FOG | FOG ne reconnaît ni modèle, ni plage de taille, ni NVMe : il demande alors le disque si le poste en a plusieurs. Il n'inventorie qu'un disque par poste. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 
@@ -200,8 +204,10 @@ NTLike n'écrit aucun secret dans ses journaux. **Oublier les mots de passe sais
 - Les arguments secrets d'un installateur se voient dans la liste des processus du poste pendant l'installation.
 - Pour chaque utilisateur, un script ou des arguments secrets sont lisibles par tous les utilisateurs du poste.
 - Le mot de passe d'un compte commun de lecteur réseau peut être retrouvé par tout utilisateur du poste.
-- Une stratégie de journalisation des blocs de script PowerShell écrit dans le journal d'événements le texte des scripts qui contiennent un secret :
-  NTLike le signale sans l'effacer.
+- Une stratégie de journalisation de PowerShell écrit dans le journal d'événements le texte des scripts du preset, secrets compris : NTLike le signale
+  sans l'effacer.
+- Le mot de passe de l'ouverture de session automatique reste sur le poste si **Nettoyer les fichiers de réponses** est désactivé et que le preset n'a
+  aucun travail de post-installation : NTLike n'y installe alors rien qui puisse l'effacer.
 - Un poste arrêté avant la fin de l'installation garde ses secrets : l'effacer.
 
 Utiliser des comptes limités : jonction seule, lecture seule du partage, jeton FOG à durée courte. Changer leur mot de passe après un déploiement.

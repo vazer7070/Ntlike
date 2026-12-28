@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; disques : choix du disque cible, avec deux disques ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, fog, linux, inventaire, machine]
+        options: [complet, installation, retraits, disques, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -124,7 +124,7 @@ jobs:
           sudo "$GITHUB_WORKSPACE/tests/EndToEnd/fog/start-fog.sh" "$RUNNER_TEMP/fogproject" "$RUNNER_TEMP/fog-server"
           sudo cat "$RUNNER_TEMP/fog-server/fog.env" >> "$GITHUB_ENV"
       - name: Test
-        run: dotnet test tests/Ntlike.Core.Tests/Ntlike.Core.Tests.csproj --filter "FullyQualifiedName~FogLiveServerTests" --logger "console;verbosity=normal"
+        run: sudo -E env "PATH=$PATH" dotnet test tests/Ntlike.Core.Tests/Ntlike.Core.Tests.csproj --filter "FullyQualifiedName~FogLiveServerTests|FullyQualifiedName~FogPublisherLiveTests|FullyQualifiedName~FogRegistrationLiveTests" --logger "console;verbosity=normal"
       - name: Server logs
         if: failure()
         run: sudo tail -n 80 "$RUNNER_TEMP"/fog-server/run/*.log
@@ -206,6 +206,37 @@ jobs:
         with:
           name: rapport-essai-retraits
           path: D:\ntlike\rapport
+          retention-days: 14
+
+  disques:
+    name: Choix du disque cible
+    if: inputs.mode == 'disques'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      - name: Règle du disque
+        shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+          VARIANTE: ${{ inputs.variante }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
+          ./tests/EndToEnd/Test-Disks.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\disques -Quick:($env:VARIANTE -eq 'leger')
+          exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-essai-disques
+          path: D:\disques\rapport
           retention-days: 14
 
   complet:

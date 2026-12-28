@@ -30,6 +30,7 @@ d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d
 administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
 Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
 **leger** modifie peu l'image et ne vérifie que l'installation : environ trois quarts d'heure.
+Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**.
 
 ## Sur une machine de test
 

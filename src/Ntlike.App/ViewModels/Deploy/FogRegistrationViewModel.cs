@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Presets;
@@ -15,6 +16,8 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
     private const string SampleSerial = "5CG1234XYZ";
     private const string SampleMac = "0A1B2C3D4E5F";
 
+    private const string ChosenByFog = "Choisi par FOG";
+
     /// <summary>Texte d'un champ d'adresses de docks.</summary>
     internal const string DocksPlaceholder = "00:50:B6 ; A4:BB:6D:01:02:03";
 
@@ -28,7 +31,8 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
         PluginGroups = new FogNamesFieldViewModel(() => Options.Plugin.Groups, FieldChanged);
         PluginImages = new FogNamesFieldViewModel(() => Options.Plugin.Images, FieldChanged);
         Docks = new FogNamesFieldViewModel(() => Session.Preset.Unattend.ComputerNameIgnoredAddresses, FieldChanged) { Placeholder = DocksPlaceholder };
-        PrimaryDisk = new FogTextFieldViewModel("Choisi par FOG", () => Options.Plugin.PrimaryDisk, v => Options.Plugin.PrimaryDisk = v?.Trim(), FieldChanged, ["/dev/nvme0n1", "/dev/sda"]);
+        PrimaryDisk = new FogTextFieldViewModel(ChosenByFog, () => Options.Plugin.PrimaryDisk, v => Options.Plugin.PrimaryDisk = v?.Trim(), FieldChanged, ["/dev/nvme0n1", "/dev/sda"]);
+        ShowDiskRule();
         NameMask = new FogTextFieldViewModel(
             string.Empty,
             () => Options.NameMask,
@@ -201,6 +205,7 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
         PluginGroups.Reload();
         PluginImages.Reload();
         Docks.Reload();
+        ShowDiskRule();
         PrimaryDisk.Reload();
         NameMask.Suggest(Options.Plugin.Enabled ? PluginPatterns : ServerPatterns);
         NameMask.Reload();
@@ -209,13 +214,20 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
 
     public override void OnVisibleChanged(bool isVisible)
     {
-        // Le mode de jonction et les adresses ignorées se changent aussi sur d'autres pages.
+        // Le mode de jonction, les adresses ignorées et la règle du disque se changent aussi sur d'autres pages.
         if (isVisible)
         {
+            ShowDiskRule();
             Docks.Reload();
             OnPropertyChanged(nameof(CanJoinDomain));
         }
     }
+
+    /// <summary>Sans disque donné ici, les postes inscrits suivent la règle de la publication.</summary>
+    private void ShowDiskRule() =>
+        PrimaryDisk.Placeholder = FogTargetDisk.From(Session.Preset.Deployment.Fog.Publish.TargetDisk) is { } rule
+            ? char.ToUpperInvariant(rule.Text[0]) + rule.Text[1..]
+            : ChosenByFog;
 
     public override void OnConnectionChanged()
     {

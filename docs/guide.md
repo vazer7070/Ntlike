@@ -137,11 +137,11 @@ Installés sur le poste, après Windows : MSI, EXE, MSIX, winget, Chocolatey, Po
 
 | Besoin | Réglage |
 |---|---|
-| Moment | **Phase** : avant la première session (compte SYSTEM), première session, ou chaque utilisateur |
+| Moment | **Phase** : avant la première session (compte SYSTEM), première session, ou chaque utilisateur. Une session ouverte plus tôt attend la fin de la phase SYSTEM (cinq minutes au plus pour « chaque utilisateur ») |
 | Seulement certains postes | **Conditions** : modèle `Latitude 5*`, fabricant, portable ou fixe, nom `COMPTA-*`, édition, build |
 | Ne pas réinstaller, vérifier le résultat | **Détection** : code MSI, fichier, registre ou script |
 | Redémarrer entre deux logiciels | **Redémarrage** : la suite reprend où elle en était |
-| Mot de passe ou clé de licence | **Arguments secrets** : absents des journaux ; `{secret}` les place dans les arguments |
+| Mot de passe ou clé de licence | **Arguments secrets** : absents des journaux de NTLike ; `{secret}` les place dans les arguments. Si Windows note la ligne de commande des programmes (audit des processus), `PostSetup.log` le dit |
 | Poste sans Internet | **Télécharger pendant la construction** : adresse https ou winget, pas Chocolatey |
 | FOG | [**Snapin FOG**](fog.md#snapins) : image et snapin, image seulement, ou snapin seulement |
 
@@ -201,8 +201,9 @@ Cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, fichier `hosts`, 
 
 1. Cocher **Créer le fichier de réponses**.
 2. **Sur le support** pour une ISO ou une clé USB ; **Dans l'image** pour FOG, WDS ou un disque virtuel.
-3. **Général** : édition, clé, langue. **Disque** : partitions ; le disque choisi est effacé sans question. **Comptes** : au moins un compte local,
-   sinon Windows en demande un. **Système** : écrans masqués, Bureau à distance.
+3. **Général** : édition, clé, langue. **Disque** : partitions et disque à effacer. **Seul disque interne** convient à la plupart des postes ; s'il y en a
+   plusieurs, l'installation demande lequel. **Comptes** : au moins un compte local, sinon Windows en demande un. **Système** : écrans masqués,
+   Bureau à distance.
 4. **Aperçu** montre le fichier produit.
 
 Donner toujours le même nom à un poste réinstallé, docks compris : [domaine.md](domaine.md#nom-du-poste).
@@ -231,6 +232,7 @@ produits.
 | **Première session** | À la première ouverture de session d'une personne |
 
 Les mots de passe sont effacés du poste dès qu'ils ne servent plus. Ce qui reste est signalé dans `PostSetup.log` par « Secret encore présent ».
+Sur un poste déployé à partir d'une image capturée avec le kit FOG, ce journal est `CloneSetup.log`.
 
 Journaux du poste : `C:\Windows\Logs\NTLike`.
 

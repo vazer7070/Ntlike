@@ -161,7 +161,12 @@ public sealed class FogTextFieldViewModel : ObservableObject
         Suggestions = [.. suggestions ?? []];
     }
 
-    public string Placeholder { get; }
+    /// <summary>Ce qui est retenu quand le champ est vide.</summary>
+    public string Placeholder
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 
     public ObservableCollection<string> Suggestions { get; }
 

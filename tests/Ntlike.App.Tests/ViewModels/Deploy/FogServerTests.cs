@@ -7,6 +7,7 @@ using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Downloads.Drivers;
@@ -476,6 +477,10 @@ public class FogServerTests
         Assert.DoesNotContain(page.Registration.Issues, i => i.Code == "NTL-FOG-223");
         Assert.Equal("UC0A1B2C3D4E5F", page.Registration.ExampleName);
         Assert.Contains("PC-{SERIAL:8}", page.Registration.NameMask.Suggestions);
+        Assert.Equal("Choisi par FOG", page.Registration.PrimaryDisk.Placeholder);
+        page.Image.PublishNow.TargetDisk.Choice = TargetDiskChoice.Smallest;
+        page.Registration.OnVisibleChanged(true);
+        Assert.Equal("Le plus petit", page.Registration.PrimaryDisk.Placeholder);
         page.Drivers.Ssh.Enabled = true;
         page.Drivers.Ssh.UserName = "deploiement";
         page.Drivers.Ssh.Password.Input = "mot-de-passe-ssh";

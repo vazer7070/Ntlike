@@ -76,6 +76,15 @@ class NtlikeRegistration extends \FOG\Base\Hook
             $host->set('kernelDevice', $rule['disk']);
             $notes[] = 'disque ' . $rule['disk'];
         }
+        if ('' !== $rule['arguments']) {
+            // Un argument du meme nom est remplace, les autres restent.
+            $words = function ($text) { return preg_split('/\s+/', (string) $text, -1, PREG_SPLIT_NO_EMPTY); };
+            $name = function ($word) { return explode('=', $word, 2)[0]; };
+            $given = array_map($name, $words($rule['arguments']));
+            $kept = array_filter($words($host->get('kernelArgs')), function ($word) use ($name, $given) { return !in_array($name($word), $given, true); });
+            $host->set('kernelArgs', implode(' ', array_merge($kept, $words($rule['arguments']))));
+            $notes[] = 'arguments ' . $rule['arguments'];
+        }
 
         try {
             $saved = $host->save();
@@ -131,7 +140,7 @@ class NtlikeRegistration extends \FOG\Base\Hook
                 continue;
             }
             $rule += ['pattern' => '', 'strict' => true, 'ignored' => [], 'image' => '', 'images' => [], 'groups' => [], 'join' => false,
-                'domain' => '', 'ou' => '', 'enforce' => false, 'disk' => ''];
+                'domain' => '', 'ou' => '', 'enforce' => false, 'disk' => '', 'arguments' => ''];
             $rule['id'] = basename($file, '.php');
             if ('' !== $image && $image === strtolower($rule['image'])) {
                 return $rule;

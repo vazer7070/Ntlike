@@ -167,7 +167,8 @@ public sealed class FogPublisherLiveTests(ITestOutputHelper output) : IDisposabl
 
             // FOG 1.8.1 ne transmet pas aux postes les arguments de leur groupe : d'où une écriture hôte par hôte.
             Assert.Equal("ntlike=groupe", (await client.FindGroupByNameAsync(name + "-salle"))!.KernelArgs);
-            Assert.DoesNotContain("ntlike=groupe", line, StringComparison.Ordinal);
+            Assert.Contains("ntlike=groupe", line, StringComparison.Ordinal);
+            Assert.Contains("acpi=off", line, StringComparison.Ordinal);
 
             // L'import d'un CSV remplace la règle de ce poste par un disque précis.
             var csv = FogHostCsv.Parse($"nom;mac;disque\n{hostName};{mac};S64DNF0R912345,ZN1A2B3C\n");

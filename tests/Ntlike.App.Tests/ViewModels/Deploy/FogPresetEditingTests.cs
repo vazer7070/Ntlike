@@ -175,6 +175,7 @@ public class FogPresetEditingTests
         Assert.Equal(PresetPaths.Read(edited.Fog), PresetPaths.Read(other.Fog));
         Assert.False(other.Host.Session.IsDirty);
         Assert.All(page.Sections, s => Assert.Contains(s.GetType().Name + ".", changes));
+        edited.Page.Registration.OnVisibleChanged(true); // Montre la règle du disque, changée dans une autre section.
         foreach (var (shown, expected) in page.Sections.Zip(edited.Page.Sections))
         {
             Assert.Equal(Shown(expected), Shown(shown));

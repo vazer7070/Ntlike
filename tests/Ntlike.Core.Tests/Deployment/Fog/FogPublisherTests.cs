@@ -325,6 +325,39 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Equal("acpi=off", _server.Named("host", "PC-2")["kernelArgs"]!.ToString());
     }
 
+    /// <summary>Les arguments donnés au groupe n'atteignent pas ses postes : ils sont écrits sur chacun, sans toucher aux siens.</summary>
+    [Fact]
+    public async Task GroupHosts_GetTheKernelArgumentsOfTheGroup()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.Groups.Add("Salle 1");
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1", ["kernelArgs"] = "loglevel=4 acpi=off" });
+        foreach (var name in new[] { "PC-1", "PC-2", "PC-3", "PC-4" })
+        {
+            _server.AddHost(name, group);
+        }
+
+        _server.Named("host", "PC-2")["kernelArgs"] = "loglevel=7 nomodeset largesize=1";
+        _server.Named("host", "PC-3")["kernelArgs"] = " acpi=off  loglevel=4";
+        _server.Named("host", "PC-4")["kernelDevice"] = "/dev/sdb";
+        Fog.Publish.GroupKernelArguments = " loglevel=4 acpi=off ";
+
+        var preview = Assert.Single((await PreviewAsync()).Items);
+        Assert.Equal("arguments des hôtes : « loglevel=4 acpi=off » pour 3 hôtes", Assert.Single(preview.Changes).ToString());
+        Assert.Empty(_server.Writes);
+        Assert.Equal(Updated, Assert.Single((await PublishAsync()).Items).Outcome);
+        Assert.Equal(["loglevel=4 acpi=off", "nomodeset largesize=1 loglevel=4 acpi=off", " acpi=off  loglevel=4", "loglevel=4 acpi=off"], Arguments());
+        Assert.Equal(Unchanged, Assert.Single((await PublishAsync()).Items).Outcome);
+
+        // Avec une règle du disque : les deux ensemble, sauf pour le poste dont le disque est déjà choisi.
+        Fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Smallest };
+        Assert.Equal("disque : le plus petit pour 3 hôtes", Assert.Single(Assert.Single((await PublishAsync()).Items).Changes).ToString());
+        Assert.Equal(["loglevel=4 acpi=off smallsize=1", "nomodeset loglevel=4 acpi=off smallsize=1", "acpi=off loglevel=4 smallsize=1", "loglevel=4 acpi=off"], Arguments());
+        Assert.Equal(Unchanged, Assert.Single((await PublishAsync()).Items).Outcome);
+
+        IEnumerable<string?> Arguments() => _server.All("host").Select(h => h["kernelArgs"]?.ToString());
+    }
+
     [Fact]
     public async Task GroupHosts_ADiskThatFogDidNotSave_IsAFailure()
     {

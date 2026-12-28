@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
@@ -103,6 +104,66 @@ public sealed class FogRegistrationPluginTests : IDisposable
         Assert.Equal(["Image"], rule["images"]!.AsArray().Select(g => g!.ToString()));
         Assert.Equal(["0050B6"], rule["ignored"]!.AsArray().Select(g => g!.ToString()));
         Assert.Equal((true, true, false), ((bool)rule["join"]!, (bool)rule["enforce"]!, (bool)rule["strict"]!));
+    }
+
+    /// <summary>FOG ne lit au démarrage que la fiche du poste : la règle du disque et les arguments du groupe y sont écrits.</summary>
+    [PhpFact]
+    public void A_new_host_gets_the_disk_rule_and_the_arguments_of_its_group()
+    {
+        var preset = Preset();
+        var publish = preset.Deployment.Fog.Publish;
+        publish.TargetDisk = new() { Choice = TargetDiskChoice.Smallest };
+        publish.GroupKernelArguments = "loglevel=4";
+        Assert.Equal((string.Empty, "smallsize=1"), Rule());
+
+        // Le groupe de l'inscription est un des groupes publiés.
+        publish.Groups.Add("SALLE D'ESSAI");
+        Assert.Equal((string.Empty, "loglevel=4 smallsize=1"), Rule());
+        publish.TargetDisk = new();
+        Assert.Equal((string.Empty, "loglevel=4"), Rule());
+        publish.TargetDisk = new() { Choice = TargetDiskChoice.Only, SerialNumbers = ["S64D", "ZN1"] };
+        Assert.Equal(("S64D,ZN1", "loglevel=4"), Rule());
+
+        // Un disque donné à l'inscription passe avant la règle.
+        publish.TargetDisk = new() { Choice = TargetDiskChoice.Largest };
+        preset.Deployment.Fog.Registration.Plugin.PrimaryDisk = " /dev/nvme0n1 ";
+        Assert.Equal(("/dev/nvme0n1", "loglevel=4"), Rule());
+
+        preset.Deployment.Fog.Registration.Plugin.PrimaryDisk = null;
+        File.WriteAllText(_temp.Combine("hook.php"), FogRegistrationPlugin.FromPreset(preset, null).Files()["src/Hooks/NtlikeRegistration.php"]);
+        File.WriteAllText(_temp.Combine("rule.php"), FogRegistrationPlugin.FromPreset(preset, null).Rule);
+        var written = Php($$"""
+            namespace FOG\Base { class Hook { public static $requestMacs = []; public function __construct() {} public function registerInstalled($h) {} } }
+            namespace {
+                class Host {
+                    public $set = [];
+                    public function __construct(private $arguments) {}
+                    public function get($k) { return $this->set[$k] ?? ['id' => 5, 'name' => '0a1b2c3d4e5f', 'kernelArgs' => $this->arguments][$k] ?? ''; }
+                    public function set($k, $v) { $this->set[$k] = $v; }
+                    public function getMyMacs() { return []; }
+                    public function save() { return true; }
+                    public function load() {}
+                }
+                ini_set('error_log', '/dev/null');
+                require '{{_temp.Combine("hook.php")}}';
+                $rule = ['id' => 'r', 'pattern' => '', 'join' => false, 'enforce' => false] + include '{{_temp.Combine("rule.php")}}';
+                $hook = new \FOG\Plugins\Ntlike\Hooks\NtlikeRegistration();
+                foreach (['', ' acpi=off loglevel=7  smallsize=1'] as $arguments) {
+                    $host = new Host($arguments);
+                    (new ReflectionMethod($hook, 'apply'))->invoke($hook, $host, $rule);
+                    echo $host->set['kernelArgs'], '|', $host->set['kernelDevice'] ?? '-', "\n";
+                }
+            }
+            """);
+        Assert.Equal("loglevel=4 largesize=1|-\nacpi=off smallsize=1 loglevel=4 largesize=1|-\n", written);
+
+        (string Disk, string Arguments) Rule()
+        {
+            var file = _temp.Combine("rule.php");
+            File.WriteAllText(file, FogRegistrationPlugin.FromPreset(preset, "Image").Rule);
+            var rule = JsonNode.Parse(Php($"echo json_encode(include '{file}');"))!;
+            return (rule["disk"]!.ToString(), rule["arguments"]!.ToString());
+        }
     }
 
     /// <summary>Même nom que sur le poste et que dans l'inventaire, pour les mêmes tirages que <see cref="ComputerNameExpectationTests"/>.</summary>

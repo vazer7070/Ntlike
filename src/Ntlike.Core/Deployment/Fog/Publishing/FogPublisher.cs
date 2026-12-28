@@ -804,8 +804,9 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             var disk = FogTargetDisk.From(Fog.Publish.TargetDisk);
+            var arguments = Fog.Publish.GroupKernelArguments?.Trim() ?? string.Empty;
             var ids = await Client.ListGroupHostIdsAsync(groupId, cancellationToken).ConfigureAwait(false);
-            if (ids.Count == 0 || (!hasImage && !joinsDomain && disk is null))
+            if (ids.Count == 0 || (!hasImage && !joinsDomain && disk is null && arguments.Length == 0))
             {
                 return;
             }
@@ -829,9 +830,9 @@ public sealed partial class FogPublisher : IDisposable
                 }
             }
 
-            if (disk is not null)
+            if (disk is not null || arguments.Length > 0)
             {
-                await GroupDisksAsync(draft, hosts, disk).ConfigureAwait(false);
+                await GroupStartAsync(draft, hosts, disk, arguments).ConfigureAwait(false);
             }
 
             if (!joinsDomain)
@@ -934,41 +935,57 @@ public sealed partial class FogPublisher : IDisposable
         }
 
         /// <summary>
-        /// Disque des hôtes : FOG ne lit au démarrage que la fiche de l'hôte, pas celle du groupe. Les autres arguments d'un hôte et
-        /// un disque principal choisi pour lui restent.
+        /// Disque et arguments du noyau des hôtes : FOG ne lit au démarrage que la fiche de l'hôte, pas celle du groupe. Les autres
+        /// arguments d'un hôte et un disque principal choisi pour lui restent.
         /// </summary>
-        private async Task GroupDisksAsync(Draft draft, List<FogHost> hosts, FogTargetDisk disk)
+        private async Task GroupStartAsync(Draft draft, List<FogHost> hosts, FogTargetDisk? disk, string arguments)
         {
-            if (disk.Losses.Count > 0)
+            if (disk is { Losses.Count: > 0 })
             {
                 draft.Warnings.Add("Règle du disque dans FOG : " + string.Join(", ", disk.Losses) + (disk.AsksOnHost ? ". Un poste à plusieurs disques demande lequel." : "."));
             }
 
-            var kept = disk.KernelDevice.Length > 0 ? [] : hosts.Where(h => !string.IsNullOrWhiteSpace(h.KernelDevice)).ToList();
+            var kept = disk is null or { KernelDevice.Length: > 0 } ? [] : hosts.Where(h => !string.IsNullOrWhiteSpace(h.KernelDevice)).ToList();
             if (kept.Count > 0)
             {
                 draft.Notes.Add("disque principal déjà choisi pour " + Count(kept.Count));
             }
 
-            var outdated = hosts.Except(kept)
-                .Where(h => disk.MergeArguments(h.KernelArgs) != (h.KernelArgs ?? string.Empty).Trim() || (disk.KernelDevice.Length > 0 && disk.KernelDevice != h.KernelDevice?.Trim()))
-                .ToList();
+            bool HasDevice(FogHost host) => disk is not { KernelDevice.Length: > 0 } || disk.KernelDevice == host.KernelDevice?.Trim();
+            string Wanted(FogHost host)
+            {
+                var merged = FogKernelArguments.Merge(host.KernelArgs, arguments);
+                return disk is null || kept.Contains(host) ? merged : disk.MergeArguments(merged);
+            }
+
+            var outdated = hosts.Where(h => !HasDevice(h) || !FogKernelArguments.AreSame(Wanted(h), h.KernelArgs)).ToList();
             if (outdated.Count == 0)
             {
                 return;
             }
 
-            draft.Changes.Add(new FogPublishChange("disque", null, $"{disk.Text} pour {Count(outdated.Count)}"));
+            var disks = outdated.Count(h => disk is not null && !kept.Contains(h) && (!HasDevice(h) || !FogKernelArguments.AreSame(disk.MergeArguments(h.KernelArgs), h.KernelArgs)));
+            if (disks > 0)
+            {
+                draft.Changes.Add(new FogPublishChange("disque", null, $"{disk!.Text} pour {Count(disks)}"));
+            }
+
+            var others = outdated.Count(h => !FogKernelArguments.AreSame(FogKernelArguments.Merge(h.KernelArgs, arguments), h.KernelArgs));
+            if (others > 0)
+            {
+                draft.Changes.Add(new FogPublishChange("arguments des hôtes", null, $"« {arguments} » pour {Count(others)}"));
+            }
+
             Needs(FogClasses.Host, FogRight.Edit);
             if (!apply)
             {
                 return;
             }
 
-            foreach (var same in outdated.GroupBy(h => disk.MergeArguments(h.KernelArgs), StringComparer.Ordinal))
+            foreach (var same in outdated.GroupBy(Wanted, StringComparer.Ordinal))
             {
                 var json = new JsonObject { ["kernelArgs"] = same.Key };
-                if (disk.KernelDevice.Length > 0)
+                if (disk is { KernelDevice.Length: > 0 })
                 {
                     json["kernelDevice"] = disk.KernelDevice;
                 }
@@ -977,10 +994,11 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             // Un poste sans la règle serait effacé sur un autre disque : l'écriture est relue.
-            var saved = await GroupMembersAsync(outdated.Select(h => h.Id!.Value).ToList(), details: false).ConfigureAwait(false);
-            if (saved.FirstOrDefault(h => disk.MergeArguments(h.KernelArgs) != (h.KernelArgs ?? string.Empty).Trim() || (disk.KernelDevice.Length > 0 && disk.KernelDevice != h.KernelDevice?.Trim())) is { } unchanged)
+            var expected = outdated.ToDictionary(h => h.Id!.Value, Wanted);
+            var saved = await GroupMembersAsync([.. expected.Keys], details: false).ConfigureAwait(false);
+            if (saved.FirstOrDefault(h => !HasDevice(h) || !FogKernelArguments.AreSame(expected[h.Id!.Value], h.KernelArgs)) is { } unchanged)
             {
-                throw new InvalidOperationException($"FOG n'a pas confirmé le disque de l'hôte n° {unchanged.Id}. Vérifiez sa fiche avant de déployer.");
+                throw new InvalidOperationException($"FOG n'a pas confirmé {(disk is null ? "les arguments du noyau" : "le disque")} de l'hôte n° {unchanged.Id}. Vérifiez sa fiche avant de déployer.");
             }
         }
 
