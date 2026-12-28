@@ -203,6 +203,10 @@ Sans client, un poste Linux prend quand même son nom dans FOG : **Image**, **Do
 Page **PXE** : choisir le serveur DHCP, donner l'adresse du serveur TFTP (celle de FOG), puis **Générer…**. Les fichiers vont dans
 `C:\NTLike\Output\PXE`.
 
+Si le diagnostic PXE signale une erreur de lecture des interfaces, vérifier la carte sélectionnée et les autorisations du système.
+Une erreur proxyDHCP après une réponse DHCP concerne la liaison avec le serveur de démarrage sur le port UDP 4011.
+Les réponses déjà reçues restent dans le rapport.
+
 ![Page PXE](images/pxe.png)
 
 ```powershell
