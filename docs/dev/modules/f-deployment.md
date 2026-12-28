@@ -326,7 +326,7 @@ annulation arrête tout.
 
 | Élément | Comportement |
 |---|---|
-| Image | Créée complète. Une image existante ne reçoit que les valeurs données par le preset (et le système, s'il est connu). |
+| Image | Créée complète. Une image existante ne reçoit que les valeurs données par le preset (et le système, s'il est connu). Sans `CreateImage`, elle est seulement cherchée ; si elle manque alors que la capture d'un Windows suit et qu'une inscription ou un groupe la demande, sa définition est créée. L'image d'un Linux est faite par l'étape d'avant : le contrôle préalable ne l'attend pas. |
 | Snapins | Le nom du fichier sur le serveur porte l'empreinte du contenu : il n'est renvoyé que s'il change, sous un nouveau nom, puis désigné. Un installateur absent de l'ordinateur est repris du paquet de la construction. |
 | Groupes | Créés s'ils manquent. Leurs hôtes reçoivent l'image, les snapins, les arguments du noyau et, avec `GroupActiveDirectory`, la jonction au domaine. Le mot de passe est renvoyé à tous les hôtes à chaque fois. |
 | Active Directory | Réglages `FOG_AD_DEFAULT_*`. Le mot de passe est renvoyé à chaque fois : FOG ne le restitue pas. Il compte comme une différence (« mot de passe envoyé »). |

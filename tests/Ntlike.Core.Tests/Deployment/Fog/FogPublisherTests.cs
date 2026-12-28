@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -440,6 +442,54 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Equal("43", _server.Setting("FOG_QUICKREG_IMG_ID"));
         Assert.Equal("0", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
         Assert.False((bool)_server.Named("pxemenuoptions", entry)["default"]!);
+    }
+
+    /// <summary>La capture d'un Windows vient après la publication : l'inscription a besoin de la définition de l'image tout de suite.</summary>
+    [Theory]
+    [InlineData(FogCaptureMethod.Machine, false)]
+    [InlineData(FogCaptureMethod.Direct, true)]
+    public async Task CaptureAfterThePublication_GetsItsImageEvenWithoutTheOption(FogCaptureMethod method, bool hasAccess)
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Registration.Enabled = true;
+        Fog.Capture.Enabled = true;
+        Fog.Capture.Method = method;
+        Fog.OsId = FogOperatingSystems.Windows11;
+        (Fog.Ssh.Enabled, Fog.Ssh.UserName) = (hasAccess, "fogadmin");
+        SetAccount();
+
+        var steps = DeploymentPlanner.CreateArtifacts(Deploy.Global(_preset)).ToList();
+        var action = steps.ActionsOf<FogPublishAction>().Single();
+        Assert.True(steps.FindIndex(s => s.Actions.Contains(action)) < steps.FindIndex(s => s.Actions.Any(a => a is FogCaptureAction or PublishFogImageAction)));
+        var observer = new RecordingObserver();
+        var result = await new PlanExecutor(new FakeProcessRunner(), new InMemoryFileSystem(), new FakeDismService(), services: new Services(_server))
+            .ExecuteAsync(TestPlans.Plan([.. steps.Where(s => s.Actions.Contains(action))]), null, observer);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("Image « Poste standard » : créée (nécessaire à la capture qui suit)", observer.Outputs);
+        var image = Assert.Single(_server.All("image"));
+        Assert.Equal(image["id"]!.ToString(), _server.Setting("FOG_QUICKREG_IMG_ID"));
+
+        // La commande des scripts exportés fait de même, sans jamais retoucher une image existante.
+        image["osID"] = 9;
+        Assert.False((await PublishAsync()).HasChanges);
+        Assert.Equal(9, (int)image["osID"]!);
+        _server.All("image").Single()["name"] = "Autre";
+        var preview = (await PreviewAsync()).Items[0];
+        Assert.Equal((FogPublishKind.Image, "Image « Poste standard » : à créer (nécessaire à la capture qui suit)"), (preview.Kind, preview.ToString()));
+    }
+
+    [Fact]
+    public async Task CaptureThatSendsNothing_DoesNotCreateTheImage()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Registration.Enabled = true;
+        Fog.Capture.Enabled = true;
+        Fog.Capture.Method = FogCaptureMethod.Direct;
+        Fog.Ssh.Enabled = false;
+
+        Assert.Equal(Failed, Assert.Single((await PublishAsync()).Items).Outcome);
+        Assert.Empty(_server.Writes);
     }
 
     [Theory]

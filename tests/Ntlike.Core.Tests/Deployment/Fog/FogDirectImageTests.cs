@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
@@ -97,6 +98,40 @@ public sealed class FogDirectImageTests : IDisposable
         Assert.Contains(local.Issues, i => i is { Code: "NTL-FOG-037", Severity: IssueSeverity.Info });
         Assert.Contains(local.Steps, s => Name(s) == "fog-image-save");
         Assert.DoesNotContain(local.Steps, s => Name(s) == "fog-image-publish");
+    }
+
+    /// <summary>L'image vient de l'étape d'avant : le contrôle ne l'attend pas déjà dans FOG, sauf si rien n'est envoyé.</summary>
+    [Theory]
+    [InlineData(FogCaptureMethod.Direct, true, true)]
+    [InlineData(FogCaptureMethod.Machine, true, true)]
+    [InlineData(FogCaptureMethod.Direct, false, false)]
+    public async Task Registration_is_checked_against_the_image_that_the_plan_makes(FogCaptureMethod method, bool hasAccess, bool isExpected)
+    {
+        using var server = new FogServerModel();
+        var plan = Plan(p =>
+        {
+            var fog = p.Deployment.Fog;
+            (fog.Capture.Method, fog.Ssh.Enabled) = (method, hasAccess);
+            (fog.Publish.Enabled, fog.Publish.CreateImage, fog.Registration.Enabled) = (true, false, true);
+        });
+        var names = plan.Steps.Select(Name).ToList();
+        Assert.Equal(isExpected, names.Exists(n => n is "fog-image-publish" or "fog-capture"));
+        Assert.Equal("fog-publish", names[^1]);
+        var publish = plan.Steps[^1].Actions.OfType<FogPublishAction>().Single();
+        var context = new Context(server, Images());
+
+        await publish.CheckAsync(context, default);
+
+        Assert.Equal(isExpected ? 0 : 1, context.Problems.Count);
+        Assert.Empty(server.Writes);
+
+        // L'étape d'avant a échoué : l'inscription reste refusée, et rien n'est créé.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => publish.RunAsync(context, default));
+        Assert.Empty(server.Writes);
+
+        server.Add("image", new() { ["name"] = "Postes Linux" });
+        await publish.RunAsync(context, default);
+        Assert.NotEmpty(server.Setting("FOG_QUICKREG_IMG_ID"));
     }
 
     [Fact]
@@ -418,8 +453,10 @@ public sealed class FogDirectImageTests : IDisposable
     }
 
     /// <summary>Serveur dont les commandes s'exécutent vraiment, sur ce système ; <c>/images</c> est un dossier de l'essai.</summary>
-    private sealed class Context(FogServerModel server, string images) : IHostedActionContext, IFogCaptureClientFactory, IFogServerShellFactory
+    private sealed class Context(FogServerModel server, string images) : FogConnector, IHostedActionContext, IFogCaptureClientFactory, IFogServerShellFactory
     {
+        public override Task<FogApiClient> ConnectAsync(FogApiClientOptions options, CancellationToken cancellationToken) => Task.FromResult(server.Client());
+
         public LocalShell? Shell { get; private set; }
 
         public List<FogSshSettings> Connections { get; } = [];

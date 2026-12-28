@@ -485,7 +485,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.ipxeFilesBaseUrl` | `${boot-url}/ntlike` | Adresse du dossier qui publie les fichiers du kit (`BCD`, `boot.sdi`, `boot.wim`) ; par défaut, dossier `ntlike` à la racine web de FOG. |
 | `fog.ipxeMenuEntryName`, `fog.ipxeMenuDescription` | `ntlike.winpe`, `NTLike WinPE` | Nom de l'entrée dans FOG (unique) et libellé affiché par iPXE (sans accent de préférence). |
 | `fog.publish.enabled` | `false` | Publie sur le serveur FOG à la fin de la construction. |
-| `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. |
+| `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. Sans `createImage`, une image absente est quand même créée si la capture d'un Windows doit la remplir et qu'une inscription ou un groupe la demande. |
 | `fog.publish.activeDirectoryDefaults` | `false` | Écrit dans FOG les valeurs Active Directory de `domain`. |
 | `fog.publish.groups` | `[]` | Groupes créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins. |
 | `fog.publish.groupKernelArguments` | — | Arguments du noyau de FOG donnés à ces groupes. |

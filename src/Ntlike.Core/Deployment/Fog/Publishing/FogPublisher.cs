@@ -212,6 +212,16 @@ public sealed partial class FogPublisher : IDisposable
             {
                 var existing = await Client.FindImageByNameAsync(_imageName!, cancellationToken).ConfigureAwait(false);
                 _imageId = existing?.Id is > 0 ? existing.Id : null;
+                _imageExpected = _imageId is null && BeforeBuild && owner._inputs.ImageComesBefore;
+                if (existing is null && (owner._inputs.CaptureFollows ?? FogCapturePlanner.FillsPublishedImage(Preset)))
+                {
+                    // Sans la définition, l'inscription et les groupes n'auraient pas d'image à désigner.
+                    work.Add((FogPublishKind.Image, _imageName!, async d =>
+                    {
+                        d.Notes.Add("nécessaire à la capture qui suit");
+                        await ImageAsync(d).ConfigureAwait(false);
+                    }));
+                }
             }
 
             work.AddRange(packages.Select(p => (FogPublishKind.Snapin, p.Name, (Func<Draft, Task>)(d => SnapinAsync(d, p)))));

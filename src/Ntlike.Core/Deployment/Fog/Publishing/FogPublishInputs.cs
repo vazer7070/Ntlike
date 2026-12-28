@@ -40,6 +40,12 @@ public sealed class FogPublishInputs
     /// <summary>Espace de travail, valeur de <c>{workspace}</c> : la construction y garde les installateurs récupérés.</summary>
     public string? WorkspaceDirectory { get; init; }
 
+    /// <summary>L'étape d'avant crée l'image dans FOG : le contrôle fait avant la construction ne l'y cherche pas encore.</summary>
+    internal bool ImageComesBefore { get; init; }
+
+    /// <summary>Une capture suit et remplira l'image ; null = d'après le preset.</summary>
+    internal bool? CaptureFollows { get; init; }
+
     /// <summary>Entrées d'une publication sans construction en cours ; les dossiers peuvent être null, absents ou incomplets.</summary>
     public static FogPublishInputs FromOutput(string? outputDirectory, string? presetDirectory = null, string? workspaceDirectory = null)
     {

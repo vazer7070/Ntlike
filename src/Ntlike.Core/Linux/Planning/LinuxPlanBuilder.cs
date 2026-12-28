@@ -67,8 +67,9 @@ public static class LinuxPlanBuilder
             plan.Steps.AddRange(LinuxNetworkModule.CreateArtifacts(context));
             plan.Steps.AddRange(DeploymentPlanner.CreateArtifacts(common));
             plan.Steps.AddRange(FogHostName.CreateArtifacts(common));
-            plan.Steps.AddRange(FogDirectImagePlanner.Publish(context));
-            plan.Steps.AddRange(FogPublishPlanner.Publish(common));
+            var fogImage = FogDirectImagePlanner.Publish(context).ToList();
+            plan.Steps.AddRange(fogImage);
+            plan.Steps.AddRange(FogPublishPlanner.Publish(common, imageComesBefore: fogImage.Count > 0));
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.AfterBuild));
         }
 
