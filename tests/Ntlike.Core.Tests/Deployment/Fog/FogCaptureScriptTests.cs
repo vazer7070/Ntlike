@@ -7,6 +7,7 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 
@@ -659,6 +660,62 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         return lines;
     }
 
+    /// <summary>Le kit retient l'hôte que FOG choisit au démarrage PXE, et capture dans le groupe du preset, sur un vrai serveur.</summary>
+    [LiveFogFact]
+    public async Task Real_server_gets_the_task_on_the_host_that_pxe_finds()
+    {
+        static string Variable(string name) => Environment.GetEnvironmentVariable("NTLIKE_FOG_" + name)!;
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        string Mac(int n) => FogMacAddress.Normalize($"02{suffix}{n:x2}");
+        var group = 0;
+        void Configure(Preset p)
+        {
+            var fog = p.Deployment.Fog;
+            fog.ServerUrl = Variable("URL");
+            fog.ApiToken = SecretValue.FromPlain(Variable("TOKEN"));
+            fog.CaFingerprint = Variable("CA_FINGERPRINT");
+            fog.ImageName = "nd-kit-" + suffix;
+            fog.StorageGroupId = group == 0 ? null : group;
+        }
+
+        using var client = await FogApiClient.CreateAsync(FogApiClientOptions.FromPreset(Deploy.Preset(Configure).Deployment.Fog));
+        async Task<int> CreateAsync(string fogClass, System.Text.Json.Nodes.JsonObject body) => (await client.SendAsync(HttpMethod.Post, fogClass, body: body))!.Value.GetProperty("id").GetInt32();
+        group = await CreateAsync("storagegroup", new() { ["name"] = "nd-kit-" + suffix });
+        var node = await CreateAsync("storagenode", new()
+        {
+            ["name"] = "nd-kit-" + suffix, ["storagegroupID"] = group, ["isMaster"] = "1", ["isEnabled"] = "1", ["ip"] = "127.9." + (group % 250) + ".9", ["path"] = "/images",
+            ["ftppath"] = "/images", ["user"] = "nd", ["pass"] = "nd", ["interface"] = "lo", ["maxClients"] = 10,
+        });
+        var portable = (await client.RegisterHostAsync(new FogHostRegistration { Name = "ndp-" + suffix, Macs = [Mac(1)] })).Id!.Value;
+        var other = (await client.RegisterHostAsync(new FogHostRegistration { Name = "nda-" + suffix, Macs = [Mac(2), Mac(3)] })).Id!.Value;
+        try
+        {
+            // Carte intégrée du portable, et station d'accueil inscrite sur l'autre hôte.
+            var lines = Run(arguments: "-CreateCaptureTask -SkipSysprep", configure: Configure, macs: Mac(3) + "," + Mac(1), token: Variable("TOKEN"));
+            var task = Assert.Single(await client.ListActiveTasksAsync(), t => t.HostId == portable || t.HostId == other);
+            Assert.Equal((portable, group, node), (task.HostId, task.StorageGroupId, task.StorageNodeId));
+            Assert.DoesNotContain(lines, l => l.StartsWith("ASK|", StringComparison.Ordinal));
+            await client.CancelTaskAsync(task.Id!.Value);
+
+            // La station d'accueil seule : FOG trouve l'autre hôte, le kit demande.
+            lines = Run(arguments: "-CreateCaptureTask -SkipSysprep", configure: Configure, macs: Mac(3), token: Variable("TOKEN"), answer: "n");
+            Assert.Contains(lines, l => l.StartsWith("WARN|La MAC principale de l'hôte FOG « nda-", StringComparison.Ordinal));
+            Assert.DoesNotContain(await client.ListActiveTasksAsync(), t => t.HostId == other);
+        }
+        finally
+        {
+            await client.DeleteHostAsync(portable);
+            await client.DeleteHostAsync(other);
+            if (await client.FindImageByNameAsync("nd-kit-" + suffix) is { Id: { } image })
+            {
+                await client.DeleteImageAsync(image);
+            }
+
+            await client.DeleteAsync("storagenode", node);
+            await client.DeleteAsync("storagegroup", group);
+        }
+    }
+
     private static FakeFogTlsServer CaptureServer(X509Certificate2 authority, X509Certificate2? issuer = null, string name = "localhost", string primary = "00:15:5d:aa:bb:cc")
     {
         // Comme FOG 1.8.1 : la fiche d'un hôte porte sa MAC principale et toutes ses adresses.
@@ -678,7 +735,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
     }
 
     /// <summary>Exécute le script du kit (commandes simulées) ; renvoie les lignes de sortie, avertissements préfixés par « WARN| ».</summary>
-    private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null, string macs = "00:15:5d:aa:bb:cc", string? answer = null)
+    private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null, string macs = "00:15:5d:aa:bb:cc", string? answer = null, string token = "fog_essai")
     {
         var context = Deploy.Global(Deploy.Preset(p =>
         {
@@ -717,9 +774,9 @@ public sealed partial class FogCaptureScriptTests : IDisposable
                 ["NTL_TEST_MACS"] = macs,
                 ["NTL_TEST_ANSWER"] = answer ?? string.Empty,
                 ["NTL_TEST_SYSTEM"] = system ? "1" : "0",
-                ["NTLIKE_FOG_TOKEN"] = "fog_essai",
-                ["NO_PROXY"] = "localhost",
-                ["no_proxy"] = "localhost",
+                ["NTLIKE_FOG_TOKEN"] = token,
+                ["NO_PROXY"] = "localhost,127.0.0.1",
+                ["no_proxy"] = "localhost,127.0.0.1",
             });
         Assert.True(run.ExitCode == 0, run.StandardError);
         return run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
