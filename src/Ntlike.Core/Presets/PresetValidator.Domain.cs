@@ -93,7 +93,7 @@ public static partial class PresetValidator
                         "Supprimez ce fichier après l'installation.");
                 }
             }
-            else if (d.Mode == DomainJoinMode.Unattend)
+            else if (d.Mode == DomainJoinMode.Unattend && !JoinMovedToPostSetup)
             {
                 Warning(
                     "NTL-DOM-110",
@@ -102,7 +102,7 @@ public static partial class PresetValidator
                     "Utilisez un compte limité à la jonction, ou une jonction hors ligne ou après installation.");
             }
 
-            if (d.Mode == DomainJoinMode.PostSetup)
+            if (d.Mode == DomainJoinMode.PostSetup || JoinMovedToPostSetup)
             {
                 if (P.PostSetup?.WaitForNetwork == false)
                 {

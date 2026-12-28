@@ -38,6 +38,32 @@ public enum ComputerNameMode
     Pattern,
 }
 
+/// <summary>Carte réseau dont l'adresse donne le nom de l'ordinateur (jeton <c>{MAC}</c>).</summary>
+public enum ComputerNameAddress
+{
+    /// <summary>Carte filaire intégrée d'abord, puis Wi-Fi intégré, puis adaptateur USB ; à égalité, une carte connectée.</summary>
+    BuiltInWiredFirst,
+
+    /// <summary>Carte filaire intégrée seulement.</summary>
+    BuiltInWiredOnly,
+
+    /// <summary>N'importe quelle carte connectée, station d'accueil comprise.</summary>
+    AnyConnected,
+
+    /// <summary>Adresse principale de l'hôte FOG, déposée sur le poste au déploiement ; à défaut, carte filaire intégrée.</summary>
+    FogHost,
+}
+
+/// <summary>Conduite à tenir quand l'identifiant demandé par le modèle de nom manque.</summary>
+public enum ComputerNameFallback
+{
+    /// <summary>L'autre identifiant (numéro de série ou adresse), sinon des caractères aléatoires.</summary>
+    OtherIdentifier,
+
+    /// <summary>Aucun : l'ordinateur n'est pas renommé et sa jonction au domaine attend.</summary>
+    None,
+}
+
 /// <summary>Valeur de <c>ProtectYourPC</c> (paramètres de confidentialité/mises à jour proposés à l'OOBE).</summary>
 public enum ProtectYourPcLevel
 {
@@ -119,6 +145,15 @@ public sealed class UnattendOptions
 
     /// <summary>Nom fixe ou modèle selon <see cref="ComputerNameMode"/>.</summary>
     public string? ComputerName { get; set; }
+
+    /// <summary>Modèle : carte dont l'adresse remplace <c>{MAC}</c>.</summary>
+    public ComputerNameAddress ComputerNameAddress { get; set; } = ComputerNameAddress.BuiltInWiredFirst;
+
+    /// <summary>Modèle : adresses ou préfixes de constructeur jamais utilisés pour le nom (stations d'accueil, adaptateurs USB), ex. <c>00:50:B6</c>.</summary>
+    public List<string> ComputerNameIgnoredAddresses { get; set; } = new();
+
+    /// <summary>Modèle : nom de repli quand l'identifiant demandé manque.</summary>
+    public ComputerNameFallback ComputerNameFallback { get; set; } = ComputerNameFallback.OtherIdentifier;
 
     public string? RegisteredOwner { get; set; }
 

@@ -108,7 +108,7 @@ internal static partial class AdditionChecks
             }
 
             var identifier = NetworkAdapters.Identifier(item);
-            if (identifier is null && NetworkAdapters.ChangesAddress(item) && NetworkAdapters.JoinsBeforeScripts(preset.Domain))
+            if (identifier is null && NetworkAdapters.ChangesAddress(item) && NetworkAdapters.JoinsBeforeScripts(preset.Domain is { } join ? Domain.DomainPlanner.EffectiveJoin(preset.Unattend, join) : null))
             {
                 yield return Warning(
                     AdditionPresetIssues.AdapterAfterJoin,

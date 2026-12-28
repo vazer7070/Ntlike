@@ -108,7 +108,10 @@ public static partial class PresetValidator
         /// Le fichier de réponses généré contient un mot de passe de jonction : compte du domaine, ou compte ordinateur créé à l'avance.
         /// </summary>
         private bool JoinPasswordInAnswerFile =>
-            GeneratedAnswerFile && P.Domain is { Mode: DomainJoinMode.Unattend } d && (!d.UnsecureJoin || IsSet(d.MachinePassword));
+            GeneratedAnswerFile && !JoinMovedToPostSetup && P.Domain is { Mode: DomainJoinMode.Unattend } d && (!d.UnsecureJoin || IsSet(d.MachinePassword));
+
+        /// <summary>Sans nom de repli, la jonction du fichier de réponses est faite après l'installation.</summary>
+        private bool JoinMovedToPostSetup => P.Domain is { } domain && Domain.DomainPlanner.IsMovedToPostSetup(P.Unattend, domain);
 
         private bool ProcessesBootWinPE => P.BootImage is { Enabled: true, ProcessWinPE: true };
 

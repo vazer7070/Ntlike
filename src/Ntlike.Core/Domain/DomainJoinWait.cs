@@ -1,0 +1,118 @@
+namespace Ntlike.Core.Domain;
+
+/// <summary>
+/// Étape de la post-installation qui attend le démarrage suivant quand le nom de l'ordinateur est impossible à calculer ou déjà
+/// pris : jonction au domaine, ou renommage seul. L'étape s'enregistre elle-même (<c>$ntlSelf</c>), avec les fonctions dont elle a
+/// besoin, dans un dossier réservé à SYSTEM et aux administrateurs ; la tâche <c>\NTLike\</c> la rejoue à chaque démarrage, puis la
+/// supprime avec son mot de passe, une fois réussie ou au bout de trente jours.
+/// </summary>
+internal static class DomainJoinWait
+{
+    /// <summary>Tâche planifiée et fichier de la jonction qui attend.</summary>
+    public const string JoinTask = "DomainJoin";
+
+    /// <summary>Tâche planifiée et fichier du renommage qui attend.</summary>
+    public const string RenameTask = "ComputerName";
+
+    /// <summary>Dossier des étapes en attente, relatif à la charge utile.</summary>
+    public const string Folder = @"State\Waiting";
+
+    /// <summary>
+    /// Enregistrement (<c>Register-NtlikeWait</c>) et fin (<c>Complete-NtlikeWait</c>) de l'attente. Quand l'étape est rejouée,
+    /// <c>$NtlikeWaiting</c> donne son nom : elle n'est pas enregistrée une seconde fois.
+    /// </summary>
+    public const string Functions = """
+        function Register-NtlikeWait {
+            param([Parameter(Mandatory = $true)][string]$Name, [Parameter(Mandatory = $true)][string]$Body)
+            if ($NtlikeWaiting) { return }
+            $folder = Join-Path $NtlikeRoot 'State\Waiting'
+            try {
+                # Dossier fermé avant d'y écrire : l'étape peut contenir le mot de passe de jonction.
+                $null = New-Item -ItemType Directory -Path $folder -Force
+                $icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
+                $null = & $icacls $folder '/inheritance:r' '/grant:r' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
+                if ($LASTEXITCODE -ne 0) { throw ('accès au dossier non restreint, icacls a renvoyé {0}' -f $LASTEXITCODE) }
+                $quote = { param([string]$Value) "'" + $Value.Replace("'", "''") + "'" }
+                $text = New-Object System.Text.StringBuilder
+                foreach ($line in @(
+                    ('$NtlikeWaiting = ' + (& $quote $Name)),
+                    ('$NtlikeRoot = ' + (& $quote $NtlikeRoot)),
+                    ('$NtlikeLogDir = ' + (& $quote $NtlikeLogDir)),
+                    ('$ntlDeadline = [datetime]::ParseExact(' + (& $quote (Get-Date).AddDays(30).ToString('yyyyMMddHHmmss')) + ', ''yyyyMMddHHmmss'', $null)'),
+                    '$script:NtlikeUtf8Bom = New-Object System.Text.UTF8Encoding($true)',
+                    ('$script:NtlikeWinlogonKey = ' + (& $quote ([string]$script:NtlikeWinlogonKey))),
+                    '$script:NtlikeNetworkMissing = $false',
+                    '$script:ntlRestart = $false',
+                    'function Write-NtlikeLog { param([string]$Message, [string]$Level = ''Info'') try { [System.IO.File]::AppendAllText((Join-Path $NtlikeLogDir ($NtlikeWaiting + ''.log'')), (''{0:yyyy-MM-dd HH:mm:ss} [{1}] {2}{3}'' -f (Get-Date), $Level, $Message, "`r`n"), $script:NtlikeUtf8Bom) } catch { } }',
+                    'function Set-NtlikeStepStatus { param([string]$Status, [string]$Message) }',
+                    'function Request-NtlikeReboot { param([string]$Reason) $script:ntlRestart = $true }')) {
+                    $null = $text.AppendLine($line)
+                }
+                foreach ($function in @('Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue', 'Set-NtlikeLogonValue',
+                    'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'Register-NtlikeAdministratorRetry')) {
+                    $command = Get-Command -Name $function -CommandType Function -ErrorAction SilentlyContinue
+                    if ($command) { $null = $text.AppendLine('function ' + $function + ' {').AppendLine($command.Definition).AppendLine('}') }
+                }
+                $null = $text.AppendLine('$ntlStep = {').AppendLine($Body).AppendLine('}')
+                $null = $text.AppendLine(@'
+        if ((Get-Date) -gt $ntlDeadline) {
+            Write-NtlikeLog -Message 'Abandon après trente jours.' -Level Error
+            Complete-NtlikeWait
+            exit 0
+        }
+        Write-NtlikeLog -Message 'Nouvel essai au démarrage.'
+        try { $null = & $ntlStep *>&1 }
+        catch { Write-NtlikeLog -Message ('Échec : {0}' -f $_.Exception.Message) -Level Error }
+        if ($script:ntlRestart) {
+            $user = ''
+            try { $user = [string](Get-CimInstance -ClassName Win32_ComputerSystem).UserName } catch { }
+            if ($user) { Write-NtlikeLog -Message ('Effectif au prochain redémarrage : la session de {0} est ouverte.' -f $user) }
+            else { & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /r /t 5 }
+        }
+        '@.Replace('Complete-NtlikeWait', 'Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath ''\NTLike\'' -Confirm:$false; Remove-Item -LiteralPath $PSCommandPath -Force'))
+                $path = Join-Path $folder ($Name + '.ps1')
+                [System.IO.File]::WriteAllText($path, $text.ToString(), (New-Object System.Text.UTF8Encoding($true)))
+                $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $path)
+                $principal = New-ScheduledTaskPrincipal -UserId (Get-NtlikeSystemAccountName) -LogonType ServiceAccount -RunLevel Highest
+                $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+                $null = Register-ScheduledTask -TaskName $Name -TaskPath '\NTLike\' -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal $principal -Settings $settings -Force
+                Write-NtlikeLog -Message ('Nouvel essai à chaque démarrage, pendant trente jours (journal {0}.log).' -f $Name)
+            }
+            catch {
+                if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
+                Write-NtlikeLog -Message ('Aucun nouvel essai au prochain démarrage : {0}' -f $_.Exception.Message) -Level Error
+            }
+        }
+        function Complete-NtlikeWait {
+            if (-not $NtlikeWaiting) { return }
+            Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath '\NTLike\' -Confirm:$false
+            Remove-Item -LiteralPath (Join-Path $NtlikeRoot ('State\Waiting\' + $NtlikeWaiting + '.ps1')) -Force
+        }
+        """;
+
+    /// <summary>Modèle sans nom de repli : aucun nom, ou un autre nom que celui de FOG, fait attendre la jonction.</summary>
+    public const string StrictNameBlock = """
+        $ntlWait = ''
+        $ntlFogName = (Get-NtlikeFogHost).Name
+        if (-not $ntlDesiredName) { $ntlWait = 'aucun identifiant ne donne le nom de l''ordinateur' }
+        elseif ($ntlFogName -and ($ntlFogName -ne $ntlDesiredName)) { $ntlWait = "FOG nomme cet ordinateur $ntlFogName, le modèle donne $ntlDesiredName" }
+        """;
+
+    /// <summary>Autres noms : un nom différent dans FOG est seulement signalé.</summary>
+    public const string OtherNameBlock = """
+        $ntlWait = ''
+        $ntlFogName = (Get-NtlikeFogHost).Name
+        if ($ntlFogName -and ($ntlFogName -ne $ntlDesiredName)) { Write-NtlikeLog -Message "FOG nomme cet ordinateur $ntlFogName, NTLike $ntlDesiredName." -Level Warning }
+        """;
+
+    /// <summary>Attente : raison au journal, étape reportée, aucun compte créé.</summary>
+    public const string WaitBlock = """
+        if ($ntlWait) {
+            Write-NtlikeLog -Message "Jonction au domaine $ntlDomainName en attente : $ntlWait." -Level Error
+            Register-NtlikeWait -Name 'DomainJoin' -Body $ntlSelf
+            Set-NtlikeStepStatus -Status Deferred -Message $ntlWait
+            return
+        }
+        """;
+}

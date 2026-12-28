@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Unattend;
@@ -111,6 +112,95 @@ public sealed class ComputerNamePatternScriptTests
         Assert.Equal("LAB-000005", RunWith("LAB-{MAC:6}", "", root, bluetooth, usb, unplugged, connected)[^1]);
         Assert.Equal("LAB-000004", RunWith("LAB-{MAC:6}", "", root, bluetooth, usb, unplugged)[^1]);
         Assert.Equal("LAB-000003", RunWith("LAB-{MAC:6}", "", root, bluetooth, usb)[^1]);
+    }
+
+    // Ordinateurs de l'essai de réception : portable avec station d'accueil, sans carte filaire, deux cartes intégrées.
+    private static readonly string Dock = Adapter(1, "00:50:B6:00:00:01", @"USB\VID_17E9&PID_6000", 2);
+    private static readonly string Wifi = Adapter(2, "0A:00:00:00:00:02", @"PCI\WIFI", 2);
+    private static readonly string Wired = Adapter(3, "0A:00:00:00:00:03", @"PCI\LAN1", 7);
+    private static readonly string SecondWired = Adapter(4, "0A:00:00:00:00:04", @"PCI\LAN2", 2);
+
+    [Theory]
+    [InlineData("portable", "BuiltInWiredFirst", false, "0A0000000003")]
+    [InlineData("portable", "BuiltInWiredOnly", false, "0A0000000003")]
+    [InlineData("portable", "AnyConnected", false, "0A0000000002")]
+    [InlineData("portable", "AnyConnected", true, "0A0000000002")]
+    [InlineData("sans carte", "BuiltInWiredFirst", false, "0A0000000002")]
+    [InlineData("sans carte", "BuiltInWiredOnly", false, "")]
+    [InlineData("station seule", "BuiltInWiredFirst", false, "0050B6000001")]
+    [InlineData("station seule", "BuiltInWiredFirst", true, "")]
+    [InlineData("station seule", "BuiltInWiredOnly", false, "")]
+    [InlineData("deux cartes", "BuiltInWiredFirst", false, "0A0000000004")]
+    [InlineData("deux cartes", "BuiltInWiredOnly", false, "0A0000000004")]
+    public void The_rule_of_the_preset_chooses_the_card_and_the_log_says_why(string computer, string rule, bool ignoresDock, string expected)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        string[] adapters = computer switch
+        {
+            "portable" => [Dock, Wifi, Wired],
+            "sans carte" => [Dock, Wifi],
+            "station seule" => [Dock],
+            _ => [Wired, SecondWired],
+        };
+        var output = RunRule(new ComputerNameRule("UC{MAC:12}", Enum.Parse<ComputerNameAddress>(rule), ignoresDock ? ["0050B6"] : [], ComputerNameFallback.None), "5CG1", null, adapters);
+
+        if (expected.Length == 0)
+        {
+            Assert.DoesNotContain(output, l => l.StartsWith("UC", StringComparison.Ordinal));
+            Assert.Contains("LOG|Warning|Adresse de référence : aucune carte réseau ne convient.", output);
+            Assert.Contains("LOG|Error|Nom de l'ordinateur : adresse MAC absent, ignoré ou générique, et aucun nom de repli.", output);
+            return;
+        }
+
+        Assert.Equal("UC" + expected, output[^1]);
+        Assert.Contains(output, l => l.StartsWith("LOG|Info|Adresse de référence : " + expected + ", carte ", StringComparison.Ordinal));
+        if (ignoresDock)
+        {
+            Assert.Contains("LOG|Info|Adresse 0050B6000001 ignorée (carte filaire USB, connectée).", output);
+        }
+    }
+
+    /// <summary>L'adresse principale de l'hôte FOG vient du fichier déposé par FOS ; sans lui, la carte filaire intégrée, ou aucun nom.</summary>
+    [Fact]
+    public void The_address_of_the_FOG_host_is_used_when_FOS_left_it()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var rule = new ComputerNameRule("UC{MAC:12}", ComputerNameAddress.FogHost, ["0050B6"], ComputerNameFallback.OtherIdentifier);
+
+        var known = RunRule(rule, "", "name=UCA4BBCC010203\r\nmac=a4:bb:cc:01:02:03\r\n", Wired);
+        Assert.Equal("UCA4BBCC010203", known[^1]);
+        Assert.Contains("LOG|Info|Adresse de référence : A4BBCC010203, adresse principale de l'hôte FOG.", known);
+        Assert.Equal("UC0A0000000003", RunRule(rule, "", null, Wired)[^1]);
+        Assert.Equal("UC0A0000000003", RunRule(rule, "", "name=X\r\nmac=00:50:b6:01:02:03\r\n", Wired)[^1]);
+        Assert.DoesNotContain(RunRule(rule with { Fallback = ComputerNameFallback.None }, "5CG1", null, Wired), l => l.StartsWith("UC", StringComparison.Ordinal));
+    }
+
+    private static List<string> RunRule(ComputerNameRule rule, string serial, string? fogHost, params string[] adapters)
+    {
+        using var windows = new Execution.TempDirectory();
+        if (fogHost is not null)
+        {
+            Directory.CreateDirectory(Path.Combine(windows.FullName, "Setup"));
+            File.WriteAllText(Path.Combine(windows.FullName, ComputerNamePatternScript.FogHostFile.Replace('\\', Path.DirectorySeparatorChar)), fogHost);
+        }
+
+        var script = $"$env:SystemRoot = {PowerShellLiteral.Quote(windows.FullName)}\n" + Log + ComputerNamePatternScript.Definition + "\n"
+            + "function Get-CimInstance { param($Namespace, $ClassName, $Filter, $ErrorAction)\n"
+            + "if ($ClassName -eq 'Win32_BIOS') { [pscustomobject]@{ SerialNumber = " + PowerShellLiteral.Quote(serial) + " } }\n"
+            + "elseif ($ClassName -eq 'MSFT_NetAdapter') { [pscustomobject]@{ PNPDeviceID = 'PCI\\WIFI'; NdisPhysicalMedium = 9 }; [pscustomobject]@{ PNPDeviceID = 'PCI\\LAN1'; NdisPhysicalMedium = 14 } }\n"
+            + "elseif ($ClassName -eq 'Win32_NetworkAdapter') { " + string.Join("; ", adapters) + " } }\n"
+            + ComputerNamePatternScript.Invocation(rule) + "\n";
+        var run = PowerShellRunner.Run(script);
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        return run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
     }
 
     private const string Log = "function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') [Console]::Out.WriteLine('LOG|' + $Level + '|' + $Message) }\n";

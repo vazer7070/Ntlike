@@ -167,6 +167,56 @@ public sealed class DomainPlannerTests
         Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-035" && i.Severity == IssueSeverity.Info);
     }
 
+    /// <summary>
+    /// Sans nom de repli, le fichier de réponses joindrait le poste sous un nom aléatoire : la post-installation s'en charge, avec le
+    /// même compte, et le fichier de réponses ne contient plus rien de la jonction.
+    /// </summary>
+    [Fact]
+    public void A_strict_name_moves_the_join_of_the_answer_file_after_the_installation()
+    {
+        var domain = PostSetupJoin();
+        domain.Mode = DomainJoinMode.Unattend;
+        var preset = PresetWith(domain);
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+        preset.Unattend.ComputerName = "UC{MAC:12}";
+
+        Assert.Equal(DomainJoinMode.Unattend, DomainPlanner.EffectiveJoin(preset.Unattend, domain).Mode);
+        preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
+        preset.Unattend.ComputerNameIgnoredAddresses = ["00:50:B6"];
+        var context = TestContexts.Create(preset);
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+
+        var hooks = context.Contributions.SetupCompleteHooks;
+        Assert.Equal([DomainPlanner.ComputerNameLabel, DomainPlanner.PostSetupJoinLabel], hooks.Select(h => h.Label));
+        Assert.All(hooks, h => Assert.Contains("Get-NtlikeComputerNameFromPattern -Pattern 'UC{MAC:12}' -Ignore @('0050B6') -Strict", h.PowerShell, StringComparison.Ordinal));
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-037");
+        Assert.DoesNotContain(context.Issues, i => i.Code is "NTL-DOM-014" or "NTL-DOM-020");
+
+        var answer = new UnattendGenerator().Generate(new UnattendRequest { Scenario = UnattendScenario.ImageEmbedded, Options = preset.Unattend, Domain = domain });
+        Assert.DoesNotContain("UnattendedJoin", answer, StringComparison.Ordinal);
+
+        // Compte pré-créé : pas de compte de jonction, la post-installation ne peut pas joindre.
+        domain.UnsecureJoin = true;
+        Assert.Equal(DomainJoinMode.Unattend, DomainPlanner.EffectiveJoin(preset.Unattend, domain).Mode);
+    }
+
+    [Fact]
+    public void The_check_of_the_account_needs_a_join_after_the_installation()
+    {
+        var domain = PostSetupJoin();
+        domain.CheckExistingAccount = true;
+        var context = TestContexts.Create(PresetWith(domain));
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        Assert.Contains("Get-NtlikeDomainAccount -Domain", Assert.Single(context.Contributions.SetupCompleteHooks).PowerShell, StringComparison.Ordinal);
+        Assert.DoesNotContain(context.Issues, i => i.Code == "NTL-DOM-038");
+
+        domain.Mode = DomainJoinMode.FogClient;
+        context = TestContexts.Create(PresetWith(domain));
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-038" && i.Severity == IssueSeverity.Warning);
+    }
+
     [Theory]
     [InlineData(ComputerNameMode.Fixed, "PC-0042", "$ntlDesiredName = 'PC-0042'")]
     [InlineData(ComputerNameMode.Pattern, "PC-{SERIAL:6}", "Get-NtlikeComputerNameFromPattern -Pattern 'PC-{SERIAL:6}'")]

@@ -75,6 +75,20 @@ public sealed class DomainJoinOptions
 
     public bool RebootAfterJoin { get; set; } = true;
 
+    /// <summary>
+    /// Jonction après l'installation : cherche d'abord le compte de ce nom dans l'annuaire et s'arrête s'il appartient à un autre
+    /// ordinateur (identifiant SMBIOS noté sur le compte). Une réinstallation du même ordinateur reprend son compte.
+    /// </summary>
+    public bool CheckExistingAccount { get; set; }
+
     /// <summary>Groupes/comptes du domaine à ajouter aux administrateurs locaux (ex. <c>CORP\Support-Postes</c>).</summary>
     public List<string> LocalAdministrators { get; set; } = new();
+
+    /// <summary>Même configuration avec une autre méthode.</summary>
+    internal DomainJoinOptions With(DomainJoinMode mode)
+    {
+        var copy = (DomainJoinOptions)MemberwiseClone();
+        copy.Mode = mode;
+        return copy;
+    }
 }
