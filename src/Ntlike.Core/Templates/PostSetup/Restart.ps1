@@ -546,13 +546,16 @@ function Test-NtlikePostSetupPending {
     if ((Test-NtlikeResumePending -Name 'PostSetup') -or (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup')) { return $true }
     if (Test-NtlikeRestartOwed) { return $true }
     if (-not (Test-Path -LiteralPath (Join-Path $NtlikeRoot 'Scripts\PostSetup.ps1') -PathType Leaf)) { return $false }
+    # Un utilisateur standard ne voit pas la tâche de SYSTEM : seul le déclencheur choisi dit si la phase doit encore avoir lieu.
+    if ($script:NtlikeContext -eq 'User') { return ((-not (Test-NtlikePostSetupDone)) -and ($script:NtlikeLaunch -ne 'SetupComplete')) }
     return ((-not (Test-NtlikePostSetupDone)) -and (Test-NtlikeLaunchRegistered))
 }
 
 function Wait-NtlikePostSetup {
     # La première ouverture de session peut avoir lieu pendant la phase SetupComplete, ou pendant le délai de son dernier
     # redémarrage : attend sa fin, ou l'arrêt de Windows ; la phase reprend à l'ouverture de session suivante.
-    param([int]$TimeoutMinutes = 240)
+    # -IdleMinutes : durée admise sans que la phase s'exécute.
+    param([int]$TimeoutMinutes = 240, [int]$IdleMinutes = 15)
 
     if (Test-NtlikePostSetupPending) {
         Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.'
@@ -561,7 +564,7 @@ function Wait-NtlikePostSetup {
         while (Test-NtlikePostSetupPending) {
             # Arrêtée sans redémarrage, elle ne reprend qu'au prochain démarrage.
             if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { $idle = 0 } else { $idle++ }
-            if ($idle -gt 90) {
+            if ($idle -gt (6 * $IdleMinutes)) {
                 Write-NtlikeLog -Message 'La phase SetupComplete est arrêtée ; elle reprendra au prochain démarrage. La suite commence.' -Level Warning
                 return
             }

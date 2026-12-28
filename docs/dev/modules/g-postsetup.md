@@ -619,7 +619,8 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   redémarre aussitôt (mise à jour, client FOG) ; un élément de la phase FirstLogon, lui, est repris. **RunOnce HKLM** ne s'exécute qu'à
   l'ouverture de session d'un administrateur ; constaté avec élévation sous Windows 11 25H2.
 - **Active Setup** s'exécute avant le bureau et bloque l'ouverture de session pendant UserFirstLogon.ps1 : garder ces
-  scripts courts.
+  scripts courts. Il attend donc la phase système cinq minutes au plus, et deux si elle ne s'exécute pas (`Wait-NtlikePostSetup`). Un
+  utilisateur standard ne voit pas la tâche de lancement : l'attente se fie au verrou, au dossier `State` et au déclencheur choisi.
 - **Suppression des fichiers de réponses** : sans FirstLogonCommands ni AutoLogon, elle a lieu dans SetupComplete ; que
   les éléments de première ouverture de session fonctionnent encore n'a pas été vérifié sur chaque build. Avec eux, les
   copies, sans leurs mots de passe, restent sur le disque jusqu'à la fin de la phase FirstLogon (jusqu'à la première ouverture de session et une heure de plus

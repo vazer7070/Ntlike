@@ -343,6 +343,12 @@ internal static partial class PostSetupScriptGenerator
 
         var inner = new StringBuilder();
         var level = Indent + Indent;
+        if (model.NeedsPostSetup)
+        {
+            AppendComment(inner, "Attente de la phase système (courte : l'ouverture de session attend la fin du script)", level);
+            AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup -TimeoutMinutes 5 -IdleMinutes 2", level: level);
+        }
+
         AppendHookStage(inner, model.UserHooks, PostSetupHookStage.Early, "Extraits « début »", removeSecretFiles: false, level);
         var networkSoftware = software.Where(s => s.NeedsNetwork).ToList();
         if (model.WaitForNetwork && networkSoftware.Count > 0)

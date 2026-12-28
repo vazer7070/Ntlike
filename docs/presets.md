@@ -478,7 +478,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `snapin` | `withImage` | Avec les snapins FOG (`deployment.fog`) : `withImage` (dans l'image et en snapin), `only` (en snapin seulement, absent de l'image), `never` (dans l'image seulement). Un snapin s'installe une fois par ordinateur, sous le compte SYSTEM, quelle que soit la phase, avec les mêmes conditions, détection, arguments secrets et redémarrages que dans l'image. |
 | `sha256` | — | Empreinte SHA-256 attendue du fichier copié ou téléchargé, vérifiée sur le poste avant l'exécution. |
 | `packageId`, `version` | — | Identifiant et version du paquet winget ou Chocolatey. |
-| `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session d'un administrateur, reprise après chaque redémarrage) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
+| `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session d'un administrateur, reprise après chaque redémarrage) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation, avant son bureau). Une session ouverte avant la fin de `setupComplete` attend cette phase : `firstLogon` jusqu'au bout, `everyUserFirstLogon` cinq minutes au plus. |
 | `successExitCodes` | `[0, 3010, 1641]` | Codes de sortie considérés comme une réussite. |
 | `timeoutMinutes`, `continueOnError`, `order`, `enabled` | `30`, `true`, `0`, `true` | Délai maximal (`0` : illimité), poursuite en cas d'échec, ordre, activation. |
 | `catalogId` | — | Entrée du catalogue de logiciels dont vient l'élément (information : tout ce qui est exécuté est décrit par les autres propriétés). |

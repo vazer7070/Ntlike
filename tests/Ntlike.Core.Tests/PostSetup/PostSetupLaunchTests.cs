@@ -552,6 +552,54 @@ public class PostSetupLaunchTests
         Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.restart-owed")));
     }
 
+    /// <summary>
+    /// Active Setup s'exécute à l'ouverture de session, parfois avant la phase système (second déclencheur) : il l'attend, sans pouvoir
+    /// lire la tâche de SYSTEM. Il ne l'attend ni si elle est finie, ni si aucun déclencheur ne la lancera, et jamais longtemps.
+    /// </summary>
+    [Theory]
+    [InlineData(PostSetupLaunch.Automatic, "due", 3, "La phase SetupComplete est terminée.")]
+    [InlineData(PostSetupLaunch.Automatic, "never", 12, "La phase SetupComplete est arrêtée")]
+    [InlineData(PostSetupLaunch.Automatic, "done", 0, null)]
+    [InlineData(PostSetupLaunch.SetupComplete, "never", 0, null)]
+    public void UserPhase_WaitsForTheSystemPhase(PostSetupLaunch launch, string phase, int waits, string? message)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(launch);
+        preset.PostSetup.DeletePayloadWhenDone = false;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Profil", Phase = PostSetupPhase.EveryUserFirstLogon, Content = Record });
+        using var sandbox = Create(preset, doubles: $$"""
+            function Test-NtlikeLaunchRegistered { if ($script:NtlikeContext -eq 'User') { return $false }; return $true }
+            $script:TestWaits = 0
+            function Start-Sleep {
+                param([int]$Seconds, [int]$Milliseconds)
+                if ($Seconds -lt 5) { return }
+                $script:TestWaits++
+                [System.IO.File]::WriteAllText((Join-Path $TestRoot 'waits'), [string]$script:TestWaits)
+                if (('{{phase}}' -eq 'due') -and ($script:TestWaits -eq 3)) { Set-NtlikePostSetupDone; [System.IO.File]::AppendAllText((Join-Path $env:ProgramData 'calls.txt'), "phase`n") }
+            }
+            """);
+        if (phase == "done")
+        {
+            Assert.Equal(0, sandbox.Run().ExitCode);
+        }
+
+        var before = Calls(sandbox).Count;
+        var run = sandbox.Run(PostSetupPaths.UserFirstLogonScriptName);
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Equal(phase == "due" ? ["phase", "01-profil.ps1"] : ["01-profil.ps1"], Calls(sandbox).Skip(before));
+        var turns = Path.Combine(sandbox.Root, "waits");
+        Assert.Equal(waits, File.Exists(turns) ? int.Parse(File.ReadAllText(turns), System.Globalization.CultureInfo.InvariantCulture) : 0);
+        if (message is not null)
+        {
+            Assert.Contains(message, sandbox.Log("UserFirstLogon"));
+        }
+    }
+
     /// <summary>Démarrage de l'ordinateur : la tâche de reprise puis la tâche de lancement, si elles existent.</summary>
     private static void Start(PostSetupSandbox sandbox)
     {

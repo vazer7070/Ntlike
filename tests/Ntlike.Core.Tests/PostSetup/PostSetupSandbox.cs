@@ -8,7 +8,7 @@ namespace Ntlike.Core.Tests.PostSetup;
 
 /// <summary>
 /// Poste simulé dans un dossier temporaire : écrit la charge utile de l'édition courante, puis exécute réellement
-/// PostSetup.ps1, FirstLogon.ps1 ou Deferred.ps1 avec <c>pwsh</c>. La racine, les journaux et les variables d'environnement
+/// PostSetup.ps1, FirstLogon.ps1, UserFirstLogon.ps1 ou Deferred.ps1 avec <c>pwsh</c>. La racine, les journaux et les variables d'environnement
 /// sont redirigés ; le redémarrage et la tâche de reprise sont remplacés par des fichiers témoins.
 /// </summary>
 internal sealed class PostSetupSandbox : IDisposable
@@ -85,7 +85,7 @@ internal sealed class PostSetupSandbox : IDisposable
         function Start-NtlikeDeferredTask { [System.IO.File]::AppendAllText((Join-Path $TestRoot 'deferred.txt'), [string](Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon') + "`n") }
         """;
 
-    private static readonly string[] Patched = [PostSetupPaths.PostSetupScriptName, PostSetupPaths.FirstLogonScriptName, PostSetupPaths.DeferredScriptName];
+    private static readonly string[] Patched = [PostSetupPaths.PostSetupScriptName, PostSetupPaths.FirstLogonScriptName, PostSetupPaths.UserFirstLogonScriptName, PostSetupPaths.DeferredScriptName];
 
     private readonly string _doubles;
 
