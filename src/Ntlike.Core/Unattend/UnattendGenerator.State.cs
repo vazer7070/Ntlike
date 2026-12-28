@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
@@ -93,6 +94,9 @@ public sealed partial class UnattendGenerator
 
         /// <summary>Disposition de disque appliquée par la passe windowsPE (null = aucune).</summary>
         public DiskLayoutSpec? DiskLayout { get; set; }
+
+        /// <summary>Installation par la règle du disque, à la place de <see cref="DiskLayout"/> (null = aucune).</summary>
+        public SetupDiskSettings? SetupDisk { get; set; }
 
         /// <summary>Nom fixe validé (mode <see cref="ComputerNameMode.Fixed"/>), pour les contrôles de cohérence.</summary>
         public string? FixedComputerName { get; private set; }
@@ -266,6 +270,11 @@ public sealed partial class UnattendGenerator
                     "Des caractères interdits en XML ont été retirés du fichier de réponses.",
                     "unattend",
                     detail: "Caractères de contrôle et sauts de ligne.");
+            }
+
+            if (SetupDisk is { } disk)
+            {
+                root.Add(SetupDiskScript.Extensions(disk with { HasOfflineServicing = passes.Contains(OfflineServicingPass) }));
             }
 
             var bytes = UnattendXml.Serialize(new XDocument(root));

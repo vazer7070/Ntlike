@@ -50,6 +50,11 @@ internal static class TargetDiskScript
         return ScriptText.Crlf(text);
     }
 
+    /// <summary>Taille de disque nécessaire (Go) : image déployée et partitions fixes ; 0 si la taille de l'image est inconnue.</summary>
+    public static int RequiredGb(long? imageBytes, params int[] partitionsMb) => imageBytes is > 0 and { } bytes
+        ? (int)Math.Ceiling((bytes + (partitionsMb.Sum(m => (long)m) * 1024 * 1024)) / 1e9)
+        : 0;
+
     private static string Word(TargetDiskChoice choice) => choice switch
     {
         TargetDiskChoice.Only => "only",

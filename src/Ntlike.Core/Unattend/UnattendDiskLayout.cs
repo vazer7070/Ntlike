@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Presets;
 using static Ntlike.Core.Unattend.UnattendXml;
 
@@ -100,7 +101,8 @@ internal static class UnattendDiskLayout
                 "unattend.recoveryPartitionSizeMb");
         }
 
-        if (!options.WipeDisk)
+        var rule = !options.TargetDisk.IsNumberOnly;
+        if (!options.WipeDisk && !rule)
         {
             issues.Warn(
                 UnattendIssueCodes.DiskNotWiped,
@@ -108,7 +110,7 @@ internal static class UnattendDiskLayout
                 "unattend.wipeDisk");
         }
 
-        if (build >= RecentSetupBuild)
+        if (build >= RecentSetupBuild && !rule)
         {
             issues.Info(
                 UnattendIssueCodes.DiskConfigurationRecentSetup,
@@ -117,11 +119,22 @@ internal static class UnattendDiskLayout
                 detail: "Échecs de DiskConfiguration et InstallTo signalés pour des fichiers acceptés en 23H2.");
         }
 
-        issues.Info(
-            UnattendIssueCodes.DiskIdNotStable,
-            $"Le disque n° {options.DiskId} de chaque poste sera effacé et partitionné.",
-            "unattend.diskId",
-            detail: "Une clé USB ou un lecteur de cartes peut décaler les numéros.");
+        if (rule)
+        {
+            issues.Info(
+                UnattendIssueCodes.DiskRuleScript,
+                "Un script choisit le disque et installe Windows ; dans le doute, l'installation de Windows le demande.",
+                "unattend.targetDisk",
+                detail: "Disque : " + TargetDiskText.Describe(options.TargetDisk, options.DiskId) + ". Motif du choix : C:\\Windows\\Logs\\NTLike\\deploy.log.");
+        }
+        else
+        {
+            issues.Info(
+                UnattendIssueCodes.DiskIdNotStable,
+                $"Le disque n° {options.DiskId} de chaque poste sera effacé et partitionné.",
+                "unattend.diskId",
+                detail: "Une clé USB ou un lecteur de cartes peut décaler les numéros.");
+        }
 
         var efi = new PartitionSpec("EFI", options.EfiPartitionSizeMb, Format: "FAT32", Label: "System");
         var msr = new PartitionSpec("MSR", MsrSizeMb);

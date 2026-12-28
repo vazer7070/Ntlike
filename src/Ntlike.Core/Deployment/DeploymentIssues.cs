@@ -28,4 +28,7 @@ public static class NetworkKitIssueCodes
 
     /// <summary>Prérequis de la vérification du disque sans confirmation sur le poste.</summary>
     public const string UnattendedDiskCheck = "NTL-NET-028";
+
+    /// <summary>La règle du disque demande un composant que le WinPE n'a peut-être pas.</summary>
+    public const string DiskRuleNeedsStorage = "NTL-NET-029";
 }

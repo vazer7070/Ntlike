@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Security;
 
@@ -93,7 +94,14 @@ public sealed class UnattendOptions
 
     public DiskLayoutKind DiskLayout { get; set; } = DiskLayoutKind.None;
 
+    /// <summary>Disque cible quand <see cref="TargetDisk"/> choisit par numéro.</summary>
     public int DiskId { get; set; }
+
+    /// <summary>
+    /// Règle qui choisit le disque effacé. Autre qu'un simple numéro, un script du fichier de réponses choisit le disque et
+    /// installe l'image ; sans disque certain, l'installation de Windows le demande.
+    /// </summary>
+    public TargetDiskOptions TargetDisk { get; set; } = new();
 
     /// <summary>Efface le disque cible (indispensable avec une disposition automatique).</summary>
     public bool WipeDisk { get; set; } = true;

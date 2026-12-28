@@ -6,18 +6,58 @@ using Ntlike.Core.Deployment.Disks;
 namespace Ntlike.Core.Tests.Deployment.Disks;
 
 /// <summary>
-/// Test qui exécute un script VBScript : par cscript.exe sous Windows, ailleurs par le programme de la variable
-/// <c>NTLIKE_CSCRIPT</c> (ex. un script qui lance <c>wine cscript</c>).
+/// Programmes de Windows employés par les tests : ceux du système, ou ceux que désignent <c>NTLIKE_CSCRIPT</c> et
+/// <c>NTLIKE_CMD</c> (ex. des scripts qui les lancent dans Wine).
 /// </summary>
+internal static class WindowsPrograms
+{
+    /// <summary>cscript avec VBScript ; null = absent.</summary>
+    public static string? Cscript { get; } = Find("NTLIKE_CSCRIPT", "cscript.exe", "vbscript.dll");
+
+    /// <summary>cmd.exe ; null = absent.</summary>
+    public static string? Cmd { get; } = Find("NTLIKE_CMD", "cmd.exe", "cmd.exe");
+
+    /// <summary>Chemin vu par ces programmes.</summary>
+    public static string PathOf(string path) => OperatingSystem.IsWindows() ? path : "Z:" + path.Replace('/', '\\');
+
+    public static (int Code, string Output) Run(string program, IEnumerable<string> arguments)
+    {
+        var info = new ProcessStartInfo(program) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(info)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        process.StandardInput.Close();
+        var output = process.StandardOutput.ReadToEnd();
+        Assert.True(process.WaitForExit(120_000));
+        return (process.ExitCode, output + errors.Result);
+    }
+
+    private static string? Find(string variable, string program, string library)
+    {
+        if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } chosen)
+        {
+            return chosen;
+        }
+
+        var native = Path.Combine(Environment.SystemDirectory, program);
+        return OperatingSystem.IsWindows() && File.Exists(native) && File.Exists(Path.Combine(Environment.SystemDirectory, library)) ? native : null;
+    }
+}
+
+/// <summary>Test qui exécute un script VBScript.</summary>
 public sealed class CscriptFactAttribute : FactAttribute
 {
-    public CscriptFactAttribute()
-    {
-        if (DiskScriptRunner.Program is null)
-        {
-            Skip = "cscript absent : définissez NTLIKE_CSCRIPT.";
-        }
-    }
+    public CscriptFactAttribute() => Skip = WindowsPrograms.Cscript is null ? "cscript absent : définissez NTLIKE_CSCRIPT." : null;
+}
+
+/// <summary>Test qui exécute un script de commandes.</summary>
+public sealed class CmdFactAttribute : FactAttribute
+{
+    public CmdFactAttribute() => Skip = WindowsPrograms.Cmd is null ? "cmd.exe absent : définissez NTLIKE_CMD." : null;
 }
 
 /// <summary>Disque simulé, tel que WMI le décrit.</summary>
@@ -94,20 +134,7 @@ internal sealed record DiskScriptResult(int Code, string Output, string? Disk, s
 /// <summary>Exécute <c>disks.vbs</c> avec un inventaire simulé à la place de WMI.</summary>
 internal static class DiskScriptRunner
 {
-    public static string? Program { get; } = FindProgram();
-
     public static string PartitionScript { get; } = "rem Kit\r\nselect disk 0\r\nclean\r\nconvert gpt\r\nexit\r\n";
-
-    private static string? FindProgram()
-    {
-        if (Environment.GetEnvironmentVariable("NTLIKE_CSCRIPT") is { Length: > 0 } program)
-        {
-            return program;
-        }
-
-        var native = Path.Combine(Environment.SystemDirectory, "cscript.exe");
-        return OperatingSystem.IsWindows() && File.Exists(native) && File.Exists(Path.Combine(Environment.SystemDirectory, "vbscript.dll")) ? native : null;
-    }
 
     /// <param name="options">Règle.</param>
     /// <param name="disks">Disques du poste.</param>
@@ -143,14 +170,14 @@ internal static class DiskScriptRunner
             script = script[..start] + Fake(disks, storage, uefi, files).ReplaceLineEndings("\r\n") + script[end..];
             File.WriteAllText(Path.Combine(folder, "disks.vbs"), script, Encoding.Latin1);
             File.WriteAllText(Path.Combine(folder, "source.txt"), partitionScript ?? PartitionScript, Encoding.ASCII);
-            var native = OperatingSystem.IsWindows() ? folder : "Z:" + folder.Replace('/', '\\');
+            var native = WindowsPrograms.PathOf(folder);
             var arguments = new List<string> { "//Nologo", "//E:vbscript", native + "\\disks.vbs", native, native + "\\source.txt", source, requiredGb.ToString(CultureInfo.InvariantCulture) };
             if (asked is { } typed)
             {
                 arguments.Add(typed.ToString(CultureInfo.InvariantCulture));
             }
 
-            var (code, output) = Start(arguments);
+            var (code, output) = WindowsPrograms.Run(WindowsPrograms.Cscript!, arguments);
             string? Read(string name) => File.Exists(Path.Combine(folder, name)) ? File.ReadAllText(Path.Combine(folder, name)) : null;
             return new DiskScriptResult(code, output, Read("disk.txt"), Read("partition.txt"));
         }
@@ -158,21 +185,6 @@ internal static class DiskScriptRunner
         {
             Directory.Delete(folder, recursive: true);
         }
-    }
-
-    public static (int Code, string Output) Start(IEnumerable<string> arguments)
-    {
-        var info = new ProcessStartInfo(Program!) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in arguments)
-        {
-            info.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(info)!;
-        var errors = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        Assert.True(process.WaitForExit(120_000));
-        return (process.ExitCode, output + errors.Result);
     }
 
     private static string Fake(IReadOnlyList<FakeDisk> disks, bool storage, bool uefi, string[] files)

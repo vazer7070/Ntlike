@@ -65,4 +65,8 @@ public sealed class TargetDiskOptions
     /// partitionné entièrement.
     /// </summary>
     public bool KeepOtherPartitions { get; set; }
+
+    /// <summary>La règle se réduit au numéro : rien n'est à lire sur le poste.</summary>
+    internal bool IsNumberOnly => Choice == TargetDiskChoice.Number && TargetDiskRule.Patterns(Models).Count == 0 && TargetDiskRule.Patterns(SerialNumbers).Count == 0
+        && MinSizeGb is null && MaxSizeGb is null && UsedDisk == UsedDiskAction.Erase && !KeepOtherPartitions;
 }

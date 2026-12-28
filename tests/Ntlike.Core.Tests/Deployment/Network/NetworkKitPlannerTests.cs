@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -250,10 +251,30 @@ public class NetworkKitPlannerTests
         var media = Deploy.Global(KitPreset(n => n.ConfirmBeforeWipe = false));
         var readme = Plan(media).OutputFile(@"NetworkKit\README.md").Content;
         var issue = Assert.Single(media.Issues, i => i.Code == NetworkKitIssueCodes.UnattendedDiskCheck);
-        Assert.Equal(IssueSeverity.Warning, issue.Severity);
-        Assert.Contains("la confirmation sera demandée sur le poste", issue.Message, StringComparison.Ordinal);
-        Assert.Contains("WinPE-StorageWMI", readme, StringComparison.Ordinal);
+        Assert.Equal(IssueSeverity.Info, issue.Severity);
+        Assert.Contains("n'est interrogé que si la règle ne désigne pas un disque", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("si le WinPE n'a pas WMI et VBScript", readme, StringComparison.Ordinal);
         Assert.DoesNotContain("- `WinPE-StorageWMI`", readme, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(TargetDiskChoice.Number, false, "")]
+    [InlineData(TargetDiskChoice.Only, false, "WinPE-WMI WinPE-Scripting")]
+    [InlineData(TargetDiskChoice.NvmeThenSsd, false, "WinPE-WMI WinPE-NetFx WinPE-Scripting WinPE-PowerShell WinPE-StorageWMI")]
+    [InlineData(TargetDiskChoice.Number, true, "WinPE-WMI WinPE-NetFx WinPE-Scripting WinPE-PowerShell WinPE-StorageWMI")]
+    public void DiskRule_AddsOnlyTheComponentsItNeeds(TargetDiskChoice choice, bool keep, string expected)
+    {
+        void Rule(NetworkDeployOptions n) => n.TargetDisk = new() { Choice = choice, KeepOtherPartitions = keep };
+        var context = Deploy.Global(KitPreset(Rule), tools: FakeAdkTools.Full);
+        var steps = Plan(context);
+        var packages = steps.Named("net-kit-components").SelectMany(s => s.Actions).OfType<RunProcessAction>().Select(a => a.Arguments).Where(a => !a.Contains("en-us", StringComparison.OrdinalIgnoreCase)).ToList();
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries), packages.Select(p => p.Split(@"WinPE_OCs\")[1].Split(".cab")[0]));
+        Assert.Contains("RuleChoice = \"" + (choice switch { TargetDiskChoice.Only => "only", TargetDiskChoice.NvmeThenSsd => "nvme", _ => "number" }) + "\"", steps.OutputFile(Share + @"\Scripts\disks.vbs").Content, StringComparison.Ordinal);
+
+        // Le boot.wim du support ne reçoit rien : ce que la règle y perd est dit.
+        var media = Deploy.Global(KitPreset(Rule));
+        _ = Plan(media);
+        Assert.Equal(expected.Contains("Storage", StringComparison.Ordinal), media.Codes(IssueSeverity.Warning).Contains(NetworkKitIssueCodes.DiskRuleNeedsStorage));
     }
 
     [Fact]

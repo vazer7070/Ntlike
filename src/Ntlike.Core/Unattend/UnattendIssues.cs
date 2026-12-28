@@ -52,6 +52,15 @@ public static class UnattendIssueCodes
     public const string RecoveryAttributes = "NTL-UNATT-044";
     public const string DiskConfigurationRecentSetup = "NTL-UNATT-045";
 
+    /// <summary>Le client WDS n'applique pas la règle du disque.</summary>
+    public const string WdsDiskRule = "NTL-UNATT-095";
+
+    /// <summary>Un fragment décrit déjà le disque : la règle ne sert pas.</summary>
+    public const string DiskRuleReplacedByFragment = "NTL-UNATT-096";
+
+    /// <summary>Un script du fichier de réponses installe Windows sur le disque que la règle choisit.</summary>
+    public const string DiskRuleScript = "NTL-UNATT-097";
+
     // ----- Langue, région, fuseau -----
     public const string LanguageInvalid = "NTL-UNATT-050";
     public const string LanguageUnknown = "NTL-UNATT-051";

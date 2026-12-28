@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Presets;
@@ -319,8 +320,11 @@ public sealed class NetworkDeployOptions
     /// </summary>
     public DiskLayoutKind DiskLayout { get; set; } = DiskLayoutKind.UefiGpt;
 
-    /// <summary>Disque cible (numéro diskpart), entièrement effacé.</summary>
+    /// <summary>Disque cible (numéro diskpart) quand <see cref="TargetDisk"/> choisit par numéro.</summary>
     public int DiskId { get; set; }
+
+    /// <summary>Règle qui choisit le disque effacé.</summary>
+    public TargetDiskOptions TargetDisk { get; set; } = new();
 
     /// <summary>Injecte les pilotes du dossier <c>Drivers\&lt;Modèle&gt;</c> correspondant au modèle détecté.</summary>
     public bool DriversByModel { get; set; } = true;
