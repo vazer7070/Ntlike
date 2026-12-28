@@ -290,7 +290,7 @@ public sealed partial class LinuxInstallViewModel : AdditionPageViewModel
     private void Show()
     {
         Variant.Choices = Variants();
-        Disks = LinuxDiskBarViewModel.Of(Model, Session.LinuxImage?.Installer ?? LinuxInstaller.None);
+        Disks = LinuxDiskBarViewModel.Of(Model, Session.LinuxImage?.Installer ?? LinuxInstaller.None, Session.LinuxImage?.Distribution);
         OnPropertyChanged(nameof(IsCustom));
     }
 

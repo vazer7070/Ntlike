@@ -30,7 +30,9 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - Recherches à la manière de Microsoft (`-Dynamic Cumulative Update for Windows 11 version 24H2 for x64`), puis filtre sur le titre analysé : type, version,
   architecture, préversion.
 - Versions activées par un petit paquet (25H2 et 26H2 sur 24H2, 22H2 sur 2004…) : la mise à jour de la base sert si le catalogue ne nomme pas la version.
-- **Déjà dans l'image** : révision au moins égale pour la cumulative ; sinon date de création de l'image.
+- **Déjà dans l'image** exige une révision suffisante pour la cumulative, une pile couverte par une cumulative connue ou une identité CBS installée de la bonne architecture.
+- **Présence à vérifier** conserve la proposition si la seule indication est la date de création de l'image. Le plan la signale par `NTL-UPD-031` et la CLI par `needsVerification`.
+  La réponse du catalogue est réutilisable hors ligne. Le verdict est recalculé pour l'édition courante, y compris avec les anciens dossiers.
 - **Pile de maintenance** : seulement avant Windows 11 et Server 2022. **Points de contrôle** : livrés avec la cumulative, type `checkpoint`.
 - **Images** : `UpdateAdvisor.Targets` se limite aux images que le preset traite (WinRE, `boot.wim`).
 
@@ -47,8 +49,9 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - Catalogue injoignable : la dernière réponse, du cache ou du dossier, sert quel que soit son âge ; un avertissement donne sa date (`NTL-UPD-024`). Ce que l'image
   a déjà, ou que le catalogue n'a pas, ne manque donc pas. Sans réponse, les derniers fichiers du dossier de la version servent (`NTL-UPD-024`) ; sans aucun
   fichier, une seule erreur (`NTL-UPD-025`), et la construction peut continuer sans eux.
-- Une mise à jour déjà dans les paquets du preset n'est pas ajoutée deux fois : `UpdateStore.IsFileOf` la reconnaît à son dossier `KB…`, car les fichiers d'une mise
-  à jour .NET groupée ont leurs propres numéros.
+- Un paquet local ne couvre que ses destinations explicites et l'architecture identifiée. Pour une cumulative, le fichier doit porter
+  le numéro KB de la cible. Un point de contrôle dans le même dossier ne suffit pas. Les fichiers .NET groupés peuvent porter d'autres numéros.
+- Le plan déduplique chaque chemin par destination, y compris si un dossier et un fichier explicite se recoupent.
 - `updates get <source> --output C:\NTLike\Updates` prépare le même dossier pour un poste sans réseau.
 - Le dossier `Updates` de l'espace de travail est rempli avant la planification : ses fichiers sont vérifiés et utilisés sur place.
 
@@ -62,5 +65,7 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 ## Limites
 
 - Les anciens dossiers `KB…` ne sont pas supprimés.
-- Éditions de plusieurs versions de Windows dans une même construction : seule la première est servie (`NTL-UPD-027`).
-- « Déjà dans l'image » compare des dates pour .NET, Safe OS et le programme d'installation.
+- Pour les mises à jour automatiques, sélectionner des index de même version et architecture. En cas de mélange, `NTL-UPD-027`
+  indique les index à séparer et aucune recherche partielle n'est lancée.
+- L'interface lit l'inventaire CBS de l'édition déjà montée. Seules les identités explicites `Package_for_KB…` installées sont reconnues.
+  L'inventaire de Windows ne décrit ni le support Setup ni WinRE. La CLI et les plans n'ouvrent aucun nouveau montage pour cette recherche.

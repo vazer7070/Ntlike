@@ -526,12 +526,18 @@ sudo bash construction.sh --map 'D:\ISO=/srv/iso' --workspace /srv/ntlike --secr
 
 | Option du script bash | Effet |
 |---|---|
-| `--list` | Affiche les étapes. |
-| `--secrets DOSSIER` | Un fichier par secret ; sans cette option, ils sont demandés. |
+| `--list` | Affiche les étapes et les secrets demandés. |
+| `--secrets DOSSIER` | Un fichier par secret, au nom donné par `--list` ; sans cette option, ils sont demandés. |
 | `--map 'ANCIEN=NOUVEAU'` | Remplace un dossier de l'ordinateur d'origine ; répétable. |
 | `--workspace DOSSIER` | Espace de travail et résultats. |
 | `--work DOSSIER` | Dossier temporaire et cache. |
 | `--preset FICHIER`, `--ntlike PROGRAMME` | Preset et programme `ntlike`, pour les étapes FOG que NTLike exécute lui-même. |
+
+Les secrets sont demandés une fois chacun, avant la première étape, ceux des étapes FOG compris. Un secret enregistré comme variable
+d'environnement y est lu si elle existe. Sans terminal, le script nomme ceux qui manquent et s'arrête. Un secret qui ne peut pas être
+demandé (un fichier calculé à partir d'un autre, par exemple) arrête l'export : utilisez `--sensitive-dir`.
+
+Le script `.ps1` a les mêmes options (`-Secrets`, `-Map`, `-Workspace`, `-Work`, `-Preset`, `-Ntlike`) et lance `ntlike.exe` depuis Windows.
 
 Le script demande PowerShell 7 (`pwsh`) si le preset a des commandes libres.
 
@@ -738,6 +744,7 @@ ntlike updates list D:\ISO\Win11.iso --index 6
 | `updates` | Mises à jour, avec les propriétés ci-dessous. |
 | `updates[].kind` | `cumulative`, `dotNet`, `servicingStack`, `safeOS` ou `setupDynamicUpdate` ; absent pour un autre paquet. |
 | `updates[].state` | `missing` (à ajouter), `included` (déjà dans l'image), `notFound` ou `failed`. |
+| `updates[].needsVerification` | Vaut `true` si la date seule suggère une installation non confirmée. L'état reste `missing` et la mise à jour est proposée. |
 | `updates[].id`, `kb`, `title` | Identifiant dans le catalogue, numéro KB et titre. |
 | `updates[].classification`, `version` | Classification ; version d'un pilote. |
 | `updates[].date`, `size` | Date et taille en octets. |
@@ -1254,15 +1261,21 @@ un avertissement nomme les colonnes et les objets qui ne le sont pas. Code 3 si 
 | `--column <CHAMP=COLONNE>` | Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable. |
 | `--group <GROUPE>` | Groupe ajouté à tous les hôtes, créé s'il manque ; répétable. |
 | `--image <IMAGE>` | Image des lignes qui n'en nomment pas (nom ou numéro). |
+| `--mac-prefix <PRÉFIXE>` | Impose un nom composé de 1 à 3 lettres puis des 12 chiffres hexadécimaux de la MAC unique. |
 | `--update` | Met à jour les hôtes déjà enregistrés. |
 | `--what-if` | Contrôle les lignes, sans rien écrire. |
 | `-y`, `--yes` | Sans confirmation. |
 
 ```powershell
 ntlike fog hosts import postes.csv --preset poste.ntlike.json --what-if
+ntlike fog hosts import inventaire.csv --preset poste.ntlike.json --mac-prefix UC --what-if
 ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12" --update --yes
 ntlike fog hosts import postes.csv --preset poste.ntlike.json --column "nom=Poste" --column mac=2 --yes
 ```
+
+Avec `--mac-prefix UC`, une ligne avec la seule MAC `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`.
+Le nom du CSV, s’il est renseigné, doit correspondre. Les MAC partagées entre plusieurs lignes et les identités
+en conflit dans FOG sont refusées, même avec `--update`. Les autres lignes restent importables.
 
 JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id` et `problem`.
 

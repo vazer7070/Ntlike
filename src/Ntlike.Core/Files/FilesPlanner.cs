@@ -271,8 +271,9 @@ public static class FilesPlanner
         }
 
         var files = context.Inputs.EnumerateFiles(root, "*", recurse: true);
+        var rootPrefix = WinPath.DirectoryPrefix(root);
         var groups = files
-            .Select(f => f[(root.Length + 1)..])
+            .Select(f => f[rootPrefix.Length..])
             .GroupBy(r => r.Contains(WinPath.Separator) ? r[..r.IndexOf(WinPath.Separator)] : r, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -525,7 +526,7 @@ public static class FilesPlanner
     /// </summary>
     private static bool CheckDirectoryContent(PlanContext context, string source, string destination, string path, bool overwrite = true)
     {
-        var prefix = WinPath.TrimTrailingSeparator(source) + WinPath.Separator;
+        var prefix = WinPath.DirectoryPrefix(source);
         var mapped = context.Inputs.EnumerateFiles(source, "*", recurse: true)
             .Where(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Select(f => WinPath.Combine(destination, f[prefix.Length..]))

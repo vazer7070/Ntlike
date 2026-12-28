@@ -218,7 +218,7 @@ public sealed class FogOperationCommandTests : IDisposable
             .On("GET system/info", """{"version":"1.8.1"}""").On("GET whoami", """{"name":"ntlike"}""")
             .On("GET image", """{"data":[]}""").On("POST image", """{"id":7,"name":"Poste avec secrets"}""", HttpStatusCode.Created).On("GET image/7", """{"id":7,"name":"Poste avec secrets","isEnabled":true}""")
             .On("GET macaddressassociation", """{"data":[]}""").On("GET host", """{"data":[]}""").On("POST host", """{"id":5,"name":"NTLIKE-CAPTURE"}""", HttpStatusCode.Created)
-            .On("GET host/5", """{"id":5,"name":"NTLIKE-CAPTURE","imageID":7}""").On("GET task/current", """{"data":[]}""")
+            .On("GET host/5", """{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike","imageID":7}""").On("GET task/current", """{"data":[]}""")
             .On("POST host/5/task", """{"tasks":[{"id":9}]}""", HttpStatusCode.Created).On("GET task/9", """{"id":9,"hostID":5,"stateID":4,"typeID":2}""").On("DELETE host/5", "{}");
 
         var result = host.Run("fog", "capture", PresetFile(), "--yes", "--workspace", _directory.Path);

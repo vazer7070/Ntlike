@@ -20,13 +20,13 @@
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
             <TextBlock Text="Postes" Style="{StaticResource SectionTitleText}" />
-            <deploy:FogField Header="Nom des postes" ToolTip="{}{SYSSERIAL} : numéro de série ; * : un chiffre ; MAC : adresse MAC">
+            <deploy:FogField Header="Nom des postes" ToolTip="{}Utilisez {SYSSERIAL} pour le numéro de série, un bloc continu d’étoiles pour le compteur ou MAC seul pour l’adresse MAC.">
               <ContentControl Content="{Binding NameMask}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             </deploy:FogField>
-            <deploy:FogField Header="Exemple">
+            <deploy:FogField Header="Exemple" ToolTip="Le serveur peut avancer le compteur si un nom est déjà pris.">
               <TextBlock Text="{Binding ExampleName}" Style="{StaticResource MonoText}" VerticalAlignment="Center" />
             </deploy:FogField>
-            <deploy:FogField Header="Premier numéro">
+            <deploy:FogField Header="Premier numéro" ToolTip="Valeur à la création du profil. Un profil existant conserve son compteur sur le serveur.">
               <TextBox Text="{Binding NextNumber, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
             </deploy:FogField>
             <deploy:FogField Header="Groupes">

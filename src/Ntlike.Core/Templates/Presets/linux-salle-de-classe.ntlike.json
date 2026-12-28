@@ -47,12 +47,9 @@
     },
     "settings": {
       "apply": [
-        "ads.no-welcome-screen",
-        "ads.ubuntu-pro-desktop",
         "logon.no-screen-lock",
         "logon.no-user-switching",
         "power.disable-sleep",
-        "update.no-notification",
         "shared.lock-wallpaper=/usr/share/backgrounds/warty-final-ubuntu.png",
         "shared.lock-dock=firefox.desktop,org.gnome.Nautilus.desktop,libreoffice-writer.desktop",
         "shared.no-account-changes",

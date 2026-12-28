@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
+using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Tests.Inventory;
 using Ntlike.Tests.Shared;
@@ -16,6 +18,27 @@ public sealed class SuseWritersTests
     private static JsonNode Agama(Action<Ntlike.Core.Linux.LinuxOptions> change, string version = "16.1") => JsonNode.Parse(Of(LinuxSamples.Leap16(version), change))!;
 
     private static XElement Yast(Action<Ntlike.Core.Linux.LinuxOptions> change) => XDocument.Parse(Of(LinuxSamples.Leap15(), change)).Root!;
+
+    /// <summary>Sans ses modules, SUSE Linux Enterprise 15 n'a ni noyau ni système de base ; la source d'installation les porte.</summary>
+    [Theory]
+    [InlineData("sles", "15.6", true, null, null, "basesystem server-applications")]
+    [InlineData("sles", "15.6", true, null, "gnome", "basesystem server-applications desktop-applications")]
+    [InlineData("sled", "15.6", true, null, null, "basesystem desktop-applications")]
+    [InlineData("sles", "15.6", false, "http://serveur/sle15", null, "basesystem server-applications")]
+    [InlineData("sles", "15.6", false, null, null, "")]
+    [InlineData("sles", "12.5", false, "http://serveur/sle12", null, "")]
+    [InlineData("opensuse-leap", "15.6", false, null, null, "")]
+    public void Modules_come_from_the_installation_source(string distribution, string version, bool isFull, string? mirror, string? variant, string expected)
+    {
+        string[] modules = ["Basesystem", "Server-Applications", "Desktop-Applications"];
+        var image = LinuxSamples.Leap15() with { Distribution = distribution, Version = version, Edition = isFull ? "dvd" : "netinst", Folders = isFull ? [.. modules.Select(m => "Module-" + m), "Product-SLES"] : [] };
+        var profile = XDocument.Parse(Of(image, o => { o.Install.Mirror = mirror; o.Install.Variant = variant; })).Root!;
+        XNamespace y = "http://www.suse.com/1.0/yast2ns";
+        var entries = profile.Elements(y + "add-on").Elements(y + "add_on_products").Elements(y + "listentry").ToList();
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(m => "sle-module-" + m), entries.Select(e => e.Element(y + "product")!.Value));
+        Assert.All(entries, e => Assert.Equal("relurl://", e.Element(y + "media_url")!.Value));
+        Assert.All(entries, e => Assert.Contains(e.Element(y + "product_dir")!.Value, modules.Select(m => "/Module-" + m)));
+    }
 
     [Fact]
     public void Agama_receives_the_whole_preset()
@@ -53,6 +76,120 @@ public sealed class SuseWritersTests
 
         // Sans compte, Agama n'installerait pas : root existe, fermé.
         Assert.Equal("!", (string?)profile["root"]!["password"]);
+    }
+
+    /// <summary>Agama n'installe rien pour un seul fuseau qu'il ignore. TestData : tous les noms de tzdata, avec ce qu'en dit la source d'Agama.</summary>
+    [Fact]
+    public void Agama_knows_every_time_zone_it_receives()
+    {
+        var zones = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "TestData", "Linux", "installers", "agama-zones.txt")).Where(l => l[0] != '#').Select(l => l.Split(' ')).ToList();
+        var countries = zones.Where(z => z.Contains("c")).Select(z => z[0]).ToHashSet(StringComparer.Ordinal);
+
+        // translate_country et COUNTRYLESS, dans agama-l10n/src/model/timezone.rs.
+        var known = zones.Where(z => !z.Contains("d")).Select(z => z[0])
+            .Where(z => z is "UTC" or "Antarctica/South_Pole" || countries.Contains(z switch { "Asia/Rangoon" => "Asia/Yangon", "Europe/Kiev" => "Europe/Kyiv", _ => z })).ToHashSet(StringComparer.Ordinal);
+        Assert.InRange(known.Count, 400, 430);
+        Assert.All(zones, z => Assert.Contains(AgamaRegion.Zone(z[0]), known));
+        Assert.Equal(["America/Coyhaique"], known.Where(z => AgamaRegion.Zone(z) != z));
+    }
+
+    [Theory]
+    [InlineData(null, "UTC")]
+    [InlineData("Etc/UTC", "UTC")]
+    [InlineData("Europe/Paris", "Europe/Paris")]
+    [InlineData("Europe/Kyiv", "Europe/Kiev")]
+    [InlineData("Asia/Calcutta", "Asia/Kolkata")]
+    [InlineData("America/Nuuk", "UTC")]
+    public void Agama_receives_a_zone_it_knows(string? zone, string expected)
+    {
+        Assert.Equal(expected, (string?)Agama(o => o.Identity.TimeZone = zone)["l10n"]!["timezone"]);
+        Assert.Equal(expected, (string?)Agama(o => o.Identity.TimeZone = zone, "16.0")["localization"]!["timezone"]);
+    }
+
+    /// <summary>Le vrai fuseau revient par l'étape « Nom, langue et heure » ; sans elle, par un script du profil.</summary>
+    [Fact]
+    public void Real_zone_comes_back_after_the_installation()
+    {
+        Assert.Contains(LinuxPlans.Steps(new LinuxIdentityModule(), o => { o.Install.Enabled = true; o.Identity.TimeZone = "America/Nuuk"; }, LinuxSamples.Leap16()), s => s.Body.Contains("ntl_identity_time_zone 'America/Nuuk'", StringComparison.Ordinal));
+        Assert.DoesNotContain("ntlike-zone.sh", Of(LinuxSamples.Leap16(), o => o.Identity.TimeZone = "America/Nuuk"), StringComparison.Ordinal);
+        Assert.Contains("/usr/share/zoneinfo/America/Nuuk", Alone(LinuxSamples.Leap16(), o => o.Identity.TimeZone = "America/Nuuk"), StringComparison.Ordinal);
+        Assert.DoesNotContain("ntlike-zone.sh", Alone(LinuxSamples.Leap16(), o => o.Identity.TimeZone = "Europe/Kyiv"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("fr_FR.utf8", "fr", "bepo", "fr_FR.UTF-8", "fr(bepo)")]
+    [InlineData("fr_BE", "fr,us", "oss,", "fr_BE.UTF-8", "fr(oss)")]
+    [InlineData("ca_ES.UTF-8@valencia", "us,fr", ",oss", "ca_ES.UTF-8", "us")]
+    [InlineData("C.UTF-8", null, "oss", "en_US.UTF-8", "us")]
+    public void Agama_receives_a_language_and_a_keyboard_it_can_read(string language, string? layout, string? variant, string locale, string keymap)
+    {
+        var region = Agama(o => { o.Identity.Language = language; o.Identity.KeyboardLayout = layout; o.Identity.KeyboardVariant = variant; })["l10n"]!;
+        Assert.Equal((locale, keymap), ((string?)region["locale"], (string?)region["keymap"]));
+    }
+
+    /// <summary>Le script de la session live connaît les langues et les claviers de cet Agama : ceux qui manquent sont remplacés.</summary>
+    [Theory]
+    [InlineData("fr_FR.UTF-8", "fr(oss)", "fr_FR.UTF-8", "fr(oss)")]
+    [InlineData("fr_FR.UTF-8", "fr(absent)", "fr_FR.UTF-8", "fr")]
+    [InlineData("br_FR.UTF-8", "cn", "en_US.UTF-8", "us")]
+    public void Missing_language_and_keyboard_are_replaced_on_the_machine(string locale, string keymap, string expectedLocale, string expectedKeymap)
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var folder = new TemporaryFolder();
+        foreach (var names in new[] { ("locale", "keymap"), ("language", "keyboard") })
+        {
+            var profile = folder.Write("auto.json", new JsonObject { ["l10n"] = new JsonObject { [names.Item1] = locale, [names.Item2] = keymap } }.ToJsonString(new() { WriteIndented = true }));
+            const string Fakes = "localectl() { case $1 in list-locales) printf '%s\\n' en_US.UTF-8 fr_FR.UTF-8 ;; list-keymaps) printf '%s\\n' us fr fr-oss ;; esac; };\n";
+            var functions = LinuxShell.Template("install/suse.sh").Replace("mkdir -p /run/ntlike\n", string.Empty, StringComparison.Ordinal).Replace("/etc/agama.d", "/absent", StringComparison.Ordinal);
+            var (code, text) = LinuxStepTrial.Bash($"{Fakes}{functions}\nntl_profile='{profile}'\nntl_profile_region\nntl_profile_write '{folder["profile.json"]}'");
+            Assert.Equal((0, string.Empty), (code, text));
+            var region = JsonNode.Parse(File.ReadAllText(folder["profile.json"]))!["l10n"]!;
+            Assert.Equal((expectedLocale, expectedKeymap), ((string?)region[names.Item1], (string?)region[names.Item2]));
+        }
+    }
+
+    /// <summary>Une adresse MAC n'est pas un nom de carte : NetworkManager la refuse, et Agama tout le profil.</summary>
+    [Fact]
+    public void Card_given_by_its_address_is_found_on_the_machine()
+    {
+        static Action<LinuxOptions> Card(int? vlan) => o => o.Network.Interfaces.Add(new() { Match = "52-54-00-AB-CD-EF", Dhcp = false, Addresses = ["10.0.0.5/24"], Gateways = ["10.0.0.1"], Vlan = vlan });
+        var card = Agama(Card(null))["network"]!["connections"]![0]!;
+        Assert.Equal(("mac-525400abcdef", "52:54:00:ab:cd:ef", null), ((string?)card["id"], (string?)card["macAddress"], (string?)card["interface"]));
+        Assert.Contains("network --device=52:54:00:ab:cd:ef ", Of(LinuxSamples.AlmaLinux(), Card(null)), StringComparison.Ordinal);
+        Assert.DoesNotContain("@MAC", Alone(LinuxSamples.Leap16(), Card(12)), StringComparison.Ordinal);
+        Assert.Contains("\nntl_profile_cards\n", Alone(LinuxSamples.Leap15(), Card(null)), StringComparison.Ordinal);
+        Assert.Contains("\nntl_profile_cards\n", Content(LinuxSamples.Leap16(), Card(12)).Files.Single(f => f.Path == "ntlike/auto.sh").Content, StringComparison.Ordinal);
+        foreach (var isAsked in new[] { false, true })
+        {
+            Assert.Contains("\nntl_profile_cards\n", Of(LinuxSamples.Leap15(), o => { Card(null)(o); o.Install.Layout = isAsked ? LinuxDiskLayout.Ask : LinuxDiskLayout.WholeDisk; }), StringComparison.Ordinal);
+        }
+
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var folder = new TemporaryFolder();
+        foreach (var (name, address, isReal) in new[] { ("br0", "52:54:00:ab:cd:ef", false), ("enp1s0", "52:54:00:00:00:01", true), ("enp7s0", "52:54:00:ab:cd:ef", true) })
+        {
+            folder.Write($"net/{name}/address", address + "\n");
+            Directory.CreateDirectory(folder[isReal ? $"net/{name}/device" : $"net/{name}"]);
+        }
+
+        var functions = LinuxShell.Template("install/suse.sh").Replace("mkdir -p /run/ntlike\n", string.Empty, StringComparison.Ordinal).Replace("/sys/class/net", folder["net"], StringComparison.Ordinal);
+        foreach (var (image, expected) in new[] { (LinuxSamples.Leap16(), new[] { "\"id\": \"enp7s0.12\"", "\"interface\": \"enp7s0.12\"", "\"parent\": \"enp7s0\"" }), (LinuxSamples.Leap15(), ["<name>enp7s0.12</name>", "<etherdevice>enp7s0</etherdevice>", "<device>enp7s0.12</device>"]) })
+        {
+            var profile = folder.Write("auto", Of(image, o => { Card(12)(o); o.Install.Layout = LinuxDiskLayout.Ask; }));
+            var (code, text) = LinuxStepTrial.Bash($"{functions}\nntl_profile='{profile}'\nntl_profile_cards\nntl_profile_write '{folder["profil"]}'");
+            Assert.Equal((0, string.Empty), (code, text));
+            var written = File.ReadAllText(folder["profil"]);
+            Assert.All(expected, e => Assert.Contains(e, written, StringComparison.Ordinal));
+            Assert.DoesNotContain("@MAC5", written, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -133,7 +270,7 @@ public sealed class SuseWritersTests
 
             File.WriteAllText(profile, model.ToJsonString());
             const string Fakes = "lsblk() { echo 'disk '; };\n";
-            var body = script[script.IndexOf("# ntl_profile_disks", StringComparison.Ordinal)..].Replace("\nntl_profile_product\n", "\n", StringComparison.Ordinal)
+            var body = script[script.IndexOf("# ntl_profile_disks", StringComparison.Ordinal)..].Replace("\nntl_profile_product\nntl_profile_region\n", "\n", StringComparison.Ordinal)
                 .Replace("ntl_disk_choose path", $"NTL_DISKS=/dev/{chosen}; : path", StringComparison.Ordinal).Replace("/run/ntlike", folder.Path, StringComparison.Ordinal);
             var (code, text) = LinuxStepTrial.Bash($"{Fakes}ntl_edits=(-e ''); ntl_moves=(); ntl_boot=''; ntl_profile='{profile}'\n{before}{body}");
             Assert.True(code == 0, text);

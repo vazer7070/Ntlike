@@ -22,6 +22,8 @@ internal sealed record UpdateJson
 
     public UpdateAdviceState? State { get; init; }
 
+    public bool? NeedsVerification { get; init; }
+
     public string? Id { get; init; }
 
     public int? Kb { get; init; }
@@ -53,7 +55,13 @@ internal sealed record UpdateJson
     }
 
     public static UpdateJson Of(UpdateAdvice advice) =>
-        (advice.Update is { } update ? Of(update) : new UpdateJson()) with { Kind = Name(advice.Kind), State = advice.State, Error = advice.Error?.Message };
+        (advice.Update is { } update ? Of(update) : new UpdateJson()) with
+        {
+            Kind = Name(advice.Kind),
+            State = advice.State,
+            NeedsVerification = advice.NeedsVerification ? true : null,
+            Error = advice.Error?.Message,
+        };
 
     private static string? Name(UpdateKind? kind) => kind is { } known ? JsonNamingPolicy.CamelCase.ConvertName(known.ToString()) : null;
 }
@@ -149,7 +157,7 @@ internal sealed class UpdateListCommand(IAnsiConsole console, ErrorConsole error
                     advice.Title?.Kb is { } kb ? $"KB{kb}" : null,
                     UpdateSource.Date(advice.Update?.Date),
                     UpdateSource.Size(advice.Update?.Size),
-                    UpdateSource.StateLabel(advice.State));
+                    advice.NeedsVerification ? "présence à vérifier" : UpdateSource.StateLabel(advice.State));
             }
 
             console.WriteFull(table);

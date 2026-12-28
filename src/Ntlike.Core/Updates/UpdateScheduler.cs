@@ -152,7 +152,7 @@ internal static class UpdateScheduler
     private static List<UpdateFileInfo> Resolve(PlanContext context, UpdateOptions options, List<ValidationIssue> issues)
     {
         var result = new List<UpdateFileInfo>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new Dictionary<string, ImageTargets>(StringComparer.OrdinalIgnoreCase);
         var packages = options.Packages ?? [];
         for (var i = 0; i < packages.Count; i++)
         {
@@ -184,12 +184,15 @@ internal static class UpdateScheduler
             var entries = ResolveEntries(context, package, path, optionPath, issues);
             foreach (var entry in entries)
             {
-                if (!seen.Add(entry.Path))
+                // Un dossier et un fichier explicite peuvent désigner le même paquet pour des images différentes.
+                var previous = seen.GetValueOrDefault(entry.Path);
+                var targets = package.Targets & ~previous;
+                if (targets == ImageTargets.None || (entry.Kind == UpdateKind.SetupDynamicUpdate && previous != ImageTargets.None))
                 {
                     continue;
                 }
 
-                var file = entry with { PresetIndex = i, Order = package.Order, Targets = package.Targets };
+                var file = entry with { PresetIndex = i, Order = package.Order, Targets = targets };
                 if (file.Kind == UpdateKind.SetupDynamicUpdate && (file.IsFolder || file.Extension != ".cab"))
                 {
                     issues.Add(Issue(
@@ -206,6 +209,7 @@ internal static class UpdateScheduler
                     issues.Add(UnknownKindIssue(file));
                 }
 
+                seen[entry.Path] = previous | targets;
                 result.Add(file);
             }
         }

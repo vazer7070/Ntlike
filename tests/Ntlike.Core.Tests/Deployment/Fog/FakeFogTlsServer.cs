@@ -32,6 +32,9 @@ internal sealed class FakeFogTlsServer : IDisposable
     /// <summary>Réponse de chaque <c>MÉTHODE route</c> (route après <c>/fog/</c>, sans paramètres) ; 404 si elle manque.</summary>
     public Dictionary<string, string> Routes { get; } = [];
 
+    /// <summary>Réponse selon la requête complète, pour simuler une seconde page ou une écriture confirmée.</summary>
+    public Func<string, string?>? Reply { get; set; }
+
     /// <summary>Requêtes reçues : en-têtes et corps.</summary>
     public List<string> Requests { get; } = [];
 
@@ -100,7 +103,8 @@ internal sealed class FakeFogTlsServer : IDisposable
 
         var line = request.Split(' ', 3);
         var call = line[0] + " " + line[1].Split('?')[0]["/fog/".Length..];
-        var body = call == "GET management/other/ca.cert.der" ? _authority.RawData : Routes.TryGetValue(call, out var json) ? Encoding.UTF8.GetBytes(json) : null;
+        var json = Reply?.Invoke(line[0] + " " + line[1]) ?? Routes.GetValueOrDefault(call);
+        var body = call == "GET management/other/ca.cert.der" ? _authority.RawData : json is null ? null : Encoding.UTF8.GetBytes(json);
         var status = body is null ? "404 Not Found" : "200 OK";
         body ??= """{"title":"Introuvable","code":"route.not_found","detail":"rien ici"}"""u8.ToArray();
         await tls.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));

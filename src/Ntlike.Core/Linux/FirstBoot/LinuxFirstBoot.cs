@@ -18,7 +18,7 @@ public static class LinuxFirstBoot
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(steps);
-        if (steps.Where(s => s.Secrets.Count > 0).Select(s => s.Title).Distinct().ToList() is { Count: > 0 } secrets)
+        if (steps.Where(Install.LinuxInstallPayload.HasClearSecret).Select(s => s.Title).Distinct().ToList() is { Count: > 0 } secrets)
         {
             context.Common.AddIssue(
                 IssueSeverity.Warning, "NTL-LFBT-001", "Secrets lisibles dans l'image jusqu'au premier démarrage.",

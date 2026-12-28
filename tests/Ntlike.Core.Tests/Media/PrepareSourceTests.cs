@@ -101,6 +101,30 @@ public class PrepareSourceTests
     }
 
     [Fact]
+    public void IsoAliases_RefuseExtractionOverTheSource()
+    {
+        var request = TestContexts.IsoRequest();
+        request.SourcePath = @"C:\NTLike\Temp\..\Media\win.iso";
+
+        var (context, steps) = Prepare(request);
+
+        Assert.Equal(MediaIssues.IsoInsideWorkspaceMedia, Assert.Single(context.Issues).Code);
+        Assert.Single(steps);
+    }
+
+    [Theory]
+    [InlineData(@"C:\NTLike\Output\..\Media\Source", MediaIssues.SourceOverlapsWorkspace)]
+    [InlineData(@"C:\Temp\..\NTLike", MediaIssues.SourceOverlapsWorkspace)]
+    [InlineData(@"C:\Temp\..\NTLike\Media", MediaIssues.SourceIsWorkspaceMedia)]
+    public void IsoAliases_NeverCopyOverlappingMediaTrees(string source, string code)
+    {
+        var (context, steps) = Prepare(FolderRequest(source));
+
+        Assert.Equal(code, Assert.Single(context.Issues).Code);
+        Assert.DoesNotContain(steps, step => step.Id.Contains(":media.copy:", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Iso_InsideWorkspaceMediaIsRefused()
     {
         var request = TestContexts.IsoRequest();

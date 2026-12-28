@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Utilities;
 
@@ -5,7 +7,7 @@ namespace Ntlike.Core.Deployment.Fog.Capture;
 
 /// <summary>
 /// Envoie un dossier d'image FOG (<c>d1.*</c>) sur le serveur, par SSH : les fichiers arrivent dans le dossier de travail des captures,
-/// puis remplacent d'un coup l'image précédente, comme à la fin d'une capture par FOS. Un envoi interrompu reprend où il en était.
+/// puis remplacent l'image précédente. Si le déplacement échoue, l'ancienne image est remise en place si possible.
 /// </summary>
 /// <param name="shell">Accès au serveur.</param>
 /// <param name="root">Racine des images du serveur (<c>/images</c>).</param>
@@ -31,6 +33,12 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
     public async Task CheckAsync(string folder, string path, bool isRebuilt, Action<string> fail, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fail);
+        if (!IsImagePath(path))
+        {
+            fail(InvalidPath);
+            return;
+        }
+
         var images = Quote(Root);
         var state = await shell.RunAsync(
             $"if [ ! -d {images} ]; then echo missing; elif [ -w {images} ]; then echo writable; else echo closed; fi; df -Pk {images} 2>/dev/null | awk 'NR==2 {{print $4}}'",
@@ -71,6 +79,11 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
     public async Task<long> PublishAsync(string folder, string path, Action<double>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!IsImagePath(path))
+        {
+            throw new ArgumentException(InvalidPath, nameof(path));
+        }
+
         var files = Files(folder);
         if (files.Count == 0)
         {
@@ -79,7 +92,26 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
 
         var target = $"{Root}/{path.Trim('/')}";
         var staging = Staging(path);
-        await _administrator.RunAsync($"mkdir -p {Quote(staging)} && chmod 775 {Quote(staging)} && chown \"$OWNER\" {Quote(staging)}", "Dossier de travail", cancellationToken).ConfigureAwait(false);
+        var previous = staging + ".previous";
+
+        // Une coupure SSH a pu laisser l’ancienne image dans le dossier de secours.
+        // Si les deux existent, ne jamais décider lequel peut être jeté.
+        await _administrator.RunAsync(
+            $$"""
+            target={{Quote(target)}}
+            previous={{Quote(previous)}}
+            staging={{Quote(staging)}}
+            if [ -e "$previous" ] || [ -L "$previous" ]; then
+                if [ -e "$target" ] || [ -L "$target" ] || [ ! -d "$previous" ] || [ -L "$previous" ]; then
+                    echo "Vérifiez les deux dossiers avant de relancer, $target et $previous." >&2
+                    exit 1
+                fi
+                mv -T -- "$previous" "$target" || exit 1
+            fi
+            mkdir -p "$staging" && chmod 775 "$staging" && chown "$OWNER" "$staging"
+            """,
+            "Dossier de travail",
+            cancellationToken).ConfigureAwait(false);
 
         var known = await FogServerUpload.ReadAsync(shell, staging, cancellationToken).ConfigureAwait(false);
         var pending = files.Where(f => !FogServerUpload.Has(known, f.Name, f.Length, f.LastWriteTimeUtc)).ToList();
@@ -105,10 +137,35 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
         }
 
         // Le compte de stockage de FOG, propriétaire de la racine, garde la main sur ses images.
-        var previous = staging + ".previous";
         await _administrator.RunAsync(
-            $"chmod -R u+rwX,g+rwX,o+rX {Quote(staging)} && {{ chown -R --reference={Quote(Root)} {Quote(staging)} 2>/dev/null || true; }} && rm -rf {Quote(previous)}"
-            + $" && mkdir -p {Quote(target[..target.LastIndexOf('/')])} && {{ [ ! -e {Quote(target)} ] || mv {Quote(target)} {Quote(previous)}; }} && mv {Quote(staging)} {Quote(target)} && rm -rf {Quote(previous)}",
+            $$"""
+            target={{Quote(target)}}
+            previous={{Quote(previous)}}
+            staging={{Quote(staging)}}
+            chmod -R u+rwX,g+rwX,o+rX "$staging" || exit 1
+            chown -R --reference={{Quote(Root)}} "$staging" 2>/dev/null || true
+            mkdir -p {{Quote(target[..target.LastIndexOf('/')])}} || exit 1
+            if [ -e "$previous" ] || [ -L "$previous" ]; then
+                echo "Dossier de secours déjà présent, vérifiez $previous." >&2
+                exit 1
+            fi
+            saved=0
+            if [ -e "$target" ] || [ -L "$target" ]; then
+                mv -T -- "$target" "$previous" || exit 1
+                saved=1
+            fi
+            if ! mv -T -- "$staging" "$target"; then
+                if [ "$saved" = 1 ]; then
+                    if [ -e "$target" ] || [ -L "$target" ] || ! mv -T -- "$previous" "$target"; then
+                        echo "Restauration impossible. Ancienne image conservée dans $previous." >&2
+                    else
+                        echo "Remplacement impossible. Ancienne image restaurée." >&2
+                    fi
+                fi
+                exit 1
+            fi
+            if [ "$saved" = 1 ]; then rm -rf -- "$previous"; fi
+            """,
             target,
             cancellationToken).ConfigureAwait(false);
         progress?.Invoke(100);
@@ -117,8 +174,24 @@ public sealed class FogImagePublisher(IFogServerShell shell, string root, string
 
     private string Root { get; } = "/" + (string.IsNullOrWhiteSpace(root) ? DefaultRoot : root).Trim().Trim('/');
 
-    /// <summary>Dossier d'attente, gardé par un envoi interrompu.</summary>
-    private string Staging(string path) => $"{Root}/dev/ntlike-{FogImageDefinition.SuggestPath(path)}";
+    private const string InvalidPath = "Le dossier de l’image FOG est invalide ou réservé aux transferts NTLike.";
+
+    private static bool IsImagePath(string path) => FogImageDefinition.IsValidPath(path)
+        && path.Trim('/') != "dev" && !path.Trim('/').StartsWith("dev/ntlike-", StringComparison.Ordinal);
+
+    /// <summary>Conserve le dossier des noms simples. Deux chemins tels que site/A et site-A doivent rester distincts.</summary>
+    private string Staging(string path)
+    {
+        var relative = path.Trim('/');
+        var name = FogImageDefinition.SuggestPath(relative);
+        if (name != relative || name.Length > 160)
+        {
+            var suffix = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(relative)));
+            name = name[..Math.Min(name.Length, 160)] + "." + suffix;
+        }
+
+        return $"{Root}/dev/ntlike-{name}";
+    }
 
     private static string Quote(string value) => FogDriverKit.ShellQuote(value);
 }

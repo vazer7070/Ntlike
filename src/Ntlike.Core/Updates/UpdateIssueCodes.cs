@@ -87,7 +87,7 @@ public static class UpdateIssueCodes
     /// <summary>Version de Windows de la source inconnue : rien n'est cherché (avertissement).</summary>
     public const string OnlineUnknownVersion = "NTL-UPD-026";
 
-    /// <summary>Plusieurs versions de Windows dans la source : une seule est servie (avertissement).</summary>
+    /// <summary>Les éditions sélectionnées demandent des recherches distinctes par version et architecture (erreur).</summary>
     public const string OnlineSeveralVersions = "NTL-UPD-027";
 
     /// <summary>Type non cherché, son image n'étant pas traitée (information).</summary>
@@ -98,4 +98,7 @@ public static class UpdateIssueCodes
 
     /// <summary>Mises à jour déjà contenues dans l'image ou déjà indiquées dans le preset (information).</summary>
     public const string OnlineAlreadyThere = "NTL-UPD-030";
+
+    /// <summary>Présence de la mise à jour non confirmée dans cette image (information).</summary>
+    public const string OnlineUnverified = "NTL-UPD-031";
 }

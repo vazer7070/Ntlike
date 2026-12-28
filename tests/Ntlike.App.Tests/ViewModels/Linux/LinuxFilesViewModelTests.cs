@@ -209,6 +209,99 @@ public sealed class LinuxFilesViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Collision_suffixes_are_included_in_the_replace_confirmation()
+    {
+        var target = Path.Combine(_folder, "a_b~2");
+        File.WriteAllText(target, "original");
+
+        var existing = new LinuxFileExtractor().FindExisting(["/a:b", "/a?b"], _folder);
+
+        Assert.Equal(["a_b~2"], existing);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Interrupted_extraction_preserves_the_original_and_removes_partial_output(bool cancel)
+    {
+        using var stop = new CancellationTokenSource();
+        using var root = new SingleFile(140000, () => new InterruptedStream(() =>
+        {
+            if (!cancel)
+            {
+                throw new IOException("Lecture interrompue.");
+            }
+
+            stop.Cancel();
+        }));
+        var target = Path.Combine(_folder, "motd");
+        File.WriteAllText(target, "original");
+
+        var error = Record.Exception(() => new LinuxFileExtractor().Extract(root, ["/motd"], _folder, null, stop.Token));
+
+        if (cancel)
+        {
+            Assert.IsAssignableFrom<OperationCanceledException>(error);
+        }
+        else
+        {
+            Assert.IsType<IOException>(error);
+        }
+
+        Assert.Equal("original", File.ReadAllText(target));
+        Assert.Equal([target], Directory.GetFiles(_folder));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void Wrong_size_does_not_publish_a_partial_file(int expected)
+    {
+        using var root = new SingleFile(expected, () => new MemoryStream([1, 2, 3]));
+
+        Assert.ThrowsAny<IOException>(() => new LinuxFileExtractor().Extract(root, ["/motd"], _folder, null, CancellationToken.None));
+
+        Assert.Empty(Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public void A_file_link_uses_the_size_of_the_target_and_replaces_the_confirmed_file()
+    {
+        using var root = new FakeLinuxRoot().File("/real", "bonjour").Link("/motd", "real").File("/empty");
+        var target = Path.Combine(_folder, "motd");
+        File.WriteAllText(target, "original");
+
+        var result = new LinuxFileExtractor().Extract(root, ["/motd", "/empty"], _folder, null, CancellationToken.None);
+
+        Assert.Equal(2, result.Copied);
+        Assert.Equal("bonjour", File.ReadAllText(target));
+        Assert.Equal(0, new FileInfo(Path.Combine(_folder, "empty")).Length);
+        Assert.Equal(2, Directory.GetFiles(_folder).Length);
+    }
+
+    private sealed class SingleFile(long size, Func<Stream> open) : LinuxRoot
+    {
+        protected override LinuxEntry? FindDirect(string path) => path == "/motd" ? new("motd", LinuxEntryType.File, size) : null;
+
+        protected override IReadOnlyList<LinuxEntry> ListDirect(string directory) => [];
+
+        protected override Stream OpenDirect(string path) => open();
+    }
+
+    private sealed class InterruptedStream(Action interrupt) : MemoryStream(new byte[140000])
+    {
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (Position > 0)
+            {
+                interrupt();
+            }
+
+            return base.Read(buffer, offset, count);
+        }
+    }
+
+    [Fact]
     public void Every_property_is_written() => UiThread.Run(async () =>
     {
         using var bench = new LinuxBench(withImage: false);

@@ -4,6 +4,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Linux.Planning;
 
@@ -33,6 +34,9 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
 
     /// <summary>Étapes de la fin de l'installation, pour les résultats qui sont un système installé (disque, image FOG).</summary>
     public IReadOnlyList<LinuxStep> InstallSteps { get; internal set; } = [];
+
+    /// <summary>Une ISO est à faire : le preset la produit, ou elle est demandée pour cette construction (<c>--iso</c>).</summary>
+    public bool HasIso => Options.Output.Iso.Enabled || !string.IsNullOrWhiteSpace(Common.Request.IsoOutputPath);
 
     /// <summary>Fichiers https téléchargés avant l'ouverture de l'image.</summary>
     public LinuxDownloads Downloads { get; } = new(common);
@@ -74,8 +78,32 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
     /// <summary>Secret en clair, à placer dans <see cref="LinuxStep.Secrets"/> ; null, avec une erreur du plan, s'il ne peut être résolu.</summary>
     public string? Secret(SecretValue? secret, string purpose, string path) => Common.ResolveSecret(secret, purpose, path);
 
-    /// <summary>Remplace les jetons d'un chemin de l'ordinateur (<c>{preset}</c>, <c>{workspace}</c>, <c>{output}</c>…).</summary>
-    public string HostPath(string path) => Common.ExpandTokens(path);
+    /// <summary>Contenu secret d'un fichier de l'ordinateur, en base64, à placer dans <see cref="LinuxStep.Secrets"/>.</summary>
+    /// <param name="content">Octets donnés à l'étape.</param>
+    /// <param name="path">Fichier dont ils sont le contenu exact ; null s'ils en sont calculés.</param>
+    public string SecretFile(byte[] content, string? path)
+    {
+        var text = Convert.ToBase64String(content);
+        (Common.Secrets as DeferredSecretResolver)?.AddFile(text, path);
+        return text;
+    }
+
+    /// <summary>Adresse qui peut contenir un mot de passe : un secret dans ce cas, telle quelle sinon.</summary>
+    internal string? SecretUrl(string? url, string purpose, string path) => HasUser(url) ? Secret(SecretValue.FromPlain(url!), purpose, path) : url;
+
+    /// <summary>L'adresse contient un compte (<c>http://compte:passe@proxy</c>).</summary>
+    internal static bool HasUser(string? url) => url is not null && url.Contains('@', StringComparison.Ordinal);
+
+    /// <summary>
+    /// Chemin absolu sur l'ordinateur : jetons remplacés (<c>{preset}</c>, <c>{workspace}</c>, <c>{output}</c>…), chemin relatif pris dans le dossier
+    /// du preset.
+    /// </summary>
+    public string HostPath(string path)
+    {
+        // Rien n'est monté pendant la planification d'une image Linux : {mount} reste tel quel.
+        var expanded = path.Contains("{mount}", StringComparison.OrdinalIgnoreCase) ? path.Trim() : Common.ExpandTokens(path.Trim());
+        return expanded.Length == 0 || WinPath.IsRooted(expanded) ? expanded : WinPath.Combine(Common.ExpandTokens("{preset}"), WinPath.Normalize(expanded));
+    }
 
     /// <summary>Planifie un module pour un système.</summary>
     internal IReadOnlyList<LinuxStep> PlanFor(LinuxTarget target, IEnumerable<LinuxModule> modules)

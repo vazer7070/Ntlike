@@ -204,6 +204,23 @@ public sealed class LinuxInstallExtraTests
         Assert.Contains("Jonction", issue.Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>Même règle pour l'image qui attend son premier démarrage : une installation manuelle y laisse les étapes de la fin d'installation.</summary>
+    [Fact]
+    public void Secrets_left_in_the_image_are_named()
+    {
+        static void Manual(Preset preset) => preset.Linux.Install.KeepManual = true;
+        Action<LinuxOptions> change = o =>
+        {
+            Account(o);
+            o.Scripts.Items.Add(new() { Name = "clé", Moment = LinuxScriptMoment.FirstBoot, Content = "echo", SecretArguments = Plain("valeur"), Arguments = "{secret}" });
+        };
+
+        // Une remarque par système installé ; le plan n'en garde qu'une.
+        var details = Issues(LinuxSamples.UbuntuServer(), change, also: Manual).Where(i => i.Code == "NTL-LFBT-001").Select(i => i.Detail).Distinct();
+        Assert.EndsWith(" : Script « clé »", Assert.Single(details), StringComparison.Ordinal);
+        Assert.All(EveryImage(), image => Assert.DoesNotContain(Issues(image, Account, also: Manual), i => i.Code == "NTL-LFBT-001"));
+    }
+
     private static List<ValidationIssue> Issues(LinuxImageInfo image, Action<LinuxOptions> change, IPlanInputs? inputs = null, Action<Preset>? also = null)
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };

@@ -321,6 +321,35 @@ public class FogHostsTests
     // ----- Importation -----
 
     [Fact]
+    public void Import_ChangingThePrefixRequiresANewCheck() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        var page = await LoadAsync(host, 0);
+        var file = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(file, "MAC\na4:bb:cc:01:02:03\n");
+            page.Hosts.ImportCommand.Execute(null);
+            var import = Assert.IsType<FogHostImportViewModel>(page.Hosts.Panel);
+            await import.LoadAsync(file);
+            Assert.Equal("a4bbcc010203", Assert.Single(import.Rows).Name);
+            import.MacNamePrefix = "A1";
+            Assert.False(import.CheckCommand.CanExecute(null));
+            Assert.Empty(import.Rows);
+            import.MacNamePrefix = "UC";
+            Assert.False(import.ImportCommand.CanExecute(null));
+            await import.CheckCommand.ExecuteAsync(null);
+            Assert.Equal("UCA4BBCC010203", Assert.Single(import.Rows).Name);
+            Assert.True(import.ImportCommand.CanExecute(null));
+            Assert.Empty(host.Site.Writes);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    });
+
+    [Fact]
     public void CsvFile_IsMappedCheckedThenImported() => UiThread.Run(async () =>
     {
         using var host = new FogHost();
