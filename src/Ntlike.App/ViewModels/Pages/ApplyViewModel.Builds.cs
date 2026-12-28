@@ -123,7 +123,7 @@ public sealed partial class ApplyViewModel
             (ModifyMediaInPlace, ServiceWinREPerEdition) = (journal.ModifiesSource, journal.WinREPerEdition);
             if (CreateRequest() is { } request)
             {
-                request.Timestamp = journal.PlanDate;
+                journal.Continue(request);
                 await ContinueAsync(title, journal, request);
             }
         });

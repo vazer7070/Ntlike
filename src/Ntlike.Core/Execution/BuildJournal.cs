@@ -239,6 +239,20 @@ public sealed class BuildJournal
     [JsonIgnore]
     public bool CanResume => State is BuildState.Running or BuildState.Failed or BuildState.Cancelled && Format <= CurrentFormat;
 
+    /// <summary>
+    /// Donne à une demande la date, l'identifiant et l'espace de travail de cette construction, pour en refaire le même plan même si le
+    /// dossier est écrit autrement.
+    /// </summary>
+    public void Continue(BuildRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        (request.Timestamp, request.BuildId) = (PlanDate, Id);
+        if (WinPath.HasDriveOrShare(Workspace) && WinPath.EqualsPath(new WorkspaceLayout(request.WorkspaceRoot).Root, Workspace))
+        {
+            request.WorkspaceRoot = Workspace;
+        }
+    }
+
     /// <summary>Images que l'exécution précédente n'a pas pu démonter.</summary>
     [JsonIgnore]
     internal IReadOnlyList<JournalScope> Left { get; private set; } = [];

@@ -25,6 +25,16 @@ public sealed class BuildIdentityTests
             .Select(i => i.Id).Distinct().Count());
     }
 
+    [Theory]
+    [InlineData(@"C:\NTLike", @"c:\ntlike", true)]
+    [InlineData(@"C:\NTLike", "C:/NTLike/./", true)]
+    [InlineData(@"C:\NTLike", @"C:\Autre\..\NTLike\", true)]
+    [InlineData(@"\\serveur\images", @"\\SERVEUR\Images", true)]
+    [InlineData("/srv/NTLike", "/srv/./NTLike", true)]
+    [InlineData("/srv/NTLike", "/srv/ntlike", false)]
+    public void The_same_folder_gives_the_same_identifier(string a, string b, bool isSame) =>
+        Assert.Equal(isSame, BuildIdentity.For("Poste", Date, new WorkspaceLayout(a).Root).Id == BuildIdentity.For("Poste", Date, new WorkspaceLayout(b).Root).Id);
+
     [Fact]
     public void Every_edition_receives_the_identity_just_before_its_unmount()
     {

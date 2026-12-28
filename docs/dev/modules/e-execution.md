@@ -550,7 +550,8 @@ inventaires, le point de reprise et le rapport.
   pas, même haché : la reprise ne voit donc pas qu'un mot de passe a changé. Une nouvelle `HostedAction` donne dans `Definition` ce qui
   change son effet (`StepFingerprint.Describe` écrit des réglages sans leurs secrets), dans `Reads` les fichiers de l'ordinateur qu'elle
   lit, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée. `PowerShellAction.Reads` fait de même pour un script.
-- **Reprise** (`BuildResume.AnalyzeAsync`) : le plan est refait à la date de la construction (`PlanDate`), comparé étape par étape, puis
+- **Reprise** (`BuildResume.AnalyzeAsync`) : le plan est refait avec la date, l'identifiant et l'espace de travail de la construction
+  (`BuildJournal.Continue`, quelle que soit la façon dont ce dossier est écrit), comparé étape par étape, puis
   confronté aux fichiers sources et à `dism /Get-MountedWimInfo`. L'image montée est gardée si elle est intacte (ou remontable) et si
   l'étape coupée peut être recommencée sur place : fichiers, registre, `reg`, enregistrement. Sinon, l'image est démontée sans
   enregistrer et refaite depuis le montage, ou depuis le point de reprise. Une image perdue pendant son enregistrement n'est pas crue :

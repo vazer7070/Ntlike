@@ -113,8 +113,8 @@ internal sealed class BuildCommand(
             OnlineUpdates = settings.OnlineUpdates(online),
             DriverPacks = online,
 
-            // Même date, même construction ; mais une interrompue dont les images restent montées attend toujours d'être abandonnée.
-            Timestamp = (stopped ?? (earlier is { State: BuildState.Running, OpenScopes.Count: > 0 } && !settings.ResumeInOpenScopes ? null : earlier))?.PlanDate,
+            // Une interrompue dont les images restent montées attend toujours d'être abandonnée.
+            Continued = stopped ?? (earlier is { State: BuildState.Running, OpenScopes.Count: > 0 } && !settings.ResumeInOpenScopes ? null : earlier),
         };
         var prepared = await preparer.PrepareAsync(settings, options, errors.ForPrompts(console), console.WriteNote, cancellationToken).ConfigureAwait(false);
         foreach (var note in prepared.Notes)

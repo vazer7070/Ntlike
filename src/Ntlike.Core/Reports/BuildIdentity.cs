@@ -28,11 +28,11 @@ public sealed record BuildIdentity(string Id, string PresetName, DateTimeOffset 
     /// <summary>Valeurs de <see cref="RegistryKey"/>, toutes en REG_SZ ; <see cref="DateValue"/> est au format ISO 8601.</summary>
     public const string IdValue = "Id", PresetValue = "Preset", DateValue = "Date", VersionValue = "Version";
 
-    /// <summary>Identité d'un plan : la même date et le même espace de travail donnent le même identifiant.</summary>
+    /// <summary>Identité d'un plan : la même date et le même espace de travail (sans distinguer les majuscules sous Windows) donnent le même identifiant.</summary>
     public static BuildIdentity For(string presetName, DateTimeOffset date, string workspace)
     {
         ArgumentNullException.ThrowIfNull(presetName);
-        var seed = string.Create(CultureInfo.InvariantCulture, $"{date.UtcTicks}\n{workspace}");
+        var seed = string.Create(CultureInfo.InvariantCulture, $"{date.UtcTicks}\n{(WinPath.HasDriveOrShare(workspace) ? workspace.ToUpperInvariant() : workspace)}");
         var stamp = date.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         return new BuildIdentity($"{stamp}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(seed)))[..6]}", presetName, date, NtlikeVersion.Current);
     }

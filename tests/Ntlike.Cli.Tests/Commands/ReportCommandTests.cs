@@ -64,6 +64,38 @@ public sealed class ReportCommandTests : IDisposable
         Assert.Contains("Aucune construction à reprendre", nothing.Errors);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_workspace_may_be_typed_another_way(bool hasOldIdentifier)
+    {
+        Interrupt("Poste");
+        if (hasOldIdentifier)
+        {
+            // Écrit par une version qui distinguait les majuscules.
+            var file = JournalFile();
+            var journal = Journal();
+            var id = (string)journal["id"]!;
+            journal["id"] = id[..^6] + "ABCDEF";
+            _host.Files.Files.Keys.Where(f => f.Contains(id, StringComparison.Ordinal)).ToList().ForEach(f => _host.Files.Files.Remove(f));
+            _host.Files.Files[file.Replace(id, id[..^6] + "ABCDEF", StringComparison.Ordinal)] = journal.ToJsonString();
+        }
+
+        var before = (string)Journal()["id"]!;
+
+        var resumed = Build("Poste", "--resume", "--workspace", @"c:\ntlike");
+
+        Assert.Equal(ExitCodes.Success, resumed.ExitCode);
+        if (!hasOldIdentifier)
+        {
+            // L'identifiant changé ici à la main est aussi dans l'étape qui l'écrit dans l'image.
+            Assert.DoesNotContain("Étape modifiée", resumed.Output + resumed.Errors, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(["succeeded"], States());
+        Assert.Equal(before, (string)List()[0]!["id"]!);
+    }
+
     [Fact]
     public void Starting_at_a_step_continues_the_report_of_the_same_build()
     {
