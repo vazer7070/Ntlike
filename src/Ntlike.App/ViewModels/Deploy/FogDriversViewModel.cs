@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
@@ -12,6 +14,7 @@ using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -97,6 +100,37 @@ public sealed partial class FogDriverModelRow : ObservableObject
             _changed();
         }
     }
+}
+
+/// <summary>Modèle du parc et ses pilotes.</summary>
+public sealed class FogFleetRow(FogFleetModel model)
+{
+    internal FogFleetModel Model { get; } = model;
+
+    public string Name => Model.Name;
+
+    public int Count => Model.Hosts.Count;
+
+    public string State => Model.Text;
+
+    public IssueSeverity? Severity => Model.State switch
+    {
+        FogDriversState.Complete => null,
+        FogDriversState.NotChecked => IssueSeverity.Info,
+        FogDriversState.Incomplete when Model.Coverage is not { Missing.Count: > 0 } => IssueSeverity.Info,
+        _ => IssueSeverity.Warning,
+    };
+
+    public string? Glyph => Severity is { } severity ? IssueLine.GlyphFor(severity) : null;
+
+    /// <summary>Postes de ce modèle.</summary>
+    public string Hosts => string.Join(", ", Model.Hosts.Select(h => h.Name));
+
+    /// <summary>Périphériques sans pilote et leur identifiant (infobulle).</summary>
+    public string? Details => Model.Coverage is { Missing.Count: > 0 } coverage ? string.Join("\n", coverage.Missing.Take(12).Select(d => $"{d.Device.DisplayName} : {d.Device.MainId}")) : null;
+
+    /// <summary>Aucune entrée du preset ne le désigne.</summary>
+    public bool CanAdd => Model.State == FogDriversState.NoEntry;
 }
 
 /// <summary>Section « Pilotes » : pilotes choisis au déploiement d'après le modèle du poste, et accès SSH qui les envoie.</summary>
@@ -237,6 +271,57 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
     /// <summary>Accès SSH au serveur.</summary>
     public FogSshAccessViewModel Ssh { get; }
 
+    // ----- Parc -----
+
+    /// <summary>Modèles du serveur, du matériel importé et du preset, les plus incomplets d'abord.</summary>
+    public ObservableCollection<FogFleetRow> Fleet { get; } = [];
+
+    /// <summary>« 12 postes sans inventaire », ou null.</summary>
+    [ObservableProperty]
+    private string? _fleetNote;
+
+    private bool CanCompare => Operation.IsIdle && Connection.Client is not null;
+
+    /// <summary>Compare les postes du serveur aux pilotes par modèle.</summary>
+    [RelayCommand(CanExecute = nameof(CanCompare))]
+    private async Task CompareFleetAsync()
+    {
+        if (Connection.Client is not { } client)
+        {
+            return;
+        }
+
+        IReadOnlyList<FogFleetModel> models = [];
+        IReadOnlyList<FogFleetHost> hosts = [];
+        if (await Operation.RunAsync("Comparaison du parc", async (_, token) =>
+        {
+            hosts = await FogFleet.ReadAsync(client, token);
+            var service = Context.Services.GetRequiredService<DriverCoverageService>();
+            var basis = await service.ReadAsync(token);
+            models = await Task.Run(() => FogFleet.Compare(hosts, basis.Preset.Deployment.Fog.ModelDrivers.Models, basis.Request, basis.Expand, service.Inputs, token), token);
+        }))
+        {
+            Fleet.Clear();
+            foreach (var model in models)
+            {
+                Fleet.Add(new FogFleetRow(model));
+            }
+
+            var unknown = hosts.Count(h => h.Names.Count == 0);
+            FleetNote = unknown == 0 ? null : IntegrationText.Count(unknown, "poste") + " sans inventaire";
+        }
+    }
+
+    /// <summary>Ajoute une entrée pour un modèle du parc.</summary>
+    [RelayCommand]
+    private void AddFleetModel(FogFleetRow? row)
+    {
+        if (row is not null)
+        {
+            AddModel(row.Model.Hosts.FirstOrDefault()?.Names.FirstOrDefault() ?? row.Name);
+        }
+    }
+
     // ----- Envoi -----
 
     private bool CanSend => Operation.IsIdle;
@@ -292,7 +377,10 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
     public override void OnConnectionChanged()
     {
         _serverModels = [];
+        Fleet.Clear();
+        FleetNote = null;
         RefreshKnownModels();
+        RefreshCommands();
         base.OnConnectionChanged();
     }
 
@@ -316,7 +404,11 @@ public sealed partial class FogDriversViewModel : FogSectionViewModel
     /// <summary>Titre de l'onglet : une image Linux n'y règle que l'accès SSH.</summary>
     public string Title => IsLinux ? "SSH" : "Pilotes";
 
-    protected override void RefreshCommands() => SendCommand.NotifyCanExecuteChanged();
+    protected override void RefreshCommands()
+    {
+        SendCommand.NotifyCanExecuteChanged();
+        CompareFleetCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>Modèles relevés par l'inventaire des postes. Lecture facultative : un refus laisse la liste vide.</summary>
     private async Task ReadServerModelsAsync()

@@ -11,6 +11,7 @@ using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Planning;
@@ -47,6 +48,7 @@ public sealed class TestHost : IDisposable
         services.AddSingleton(new FileDownloader(new HttpClient(UpdateCatalog, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
         services.AddSingleton<IDriverPackCatalog>(DriverPacks);
         services.AddSingleton<IComputerIdentityReader>(DriverPacks);
+        services.AddSingleton<IHardwareCollector>(Hardware);
         services.AddSingleton<FakeFogSite>();
         services.AddSingleton<FogConnector, FakeFogConnector>();
         services.AddSingleton<FogSystemAccess, FakeFogAccess>();
@@ -76,6 +78,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>Catalogues des constructeurs et identité de l'ordinateur.</summary>
     public FakeDriverPackCatalog DriverPacks { get; } = new();
+
+    /// <summary>Matériel relevé sur cet ordinateur.</summary>
+    public FakeHardwareCollector Hardware { get; } = new();
 
     /// <summary>Système des constructions Linux.</summary>
     public FakeLinuxManager Linux { get; } = new();

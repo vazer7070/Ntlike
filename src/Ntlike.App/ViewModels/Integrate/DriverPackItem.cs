@@ -91,6 +91,13 @@ public sealed class DriverPackItem : ObservableObject
         set => Write(Model.Latest, value, v => Model.Latest = v, nameof(Latest));
     }
 
+    /// <summary>Seuls les pilotes utiles au matériel importé sont ajoutés.</summary>
+    public bool OnlyForHardware
+    {
+        get => Model.OnlyForHardware;
+        set => Write(Model.OnlyForHardware, value, v => Model.OnlyForHardware = v, nameof(OnlyForHardware));
+    }
+
     public bool NeedsAttention => AttentionSeverity >= IssueSeverity.Warning;
 
     public IssueSeverity? AttentionSeverity => Issues.Highest;

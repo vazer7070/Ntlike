@@ -27,6 +27,9 @@ public sealed class FakeImageInventory : IImageInventory
 
     public List<ImageDriverInfo> Drivers { get; } = new();
 
+    /// <summary>Base des pilotes de l'image ; null = aucune.</summary>
+    public Core.Drivers.DriverDatabase? DriverDatabase { get; set; }
+
     /// <summary>Liens entre les éléments ; les services sont ceux de <see cref="Services"/>.</summary>
     public ImageDependencyFacts Dependencies { get; set; } = new();
 
@@ -85,6 +88,9 @@ public sealed class FakeImageInventory : IImageInventory
 
         return other;
     }
+
+    public Task<Core.Drivers.DriverDatabase?> ReadDriverDatabaseAsync(string imageRoot, CancellationToken cancellationToken = default) =>
+        Run($"ReadDriverDatabase {imageRoot}", cancellationToken, () => DriverDatabase);
 
     public Task<IReadOnlyList<ImageServiceInfo>> GetServicesAsync(string imageRoot, CancellationToken cancellationToken = default) =>
         Run($"GetServices {imageRoot}", cancellationToken, () => (IReadOnlyList<ImageServiceInfo>)Services.ToList());

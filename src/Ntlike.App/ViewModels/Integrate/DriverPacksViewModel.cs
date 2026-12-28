@@ -33,14 +33,17 @@ public sealed partial class DriverPacksViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
     private DriverPackItem? _selectedItem;
 
-    public DriverPacksViewModel(ProjectSession session, DriverPackSearchViewModel search, DriverPackDownloader downloader, PresetSectionValidator validator, ActivityLog log)
+    public DriverPacksViewModel(ProjectSession session, DriverPackSearchViewModel search, DriverPackDownloader downloader, PresetSectionValidator validator, DriverShelfViewModel shelf, ActivityLog log)
     {
         ArgumentNullException.ThrowIfNull(search);
+        ArgumentNullException.ThrowIfNull(shelf);
         _session = session;
         _downloader = downloader;
         _validator = validator;
         _log = log;
         Search = search;
+        Shelf = shelf;
+        shelf.Deleted += (_, _) => ReadStore();
         search.IsMultiple = true;
         search.FreeChosen = AddFree;
         search.Shown += (_, _) => OnListChanged();
@@ -50,6 +53,9 @@ public sealed partial class DriverPacksViewModel : ObservableObject
     }
 
     public DriverPackSearchViewModel Search { get; }
+
+    /// <summary>Packs gardés sur le disque.</summary>
+    public DriverShelfViewModel Shelf { get; }
 
     /// <summary>Packs du preset.</summary>
     public ObservableCollection<DriverPackItem> Items { get; } = [];
@@ -101,6 +107,7 @@ public sealed partial class DriverPacksViewModel : ObservableObject
         {
             _ = Search.ActivateAsync();
             ReadStore();
+            _ = Shelf.ReadAsync();
         }
     }
 
@@ -191,6 +198,7 @@ public sealed partial class DriverPacksViewModel : ObservableObject
             {
                 _log.Success($"Pack de pilotes prêt : {pack.FullName}.");
                 ReadStore();
+                _ = Shelf.ReadAsync();
             });
             SyncDownloads();
         }

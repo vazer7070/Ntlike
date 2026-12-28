@@ -1,0 +1,41 @@
+<UserControl x:Class="Ntlike.Gui.Views.Integrate.DriverShelfView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <!-- Packs gardés sur le disque (DataContext : DriverShelfViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="IntegrateStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Expander Header="{Binding Header}" Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}}">
+    <StackPanel Margin="0,6,0,0">
+      <DataGrid MaxHeight="190" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True" infra:SelectionScroll.IsEnabled="True"
+                AutomationProperties.Name="Packs sur le disque">
+        <DataGrid.InputBindings>
+          <KeyBinding Key="Delete" Command="{Binding DeleteCommand}" />
+        </DataGrid.InputBindings>
+        <DataGrid.RowStyle>
+          <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Setter Property="ToolTip" Value="{Binding Details}" />
+          </Style>
+        </DataGrid.RowStyle>
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Pack" Width="2*" MinWidth="150" Binding="{Binding Name, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+          <DataGridTextColumn Header="Système" Width="1.2*" MinWidth="110" Binding="{Binding System, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+          <DataGridTextColumn Header="Révision" Width="88" Binding="{Binding Revision, Mode=OneWay}" SortMemberPath="Pack.Pack.Date" ElementStyle="{StaticResource ListCell}" />
+          <DataGridTextColumn Header="Taille" Width="76" Binding="{Binding Size, Mode=OneWay}" SortMemberPath="Pack.SizeBytes" ElementStyle="{StaticResource ListRightCell}" />
+          <DataGridTextColumn Header="Dernier usage" Width="104" Binding="{Binding LastUsed, Mode=OneWay}" SortMemberPath="Pack.LastUsed" ElementStyle="{StaticResource ListCell}" />
+          <DataGridTextColumn Header="État" Width="86" Binding="{Binding State, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+        </DataGrid.Columns>
+      </DataGrid>
+      <WrapPanel Margin="0,8,0,0">
+        <Button Content="Supprimer" Margin="0,0,8,0" Command="{Binding DeleteCommand}" />
+        <Button Content="Supprimer les anciennes révisions" Margin="0,0,8,0" Command="{Binding DeleteOldCommand}" />
+        <Button Content="Supprimer les inutilisés" Command="{Binding DeleteUnusedCommand}" ToolTip="Ni le preset ouvert ni les presets récents ne les demandent" />
+      </WrapPanel>
+    </StackPanel>
+  </Expander>
+</UserControl>

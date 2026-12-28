@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Drivers.Signing;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -44,7 +45,8 @@ public sealed record DriverSourceRequest(string Name, string? Path, bool Recurse
 
 /// <summary>Fichier INF lu dans une source.</summary>
 /// <param name="Folder">Sous-dossier de la source qui le contient (vide à la racine).</param>
-public sealed record AnalyzedDriver(DriverSourceRequest Source, InfDriverInfo Info, string Folder);
+/// <param name="Signature">Signature de son catalogue.</param>
+public sealed record AnalyzedDriver(DriverSourceRequest Source, InfDriverInfo Info, string Folder, DriverSignature Signature);
 
 /// <summary>Résultat de l'analyse des sources.</summary>
 /// <param name="Total">Nombre de fichiers .inf trouvés, y compris ceux qui n'ont pas été lus.</param>
@@ -102,6 +104,7 @@ public static class DriverSourceAnalyzer
         }
 
         var drivers = new List<AnalyzedDriver>();
+        var signatures = new DriverSignatureReader(inputs);
         foreach (var (source, path) in files.Take(maxFiles))
         {
             if (cancellationToken.IsCancellationRequested)
@@ -109,7 +112,8 @@ public static class DriverSourceAnalyzer
                 break;
             }
 
-            drivers.Add(new AnalyzedDriver(source, DriverScanner.ReadInf(inputs, path), RelativeFolder(source.Path!, path)));
+            var info = DriverScanner.ReadInf(inputs, path);
+            drivers.Add(new AnalyzedDriver(source, info, RelativeFolder(source.Path!, path), signatures.Read(info)));
             if (drivers.Count % 20 == 0 || drivers.Count == files.Count)
             {
                 progress?.Report((drivers.Count, Math.Min(files.Count, maxFiles)));

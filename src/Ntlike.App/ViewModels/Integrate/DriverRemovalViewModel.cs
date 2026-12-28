@@ -3,7 +3,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Components;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
@@ -28,14 +30,16 @@ public sealed partial class DriverRemovalViewModel : ObservableObject
 
     private readonly ProjectSession _session;
     private readonly IDialogService _dialogs;
+    private readonly RemovalCatalogs _removals;
     private readonly Action _changed;
 
     /// <param name="inbox">Vrai pour les pilotes fournis avec Windows.</param>
     /// <param name="changed">Appelé après chaque modification du preset.</param>
-    public DriverRemovalViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, BusyService busy, ActivityLog log, bool inbox, Action changed)
+    public DriverRemovalViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, BusyService busy, ActivityLog log, RemovalCatalogs removals, bool inbox, Action changed)
     {
         _session = session;
         _dialogs = dialogs;
+        _removals = removals;
         _changed = changed;
         IsInbox = inbox;
         List = new ContentListViewModel(Apply, "Toutes les classes")
@@ -220,9 +224,20 @@ public sealed partial class DriverRemovalViewModel : ObservableObject
 
     private void SetChoices(IEnumerable<ContentRow> rows)
     {
+        // Même résultat que le plan : le niveau ou une fonction protégée peut garder un pilote que le preset retire.
+        var outcome = new RemovalOutcome(_session.Preset, _removals.Bundles);
+        var list = IsInbox ? RemovalList.InboxDrivers : RemovalList.Drivers;
         foreach (var row in rows)
         {
             var hit = PatternEditing.Find(Current, row.Names);
+            var verdict = hit.State != PatternState.Matched ? default
+                : outcome.Apply(new RemovalVerdict(RemovalState.Removed, hit.Pattern), new RemovalTarget([row.Names[0]], [RemovalListEditor.Unit(row.Names[0], [.. row.Names])]), list);
+            if (verdict.Reason is { } reason)
+            {
+                (row.Choice, row.ChoiceText, row.ChoiceDetail, row.Warning) = (RowChoice.Kept, reason, hit.Pattern, null);
+                continue;
+            }
+
             row.Choice = hit.State switch
             {
                 PatternState.Matched => RowChoice.Removed,

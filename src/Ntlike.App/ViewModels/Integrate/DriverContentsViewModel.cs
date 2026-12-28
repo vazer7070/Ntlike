@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Drivers.Signing;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -30,6 +31,7 @@ public sealed record DriverLine(
     string ClassLabel,
     string? Provider,
     string? Version,
+    string Signature,
     DateOnly? Date,
     string Architectures,
     string Status,
@@ -219,12 +221,13 @@ public sealed partial class DriverContentsViewModel : ObservableObject
         var info = driver.Info;
         var architectures = string.Join(", ", info.Architectures.Select(a => IntegrationText.Architecture(a)).OfType<string>());
         var supported = info.SupportsArchitecture(architecture);
+        var signature = driver.Signature;
         var (status, severity) = info switch
         {
             { IsReadable: false } => ("Illisible", IssueSeverity.Warning),
             _ when supported == false && skipMismatch => ("Ignoré", IssueSeverity.Info),
             _ when supported == false => ($"Incompatible avec {IntegrationText.Architecture(architecture)}", IssueSeverity.Warning),
-            { CatalogFiles.Count: 0 } => ("Non signé", IssueSeverity.Warning),
+            _ when !signature.IsValid => (signature.Kind == DriverSignatureKind.Broken ? "Signature abîmée" : "Non signé", IssueSeverity.Warning),
             _ when supported is null => ("Architecture non déclarée", IssueSeverity.Info),
             _ => (string.Empty, (IssueSeverity?)null),
         };
@@ -236,17 +239,22 @@ public sealed partial class DriverContentsViewModel : ObservableObject
             classLabel,
             info.Provider,
             info.DriverVersion,
+            info.IsReadable ? signature.Text : string.Empty,
             DriverSourceAnalyzer.ParseDate(info.DriverDate),
             architectures,
             status,
             severity,
             supported == false && skipMismatch,
-            string.Join("\n", info.Problems.Select(IntegrationText.Capitalize).Prepend(info.Path)));
+            string.Join("\n", info.Problems.Select(IntegrationText.Capitalize).Prepend(info.Path).Concat(SignatureLines(signature))));
         return line with
         {
-            SearchKey = ChecklistViewModel.Fold(string.Join(' ', line.FileName, line.Folder, line.Source, classLabel, info.Class, line.Provider, line.Version, architectures, status)),
+            SearchKey = ChecklistViewModel.Fold(string.Join(' ', line.FileName, line.Folder, line.Source, classLabel, info.Class, line.Provider, line.Version, architectures, status, line.Signature, signature.Signer)),
         };
     }
+
+    /// <summary>Signataire, défaut de la signature et ce que Windows en fait.</summary>
+    private static IEnumerable<string> SignatureLines(DriverSignature signature) =>
+        new[] { signature.Signer is { } signer ? "Signé par " + signer : null, signature.Reason is { } reason ? IntegrationText.Capitalize(reason) : null, signature.IsTrusted == false ? "Chaîne de confiance refusée par Windows." : null, signature.SecureBootEffect }.OfType<string>();
 
     private void ApplyFilter()
     {

@@ -23,6 +23,9 @@
               <Button Content="Exporter les pilotes de ce PC…" Margin="0,0,8,4" Command="{Binding ExportHostDriversCommand}" />
               <Button Content="Annuler l'export" Margin="0,0,8,4" Command="{Binding ExportHostDriversCancelCommand}"
                       Visibility="{Binding ExportHostDriversCommand.IsRunning, Converter={StaticResource BoolToVisibility}}" />
+              <CheckBox Content="Utilisés seulement" Margin="0,0,16,4" VerticalAlignment="Center" IsChecked="{Binding ExportsOnlyUsed}" ToolTip="Sans les pilotes dont le matériel de ce PC ne se sert pas" />
+              <Button Content="Exporter ceux de l'image…" Margin="0,0,8,4" Command="{Binding ExportImageDriversCommand}"
+                      Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
               <Button Content="Retirer" Margin="0,0,0,4" Command="{Binding RemoveCommand}" />
             </WrapPanel>
           </DockPanel>
@@ -66,6 +69,7 @@
               <TextBlock Grid.Row="1" Text="Libellé" Style="{StaticResource FieldLabel}" Margin="0,16,12,0" />
               <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
                 <TextBox Width="280" Margin="0,0,24,0" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Libellé" />
+                <CheckBox Content="Seulement pour le matériel importé" Margin="0,0,24,0" VerticalAlignment="Center" IsChecked="{Binding OnlyForHardware}" />
                 <CheckBox Content="Sous-dossiers" VerticalAlignment="Center" IsChecked="{Binding Recurse}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisibility}}" />
               </WrapPanel>
               <TextBlock Grid.Row="2" Text="Images" Style="{StaticResource FieldLabel}" Margin="0,10,12,0" />
@@ -78,6 +82,7 @@
           <StackPanel Margin="0,8,0,0">
             <WrapPanel>
               <CheckBox Content="Ignorer les pilotes d'une autre architecture" Margin="0,2,24,2" IsChecked="{Binding SkipArchitectureMismatch}" />
+              <CheckBox Content="Garder le meilleur de chaque doublon" Margin="0,2,24,2" IsChecked="{Binding SkipDuplicates}" ToolTip="Même .inf dans plusieurs sources, ou versions plus anciennes" />
               <CheckBox Content="Accepter les pilotes non signés (/ForceUnsigned)" Margin="0,2" IsChecked="{Binding ForceUnsigned}" />
             </WrapPanel>
             <TextBlock Text="{Binding ForceUnsignedNotice}" Style="{StaticResource WarningText}" Margin="0,2,0,0"
@@ -86,7 +91,10 @@
         </integrate:FillPanel>
       </ScrollViewer>
     </TabItem>
-    <TabItem Header="Par modèle" IsSelected="{Binding Packs.IsSelected, Mode=OneWayToSource}">
+    <TabItem Header="Matériel" IsSelected="{Binding Hardware.IsSelected, Mode=TwoWay}">
+      <ContentControl Content="{Binding Hardware}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="Par modèle" IsSelected="{Binding Packs.IsSelected, Mode=TwoWay}">
       <ContentControl Content="{Binding Packs}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
     <TabItem Header="Contenu">
