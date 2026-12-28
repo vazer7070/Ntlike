@@ -1,5 +1,6 @@
 using System.Net;
 using Ntlike.Core.Linux.Devices;
+using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Security;
@@ -103,6 +104,25 @@ public sealed class LinuxFirewallTests
 
         linux.Security.Firewall.BlockOutgoing = false;
         Assert.Empty(LinuxFirewallNeeds.Closed(preset, null));
+    }
+
+    /// <summary>FreeIPA et LDAP ont leurs ports ; un serveur LDAP peut avoir le sien.</summary>
+    [Theory]
+    [InlineData(LinuxDirectory.FreeIpa, "", "domaine : exemple.test, 80/tcp|domaine : exemple.test, 88/tcp|domaine : exemple.test, 389/tcp|domaine : exemple.test, 443/tcp|domaine : exemple.test, 464/tcp")]
+    [InlineData(LinuxDirectory.Ldap, "", "annuaire : exemple.test, 389/tcp")]
+    [InlineData(LinuxDirectory.Ldap, "ldaps://a.exemple b.exemple:3389", "annuaire : a.exemple, 636/tcp|annuaire : b.exemple, 3389/tcp")]
+    public void Each_directory_has_its_ports(LinuxDirectory directory, string servers, string expected)
+    {
+        var preset = new Preset { System = PresetSystem.Linux };
+        var domain = preset.Linux.Domain;
+        preset.Linux.Security.Firewall = new() { Enabled = true, BlockOutgoing = true };
+        (domain.Enabled, domain.Directory, domain.Domain) = (true, directory, "exemple.test");
+        domain.Ldap.Servers.AddRange(servers.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(expected.Split('|').Prepend("DNS : 53/udp"), LinuxFirewallNeeds.Closed(preset, null).Select(n => n.ToString()));
+
+        (domain.Ldap.SignIn, domain.Ldap.KerberosServer) = (LinuxLdapSignIn.Kerberos, "kdc.exemple");
+        var closed = LinuxFirewallNeeds.Closed(preset, null).Select(n => n.ToString()).ToList();
+        Assert.Equal(directory == LinuxDirectory.Ldap, closed.Contains("domaine : kdc.exemple, 88/tcp"));
     }
 
     /// <summary>nftables : la chaîne de sortie n'existe que si elle sert.</summary>

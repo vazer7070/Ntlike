@@ -72,7 +72,11 @@ public sealed partial class LinuxDomainModule
         var secrets = new Dictionary<string, string>();
         if (!string.IsNullOrWhiteSpace(domain.Account) && domain.Password is { IsEmpty: false })
         {
-            secrets["PASSWORD"] = Password(context, domain);
+            var password = secrets["PASSWORD"] = Password(context, domain);
+            if (password.Length > 0 && (char.IsWhiteSpace(password[0]) || char.IsWhiteSpace(password[^1])))
+            {
+                context.Common.Warn("NTL-LDOM-009", "Mot de passe de lecture bordé d'une espace : SSSD la retire de son fichier.", Root + ".password");
+            }
         }
 
         var name = LinuxLdapDirectory.Name(domain);
@@ -197,7 +201,7 @@ public sealed partial class LinuxDomainModule
             context.Common.Warn("NTL-LDOM-006", $"Clés de l'ordinateur {hosts[0]}, mais nom choisi : {computer}", "linux.identity.hostName");
         }
 
-        return new Dictionary<string, string> { ["KEYTAB"] = Convert.ToBase64String(bytes) };
+        return new Dictionary<string, string> { ["KEYTAB"] = context.SecretFile(bytes, path) };
     }
 
     private static List<string> DirectoryLines(LinuxDomainOptions options, string first)
@@ -266,6 +270,12 @@ public sealed partial class LinuxDomainModule
             {
                 context.Error("NTL-LDOM-127", PresetPath.Index(Path + ".servers", i), $"Serveur LDAP invalide : « {ShortText.Cut(ldap.Servers[i], 60)} »", "Formes acceptées : serveur, ldap://serveur, ldaps://serveur:port.");
             }
+        }
+
+        if (ldap.SignIn == LinuxLdapSignIn.Kerberos && ldap.KerberosServer?.Trim() is { Length: > 0 } server
+            && LinuxLdapServer.Parse(server.Contains("//", StringComparison.Ordinal) ? null : server) is null)
+        {
+            context.Error("NTL-LDOM-127", Path + ".kerberosServer", $"Serveur Kerberos invalide : « {ShortText.Cut(server, 60)} »", "Formes acceptées : serveur, serveur:port.");
         }
 
         if (LinuxLdapDirectory.IsClear(domain))

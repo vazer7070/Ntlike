@@ -14,6 +14,7 @@ internal sealed class LinuxDomainRuleCases : IRuleCaseSource
 
     public IReadOnlyDictionary<string, RuleCase> Cases { get; } = new Dictionary<string, RuleCase>
     {
+        ["LDOM-101 LDAP sans serveur"] = LinuxRuleCase.Of("NTL-LDOM-101", Error, "domain.domain", l => { (Ldap(l).Domain, l.Domain.Ldap.SearchBase) = ("", "o=exemple"); l.Domain.Ldap.Servers.Clear(); }),
         ["LDOM-101 sans domaine"] = LinuxRuleCase.Of("NTL-LDOM-101", Error, "domain.domain", l => Join(l).Domain = " "),
         ["LDOM-102 nom"] = LinuxRuleCase.Of("NTL-LDOM-102", Error, "domain.domain", l => Join(l).Domain = "exemple local"),
         ["LDOM-102 contrôleur"] = LinuxRuleCase.Of("NTL-LDOM-102", Error, "domain.server", l => Join(l).Server = "dc 1"),
@@ -29,6 +30,7 @@ internal sealed class LinuxDomainRuleCases : IRuleCaseSource
         ["LDOM-111 compte réinitialisé"] = LinuxRuleCase.Of("NTL-LDOM-111", Info, "domain.password", l => (Join(l).Method, l.Domain.Password) = (LinuxDomainMethod.OneTimePassword, null)),
         ["LDOM-112 clés"] = LinuxRuleCase.Of("NTL-LDOM-112", Error, "domain.keytabFile", l => Join(l).Method = LinuxDomainMethod.Keytab),
         ["LDOM-113 sans système"] = LinuxRuleCase.Of("NTL-LDOM-113", Warning, "domain.when", l => Join(l).When = LinuxDomainTime.Build, LinuxSamples.DebianInstaller()),
+        ["LDOM-113 clés de FreeIPA"] = LinuxRuleCase.Of("NTL-LDOM-113", Warning, "domain.when", l => (Ipa(l).Method, l.Domain.KeytabFile, l.Domain.When) = (LinuxDomainMethod.Keytab, "/cles/poste.keytab", LinuxDomainTime.Build), LinuxSamples.DebianInstaller()),
         ["LDOM-113 sans installeur"] = LinuxRuleCase.Of("NTL-LDOM-113", Warning, "domain.when", l => Join(l).When = LinuxDomainTime.Install, Disk),
         ["LDOM-114 groupe"] = LinuxRuleCase.Of("NTL-LDOM-114", Error, "domain.allow[0]", l => Join(l).Allow.Add("@")),
         ["LDOM-114 administrateur"] = LinuxRuleCase.Of("NTL-LDOM-114", Error, "domain.administrators[0]", l => Join(l).Administrators.Add("a:b")),
@@ -48,6 +50,7 @@ internal sealed class LinuxDomainRuleCases : IRuleCaseSource
         ["LDOM-125 openSUSE"] = LinuxRuleCase.Of("NTL-LDOM-125", Warning, "domain.directory", l => Ipa(l), LinuxSamples.Leap16()),
         ["LDOM-126 base"] = LinuxRuleCase.Of("NTL-LDOM-126", Error, "domain.ldap.searchBase", l => Ldap(l).Ldap.SearchBase = "exemple"),
         ["LDOM-127 serveur"] = LinuxRuleCase.Of("NTL-LDOM-127", Error, "domain.ldap.servers[0]", l => Ldap(l).Ldap.Servers[0] = "http://ldap1"),
+        ["LDOM-127 serveur Kerberos"] = LinuxRuleCase.Of("NTL-LDOM-127", Error, "domain.ldap.kerberosServer", l => (Ldap(l).Ldap.SignIn, l.Domain.Ldap.KerberosServer) = (LinuxLdapSignIn.Kerberos, "kdc 1")),
         ["LDOM-128 en clair"] = LinuxRuleCase.Of("NTL-LDOM-128", Warning, "domain.ldap.startTls", l => Ldap(l).Ldap.StartTls = false),
         ["LDOM-129 certificat"] = LinuxRuleCase.Of("NTL-LDOM-129", Warning, "domain.ldap.verifyCertificate", l => Ldap(l).Ldap.VerifyCertificate = false),
         ["LDOM-130 sans mot de passe"] = LinuxRuleCase.Of("NTL-LDOM-130", Warning, "domain.password", l => Ldap(l).Password = null),

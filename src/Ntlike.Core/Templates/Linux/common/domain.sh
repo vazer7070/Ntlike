@@ -25,7 +25,7 @@ ntl_domain() {
         esac
     done
     # FreeIPA donne lui-même son domaine Kerberos.
-    [ -n "${NTL_DOM[realm]:-}" ] || ntl_domain_is directory freeIpa || NTL_DOM[realm]=${NTL_DOM[domain]^^}
+    [ -n "${NTL_DOM[realm]:-}" ] || ntl_domain_is directory freeIpa || [ -z "${NTL_DOM[domain]:-}" ] || NTL_DOM[realm]=${NTL_DOM[domain]^^}
 }
 
 ntl_domain_is() { [ "${NTL_DOM[$1]:-}" = "${2:-1}" ]; }
@@ -89,7 +89,7 @@ ntl_domain_service() { if ntl_domain_is client winbind; then printf winbind; els
 
 # krb5.conf : clé par clé, ce que l'image y met reste.
 ntl_domain_kerberos() {
-    local file=/etc/krb5.conf domain=${NTL_DOM[domain]} realm=${NTL_DOM[realm]} text
+    local file=/etc/krb5.conf domain=${NTL_DOM[domain]:-} realm=${NTL_DOM[realm]} server=${NTL_DOM[server]:-} text
     if grep -qsE '^includedir[[:space:]]+/etc/krb5\.conf\.d/?[[:space:]]*$' "$file"; then
         file=/etc/krb5.conf.d/ntlike-domain.conf
         rm -f -- "$file"
@@ -98,18 +98,23 @@ ntl_domain_kerberos() {
     ntl_value "$file" libdefaults default_realm "    default_realm = $realm"
     ntl_value "$file" libdefaults dns_lookup_kdc '    dns_lookup_kdc = true'
     ntl_value "$file" libdefaults rdns '    rdns = false'
-    if [ -n "${NTL_DOM[server]:-}" ] && ! grep -qF "$realm = {" "$file"; then
+    if [ -n "$server" ] && ! grep -qF "$realm = {" "$file"; then
         ntl_value "$file" realms "$realm" "    $realm = {
-        kdc = ${NTL_DOM[server]}
-        admin_server = ${NTL_DOM[server]}
-        kpasswd_server = ${NTL_DOM[server]}
+        kdc = $server
+        admin_server = $(ntl_domain_bare "$server")
+        kpasswd_server = $(ntl_domain_bare "$server")
     }"
     fi
-    ntl_value "$file" domain_realm "$domain" "    $domain = $realm"
-    text=$(grep -F "    .$domain = " "$file" || true)
-    [ -n "$text" ] || ntl_value "$file" domain_realm ".$domain" "    .$domain = $realm"
+    if [ -n "$domain" ]; then
+        ntl_value "$file" domain_realm "$domain" "    $domain = $realm"
+        text=$(grep -F "    .$domain = " "$file" || true)
+        [ -n "$text" ] || ntl_value "$file" domain_realm ".$domain" "    .$domain = $realm"
+    fi
     chmod 0644 -- "$file"
 }
+
+# ntl_domain_bare SERVEUR[:PORT] : sans le port ; une adresse IPv6 sans crochets a plusieurs « : » et n'en a pas.
+ntl_domain_bare() { if [[ $1 =~ ^([^:]+|\[.*\]):[0-9]+$ ]]; then printf '%s' "${BASH_REMATCH[1]}"; else printf '%s' "$1"; fi; }
 
 # ntl_domain_name GENRE:NOM[@DOMAINE] : nom tel que le poste le montre ; échoue tant que le nom court du domaine est nécessaire et inconnu.
 ntl_domain_name() {

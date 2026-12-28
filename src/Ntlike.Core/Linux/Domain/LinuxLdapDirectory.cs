@@ -93,6 +93,13 @@ public static class LinuxLdapDirectory
         return [.. options.Ldap.Servers.Select(LinuxLdapServer.Parse).OfType<LinuxLdapServer>()];
     }
 
+    /// <summary>Rien ne se cherche dans le DNS d'un domaine : les serveurs et, au besoin, le domaine Kerberos sont donnés.</summary>
+    public static bool IsComplete(LinuxDomainOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return SearchBase(options).Length > 0 && Servers(options).Count > 0 && (options.Ldap.SignIn != LinuxLdapSignIn.Kerberos || !string.IsNullOrWhiteSpace(options.Realm));
+    }
+
     /// <summary>Nom à montrer : le domaine, sinon le premier serveur.</summary>
     public static string Name(LinuxDomainOptions options) => Domain(options) ?? (Servers(options) is [var first, ..] ? first.Host : SearchBase(options));
 

@@ -210,7 +210,7 @@ ntl_ipa_renew() {
 # Dossiers montés à la demande. ipa-client-install le ferait, mais tairait un échec, et chercherait l'ordinateur sous le nom du noyau.
 ntl_ipa_automount() {
     local try code=0
-    [ -n "${NTL_DOM[automount]:-}" ] || return 0
+    [ -n "${NTL_DOM[automount]:-}" ] && [ -n "${NTL_DOM[found]:-}" ] || return 0
     for try in 1 2 3; do
         if grep -q '^ipa_automount_location' /etc/sssd/sssd.conf; then return 0; fi
         code=0

@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Linux.Devices;
+using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Planning;
@@ -143,12 +144,9 @@ internal static partial class LinuxFirewallNeeds
             yield return new("heure", server, 123, "udp");
         }
 
-        if (linux.Domain.Enabled && (linux.Domain.Server ?? linux.Domain.Domain).Trim() is { Length: > 0 } domain)
+        foreach (var need in Domain(linux.Domain))
         {
-            foreach (var port in new[] { 88, 389, 464 })
-            {
-                yield return new("domaine", domain, port);
-            }
+            yield return need;
         }
 
         foreach (var need in Web(linux, image))
@@ -178,6 +176,49 @@ internal static partial class LinuxFirewallNeeds
                 && address.IdnHost.Length > 0 && PrinterPort(address) is { } port)
             {
                 yield return new("imprimantes", address.IdnHost, port);
+            }
+        }
+    }
+
+    private static IEnumerable<LinuxFirewallNeed> Domain(LinuxDomainOptions domain)
+    {
+        if (!domain.Enabled)
+        {
+            yield break;
+        }
+
+        if (domain.Directory != LinuxDirectory.Ldap)
+        {
+            if ((domain.Server is { } given && given.Trim().Length > 0 ? given : domain.Domain).Trim() is { Length: > 0 } host)
+            {
+                // Le client de FreeIPA parle aussi à son serveur web.
+                foreach (var port in domain.Directory == LinuxDirectory.FreeIpa ? new[] { 80, 88, 389, 443, 464 } : [88, 389, 464])
+                {
+                    yield return new("domaine", host, port);
+                }
+            }
+
+            yield break;
+        }
+
+        var servers = LinuxLdapDirectory.Servers(domain);
+        foreach (var server in servers)
+        {
+            yield return new("annuaire", server.Host, server.Port);
+        }
+
+        if (servers.Count == 0 && domain.DnsDomain.Length > 0)
+        {
+            yield return new("annuaire", domain.DnsDomain, 389);
+        }
+
+        if (domain.HasKerberos)
+        {
+            var kerberos = LinuxLdapServer.Parse(domain.Ldap.KerberosServer);
+            if ((kerberos?.Host ?? (domain.Realm?.Trim() is { Length: > 0 } realm ? realm.ToLowerInvariant() : domain.DnsDomain)) is { Length: > 0 } host)
+            {
+                yield return new("domaine", host, kerberos is { Port: not 389 } ? kerberos.Port : 88);
+                yield return new("domaine", host, 464);
             }
         }
     }

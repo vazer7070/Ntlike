@@ -494,9 +494,9 @@ public sealed partial class LinuxDomainModule : LinuxModule
     private static void CheckDomain(LinuxCheckContext context, LinuxDomainOptions domain)
     {
         var name = domain.Domain.Trim().TrimEnd('.');
-        if (name.Length == 0 && domain.Directory == LinuxDirectory.Ldap && LinuxLdapDirectory.Domain(domain) is not null)
+        if (name.Length == 0 && domain.Directory == LinuxDirectory.Ldap && (LinuxLdapDirectory.Domain(domain) is not null || LinuxLdapDirectory.IsComplete(domain)))
         {
-            // La base de recherche le donne.
+            // La base de recherche le donne, ou rien ne le demande.
         }
         else if (name.Length == 0)
         {
@@ -518,7 +518,7 @@ public sealed partial class LinuxDomainModule : LinuxModule
 
         if (domain.Directory != LinuxDirectory.Ldap && domain.Server?.Trim() is { Length: > 0 } server)
         {
-            CheckServer(context, server, Root + ".server");
+            CheckServer(context, server, domain.Directory == LinuxDirectory.FreeIpa ? "Serveur" : "Contrôleur", Root + ".server");
         }
 
         for (var i = 0; i < domain.DnsServers.Count; i++)
@@ -530,15 +530,15 @@ public sealed partial class LinuxDomainModule : LinuxModule
         }
     }
 
-    private static void CheckServer(LinuxCheckContext context, string server, string path)
+    private static void CheckServer(LinuxCheckContext context, string server, string kind, string path)
     {
         if (LinuxNetworkAddress.IsIp(server))
         {
-            context.Warn("NTL-LDOM-107", path, "Contrôleur donné par son adresse : Kerberos attend son nom complet.");
+            context.Warn("NTL-LDOM-107", path, kind + " donné par son adresse : Kerberos attend son nom complet.");
         }
         else if (UnattendValidation.CheckDomainName(server) is { } bad)
         {
-            context.Error("NTL-LDOM-102", path, $"Nom de contrôleur invalide : {ShortText.Cut(server, 60)}", bad);
+            context.Error("NTL-LDOM-102", path, $"Nom de {kind.ToLowerInvariant()} invalide : {ShortText.Cut(server, 60)}", bad);
         }
     }
 
@@ -601,14 +601,15 @@ public sealed partial class LinuxDomainModule : LinuxModule
             context.Warn("NTL-LDOM-124", Root + ".client", "Winbind ne démarre pas avec un mot de passe à usage unique : employez SSSD.");
         }
 
-        if (domain.Method == LinuxDomainMethod.Keytab || domain.When == LinuxDomainTime.FirstBoot || context.Image is not { } image)
+        // FreeIPA inscrit aussi le poste qui a déjà ses clés.
+        if (domain is { Directory: LinuxDirectory.ActiveDirectory, Method: LinuxDomainMethod.Keytab } || domain.When == LinuxDomainTime.FirstBoot || context.Image is not { } image)
         {
             return;
         }
 
         if (domain.When == LinuxDomainTime.Build && !image.HasRoot)
         {
-            context.Warn("NTL-LDOM-113", Root + ".when", "Jonction à la fin de l'installation : cette image n'a pas de système à modifier.", "Le mot de passe du compte est alors sur le support.");
+            context.Warn("NTL-LDOM-113", Root + ".when", "Jonction à la fin de l'installation : cette image n'a pas de système à modifier.", domain.Method == LinuxDomainMethod.Keytab ? "Les clés de l'ordinateur sont alors sur le support." : "Le mot de passe du compte est alors sur le support.");
         }
         else if (domain.When == LinuxDomainTime.Install && image.HasRoot && image.Installer == LinuxInstaller.None)
         {

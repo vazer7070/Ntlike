@@ -68,6 +68,7 @@ public sealed partial class LinuxDomainViewModel : AdditionPageViewModel
         Account = Field("account", "Compte de jonction", () => Model.Account, v => Model.Account = v, @"CONTOSO\jonction");
         Reader = Field("account", "Compte de lecture", () => Model.Account, v => Model.Account = v, "Anonyme", "Nom complet : cn=lecture,dc=contoso,dc=local");
         KeytabFile = File("keytabFile", "Fichier de clés ou de djoin", () => Model.KeytabFile, v => Model.KeytabFile = v, KeyFilter, @"{preset}\poste.keytab");
+        HostKeys = File("keytabFile", "Fichier de clés", () => Model.KeytabFile, v => Model.KeytabFile = v, KeyFilter, @"{preset}\poste.keytab");
         CertificateAuthority = File("certificateAuthority", "Certificat de l'autorité", () => Model.CertificateAuthority, v => Model.CertificateAuthority = v, AuthorityFilter);
         Realm = Field("realm", "Domaine Kerberos", () => Model.Realm, v => Model.Realm = v);
         SearchBase = Field("ldap.searchBase", "Base de recherche", () => Ldap.SearchBase, v => Ldap.SearchBase = v);
@@ -169,6 +170,14 @@ public sealed partial class LinuxDomainViewModel : AdditionPageViewModel
         _ => "Avec un compte du domaine",
     });
 
+    /// <summary>Avec FreeIPA, un poste qui a ses clés s'inscrit tout de même auprès du serveur.</summary>
+    public IReadOnlyList<Choice<LinuxDomainMethod>> IpaMethods { get; } = Choices.ForEnum<LinuxDomainMethod>(m => m switch
+    {
+        LinuxDomainMethod.OneTimePassword => "Avec un mot de passe à usage unique",
+        LinuxDomainMethod.Keytab => "Avec les clés de l'ordinateur",
+        _ => "Avec un compte du domaine",
+    });
+
     public LinuxDomainMethod Method
     {
         get => Model.Method;
@@ -176,6 +185,9 @@ public sealed partial class LinuxDomainViewModel : AdditionPageViewModel
     }
 
     public bool IsOnline => IsJoined && Model.Method != LinuxDomainMethod.Keytab;
+
+    /// <summary>Les clés d'Active Directory sont posées à la construction, sans autre moment possible.</summary>
+    public bool HasMoment => IsOnline || IsFreeIpa;
 
     public bool ShowsPassword => IsLdap || IsOnline || Model.Password is not null;
 
@@ -246,6 +258,9 @@ public sealed partial class LinuxDomainViewModel : AdditionPageViewModel
     public TextFieldViewModel Reader { get; }
 
     public TextFieldViewModel KeytabFile { get; }
+
+    /// <summary>La même propriété que <see cref="KeytabFile"/>, sans djoin.</summary>
+    public TextFieldViewModel HostKeys { get; }
 
     public TextFieldViewModel CertificateAuthority { get; }
 
@@ -532,7 +547,7 @@ public sealed partial class LinuxDomainViewModel : AdditionPageViewModel
 
         // Un champ sans objet reste visible tant qu'il est rempli.
         Account.IsVisible = IsWithAccount || Model.Account is not null;
-        KeytabFile.IsVisible = Model.Method == LinuxDomainMethod.Keytab || Model.KeytabFile is not null;
+        KeytabFile.IsVisible = HostKeys.IsVisible = Model.Method == LinuxDomainMethod.Keytab || Model.KeytabFile is not null;
         OrganizationalUnit.IsVisible = IsWithAccount || Model.OrganizationalUnit is not null;
         Realm.IsVisible = IsFreeIpa || IsKerberos || Model.Realm is not null;
         KerberosServer.IsVisible = IsKerberos || Ldap.KerberosServer is not null;

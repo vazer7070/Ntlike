@@ -179,10 +179,11 @@ public sealed class LinuxDirectoryTester(DomainControllerTester controllers, ISr
 
     private async Task<TestOutcome?> CheckKerberosAsync(LinuxDomainOptions options, CancellationToken cancellationToken)
     {
-        var (host, port) = (options.Ldap.KerberosServer?.Trim(), KerberosPort);
-        if (string.IsNullOrEmpty(host))
+        var given = LinuxLdapServer.Parse(options.Ldap.KerberosServer);
+        var (host, port) = (given?.Host, given is null or { Port: 389 } ? KerberosPort : given.Port);
+        if (host is null)
         {
-            var realm = options.Realm?.Trim() is { Length: > 0 } given ? given.ToLowerInvariant() : LinuxLdapDirectory.Domain(options);
+            var realm = options.Realm?.Trim() is { Length: > 0 } name ? name.ToLowerInvariant() : LinuxLdapDirectory.Domain(options);
             var (found, failure) = await FindAsync($"_kerberos._tcp.{realm}", "Aucun serveur Kerberos dans le DNS.", cancellationToken);
             if (failure is not null)
             {

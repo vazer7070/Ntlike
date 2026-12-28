@@ -31,7 +31,8 @@
         <StackPanel Grid.Column="2" Visibility="{Binding IsEnabled, Converter={StaticResource BoolToVisibility}}">
           <StackPanel Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="Jonction" Style="{StaticResource LabelText}" />
-            <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Methods}" SelectedValue="{Binding Method}" AutomationProperties.Name="Jonction" />
+            <ComboBox Style="{StaticResource ChoiceBox}" Visibility="{Binding IsActiveDirectory, Converter={StaticResource BoolToVisibility}}" ItemsSource="{Binding Methods}" SelectedValue="{Binding Method}" AutomationProperties.Name="Jonction" />
+            <ComboBox Style="{StaticResource ChoiceBox}" Visibility="{Binding IsFreeIpa, Converter={StaticResource BoolToVisibility}}" ItemsSource="{Binding IpaMethods}" SelectedValue="{Binding Method}" AutomationProperties.Name="Jonction" />
           </StackPanel>
           <StackPanel Visibility="{Binding IsLdap, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="Vérification des mots de passe" Style="{StaticResource LabelText}" />
@@ -83,7 +84,12 @@
               <post:FieldIssueLine DataContext="{Binding PasswordIssue.Issue}" />
             </StackPanel>
             <StackPanel Visibility="{Binding IsJoined, Converter={StaticResource BoolToVisibility}}">
-              <post:TextFieldView DataContext="{Binding KeytabFile}" />
+              <StackPanel Visibility="{Binding IsActiveDirectory, Converter={StaticResource BoolToVisibility}}">
+                <post:TextFieldView DataContext="{Binding KeytabFile}" />
+              </StackPanel>
+              <StackPanel Visibility="{Binding IsFreeIpa, Converter={StaticResource BoolToVisibility}}">
+                <post:TextFieldView DataContext="{Binding HostKeys}" />
+              </StackPanel>
               <post:TextFieldView DataContext="{Binding HostName}" />
             </StackPanel>
             <StackPanel Visibility="{Binding IsActiveDirectory, Converter={StaticResource BoolToVisibility}}">
@@ -98,7 +104,7 @@
             </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="2">
-            <StackPanel Visibility="{Binding IsOnline, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel Visibility="{Binding HasMoment, Converter={StaticResource BoolToVisibility}}">
               <TextBlock Text="Moment" Style="{StaticResource LabelText}" />
               <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Times}" SelectedValue="{Binding When}" AutomationProperties.Name="Moment" />
               <post:FieldIssueLine DataContext="{Binding WhenIssue.Issue}" />
