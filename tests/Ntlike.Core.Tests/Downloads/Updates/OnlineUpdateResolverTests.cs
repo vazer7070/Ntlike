@@ -131,7 +131,9 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     public async Task Preview_never_marks_a_cumulative_with_a_damaged_checkpoint_as_present(OnlineUpdateMode mode)
     {
         var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
-        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072033).Paths[1]);
+        var checkpoint = first.Updates.Single(u => u.Kb == 5072033).Paths[1];
+        ChangeContentsOnly(checkpoint);
+        File.SetLastWriteTimeUtc(checkpoint, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var requests = _site.Requests.Count;
         var downloads = Downloads.Count();
 
@@ -144,6 +146,76 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         {
             Assert.Equal(requests, _site.Requests.Count);
         }
+    }
+
+    [Theory]
+    [InlineData(OnlineUpdateMode.Offline)]
+    [InlineData(OnlineUpdateMode.Search)]
+    public async Task Preview_DoesNotReadFilesThatWereChecked(OnlineUpdateMode mode)
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072033).Paths[0]);
+        var progress = new List<string>();
+
+        // Un contenu changé à taille et date égales ne se voit qu'à la construction : l'aperçu ne lit rien.
+        var preview = await CreateResolver().ResolveAsync(CreatePreset(), CreateRequest(), mode, new Recorder(p => progress.Add(p.Text)));
+        Assert.All(preview.Updates, u => Assert.True(u.IsPresent));
+        Assert.DoesNotContain(progress, t => t.StartsWith("Contrôle", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Preview_ReadsACopiedFolderOnce_AndSaysSo()
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        foreach (var path in first.Updates.SelectMany(u => u.Paths))
+        {
+            File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        }
+
+        var progress = new List<string>();
+        var resolver = CreateResolver();
+        for (var i = 0; i < 2; i++)
+        {
+            var preview = await resolver.ResolveAsync(CreatePreset(), CreateRequest(), OnlineUpdateMode.Offline, new Recorder(p => progress.Add(p.Text)));
+            Assert.All(preview.Updates, u => Assert.True(u.IsPresent));
+        }
+
+        Assert.Equal(4, progress.Count(t => t.StartsWith("Contrôle de KB", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Resume_ReadsTheFilesAgain_AndNeverGoesOnWithADamagedOne()
+    {
+        var first = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        var requests = _site.Requests.Count;
+        var resumed = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Resume);
+        Assert.Equal(first.Updates.SelectMany(u => u.Paths), resumed.Updates.SelectMany(u => u.Paths));
+        Assert.DoesNotContain(resumed.Issues, i => i.Severity >= IssueSeverity.Warning);
+
+        ChangeContentsOnly(first.Updates.Single(u => u.Kb == 5072033).Paths[0]);
+        resumed = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Resume);
+        var error = Assert.Single(resumed.Issues, i => i.Severity == IssueSeverity.Error);
+        Assert.Equal(UpdateIssueCodes.OnlineUnavailable, error.Code);
+        Assert.Contains("KB5072033", error.Message);
+        Assert.DoesNotContain(resumed.Updates, u => u.Kb == 5072033);
+        Assert.Equal(requests, _site.Requests.Count);
+
+        File.Delete(first.Updates.Single(u => u.Kb == 5072033).Paths[1]);
+        Assert.Contains((await ResolveAsync(CreatePreset(), OnlineUpdateMode.Resume)).Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Fact]
+    public async Task Resume_KeepsTheLastFilesThatTheInterruptedBuildUsed()
+    {
+        await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        OfferNextMonth();
+        _site.FilesAreDown = true;
+        var build = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Download);
+        Assert.Contains(build.Updates, u => u.Kb == 5072033);
+
+        var resumed = await ResolveAsync(CreatePreset(), OnlineUpdateMode.Resume);
+        Assert.Equal(build.Updates.SelectMany(u => u.Paths), resumed.Updates.SelectMany(u => u.Paths));
+        Assert.DoesNotContain(resumed.Issues, i => i.Severity == IssueSeverity.Error);
     }
 
     [Theory]

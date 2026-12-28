@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -17,7 +18,7 @@ public sealed record StoredUpdateFile
 
     public long Size { get; init; }
 
-    /// <summary>Date d'écriture (UTC) au moment du contrôle, utilisée faute d'empreinte publiée.</summary>
+    /// <summary>Date d'écriture (UTC) au moment du contrôle : un aperçu s'y fie, comme une construction faute d'empreinte publiée.</summary>
     public DateTime Written { get; init; }
 
     /// <summary>Empreinte SHA-256 ou SHA-1 vérifiée, en hexadécimal ; null si Microsoft n'en publie pas.</summary>
@@ -43,6 +44,9 @@ public sealed record StoredUpdate
 
     public IReadOnlyList<StoredUpdateFile> Files { get; init; } = [];
 }
+
+/// <summary>Fichier contrôlé, tel qu'il était : une autre taille ou une autre date demande un nouveau contrôle.</summary>
+internal sealed record UpdateFileCheck(string Path, long Size, DateTime Written, string? Hash);
 
 /// <summary>Dernière réponse du catalogue pour un type : elle dit, sans réseau, ce qu'il faut à une image.</summary>
 internal sealed record StoredAnswer
@@ -142,15 +146,37 @@ public sealed class UpdateStore
         .ThenByDescending(u => u.Kb)
         .ToList();
 
+    /// <summary>La mise à jour a été téléchargée ici, même si un de ses fichiers a disparu depuis.</summary>
+    internal bool WasDownloaded(string id) => ReadManifest().Exists(u => u.Id == id);
+
     /// <summary>Vérifie tous les fichiers de la mise à jour retenue, points de contrôle compris.</summary>
-    internal async Task<bool> IsIntactAsync(StoredUpdate update, CancellationToken cancellationToken)
+    /// <param name="update">Mise à jour téléchargée.</param>
+    /// <param name="checks">Contrôles déjà faits par ce processus, complétés ici.</param>
+    /// <param name="rereads">Relit le contenu, avant de s'en servir ; sinon un contrôle précédent suffit si la taille et la date n'ont pas changé.</param>
+    /// <param name="progress">Avancement d'une lecture.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    internal async Task<bool> IsIntactAsync(
+        StoredUpdate update, ConcurrentDictionary<UpdateFileCheck, bool> checks, bool rereads, IProgress<DownloadProgress>? progress, CancellationToken cancellationToken)
     {
         try
         {
             foreach (var file in update.Files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!await IsReadyAsync(PathOf(update, file), file.Hash, [update], null, cancellationToken).ConfigureAwait(false))
+                var path = PathOf(update, file);
+                var info = new FileInfo(path);
+                var check = new UpdateFileCheck(path, info.Exists ? info.Length : -1, info.LastWriteTimeUtc, file.Hash);
+                if (rereads || !checks.TryGetValue(check, out var isReady))
+                {
+                    isReady = (!rereads && check.Size == file.Size && check.Written == file.Written)
+                        || await IsReadyAsync(path, file.Hash, [update], progress, cancellationToken).ConfigureAwait(false);
+                    if (check.Hash is not null)
+                    {
+                        checks[check] = isReady;
+                    }
+                }
+
+                if (!isReady)
                 {
                     return false;
                 }

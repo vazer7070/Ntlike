@@ -43,7 +43,8 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 
 | Mode | Réseau | Utilisé par |
 |---|---|---|
-| `Offline` | non | aperçu de l'interface, `validate`, reprise (`--start-at`) |
+| `Offline` | non | aperçu de l'interface, `validate` |
+| `Resume` | non | reprise (`build --start-at`) |
 | `Search` | recherche | `plan`, `build --what-if`, `export-script` hors de Windows |
 | `Download` | recherche et téléchargement | « Appliquer », `build`, `export-script` sous Windows |
 
@@ -58,6 +59,9 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
   programme d'installation va alors dans le support. Non reconnu comme tel, il ne remplace pas la mise à jour en ligne.
 - Le plan déduplique chaque chemin par destination, y compris si un dossier et un fichier explicite se recoupent.
 - `updates get <source> --output C:\NTLike\Updates` prépare le même dossier pour un poste sans réseau.
+- Contenu des fichiers : relu en entier (empreinte) par `Download` et `Resume`, avant l'usage. `Offline` et `Search` se contentent de la taille et de la date
+  notées dans `ntlike-updates.json` au dernier contrôle ; si elles ont changé (dossier copié), le fichier est relu une fois par processus, avec son avancement.
+- Une reprise dont un fichier manque ou a changé porte l'erreur `NTL-UPD-025` : elle ne télécharge rien et ne prend pas une autre mise à jour.
 - Le dossier `Updates` de l'espace de travail est rempli avant la planification : ses fichiers sont vérifiés et utilisés sur place.
 
 ## Vérifié, non vérifié

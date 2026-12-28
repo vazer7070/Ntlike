@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Ntlike.Core.Components;
 using Ntlike.Core.Execution;
@@ -14,8 +15,11 @@ namespace Ntlike.Core.Downloads.Updates;
 /// <summary>Ce que la préparation peut faire.</summary>
 public enum OnlineUpdateMode
 {
-    /// <summary>Aucun accès au réseau : dernières réponses du catalogue et derniers fichiers (aperçu, reprise).</summary>
+    /// <summary>Aucun accès au réseau : dernières réponses du catalogue et derniers fichiers, sans relire ceux déjà contrôlés (aperçu).</summary>
     Offline,
+
+    /// <summary>Comme <see cref="Offline"/>, avant de s'en servir : le contenu des fichiers est relu, et aucun ne peut manquer (reprise).</summary>
+    Resume,
 
     /// <summary>Cherche dans le catalogue, sans rien télécharger (simulation).</summary>
     Search,
@@ -76,6 +80,9 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 {
     private const string EnabledPath = "updates.online.enabled";
     private const string KindsPath = "updates.online.kinds";
+
+    /// <summary>Contrôles faits depuis le lancement : les aperçus se suivent, et une cumulative pèse plusieurs gigaoctets.</summary>
+    private readonly ConcurrentDictionary<UpdateFileCheck, bool> _checks = new();
 
     private const string WithoutThem = "Pour construire sans elles, désactivez « À chaque construction » (updates.online.enabled).";
 
@@ -231,7 +238,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     {
         var advisor = new UpdateAdvisor(catalog);
         IReadOnlyList<UpdateAdvice> advices = [];
-        if (run.Mode != OnlineUpdateMode.Offline)
+        if (!run.IsOffline)
         {
             advices = await advisor.AdviseAsync(
                 run.Target,
@@ -247,7 +254,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
 
         // Catalogue injoignable : ses dernières réponses disent encore ce qui manque à l'image et ce qu'elle a déjà.
-        var isOffline = run.Mode == OnlineUpdateMode.Offline;
+        var isOffline = run.IsOffline;
         var last = isOffline || advices.Any(a => a.State == UpdateAdviceState.Failed)
             ? await advisor.RecallAsync(run.Target, kinds, run.Online.IncludePreviews, run.Store.ReadAnswers(), cancellationToken).ConfigureAwait(false)
             : [];
@@ -311,9 +318,24 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         {
             if ((run.Mode != OnlineUpdateMode.Download || unreachable is not null)
                 && run.Stored.FirstOrDefault(u => u.Id == update.Id) is { } stored
-                && await run.Store.IsIntactAsync(stored, cancellationToken).ConfigureAwait(false))
+                && await IsIntactAsync(run, stored, cancellationToken).ConfigureAwait(false))
             {
                 Add(run, stored);
+                return;
+            }
+
+            if (run.Mode == OnlineUpdateMode.Resume)
+            {
+                // Rien ne sera téléchargé, et le plan doit rester celui de la construction interrompue : elle a pu, elle aussi, se passer de ce fichier.
+                var error = new DownloadException(DownloadErrorKind.NotFound, "Fichier absent ou modifié depuis son téléchargement. Relancez la construction sans reprise.");
+                if (!run.Store.WasDownloaded(update.Id))
+                {
+                    await UseLastFilesAsync(run, advice.Kind, error, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+
+                run.Error ??= error;
+                run.Missing.Add(Name(advice));
                 return;
             }
 
@@ -350,12 +372,20 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     private static void Add(Run run, StoredUpdate stored) => run.Updates.Add(
         new OnlineUpdate(stored.Kind, stored.Kb, stored.Title, stored.Files.Sum(f => f.Size), run.Store.PathsOf(stored), IsPresent: true));
 
-    private static async Task UseLastFilesAsync(Run run, UpdateKind kind, Exception error, CancellationToken cancellationToken)
+    /// <summary>Un aperçu se contente d'un contrôle précédent ; une construction ou une reprise relit les fichiers qu'elle va utiliser.</summary>
+    private Task<bool> IsIntactAsync(Run run, StoredUpdate stored, CancellationToken cancellationToken) => run.Store.IsIntactAsync(
+        stored,
+        _checks,
+        rereads: run.Mode is OnlineUpdateMode.Download or OnlineUpdateMode.Resume,
+        run.Progress is null ? null : new DownloadForward(p => run.Progress.Report(Describe(stored.Kb is { } kb ? $"KB{kb}" : stored.Title, p))),
+        cancellationToken);
+
+    private async Task UseLastFilesAsync(Run run, UpdateKind kind, Exception error, CancellationToken cancellationToken)
     {
         StoredUpdate? last = null;
         foreach (var candidate in run.Stored.Where(u => u.Kind == kind && (run.Online.IncludePreviews || !UpdateTitle.Parse(u.Title).IsPreview)))
         {
-            if (await run.Store.IsIntactAsync(candidate, cancellationToken).ConfigureAwait(false))
+            if (await IsIntactAsync(run, candidate, cancellationToken).ConfigureAwait(false))
             {
                 last = candidate;
                 Add(run, candidate);
@@ -540,6 +570,8 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         public UpdateStore Store { get; } = store;
 
         public OnlineUpdateMode Mode { get; } = mode;
+
+        public bool IsOffline => Mode is OnlineUpdateMode.Offline or OnlineUpdateMode.Resume;
 
         public IProgress<OnlineUpdateProgress>? Progress { get; } = progress;
 
