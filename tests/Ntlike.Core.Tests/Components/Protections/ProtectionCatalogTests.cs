@@ -109,7 +109,7 @@ public class ProtectionCatalogTests
     {
         var function = ProtectionCatalog.Default.Find(id)!;
 
-        Assert.Empty(drivers.Split(' ').Where(d => !function.Needs(RemovalList.InboxDrivers, d + ".inf")));
+        Assert.All(drivers.Split(' '), d => Assert.True(function.Needs(RemovalList.InboxDrivers, d + ".inf"), d));
     }
 
     [Fact]

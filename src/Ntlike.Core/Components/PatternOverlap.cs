@@ -12,6 +12,12 @@ public static class PatternOverlap
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
+        if (first.AsSpan().IndexOfAny('*', '?') < 0 && second.AsSpan().IndexOfAny('*', '?') < 0)
+        {
+            // Cas courant des chemins : les pages refont ce calcul à chaque choix.
+            return first.Equals(second, StringComparison.OrdinalIgnoreCase);
+        }
+
         var a = first.AsSpan();
         var b = second.AsSpan();
         var n = a.Length;

@@ -67,9 +67,9 @@ public sealed class ServiceNeeds
     {
         ArgumentNullException.ThrowIfNull(service);
         var files = service.IsDriver
-            ? new[] { DriverFile(service) }
+            ? new[] { DriverFile(service) }.OfType<string>()
             : new[] { service.ServiceDll, service.ImagePath }.OfType<string>().SelectMany(DependencyFactsReader.FilesOf);
-        return files.OfType<string>().Select(Normalize).Distinct(StringComparer.OrdinalIgnoreCase);
+        return files.Select(Normalize).Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Fichier d'un pilote : <c>system32\drivers\x.sys</c>, <c>\SystemRoot\…</c>, ou <c>System32\drivers\&lt;nom&gt;.sys</c> par défaut.</summary>

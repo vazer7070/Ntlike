@@ -205,20 +205,21 @@ et ligne de commande lisent tous ce résultat, donc disent la même chose :
   bloqueraient ce qui reste. À « Mises à jour conservées », seules celles qui touchent `windows-update` sont laissées : un ensemble y perd
   bien ses fichiers et ses services.
 
-Éléments retirés de Windows 11 Entreprise 25H2 (26200.6584) par niveau, calculés sur les listes relevées dans cette image :
+Éléments retirés de Windows 11 Entreprise 25H2 (26200.6584) par niveau, calculés sur les listes et la ruche SYSTEM relevées dans cette image, services requis
+par `DependOnService` compris :
 
 | Preset | Niveau | Applications | Appl. système | Capacités | Fonctionnalités | Paquets | Tâches | Services |
 |---|---|---|---|---|---|---|---|---|
-| (image) | — | 47 | 46 | 48 | 14 | 81 | 266 | 656 |
-| Tous les ensembles | Sans limite | 36 | 11 | 12 | 5 | 2 | 75 | 53 |
-| | Mises à jour conservées | 36 | 11 | 12 | 5 | 0 | 75 | 53 |
+| (image) | — | 47 | 46 | 48 | 14 | 81 | 268 | 656 |
+| Tous les ensembles | Sans limite | 36 | 11 | 12 | 5 | 2 | 76 | 53 |
+| | Mises à jour conservées | 36 | 11 | 12 | 5 | 0 | 61 | 49 |
 | | Natif | 36 | 0 | 12 | 5 | 0 | 0 | 0 |
-| | Sans limite, tout protégé | 31 | 7 | 7 | 1 | 1 | 33 | 16 |
-| `*` partout | Sans limite | 47 | 46 | 48 | 14 | 81 | 266 | 656 |
-| | Mises à jour conservées | 47 | 46 | 48 | 14 | 0 | 261 | 654 |
-| | Sans limite, tout protégé | 40 | 23 | 14 | 3 | 75 | 154 | 418 |
+| | Sans limite, tout protégé | 31 | 7 | 7 | 1 | 1 | 34 | 16 |
+| `*` partout | Sans limite | 47 | 46 | 48 | 14 | 81 | 268 | 656 |
+| | Mises à jour conservées | 47 | 46 | 48 | 14 | 0 | 248 | 645 |
+| | Sans limite, tout protégé | 40 | 23 | 14 | 3 | 35 | 156 | 411 |
 
-36 motifs du catalogue ne désignent rien dans ces listes : noms de Windows 10, applications du Store, paquets masqués que DISM ne liste pas,
+37 motifs du catalogue ne désignent rien dans ces listes : noms de Windows 10, applications du Store, paquets masqués que DISM ne liste pas,
 services de fonctionnalités désactivées.
 
 `protections-verify` compare l'image avec son contenu d'origine et écrit `Logs\protections-<index>.json` (`ProtectionReport.Read`). Il signale,
