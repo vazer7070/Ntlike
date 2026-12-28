@@ -28,8 +28,9 @@ internal static class PreseedStorage
             return null;
         }
 
+        var repeated = RepeatedLabels(storage);
         var volumes = storage.Volumes.Where(v => v.Disk == 1 || v.IsLogical).ToList();
-        var parts = volumes.Select(v => Part(v)).ToList();
+        var parts = volumes.Select(v => Part(v, hasLabel: !repeated.Contains(v))).ToList();
         if (swapMegabytes is null && !hasSwapFile && volumes.All(v => v.Kind != LinuxVolumeKind.Swap) && volumes.All(v => v.Partition is null))
         {
             parts.Insert(parts.Count - 1, "512 1024 1024 linux-swap " + (storage.HasGroup ? "$lvmok{ } " : string.Empty) + "$reusemethod{ } method{ swap } format{ } .");
@@ -38,12 +39,19 @@ internal static class PreseedStorage
         return "ntlike :: " + string.Join(' ', parts);
     }
 
-    private static string Part(LinuxVolume volume)
+    /// <summary>Plus petite partition EFI que partman accepte sans question, en Mo (« partman-efi/too_small_efi »).</summary>
+    internal const int MinimumEfi = 35;
+
+    /// <summary>Partitions dont l'étiquette est déjà celle d'une autre : partman s'arrêterait (« partman-target/same_label »). Il compare par disque : ni les volumes LVM, ni les RAID.</summary>
+    internal static IReadOnlyList<LinuxVolume> RepeatedLabels(LinuxStorage storage) => storage.Raid != LinuxRaid.None ? [] : storage.Volumes
+        .Where(v => v is { Disk: 1, IsLogical: false, Kind: LinuxVolumeKind.Data or LinuxVolumeKind.Boot, Label: not null }).GroupBy(v => v.Label, StringComparer.Ordinal).SelectMany(g => g.Skip(1)).ToList();
+
+    private static string Part(LinuxVolume volume, bool hasLabel = true)
     {
         List<string> words = volume.Kind switch
         {
             LinuxVolumeKind.BiosBoot => ["1 1 1 free", "$iflabel{ gpt }", "$reusemethod{ }", "method{ biosgrub }"],
-            LinuxVolumeKind.Efi => [Sizes(volume) + " fat32", "$iflabel{ gpt }", "$reusemethod{ }", "method{ efi }", "format{ }"],
+            LinuxVolumeKind.Efi => [Sizes(volume with { Megabytes = Math.Max(volume.Megabytes ?? MinimumEfi, MinimumEfi) }) + " fat32", "$iflabel{ gpt }", "$reusemethod{ }", "method{ efi }", "format{ }"],
             LinuxVolumeKind.Swap => [Sizes(volume) + " linux-swap", "$reusemethod{ }", "method{ swap }", "format{ }"],
             _ =>
             [
@@ -52,7 +60,7 @@ internal static class PreseedStorage
                 .. volume.Mount == "/boot" ? ["$bootable{ }"] : Array.Empty<string>(),
                 "method{ format }", "format{ }", "use_filesystem{ }", $"filesystem{{ {volume.FileSystem} }}", $"mountpoint{{ {volume.Mount} }}",
                 .. (volume.Partition?.Options ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(o => $"options/{o}{{ {o} }}"),
-                .. volume.Partition?.Label is { Length: > 0 } label ? [$"label{{ {label} }}"] : Array.Empty<string>(),
+                .. hasLabel && volume.Label is { } label ? [$"label{{ {label} }}"] : Array.Empty<string>(),
             ],
         };
         if (volume.IsLogical)
@@ -120,23 +128,31 @@ internal static class PreseedStorage
 
     /// <summary>
     /// Commande qui choisit les disques juste avant le partitionnement, pour le sh de l'installeur ; vide si le preset les nomme.
+    /// Mêmes règles que <c>disks.sh</c> ; elle échoue, et l'installeur le dit, si une règle ne trouve aucun disque.
     /// </summary>
     /// <param name="storage">Disques demandés.</param>
     /// <param name="setsBootloader">Donne aussi le premier disque au chargeur de démarrage.</param>
     /// <param name="raid">Recette de RAID dont les disques sont à nommer, ou null.</param>
     public static string Command(LinuxStorage storage, bool setsBootloader, string? raid)
     {
-        if (raid is null && storage.Disks.All(d => d.Choice == LinuxDiskChoice.Path && !d.Value.Contains('*', StringComparison.Ordinal)))
+        if (raid is null && storage.Disks.All(d => d.IsExact))
         {
             return string.Empty;
         }
 
-        // $a : « taille rota chemin », du plus petit au plus grand ; $t : disques déjà pris.
+        // $m : disques qui portent un système de fichiers monté, donc celui du support, sous ses partitions, ses boucles et ses volumes.
+        // $a : « taille rota chemin », du plus petit au plus grand ; $l : les mêmes par nom, 2 avant 10 ; $t : disques déjà pris.
         var text = new List<string>
         {
-            "a=$(for x in $(list-devices disk); do b=/sys/block/${x#/dev/}; echo \"$(cat $b/size) $(cat $b/queue/rotational) $x\"; done | sort -n)",
+            // Lu à l'écran si la commande échoue : l'installeur la montre depuis son début.
+            "n='Aucun disque pour cette installation'",
+            "m=' '",
+            "u() { for y in /sys/class/block/$1/slaves/*; do [ ! -e $y ] || u ${y##*/}; done; y=$(readlink -f /sys/class/block/$1); [ ! -e $y/partition ] || y=${y%/*}; m=\"$m${y##*/} \"; }",
+            "while read s r; do case $s in /dev/*) s=$(readlink -f $s); u ${s##*/};; esac; done </proc/mounts",
+            "a=$(for x in $(list-devices disk); do b=/sys/block/${x#/dev/}; case \"$m\" in *\" ${x#/dev/} \"*) continue;; esac; [ \"$(cat $b/size)\" != 0 ] && [ \"$(cat $b/ro)\" != 1 ] && echo \"$(cat $b/size) $(cat $b/queue/rotational) $x\"; done | sort -n)",
+            "l=$(echo \"$a\" | while read s r x; do echo \"$(echo $x | sed -e 's/[0-9][0-9]*/000&/g' -e 's/0*\\([0-9]\\{4\\}\\)/\\1/g') $x\"; done | sort | sed 's/.* //')",
             "t=''",
-            "p() { case \" $t \" in *\" $1 \"*) return 1;; esac; }",
+            "p() { case \" $t \" in *\" $1 \"*) return 1;; esac; [ -n \"$1\" ]; }",
         };
         foreach (var rule in storage.Disks)
         {
@@ -145,17 +161,22 @@ internal static class PreseedStorage
                 LinuxDiskChoice.Smallest => "d=$(echo \"$a\" | while read s r x; do p $x && echo $x; done | head -n 1)",
                 LinuxDiskChoice.Ssd => "d=$(echo \"$a\" | while read s r x; do [ \"$r\" = 0 ] && p $x && echo $x; done | tail -n 1)",
                 LinuxDiskChoice.HardDisk => "d=$(echo \"$a\" | while read s r x; do [ \"$r\" = 1 ] && p $x && echo $x; done | tail -n 1)",
-                LinuxDiskChoice.First => "d=$(for x in $(list-devices disk | sort); do p $x && echo $x; done | head -n 1)",
-                LinuxDiskChoice.Path => $"d=$(for x in $(list-devices disk | sort); do case $x in {Glob(rule.Value)}) p $x && echo $x;; esac; done | head -n 1)",
-                LinuxDiskChoice.Name => $"d=$(for x in $(list-devices disk | sort); do case \"$(udevadm info -q property -n $x | sed -n 's/^ID_SERIAL=//p')\" in {Glob(rule.Pattern)}) p $x && echo $x;; esac; done | head -n 1)",
+                LinuxDiskChoice.First => "d=$(for x in $l; do p $x && echo $x; done | head -n 1)",
+                LinuxDiskChoice.Path when rule.IsExact => "d=" + LinuxShell.Quote(rule.Value),
+                LinuxDiskChoice.Path => $"d=$(for x in $l; do for y in $x $(udevadm info -q symlink -n $x | sed 's|[^ ][^ ]*|/dev/&|g'); do case $y in {Glob(rule.Value)}) p $x && echo $x;; esac; done; done | head -n 1)",
+                LinuxDiskChoice.Name => "d=$(for x in $l; do b=/sys/block/${x#/dev/}/device; { udevadm info -q property -n $x | sed -n -e 's/^ID_SERIAL=//p' -e 's/^ID_SERIAL_SHORT=//p' -e 's/^ID_MODEL=//p'; cat $b/model $b/serial 2>/dev/null; }"
+                    + $" | while read v; do case \"$v\" in {Glob(rule.Pattern)}) p $x && echo $x;; esac; done; done | head -n 1)",
                 _ => "d=$(echo \"$a\" | while read s r x; do p $x && echo $x; done | tail -n 1)",
             };
             text.Add(body);
+
+            // Un disque qui n'existe pas arrête partman ; sans rien, il prendrait de lui-même le seul qui reste.
+            text.Add("[ -n \"$d\" ] || { debconf-set partman-auto/disk /dev/none; exit 1; }");
             text.Add("t=\"$t $d\"");
         }
 
         text.Add("set -- $t");
-        text.Add("[ -z \"$1\" ] || { debconf-set partman-auto/disk \"$*\"" + (setsBootloader ? "; debconf-set grub-installer/bootdev \"" + (storage.Raid == LinuxRaid.None ? "$1" : "$*") + "\"" : string.Empty) + "; }");
+        text.Add("debconf-set partman-auto/disk \"$*\"" + (setsBootloader ? "; debconf-set grub-installer/bootdev \"" + (storage.Raid == LinuxRaid.None ? "$1" : "$*") + "\"" : string.Empty));
         if (raid is not null)
         {
             // Les partitions d'un disque dont le nom finit par un chiffre ont un « p » de plus.

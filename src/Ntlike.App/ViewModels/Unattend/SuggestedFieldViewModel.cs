@@ -31,11 +31,24 @@ public sealed class SuggestedFieldViewModel : ObservableObject
 
     public TextFieldViewModel Field { get; }
 
-    /// <summary>Valeurs proposées ; la liste ne change jamais, une liste modifiable effacerait sa saisie.</summary>
-    public IReadOnlyList<InternationalChoice> Choices { get; }
+    /// <summary>Valeurs proposées ; <see cref="Offer"/> les change.</summary>
+    public IReadOnlyList<InternationalChoice> Choices { get; private set; }
 
     /// <summary>Valeur en clair, ou null.</summary>
     public string? Description => string.IsNullOrWhiteSpace(Field.Text) ? null : _describe(Field.Text.Trim());
+
+    /// <summary>Propose d'autres valeurs. Une liste modifiable efface sa saisie quand sa source change : le champ la reprend.</summary>
+    public void Offer(IReadOnlyList<InternationalChoice> choices)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        if (!choices.SequenceEqual(Choices))
+        {
+            var text = Field.Text;
+            Choices = choices;
+            OnPropertyChanged(nameof(Choices));
+            Field.Text = text;
+        }
+    }
 
     private void Refresh()
     {

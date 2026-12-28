@@ -14,7 +14,7 @@ public sealed class AutoinstallWriterTests
     public void Default_installation_uses_the_whole_largest_disk()
     {
         var root = Yaml(LinuxSamples.UbuntuServer(), Account);
-        Assert.Equal("""{"layout":{"name":"direct","match":{"size":"largest"}}}""", root["storage"]!.ToJsonString());
+        Assert.Equal("""{"layout":{"name":"direct","match":{"size":"largest"}},"ntlike":{"disks":[["largest"]]}}""", root["storage"]!.ToJsonString());
         Assert.Equal("paul", (string?)root["identity"]!["username"]);
         Assert.StartsWith("$6$", (string?)root["identity"]!["password"]);
         Assert.Equal("reboot", (string?)root["shutdown"]);
@@ -55,6 +55,55 @@ public sealed class AutoinstallWriterTests
         Assert.Equal("poweroff", (string?)root["shutdown"]);
     }
 
+    /// <summary>PyYAML lit « \uD83D\uDE00 » comme deux demi-caractères, et l'installeur s'arrête en les écrivant.</summary>
+    [Theory]
+    [InlineData("Alice \U0001F600")]
+    [InlineData("a\\uD83D\\uDE00\U0001F468\u200D\U0001F4BB")]
+    [InlineData("C:\\\U0001F600 \"é\"")]
+    public void Characters_out_of_the_basic_plane_are_whole(string name)
+    {
+        var text = Of(LinuxSamples.UbuntuServer(), o => { Account(o); o.Identity.Accounts[0].FullName = name; });
+        Assert.Equal(name, (string?)Yaml(text)["identity"]!["realname"]);
+        var line = text.Split('\n').Single(l => l.Contains("realname", StringComparison.Ordinal));
+        Assert.DoesNotMatch(@"(?<!\\)(\\\\)*\\u[dD][89aAbB]", line);
+        Assert.Contains("\\U0001F", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>L'installeur s'arrête sur un fuseau absent de sa liste.</summary>
+    [Theory]
+    [InlineData("US/Eastern", "26.04.1", "America/New_York")]
+    [InlineData("Europe/Kiev", "26.04.1", "Europe/Kyiv")]
+    [InlineData("Europe/Kyiv", "22.04", "Europe/Kiev")]
+    [InlineData("CET", "24.04.5", "Europe/Brussels")]
+    [InlineData("America/Coyhaique", "24.04", null)]
+    [InlineData("Etc/GMT+5", "26.04", "Etc/GMT+5")]
+    [InlineData("Europe/Pariss", "26.04", null)]
+    public void Installer_receives_a_time_zone_it_lists(string zone, string version, string? expected)
+    {
+        var image = LinuxSamples.UbuntuServer() with { Version = version };
+        Assert.Equal(expected, (string?)Yaml(image, o => { Account(o); o.Identity.TimeZone = zone; })["timezone"]);
+
+        // Sans aucune étape de NTLike, une commande remet celui que l'installeur ignore.
+        Assert.Equal(expected is null, Alone(image, o => { Account(o); o.Identity.TimeZone = zone; }).Contains($"for z in '{zone}'", StringComparison.Ordinal));
+    }
+
+    /// <summary>L'installeur s'arrête sur un clavier absent de sa liste, ou sans autant de variantes que de claviers.</summary>
+    [Theory]
+    [InlineData("fr,us", null, """{"layout":"fr,us","variant":","}""", false)]
+    [InlineData("us", "bepo", """{"layout":"us"}""", true)]
+    [InlineData("xx", null, null, true)]
+    public void Installer_receives_a_keyboard_it_lists(string layout, string? variant, string? expected, bool isFixedAfter)
+    {
+        void Set(LinuxOptions o)
+        {
+            Account(o);
+            (o.Identity.KeyboardLayout, o.Identity.KeyboardVariant) = (layout, variant);
+        }
+
+        Assert.Equal(expected, Yaml(LinuxSamples.UbuntuServer(), Set)["keyboard"]?.ToJsonString());
+        Assert.Equal(isFixedAfter, Alone(LinuxSamples.UbuntuServer(), Set).Contains($"XKBLAYOUT=\\\"{layout}\\\"", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Encrypted_lvm_uses_the_layout_of_the_installer()
     {
@@ -66,7 +115,7 @@ public sealed class AutoinstallWriterTests
             o.Install.DiskPassphrase = Plain("phrase");
             o.Install.SwapMegabytes = 0;
         });
-        Assert.Equal("""{"layout":{"name":"lvm","match":{"serial":"SAMSUNG*"},"sizing-policy":"all","password":"phrase"},"swap":{"size":"0"}}""", root["storage"]!.ToJsonString());
+        Assert.Equal("""{"layout":{"name":"lvm","match":{"serial":"SAMSUNG*"},"sizing-policy":"all","password":"phrase"},"swap":{"size":"0"},"ntlike":{"disks":[["name","SAMSUNG*"]]}}""", root["storage"]!.ToJsonString());
     }
 
     [Fact]
@@ -165,6 +214,25 @@ public sealed class AutoinstallWriterTests
         Assert.Single(actions, a => (string?)a!["path"] == "/boot/efi");
     }
 
+    /// <summary>Subiquity trie les disques par WWN et peut prendre la clé : le programme de NTLike trouve celui de la règle, un chemin exact reste tel quel.</summary>
+    [Theory]
+    [InlineData("first", "", true)]
+    [InlineData("/dev/sd*", "", true)]
+    [InlineData("/dev/disk/by-id/ata-X", "", true)]
+    [InlineData("/dev/sda", "", false)]
+    [InlineData("/dev/sda", "hdd", true)]
+    public void Disk_is_found_on_the_computer(string disk, string other, bool isFound)
+    {
+        void Set(LinuxOptions o) { Account(o); o.Install.Disk = disk; if (other.Length > 0) { o.Install.MoreDisks.Add(other); } }
+        var media = Content(LinuxSamples.UbuntuServer(), Set);
+        Assert.Equal(isFound, media.Files.Any(f => f.Path == "ntlike/storage.py"));
+        Assert.Equal(isFound, media.Files.Single(f => f.Path == "ntlike/auto.yaml").Content!.Contains("python3 /cdrom/ntlike/storage.py /autoinstall.yaml", StringComparison.Ordinal));
+
+        // Donné seul, le fichier porte le programme : l'image n'a rien de NTLike.
+        var alone = Alone(LinuxSamples.UbuntuServer(), Set);
+        Assert.Equal((isFound, false), (alone.Contains("def choose(", StringComparison.Ordinal), alone.Contains("/cdrom/ntlike/storage.py", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Kept_partitions_are_found_on_the_computer()
     {
@@ -251,6 +319,57 @@ public sealed class AutoinstallWriterTests
         {
             TestFolder.Delete(folder);
         }
+    }
+
+    /// <summary>curtin ne sait pas formater « zfs » : la disposition de l'installeur sur un disque seul, même s'il n'en suit pas tous les réglages.</summary>
+    [Fact]
+    public void Zfs_on_one_disk_keeps_the_layout_of_the_installer()
+    {
+        foreach (var set in new Action<LinuxInstallOptions>[] { _ => { }, i => i.EfiMegabytes = 1024, i => i.SwapMegabytes = 0, i => i.Firmware = LinuxFirmware.Uefi, i => i.BootMegabytes = 500, i => i.VolumeGroup = "vg" })
+        {
+            var storage = Yaml(LinuxSamples.UbuntuServer(), o => { Account(o); o.Install.FileSystem = "zfs"; set(o.Install); })["storage"]!;
+            Assert.Equal("zfs", (string?)storage["layout"]!["name"]);
+            Assert.Null(storage["config"]);
+        }
+    }
+
+    /// <summary>Ailleurs, les volumes ZFS que l'installeur créerait, sur les partitions du preset : aucun « format » en ZFS.</summary>
+    [Theory]
+    [InlineData("raid", "raid-1", "raid-3", null)]
+    [InlineData("disques", "disk1-3", "disk1-5", "disk2-1")]
+    [InlineData("partitions", "disk1-3", "disk1-5", null)]
+    public void Zfs_elsewhere_becomes_pools(string kind, string boot, string root, string? other)
+    {
+        var storage = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.FileSystem = "zfs";
+            if (kind == "partitions")
+            {
+                o.Install.Layout = LinuxDiskLayout.Custom;
+                o.Install.Partitions.Add(new() { Mount = "/" });
+                o.Install.Partitions.Add(new() { Mount = "/var/lib", Megabytes = 9000, FileSystem = "ext4" });
+            }
+            else
+            {
+                o.Install.MoreDisks.Add("first");
+                o.Install.Raid = kind == "raid" ? LinuxRaid.Raid1 : LinuxRaid.None;
+            }
+        })["storage"]!;
+        var actions = storage["config"]!.AsArray();
+        Assert.DoesNotContain(actions, a => (string?)a!["fstype"] == "zfs");
+        var pools = actions.Where(a => (string?)a!["type"] == "zpool").ToDictionary(a => (string)a!["pool"]!, a => a!["vdevs"]!.AsArray().Select(v => (string?)v).ToList());
+        Assert.Equal([boot], pools["bpool"]);
+        Assert.Equal(other is null ? [root] : [root, other], pools["rpool"]);
+        var partitions = Ids(actions, "partition").ToHashSet();
+        Assert.All(pools.Values.SelectMany(v => v), v => Assert.Contains(v, partitions));
+        var volumes = actions.Where(a => (string?)a!["type"] == "zfs").Select(a => (string?)a!["volume"]).ToList();
+        Assert.Contains("BOOT/ubuntu_ntlike", volumes);
+        Assert.Contains("ROOT/ubuntu_ntlike", volumes);
+
+        // Un volume sous une autre partition serait caché par elle.
+        Assert.Equal(kind != "partitions", volumes.Contains("ROOT/ubuntu_ntlike/var/lib/apt"));
+        Assert.Contains("ROOT/ubuntu_ntlike/var/log", volumes);
     }
 
     [Fact]

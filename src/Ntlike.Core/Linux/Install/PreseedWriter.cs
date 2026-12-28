@@ -6,6 +6,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Linux.Install;
 
@@ -101,6 +102,18 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             context.Error("NTL-LINS-122", "linux.install.fileSystem", "Cet installeur ne sait pas créer de volume ZFS.");
         }
 
+        if (storage.Volumes.FirstOrDefault(v => v is { Kind: LinuxVolumeKind.Efi, Megabytes: < PreseedStorage.MinimumEfi }) is { } efi)
+        {
+            context.Warn("NTL-LINS-136", efi.Partition is { } partition ? Place(partition) + ".megabytes" : "linux.install.efiMegabytes", "Partition EFI : 35 Mo au moins avec cet installeur.");
+        }
+
+        foreach (var volume in PreseedStorage.RepeatedLabels(storage))
+        {
+            context.Warn("NTL-LINS-137", Place(volume.Partition!) + ".label", $"Étiquette « {volume.Label} » donnée deux fois : seule la première partition la portera.");
+        }
+
+        string Place(LinuxPartition partition) => PresetPath.Index("linux.install.partitions", install.Partitions.IndexOf(partition));
+
         return storage;
     }
 
@@ -147,9 +160,15 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             {
                 text.Line("keyboard-configuration/optionscode", "string", identity.KeyboardOptions.Trim(), owner);
             }
+
+            // Deux claviers, ou une variante absente de sa liste : l'installeur demanderait s'il faut les garder.
+            foreach (var kept in new[] { "unsupported_layout", "unsupported_config_layout", "unsupported_options", "unsupported_config_options" })
+            {
+                text.Line("keyboard-configuration/" + kept, "boolean", "true", owner);
+            }
         }
 
-        text.Line("time/zone", isUbuntu ? "select" : "string", string.IsNullOrWhiteSpace(identity.TimeZone) ? "Etc/UTC" : identity.TimeZone.Trim());
+        text.Line("time/zone", isUbuntu ? "select" : "string", string.IsNullOrWhiteSpace(identity.TimeZone) ? "Etc/UTC" : LinuxTimeZoneNames.ForPreseed(identity.TimeZone, answers.Image));
         text.Line("clock-setup/utc", true);
 
         // Sans réseau, l'installeur attendrait des minutes un serveur de temps.

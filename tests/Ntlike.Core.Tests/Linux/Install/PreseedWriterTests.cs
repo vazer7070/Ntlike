@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
@@ -48,6 +49,34 @@ public sealed class PreseedWriterTests
         Assert.DoesNotContain("security_host", debian);
     }
 
+    /// <summary>« partman-efi/too_small_efi » et « partman-target/same_label » arrêtent l'installeur, même sans question.</summary>
+    [Fact]
+    public void Partitions_are_what_partman_accepts()
+    {
+        var text = Of(LinuxSamples.UbuntuLegacy(), o =>
+        {
+            Account(o);
+            o.Install.EfiMegabytes = 20;
+            o.Install.Layout = LinuxDiskLayout.Custom;
+            o.Install.Partitions.Add(new() { Mount = "/", Megabytes = 9000, Label = "poste" });
+            o.Install.Partitions.Add(new() { Mount = "/home", Label = "poste" });
+        });
+        Assert.Contains("37 37 37 fat32", text);
+        Assert.Equal(2, text.Split("label{ poste }").Length);
+    }
+
+    /// <summary>LVM refuse deux volumes du même nom.</summary>
+    [Fact]
+    public void Logical_volumes_have_different_names()
+    {
+        var options = new LinuxInstallOptions { Layout = LinuxDiskLayout.Custom, VolumeGroup = "vg" };
+        options.Partitions.Add(new() { Mount = "/", Megabytes = 9000, Name = "a" });
+        options.Partitions.Add(new() { Mount = "/home", Megabytes = 9000, Name = "a" });
+        options.Partitions.Add(new() { Mount = "/var/log", Megabytes = 900 });
+        options.Partitions.Add(new() { Mount = "/var-log", Megabytes = 900 });
+        Assert.Equal(["a", "a-2", "var-log", "var-log-2"], LinuxStorage.Of(options).Volumes.Where(v => v.IsLogical).Select(v => v.Name));
+    }
+
     [Theory]
     [InlineData("us", "", "us")]
     [InlineData("fr", "", "fr(latin9)")]
@@ -57,6 +86,22 @@ public sealed class PreseedWriterTests
     [InlineData("ch", "fr", "ch(fr)")]
     [InlineData("xx", "yy", "xx(yy)")]
     public void Installer_keyboard_is_the_nearest_it_has(string layout, string variant, string expected) => Assert.Equal(expected, PreseedWriter.Keymap(layout, variant));
+
+    /// <summary>ubiquity ouvre une fenêtre pour deux claviers ou une variante absente de sa liste, sauf si la réponse est déjà donnée.</summary>
+    [Fact]
+    public void Unlisted_keyboard_is_kept_without_a_question()
+    {
+        void Set(LinuxOptions o) { Account(o); (o.Identity.KeyboardLayout, o.Identity.KeyboardOptions) = ("fr,us", "grp:alt_shift_toggle"); }
+        foreach (var text in new[] { Of(LinuxSamples.UbuntuLegacy(), Set), Of(LinuxSamples.Mint(), Set), Of(LinuxSamples.DebianInstaller(), Set) })
+        {
+            Assert.Contains("keyboard-configuration keyboard-configuration/layoutcode string fr,us\n", text, StringComparison.Ordinal);
+            foreach (var question in new[] { "unsupported_layout", "unsupported_config_layout", "unsupported_options", "unsupported_config_options" })
+            {
+                Assert.Contains($"d-i keyboard-configuration/{question} boolean true\n", text, StringComparison.Ordinal);
+                Assert.Contains($"keyboard-configuration keyboard-configuration/{question} boolean true\n", text, StringComparison.Ordinal);
+            }
+        }
+    }
 
     [Fact]
     public void Lvm_recipe_names_volumes_and_group()
@@ -93,7 +138,7 @@ public sealed class PreseedWriterTests
         var text = Of(LinuxSamples.DebianInstaller(), o => { Account(o); o.Install.Disk = "/dev/sdb"; });
         Assert.Contains("d-i partman-auto/disk string /dev/sdb\n", text);
         Assert.DoesNotContain("partman/early_command", text);
-        Assert.Contains("d-i partman/early_command string a=$(for x in", Of(LinuxSamples.DebianInstaller(), Account));
+        Assert.Contains("d-i partman/early_command string n=", Of(LinuxSamples.DebianInstaller(), Account));
     }
 
     /// <summary>La commande qui choisit les disques, avec le sh de cet ordinateur et de faux disques.</summary>
@@ -244,7 +289,7 @@ public sealed class PreseedWriterTests
             ["list-devices"] = "printf '/dev/%s\\n' sda sdb sdc nvme0n1",
             ["udevadm"] = "case $5 in /dev/sda) echo ID_SERIAL=KINGSTON_SA400_1234 ;; *) echo ID_SERIAL=AUTRE ;; esac",
             ["debconf-set"] = "printf '%s=%s\\n' \"$1\" \"$2\"",
-            ["cat"] = "case $1 in *sda/size) echo 100 ;; *sdb/size) echo 900 ;; *sdc/size) echo 50 ;; *nvme0n1/size) echo 500 ;; *sda/*|*nvme0n1/*) echo 0 ;; *) echo 1 ;; esac",
+            ["cat"] = "case $1 in */ro) echo 0 ;; *sda/size) echo 100 ;; *sdb/size) echo 900 ;; *sdc/size) echo 50 ;; *nvme0n1/size) echo 500 ;; *sda/*|*nvme0n1/*) echo 0 ;; *) echo 1 ;; esac",
         };
         var folder = Directory.CreateTempSubdirectory("ntlike-disques-").FullName;
         try

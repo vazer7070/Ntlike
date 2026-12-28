@@ -247,6 +247,12 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - `NTL-LINS-003` nomme les étapes de fin d'installation dont les secrets restent sur le support, et les scripts de première session dont l'image garde le secret (`LinuxStep.SecretNames`) ; `NTL-PXE-131` la remplace quand l'image est servie par le réseau.
 - Agama n'installe rien pour un fuseau, une langue ou un clavier qu'il ignore : `AgamaRegion` écrit ceux qu'il connaît (« UTC », « fr_FR.UTF-8 », la première
   disposition), `ntl_profile_region` contrôle les deux derniers dans la session live, et l'étape « Nom, langue et heure » remet les valeurs du preset.
+- Les installeurs d'Ubuntu et de Debian s'arrêtent sur un clavier ou un fuseau hors de leur liste : `LinuxKeyboardNames` et `LinuxTimeZoneNames` leur donnent le
+  plus proche, et une commande de fin ou l'étape « Nom, langue et heure » remet la valeur du preset.
+- Le disque se trouve sur le poste, jamais celui qui porte le support : `LinuxDiskShell.Words` donne la règle à `storage.py` (clé `storage.ntlike`, que Subiquity
+  ignore), à `disks.sh` et à `PreseedStorage.Command`. Un chemin exact est écrit tel quel.
+- ZFS par Subiquity : sur un disque seul, sa disposition `zfs` sans rien d'autre ; ailleurs, `AutoinstallStorage` écrit ses volumes `bpool` et `rpool`
+  (« guided_zfs ») sur des partitions. `/boot` est toujours en ZFS : le GRUB d'Ubuntu ne trouve pas le noyau autrement.
 - Anaconda s'arrête si son chargeur ne lit ni `/boot` ni « / » : `LinuxStorage.Of` ajoute alors `/boot` (LVM, RAID autre que 1, F2FS ; btrfs sur Red Hat).
 - Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
   montage de ses listes : une commande de fin les met toutes dans `fstab`.

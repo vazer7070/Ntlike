@@ -43,6 +43,7 @@ internal sealed class LinuxIdentityRuleCases : IRuleCaseSource
         ["LSYS-121 règle sudo"] = LinuxRuleCase.Of("NTL-LSYS-121", Warning, "identity.sudoRules[1]", l => l.Identity.SudoRules.AddRange(["Defaults insults", "support tout"])),
         ["LSYS-123 image"] = LinuxRuleCase.Of("NTL-LSYS-123", Warning, "identity.accounts[0].picture", l => l.Identity.Accounts.Add(new() { Name = "a", Picture = @"C:\a.txt" })),
         ["LSYS-124 compte de service"] = LinuxRuleCase.Of("NTL-LSYS-124", Warning, "identity.accounts[0].picture", l => l.Identity.Accounts.Add(new() { Name = "a", System = true, Picture = @"C:\a.png" })),
+        ["LSYS-125 fuseau inconnu"] = LinuxRuleCase.Of("NTL-LSYS-125", Warning, "identity.timeZone", l => l.Identity.TimeZone = "Europe/Pariss"),
     };
 }
 

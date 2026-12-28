@@ -147,10 +147,13 @@ ntl_identity_keyboard() {
 
 # Heure.
 
+# ntl_identity_time_zone NOM… : le premier que le système a, d'autres noms du même fuseau après lui.
 ntl_identity_time_zone() {
-    [ -e "$NTL_TARGET/usr/share/zoneinfo/$1" ] || ntl_warn "Fuseau horaire absent du système : $1"
-    ln -sfn -- "/usr/share/zoneinfo/$1" "$NTL_TARGET/etc/localtime"
-    if [ "$NTL_FAMILY" = debian ] || [ -e "$NTL_TARGET/etc/timezone" ]; then ntl_setting_save /etc/timezone "$1"$'\n'; fi
+    local name zone=''
+    for name in "$@"; do if [ -z "$zone" ] && [ -e "$NTL_TARGET/usr/share/zoneinfo/$name" ]; then zone=$name; fi; done
+    if [ -z "$zone" ]; then zone=$1; ntl_warn "Fuseau horaire absent du système : $zone"; fi
+    ln -sfn -- "/usr/share/zoneinfo/$zone" "$NTL_TARGET/etc/localtime"
+    if [ "$NTL_FAMILY" = debian ] || [ -e "$NTL_TARGET/etc/timezone" ]; then ntl_setting_save /etc/timezone "$zone"$'\n'; fi
 }
 
 # ntl_identity_time_servers SERVEUR… : à la place de ceux de la distribution.

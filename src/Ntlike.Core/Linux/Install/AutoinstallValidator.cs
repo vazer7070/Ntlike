@@ -44,7 +44,7 @@ internal static class AutoinstallValidator
     };
 
     /// <summary>Clés d'une action qui nomment une autre action.</summary>
-    private static readonly string[] References = ["device", "volume", "devices", "spare_devices", "volgroup"];
+    private static readonly string[] References = ["device", "volume", "devices", "spare_devices", "volgroup", "vdevs"];
 
     public static IReadOnlyList<LinuxAnswerProblem> Validate(string text, LinuxImageInfo? image)
     {
@@ -179,7 +179,7 @@ internal static class AutoinstallValidator
                 problems.Add(new LinuxAnswerProblem(Line(node), $"storage.config : {id} : « {key} » est absent."));
             }
 
-            foreach (var reference in References.Select(r => Child(action, r)).OfType<YamlNode>().SelectMany(n => n is YamlSequenceNode ? Items(n) : [n]))
+            foreach (var reference in (Value(Child(action, "type")) == "zfs" ? ["pool"] : References).Select(r => Child(action, r)).OfType<YamlNode>().SelectMany(n => n is YamlSequenceNode ? Items(n) : [n]))
             {
                 if (Value(reference) is { } name && !known.Contains(name))
                 {

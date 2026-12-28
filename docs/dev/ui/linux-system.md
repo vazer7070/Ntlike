@@ -19,4 +19,4 @@
 ## Limites
 
 - L'état « Déjà appliqué » compare les fichiers de l'image ; un réglage que seule une commande applique reste sans état.
-- Les variantes et options de clavier proposées sont les plus courantes ; toute autre valeur de XKB se saisit.
+- Les variantes (celles du premier clavier choisi) et options de clavier proposées sont les plus courantes ; toute autre valeur de XKB se saisit.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Ntlike.Core.Linux.Images;
 
@@ -41,10 +42,16 @@ public sealed record LinuxVolume(LinuxVolumeKind Kind, string Mount, int? Megaby
     public LinuxPartition? Partition { get; init; }
 
     /// <summary>Nom du volume logique : celui du preset, sinon d'après son point de montage.</summary>
-    public string Name => Partition?.Name is { Length: > 0 } name ? name
-        : Kind == LinuxVolumeKind.Swap ? "swap"
-        : Mount is "/" or "" ? "root"
-        : Mount.Trim('/').Replace('/', '-');
+    public string Name
+    {
+        get => _name ?? (Partition?.Name is { Length: > 0 } name ? name
+            : Kind == LinuxVolumeKind.Swap ? "swap"
+            : Mount is "/" or "" ? "root"
+            : Mount.Trim('/').Replace('/', '-'));
+        init => _name = value;
+    }
+
+    private readonly string? _name;
 
     /// <summary>Octets d'une étiquette que ce système de fichiers accepte ; null sans limite utile. « mkfs.xfs » s'arrête au lieu de la couper.</summary>
     public int? LabelLimit => FileSystem switch { "xfs" => 12, "ext2" or "ext3" or "ext4" or "jfs" => 16, "vfat" => 11, "swap" => 15, _ => null };
@@ -74,6 +81,9 @@ public sealed record LinuxStorage
     /// <summary>Taille par défaut de <c>/boot</c>, en Mo.</summary>
     public const int DefaultBoot = 1024;
 
+    /// <summary>Taille du <c>/boot</c> d'une racine ZFS, et de son espace d'échange si le preset n'en dit rien : celles de l'installeur d'Ubuntu, en Mo.</summary>
+    private const int ZfsBoot = 2048, ZfsSwap = 4096;
+
     /// <summary>L'installeur pose la question.</summary>
     public bool IsAsked { get; init; }
 
@@ -97,6 +107,9 @@ public sealed record LinuxStorage
 
     /// <summary>La disposition est celle que tout installeur sait faire seul : une racine sur un disque, en ext4, sans taille imposée.</summary>
     public bool IsPlain { get; init; }
+
+    /// <summary>La racine est un volume ZFS étendu à tous les disques.</summary>
+    public bool IsPool { get; init; }
 
     /// <summary>« / » ou <c>/boot</c> que le chargeur de démarrage d'Anaconda ne lit pas : l'installation s'arrêterait. Null si tout convient.</summary>
     internal LinuxVolume? Unreadable { get; init; }
@@ -151,7 +164,12 @@ public sealed record LinuxStorage
 
         var isCustom = options.Layout == LinuxDiskLayout.Custom && options.Partitions.Count > 0;
         var root = string.IsNullOrWhiteSpace(options.FileSystem) ? "ext4" : options.FileSystem.Trim();
-        var hasGroup = isEncrypted || options.Layout == LinuxDiskLayout.Lvm || (isCustom && (group is not null || options.Partitions.Any(p => p.Lvm == true))) || (disks.Count > 1 && storage.Raid == LinuxRaid.None && !isCustom);
+
+        // L'installeur d'Ubuntu pose ZFS seul, ou sur les partitions que NTLike décrit ; son GRUB veut alors aussi /boot en ZFS.
+        var isUbuntu = installer is LinuxInstaller.Subiquity or LinuxInstaller.DesktopProvision;
+        var isPlainZfs = isUbuntu && root == "zfs" && disks.Count == 1 && !isCustom;
+        var isPool = isUbuntu && root == "zfs" && disks.Count > 1 && storage.Raid == LinuxRaid.None && !isCustom && !isEncrypted;
+        var hasGroup = isEncrypted || (options.Layout == LinuxDiskLayout.Lvm && !isPool) || (isCustom && (group is not null || options.Partitions.Any(p => p.Lvm == true))) || (disks.Count > 1 && storage.Raid == LinuxRaid.None && !isCustom && !isPool);
         var encryptsGroupOnly = isEncrypted && (installer is LinuxInstaller.DebianInstaller or LinuxInstaller.Ubiquity);
         var volumes = new List<LinuxVolume>();
         if (options.Firmware != LinuxFirmware.Uefi)
@@ -170,18 +188,36 @@ public sealed record LinuxStorage
             volumes.Add(new LinuxVolume(LinuxVolumeKind.Boot, "/boot", boot) { FileSystem = "ext4" });
         }
 
+        var hasZfsRoot = isUbuntu && !isPlainZfs && (isCustom ? options.Partitions.Any(p => p.Mount?.Trim() == "/" && (string.IsNullOrWhiteSpace(p.FileSystem) ? root : p.FileSystem.Trim()) == "zfs") : root == "zfs");
+        if (hasZfsRoot)
+        {
+            volumes = volumes.ConvertAll(v => v.Kind == LinuxVolumeKind.Boot ? v with { FileSystem = "zfs" } : v);
+            if (boot <= 0 && !HasMount("/boot"))
+            {
+                volumes.Add(new LinuxVolume(LinuxVolumeKind.Boot, "/boot", ZfsBoot) { FileSystem = "zfs" });
+            }
+        }
+
+        // Aucun fichier d'échange ne tient sur ZFS.
+        var swap = options.SwapMegabytes ?? (hasZfsRoot && !isCustom ? ZfsSwap : 0);
+        if (hasZfsRoot && isCustom && swap > 0 && !options.Partitions.Any(p => p.Mount?.Trim() is "swap" or "none"))
+        {
+            volumes.Add(new LinuxVolume(LinuxVolumeKind.Swap, string.Empty, swap) { FileSystem = "swap", IsEncrypted = isEncrypted });
+        }
+
         if (!isCustom)
         {
-            if (options.SwapMegabytes > 0)
+            if (swap > 0)
             {
-                volumes.Add(new LinuxVolume(LinuxVolumeKind.Swap, string.Empty, options.SwapMegabytes) { FileSystem = "swap", IsLogical = hasGroup, IsEncrypted = isEncrypted });
+                volumes.Add(new LinuxVolume(LinuxVolumeKind.Swap, string.Empty, swap) { FileSystem = "swap", IsLogical = hasGroup, IsEncrypted = isEncrypted });
             }
 
             volumes.Add(new LinuxVolume(LinuxVolumeKind.Data, "/", null) { FileSystem = root, IsLogical = hasGroup, IsEncrypted = isEncrypted });
             return storage with
             {
                 Volumes = volumes,
-                IsPlain = root is "ext4" or "zfs" && disks.Count == 1 && options is { Firmware: LinuxFirmware.Automatic, EfiMegabytes: null, BootMegabytes: null, VolumeGroup: null or "" },
+                IsPool = isPool,
+                IsPlain = isPlainZfs || root is "ext4" or "zfs" && disks.Count == 1 && options is { Firmware: LinuxFirmware.Automatic, EfiMegabytes: null, BootMegabytes: null, VolumeGroup: null or "" },
             };
         }
 
@@ -199,6 +235,7 @@ public sealed record LinuxStorage
                 {
                     LinuxVolumeKind.Swap => "swap",
                     LinuxVolumeKind.Efi => "vfat",
+                    LinuxVolumeKind.Boot when hasZfsRoot => "zfs",
                     _ => string.IsNullOrWhiteSpace(partition.FileSystem) ? (kind == LinuxVolumeKind.Boot ? "ext4" : root) : partition.FileSystem.Trim(),
                 },
                 IsLogical = !isPlain && isNew && (encryptsGroupOnly || (partition.Lvm ?? (hasGroup && (isEncrypted || group is not null)))),
@@ -211,7 +248,25 @@ public sealed record LinuxStorage
         }
 
         // Une partition existante garde sa place ; ce qui prend le reste passe à la fin de son disque ou de son groupe.
-        return storage with { Volumes = volumes.OrderBy(v => v.IsLogical).ThenBy(v => v.IsLogical ? 0 : v.Disk).ThenBy(v => v.Megabytes is null).ToList() };
+        // Deux volumes du même nom arrêteraient l'installeur.
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        return storage with { Volumes = volumes.OrderBy(v => v.IsLogical).ThenBy(v => v.IsLogical ? 0 : v.Disk).ThenBy(v => v.Megabytes is null).Select(Named).ToList() };
+
+        LinuxVolume Named(LinuxVolume volume)
+        {
+            if (!volume.IsLogical && volume.FileSystem != "zfs")
+            {
+                return volume;
+            }
+
+            var name = volume.Name;
+            for (var number = 2; !names.Add(name); number++)
+            {
+                name = string.Create(CultureInfo.InvariantCulture, $"{volume.Name}-{number}");
+            }
+
+            return name == volume.Name ? volume : volume with { Name = name };
+        }
 
         bool HasMount(string path) => isCustom && options.Partitions.Any(p => p.Mount?.Trim() == path);
     }

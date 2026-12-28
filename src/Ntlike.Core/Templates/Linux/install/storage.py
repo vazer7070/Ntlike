@@ -1,14 +1,17 @@
 #!/usr/bin/python3
-"""Complète les réponses d'Ubuntu avec les partitions présentes sur le poste, pour les garder ou les reprendre.
+"""Complète les réponses d'Ubuntu avec ce qui ne se connaît que sur le poste : les disques choisis, les partitions à garder ou à reprendre.
 
 Usage : storage.py /autoinstall.yaml     (early-commands : Subiquity relit ensuite le fichier)
 
+Les règles de linux.install.disk sont lues comme dans disks.sh, et le chemin trouvé remplace « match » : Subiquity trie les disques par WWN et
+n'écarte le support d'installation que pour certaines règles.
 Les partitions existantes entrent dans storage.config avec leur place exacte et « preserve » ; une partition du preset qui en désigne une
 (numéro, étiquette, UUID ou chemin) prend sa place, les autres vont dans la plus grande place libre de leur disque.
 """
 import fnmatch
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -32,30 +35,51 @@ def run(*command):
 
 
 def disks():
-    """Disques, sans celui du support."""
-    media = run("findmnt", "-nro", "SOURCE", "/cdrom").strip() if os.path.ismount("/cdrom") else ""
+    """Disques, et tout ce qu'ils portent. Un disque dont un système de fichiers est monté, comme celui du support, n'est pas libre."""
     found = []
-    for disk in json.loads(run("lsblk", "-J", "-b", "-p", "-o", "NAME,TYPE,SIZE,ROTA,RO"))["blockdevices"]:
-        parts = [c["name"] for c in disk.get("children", [])]
-        if disk["type"] != "disk" or disk["ro"] or int(disk["size"]) < 100 * MIB or media in [disk["name"], *parts]:
-            continue
-        properties = dict(line.split("=", 1) for line in run("udevadm", "info", "-q", "property", disk["name"]).splitlines() if "=" in line)
-        found.append({"path": disk["name"], "size": int(disk["size"]), "ssd": not disk["rota"], "serial": properties.get("ID_SERIAL", "")})
+
+    def add(item):
+        inside = [add(child) for child in item.get("children", [])]
+        is_used = "/" in (item.get("mountpoint") or "") or any(inside)
+        size, name = int(item["size"] or 0), item["name"]
+        is_free = item["type"] == "disk" and not int(item["ro"]) and size >= 100 * MIB and not is_used and not re.match("/dev/(zram|ram|fd|nbd)", name)
+        found.append({"path": name, "size": size, "ssd": not int(item["rota"]), "free": is_free})
+        return is_used
+
+    for disk in json.loads(run("lsblk", "-J", "-b", "-p", "-o", "NAME,TYPE,SIZE,ROTA,RO,MOUNTPOINT"))["blockdevices"]:
+        add(disk)
     return found
 
 
-def choose(found, match, by_room):
-    """Disque du preset ; « le plus grand » est celui qui a le plus de place libre, si aucune partition n'est désignée."""
-    kept = [
-        d for d in found
-        if fnmatch.fnmatchcase(d["path"], match.get("path", "*")) and fnmatch.fnmatchcase(d["serial"], match.get("serial", "*")) and match.get("ssd", d["ssd"]) == d["ssd"]
-    ]
-    if match.get("size") == "largest" and by_room:
-        kept.sort(key=lambda d: largest_gap(existing(d["path"])[1], d["size"] - MIB)[1], reverse=True)
-    elif "size" in match:
-        kept.sort(key=lambda d: d["size"], reverse=match["size"] == "largest")
+def words(disk, is_name):
+    """Ce qu'un motif peut désigner : modèle et numéros de série, ou chemin et liens."""
+    if not is_name:
+        return [disk["path"], *run("udevadm", "info", "-q", "symlink", "--root", "-n", disk["path"]).split()]
+    properties = dict(line.split("=", 1) for line in run("udevadm", "info", "-q", "property", "-n", disk["path"]).splitlines() if "=" in line)
+    return [properties.get(key, "") for key in ("ID_SERIAL", "ID_SERIAL_SHORT", "ID_MODEL")] + [run("lsblk", "-dn", "-o", key, disk["path"]).strip() for key in ("MODEL", "SERIAL")]
+
+
+def choose(found, rule, by_room):
+    """Disque d'une règle du preset, retiré de « found » ; « le plus grand » est celui qui a le plus de place libre, si aucune partition n'est désignée."""
+    word, pattern = rule[0], (rule[1:] or [""])[0]
+    if word == "path" and "*" not in pattern:
+        path = os.path.realpath(pattern) if pattern.startswith("/dev/disk/") else pattern
+        kept = [d for d in found if d["path"] == path]
+    else:
+        kept = [d for d in found if d["free"]]
+        if word in ("ssd", "hdd"):
+            kept = [d for d in kept if d["ssd"] == (word == "ssd")]
+        elif word in ("path", "name"):
+            kept = [d for d in kept if any(fnmatch.fnmatchcase(text, pattern) for text in words(d, word == "name"))]
+        if word in ("first", "path", "name"):
+            kept.sort(key=lambda d: [int(part) if part.isdigit() else part for part in re.split("([0-9]+)", d["path"])])
+        elif by_room and word != "smallest":
+            kept.sort(key=lambda d: largest_gap(existing(d["path"])[1], d["size"] - MIB)[1], reverse=True)
+        else:
+            # À taille égale, le même que « sort -n » sur « taille plateaux chemin ».
+            kept.sort(key=lambda d: (d["size"], not d["ssd"], d["path"]), reverse=word != "smallest")
     if not kept:
-        sys.exit("storage.py : aucun disque ne correspond à " + json.dumps(match))
+        sys.exit(f"storage.py : aucun disque pour la règle « {' '.join(rule)} »")
     found.remove(kept[0])
     return kept[0]
 
@@ -133,16 +157,29 @@ def main(path):
     with open(path, encoding="utf-8") as file:
         document = yaml.safe_load(file)
     storage = document.get("autoinstall", document).get("storage", {})
-    if "config" not in storage:
+    asked = storage.pop("ntlike", None)
+    if asked is None:
         # Section donnée par l'utilisateur : rien à compléter.
         return
-    storage.pop("ntlike", None)
-    config, found, picked = storage["config"], disks(), []
-    for disk in [a for a in config if a["type"] == "disk" and "match" in a]:
-        chosen = choose(found, disk.pop("match"), not any("ntlike" in a for a in config if a["type"] == "partition" and a["device"] == disk["id"]))
-        disk["path"] = chosen["path"]
-        picked.append((disk, chosen, *existing(chosen["path"])))
-    rejoin(config, picked, found)
+    found = disks()
+    if "layout" in storage:
+        storage["layout"]["match"] = {"path": choose(found, asked["disks"][0], storage["layout"].get("mode") == "use_gap")["path"]}
+    else:
+        config, picked = storage["config"], []
+        for disk, rule in zip([a for a in config if a["type"] == "disk"], asked["disks"]):
+            chosen = choose(found, rule, "existing" in asked and not any("ntlike" in a for a in config if a["type"] == "partition" and a["device"] == disk["id"]))
+            disk.pop("match", None)
+            disk["path"] = chosen["path"]
+            picked.append((disk, chosen))
+        if "existing" in asked:
+            keep(config, [(disk, chosen, *existing(chosen["path"])) for disk, chosen in picked], [d for d in found if d["free"]])
+    with open(path, "w", encoding="utf-8") as file:
+        yaml.safe_dump(document, file, allow_unicode=True, sort_keys=False)
+
+
+def keep(config, picked, others):
+    """Place les partitions demandées parmi celles des disques choisis."""
+    rejoin(config, picked, others)
     for disk, chosen, table, parts in picked:
         wanted, position = [a for a in config if a["type"] == "partition" and a["device"] == disk["id"]], config.index(disk) + 1
         if table is None:
@@ -197,8 +234,6 @@ def main(path):
         for action in wanted:
             config.remove(action)
         config[position:position] = sorted([*others, *wanted], key=lambda a: a["offset"])
-    with open(path, "w", encoding="utf-8") as file:
-        yaml.safe_dump(document, file, allow_unicode=True, sort_keys=False)
 
 
 if __name__ == "__main__":

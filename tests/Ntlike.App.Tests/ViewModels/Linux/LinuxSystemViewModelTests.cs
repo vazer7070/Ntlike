@@ -222,6 +222,25 @@ public sealed class LinuxSystemViewModelTests : IDisposable
     public void A_city_gives_its_time_zone(string typed, string? expected) => Assert.Equal(expected, LinuxChoices.SuggestTimeZone(typed)?.Value);
 
     [Fact]
+    public void Variants_follow_the_keyboard()
+    {
+        Page.KeyboardVariant.Field.Text = "personnelle";
+        Page.Keyboard.Field.Text = "ch";
+        Assert.Equal(["fr"], Page.KeyboardVariant.Choices.Select(c => c.Value));
+        Page.Keyboard.Field.Text = "fr,us";
+        Assert.Contains("oss,", Page.KeyboardVariant.Choices.Select(c => c.Value));
+        Assert.DoesNotContain("intl,", Page.KeyboardVariant.Choices.Select(c => c.Value));
+        Page.Keyboard.Field.Text = "xx";
+        Assert.Equal(LinuxChoices.KeyboardVariants, Page.KeyboardVariant.Choices);
+
+        // La saisie libre reste, même quand la liste vide le champ en changeant.
+        Assert.Equal("personnelle", Identity.KeyboardVariant);
+        Page.KeyboardVariant.PropertyChanged += (_, e) => Page.KeyboardVariant.Field.Text = e.PropertyName == "Choices" ? string.Empty : Page.KeyboardVariant.Field.Text;
+        Page.Keyboard.Field.Text = "de";
+        Assert.Equal(("personnelle", "personnelle"), (Identity.KeyboardVariant, Page.KeyboardVariant.Field.Text));
+    }
+
+    [Fact]
     public void Suggestions_are_valid_and_unique()
     {
         foreach (var choices in new[] { LinuxChoices.Languages, LinuxChoices.Keyboards, LinuxChoices.KeyboardVariants, LinuxChoices.KeyboardOptions, LinuxTimeZones.All })

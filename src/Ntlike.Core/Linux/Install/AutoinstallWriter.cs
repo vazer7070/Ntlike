@@ -159,6 +159,7 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-132", "linux.install.bootloader", "L'installeur d'Ubuntu pose toujours le chargeur de démarrage.");
         }
 
+        CheckZfs(context, install);
         var family = context.Family ?? LinuxFamily.Debian;
         var removal = LinuxRemovalRequest.Of(options, family, context.Image?.Distribution, context.Image?.Architecture);
         if (install.Extra is { Length: > 0 } extra && removal.Names("cloud-init")
@@ -167,6 +168,42 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             context.Warn(
                 "NTL-LINS-133", "linux.install.extra", "cloud-init est retiré : user-data, snaps, ssh et ubuntu-pro n'auront aucun effet.",
                 "Ces clés d'autoinstall sont appliquées par cloud-init au premier démarrage. Les réglages de NTLike n'en dépendent pas.");
+        }
+    }
+
+    /// <summary>ZFS sur un seul disque : la disposition de l'installeur, telle quelle ; ailleurs, des volumes sur les partitions du preset.</summary>
+    private static void CheckZfs(LinuxCheckContext context, LinuxInstallOptions install)
+    {
+        var storage = LinuxStorage.Of(install, context.Image?.Installer ?? LinuxInstaller.Subiquity);
+        var volumes = storage.Volumes.Where(v => v.FileSystem == "zfs").ToList();
+        if (volumes.Count == 0)
+        {
+            return;
+        }
+
+        if (!storage.IsPlain && volumes.Any(v => v.IsLogical || v.IsEncrypted || v.Partition is { Keep: true }))
+        {
+            context.Error("NTL-LINS-122", "linux.install.fileSystem", "ZFS impossible avec un groupe LVM, une partition gardée, ou le chiffrement de plusieurs disques ou partitions.");
+            return;
+        }
+
+        List<string> ignored = storage.IsPlain
+            ?
+            [
+                .. install.Firmware != LinuxFirmware.Automatic ? ["micrologiciel"] : Array.Empty<string>(),
+                .. install.EfiMegabytes is not null ? ["partition EFI"] : Array.Empty<string>(),
+                .. install.BootMegabytes is not null ? ["/boot"] : Array.Empty<string>(),
+                .. install.SwapMegabytes is not null ? ["espace d'échange"] : Array.Empty<string>(),
+                .. install.Layout == LinuxDiskLayout.Lvm || !string.IsNullOrWhiteSpace(install.VolumeGroup) ? ["LVM"] : Array.Empty<string>(),
+            ]
+            :
+            [
+                .. volumes.Any(v => v is { Kind: LinuxVolumeKind.Boot, Partition.FileSystem: { } name } && name.Trim() is not ("" or "zfs")) ? ["système de fichiers de /boot"] : Array.Empty<string>(),
+                .. volumes.Any(v => !string.IsNullOrWhiteSpace(v.Partition?.Options)) ? ["options de montage"] : Array.Empty<string>(),
+            ];
+        if (ignored.Count > 0)
+        {
+            context.Warn("NTL-LINS-135", "linux.install.fileSystem", $"Sans effet avec ZFS : {string.Join(", ", ignored)}.");
         }
     }
 
@@ -184,15 +221,15 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         var root = new JsonObject { ["version"] = 1 };
         Interactive(root, answers);
         Text(root, "locale", identity.Language);
-        if (identity.KeyboardLayout is { Length: > 0 } layout)
+        if (LinuxKeyboardNames.ForInstaller(identity.KeyboardLayout ?? string.Empty, identity.KeyboardVariant) is { } known)
         {
-            var keyboard = new JsonObject { ["layout"] = layout };
-            Text(keyboard, "variant", identity.KeyboardVariant);
+            var keyboard = new JsonObject { ["layout"] = known.Layout };
+            Text(keyboard, "variant", known.Variant);
             Text(keyboard, "toggle", identity.KeyboardOptions?.Split(',').FirstOrDefault(o => o.StartsWith("grp:", StringComparison.Ordinal))?[4..]);
             root["keyboard"] = keyboard;
         }
 
-        Text(root, "timezone", identity.TimeZone);
+        Text(root, "timezone", Zone(answers));
         Account(root, answers);
         var source = new JsonObject();
         if (install.Variant is { Length: > 0 } variant)
@@ -251,6 +288,10 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         root["shutdown"] = install.End == LinuxInstallEnd.ShutDown ? "poweroff" : "reboot";
         return root;
     }
+
+    /// <summary>Fuseau que l'installeur a dans sa liste, ou null : l'étape « Nom, langue et heure » écrit toujours celui du preset.</summary>
+    private static string? Zone(LinuxAnswers answers) =>
+        answers.Options.Identity.TimeZone is { } zone && !string.IsNullOrWhiteSpace(zone) ? LinuxTimeZoneNames.ForSubiquity(zone, answers.Image) : null;
 
     private static void Interactive(JsonObject root, LinuxAnswers answers)
     {
@@ -430,13 +471,15 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
     private static void Commands(JsonObject root, LinuxAnswers answers)
     {
         var before = answers.Install.CommandsBefore.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
-        if (AutoinstallStorage.NeedsHelper(answers.Storage))
-        {
-            before.Add($"python3 {Cdrom}/storage.py /autoinstall.yaml");
-        }
-        else if (AutoinstallStorage.NeedsFirmware(answers))
+        if (AutoinstallStorage.NeedsFirmware(answers))
         {
             before.Add(AutoinstallStorage.FirmwareCommand);
+        }
+
+        if (AutoinstallStorage.NeedsHelper(answers.Storage))
+        {
+            // Un fichier donné seul porte le programme : l'image n'a rien de NTLike.
+            before.Add(answers.IsAlone ? $"python3 - /autoinstall.yaml <<'NTLIKE'\n{LinuxShell.Template("install/storage.py")}\nNTLIKE" : $"python3 {Cdrom}/storage.py /autoinstall.yaml");
         }
 
         List(root, "early-commands", before);
@@ -446,6 +489,20 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         if (AutoinstallStorage.BootDevice(answers) is { } device)
         {
             after.Add($"[ -d /sys/firmware/efi ] || curtin in-target -- grub-install {LinuxShell.Quote(device)}");
+        }
+
+        // Sans étape de NTLike, rien ne remettrait le fuseau et le clavier que l'installeur ne connaît pas.
+        if (answers is { IsAlone: true, Options.Identity.TimeZone: { Length: > 0 } zone } && Zone(answers) is null)
+        {
+            after.Add($"for z in {string.Join(' ', LinuxTimeZoneNames.NamesOf(zone).Select(LinuxShell.Quote))}; do [ -e \"/target/usr/share/zoneinfo/$z\" ] || continue; "
+                + "ln -sfn \"/usr/share/zoneinfo/$z\" /target/etc/localtime; echo \"$z\" >/target/etc/timezone; break; done");
+        }
+
+        var typed = answers.Options.Identity;
+        if (answers.IsAlone && typed.KeyboardLayout is { Length: > 0 } layout
+            && (LinuxKeyboardNames.ForInstaller(layout, typed.KeyboardVariant) is not { } known || known.Layout != layout || known.Variant.Trim(',') != (typed.KeyboardVariant ?? string.Empty).Trim(',')))
+        {
+            after.Add($"[ ! -f /target/etc/default/keyboard ] || sed -i -e {LinuxShell.Quote($"s/^XKBLAYOUT=.*/XKBLAYOUT=\"{layout}\"/")} -e {LinuxShell.Quote($"s/^XKBVARIANT=.*/XKBVARIANT=\"{typed.KeyboardVariant}\"/")} /target/etc/default/keyboard");
         }
 
         after.AddRange(answers.Install.CommandsAfter);

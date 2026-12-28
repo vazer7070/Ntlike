@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -87,8 +88,19 @@ internal static partial class YamlText
         }
     }
 
-    /// <summary>Un texte JSON est aussi un texte YAML entre guillemets.</summary>
-    private static string Scalar(string value) => Plain().IsMatch(value) && !Reserved().IsMatch(value) ? value : JsonSerializer.Serialize(value, Options);
+    /// <summary>
+    /// Un texte JSON est aussi un texte YAML entre guillemets, sauf un caractère écrit en deux moitiés (« \uD83D\uDE00 ») : YAML en ferait deux,
+    /// que PyYAML ne sait pas réécrire.
+    /// </summary>
+    private static string Scalar(string value) => Plain().IsMatch(value) && !Reserved().IsMatch(value) ? value : Escape().Replace(
+        JsonSerializer.Serialize(value, Options),
+        m => m.Groups["high"].Success ? $"\\U{char.ConvertToUtf32(Half(m.Groups["high"]), Half(m.Groups["low"])):X8}" : m.Value);
+
+    private static char Half(Group digits) => (char)int.Parse(digits.ValueSpan, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+
+    /// <summary>Échappement de JSON ; « high » et « low » : les deux moitiés d'un même caractère.</summary>
+    [GeneratedRegex(@"\\(u(?<high>D[89AB]..)\\u(?<low>D[C-F]..)|.)", RegexOptions.CultureInvariant)]
+    private static partial Regex Escape();
 
     private static readonly JsonSerializerOptions Options = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 }

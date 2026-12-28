@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Registry;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Linux.Identity;
 
 namespace Ntlike.App.Services.Linux;
 
@@ -86,6 +87,15 @@ internal static class LinuxChoices
         new("compose:menu", "Menu compose les caractères"),
         new("terminate:ctrl_alt_bksp", "Ctrl+Alt+Retour ferme la session graphique"),
     ];
+
+    /// <summary>Variantes du premier clavier d'une liste (<c>oss,</c> pour <c>fr,us</c>) ; toutes pour un clavier que NTLike ne connaît pas.</summary>
+    public static IReadOnlyList<InternationalChoice> VariantsOf(string? layout)
+    {
+        var layouts = (layout ?? string.Empty).Split(',', StringSplitOptions.TrimEntries);
+        var others = new string(',', layouts.Length - 1);
+        return !LinuxKeyboardNames.HasLayout(layouts[0]) ? KeyboardVariants
+            : [.. KeyboardVariants.Where(v => LinuxKeyboardNames.HasVariant(layouts[0], v.Value)).Select(v => v with { Value = v.Value + others })];
+    }
 
     /// <summary>Nom français d'une langue (<c>fr_CH.UTF-8</c>), ou null.</summary>
     public static string? DescribeLanguage(string value) => Describe(Languages, value) ?? InternationalChoices.DescribeLocale(value.Split('.', '@')[0].Replace('_', '-'));
