@@ -377,7 +377,7 @@ n'exporte ni mot de passe de jonction ni clé de produit.
 | `FogRegistrationPlugin` | Extension « ntlike » : code PHP commun (`Fog-PluginHook.php`, `Fog-Plugin.config.php`) et une règle par preset (`config/rules/<identifiant>.php`). |
 | `FogPluginServer` | Installation par SSH (`Fog-InstallPlugin.sh`), activation par l'API, retrait. |
 | `FogDocks` | `imageIgnore` et `clientIgnore` des adresses d'un hôte ; une autre adresse devient principale ; un dock seul n'est pas écarté. |
-| `FogHostSync` | `CheckAsync` puis `ApplyAsync` : hôtes des groupes du preset, différences seules, relecture. |
+| `FogHostSync` | `CheckAsync` puis `ApplyAsync` : hôtes des groupes du preset, différences seules, relecture. Un hôte pas encore joint n'a le domaine que sous le nom voulu (`IsProvisional`, repris par la publication des groupes) ; `MissingGroups` : groupes absents du serveur. |
 | `FogWindowsHost` | Script de FOS qui dépose nom et adresse de l'hôte dans Windows, pour `computerNameAddress: fogHost`. |
 
 Décisions :

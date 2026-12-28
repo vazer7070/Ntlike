@@ -1297,7 +1297,8 @@ JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`,
 
 Compare chaque hôte des groupes du preset (publication et inscription) à ce qu'il demande : image, domaine, unité, compte de jonction,
 nom imposé, adresses de docks à ignorer. Montre les écarts, puis écrit seulement ce qui diffère et relit chaque hôte. Convient à une
-tâche planifiée avec `--yes` : code 0 si tout est conforme ou corrigé, 7 si un hôte a échoué, 8 si le serveur ou ses groupes manquent.
+tâche planifiée avec `--yes` : code 0 si tout est conforme ou corrigé, 7 si un hôte a échoué ou si un groupe manque sur le serveur (il est nommé, les
+autres sont traités), 8 si le serveur ou tous les groupes manquent.
 
 | Option | Description |
 |---|---|
@@ -1311,7 +1312,9 @@ ntlike fog hosts sync poste.ntlike.json --what-if
 ntlike fog hosts sync poste.ntlike.json --rename --yes --json
 ```
 
-Le domaine n'est donné que si le client FOG fait la jonction ; ce que le preset laisse vide (unité, compte) vient des réglages de FOG.
+Le domaine n'est donné que si le client FOG fait la jonction, et sous le nom voulu : un hôte pas encore joint attend son nom si FOG le
+nomme d'après son adresse ou, avec `computerNameFallback: none`, autrement que le modèle. L'application forcée suit l'extension
+d'inscription ; sans elle, chaque hôte garde la sienne. Pour le domaine, ce que le preset laisse vide (unité, compte) vient des réglages de FOG.
 FOG ne dit pas quel mot de passe il garde : il est envoyé avec un domaine nouveau, ou à tous avec `--password`. Avec `--rename`, deux
 hôtes ne reçoivent jamais le même nom ; celui dont l'adresse manque ou est ignorée garde le sien. L'image d'un hôte dont une tâche est
 en cours n'est pas changée.

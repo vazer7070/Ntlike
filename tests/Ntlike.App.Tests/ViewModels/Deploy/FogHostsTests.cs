@@ -409,6 +409,21 @@ public class FogHostsTests
         Assert.False(panel.ApplyCommand.CanExecute(null));
     });
 
+    [Fact]
+    public void A_group_that_is_not_on_the_server_is_said() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        host.Site.AddHost("PC-01", "a4:00:00:00:00:01", null, host.Site.AddImage("Win11"), host.Site.AddGroup("Salles"));
+        var page = await LoadAsync(host, 0);
+        host.Host.Session.Preset.Name = "Win11";
+        host.Host.Session.Preset.Deployment.Fog.Publish.Groups.AddRange(["Salles", "Salle 9"]);
+        page.Hosts.OnVisibleChanged(true);
+
+        await page.Hosts.ApplyPresetCommand.ExecuteAsync(null);
+
+        Assert.Equal("1 conforme(s), groupe absent du serveur : Salle 9", Assert.IsType<FogHostSyncViewModel>(page.Hosts.Panel).Summary);
+    });
+
     // ----- Importation -----
 
     [Fact]

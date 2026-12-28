@@ -73,8 +73,11 @@ public sealed class FogRegistrationPlugin
     public static bool IsToRename(FogHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        return IsMarked(host) && host.Name is { Length: NetworkAddress.Length } name && name.All(char.IsAsciiHexDigit);
+        return IsMarked(host) && IsAddress(host.Name);
     }
+
+    /// <summary>FOG donne l'adresse pour nom à un hôte inscrit sans nom.</summary>
+    internal static bool IsAddress(string? name) => name is { Length: NetworkAddress.Length } && name.All(char.IsAsciiHexDigit);
 
     /// <summary>La description porte encore la marque de l'extension.</summary>
     internal static bool IsMarked(FogHost host) => host.Description?.StartsWith(ToRenameMark, StringComparison.Ordinal) == true;

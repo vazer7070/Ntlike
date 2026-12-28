@@ -48,18 +48,25 @@ public sealed class FogHostSyncTests : IDisposable
         Assert.All(await CheckAsync(), r => Assert.Equal(FogHostSyncState.Unchanged, r.State));
     }
 
-    [Fact]
-    public async Task A_host_without_domain_receives_all_of_it_and_the_password_stays_out_of_the_report()
+    /// <summary>« Imposé même avec une session ouverte » est un réglage de l'extension : sans elle, l'hôte garde le sien.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_host_without_domain_receives_all_of_it_and_the_password_stays_out_of_the_report(bool plugin)
     {
         Domain();
-        var id = Host("PC-1", "a4:bb:cc:00:00:01");
+        _preset.Deployment.Fog.Registration.Enabled = true;
+        _preset.Deployment.Fog.Registration.Plugin.Enabled = plugin;
+        _preset.Deployment.Fog.Registration.NameMask = "UC{MAC:12}";
+        var id = Host("UCA4BBCC000001", "a4:bb:cc:00:00:01");
 
         var row = Assert.Single(await ApplyAsync());
 
         var saved = _server.All("host").Single(h => (int)h["id"]! == id);
         Assert.Equal(("1", "corp.example.test", "OU=Postes", "jonction"), (saved["useAD"]!.ToString(), saved["ADDomain"]!.ToString(), saved["ADOU"]!.ToString(), saved["ADUser"]!.ToString()));
         Assert.Equal(Convert.ToBase64String("secret-domaine"u8), saved["ADPass"]!.ToString());
-        Assert.Equal("true", saved["enforce"]!.ToString());
+        Assert.Equal(plugin ? "true" : null, saved["enforce"]?.ToString());
+        Assert.Equal(plugin, row.Changes.Any(c => c.Label.StartsWith("imposé", StringComparison.Ordinal)));
         Assert.DoesNotContain("secret-domaine", string.Join(' ', row.Changes) + string.Join(' ', row.Notes), StringComparison.Ordinal);
     }
 
@@ -70,7 +77,7 @@ public sealed class FogHostSyncTests : IDisposable
         (_preset.Domain.Username, _preset.Domain.Password, _preset.Domain.OrganizationalUnit) = (null, null, null);
         _server.Named("setting", "FOG_AD_DEFAULT_USER")["value"] = "compte-fog";
         _server.Named("setting", "FOG_AD_DEFAULT_OU")["value"] = "OU=A|;OU=B";
-        Host("PC-1", "a4:bb:cc:00:00:01");
+        Host("UCA4BBCC000001", "a4:bb:cc:00:00:01");
 
         var row = Assert.Single(await CheckAsync());
 
@@ -140,6 +147,43 @@ public sealed class FogHostSyncTests : IDisposable
         Assert.Equal(FogHostSyncState.Updated, Assert.Single(await ApplyAsync(new() { Rename = true })).State);
         var saved = _server.All("host").Single(h => (int)h["id"]! == id);
         Assert.Equal(("UCA4BBCC000001", "Bureau 12", "1"), (saved["name"]!.ToString(), saved["description"]!.ToString(), saved["useAD"]!.ToString()));
+    }
+
+    /// <summary>Un compte d'ordinateur créé sous un autre nom resterait dans le domaine : un hôte pas encore joint attend le sien.</summary>
+    [Theory]
+    [InlineData(ComputerNameFallback.None, "UC{MAC:12}", "UCA4BBCC000001", true)]
+    [InlineData(ComputerNameFallback.None, "UC{MAC:12}", "PC-ACCUEIL", false)]
+    [InlineData(ComputerNameFallback.None, "PC-{RANDOM:6}", "PC-ACCUEIL", true)]
+    [InlineData(ComputerNameFallback.None, "PC-{SERIAL}", "PC-ACCUEIL", true)]
+    [InlineData(ComputerNameFallback.None, "PC-{SERIAL}", "a4bbcc000001", false)]
+    [InlineData(ComputerNameFallback.OtherIdentifier, "UC{MAC:12}", "PC-ACCUEIL", true)]
+    [InlineData(ComputerNameFallback.OtherIdentifier, "UC{MAC:12}", "a4bbcc000001", false)]
+    public async Task The_domain_waits_for_the_name(ComputerNameFallback fallback, string pattern, string name, bool given)
+    {
+        Domain();
+        (_preset.Unattend.ComputerName, _preset.Unattend.ComputerNameFallback) = (pattern, fallback);
+        Host(name, "a4:bb:cc:00:00:01");
+        var joined = Host("ancien", "a4:bb:cc:00:00:02", h => (h["useAD"], h["ADDomain"]) = ("1", "autre.example.test"));
+
+        var rows = await CheckAsync();
+
+        var row = rows.Single(r => r.Name == name);
+        Assert.Equal(given, row.Changes.Any(c => c.Label == "jonction"));
+        Assert.Equal(given ? [] : ["Domaine non donné : le nom reste à donner."], row.Notes);
+        Assert.Contains(rows.Single(r => r.Id == joined).Changes, c => c.Label == "domaine");
+    }
+
+    [Fact]
+    public async Task A_missing_group_is_said_and_the_others_are_read()
+    {
+        _preset.Deployment.Fog.Publish.Groups.Add("Salle 9");
+        Host("PC-1", "a4:bb:cc:00:00:01");
+        using var client = _server.Client();
+        var sync = new FogHostSync(client, _preset, new FogPublishInputs(), new());
+
+        Assert.Single(await sync.CheckAsync());
+
+        Assert.Equal(["Salle 9"], sync.MissingGroups);
     }
 
     [Fact]

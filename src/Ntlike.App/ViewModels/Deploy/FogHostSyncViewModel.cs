@@ -95,9 +95,11 @@ public sealed partial class FogHostSyncViewModel : ObservableObject
     /// <summary>Le résultat affiché vient d'une vérification faite avec les choix actuels.</summary>
     public bool IsChecked => _sync is not null;
 
-    public string? Summary => !IsChecked
+    public string? Summary => _sync is not { } sync
         ? null
-        : string.Join(", ", new[]
+        : Counts + (sync.MissingGroups.Count == 0 ? string.Empty : $", {(sync.MissingGroups.Count > 1 ? "groupes absents" : "groupe absent")} du serveur : {string.Join(", ", sync.MissingGroups)}");
+
+    private string Counts => string.Join(", ", new[]
         {
             (Count: Rows.Count(r => r.CanBeChecked), Text: "à corriger"),
             (Count: Rows.Count(r => r.IsDone), Text: "corrigé(s)"),

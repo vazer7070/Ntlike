@@ -189,13 +189,15 @@ ntlike fog plugin poste.ntlike.json --remove --yes
 
 **Appliquer aux postes…** compare chaque hôte des groupes du preset à ce qu'il demande : image, domaine, unité, application forcée et, si la case est
 cochée, nom d'après l'adresse principale. Seuls les écarts cochés sont écrits, puis relus. Deux hôtes n'ont jamais le même nom.
+Un hôte pas encore joint ne reçoit le domaine que sous le nom voulu : pas sous son adresse ni, sans nom de repli, sous un autre nom que celui du modèle.
 
 ```powershell
 ntlike fog hosts sync poste.ntlike.json --rename --what-if
 ntlike fog hosts sync poste.ntlike.json --rename --yes --json
 ```
 
-Dans le Planificateur de tâches : code 0 si tout est conforme ou corrigé, 7 si un hôte n'a pas pu l'être, 8 si le serveur ou ses groupes manquent.
+Dans le Planificateur de tâches : code 0 si tout est conforme ou corrigé, 7 si un hôte n'a pas pu l'être ou si un groupe manque sur
+le serveur, 8 si le serveur ou tous les groupes manquent.
 
 ### Docks et adaptateurs USB
 

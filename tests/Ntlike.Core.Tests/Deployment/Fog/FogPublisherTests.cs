@@ -436,6 +436,31 @@ public sealed class FogPublisherTests : IDisposable
         Assert.False((await PublishAsync()).HasChanges);
     }
 
+    /// <summary>Même règle que « Appliquer aux postes » : pas de compte d'ordinateur sous un nom provisoire.</summary>
+    [Fact]
+    public async Task GroupHosts_WaitForTheirNameBeforeTheDomain()
+    {
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        Named("PC-ACCUEIL", "a4:bb:cc:00:00:01");
+        Named("UCA4BBCC000002", "a4:bb:cc:00:00:02");
+        Fog.Publish.Groups.Add("Salle 1");
+        Fog.Publish.GroupActiveDirectory = true;
+        Domain();
+        (_preset.Unattend.Enabled, _preset.Unattend.ComputerNameMode, _preset.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "UC{MAC:12}");
+        _preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
+
+        var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Group);
+
+        Assert.Contains("Sans domaine tant que leur nom n'est pas donné : PC-ACCUEIL.", item.Warnings);
+        Assert.Equal(("0", "1"), (_server.Named("host", "PC-ACCUEIL")["useAD"]!.ToString(), _server.Named("host", "UCA4BBCC000002")["useAD"]!.ToString()));
+
+        void Named(string name, string mac)
+        {
+            _server.AddHost(name, group);
+            (_server.Named("host", name)["primac"], _server.Named("host", name)["macs"]) = (mac, new JsonArray(mac));
+        }
+    }
+
     [Fact]
     public async Task GroupHosts_ReceiveAChangedPassword()
     {
