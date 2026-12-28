@@ -243,7 +243,7 @@ public sealed partial class FogPublisher
                             Slug = slug,
                             Description = FogSnapinPlanner.GeneratedDescription(Preset),
                             Mask = mask,
-                            NextNumber = Math.Max(0, options.NextNumber),
+                            NextNumber = options.NextNumber,
                             ImageId = _imageId,
                             ProductKey = options.UseFirmwareProductKey,
                             Deploy = options.DeployImmediately,
@@ -256,6 +256,9 @@ public sealed partial class FogPublisher
             }
             else
             {
+                draft.Notes.Add(existing.NextNumber is { } next
+                    ? $"Compteur conservé sur le serveur à {Text(next)}. FOG saute les noms déjà utilisés."
+                    : "FOG conserve son compteur. Sa valeur n’est pas disponible.");
                 var changes = new FogRegistrationProfile();
                 if (draft.Compare("nom", existing.Name, name))
                 {
@@ -344,6 +347,7 @@ public sealed partial class FogPublisher
             CheckRegistration(draft);
             var settings = await SettingsAsync().ConfigureAwait(false);
             RequireSetting("FOG_QUICKREG_IMG_WHEN_REG");
+            RequireSetting("FOG_QUICKREG_SYS_NAME");
             if (options.DeployImmediately)
             {
                 RequireSetting("FOG_QUICKREG_IMG_ID");

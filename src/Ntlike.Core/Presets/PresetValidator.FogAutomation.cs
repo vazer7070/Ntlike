@@ -195,6 +195,12 @@ public static partial class PresetValidator
                 return;
             }
 
+            if (FogHostNames.RegistrationMaskError(mask) is { } problem)
+            {
+                FogError("NTL-FOG-223", path, problem);
+                return;
+            }
+
             const string serial = "{SYSSERIAL}";
             var text = mask.Trim();
             if (text.Equals("MAC", StringComparison.OrdinalIgnoreCase))

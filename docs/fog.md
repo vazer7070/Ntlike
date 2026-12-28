@@ -108,6 +108,13 @@ ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12"
 Le CSV exporté par FOG est accepté tel quel. FOG n'y met ni le mot de passe de jonction ni la clé de produit.
 
 **Inscription** permet de nommer un poste inconnu d'après son numéro de série (`PC-{SYSSERIAL}`), un compteur (`S12-***`) ou son adresse MAC.
+L'exemple `PC-***` donne `PC-000` si le premier numéro vaut zéro. Ce numéro sert uniquement à créer un profil.
+L’aperçu de publication indique la valeur du compteur existant quand FOG la fournit.
+FOG conserve ce compteur et saute les noms déjà utilisés. Le premier nom libre peut donc différer de l'exemple.
+Utiliser un seul bloc d'étoiles. `PC-**-**` et le modèle Windows `UC{MAC:12}` bloquent la publication avant toute écriture (`NTL-FOG-223`).
+Le masque FOG `MAC` donne l'adresse seule, sans préfixe.
+Si le réglage de nommage `FOG_QUICKREG_SYS_NAME` est inaccessible, NTLike refuse de configurer l’inscription rapide.
+
 Avec le déploiement immédiat, choisir cette inscription par défaut peut **effacer sans confirmation** tout poste inconnu qui démarre par le réseau.
 L'avertissement `NTL-FOG-219` couvre la case **Démarrée par défaut par les postes inconnus** et le choix de la même entrée dans **Menu PXE**.
 

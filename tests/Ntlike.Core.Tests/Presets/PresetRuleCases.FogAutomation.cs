@@ -34,6 +34,8 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["FOG-211 identifiant de profil"] = Error("NTL-FOG-211", Registration + "slug", p => Register(p).Slug = "Salle A"),
         ["FOG-212 premier numéro"] = Error("NTL-FOG-212", Registration + "nextNumber", p => Register(p).NextNumber = -1),
         ["FOG-213 modèle vide"] = Error("NTL-FOG-213", Registration + "nameMask", p => Register(p).NameMask = " "),
+        ["FOG-223 blocs disjoints"] = Error("NTL-FOG-223", Registration + "nameMask", p => Register(p).NameMask = "PC-**-**"),
+        ["FOG-223 jeton Windows"] = Error("NTL-FOG-223", Registration + "nameMask", p => Register(p).NameMask = "UC{MAC:12}"),
         ["FOG-214 caractère refusé"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "PC_***"),
         ["FOG-214 nom trop long"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "SALLE-INFORMATIQUE-**"),
         ["FOG-214 chiffres seuls"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "2026***"),

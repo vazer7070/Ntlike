@@ -168,6 +168,17 @@ public sealed partial class FogPublisher : IDisposable
 
         public async Task<FogPublishReport> ExecuteAsync()
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Fog.Registration is { Enabled: true } registration)
+            {
+                var problem = registration.NextNumber < 0 ? "Premier numéro négatif." : FogHostNames.RegistrationMaskError(registration.NameMask);
+                if (problem is not null)
+                {
+                    var invalid = new Draft(FogPublishKind.Registration, registration.Slug.Trim()) { Error = problem };
+                    return new FogPublishReport(!apply, [invalid.Finish(!apply)]);
+                }
+            }
+
             var refused = new List<(string Name, string Reason)>();
             var packages = Fog.Publish.UploadSnapins
                 ? FogSnapinPackage.List(owner._inputs.CreateContext(Preset), owner._inputs.Expand, (name, issues) => refused.Add((name, Reason(issues))))

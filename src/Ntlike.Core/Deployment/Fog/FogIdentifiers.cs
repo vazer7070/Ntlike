@@ -85,6 +85,25 @@ public static partial class FogHostNames
     /// <summary>Longueur maximale d'un nom d'hôte FOG (et NetBIOS).</summary>
     public const int MaxLength = 15;
 
+    /// <summary>Détecte les formes que le serveur ne peut pas développer comme l'aperçu.</summary>
+    public static string? RegistrationMaskError(string? mask)
+    {
+        if (string.IsNullOrWhiteSpace(mask))
+        {
+            return "Modèle de nom des postes vide.";
+        }
+
+        if (mask.Contains("{MAC:", StringComparison.OrdinalIgnoreCase) || mask.Contains("{MAC}", StringComparison.OrdinalIgnoreCase))
+        {
+            return "FOG attend MAC seul. Le modèle UC{MAC:12} est réservé au nommage Windows.";
+        }
+
+        var first = mask.IndexOf('*', StringComparison.Ordinal);
+        return first >= 0 && mask.LastIndexOf('*') - first + 1 != mask.Count(c => c == '*')
+            ? "Le compteur FOG exige un seul bloc d'étoiles consécutives, par exemple PC-***."
+            : null;
+    }
+
     /// <summary>Indique si le nom respecte la règle du serveur FOG (<c>^[\w!@#$%^()\-'{}\.~]{1,15}$</c>, ASCII).</summary>
     public static bool IsValid(string? name) => name is not null && HostNamePattern().IsMatch(name);
 

@@ -1472,6 +1472,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-220` | Erreur | Durée du menu PXE négative. |
 | `NTL-FOG-221` | Erreur | Méthode de démarrage sur le disque inconnue de FOG. |
 | `NTL-FOG-222` | Avertissement | Aucun menu PXE alors que le preset y ajoute ou y choisit une entrée. |
+| `NTL-FOG-223` | Erreur | Plusieurs blocs d'étoiles ou jeton MAC de Windows dans le modèle de nom FOG. |
 
 ### Démarrage réseau (PXE)
 
