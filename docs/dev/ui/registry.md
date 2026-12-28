@@ -33,6 +33,8 @@
   (`RegistryComparison`). Une ruche illisible laisse la colonne vide.
 - **Suppression d'un service** : la case écrit le nom exact dans `services.remove`. Un service déjà visé par un motif est
   exclu par `!nom` quand on le décoche.
+- **Protections et liens** : même volet que « Composants » (`DependencyPanelViewModel`, voir `remove.md`). Un service conservé pour une fonction
+  protégée le dit dans « Choix ». Au niveau « Natif », colonne et bouton « Supprimer » disparaissent ; le mode de démarrage reste.
 - **Explorateur** : une clé n'est lue que lorsqu'elle est dépliée. Il n'écrit jamais dans l'image ; ses commandes créent
   l'opération correspondante, ou montrent celle qui existe.
 - **Donnée sensible** : masquée dans les tableaux dès que l'opération est `sensitive` ou que son nom évoque un secret.

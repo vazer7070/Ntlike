@@ -26,6 +26,8 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `Components/RemovalLists.cs`, `Components/RemovalAdvice.cs` | Listes de retrait du preset (`RemovalList`) ; avis communs au validateur et aux planificateurs. |
 | `Components/RemovalCoverage.cs` | Ensembles et entrées couverts par un preset, éléments d'un inventaire que retirent des motifs. |
 | `Components/Bundles/**`, `Catalog/Data/bundles.json` | Ensembles (`RemovalBundle`, `BundleCatalog`) et ajout de leur contenu au preset (`BundleExpansion`). |
+| `Components/Protections/**`, `Catalog/Data/protections.json` | Fonctions protégées (`ProtectionCatalog`), retraits réellement faits (`EffectiveRemovals`), contrôle du résultat (`VerifyProtectionsAction`, `ProtectionReport`). |
+| `Components/Dependencies/**` | Qui a besoin de quoi (`DependencyGraph`), à partir des faits lus par l'inventaire (module J). |
 | `Components/System/**`, `Templates/Components/*.ps1` | Contenu système : planification (`SystemContentPlanner`), scripts, éléments dont Windows dépend (`CriticalContent`). |
 | `Components/ImagePathGuard.cs` | Contrôle des chemins à supprimer de l'image (`ImagePathCheck`, `ImagePathVerdict`). |
 | `Components/ComponentPlanner.cs` | `RemoveComponents`, `EnableFeatures` et `ProvisionApps`. |
@@ -44,21 +46,24 @@ Ajouts au preset (`Presets/ComponentOptions.cs`, uniquement additifs) : voir « 
 
 ## Place dans le plan
 
-`PlanBuilder` ajoute d'abord au preset le contenu des ensembles (`BundleExpansion.Apply`), puis appelle le module, pour chaque
-édition d'install.wim, dans cet ordre :
+`PlanBuilder` remplace d'abord les retraits du preset par ceux qui seront faits (`EffectiveRemovals.Of` : contenu des ensembles ajouté,
+niveau et fonctions protégées appliqués), puis appelle le module, pour chaque édition d'install.wim, dans cet ordre :
 
 1. `ComponentPlanner.RemoveComponents` (après `RegistryPlanner.UnhidePackages`), les seuls retraits faits par DISM ;
-2. `UpdatePlanner.IntegrateUpdates` ;
+2. `UpdatePlanner.IntegrateUpdates`, suivi de `RemoveReturnedFeatures` s'il a ajouté quelque chose ;
 3. `ComponentPlanner.EnableFeatures` (fonctionnalités, capacités non intégrées avant la mise à jour cumulative, étapes
-   reportées après NetFx3) ;
+   reportées après NetFx3), suivi de `RemoveReturned` si l'une de ces deux étapes a ajouté quelque chose ;
 4. `DriverPlanner.AddDrivers` ;
 5. `SystemContentPlanner.Remove` (fichiers, applications système, tâches, services), puis `DriverPlanner.RemoveInboxDrivers` :
    une mise à jour ou une fonctionnalité remettrait ce contenu s'il était retiré avant ;
-6. `ComponentPlanner.ProvisionApps`, après ces retraits, dont les motifs ne doivent pas atteindre une application ajoutée ;
+6. `ComponentPlanner.ProvisionApps`, après ces retraits, dont les motifs ne doivent pas atteindre une application ajoutée, puis
+   `SystemContentPlanner.CleanApps` ;
 7. si `bootImage.serviceWinRE` : WinRE (`AddDrivers`, `IntegrateUpdates`, `RemoveInboxDrivers`) avec la première édition de chaque version ;
    le fichier traité est ensuite recopié dans les autres (module A, « WinRE avec plusieurs éditions ») ;
 8. en fin d'édition, `UpdatePlanner.Cleanup` (nettoyage du magasin de composants s'il n'a pas dû être avancé), puis
    `SystemContentPlanner.Finish` (réduction du magasin de composants), juste avant le démontage.
+
+Avec des fonctions protégées, `protections-source` lit l'image dès son montage et `protections-verify` la relit juste avant le démontage.
 
 Pour boot.wim (`bootImage.enabled`, source avec support), chaque index traité reçoit `AddDrivers`,
 `IntegrateUpdates` puis `RemoveInboxDrivers`. Chaque planificateur vérifie `context.Target` et son type, et ne renvoie rien quand il ne s'applique
@@ -69,7 +74,9 @@ Les identifiants d'étape viennent de `context.StepId(nom)` :
 | Planificateur | Noms d'étape |
 |---|---|
 | `RemoveComponents` | `appx-remove`, `capabilities-remove`, `features-disable`, `packages-unhide`, `packages-remove` |
-| `SystemContentPlanner` | `paths-remove`, `system-apps-remove`, `tasks-remove`, `services-remove`, `paths-remove-late`, `component-store-trim` |
+| `RemoveReturnedFeatures`, `RemoveReturned` | `features-returned`, `returned-remove` |
+| `VerifyProtectionsAction` | `protections-source`, `protections-verify` |
+| `SystemContentPlanner` | `paths-remove`, `system-apps-remove`, `tasks-remove`, `services-remove`, `paths-remove-late`, `component-store-trim`, `appx-old-remove`, `appx-optimize` |
 | `EnableFeatures` | `feature-enable`, `capabilities-add`, `updates-cu-netfx3`, `updates-dotnet` |
 | `ProvisionApps` | `appx-add` |
 | `IntegrateUpdates` | `updates-ssu`, `updates-cu-ssu`, `updates-lp`, `updates-fod`, `capabilities-add`, `updates-cu`, `updates-winpe`, `updates-safeos`, `updates-other`, `updates-dotnet`, `updates-folder`, `updates-manual`, `updates-cleanup`, `setup-du`, `setup-files` |
@@ -175,6 +182,71 @@ correspondance. Un élément qui résiste donne une ligne `AVERTISSEMENT : …`,
 Les clés et les fichiers de TrustedInstaller sont retirés avec les privilèges de sauvegarde et de restauration (`RegCreateKeyEx`
 et `REG_OPTION_BACKUP_RESTORE`, `CreateFile` et `FILE_FLAG_BACKUP_SEMANTICS`), sans modifier leurs droits : les fichiers de
 `WinSxS` sont des liens physiques qui partagent leur descripteur de sécurité avec ceux de `System32`.
+
+### Fonctions protégées et niveau
+
+`components.protect` cite des fonctions de `protections.json` (36 : impression, domaine, sysprep…), avec leur source. Rien n'est protégé par
+défaut. `EffectiveRemovals.Of(preset)` rend une copie du preset avec les retraits réellement faits ; plan, validation, pages, `preset show`
+et ligne de commande lisent tous ce résultat, donc disent la même chose :
+
+- un motif que la fonction couvre en entier devient une entrée vide, à la même place (les chemins JSON des messages restent justes) ;
+  un motif plus large reçoit des `!` ;
+- les services dont un service protégé dépend sont protégés avec lui ;
+- un service que l'utilisateur désactive lui-même reste désactivé (`NTL-COMP-126`) ;
+- `components.level` écarte des listes entières : « Natif » garde applications, capacités, fonctionnalités, pilotes tiers et tâches
+  désactivées ; « Mises à jour conservées » ajoute fichiers, applications système, tâches et services, sauf ce qu'il faut à la maintenance de
+  Windows (fonction `servicing`) ; ni paquets, ni magasin réduit.
+
+Éléments retirés de Windows 11 Entreprise 25H2 (26200.6584) par niveau, calculés sur les listes relevées dans cette image :
+
+| Preset | Niveau | Applications | Appl. système | Capacités | Fonctionnalités | Paquets | Tâches | Services |
+|---|---|---|---|---|---|---|---|---|
+| (image) | — | 47 | 46 | 48 | 14 | 81 | 266 | 656 |
+| Tous les ensembles | Sans limite | 36 | 11 | 12 | 5 | 2 | 75 | 53 |
+| | Mises à jour conservées | 36 | 11 | 12 | 5 | 0 | 75 | 53 |
+| | Natif | 36 | 0 | 12 | 5 | 0 | 0 | 0 |
+| | Sans limite, tout protégé | 31 | 7 | 7 | 1 | 1 | 33 | 16 |
+| `*` partout | Sans limite | 47 | 46 | 48 | 14 | 81 | 266 | 656 |
+| | Mises à jour conservées | 47 | 46 | 48 | 14 | 0 | 261 | 654 |
+| | Sans limite, tout protégé | 40 | 23 | 14 | 3 | 75 | 154 | 418 |
+
+36 motifs du catalogue ne désignent rien dans ces listes : noms de Windows 10, applications du Store, paquets masqués que DISM ne liste pas,
+services de fonctionnalités désactivées.
+
+`protections-verify` compare l'image avec son contenu d'origine et écrit `Logs\protections-<index>.json` (`ProtectionReport.Read`). Il signale,
+sans arrêter la construction. Ce que l'image n'avait pas au départ n'est pas une perte.
+
+### Dépendances
+
+`DependencyGraph.From(facts)` relie les éléments d'une image ; `DependencyGraph.Catalog` ne contient que les catalogues, quand aucune image
+n'est montée. `Broken` ne compte un élément que si
+toutes ses possibilités disparaissent : perdre un membre d'un groupe de services ne suffit pas. Sur les ruches de la même image : 656 services, dont 393 pilotes ; 255 citent un autre service (356 liens) ; 2003 liens en tout avec le
+catalogue ; lecture en 0,2 s, graphe en 0,2 s. Les plus demandés : `DcomLaunch` et `RpcEptMapper` (179 services), `RpcSs` (178), `FltMgr` (26).
+Un preset qui retire `HTTP`, `LanmanWorkstation`, `WinHttpAutoProxySvc` et `wlansvc.dll` casse 33 éléments.
+
+### Ce que les ajouts ramènent
+
+| Retrait | Après une mise à jour intégrée | Ce que fait NTLike |
+|---|---|---|
+| Applications provisionnées, capacités, paquets | Reviennent si la mise à jour ou une langue les apporte. | Retirés avant, puis de nouveau après le dernier ajout (`returned-remove`). |
+| Fonctionnalités | Restent désactivées, sauf si un ajout les active ; leurs fichiers retirés (`/Remove`) peuvent revenir. | Second passage entre les mises à jour et les fonctionnalités demandées (`features-returned`) : plus tard, il désactiverait celles qu'`/Enable-Feature /All` vient d'activer. |
+| Fichiers, applications système, tâches, services, pilotes de Windows | Reviennent quand la mise à jour remplace leur composant : le magasin les a encore. | Retirés une seule fois, après les ajouts. |
+| Magasin de composants | — | Réduit en dernier. |
+
+Le second passage lit l'image et ne touche que ce qui correspond : sans retour, il coûte une liste DISM par type et l'écrit dans le journal.
+Ce que le preset ajoute lui-même est conservé.
+
+Sur le poste installé, une mise à jour cumulative ramène de la même façon ce que DISM n'a pas retiré ; Windows 11 24H2 et suivants peuvent aussi
+réinstaller des paquets manquants par Windows Update (constaté par des utilisateurs de NTLite). NTLite propose de refaire les retraits après la
+mise à jour ; W10UI n'en fait aucun et remet seulement la mise à jour cumulative après .NET 3.5, comme NTLike. L'option DISM `/CleanCU` n'est
+dans aucune documentation trouvée : NTLike ne l'emploie pas.
+
+### Anciennes versions des applications
+
+`appx-old-remove` (`OldApps.ps1`) supprime de `WindowsApps` les versions ni inscrites dans `AppxAllUserStore`, ni membres d'un ensemble inscrit, ni
+nécessaires à une application inscrite. La version d'un ensemble (`.msixbundle`) n'est pas celle de son paquet principal pour 19 des 47
+applications de l'image examinée : seul `AppxBundleManifest.xml` les relie. En cas de doute, le dossier reste. DISM
+`/Optimize-ProvisionedAppxPackages` remplace ensuite les fichiers identiques par des liens.
 
 ### Ensembles
 
@@ -422,6 +494,10 @@ n'apparaît qu'une fois.
 | `RemovalCoverage.Services`, `Tasks`, `SystemApps`, `Packages`, `InboxDrivers`, `Drivers`, `Removed(items, patterns, names)` | Éléments d'un inventaire que retirent des motifs. |
 | `RemovalPatterns.Parse(patterns)` (`Match`, `IsKept`), `ToKeep`, `Bare`, `IsKeep` | Lire et composer les motifs `!`. |
 | `RemovalLists.All`, `Of(preset, list)`, `PathOf(list)`, `NameProblem(list, pattern)` | Parcourir les listes de retrait, vérifier une saisie. |
+| `EffectiveRemovals.Of(preset)` (`Preset`, `Kept`, `Excluded`, `Functions`), `Allows(level, list)`, `LabelOf(level)` | Retraits réellement faits, ce qui est conservé et pour quelle fonction, ce que le niveau écarte. |
+| `ProtectionCatalog.Default` (`Entries`, `Find(id)`, `Resolve(ids)`) | Fonctions protégeables, avec celles qu'elles demandent. |
+| `ProtectionReport.Read(files, layout, index)` | Résultat du contrôle d'une édition ; null s'il n'a pas eu lieu. |
+| `DependencyGraph.From(facts)`, `Catalog` (`Find`, `DependsOn`, `RequiredBy`, `AllNeeds`, `AllDependents`, `Broken`) | Liens entre éléments. |
 | `ComponentCatalogValidator.Validate(entries, kind)` | Problèmes d'un catalogue personnalisé. |
 | `ImagePathGuard.Check(path)` | Valider un chemin à supprimer pendant la saisie (`ImagePathCheck.IsAllowed`, `Problem`). |
 | `ComponentPlanner.RemoveComponents(context)`, `EnableFeatures(context)`, `ProvisionApps(context)`, `EnablesNetFx3(preset)` | Planification (appelée par `PlanBuilder`). |
@@ -508,6 +584,10 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   catalogues et de listes publiques, sans contrôle sur une image.
 - **Tâches désactivées** : une tâche créée après la post-installation ne l'est pas ; quelques tâches protégées refusent d'être
   désactivées (avertissement dans le journal).
+- **Dépendances et protections** : les liens des services ont été lus dans les ruches d'une vraie image ; ceux des paquets (`.mum`, format non
+  documenté), des applications et le second passage n'ont été essayés que sur de faux manifestes. `tests/EndToEnd/Test-Protection.ps1` les
+  compare avec une vraie image.
+- **Fonctions protégées** : le catalogue ne connaît que ce qu'il cite et les dépendances déclarées ; un programme peut en avoir d'autres.
 - **Magasin réduit** : la liste de ce que garde `trimComponentStore` n'a pas été essayée sur une installation réelle.
 
 ## Demandes d'évolution du socle
