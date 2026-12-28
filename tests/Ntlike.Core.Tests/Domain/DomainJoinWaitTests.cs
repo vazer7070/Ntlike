@@ -1,3 +1,4 @@
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Media;
@@ -6,6 +7,7 @@ using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Unattend;
+using HookSecrets = Ntlike.Core.PostSetup.HookSecrets;
 
 namespace Ntlike.Core.Tests.Domain;
 
@@ -42,7 +44,9 @@ public sealed class DomainJoinWaitTests
         }
         function Rename-Computer { param([string]$NewName, [switch]$Force, $ErrorAction) Say "RENAME|$NewName"; $script:pending = $NewName }
         function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction) }
-        function Add-Computer { param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction) Say "JOIN|$script:pending|$($Credential.UserName)" }
+        function Add-Computer { param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction)
+            if ($Credential.GetNetworkCredential().Password -cne $env:NTL_PASSWORD) { throw 'mot de passe incorrect' }
+            Say "JOIN|$script:pending|$($Credential.UserName)" }
         function New-ScheduledTaskAction { param($Execute, $Argument) return $Argument }
         function New-ScheduledTaskTrigger { param([switch]$AtStartup) return 'startup' }
         function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return $UserId }
@@ -56,6 +60,7 @@ public sealed class DomainJoinWaitTests
     private const string FakeAccounts = """
         function Get-NtlikeDomainAccount { param([string]$Domain, [string]$User, [string]$Password, [string]$Name)
             if ($env:NTL_AD -eq 'down') { throw 'annuaire injoignable' }
+            if ($Password -cne $env:NTL_PASSWORD) { throw 'mot de passe incorrect' }
             if (-not $script:accounts) {
                 $script:accounts = @{}
                 foreach ($line in ($env:NTL_AD -split ';')) { if ($line) { $f = $line.Split('|'); $guid = $null; if ($f[1]) { $guid = ([guid]$f[1]).ToByteArray() }
@@ -83,13 +88,21 @@ public sealed class DomainJoinWaitTests
             step = step.Replace("$ntlDomainName = ", FakeAccounts + "$ntlDomainName = ", StringComparison.Ordinal);
         }
 
+        // Comme la post-installation : l'étape ne contient qu'une référence, le mot de passe est dans un fichier à côté d'elle.
+        var (code, secrets) = HookSecrets.Extract(step, [Password]);
+        Assert.Equal([Password], secrets);
         var file = Path.Combine(root.FullName, "step.ps1");
-        File.WriteAllText(file, step);
+        File.WriteAllText(file, code);
+        File.WriteAllText(file + HookSecrets.FileSuffix, HookSecrets.File(secrets));
+        var library = EmbeddedTemplates.ReadText("PostSetup/Common.ps1").ReplaceLineEndings("\n");
+        var start = library.IndexOf("function Read-NtlikeHookSecrets {", StringComparison.Ordinal);
+        var reader = library[start..(library.IndexOf("\n}\n", start, StringComparison.Ordinal) + 3)];
         return Execute(root, """
             function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Say "LOG|$Level|$Message" }
             function Request-NtlikeReboot { Say 'REBOOT' }
             function Set-NtlikeStepStatus { param([string]$Status, [string]$Message) Say "STEP|$Status" }
-            """ + $"\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
+
+            """ + reader + $"{HookSecrets.Variable} = @(Read-NtlikeHookSecrets -ScriptFile {PowerShellLiteral.Quote(file)})\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
             + $"$block = [scriptblock]::Create([System.IO.File]::ReadAllText({PowerShellLiteral.Quote(file)}))\n& $block\n", state);
     }
 
@@ -98,6 +111,9 @@ public sealed class DomainJoinWaitTests
         Execute(root, $". {PowerShellLiteral.Quote(WaitingFile(root))}\n", state);
 
     private static string WaitingFile(TempDirectory root) => Path.Combine(root.FullName, "NTLike", "State", "Waiting", "DomainJoin.ps1");
+
+    private static string[] WaitingFolder(TempDirectory root) =>
+        [.. Directory.GetFiles(Path.GetDirectoryName(WaitingFile(root))!).Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal)];
 
     private static string[] Execute(TempDirectory root, string body, (string Name, string Value)[] state)
     {
@@ -112,7 +128,7 @@ public sealed class DomainJoinWaitTests
             }
         }
 
-        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["NTL_UUID"] = ThisComputer, ["NTL_MAC"] = string.Empty, ["NTL_USER"] = string.Empty, ["NTL_AD"] = string.Empty, ["NTL_AD_READONLY"] = string.Empty };
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["NTL_UUID"] = ThisComputer, ["NTL_MAC"] = string.Empty, ["NTL_USER"] = string.Empty, ["NTL_AD"] = string.Empty, ["NTL_AD_READONLY"] = string.Empty, ["NTL_PASSWORD"] = Password };
         foreach (var (name, value) in state)
         {
             environment[name] = value;
@@ -138,6 +154,8 @@ public sealed class DomainJoinWaitTests
         Assert.Contains("STEP|Deferred", first);
         Assert.Contains(first, l => l.StartsWith("icacls.exe|", StringComparison.Ordinal) && l.EndsWith("/inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F", StringComparison.Ordinal));
         ScriptChecks.AssertPowerShell51(File.ReadAllText(WaitingFile(root)));
+        Assert.DoesNotContain("Secret!", File.ReadAllText(WaitingFile(root)), StringComparison.Ordinal);
+        Assert.Equal(["DomainJoin.ps1", "DomainJoin.ps1.json"], WaitingFolder(root));
 
         // Toujours sans carte : rien n'est joint, rien n'est supprimé.
         var second = Next(root);
@@ -146,7 +164,7 @@ public sealed class DomainJoinWaitTests
 
         var third = Next(root, ("NTL_MAC", "a4:bb:cc:01:02:03"));
         Assert.Equal(["RENAME|UCA4BBCC010203", @"JOIN|UCA4BBCC010203|CORP\svc-join", @"END|\NTLike\DomainJoin", "shutdown.exe|/r /t 5"], third);
-        Assert.False(File.Exists(WaitingFile(root)));
+        Assert.Empty(WaitingFolder(root));
         var log = File.ReadAllText(Path.Combine(root.FullName, "DomainJoin.log"));
         Assert.Contains("Poste joint au domaine corp.contoso.local.", log, StringComparison.Ordinal);
         Assert.DoesNotContain(Password, log, StringComparison.Ordinal);
@@ -166,7 +184,7 @@ public sealed class DomainJoinWaitTests
         Assert.NotEqual(text, expired);
         File.WriteAllText(WaitingFile(root), expired);
         Assert.Equal([@"END|\NTLike\DomainJoin"], Next(root, ("NTL_MAC", "a4:bb:cc:01:02:03")));
-        Assert.False(File.Exists(WaitingFile(root)));
+        Assert.Empty(WaitingFolder(root));
     }
 
     [UnixPowerShellTheory]

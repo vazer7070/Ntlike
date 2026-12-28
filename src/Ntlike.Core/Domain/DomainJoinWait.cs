@@ -32,6 +32,13 @@ internal static class DomainJoinWait
                 $icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
                 $null = & $icacls $folder '/inheritance:r' '/grant:r' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'
                 if ($LASTEXITCODE -ne 0) { throw ('accès au dossier non restreint, icacls a renvoyé {0}' -f $LASTEXITCODE) }
+                $path = Join-Path $folder ($Name + '.ps1')
+                $utf8 = New-Object System.Text.UTF8Encoding($true)
+                if ($Body -match 'NtlikeHookSecrets\[\d') {
+                    # Secrets de l'étape : dans un fichier à côté d'elle, comme pendant la post-installation.
+                    $secrets = ConvertTo-Json -Compress -InputObject @($script:NtlikeHookSecrets | ForEach-Object { '=' + $_ })
+                    [System.IO.File]::WriteAllText($path + '.json', $secrets, $utf8)
+                }
                 $quote = { param([string]$Value) "'" + $Value.Replace("'", "''") + "'" }
                 $text = New-Object System.Text.StringBuilder
                 foreach ($line in @(
@@ -48,11 +55,12 @@ internal static class DomainJoinWait
                     'function Request-NtlikeReboot { param([string]$Reason) $script:ntlRestart = $true }')) {
                     $null = $text.AppendLine($line)
                 }
-                foreach ($function in @('Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue', 'Set-NtlikeLogonValue',
+                foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue', 'Set-NtlikeLogonValue',
                     'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'Register-NtlikeAdministratorRetry')) {
                     $command = Get-Command -Name $function -CommandType Function -ErrorAction SilentlyContinue
                     if ($command) { $null = $text.AppendLine('function ' + $function + ' {').AppendLine($command.Definition).AppendLine('}') }
                 }
+                $null = $text.AppendLine('$script:NtlikeHookSecrets = @(Read-NtlikeHookSecrets -ScriptFile $PSCommandPath)')
                 $null = $text.AppendLine('$ntlStep = {').AppendLine($Body).AppendLine('}')
                 $null = $text.AppendLine(@'
         if ((Get-Date) -gt $ntlDeadline) {
@@ -69,9 +77,8 @@ internal static class DomainJoinWait
             if ($user) { Write-NtlikeLog -Message ('Effectif au prochain redémarrage : la session de {0} est ouverte.' -f $user) }
             else { & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /r /t 5 }
         }
-        '@.Replace('Complete-NtlikeWait', 'Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath ''\NTLike\'' -Confirm:$false; Remove-Item -LiteralPath $PSCommandPath -Force'))
-                $path = Join-Path $folder ($Name + '.ps1')
-                [System.IO.File]::WriteAllText($path, $text.ToString(), (New-Object System.Text.UTF8Encoding($true)))
+        '@.Replace('Complete-NtlikeWait', 'Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath ''\NTLike\'' -Confirm:$false; Remove-Item -LiteralPath ($PSCommandPath + ''.json'') -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $PSCommandPath -Force'))
+                [System.IO.File]::WriteAllText($path, $text.ToString(), $utf8)
                 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
                 $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $path)
                 $principal = New-ScheduledTaskPrincipal -UserId (Get-NtlikeSystemAccountName) -LogonType ServiceAccount -RunLevel Highest
@@ -87,7 +94,9 @@ internal static class DomainJoinWait
         function Complete-NtlikeWait {
             if (-not $NtlikeWaiting) { return }
             Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath '\NTLike\' -Confirm:$false
-            Remove-Item -LiteralPath (Join-Path $NtlikeRoot ('State\Waiting\' + $NtlikeWaiting + '.ps1')) -Force
+            $file = Join-Path $NtlikeRoot ('State\Waiting\' + $NtlikeWaiting + '.ps1')
+            Remove-Item -LiteralPath ($file + '.json') -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $file -Force
         }
         """;
 
