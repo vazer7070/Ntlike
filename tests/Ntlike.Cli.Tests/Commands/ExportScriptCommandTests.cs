@@ -70,7 +70,7 @@ public sealed class ExportScriptCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         var files = Directory.GetFiles(secrets);
         Assert.NotEmpty(files);
-        Assert.Contains(files, f => File.ReadAllText(f).Contains(TestPresets.JoinPassword, StringComparison.Ordinal));
+        Assert.Contains(files, f => File.ReadAllText(f).Contains(TestPresets.Encoded(TestPresets.JoinPassword), StringComparison.Ordinal));
         Assert.Contains("Mots de passe en clair", result.Output);
         Assert.Contains("-SensitiveContentDirectory", result.Output);
         AssertNoSecret(result.All);

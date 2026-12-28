@@ -40,7 +40,7 @@ public sealed class ArtifactCommandTests : IDisposable
             SecretResolver.Basic,
             PresetValidationContexts.FromCatalogs());
         var expected = plan.AllActions.OfType<WriteTextFileAction>().Where(a => a.Path.StartsWith(@"C:\NTLike\Output\FOG\", StringComparison.Ordinal)).ToList();
-        Assert.Equal(7, expected.Count);
+        Assert.Equal(8, expected.Count);
         foreach (var file in expected)
         {
             var relative = file.Path[@"C:\NTLike\Output\FOG\".Length..].Replace('\\', Path.DirectorySeparatorChar);
