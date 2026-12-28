@@ -69,6 +69,9 @@
       "capabilities": [
         "Microsoft.Windows.Ethernet.Client.*"
       ],
+      "packages": [
+        "Microsoft-Windows-Ethernet-Client-*"
+      ],
       "tasks": [
         "\\Microsoft\\Windows\\NlaSvc\\*",
         "\\Microsoft\\Windows\\WCM\\*",
@@ -134,11 +137,65 @@
         "c_netclient.inf",
         "c_netservice.inf",
         "c_nettrans.inf",
-        "c_netdriver.inf"
+        "c_netdriver.inf",
+        "b57nd60a.inf",
+        "dc21x4vm.inf",
+        "e2xw10x64.inf",
+        "ipoib6x.inf",
+        "kdnic.inf",
+        "kdnic_legacy.inf",
+        "msdri.inf",
+        "msux64w10.inf",
+        "ndisimplatformmp.inf",
+        "net44amd.inf",
+        "net7400-x64-n650.inf",
+        "net7500-x64-n650f.inf",
+        "net7800-x64-n650f.inf",
+        "net9500-x64-n650f.inf",
+        "netax88179_178a.inf",
+        "netax88772.inf",
+        "netbc63a.inf",
+        "netbc64.inf",
+        "netbxnd0a.inf",
+        "netbxnda.inf",
+        "netefe3e.inf",
+        "netelx.inf",
+        "netg664.inf",
+        "netimm.inf",
+        "netjme.inf",
+        "netk57a.inf",
+        "netl160a.inf",
+        "netl1e64.inf",
+        "netl260a.inf",
+        "netmlx4eth63.inf",
+        "netmlx5.inf",
+        "netmyk64.inf",
+        "netnvm64.inf",
+        "netnvma.inf",
+        "netrndis.inf",
+        "netvchannel.inf",
+        "netvf63a.inf",
+        "netvg63a.inf",
+        "rndiscmp.inf",
+        "rtucx21x64.inf",
+        "rtux64w10.inf",
+        "usb4p2pnetadapter.inf",
+        "usbncm.inf",
+        "usbncmum.inf",
+        "usbnet.inf",
+        "vmxnet3.inf",
+        "wceisvista.inf",
+        "wnetvsc.inf",
+        "ykinx64.inf",
+        "mlx4_bus.inf",
+        "netbvbda.inf",
+        "netevbda.inf",
+        "netevbd0a.inf"
       ],
       "sources": {
         "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements",
         "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
+        "packages": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
         "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
         "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
       }
@@ -154,6 +211,9 @@
       ],
       "capabilities": [
         "Microsoft.Windows.Wifi.Client.*"
+      ],
+      "packages": [
+        "Microsoft-Windows-Wifi-Client-*"
       ],
       "tasks": [
         "\\Microsoft\\Windows\\WlanSvc\\*",
@@ -201,6 +261,7 @@
       "sources": {
         "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-client/networking/wireless-network-connectivity-issues-troubleshooting",
         "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
+        "packages": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
         "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
         "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
       }
@@ -318,7 +379,8 @@
         "hidbth.inf",
         "hidbthle.inf",
         "microsoft_bluetooth_*.inf",
-        "c_bluetooth.inf"
+        "c_bluetooth.inf",
+        "mbtr8897w81x64.inf"
       ],
       "sources": {
         "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
@@ -395,6 +457,9 @@
       "capabilities": [
         "Print.Fax.Scan*"
       ],
+      "packages": [
+        "Microsoft-Windows-Printing-WFS-FoD-*"
+      ],
       "services": [
         "StiSvc",
         "WiaRpc",
@@ -405,11 +470,13 @@
         "image.inf",
         "c_image.inf",
         "escl.inf",
-        "hidscanner.inf"
+        "hidscanner.inf",
+        "wsdscdrv.inf"
       ],
       "sources": {
         "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
         "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
+        "packages": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
         "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image"
       }
     },
@@ -518,7 +585,8 @@
         "Windows-Defender*"
       ],
       "packages": [
-        "Windows-Defender-*"
+        "Windows-Defender-*",
+        "Microsoft-Windows-SenseClient-*"
       ],
       "paths": [
         "Program Files\\Windows Defender",
@@ -712,6 +780,9 @@
       "capabilities": [
         "VBSCRIPT*"
       ],
+      "packages": [
+        "Microsoft-Windows-VBSCRIPT-FoD-*"
+      ],
       "paths": [
         "Windows\\servicing\\Editions",
         "Windows\\System32\\spp",
@@ -739,6 +810,7 @@
       "sources": {
         "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/windows/deployment/windows-subscription-activation",
         "capabilities": "https://learn.microsoft.com/troubleshoot/windows-server/licensing-and-activation/troubleshoot-activation-error-codes",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
         "paths": "https://learn.microsoft.com/windows/deployment/upgrade/windows-edition-upgrades ; Windows 11 25H2 (26200.6584) : contenu de l'image",
         "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
       }
@@ -954,6 +1026,9 @@
       "capabilities": [
         "WMIC*"
       ],
+      "packages": [
+        "Microsoft-Windows-WMIC-FoD-*"
+      ],
       "paths": [
         "Windows\\System32\\wbem"
       ],
@@ -970,6 +1045,7 @@
       "sources": {
         "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements",
         "capabilities": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "packages": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
         "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image"
       }
     },
@@ -1281,6 +1357,11 @@
       "features": [
         "SearchEngine-Client-Package"
       ],
+      "packages": [
+        "Microsoft-Windows-LanguageFeatures-Handwriting-*",
+        "Microsoft-Windows-TabletPCMath-*",
+        "Microsoft-OneCore-ApplicationModel-Sync-Desktop-*"
+      ],
       "services": [
         "WSearch",
         "OneSyncSvc"
@@ -1289,6 +1370,7 @@
         "appx": "https://support.microsoft.com/onenote",
         "services": "https://learn.microsoft.com/archive/blogs/descapa/try-onenote-instant-search ; https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
         "features": "https://learn.microsoft.com/archive/blogs/descapa/try-onenote-instant-search",
+        "packages": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
         "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-language-fod"
       }
     },
@@ -1402,7 +1484,12 @@
         "kscaptur.inf",
         "ksfilter.inf",
         "c_media.inf",
-        "c_camera.inf"
+        "c_camera.inf",
+        "acxhdaudiop.inf",
+        "sdcaaggregator.inf",
+        "sdcaclass.inf",
+        "wave.inf",
+        "wdmaudio.inf"
       ],
       "sources": {
         "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
@@ -1550,7 +1637,9 @@
         "WCF-*"
       ],
       "packages": [
-        "Microsoft-Windows-NetFx*"
+        "Microsoft-Windows-NetFx*",
+        "Microsoft-Windows-VBSCRIPT-FoD-*",
+        "Microsoft-Windows-WMIC-FoD-*"
       ],
       "paths": [
         "Windows\\Microsoft.NET",

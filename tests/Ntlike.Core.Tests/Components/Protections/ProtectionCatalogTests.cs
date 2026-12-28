@@ -9,6 +9,16 @@ namespace Ntlike.Core.Tests.Components.Protections;
 /// <summary>Fonctions protégeables : contenu bien formé, connaissances sourcées, réunion des fonctions requises.</summary>
 public class ProtectionCatalogTests
 {
+    private const string NetworkDrivers = "b57nd60a c_net dc21x4vm e2xw10x64 ipoib6x kdnic kdnic_legacy msdri msux64w10 ndisimplatformmp net1ic64 net1yx64 net2ic68 net44amd net7400-x64-n650"
+        + " net7500-x64-n650f net7800-x64-n650f net9500-x64-n650f netax88179_178a netax88772 netbc63a netbc64 netbxnd0a netbxnda nete1e3e nete1g3e netefe3e netelx"
+        + " netg664 netimm netjme netk57a netloop netl160a netl1c63x64 netl1e64 netl260a netmlx4eth63 netmlx5 netmyk64 netnvm64 netnvma netrndis netrtl64 nett4x64"
+        + " netv1x64 netvchannel netvf63a netvg63a netxex64 rndiscmp rt640x64 rtcx21x64 rtucx21x64 rtux64w10 usb4p2pnetadapter usbncm usbncmum usbnet vmxnet3"
+        + " wceisvista wnetvsc ykinx64";
+
+    private const string WifiDrivers = "athw8x bcmdhd64 bcmwdidhdpcie mrvlpcie8897 net8187bv64 net8192se64 netathr10x netathrx netr28ux netr28x netr7364 netrtwlane netrtwlane01 netrtwlane_13"
+        + " netrtwlans netrtwlanu netvwifimp netwbw02 netwew00 netwew01 netwlv64 netwns64 netwsw00 netwtw02 netwtw04 netwtw06 netwtw08 netwtw10 qcwlan64"
+        + " rtwlanu_oldic";
+
     [Fact]
     public void Documentation_ListsEveryFunction()
     {
@@ -60,6 +70,46 @@ public class ProtectionCatalogTests
         };
         Assert.Equal(lists.Where(l => l.Value > 0).Select(l => l.Key).Order(StringComparer.Ordinal), function.Sources.Keys.Order(StringComparer.Ordinal));
         Assert.All(function.Sources.Values, s => Assert.False(string.IsNullOrWhiteSpace(s)));
+    }
+
+    /// <summary>Paquet qui porte chaque capacité dans Windows 11 25H2 (26200.6584) ; celui de la télécopie vient de la documentation.</summary>
+    [Theory]
+    [InlineData("Hello.Face.20134~~~~0.0.1.0", "Microsoft-Windows-Hello-Face-Package")]
+    [InlineData("Language.Handwriting~~~fr-FR~0.0.1.0", "Microsoft-Windows-LanguageFeatures-Handwriting-fr-fr-Package")]
+    [InlineData("MathRecognizer~~~~0.0.1.0", "Microsoft-Windows-TabletPCMath-Package")]
+    [InlineData("OneCoreUAP.OneSync~~~~0.0.1.0", "Microsoft-OneCore-ApplicationModel-Sync-Desktop-FOD-Package")]
+    [InlineData("Microsoft.Windows.Ethernet.Client.Intel.E1i68x64~~~~0.0.1.0", "Microsoft-Windows-Ethernet-Client-Intel-E1i68x64-FOD-Package")]
+    [InlineData("Microsoft.Windows.Ethernet.Client.Vmware.Vmxnet3~~~~0.0.1.0", "Microsoft-Windows-Ethernet-Client-Vmware-Vmxnet3-FOD-Package")]
+    [InlineData("Microsoft.Windows.Wifi.Client.Intel.Netwtw10~~~~0.0.1.0", "Microsoft-Windows-Wifi-Client-Intel-Netwtw10-FOD-Package")]
+    [InlineData("Microsoft.Windows.Wifi.Client.Realtek.Rtwlane13~~~~0.0.1.0", "Microsoft-Windows-Wifi-Client-Realtek-Rtwlane13-FOD-Package")]
+    [InlineData("Microsoft.Windows.Sense.Client~~~~", "Microsoft-Windows-SenseClient-FoD-Package")]
+    [InlineData("VBSCRIPT~~~~", "Microsoft-Windows-VBSCRIPT-FoD-Package")]
+    [InlineData("WMIC~~~~", "Microsoft-Windows-WMIC-FoD-Package")]
+    [InlineData("Edge.Webview2.Platform~~~~", "Microsoft-Edge-WebView-FOD-Package")]
+    [InlineData("Print.Fax.Scan~~~~0.0.1.0", "Microsoft-Windows-Printing-WFS-FoD-Package")]
+    public void ProtectedCapability_KeepsItsPackage(string capability, string package)
+    {
+        var functions = ProtectionCatalog.Default.Needing(RemovalList.Capabilities, capability).ToList();
+
+        Assert.NotEmpty(functions);
+        Assert.All(functions, f => Assert.True(f.Needs(RemovalList.Packages, package + "~31bf3856ad364e35~amd64~~10.0.26100.1"), f.Id));
+    }
+
+    /// <summary>Tous les pilotes de classe Net livrés avec Windows 11 25H2 (26200.6584) : chaque carte réseau a sa fonction.</summary>
+    [Theory]
+    [InlineData("network", NetworkDrivers)]
+    [InlineData("wifi", WifiDrivers)]
+    [InlineData("vpn", "netavpna netrasa netsstpa")]
+    [InlineData("mobile-broadband", "netvwwanmp netwmbclass")]
+    [InlineData("bluetooth", "bthpan mbtr8897w81x64")]
+    [InlineData("network", "mlx4_bus netbvbda netevbda netevbd0a")]
+    [InlineData("scanning", "wsdscdrv")]
+    [InlineData("camera-audio", "acxhdaudiop sdcaaggregator sdcaclass wave wdmaudio")]
+    public void InboxDrivers_CoverTheirFunction(string id, string drivers)
+    {
+        var function = ProtectionCatalog.Default.Find(id)!;
+
+        Assert.Empty(drivers.Split(' ').Where(d => !function.Needs(RemovalList.InboxDrivers, d + ".inf")));
     }
 
     [Fact]
