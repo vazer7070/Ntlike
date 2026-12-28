@@ -19,6 +19,7 @@ public sealed class AutoinstallWriterTests
         Assert.StartsWith("$6$", (string?)root["identity"]!["password"]);
         Assert.Equal("reboot", (string?)root["shutdown"]);
         Assert.Contains("sh /cdrom/ntlike/install.sh", (string?)root["late-commands"]![0]);
+        Assert.Single(root["late-commands"]!.AsArray());
         Assert.DoesNotContain("secret", Of(LinuxSamples.UbuntuServer(), Account), StringComparison.Ordinal);
     }
 
@@ -370,6 +371,58 @@ public sealed class AutoinstallWriterTests
         // Un volume sous une autre partition serait caché par elle.
         Assert.Equal(kind != "partitions", volumes.Contains("ROOT/ubuntu_ntlike/var/lib/apt"));
         Assert.Contains("ROOT/ubuntu_ntlike/var/log", volumes);
+    }
+
+    /// <summary>Montés sans cette liste, <c>/boot</c> et <c>/var/log</c> cacheraient la partition EFI et le journal.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Zfs_volumes_are_listed_for_systemd(bool isRaid)
+    {
+        var commands = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.FileSystem = "zfs";
+            if (isRaid)
+            {
+                o.Install.MoreDisks.Add("first");
+                o.Install.Raid = LinuxRaid.Raid1;
+            }
+        })["late-commands"]!.AsArray().Select(c => (string)c!).ToList();
+        var command = Assert.Single(commands, c => c.Contains("zfs-list.cache", StringComparison.Ordinal));
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        var folder = Directory.CreateTempSubdirectory("ntlike-zfs-").FullName;
+        try
+        {
+            // Le programme de ZFS n'écrit que dans un fichier qui existe déjà.
+            Directory.CreateDirectory(Path.Combine(folder, "zed.d"));
+            var program = Path.Combine(folder, "zed.d", "history_event-zfs-list-cacher.sh");
+            File.WriteAllText(
+                program,
+                $"""
+                #!/bin/sh
+                [ "$ZEVENT_SUBCLASS $ZEVENT_HISTORY_INTERNAL_NAME $ZFS $ZED_ZEDLET_DIR" = "history_event create zfs {folder}/zed.d" ] || exit 3
+                [ -w "{folder}/zfs-list.cache/$ZEVENT_POOL" ] || exit 0
+                printf '%s\t%s\ton\n' "$ZEVENT_POOL" /target "$ZEVENT_POOL/boot" /target/boot "$ZEVENT_POOL/a" none "$ZEVENT_POOL/target/b" /srv/target/b >"{folder}/zfs-list.cache/$ZEVENT_POOL"
+                """.ReplaceLineEndings("\n") + "\n");
+            File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var (code, text) = LinuxStepTrial.Bash(
+                "curtin() { [ \"$1 $2\" = 'in-target --' ] || return 9; shift 2; \"$@\"; }; zpool() { printf 'bpool\\nrpool\\n'; }; export -f zpool; "
+                + command.Replace("/etc/zfs", folder, StringComparison.Ordinal).Replace("sh -c", "bash -c", StringComparison.Ordinal));
+            Assert.Equal((0, string.Empty), (code, text));
+            foreach (var pool in new[] { "bpool", "rpool" })
+            {
+                Assert.Equal($"{pool}\t/\ton\n{pool}/boot\t/boot\ton\n{pool}/a\tnone\ton\n{pool}/target/b\t/srv/target/b\ton\n", File.ReadAllText(Path.Combine(folder, "zfs-list.cache", pool)));
+            }
+        }
+        finally
+        {
+            TestFolder.Delete(folder);
+        }
     }
 
     [Fact]

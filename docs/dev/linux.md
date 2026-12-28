@@ -253,7 +253,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - Le disque se trouve sur le poste, jamais celui qui porte le support : `LinuxDiskShell.Words` donne la règle à `storage.py` (clé `storage.ntlike`, que Subiquity
   ignore), à `disks.sh` et à `PreseedStorage.Command`. Un chemin exact est écrit tel quel.
 - ZFS par Subiquity : sur un disque seul, sa disposition `zfs` sans rien d'autre ; ailleurs, `AutoinstallStorage` écrit ses volumes `bpool` et `rpool`
-  (« guided_zfs ») sur des partitions. `/boot` est toujours en ZFS : le GRUB d'Ubuntu ne trouve pas le noyau autrement.
+  (« guided_zfs ») sur des partitions. `/boot` est toujours en ZFS : le GRUB d'Ubuntu ne trouve pas le noyau autrement. `ZfsListCommand` donne à systemd la
+  liste des volumes : sans elle, ils sont montés les derniers et cachent `/boot/efi` et le journal du système.
 - Anaconda s'arrête si son chargeur ne lit ni `/boot` ni « / » : `LinuxStorage.Of` ajoute alors `/boot` (LVM, RAID autre que 1, F2FS ; btrfs sur Red Hat).
 - Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
   montage de ses listes : une commande de fin les met toutes dans `fstab`.

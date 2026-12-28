@@ -16,6 +16,14 @@ internal static partial class AutoinstallStorage
     /// </summary>
     internal const string FirmwareCommand = @"[ ! -d /sys/firmware/efi ] || sed -i 's/^\( *\)flag: boot$/&\n\1grub_device: true/' /autoinstall.yaml";
 
+    /// <summary>
+    /// Liste des volumes ZFS que systemd lit au démarrage. Sans elle, ils sont montés les derniers, par-dessus <c>/boot/efi</c> et le journal du système.
+    /// Écrite par le programme de ZFS du système installé, dont la racine est encore <c>/target</c>.
+    /// </summary>
+    internal const string ZfsListCommand = "curtin in-target -- sh -c 'd=/etc/zfs; mkdir -p $d/zfs-list.cache; for p in $(zpool list -H -o name); do "
+        + ": >$d/zfs-list.cache/$p; ZEVENT_POOL=$p ZED_ZEDLET_DIR=$d/zed.d ZEVENT_SUBCLASS=history_event ZEVENT_HISTORY_INTERNAL_NAME=create ZFS=zfs "
+        + "$d/zed.d/history_event-zfs-list-cacher.sh; sed -i \"s|\\t/target/\\{0,1\\}|\\t/|\" $d/zfs-list.cache/$p; done' || true";
+
     /// <summary>Les partitions existantes ne se connaissent que sur le poste : <c>storage.py</c> complète la liste avant l'installation.</summary>
     /// <remarks>
     /// Subiquity sait seul prendre une place libre, mais pas sur un disque dont les partitions de démarrage sont celles de l'autre micrologiciel ;

@@ -491,6 +491,11 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             after.Add($"[ -d /sys/firmware/efi ] || curtin in-target -- grub-install {LinuxShell.Quote(device)}");
         }
 
+        if (answers.Storage.Volumes.Any(v => v.FileSystem == "zfs"))
+        {
+            after.Add(AutoinstallStorage.ZfsListCommand);
+        }
+
         // Sans étape de NTLike, rien ne remettrait le fuseau et le clavier que l'installeur ne connaît pas.
         if (answers is { IsAlone: true, Options.Identity.TimeZone: { Length: > 0 } zone } && Zone(answers) is null)
         {
