@@ -92,8 +92,9 @@ Pour une image personnalisée à la main ou des logiciels qui doivent déjà êt
 
 5. La machine s'arrête. La démarrer par le réseau : FOG capture.
 
-Avec `-CreateCaptureTask`, vérifier que les cartes physiques utilisables désignent le même hôte FOG
-et que sa MAC principale lui appartient. Retirer les stations d’accueil partagées en cas de conflit.
+Avec `-CreateCaptureTask`, l'hôte est retrouvé par les adresses MAC de l'ordinateur. Si elles désignent plusieurs hôtes (station d'accueil
+inscrite ailleurs), le kit retient, comme FOG, celui dont la MAC principale est sur l'ordinateur ; sans un seul hôte de ce genre, il s'arrête.
+Si la MAC principale de l'hôte trouvé n'est pas sur l'ordinateur, le kit demande une confirmation ; `-Force` s'en passe.
 Le kit refuse une tâche déjà active, une image protégée ou plusieurs images du même nom.
 Si FOG ne confirme pas l’association de l’image ou la création de la tâche, le kit s’arrête avant Sysprep.
 Vérifier la fiche et les tâches dans FOG avant de relancer, car une écriture peut déjà avoir eu lieu.
@@ -276,7 +277,7 @@ image nouvelle ou déjà connue. Les postes la lisent là, et FOG la recopie dan
 
 Sans machine, si ce nœud n'est pas le serveur FOG, donner son accès SSH dans **Capture**, **Nœud de stockage sur une autre machine**.
 
-Si le groupe choisi ne contient aucun nœud actif avec un dossier d’images, la publication s’arrête avant la construction.
+Si le groupe choisi ne contient aucun nœud actif avec un dossier d’images, NTLike s’arrête avant la construction ou l’envoi.
 Lorsque FOG fournit l’adresse du nœud, NTLike vérifie que la connexion SSH par défaut y mène avant d’envoyer les fichiers.
 Un accès distinct configuré dans **Capture** reste utilisable avec un avertissement si la correspondance est incertaine.
 Lors d’un changement de groupe principal, NTLike attend la confirmation du nouveau groupe avant de retirer ce rôle à l’ancien.
