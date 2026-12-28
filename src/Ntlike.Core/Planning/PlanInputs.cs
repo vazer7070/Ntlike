@@ -35,6 +35,9 @@ public interface IPlanInputs
 
     /// <summary>Fichiers d'un dossier correspondant au motif (ex. <c>*.inf</c>, insensible à la casse), triés ; vide si le dossier est absent.</summary>
     IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse);
+
+    /// <summary>Taille et date d'un fichier ou du contenu d'un dossier, ou null s'il est absent.</summary>
+    Execution.FileStamp? GetStamp(string path) => GetFileSize(path) is { } size ? new Execution.FileStamp(size, DateTimeOffset.UnixEpoch) : null;
 }
 
 /// <summary>Aucune entrée lisible (valeur par défaut) : <see cref="IPlanInputs.IsAvailable"/> vaut faux.</summary>
@@ -140,6 +143,8 @@ public sealed class PhysicalPlanInputs : IPlanInputs
     {
         return Directory.Exists(directory) ? FileTree.Files(directory, searchPattern, recurse) : [];
     }
+
+    public Execution.FileStamp? GetStamp(string path) => new Execution.PhysicalFileSystem().GetStamp(path);
 }
 
 /// <summary>Décodage des fichiers texte d'entrée (BOM UTF-8, UTF-16 LE/BE, UTF-32 LE ; sinon UTF-8).</summary>

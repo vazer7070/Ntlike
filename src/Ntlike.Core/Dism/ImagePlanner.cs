@@ -1136,6 +1136,18 @@ public static partial class ImagePlanner
         };
     }
 
+    /// <summary>Met un fichier à sa place finale, à la place de celui qui y est.</summary>
+    internal static PlanAction MoveFile(PlanContext context, string source, string destination) => Script(
+        context,
+        $"Remplacement de {destination}",
+        "remplacement d'une image",
+        """
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $NtlDestination)
+        Move-NtlikeFile -Source $NtlSource -Destination $NtlDestination
+        """,
+        ("NtlSource", source),
+        ("NtlDestination", destination));
+
     private static PlanStep SplitStep(PlanContext context, OutputLayout layout)
     {
         var directory = WinPath.GetDirectoryName(layout.FinalImage) ?? context.Layout.OutputDirectory;

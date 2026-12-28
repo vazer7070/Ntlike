@@ -28,7 +28,7 @@ internal static partial class PostSetupAnalyzer
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(issues);
         var options = context.Preset.PostSetup ?? new PostSetupOptions();
-        var softwareCandidates = (options.Software ?? [])
+        var softwareCandidates = (options.Software ?? []).Concat(Updates.ComponentUpdates.Software(context))
             .Select((item, index) => (item, index))
             .Where(x => x.item is { Enabled: true } && (withSnapins || x.item.Snapin != SoftwareSnapin.Only))
             .OrderBy(x => x.item.Order)

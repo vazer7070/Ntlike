@@ -94,6 +94,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             Option(UpdateKind.ServicingStack, "Pile de maintenance"),
             Option(UpdateKind.SafeOS, "Safe OS (WinRE)"),
             Option(UpdateKind.SetupDynamicUpdate, "Programme d'installation"),
+            Option(UpdateKind.Oobe, "Premier démarrage (OOBE)"),
         ];
         Folder = new PathFieldViewModel(() => Read().Folder, value => Edit(o => o.Folder = value), () => { }, dialogs, () => IntegrationPaths.FromSession(session))
         {
@@ -471,7 +472,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
                 targets = OnlineUpdateResolver.RemainingTargets(preset, _files, architecture, row.Kind, title.Kb, targets);
             }
 
-            var packages = UpdateStore.CreatePackages(row.Kind, title.Kb, paths, build, targets).Where(p => p.Targets != ImageTargets.None).ToList();
+            var packages = UpdateStore.CreatePackages(row.Kind, title.Kb, paths, build, targets, row.Advice is null ? null : SameVersion()).Where(p => p.Targets != ImageTargets.None).ToList();
             if (packages.Count > 0)
             {
                 _addPackages(packages);
@@ -480,6 +481,16 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             MarkPreset();
         });
         return true;
+    }
+
+    /// <summary>Éditions de la version affichée, quand la source en réunit plusieurs ; null = toutes.</summary>
+    private IReadOnlyList<string>? SameVersion()
+    {
+        var (groups, unknown) = UpdateGroup.Of(_session.Editions);
+        var index = (_session.SelectedEdition ?? _session.Editions.FirstOrDefault())?.Index;
+        return groups.Count + unknown.Count > 1 && groups.FirstOrDefault(g => g.Indexes.Contains(index ?? 0)) is { } group
+            ? [.. group.Indexes.Select(i => i.ToString(CultureInfo.InvariantCulture))]
+            : null;
     }
 
     private void AddDriver(CatalogUpdate update)

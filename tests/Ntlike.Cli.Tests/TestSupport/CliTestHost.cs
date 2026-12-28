@@ -58,6 +58,10 @@ internal sealed class CliTestHost : IDisposable
         Services.AddSingleton(_ => new LinuxHostSettingsFile(LinuxSettings.File("settings.json")));
         Services.AddSingleton(_ => new LinuxPackageIndexStore(LinuxSettings.File("paquets")));
 
+        // Ni paquets extraits dans le profil de l'utilisateur, ni date du jour.
+        Services.AddSingleton(_ => new Core.Updates.PackageCache(LinuxSettings.File("maj")));
+        Services.AddSingleton<TimeProvider>(new FixedTime());
+
         // Aucune connexion : ni catalogue des mises à jour, ni téléchargement.
         Services.AddSingleton<IUpdateCatalog>(Updates);
         Services.AddSingleton<IDriverPackCatalog>(DriverPacks);
@@ -188,4 +192,10 @@ internal sealed class TemporaryDirectory : IDisposable
             // Fichier encore verrouillé (antivirus) : le dossier temporaire du système sera nettoyé plus tard.
         }
     }
+}
+
+/// <summary>Date fixe : le support d'une version de Windows en dépend.</summary>
+internal sealed class FixedTime : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => new(2026, 1, 15, 12, 0, 0, TimeSpan.Zero);
 }

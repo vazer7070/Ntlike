@@ -5,6 +5,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Updates;
@@ -42,7 +43,81 @@ public static partial class UpdatePlanner
     public static IEnumerable<PlanStep> IntegrateUpdates(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return Render(context, UpdateTiming.Integrate);
+        return [.. Render(context, UpdateTiming.Integrate), .. context.Target is { Kind: not ImageTargetKind.Install } ? Verify(context) : []];
+    }
+
+    /// <summary>
+    /// Relit les mises à jour de l'image une fois l'intégration finie, et signale celles qui manquent (<see cref="VerifyUpdatesAction"/>). WinRE et
+    /// boot.wim le sont à la fin de <see cref="IntegrateUpdates"/>.
+    /// </summary>
+    public static IEnumerable<PlanStep> Verify(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Target is not { } target)
+        {
+            return [];
+        }
+
+        var expected = UpdateScheduler.Compute(context).Operations
+            .Where(o => o.Kind is UpdateOperationKind.Packages or UpdateOperationKind.Cumulative)
+            .SelectMany(o => o.Target is { } main ? [Reported(o, main)] : o.Files)
+            .Where(f => !f.IsFolder)
+            .Distinct()
+            .ToList();
+        return expected.Count == 0
+            ? []
+            :
+            [
+                new PlanStep
+                {
+                    Id = context.StepId("updates-verify"),
+                    Title = "Contrôle des mises à jour intégrées",
+                    Phase = target.Kind == ImageTargetKind.Install ? PlanPhase.Unmount : PlanPhase.Updates,
+                    TargetLabel = target.Label,
+                    OnFailure = FailurePolicy.Continue,
+                    Actions = [new VerifyUpdatesAction(target.Label, target.MountDirectory, expected)],
+                },
+            ];
+    }
+
+    /// <summary>
+    /// Un module vient d'ajouter à l'édition en cours un module linguistique, une capacité ou une fonctionnalité dont les fichiers ne sont pas
+    /// ceux de l'image à jour : la mise à jour cumulative doit être ajoutée de nouveau, une seule fois quel que soit le nombre de demandes.
+    /// Sans effet si une étape suivante du plan l'ajoute déjà.
+    /// </summary>
+    /// <param name="context">Plan en cours.</param>
+    /// <param name="what">Ce qui est ajouté, pour le titre (« la langue fr-FR »).</param>
+    public static void RequestCumulative(PlanContext context, string what)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(what);
+        if (!context.AddedWithoutCumulative.Contains(what, StringComparer.Ordinal))
+        {
+            context.AddedWithoutCumulative.Add(what);
+        }
+    }
+
+    /// <summary>
+    /// Mise à jour cumulative et points de contrôle, ajoutés de nouveau après ce que <see cref="RequestCumulative"/> a annoncé. Vide si rien n'a
+    /// été annoncé depuis le dernier ajout. À placer après le dernier module qui ajoute des paquets.
+    /// </summary>
+    public static IEnumerable<PlanStep> ReapplyCumulative(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Target is not { Kind: ImageTargetKind.Install } || context.AddedWithoutCumulative.Count == 0)
+        {
+            return [];
+        }
+
+        var what = PlanningSupport.FormatList(context.AddedWithoutCumulative, 3);
+        context.AddedWithoutCumulative.Clear();
+        if (UpdateScheduler.Reapplication(context, what) is { } operation)
+        {
+            return [BuildStep(context, operation)];
+        }
+
+        PlanningSupport.AddIssuesOnce(context, UpdateScheduler.MissingCumulative(context, what) is { } issue ? [issue] : []);
+        return [];
     }
 
     /// <summary>
@@ -116,6 +191,10 @@ public static partial class UpdatePlanner
             }
 
             steps.Add(BuildStep(context, operation));
+            if (operation.Kind == UpdateOperationKind.Cumulative || operation.Files.Any(f => f is { IsFolder: false, Kind: UpdateKind.Cumulative }))
+            {
+                context.AddedWithoutCumulative.Clear();
+            }
         }
 
         return steps;
@@ -128,13 +207,13 @@ public static partial class UpdatePlanner
         var actions = new List<PlanAction>();
         switch (operation.Kind)
         {
-            case UpdateOperationKind.Packages when operation.Files.All(f => f.Kind is UpdateKind.DotNet or UpdateKind.ServicingStack or UpdateKind.SafeOS):
+            case UpdateOperationKind.Packages when operation.Files.All(f => f.Kind is UpdateKind.DotNet or UpdateKind.ServicingStack or UpdateKind.SafeOS or UpdateKind.Oobe):
                 actions.AddRange(operation.Files
                     .GroupBy(f => WinPath.GetDirectoryName(f.Path) ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => AddApplicablePackages(context, image, g.ToList())));
+                    .Select(g => AddApplicablePackages(context, image, g.ToList(), operation.CanSkip)));
                 break;
             case UpdateOperationKind.Packages:
-                actions.AddRange(operation.Files.Select(f => AddPackage(context, image, f.Path, $"Ajoute {f.Display}", operation.Tolerant)));
+                actions.AddRange(operation.Files.Select(f => AddPackage(context, image, f.Path, $"Ajoute {f.Display}", operation.Tolerant, f, operation.CanSkip)));
                 break;
             case UpdateOperationKind.Folder:
                 actions.Add(AddPackage(context, image, operation.Files[0].Path, $"Ajoute tous les paquets du dossier {operation.Files[0].Path}", operation.Tolerant));
@@ -159,6 +238,7 @@ public static partial class UpdatePlanner
                 actions.AddRange(operation.Files.Select(f => new RunProcessAction(context.Tools.ExpandPath, $"{CommandLine.QuoteAlways(f.Path)} -F:* {CommandLine.QuoteAlways(sources)}")
                 {
                     Description = $"Développe {f.Display} dans {sources}",
+                    Guard = new SetupFilesGuard(f, sources, WinPath.Combine(context.Layout.TempDirectory, "Updates", "SetupDU")),
                 }));
                 break;
         }
@@ -181,7 +261,7 @@ public static partial class UpdatePlanner
         {
             foreach (var file in operation.Files)
             {
-                yield return AddPackage(context, image, file.Path, $"Ajoute {file.Display}", operation.Tolerant);
+                yield return AddPackage(context, image, file.Path, $"Ajoute {file.Display}", operation.Tolerant, file, operation.CanSkip);
             }
 
             yield break;
@@ -191,19 +271,32 @@ public static partial class UpdatePlanner
         var path = target.Path;
         if (operation.StagingDirectory is { } staging)
         {
-            yield return StagingAction(operation.StagedFiles, staging);
+            yield return StagingAction(operation.StagedFiles, staging) with
+            {
+                Guard = operation.CanSkip ? new UpdatePackageGuard(context.RequireTarget().MountDirectory, [new PackageCall(Reported(operation, target), string.Empty)]) { IsPreparation = true } : null,
+            };
             path = WinPath.Combine(staging, target.FileName);
         }
 
         var checkpoints = operation.StagedFiles.Count > 1 || operation.StagingDirectory is null
             ? " (DISM ajoute d'abord les points de contrôle présents dans le même dossier)"
             : string.Empty;
-        yield return AddPackage(context, image, path, $"Ajoute {target.Display}{checkpoints}", operation.Tolerant);
+        yield return AddPackage(context, image, path, $"Ajoute {target.Display}{checkpoints}", operation.Tolerant, Reported(operation, target), operation.CanSkip);
     }
 
-    private static RunProcessAction AddPackage(PlanContext context, DismImageRef image, string path, string description, bool tolerant)
+    /// <summary>WinRE ne reçoit que la pile de maintenance d'un paquet combiné : c'est elle que le rapport annonce.</summary>
+    private static UpdateFileInfo Reported(UpdateOperation operation, UpdateFileInfo file) =>
+        operation is { Tolerant: true, IsServicingStackOnly: true } ? file with { Kind = UpdateKind.ServicingStack } : file;
+
+    private static RunProcessAction AddPackage(
+        PlanContext context, DismImageRef image, string path, string description, bool tolerant, UpdateFileInfo? file = null, bool canSkip = true)
     {
         var action = DismCommand.Create(context, DismArgs.AddPackage(image, path), description, servicing: true);
+        if (file is not null)
+        {
+            action = action with { Guard = new UpdatePackageGuard(context.RequireTarget().MountDirectory, [new PackageCall(file, action.Arguments)]) { CanSkip = canSkip } };
+        }
+
         return tolerant
             ? action with
             {
@@ -218,51 +311,64 @@ public static partial class UpdatePlanner
     /// par version de .NET, une pile de maintenance ou un Safe OS peut être déjà remplacé. Un refus 0x800F081E est noté ; il devient un
     /// avertissement si aucun fichier ne s'applique. Tout autre échec garde le code de DISM.
     /// </summary>
-    private static PowerShellAction AddApplicablePackages(PlanContext context, DismImageRef image, List<UpdateFileInfo> files)
+    private static PowerShellAction AddApplicablePackages(PlanContext context, DismImageRef image, List<UpdateFileInfo> files, bool canSkip)
     {
-        var lines = new List<string>
-        {
-            "$ErrorActionPreference = 'Stop'",
-            $"$dism = {PlanningSupport.PowerShellLiteral(context.Tools.DismPath)}",
-            $"$notApplicable = {PackageNotApplicable.ToString(CultureInfo.InvariantCulture)}",
-            "$calls = @(",
-        };
-        lines.AddRange(files.Select((f, i) => "    " + PlanningSupport.PowerShellLiteral(AddPackage(context, image, f.Path, f.Display, tolerant: false).Arguments)
-            + (i < files.Count - 1 ? "," : string.Empty)));
-        lines.AddRange(
-        [
-            ")",
-            "$added = 0",
-            "foreach ($arguments in $calls) {",
-            "    Write-Host ('> dism.exe ' + $arguments)",
-            "    $start = New-Object System.Diagnostics.ProcessStartInfo",
-            "    $start.FileName = $dism",
-            "    $start.Arguments = $arguments",
-            "    $start.UseShellExecute = $false",
-            "    $process = [System.Diagnostics.Process]::Start($start)",
-            "    $process.WaitForExit()",
-            "    $code = $process.ExitCode",
-            "    $process.Dispose()",
-            "    if ($code -eq $notApplicable) {",
-            "        Write-Host 'Paquet non applicable à cette image (0x800F081E) : ignoré.'",
-            "    }",
-            $"    elseif (@({string.Join(", ", DismCommand.SuccessCodes)}) -contains $code) {{",
-            "        $added++",
-            "    }",
-            "    else {",
-            "        exit $code",
-            "    }",
-            "}",
-            "if ($added -eq 0) {",
-            "    Write-Host " + PlanningSupport.PowerShellLiteral(
-                PowerShellAction.WarningPrefix + "Aucun paquet applicable à l'image : " + string.Join(", ", files.Select(f => f.KbNumber is { } kb ? $"KB{kb}" : f.FileName)) + "."),
-            "}",
-        ]);
-        return new PowerShellAction(PlanningSupport.Script(lines))
+        var calls = files.Select(f => new PackageCall(f, AddPackage(context, image, f.Path, f.Display, tolerant: false).Arguments)).ToList();
+        return new PowerShellAction(ApplicableScript(context.Tools.DismPath, calls))
         {
             Description = "Ajoute " + string.Join(", ", files.Select(f => f.Display)),
             OutputKind = ProcessOutputKind.Dism,
+            Guard = new UpdatePackageGuard(context.RequireTarget().MountDirectory, calls) { CanSkip = canSkip, DismPath = context.Tools.DismPath },
         };
+    }
+
+    /// <summary>Script de <see cref="AddApplicablePackages"/> ; il donne au rapport une ligne par mise à jour.</summary>
+    internal static string ApplicableScript(string dismPath, IReadOnlyList<PackageCall> calls)
+    {
+        var groups = calls.GroupBy(c => UpdatePackageGuard.Name(c.File), StringComparer.Ordinal).ToList();
+        static string Line(ReportStatus status, string name, string? detail = null) =>
+            PlanningSupport.PowerShellLiteral(new ReportEntry(ReportSections.Updates, status, name) { Detail = detail }.ToLine());
+        return PlanningSupport.Script(
+        [
+            "$ErrorActionPreference = 'Stop'",
+            $"$dism = {PlanningSupport.PowerShellLiteral(dismPath)}",
+            $"$notApplicable = {PackageNotApplicable.ToString(CultureInfo.InvariantCulture)}",
+            "$groups = @(",
+            .. groups.Select((g, i) => "    @{ Added = " + Line(ReportStatus.Added, g.Key)
+                + "; Refused = " + Line(ReportStatus.Refused, g.Key, "Non applicable à cette image (0x800F081E)")
+                + "; Calls = @(" + string.Join(", ", g.Select(c => PlanningSupport.PowerShellLiteral(c.Arguments))) + ") }" + (i < groups.Count - 1 ? "," : string.Empty)),
+            ")",
+            "$total = 0",
+            "foreach ($group in $groups) {",
+            "    $added = 0",
+            "    foreach ($arguments in $group.Calls) {",
+            "        Write-Host ('> dism.exe ' + $arguments)",
+            "        $start = New-Object System.Diagnostics.ProcessStartInfo",
+            "        $start.FileName = $dism",
+            "        $start.Arguments = $arguments",
+            "        $start.UseShellExecute = $false",
+            "        $process = [System.Diagnostics.Process]::Start($start)",
+            "        $process.WaitForExit()",
+            "        $code = $process.ExitCode",
+            "        $process.Dispose()",
+            "        if ($code -eq $notApplicable) {",
+            "            Write-Host 'Paquet non applicable à cette image (0x800F081E) : ignoré.'",
+            "        }",
+            $"        elseif (@({string.Join(", ", DismCommand.SuccessCodes)}) -contains $code) {{",
+            "            $added++",
+            "        }",
+            "        else {",
+            "            exit $code",
+            "        }",
+            "    }",
+            "    if ($added -gt 0) { Write-Host $group.Added } else { Write-Host $group.Refused }",
+            "    $total += $added",
+            "}",
+            "if ($total -eq 0) {",
+            "    Write-Host " + PlanningSupport.PowerShellLiteral(
+                PowerShellAction.WarningPrefix + "Aucun paquet applicable à l'image : " + string.Join(", ", calls.Select(c => c.File.KbNumber is { } kb ? $"KB{kb}" : c.File.FileName).Distinct(StringComparer.Ordinal)) + "."),
+            "}",
+        ]);
     }
 
     /// <summary>

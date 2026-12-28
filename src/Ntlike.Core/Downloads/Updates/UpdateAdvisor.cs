@@ -19,6 +19,9 @@ public sealed record UpdateTarget
     /// <summary>Date de création de l'image, si elle est connue.</summary>
     public DateOnly? Date { get; init; }
 
+    /// <summary>Support de cette édition par Microsoft, s'il est connu.</summary>
+    public WindowsSupport? Support { get; init; }
+
     /// <summary>Mises à jour lues dans l'édition ; null si elle n'a pas été montée.</summary>
     public ImageUpdates? Installed { get; init; }
 
@@ -39,6 +42,18 @@ public sealed record UpdateTarget
         ImageUpdates Read(IEnumerable<ImageCbsPackageInfo> from) => new(Name)
         {
             Updates = [.. InstalledUpdate.From(from).Where(u => u.IsInstalled && CbsIdentity.TryParse(u.Identity)?.IsFor(Architecture) == true)],
+        };
+    }
+
+    /// <summary>Même chose, d'après une lecture déjà faite ; un magasin illisible ne prouve rien.</summary>
+    public UpdateTarget With(SourceUpdates source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return this with
+        {
+            Installed = source.Edition.Error is null ? source.Edition : null,
+            Recovery = source.Recovery is { Error: null } recovery ? recovery : null,
+            Revision = source.Edition.Revision ?? Revision,
         };
     }
 
@@ -73,6 +88,7 @@ public sealed record UpdateTarget
                 Architecture = image.Architecture,
                 Revision = image.ServicePackBuild,
                 Date = image.Created is { } created ? DateOnly.FromDateTime(created) : null,
+                Support = WindowsSupport.For(release, image.EditionId),
             }
             : null;
     }
@@ -144,6 +160,12 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
     public static IReadOnlyList<UpdateKind> Kinds { get; } =
         [UpdateKind.Cumulative, UpdateKind.DotNet, UpdateKind.ServicingStack, UpdateKind.SafeOS, UpdateKind.SetupDynamicUpdate];
 
+    /// <summary>Types que l'on peut aussi demander, jamais proposés d'office.</summary>
+    public static IReadOnlyList<UpdateKind> OptionalKinds { get; } = [UpdateKind.Oobe];
+
+    /// <summary>Tous les types que le catalogue permet de chercher.</summary>
+    public static IReadOnlyList<UpdateKind> SearchableKinds { get; } = [.. Kinds, .. OptionalKinds];
+
     /// <summary>
     /// Images d'un paquet de ce type parmi celles que le preset traite. Vide : le paquet ne servirait à rien avec ces réglages.
     /// </summary>
@@ -174,6 +196,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         {
             UpdateKind.ServicingStack => release.Build < 20348,
             UpdateKind.SafeOS or UpdateKind.SetupDynamicUpdate => release.Build >= 10240,
+            UpdateKind.Oobe => release is { Family: WindowsFamily.Windows11, Build: >= 22000 },
             _ => Kinds.Contains(kind),
         };
     }
@@ -201,7 +224,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         var advices = new List<UpdateAdvice>();
         IReadOnlyList<Candidate> cumulatives = [];
         UpdateCatalogException? unreachable = null;
-        foreach (var kind in Kinds.Where(k => wanted.Contains(k) && Exists(k, target.Release)))
+        foreach (var kind in SearchableKinds.Where(k => wanted.Contains(k) && Exists(k, target.Release)))
         {
             var address = catalog.SearchAddress(Query(kind, target.Release, target.Architecture));
             if (unreachable is not null)
@@ -301,7 +324,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         {
             foreach (var withVersion in release.Build is 10240 or 22000 ? new[] { true, false } : [true])
             {
-                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target.Architecture, includePreviews, read, reading, cancellationToken)
+                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target.Architecture, target.Support?.IntegrableUntil, includePreviews, read, reading, cancellationToken)
                     .ConfigureAwait(false);
                 if (found.Count > 0)
                 {
@@ -318,6 +341,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         UpdateKind kind,
         WindowsRelease release,
         ImageArchitecture architecture,
+        DateOnly? until,
         bool includePreviews,
         CatalogRead read,
         Reading reading,
@@ -348,7 +372,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
                 sorted &= date <= last;
                 last = date;
                 var title = UpdateTitle.Parse(update.Title, update.Products);
-                if (title.Kind == kind && title.IsFor(release, architecture) && (includePreviews || !title.IsPreview))
+                if (title.Kind == kind && title.IsFor(release, architecture) && (includePreviews || !title.IsPreview) && !(update.Date > until))
                 {
                     found.Add(new Candidate(update, title));
                 }
@@ -418,6 +442,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             UpdateKind.Cumulative => legacy ? "Security Monthly Quality Rollup" : "-Dynamic Cumulative Update",
             UpdateKind.DotNet => legacy ? "Security and Quality Rollup for .NET Framework" : "Cumulative Update for .NET Framework",
             UpdateKind.ServicingStack => "Servicing Stack Update",
+            UpdateKind.Oobe => "Out of Box Experience",
             UpdateKind.SafeOS => release.Family == WindowsFamily.Windows10 ? "Dynamic Update" : "Safe OS Dynamic Update",
             _ => release.Family == WindowsFamily.Windows10 ? "Dynamic Update" : "Setup Dynamic Update",
         };

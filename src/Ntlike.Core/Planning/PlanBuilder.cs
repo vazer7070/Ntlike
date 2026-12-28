@@ -80,6 +80,7 @@ public sealed class PlanBuilder
         Add(BuildCommandPlanner.At(context, BuildStage.SourceReady));
 
         // 2. Éditions d'install.wim.
+        var editionsStart = plan.Steps.Count;
         foreach (var edition in ResolveEditions(request))
         {
             var target = new ImageTarget
@@ -97,6 +98,7 @@ public sealed class PlanBuilder
 
             context.BeginEdition(target);
             Add(ImagePlanner.Mount(context));
+            var mounted = plan.Steps.Count;
             Add(ImageSnapshotPlanner.Before(context));
             Add(ImagePlanner.SetEdition(context));
             target = context.Target!;
@@ -114,6 +116,7 @@ public sealed class PlanBuilder
             }
 
             Add(ComponentPlanner.EnableFeatures(context));
+            Add(UpdatePlanner.ReapplyCumulative(context));
             if (plan.Steps.Count > added)
             {
                 Add(ComponentPlanner.RemoveReturned(context));
@@ -124,7 +127,8 @@ public sealed class PlanBuilder
             Add(DriverPlanner.RemoveInboxDrivers(context));
             Add(ComponentPlanner.ProvisionApps(context));
             Add(SystemContentPlanner.CleanApps(context));
-            Add(ResumePointPlanner.Keep(context));
+            Add(ServicedImages.Close(context, plan.Steps, mounted));
+            Add(ComponentUpdates.Apply(context));
 
             // Winre.wim : traité une seule fois, puis recopié dans les éditions suivantes de même version.
             if (preset.BootImage.ServiceWinRE)
@@ -138,10 +142,12 @@ public sealed class PlanBuilder
             Add(AdditionsPlanner.Apply(context));
             Add(DomainPlanner.ApplyOffline(context));
             Add(DeploymentPlanner.ApplyToImage(context));
+            FirstStartUpdates.Contribute(context);
             Add(PostSetupPlanner.Apply(context));
             Add(UnattendPlanner.EmbedInImage(context));
             Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
             Add(UpdatePlanner.Cleanup(context));
+            Add(UpdatePlanner.Verify(context));
             Add(SystemContentPlanner.Finish(context));
             Add(BuildIdentityPlanner.Apply(context));
             Add(ImageSnapshotPlanner.After(context));
@@ -150,6 +156,8 @@ public sealed class PlanBuilder
             Add(ResumePointPlanner.Release(context));
             context.EndEdition();
         }
+
+        plan.Steps.InsertRange(editionsStart, ServicedImages.Restore(context));
 
         // 3. Finalisation d'install.wim (renommage, éditions, reconstruction, découpage).
         Add(ImagePlanner.FinalizeInstallImage(context));

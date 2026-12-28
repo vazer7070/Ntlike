@@ -154,10 +154,10 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
         }
     }
 
-    private static EmbeddedPackage? ReadPackage(string directory) =>
+    internal static EmbeddedPackage? ReadPackage(string directory) =>
         NtlikeJson.Deserialize<EmbeddedPackage>(File.ReadAllText(Path.Combine(directory, PostSetupPaths.EmbeddedPackageFileName)));
 
-    private static string LocalPath(string directory, string file) => Path.Combine(directory, file.Replace('\\', Path.DirectorySeparatorChar));
+    internal static string LocalPath(string directory, string file) => Path.Combine(directory, file.Replace('\\', Path.DirectorySeparatorChar));
 
     private static async Task<bool> IsReadyAsync(SoftwareDownload download, string stamp, CancellationToken cancellationToken)
     {

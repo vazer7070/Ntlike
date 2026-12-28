@@ -516,20 +516,78 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     }
 
     [Fact]
-    public async Task SeveralVersions_RequireSeparatePlans_AndOnlySelectedEditionsCount()
+    public async Task SeveralVersions_AreSearchedOneByOne_AndOnlySelectedEditionsCount()
     {
+        const string ServerLcu = "windows11.0-kb5072099-x64_9999999999999999999999999999999999999999.msu";
+        _site.Updates.Add(new SiteUpdate(CatalogSite.Id(9), "2025-12 Cumulative Update for Microsoft server operating system version 24H2 for x64-based Systems (KB5072099) (26100.7462)", "12/9/2025")
+        {
+            Files = [(ServerLcu, DownloadSandbox.RandomBytes(4000, 9))],
+        });
         var request = CreateRequest();
         request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Serveur", Build = 26100, InstallationType = "Server", Architecture = ImageArchitecture.Amd64 });
         var one = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
         Assert.DoesNotContain(one.Issues, i => i.Code == UpdateIssueCodes.OnlineSeveralVersions);
+        Assert.All(one.Preset.Updates.Packages, p => Assert.Empty(p.Editions));
+
         request.Indexes.Add(2);
-        var two = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.BootImage.Enabled = true;
+        var two = await CreateResolver().ResolveAsync(preset, request, OnlineUpdateMode.Download);
         var issue = Assert.Single(two.Issues, i => i.Code == UpdateIssueCodes.OnlineSeveralVersions);
-        Assert.Equal(IssueSeverity.Error, issue.Severity);
-        Assert.Contains("Windows Server 2025 x64", issue.Detail);
-        Assert.Contains("Index 1", issue.Detail);
-        Assert.Contains("Index 2", issue.Detail);
-        Assert.Empty(two.Updates);
+        Assert.Equal(IssueSeverity.Info, issue.Severity);
+        Assert.Contains("Windows Server 2025 x64 (index 2)", issue.Detail);
+        Assert.Contains("Windows 11 25H2 x64 (index 1)", issue.Detail);
+        Assert.Contains("boot.wim et programme d'installation : Windows 11 25H2", issue.Detail);
+        Assert.Equal([5072033, 5072099], two.Updates.Select(u => u.Kb));
+
+        // Chaque édition a les siennes ; boot.wim n'a que celle de la version la plus récente.
+        var client = Assert.Single(two.Preset.Updates.Packages, p => p.Path.EndsWith(Lcu, StringComparison.Ordinal));
+        var server = Assert.Single(two.Preset.Updates.Packages, p => p.Path.EndsWith(ServerLcu, StringComparison.Ordinal));
+        Assert.Equal((["1"], ["2"]), (client.Editions, server.Editions));
+        Assert.True(client.Targets.HasFlag(ImageTargets.Boot));
+        Assert.Equal(ImageTargets.None, server.Targets & ImageTargets.Boot);
+    }
+
+    [Fact]
+    public async Task AMessageOfOneVersionAmongSeveral_NamesItsEditions()
+    {
+        var request = CreateRequest();
+        request.Indexes = [];
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Pro", Build = 26200, Architecture = ImageArchitecture.Amd64 });
+        request.KnownImages.Add(new WimImageInfo { Index = 3, Name = "Serveur", Build = 26100, InstallationType = "Server", Architecture = ImageArchitecture.Amd64 });
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
+        Assert.Contains(result.Issues, i => i.Severity == IssueSeverity.Warning && i.Message.StartsWith("Index 3 : ", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Issues, i => i.Message.Contains("Index 1", StringComparison.Ordinal));
+        Assert.Equal(["1", "2"], Assert.Single(result.Preset.Updates.Packages, p => p.Kind == UpdateKind.Cumulative).Editions);
+    }
+
+    [Theory]
+    [InlineData(19045, "Professional", null, "ESU", 5071000)]
+    [InlineData(19044, "EnterpriseS", null, null, 5071001)]
+    [InlineData(22631, "Core", null, "plus de mises à jour", null)]
+    public async Task AnEndedSupport_IsSaidBeforeTheDownload_AndOnlyIntegrableUpdatesAreProposed(int build, string edition, string? installation, string? expected, int? kb)
+    {
+        foreach (var (id, number, date) in new[] { (20, 5071000, "10/14/2025"), (21, 5071001, "12/8/2026") })
+        {
+            _site.Updates.Add(new SiteUpdate(CatalogSite.Id(id), $"Cumulative Update for Windows 10 Version {(build == 19044 ? "21H2" : "22H2")} for x64-based Systems (KB{number}) ({build}.{number - 5065000})", date)
+            {
+                Files = [($"windows10.0-kb{number}-x64_{new string('a', 40)}.msu", DownloadSandbox.RandomBytes(100, id))],
+            });
+        }
+
+        var request = CreateRequest();
+        request.KnownImages[0] = new WimImageInfo { Index = 1, Name = "W", EditionId = edition, InstallationType = installation ?? "Client", Build = build, ServicePackBuild = 100, Architecture = ImageArchitecture.Amd64 };
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
+
+        var issue = result.Issues.SingleOrDefault(i => i.Code == UpdateIssueCodes.SupportEnded);
+        Assert.Equal(expected is null, issue is null);
+        if (expected is not null)
+        {
+            Assert.Contains(expected, issue!.Message);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+        }
+
+        Assert.Equal(kb, result.Updates.SingleOrDefault()?.Kb);
     }
 
     [Theory]
@@ -550,18 +608,16 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         Assert.Contains("Windows11-25H2-x64", result.Updates[0].Paths[0]);
     }
 
-    [Theory]
-    [InlineData(26100, "Server", ImageArchitecture.Amd64)]
-    [InlineData(22631, "Client", ImageArchitecture.Amd64)]
-    [InlineData(99999, "Client", ImageArchitecture.Arm64)]
-    public async Task ReallyDifferentEditions_AreStillRefused(int build, string installation, ImageArchitecture architecture)
+    [Fact]
+    public async Task EditionOfUnknownVersionAndArchitecture_ReceivesNothing()
     {
         var request = CreateRequest();
         request.Indexes = [];
-        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Autre", Build = build, InstallationType = installation, Architecture = architecture });
-        var result = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Search);
-        Assert.Equal((IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions), (Assert.Single(result.Issues).Severity, result.Issues[0].Code));
-        Assert.Empty(_site.Requests);
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Autre", Build = 99999, Architecture = ImageArchitecture.Arm64 });
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
+        Assert.Equal((IssueSeverity.Warning, UpdateIssueCodes.OnlineUnknownVersion), (Assert.Single(result.Issues).Severity, result.Issues[0].Code));
+        Assert.Contains("rien n'est cherché pour l'index 2", result.Issues[0].Message);
+        Assert.All(result.Preset.Updates.Packages, p => Assert.Equal(["1"], p.Editions));
     }
 
     [Fact]
@@ -581,17 +637,17 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     [Theory]
     [InlineData(ImageArchitecture.Arm64)]
     [InlineData(ImageArchitecture.Unknown)]
-    public async Task MixedArchitectures_NeverDownloadForTheFirstIndexOnly(ImageArchitecture other)
+    public async Task MixedArchitectures_KeepTheUpdatesOfEachEditionApart(ImageArchitecture other)
     {
         var request = CreateRequest();
         request.Indexes.Add(2);
         request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Pro", Build = 26200, Architecture = other });
 
-        var result = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Download);
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Download);
 
-        Assert.Empty(_site.Requests);
-        Assert.Empty(result.Updates);
-        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineSeveralVersions && i.Severity == IssueSeverity.Error);
+        Assert.Equal(5072033, Assert.Single(result.Updates).Kb);
+        Assert.All(result.Preset.Updates.Packages, p => Assert.Equal(["1"], p.Editions));
+        Assert.Contains(result.Issues, i => i.Severity == IssueSeverity.Warning && i.Message.Contains("ndex 2", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -827,7 +883,7 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         KnownImages = [new WimImageInfo { Index = 1, Name = "Windows 11 Pro", Version = "10.0.26200", Build = 26200, ServicePackBuild = revision, Architecture = ImageArchitecture.Amd64, InstallationType = "Client", Created = new DateTime(2025, 9, 10) }],
     };
 
-    private OnlineUpdateResolver CreateResolver() => new(_site.CreateCatalog(_sandbox.At("cache"), _time), _site.CreateDownloader());
+    private OnlineUpdateResolver CreateResolver() => new(_site.CreateCatalog(_sandbox.At("cache"), _time), _site.CreateDownloader(), _time);
 
     private Task<OnlineUpdateResult> ResolveAsync(Preset preset, OnlineUpdateMode mode, CancellationToken cancellationToken = default, int revision = 6584) =>
         CreateResolver().ResolveAsync(preset, CreateRequest(revision), mode, null, cancellationToken);

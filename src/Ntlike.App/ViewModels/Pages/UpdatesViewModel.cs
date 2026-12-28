@@ -34,7 +34,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
 
     public UpdatesViewModel(
         ProjectSession session, IDialogService dialogs, IMessenger messenger, IPlanInputs inputs, ActivityLog log,
-        IUpdateCatalog catalog, OnlineUpdateDownloader downloader, IShellService shell)
+        IUpdateCatalog catalog, OnlineUpdateDownloader downloader, IShellService shell, UpdateStorage storage)
         : base(session)
     {
         _dialogs = dialogs;
@@ -43,11 +43,13 @@ public sealed partial class UpdatesViewModel : PageViewModel
         _log = log;
         NewPackage = new PathEntryViewModel(Add) { Placeholder = @"{preset}\MisesAJour ou D:\MAJ\kb5043080.msu" };
         Online = new OnlineUpdatesViewModel(session, catalog, downloader, dialogs, shell, log, AddPackages);
+        Extras = new UpdateComponentsViewModel(session, dialogs, storage, log);
         Load();
         session.PresetReplaced += (_, _) =>
         {
             Load();
             Online.Reload();
+            Extras.Reload();
             AnalyzeIfActive();
         };
         session.PropertyChanged += (_, e) =>
@@ -98,6 +100,9 @@ public sealed partial class UpdatesViewModel : PageViewModel
 
     /// <summary>Mises à jour du catalogue Microsoft.</summary>
     public OnlineUpdatesViewModel Online { get; }
+
+    /// <summary>Antivirus, composants publiés à part et fichiers gardés.</summary>
+    public UpdateComponentsViewModel Extras { get; }
 
     private UpdateOptions Options => Session.Preset.Updates;
 
@@ -177,6 +182,22 @@ public sealed partial class UpdatesViewModel : PageViewModel
         }
     }
 
+    /// <summary>Confie <c>/ResetBase</c> au poste installé, en arrière-plan.</summary>
+    public bool ResetBaseAtFirstStart
+    {
+        get => Options.ResetBaseAtFirstStart;
+        set
+        {
+            if (Options.ResetBaseAtFirstStart == value)
+            {
+                return;
+            }
+
+            Options.ResetBaseAtFirstStart = value;
+            Edited();
+        }
+    }
+
     /// <summary>Option sans effet dans un preset écrit à la main, ou null.</summary>
     public string? CleanupNotice => ResetBase && !StartComponentCleanup ? "/ResetBase n'a d'effet qu'avec le nettoyage." : null;
 
@@ -196,6 +217,8 @@ public sealed partial class UpdatesViewModel : PageViewModel
         _isActive = true;
         Load();
         Online.Activate();
+        Extras.Reload();
+        _ = Extras.ReadStorage();
         return Analyze(TimeSpan.Zero);
     }
 
@@ -410,6 +433,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
         OnPropertyChanged(nameof(HasForcedOrders));
         OnPropertyChanged(nameof(StartComponentCleanup));
         OnPropertyChanged(nameof(ResetBase));
+        OnPropertyChanged(nameof(ResetBaseAtFirstStart));
         OnPropertyChanged(nameof(CleanupNotice));
         OnPropertyChanged(nameof(Summary));
         MoveUpCommand.NotifyCanExecuteChanged();

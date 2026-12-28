@@ -1,4 +1,5 @@
 using Ntlike.Core.Components;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -72,6 +73,15 @@ internal sealed class UpdateOperation
     /// <summary>Tolère 0x8007007E ou 126 (partie cumulative d'un paquet combiné non applicable à WinRE/WinPE).</summary>
     public bool Tolerant { get; init; }
 
+    /// <summary>Seule la pile de maintenance du paquet combiné s'applique (WinRE).</summary>
+    public bool IsServicingStackOnly { get; init; }
+
+    /// <summary>
+    /// Un paquet que l'image a déjà n'est pas ajouté de nouveau. Faux après l'ajout d'une langue ou d'une fonctionnalité : ses fichiers ne sont pas
+    /// à jour, et c'est ce nouvel ajout qui les actualise.
+    /// </summary>
+    public bool CanSkip { get; init; } = true;
+
     public FailurePolicy OnFailure { get; init; } = FailurePolicy.Abort;
 
     public UpdateTiming Timing { get; init; } = UpdateTiming.Integrate;
@@ -85,6 +95,9 @@ internal sealed class UpdateSchedule
     public List<UpdateOperation> Operations { get; } = new();
 
     public List<ValidationIssue> Issues { get; } = new();
+
+    /// <summary>Programmes copiés dans l'édition et lancés au premier démarrage.</summary>
+    public List<UpdateFileInfo> Installers { get; } = new();
 
     /// <summary>Les capacités du preset sont ajoutées par le calendrier (avant la mise à jour cumulative).</summary>
     public bool HandlesCapabilities { get; set; }
@@ -106,6 +119,7 @@ internal static class UpdateScheduler
     private const int RankSafeOS = 60;
     private const int RankEnablement = 65;
     private const int RankOther = 70;
+    private const int RankOobe = 75;
     private const int RankDotNet = 80;
 
     public static UpdateSchedule Compute(PlanContext context)
@@ -118,9 +132,8 @@ internal static class UpdateScheduler
         }
 
         var files = SeparateSmallPackages(context, Resolve(context, options, schedule.Issues), schedule.Issues);
-        var candidates = files
-            .Where(f => f.Kind != UpdateKind.SetupDynamicUpdate && (f.Targets & target.AsTargetFlag) != ImageTargets.None)
-            .ToList();
+        var candidates = ForEdition(context, target, files
+            .Where(f => f.Kind is not (UpdateKind.SetupDynamicUpdate or UpdateKind.WindowsSecurity) && (f.Targets & target.AsTargetFlag) != ImageTargets.None));
         var applicable = FilterForTarget(context, target, candidates, schedule.Issues);
         var manual = !options.AutoOrder || applicable.Any(f => f.Order is not null);
 
@@ -128,6 +141,8 @@ internal static class UpdateScheduler
         {
             case ImageTargetKind.Install:
                 PlanInstall(context, options, applicable, manual, schedule);
+                schedule.Installers.AddRange(ForEdition(context, target, files.Where(f => f.Kind == UpdateKind.WindowsSecurity && f.Targets.HasFlag(ImageTargets.Install)))
+                    .Where(f => !IsOtherArchitecture(f, PlanningSupport.KnownArchitecture(context))));
 
                 // La mise à jour du support n'est faite qu'une fois, avec la première édition traitée.
                 if (context.IsFirstEdition)
@@ -152,7 +167,8 @@ internal static class UpdateScheduler
     private static List<UpdateFileInfo> Resolve(PlanContext context, UpdateOptions options, List<ValidationIssue> issues)
     {
         var result = new List<UpdateFileInfo>();
-        var seen = new Dictionary<string, ImageTargets>(StringComparer.OrdinalIgnoreCase);
+        var seen = new Dictionary<string, List<(ImageTargets Targets, IReadOnlyList<string> Editions)>>(StringComparer.OrdinalIgnoreCase);
+        var images = PlanBuilder.ResolveEditions(context.Request);
         var packages = options.Packages ?? [];
         for (var i = 0; i < packages.Count; i++)
         {
@@ -181,18 +197,30 @@ internal static class UpdateScheduler
                 continue;
             }
 
+            string[] editions = [.. (package.Editions ?? []).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim())];
+            if (EditionSelector.Unmatched(editions, images) is { Count: > 0 } unmatched)
+            {
+                issues.Add(Issue(
+                    IssueSeverity.Warning,
+                    UpdateIssueCodes.UnknownEdition,
+                    $"{PlanningSupport.QuotePath(path)} : aucune édition traitée ne correspond à {PlanningSupport.FormatList(unmatched)}.",
+                    optionPath + ".editions",
+                    images.All(e => e.Info is null) ? "Les éditions de la source n'ont pas été lues : seul un index peut être reconnu." : null));
+            }
+
             var entries = ResolveEntries(context, package, path, optionPath, issues);
             foreach (var entry in entries)
             {
                 // Un dossier et un fichier explicite peuvent désigner le même paquet pour des images différentes.
-                var previous = seen.GetValueOrDefault(entry.Path);
+                var uses = seen.TryGetValue(entry.Path, out var known) ? known : seen[entry.Path] = [];
+                var previous = uses.Where(u => u.Editions.Count == 0 || u.Editions.SequenceEqual(editions, StringComparer.OrdinalIgnoreCase)).Aggregate(ImageTargets.None, (all, u) => all | u.Targets);
                 var targets = package.Targets & ~previous;
-                if (targets == ImageTargets.None || (entry.Kind == UpdateKind.SetupDynamicUpdate && previous != ImageTargets.None))
+                if (targets == ImageTargets.None || (entry.Kind == UpdateKind.SetupDynamicUpdate && uses.Count > 0))
                 {
                     continue;
                 }
 
-                var file = entry with { PresetIndex = i, Order = package.Order, Targets = targets };
+                var file = entry with { PresetIndex = i, Order = package.Order, Targets = targets, Editions = editions };
                 if (file.Kind == UpdateKind.SetupDynamicUpdate && (file.IsFolder || file.Extension != ".cab"))
                 {
                     issues.Add(Issue(
@@ -209,7 +237,7 @@ internal static class UpdateScheduler
                     issues.Add(UnknownKindIssue(file));
                 }
 
-                seen[entry.Path] = previous | targets;
+                uses.Add((targets, editions));
                 result.Add(file);
             }
         }
@@ -253,7 +281,7 @@ internal static class UpdateScheduler
     private static IReadOnlyList<UpdateFileInfo> ResolveEntries(PlanContext context, UpdatePackage package, string path, string optionPath, List<ValidationIssue> issues)
     {
         var extension = WinPath.GetExtension(path).ToLowerInvariant();
-        var isPackageFile = UpdateClassifier.PackageExtensions.Contains(extension);
+        var isPackageFile = UpdateClassifier.PackageExtensions.Contains(extension) || UpdateClassifier.IsInstaller(path, package.Kind);
         if (PlanningSupport.CanVerify(context, path))
         {
             if (context.Inputs.FileExists(path))
@@ -332,6 +360,24 @@ internal static class UpdateScheduler
 
     // ----- Applicabilité -----
 
+    /// <summary>
+    /// Fichiers de l'édition en cours, sans doublon. WinRE suit les éditions qui le partagent ; boot.wim n'a qu'une version, que le choix des
+    /// éditions ne concerne pas.
+    /// </summary>
+    private static List<UpdateFileInfo> ForEdition(PlanContext context, ImageTarget target, IEnumerable<UpdateFileInfo> files)
+    {
+        if (!target.IsBootImage)
+        {
+            var editions = PlanBuilder.ResolveEditions(context.Request);
+            var index = target.Kind == ImageTargetKind.Install || context.EditionOrdinal == 0 || context.EditionOrdinal > editions.Count ? target.Index : editions[context.EditionOrdinal - 1].Index;
+            var concerned = target.Kind == ImageTargetKind.Install ? [index] : WinREGroup.For(context.Request, index) is var group ? group.ReusedBy.Prepend(group.ServicedIndex).ToHashSet() : [];
+            var infos = concerned.Select(i => (Index: i, Info: editions.FirstOrDefault(e => e.Index == i).Info ?? (i == target.Index ? target.Info : null))).ToList();
+            files = files.Where(f => infos.Exists(i => EditionSelector.Matches(f.Editions, i.Index, i.Info)));
+        }
+
+        return [.. files.DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase)];
+    }
+
     private static List<UpdateFileInfo> FilterForTarget(PlanContext context, ImageTarget target, List<UpdateFileInfo> candidates, List<ValidationIssue> issues)
     {
         var applicable = new List<UpdateFileInfo>();
@@ -393,7 +439,7 @@ internal static class UpdateScheduler
     {
         UpdateKind.SafeOS => "Ciblez WinRE et activez son traitement.",
         UpdateKind.WinPEComponent => "Ciblez WinRE ou boot.wim.",
-        UpdateKind.Enablement or UpdateKind.DotNet or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand => "Ciblez install.wim.",
+        UpdateKind.Enablement or UpdateKind.DotNet or UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand or UpdateKind.Oobe => "Ciblez install.wim.",
         UpdateKind.Checkpoint => "Ciblez install.wim ou boot.wim.",
         _ => string.Empty,
     };
@@ -407,11 +453,12 @@ internal static class UpdateScheduler
         var hasCumulative = applicable.Any(f => IsCumulative(f.Kind));
         schedule.HandlesCapabilities = capabilitiesRequested && hasCumulative;
         var enablesNetFx3 = ComponentPlanner.EnablesNetFx3(context.Preset);
+        var addsPayload = enablesNetFx3 || ComponentPlanner.EnablesFromSource(context.Preset);
         var deferDotNet = enablesNetFx3 && applicable.Any(f => f.Kind == UpdateKind.DotNet);
 
         if (manual)
         {
-            PlanManual(context, options, applicable, schedule, deferDotNet, reapplyCumulative: enablesNetFx3);
+            PlanManual(context, options, applicable, schedule, deferDotNet, reapplyCumulative: addsPayload);
         }
         else
         {
@@ -456,7 +503,8 @@ internal static class UpdateScheduler
             AddFolders(ops, folders, UpdateKind.Enablement);
             AddPackages(ops, "updates-other", "Autres paquets", Sorted(files, UpdateKind.Other));
             AddFolders(ops, folders, UpdateKind.Other);
-            if (cumulative is not null && enablesNetFx3)
+            AddPackages(ops, "updates-oobe", "Mise à jour du premier démarrage (OOBE)", Sorted(files, UpdateKind.Oobe));
+            if (cumulative is not null && addsPayload)
             {
                 ops.Add(cumulative.TargetPass(ReapplyName, cumulative.Describe() + ReapplyTitle, UpdateTiming.AfterFeatures));
                 schedule.Issues.Add(ReapplyIssue(cumulative.Target));
@@ -465,6 +513,13 @@ internal static class UpdateScheduler
             var timing = deferDotNet ? UpdateTiming.AfterFeatures : UpdateTiming.Integrate;
             AddPackages(ops, "updates-dotnet", "Mises à jour .NET Framework", Sorted(files, UpdateKind.DotNet), timing);
             AddFolders(ops, folders, UpdateKind.DotNet, timing);
+        }
+
+        if (!hasCumulative && !applicable.Any(f => f.IsFolder && f.Kind is UpdateKind.Cumulative or UpdateKind.Checkpoint or UpdateKind.Other)
+            && WhatNeedsCumulative(context, applicable) is { Count: > 0 } added
+            && MissingCumulative(context, PlanningSupport.FormatList(added, 3)) is { } missing)
+        {
+            schedule.Issues.Add(missing);
         }
 
         if (schedule.HandlesCapabilities)
@@ -501,15 +556,68 @@ internal static class UpdateScheduler
                     "Leurs opérations en attente feraient échouer le nettoyage (0x800F0806)."));
             }
 
-            if (options.ResetBase)
-            {
-                schedule.Issues.Add(Issue(
-                    IssueSeverity.Warning,
-                    UpdateIssueCodes.ResetBase,
-                    "Les mises à jour intégrées ne pourront plus être désinstallées.",
-                    "updates.resetBase"));
-            }
         }
+
+        if (options.ResetBaseAtFirstStart || options is { StartComponentCleanup: true, ResetBase: true })
+        {
+            schedule.Issues.Add(Issue(
+                IssueSeverity.Warning,
+                UpdateIssueCodes.ResetBase,
+                "Les mises à jour intégrées ne pourront plus être désinstallées.",
+                options.ResetBaseAtFirstStart ? "updates.resetBaseAtFirstStart" : "updates.resetBase"));
+        }
+    }
+
+    /// <summary>Ce que le preset ajoute et que seule la mise à jour cumulative met au niveau de l'image.</summary>
+    internal static IReadOnlyList<string> WhatNeedsCumulative(Preset preset) =>
+    [
+        .. ComponentPlanner.EnablesNetFx3(preset) ? [".NET Framework 3.5"] : (string[])[],
+        .. (preset.Updates?.Packages ?? []).Any(p => p is { Enabled: true, Kind: UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand }) ? ["les langues"] : (string[])[],
+        .. ComponentPlanner.RequestedCapabilities(preset).Count > 0 ? ["les capacités"] : (string[])[],
+    ];
+
+    private static List<string> WhatNeedsCumulative(PlanContext context, List<UpdateFileInfo> applicable) =>
+    [
+        .. WhatNeedsCumulative(context.Preset)
+            .Concat(applicable.Any(f => f.Kind is UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand) ? ["les langues"] : [])
+            .Distinct(StringComparer.Ordinal),
+    ];
+
+    /// <summary>L'image est déjà à jour, mais pas ce qui lui est ajouté.</summary>
+    internal static ValidationIssue? MissingCumulative(PlanContext context, string what) =>
+        context.Target?.Info is { Build: { } build, ServicePackBuild: > 1 and var revision }
+            ? Issue(
+                IssueSeverity.Info,
+                UpdateIssueCodes.CumulativeNeeded,
+                $"Image à jour ({build}.{revision}) : ajoutez de nouveau sa mise à jour cumulative après {what}.",
+                "updates.packages",
+                "Ce qui est ajouté vient du support d'origine et reste sans correctif jusqu'à la prochaine mise à jour du poste.")
+            : null;
+
+    /// <summary>Mise à jour cumulative à ajouter de nouveau après d'autres paquets ; null si le preset n'en a pas pour cette image.</summary>
+    internal static UpdateOperation? Reapplication(PlanContext context, string what)
+    {
+        var operations = Compute(context).Operations;
+        var last = operations.FindLast(o => o.Kind == UpdateOperationKind.Cumulative)
+            ?? operations.FindLast(o => o.Kind == UpdateOperationKind.Packages && o.Files.Any(f => f.Kind == UpdateKind.Cumulative));
+        if (last is null)
+        {
+            return null;
+        }
+
+        var target = last.Target ?? last.Files.Where(f => f.Kind == UpdateKind.Cumulative).OrderByDescending(f => f.KbNumber ?? -1).First();
+        return new UpdateOperation
+        {
+            Kind = last.Kind,
+            Name = "updates-cu-again",
+            Title = $"Mise à jour cumulative {target.Display} : nouvelle application après {what}",
+            Files = last.CheckpointProcedure ? [] : [target],
+            CheckpointProcedure = last.CheckpointProcedure,
+            Target = last.Target,
+            StagingDirectory = last.StagingDirectory,
+            StagedFiles = last.StagedFiles,
+            CanSkip = false,
+        };
     }
 
     // ----- WinRE -----
@@ -576,6 +684,7 @@ internal static class UpdateScheduler
         StagingDirectory = isolationDirectory,
         StagedFiles = isolationDirectory is null ? [] : [target],
         Tolerant = true,
+        IsServicingStackOnly = true,
         OnFailure = FailurePolicy.Continue,
     };
 
@@ -630,7 +739,8 @@ internal static class UpdateScheduler
             AddFolders(ops, folders, UpdateKind.WinPEComponent);
             if (cumulative is not null)
             {
-                ops.Add(cumulative.TargetPass("updates-cu", cumulative.Describe() + " : seconde passe"));
+                // Sans composant ajouté entre les deux passes, une image que la première a mise à jour n'a pas besoin de la seconde.
+                ops.Add(cumulative.TargetPass("updates-cu", cumulative.Describe() + " : seconde passe", canSkip: !applicable.Any(f => f.Kind == UpdateKind.WinPEComponent)));
             }
 
             AddFolders(ops, folders, UpdateKind.Checkpoint);
@@ -768,6 +878,7 @@ internal static class UpdateScheduler
                 Title = $"Mise à jour cumulative {latest.Display}{ReapplyTitle}",
                 Files = [latest],
                 Timing = UpdateTiming.AfterFeatures,
+                CanSkip = false,
             });
             schedule.Issues.Add(ReapplyIssue(latest));
         }
@@ -792,6 +903,7 @@ internal static class UpdateScheduler
         UpdateKind.WinPEComponent => RankWinPE,
         UpdateKind.SafeOS => RankSafeOS,
         UpdateKind.Enablement => RankEnablement,
+        UpdateKind.Oobe => RankOobe,
         UpdateKind.DotNet => RankDotNet,
         _ => RankOther,
     };
@@ -831,8 +943,9 @@ internal static class UpdateScheduler
         };
 
         /// <summary>Seconde passe : le paquet cible seul (les fichiers antérieurs ont été ajoutés par la première passe).</summary>
-        public UpdateOperation TargetPass(string name, string title, UpdateTiming timing = UpdateTiming.Integrate) => new()
+        public UpdateOperation TargetPass(string name, string title, UpdateTiming timing = UpdateTiming.Integrate, bool canSkip = false) => new()
         {
+            CanSkip = canSkip,
             Kind = UpdateOperationKind.Cumulative,
             Name = name,
             Title = title,

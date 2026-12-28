@@ -47,6 +47,7 @@
                 <DataGridTextColumn Header="Type" Width="1.8*" MinWidth="110" IsReadOnly="True" Binding="{Binding KindText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
                 <DataGridTextColumn Header="Arch." Width="Auto" MinWidth="54" IsReadOnly="True" Binding="{Binding ArchitectureText, Mode=OneWay}" />
                 <DataGridTextColumn Header="Images" Width="1.4*" MinWidth="90" IsReadOnly="True" Binding="{Binding Targets.Summary, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+                <DataGridTextColumn Header="Éditions" Width="Auto" MinWidth="70" MaxWidth="160" IsReadOnly="True" Binding="{Binding Editions, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
                 <DataGridTextColumn Header="Ordre" Width="58" IsReadOnly="True" Binding="{Binding Order, Mode=OneWay}" ElementStyle="{StaticResource ListRightCell}" />
               </DataGrid.Columns>
             </DataGrid>
@@ -80,6 +81,13 @@
                   <TextBox Width="60" Text="{Binding OrderText, UpdateSourceTrigger=PropertyChanged, Delay=600}" AutomationProperties.Name="Ordre" />
                   <TextBlock Text="{Binding OrderError}" Style="{StaticResource ErrorText}" VerticalAlignment="Center" Margin="8,0,0,0"
                              Visibility="{Binding OrderError, Converter={StaticResource NullToVisibility}}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
+                  <TextBlock Text="Éditions" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <TextBox Width="150" infra:Placeholder.Text="Toutes" ToolTip="1-3, 6, Professional" Text="{Binding EditionsText, UpdateSourceTrigger=PropertyChanged, Delay=600}"
+                           AutomationProperties.Name="Éditions" />
+                  <TextBlock Text="{Binding EditionsError}" Style="{StaticResource ErrorText}" VerticalAlignment="Center" Margin="8,0,0,0"
+                             Visibility="{Binding EditionsError, Converter={StaticResource NullToVisibility}}" />
                 </StackPanel>
                 <CheckBox Content="Sous-dossiers" VerticalAlignment="Center" IsChecked="{Binding Recurse}" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisibility}}" />
               </WrapPanel>
@@ -115,7 +123,8 @@
             <WrapPanel>
               <CheckBox Content="Ordre automatique" Margin="0,2,24,2" IsChecked="{Binding AutoOrder}" />
               <CheckBox Content="Nettoyer le magasin WinSxS" Margin="0,2,24,2" IsChecked="{Binding StartComponentCleanup}" />
-              <CheckBox Content="Mises à jour définitives (/ResetBase)" Margin="0,2" IsChecked="{Binding ResetBase}" />
+              <CheckBox Content="Mises à jour définitives (/ResetBase)" Margin="0,2,24,2" IsChecked="{Binding ResetBase}" />
+              <CheckBox Content="/ResetBase au premier démarrage" Margin="0,2" IsChecked="{Binding ResetBaseAtFirstStart}" />
             </WrapPanel>
             <StackPanel Orientation="Horizontal" Visibility="{Binding HasForcedOrders, Converter={StaticResource BoolToVisibility}}">
               <TextBlock Text="Des ordres imposés l'emportent." Style="{StaticResource WarningText}" VerticalAlignment="Center" />
@@ -129,6 +138,10 @@
 
     <TabItem Header="En ligne" IsSelected="{Binding Online.IsSelected, Mode=OneWayToSource}">
       <ContentControl Content="{Binding Online}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+
+    <TabItem Header="Composants">
+      <ContentControl Content="{Binding Extras}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </TabItem>
 
     <!-- Étapes prévues, image par image. -->

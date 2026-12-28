@@ -76,8 +76,10 @@ public interface IOnlineUpdateResolver
 }
 
 /// <inheritdoc cref="IOnlineUpdateResolver"/>
-public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader downloader) : IOnlineUpdateResolver
+public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader downloader, TimeProvider? time = null) : IOnlineUpdateResolver
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
     private const string EnabledPath = "updates.online.enabled";
     private const string KindsPath = "updates.online.kinds";
 
@@ -98,7 +100,8 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
 
         var issues = new List<ValidationIssue>();
-        if (FindTarget(request, issues) is not { } target || Root(online, request) is not { } root)
+        var groups = FindGroups(request, issues);
+        if (groups.Count == 0 || Root(online, request) is not { } root)
         {
             return new OnlineUpdateResult { Preset = preset, Issues = issues };
         }
@@ -108,17 +111,28 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             WorkspaceFolders.Prepare(root, request.WorkspaceRoot);
         }
 
-        var kinds = UsefulKinds(preset, request, online, target, issues);
-        var store = UpdateStore.For(root, target);
-        var run = new Run(preset, PresetUpdateFiles.Read(preset.Updates.Packages, p => Locate(preset, request, p), cancellationToken), target, online, store, mode, progress);
-        if (kinds.Count > 0)
+        var files = PresetUpdateFiles.Read(preset.Updates.Packages, p => Locate(preset, request, p), cancellationToken);
+        var updates = new List<OnlineUpdate>();
+        var current = preset;
+        foreach (var group in groups)
         {
-            await ResolveAsync(run, kinds, cancellationToken).ConfigureAwait(false);
+            var run = new Run(current, files, group, groups.Count > 1, Images(request, group), online, UpdateStore.For(root, group.Target), mode, _time.GetUtcNow(), progress);
+            var kinds = UsefulKinds(run, request, issues);
+            if (kinds.Count > 0)
+            {
+                await ResolveAsync(run, kinds, cancellationToken).ConfigureAwait(false);
+            }
+
+            Report(run, issues);
+            current = run.Updates.Count == 0 ? run.Preset : Complete(run);
+            updates.AddRange(run.Updates);
         }
 
-        Report(run, issues);
-        return new OnlineUpdateResult { Preset = run.Updates.Count == 0 ? run.Preset : Complete(run), Updates = run.Updates, Issues = issues };
+        return new OnlineUpdateResult { Preset = current, Updates = updates, Issues = issues };
     }
+
+    private static List<(int Index, WimImageInfo? Info)> Images(BuildRequest request, UpdateGroup group) =>
+        [.. group.Indexes.Select(i => (i, request.KnownImages.Find(k => k.Index == i)))];
 
     /// <summary>Racine des mises à jour d'un preset : dossier choisi, sinon celui de l'espace de travail ; null si le chemin est incorrect.</summary>
     public static string? Root(OnlineUpdateOptions? online, BuildRequest request)
@@ -158,13 +172,16 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         return full is null || new[] { layout.MediaDirectory, layout.MountDirectory, layout.TempDirectory }.Any(d => WinPath.IsUnder(full, d)) ? null : full;
     }
 
-    private static UpdateTarget? FindTarget(BuildRequest request, List<ValidationIssue> issues)
+    /// <summary>
+    /// Une recherche par version et par architecture. Une édition de version inconnue reçoit les mises à jour des autres quand il n'y a
+    /// qu'une version ; sinon rien n'est cherché pour elle.
+    /// </summary>
+    private static IReadOnlyList<UpdateGroup> FindGroups(BuildRequest request, List<ValidationIssue> issues)
     {
-        var editions = request.KnownImages.Where(i => request.Indexes.Count == 0 || request.Indexes.Contains(i.Index)).ToList();
-        var targets = editions.Select(UpdateTarget.From).OfType<UpdateTarget>().ToList();
-        if (targets.Count == 0)
+        var (groups, unknown) = UpdateGroup.Of(request);
+        if (groups.Count == 0)
         {
-            var build = editions.FirstOrDefault()?.Build;
+            var build = unknown.Count > 0 ? unknown[0].Build : null;
             issues.Add(new ValidationIssue(
                 IssueSeverity.Warning,
                 UpdateIssueCodes.OnlineUnknownVersion,
@@ -173,56 +190,72 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
                 Path = EnabledPath,
                 Detail = build is null ? "Les éditions de la source n'ont pas été lues." : "Cherchez-les par texte ou par numéro KB, puis ajoutez-les aux paquets.",
             });
-            return null;
+            return [];
         }
 
-        // Des versions servies par les mêmes mises à jour (24H2 et 25H2) ne font qu'un groupe ; la plus récente le nomme.
-        var target = targets.MaxBy(t => t.Release.Build)!;
-        var unknown = editions.Where(i => UpdateTarget.From(i) is null).ToList();
-        if (targets.DistinctBy(t => (UpdateAdvisor.ServicedAs(t.Release), t.Architecture)).Count() > 1
-            || unknown.Any(i => i.Architecture != target.Architecture && (i.Architecture != ImageArchitecture.Unknown || WindowsReleases.Find(i.Build, i.IsServer) is not null)))
-        {
-            issues.Add(new ValidationIssue(
-                IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions, "Éditions de versions ou d'architectures différentes : mises à jour en ligne non cherchées.")
-            {
-                Path = EnabledPath,
-                Detail = "Construisez chaque groupe séparément. " + string.Join(", ", editions.Select(i =>
-                    $"Index {i.Index} ({UpdateTarget.From(i)?.Name ?? "version ou architecture inconnue"})")),
-            });
-            return null;
-        }
-
-        if (unknown.Count > 0)
+        var adopted = groups.Count == 1
+            ? unknown.Where(i => i.Architecture is ImageArchitecture.Unknown || i.Architecture == groups[0].Target.Architecture).ToList()
+            : [];
+        if (adopted.Count > 0)
         {
             issues.Add(new ValidationIssue(
                 IssueSeverity.Warning,
                 UpdateIssueCodes.OnlineUnknownVersion,
-                Shorten($"Version de Windows inconnue, mises à jour de {target.Name} utilisées : {Join(unknown.Select(i => $"index {i.Index}"))}."))
+                Shorten($"Version de Windows inconnue, mises à jour de {groups[0].Target.Name} utilisées : {Join(adopted.Select(i => $"index {i.Index}"))}."))
             {
                 Path = EnabledPath,
-                Detail = Join(unknown.Select(i => $"Index {i.Index} : build {i.Build?.ToString(CultureInfo.InvariantCulture) ?? "non lu"}")),
+                Detail = Builds(adopted),
+            });
+            groups = [groups[0] with { Indexes = [.. groups[0].Indexes.Concat(adopted.Select(i => i.Index)).Order()] }];
+        }
+
+        if (unknown.Except(adopted).ToList() is { Count: > 0 } left)
+        {
+            issues.Add(new ValidationIssue(
+                IssueSeverity.Warning,
+                UpdateIssueCodes.OnlineUnknownVersion,
+                Shorten($"Version de Windows inconnue, rien n'est cherché pour l'index {UpdateGroup.Ranges(left.Select(i => i.Index))}."))
+            {
+                Path = EnabledPath,
+                Detail = Builds(left),
+            });
+
+            // Les paquets trouvés ne doivent pas aller aussi dans ces éditions.
+            groups = [.. groups.Select(g => g with { IsWholeSource = false })];
+        }
+
+        if (groups.Count > 1)
+        {
+            issues.Add(new ValidationIssue(IssueSeverity.Info, UpdateIssueCodes.OnlineSeveralVersions, "Les mises à jour sont cherchées pour chaque version de Windows de la source.")
+            {
+                Path = EnabledPath,
+                Detail = string.Join('\n', groups.Select(g => g.Name).Append($"boot.wim et programme d'installation : {groups.First(g => g.ServesMedia).Target.Name}")),
             });
         }
 
-        // L'édition la moins à jour décide.
-        return target with
-        {
-            Revision = targets.Any(t => t.Revision is null) ? null : targets.Min(t => t.Revision),
-            Date = targets.Any(t => t.Date is null) ? null : targets.Min(t => t.Date),
-        };
+        return groups;
+
+        static string Builds(IEnumerable<WimImageInfo> images) =>
+            Join(images.Select(i => $"Index {i.Index} : build {i.Build?.ToString(CultureInfo.InvariantCulture) ?? "non lu"}"));
     }
 
-    private static List<UpdateKind> UsefulKinds(Preset preset, BuildRequest request, OnlineUpdateOptions online, UpdateTarget target, List<ValidationIssue> issues)
+    private static List<UpdateKind> UsefulKinds(Run run, BuildRequest request, List<ValidationIssue> issues)
     {
         var kept = new List<UpdateKind>();
         var skipped = new List<UpdateKind>();
-        foreach (var kind in UpdateAdvisor.Kinds.Where(k => online.Kinds?.Contains(k) == true && UpdateAdvisor.Exists(k, target.Release)))
+        foreach (var kind in UpdateAdvisor.SearchableKinds.Where(k => run.Online.Kinds?.Contains(k) == true && UpdateAdvisor.Exists(k, run.Target.Release)))
         {
+            // Le support n'a qu'un programme d'installation : celui de la version la plus récente.
+            if (kind == UpdateKind.SetupDynamicUpdate && !run.Group.ServesMedia)
+            {
+                continue;
+            }
+
             var noMedia = kind == UpdateKind.SetupDynamicUpdate && request.ResolveSourceKind() is SourceKind.Wim or SourceKind.Esd or SourceKind.Swm;
-            (noMedia || UpdateAdvisor.Targets(kind, preset.BootImage) == ImageTargets.None ? skipped : kept).Add(kind);
+            (noMedia || run.Targets(kind) == ImageTargets.None ? skipped : kept).Add(kind);
         }
 
-        if (skipped.Count > 0)
+        if (skipped.Count > 0 && !issues.Exists(i => i.Code == UpdateIssueCodes.OnlineKindSkipped))
         {
             issues.Add(new ValidationIssue(IssueSeverity.Info, UpdateIssueCodes.OnlineKindSkipped, "Non cherché en ligne : " + Labels(skipped) + ".")
             {
@@ -272,7 +305,8 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             GiveKind(run, advice);
             switch (advice.State)
             {
-                case UpdateAdviceState.Included:
+                // Une langue ou .NET 3.5 ajoutés à une image à jour ont besoin de la mise à jour cumulative qu'elle a déjà.
+                case UpdateAdviceState.Included when advice.Kind != UpdateKind.Cumulative || UpdateScheduler.WhatNeedsCumulative(run.Preset).Count == 0:
                     run.Included.Add(Name(advice));
                     break;
                 case UpdateAdviceState.NotFound:
@@ -409,8 +443,20 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
     private static void Report(Run run, List<ValidationIssue> issues)
     {
+        // Plusieurs versions : chaque phrase dit de quelles éditions elle parle.
         void Add(IssueSeverity severity, string code, string message, string? detail, string path = EnabledPath) =>
-            issues.Add(new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
+            issues.Add(run.SplitsEditions
+                ? new ValidationIssue(severity, code, Shorten($"Index {UpdateGroup.Ranges(run.Group.Indexes)} : {char.ToLowerInvariant(message[0])}{message[1..]}")) { Path = path, Detail = $"{run.Target.Name}. {detail}".TrimEnd() }
+                : new ValidationIssue(severity, code, message) { Path = path, Detail = detail });
+
+        var today = DateOnly.FromDateTime(run.Now.LocalDateTime);
+        foreach (var edition in run.Images.Select(i => i.Info is null ? null : UpdateTarget.From(i.Info)).OfType<UpdateTarget>().DistinctBy(t => (t.Name, t.Support)))
+        {
+            if (edition.Support?.Describe(edition.Release.Name, today) is { } ended)
+            {
+                Add(IssueSeverity.Warning, UpdateIssueCodes.SupportEnded, ended, edition.Support.Advice);
+            }
+        }
 
         var reason = run.Error is UpdateCatalogException { Address: { } address } failure ? $"{failure.Message} Page : {address}" : run.Error?.Message;
         if (run.Missing.Count > 0)
@@ -485,7 +531,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             return;
         }
 
-        var targets = UpdateAdvisor.Targets(advice.Kind, run.Preset.BootImage);
+        var targets = run.Targets(advice.Kind);
         bool IsUntyped(UpdatePackage? package) => package is { Enabled: true } && !string.IsNullOrWhiteSpace(package.Path)
             && (package.Targets & targets) != ImageTargets.None && run.Files.IsUntyped(package, run.Target.Architecture, advice.Kind, kb);
         if (!run.Preset.Updates.Packages.Exists(IsUntyped))
@@ -500,13 +546,23 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
     }
 
-    /// <summary>Retire seulement les destinations déjà couvertes par un paquet compatible du preset.</summary>
+    /// <summary>Destinations sans paquet compatible du preset, toutes éditions du groupe réunies.</summary>
     private static ImageTargets RemainingTargets(Run run, UpdateKind kind, int? kb) =>
-        RemainingTargets(run.Preset, run.Files, run.Target.Architecture, kind, kb, UpdateAdvisor.Targets(kind, run.Preset.BootImage));
+        run.Images.Aggregate(ImageTargets.None, (all, image) => all | RemainingTargets(run, kind, kb, image));
+
+    private static ImageTargets RemainingTargets(Run run, UpdateKind kind, int? kb, (int Index, WimImageInfo? Info) image) =>
+        RemainingTargets(run.Preset, run.Files, run.Target.Architecture, kind, kb, run.Targets(kind), image);
 
     /// <summary>Destinations sans paquet compatible, pour les propositions et le plan de construction.</summary>
+    /// <param name="preset">Preset.</param>
+    /// <param name="files">Contenu de ses paquets.</param>
+    /// <param name="architecture">Architecture de l'image.</param>
+    /// <param name="kind">Type cherché.</param>
+    /// <param name="kb">Son article ; null = rien ne peut être reconnu.</param>
+    /// <param name="missing">Destinations voulues.</param>
+    /// <param name="edition">Édition concernée : un paquet réservé à une autre ne la couvre pas ; null = seuls les paquets de toutes les éditions comptent.</param>
     public static ImageTargets RemainingTargets(
-        Preset preset, PresetUpdateFiles files, ImageArchitecture architecture, UpdateKind kind, int? kb, ImageTargets missing)
+        Preset preset, PresetUpdateFiles files, ImageArchitecture architecture, UpdateKind kind, int? kb, ImageTargets missing, (int Index, WimImageInfo? Info)? edition = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
         ArgumentNullException.ThrowIfNull(files);
@@ -519,22 +575,28 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         {
             if (package is { Enabled: true } && !string.IsNullOrWhiteSpace(package.Path) && files.Holds(package, architecture, kind, number))
             {
-                missing &= ~package.Targets;
+                // boot.wim et le support n'ont qu'une version : le choix des éditions ne les concerne pas.
+                var concerned = edition is { } image ? EditionSelector.Matches(package.Editions, image.Index, image.Info) : package.Editions is not { Count: > 0 };
+                missing &= ~(concerned ? package.Targets : package.Targets & ImageTargets.Boot);
             }
         }
 
         return missing;
     }
 
-    /// <summary>Copie du preset avec les paquets trouvés, après ceux du preset.</summary>
+    /// <summary>Copie du preset avec les paquets trouvés, après ceux du preset. Des éditions qui n'ont pas besoin des mêmes images ont chacune le leur.</summary>
     private static Preset Complete(Run run)
     {
         var copy = PresetSerializer.Load(PresetSerializer.Save(run.Preset)).Preset;
         foreach (var update in run.Updates)
         {
-            var targets = RemainingTargets(run, update.Kind, update.Kb);
-            copy.Updates.Packages.AddRange(UpdateStore.CreatePackages(
-                update.Kind, update.Kb, update.Paths, run.Target.Release.Build, targets).Where(p => p.Targets != ImageTargets.None));
+            var uses = run.Images.Select(i => (i.Index, Targets: RemainingTargets(run, update.Kind, update.Kb, i))).GroupBy(i => i.Targets, i => i.Index).ToList();
+            foreach (var use in uses)
+            {
+                var editions = run.IsWholeSource && uses.Count == 1 ? null : use.Select(i => i.ToString(CultureInfo.InvariantCulture)).ToList();
+                copy.Updates.Packages.AddRange(UpdateStore.CreatePackages(
+                    update.Kind, update.Kb, update.Paths, run.Target.Release.Build, use.Key, editions).Where(p => p.Targets != ImageTargets.None));
+            }
         }
 
         return copy;
@@ -556,14 +618,36 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     private static string Shorten(string message) => message.Length <= 120 ? message : message[..117] + "…";
 
     private sealed class Run(
-        Preset preset, PresetUpdateFiles files, UpdateTarget target, OnlineUpdateOptions online, UpdateStore store, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress)
+        Preset preset,
+        PresetUpdateFiles files,
+        UpdateGroup group,
+        bool splitsEditions,
+        IReadOnlyList<(int Index, WimImageInfo? Info)> images,
+        OnlineUpdateOptions online,
+        UpdateStore store,
+        OnlineUpdateMode mode,
+        DateTimeOffset now,
+        IProgress<OnlineUpdateProgress>? progress)
     {
         /// <summary>Preset reçu, ou sa copie avec les types que le catalogue a donnés.</summary>
         public Preset Preset { get; set; } = preset;
 
         public PresetUpdateFiles Files { get; } = files;
 
-        public UpdateTarget Target { get; } = target;
+        public UpdateGroup Group { get; } = group;
+
+        public UpdateTarget Target => Group.Target;
+
+        /// <summary>La source a plusieurs versions de Windows : ce groupe n'est qu'une partie de ses éditions.</summary>
+        public bool SplitsEditions { get; } = splitsEditions;
+
+        /// <summary>Le groupe est toute la source : ses paquets n'ont pas à nommer d'édition.</summary>
+        public bool IsWholeSource => Group.IsWholeSource && !SplitsEditions;
+
+        /// <summary>Éditions du groupe.</summary>
+        public IReadOnlyList<(int Index, WimImageInfo? Info)> Images { get; } = images;
+
+        public DateTimeOffset Now { get; } = now;
 
         public OnlineUpdateOptions Online { get; } = online;
 
@@ -597,6 +681,13 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         public DateTimeOffset? AnsweredAt { get; set; }
 
         public Exception? Error { get; set; }
+
+        /// <summary>Images que ce groupe met à jour ; boot.wim et le support ne le sont que par la version la plus récente.</summary>
+        public ImageTargets Targets(UpdateKind kind)
+        {
+            var targets = UpdateAdvisor.Targets(kind, Preset.BootImage);
+            return Group.ServesMedia ? targets : targets & ~ImageTargets.Boot;
+        }
     }
 
     private sealed class Forward(Action<UpdateKind> report) : IProgress<UpdateKind>

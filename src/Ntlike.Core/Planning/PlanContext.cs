@@ -3,6 +3,7 @@ using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
+using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -241,6 +242,14 @@ public sealed class PlanContext
 
     public PlanContributions Contributions { get; private set; } = new();
 
+    /// <summary>
+    /// Ce qui a été ajouté à l'édition en cours depuis la mise à jour cumulative (<see cref="UpdatePlanner.RequestCumulative"/>).
+    /// </summary>
+    internal List<string> AddedWithoutCumulative { get; } = [];
+
+    /// <summary>Éditions reprises d'une construction précédente.</summary>
+    internal List<(int Index, string File)> ServicedImages { get; } = [];
+
     /// <summary>Contributions de la dernière édition traitée (pour l'autounattend du support).</summary>
     public PlanContributions? LastEditionContributions { get; private set; }
 
@@ -259,6 +268,7 @@ public sealed class PlanContext
         ArgumentNullException.ThrowIfNull(target);
         Target = target;
         Contributions = new PlanContributions();
+        AddedWithoutCumulative.Clear();
         EditionOrdinal = 0;
         if (target.Kind == ImageTargetKind.Install)
         {

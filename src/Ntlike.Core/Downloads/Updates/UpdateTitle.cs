@@ -112,6 +112,11 @@ public sealed partial record UpdateTitle
             return null;
         }
 
+        if (Has("Out of Box Experience") || Has("Out-of-Box Experience") || Has("OOBE"))
+        {
+            return UpdateKind.Oobe;
+        }
+
         if (Has(".NET"))
         {
             return Has(".NET Framework") && (Has("Cumulative Update") || Has("Rollup")) ? UpdateKind.DotNet : null;
@@ -148,6 +153,7 @@ public sealed partial record UpdateTitle
             UpdateKind.DotNet => Framework().Match(title) is { Success: true } net ? ".NET " + net.Groups[1].Value.Replace(" and ", " et ", StringComparison.OrdinalIgnoreCase) : ".NET",
             UpdateKind.ServicingStack => "Pile de maintenance",
             UpdateKind.SafeOS => "Safe OS (WinRE)",
+            UpdateKind.Oobe => "Premier démarrage (OOBE)",
             _ => "Programme d'installation",
         };
         var system = family switch

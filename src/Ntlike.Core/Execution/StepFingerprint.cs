@@ -16,7 +16,10 @@ namespace Ntlike.Core.Execution;
 /// </summary>
 public static partial class StepFingerprint
 {
-    public static string Of(PlanStep step, SecretMasker? masker = null)
+    public static string Of(PlanStep step, SecretMasker? masker = null) => Of(step, masker, null);
+
+    /// <param name="normalize">Remplace ce qui change d'une construction à l'autre sans changer ce que fait l'étape.</param>
+    internal static string Of(PlanStep step, SecretMasker? masker, Func<string, string>? normalize)
     {
         ArgumentNullException.ThrowIfNull(step);
         masker ??= SecretMasker.Default;
@@ -35,10 +38,14 @@ public static partial class StepFingerprint
             foreach (var part in parts)
             {
                 var value = part is null ? "-" : masker.Apply(part);
+                value = normalize?.Invoke(value) ?? value;
                 text.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value).Append('\n');
             }
         }
     }
+
+    /// <summary>Commandes, scripts et chemins d'une action.</summary>
+    internal static IEnumerable<string> Texts(PlanAction action) => Parts(action).OfType<string>();
 
     /// <summary>Étapes comparables d'un plan à l'autre : l'identifiant sans le numéro d'ordre, qui change dès qu'une étape s'ajoute.</summary>
     internal static string Name(string stepId) => Sequence().Replace(stepId, string.Empty);

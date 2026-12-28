@@ -87,7 +87,7 @@ public static class UpdateIssueCodes
     /// <summary>Version de Windows inconnue : rien n'est cherché, ou l'édition reçoit les mises à jour des autres (avertissement).</summary>
     public const string OnlineUnknownVersion = "NTL-UPD-026";
 
-    /// <summary>Les éditions sélectionnées ne sont pas servies par les mêmes mises à jour (erreur).</summary>
+    /// <summary>Les éditions n'ont pas toutes les mêmes mises à jour : une recherche par version, et celle de boot.wim (information).</summary>
     public const string OnlineSeveralVersions = "NTL-UPD-027";
 
     /// <summary>Type non cherché, son image n'étant pas traitée (information).</summary>
@@ -101,4 +101,25 @@ public static class UpdateIssueCodes
 
     /// <summary>Présence de la mise à jour non confirmée dans cette image (information).</summary>
     public const string OnlineUnverified = "NTL-UPD-031";
+
+    /// <summary>Un paquet est réservé à une édition que la construction ne traite pas (avertissement).</summary>
+    public const string UnknownEdition = "NTL-UPD-032";
+
+    /// <summary>Support terminé : mises à jour qui n'existent plus, ou qui ne s'intègrent pas à une image (avertissement).</summary>
+    public const string SupportEnded = "NTL-UPD-033";
+
+    /// <summary>Langue, capacité ou .NET 3.5 ajoutés à une image à jour sans sa mise à jour cumulative (information).</summary>
+    public const string CumulativeNeeded = "NTL-UPD-034";
+
+    /// <summary>Le kit de Microsoft Defender n'est pas utilisable (erreur).</summary>
+    public const string DefenderKit = "NTL-UPD-035";
+
+    /// <summary>Un composant ne s'installe pas dans cette image, et pourquoi (avertissement).</summary>
+    public const string ComponentUnavailable = "NTL-UPD-036";
+
+    /// <summary>L'édition repart d'une image déjà mise à jour (information).</summary>
+    public const string ServicedImageUsed = "NTL-UPD-037";
+
+    /// <summary>L'image mise à jour ne peut pas être gardée, et pourquoi (information).</summary>
+    public const string ServicedImageUnavailable = "NTL-UPD-038";
 }
