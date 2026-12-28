@@ -173,8 +173,8 @@ public static partial class PresetValidator
                     "NTL-COMP-125",
                     "components.level",
                     count == 1
-                        ? $"1 retrait dépasse le niveau {Brief(RemovalAdvice.LevelLabel(components.Level))} : il n'est pas fait."
-                        : $"{count} retraits dépassent le niveau {Brief(RemovalAdvice.LevelLabel(components.Level))} : ils ne sont pas faits.",
+                        ? $"1 retrait dépasse le niveau {Brief(EffectiveRemovals.LabelOf(components.Level))} : il n'est pas fait."
+                        : $"{count} retraits dépassent le niveau {Brief(EffectiveRemovals.LabelOf(components.Level))} : ils ne sont pas faits.",
                     string.Join("\n", effective.Excluded.Select(e => e.Name).Distinct(StringComparer.OrdinalIgnoreCase)));
             }
 

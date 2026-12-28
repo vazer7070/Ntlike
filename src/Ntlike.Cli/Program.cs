@@ -440,6 +440,10 @@ public static class Program
                 .WithExample("image", "dependencies", @"C:\Montage", "Spooler")
                 .WithExample("image", "dependencies", @"C:\Montage", "printing", "--all", "--json")
                 .WithExample("image", "dependencies", @"C:\Montage", "--preset", "poste.ntlike.json");
+            image.AddCommand<ImageVerifyCommand>("verify")
+                .WithDescription("Contrôle les fonctions protégées d'un preset dans un Windows monté.")
+                .WithExample("image", "verify", "poste.ntlike.json", "--mounted", @"C:\Montage")
+                .WithExample("image", "verify", "poste.ntlike.json", "--mounted", @"C:\Montage", "--before");
             image.AddCommand<ImageSearchCommand>("search")
                 .WithDescription("Cherche un paquet dans les dépôts d'une image Linux.")
                 .WithExample("image", "search", @"D:\ISO\ubuntu.iso", "libreoffice")

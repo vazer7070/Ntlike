@@ -136,6 +136,9 @@ Les tableaux ci-dessous les décrivent.
 | `removeTasks` | `[]` | Tâches planifiées à supprimer, par leur chemin (`\Microsoft\Windows\Application Experience\*`). |
 | `disableTasks` | `[]` | Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs. |
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
+| `protect` | `[]` | Fonctions protégées : un retrait qui leur prendrait quelque chose le laisse en place, le reste est retiré ; liste dans [Fonctions protégées](#fonctions-protégées). |
+| `level` | `unlimited` | Limite des retraits : `unlimited` (tout), `keepUpdates` (rien de ce que demande l'ajout d'une mise à jour ou d'une fonctionnalité) ou `native` (seulement ce que DISM sait retirer). |
+| `cleanApps` | `false` | Supprime les anciennes versions d'applications que plus rien n'utilise et remplace les fichiers identiques des autres par des liens. |
 
 Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa place et même si un ensemble le retire :
 `["*", "!Microsoft.WindowsStore*"]` retire tout sauf le Store.
@@ -752,6 +755,53 @@ l'ordinateur.
 Les réglages du preset priment sur ceux d'un ensemble : un service de `services.changes`, une valeur de `registry` (réglage,
 fichier .reg ou opération) ou un motif `!` est respecté.
 
+## Fonctions protégées
+
+`components.protect` accepte ces identifiants. Aucune n'est protégée par défaut. Un retrait de la liste ou d'un ensemble qui toucherait
+une fonction protégée laisse en place ce dont elle a besoin (« Conservé pour l'impression : Spooler ») et fait le reste. À la fin,
+l'étape « Vérification des fonctions protégées » dit pour chacune si elle est complète.
+
+| Identifiant | Fonction | Contenu |
+|---|---|---|
+| `domain` | Domaine et ouverture de session | Jonction, ouverture de session et stratégies de groupe. |
+| `network` | Réseau et partages | Connexion filaire, noms, pare-feu et partages de fichiers. |
+| `wifi` | Wi-Fi | Connexion aux réseaux sans fil, 802.1X compris. |
+| `vpn` | VPN | Connexions VPN de Windows et IPsec. |
+| `mobile-broadband` | Modem mobile | Connexion 4G et 5G intégrée. |
+| `bluetooth` | Bluetooth | Association et usage des appareils Bluetooth. |
+| `printing` | Impression | Imprimantes locales et réseau, impression en PDF. |
+| `scanning` | Numérisation | Scanners et application Télécopie et numérisation. |
+| `windows-update` | Windows Update | Recherche et installation des mises à jour, WSUS compris. |
+| `servicing` | Ajout de mises à jour, fonctionnalités et langues | Mises à jour, capacités et langues, sur le poste et hors ligne. |
+| `security` | Sécurité Windows | Antivirus Defender, pare-feu, SmartScreen et application Sécurité Windows. |
+| `tpm` | TPM, Secure Boot et BitLocker | Attestation demandée par les antitriches et le chiffrement des disques. |
+| `recovery` | WinRE et réinitialisation | Environnement de récupération et « Réinitialiser ce PC ». |
+| `upgrade` | Mise à niveau sur place | Passage à une version suivante de Windows en gardant fichiers et logiciels. |
+| `edition` | Activation et changement d'édition | Clé de produit, abonnement Entreprise et passage à une autre édition. |
+| `app-install` | Installation d'applications Appx et MSIX | Applications du Store et paquets MSIX, y compris ceux ajoutés à l'image. |
+| `store` | Microsoft Store | Achat, installation et mise à jour des applications du Store. |
+| `winget` | winget | Installation de logiciels par winget, y compris ceux du preset. |
+| `webview2` | WebView2 | Moteur web des widgets, d'Outlook, de Teams et de nombreux logiciels. |
+| `remote-desktop` | Bureau à distance | Se connecter au poste et se connecter à un autre. |
+| `remote-management` | Administration à distance | WMI, WinRM, registre et journaux lus par les outils d'inventaire et de parc. |
+| `quick-assist` | Assistance rapide | Dépannage à distance d'un utilisateur. |
+| `device-management` | Intune et Autopilot | Inscription, stratégies et configuration envoyées par Intune ou un autre MDM. |
+| `sysprep` | Sysprep et premier démarrage | Préparation du poste modèle, clonage FOG ou WDS, premier démarrage. |
+| `hyper-v` | Hyper-V | Machines virtuelles, sur le poste et lorsque Windows en est une. |
+| `wsl` | WSL | Distributions Linux dans Windows. |
+| `search` | Menu Démarrer et recherche | Menu Démarrer, barre des tâches, recherche et application Paramètres. |
+| `office` | Office | Installation, activation et connexion de Microsoft 365 et d'Office. |
+| `onenote` | OneNote | OneNote, sa recherche et l'encre manuscrite. |
+| `onedrive` | OneDrive | Synchronisation et fichiers à la demande. |
+| `screen-capture` | Capture d'écran | Outil Capture d'écran et enregistrement par les logiciels de visioconférence. |
+| `camera-audio` | Caméra, micro et son | Webcam, micro et haut-parleurs, visioconférence. |
+| `biometrics` | Windows Hello | Visage, empreinte et code PIN. |
+| `smart-card` | Cartes à puce | Lecteurs et ouverture de session par carte. |
+| `backup` | Sauvegarde et clichés instantanés | VSS, points de restauration, historique des fichiers et logiciels de sauvegarde. |
+| `legacy-software` | Anciens logiciels | Logiciels 32 bits, .msi, .NET 3.5, VBScript et DirectPlay. |
+
+`ntlike catalog show protection printing` donne le contenu exact d'une fonction et les sources de cette connaissance.
+
 ## Secrets
 
 Les mots de passe et jetons sont des **secrets**. Chacun peut être stocké de quatre façons :
@@ -1200,6 +1250,10 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-121` | Avertissement | Service à supprimer dont Windows dépend. |
 | `NTL-COMP-122` | Avertissement | Un script de la post-installation ajoute une fonctionnalité, une capacité ou une mise à jour, ce que `trimComponentStore` rend impossible. |
 | `NTL-COMP-123` | Avertissement | Fonctionnalité ou capacité ajoutée, alors qu'un ensemble de `removeBundles` retire les fichiers ou les services dont elle a besoin. |
+| `NTL-COMP-124` | Information | Éléments qu'un retrait laisse en place pour une fonction protégée (`protect`). |
+| `NTL-COMP-125` | Avertissement | Retraits qui dépassent la limite `level` : ils ne sont pas faits. |
+| `NTL-COMP-126` | Avertissement | Fonction inconnue dans `protect` : elle est ignorée. |
+| `NTL-COMP-127` | Avertissement | Service désactivé par `services.changes` alors qu'une fonction protégée en a besoin. |
 
 ### Mises à jour
 

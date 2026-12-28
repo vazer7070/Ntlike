@@ -9,7 +9,11 @@ namespace Ntlike.Core.Components.Protections;
 /// <param name="List">Liste d'où vient le retrait.</param>
 /// <param name="Name">Élément conservé (nom, ou motif si seul le contenu de l'image dit ce qu'il désigne).</param>
 /// <param name="Removal">Motif du retrait.</param>
-public sealed record KeptRemoval(ProtectedFunction Function, RemovalList List, string Name, string Removal);
+public sealed record KeptRemoval(ProtectedFunction Function, RemovalList List, string Name, string Removal)
+{
+    /// <summary>Vrai pour une option du preset (réduction du magasin…), sans motif à comparer à l'image.</summary>
+    internal bool IsOption => Removal is EffectiveRemovals.TrimOption or EffectiveRemovals.UnhideOption;
+}
 
 /// <summary>Retrait que le niveau choisi laisse de côté.</summary>
 /// <param name="List">Liste, ou null pour une option (<paramref name="Name"/> est alors son nom en français).</param>
@@ -26,9 +30,9 @@ public sealed record ExcludedRemoval(RemovalList? List, string Name);
 /// </remarks>
 public sealed class EffectiveRemovals
 {
-    private const string TrimOption = "réduction du magasin de composants";
+    internal const string TrimOption = "réduction du magasin de composants";
 
-    private const string UnhideOption = "paquets masqués rendus supprimables";
+    internal const string UnhideOption = "paquets masqués rendus supprimables";
 
     private static readonly RemovalList[] NativeLists = [RemovalList.Appx, RemovalList.Capabilities, RemovalList.Features, RemovalList.Drivers, RemovalList.DisabledTasks];
 
@@ -54,6 +58,14 @@ public sealed class EffectiveRemovals
 
     /// <summary>Services d'une fonction protégée que l'utilisateur désactive lui-même : son choix est gardé.</summary>
     public IReadOnlyList<(ProtectedFunction Function, int Index, string Service)> Disabled { get; private set; } = [];
+
+    /// <summary>Nom affiché d'un niveau.</summary>
+    public static string LabelOf(RemovalLevel level) => level switch
+    {
+        RemovalLevel.Native => "Natif",
+        RemovalLevel.KeepUpdates => "Mises à jour conservées",
+        _ => "Sans limite",
+    };
 
     /// <summary>Listes auxquelles un niveau donne accès.</summary>
     public static bool Allows(RemovalLevel level, RemovalList list) => level switch

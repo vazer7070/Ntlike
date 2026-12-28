@@ -126,6 +126,24 @@
         "trimComponentStore": {
           "type": "boolean",
           "default": false
+        },
+        "protect": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "level": {
+          "enum": [
+            "unlimited",
+            "keepUpdates",
+            "native"
+          ],
+          "default": "unlimited"
+        },
+        "cleanApps": {
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,

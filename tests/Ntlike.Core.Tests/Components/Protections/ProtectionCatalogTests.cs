@@ -2,12 +2,21 @@ using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
+using Ntlike.Core.Tests.Presets;
 
 namespace Ntlike.Core.Tests.Components.Protections;
 
 /// <summary>Fonctions protégeables : contenu bien formé, connaissances sourcées, réunion des fonctions requises.</summary>
 public class ProtectionCatalogTests
 {
+    [Fact]
+    public void Documentation_ListsEveryFunction()
+    {
+        var text = File.ReadAllText(PresetTestFiles.InRepo("docs", "presets.md"));
+
+        Assert.All(ProtectionCatalog.Default.Entries, f => Assert.Contains($"| `{f.Id}` | {f.Name} | {f.Description} |", text, StringComparison.Ordinal));
+    }
+
     public static TheoryData<string> Ids => new(ProtectionCatalog.Default.Entries.Select(f => f.Id));
 
     [Theory]

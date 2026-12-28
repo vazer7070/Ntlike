@@ -880,7 +880,8 @@ public sealed class PowerShellScriptExporter
                     break;
                 case HostedAction { Command: { } command } hosted:
                     code.Line($"Invoke-NtlHosted -Command {Literal(hosted.CommandOptions is { } options ? command + " " + options : command)} -Description {Literal(Mask(ActionText.Title(hosted)))}"
-                              + (hosted.AsksConfirmation ? string.Empty : " -NoConfirmation"));
+                              + (hosted.AsksConfirmation ? string.Empty : " -NoConfirmation")
+                              + (hosted.AllowFailure ? " -AllowFailure" : string.Empty));
                     break;
                 default:
                     code.Line("throw " + Literal($"Type d'action non pris en charge par l'export : {action.GetType().Name}."));

@@ -64,6 +64,7 @@ public class HelpTests
         "image remount",
         "image search",
         "image unmount",
+        "image verify",
         "info",
         "iso create",
         "linux clean",

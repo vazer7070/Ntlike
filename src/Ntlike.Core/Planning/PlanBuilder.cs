@@ -53,7 +53,8 @@ public sealed class PlanBuilder
         }
 
         var issues = PresetValidator.Validate(preset, validationContext);
-        preset = EffectiveRemovals.Of(preset).Preset;
+        var removals = EffectiveRemovals.Of(preset);
+        preset = removals.Preset;
 
         var layout = new WorkspaceLayout(request.WorkspaceRoot);
         var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools, _inputs);
@@ -96,6 +97,7 @@ public sealed class PlanBuilder
             Add(ImagePlanner.Mount(context));
             Add(ImagePlanner.SetEdition(context));
             target = context.Target!;
+            Add(VerifyProtectionsAction.ReadSource(context));
             Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
             Add(RegistryPlanner.UnhidePackages(context));
             Add(ComponentPlanner.RemoveComponents(context));
@@ -137,6 +139,7 @@ public sealed class PlanBuilder
             Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));
             Add(UpdatePlanner.Cleanup(context));
             Add(SystemContentPlanner.Finish(context));
+            Add(VerifyProtectionsAction.Verify(context, removals.Kept));
             Add(ImagePlanner.Unmount(context));
             context.EndEdition();
         }

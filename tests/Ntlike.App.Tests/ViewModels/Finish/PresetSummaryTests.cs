@@ -7,6 +7,16 @@ namespace Ntlike.App.Tests.ViewModels.Finish;
 public class PresetSummaryTests
 {
     [Fact]
+    public void Protections_AndTheirLimit_AreSummarized()
+    {
+        var preset = new Preset { Components = { Protect = ["printing", "domain"], Level = RemovalLevel.KeepUpdates, CleanApps = true } };
+
+        Assert.Equal(
+            "Anciennes versions d'applications supprimées, 2 fonctions protégées, limite : Mises à jour conservées",
+            PresetSummary.Describe(preset).Single(l => l.Page == IssuePages.Components).Text);
+    }
+
+    [Fact]
     public void EmptyPreset_OnlyDescribesTheOutput()
     {
         var line = Assert.Single(PresetSummary.Describe(new Preset()));

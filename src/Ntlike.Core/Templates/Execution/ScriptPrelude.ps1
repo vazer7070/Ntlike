@@ -666,7 +666,8 @@ function Invoke-NtlHosted {
     param(
         [Parameter(Mandatory = $true)][string]$Command,
         [string]$Description,
-        [switch]$NoConfirmation
+        [switch]$NoConfirmation,
+        [switch]$AllowFailure
     )
     $program = $script:NtlNtlike
     if (-not $program) {
@@ -674,19 +675,29 @@ function Invoke-NtlHosted {
         if (-not [System.IO.File]::Exists($program)) {
             $found = @(Get-Command -Name 'ntlike.exe' -CommandType Application -ErrorAction SilentlyContinue)
             if ($found.Count -eq 0) {
+                if ($AllowFailure) {
+                    Add-NtlWarning -Message ($Description + ' : ntlike.exe introuvable (paramètre -NtlikePath).')
+                    return
+                }
+
                 throw ($Description + ' : ntlike.exe introuvable (paramètre -NtlikePath).')
             }
             $program = $found[0].Path
         }
     }
     if (-not $script:NtlPreset) {
+        if ($AllowFailure) {
+            Add-NtlWarning -Message ($Description + ' : fichier de preset manquant (paramètre -PresetPath).')
+            return
+        }
+
         throw ($Description + ' : fichier de preset manquant (paramètre -PresetPath).')
     }
     $arguments = $Command + ' ' + (ConvertTo-NtlArgument -Value $script:NtlPreset) + ' --workspace ' + (ConvertTo-NtlArgument -Value $script:NtlWorkspace)
     if (-not $NoConfirmation) {
         $arguments += ' --yes'
     }
-    Invoke-NtlProcess -FileName $program -Arguments $arguments -Description $Description
+    Invoke-NtlProcess -FileName $program -Arguments $arguments -Description $Description -AllowFailure:$AllowFailure
 }
 
 # Crée un dossier ; celui de l'espace de travail qui le contient est d'abord réservé aux administrateurs, une fois par
