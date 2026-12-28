@@ -356,6 +356,68 @@ public sealed class FogHostImportTests : IDisposable
         Assert.Contains($"« {name} » dépasse 50", rows[1].Problem, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"id":0}""")]
+    [InlineData("""{"id":-1}""")]
+    public async Task Import_InvalidGroupIdStopsOnlyDependentRows(string response)
+    {
+        var rows = await CheckAsync("nom;mac;groupe\nPC-1;02:00:00:00:00:01;Salle 1\nPC-2;02:00:00:00:00:02;Salle 1\nPC-3;02:00:00:00:00:03;\n");
+        _server.Intercept = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/group", StringComparison.Ordinal)
+            ? FakeFogServer.Json(response, System.Net.HttpStatusCode.Created)
+            : null;
+        var seen = new List<FogHostImportResult>();
+
+        var results = await FogHostImporter.ApplyAsync(_client, rows, new Recorder(seen));
+
+        Assert.Equal(results, seen);
+        Assert.All(results.Take(2), row => Assert.Contains("Salle 1", row.Error, StringComparison.Ordinal));
+        Assert.Null(results[2].Error);
+        Assert.Equal("PC-3", Assert.Single(_server.All("host"))["name"]!.ToString());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"id":0}""")]
+    public async Task Import_UnconfirmedHostCreationIsNotReportedAsSuccessOrRetried(string response)
+    {
+        var rows = await CheckAsync("PC-1;02:00:00:00:00:01\nPC-2;02:00:00:00:00:02\n");
+        var posts = 0;
+        _server.Intercept = r => r.Method == HttpMethod.Post && ++posts == 1
+            ? FakeFogServer.Json(response, System.Net.HttpStatusCode.Created)
+            : null;
+
+        var results = await FogHostImporter.ApplyAsync(_client, rows);
+
+        Assert.Contains("identifiant", results[0].Error, StringComparison.Ordinal);
+        Assert.Null(results[0].HostId);
+        Assert.Null(results[1].Error);
+        Assert.True(results[1].HostId > 0);
+        Assert.Equal(2, posts);
+        Assert.Equal("PC-2", Assert.Single(_server.All("host"))["name"]!.ToString());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Import_WrongUpdateIdStopsBeforeAttachingTheGroup(int wrongReply)
+    {
+        _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        var id = _server.Add("host", new JsonObject { ["name"] = "PC-1", ["macs"] = new JsonArray("02:00:00:00:00:01") });
+        var rows = await CheckAsync("nom;mac;groupe\nPC-1;02:00:00:00:00:01 02:00:00:00:00:02;Salle 1\n", update: true);
+        var updates = 0;
+        _server.Intercept = r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath.EndsWith("/host/" + id, StringComparison.Ordinal) && ++updates == wrongReply
+            ? FakeFogServer.Json("""{"id":4567,"macs":["02:00:00:00:00:12"]}""")
+            : null;
+
+        var result = Assert.Single(await FogHostImporter.ApplyAsync(_client, rows));
+
+        Assert.Equal(id, result.HostId);
+        Assert.Contains("identifiant", result.Error, StringComparison.Ordinal);
+        Assert.Equal(wrongReply, updates);
+        Assert.Empty(_server.All("groupassociation"));
+    }
+
     [Fact]
     public async Task OneRefusedGroup_StopsOnlyItsHosts()
     {
