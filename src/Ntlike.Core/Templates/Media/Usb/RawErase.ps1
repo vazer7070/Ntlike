@@ -3,8 +3,7 @@
 
 if (-not [System.IO.File]::Exists($NtlSource)) { throw "Image introuvable : $NtlSource" }
 $NtlLength = [long](Get-Item -LiteralPath $NtlSource).Length
-if ($NtlLength -eq 0) { throw "Image vide : $NtlSource" }
-if ((Get-NtlikeUsbRound $NtlLength) -gt $NtlSize) { throw ('Pas assez de place : {0} nécessaires, {1} utilisables.' -f (Format-NtlikeUsbSize $NtlLength), (Format-NtlikeUsbSize $NtlSize)) }
+Assert-NtlikeUsbImageSize $NtlLength
 Assert-NtlikeUsbErasable (Get-NtlikeUsbDisk) -Chosen
 
 # Sans partition, Windows n'a plus de volume à protéger : il laisse écrire partout.

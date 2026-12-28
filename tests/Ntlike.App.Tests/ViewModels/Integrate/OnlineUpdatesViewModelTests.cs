@@ -7,6 +7,7 @@ using Ntlike.App.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Tests.Shared;
 
@@ -103,9 +104,47 @@ public sealed class OnlineUpdatesViewModelTests : IDisposable
         _host.Session.SelectedEdition.Created = new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc);
         var online = await OpenAsync(withSource: false);
 
-        Assert.All(online.Rows, r => Assert.Equal("Déjà dans l'image", r.StateText));
-        Assert.DoesNotContain(online.Rows, r => r.IsChecked);
-        Assert.False(online.DownloadCommand.CanExecute(null));
+        Assert.Equal("Déjà dans l'image", online.Rows[0].StateText);
+        Assert.All(online.Rows.Skip(1), r => Assert.Equal("Présence à vérifier", r.StateText));
+        Assert.Equal([false, true, false, true], online.Rows.Select(r => r.IsChecked));
+        Assert.True(online.DownloadCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public void MountedInventory_IsLimitedToTheSelectedEditionAndRefreshed() => UiThread.Run(async () =>
+    {
+        _host.WithMountedImage();
+        _host.Session.SelectedEdition!.Created = new DateTime(2025, 12, 20, 0, 0, 0, DateTimeKind.Utc);
+        foreach (var kb in new[] { "5072000", "5071000", "5039000" })
+        {
+            _host.Inventory.Packages.Add(new ImageCbsPackageInfo($"Package_for_KB{kb}~31bf3856ad364e35~amd64~~10.0.1.1") { State = 112 });
+        }
+
+        var online = await OpenAsync(withSource: false);
+        Assert.Equal("Déjà dans l'image", online.Rows[1].StateText);
+        Assert.Equal("Présence à vérifier", online.Rows[2].StateText);
+        Assert.Equal("Présence à vérifier", online.Rows[3].StateText);
+
+        _host.Session.Mounted = _host.Session.Mounted! with { Index = 4 };
+        await online.Reading;
+        Assert.Equal("Présence à vérifier", online.Rows[1].StateText);
+        _host.WithMountedImage();
+        await online.Reading;
+        Assert.Equal("Déjà dans l'image", online.Rows[1].StateText);
+        _host.Inventory.Packages.Clear();
+        await online.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("Présence à vérifier", online.Rows[1].StateText);
+        Assert.True(online.Rows[1].IsChecked);
+    });
+
+    [Fact]
+    public void WrongArchitectureOrDisabledFile_DoesNotHideAProposal() => UiThread.Run(async () =>
+    {
+        _host.Session.Preset.Updates.Packages.Add(new UpdatePackage { Path = "windows11.0-kb5072033-arm64.msu" });
+        _host.Session.Preset.Updates.Packages.Add(new UpdatePackage { Path = "windows11.0-kb5072000-x64-ndp481.msu", Enabled = false });
+        var online = await OpenAsync();
+        Assert.True(online.Rows[0].IsChecked);
+        Assert.True(online.Rows[1].IsChecked);
     });
 
     [Fact]

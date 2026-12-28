@@ -249,15 +249,19 @@ function Start-NtlikeResumeTask {
     try {
         for ($try = 1; $try -le 3; $try++) {
             Start-ScheduledTask -TaskName (Get-NtlikeResumeTaskName) -TaskPath '\NTLike\' -ErrorAction Stop
-            for ($i = 0; $i -lt 60; $i++) {
-                if (Test-NtlikeMutexInUse -Name ('NTLike-' + $script:NtlikeScriptName)) { return $true }
-                Start-Sleep -Milliseconds 250
+            for ($i = 0; $i -le 60; $i++) {
+                if ($i -gt 0) { Start-Sleep -Milliseconds 250 }
+                # Une phase courte peut libérer son verrou entre deux contrôles. Son témoin reste en place.
+                if ((Test-NtlikeMutexInUse -Name ('NTLike-' + $script:NtlikeScriptName)) -or
+                    [System.IO.File]::Exists($script:NtlikeRunMarker)) { return $true }
             }
         }
 
         Write-NtlikeLog -Message 'La tâche planifiée n''a pas démarré : la phase continue ici.' -Level Warning
     }
     catch {
+        # La tâche peut aussi avoir terminé et s'être supprimée juste avant une nouvelle tentative.
+        if ([System.IO.File]::Exists($script:NtlikeRunMarker)) { return $true }
         Write-NtlikeLog -Message ('Tâche planifiée non démarrée ({0}) : la phase continue ici.' -f $_.Exception.Message) -Level Warning
     }
 

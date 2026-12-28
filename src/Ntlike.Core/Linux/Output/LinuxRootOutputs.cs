@@ -71,7 +71,7 @@ public static class LinuxRootOutputs
         var output = context.Options.Output;
         return
         [
-            .. output.Iso.Enabled ? [LinuxMedia.IsoPath(context)] : Array.Empty<string>(),
+            .. context.HasIso ? [LinuxMedia.IsoPath(context)] : Array.Empty<string>(),
             .. output.Disk.Enabled && output.Disk.Formats.Contains(LinuxDiskFormat.Raw)
                 ? LinuxOutputFiles.Targets(context).Select(t => LinuxOutputFiles.DiskPath(context, t, LinuxDiskFormat.Raw)) : [],
         ];

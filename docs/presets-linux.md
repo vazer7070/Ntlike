@@ -485,7 +485,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `keepExisting` | Garde ce que contient le disque et s'installe dans la plus grande place libre. |
 | `firmware` | Partitions de démarrage créées : `automatic` (celles qu'il faut au poste ; par défaut), `uefi`, `bios`. |
 | `efiMegabytes` | Taille de la partition EFI en Mo ; null = 512. |
-| `bootMegabytes` | Taille de `/boot` à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement). |
+| `bootMegabytes` | Taille de `/boot` à part, en Mo ; 0 = aucune, null = seulement s'il en faut une (chiffrement ; Fedora et Red Hat : aussi LVM, RAID autre que `raid1`, F2FS). |
 | `bootloader` | Disque ou partition du chargeur de démarrage ; `none` = aucun, null = le disque du système. Un disque qui n'est pas choisi par ailleurs n'est pas effacé. |
 | `removableBootloader` | Copie le chargeur au chemin de secours de l'UEFI (`EFI/BOOT/BOOTX64.EFI`) : le disque démarre sur un autre poste. |
 | `fileSystem` | Système de fichiers de la racine : `ext4`, `xfs`, `btrfs`, `zfs` ; par défaut `ext4`. |
@@ -725,21 +725,27 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-122` | Erreur | L'installeur de Debian, de Linux Mint et des anciens Ubuntu Desktop ne sait pas créer de volume ZFS. |
 | `NTL-LINS-123` | Erreur | L'installeur de l'image ne sait pas créer de RAID. |
 | `NTL-LINS-124` | Avertissement | Disque du chargeur de démarrage sans effet en UEFI (AutoYaST, archinstall). |
+| `NTL-LINS-125` | Erreur | Compte dont le nom n'a que des chiffres : Fedora, openSUSE, SUSE et Arch le refusent. |
+| `NTL-LINS-126` | Avertissement | Étiquette trop longue pour son système de fichiers : elle sera coupée, ou refusée par l'installeur d'Ubuntu. |
 | `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
 | `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
 | `NTL-LINS-133` | Avertissement | `cloud-init` est retiré : certaines clés d'autoinstall n'auront aucun effet. |
 | `NTL-LINS-134` | Erreur | L'installeur Debian ne sait pas chiffrer un RAID. |
 | `NTL-LINS-140` | Erreur | L'installeur de Fedora et de Red Hat ne sait pas créer de volume ZFS ou JFS. |
-| `NTL-LINS-141` | Avertissement | Btrfs demandé à une distribution dont le noyau ne l'a pas. |
+| `NTL-LINS-141` | Avertissement | Btrfs ou F2FS demandé à une distribution dont le noyau ne l'a pas. |
 | `NTL-LINS-142` | Avertissement | Installation sans réseau d'une image qui ne porte aucun paquet. |
 | `NTL-LINS-143` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur de Fedora ou de Red Hat. |
-| `NTL-LINS-150` | Erreur | L'installeur d'openSUSE et de SUSE ne sait pas créer de volume ZFS ; YaST, ni F2FS ni JFS non plus. |
+| `NTL-LINS-144` | Avertissement | « / » ou `/boot` que le chargeur de démarrage de Fedora ou de Red Hat ne lit pas (LVM, RAID, F2FS ou chiffrement, sans `/boot` lisible). |
+| `NTL-LINS-145` | Avertissement | Image de Red Hat sans paquets, sans miroir ni enregistrement : l'installation s'arrêtera. |
+| `NTL-LINS-146` | Avertissement | Partition « / » gardée : l'installeur de Fedora et de Red Hat refuse une racine qui n'est pas vide. |
+| `NTL-LINS-150` | Erreur | L'installeur d'openSUSE et de SUSE ne sait pas créer de volume ZFS, F2FS ou JFS. |
 | `NTL-LINS-151` | Avertissement | Installation sans réseau d'une image d'openSUSE ou de SUSE qui ne porte aucun paquet. |
 | `NTL-LINS-152` | Erreur | `extra` n'est pas un objet JSON (Agama) ou des sections XML (AutoYaST). |
 | `NTL-LINS-153` | Avertissement | Pilotes propriétaires et codecs demandés à l'installeur d'openSUSE ou de SUSE. |
 | `NTL-LINS-154` | Avertissement | Mises à jour demandées à SUSE Linux Enterprise sans dépôt ni enregistrement. |
 | `NTL-LINS-155` | Avertissement | Micrologiciel choisi pour un installeur qui suit toujours celui du poste (AutoYaST, Agama). |
+| `NTL-LINS-156` | Avertissement | Image de SUSE Linux Enterprise sans paquets, sans miroir ni enregistrement : l'installation s'arrêtera. |
 | `NTL-LINS-160` | Erreur | Volume ZFS demandé pour Arch, qui ne l'a pas dans ses dépôts. |
 | `NTL-LINS-161` | Avertissement | Installation d'Arch sans réseau : l'image ne porte aucun paquet. |
 | `NTL-LINS-162` | Erreur | `extra` n'est pas un objet JSON (archinstall). |

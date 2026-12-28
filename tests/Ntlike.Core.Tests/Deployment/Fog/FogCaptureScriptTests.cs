@@ -36,7 +36,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         $env:SystemDrive = 'Z:'
         function Test-NtlikeAdministrator { return $true }
         function Test-NtlikeLocalSystem { return ($env:NTL_TEST_SYSTEM -eq '1') }
-        function Get-NtlikeLocalMacs { return @('00:15:5d:aa:bb:cc') }
+        function Get-NtlikeLocalMacs { return $env:NTL_TEST_MACS -split ',' }
         function Get-CimInstance { param($Namespace, $ClassName, $Filter, $ErrorAction) }
         function Get-Service { param([string]$Name, $ErrorAction) if (($env:NTL_TEST_SERVICES -split ',') -contains $Name) { return $Name } }
         function Stop-Service { param([string]$Name, [switch]$Force, $ErrorAction) Write-Host "STOP|$Name" }
@@ -423,10 +423,101 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         Assert.Contains("THROW|API FOG, POST host/5/task : Introuvable (route.not_found) : rien ici", lines);
     }
 
+    [Theory]
+    [InlineData("macaddressassociation", """{"data":[{"hostID":5,"mac":"00:15:5d:aa:bb:dd"}]}""", "adresse MAC")]
+    [InlineData("macaddressassociation", """{"data":[{"hostID":5,"mac":"00:15:5d:aa:bb:cc","imageIgnore":"1"}]}""", "adresse MAC")]
+    [InlineData("macaddressassociation", """{"data":[{"hostID":5,"mac":"00:15:5d:aa:bb:cc"},{"hostID":6,"mac":"00:15:5d:aa:bb:cc"}]}""", "plusieurs hôtes")]
+    [InlineData("host/5", """{"id":6,"name":"autre","imageID":0}""", "hôte demandé")]
+    [InlineData("host/5", """{"id":5,"name":"REFERENCE","pending":"1"}""", "hôte demandé")]
+    [InlineData("task/current", """{"data":[{"id":8,"hostID":5}]}""", "tâche active")]
+    [InlineData("image", """{"data":[{"id":7,"name":"Poste NTLike","protected":"1"}]}""", "protégée")]
+    [InlineData("image", """{"data":[{"id":7,"name":"Poste NTLike"},{"id":8,"name":"Poste NTLike"}]}""", "Plusieurs images")]
+    [InlineData("image", """{"data":[{"id":0,"name":"Poste NTLike"}]}""", "identifiant")]
+    [InlineData("image", """{}""", "liste")]
+    public void Capture_preflight_refuses_uncertain_state_before_writing(string route, string json, string message)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        server.Routes["GET api/v1/" + route] = json;
+
+        var lines = TryCapture(server, authority);
+
+        Assert.Contains(lines, line => line.StartsWith("THROW|", StringComparison.Ordinal) && line.Contains(message, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(server.Requests, r => !r.StartsWith("GET ", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Capture_preflight_checks_other_cards_and_later_pages(bool otherCard)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        server.Routes["GET api/v1/task/current"] = """{"data":[{"hostID":9}],"page":{"start":0},"links":{"next":"?start=1"}}""";
+        server.Reply = request => otherCard && request.Contains("aa%3Abb%3Add", StringComparison.OrdinalIgnoreCase)
+            ? """{"data":[{"hostID":6,"mac":"00:15:5d:aa:bb:dd"}]}"""
+            : request.Contains("start=1", StringComparison.Ordinal) ? """{"data":[{"hostID":5,"id":18}]}""" : null;
+
+        var lines = TryCapture(server, authority, otherCard ? "00:15:5d:aa:bb:cc,00:15:5d:aa:bb:dd" : "00:15:5d:aa:bb:cc");
+
+        Assert.Contains(lines, line => line.StartsWith("THROW|", StringComparison.Ordinal) && line.Contains(otherCard ? "plusieurs hôtes" : "tâche active", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(server.Requests, r => !r.StartsWith("GET ", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Capture_stops_before_sysprep_if_image_or_task_is_not_confirmed(bool ignoredUpdate)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        if (ignoredUpdate)
+        {
+            server.Reply = null;
+        }
+
+        server.Routes["POST api/v1/host/5/task"] = """{"tasks":[]}""";
+        var lines = TryCapture(server, authority);
+
+        Assert.Contains(lines, line => line.StartsWith("THROW|", StringComparison.Ordinal) && line.Contains(ignoredUpdate ? "association" : "tâche", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(!ignoredUpdate, server.Requests.Any(r => r.StartsWith("POST /fog/api/v1/host/5/task ", StringComparison.Ordinal)));
+    }
+
+    private IReadOnlyList<string> TryCapture(FakeFogTlsServer server, X509Certificate2 authority, string macs = "00:15:5d:aa:bb:cc")
+    {
+        var lines = Run(arguments: "-CreateCaptureTask", configure: p =>
+        {
+            p.Deployment.Fog.ServerUrl = server.Url;
+            p.Deployment.Fog.CaFingerprint = "sha256:" + FogCertificatePinning.ComputeFingerprint(authority);
+        }, macs: macs);
+
+        Assert.DoesNotContain(lines, l => l.StartsWith("RUN|", StringComparison.Ordinal) || l.StartsWith("STOP|", StringComparison.Ordinal)
+            || l.Contains("Tâche de capture créée", StringComparison.Ordinal));
+        return lines;
+    }
+
     private static FakeFogTlsServer CaptureServer(X509Certificate2 authority, X509Certificate2? issuer = null, string name = "localhost")
     {
         var server = new FakeFogTlsServer(authority, issuer, name);
-        server.Routes["GET api/v1/macaddressassociation"] = """{"data":[{"hostID":"5","pending":"0"}]}""";
+        server.Routes["GET api/v1/macaddressassociation"] = """{"data":[{"hostID":"5","mac":"00:15:5D:AA:BB:CC","pending":"0"}]}""";
+        server.Reply = request => request == "GET /fog/api/v1/host/5" && server.Requests.Any(r => r.StartsWith("PUT /fog/api/v1/host/5 ", StringComparison.Ordinal))
+            ? """{"id":5,"name":"REFERENCE","imageID":7}"""
+            : null;
         server.Routes["GET api/v1/host/5"] = """{"id":5,"name":"REFERENCE","imageID":0}""";
         server.Routes["GET api/v1/image"] = """{"data":[]}""";
         server.Routes["POST api/v1/image"] = """{"id":7,"name":"Poste NTLike","isEnabled":"1"}""";
@@ -437,7 +528,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
     }
 
     /// <summary>Exécute le script du kit (commandes simulées) ; renvoie les lignes de sortie, avertissements préfixés par « WARN| ».</summary>
-    private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null)
+    private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null, string macs = "00:15:5d:aa:bb:cc")
     {
         var context = Deploy.Global(Deploy.Preset(p =>
         {
@@ -473,6 +564,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             {
                 ["NTL_TEST_ROOT"] = _root.FullName,
                 ["NTL_TEST_SERVICES"] = services,
+                ["NTL_TEST_MACS"] = macs,
                 ["NTL_TEST_SYSTEM"] = system ? "1" : "0",
                 ["NTLIKE_FOG_TOKEN"] = "fog_essai",
                 ["NO_PROXY"] = "localhost",

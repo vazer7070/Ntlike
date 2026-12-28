@@ -48,6 +48,17 @@ internal static class LinuxAnswerTexts
         return text;
     }
 
+    /// <summary>Fichier de réponses donné seul, sans l'image refaite.</summary>
+    public static string Alone(LinuxImageInfo image, Action<LinuxOptions> change)
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        change(preset.Linux);
+        var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image };
+        var file = Assert.Single(LinuxAnswerFiles.Generate(new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), new DefaultToolLocator(), new NoPlanInputs()), image));
+        Assert.Empty(file.Writer.Validate(file.Text!, image));
+        return file.Text!;
+    }
+
     /// <summary>Le même fichier YAML, en JSON : tables et listes comparables.</summary>
     public static JsonNode Yaml(LinuxImageInfo image, Action<LinuxOptions> change) => Yaml(Of(image, change));
 

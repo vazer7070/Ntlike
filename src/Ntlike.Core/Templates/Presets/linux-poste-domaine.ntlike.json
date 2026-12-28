@@ -29,8 +29,6 @@
     "settings": {
       "apply": [
         "privacy.disable-usage-statistics",
-        "ads.no-welcome-screen",
-        "ads.ubuntu-pro-desktop",
         "logon.hide-users"
       ]
     },

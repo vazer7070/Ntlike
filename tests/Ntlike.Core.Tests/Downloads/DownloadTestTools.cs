@@ -24,6 +24,9 @@ internal sealed class ServedFile
     /// <summary>Le serveur accepte <c>Range</c>.</summary>
     public bool AcceptRanges { get; set; } = true;
 
+    /// <summary>Renvoie la plage demandée même si la version a changé.</summary>
+    public bool IgnoreIfRange { get; set; }
+
     /// <summary>Codes d'erreur renvoyés avant de servir le fichier.</summary>
     public Queue<int> Failures { get; } = new();
 
@@ -193,7 +196,7 @@ internal sealed class TestHttpServer : IAsyncDisposable
             extra.Add("Content-Disposition: " + file.Disposition);
         }
 
-        if (file.AcceptRanges && request.Header("Range") is { } range && (request.Header("If-Range") is not { } condition || condition == file.ETag))
+        if (file.AcceptRanges && request.Header("Range") is { } range && (file.IgnoreIfRange || request.Header("If-Range") is not { } condition || condition == file.ETag))
         {
             offset = int.Parse(range["bytes=".Length..^1], CultureInfo.InvariantCulture);
             if (offset >= file.Content.Length)

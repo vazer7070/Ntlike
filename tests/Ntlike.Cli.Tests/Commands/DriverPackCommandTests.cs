@@ -10,12 +10,14 @@ public sealed class DriverPackCommandTests : IDisposable
     private readonly CliTestHost _host = new() { Width = 220 };
     private readonly TemporaryDirectory _directory = new();
 
-    public DriverPackCommandTests()
+    // Les recherches présentent des tailles en Go. Pour un transfert, annoncer la taille du vrai ZIP de test.
+    private static void ServePack(CliTestHost host, string name)
     {
-        foreach (var name in new[] { "latitude-5450.zip", "winpe11.zip", "t14-w11.zip", "u7413.zip" })
-        {
-            _host.Updates.Contents[name] = FakeDriverPackCatalog.Zip();
-        }
+        var archive = FakeDriverPackCatalog.Zip();
+        host.Updates.Contents[name] = archive;
+        var packs = host.DriverPacks.Packs;
+        var index = packs.FindIndex(p => p.Address.EndsWith("/" + name, StringComparison.Ordinal));
+        packs[index] = packs[index] with { Size = archive.LongLength };
     }
 
     public void Dispose()
@@ -61,6 +63,8 @@ public sealed class DriverPackCommandTests : IDisposable
     [Fact]
     public void Get_ExtractsTheDrivers()
     {
+        ServePack(_host, "latitude-5450.zip");
+        ServePack(_host, "t14-w11.zip");
         var result = Run("get", "Latitude 5450", "--os", "11 24H2", "-o", _directory.Path);
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         var folder = result.Output.Trim();
@@ -76,6 +80,7 @@ public sealed class DriverPackCommandTests : IDisposable
     [Fact]
     public void Get_WinPE_OfAManufacturer()
     {
+        ServePack(_host, "winpe11.zip");
         var result = Run("get", "--manufacturer", "Dell", "--os", "PE 11", "-o", _directory.Path);
         Assert.True(result.ExitCode == ExitCodes.Success, result.Errors);
         var folder = result.Output.Trim();
@@ -86,6 +91,8 @@ public sealed class DriverPackCommandTests : IDisposable
     [Fact]
     public void Get_Archive_AndAddress()
     {
+        ServePack(_host, "latitude-5450.zip");
+        _host.Updates.Contents["u7413.zip"] = FakeDriverPackCatalog.Zip();
         var file = Path.Combine(_directory.Path, "latitude-5450.zip");
         Assert.Equal(file, Run("get", "0CB1", "--archive", "-o", _directory.Path).Output.Trim());
         Assert.Equal(FakeDriverPackCatalog.Zip().Length, new FileInfo(file).Length);
@@ -94,6 +101,20 @@ public sealed class DriverPackCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, free.ExitCode);
         Assert.StartsWith(Path.Combine(_directory.Path, "Fujitsu", "u7413"), free.Output.Trim());
         Assert.Equal(ExitCodes.InvalidArguments, Run("get", "https://pilotes.test/outil.exe", "-o", _directory.Path).ExitCode);
+    }
+
+    [Fact]
+    public void Get_Archive_RefusesTheWrongSizeAndPreservesTheExistingFile()
+    {
+        var file = _directory.File("latitude-5450.zip");
+        File.WriteAllText(file, "archive précédente");
+        _host.Updates.Contents["latitude-5450.zip"] = FakeDriverPackCatalog.Zip();
+
+        var result = Run("get", "0CB1", "--archive", "-o", _directory.Path);
+
+        Assert.Equal(ExitCodes.RemoteServiceFailed, result.ExitCode);
+        Assert.Contains("au lieu de", result.Errors);
+        Assert.Equal("archive précédente", File.ReadAllText(file));
     }
 
     [Fact]
@@ -125,7 +146,7 @@ public sealed class DriverPackCommandTests : IDisposable
         host.Dism.Images = [TestPresets.Edition()];
         host.Files.Add(wim);
         host.Runner.Handler = _ => FakeProcessRunner.Ok();
-        host.Updates.Contents["latitude-5450.zip"] = FakeDriverPackCatalog.Zip();
+        ServePack(host, "latitude-5450.zip");
         var preset = TestPresets.Simple();
         preset.Drivers.Packs.Add(new DriverPackReference { Manufacturer = "Dell", Model = "Latitude 5450" });
         var path = _directory.File("preset.ntlike.json");

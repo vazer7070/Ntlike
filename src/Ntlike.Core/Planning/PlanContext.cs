@@ -333,7 +333,7 @@ public sealed class PlanContext
     {
         try
         {
-            return Secrets.Resolve(secret, purpose);
+            return Secrets.Resolve(secret, purpose, path);
         }
         catch (SecretResolutionException ex)
         {

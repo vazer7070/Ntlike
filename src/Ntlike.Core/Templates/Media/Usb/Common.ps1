@@ -39,7 +39,7 @@ function Get-NtlikeUsbDisk {
 function Assert-NtlikeUsbLetters {
     # Les volumes créés doivent toujours être ceux de la clé.
     param([Parameter(Mandatory = $true)]$State)
-    $disk = Get-NtlikeUsbDisk
+    $disk = Get-NtlikePreparedUsbDisk
     foreach ($letter in @($State.boot, $State.data)) {
         if (-not $letter) { continue }
         $partition = Get-Partition -DriveLetter $letter -ErrorAction SilentlyContinue
@@ -138,8 +138,19 @@ function Set-NtlikeUsbMark {
 function Test-NtlikeUsbSameContent($Disk) {
     $id = Get-NtlikeUsbId $Disk
     if ($id -eq $NtlId -or -not $id) { return $true }
+    return (Test-NtlikeUsbMark $Disk)
+}
+
+function Test-NtlikeUsbMark($Disk) {
     $mark = Get-NtlikeUsbMark
-    return [System.IO.File]::Exists($mark) -and [System.IO.File]::ReadAllText($mark) -eq ($NtlPath + '|' + $id)
+    return [System.IO.File]::Exists($mark) -and [System.IO.File]::ReadAllText($mark) -eq ($NtlPath + '|' + (Get-NtlikeUsbId $Disk))
+}
+
+function Get-NtlikePreparedUsbDisk {
+    # Après diskpart, exiger la signature enregistrée à la préparation, même si les lettres sont restées les mêmes.
+    $disk = Get-NtlikeUsbDisk
+    if (-not (Test-NtlikeUsbMark $disk)) { throw "Le disque $NtlNumber ne correspond pas à la clé préparée : actualisez la liste des disques." }
+    return $disk
 }
 
 function Invoke-NtlikeUsbDiskpart([string[]]$Lines) {
@@ -155,7 +166,7 @@ function Clear-NtlikeUsbDisk([string[]]$Lines) {
     if ($code -eq 0) { return }
     Write-Host "diskpart : code $code, nouvel essai."
     Start-Sleep -Seconds 5
-    Assert-NtlikeUsbErasable (Get-NtlikeUsbDisk)
+    Assert-NtlikeUsbErasable (Get-NtlikeUsbDisk) -Chosen
     $code = Invoke-NtlikeUsbDiskpart $Lines
     if ($code -ne 0) { throw "La clé n'a pas pu être préparée (diskpart, code $code)." }
 }
@@ -179,6 +190,11 @@ function Open-NtlikeUsbDevice([bool]$Write) {
 function Get-NtlikeUsbRound([long]$Length) {
     # Un disque se lit et s'écrit par secteurs entiers : 4096 convient à tous.
     return [long]([math]::Ceiling($Length / 4096) * 4096)
+}
+
+function Assert-NtlikeUsbImageSize([long]$Length) {
+    if ($Length -eq 0) { throw "Image vide : $NtlSource" }
+    if ((Get-NtlikeUsbRound $Length) -gt $NtlSize) { throw ('Pas assez de place : {0} nécessaires, {1} utilisables.' -f (Format-NtlikeUsbSize $Length), (Format-NtlikeUsbSize $NtlSize)) }
 }
 
 function Read-NtlikeUsbBlock($Stream, [byte[]]$Buffer, [int]$Count) {

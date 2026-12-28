@@ -50,6 +50,12 @@ public sealed record FogSshSettings(string Host, int Port, string UserName)
     /// <summary>Libellé du mot de passe, pour une saisie.</summary>
     public string Purpose { get; init; } = "Mot de passe SSH du serveur FOG";
 
+    /// <summary>Chemin du mot de passe dans le preset.</summary>
+    public string PasswordPath { get; init; } = "deployment.fog.ssh.password";
+
+    /// <summary>Mot de passe dont une commande aura besoin ; aucun avec une clé.</summary>
+    internal IReadOnlyList<HostedSecret> Secrets(ISecretResolver resolver) => KeyFile is null ? HostedSecret.Of(PasswordPath, Purpose, Password, resolver) : [];
+
     /// <summary>Paramètres du preset ; l'hôte vient de l'adresse de FOG s'il n'est pas donné. Null s'il manque un hôte ou un compte.</summary>
     public static FogSshSettings? FromPreset(FogOptions fog)
     {
@@ -61,7 +67,7 @@ public sealed record FogSshSettings(string Host, int Port, string UserName)
     public static FogSshSettings? ForImages(FogOptions fog)
     {
         ArgumentNullException.ThrowIfNull(fog);
-        return fog.Capture.Ssh is { Enabled: true } own ? From(fog, own) is { } node ? node with { Purpose = "Mot de passe SSH du nœud de stockage FOG" } : null
+        return fog.Capture.Ssh is { Enabled: true } own ? From(fog, own) is { } node ? node with { Purpose = "Mot de passe SSH du nœud de stockage FOG", PasswordPath = "deployment.fog.capture.ssh.password" } : null
             : fog.Ssh.Enabled ? FromPreset(fog) : null;
     }
 

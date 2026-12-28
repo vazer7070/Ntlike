@@ -121,14 +121,15 @@ public static class MediaPlanner
 
         var isoPath = resolution.Path!;
         var mediaRoot = WinPath.TrimTrailingSeparator(WinPath.Normalize(context.MediaRoot));
-        if (WinPath.IsUnder(isoPath, mediaRoot))
+        var outputPath = WinPath.ComparisonPath(isoPath);
+        if (WinPath.IsUnder(outputPath, WinPath.ComparisonPath(mediaRoot)))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.OutputInsideMedia,
                 "L'ISO serait créé dans le support lui-même : choisissez un autre dossier.", "output.isoPath", detail: $"ISO : {isoPath}. Support : {mediaRoot}.");
             return [];
         }
 
-        if (context.SourceKind == SourceKind.Iso && WinPath.EqualsPath(isoPath, context.Request.SourcePath.Trim()))
+        if (context.SourceKind == SourceKind.Iso && WinPath.EqualsPath(outputPath, WinPath.ComparisonPath(context.Request.SourcePath.Trim())))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.OutputIsSource,
                 "L'ISO créé remplacerait l'ISO source : choisissez un autre nom.", "output.isoPath", detail: $"Fichier : {isoPath}.");
@@ -246,7 +247,7 @@ public static class MediaPlanner
             return;
         }
 
-        if (WinPath.IsUnder(iso, media))
+        if (WinPath.IsUnder(WinPath.ComparisonPath(iso), WinPath.ComparisonPath(media)))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.IsoInsideWorkspaceMedia,
                 $"L'ISO source est dans le dossier que son contenu remplacera : déplacez-le.",
@@ -299,7 +300,9 @@ public static class MediaPlanner
             return;
         }
 
-        if (WinPath.EqualsPath(source, media))
+        var sourcePath = WinPath.ComparisonPath(source);
+        var mediaPath = WinPath.ComparisonPath(media);
+        if (WinPath.EqualsPath(sourcePath, mediaPath))
         {
             context.AddIssue(IssueSeverity.Info, MediaIssues.SourceIsWorkspaceMedia,
                 "La source est déjà dans l'espace de travail : elle est utilisée sur place.",
@@ -308,7 +311,7 @@ public static class MediaPlanner
             return;
         }
 
-        if (WinPath.IsUnder(source, media) || WinPath.IsUnder(media, source))
+        if (WinPath.IsUnder(sourcePath, mediaPath) || WinPath.IsUnder(mediaPath, sourcePath))
         {
             context.AddIssue(IssueSeverity.Error, MediaIssues.SourceOverlapsWorkspace,
                 "Le dossier de support et l'espace de travail se recouvrent : la copie est impossible.",
@@ -531,7 +534,7 @@ public static class MediaPlanner
             ("BootMode", c.BootMode.ToString()),
             ("BiosBootFile", c.BiosBootFile),
             ("UefiBootFile", c.UefiBootFile),
-            ("Arguments", OscdimgCommandLine.Build(mediaRoot, isoPath, label, c)),
+            ("Arguments", OscdimgCommandLine.BuildPrefix(mediaRoot, label, c.BiosBootFile, c.UefiBootFile)),
             ("Notes", c.Notes))).ToList();
         var mode = settings.Mode == IsoBootMode.BiosAndUefi ? "BIOS et UEFI" : "UEFI";
         var tool = oscdimg is null ? "IMAPI2" : "oscdimg";
@@ -554,6 +557,7 @@ public static class MediaPlanner
                     "CreateIso.ps1",
                     ("NtlMedia", mediaRoot),
                     ("NtlIsoPath", isoPath),
+                    ("NtlSourceIso", context.SourceKind == SourceKind.Iso ? context.Request.SourcePath.Trim() : string.Empty),
                     ("NtlOscdimg", oscdimg ?? string.Empty),
                     ("NtlLabel", label),
                     ("NtlImapiLabel", imapiLabel),

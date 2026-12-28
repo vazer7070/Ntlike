@@ -93,7 +93,7 @@ public sealed class InMemoryPlanInputs : IPlanInputs
 
     public bool DirectoryExists(string path)
     {
-        var prefix = WinPath.TrimTrailingSeparator(WinPath.Normalize(path)) + @"\";
+        var prefix = WinPath.DirectoryPrefix(path);
         return _files.Keys.Any(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -109,7 +109,7 @@ public sealed class InMemoryPlanInputs : IPlanInputs
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {
-        var prefix = WinPath.TrimTrailingSeparator(WinPath.Normalize(directory)) + @"\";
+        var prefix = WinPath.DirectoryPrefix(directory);
         return _files.Keys
             .Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Where(k => recurse || k.IndexOf('\\', prefix.Length) < 0)
