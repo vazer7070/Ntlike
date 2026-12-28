@@ -12,6 +12,7 @@ using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
+using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Commands.Secret;
 using Ntlike.Cli.Reports;
 using Ntlike.Cli.Tests.TestSupport;
@@ -103,6 +104,7 @@ public partial class DocumentationTests
         [typeof(DriverPackJson)] = "drivers packs search",
         [typeof(DriverCatalogJson)] = "drivers packs search",
         [typeof(DriverPackGetJson)] = "drivers packs get",
+        [typeof(BuildJson)] = "report list",
         [typeof(UpdateJson)] = "updates list",
         [typeof(WdsStatusJson)] = "wds status",
         [typeof(WdsBootProgramJson)] = "wds status",

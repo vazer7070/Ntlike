@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -69,7 +68,7 @@ public static class BuildReportHtml
         var (a, b) = (Name(comparison.A), Name(comparison.B));
         var page = new Page($"{a} / {b}");
         page.Line($"<header><h1>{Text(a)}<br>{Text(b)}</h1><p class=\"state\">{(comparison.IsSame ? "Identiques" : "Différentes")}</p></header>");
-        page.Table("Constructions", ["", "", a, b], Rows(comparison.Results).Select(r => r[1..]));
+        page.Table("Constructions", ["", a, b, ""], Rows(comparison.Results).Select(r => r[1..]));
         page.Details("Demandes", Counts(comparison.Entries), ["", "Élément", a, b, ""], Rows(comparison.Entries), isOpen: true);
         foreach (var image in comparison.Images)
         {
@@ -136,7 +135,11 @@ public static class BuildReportHtml
     private static string Counts(IEnumerable<ReportDifference> differences) => Counts(differences.Select(d => d.Status));
 
     private static string Counts(IEnumerable<ReportStatus> statuses) =>
-        string.Join(", ", statuses.GroupBy(s => s).OrderBy(g => g.Key).Select(g => $"{g.Count().ToString(CultureInfo.InvariantCulture)} {ReportText.Status(g.Key)}{(g.Count() > 1 && g.Key is ReportStatus.Removed or ReportStatus.Added or ReportStatus.Changed or ReportStatus.Refused && g.Count() > 1 ? "s" : string.Empty)}"));
+        string.Join(", ", statuses.GroupBy(s => s).OrderBy(g => g.Key).Select(g => $"{g.Count().ToString(CultureInfo.InvariantCulture)} {Words(g.Key, g.Count())}"));
+
+    /// <summary>« 3 retirés », « 2 échecs », « 2 non faits ».</summary>
+    private static string Words(ReportStatus status, int count) =>
+        count < 2 || status is ReportStatus.Info ? ReportText.Status(status) : status is ReportStatus.Kept ? "gardés (protection)" : ReportText.Status(status) + "s";
 
     private static string Badge(ReportStatus status) =>
         $"<span class=\"{(status is ReportStatus.Failed or ReportStatus.Refused ? "bad" : Attention.Contains(status) ? "warn" : "ok")}\">{Text(ReportText.Status(status))}</span>";
@@ -150,7 +153,7 @@ public static class BuildReportHtml
     };
 
     private static string Log(string log) => log.StartsWith("../", StringComparison.Ordinal)
-        ? $"<a href=\"{WebUtility.HtmlEncode(string.Join('/', log.Split('/').Select(p => p == ".." ? p : Uri.EscapeDataString(p))))}\">{Text(log.Split('/')[^1])}</a>"
+        ? $"<a href=\"{Encode(string.Join('/', log.Split('/').Select(p => p == ".." ? p : Uri.EscapeDataString(p))))}\">{Text(log.Split('/')[^1])}</a>"
         : Text(log);
 
     private static string Hash(string? hash) => hash is null ? string.Empty : $"<code>{Text(hash)}</code>";
@@ -159,7 +162,11 @@ public static class BuildReportHtml
 
     private static string Duration(double seconds) => ActionText.Duration(TimeSpan.FromSeconds(seconds));
 
-    private static string Text(string? text) => WebUtility.HtmlEncode(text ?? string.Empty).ReplaceLineEndings("<br>");
+    private static string Text(string? text) => Encode(text ?? string.Empty).ReplaceLineEndings("<br>");
+
+    /// <summary>Les accents restent lisibles dans le fichier (UTF-8).</summary>
+    private static string Encode(string text) =>
+        new StringBuilder(text).Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").ToString();
 
     private sealed class Page
     {
@@ -177,6 +184,7 @@ public static class BuildReportHtml
             table{border-collapse:collapse;width:100%}
             th{text-align:left;font-weight:600;font-size:.8rem;color:#57606a}
             th,td{padding:.28rem .7rem .28rem 0;border-bottom:1px solid #e6e9ed;vertical-align:top;overflow-wrap:anywhere}
+            th,td:first-child{overflow-wrap:normal}
             code{font:.82rem Consolas,ui-monospace,monospace}
             details{border-top:1px solid #d5dae1;padding:.5rem 0}details:last-of-type{border-bottom:1px solid #d5dae1}
             summary{cursor:pointer;font-weight:600}summary span{font-weight:400;color:#57606a;margin-left:.6rem}

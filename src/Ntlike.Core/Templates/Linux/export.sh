@@ -211,6 +211,7 @@ ntl_step() {
                 line=${line##* }
                 if [ -t 1 ] && [ "$line" != "$shown" ]; then printf '\r  %3s %%\r' "${line%%.*}"; shown=$line; fi
                 continue ;;
+            '##ntlike report '*) ;;
             '##ntlike warning '*) printf 'AVERTISSEMENT : %s\n' "${line#\#\#ntlike warning }" >&2 ;;
             *)
                 if [ -n "$line" ]; then printf '  %s\n' "$line"; fi

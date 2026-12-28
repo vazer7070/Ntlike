@@ -23,7 +23,7 @@ public sealed class LiveMediaTests
             l.Files.Write.Add(new() { Path = "/etc/motd", Content = "Bonjour" });
         });
 
-        Assert.Equal(["linux-open", "linux-mount", "files", "build-identity", "linux-pack", "linux-media", "linux-iso", "linux-check", "linux-close"], Names(plan));
+        Assert.Equal(["linux-open", "linux-mount", "files", "linux-pack", "linux-media", "linux-iso", "linux-check", "linux-close"], Names(plan));
         var pack = Script(plan, "linux-pack");
         Assert.Contains("ntl_pack_layer sys-ubuntu-server same", pack);
         Assert.Contains($"ntl_casper_place sys-ubuntu-server \"$SOURCE\" 'casper/{Server}' 'casper/{Server}.ntlike'", pack);

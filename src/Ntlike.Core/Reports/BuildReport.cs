@@ -153,7 +153,7 @@ public sealed partial record BuildReport
 
         var isBack = entry.Section == ReportSections.Features
             ? content.Features.TryGetValue(entry.Name, out var state) && state == "activée"
-            : new[] { content.Apps, content.Capabilities, content.Packages, content.SystemApps }.Any(c => c.ContainsKey(entry.Name) || (entry.Name.IndexOf('_') is > 0 and var cut && c.ContainsKey(entry.Name[..cut])));
+            : new[] { content.Apps, content.Capabilities, content.Packages, content.SystemApps, content.Services, content.Tasks }.Any(c => c.ContainsKey(entry.Name) || (entry.Name.IndexOf('_') is > 0 and var cut && c.ContainsKey(entry.Name[..cut])));
         return isBack ? entry with { Status = ReportStatus.Returned } : entry;
     }
 

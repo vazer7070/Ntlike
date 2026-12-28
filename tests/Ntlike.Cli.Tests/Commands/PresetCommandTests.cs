@@ -190,6 +190,7 @@ public sealed class PresetCommandTests : IDisposable
         preset.PostSetup.Software.Add(new SoftwareItem { Name = "Outil FOG", PackageId = "outil", Kind = SoftwareKind.Winget, Phase = PostSetupPhase.FirstLogon, Snapin = SoftwareSnapin.Only });
         preset.Media.RemovePaths.Add("support");
         preset.Output.VirtualDisk.Enabled = true;
+        preset.Build.ResumePoint = ResumePointKind.Commit;
         preset.Deployment.Fog.Registration.Enabled = true;
         preset.Deployment.Pxe.Enabled = true;
 

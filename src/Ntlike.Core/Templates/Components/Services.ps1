@@ -1,4 +1,5 @@
 # Services et pilotes de service : clé supprimée de chaque ControlSet de l'image.
+$NtlSection = 'services'
 $set = New-NtlPatternSet -Patterns $patterns
 $roots = @([Ntlike.Offline.Registry]::SubKeys($system) | Where-Object { $_ -match '^ControlSet\d{3}$' } | ForEach-Object { $system + '\' + $_ + '\Services' })
 $names = @($roots | ForEach-Object { [Ntlike.Offline.Registry]::SubKeys($_) } | Sort-Object -Unique)

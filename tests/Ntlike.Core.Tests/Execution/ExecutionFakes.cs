@@ -136,6 +136,12 @@ public sealed class InMemoryFileSystem : IFileSystem
         AddDirectory(path);
     }
 
+    public void WriteDurable(string path, string content)
+    {
+        AddDirectory(WinPath.GetDirectoryName(path)!);
+        WriteAllText(path, content, TextFileEncoding.Utf8);
+    }
+
     public void WriteAllText(string path, string content, TextFileEncoding encoding)
     {
         var key = Key(path);

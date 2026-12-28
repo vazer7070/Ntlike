@@ -13,10 +13,12 @@
 - Une annulation demandée pendant un montage est retenue jusqu'à la fin de l'opération.
 - La reprise part de l'étape choisie dans la liste. Une étape faite dans une image montée est ramenée au montage, car l'image
   a été démontée à la fin de l'exécution.
+- Une construction interrompue est en haut de la page, avec « Reprendre », « Abandonner » et son journal. La reprise ne pose de question
+  que si des étapes finies sont à refaire ou si quelque chose a changé ; « Appliquer » demande d'abord de l'abandonner.
+- L'onglet des constructions réunit celles de l'espace de travail (journal et rapport sur le disque) et les simulations de la session.
 - Le script exporté d'un plan avec des erreurs se lance avec `-AllowPlanErrors`, ajouté à la commande affichée.
 
 ## Limites
 
-- La reprise garde le plan de l'exécution : les modifications faites depuis dans le preset n'en font pas partie.
-- La reprise n'est possible que tant que NTLike reste ouvert ; ensuite, `-StartAtStep` du script exporté.
+- « Reprendre » d'une construction interrompue rouvre son preset et sa source. Un preset jamais enregistré doit être ouvert avant.
 - Les fichiers produits sont cherchés à l'endroit prévu par le preset ; ils ne sont pas relus.

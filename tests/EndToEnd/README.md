@@ -8,6 +8,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Invoke-FullTest.ps1` | Enchaîne toutes les étapes et affiche le bilan. |
 | `New-TestInputs.ps1` | Prépare le dossier du preset : pilotes, installateurs, logo, associations, dossier `$OEM$`, tous les réglages sans risque du catalogue. |
 | `Test-Image.ps1` | Monte l'ISO produite en lecture seule et vérifie applications, capacités, fonctionnalités, pilotes, fichiers, chaque valeur de registre, services, WinRE et boot.wim. |
+| `Test-Resume.ps1` | Coupe deux fois une construction (pendant les suppressions, puis pendant une commande DISM), la reprend et compare l'image avec celle d'une construction d'une traite ; mesure aussi l'inventaire. |
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Snapins.ps1` | Installe des snapins produits sur la machine d'essai, comme le client FOG : 32 bits, compte SYSTEM. |
 | `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. Le disque virtuel produit démarre ensuite sans réseau : la première session doit s'ouvrir quand même. |

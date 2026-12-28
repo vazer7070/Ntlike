@@ -161,7 +161,7 @@ public sealed class BuildCommandTests : IDisposable
         Assert.Contains("en échec", result.Output);
         Assert.Contains("NTL-EXEC-004", result.Output);
         Assert.Contains("Reprise :", result.Output);
-        Assert.Contains("--start-at", result.Output);
+        Assert.Contains("--resume", result.Output);
         Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("/Discard", StringComparison.Ordinal));
     }
 

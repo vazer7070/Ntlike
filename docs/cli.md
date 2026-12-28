@@ -10,6 +10,7 @@ administrateur. Le reste, images Linux comprises, fonctionne sur tout système.
 - [Options communes](#options-communes)
 - [Presets](#presets)
 - [Construction](#construction)
+- [Rapports](#rapports)
 - [Système Linux](#système-linux)
 - [Catalogues](#catalogues)
 - [Fichier de réponses](#fichier-de-réponses)
@@ -73,6 +74,10 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`plan`](#ntlike-plan) | Affiche le plan d'un preset, sans rien exécuter. | tous |
 | [`build`](#ntlike-build) | Construit l'image décrite par un preset. | Windows, administrateur ; tous avec `--what-if` ou pour une image Linux |
 | [`export-script`](#ntlike-export-script) | Exporte le plan d'un preset en script autonome, PowerShell ou bash. | tous |
+| [`report list`](#ntlike-report-list) | Liste les constructions d'un espace de travail. | tous |
+| [`report show`](#ntlike-report-show) | Affiche un rapport : demandé, fait, échecs, fichiers produits. | tous |
+| [`report compare`](#ntlike-report-compare) | Compare deux constructions. | tous |
+| [`report delete`](#ntlike-report-delete) | Efface le journal et le rapport d'une construction ; les images restent. | tous |
 | [`linux status`](#ntlike-linux-status) | Affiche l'état du système Linux des constructions. | tous |
 | [`linux install`](#ntlike-linux-install) | Installe ce qui manque : WSL, la distribution NTLike, les programmes. | tous ; administrateur pour WSL |
 | [`linux repair`](#ntlike-linux-repair) | Refait la distribution NTLike, ou réinstalle les programmes. | tous |
@@ -143,7 +148,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`image unmount`](#ntlike-image-unmount) | Démonte une image, avec (`--commit`) ou sans (`--discard`) ses modifications. | Windows, administrateur |
 | [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
 | [`image remount`](#ntlike-image-remount) | Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage). | Windows, administrateur |
-| [`image cleanup`](#ntlike-image-cleanup) | Supprime les points de montage orphelins ou endommagés. | Windows, administrateur |
+| [`image cleanup`](#ntlike-image-cleanup) | Abandonne la construction interrompue et supprime les points de montage orphelins ou endommagés. | Windows, administrateur ; tous pour une construction Linux |
 | [`iso create`](#ntlike-iso-create) | Crée un ISO Windows amorçable. | Windows, administrateur ; tous avec `--what-if` |
 | [`usb list`](#ntlike-usb-list) | Liste les clés USB et les cartes SD. | Windows |
 | [`usb create`](#ntlike-usb-create) | Crée une clé USB amorçable. | Windows, administrateur |
@@ -195,8 +200,7 @@ avec `--resolve-secrets`. Un secret à demander dans une session non interactive
 ### Interruption
 
 Un premier Ctrl+C arrête l'action en cours et exécute les retours arrière (code 130). Un second arrête aussitôt : une image
-peut rester montée ; voyez `ntlike image mounted`, `ntlike image unmount --dir <DOSSIER> --discard` et
-`ntlike image cleanup`.
+peut rester montée. `ntlike build … --resume` continue la construction, `ntlike image cleanup` l'abandonne.
 
 ### Utilisation hors Windows
 
@@ -451,7 +455,8 @@ secrets. `details` n'est présent qu'avec `--commands`.
 ### `ntlike build`
 
 Construit l'image, après confirmation. Après un échec, les images sont démontées sans enregistrer et la commande de reprise
-est affichée. Une seule construction à la fois par ordinateur (code 9).
+est affichée. Une seule construction à la fois par ordinateur (code 9). Si l'espace de travail contient une construction
+interrompue (programme fermé, coupure de courant), la commande est refusée (code 2) sans `--resume` ni `--restart`.
 
 | Option | Description |
 |---|---|
@@ -459,6 +464,8 @@ est affichée. Une seule construction à la fois par ordinateur (code 9).
 | `--continue-on-error` | Poursuit après une étape en échec (code de sortie 7). |
 | `--keep-temp` | Conserve les scripts temporaires. |
 | `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `--restart` | Abandonne la construction interrompue de l'espace de travail et recommence. |
+| `--resume` | Continue la construction arrêtée de l'espace de travail. |
 | `--resume-in-open-scopes` | Avec `--start-at` : l'image est toujours montée. |
 | `--start-at <ETAPE>` | Reprend à cette étape (identifiant affiché par `ntlike plan`). |
 | `--strict` | Refuse de construire avec des avertissements. |
@@ -471,10 +478,13 @@ est affichée. Une seule construction à la fois par ordinateur (code 9).
 ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\Win11-perso.iso
 ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --what-if
 ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --yes --log D:\Journaux\build.log
+ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\Win11-perso.iso --resume
 ```
 
-Entre l'échec et la reprise, ne changez ni le preset ni la source. `--resume-in-open-scopes` sert après un arrêt brutal, si
-l'image est restée montée.
+`--resume` refait le plan, le compare à la construction arrêtée, contrôle la source, les images montées et les ruches, puis
+repart de la première étape à faire. Si le preset, un de ses fichiers ou l'image montée a changé, il repart avant ce changement
+et dit combien d'étapes finies sont refaites. Un secret changé n'est pas détecté. Le journal et le rapport de chaque
+construction sont dans le dossier `Constructions` de l'espace de travail.
 
 ### `ntlike export-script`
 
@@ -542,6 +552,83 @@ demandé (un fichier calculé à partir d'un autre, par exemple) arrête l'expor
 Le script `.ps1` a les mêmes options (`-Secrets`, `-Map`, `-Workspace`, `-Work`, `-Preset`, `-Ntlike`) et lance `ntlike.exe` depuis Windows.
 
 Le script demande PowerShell 7 (`pwsh`) si le preset a des commandes libres.
+
+## Rapports
+
+Chaque construction écrit un rapport à côté du premier fichier produit : `<preset>.rapport.html`, à lire ou à imprimer, et
+`<preset>.rapport.json`. L'option `build.report` du preset l'arrête.
+
+### `ntlike report list`
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike report list
+ntlike report list --workspace D:\NTLike --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `id`, `preset`, `date` | Identifiant (le même que dans l'image), preset et dernière activité. |
+| `state` | `running` (en cours ou interrompue), `succeeded`, `completedWithErrors`, `failed`, `cancelled` ou `abandoned`. |
+| `seconds`, `finishedSteps`, `steps` | Durée, étapes finies et nombre d'étapes. |
+| `outputs`, `report` | Fichiers produits et rapport HTML. |
+
+### `ntlike report show`
+
+Sans argument, la dernière construction.
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON : le contenu de `<preset>.rapport.json`. |
+
+```powershell
+ntlike report show
+ntlike report show D:\ISO\Poste.rapport.json --json
+```
+
+Format 1 de `<preset>.rapport.json` ; une propriété ajoutée ne change pas ce numéro.
+
+| Contenu du fichier | Sens |
+|---|---|
+| `format` | Version du format. |
+| `id`, `preset`, `system`, `version` | Identifiant, preset, `windows` ou `linux`, version de NTLike. |
+| `state`, `error`, `started`, `ended`, `seconds` | Résultat, raison d'un échec, dates et temps passé. |
+| `resumed`, `savedSeconds` | Nombre de reprises ; temps épargné par les étapes gardées et winre.wim. |
+| `source`, `outputs` | Fichiers : `label`, `name`, `bytes`, `sha256`. |
+| `editions`, `logs` | Éditions ou systèmes ; journaux texte. |
+| `sections` | `id`, `title` et `entries` : `section`, `status`, `name`, `detail`, `image`, `stepId`. |
+| `sections[].entries[].status` | `done`, `removed`, `added`, `changed`, `kept` (gardé par une protection), `returned` (retiré puis revenu), `notFound`, `refused` (`detail` dit pourquoi), `failed`, `notRun` ou `info`. |
+| `images` | Une par édition : `name`, `bytesBefore`, `bytesAfter`, `differences` (`kind`, `status`, `name`, `before`, `after`) et `content`, son inventaire à la fermeture. |
+| `steps` | `number`, `title`, `image`, `state` (`succeeded`, `warnings`, `failed`, `notRun`…), `seconds`, `error`, `warnings`. |
+
+### `ntlike report compare`
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <FICHIER>` | Page HTML à écrire. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON : `isSame`, `results`, `entries`, `images`. |
+
+```powershell
+ntlike report compare avant.rapport.json apres.rapport.json
+ntlike report compare 20261228-143012-3F2A91 20261229-091500-B81D07 -o differences.html
+```
+
+### `ntlike report delete`
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike report delete 20261228-143012-3F2A91 --yes
+```
 
 ## Système Linux
 
@@ -1969,8 +2056,16 @@ ntlike image remount --dir C:\Montage
 
 ### `ntlike image cleanup`
 
+Démonte sans enregistrer les images de la construction interrompue, ferme ses ruches ou sa session Linux et efface ses
+fichiers temporaires, puis supprime les points de montage orphelins.
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail dont la construction interrompue est abandonnée. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+
 ```powershell
 ntlike image cleanup
+ntlike image cleanup --workspace D:\NTLike
 ```
 
 ## ISO

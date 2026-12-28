@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -23,26 +25,34 @@ public sealed partial record ImageSnapshot(string Image)
     public long? Bytes { get; init; }
 
     /// <summary>Applications provisionnées : nom, version.</summary>
+    [JsonConverter(typeof(NamesConverter))]
     public SortedDictionary<string, string> Apps { get; init; } = Names();
 
     /// <summary>Capacités installées.</summary>
+    [JsonConverter(typeof(NamesConverter))]
     public SortedDictionary<string, string> Capabilities { get; init; } = Names();
 
     /// <summary>Fonctionnalités : nom, état.</summary>
+    [JsonConverter(typeof(NamesConverter))]
     public SortedDictionary<string, string> Features { get; init; } = Names();
 
     /// <summary>Paquets installés : identité, numéro KB ou version.</summary>
+    [JsonConverter(typeof(NamesConverter))]
     public SortedDictionary<string, string> Packages { get; init; } = Names();
 
     /// <summary>Pilotes : fichier .inf et version, éditeur.</summary>
+    [JsonConverter(typeof(NamesConverter))]
     public SortedDictionary<string, string> Drivers { get; init; } = Names();
 
     /// <summary>Services : nom, démarrage.</summary>
+    [JsonConverter(typeof(NamesConverter))]
     public SortedDictionary<string, string> Services { get; init; } = Names();
 
     /// <summary>Tâches planifiées : chemin, état.</summary>
+    [JsonConverter(typeof(NamesConverter))]
     public SortedDictionary<string, string> Tasks { get; init; } = Names();
 
+    [JsonConverter(typeof(NamesConverter))]
     public SortedDictionary<string, string> SystemApps { get; init; } = Names();
 
     /// <summary>Parties non lues, et pourquoi.</summary>
@@ -123,6 +133,39 @@ public sealed partial record ImageSnapshot(string Image)
     };
 
     private static SortedDictionary<string, string> Names() => new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Les noms d'une image gardent leur casse, et se comparent sans elle une fois relus.</summary>
+    private sealed class NamesConverter : JsonConverter<SortedDictionary<string, string>>
+    {
+        public override SortedDictionary<string, string> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var names = Names();
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                throw new JsonException("Objet attendu.");
+            }
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = reader.GetString()!;
+                reader.Read();
+                names[name] = reader.GetString() ?? string.Empty;
+            }
+
+            return names;
+        }
+
+        public override void Write(Utf8JsonWriter writer, SortedDictionary<string, string> value, JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            foreach (var (name, detail) in value)
+            {
+                writer.WriteString(name, detail);
+            }
+
+            writer.WriteEndObject();
+        }
+    }
 
     [GeneratedRegex(@"KB\d{6,8}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Kb();

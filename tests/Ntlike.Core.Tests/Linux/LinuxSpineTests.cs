@@ -84,7 +84,7 @@ public sealed class LinuxSpineTests(ITestOutputHelper output) : IDisposable
         var plan = Plan(Preset(), Casper);
 
         Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
-        Assert.Equal(["linux-open", "linux-mount", "packages-remove", "files", "packages-remove-last", "build-identity", "linux-pack", "linux-media", "linux-iso", "linux-check", "linux-close"], plan.Steps.Select(Name));
+        Assert.Equal(["linux-open", "linux-mount", "packages-remove", "files", "build-identity", "packages-remove-last", "linux-pack", "linux-media", "linux-iso", "linux-check", "linux-close"], plan.Steps.Select(Name));
         Assert.Equal("linux", plan.Steps[0].OpensScope!.ScopeId);
         Assert.Equal("linux", plan.Steps[^1].ClosesScope!.ScopeId);
         output.WriteLine(PlanTextRenderer.Render(plan));

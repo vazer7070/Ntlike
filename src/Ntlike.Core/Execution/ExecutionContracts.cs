@@ -123,7 +123,7 @@ public interface IFileSystem
     VolumeSpace? GetVolumeSpace(string path) => null;
 
     /// <summary>
-    /// Écrit un texte UTF-8 d'un seul coup et jusqu'au disque : une coupure laisse l'ancien contenu ou le nouveau, jamais une moitié.
+    /// Écrit un texte UTF-8 d'un seul coup et jusqu'au disque : une coupure laisse l'ancien contenu ou le nouveau, jamais une moitié. Le dossier est créé.
     /// </summary>
     void WriteDurable(string path, string content) => WriteAllText(path, content, TextFileEncoding.Utf8);
 

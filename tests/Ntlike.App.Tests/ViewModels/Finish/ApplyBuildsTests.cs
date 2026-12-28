@@ -1,0 +1,214 @@
+using System.Text.Json.Nodes;
+using Ntlike.App.Services.Finish;
+using Ntlike.App.Tests.ViewModels.Integrate;
+using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.App.Tests.ViewModels.Finish;
+
+/// <summary>Page « Appliquer » : construction interrompue, constructions terminées, rapports.</summary>
+public class ApplyBuildsTests
+{
+    [Fact]
+    public void Interrupted_build_is_offered_and_resumed_where_it_stopped() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        Assert.False(page.HasInterrupted);
+        Interrupt(host);
+
+        await page.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(page.HasInterrupted);
+        Assert.StartsWith("Construction interrompue le ", page.InterruptedText, StringComparison.Ordinal);
+        Assert.Empty(page.Builds);
+        host.Runner.Commands.Clear();
+        host.Dialogs.Messages.Clear();
+
+        await page.ResumeBuildCommand.ExecuteAsync(null);
+
+        Assert.True(page.Run?.Result?.Success, string.Join('\n', host.Dialogs.Messages) + page.Run?.Error);
+        Assert.True(host.Dialogs.Messages.Count == 0, string.Join('\n', host.Dialogs.Messages));
+        Assert.Equal(RunStepStatus.Skipped, page.Run!.Steps[0].Status);
+        await WaitAsync(() => !page.HasInterrupted && page.Builds.Count == 1);
+        Assert.Equal((PlanRunState.Succeeded, true), (page.Builds[0].State, page.Builds[0].Report is not null));
+    });
+
+    [Fact]
+    public void Resume_says_what_changed_before_doing_it_again() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        Interrupt(host);
+        host.Session.Preset.Components.RemoveAppx.Add("Microsoft.ZuneMusic*");
+        await page.RefreshCommand.ExecuteAsync(null);
+        var runs = page.History.Count;
+        host.Dialogs.Messages.Clear();
+        host.Dialogs.ConfirmAnswer = false;
+
+        await page.ResumeBuildCommand.ExecuteAsync(null);
+
+        var (kind, _, message) = Assert.Single(host.Dialogs.Messages);
+        Assert.Equal("confirm", kind);
+        Assert.StartsWith("Reprendre à l'étape ", message, StringComparison.Ordinal);
+        Assert.Contains("• ", message, StringComparison.Ordinal);
+        Assert.Equal(runs, page.History.Count);
+        Assert.True(page.HasInterrupted);
+    });
+
+    [Fact]
+    public void A_new_build_abandons_the_interrupted_one_after_a_question() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        Interrupt(host);
+        host.Dialogs.Messages.Clear();
+        host.Dialogs.ConfirmAnswer = false;
+        var run = page.Run;
+
+        await page.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Same(run, page.Run);
+        Assert.Contains("Construction interrompue le", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
+
+        host.Dialogs.ConfirmAnswer = true;
+        await page.ApplyCommand.ExecuteAsync(null);
+
+        Assert.True(page.Run!.Result!.Success);
+        await WaitAsync(() => page.Builds.Count == 2);
+        Assert.Equal([BuildState.Succeeded, BuildState.Abandoned], page.Builds.Select(b => b.Journal!.State));
+    });
+
+    [Fact]
+    public void Abandon_unmounts_and_leaves_the_build_in_the_list() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        Interrupt(host);
+        await page.RefreshCommand.ExecuteAsync(null);
+
+        await page.AbandonBuildCommand.ExecuteAsync(null);
+
+        Assert.False(page.HasInterrupted);
+        Assert.Equal("Abandonnée", Assert.Single(page.Builds).StateText);
+        Assert.DoesNotContain(host.Dialogs.Messages, m => m.Kind == "error");
+    });
+
+    [Fact]
+    public void Result_shows_figures_and_opens_its_report() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        host.Dism.Appx.Add(new AppxPackageInfo { DisplayName = "Microsoft.BingNews", PackageName = "Microsoft.BingNews_1_x64" });
+        var page = await BuildAsync(host);
+
+        await WaitAsync(() => page.ResultFigures is not null && page.Builds.Count == 1);
+        // L'application, demandée au retrait, est toujours là : DISM n'est ici qu'une doublure.
+        Assert.Contains("1 revenu", page.ResultFigures, StringComparison.Ordinal);
+        page.OpenReportCommand.Execute(page.Run!.Result!.ReportFile);
+        Assert.EndsWith(".html", Assert.Single(host.Shell.Opened), StringComparison.Ordinal);
+
+        // Une simulation n'a ni journal ni rapport, mais reste dans la liste de la session.
+        await page.SimulateCommand.ExecuteAsync(null);
+        await WaitAsync(() => page.Builds.Count == 2);
+        Assert.Null(page.ResultFigures);
+        Assert.Null(page.Builds.Single(b => b.Journal is null).Report);
+
+        await page.DeleteBuildCommand.ExecuteAsync(page.Builds.Single(b => b.Journal is not null));
+        Assert.Null(Assert.Single(page.Builds).Journal);
+        Assert.DoesNotContain(host.Files.Files.Keys, f => f.Contains(@"\Constructions\", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void Build_options_are_written_in_the_preset() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = host.Get<ApplyViewModel>();
+        await page.OnActivatedAsync();
+        Assert.Equal((true, true, true, ResumePointKind.None), (page.WritesReport, page.TakesInventory, page.SignsImage, page.ResumePoint));
+        Assert.False(host.Session.IsDirty);
+
+        (page.WritesReport, page.TakesInventory, page.SignsImage, page.ResumePoint) = (false, false, false, ResumePointKind.Copy);
+
+        var build = host.Session.Preset.Build;
+        Assert.Equal((false, false, false, ResumePointKind.Copy), (build.Report, build.Inventory, build.ImageIdentity, build.ResumePoint));
+        Assert.True(host.Session.IsDirty);
+
+        host.Session.LoadPreset(new Preset { Name = "Autre" }, null);
+        Assert.Equal((true, ResumePointKind.None), (page.WritesReport, page.ResumePoint));
+    });
+
+    [Fact]
+    public void Figures_count_what_the_report_says()
+    {
+        var report = new BuildReport
+        {
+            Id = "x",
+            Images = [new ReportImage("Windows 11 Pro") { BytesBefore = 16L << 30, BytesAfter = 12L << 30 }],
+            Sections =
+            [
+                new ReportSection("components", "Composants", [new("components", ReportStatus.Removed, "A"), new("components", ReportStatus.Removed, "B"), new("components", ReportStatus.Returned, "C")]),
+                new ReportSection("drivers", "Pilotes", [new("drivers", ReportStatus.Added, "D")]),
+            ],
+        };
+
+        var text = ApplyViewModel.Figures(report);
+
+        Assert.Contains("16 Go → 12 Go", text, StringComparison.Ordinal);
+        Assert.EndsWith("2 retirés, 1 ajouté, 1 revenu", text, StringComparison.Ordinal);
+        Assert.Null(ApplyViewModel.Figures(new BuildReport { Id = "vide" }));
+    }
+
+    private static FinishHost Ready()
+    {
+        var host = new FinishHost();
+        var preset = new Preset { Name = "Poste standard" };
+        preset.Components.RemoveAppx.Add("Microsoft.BingNews*");
+        host.Session.LoadPreset(preset, null);
+        host.OpenSource(@"D:\ISO\Win11.iso", 2);
+        return host;
+    }
+
+    private static async Task<ApplyViewModel> BuildAsync(FinishHost host)
+    {
+        var page = host.Get<ApplyViewModel>();
+        await page.OnActivatedAsync();
+        await page.ApplyCommand.ExecuteAsync(null);
+        Assert.True(page.Run?.Result?.Success, string.Join('\n', host.Dialogs.Messages) + page.Run?.Error);
+        return page;
+    }
+
+    /// <summary>Rend au journal l'état que laisse un programme tué avant de monter l'image.</summary>
+    private static void Interrupt(FinishHost host)
+    {
+        var path = host.Files.Files.Keys.Single(f => f.EndsWith(@"\journal.json", StringComparison.OrdinalIgnoreCase));
+        var journal = JsonNode.Parse(host.Files.Files[path])!;
+        journal["state"] = "running";
+        journal["processId"] = int.MaxValue;
+        foreach (var step in journal["steps"]!.AsArray().SkipWhile(s => !((string)s!["id"]!).Contains(":mount:", StringComparison.Ordinal)))
+        {
+            step!["state"] = "pending";
+        }
+
+        // Copiée par une étape finie.
+        var image = WinPath.Combine(new WorkspaceLayout((string)journal["workspace"]!).MediaDirectory, "sources", "install.wim");
+        host.Files.AddFile(image, "x");
+        host.Dism.Images[image] = [new WimImageInfo { Index = 2, Name = "Windows 11 Professionnel" }];
+
+        host.Files.Files[path] = journal.ToJsonString();
+    }
+
+    private static async Task WaitAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 1000 && !condition(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition());
+    }
+}

@@ -20,12 +20,14 @@ public sealed partial class ApplyViewModel
     // Options de la construction (preset)
     // ---------------------------------------------------------------------------------------------------------------
 
-    public static IReadOnlyList<Choice<ResumePointKind>> ResumePoints { get; } = Choices.ForEnum<ResumePointKind>(k => k switch
+    public static IReadOnlyList<Choice<ResumePointKind>> ResumePointChoices { get; } = Choices.ForEnum<ResumePointKind>(k => k switch
     {
         ResumePointKind.Commit => "Image enregistrée après les mises à jour",
         ResumePointKind.Copy => "Image enregistrée et copiée",
         _ => "Aucun",
     });
+
+    public IReadOnlyList<Choice<ResumePointKind>> ResumePoints => ResumePointChoices;
 
     public bool WritesReport
     {
@@ -238,7 +240,7 @@ public sealed partial class ApplyViewModel
             lines.Add("La source a déjà été modifiée : la construction repart de cet état.");
         }
 
-        var step = $"Reprendre à l'étape {resume.NextStep + 1} sur {plan.Steps.Count} : {masker.Apply(plan.Steps[Math.Min(resume.NextStep, plan.Steps.Count - 1)].Title)} ?";
+        var step = resume.IsComplete ? "Terminer la construction ?" : $"Reprendre à l'étape {resume.NextStep + 1} sur {plan.Steps.Count} : {masker.Apply(plan.Steps[Math.Min(resume.NextStep, plan.Steps.Count - 1)].Title)} ?";
         return lines.Count == 0 || _dialogs.Confirm(title, step + "\n" + string.Join("\n", lines), isDanger: resume.KeepsModifiedSource);
 
         static string ChangeText(ResumeChangeKind kind) => kind switch
@@ -280,6 +282,7 @@ public sealed partial class ApplyViewModel
             if (row?.Journal is { } journal && _dialogs.Confirm(title, $"Effacer le journal et le rapport de « {journal.Preset} » ?\nLes images produites restent.", isDanger: true))
             {
                 await Task.Run(() => _build.Journals.Delete(journal));
+                History.Where(h => h.LogFile is { } log && journal.Logs.Contains(log)).ToList().ForEach(h => History.Remove(h));
                 await RefreshBuildsAsync();
             }
         });

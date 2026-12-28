@@ -42,6 +42,9 @@ public sealed class BuildResume
     /// <summary>Première étape à faire (index).</summary>
     public int NextStep => Math.Max(0, Journal.NextStep);
 
+    /// <summary>Toutes les étapes étaient finies : il ne reste qu'à écrire le rapport.</summary>
+    public bool IsComplete => Journal.NextStep < 0;
+
     /// <summary>Étapes gardées.</summary>
     public int KeptSteps => Journal.Steps.Count(s => s.IsFinished);
 

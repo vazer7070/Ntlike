@@ -6,6 +6,7 @@ using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -202,7 +203,8 @@ public static class RegistryPlanner
                 PlanPhase.Registry,
                 hives,
                 body,
-                scope: null),
+                scope: null,
+                batch.Report),
         ];
     }
 
@@ -399,7 +401,8 @@ public static class RegistryPlanner
         PlanPhase phase,
         IEnumerable<OfflineHiveKind> hives,
         IEnumerable<PlanAction> body,
-        string? scope)
+        string? scope,
+        IReadOnlyList<ReportEntry>? report = null)
     {
         var ordered = hives.Distinct().Order().ToList();
         var actions = new List<PlanAction>();
@@ -423,6 +426,7 @@ public static class RegistryPlanner
             TargetLabel = target.Label,
             Actions = actions,
             Finally = cleanup,
+            Report = report ?? [],
         };
     }
 
@@ -531,6 +535,7 @@ public static class RegistryPlanner
             if (batch.Add(resolution.Operations, path, comment: $"Réglage {entry.Id}") > 0)
             {
                 any = true;
+                batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Changed, entry.Name));
             }
 
             if (entry.HasOnlinePart)
@@ -638,6 +643,7 @@ public static class RegistryPlanner
             if (batch.Add(result.Operations, path, forwardSlashIsSeparator: false, comment: $"Fichier {name}") > 0)
             {
                 any = true;
+                batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Added, name));
             }
         }
 
@@ -653,6 +659,11 @@ public static class RegistryPlanner
             if (operations[i] is { } operation && batch.Add([operation], $"registry.operations[{i}]") > 0)
             {
                 any = true;
+                var isRemoval = operation.Kind is RegistryOperationKind.DeleteKey or RegistryOperationKind.DeleteValue;
+                batch.Report.Add(new ReportEntry(
+                    ReportSections.Settings,
+                    isRemoval ? ReportStatus.Removed : ReportStatus.Changed,
+                    operation.Kind == RegistryOperationKind.DeleteKey || string.IsNullOrEmpty(operation.Name) ? operation.Key : $"{operation.Key} : {operation.Name}"));
             }
         }
 
@@ -741,6 +752,7 @@ public static class RegistryPlanner
             if (batch.Add(BuildServiceOperations(name, change.StartMode), path, comment: $"Service {name} : {ModeLabel(change.StartMode)}") > 0)
             {
                 any = true;
+                batch.Report.Add(new ReportEntry(ReportSections.Services, ReportStatus.Changed, name) { Detail = ModeLabel(change.StartMode) });
             }
         }
 
@@ -756,7 +768,13 @@ public static class RegistryPlanner
         }
 
         var operations = BuildOemOperations(oem);
-        return operations.Count > 0 && batch.Add(operations, "settings.oem", comment: "Informations OEM") > 0;
+        if (operations.Count == 0 || batch.Add(operations, "settings.oem", comment: "Informations OEM") == 0)
+        {
+            return false;
+        }
+
+        batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Changed, "Informations OEM"));
+        return true;
     }
 
     private static bool HasByteOrderMark(byte[] bytes) =>
@@ -805,6 +823,9 @@ public static class RegistryPlanner
         public List<RegistryOperation> UserClasses { get; } = new();
 
         public SortedSet<OfflineHiveKind> Hives { get; } = new();
+
+        /// <summary>Lignes du rapport de construction.</summary>
+        public List<ReportEntry> Report { get; } = new();
 
         /// <summary>Valide et traduit des opérations « en ligne » ; retourne le nombre d'opérations retenues.</summary>
         public int Add(IEnumerable<RegistryOperation> operations, string path, bool forwardSlashIsSeparator = true, string? comment = null)

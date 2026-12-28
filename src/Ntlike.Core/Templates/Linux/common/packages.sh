@@ -35,7 +35,7 @@ ntl_packages_remove() {
     ntl_packages_table >"$work/table"
     ntl_packages_effect "$work/table" <"$work/request" >"$work/effect"
     ntl_values absent "$work/effect" >"$work/absent"
-    while IFS= read -r name; do ntl_warn "Paquet absent : $name"; done <"$work/absent"
+    while IFS= read -r name; do ntl_warn "Paquet absent : $name"; ntl_report components notFound "$name"; done <"$work/absent"
     # shellcheck disable=SC2086
     ntl_lines $NTL_BASE_PACKAGES >"$work/base"
     if ntl_reaches_base "$work/effect" "$work/base"; then
@@ -123,14 +123,29 @@ ntl_postpone_base() {
     cp -- "$work/now" "$work/request"
 }
 
+# ntl_removal_report EFFET [TABLE] : une ligne du rapport par paquet ; ceux que TABLE contient encore ont été refusés par le gestionnaire.
+ntl_removal_report() {
+    ntl_awk -F '\t' '
+        BEGIN { detail["asked"] = detail["alone"] = ""; detail["dependent"] = "dépendant d\47un paquet retiré"; detail["unused"] = "devenu inutile" }
+        FILENAME == ARGV[2] { here[$1] = 1; next }
+        $1 in detail { effect[++n] = $2; kind[n] = $1 }
+        END {
+            for (i = 1; i <= n; i++) {
+                status = kind[i] != "alone" && effect[i] in here ? "refused" : "removed"
+                printf "##ntlike report {\"section\":\"components\",\"status\":\"%s\",\"name\":\"%s\"%s}\n", status, effect[i], detail[kind[i]] == "" ? "" : ",\"detail\":\"" detail[kind[i]] "\""
+            }
+        }' "$@"
+}
+
 # Retire la liste de DOSSIER/effect, sans solveur : le gestionnaire pourrait refuser ou installer un remplaçant.
 ntl_apply_effect() {
-    local work=$1 kind label text list=() alone=() idle=()
+    local work=$1 kind label text report list=() alone=() idle=()
     for kind in 'asked Demandés' 'dependent Dépendants' 'unused Inutiles' 'alone Seuls'; do
         label=${kind#* } kind=${kind%% *}
         text=$(ntl_values "$kind" "$work/effect" | tr '\n' ' ')
         [ -z "$text" ] || printf '%s : %s\n' "$label" "$text"
     done
+    report=$(ntl_removal_report "$work/effect")
     mapfile -t list < <(ntl_awk -F '\t' '$1 == "asked" || $1 == "dependent" || $1 == "unused" { print $2 }' "$work/effect")
     mapfile -t alone < <(ntl_values alone "$work/effect")
     [ $((${#list[@]} + ${#alone[@]})) -gt 0 ] || return 0
@@ -139,9 +154,9 @@ ntl_apply_effect() {
     if [ "${#list[@]}" -gt 0 ]; then "ntl_remove_$(ntl_backend)" "${list[@]}"; fi
     if [ "${#alone[@]}" -gt 0 ]; then "ntl_empty_$(ntl_backend)" "${alone[@]}"; fi
     # Un retrait des outils eux-mêmes ne laisse plus de quoi vérifier la suite.
-    ntl_has awk grep sort comm cat || return 0
+    if ! ntl_has awk grep sort comm cat || ! ntl_packages_table >"$work/table" 2>/dev/null; then printf '%s\n' "$report"; return 0; fi
     ntl_links_clean
-    ntl_packages_table >"$work/table" 2>/dev/null || return 0
+    ntl_removal_report "$work/effect" "$work/table"
     ntl_packages_effect "$work/table" </dev/null >"$work/after"
     # Le métapaquet du noyau aussi : apt l'emporterait au prochain nettoyage, et le noyau n'aurait plus de mises à jour.
     mapfile -t idle < <(

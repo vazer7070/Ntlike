@@ -69,7 +69,7 @@ public sealed record ReportComparison(BuildReport A, BuildReport B, IReadOnlyLis
         .Where(s => s.Id.Equals(section, StringComparison.OrdinalIgnoreCase))
         .SelectMany(s => s.Entries)
         .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-        .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(e => ReportText.Status(e.Status)).Distinct()), StringComparer.OrdinalIgnoreCase);
+        .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(e => ReportText.Status(e.Status) + (e.Detail is null ? string.Empty : " : " + e.Detail)).Distinct()), StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Comparaison de deux inventaires.</summary>

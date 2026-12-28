@@ -132,6 +132,7 @@ pas pu être ouverte alors que le plan continue).
 | `NTL-EXEC-006` | `CompletedWithErrors` | Plan terminé, étapes facultatives (ou poursuivies) en échec. | 2 |
 | `NTL-EXEC-007` | `AlreadyRunning` | Autre exécution en cours sur cet ordinateur (`ExecutionOptions.LockFile`). | 3 |
 | `NTL-EXEC-008` | `ChecksFailed` | Problème trouvé avant la première étape : rien n'a été modifié. | — |
+| `NTL-EXEC-009` | `InterruptedBuild` | L'espace de travail contient une construction interrompue : reprendre ou abandonner (code de sortie 2 de `ntlike build`). | — |
 
 Pour l'interface en ligne de commande, reprendre les mêmes codes de sortie que le script (0 succès, 1 arrêt ou annulation,
 2 terminé avec échecs, 3 refus) donne un comportement identique quel que soit le mode d'exécution.
@@ -421,9 +422,9 @@ commande par élément à partir du modèle `DismPatternMatcher.RemoveArguments`
 | Type / membre | Rôle |
 |---|---|
 | `PlanExecutor(runner, fileSystem, dism, tools?, registry?)` | Exécuteur ; `ExecuteAsync(plan, options?, observer?, token)` exécute ou simule un plan et renvoie un `ExecutionResult` (jamais d'exception pour un échec du plan). |
-| `ExecutionOptions` | `WhatIf`, `ContinueOnError`, `LogFile`, `StartAtStepId`, `AllowPlanWithErrors`, `ResumeInOpenScopes`, `SensitiveValues`, `KeepTemporaryFiles`. |
+| `ExecutionOptions` | `WhatIf`, `ContinueOnError`, `LogFile`, `StartAtStepId`, `AllowPlanWithErrors`, `ResumeInOpenScopes`, `SensitiveValues`, `KeepTemporaryFiles`, `Journal`, `Resume`. |
 | `ExecutionResult`, `StepResult`, `StepOutcome` | Résultat global et par étape (voir 1.3). |
-| `ExecutionErrorCodes` | Codes `NTL-EXEC-001` à `008`. |
+| `ExecutionErrorCodes` | Codes `NTL-EXEC-001` à `009`. |
 | `IExecutionObserver`, `NullExecutionObserver` | Événements d'exécution (voir 1.5). |
 | `ProcessRunner` (`IProcessRunner`) | Processus réels ; `DefaultOutputEncoding`, `OutputEncoding`, constructeur avec `Encoding`. |
 | `ProcessRequest`, `ProcessResult` | Demande (programme, arguments quotés, dossier, délai, environnement, nature de la sortie) et résultat (code, sorties, durée, `TimedOut`). |
@@ -537,3 +538,30 @@ Les tests qui exigent Windows, DISM ou les droits d'administrateur sont ignorés
   supprimé après usage. Le Base64 n'est pas un chiffrement.
 - `WriteSensitiveContentFiles` et `RecordingSecretResolver` manipulent des secrets en clair (fichiers, mémoire) : limiter
   leur durée de vie.
+
+## 10. Journal, reprise et rapport
+
+`<espace de travail>\Constructions\<identifiant>\` contient `journal.json` (et `journal.precedent.json`, la version d'avant), les
+inventaires, le point de reprise et le rapport.
+
+- **Journal** (`BuildJournal`, `BuildJournals`) : écrit avant et après chaque étape, par remplacement atomique, disque synchronisé.
+  Avant de noter la fin d'une étape, le volume est synchronisé : une étape « finie » l'est sur le disque.
+- **Empreinte d'une étape** (`StepFingerprint`) : commandes, scripts, fichiers et opérations de registre. Un contenu sensible n'y entre
+  pas, même haché : la reprise ne voit donc pas qu'un mot de passe a changé. Une nouvelle `HostedAction` donne dans `Definition` ce qui
+  change son effet, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée.
+- **Reprise** (`BuildResume.AnalyzeAsync`) : le plan est refait à la date de la construction (`PlanDate`), comparé étape par étape, puis
+  confronté aux fichiers sources et à `dism /Get-MountedWimInfo`. L'image montée est gardée si elle est intacte (ou remontable) et si
+  l'étape coupée peut être recommencée sur place : fichiers, registre, `reg`, enregistrement. Sinon, l'image est démontée sans
+  enregistrer et refaite depuis le montage, ou depuis le point de reprise. Une image perdue pendant son enregistrement n'est pas crue :
+  copie du point de reprise, ou tout depuis la source.
+- **Linux** : la session (boucles, montages) meurt avec le programme ; ses étapes sont refaites depuis la source.
+- **Processus** : les commandes lancées par NTLike meurent avec lui (`ChildProcesses`, objet « job » de Windows), sinon DISM écrirait
+  encore dans l'image pendant la reprise.
+- **Rapport** (`BuildReport.From`) : fait des lignes des étapes. Trois façons d'en donner : `IHostedActionContext.Contribute`, une ligne
+  `##ntlike report {json}` sur la sortie d'un script, ou `PlanStep.Report` pour ce que le planificateur sait déjà. Les scripts de
+  `Templates/Components` passent par `Write-NtlReport`, muet dans un script exporté. Sans rien de tout cela, `StepReport` donne le titre
+  de l'étape.
+- **Comptes** : un chemin sous `Users` ou `home` perd le nom du compte dans le rapport (`BuildReport.Anonymous`) ; le journal le garde.
+
+Limites : `--start-at` ne regarde pas le journal ; une construction dont le preset n'était pas enregistré ne se reprend que si le même
+preset est ouvert.

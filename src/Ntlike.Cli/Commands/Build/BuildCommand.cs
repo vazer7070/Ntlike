@@ -95,7 +95,7 @@ internal sealed class BuildCommand(
             }
 
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
-            stopped = await FindStoppedAsync(settings, HostPaths.Workspace(settings.Workspace, preset, host.IsWindows), cancellationToken).ConfigureAwait(false);
+            stopped = await FindStoppedAsync(settings, HostPaths.Workspace(settings.Workspace, preset, host.IsWindows), preset.Name, cancellationToken).ConfigureAwait(false);
         }
 
         // Une reprise garde les fichiers de la construction interrompue : le plan doit rester le même.
@@ -209,11 +209,16 @@ internal sealed class BuildCommand(
     }
 
     /// <summary>Construction que <c>--resume</c> continue ; sans choix, refuse d'en commencer une autre par-dessus les images d'une construction interrompue.</summary>
-    private async Task<BuildJournal?> FindStoppedAsync(Settings settings, string workspace, CancellationToken cancellationToken)
+    private async Task<BuildJournal?> FindStoppedAsync(Settings settings, string workspace, string preset, CancellationToken cancellationToken)
     {
         if (settings.Resume)
         {
-            return runner.Journals.Resumable(workspace) ?? throw new CliException(ExitCodes.InvalidArguments, $"Aucune construction à reprendre dans {workspace}.");
+            var stopped = runner.Journals.Resumable(workspace) ?? throw new CliException(ExitCodes.InvalidArguments, $"Aucune construction à reprendre dans {workspace}.");
+
+            // Un preset renommé ou déplacé est le même ; avec un autre nom et un autre fichier, c'est une autre image qui sortirait.
+            return string.Equals(stopped.Preset, preset, StringComparison.Ordinal) || WinPath.EqualsPath(stopped.PresetFile, HostPaths.ToAbsolute(settings.PresetPath))
+                ? stopped
+                : throw new CliException(ExitCodes.InvalidArguments, $"La construction à reprendre est celle du preset « {stopped.Preset} ».", stopped.PresetFile);
         }
 
         if (runner.Journals.Interrupted(workspace) is not { } interrupted || settings.StartAt is not null)
@@ -253,7 +258,13 @@ internal sealed class BuildCommand(
             console.WriteWarning("la source a déjà été modifiée par la construction : elle repart de cet état.");
         }
 
-        console.WriteMarkupLine($"[bold]Reprise à l'étape {resume.NextStep + 1} sur {plan.Steps.Count}[/] : {masker.Apply(plan.Steps[Math.Min(resume.NextStep, plan.Steps.Count - 1)].Title)}");
+        if (resume.IsComplete)
+        {
+            console.WriteMarkupLine($"[bold]Toutes les étapes étaient finies.[/]");
+            return;
+        }
+
+        console.WriteMarkupLine($"[bold]Reprise à l'étape {resume.NextStep + 1} sur {plan.Steps.Count}[/] : {masker.Apply(plan.Steps[resume.NextStep].Title)}");
 
         static string ChangeLabel(ResumeChangeKind kind) => kind switch
         {

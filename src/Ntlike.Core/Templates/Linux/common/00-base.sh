@@ -25,6 +25,11 @@ ntl_system
 
 ntl_progress() { printf '##ntlike progress %s\n' "$1"; }
 ntl_warn() { printf '##ntlike warning %s\n' "$*"; }
+# ntl_report SECTION ÉTAT NOM : ligne du rapport de construction (ReportEntry).
+ntl_report() {
+    local name=${3//\\/\\\\}
+    printf '##ntlike report {"section":"%s","status":"%s","name":"%s"}\n' "$1" "$2" "${name//\"/\\\"}"
+}
 ntl_fail() { printf '%s\n' "$*" >&2; exit 1; }
 
 # ntl_vendor FICHIER : à appeler avant de changer un fichier d'/etc. openSUSE garde les siens dans /usr/etc, et celui d'/etc les remplace en
