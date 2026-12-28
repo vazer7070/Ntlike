@@ -162,6 +162,9 @@ ntlike fog task list --preset poste.ntlike.json
 ```
 
 - Tous les postes d'un groupe doivent avoir une image, sinon FOG refuse la tâche.
+- FOG n'accepte une image de tâche que pour un groupe. Celle qui est choisie pour un poste devient donc la sienne dans FOG, avant la tâche ; la
+  confirmation l'annonce, et elle le reste si la tâche échoue. Une tâche déjà active sur le poste empêche ce changement.
+- Une capture remplace l'image nommée dans la confirmation.
 - Un multicast envoie à tous la même image, celle de l'hôte au plus petit numéro.
 - Les dates sont à l'heure du serveur FOG.
 

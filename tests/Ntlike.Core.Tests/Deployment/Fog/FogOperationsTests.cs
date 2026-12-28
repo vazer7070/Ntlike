@@ -40,6 +40,92 @@ public sealed class FogOperationsTests : IDisposable
         Assert.False(body.ContainsKey("conflicts"));
     }
 
+    /// <summary>FOG ignore l'image d'une tâche d'hôte : elle doit d'abord devenir celle de l'hôte.</summary>
+    [Theory]
+    [InlineData(FogTaskTypes.Deploy, false)]
+    [InlineData(FogTaskTypes.Capture, false)]
+    [InlineData(FogTaskTypes.Deploy, true)]
+    public async Task ChosenImage_BecomesTheOneOfTheHost_BeforeItsTask(int type, bool planned)
+    {
+        HostWithChosenImage();
+        _fake.OnJson(HttpMethod.Put, "host/7", """{"id":7,"imageID":4}""");
+        _fake.OnJson(HttpMethod.Post, "host/7/task", """{"tasks":[{"id":41}]}""", HttpStatusCode.Created);
+        _fake.OnJson(HttpMethod.Get, "task/41", """{"id":41,"imageID":4}""");
+        _fake.OnJson(HttpMethod.Post, "scheduledtask", """{"id":9,"imageID":4}""", HttpStatusCode.Created);
+
+        await _client.LaunchTaskAsync(FogTaskTarget.Host(7), new FogTaskOptions { TaskTypeId = type, ImageId = 4 }, planned ? FogTaskSchedule.Cron("0 22 * * 1") : null);
+
+        Assert.Equal(["PUT host/7", planned ? "POST scheduledtask" : "POST host/7/task"], Writes());
+        Assert.Equal("""{"imageID":4}""", Assert.Single(_fake.To(HttpMethod.Put, "host/7")).Body);
+    }
+
+    [Theory]
+    [InlineData("""{"data":[{"id":40,"hostID":7,"stateID":3}]}""", """{"id":4,"isEnabled":true}""", false)]
+    [InlineData("""{"data":[{"id":40,"hostID":7,"stateID":3}]}""", """{"id":4,"isEnabled":true}""", true)]
+    [InlineData("""{"data":[]}""", """{"id":4,"isEnabled":false}""", false)]
+    public async Task ChosenImage_IsNotWrittenWhenTheTaskIsRefused(string active, string image, bool planned)
+    {
+        HostWithChosenImage(active, image);
+
+        await Assert.ThrowsAsync<FogPreconditionException>(() => _client.LaunchTaskAsync(
+            FogTaskTarget.Host(7), new FogTaskOptions { TaskTypeId = FogTaskTypes.Deploy, ImageId = 4 }, planned ? FogTaskSchedule.Cron("0 22 * * 1") : null));
+
+        Assert.Empty(Writes());
+    }
+
+    [Fact]
+    public async Task ChosenImage_NotConfirmedByFog_CreatesNoTask()
+    {
+        HostWithChosenImage();
+        _fake.OnJson(HttpMethod.Put, "host/7", """{"id":7,"imageID":3}""");
+
+        var error = await Assert.ThrowsAsync<FogApiException>(() => _client.LaunchTaskAsync(
+            FogTaskTarget.Host(7), new FogTaskOptions { TaskTypeId = FogTaskTypes.Capture, ImageId = 4 }));
+
+        Assert.Contains("pas confirmé l'image", error.Message, StringComparison.Ordinal);
+        Assert.Equal(["PUT host/7"], Writes());
+    }
+
+    [Fact]
+    public async Task TaskWithAnotherImage_IsCancelled()
+    {
+        HostWithChosenImage(host: """{"id":7,"name":"PC-7","imageID":4}""");
+        _fake.OnJson(HttpMethod.Post, "host/7/task", """{"tasks":[{"id":41}]}""", HttpStatusCode.Created);
+        _fake.OnJson(HttpMethod.Get, "task/41", """{"id":41,"imageID":3}""");
+        _fake.On(HttpMethod.Delete, "task/41/cancel", _ => new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        var error = await Assert.ThrowsAsync<FogApiException>(() => _client.LaunchTaskAsync(
+            FogTaskTarget.Host(7), new FogTaskOptions { TaskTypeId = FogTaskTypes.Capture, ImageId = 4 }));
+
+        Assert.Contains("Elle est annulée", error.Message, StringComparison.Ordinal);
+        Assert.Equal(["POST host/7/task", "DELETE task/41/cancel"], Writes());
+    }
+
+    [Fact]
+    public async Task ChosenImage_ChangesNothingForATaskWithoutImage_AndGoesWithAGroupTask()
+    {
+        HostWithChosenImage();
+        _fake.OnJson(HttpMethod.Get, "group/5", """{"id":5,"hostcount":2}""");
+        _fake.OnJson(HttpMethod.Post, "host/7/task", """{"tasks":[{"id":41}]}""", HttpStatusCode.Created);
+        _fake.OnJson(HttpMethod.Post, "group/5/task", """{"tasks":[{"id":42},{"id":43}]}""", HttpStatusCode.Created);
+
+        await _client.LaunchTaskAsync(FogTaskTarget.Host(7), new FogTaskOptions { TaskTypeId = FogTaskTypes.HardwareInventory, ImageId = 4 });
+        await _client.LaunchTaskAsync(FogTaskTarget.Group(5), new FogTaskOptions { TaskTypeId = FogTaskTypes.Deploy, ImageId = 4 });
+
+        Assert.Equal(["POST host/7/task", "POST group/5/task"], Writes());
+        Assert.False(Body("host/7/task").ContainsKey("imageID"));
+        Assert.Equal(4, (int)Body("group/5/task")["imageID"]!);
+    }
+
+    private void HostWithChosenImage(string active = """{"data":[]}""", string image = """{"id":4,"isEnabled":true}""", string host = """{"id":7,"name":"PC-7","imageID":3}""")
+    {
+        _fake.OnJson(HttpMethod.Get, "host/7", host);
+        _fake.OnJson(HttpMethod.Get, "image/4", image);
+        _fake.OnJson(HttpMethod.Get, "task/current", active);
+    }
+
+    private IEnumerable<string> Writes() => _fake.Requests.Where(r => r.Method != HttpMethod.Get).Select(r => $"{r.Method} {r.Route}");
+
     [Fact]
     public async Task GroupTask_LeavesBusyHostsAside_OrReplacesTheirTask()
     {
@@ -116,7 +202,7 @@ public sealed class FogOperationsTests : IDisposable
     [InlineData("""{"id":9,"imageID":4}""")]
     public async Task ScheduledTask_RequiresAPositiveIdAndConsistentDetails(string reply)
     {
-        _fake.OnJson(HttpMethod.Get, "host/7", """{"id":7}""");
+        _fake.OnJson(HttpMethod.Get, "host/7", """{"id":7,"imageID":3}""");
         _fake.OnJson(HttpMethod.Get, "image/3", """{"id":3,"isEnabled":true}""");
         _fake.OnJson(HttpMethod.Post, "scheduledtask", reply, HttpStatusCode.Created);
 

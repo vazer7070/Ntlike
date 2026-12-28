@@ -268,7 +268,8 @@ internal sealed class FogTaskListCommand(IAnsiConsole console, ErrorConsole erro
         try
         {
             var hosts = await ReadAllAsync(q => client.ListHostsAsync(q, cancellationToken)).ConfigureAwait(false);
-            return hosts.Where(h => h.Id is not null && h.Name is not null).ToDictionary(h => h.Id!.Value, h => h.Name!);
+            // FOG liste deux fois un hôte à deux adresses principales.
+            return hosts.Where(h => h.Id is not null && h.Name is not null).DistinctBy(h => h.Id).ToDictionary(h => h.Id!.Value, h => h.Name!);
         }
         catch (FogApiException)
         {
@@ -384,7 +385,7 @@ internal static class FogTaskKinds
 internal abstract class FogTaskCreationSettings : FogTaskSettings
 {
     [CommandOption("--image <IMAGE>")]
-    [Description("Image à employer (nom ou numéro) ; par défaut celle de l'hôte.")]
+    [Description("Image à employer au lieu de celle de l'hôte (nom ou numéro) ; un hôte visé seul garde ensuite cette image.")]
     public string? Image { get; set; }
 
     [CommandOption("-n|--name <NOM>")]
@@ -538,13 +539,21 @@ internal abstract class FogTaskCreationCommand<TSettings>(IAnsiConsole console, 
 
         var schedule = settings.Schedule;
         var what = FogLabels.TaskType(options.TaskTypeId) + (snapin is null ? string.Empty : $" {snapin.Name}") + (schedule is null ? string.Empty : $", {schedule}");
-        var where = label + (usesImage && image?.Id is { } imageId ? $", image {FogLabels.Named(image.Name, imageId)}" : string.Empty);
+        var imageLabel = usesImage && image?.Id is { } imageId ? FogLabels.Named(image.Name, imageId) : null;
+        var changesHost = imageLabel is not null && host is not null && host.ImageId != image!.Id;
+        var where = label + (imageLabel is null ? string.Empty : $", image {imageLabel}")
+            + (changesHost && host!.HasImage ? $" au lieu de {FogLabels.Named(host.ImageName, host.ImageId!.Value)}" : string.Empty);
         if (!settings.Yes)
         {
             Prompts.WriteMarkupLine($"{where}");
+            if (changesHost)
+            {
+                Prompts.WriteWarning($"{imageLabel} devient l'image de l'hôte dans FOG.");
+            }
+
             if (FogTaskKinds.IsCapture(options.TaskTypeId))
             {
-                Prompts.WriteWarning($"le contenu de cette image sera remplacé par le disque de {name}.");
+                Prompts.WriteWarning($"le contenu de l'image {imageLabel} sera remplacé par le disque de {name}.");
             }
             else if (FogTaskTypes.ErasesDisk(options.TaskTypeId))
             {

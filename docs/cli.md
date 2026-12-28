@@ -1369,7 +1369,7 @@ Le disque de l'hôte **remplace** le contenu de son image au prochain démarrage
 |---|---|
 | `--at <DATE>` | Planifie la tâche (ex. "2026-12-24 22:00", heure de cet ordinateur). |
 | `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
-| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--image <IMAGE>` | Image à employer au lieu de celle de l'hôte (nom ou numéro) ; un hôte visé seul garde ensuite cette image. |
 | `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
 | `-n`, `--name <NOM>` | Nom de la tâche. |
 | `--no-wol` | N'allume pas le poste par le réseau. |
@@ -1391,7 +1391,7 @@ Le disque de l'hôte, ou de tous ceux du groupe, est **effacé** au prochain dé
 | `--at <DATE>` | Planifie la tâche (ex. "2026-12-24 22:00", heure de cet ordinateur). |
 | `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
 | `--group <GROUPE>` | Vise tous les hôtes d'un groupe (nom ou numéro). |
-| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--image <IMAGE>` | Image à employer au lieu de celle de l'hôte (nom ou numéro) ; un hôte visé seul garde ensuite cette image. |
 | `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
 | `-n`, `--name <NOM>` | Nom de la tâche. |
 | `--no-snapins` | Sans les snapins. |
@@ -1450,7 +1450,7 @@ Un numéro de type FOG est aussi accepté.
 | `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
 | `--debug` | Ouvre une console sur le poste avant l'exécution. |
 | `--group <GROUPE>` | Vise tous les hôtes d'un groupe (nom ou numéro). |
-| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--image <IMAGE>` | Image à employer au lieu de celle de l'hôte (nom ou numéro) ; un hôte visé seul garde ensuite cette image. |
 | `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
 | `-n`, `--name <NOM>` | Nom de la tâche. |
 | `--no-wol` | N'allume pas le poste par le réseau. |
