@@ -14,7 +14,7 @@ public sealed class AutoinstallWriterTests
     public void Default_installation_uses_the_whole_largest_disk()
     {
         var root = Yaml(LinuxSamples.UbuntuServer(), Account);
-        Assert.Equal("""{"layout":{"name":"direct","match":{"size":"largest"}}}""", root["storage"]!.ToJsonString());
+        Assert.Equal("""{"layout":{"name":"direct","match":{"size":"largest"}},"ntlike":{"disks":[["largest"]]}}""", root["storage"]!.ToJsonString());
         Assert.Equal("paul", (string?)root["identity"]!["username"]);
         Assert.StartsWith("$6$", (string?)root["identity"]!["password"]);
         Assert.Equal("reboot", (string?)root["shutdown"]);
@@ -115,7 +115,7 @@ public sealed class AutoinstallWriterTests
             o.Install.DiskPassphrase = Plain("phrase");
             o.Install.SwapMegabytes = 0;
         });
-        Assert.Equal("""{"layout":{"name":"lvm","match":{"serial":"SAMSUNG*"},"sizing-policy":"all","password":"phrase"},"swap":{"size":"0"}}""", root["storage"]!.ToJsonString());
+        Assert.Equal("""{"layout":{"name":"lvm","match":{"serial":"SAMSUNG*"},"sizing-policy":"all","password":"phrase"},"swap":{"size":"0"},"ntlike":{"disks":[["name","SAMSUNG*"]]}}""", root["storage"]!.ToJsonString());
     }
 
     [Fact]
@@ -212,6 +212,25 @@ public sealed class AutoinstallWriterTests
 
         // Une seule partition EFI est montée.
         Assert.Single(actions, a => (string?)a!["path"] == "/boot/efi");
+    }
+
+    /// <summary>Subiquity trie les disques par WWN et peut prendre la clé : le programme de NTLike trouve celui de la règle, un chemin exact reste tel quel.</summary>
+    [Theory]
+    [InlineData("first", "", true)]
+    [InlineData("/dev/sd*", "", true)]
+    [InlineData("/dev/disk/by-id/ata-X", "", true)]
+    [InlineData("/dev/sda", "", false)]
+    [InlineData("/dev/sda", "hdd", true)]
+    public void Disk_is_found_on_the_computer(string disk, string other, bool isFound)
+    {
+        void Set(LinuxOptions o) { Account(o); o.Install.Disk = disk; if (other.Length > 0) { o.Install.MoreDisks.Add(other); } }
+        var media = Content(LinuxSamples.UbuntuServer(), Set);
+        Assert.Equal(isFound, media.Files.Any(f => f.Path == "ntlike/storage.py"));
+        Assert.Equal(isFound, media.Files.Single(f => f.Path == "ntlike/auto.yaml").Content!.Contains("python3 /cdrom/ntlike/storage.py /autoinstall.yaml", StringComparison.Ordinal));
+
+        // Donné seul, le fichier porte le programme : l'image n'a rien de NTLike.
+        var alone = Alone(LinuxSamples.UbuntuServer(), Set);
+        Assert.Equal((isFound, false), (alone.Contains("def choose(", StringComparison.Ordinal), alone.Contains("/cdrom/ntlike/storage.py", StringComparison.Ordinal)));
     }
 
     [Fact]

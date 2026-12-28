@@ -434,13 +434,15 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
     private static void Commands(JsonObject root, LinuxAnswers answers)
     {
         var before = answers.Install.CommandsBefore.Where(c => !string.IsNullOrWhiteSpace(c)).ToList();
-        if (AutoinstallStorage.NeedsHelper(answers.Storage))
-        {
-            before.Add($"python3 {Cdrom}/storage.py /autoinstall.yaml");
-        }
-        else if (AutoinstallStorage.NeedsFirmware(answers))
+        if (AutoinstallStorage.NeedsFirmware(answers))
         {
             before.Add(AutoinstallStorage.FirmwareCommand);
+        }
+
+        if (AutoinstallStorage.NeedsHelper(answers.Storage))
+        {
+            // Un fichier donné seul porte le programme : l'image n'a rien de NTLike.
+            before.Add(answers.IsAlone ? $"python3 - /autoinstall.yaml <<'NTLIKE'\n{LinuxShell.Template("install/storage.py")}\nNTLIKE" : $"python3 {Cdrom}/storage.py /autoinstall.yaml");
         }
 
         List(root, "early-commands", before);

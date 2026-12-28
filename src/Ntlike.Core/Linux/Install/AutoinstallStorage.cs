@@ -6,7 +6,7 @@ namespace Ntlike.Core.Linux.Install;
 /// <summary>Clé <c>storage</c> d'un autoinstall : disposition toute faite de Subiquity, sinon liste d'actions de curtin.</summary>
 internal static class AutoinstallStorage
 {
-    /// <summary>Clé lue par <c>storage.py</c>, sur le poste : partitions existantes gardées ou reprises. Subiquity l'ignore.</summary>
+    /// <summary>Clé lue par <c>storage.py</c>, sur le poste : disques à trouver, partitions existantes gardées ou reprises. Subiquity l'ignore.</summary>
     internal const string HelperKey = "ntlike";
 
     /// <summary>
@@ -20,16 +20,40 @@ internal static class AutoinstallStorage
     /// Subiquity sait seul prendre une place libre, mais pas sur un disque dont les partitions de démarrage sont celles de l'autre micrologiciel ;
     /// il garde ZFS, qu'une liste d'actions ne sait pas décrire.
     /// </remarks>
-    public static bool NeedsHelper(LinuxStorage storage) => storage is { IsAsked: false, KeepsExisting: true } && !(storage.IsPlain && storage.Volumes.Any(v => v.FileSystem == "zfs"));
+    private static bool KeepsPartitions(LinuxStorage storage) => storage is { IsAsked: false, KeepsExisting: true } && !(storage.IsPlain && storage.Volumes.Any(v => v.FileSystem == "zfs"));
 
-    /// <summary>La place de GRUB dépend du micrologiciel du poste (<see cref="FirmwareCommand"/>) ; <c>storage.py</c> s'en charge aussi.</summary>
+    /// <summary>
+    /// <c>storage.py</c> trouve aussi les disques : Subiquity les trie par WWN et peut prendre le support d'installation. Un chemin exact lui suffit,
+    /// sauf un lien, qu'il ne suit pas.
+    /// </summary>
+    public static bool NeedsHelper(LinuxStorage storage) => !storage.IsAsked
+        && (KeepsPartitions(storage) || storage.Disks.Any(d => !d.IsExact || d.Value.StartsWith("/dev/disk/", StringComparison.Ordinal)));
+
+    /// <summary>La place de GRUB dépend du micrologiciel du poste (<see cref="FirmwareCommand"/>) ; <c>storage.py</c> s'en charge parmi des partitions gardées.</summary>
     public static bool NeedsFirmware(LinuxAnswers answers) => answers is { Storage: { IsAsked: false, IsPlain: false }, Install.Firmware: LinuxFirmware.Automatic }
-        && !UsesTpmLayout(answers) && !NeedsHelper(answers.Storage) && answers.Storage.Volumes.Any(v => v.Kind == LinuxVolumeKind.Efi);
+        && !UsesTpmLayout(answers) && !KeepsPartitions(answers.Storage) && answers.Storage.Volumes.Any(v => v.Kind == LinuxVolumeKind.Efi);
 
     /// <summary>Disque demandé pour le chargeur en BIOS, quand il est donné par son chemin.</summary>
     public static string? BootDevice(LinuxAnswers answers) => answers.Install.Bootloader?.Trim() is { Length: > 0 } device and not "none" ? device : null;
 
     public static JsonObject Write(LinuxAnswers answers)
+    {
+        var (storage, result) = (answers.Storage, Plan(answers));
+        if (NeedsHelper(storage))
+        {
+            var helper = new JsonObject { ["disks"] = new JsonArray([.. storage.Disks.Select(d => new JsonArray([.. LinuxDiskShell.Words(d).Select(w => JsonValue.Create(w))]))]) };
+            if (KeepsPartitions(storage))
+            {
+                helper["existing"] = true;
+            }
+
+            result[HelperKey] = helper;
+        }
+
+        return result;
+    }
+
+    private static JsonObject Plan(LinuxAnswers answers)
     {
         var storage = answers.Storage;
         var install = answers.Install;
@@ -38,7 +62,7 @@ internal static class AutoinstallStorage
             return new JsonObject { ["layout"] = new JsonObject { ["name"] = "hybrid", ["encrypted"] = true, ["match"] = Match(storage.Disks[0]) } };
         }
 
-        if (storage.IsPlain && !NeedsHelper(storage))
+        if (storage.IsPlain && !KeepsPartitions(storage))
         {
             var isLvm = storage.HasGroup && install.FileSystem != "zfs";
             var layout = new JsonObject { ["name"] = install.FileSystem == "zfs" ? "zfs" : isLvm ? "lvm" : "direct" };
@@ -84,11 +108,6 @@ internal static class AutoinstallStorage
             result["swap"] = new JsonObject { ["size"] = Size(swap) };
         }
 
-        if (NeedsHelper(storage))
-        {
-            result[HelperKey] = new JsonObject { ["existing"] = true };
-        }
-
         return result;
     }
 
@@ -96,6 +115,7 @@ internal static class AutoinstallStorage
     internal static bool UsesTpmLayout(LinuxAnswers answers) => answers.Install.Tpm && !answers.Storage.IsEncrypted && !answers.Storage.IsAsked
         && answers.Image.Variants.FirstOrDefault(v => v.Id == answers.Install.Variant || (answers.Install.Variant is null && v.IsDefault)) is { Alternates.Count: > 0 };
 
+    /// <summary>Ce que Subiquity comprend de la règle ; <c>storage.py</c> met à la place le chemin trouvé.</summary>
     private static JsonObject Match(LinuxDiskRule rule) => rule.Choice switch
     {
         LinuxDiskChoice.Smallest => new JsonObject { ["size"] = "smallest" },
@@ -272,7 +292,7 @@ internal static class AutoinstallStorage
         private void Format(string volume, LinuxVolume item)
         {
             var format = new JsonObject { ["type"] = "format", ["id"] = "format-" + volume, ["volume"] = volume, ["fstype"] = item.Kind == LinuxVolumeKind.Efi ? "fat32" : item.FileSystem };
-            if (item.Partition?.Label is { Length: > 0 } label)
+            if (item.Label is { } label)
             {
                 format["label"] = label;
             }

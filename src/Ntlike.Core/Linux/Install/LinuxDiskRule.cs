@@ -50,6 +50,9 @@ public sealed record LinuxDiskRule(LinuxDiskChoice Choice, string Value = "")
             : new LinuxDiskRule(LinuxDiskChoice.Name, value);
     }
 
+    /// <summary>Chemin d'un seul disque, laissé tel quel.</summary>
+    public bool IsExact => Choice == LinuxDiskChoice.Path && !Value.Contains('*', StringComparison.Ordinal);
+
     /// <summary>Motif du modèle ou du numéro de série : contient le texte s'il n'a pas de <c>*</c> ; une espace convient à tout caractère.</summary>
     public string Pattern => Choice != LinuxDiskChoice.Name ? Value : (Value.Contains('*', StringComparison.Ordinal) ? Value : $"*{Value}*").Replace(' ', '?');
 }

@@ -110,7 +110,7 @@ public sealed class PreseedWriterTests
         var text = Of(LinuxSamples.DebianInstaller(), o => { Account(o); o.Install.Disk = "/dev/sdb"; });
         Assert.Contains("d-i partman-auto/disk string /dev/sdb\n", text);
         Assert.DoesNotContain("partman/early_command", text);
-        Assert.Contains("d-i partman/early_command string a=$(for x in", Of(LinuxSamples.DebianInstaller(), Account));
+        Assert.Contains("d-i partman/early_command string n=", Of(LinuxSamples.DebianInstaller(), Account));
     }
 
     /// <summary>La commande qui choisit les disques, avec le sh de cet ordinateur et de faux disques.</summary>
@@ -261,7 +261,7 @@ public sealed class PreseedWriterTests
             ["list-devices"] = "printf '/dev/%s\\n' sda sdb sdc nvme0n1",
             ["udevadm"] = "case $5 in /dev/sda) echo ID_SERIAL=KINGSTON_SA400_1234 ;; *) echo ID_SERIAL=AUTRE ;; esac",
             ["debconf-set"] = "printf '%s=%s\\n' \"$1\" \"$2\"",
-            ["cat"] = "case $1 in *sda/size) echo 100 ;; *sdb/size) echo 900 ;; *sdc/size) echo 50 ;; *nvme0n1/size) echo 500 ;; *sda/*|*nvme0n1/*) echo 0 ;; *) echo 1 ;; esac",
+            ["cat"] = "case $1 in */ro) echo 0 ;; *sda/size) echo 100 ;; *sdb/size) echo 900 ;; *sdc/size) echo 50 ;; *nvme0n1/size) echo 500 ;; *sda/*|*nvme0n1/*) echo 0 ;; *) echo 1 ;; esac",
         };
         var folder = Directory.CreateTempSubdirectory("ntlike-disques-").FullName;
         try

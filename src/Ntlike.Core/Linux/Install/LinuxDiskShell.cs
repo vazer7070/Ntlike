@@ -15,13 +15,8 @@ internal static class LinuxDiskShell
         var text = new StringBuilder(LinuxShell.Template("install/disks.sh")).Append('\n');
         foreach (var rule in storage.Disks)
         {
-            text.Append("ntl_disk_choose ").Append(Word(rule.Choice));
-            if (rule.Choice is LinuxDiskChoice.Path or LinuxDiskChoice.Name)
-            {
-                text.Append(' ').Append(LinuxShell.Quote(rule.Pattern));
-            }
-
-            text.Append('\n');
+            var words = Words(rule);
+            text.Append("ntl_disk_choose ").Append(words[0]).Append(string.Concat(words.Skip(1).Select(w => " " + LinuxShell.Quote(w)))).Append('\n');
         }
 
         text.Append("# shellcheck disable=SC2086\nset -- $NTL_DISKS\n");
@@ -33,10 +28,11 @@ internal static class LinuxDiskShell
         return text.ToString();
     }
 
-    private static string Word(LinuxDiskChoice choice) => choice switch
+    /// <summary>Mot d'une règle pour <c>disks.sh</c> et <c>storage.py</c>, puis son motif s'il y en a un.</summary>
+    public static IReadOnlyList<string> Words(LinuxDiskRule rule) => rule.Choice switch
     {
-        LinuxDiskChoice.Path => "path",
-        LinuxDiskChoice.Name => "name",
-        _ => LinuxDiskRule.Words.First(w => w.Choice == choice).Word,
+        LinuxDiskChoice.Path => ["path", rule.Pattern],
+        LinuxDiskChoice.Name => ["name", rule.Pattern],
+        _ => [LinuxDiskRule.Words.First(w => w.Choice == rule.Choice).Word],
     };
 }

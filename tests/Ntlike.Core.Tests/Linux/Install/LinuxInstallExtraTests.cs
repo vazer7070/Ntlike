@@ -32,7 +32,7 @@ public sealed class LinuxInstallExtraTests
             o.Install.Extra = "early-commands:\n  # avant\n  - echo avant\nupdates: all\nlate-commands: [echo bonjour, [ls, -l]]\ntimezone: Asia/Tokyo\n";
         });
         Assert.Equal("echo avant", (string?)yaml["early-commands"]!.AsArray()[^1]);
-        Assert.Equal(2, yaml["early-commands"]!.AsArray().Count);
+        Assert.Equal(3, yaml["early-commands"]!.AsArray().Count);
         var after = yaml["late-commands"]!.AsArray();
         Assert.Contains("install.sh", (string?)after[0], StringComparison.Ordinal);
         Assert.Equal("echo bonjour", (string?)after[^2]);
