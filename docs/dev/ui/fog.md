@@ -14,6 +14,8 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 - **Modifier un poste** : seul ce qui a changé est envoyé. Les listes sont relues si le poste cite une image, un snapin ou un groupe
   inconnu ; un snapin qui le reste est montré par son numéro et gardé. « Relire les postes » relit aussi les listes.
 - **Postes en lot** : seuls les champs remplis sont écrits. Le refus d'un poste n'arrête pas les autres.
+- **Disque d'un poste** : la colonne applique la règle du preset, ou ce que l'hôte a déjà, à l'inventaire de FOG. Celui-ci ne garde qu'un disque par
+  poste, sans sa taille : le modèle est montré, et l'infobulle dit ce qui se passe s'il y en a plusieurs. « À demander » seulement quand FOS posera la question.
 - **Tâches** : relues seulement quand la section est affichée ; la ligne garde sa case et sa sélection.
 - **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section
   nomme le poste en cause et la question indique l'image envoyée.

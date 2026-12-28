@@ -172,6 +172,12 @@ les passes effectivement écrites.
 - Signalés : effacement désactivé (NTL-UNATT-040), numérotation des disques instable (NTL-UNATT-041), tailles invalides
   ou trop petites (NTL-UNATT-042, 043), builds 26100 et suivantes où la communauté signale des échecs de
   `DiskConfiguration`/`InstallTo` avec le nouveau programme d'installation (NTL-UNATT-045).
+- **Règle de disque** (`TargetDisk`, sauf un simple numéro) : l'installation lit `DiskConfiguration` avant d'exécuter une commande, elle ne peut
+  donc pas recevoir un numéro calculé. Le fichier n'a alors ni `DiskConfiguration` ni `InstallTo` ; il porte trois fichiers dans un bloc
+  `urn:ntlike:setup` (`install.cmd`, `disks.vbs`, `layout.txt`), que les dernières commandes windowsPE extraient et lancent. `install.cmd`
+  contrôle support, édition et micrologiciel avant tout effacement, puis fait le travail de l'installation : partitions, image, pilotes,
+  `$OEM$`, `Panther\unattend.xml`, Windows RE, démarrage. Le moindre doute rend la main à l'installation, dont la page des disques s'ouvre
+  (NTL-UNATT-097). Un fragment qui décrit déjà le disque l'emporte (NTL-UNATT-096). Le client WDS n'exécute pas ces commandes : le disque s'y choisit sur le poste (NTL-UNATT-095).
 
 ### 3.6 Commandes
 
@@ -479,6 +485,9 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 | 086 | Info | Écran de création de compte de l'OOBE laissé affiché. |
 | 087 | Avertissement | Caractères interdits retirés des valeurs. |
 | 088 | Avertissement | `DoNotCleanUpNonPresentDevices` sans `PersistAllDeviceInstalls`. |
+| 095 | Avertissement | Règle de disque et fichier du client WDS : le disque est choisi sur le poste. |
+| 096 | Avertissement | Règle de disque sans effet : un fragment décrit déjà le disque. |
+| 097 | Info | Règle de disque : un script choisit le disque et installe Windows. |
 
 ### 8.2 `NTL-DOM-*`
 

@@ -12,6 +12,7 @@
 - « Image à importer » et « Image à copier » ne sont pas enregistrées dans le preset : elles remplacent l'image construite pour cette seule opération.
 - Un export remplace les chemins de l'espace de travail par ceux du dossier choisi et fonctionne sans Windows ni droits d'administrateur.
 - « Pilotes » et « Menu » modifient le dossier du kit ou le partage publié. Une construction n'y touche pas : elle n'écrit que `menu.txt`, jamais `menu-local.txt`.
+- Le disque du kit suit la règle commune (docs/dev/modules/f-deployment.md, § 5.5) ; « Demander confirmation » s'y ajoute.
 - Les titres du menu perdent leurs accents, que la console de WinPE n'affiche pas.
 - Les remarques de niveau « information » ne sont pas montrées : elles répètent les réglages.
 

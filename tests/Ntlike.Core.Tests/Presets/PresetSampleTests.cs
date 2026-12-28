@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Catalog.Linux;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -337,5 +338,19 @@ public class PresetSampleTests
     private sealed class AvailableSecrets : ISecretResolver
     {
         public string? Resolve(SecretValue? secret, string purpose) => secret is null || secret.IsEmpty ? null : "s3cret-de-test";
+    }
+
+    /// <summary>Un nouveau preset ne vise plus le disque 0 ; un preset déjà enregistré garde son numéro.</summary>
+    [Fact]
+    public void New_presets_take_the_only_disk_and_existing_ones_keep_their_number()
+    {
+        var preset = PresetTemplates.CreateEmpty(PresetSystem.Windows, DateTimeOffset.UnixEpoch);
+        Assert.Equal(TargetDiskChoice.Only, preset.Unattend.TargetDisk.Choice);
+        Assert.Equal(TargetDiskChoice.Only, preset.Deployment.Network.TargetDisk.Choice);
+        Assert.Equal(TargetDiskChoice.Only, PresetSerializer.Load(PresetSerializer.Save(preset)).Preset.Unattend.TargetDisk.Choice);
+
+        var existing = PresetSerializer.Load("""{ "schemaVersion": 1, "name": "ancien", "unattend": { "enabled": true, "diskId": 2 } }""").Preset;
+        Assert.True(existing.Unattend.TargetDisk.IsNumberOnly);
+        Assert.Equal(2, existing.Unattend.DiskId);
     }
 }

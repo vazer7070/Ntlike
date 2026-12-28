@@ -8,6 +8,8 @@
   dans un fragment de la passe `windowsPE` (`DiskConfiguration` et `InstallTo`), avec `diskLayout` à `none`. Choisir une
   disposition automatique désactive ce fragment sans l'effacer. Un fragment qui contient autre chose que ce que l'éditeur écrit
   n'est modifiable qu'en XML, pour ne rien perdre.
+- **Disque.** `TargetDiskViewModel` et `TargetDiskView` (`Shared/`) servent aussi au kit réseau et à FOG : mêmes mots, mêmes contrôles. Le numéro
+  n'est demandé que pour « Par numéro », la conduite à tenir que si un script peut la suivre.
 - **Aperçu = plan réel.** `AnswerFileService` lance le planificateur avec un résolveur qui ne rend que des étoiles : les commandes
   ajoutées par les autres pages y figurent, aucun secret n'est lu. `AnswerFileMask` masque aussi les mots de passe d'un fichier
   existant ou d'un fragment. « Copier » copie ce texte masqué ; « Enregistrer… » écrit les vrais mots de passe.

@@ -1,4 +1,6 @@
 using Ntlike.Core.Deployment.Disks;
+using Ntlike.Core.Tests.Presets;
+using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Deployment.Disks;
 
@@ -212,4 +214,9 @@ public sealed class TargetDiskScriptTests
         Expect(result, 10, "Disque 0 retenu : seul disque qui convient, partitions gardees : 3 D:");
         Assert.StartsWith("select disk 0\r\nselect partition 1\r\nassign letter=\"S\"\r\nselect partition 2\r\nassign letter=\"W\"\r\n", result.Partition, StringComparison.Ordinal);
     }
+
+    /// <summary>L'essai sous Hyper-V ne se lance qu'à la demande : sa syntaxe est contrôlée ici.</summary>
+    [Fact]
+    public void L_essai_reel_est_valide_dans_powershell_51() =>
+        ScriptChecks.AssertPowerShell51(File.ReadAllText(Path.Combine(PresetTestFiles.Root, "tests", "EndToEnd", "Test-Disks.ps1")));
 }
