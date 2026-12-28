@@ -1593,11 +1593,14 @@ JSON : `id`, `slug`, `name`, `mask`, `nextNumber`, `imageId`, `deploy`, `enabled
 | `--mask <MODELE>` | Nom des postes : chaque * est un chiffre du numéro (PC-***). |
 | `--menu <CHOIX>` | Entrée du profil dans le menu PXE (oui ou non). |
 | `-n`, `--name <NOM>` | Nom affiché. |
-| `--next <N>` | Prochain numéro. |
+| `--next <N>` | Premier numéro d'un nouveau profil. |
 
 ```powershell
 ntlike fog registration set salle12 --mask "S12-***" --image Win11 --deploy oui --preset poste.ntlike.json
 ```
+
+FOG ne change le compteur d'un profil existant que dans sa page web : `--next` donne alors un avertissement et le code 7. Un modèle à
+plusieurs blocs d'étoiles (`PC-**-**`) est accepté avec un avertissement : FOG nomme alors les postes par leur adresse MAC.
 
 ### `ntlike fog registration delete`
 

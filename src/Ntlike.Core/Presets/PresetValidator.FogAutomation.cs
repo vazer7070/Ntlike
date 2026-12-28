@@ -175,14 +175,16 @@ public static partial class PresetValidator
                     "Utilisez la clé du micrologiciel, ou celle du fichier de réponses.");
             }
 
+            var defaultEntry = menu?.DefaultEntry?.Trim();
             var defaultInMenu = Has(r.Slug) && Has(r.NameMask)
-                && string.Equals(menu?.DefaultEntry?.Trim(), FogPublisher.RegistrationEntryName(r), StringComparison.OrdinalIgnoreCase);
+                && (string.Equals(defaultEntry, FogPublisher.RegistrationEntryName(r), StringComparison.OrdinalIgnoreCase)
+                    || (!FogPublisher.UsesProfile(r) && string.Equals(defaultEntry, FogPublisher.BuiltInQuickRegistrationEntry, StringComparison.OrdinalIgnoreCase)));
             if (r.DeployImmediately && (r.DefaultForUnknownHosts || defaultInMenu))
             {
                 FogWarning(
                     "NTL-FOG-219",
                     r.DefaultForUnknownHosts ? root + "defaultForUnknownHosts" : "deployment.fog.menu.defaultEntry",
-                    "Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question.");
+                    FogPublisher.WipesUnknownHosts);
             }
         }
 

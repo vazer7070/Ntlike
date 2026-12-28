@@ -70,9 +70,22 @@ public sealed partial class FogPublisher : IDisposable
     /// <summary>Nom de l'entrée de menu qui démarre l'inscription rapide.</summary>
     internal static string QuickRegistrationEntryName(FogRegistrationOptions registration) => "ntlike.reg." + registration.Slug.Trim();
 
+    /// <summary>Entrée « Quick Registration » livrée avec FOG : elle suit les réglages généraux, donc le preset sans numéro.</summary>
+    internal const string BuiltInQuickRegistrationEntry = "fog.reg";
+
+    /// <summary>Conséquence d'une inscription par défaut avec déploiement immédiat.</summary>
+    internal const string WipesUnknownHosts = "Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question.";
+
+    /// <summary>Nom de l'entrée que FOG crée pour le profil d'inscription.</summary>
+    private static string ProfileEntryName(FogRegistrationOptions registration) => "fog.reg." + registration.Slug.Trim();
+
     /// <summary>Nom de l'entrée PXE créée pour le mode d'inscription du preset.</summary>
     internal static string RegistrationEntryName(FogRegistrationOptions registration) =>
-        UsesProfile(registration) ? "fog.reg." + registration.Slug.Trim() : QuickRegistrationEntryName(registration);
+        UsesProfile(registration) ? ProfileEntryName(registration) : QuickRegistrationEntryName(registration);
+
+    /// <summary>Entrée du même identifiant dans l'autre mode, laissée par un ancien modèle de nom.</summary>
+    private static string FormerRegistrationEntryName(FogRegistrationOptions registration) =>
+        UsesProfile(registration) ? QuickRegistrationEntryName(registration) : ProfileEntryName(registration);
 
     /// <summary>Un modèle numéroté passe par un profil d'inscription ; les autres, par l'inscription rapide de FOG.</summary>
     internal static bool UsesProfile(FogRegistrationOptions registration) => registration.NameMask.Contains('*', StringComparison.Ordinal);
@@ -173,8 +186,9 @@ public sealed partial class FogPublisher : IDisposable
                 var problem = registration.NextNumber < 0 ? "Premier numéro négatif." : FogHostNames.RegistrationMaskError(registration.NameMask);
                 if (problem is not null)
                 {
-                    var invalid = new Draft(FogPublishKind.Registration, registration.Slug.Trim()) { Error = problem };
-                    return new FogPublishReport(!apply, [invalid.Finish(!apply)]);
+                    var refusedItem = new Draft(FogPublishKind.Registration, registration.Slug.Trim()) { Error = problem }.Finish(!apply);
+                    progress?.Report(new FogPublishProgress(100, null, refusedItem));
+                    return new FogPublishReport(!apply, [refusedItem]);
                 }
             }
 
@@ -197,6 +211,16 @@ public sealed partial class FogPublisher : IDisposable
             {
                 var existing = await Client.FindImageByNameAsync(_imageName!, cancellationToken).ConfigureAwait(false);
                 _imageId = existing?.Id is > 0 ? existing.Id : null;
+                _imageExpected = _imageId is null && BeforeBuild && owner._inputs.ImageComesBefore;
+                if (existing is null && (owner._inputs.CaptureFollows ?? FogCapturePlanner.FillsPublishedImage(Preset)))
+                {
+                    // Sans la définition, l'inscription et les groupes n'auraient pas d'image à désigner.
+                    work.Add((FogPublishKind.Image, _imageName!, async d =>
+                    {
+                        d.Notes.Add("nécessaire à la capture qui suit");
+                        await ImageAsync(d).ConfigureAwait(false);
+                    }));
+                }
             }
 
             work.AddRange(packages.Select(p => (FogPublishKind.Snapin, p.Name, (Func<Draft, Task>)(d => SnapinAsync(d, p)))));
@@ -219,12 +243,23 @@ public sealed partial class FogPublisher : IDisposable
 
             if (Fog.Registration.Enabled)
             {
-                work.Add((FogPublishKind.Registration, Fog.Registration.Slug.Trim(), UsesProfile(Fog.Registration) ? ProfileAsync : QuickRegistrationAsync));
+                work.Add((FogPublishKind.Registration, Fog.Registration.Slug.Trim(), async d =>
+                {
+                    await (UsesProfile(Fog.Registration) ? ProfileAsync(d) : QuickRegistrationAsync(d)).ConfigureAwait(false);
+                    if (!Fog.Menu.Enabled)
+                    {
+                        await WarnDefaultRegistrationAsync(d).ConfigureAwait(false);
+                    }
+                }));
             }
 
             if (Fog.Menu.Enabled)
             {
-                work.Add((FogPublishKind.MenuSettings, string.Empty, MenuAsync));
+                work.Add((FogPublishKind.MenuSettings, string.Empty, async d =>
+                {
+                    await MenuAsync(d).ConfigureAwait(false);
+                    await WarnDefaultRegistrationAsync(d).ConfigureAwait(false);
+                }));
             }
 
             _total = work.Count;
@@ -922,6 +957,12 @@ public sealed partial class FogPublisher : IDisposable
                     return;
                 }
 
+                if (Fog.Registration.Enabled && Same(name, FormerRegistrationEntryName(Fog.Registration)))
+                {
+                    draft.Warnings.Add($"L'entrée de menu « {name} » vient de l'ancien modèle de nom : elle n'est plus choisie par défaut.");
+                    return;
+                }
+
                 await MakeDefaultAsync(draft, name, entry?.Id).ConfigureAwait(false);
             }
         }
@@ -932,7 +973,8 @@ public sealed partial class FogPublisher : IDisposable
         /// </summary>
         private async Task MakeDefaultAsync(Draft draft, string name, int? entryId)
         {
-            var entries = await Client.ListAllAsync<FogPxeMenuEntry>(FogClasses.PxeMenu, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false);
+            _defaultEntry = name;
+            var entries = await MenuEntriesAsync().ConfigureAwait(false);
             var current = entries.Where(e => e.Default == true).MaxBy(e => e.Id ?? 0);
             var target = entries.FirstOrDefault(e => entryId is not null && e.Id == entryId);
             if (target is not null && current?.Id == target.Id && target.Parent is null or 0 && target?.Default == true)

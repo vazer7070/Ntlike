@@ -144,15 +144,21 @@ Si le réglage de nommage `FOG_QUICKREG_SYS_NAME` est inaccessible, NTLike refus
 
 Avec le déploiement immédiat, choisir cette inscription par défaut peut **effacer sans confirmation** tout poste inconnu qui démarre par le réseau.
 L'avertissement `NTL-FOG-219` couvre la case **Démarrée par défaut par les postes inconnus** et le choix de la même entrée dans **Menu PXE**.
+Un nom sans compteur règle l'inscription rapide de tout le serveur : l'entrée `fog.reg` de FOG fait alors la même chose. L'avertissement couvre
+aussi ce choix, et l'aperçu de publication le donne quand une telle entrée est déjà celle par défaut sur le serveur.
 
 Si l'image demandée manque ou si FOG refuse sa publication, NTLike bloque l'inscription avec déploiement immédiat et ignore les réglages
 du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un avertissement sur l'ancienne affectation.
 FOG applique les écritures une à une. En cas d'échec, vérifier l'image et le menu actifs sur le serveur avant tout démarrage réseau.
-La publication ne désactive pas une configuration antérieure et ne vérifie pas le contenu du disque capturé.
+Quand le modèle de nom gagne ou perd son compteur, l'inscription précédente du même identifiant ne sert plus : son entrée est masquée et
+n'est plus choisie par défaut, son profil est désactivé (ou le déploiement de l'inscription rapide arrêté). L'aperçu montre chacun de ces changements.
+Une inscription refusée faute d'image ou de groupe laisse la précédente active ; celle d'un autre identifiant n'est pas touchée. Le contenu du disque capturé
+n'est pas vérifié.
 
 Lorsqu’un groupe est demandé, NTLike vérifie sa publication avant de changer l’inscription. Une erreur sur le groupe bloque aussi
 les réglages du menu PXE. L’inscription rapide utilise le premier groupe et exige le réglage `FOG_QUICKREG_GROUP_ASSOC`.
 Un profil numéroté tient compte de tous les groupes demandés. Leur association au profil nécessite le compte web FOG.
+Si elle échoue, un nouveau profil reste désactivé jusqu'à la prochaine publication réussie.
 
 ## Tâches
 
