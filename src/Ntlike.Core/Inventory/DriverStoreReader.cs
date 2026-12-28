@@ -56,6 +56,40 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
     }
 
     /// <summary>
+    /// Pilotes et identifiants de la base ; null si l'image n'en a pas. Clé <c>DeviceIds</c> : une sous-clé par identifiant (un niveau par <c>\</c>), une
+    /// valeur par .inf dont les deux premiers octets sont le genre de correspondance (2 = matériel, 1 = compatible) et le score de fonction.
+    /// </summary>
+    public DriverDatabase? ReadDatabase(CancellationToken cancellationToken)
+    {
+        var database = hives.TryOpen(OfflineHiveKind.Drivers)?.OpenKey(Database) ?? hives.TryOpen(OfflineHiveKind.System)?.OpenKey(Database);
+        if (database?.OpenSubKey("DeviceIds") is not { } ids)
+        {
+            return null;
+        }
+
+        var matches = new List<(string, DriverDatabaseMatch)>();
+        void Visit(RegistryHiveKey key, string path)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var value in key.GetValues())
+            {
+                if (value.Name is { Length: > 0 } inf && value.GetData() is [var kind, var score, ..])
+                {
+                    matches.Add((path, new DriverDatabaseMatch(inf, score, kind != 1)));
+                }
+            }
+
+            foreach (var child in key.EnumerateSubKeys())
+            {
+                Visit(child, path.Length == 0 ? child.Name : path + "\\" + child.Name);
+            }
+        }
+
+        Visit(ids, string.Empty);
+        return new DriverDatabase(Read(cancellationToken), matches);
+    }
+
+    /// <summary>
     /// Champs de la valeur <c>Version</c> d'un paquet : architecture (décalage 2), classe (8), date (24) et version (32, du plus
     /// faible au plus fort).
     /// </summary>

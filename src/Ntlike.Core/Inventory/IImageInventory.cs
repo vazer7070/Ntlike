@@ -1,3 +1,5 @@
+using Ntlike.Core.Drivers;
+
 namespace Ntlike.Core.Inventory;
 
 /// <summary>
@@ -39,4 +41,7 @@ public interface IImageInventory
 
     /// <summary>Ruches présentes dans l'image et leur état.</summary>
     Task<IReadOnlyList<ImageHiveInfo>> GetHivesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageHiveInfo>>([]);
+
+    /// <summary>Base de pilotes de l'image : ses pilotes et les identifiants qu'ils reconnaissent ; null si elle n'en a pas.</summary>
+    Task<DriverDatabase?> ReadDriverDatabaseAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<DriverDatabase?>(null);
 }
