@@ -1543,7 +1543,7 @@ vérifier, en échec ou sans rapport. Le client FOG le fait à son prochain pass
 | `--only-preset` | Seulement les ordinateurs de ce preset. |
 
 ```powershell
-ntlike fog report request PC-001 PC-002 --preset poste.ntlike.json
+ntlike fog report request PC-001 --preset poste.ntlike.json
 ```
 
 JSON : `host` et `error`. Code de sortie 8 si FOG refuse une demande.

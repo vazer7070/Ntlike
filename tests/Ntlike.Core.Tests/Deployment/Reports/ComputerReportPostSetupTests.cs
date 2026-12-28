@@ -82,17 +82,17 @@ public class ComputerReportPostSetupTests
         var context = Context(preset);
         context.Contributions.SetupCompleteHooks.Add(Hook("Jonction", "$valeur = '" + Secret + "'\nthrow ('Mot de passe refusé : ' + $valeur)", PostSetupHookStage.AfterSoftware, secret: true));
         using var windows = new ReportSandbox(preset);
-        using var computer = new PostSetupSandbox(context, "function Invoke-NtlikeSoftwareItem { param($Item) throw 'Code de sortie 1603' }");
+        using var computer = new PostSetupSandbox(context);
         windows.WriteWindows(computer.Root);
 
         Assert.Equal(1, computer.Run().ExitCode);
 
         var report = Read(computer);
         Assert.Equal(ComputerVerdict.Failed, report.Verdict);
-        Assert.Contains(report.Reasons, r => r.Contains("Réglages", StringComparison.Ordinal) && r.Contains("Refus du service", StringComparison.Ordinal));
+        Assert.Contains(report.Reasons, r => r.Contains("Réglages", StringComparison.Ordinal));
         Assert.Equal("Agent de sauvegarde", Assert.Single(report.Software).Name);
         Assert.Equal(ReportedSoftwareState.Failed, report.Software[0].State);
-        Assert.NotEmpty(report.Journal);
+        Assert.Contains(report.Journal, l => l.Contains("Refus du service", StringComparison.Ordinal));
         Assert.DoesNotContain(computer.FilesContaining(Secret), f => f.Contains("Report", StringComparison.Ordinal));
     }
 

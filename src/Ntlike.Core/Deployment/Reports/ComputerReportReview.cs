@@ -100,9 +100,14 @@ internal static class ComputerReportReview
         }
     }
 
-    /// <summary>Nom que donnerait le preset, s'il ne dépend que du matériel connu du rapport.</summary>
+    /// <summary>Nom que donnerait le preset, s'il est fixe ou ne dépend que du matériel connu du rapport.</summary>
     private static string? ExpectedName(Preset preset, ComputerReport report)
     {
+        if (ComputerReportScript.FixedName(preset) is { } name)
+        {
+            return name;
+        }
+
         var address = report.Computer.Addresses is [var only] ? only : null;
         var first = ComputerNameExpectation.FromPreset(preset, address, report.Computer.Serial)?.Name;
         return first is not null && first == ComputerNameExpectation.FromPreset(preset, address, report.Computer.Serial)?.Name ? first : null;

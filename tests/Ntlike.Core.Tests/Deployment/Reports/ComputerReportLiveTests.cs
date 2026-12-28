@@ -19,7 +19,7 @@ public sealed class ComputerReportLiveTests
 
     /// <summary>Date de déploiement, à quelques minutes de maintenant.</summary>
     private static Dictionary<string, string> Deployed(int minutes) =>
-        new() { ["deployed"] = DateTime.UtcNow.AddMinutes(minutes).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) };
+        new() { ["deployed"] = DateTime.UtcNow.AddMinutes(minutes).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) };
 
     [LiveFogFact(NeedsSnapinStorage = true)]
     public async Task Report_GoesThroughTheServer()

@@ -18,6 +18,7 @@ public class FogReportsTests
     {
         using var host = Create();
         var page = await host.ConnectAsync();
+        await page.OnActivatedAsync();
         Assert.DoesNotContain("snapintask", host.Site.Reads);
         page.SelectedTab = page.Sections.ToList().IndexOf(page.Reports);
         await FogHost.WaitAsync(() => page.Reports.IsLoaded);

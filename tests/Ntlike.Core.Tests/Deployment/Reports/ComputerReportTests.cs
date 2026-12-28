@@ -129,7 +129,7 @@ public class ComputerReportTests
 
         var details = ComputerReportText.Details(entry).ToDictionary(s => s.Title, s => s.Lines);
         Assert.Equal(new ComputerReportLine("Carte réseau", @"PCI\VEN_8086&DEV_15F3, pilote manquant", true), Assert.Single(details["Périphériques en erreur"]));
-        Assert.Equal(new ComputerReportLine("7-Zip", "échec, Code 1603, 1 min 5 s", true), Assert.Single(details["Logiciels"]) with { Value = Assert.Single(details["Logiciels"]).Value.Replace('\u00a0', ' ') });
+        Assert.Equal(new ComputerReportLine("7-Zip", "échec, Code 1603, 1 min 05 s", true), Assert.Single(details["Logiciels"]) with { Value = Assert.Single(details["Logiciels"]).Value.Replace('\u00a0', ' ') });
         Assert.Contains("2 redémarrages", Assert.Single(details["Étapes"]).Value, StringComparison.Ordinal);
     }
 
@@ -138,6 +138,7 @@ public class ComputerReportTests
     {
         var files = new InMemoryFileSystem();
         var folder = @"C:\NTLike\Constructions\20261228-090000-AB12CD\";
+        files.CreateDirectory(folder);
         files.WriteAllText(folder + BuildReportWriter.HtmlName, "<html>", Core.Planning.TextFileEncoding.Utf8);
         Assert.Equal(folder + BuildReportWriter.HtmlName, ImageReports.Find(files, @"C:\NTLike", "20261228-090000-AB12CD"));
         Assert.Null(ImageReports.Find(files, @"C:\NTLike", "20261228-090000-ABSENT"));

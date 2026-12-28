@@ -145,7 +145,8 @@ public static class FogReportSource
             var last = ran
                 .Select(t => (Task: t, Report: ComputerReport.ParseOutput(t.Details)))
                 .Where(t => t.Report is not null)
-                .MaxBy(t => (t.Report!.Written, t.Task.Id ?? 0));
+                .OrderBy(t => t.Report!.Written).ThenBy(t => t.Task.Id)
+                .LastOrDefault();
             var isPreset = image is not null && string.Equals(host.ImageName?.Trim(), image, StringComparison.OrdinalIgnoreCase);
             if (onlyPreset && !isPreset && !(last.Report is { } known && string.Equals(known.Image.Preset, preset!.Name, StringComparison.OrdinalIgnoreCase)))
             {

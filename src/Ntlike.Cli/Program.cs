@@ -299,7 +299,7 @@ public static class Program
                     .WithExample("fog", "report", "export", "PC-001.html", "--computer", "PC-001", "--folder", @"\\serveur\rapports");
                 report.AddCommand<FogReportRequestCommand>("request")
                     .WithDescription("Demande un nouveau rapport par le client FOG.")
-                    .WithExample("fog", "report", "request", "PC-001", "PC-002", "--preset", "poste.ntlike.json");
+                    .WithExample("fog", "report", "request", "PC-001", "--preset", "poste.ntlike.json");
             });
             fog.AddBranch("task", task =>
             {

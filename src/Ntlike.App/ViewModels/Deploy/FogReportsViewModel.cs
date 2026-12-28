@@ -317,13 +317,14 @@ public sealed partial class FogReportsViewModel : FogSectionViewModel
 
     partial void OnOnlyProblemsChanged(bool value) => Filter();
 
-    /// <summary>Le dossier du preset, s'il en a un ; sans serveur FOG, c'est lui qui est lu.</summary>
+    /// <summary>Le dossier du preset, s'il en a un ; il est lu quand les rapports ne vont pas dans FOG.</summary>
     private void UsePresetFolder()
     {
-        if (Session.Preset.PostSetup.Report.Folder?.Trim() is { Length: > 0 } folder)
+        var report = Session.Preset.PostSetup.Report;
+        if (report.Folder?.Trim() is { Length: > 0 } folder)
         {
             Folder = folder;
-            if (string.IsNullOrWhiteSpace(Fog.ServerUrl))
+            if (!Fog.Enabled || !report.SendToFog)
             {
                 Origin = FogReportOrigin.Folder;
             }

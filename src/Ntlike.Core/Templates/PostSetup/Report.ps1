@@ -244,13 +244,29 @@ function Get-ReportSecrets {
 }
 
 function Get-ReportJournal {
-    # Dernières lignes d'erreur et d'avertissement des journaux.
-    $lines = @(foreach ($name in @('PostSetup', 'FirstLogon', 'Deferred', 'DomainJoin', 'ComputerName', 'CloneSetup')) {
-            foreach ($line in @(([string](Read-ReportFile -Path (Join-Path $ReportLogs ($name + '.log')))) -split "`r?`n")) {
-                if ($line -match '^(\S+ \S+) \[(ERREUR|AVERTISSEMENT|Error|Warning)\] (.+)$') { '{0} {1} : {2}' -f $Matches[1], $name, (Get-ReportText -Value $Matches[3] -Length 240) }
+    # Dernières lignes d'erreur et d'avertissement des journaux ; avant un échec, ce que le programme a écrit sur sa sortie d'erreur (la
+    # post-installation n'écrit pas dans ses journaux la sortie d'un programme qui a reçu un secret).
+    $found = New-Object System.Collections.ArrayList
+    foreach ($name in @('PostSetup', 'FirstLogon', 'Deferred', 'DomainJoin', 'ComputerName', 'CloneSetup')) {
+        $said = @()
+        $reading = $false
+        foreach ($line in @(([string](Read-ReportFile -Path (Join-Path $ReportLogs ($name + '.log')))) -split "`r?`n")) {
+            if ($line -notmatch '^(\S+ \S+) \[(\w+)\] (.+)$') { continue }
+            $date = $Matches[1]
+            $level = $Matches[2]
+            $text = $Matches[3]
+            if ($level -eq 'INFO') {
+                if ($text -like 'Exécution : *') { $said = @(); $reading = $false }
+                elseif ($text -like 'Sortie * (fin) :') { $reading = $text -like 'Sortie d''erreur*' }
+                elseif ($reading -and ($text -match '^\s+\| (.*\w.*)$')) { $said = @(@($said) + $Matches[1] | Select-Object -Last 3) }
+                continue
             }
-        })
-    return @($lines | Sort-Object | Select-Object -Last 15)
+            if (@('ERREUR', 'AVERTISSEMENT', 'Error', 'Warning') -notcontains $level) { continue }
+            foreach ($part in @(@($said) + $text)) { $null = $found.Add((New-Object psobject -Property @{ Date = $date; Index = $found.Count; Text = ('{0} {1} : {2}' -f $date, $name, (Get-ReportText -Value $part -Length 240)) })) }
+            $said = @()
+        }
+    }
+    return @($found | Sort-Object -Property Date, Index | Select-Object -Last 15 | ForEach-Object { $_.Text })
 }
 
 function New-Report {
