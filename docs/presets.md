@@ -1468,7 +1468,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-216` | Avertissement | Groupes d'un profil d'inscription sans compte de l'interface web de FOG. |
 | `NTL-FOG-217` | Avertissement | Plusieurs groupes sans numéro dans le nom : FOG n'accepte que le premier. |
 | `NTL-FOG-218` | Avertissement | Clé de produit d'inscription ignorée : FOG n'enregistre que celle du firmware. |
-| `NTL-FOG-219` | Avertissement | Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question. |
+| `NTL-FOG-219` | Avertissement | Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question : l'entrée par défaut du menu est celle du preset, ou `fog.reg` si le nom n'a pas de numéro. |
 | `NTL-FOG-220` | Erreur | Durée du menu PXE négative. |
 | `NTL-FOG-221` | Erreur | Méthode de démarrage sur le disque inconnue de FOG. |
 | `NTL-FOG-222` | Avertissement | Aucun menu PXE alors que le preset y ajoute ou y choisit une entrée. |

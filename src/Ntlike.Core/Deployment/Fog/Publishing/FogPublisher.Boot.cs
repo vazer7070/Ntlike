@@ -13,6 +13,12 @@ public sealed partial class FogPublisher
         private int? _winpeId;
         private bool _winpeFailed;
 
+        /// <summary>Entrée par défaut choisie par cette publication.</summary>
+        private string? _defaultEntry;
+
+        /// <summary>Entrées que cette publication ne laisse plus par défaut.</summary>
+        private readonly HashSet<int> _formerDefaults = [];
+
         /// <summary>Entrée qui enchaîne le script iPXE de l'image Linux ; null si le preset n'en demande pas.</summary>
         private FogPxeMenuEntryDefinition? LinuxNetworkEntry()
         {
@@ -512,6 +518,7 @@ public sealed partial class FogPublisher
             if (entry.Default == true)
             {
                 states.Add("plus par défaut");
+                _formerDefaults.Add(id);
             }
 
             if (states.Count > 0)
@@ -578,11 +585,37 @@ public sealed partial class FogPublisher
             if (entry?.Default == true)
             {
                 draft.Changes.Add(new FogPublishChange("entrée par défaut", name, "aucune inscription automatique"));
+                _formerDefaults.Add(id);
                 Needs(FogClasses.PxeMenu, FogRight.Edit);
                 if (apply)
                 {
                     await Client.SendAsync(HttpMethod.Put, FogClasses.PxeMenu, id, new JsonObject { ["default"] = false }, cancellationToken: cancellationToken).ConfigureAwait(false);
                 }
+            }
+        }
+
+        /// <summary>
+        /// L'inscription rapide règle tout le serveur : l'entrée par défaut en place, celle de FOG ou d'un autre preset, inscrit et
+        /// déploie alors les postes inconnus. L'entrée de ce preset est déjà signalée par <see cref="PresetValidator"/>.
+        /// </summary>
+        private async Task WarnDefaultRegistrationAsync(Draft draft)
+        {
+            var options = Fog.Registration;
+            if (draft.Skipped || !options.Enabled || !options.DeployImmediately || UsesProfile(options))
+            {
+                return;
+            }
+
+            // Même règle que FOG ; l'aperçu tient compte de ce qui n'est pas encore écrit.
+            var entries = await MenuEntriesAsync().ConfigureAwait(false);
+            var entry = _defaultEntry is { } chosen
+                ? entries.FirstOrDefault(e => Same(e.Name, chosen))
+                : entries.Where(e => e.Default == true && !_formerDefaults.Contains(e.Id ?? 0)).MaxBy(e => e.Id ?? 0) is { Parent: null or 0 } current ? current : null;
+            var arguments = entry?.Args?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+            if (arguments.Contains("mode=autoreg", StringComparer.Ordinal) && !arguments.Any(a => a.StartsWith("regprofile=", StringComparison.Ordinal))
+                && !Same(entry!.Name, RegistrationEntryName(options)))
+            {
+                draft.Warnings.Add($"{WipesUnknownHosts} Entrée par défaut : « {entry.Name} ».");
             }
         }
 

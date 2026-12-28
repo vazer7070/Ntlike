@@ -657,6 +657,76 @@ public sealed class FogPublisherTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QuickRegistrationOfFog_ByDefaultWarnsThatUnknownHostsAreWiped(bool chosenByThePreset)
+    {
+        _server.Add("pxemenuoptions", new JsonObject { ["name"] = "fog.reg", ["args"] = "mode=autoreg", ["regMenu"] = 0, ["default"] = !chosenByThePreset, ["parent"] = 0 });
+        Fog.Registration.Enabled = true;
+        if (chosenByThePreset)
+        {
+            Fog.Menu.Enabled = true;
+            Fog.Menu.DefaultEntry = "fog.reg";
+        }
+
+        Assert.Equal(chosenByThePreset, PresetValidator.Validate(_preset).Any(i => i is { Code: "NTL-FOG-219", Path: "deployment.fog.menu.defaultEntry" }));
+        var checks = await CheckAsync();
+        Assert.Empty(checks.Problems);
+        Assert.Contains("fog.reg", Assert.Single(checks.Warnings), StringComparison.Ordinal);
+        foreach (var report in new[] { await PreviewAsync(), await PublishAsync(), await PublishAsync() })
+        {
+            Assert.False(report.HasFailures);
+            var warning = Assert.Single(report.Items[^1].Warnings);
+            Assert.Contains("« fog.reg »", warning, StringComparison.Ordinal);
+            Assert.Contains("sera effacé et installé sans question", warning, StringComparison.Ordinal);
+            Assert.Empty(report.Items.SkipLast(1).SelectMany(i => i.Warnings));
+        }
+
+        Assert.Equal("1", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
+        Assert.True((bool)_server.Named("pxemenuoptions", "fog.reg")["default"]!);
+    }
+
+    [Theory]
+    [InlineData("sans déploiement")]
+    [InlineData("profil")]
+    [InlineData("autre entrée par défaut")]
+    [InlineData("entrée du preset par défaut")]
+    [InlineData("autre profil")]
+    [InlineData("sous-menu")]
+    public async Task QuickRegistrationOfFog_DoesNotWarnWhenNothingIsWiped(string reason)
+    {
+        var entry = new JsonObject { ["name"] = "fog.reg", ["args"] = "mode=autoreg", ["regMenu"] = 0, ["default"] = true, ["parent"] = 0 };
+        _server.Add("pxemenuoptions", entry);
+        Fog.Registration.Enabled = true;
+        switch (reason)
+        {
+            case "sans déploiement":
+                Fog.Registration.DeployImmediately = false;
+                break;
+            case "profil":
+                Fog.Registration.NameMask = "PC-***";
+                break;
+            case "autre entrée par défaut":
+                Fog.Menu.Enabled = true;
+                Fog.Menu.DefaultEntry = "fog.local";
+                break;
+            case "entrée du preset par défaut":
+                Fog.Registration.DefaultForUnknownHosts = true;
+                break;
+            case "autre profil":
+                entry["args"] = "mode=autoreg regprofile=salle12";
+                break;
+            default:
+                entry["parent"] = 20;
+                break;
+        }
+
+        Assert.Empty((await CheckAsync()).Warnings);
+        Assert.Empty((await PreviewAsync()).Items.SelectMany(i => i.Warnings));
+        Assert.Empty((await PublishAsync()).Items.SelectMany(i => i.Warnings));
+    }
+
+    [Theory]
     [InlineData("PC-**-**")]
     [InlineData("UC{MAC:12}")]
     [InlineData("pc-{mac}")]

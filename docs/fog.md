@@ -140,6 +140,8 @@ Si le réglage de nommage `FOG_QUICKREG_SYS_NAME` est inaccessible, NTLike refus
 
 Avec le déploiement immédiat, choisir cette inscription par défaut peut **effacer sans confirmation** tout poste inconnu qui démarre par le réseau.
 L'avertissement `NTL-FOG-219` couvre la case **Démarrée par défaut par les postes inconnus** et le choix de la même entrée dans **Menu PXE**.
+Un nom sans compteur règle l'inscription rapide de tout le serveur : l'entrée `fog.reg` de FOG fait alors la même chose. L'avertissement couvre
+aussi ce choix, et l'aperçu de publication le donne quand une telle entrée est déjà celle par défaut sur le serveur.
 
 Si l'image demandée manque ou si FOG refuse sa publication, NTLike bloque l'inscription avec déploiement immédiat et ignore les réglages
 du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un avertissement sur l'ancienne affectation.

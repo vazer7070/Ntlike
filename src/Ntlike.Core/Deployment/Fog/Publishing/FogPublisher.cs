@@ -70,6 +70,12 @@ public sealed partial class FogPublisher : IDisposable
     /// <summary>Nom de l'entrée de menu qui démarre l'inscription rapide.</summary>
     internal static string QuickRegistrationEntryName(FogRegistrationOptions registration) => "ntlike.reg." + registration.Slug.Trim();
 
+    /// <summary>Entrée « Quick Registration » livrée avec FOG : elle suit les réglages généraux, donc le preset sans numéro.</summary>
+    internal const string BuiltInQuickRegistrationEntry = "fog.reg";
+
+    /// <summary>Conséquence d'une inscription par défaut avec déploiement immédiat.</summary>
+    internal const string WipesUnknownHosts = "Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question.";
+
     /// <summary>Nom de l'entrée que FOG crée pour le profil d'inscription.</summary>
     private static string ProfileEntryName(FogRegistrationOptions registration) => "fog.reg." + registration.Slug.Trim();
 
@@ -228,12 +234,23 @@ public sealed partial class FogPublisher : IDisposable
 
             if (Fog.Registration.Enabled)
             {
-                work.Add((FogPublishKind.Registration, Fog.Registration.Slug.Trim(), UsesProfile(Fog.Registration) ? ProfileAsync : QuickRegistrationAsync));
+                work.Add((FogPublishKind.Registration, Fog.Registration.Slug.Trim(), async d =>
+                {
+                    await (UsesProfile(Fog.Registration) ? ProfileAsync(d) : QuickRegistrationAsync(d)).ConfigureAwait(false);
+                    if (!Fog.Menu.Enabled)
+                    {
+                        await WarnDefaultRegistrationAsync(d).ConfigureAwait(false);
+                    }
+                }));
             }
 
             if (Fog.Menu.Enabled)
             {
-                work.Add((FogPublishKind.MenuSettings, string.Empty, MenuAsync));
+                work.Add((FogPublishKind.MenuSettings, string.Empty, async d =>
+                {
+                    await MenuAsync(d).ConfigureAwait(false);
+                    await WarnDefaultRegistrationAsync(d).ConfigureAwait(false);
+                }));
             }
 
             _total = work.Count;
@@ -943,6 +960,7 @@ public sealed partial class FogPublisher : IDisposable
         /// </summary>
         private async Task MakeDefaultAsync(Draft draft, string name, int? entryId)
         {
+            _defaultEntry = name;
             var entries = await MenuEntriesAsync().ConfigureAwait(false);
             var current = entries.Where(e => e.Default == true).MaxBy(e => e.Id ?? 0);
             var target = entries.FirstOrDefault(e => entryId is not null && e.Id == entryId);
