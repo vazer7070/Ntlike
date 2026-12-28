@@ -130,6 +130,55 @@ public class EffectiveRemovalsTests
         Assert.Empty(result.Kept);
     }
 
+    /// <summary>Un ensemble que « Natif » ampute ne laisse ni valeur de registre ni service désactivé derrière lui ; un ensemble d'applications reste entier.</summary>
+    [Fact]
+    public void Native_LeavesOutTheRegistryAndTheDisabledServicesOfACutBundle()
+    {
+        var bundles = new BundleCatalog(
+        [
+            new RemovalBundle
+            {
+                Id = "cut", RemoveAppx = ["Contoso"], RemovePaths = [@"Windows\Contoso"], DisableServices = ["Alone", "Shared", "Chosen"],
+                Registry = [Value(@"HKLM\SOFTWARE\Cut", "Blocked"), Value(@"HKLM\SOFTWARE\Both", "Mode")],
+            },
+            new RemovalBundle { Id = "whole", RemoveAppx = ["Fabrikam"], DisableServices = ["Shared"], Registry = [Value(@"HKLM\SOFTWARE\Both", "Mode")] },
+        ]);
+        var preset = new Preset
+        {
+            Components = { Level = RemovalLevel.Native, RemoveBundles = ["cut", "whole"] },
+            Services = { Changes = [new ServiceChange { Name = "chosen", StartMode = ServiceStartMode.Disabled }] },
+        };
+
+        var result = EffectiveRemovals.Of(preset, bundles, Catalog);
+
+        Assert.Equal(["Contoso", "Fabrikam"], result.Preset.Components.RemoveAppx);
+        Assert.Equal(["chosen", "Shared"], result.Preset.Services.Changes.Select(c => c.Name));
+        Assert.Equal([@"HKLM\SOFTWARE\Both"], BundleExpansion.RegistryOperations(result.Preset, bundles).Select(o => o.Key));
+        Assert.Equal([@"Windows\Contoso", @"HKLM\SOFTWARE\Cut : Blocked", "Alone"], result.Excluded.Select(e => e.Name));
+
+        preset.Components.Level = RemovalLevel.KeepUpdates;
+        Assert.Equal(2, BundleExpansion.RegistryOperations(preset, bundles).Count);
+        Assert.Empty(EffectiveRemovals.Of(preset, bundles, Catalog).Excluded);
+
+        static RegistryOperation Value(string key, string name) => new() { Kind = RegistryOperationKind.SetValue, Key = key, Name = name, Data = "1" };
+    }
+
+    [Theory]
+    [InlineData("windows-update")]
+    [InlineData("edge")]
+    [InlineData("edge-update")]
+    [InlineData("defender")]
+    [InlineData("telemetry")]
+    public void Native_WritesNothingOfABundleItLeavesInPlace(string id)
+    {
+        var plan = new PlanBuilder().Build(new Preset { Name = "Natif", Components = { Level = RemovalLevel.Native, RemoveBundles = [id] } }, TestContexts.IsoRequest(6));
+
+        Assert.DoesNotContain(plan.Steps, s => s.Phase == PlanPhase.Registry);
+        var bundle = BundleCatalog.Default.Find(id)!;
+        var issue = Assert.Single(plan.Issues, i => i.Code == "NTL-COMP-125");
+        Assert.All(bundle.Registry, o => Assert.Contains(o.Key, issue.Detail, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ServiceDisabledByABundle_IsKept_ByTheUser_IsReported()
     {

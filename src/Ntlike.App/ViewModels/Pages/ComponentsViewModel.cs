@@ -321,7 +321,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     }
 
     IReadOnlyList<BundlePart> IComponentOwner.DescribeBundle(RemovalBundle bundle) =>
-        LinesOf(bundle).Where(l => l.Removal is not { } list || EffectiveRemovals.Allows(Level, list)).Select(l => new BundlePart(this, l)).ToList();
+        LinesOf(bundle).Where(l => IsAllowed(bundle, l)).Select(l => new BundlePart(this, l)).ToList();
 
     string? IComponentOwner.NoteOf(BundleLine line) =>
         line.Removal is { } list ? _outcome.KeptPattern(list, line.Text) : line.Type.StartsWith("Service", StringComparison.Ordinal) ? _outcome.KeptService(line.Text) : null;
@@ -748,8 +748,12 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
 
     /// <summary>Un ensemble dont tout le contenu est exclu est masqué comme ses éléments.</summary>
     private bool IsAllowed(ComponentRow row) => row.Bundle is { } bundle
-        ? Level == RemovalLevel.Unlimited || LinesOf(bundle).Any(l => l.Removal is not { } list || EffectiveRemovals.Allows(Level, list))
+        ? Level == RemovalLevel.Unlimited || LinesOf(bundle).Any(l => IsAllowed(bundle, l))
         : IsAllowed(row.Group);
+
+    /// <summary>Les valeurs de registre et les services désactivés d'un ensemble que le niveau ampute sont exclus avec lui.</summary>
+    private bool IsAllowed(RemovalBundle bundle, BundleLine line) =>
+        line.Removal is { } list ? EffectiveRemovals.Allows(Level, list) : line.IsBundle || !BundleExpansion.IsCut(bundle, Level);
 
     private void RefreshSelection()
     {

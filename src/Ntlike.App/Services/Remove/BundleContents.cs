@@ -10,6 +10,9 @@ namespace Ntlike.App.Services.Remove;
 /// <param name="Removal">Liste de retrait dont l'élément fait partie, ou null.</param>
 public sealed record BundleLine(string Type, string Text, Func<List<string>>? List, RemovalList? Removal = null)
 {
+    /// <summary>Vrai pour un autre ensemble, retiré avec celui-ci.</summary>
+    public bool IsBundle { get; init; }
+
     public bool IsKept => List?.Invoke().Any(IsOwnKeep) == true;
 
     public void SetKept(bool kept)
@@ -42,7 +45,7 @@ public static class BundleContents
         ArgumentNullException.ThrowIfNull(preset);
         ArgumentNullException.ThrowIfNull(catalog);
         var lines = new List<BundleLine>();
-        lines.AddRange(bundle.Requires.Select(id => new BundleLine("Ensemble", catalog.Find(id)?.Name ?? id, null)));
+        lines.AddRange(bundle.Requires.Select(id => new BundleLine("Ensemble", catalog.Find(id)?.Name ?? id, null) { IsBundle = true }));
         foreach (var group in new[] { ComponentGroup.Appx, ComponentGroup.SystemApp, ComponentGroup.Capability, ComponentGroup.Feature, ComponentGroup.Package })
         {
             Add(ComponentGroups.Label(group), ComponentGroups.ListOf(bundle, group), ComponentGroups.RemovalListOf(group));

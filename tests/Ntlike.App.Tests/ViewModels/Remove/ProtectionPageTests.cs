@@ -6,6 +6,7 @@ using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using static Ntlike.App.Tests.ViewModels.Remove.RemoveTestImage;
 
 namespace Ntlike.App.Tests.ViewModels.Remove;
@@ -166,6 +167,27 @@ public class ProtectionPageTests
         page.Protections.Rows.Single(r => r.Id == "printing").IsProtected = false;
         await services.OnActivatedAsync();
         Assert.Equal("Désactivé : Impression", spooler.Choice);
+    });
+
+    [Fact]
+    public void Natif_ne_montre_ni_les_valeurs_ni_les_services_desactives_d_un_ensemble_ampute() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        RegistryOperation[] values = [new() { Kind = RegistryOperationKind.SetValue, Key = @"HKLM\SOFTWARE\Contoso", Name = "Mode", Data = "1" }];
+        image.Host.Get<RemovalCatalogs>().Bundles = new BundleCatalog(
+        [
+            new RemovalBundle { Id = "lot", Name = "Lot", RemoveAppx = [Store], RemovePaths = [@"Windows\Contoso"], DisableServices = ["Spooler"], Registry = [.. values] },
+            new RemovalBundle { Id = "applis", Name = "Applis", RemoveAppx = [Store], DisableServices = ["Fax"], Registry = [.. values] },
+        ]);
+        var page = await OpenAsync(image);
+        page.Level = RemovalLevel.Native;
+        foreach (var bundle in page.AllRows.Where(r => r.IsBundle))
+        {
+            bundle.IsExpanded = true;
+        }
+
+        Assert.Equal(["Application"], page.AllRows.Single(r => r.IsBundle && r.Name == "Lot").Parts.Select(p => p.Type));
+        Assert.Equal(3, page.AllRows.Single(r => r.IsBundle && r.Name == "Applis").Parts.Count);
     });
 
     [Fact]

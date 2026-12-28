@@ -16,7 +16,7 @@ public sealed record KeptRemoval(ProtectedFunction Function, RemovalList List, s
 }
 
 /// <summary>Retrait que le niveau choisi laisse de côté.</summary>
-/// <param name="List">Liste, ou null pour une option (<paramref name="Name"/> est alors son nom en français).</param>
+/// <param name="List">Liste, ou null pour une option (<paramref name="Name"/> est alors son nom en français) et une valeur de registre d'un ensemble.</param>
 /// <param name="Name">Motif du retrait.</param>
 public sealed record ExcludedRemoval(RemovalList? List, string Name);
 
@@ -77,19 +77,31 @@ public sealed class EffectiveRemovals
         _ => true,
     };
 
+    /// <summary>
+    /// Fonctions que le niveau conserve : à « Mises à jour conservées », la maintenance et Windows Update, avec leurs seules
+    /// listes. Le reste de ce dont Windows Update se sert (partages, pare-feu…) reste supprimable.
+    /// </summary>
+    internal static IReadOnlyList<ProtectedFunction> FunctionsOf(RemovalLevel level, ProtectionCatalog? protections = null)
+    {
+        var source = protections ?? ProtectionCatalog.Default;
+        return level == RemovalLevel.KeepUpdates
+            ? new[] { ProtectionCatalog.Servicing }.Select(source.Find).OfType<ProtectedFunction>().ToList()
+            : [];
+    }
+
     /// <summary>Retraits du preset, contenu des ensembles compris.</summary>
     public static EffectiveRemovals Of(Preset preset, BundleCatalog? bundles = null, ProtectionCatalog? protections = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
         var own = Names(preset.Services?.Changes);
-        return Guard(BundleExpansion.Apply(preset, bundles), protections, own);
+        return Guard(BundleExpansion.Apply(preset, bundles), protections, own, BundleExpansion.Resolve(preset.Components?.RemoveBundles, bundles));
     }
 
     /// <summary>Retraits écrits dans le preset, sans ceux des ensembles.</summary>
     public static EffectiveRemovals WithoutBundles(Preset preset, ProtectionCatalog? protections = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        return Guard(preset, protections, Names(preset.Services?.Changes));
+        return Guard(preset, protections, Names(preset.Services?.Changes), []);
     }
 
     /// <summary>
@@ -103,7 +115,7 @@ public sealed class EffectiveRemovals
             .ToList();
     }
 
-    private static EffectiveRemovals Guard(Preset preset, ProtectionCatalog? catalog, HashSet<string> ownChanges)
+    private static EffectiveRemovals Guard(Preset preset, ProtectionCatalog? catalog, HashSet<string> ownChanges, IReadOnlyList<RemovalBundle> bundles)
     {
         var source = catalog ?? ProtectionCatalog.Default;
         var functions = source.Resolve(preset.Components?.Protect);
@@ -117,7 +129,7 @@ public sealed class EffectiveRemovals
         var copy = BundleExpansion.CopyForRemovals(preset);
         var kept = new List<KeptRemoval>();
         var excluded = new List<ExcludedRemoval>();
-        var servicing = level == RemovalLevel.KeepUpdates ? source.Find(ProtectionCatalog.Servicing) : null;
+        var levelFunctions = FunctionsOf(level, source);
         foreach (var list in RemovalLists.All)
         {
             var patterns = RemovalLists.Of(copy, list);
@@ -135,15 +147,21 @@ public sealed class EffectiveRemovals
                 continue;
             }
 
-            if (servicing is not null)
+            foreach (var function in levelFunctions)
             {
-                excluded.AddRange(Protect(patterns, list, servicing).Select(k => new ExcludedRemoval(list, k.Name)));
+                excluded.AddRange(Protect(patterns, list, function).Select(k => new ExcludedRemoval(list, k.Name)));
             }
 
             foreach (var function in functions)
             {
                 kept.AddRange(Protect(RemovalLists.Of(preset, list), patterns, list, function));
             }
+        }
+
+        if (bundles.Count > 0)
+        {
+            excluded.AddRange(BundleExpansion.SplitRegistry(preset, new BundleCatalog(bundles), source).Excluded.Select(o => new ExcludedRemoval(null, NameOf(o))));
+            ExcludeServiceChanges(copy, level, levelFunctions, bundles, ownChanges, excluded);
         }
 
         ApplyOptions(copy, level, functions, kept, excluded);
@@ -247,6 +265,27 @@ public sealed class EffectiveRemovals
             }
         }
     }
+
+    /// <summary>Un service que seuls des ensembles amputés par le niveau désactivent garde son mode de démarrage.</summary>
+    private static void ExcludeServiceChanges(
+        Preset copy, RemovalLevel level, IReadOnlyList<ProtectedFunction> functions, IReadOnlyList<RemovalBundle> bundles, HashSet<string> own, List<ExcludedRemoval> excluded)
+    {
+        var whole = bundles.Where(b => !BundleExpansion.IsCut(b, level)).SelectMany(b => b.DisableServices).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        copy.Services!.Changes.RemoveAll(change =>
+        {
+            var name = change?.Name?.Trim() ?? string.Empty;
+            if (own.Contains(name) || (whole.Contains(name) && !functions.Any(f => f.Needs(RemovalList.Services, name))))
+            {
+                return false;
+            }
+
+            excluded.Add(new ExcludedRemoval(RemovalList.Services, name));
+            return true;
+        });
+    }
+
+    private static string NameOf(Registry.RegistryOperation operation) =>
+        operation.Name is null ? operation.Key : $"{operation.Key} : {(operation.Name.Length == 0 ? "(par défaut)" : operation.Name)}";
 
     /// <summary>Un service désactivé par un ensemble garde son mode de démarrage ; le choix de l'utilisateur est gardé et signalé.</summary>
     private static List<(ProtectedFunction Function, int Index, string Service)> ApplyServiceChanges(
