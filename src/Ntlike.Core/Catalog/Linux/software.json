@@ -1161,13 +1161,11 @@
       "id": "steam",
       "name": "Steam",
       "category": "Image, son et vidéo",
-      "notes": "Demande l'architecture i386 (dpkg --add-architecture i386) ou le dépôt multilib d'Arch.",
+      "notes": "Arch : dépôt multilib.",
       "packages": {
         "debian": [
-          "steam-installer"
-        ],
-        "ubuntu": [
-          "steam-installer"
+          "steam-installer",
+          "steam-libs-i386:i386"
         ],
         "fedora": [
           "steam"
