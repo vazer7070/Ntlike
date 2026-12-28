@@ -148,7 +148,7 @@ du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un a
 FOG applique les écritures une à une. En cas d'échec, vérifier l'image et le menu actifs sur le serveur avant tout démarrage réseau.
 Quand le modèle de nom gagne ou perd son compteur, l'inscription précédente du même identifiant ne sert plus : son entrée est masquée et
 n'est plus choisie par défaut, son profil est désactivé (ou le déploiement de l'inscription rapide arrêté). L'aperçu montre chacun de ces changements.
-Un échec de publication ne désactive rien, et une inscription publiée sous un autre identifiant reste active. Le contenu du disque capturé
+Une inscription refusée faute d'image ou de groupe laisse la précédente active ; celle d'un autre identifiant n'est pas touchée. Le contenu du disque capturé
 n'est pas vérifié.
 
 Lorsqu’un groupe est demandé, NTLike vérifie sa publication avant de changer l’inscription. Une erreur sur le groupe bloque aussi
