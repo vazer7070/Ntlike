@@ -65,8 +65,16 @@ l'ADK de la version de l'image.
 Applications, applications système, capacités, fonctionnalités, paquets, et ensembles (Edge, OneDrive, Copilot, Defender…). La colonne **Risque**
 prévient ; rien n'est interdit. Conséquence de chaque ensemble : [presets.md](presets.md#ensembles-à-retirer).
 
-**Avancé** : supprimer les fichiers des fonctionnalités désactivées, rendre supprimables les paquets masqués, réduire le magasin de composants.
-Ce dernier choix est définitif : plus aucune mise à jour.
+- **Protections** : cocher ce qui doit marcher (impression, domaine, Bureau à distance, Windows Update…). Les retraits qui l'abîmeraient ne sont pas
+  faits et affichent « Conservé pour … » ; décocher les rétablit. L'image est contrôlée avant d'être enregistrée : ce qui manque est signalé, sans
+  arrêter la construction.
+- **Niveau** : **Natif** se limite à ce que Windows sait retirer lui-même, **Mises à jour conservées** garde les paquets et le magasin de composants,
+  **Sans limite** permet tout.
+- **Dépendances** : une ligne sélectionnée montre à quoi elle sert et ce dont elle dépend. Si un retrait casse autre chose, **Les retirer aussi** ou
+  **Garder**.
+
+**Avancé** : retirer les anciennes versions des applications, supprimer les fichiers des fonctionnalités désactivées, rendre supprimables les paquets
+masqués, réduire le magasin de composants. Ce dernier choix est définitif : plus aucune mise à jour.
 
 ### Tâches planifiées
 
@@ -310,7 +318,14 @@ ntlike usb create C:\NTLike\Output\Win11-perso.iso --disk 2
 4. **Appliquer**.
 
 NTLike travaille sur une copie de la source, sauf avec **Modifier le dossier source sans le copier**. Après un échec, corriger et reprendre à l'étape
-choisie, sans fermer NTLike. **Script** exporte la même construction en PowerShell, à lancer sur un ordinateur sans NTLike.
+choisie. **Script** exporte la même construction en PowerShell, à lancer sur un ordinateur sans NTLike.
+
+- **Construction interrompue** (fermeture, panne, coupure) : la page la montre en haut. **Reprendre** continue à la dernière étape sûre ; **Abandonner**
+  démonte les images sans les enregistrer et efface les fichiers temporaires.
+- **Rapport** : `<preset>.rapport.html`, à côté du résultat, dit ce qui a été demandé et ce qui a été fait. **Historique** garde les constructions ;
+  `ntlike report compare` en compare deux.
+- **Point de reprise** : l'image est enregistrée après les mises à jour. Quelques minutes de plus par édition, et rien à refaire avant ce point si la
+  suite échoue.
 
 Durées constatées sur un serveur d'essai, Windows 11 Entreprise x64 :
 

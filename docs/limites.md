@@ -135,7 +135,12 @@ Essais du 22 au 28 décembre 2026.
 | Arch | Pas de version figée ni de mises à jour de sécurité seules. La signature du système modifié est remplacée par une somme de contrôle. |
 | Disque Linux ouvert comme source | En xfs, btrfs, LVM ou LUKS, son contenu n'est lu qu'à la construction. |
 | Téléchargement Linux | La somme de contrôle est vérifiée, pas la signature OpenPGP de sa liste. |
-| Reprise | Possible à une étape choisie tant que NTLike reste ouvert. Ensuite, recommencer. |
+| Reprise | Le preset doit être enregistré. Un mot de passe changé entre-temps n'est pas détecté. Une image perdue pendant son enregistrement est refaite depuis la source, ou depuis le point de reprise. |
+| Reprise d'une image Linux | Les étapes du système sont refaites depuis la source ; seule une construction coupée à sa fermeture est gardée. |
+| Rapport d'une image Linux | Pas d'inventaire avant et après : il dit seulement ce que les étapes ont fait. |
+| Fonction protégée | Garde ce que NTLike connaît et les dépendances déclarées par Windows ; un logiciel peut avoir d'autres besoins. |
+| Retraits et mises à jour | Une fois Windows installé, une mise à jour peut ramener des fichiers, applications système, tâches ou services retirés. |
+| Taille d'une capacité ou d'une fonctionnalité | Celle d'une capacité n'apparaît que si ses paquets la déclarent ; celle d'une fonctionnalité n'est pas connue. |
 | Avancement | Compté en étapes, pas en temps : l'export de l'image ou l'ISO peuvent sembler arrêtés. |
 | Chocolatey | Pas de téléchargement pendant la construction : le poste a besoin d'Internet. |
 | winget | Microsoft ne prend pas en charge `winget.exe` sous le compte SYSTEM. Certains paquets échouent ; choisir alors **Première ouverture de session**, ou le fichier MSI. |
