@@ -270,8 +270,8 @@ Quand l'installation ne trouve ses paquets ou les mises à jour demandées que c
 | `firewall.blockOutgoing` | Refuse ce qui sort sans règle, sauf l'attribution d'adresse et les réponses aux connexions acceptées ; avec `enabled` à `true`. |
 | `firewall.rules` | Règles ; les refus passent avant les autorisations. |
 | `firewall.rules[].direction` | Sens : `incoming` (arrivée, par défaut) ou `outgoing` (sortie). |
-| `firewall.rules[].port` | Port, plage (`6000-6010`) ou service (`ssh`) ; vide avec une adresse = tous. |
-| `firewall.rules[].protocol` | Protocole : `tcp`, `udp` ; null = les deux. |
+| `firewall.rules[].port` | Port, plage (`6000-6010`) ou service (`ssh`) ; vide avec une adresse ou un protocole sans port = tous. |
+| `firewall.rules[].protocol` | Protocole : `tcp`, `udp`, `sctp`, ou, sans port, `icmp` (ping), `igmp`, `gre`, `esp`, `ah` ; null = tcp et udp. |
 | `firewall.rules[].source` | Adresse ou réseau d'origine (`192.168.1.0/24`) ; null = tous. |
 | `firewall.rules[].destination` | Adresse ou réseau de destination ; null = tous. |
 | `firewall.rules[].block` | Refuse au lieu d'autoriser. |
@@ -907,7 +907,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LSCR-108` | Erreur | Code de sortie impossible. |
 | `NTL-LSCR-109` | Avertissement | `{secret}` dans les arguments, sans arguments secrets. |
 | `NTL-LSCR-110` | Avertissement | Condition sur le numéro de build d'un script : propre à Windows, ignorée. |
-| `NTL-LSEC-101` | Erreur | Port du pare-feu invalide, ou règle sans port ni adresse. |
+| `NTL-LSEC-101` | Erreur | Port du pare-feu invalide, règle sans port ni adresse, ou port d'un protocole qui n'en a pas. |
 | `NTL-LSEC-102` | Erreur | Protocole inconnu. |
 | `NTL-LSEC-103` | Erreur | Origine d'une règle invalide. |
 | `NTL-LSEC-104` | Information | Règles alors que le pare-feu est arrêté. |
@@ -915,7 +915,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LSEC-106` | Erreur | Destination d'une règle invalide. |
 | `NTL-LSEC-107` | Erreur | Origine et destination de familles différentes (IPv4 et IPv6). |
 | `NTL-LSEC-108` | Avertissement | Sorties à refuser alors que le pare-feu n'est pas activé. |
-| `NTL-LSEC-109` | Avertissement | Le pare-feu ferme en sortie ce dont le preset a besoin : DNS, heure, domaine, dépôts, FOG, partages, imprimantes, proxy. |
+| `NTL-LSEC-109` | Avertissement | Le pare-feu ferme en sortie ce dont le preset a besoin : DNS, heure, domaine ou annuaire, abonnement, dépôts, FOG, partages, imprimantes, proxy. |
 | `NTL-LSEC-110` | Erreur | Port SSH invalide. |
 | `NTL-LSEC-111` | Erreur | Utilisateur ou groupe SSH invalide. |
 | `NTL-LSEC-112` | Avertissement | SSH sans mot de passe, et aucun compte n'a de clé, ni `root` s'il peut entrer. |

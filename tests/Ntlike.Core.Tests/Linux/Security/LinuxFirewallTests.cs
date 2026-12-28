@@ -1,9 +1,11 @@
 using System.Net;
 using Ntlike.Core.Linux.Devices;
+using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Security;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Tests.Shared;
 
@@ -105,6 +107,32 @@ public sealed class LinuxFirewallTests
         Assert.Empty(LinuxFirewallNeeds.Closed(preset, null));
     }
 
+    [Fact]
+    public void Every_directory_and_subscription_has_its_ports()
+    {
+        var preset = new Preset { System = PresetSystem.Linux };
+        var linux = preset.Linux;
+        linux.Security.Firewall = new() { Enabled = true, BlockOutgoing = true };
+        var domain = linux.Domain;
+        (domain.Enabled, domain.Directory, domain.Domain, domain.Server) = (true, LinuxDirectory.FreeIpa, "exemple.test", "ipa.exemple.test");
+        string[] Needs(LinuxImageInfo? image = null) => [.. LinuxFirewallNeeds.Closed(preset, image).Select(n => n.ToString())];
+
+        Assert.Equal(["DNS : 53/udp", "domaine : ipa.exemple.test, 88/tcp", "domaine : ipa.exemple.test, 389/tcp", "domaine : ipa.exemple.test, 443/tcp", "domaine : ipa.exemple.test, 464/tcp", "heure : ipa.exemple.test, 123/udp"], Needs());
+
+        (domain.Directory, domain.Client, domain.TimeFromDomain) = (LinuxDirectory.ActiveDirectory, LinuxDomainClient.Winbind, false);
+        Assert.Contains("domaine : ipa.exemple.test, 445/tcp", Needs());
+
+        domain.Directory = LinuxDirectory.Ldap;
+        domain.Ldap.Servers.AddRange(["ldaps://192.0.2.7", "ldap://192.0.2.8:1389"]);
+        Assert.Equal(["annuaire : 192.0.2.7, 636/tcp", "annuaire : 192.0.2.8, 1389/tcp"], Needs());
+        (domain.Ldap.SignIn, domain.Ldap.KerberosServer) = (LinuxLdapSignIn.Kerberos, "192.0.2.9:750");
+        Assert.Contains("Kerberos : 192.0.2.9, 750/tcp", Needs());
+
+        domain.Enabled = false;
+        linux.Registration.Key = SecretValue.FromPlain("jeton");
+        Assert.Equal(["DNS : 53/udp", "abonnement : contracts.canonical.com, 443/tcp"], Needs(LinuxSamples.UbuntuServer()));
+    }
+
     /// <summary>nftables : la chaîne de sortie n'existe que si elle sert.</summary>
     [NonWindowsFact]
     public void Nftables_filters_what_leaves_only_when_asked()
@@ -119,6 +147,30 @@ public sealed class LinuxFirewallTests
         var text = trial.Read(file);
         Assert.Contains("        ip saddr 192.0.2.6 drop\n    }\n    chain output {\n        type filter hook output priority filter; policy drop;\n", text, StringComparison.Ordinal);
         Assert.EndsWith("        ip6 daddr 2001:db8::/32 tcp dport 443 drop\n        ip daddr 198.51.100.0/24 meta l4proto tcp accept\n    }\n}\n", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Ping et protocoles sans port : IPv4 et IPv6, dans les deux sens.</summary>
+    [NonWindowsFact]
+    public void Ping_has_its_own_rule()
+    {
+        const string rules = "ntl_firewall_rule '' icmp '' 1; ntl_firewall_rule '' icmp '' 0 1 192.0.2.0/24; ntl_firewall_rule '' gre '' 0 1; ntl_firewall_end";
+        const string tools = "command() { [ \"$1\" = -v ] && [ \"$2\" = nft ] && echo /usr/sbin/nft; }\nntl_provide() { return 1; }\nsystemctl() { :; }\nunshare() { :; }\nntl_live() { return 1; }\nNTL_FAMILY=arch";
+        using var trial = new LinuxStepTrial();
+        trial.InRoot(tools, "ntl_firewall_begin 1 1 1; " + rules, hasTarget: true);
+        var text = trial.Read("/etc/nftables.d/ntlike.nft");
+        Assert.Contains("        icmp type echo-request drop\n        icmpv6 type echo-request drop\n        meta l4proto { icmp, ipv6-icmp } accept\n", text, StringComparison.Ordinal);
+        Assert.EndsWith("        ip daddr 192.0.2.0/24 icmp type echo-request accept\n        meta l4proto 47 accept\n    }\n}\n", text, StringComparison.Ordinal);
+
+        text = LinuxStepTrial.Functions("""
+            NTL_FAMILY=redhat
+            command() { [ "$1" = -v ] && [ "$2" = firewall-offline-cmd ]; }
+            ntl_live() { return 1; }
+            systemctl() { :; }
+            firewall-offline-cmd() { echo "$*" >&2; }
+            """, "ntl_firewall_begin 1 1; " + rules);
+        Assert.Contains("--zone=ntlike --add-rich-rule=rule icmp-type name=\"echo-request\" drop\n", text, StringComparison.Ordinal);
+        Assert.Contains("--policy=ntlike-out --add-rich-rule=rule family=\"ipv4\" destination address=\"192.0.2.0/24\" icmp-type name=\"echo-request\" accept\n", text, StringComparison.Ordinal);
+        Assert.Contains("--policy=ntlike-out --add-protocol=gre\n", text, StringComparison.Ordinal);
     }
 
     /// <summary>firewalld : politique depuis la version 0.9, règles directes avant ; une destination seule passe par protocole si elle est refusée.</summary>

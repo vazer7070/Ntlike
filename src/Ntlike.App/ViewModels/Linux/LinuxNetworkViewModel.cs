@@ -308,7 +308,7 @@ public sealed partial class LinuxNetworkViewModel : AdditionPageViewModel
     }
 
     private SecretInputViewModel CreateBootPassword() =>
-        new("Mot de passe du menu de démarrage", _services.Secrets, () => Session.Preset.Linux.Boot.Password, v => Session.Preset.Linux.Boot.Password = v, OnChanged);
+        new("Mot de passe du menu de démarrage (root)", _services.Secrets, () => Session.Preset.Linux.Boot.Password, v => Session.Preset.Linux.Boot.Password = v, OnChanged);
 
     private StringListEditorViewModel Texts(string header, Func<List<string>> list, string empty = "Aucun") =>
         new(list, OnChanged, ignoreCase: false) { Header = header, EmptyText = empty };

@@ -4,9 +4,11 @@ using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Linux.Devices;
+using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Registration;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Linux.Security;
@@ -143,12 +145,9 @@ internal static partial class LinuxFirewallNeeds
             yield return new("heure", server, 123, "udp");
         }
 
-        if (linux.Domain.Enabled && (linux.Domain.Server ?? linux.Domain.Domain).Trim() is { Length: > 0 } domain)
+        foreach (var need in Directory(linux))
         {
-            foreach (var port in new[] { 88, 389, 464 })
-            {
-                yield return new("domaine", domain, port);
-            }
+            yield return need;
         }
 
         foreach (var need in Web(linux, image))
@@ -182,6 +181,72 @@ internal static partial class LinuxFirewallNeeds
         }
     }
 
+    /// <summary>Active Directory, FreeIPA ou serveurs LDAP.</summary>
+    private static IEnumerable<LinuxFirewallNeed> Directory(LinuxOptions linux)
+    {
+        var options = linux.Domain;
+        if (!options.Enabled)
+        {
+            yield break;
+        }
+
+        if (options.Directory == LinuxDirectory.Ldap)
+        {
+            foreach (var server in LinuxLdapDirectory.Servers(options))
+            {
+                yield return new("annuaire", server.Host, server.Port);
+            }
+
+            var kerberos = string.IsNullOrWhiteSpace(options.Ldap.KerberosServer) ? options.DnsDomain : options.Ldap.KerberosServer;
+            if (options.HasKerberos && Host(kerberos) is { } center)
+            {
+                yield return new("Kerberos", center.Name, center.Port ?? 88);
+            }
+
+            yield break;
+        }
+
+        if ((string.IsNullOrWhiteSpace(options.Server) ? options.Domain : options.Server).Trim() is not { Length: > 0 } domain)
+        {
+            yield break;
+        }
+
+        // FreeIPA sert aussi son interface web, que la jonction appelle ; les stratégies de groupe et Winbind passent par SMB.
+        IEnumerable<int> ports = options.Directory == LinuxDirectory.FreeIpa ? [88, 389, 443, 464]
+            : options.GroupPolicyAccess || options.Client == LinuxDomainClient.Winbind ? [88, 389, 445, 464] : [88, 389, 464];
+        foreach (var port in ports)
+        {
+            yield return new("domaine", domain, port);
+        }
+
+        if (options.TimeFromDomain && linux.Identity.TimeServers.All(string.IsNullOrWhiteSpace))
+        {
+            yield return new("heure", domain, 123, "udp");
+        }
+    }
+
+    /// <summary>« serveur » ou « serveur:port ».</summary>
+    private static (string Name, int? Port)? Host(string? text)
+    {
+        var value = text?.Trim() ?? string.Empty;
+        var colon = value.IndexOf(':', StringComparison.Ordinal);
+        return value.Length == 0 ? null
+            : colon > 0 && colon == value.LastIndexOf(':') && int.TryParse(value[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? (value[..colon], port) : (value.Trim('[', ']'), null);
+    }
+
+    /// <summary>Serveur de l'éditeur, ou celui du site.</summary>
+    private static LinuxFirewallNeed? Registration(LinuxOptions linux, LinuxImageInfo? image)
+    {
+        if (!LinuxRegistration.IsRequested(image, linux.Registration))
+        {
+            return null;
+        }
+
+        var publisher = LinuxRegistration.Of(image, linux.Registration);
+        return publisher != LinuxPublisher.Ubuntu && LinuxRegistration.Server(linux.Registration.Server) is { } server ? new("abonnement", server.IdnHost, server.Port)
+            : new("abonnement", publisher switch { LinuxPublisher.Ubuntu => "contracts.canonical.com", LinuxPublisher.RedHat => "subscription.rhsm.redhat.com", _ => "scc.suse.com" }, 443);
+    }
+
     /// <summary>Téléchargements du poste ; un proxy les prend tous.</summary>
     private static IEnumerable<LinuxFirewallNeed> Web(LinuxOptions linux, LinuxImageInfo? image)
     {
@@ -189,6 +254,11 @@ internal static partial class LinuxFirewallNeeds
         {
             yield return proxy;
             yield break;
+        }
+
+        if (Registration(linux, image) is { } registration)
+        {
+            yield return registration;
         }
 
         var repositories = linux.Repositories.Add.Where(r => r is { Enabled: true, BuildOnly: false })

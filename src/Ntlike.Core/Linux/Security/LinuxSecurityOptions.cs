@@ -57,10 +57,10 @@ public sealed class LinuxFirewallRule
 {
     public LinuxFirewallDirection Direction { get; set; }
 
-    /// <summary>Port, plage (<c>6000-6010</c>) ou service (<c>ssh</c>) ; vide avec une adresse = tous.</summary>
+    /// <summary>Port, plage (<c>6000-6010</c>) ou service (<c>ssh</c>) ; vide avec une adresse ou un protocole sans port = tous.</summary>
     public string Port { get; set; } = string.Empty;
 
-    /// <summary>Protocole : <c>tcp</c>, <c>udp</c> ; null = les deux.</summary>
+    /// <summary>Protocole : <c>tcp</c>, <c>udp</c>, <c>sctp</c>, ou, sans port, <c>icmp</c> (ping), <c>igmp</c>, <c>gre</c>, <c>esp</c>, <c>ah</c> ; null = tcp et udp.</summary>
     public string? Protocol { get; set; }
 
     /// <summary>Adresse ou réseau d'origine (<c>192.168.1.0/24</c>) ; null = tous.</summary>

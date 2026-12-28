@@ -7,7 +7,7 @@
 # ntl_firewall_begin ACTIF REFUSER [SORTIES] : ACTIF vide = état inchangé ; REFUSER=1 = ce qui arrive sans règle est refusé ;
 # SORTIES=1 = ce qui sort sans règle l'est aussi, sauf DHCP, la découverte des voisins et les réponses aux connexions acceptées.
 ntl_firewall_begin() {
-    NTL_FW='' NTL_FW_ENABLED=$1 NTL_FW_BLOCK=$2 NTL_FW_OUT=${3:-0} NTL_FW_ZONE='' NTL_FW_RULES='' NTL_FW_OUTPUT='' NTL_FW_POLICY=''
+    NTL_FW='' NTL_FW_ENABLED=$1 NTL_FW_BLOCK=$2 NTL_FW_OUT=${3:-0} NTL_FW_ZONE='' NTL_FW_RULES='' NTL_FW_OUTPUT='' NTL_FW_POLICY='' NTL_FW_FIRST=''
     if command -v ufw >/dev/null; then NTL_FW=ufw
     elif command -v firewall-offline-cmd >/dev/null; then NTL_FW=firewalld
     elif [ "$1" != 0 ]; then
@@ -18,6 +18,7 @@ ntl_firewall_begin() {
     fi
     [ -n "$NTL_FW" ] || NTL_FW=nftables
     printf 'Pare-feu : %s\n' "$NTL_FW"
+    if [ "$NTL_FW" = ufw ]; then sed -i '/--comment ntlike$/d' /etc/ufw/before.rules /etc/ufw/before6.rules 2>/dev/null || true; fi
     case $NTL_FW:$1 in
         ufw:1) if [ "$2" = 1 ]; then ntl_ufw default deny incoming; else ntl_ufw default allow incoming; fi
             if [ "$NTL_FW_OUT" = 1 ]; then
@@ -68,16 +69,23 @@ ntl_port() {
 }
 
 # ntl_firewall_rule PORT PROTOCOLE ORIGINE REFUS [SORTIE DESTINATION] : port, plage « 6000-6010 » ou service, vide = tous ceux de l'adresse ;
-# protocole vide = tcp et udp ; refus = 1 ; sortie = 1 pour ce que le poste envoie.
+# protocole vide = tcp et udp, icmp = les demandes de ping ; refus = 1 ; sortie = 1 pour ce que le poste envoie.
 ntl_firewall_rule() {
     local port=$1 protocol=$2 from=$3 block=$4 out=${5:-} to=${6:-} action=allow found='' target way=()
     [ "$block" != 1 ] || action=deny
     [ "$out" != 1 ] || way=(out)
+    if [ "$protocol" = icmp ]; then
+        ntl_firewall_ping "$from" "$block" "$out" "$to"
+        return
+    fi
     if [ -z "$port" ]; then
         case $NTL_FW in
             ufw) ntl_ufw "$action" "${way[@]}" ${protocol:+proto "$protocol"} from "${from:-any}" to "${to:-any}" || ntl_warn "Règle refusée : ${to:-$from}" ;;
-            firewalld) ntl_firewalld_rule "${protocol:+protocol value=\"$protocol\"}" "$from" "$block" '' "$out" "$to" "$protocol" ;;
-            nftables) ntl_nftables_rule "${protocol:+meta l4proto $protocol }" "$from" "$block" "$out" "$to" ;;
+            firewalld) ntl_firewalld_rule "${protocol:+protocol value=\"$protocol\"}" "$from" "$block" "${protocol:+--add-protocol=$protocol}" "$out" "$to" "$protocol" ;;
+            nftables)
+                # Un système réduit n'a pas les noms de ces protocoles.
+                case $protocol in igmp) protocol=2 ;; gre) protocol=47 ;; esac
+                ntl_nftables_rule "${protocol:+meta l4proto $protocol }" "$from" "$block" "$out" "$to" ;;
         esac
         return
     fi
@@ -104,6 +112,40 @@ ntl_firewall_rule() {
         esac
     done
     [ -n "$found" ] || ntl_warn "Service inconnu : $port"
+}
+
+# ntl_firewall_ping ORIGINE REFUS SORTIE DESTINATION : demandes de ping, en IPv4 et en IPv6 ; le reste d'ICMP est nécessaire au réseau.
+ntl_firewall_ping() {
+    local rules rule=()
+    case $NTL_FW in
+        ufw)
+            case $1$4 in *:*) ;; *) ntl_ufw_ping before.rules ufw-before "-p icmp --icmp-type echo-request" "$@" ;; esac
+            case $1$4 in *:* | '') ntl_ufw_ping before6.rules ufw6-before "-p icmpv6 --icmpv6-type echo-request" "$@" ;; esac ;;
+        firewalld)
+            if [ "$3" = 1 ]; then ntl_firewalld_out; fi
+            if [ "$3" = 1 ] && [ "$NTL_FW_POLICY" = direct ]; then
+                rule=(${1:+-s "$1"} ${4:+-d "$4"} -j "$(if [ "$2" = 1 ]; then echo DROP; else echo ACCEPT; fi)")
+                case $1$4 in *:*) ;; *) ntl_firewalld --direct --add-rule ipv4 filter OUTPUT 1 -p icmp --icmp-type echo-request "${rule[@]}" ;; esac
+                case $1$4 in *:* | '') ntl_firewalld --direct --add-rule ipv6 filter OUTPUT 1 -p ipv6-icmp --icmpv6-type echo-request "${rule[@]}" ;; esac
+            else ntl_firewalld_rich 'icmp-type name="echo-request"' "$1" "$2" "$3" "$4"; fi ;;
+        nftables)
+            # Avant les autres : la chaîne d'entrée accepte ICMP.
+            rules=$NTL_FW_RULES NTL_FW_RULES=''
+            case $1$4 in *:*) ;; *) ntl_nftables_rule 'icmp type echo-request ' "$@" ;; esac
+            case $1$4 in *:* | '') ntl_nftables_rule 'icmpv6 type echo-request ' "$@" ;; esac
+            NTL_FW_FIRST+=$NTL_FW_RULES NTL_FW_RULES=$rules ;;
+    esac
+}
+
+# ufw ne règle ICMP que par ces fichiers : ntl_ufw_ping FICHIER CHAÎNE CRITÈRE ORIGINE REFUS SORTIE DESTINATION
+ntl_ufw_ping() {
+    local file=/etc/ufw/$1 chain=$2-input line
+    [ -f "$file" ] || return 0
+    [ "$6" != 1 ] || chain=$2-output
+    line="$chain $3${4:+ -s $4}${7:+ -d $7}"
+    # Un refus passe avant ce que ces fichiers acceptent, l'ordinateur lui-même excepté.
+    if [ "$5" = 1 ]; then line="-I $line ! -$(if [ "$6" = 1 ]; then echo o; else echo i; fi) lo -j DROP"; else line="-A $line -j ACCEPT"; fi
+    sed -i "s|^COMMIT\$|$line -m comment --comment ntlike\n&|" "$file"
 }
 
 # ntl_nftables_rule CRITÈRE ORIGINE REFUS SORTIE DESTINATION
@@ -147,6 +189,14 @@ ntl_firewalld_out() {
     for name in 133 135 136 143; do ntl_firewalld --direct --add-rule ipv6 filter OUTPUT 0 -p ipv6-icmp --icmpv6-type "$name" -j ACCEPT; done
     [ "$NTL_FW_OUT" = 1 ] || return 0
     for family in ipv4 ipv6; do ntl_firewalld --direct --add-rule "$family" filter OUTPUT 9 -j DROP; done
+}
+
+# ntl_firewalld_rich ÉLÉMENT ORIGINE REFUS SORTIE DESTINATION : règle détaillée de la zone, ou de la politique des sorties.
+ntl_firewalld_rich() {
+    local family='' place=--zone=$NTL_FW_ZONE
+    [ "$4" != 1 ] || place=--policy=$NTL_FW_POLICY
+    case $2$5 in '') ;; *:*) family=' family="ipv6"' ;; *) family=' family="ipv4"' ;; esac
+    ntl_firewalld "$place" --add-rich-rule="rule$family${2:+ source address=\"$2\"}${5:+ destination address=\"$5\"} $1 $(if [ "$3" = 1 ]; then echo drop; else echo accept; fi)"
 }
 
 # ntl_firewalld_rule ÉLÉMENT ORIGINE REFUS OPTION_SIMPLE [SORTIE DESTINATION PROTOCOLE PORT]
@@ -218,7 +268,7 @@ table inet ntlike {
         type filter hook input priority filter; policy $(if [ "$NTL_FW_ENABLED$NTL_FW_BLOCK" = 11 ]; then echo drop; else echo accept; fi);
         ct state established,related accept
         iifname \"lo\" accept
-        meta l4proto { icmp, ipv6-icmp } accept
+$NTL_FW_FIRST        meta l4proto { icmp, ipv6-icmp } accept
         udp sport 67 udp dport 68 accept
         udp sport 547 udp dport 546 accept
 $NTL_FW_RULES    }

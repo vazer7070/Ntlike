@@ -27,9 +27,9 @@ public sealed class LinuxBootLookViewModel
         Background = Picture("background", "Fond du menu de démarrage", () => Boot.Background, v => Boot.Background = v, contents);
         Logo = Picture("logo", "Logo de démarrage", () => Boot.Logo, v => Boot.Logo = v, contents);
         _pictures = [Background, Logo];
-        MenuTheme = Theme("menuTheme", "Thème du menu (GRUB)", () => Boot.MenuTheme, v => Boot.MenuTheme = v, "theme.txt");
+        MenuTheme = Theme("menuTheme", "Thème GRUB", () => Boot.MenuTheme, v => Boot.MenuTheme = v, "theme.txt");
         MenuThemeFolder = Folder(MenuTheme);
-        SplashTheme = Theme("splashTheme", "Thème de démarrage (Plymouth)", () => Boot.SplashTheme, v => Boot.SplashTheme = v, "*.plymouth");
+        SplashTheme = Theme("splashTheme", "Thème Plymouth", () => Boot.SplashTheme, v => Boot.SplashTheme = v, "*.plymouth");
         SplashThemeFolder = Folder(SplashTheme);
     }
 
