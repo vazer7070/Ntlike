@@ -183,6 +183,134 @@ public class PostSetupSecretsTests
         }
     }
 
+    // ----- Arguments secrets -----
+
+    /// <summary>
+    /// Windows PowerShell écrit toujours sa ligne de commande dans un journal : elle ne contient jamais le secret. Le script reçoit
+    /// pourtant ses arguments comme avec <c>-File</c>, et rend son code de sortie.
+    /// </summary>
+    [Theory]
+    [InlineData("-Cle {secret} -Silencieux -Mode:rapide \"deux mots\" fin", "param([string]$Cle, [string]$Mode, [switch]$Silencieux, [string]$Texte)", "$Cle|$Mode|$Silencieux|$Texte|$args", "SECRET|rapide|True|deux mots|fin")]
+    [InlineData("-Silencieux:$false -c", "[CmdletBinding()]\nparam([Alias('c')][string]$Cle, [switch]$Silencieux)", "$Cle|$Silencieux", "SECRET|False")]
+    [InlineData("/cle={secret} \"C:\\Mes outils\\\\\" -x \\\"a \"b\"\"c\"", "", "$($args -join '|')", "/cle=SECRET|C:\\Mes outils\\|-x|\"a|b\"c")]
+    [InlineData(null, "param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Tout)", "$($Tout -join '|')", "SECRET")]
+    public void SecretArguments_StayOutOfThePowerShellCommandLine(string? arguments, string parameters, string shown, string expected)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var content = parameters + "\n[System.IO.File]::WriteAllText((Join-Path $env:ProgramData ((Split-Path -Leaf $PSCommandPath) + '.txt')), [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(\"" + shown + "\")))\n"
+            + "[System.IO.File]::AppendAllText((Join-Path $env:ProgramData 'lines.txt'), [Environment]::CommandLine + \"`n\")\n";
+        using var sandbox = new PostSetupSandbox(Context(NewPreset(p =>
+        {
+            (p.PostSetup.WaitForNetwork, p.PostSetup.CleanupAnswerFiles) = (false, false);
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Logiciel", Kind = SoftwareKind.PowerShell, Source = @"D:\Installers\logiciel.ps1", Arguments = arguments, SecretArguments = SecretValue.FromPlain(Secret), SuccessExitCodes = [6] });
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Script", Content = content, SecretArguments = SecretValue.FromPlain(Secret) });
+        })));
+        sandbox.Write(@"Software\01-logiciel\logiciel.ps1", content + "exit 6\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, sandbox.Log());
+        string Received(string script) => Encoding.Unicode.GetString(Convert.FromBase64String(File.ReadAllText(Path.Combine(sandbox.Root, "programdata", script + ".txt"))));
+        Assert.Equal(expected.Replace("SECRET", Secret, StringComparison.Ordinal), Received("logiciel.ps1"));
+        Assert.Equal(Secret, Received("01-script.ps1").Split('|').First(v => v.Length > 0));
+        var lines = File.ReadAllLines(Path.Combine(sandbox.Root, "programdata", "lines.txt"));
+        Assert.Equal(2, lines.Length);
+        Assert.All(lines, l => Assert.DoesNotContain(Secret, l));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(sandbox.Root, "temp"), "ntlike-*.ps1"));
+        Assert.Contains("Contrôle des secrets : aucun ne reste aux emplacements connus.", sandbox.Log());
+    }
+
+    /// <summary>
+    /// Windows enregistre des lignes de commande : toujours celle de Windows PowerShell, les autres si l'audit le demande. Le contrôle
+    /// final dit où est le secret, seulement s'il y est.
+    /// </summary>
+    [Theory]
+    [InlineData(SoftwareKind.Command, "exit 0 & powershell.exe -File \"C:\\Mes outils\\x.ps1\" {secret}", false, false, true)]
+    [InlineData(SoftwareKind.Command, "exit 0 & outil.exe {secret}", false, false, false)]
+    [InlineData(SoftwareKind.Command, "exit 0 & outil.exe {secret}", true, true, false)]
+    [InlineData(SoftwareKind.PowerShell, "{secret}", true, false, false)]
+    public void SecretArguments_RecordedByWindowsAreTold(SoftwareKind kind, string arguments, bool audited, bool security, bool powerShell)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        const string spaced = "Pa55 Ntlike \"Secret\" 7419";
+        using var sandbox = new PostSetupSandbox(
+            Context(NewPreset(p =>
+            {
+                (p.PostSetup.WaitForNetwork, p.PostSetup.CleanupAnswerFiles) = (false, false);
+                p.PostSetup.Software.Add(new SoftwareItem { Name = "Outil", Kind = kind, Source = kind == SoftwareKind.Command ? null : @"D:\Installers\outil.ps1", Arguments = arguments, SecretArguments = SecretValue.FromPlain(spaced) });
+            })),
+            EventLogs + "$TestAudit = $" + (audited ? "true" : "false"));
+        sandbox.Write(@"Software\01-outil\outil.ps1", "exit 0\n");
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, sandbox.Log());
+        Assert.Equal(security, sandbox.Log().Contains("Secret encore présent : Journal Sécurité (événement 4688", StringComparison.Ordinal));
+        Assert.Equal(powerShell, sandbox.Log().Contains("Secret encore présent : Journal Windows PowerShell (événement 400", StringComparison.Ordinal));
+        Assert.Equal(!security && !powerShell, sandbox.Log().Contains("Contrôle des secrets : aucun ne reste", StringComparison.Ordinal));
+        Assert.DoesNotContain(spaced, sandbox.Log());
+    }
+
+    /// <summary>Windows note un script qu'il juge suspect sans aucune stratégie : le contrôle lit le journal, il ne devine pas.</summary>
+    [Theory]
+    [InlineData("01-sensible.ps1", true)]
+    [InlineData("02-autre.ps1", false)]
+    public void SensitiveScript_LoggedByPowerShellIsTold(string logged, bool told)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = new PostSetupSandbox(
+            Context(NewPreset(p =>
+            {
+                (p.PostSetup.WaitForNetwork, p.PostSetup.CleanupAnswerFiles) = (false, false);
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Sensible", Content = "exit 0", ContainsSecret = true });
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Autre", Content = "exit 0" });
+            })),
+            EventLogs);
+        sandbox.SetSetup("EnableScriptBlockLogging", "1");
+        var folder = logged.StartsWith("01", StringComparison.Ordinal) ? "Secrets" : "Custom";
+        sandbox.Computer(@"events\Microsoft-Windows-PowerShell_Operational", "4104|" + sandbox.Payload("Scripts", folder, logged).ToUpperInvariant() + "\n");
+
+        sandbox.Run();
+
+        Assert.Equal(told, sandbox.Log().Contains("Secret encore présent : Journal Microsoft-Windows-PowerShell/Operational", StringComparison.Ordinal));
+        Assert.Equal(!told, sandbox.Log().Contains("Contrôle des secrets : aucun ne reste", StringComparison.Ordinal));
+    }
+
+    /// <summary>Journaux de Windows du poste simulé (dossier events) : une ligne de commande y est écrite comme Windows le fait.</summary>
+    private const string EventLogs = """
+        $TestAudit = $false
+        $TestStart = (Get-Command Start-NtlikeMaskedProcess).ScriptBlock
+        function Add-TestEvent { param([string]$Log, [string]$Text) $null = [System.IO.Directory]::CreateDirectory((Join-Path $TestRoot 'events')); [System.IO.File]::AppendAllText((Join-Path $TestRoot ('events/' + $Log)), $Text + "`n") }
+        function Get-NtlikeEventText {
+            param([hashtable]$Filter)
+            $path = Join-Path $TestRoot ('events/' + $Filter.LogName.Replace('/', '_'))
+            if (-not [System.IO.File]::Exists($path)) { return }
+            foreach ($line in [System.IO.File]::ReadAllLines($path)) { if ($Filter.Id -contains [int]$line.Split('|')[0]) { $line.Substring($line.IndexOf('|') + 1) } }
+        }
+        function Start-NtlikeMaskedProcess {
+            param([string]$FilePath, [string]$ArgumentList, [string]$WorkingDirectory)
+            if ($TestAudit) { Add-TestEvent 'Security' ('4688|"' + $FilePath + '" ' + $ArgumentList) }
+            if ($ArgumentList -match 'powershell\.exe') { Add-TestEvent 'Windows PowerShell' ('400|HostApplication=' + $ArgumentList.Replace('"', '')) }
+            elseif ($FilePath -eq (Get-NtlikePowerShellPath)) { Add-TestEvent 'Windows PowerShell' ('400|HostApplication=' + $FilePath + ' ' + $ArgumentList.Replace('"', '')) }
+            if ($FilePath -like '*cmd.exe') { $FilePath = Get-NtlikePowerShellPath; $ArgumentList = '-NoProfile -Command "exit 0"' }
+            & $TestStart -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
+        }
+
+        """;
+
     // ----- Scripts personnalisés -----
 
     /// <summary>

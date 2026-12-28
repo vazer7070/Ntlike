@@ -392,8 +392,9 @@ non retrouvé n'est pas écrit.
 | Scripts sensibles de `Scripts\Custom` (chaque utilisateur) | oui, lisibles par tous (`NTL-POST-021`) | restent ; signalés |
 | `Scripts\UserHooks` (chaque utilisateur) | oui, lisible par tous (`NTL-POST-021`) | reste : chaque utilisateur en a besoin ; signalé |
 | `Additions\Wifi`, `Additions\Certificates` | oui | par leur extrait, puis par le nettoyage |
-| Journal PowerShell (événement 4104) si une stratégie l'active | non pour les extraits : leurs valeurs sont lues dans un fichier (`HookSecrets`) ; un script `containsSecret` du preset, oui | non effacé : signalé |
-| Journal PowerShell (événement 4103, paramètres des applets de commande) si une stratégie l'active | non : fichiers, processus aux arguments masqués, `SecureString` et Winlogon passent par .NET ; les applets d'un script `containsSecret` du preset, peut-être | non effacé : signalé |
+| Journal PowerShell (événement 4104), si une stratégie l'active ou si Windows juge le script suspect | non pour les extraits : leurs valeurs sont lues dans un fichier (`HookSecrets`) ; un script `containsSecret` du preset, oui | non effacé : signalé si le journal contient un événement de ce script |
+| Ligne de commande d'un programme : journal Sécurité (4688) si l'audit la demande, journal « Windows PowerShell » (400, toujours écrit) | non pour un script PowerShell (lanceur) ; oui pour les autres programmes, qui la reçoivent ainsi | non effacé : signalé si le secret y est (`Search-NtlikeSecretTrace`) |
+| Journal PowerShell (événement 4103, paramètres des applets de commande) si une stratégie l'active | non : fichiers, processus aux arguments masqués, `SecureString` et Winlogon passent par .NET ; les applets d'un script du preset, peut-être | non effacé : signalé si le journal contient un événement de ce script |
 | Transcriptions, journaux de NTLike, `setupact.log`, arguments des tâches, registre | non | — |
 | Blob de `djoin` | dans le fichier de réponses (`unattend`), ou inscrit dans l'image par `djoin /requestodj`, jamais copié comme fichier | avec le fichier de réponses ; Windows consomme l'autre au premier démarrage |
 
@@ -586,8 +587,12 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - **Arguments secrets** (`secretArguments`) : résolus à la construction et écrits seuls dans un fichier sensible (`Scripts\Secrets`
   pour SetupComplete, `Scripts\LogonSecrets` pour FirstLogon, `Scripts\UserHooks` pour chaque utilisateur), jamais dans un script. Le poste les ajoute en mémoire ; ni les
   arguments, ni la sortie, ni le journal Windows Installer ne sont écrits. Le fichier est supprimé après l'élément, sauf s'il est reporté
-  (jusqu'à la fin du report) ou dans la phase de chaque utilisateur (`NTL-POST-021`). La ligne de commande reste visible dans la
-  liste des processus pendant l'installation. `arguments` est, lui, journalisé en clair.
+  (jusqu'à la fin du report) ou dans la phase de chaque utilisateur (`NTL-POST-021`). `arguments` est, lui, journalisé en clair.
+  Un script PowerShell les reçoit d'un lanceur temporaire (`New-NtlikeSecretLauncher`) : Windows PowerShell écrit toujours sa ligne de
+  commande dans son journal, et elle ne nomme que ce lanceur. Il suit les règles de `-File` : découpe des arguments, noms de paramètres,
+  `$true` et `$false` après `:`, code de sortie. Pour les autres types, la ligne de commande est visible dans la liste des processus ;
+  après chaque processus, `Search-NtlikeSecretTrace` cherche le secret dans les journaux de Windows et note ceux qui le contiennent dans
+  `State\SecretTraces.txt`, que le contrôle final reprend.
 - Les URL : https conseillé (http est signalé), identifiants `utilisateur:motdepasse@` refusés (`NTL-POST-038`) ; les journaux n'affichent
   l'URL que sans sa chaîne de requête, mais une URL signée (jeton dans la requête) reste en clair dans PostSetup.ps1 dans
   l'image jusqu'à sa suppression en fin d'exécution : préférez un fichier local.

@@ -382,6 +382,22 @@ function Test-NtlikeCountedLogon {
     return (([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') -and ($null -ne $count) -and ([int]$count -gt 0))
 }
 
+function Test-NtlikeSensitiveScriptLogged {
+    # Vrai si le journal de PowerShell contient des commandes ou le texte d'un script sensible : Windows y note aussi, sans aucune
+    # stratégie, un script qu'il juge suspect. Chaque événement nomme son script.
+    param([Parameter(Mandatory = $true)][hashtable]$Log)
+
+    try {
+        $paths = @(foreach ($relative in $script:NtlikeSecretScripts) { Join-Path $NtlikeRoot $relative })
+        foreach ($text in @(Get-NtlikeEventText -Filter @{ LogName = $Log.LogName; Id = $Log.Id })) {
+            foreach ($path in $paths) { if ($text.IndexOf($path, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true } }
+        }
+    }
+    catch { }
+
+    return $false
+}
+
 function Get-NtlikeRemainingSecrets {
     # Emplacements qui contiennent encore un secret, avec leur raison ; jamais sa valeur.
     foreach ($file in (Get-NtlikeAnswerFiles)) {
@@ -411,11 +427,14 @@ function Get-NtlikeRemainingSecrets {
         if ([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') { 'Secret LSA DefaultPassword (ouverture automatique sans fin)' }
     }
 
+    # Écrits par Windows : trouvés après chaque processus aux arguments secrets, ou commandes et texte d'un script sensible.
+    $traces = @()
+    if (Test-Path -LiteralPath (Get-NtlikeSecretTracePath) -PathType Leaf) { $traces = @([System.IO.File]::ReadAllLines((Get-NtlikeSecretTracePath))) }
+    $traces
     if ($script:NtlikeSecretScripts.Count -eq 0) { return }
-    $policies = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\'
-    if ((Get-NtlikeSetupValue -Key ($policies + 'ScriptBlockLogging') -Name 'EnableScriptBlockLogging') -eq '1') { 'Journal Microsoft-Windows-PowerShell/Operational (blocs de script journalisés par stratégie)' }
-    if ((Get-NtlikeSetupValue -Key ($policies + 'ModuleLogging') -Name 'EnableModuleLogging') -eq '1') { 'Journal Microsoft-Windows-PowerShell/Operational (commandes journalisées par stratégie)' }
-    if ((Get-NtlikeSetupValue -Key ($policies + 'Transcription') -Name 'EnableTranscripting') -eq '1') { 'Transcriptions PowerShell (imposées par stratégie)' }
+    $log = $script:NtlikeTraceLogs[2]
+    if (($traces -notcontains $log.Place) -and (Test-NtlikeSensitiveScriptLogged -Log $log)) { $log.Place }
+    if ((Get-NtlikeSetupValue -Key 'HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\Transcription' -Name 'EnableTranscripting') -eq '1') { 'Transcriptions PowerShell (imposées par stratégie)' }
 }
 
 function Write-NtlikeRemainingSecrets {
