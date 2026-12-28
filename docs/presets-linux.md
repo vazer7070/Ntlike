@@ -89,7 +89,7 @@ Quand l'installation ne trouve ses paquets ou les mises à jour demandées que c
 | `recommended` | Ajoute aussi les paquets recommandés ; null = choix de la distribution. |
 | `upgrade` | Paquets mis à jour pendant la construction : `none` (par défaut), `security` (correctifs de sécurité seulement), `all`. |
 | `automaticUpdates` | Mises à jour faites seules par le poste : `unchanged` (par défaut : choix de la distribution), `none`, `security`, `all`. |
-| `languages` | Langues dont les traductions sont ajoutées et gardées (`fr`, `pt_BR`), en plus de celle du système. |
+| `languages` | Langues ajoutées et gardées (`fr`, `pt_BR`) : traductions, dictionnaires, pages de manuel. Celle du système est déjà gardée. |
 | `hold` | Paquets gardés à leur version par les mises à jour du poste ; `nom=1.2*` pour une version précise. |
 
 #### `linux.snaps` : snaps retirés et ajoutés
@@ -148,7 +148,7 @@ Quand l'installation ne trouve ses paquets ou les mises à jour demandées que c
 | `hostName` | Nom de l'ordinateur ; les jetons (`{SERIAL:8}`, `{MAC:6}`, `{RAND:4}`, `{ASSET}`) sont calculés sur chaque poste. |
 | `language` | Langue du système (`fr_FR.UTF-8`). |
 | `locales` | Langues disponibles en plus. |
-| `languagePacks` | Ajoute depuis les dépôts les traductions de ces langues ; par défaut `true`. |
+| `languagePacks` | Ajoute depuis les dépôts les traductions, dans ces langues, de ce qui est installé ; par défaut `true`. |
 | `keyboardLayout` | Clavier (`fr`). |
 | `keyboardVariant` | Variante du clavier (`oss`, `bepo`). |
 | `keyboardOptions` | Options du clavier (`ctrl:nocaps,grp:alt_shift_toggle`). |

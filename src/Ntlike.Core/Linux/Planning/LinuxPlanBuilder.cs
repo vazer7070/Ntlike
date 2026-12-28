@@ -181,25 +181,5 @@ public static class LinuxPlanBuilder
     /// <summary>Étape de fin d'installation, faite au premier démarrage.</summary>
     /// <param name="step">Étape.</param>
     /// <param name="isGuarded">Une installation automatique a pu la faire.</param>
-    private static LinuxStep Defer(LinuxStep step, bool isGuarded) => new()
-    {
-        Name = step.Name,
-        Title = step.Title,
-        Phase = step.Phase,
-        Moment = LinuxMoment.FirstBoot,
-        Stage = step.Stage,
-        Place = step.Place,
-        Body = isGuarded ? $"if [ -e {LinuxInstallPayload.Mark} ]; then exit 0; fi\n{step.Body}" : step.Body,
-        Arguments = step.Arguments,
-        Lines = step.Lines,
-        Inputs = step.Inputs,
-        Secrets = step.Secrets,
-        NeedsNetwork = step.NeedsNetwork,
-        ContinueOnError = step.ContinueOnError,
-        IsLongRunning = step.IsLongRunning,
-        Conditions = step.Conditions,
-        Restart = step.Restart,
-        TimeoutMinutes = step.TimeoutMinutes,
-        Attempts = step.Attempts,
-    };
+    private static LinuxStep Defer(LinuxStep step, bool isGuarded) => step with { Moment = LinuxMoment.FirstBoot, SkipWhenInstalled = isGuarded };
 }

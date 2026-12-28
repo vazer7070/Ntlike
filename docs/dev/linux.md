@@ -290,7 +290,8 @@ donne à ce seul appel de `ntlike`, en variables `NTLIKE_SECRET_…` (`PresetSec
 (`--steps A-B`) et, entre elles, `ntlike` lui-même.
 
 Un fichier de réponses de l'utilisateur n'appelle pas `install.sh` : si une installation du menu en a un, ou si l'installation manuelle y reste, les étapes
-`Install` sont aussi au premier démarrage. Elles ne font rien quand l'installation a laissé `/var/lib/ntlike/installed`.
+`Install` sont aussi au premier démarrage, avec le mot `installed` : `run.sh` les dit « ignorée (déjà fait à l'installation) » quand l'installation a laissé
+`/var/lib/ntlike/installed`.
 
 Les étapes `FirstBoot` sont déposées dans `/var/lib/ntlike` avec une unité systemd : exécution dans l'ordre, reprise après un redémarrage demandé, journal et
 résultats dans `/var/log/ntlike`, secrets effacés dès qu'ils ont servi, retrait complet à la fin. Conditions par modèle et redémarrages : mêmes options que
