@@ -100,7 +100,7 @@ Le même PostSetup.ps1 peut donc partir d'ailleurs ; son paramètre `-Trigger` e
   une fois dans le journal Système.
 - **Attente** (`Wait-NtlikeSetupEnd`, toutes les 5 s) : `SystemSetupInProgress` et `OOBEInProgress` à 0, `ImageState` absent ou
   `IMAGE_STATE_COMPLETE`, plus de `windeploy.exe` (il exécute SetupComplete.cmd), deux fois de suite. Personne devant l'OOBE : elle
-  dure sans limite. Une session ouverte par une personne depuis dix minutes la termine avec un avertissement. En mode audit,
+  dure sans limite. Une session ouverte par une personne depuis dix minutes, sur place ou à distance (`WTSEnumerateSessions`), la termine avec un avertissement. En mode audit,
   elle attend le démarrage suivant.
 - **Une seule exécution** : verrou `NTLike-PostSetup`, puis retrait des autres déclencheurs dès que la reprise (§ 3) est armée, puis
   témoin `State\PostSetup.done`. Une tâche ou une valeur qui survit ne trouve rien à faire et s'efface ; si PostSetup.ps1 n'existe

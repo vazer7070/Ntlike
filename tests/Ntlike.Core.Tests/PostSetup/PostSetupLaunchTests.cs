@@ -191,7 +191,8 @@ public class PostSetupLaunchTests
 
     /// <summary>
     /// Chaque ligne de la chronologie dure cinq secondes : S = installation, O = OOBE, W = windeploy encore présent, C = terminé,
-    /// U = terminé avec une session ouverte, o = OOBE avec une session ouverte ; la dernière dure sans fin.
+    /// U = terminé avec une session ouverte, R = terminé avec une session à distance (Bureau à distance) et personne devant l'écran,
+    /// o = OOBE avec une session ouverte ; la dernière dure sans fin.
     /// </summary>
     [Theory]
     [InlineData("SSOOCC", PostSetupLaunch.Automatic, 6, false)]
@@ -199,6 +200,7 @@ public class PostSetupLaunchTests
     [InlineData("OWWCC", PostSetupLaunch.AfterOobe, 5, false)]
     [InlineData("CC", PostSetupLaunch.BeforeOobe, 2, false)]
     [InlineData("OCCCCU", PostSetupLaunch.FirstLogon, 6, false)]
+    [InlineData("OCCCCR", PostSetupLaunch.FirstLogon, 6, false)]
     [InlineData("O", PostSetupLaunch.Automatic, null, false)]
     [InlineData("OC", PostSetupLaunch.FirstLogon, null, false)]
     [InlineData("o", PostSetupLaunch.Automatic, 121, true)]
@@ -230,6 +232,40 @@ public class PostSetupLaunchTests
         Assert.Equal((expectedTurns.Value - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), File.ReadAllText(Path.Combine(sandbox.Root, "turns")));
         Assert.Equal(warning, log.Contains("alors qu'une session est ouverte", StringComparison.Ordinal));
         Assert.Contains("Déclencheur : Startup.", sandbox.Log());
+    }
+
+    /// <summary>La fonction qui interroge les services de session se compile ; hors de Windows, ils n'existent pas et la console répond.</summary>
+    [Fact]
+    public void SessionUsers_AreReadFromTheSessionServices()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var template = Ntlike.Core.Catalog.EmbeddedTemplates.ReadText("PostSetup/Launch.ps1").ReplaceLineEndings("\n");
+        var start = template.IndexOf("function Get-NtlikeSessionUser {", StringComparison.Ordinal);
+        var end = template.IndexOf("function Wait-NtlikeSetupEnd {", StringComparison.Ordinal);
+        var folder = Directory.CreateTempSubdirectory("ntlike-tests-");
+        try
+        {
+            var script = Path.Combine(folder.FullName, "essai.ps1");
+            File.WriteAllText(script, template[start..end] + """
+                function Get-NtlikeConsoleUser { return 'PC-01\Testeur' }
+                $answer = [string](Test-NtlikeRealUser)
+                Write-Output ('type=' + [bool]('NtlikeSessions' -as [type]))
+                Write-Output ('session=' + $answer)
+                """, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            var run = PowerShellRunner.RunFile(script, new Dictionary<string, string>(), resume: false);
+
+            Assert.Contains("type=True", run.StandardOutput);
+            Assert.Matches(OperatingSystem.IsWindows() ? "session=(True|False)" : "session=True", run.StandardOutput);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -549,12 +585,13 @@ public class PostSetupLaunchTests
             $state = $line[[Math]::Min($script:turns, $line.Length - 1)]
             $folder = Join-Path $TestRoot 'setup'
             $null = [System.IO.Directory]::CreateDirectory($folder)
-            foreach ($name in @('SystemSetupInProgress', 'OOBEInProgress', 'windeploy', 'user', 'ImageState')) { [System.IO.File]::Delete((Join-Path $folder $name)) }
+            foreach ($name in @('SystemSetupInProgress', 'OOBEInProgress', 'windeploy', 'user', 'remote-user', 'ImageState')) { [System.IO.File]::Delete((Join-Path $folder $name)) }
             $values = @{ user = 'PC-01\defaultuser0'; ImageState = 'IMAGE_STATE_COMPLETE' }
             if ($state -ceq 'S') { $values.SystemSetupInProgress = '1'; $values.OOBEInProgress = '1'; $values.ImageState = 'IMAGE_STATE_SPECIALIZE_RESEAL_TO_OOBE' }
             if ($state -eq 'O') { $values.OOBEInProgress = '1' }
             if ($state -ceq 'W') { $values.windeploy = '1' }
             if (($state -ceq 'U') -or ($state -ceq 'o')) { $values.user = 'PC-01\Testeur' }
+            if ($state -ceq 'R') { $values.Remove('user'); $values['remote-user'] = 'PC-01\Testeur' }
             foreach ($name in $values.Keys) { [System.IO.File]::WriteAllText((Join-Path $folder $name), $values[$name]) }
             [System.IO.File]::WriteAllText((Join-Path $TestRoot 'turns'), [string]$script:turns)
         }

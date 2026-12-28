@@ -170,10 +170,64 @@ function Request-NtlikeShutdown {
     return $false
 }
 
+function Get-NtlikeSessionUser {
+    # Comptes des sessions ouvertes, sur place ou à distance : la console seule (Get-NtlikeConsoleUser) ne montre ni le Bureau à
+    # distance, ni une session déconnectée. Les services de session de Windows répondent sur toutes les éditions, Server Core compris.
+    if (-not ('NtlikeSessions' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class NtlikeSessions
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SessionInfo { public int Id; public IntPtr Station; public int State; }
+
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSEnumerateSessionsW", SetLastError = true)]
+    private static extern bool Enumerate(IntPtr server, int reserved, int version, out IntPtr sessions, out int count);
+
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)]
+    private static extern bool Query(IntPtr server, int session, int kind, out IntPtr buffer, out int bytes);
+
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSFreeMemory")]
+    private static extern void Free(IntPtr memory);
+
+    public static string[] Users()
+    {
+        IntPtr sessions;
+        int count;
+        if (!Enumerate(IntPtr.Zero, 0, 1, out sessions, out count)) { throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()); }
+        List<string> users = new List<string>();
+        try
+        {
+            for (int index = 0; index < count; index++)
+            {
+                SessionInfo info = (SessionInfo)Marshal.PtrToStructure(new IntPtr(sessions.ToInt64() + (long)index * Marshal.SizeOf(typeof(SessionInfo))), typeof(SessionInfo));
+                IntPtr buffer;
+                int bytes;
+                // 5 : WTSUserName ; vide pour la session des services et pour un écran d'ouverture de session.
+                if (!Query(IntPtr.Zero, info.Id, 5, out buffer, out bytes)) { continue; }
+                string name = Marshal.PtrToStringUni(buffer);
+                Free(buffer);
+                if (!string.IsNullOrEmpty(name)) { users.Add(name); }
+            }
+        }
+        finally { Free(sessions); }
+        return users.ToArray();
+    }
+}
+'@
+    }
+
+    return [NtlikeSessions]::Users()
+}
+
 function Test-NtlikeRealUser {
     # Vrai si une personne a une session ouverte ; defaultuser0 est le compte de l'OOBE.
-    $user = Get-NtlikeConsoleUser
-    return ([bool]$user -and (($user -split '\\')[-1] -notlike 'defaultuser*'))
+    $users = @()
+    try { $users = @(Get-NtlikeSessionUser) } catch { $users = @(Get-NtlikeConsoleUser) }
+    foreach ($user in $users) { if ($user -and (($user -split '\\')[-1] -notlike 'defaultuser*')) { return $true } }
+    return $false
 }
 
 function Wait-NtlikeSetupEnd {

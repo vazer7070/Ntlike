@@ -21,7 +21,7 @@ internal sealed class PostSetupSandbox : IDisposable
     /// Doublures communes : les processus « Windows PowerShell » sont lancés avec <c>pwsh</c>, le redémarrage intermédiaire ajoute
     /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume (enregistrée, jamais démarrée), la tâche de
     /// report démarrée à la fin de la première session est le fichier deferred.txt, la clé Winlogon est le dossier winlogon. Les
-    /// valeurs de HKLM\SYSTEM\Setup sont les fichiers du dossier setup, avec user (session ouverte) et windeploy ; les déclencheurs
+    /// valeurs de HKLM\SYSTEM\Setup sont les fichiers du dossier setup, avec user (session sur place), remote-user (session à distance) et windeploy ; les déclencheurs
     /// sont launch-task et launch-firstboot, le secret LSA lsa-DefaultPassword, la clé volatile d'un redémarrage dû restart-mark.
     /// </summary>
     private const string CommonDoubles = """
@@ -63,6 +63,12 @@ internal sealed class PostSetupSandbox : IDisposable
             $path = Join-Path (Join-Path $TestRoot 'setup') 'user'
             if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllText($path) }
             return $null
+        }
+        function Get-NtlikeSessionUser {
+            foreach ($name in @('user', 'remote-user')) {
+                $path = Join-Path (Join-Path $TestRoot 'setup') $name
+                if ([System.IO.File]::Exists($path)) { ([System.IO.File]::ReadAllText($path) -split '\\')[-1] }
+            }
         }
         function Test-NtlikeLaunchRegistered { return [System.IO.File]::Exists((Join-Path $TestRoot 'launch-task')) }
         function Remove-NtlikeLaunchTask { [System.IO.File]::Delete((Join-Path $TestRoot 'launch-task')) }
