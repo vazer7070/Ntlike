@@ -190,7 +190,7 @@ function Set-NtlikeBootProgram {
         $entry.Program = $path
         Save-NtlikeState
         try {
-            Invoke-NtlikeWdsUtil -Arguments '/Set-Server', ('/BootProgram:' + $path), ('/N12BootProgram:' + $path), ('/Architecture:' + $Architecture)
+            Invoke-NtlikeWdsUtil -Arguments '/Set-Server', ('/BootProgram:' + $path), ('/Architecture:' + $Architecture)
         }
         catch {
             $problem = $_
@@ -198,6 +198,14 @@ function Set-NtlikeBootProgram {
         }
 
         $written = [string](Get-NtlikeValue -Key $key -Name 'Default')
+        try {
+            Invoke-NtlikeWdsUtil -Arguments '/Set-Server', ('/N12BootProgram:' + $path), ('/Architecture:' + $Architecture)
+        }
+        catch {
+            # Refusé pour cette architecture : la valeur que WDS lit est écrite telle quelle.
+            $null = New-ItemProperty -LiteralPath $key -Name '.n12' -Value $written -PropertyType String -Force
+        }
+
         if (Test-NtlikeSame $written $path) {
             if ($written -ne $current) {
                 $script:changed = $true

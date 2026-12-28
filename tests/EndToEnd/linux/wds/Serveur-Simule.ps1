@@ -9,6 +9,8 @@ param(
     # Architectures que ce wdsutil connaît.
     [string[]]$Architectures = @('x86', 'x64', 'x86uefi', 'x64uefi', 'arm64'),
     [switch]$WithIis,
+    # wdsutil refuse /N12BootProgram pour les postes UEFI.
+    [switch]$WithoutUefiN12,
     # IIS sans sa bibliothèque de configuration, tant que Web-Scripting-Tools n'est pas installé.
     [switch]$WithoutLibrary
 )
@@ -17,6 +19,7 @@ $global:FakePath = $State
 $global:FakeSlash = $Slash
 $global:FakeArchitectures = $Architectures
 $global:FakeLibrary = -not $WithoutLibrary
+$global:FakeUefiN12 = -not $WithoutUefiN12
 $env:ProgramData = Join-Path $Root 'ProgramData'
 if (-not $env:SystemRoot) { $env:SystemRoot = Join-Path $Root 'Windows' }
 $env:SystemDrive = $Root
@@ -105,6 +108,7 @@ Set-Item -Path 'function:global:wdsutil.exe' -Value {
     if (-not $options.ContainsKey('/Set-Server')) { return Stop-FakeUtil 87 'Paramètre incorrect.' }
     $architecture = $options['/Architecture']
     if ($global:FakeArchitectures -notcontains $architecture) { return Stop-FakeUtil 87 "Architecture non valide : $architecture" }
+    if ($options.ContainsKey('/N12BootProgram') -and -not $global:FakeUefiN12 -and $architecture -in 'x86uefi', 'x64uefi', 'arm64') { return Stop-FakeUtil 87 'Paramètre incorrect : /N12BootProgram' }
     $base = 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers'
     $key = "$base\WDSPXE\Providers\BINLSVC\BootPrograms\$architecture"
     foreach ($pair in @('/BootProgram', 'Default'), @('/N12BootProgram', '.n12')) {

@@ -245,6 +245,28 @@ public sealed class PxeWdsTests : IDisposable
         Assert.Contains("BACK|True", result);
     }
 
+    [Fact]
+    public void Uefi_programs_are_set_even_if_wdsutil_refuses_the_second_one()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: true, "x86 x64 x86uefi x64uefi arm64", """
+            $global:FakeUefiN12 = $false
+            $before = Get-FakeServer
+            Install
+            $v = Get-ItemProperty -LiteralPath ($wds + '\WDSPXE\Providers\BINLSVC\BootPrograms\x64uefi')
+            'BOOT|' + $v.Default + '|' + $v.'.n12'
+            Install -Remove
+            'BACK|' + ($before -eq (Get-FakeServer))
+            """);
+
+        Assert.Contains("BOOT|Boot/NTLike/secureboot/snponly-shimx64.efi|Boot/NTLike/secureboot/snponly-shimx64.efi", result);
+        Assert.Contains("BACK|True", result);
+    }
+
     /// <summary>WDS désinstallé avant <c>-Remove</c> : le reste est quand même remis.</summary>
     [Fact]
     public void Removal_works_after_the_wds_role_is_gone()
