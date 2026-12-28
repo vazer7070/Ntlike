@@ -1,0 +1,41 @@
+<UserControl x:Class="Ntlike.Gui.Views.Shared.TargetDiskView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy"
+             Focusable="False">
+  <!-- Règle du disque cible (DataContext : TargetDiskViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Deploy/WdsStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <deploy:WdsField Header="Disque">
+      <ComboBox ItemsSource="{Binding Choices}" SelectedValue="{Binding Choice}" Style="{StaticResource ChoiceBox}" />
+    </deploy:WdsField>
+    <deploy:WdsField Header="Numéro du disque" Issue="{Binding Number.Issue}" Visibility="{Binding Number.IsVisible, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+      <TextBox Text="{Binding Number.Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+    </deploy:WdsField>
+    <StackPanel Visibility="{Binding HasRule, Converter={StaticResource BoolToVisibility}}">
+      <deploy:WdsField Header="Disque déjà employé">
+        <ComboBox ItemsSource="{Binding UsedDiskActions}" SelectedValue="{Binding UsedDisk}" Style="{StaticResource ChoiceBox}" />
+      </deploy:WdsField>
+      <CheckBox IsChecked="{Binding KeepOtherPartitions}" Content="Garder les partitions autres que Windows" Style="{StaticResource FieldCheckBox}" />
+      <Expander Header="Disques acceptés" IsExpanded="{Binding IsExpanded}" Margin="0,4">
+        <StackPanel Margin="-24,0,0,0">
+          <ContentControl Content="{Binding Models}" ContentTemplate="{StaticResource WdsTextField}" Focusable="False" />
+          <ContentControl Content="{Binding SerialNumbers}" ContentTemplate="{StaticResource WdsTextField}" Focusable="False" />
+          <deploy:WdsField Header="{Binding MinSizeGb.Label}" Issue="{Binding MinSizeGb.Issue}">
+            <TextBox Text="{Binding MinSizeGb.Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+          </deploy:WdsField>
+          <deploy:WdsField Header="{Binding MaxSizeGb.Label}" Issue="{Binding MaxSizeGb.Issue}">
+            <TextBox Text="{Binding MaxSizeGb.Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
+          </deploy:WdsField>
+          <CheckBox IsChecked="{Binding AllowUsb}" Content="Accepter les disques USB" Style="{StaticResource FieldCheckBox}" />
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

@@ -2,6 +2,7 @@ using Ntlike.App.Services.Unattend;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Unattend;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Gui.Tests.Infrastructure;
@@ -17,6 +18,17 @@ internal sealed class UnattendScenarios : IGuiScenarioSource
     [
         Tab("reponses-general", 0, DomainJoinMode.Unattend),
         Tab("reponses-disque", 1, DomainJoinMode.PostSetup),
+        Tab("reponses-disque-regle", 1, DomainJoinMode.Unattend, static disk =>
+        {
+            disk.Layout = DiskLayoutChoice.UefiGptWithRecovery;
+            disk.TargetDisk.Choice = TargetDiskChoice.Only;
+            disk.TargetDisk.Models.Text = "Samsung*; Micron*";
+            disk.TargetDisk.MinSizeGb.Text = "600";
+            disk.TargetDisk.MaxSizeGb.Text = "200";
+            disk.TargetDisk.AllowUsb = true;
+            disk.TargetDisk.IsExpanded = true;
+        }),
+        Tab("reponses-disque-numero", 1, DomainJoinMode.Unattend, static disk => disk.Layout = DiskLayoutChoice.UefiGpt),
         Tab("reponses-comptes", 2, DomainJoinMode.OfflineBlob),
         Tab("reponses-systeme", 3, DomainJoinMode.Workgroup),
         Tab("reponses-commandes", 4, DomainJoinMode.FogClient),
@@ -44,7 +56,7 @@ internal sealed class UnattendScenarios : IGuiScenarioSource
         }),
     ];
 
-    private static GuiScenario Tab(string name, int tab, DomainJoinMode mode) => new(name, (host, dism) =>
+    private static GuiScenario Tab(string name, int tab, DomainJoinMode mode, Action<DiskSectionViewModel>? edit = null) => new(name, (host, dism) =>
     {
         host.Session.LoadPreset(CreatePreset(mode), @"D:\Presets\postes-atelier.ntlike.json");
         SampleImage.Mount(host, dism);
@@ -56,6 +68,8 @@ internal sealed class UnattendScenarios : IGuiScenarioSource
         {
             page.Disk.Layout = DiskLayoutChoice.Manual;
         }
+
+        edit?.Invoke(page.Disk);
 
         host.Main.Pages.OfType<DomainViewModel>().Single().TestOutcome = mode == DomainJoinMode.Unattend
             ? new TestOutcome(true, "dc1.corp.contoso.local répond (LDAP, 2 ms)")

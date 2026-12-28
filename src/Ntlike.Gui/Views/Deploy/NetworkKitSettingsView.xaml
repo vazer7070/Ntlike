@@ -50,9 +50,7 @@
               <ComboBox ItemsSource="{Binding DiskLayouts}" SelectedValue="{Binding DiskLayout}" Style="{StaticResource ChoiceBox}" />
             </deploy:WdsField>
             <CheckBox IsChecked="{Binding AutoDetectFirmware}" Content="Adapter au microprogramme (UEFI ou BIOS)" Style="{StaticResource FieldCheckBox}" />
-            <deploy:WdsField Header="Numéro du disque" Issue="{Binding DiskId.Issue}">
-              <TextBox Text="{Binding DiskId.Text, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" />
-            </deploy:WdsField>
+            <ContentControl Content="{Binding TargetDisk}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <CheckBox IsChecked="{Binding ConfirmBeforeWipe}" Content="Confirmer avant d'effacer le disque" Style="{StaticResource FieldCheckBox}" />
             <CheckBox IsChecked="{Binding DriversByModel}" Content="Ajouter les pilotes du modèle" Style="{StaticResource FieldCheckBox}" />
             <CheckBox IsChecked="{Binding AutoReboot}" Content="Redémarrer à la fin" Style="{StaticResource FieldCheckBox}" />

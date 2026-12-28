@@ -182,7 +182,7 @@ internal static partial class PresetSummary
         yield return Statement(true, $"Langue {options.UILanguage}, clavier {options.InputLocale}, fuseau horaire {options.TimeZone}");
         yield return Value("Édition", options.EditionIndex is { } index ? "index " + Number(index) : options.EditionName);
         yield return Statement(!string.IsNullOrWhiteSpace(options.ProductKey), "Clé de produit indiquée");
-        yield return Statement(options.DiskLayout != DiskLayoutKind.None, options.TargetDisk is { Choice: TargetDiskChoice.Number } && TargetDiskText.Describe(options.TargetDisk, options.DiskId) == "le disque " + Number(options.DiskId)
+        yield return Statement(options.DiskLayout != DiskLayoutKind.None, options.TargetDisk.IsNumberOnly
             ? $"Partitionnement automatique du disque {Number(options.DiskId)} : {DiskLayoutLabel(options.DiskLayout)}{(options.WipeDisk ? " (le disque est effacé)" : string.Empty)}"
             : $"Partitionnement automatique : {DiskLayoutLabel(options.DiskLayout)} ; disque effacé : {TargetDiskText.Describe(options.TargetDisk, options.DiskId)}");
         yield return Statement(options.BypassHardwareRequirements, "Contournement des vérifications matérielles de Windows 11");

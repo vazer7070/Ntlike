@@ -38,7 +38,16 @@ public sealed partial class DiskSectionViewModel : SectionViewModel
         : base(session, secrets, changed)
     {
         _editXml = editXml ?? throw new ArgumentNullException(nameof(editXml));
-        DiskId = Number("unattend.diskId", "Disque", () => _plan?.DiskId ?? Options.DiskId, SetDiskId, toolTip: "Numéro dans diskpart ; 0 : premier disque");
+        DiskId = Number("unattend.diskId", "Numéro du disque", () => _plan?.DiskId ?? Options.DiskId, SetDiskId, toolTip: "Numéro dans diskpart ; 0 : premier disque");
+        TargetDisk = new TargetDiskViewModel(() => Options.TargetDisk, DiskId, OnRuleEdited);
+        foreach (var (name, field) in TargetDisk.Fields)
+        {
+            Bind("unattend.targetDisk." + name, field);
+        }
+
+        OnReload(TargetDisk.Reload);
+        TargetDisk.PropertyChanged += (_, _) => RefreshLayout();
+        RuleIssue = Slot("unattend.targetDisk", "unattend.targetDisk.allowUsb");
         EfiSize = Number("unattend.efiPartitionSizeMb", "Partition EFI (Mo)", () => Options.EfiPartitionSizeMb, v => Options.EfiPartitionSizeMb = v);
         SystemSize = Number("unattend.systemPartitionSizeMb", "Partition système (Mo)", () => Options.SystemPartitionSizeMb, v => Options.SystemPartitionSizeMb = v);
         RecoverySize = Number("unattend.recoveryPartitionSizeMb", "Partition de récupération (Mo)", () => Options.RecoveryPartitionSizeMb, v => Options.RecoveryPartitionSizeMb = v);
@@ -106,6 +115,17 @@ public sealed partial class DiskSectionViewModel : SectionViewModel
 
     public TextFieldViewModel DiskId { get; }
 
+    /// <summary>Règle qui désigne le disque, pour une disposition automatique.</summary>
+    public TargetDiskViewModel TargetDisk { get; }
+
+    public IssueSlot RuleIssue { get; }
+
+    /// <summary>La règle s'applique ; un découpage manuel désigne le disque par son numéro.</summary>
+    public bool HasRule => Layout is not (DiskLayoutChoice.None or DiskLayoutChoice.Manual);
+
+    /// <summary>Le disque de Windows Setup : son effacement est facultatif.</summary>
+    public bool HasWipe => HasDisk && (!HasRule || Options.TargetDisk.IsNumberOnly);
+
     public bool WipeDisk
     {
         get => _plan?.WipeDisk ?? Options.WipeDisk;
@@ -152,6 +172,12 @@ public sealed partial class DiskSectionViewModel : SectionViewModel
     {
         // Le numéro du disque et son effacement font partie du fragment.
         WritePartitions();
+        base.OnEdited();
+    }
+
+    private void OnRuleEdited()
+    {
+        RefreshLayout();
         base.OnEdited();
     }
 
@@ -269,13 +295,15 @@ public sealed partial class DiskSectionViewModel : SectionViewModel
     private void RefreshLayout()
     {
         var layout = Layout;
-        DiskId.IsVisible = HasDisk;
+        DiskId.IsVisible = HasDisk && (!HasRule || TargetDisk.IsNumber);
         EfiSize.IsVisible = layout is DiskLayoutChoice.UefiGpt or DiskLayoutChoice.UefiGptWithRecovery;
         SystemSize.IsVisible = layout is DiskLayoutChoice.BiosMbr or DiskLayoutChoice.BiosMbrWithRecovery;
         RecoverySize.IsVisible = layout is DiskLayoutChoice.UefiGptWithRecovery or DiskLayoutChoice.BiosMbrWithRecovery;
         PartitionIssue = IsManual ? CheckPartitions() : null;
         OnPropertyChanged(nameof(Layout));
         OnPropertyChanged(nameof(HasDisk));
+        OnPropertyChanged(nameof(HasRule));
+        OnPropertyChanged(nameof(HasWipe));
         OnPropertyChanged(nameof(IsManual));
         OnPropertyChanged(nameof(IsXmlOnly));
         OnPropertyChanged(nameof(WipeDisk));

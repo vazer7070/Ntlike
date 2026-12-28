@@ -14,34 +14,59 @@
         <!-- Onglet « Disque » (DataContext : DiskSectionViewModel). -->
         <Grid>
           <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="16" />
-        <ColumnDefinition Width="*" />
-      </Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
           <StackPanel>
             <TextBlock Text="Partitions" Style="{StaticResource LabelText}" />
             <ComboBox ItemsSource="{Binding Layouts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Layout}"
-                infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Partitions" />
-          </StackPanel>
-          <post:TextFieldView Grid.Column="2" DataContext="{Binding DiskId}" />
-        </Grid>
-        <post:FieldIssueLine DataContext="{Binding LayoutIssue.Issue}" />
-        <StackPanel Visibility="{Binding HasDisk, Converter={StaticResource BoolToVisibility}}">
-          <CheckBox Content="Effacer tout le disque" Margin="0,14,0,0" IsChecked="{Binding WipeDisk}" />
-          <post:FieldIssueLine DataContext="{Binding WipeIssue.Issue}" />
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="16" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <StackPanel>
+                      infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Partitions" />
+            <post:FieldIssueLine DataContext="{Binding LayoutIssue.Issue}" />
+            <StackPanel Visibility="{Binding HasDisk, Converter={StaticResource BoolToVisibility}}">
               <post:TextFieldView DataContext="{Binding EfiSize}" />
               <post:TextFieldView DataContext="{Binding SystemSize}" />
+              <post:TextFieldView DataContext="{Binding RecoverySize}" />
             </StackPanel>
-            <post:TextFieldView Grid.Column="2" DataContext="{Binding RecoverySize}" />
-          </Grid>
-        </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Visibility="{Binding HasDisk, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel Visibility="{Binding HasRule, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Text="Disque" Style="{StaticResource LabelText}" />
+              <ComboBox ItemsSource="{Binding TargetDisk.Choices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TargetDisk.Choice}"
+                        infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Disque" />
+              <post:FieldIssueLine DataContext="{Binding RuleIssue.Issue}" />
+            </StackPanel>
+            <post:TextFieldView DataContext="{Binding DiskId}" />
+            <StackPanel Visibility="{Binding HasRule, Converter={StaticResource BoolToVisibility}}">
+              <TextBlock Text="Disque déjà employé" Style="{StaticResource LabelText}" />
+              <ComboBox ItemsSource="{Binding TargetDisk.UsedDiskActions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TargetDisk.UsedDisk}"
+                        infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Disque déjà employé" />
+              <CheckBox Content="Garder les partitions autres que Windows" Margin="0,14,0,0" IsChecked="{Binding TargetDisk.KeepOtherPartitions}" />
+            </StackPanel>
+            <CheckBox Content="Effacer tout le disque" Margin="0,14,0,0" IsChecked="{Binding WipeDisk}" Visibility="{Binding HasWipe, Converter={StaticResource BoolToVisibility}}" />
+            <post:FieldIssueLine DataContext="{Binding WipeIssue.Issue}" />
+          </StackPanel>
+        </Grid>
+        <Expander Header="Disques acceptés" IsExpanded="{Binding TargetDisk.IsExpanded}" Margin="0,8,0,0" Visibility="{Binding HasRule, Converter={StaticResource BoolToVisibility}}">
+          <StackPanel Margin="-24,0,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <post:TextFieldView DataContext="{Binding TargetDisk.Models}" />
+                <post:TextFieldView DataContext="{Binding TargetDisk.MinSizeGb}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <post:TextFieldView DataContext="{Binding TargetDisk.SerialNumbers}" />
+                <post:TextFieldView DataContext="{Binding TargetDisk.MaxSizeGb}" />
+              </StackPanel>
+            </Grid>
+            <CheckBox Content="Accepter les disques USB" Margin="0,14,0,0" IsChecked="{Binding TargetDisk.AllowUsb}" />
+          </StackPanel>
+        </Expander>
         <StackPanel Margin="0,16,0,0" Visibility="{Binding IsXmlOnly, Converter={StaticResource BoolToVisibility}}">
           <TextBlock Text="Découpage écrit en XML" Style="{StaticResource CaptionText}" />
           <Button Content="Modifier le XML" HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding EditXmlCommand}" />

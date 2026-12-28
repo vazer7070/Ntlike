@@ -3,6 +3,7 @@ using Ntlike.App.Services.Deploy;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -66,12 +67,12 @@ internal sealed class FogScenarios : IGuiScenarioSource
             fog.Hosts.ImportCommand.Execute(null);
             var file = Path.Combine(Path.GetTempPath(), "ntlike-postes.csv");
             File.WriteAllText(file, """
-                Nom;Adresse MAC;Image;Groupes
-                PC-ACCUEIL-01;0A:1B:2C:00:00:01;Windows 11 24H2 Accueil;Accueil
-                PC-SALLE-101;0A:1B:2C:00:01:01;Windows 11 24H2 Accueil;Salles, Bâtiment B
-                PC-SALLE-102;0A:1B:2C:00:01:02;Windows 11 24H2 Accueil;Salles
-                PC-SALLE-103;0A:1B:2C:00:01;Windows 11 24H2 Accueil;Salles
-                PC-SALLE-104-RESERVE;0A:1B:2C:00:01:04;;Salles
+                Nom;Adresse MAC;Image;Groupes;Disque
+                PC-ACCUEIL-01;0A:1B:2C:00:00:01;Windows 11 24H2 Accueil;Accueil;
+                PC-SALLE-101;0A:1B:2C:00:01:01;Windows 11 24H2 Accueil;Salles, Bâtiment B;plus petit
+                PC-SALLE-102;0A:1B:2C:00:01:02;Windows 11 24H2 Accueil;Salles;/dev/nvme0n1
+                PC-SALLE-103;0A:1B:2C:00:01;Windows 11 24H2 Accueil;Salles;
+                PC-SALLE-104-RESERVE;0A:1B:2C:00:01:04;;Salles;petit
                 """);
             Wait(((FogHostImportViewModel)fog.Hosts.Panel!).LoadAsync(file));
             fog.Tasks.View = FogTaskView.History;
@@ -153,6 +154,7 @@ internal sealed class FogScenarios : IGuiScenarioSource
         fog.ImageCompression = 9;
         fog.Publish.Enabled = true;
         fog.Publish.Groups.AddRange(["Accueil", "Salles"]);
+        fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Only, UsedDisk = UsedDiskAction.Ask };
         fog.Publish.UserName = "fog";
         fog.Publish.Password = SecretValue.FromPlain(FakeFogSite.WebPassword);
         fog.Registration.Enabled = true;
@@ -203,6 +205,11 @@ internal sealed class FogScenarios : IGuiScenarioSource
         site.AddHost("SRV-FICHIERS", "0a:1b:2c:00:00:04", "PowerEdge R660");
         site.AddHost("0a1b2c000005", "0a:1b:2c:00:00:05");
         site.Named("host", "0a1b2c000005")["pending"] = true;
+        foreach (var inventory in site.All("inventory"))
+        {
+            inventory["hdmodel"] = "SAMSUNG MZVL2512HCJQ-00B07";
+            inventory["hdserial"] = "S64DNF0R912345";
+        }
 
         site.AddTask(first, FogTaskTypes.Deploy, percent: "42", remaining: "00:06:12");
         site.AddTask(second, FogTaskTypes.Deploy, state: 1);

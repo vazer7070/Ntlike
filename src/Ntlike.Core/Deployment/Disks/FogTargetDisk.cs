@@ -85,7 +85,7 @@ public sealed record FogTargetDisk(string KernelDevice, string Arguments, IReadO
         {
             "smallsize=1" => "le plus petit",
             "largesize=1" => "le plus grand",
-            _ => "le seul, sinon demandé",
+            _ => "le seul",
         };
 
     /// <summary>Le poste demande le disque s'il en a plusieurs.</summary>

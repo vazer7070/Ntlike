@@ -52,17 +52,34 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="1.6*" MinWidth="120" ElementStyle="{StaticResource CellText}" />
-            <DataGridTemplateColumn Header="Adresse MAC" Width="138" SortMemberPath="Mac">
+            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="1.6*" MinWidth="101" ElementStyle="{StaticResource CellText}" />
+            <DataGridTemplateColumn Header="Adresse MAC" Width="130" SortMemberPath="Mac">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Text="{Binding Mac}" ToolTip="{Binding MacDetail}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" Width="1.1*" ElementStyle="{StaticResource CellText}" />
-            <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="1.1*" ElementStyle="{StaticResource CellText}" />
-            <DataGridTextColumn Header="Groupes" Binding="{Binding Groups}" Width="*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" Width="1.1*" MinWidth="64" ElementStyle="{StaticResource CellText}" />
+            <DataGridTemplateColumn Header="Disque" Width="1.1*" MinWidth="60" SortMemberPath="Disk.Text">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Disk.Text}" ToolTip="{Binding Disk.ToolTip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Disk.IsUncertain}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="1.1*" MinWidth="54" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Groupes" Binding="{Binding Groups}" Width="*" MinWidth="69" ElementStyle="{StaticResource CellText}" />
             <DataGridTemplateColumn Header="Contact" Width="82" SortMemberPath="LastContact">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>

@@ -196,7 +196,7 @@ public sealed class FogHostImportTests : IDisposable
 
         Assert.Equal(FogHostImportAction.Invalid, rows[7].Action);
         Assert.Contains("« petit »", rows[7].Problem, StringComparison.Ordinal);
-        Assert.Equal(["le plus petit", "le plus grand", "/dev/nvme0n1", "S64DNF0R1,ZN1A2", "le plus grand", "le seul, sinon demandé", null, null], rows.Select(r => r.Disk));
+        Assert.Equal(["le plus petit", "le plus grand", "/dev/nvme0n1", "S64DNF0R1,ZN1A2", "le plus grand", "le seul", null, null], rows.Select(r => r.Disk));
         Assert.All(await FogHostImporter.ApplyAsync(_client, rows), r => Assert.Null(r.Error));
 
         (string, string?, string?) Saved(string name) => (name, _server.Named("host", name)["kernelArgs"]?.ToString(), _server.Named("host", name)["kernelDevice"]?.ToString());

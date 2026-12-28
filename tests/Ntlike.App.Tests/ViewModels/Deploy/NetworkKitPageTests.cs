@@ -2,6 +2,7 @@ using Ntlike.App.Services.Deploy;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Deploy;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -30,6 +31,14 @@ public sealed class NetworkKitPageTests
         s.DiskLayout = DiskLayoutKind.BiosMbrWithRecovery;
         s.AutoDetectFirmware = !s.AutoDetectFirmware;
         s.DiskId.Text = "1";
+        s.TargetDisk.Choice = TargetDiskChoice.Smallest;
+        s.TargetDisk.Models.Text = "Samsung*; Micron* ; samsung*";
+        s.TargetDisk.SerialNumbers.Text = "S64D";
+        s.TargetDisk.MinSizeGb.Text = "200";
+        s.TargetDisk.MaxSizeGb.Text = "600";
+        s.TargetDisk.AllowUsb = true;
+        s.TargetDisk.UsedDisk = UsedDiskAction.EmptyOnly;
+        s.TargetDisk.KeepOtherPartitions = true;
         s.ConfirmBeforeWipe = !s.ConfirmBeforeWipe;
         s.AutoReboot = !s.AutoReboot;
         s.KitImageSource = NetworkKitImageSource.MediaBootImage;
@@ -40,6 +49,8 @@ public sealed class NetworkKitPageTests
         s.OtherComponents.Text = "WinPE-RNDIS";
 
         PresetProperties.AssertAllChanged(new NetworkDeployOptions(), host.Kit);
+        PresetProperties.AssertAllChanged(new TargetDiskOptions(), host.Kit.TargetDisk);
+        Assert.Equal(["Samsung*", "Micron*"], host.Kit.TargetDisk.Models);
         Assert.Equal(SecretStorage.Protected, host.Kit.SharePassword!.Storage);
         Assert.True(host.Session.IsDirty);
         Assert.NotNull(s.KeyboardName);
@@ -50,6 +61,32 @@ public sealed class NetworkKitPageTests
         Assert.Equal(string.Empty, s.OtherComponents.Text);
         Assert.Equal(WdsSecretKind.None, s.SharePassword.Kind);
         Assert.False(host.Session.IsDirty);
+    }
+
+    [Fact]
+    public void TheDiskNumberIsShownOnlyWhenItIsTheRule_AndAnEmptyRangeIsRefused()
+    {
+        using var host = new WdsHost();
+        var page = host.KitPage;
+        page.Enabled = true;
+        var disk = page.Settings.TargetDisk;
+        Assert.Equal((true, false), (page.Settings.DiskId.IsVisible, disk.IsExpanded));
+
+        disk.Choice = TargetDiskChoice.Only;
+        Assert.False(page.Settings.DiskId.IsVisible);
+        disk.MinSizeGb.Text = "500";
+        disk.MaxSizeGb.Text = "250";
+        Assert.Contains("plage vide", disk.MinSizeGb.Issue!.Message, StringComparison.Ordinal);
+        disk.MinSizeGb.Text = "0";
+        Assert.Equal(500, host.Kit.TargetDisk.MinSizeGb);
+        disk.MinSizeGb.Text = "";
+        Assert.Null(host.Kit.TargetDisk.MinSizeGb);
+        Assert.Null(disk.MinSizeGb.Issue);
+
+        var preset = new Preset();
+        preset.Deployment.Network.TargetDisk = new() { Models = ["Samsung*"] };
+        host.Session.LoadPreset(preset, null);
+        Assert.Equal((true, true, "Samsung*"), (page.Settings.DiskId.IsVisible, disk.IsExpanded, disk.Models.Text));
     }
 
     [Fact]

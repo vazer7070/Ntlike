@@ -147,14 +147,15 @@ public sealed partial class FogViewModel : PageViewModel
     /// <summary>Valide une fois et donne à chaque section les problèmes de ses propriétés ; les autres vont à la première.</summary>
     private void Validate()
     {
+        List<FogSectionViewModel> sections = [.. _sections, Image.PublishNow];
         var bySection = _context.Validator.Validate(Root)
-            .ToLookup(issue => _sections
+            .ToLookup(issue => sections
                 .SelectMany(s => s.IssuePaths, (Section, Path) => (Section, Path))
                 .Where(p => IsUnder(issue.Path, p.Path))
                 .OrderByDescending(p => p.Path.Length)
                 .Select(p => p.Section)
                 .FirstOrDefault() ?? Server);
-        foreach (var section in _sections)
+        foreach (var section in sections)
         {
             section.ShowIssues(bySection[section]);
         }
