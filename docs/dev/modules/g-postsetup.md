@@ -433,9 +433,10 @@ contrôle final. Un fichier de réponses de l'administrateur ne la demande que s
 
 **Image de référence capturée** : la post-installation ne s'exécute qu'une fois, sur la machine de référence, puis est
 supprimée (`DeletePayloadWhenDone`) ; la phase FirstLogon et cette tâche planifiée n'existent donc pas sur les postes
-déployés à partir de l'image. Le fichier de réponses donné à Sysprep y est supprimé par le kit de capture du module F
-(`Fog-PrepareCapture.ps1` : SetupComplete.cmd, ou la tâche SYSTEM `\NTLike\AnswerFileCleanup` après la première ouverture de
-session).
+déployés à partir de l'image. Le kit de capture du module F y place le script de `PostSetupScriptGenerator.CloneScript`, lancé par
+SetupComplete.cmd et la tâche SYSTEM `\NTLike\CloneSetup` : il fait le même nettoyage que Deferred.ps1 (mots de passe masqués, copies
+supprimées après la première session, secret LSA supprimé après la dernière ouverture automatique, contrôle final). Son état est à côté
+de lui : celui de la machine de référence, resté dans l'image, ne dit rien du poste.
 
 Une telle image, exportée puis construite de nouveau, garde les états de la machine de référence (`FirstLogon.done`, `Deferred.json`…) :
 la construction supprime `Windows\Setup\NTLike\State` et `ProgramData\NTLike\State` avant d'écrire les scripts, sinon la nouvelle

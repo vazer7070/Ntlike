@@ -899,7 +899,9 @@ jonction. Windows détaille chaque jonction dans `C:\Windows\debug\netsetup.log`
   l'image capturée, mais une jonction en mode `postSetup` et un nom en mode `pattern` ne valent que pour cette machine. Pour les
   postes déployés, confiez la jonction au client FOG (`fogClient`) ou au fichier de réponses (`unattend`).
 - Le script supprime les anciens fichiers de réponses de la machine de référence avant sysprep et, si `cleanupAnswerFiles` est
-  actif, fait supprimer par `SetupComplete.cmd` la copie que Windows garde sur chaque poste déployé.
+  actif, chaque poste déployé efface les mots de passe du sien à la fin de l'installation, puis le supprime au plus tard après la
+  première ouverture de session. Le mot de passe d'une ouverture automatique part après la dernière. `CloneSetup.log`, dans le dossier
+  des journaux, dit ce qui reste.
 - Si vous n'utilisez que le client FOG, sans capturer d'image, désactivez `generateCaptureKit`.
 
 ### WDS

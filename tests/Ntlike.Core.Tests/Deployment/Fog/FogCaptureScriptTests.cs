@@ -1,6 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Fog;
@@ -19,13 +20,12 @@ namespace Ntlike.Core.Tests.Deployment.Fog;
 /// </summary>
 public sealed partial class FogCaptureScriptTests : IDisposable
 {
-    /// <summary>Suppression, sur les postes déployés, d'un fichier de réponses dont la première ouverture de session ne dépend pas.</summary>
+    /// <summary>Premier passage, sur les postes déployés, du script qui efface les mots de passe du fichier de réponses.</summary>
     private const string CleanupLines =
-        "rem NTLike : suppression du fichier de reponses\r\n"
-        + @"for %%F in (""%SystemRoot%\Panther\unattend.xml"" ""%SystemRoot%\Panther\unattend-original.xml"" "
-        + @"""%SystemRoot%\Panther\Unattend\unattend.xml"" ""%SystemRoot%\Panther\Unattend\autounattend.xml"" "
-        + @"""%SystemRoot%\System32\Sysprep\unattend.xml"" ""%SystemDrive%\unattend.xml"" ""%SystemDrive%\autounattend.xml"") "
-        + "do if exist %%F del /f /q %%F\r\n";
+        "rem NTLike : nettoyage du fichier de reponses\r\n"
+        + @"if exist ""%SystemRoot%\Setup\Scripts\NTLikeClone.ps1"" ""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"" "
+        + @"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""%SystemRoot%\Setup\Scripts\NTLikeClone.ps1"" >nul 2>&1"
+        + "\r\n";
 
     /// <summary>Première instruction exécutée par le script, après toutes ses fonctions.</summary>
     private const string BodyStart = "if (-not (Test-NtlikeAdministrator)) {";
@@ -48,7 +48,11 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         function Get-Service { param([string]$Name, $ErrorAction) if (($env:NTL_TEST_SERVICES -split ',') -contains $Name) { return $Name } }
         function Stop-Service { param([string]$Name, [switch]$Force, $ErrorAction) Write-Host "STOP|$Name" }
         function Set-Service { param([string]$Name, [string]$StartupType) Write-Host "SET|$Name|$StartupType" }
-        function schtasks.exe { Write-Host ('TASK|' + ($args -join ' ')); $global:LASTEXITCODE = [int]$env:NTL_TEST_TASK_CODE }
+        function schtasks.exe {
+            $xml = [Array]::IndexOf($args, '/xml')
+            if ($xml -ge 0) { Copy-Item -LiteralPath $args[$xml + 1] -Destination (Join-Path $env:NTL_TEST_ROOT 'task.xml'); $args[$xml + 1] = '<xml>' }
+            Write-Host ('TASK|' + ($args -join ' ')); $global:LASTEXITCODE = [int]$env:NTL_TEST_TASK_CODE
+        }
         function Start-Process {
             param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru)
             Write-Host "RUN|$(Split-Path -Leaf $FilePath)|$ArgumentList"
@@ -72,6 +76,8 @@ public sealed partial class FogCaptureScriptTests : IDisposable
     private string Windows => Path.Combine(_root.FullName, "Windows");
 
     private string SetupComplete => Path.Combine(Windows, "Setup", "Scripts", "SetupComplete.cmd");
+
+    private string CloneScript => Path.Combine(Windows, "Setup", "Scripts", "NTLikeClone.ps1");
 
     public void Dispose() => _root.Delete(recursive: true);
 
@@ -168,11 +174,24 @@ public sealed partial class FogCaptureScriptTests : IDisposable
 
         var clone = File.ReadAllText(Path.Combine(Windows, "Setup", "Scripts", "NTLikeClone.cmd"));
         ScriptChecks.AssertBatchFile(clone);
-        Assert.True(IndexOf(lines, @"TASK|/create /tn \NTLike\CloneSetup /sc onstart /ru System /f /tr cmd.exe /d /c %SystemRoot%\Setup\Scripts\NTLikeClone.cmd") < lines.ToList().FindIndex(l => l.StartsWith("RUN|sysprep.exe", StringComparison.Ordinal)));
+        Assert.True(IndexOf(lines, @"TASK|/create /tn \NTLike\CloneSetup /xml <xml> /f") < lines.ToList().FindIndex(l => l.StartsWith("RUN|sysprep.exe", StringComparison.Ordinal)));
+
+        // Un ordinateur portable sur batterie exécute la tâche, et une OOBE laissée ouverte des jours ne l'arrête pas.
+        XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
+        var task = XDocument.Load(Path.Combine(_root.FullName, "task.xml")).Root!;
+        string Value(string name) => task.Descendants(ns + name).Single().Value;
+        Assert.Equal(["false", "false", "PT0S", "S-1-5-18"], new[] { Value("DisallowStartIfOnBatteries"), Value("StopIfGoingOnBatteries"), Value("ExecutionTimeLimit"), Value("UserId") });
+        Assert.Equal(@"/d /q /c %SystemRoot%\Setup\Scripts\NTLikeClone.cmd", Value("Arguments"));
+        Assert.Equal(["BootTrigger", "LogonTrigger"], task.Element(ns + "Triggers")!.Elements().Select(e => e.Name.LocalName));
+        Assert.Equal("PT30M", Value("Delay"));
+        Assert.False(File.Exists(Path.Combine(Windows, "Setup", "Scripts", "NTLikeClone.xml")));
+
+        var cleanup = clone.IndexOf("-File \"%~dpn0.ps1\" -Trigger Startup", StringComparison.Ordinal);
         var wait = clone.IndexOf("if %ERRORLEVEL% NEQ 0 goto ntl_wait", StringComparison.Ordinal);
         var enable = clone.IndexOf("sc config fog-agent start= auto >nul\r\nnet start fog-agent >nul 2>&1\r\n", StringComparison.Ordinal);
         var delete = clone.IndexOf("schtasks.exe /delete /tn \"\\NTLike\\CloneSetup\" /f", StringComparison.Ordinal);
-        Assert.True(wait > 0 && wait < enable && enable < delete, clone);
+        var keep = clone.IndexOf("if not \"%NTL_CODE%\"==\"0\" exit /b 0", StringComparison.Ordinal);
+        Assert.True(cleanup > 0 && cleanup < wait && wait < enable && enable < keep && keep < delete, clone);
         Assert.Equal(1, clone.Split("sc config fog-agent").Length - 1);
         Assert.EndsWith("del /f /q \"%~f0\" & exit /b 0\r\n", clone, StringComparison.Ordinal);
     }
@@ -199,7 +218,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         Assert.EndsWith("net start FOGService >nul 2>&1\r\nexit /b 0\r\n", updated);
         ScriptChecks.AssertBatchFile(updated);
         Assert.Equal(updated, File.ReadAllText(SetupComplete));
-        Assert.Contains(second, l => l.Contains("SetupComplete.cmd contient déjà les lignes « suppression du fichier de reponses »", StringComparison.Ordinal));
+        Assert.Contains(second, l => l.Contains("SetupComplete.cmd contient déjà les lignes « nettoyage du fichier de reponses »", StringComparison.Ordinal));
         Assert.Contains(second, l => l.Contains("SetupComplete.cmd contient déjà les lignes « reactivation du service FOGService »", StringComparison.Ordinal));
     }
 
@@ -214,41 +233,37 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         // Avant la réactivation du client FOG, qui peut redémarrer le poste.
         _ = Run();
 
+        Assert.Equal(File.ReadAllText(Path.Combine(_root.FullName, "Kit", "clone-cleanup.ps1")), File.ReadAllText(CloneScript));
         Assert.Equal(
             "@echo off\r\n" + CleanupLines + "rem NTLike : reactivation du service fog-agent\r\nsc config fog-agent start= auto >nul\r\nnet start fog-agent >nul 2>&1\r\n",
             File.ReadAllText(SetupComplete));
     }
 
+    /// <summary>
+    /// Fichiers de réponses gardés à la demande de l'administrateur : le script des clones ne part dans l'image que pour le mot de passe
+    /// de l'ouverture automatique. Celui d'une capture précédente ne reste pas.
+    /// </summary>
     [Theory]
-    [InlineData("<FirstLogonCommands><SynchronousCommand/></FirstLogonCommands>")]
-    [InlineData("<LogonCommands/>")]
-    [InlineData("<AutoLogon><Enabled>true</Enabled></AutoLogon>")]
-    [InlineData("<u:AutoLogon xmlns:u=\"urn:schemas-microsoft-com:unattend\"/>")]
-    public void Answer_file_is_removed_after_the_first_logon_that_needs_it(string setting)
+    [InlineData("<AutoLogon><Enabled>true</Enabled></AutoLogon>", true)]
+    [InlineData("<u:AutoLogon xmlns:u=\"urn:schemas-microsoft-com:unattend\"/>", true)]
+    [InlineData("<FirstLogonCommands><SynchronousCommand/></FirstLogonCommands>", false)]
+    public void Clone_script_follows_the_automatic_logon_when_answer_files_are_kept(string setting, bool installed)
     {
         if (!ScriptChecks.PowerShellAvailable)
         {
             return;
         }
 
-        _ = Run(services: string.Empty, answerFile: "<unattend>" + setting + "</unattend>");
+        WriteWindowsFiles("Setup/Scripts/NTLikeClone.ps1");
 
-        var lines = File.ReadAllLines(SetupComplete);
-        Assert.Equal(["@echo off", "rem NTLike : suppression du fichier de reponses"], lines[..^1]);
-        var task = ScheduledCommand().Match(lines[^1]);
-        Assert.True(task.Success, lines[^1]);
+        _ = Run(answerFile: "<unattend>" + setting + "</unattend>", configure: p => p.PostSetup.CleanupAnswerFiles = false);
 
-        // schtasks refuse une commande de plus de 262 caractères ; un guillemet y terminerait l'argument /tr.
-        var command = task.Groups[1].Value.Replace("%SystemRoot%", @"C:\Windows", StringComparison.Ordinal);
-        Assert.True(command.Length <= 262, $"{command.Length} caractères.");
-        Assert.Equal(
-            [
-                @"cmd.exe /d /c del /f /q C:\Windows\Panther\unattend*.xml",
-                @"del /f /q C:\Windows\Panther\Unattend\*unattend.xml",
-                @"del /f /q C:\Windows\System32\Sysprep\unattend.xml",
-                @"schtasks.exe /delete /tn \NTLike\AnswerFileCleanup /f",
-            ],
-            command.Split(" & "));
+        Assert.Equal(installed, File.Exists(CloneScript));
+        Assert.Equal(installed, File.ReadAllText(SetupComplete).Contains("NTLikeClone.ps1", StringComparison.Ordinal));
+        if (installed)
+        {
+            Assert.DoesNotContain("Remove-NtlikeAnswerFiles)", File.ReadAllText(CloneScript));
+        }
     }
 
     [Fact]
@@ -259,8 +274,14 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             return;
         }
 
-        string[] old = ["Panther/unattend.xml", "Panther/unattend-original.xml", "Panther/Unattend/autounattend.xml"];
-        WriteWindowsFiles([.. old, "Panther/setupact.log", "System32/Sysprep/unattend.xml"]);
+        // Windows en garde aussi dans les sous-dossiers de ses journaux ; un autre fichier XML n'est pas concerné.
+        string[] logged = ["Panther/UnattendGC/copie.xml", "System32/Sysprep/Panther/copie.xml"];
+        string[] old = ["Panther/unattend.xml", "Panther/unattend-original.xml", "Panther/Unattend/autounattend.xml", .. logged];
+        WriteWindowsFiles([.. old, "Panther/setupact.log", "Panther/autre.xml", "System32/Sysprep/unattend.xml"]);
+        foreach (var file in logged)
+        {
+            File.WriteAllText(Path.Combine(Windows, file), "<unattend xmlns=\"urn:schemas-microsoft-com:unattend\"/>");
+        }
 
         // Rien n'est supprimé sans sysprep ; le fichier passé à sysprep est conservé, où qu'il soit.
         _ = Run(arguments: "-SkipSysprep");
@@ -269,9 +290,10 @@ public sealed partial class FogCaptureScriptTests : IDisposable
 
         Assert.All(old, f => Assert.False(File.Exists(Path.Combine(Windows, f)), f));
         Assert.True(File.Exists(Path.Combine(Windows, "Panther", "setupact.log")));
+        Assert.True(File.Exists(Path.Combine(Windows, "Panther", "autre.xml")));
         Assert.True(File.Exists(Path.Combine(Windows, "System32", "Sysprep", "unattend.xml")));
         var removed = lines.Select((l, i) => (l, i)).Where(x => x.l.Contains("Ancien fichier de réponses supprimé : ", StringComparison.Ordinal)).Select(x => x.i).ToList();
-        Assert.Equal(3, removed.Count);
+        Assert.Equal(old.Length, removed.Count);
         Assert.True(removed.Max() < lines.ToList().FindIndex(l => l.StartsWith("RUN|sysprep.exe|", StringComparison.Ordinal)), string.Join(Environment.NewLine, lines));
     }
 
@@ -777,6 +799,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         Assert.True(body > 0, "Début de l'exécution introuvable dans prepare-capture.ps1.");
         var kit = Directory.CreateDirectory(Path.Combine(_root.FullName, "Kit"));
         File.WriteAllText(Path.Combine(kit.FullName, "prepare-capture.ps1"), script[..body] + Mocks + script[body..], new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        File.WriteAllText(Path.Combine(kit.FullName, "clone-cleanup.ps1"), steps.OutputFile(@"FOG\CaptureKit\clone-cleanup.ps1").Content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         File.WriteAllText(Path.Combine(kit.FullName, "unattend-sysprep.xml"), answerFile);
         File.WriteAllText(Path.Combine(kit.FullName, "fog-image.json"), steps.OutputFile(@"FOG\CaptureKit\fog-image.json").Content);
         if (steps.ActionsOf<CopyAction>().SingleOrDefault(a => a.Destination.EndsWith(@"\CaptureKit\fog-ca.crt", StringComparison.Ordinal)) is not null)
@@ -808,10 +831,6 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         Assert.True(run.ExitCode == 0, run.StandardError);
         return run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
-
-    /// <summary>Tâche SYSTEM à l'ouverture de session ; groupe 1 : la commande.</summary>
-    [GeneratedRegex(@"^schtasks\.exe /create /tn ""\\NTLike\\AnswerFileCleanup"" /sc onlogon /delay 0030:00 /ru System /f /tr ""([^""]+)"" >nul 2>&1$")]
-    private static partial Regex ScheduledCommand();
 
     [GeneratedRegex(@"^\s*\(Join-Path \$env:(SystemRoot|SystemDrive) '([^']+\.xml)'\)\r?$", RegexOptions.Multiline)]
     private static partial Regex LibraryCopy();

@@ -106,7 +106,7 @@ public class DeploymentPlannerTests
             }
         }
 
-        Assert.Equal(4, scripts.Count);
+        Assert.Equal(5, scripts.Count);
         Deploy.AssertPowerShell51([.. scripts]);
     }
 

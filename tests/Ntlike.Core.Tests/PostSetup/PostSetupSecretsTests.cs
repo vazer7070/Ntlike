@@ -411,6 +411,112 @@ public class PostSetupSecretsTests
     }
 
     /// <summary>
+    /// Clone d'une image capturée : sa post-installation est partie avec la machine de référence. Le script du kit de capture masque les
+    /// mots de passe dès la fin de l'installation, attend la première ouverture de session, puis la dernière automatique, et rend
+    /// compte. L'état de la machine de référence, resté dans l'image, ne compte pas.
+    /// </summary>
+    [Fact]
+    public void Clone_ErasesTheSecretsOfTheCapturedImage()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithClone(AnswerFile(autoLogon: true));
+        var lsa = Path.Combine(sandbox.Root, "lsa-DefaultPassword");
+        sandbox.Write(@"State\Deferred.json", "{\"Attempts\":1,\"Cleanup\":\"Done\",\"CleanupSince\":1,\"LogonSeen\":1,\"Items\":[]}");
+        sandbox.Write(@"State\SecretTraces.txt", "journal de la machine de référence");
+        var marker = Path.Combine(sandbox.Root, "programdata", "NTLike", "State", "FirstLogon.done");
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        File.WriteAllText(marker, "x");
+
+        // SetupComplete.cmd : Windows n'a pas fini.
+        sandbox.SetSetup("windeploy", "1");
+        Assert.Equal(PostSetupScriptGenerator.CloneWaitingExitCode, sandbox.Run(CloneName).ExitCode);
+        Assert.Equal(Places.Length, sandbox.FilesContaining(Encoded).Count);
+
+        // Tâche du premier démarrage : l'OOBE finit pendant qu'elle attend, et la session s'ouvre aussitôt.
+        File.WriteAllText(lsa, "x");
+        sandbox.SetWinlogon("AutoAdminLogon", "1");
+        sandbox.SetWinlogon("AutoLogonCount", "1");
+        Assert.Equal(PostSetupScriptGenerator.CloneWaitingExitCode, sandbox.Run(CloneName, trigger: "Startup").ExitCode);
+        Assert.Empty(sandbox.FilesContaining(Encoded));
+        Assert.All(Places, p => Assert.True(File.Exists(sandbox.Computer(p)), p));
+        Assert.True(File.Exists(lsa));
+
+        // Une demi-heure après l'ouverture de session, une ouverture automatique reste à faire.
+        Assert.Equal(PostSetupScriptGenerator.CloneWaitingExitCode, sandbox.Run(CloneName, trigger: "Startup").ExitCode);
+        Assert.All(Places, p => Assert.False(File.Exists(sandbox.Computer(p)), p));
+        Assert.True(File.Exists(lsa));
+        Assert.DoesNotContain("Contrôle des secrets", sandbox.Log("CloneSetup"));
+
+        sandbox.SetWinlogon("AutoAdminLogon", "0");
+        sandbox.SetWinlogon("AutoLogonCount", "0");
+        Assert.Equal(0, sandbox.Run(CloneName, trigger: "Startup").ExitCode);
+        Assert.False(File.Exists(lsa));
+        Assert.Contains("Contrôle des secrets : aucun ne reste aux emplacements connus.", sandbox.Log("CloneSetup"));
+        Assert.DoesNotContain("machine de référence", sandbox.Log("CloneSetup"));
+        Assert.DoesNotContain(Secret, sandbox.AllLogs().Aggregate(string.Empty, (a, b) => a + b));
+    }
+
+    /// <summary>Sans commande de première session, tout part dès SetupComplete.cmd, ou au premier démarrage avec une clé OEM.</summary>
+    [Theory]
+    [InlineData("SetupComplete")]
+    [InlineData("Startup")]
+    public void Clone_DoesNotKeepAnAnswerFileThatNobodyReads(string trigger)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithClone(AnswerFile(autoLogon: false, command: false));
+        sandbox.SetSetup("windeploy", "1");
+
+        var run = sandbox.Run(CloneName, trigger: trigger);
+
+        Assert.All(Places, p => Assert.False(File.Exists(sandbox.Computer(p)), p));
+        Assert.True(run.ExitCode == (trigger == "Startup" ? 0 : PostSetupScriptGenerator.CloneWaitingExitCode), run.StandardOutput + run.StandardError);
+        Assert.Equal(0, sandbox.Run(CloneName, trigger: "Startup").ExitCode);
+    }
+
+    /// <summary>Fichiers gardés à la demande de l'administrateur : seul le mot de passe de l'ouverture automatique part, et le journal dit ce qui reste.</summary>
+    [Fact]
+    public void Clone_KeepsTheAnswerFilesOnRequest()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithClone(AnswerFile(autoLogon: true), cleanup: false);
+        var lsa = Path.Combine(sandbox.Root, "lsa-DefaultPassword");
+        File.WriteAllText(lsa, "x");
+        sandbox.SetWinlogon("AutoAdminLogon", "0");
+
+        Assert.Equal(0, sandbox.Run(CloneName, trigger: "Startup").ExitCode);
+
+        Assert.False(File.Exists(lsa));
+        Assert.All(Places, p => Assert.Equal(AnswerFile(autoLogon: true), File.ReadAllText(sandbox.Computer(p))));
+        Assert.Contains("Secret encore présent : ", sandbox.Log("CloneSetup"));
+    }
+
+    private const string CloneName = "NTLikeClone.ps1";
+
+    private static PostSetupSandbox WithClone(string content, bool cleanup = true)
+    {
+        var sandbox = WithAnswerFiles(content);
+        var script = PostSetupScriptGenerator.CloneScript("Essai", DateTimeOffset.UnixEpoch, null, cleanup);
+        ScriptChecks.AssertPowerShell51(script);
+        sandbox.Write(@"Scripts\" + CloneName, PostSetupSandbox.Redirect(script, sandbox.PayloadRoot, sandbox.Logs, sandbox.Root, """
+            function Start-NtlikePause { param([int]$Seconds) [System.IO.File]::Delete((Join-Path (Join-Path $TestRoot 'setup') 'windeploy')); [System.IO.File]::WriteAllText((Join-Path $TestRoot 'session'), 'x') }
+            function Test-NtlikeLogonSince { param([long]$SinceTicks) return [System.IO.File]::Exists((Join-Path $TestRoot 'session')) }
+            """), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        return sandbox;
+    }
+
+    /// <summary>
     /// Avec un autre déclencheur que SetupComplete.cmd, la session peut s'ouvrir avant la phase ou pendant elle : elle compte, et les
     /// fichiers partent au passage suivant de la tâche au lieu d'attendre une autre session.
     /// </summary>
