@@ -135,6 +135,38 @@ public sealed class VerifyProtectionsActionTests : IDisposable
         Assert.DoesNotContain(new PlanBuilder().Build(new Preset(), TestContexts.IsoRequest(1)).Steps, s => s.Id.Contains(":protections-", StringComparison.Ordinal));
     }
 
+    /// <summary>Un service gardé parce qu'un service de la fonction en dépend est nommé, comme son fichier ; seule l'image le dit.</summary>
+    [Fact]
+    public async Task WhatOnlyTheImageKeeps_IsNamed()
+    {
+        _folder.Write(@"image\Windows\System32\chaine.dll", [1]);
+        var preset = new Preset { Components = { Protect = ["printing"], RemovePaths = [@"Windows\System32\chaine.dll", @"Windows\System32\absent.dll"] }, Services = { Remove = ["Chaine", "Fax", "Absent"] } };
+        var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(1));
+        var last = plan.Steps.SelectMany(s => s.Actions).OfType<VerifyProtectionsAction>().Single(a => !a.ReadsSource);
+
+        var report = await (last with { MountDirectory = Image, Layout = Layout }).VerifyAsync(_files, null, _dism, CancellationToken.None);
+
+        Assert.Equal(["Chaine", @"Windows\System32\chaine.dll"], report!.Functions[0].Kept);
+        Assert.Equal(@"Conservé pour l'impression : Chaine, Windows\System32\chaine.dll.", VerifyProtectionsAction.Describe(report).First().Line);
+    }
+
+    /// <summary>Sans le fichier d'un de ses services, la fonction est incomplète, que le service soit encore là ou non.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissingServiceFile_IsALoss(bool chain)
+    {
+        _folder.Write(@"image\Windows\System32\chaine.dll", [1]);
+        await RunAsync(before: true, "printing");
+        File.Delete(_folder[@"image\Windows\System32\chaine.dll"]);
+        WriteHives("10.0.1", rpc: true, spoolerStart: 2, chain: chain);
+
+        var report = await RunAsync(before: false, "printing");
+
+        string[] expected = chain ? [@"Windows\System32\chaine.dll"] : ["Chaine", @"Windows\System32\chaine.dll"];
+        Assert.Equal(expected, report!.Functions[0].Missing.Select(m => m.Name));
+    }
+
     [Fact]
     public async Task Build_RunsBothSteps_AndTheScriptCallsNtlike()
     {
@@ -163,7 +195,7 @@ public sealed class VerifyProtectionsActionTests : IDisposable
 
     private Task<ProtectionReport?> RunAsync(bool before, params string[] functions) => Action(before, functions).VerifyAsync(_files, null, _dism, CancellationToken.None);
 
-    private void WriteHives(string? package, bool rpc, uint spoolerStart, string? servicingStack = null)
+    private void WriteHives(string? package, bool rpc, uint spoolerStart, string? servicingStack = null, bool chain = true)
     {
         var system = new HiveBuilder();
         system.Key("Select").Set("Current", 1);
@@ -172,7 +204,14 @@ public sealed class VerifyProtectionsActionTests : IDisposable
         services.Key("Fax").Set("Type", 32).Set("Start", 3);
         if (rpc)
         {
-            services.Key("RpcSs").Set("Type", 32).Set("Start", 2);
+            services.Key("RpcSs").Set("Type", 32).Set("Start", 2).Set("DependOnService", RegistryValueType.MultiString, "Chaine");
+        }
+
+        if (chain)
+        {
+            var service = services.Key("Chaine");
+            service.Set("Type", 32).Set("Start", 2);
+            service.Key("Parameters").Set("ServiceDll", @"%SystemRoot%\system32\chaine.dll");
         }
 
         Directory.CreateDirectory(_folder[@"image\" + Config]);

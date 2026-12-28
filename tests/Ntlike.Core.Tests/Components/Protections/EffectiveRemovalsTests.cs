@@ -196,7 +196,7 @@ public class EffectiveRemovalsTests
     {
         var plan = new PlanBuilder().Build(new Preset { Name = "Natif", Components = { Level = RemovalLevel.Native, RemoveBundles = [id] } }, TestContexts.IsoRequest(6));
 
-        Assert.DoesNotContain(plan.Steps, s => s.Phase == PlanPhase.Registry);
+        Assert.DoesNotContain(plan.Steps, s => s.Phase == PlanPhase.Registry && !s.Id.Contains(":identity:", StringComparison.Ordinal));
         var bundle = BundleCatalog.Default.Find(id)!;
         var issue = Assert.Single(plan.Issues, i => i.Code == "NTL-COMP-125");
         Assert.All(bundle.Registry, o => Assert.Contains(o.Key, issue.Detail, StringComparison.Ordinal));

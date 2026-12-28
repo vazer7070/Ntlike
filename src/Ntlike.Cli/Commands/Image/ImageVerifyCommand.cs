@@ -58,10 +58,12 @@ internal sealed class ImageVerifyCommand(IAnsiConsole console, ErrorConsole erro
         }
 
         var layout = new WorkspaceLayout(HostPaths.Workspace(settings.Workspace, preset, host.IsWindows));
+        var removals = EffectiveRemovals.Of(preset);
         var action = new VerifyProtectionsAction(functions.Select(f => f.Id).ToList(), root, layout, settings.Indexes.FirstOrDefault(1))
         {
             ReadsSource = settings.Before,
-            Kept = EffectiveRemovals.Of(preset).Kept,
+            Kept = removals.Kept,
+            Requested = RequestedRemovals.Of(removals.Preset),
         };
         var report = await action.VerifyAsync(files, inventory, host.IsWindows ? dism : null, cancellationToken).ConfigureAwait(false);
         if (report is null)

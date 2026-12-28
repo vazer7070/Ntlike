@@ -74,7 +74,7 @@ Les identifiants d'étape viennent de `context.StepId(nom)` :
 | Planificateur | Noms d'étape |
 |---|---|
 | `RemoveComponents` | `appx-remove`, `capabilities-remove`, `features-disable`, `packages-unhide`, `packages-remove` |
-| `RemoveReturnedFeatures`, `RemoveReturned` | `features-returned`, `returned-remove` |
+| `RemoveReturnedFeatures`, `RemoveReturned` | `features-returned`, `returned-unhide`, `returned-remove` |
 | `VerifyProtectionsAction` | `protections-source`, `protections-verify` |
 | `SystemContentPlanner` | `paths-remove`, `system-apps-remove`, `tasks-remove`, `services-remove`, `paths-remove-late`, `component-store-trim`, `appx-old-remove`, `appx-optimize` |
 | `EnableFeatures` | `feature-enable`, `capabilities-add`, `updates-cu-netfx3`, `updates-dotnet` |
@@ -162,7 +162,8 @@ Chaque chemin, relatif à la racine de l'image, passe par `ImagePathGuard.Check`
 Un chemin exact devient une `DeletePathAction` (prise de possession, récursive, absence tolérée). Les jokers, à n'importe quel
 niveau, et les dossiers dont un motif `!` conserve une partie sont résolus par `Paths.ps1` : un dossier qui contient un élément
 conservé est vidé du reste ; d'un lien (jonction, lien symbolique), seul le lien est supprimé, jamais sa cible. Le script passe avant
-les `DeletePathAction`, et cherche tout avant de retirer : un motif trouve ce qu'un autre chemin emporte.
+les `DeletePathAction`, et cherche tout avant de retirer : un motif trouve ce qu'un autre chemin emporte. Avec une fonction protégée (ou le
+niveau « Mises à jour conservées »), tous les chemins passent par lui, ruche SYSTEM chargée : il y lit les fichiers des services à garder.
 
 ### Contenu système
 
@@ -191,7 +192,10 @@ et ligne de commande lisent tous ce résultat, donc disent la même chose :
 
 - un motif que la fonction couvre en entier devient une entrée vide, à la même place (les chemins JSON des messages restent justes) ;
   un motif plus large reçoit des `!` ;
-- les services dont un service protégé dépend sont protégés avec lui ;
+- les services dont un service protégé dépend sont protégés avec lui, et avec eux leur programme, leur bibliothèque ou leur pilote.
+  Seule l'image les nomme : `ServiceNeeds`, passé à `EffectiveRemovals.Of` quand ses services sont lus (pages, `image dependencies --preset`),
+  et `Common.ps1` (`Get-NtlNeededServices`, `Get-NtlServiceFiles`), à la construction, suivent la même règle. Sans image, la validation et
+  `preset show` ne connaissent que le catalogue ;
 - un service que l'utilisateur désactive lui-même reste désactivé (`NTL-COMP-127`) ;
 - `components.level` écarte des listes entières : « Natif » garde applications, capacités, fonctionnalités, pilotes tiers et tâches
   désactivées ; « Mises à jour conservées » ajoute fichiers, applications système, tâches et services, sauf les listes propres de `servicing` et
@@ -218,7 +222,8 @@ et ligne de commande lisent tous ce résultat, donc disent la même chose :
 services de fonctionnalités désactivées.
 
 `protections-verify` compare l'image avec son contenu d'origine et écrit `Logs\protections-<index>.json` (`ProtectionReport.Read`). Il signale,
-sans arrêter la construction. Ce que l'image n'avait pas au départ n'est pas une perte.
+sans arrêter la construction. Ce que l'image n'avait pas au départ n'est pas une perte. Les fichiers des services protégés sont contrôlés
+aussi, et ce que seule l'image a fait conserver est nommé (`RequestedRemovals`).
 
 ### Dépendances
 
@@ -232,7 +237,7 @@ Un preset qui retire `HTTP`, `LanmanWorkstation`, `WinHttpAutoProxySvc` et `wlan
 
 | Retrait | Après une mise à jour intégrée | Ce que fait NTLike |
 |---|---|---|
-| Applications provisionnées, capacités, paquets | Reviennent si la mise à jour ou une langue les apporte. | Retirés avant, puis de nouveau après le dernier ajout (`returned-remove`). |
+| Applications provisionnées, capacités, paquets | Reviennent si la mise à jour ou une langue les apporte. | Retirés avant, puis de nouveau après le dernier ajout (`returned-remove`) ; les paquets revenus masqués sont d'abord rendus supprimables (`returned-unhide`). |
 | Fonctionnalités | Restent désactivées, sauf si un ajout les active ; leurs fichiers retirés (`/Remove`) peuvent revenir. | Second passage entre les mises à jour et les fonctionnalités demandées (`features-returned`) : plus tard, il désactiverait celles qu'`/Enable-Feature /All` vient d'activer. |
 | Fichiers, applications système, tâches, services, pilotes de Windows | Reviennent quand la mise à jour remplace leur composant : le magasin les a encore. | Retirés une seule fois, après les ajouts. |
 | Magasin de composants | — | Réduit en dernier. |

@@ -104,6 +104,15 @@ public sealed class ProtectedFunction : CatalogEntry
         return false;
     }
 
+    /// <summary>Copie à laquelle s'ajoutent des services et des fichiers.</summary>
+    internal ProtectedFunction With(IEnumerable<string> services, IEnumerable<string> paths)
+    {
+        var copy = (ProtectedFunction)MemberwiseClone();
+        copy.Services = [.. Services, .. services];
+        copy.Paths = [.. Paths, .. paths];
+        return copy;
+    }
+
     private static bool IsWithin(string key, string parent) =>
         key.Equals(parent, StringComparison.OrdinalIgnoreCase) || key.StartsWith(parent + "\\", StringComparison.OrdinalIgnoreCase);
 }

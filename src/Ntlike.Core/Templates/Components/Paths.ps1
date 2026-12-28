@@ -58,6 +58,27 @@ $guarded = @(foreach ($entry in $set['Protected']) {
         @{ Purpose = $entry['Purpose']; Path = $path }
     }
 })
+
+# Fichiers des services protégés et de ceux dont ils dépendent : seule l'image les nomme.
+if ($services.Count -gt 0) {
+    $roots = @(Get-NtlServiceRoots -System $system)
+    $serviceSet = New-NtlPatternSet -Protected $services
+    $needed = Get-NtlNeededServices -Roots $roots -Protected $serviceSet['Protected']
+    $seen = @{}
+    foreach ($name in $needed.Keys) {
+        foreach ($relative in @($roots | ForEach-Object { Get-NtlServiceFiles -Root $_ -Name $name } | Sort-Object -Unique)) {
+            $path = Join-Path $mount $relative
+            foreach ($purpose in $needed[$name]) {
+                if (-not $seen.ContainsKey($purpose + '|' + $path) -and (Test-Path -LiteralPath $path)) {
+                    $seen[$purpose + '|' + $path] = $true
+                    $kept += $path
+                    $guarded += @{ Purpose = $purpose; Path = $path }
+                }
+            }
+        }
+    }
+}
+
 foreach ($path in $found) {
     foreach ($entry in $guarded) {
         $separator = [System.IO.Path]::DirectorySeparatorChar

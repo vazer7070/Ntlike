@@ -49,7 +49,12 @@ public sealed class ImageDependenciesCommandTests : IDisposable
         File.WriteAllText(preset, """{ "name": "x", "services": { "remove": ["Fax"] } }""");
         var nothing = _host.Run("image", "dependencies", _directory.Path, "--preset", preset);
 
+        // Conservé avec la fonction protégée qui en a besoin : rien n'est perdu.
+        File.WriteAllText(preset, """{ "name": "x", "components": { "protect": ["printing"] }, "services": { "remove": ["HTTP"] } }""");
+        var kept = _host.Run("image", "dependencies", _directory.Path, "--preset", preset);
+
         Assert.All(["Spooler", "Fax", "printing", "HTTP"], s => Assert.Contains(s, gone.Output));
+        Assert.Contains("Rien de ce qui reste", kept.Output);
         Assert.Contains("Rien de ce qui reste", nothing.Output);
     }
 

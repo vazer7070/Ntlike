@@ -404,12 +404,14 @@ public static class ComponentPlanner
                 "Winre.wim est supprimé après son traitement : désactivez ce traitement pour gagner du temps.");
         }
 
+        // Seule l'image nomme les fichiers des services protégés : le script les cherche avant de retirer quoi que ce soit.
+        var services = SystemScripts.Protected(context, RemovalList.Services).Value as IReadOnlyList<string> ?? [];
         var actions = new List<PlanAction>();
         var patterns = new List<string>();
         foreach (var check in accepted)
         {
             var relative = check.RelativePath!;
-            if (check.HasWildcard || kept.Any(k => ProtectedPaths.Overlap(relative, k)))
+            if (services.Count > 0 || check.HasWildcard || kept.Any(k => ProtectedPaths.Overlap(relative, k)))
             {
                 patterns.Add(relative);
                 continue;
@@ -427,20 +429,27 @@ public static class ComponentPlanner
         if (patterns.Count > 0)
         {
             // En premier : ce qu'un motif désigne peut être dans un dossier supprimé en entier.
-            actions.Insert(0, new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep))), SystemScripts.Protected(context, RemovalList.Paths)))
+            actions.Insert(0, new PowerShellAction(SystemScripts.Build(
+                context,
+                "Paths.ps1",
+                ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep))),
+                SystemScripts.Protected(context, RemovalList.Paths),
+                ("services", services),
+                ("system", SystemScripts.HiveName(OfflineHiveKind.System, null))))
             {
                 Description = $"Supprime de l'image : {PlanningSupport.FormatList(patterns, 10)}",
             });
         }
 
-        return new PlanStep
-        {
-            Id = context.StepId(late ? "paths-remove-late" : "paths-remove"),
-            Title = $"Suppression de fichiers et dossiers de l'image ({Count(accepted.Count, "chemin")})",
-            Phase = late ? PlanPhase.Cleanup : PlanPhase.RemoveComponents,
-            TargetLabel = target.Label,
-            Actions = actions,
-        };
+        return RegistryPlanner.BuildHiveStep(
+            context,
+            target,
+            late ? "paths-remove-late" : "paths-remove",
+            $"Suppression de fichiers et dossiers de l'image ({Count(accepted.Count, "chemin")})",
+            late ? PlanPhase.Cleanup : PlanPhase.RemoveComponents,
+            services.Count > 0 ? [OfflineHiveKind.System] : [],
+            actions,
+            scope: null);
     }
 
     /// <summary>Vrai si la suppression vise Winre.wim (ou un dossier qui le contient).</summary>

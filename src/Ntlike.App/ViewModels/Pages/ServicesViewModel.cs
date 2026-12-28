@@ -60,6 +60,7 @@ public sealed partial class ServicesViewModel : PageViewModel
     private IReadOnlyList<string> _bundled = [];
     private bool _isActive;
     private RemovalOutcome _outcome;
+    private ServiceNeeds? _needs;
     private ImageDependencies _dependencies = ImageDependencies.Catalog;
     private IReadOnlyList<ServiceRow> _subject = [];
 
@@ -390,6 +391,7 @@ public sealed partial class ServicesViewModel : PageViewModel
             .Concat(_added)
             .Concat(_image.Count == 0 ? _bundled : [])
             .Distinct(StringComparer.OrdinalIgnoreCase);
+        _needs = _image.Count == 0 ? null : new ServiceNeeds(_image);
         _all.Clear();
         _all.AddRange(names
             .Select(n => new ServiceRow(n, _catalog.FindByServiceName(n), image.GetValueOrDefault(n), (r, m) => ChangeModes([r], m), (r, v) => ChangeRemovals([r], v))
@@ -416,6 +418,8 @@ public sealed partial class ServicesViewModel : PageViewModel
         }
     }
 
+    private RemovalOutcome OutcomeOf(Preset preset) => new(preset, _removals.Bundles, _needs);
+
     /// <summary>Aligne les lignes sur le preset.</summary>
     private void RefreshChoices()
     {
@@ -426,7 +430,7 @@ public sealed partial class ServicesViewModel : PageViewModel
         }
 
         var active = _removals.Active(Session.Preset);
-        _outcome = new RemovalOutcome(Session.Preset, _removals.Bundles);
+        _outcome = OutcomeOf(Session.Preset);
         OnPropertyChanged(nameof(AllowsRemoval));
         RemoveCommand.NotifyCanExecuteChanged();
         var own = new RemovalRules(Session.Preset.Services.Remove, []);
@@ -495,7 +499,7 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     private void KeepCauses(IReadOnlyList<DependencyItem> causes)
     {
-        DependencyEdits.Keep(Session.Preset, causes, p => new RemovalOutcome(p, _removals.Bundles).IsRemoved);
+        DependencyEdits.Keep(Session.Preset, causes, p => OutcomeOf(p).IsRemoved);
         AfterChange();
     }
 

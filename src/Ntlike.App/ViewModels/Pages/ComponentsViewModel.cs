@@ -576,8 +576,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         }
 
         MeasureBundles();
-        UpdateSummary();
-        RefreshLinks();
+        RefreshChoices();
         if (DependencyGraph.ParseSearch(SearchText) is not null)
         {
             ApplyFilter();
@@ -642,7 +641,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
                 ComponentGroups.ListOf(Session.Preset, group.Key), group.Select(r => r.Target).ToList(), universe, RemovalCatalogs.PatternsOf(active, b => ComponentGroups.ListOf(b, group.Key)));
         }
 
-        DependencyEdits.Keep(Session.Preset, causes, p => new RemovalOutcome(p, _catalogs.Bundles).IsRemoved);
+        DependencyEdits.Keep(Session.Preset, causes, p => OutcomeOf(p).IsRemoved);
         Changed();
     }
 
@@ -670,10 +669,12 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         }
     }
 
+    private RemovalOutcome OutcomeOf(Preset preset) => new(preset, _catalogs.Bundles, _dependencies.Services);
+
     private void RefreshChoices()
     {
         var active = _catalogs.Active(Session.Preset);
-        _outcome = new RemovalOutcome(Session.Preset, _catalogs.Bundles);
+        _outcome = OutcomeOf(Session.Preset);
         foreach (var group in _allRows.GroupBy(r => r.Group))
         {
             if (group.Key == ComponentGroup.Bundle)

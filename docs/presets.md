@@ -800,7 +800,8 @@ fichier .reg ou opération) ou un motif `!` est respecté.
 ## Fonctions protégées
 
 `components.protect` accepte ces identifiants. Aucune n'est protégée par défaut. Un retrait de la liste ou d'un ensemble qui toucherait
-une fonction protégée laisse en place ce dont elle a besoin (« Conservé pour l'impression : Spooler ») et fait le reste. À la fin,
+une fonction protégée laisse en place ce dont elle a besoin (« Conservé pour l'impression : Spooler ») et fait le reste. Les services
+dont les siens dépendent, et les fichiers de tous, lus dans l'image, sont gardés avec elle. À la fin,
 l'étape « Vérification des fonctions protégées » dit pour chacune si elle est complète.
 
 | Identifiant | Fonction | Contenu |

@@ -18,10 +18,11 @@ public sealed class RemovalOutcome
     private readonly bool _isGuarded;
     private Func<DependencyItem, bool>? _isRemoved;
 
-    public RemovalOutcome(Preset preset, BundleCatalog bundles)
+    /// <param name="services">Services de l'image montée, ou null.</param>
+    public RemovalOutcome(Preset preset, BundleCatalog bundles, ServiceNeeds? services = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        Removals = EffectiveRemovals.Of(preset, bundles);
+        Removals = EffectiveRemovals.Of(preset, bundles, services: services);
         _level = preset.Components.Level;
         _isGuarded = Removals.Functions.Count > 0 || _level != RemovalLevel.Unlimited;
     }

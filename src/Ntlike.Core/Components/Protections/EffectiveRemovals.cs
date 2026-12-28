@@ -97,18 +97,25 @@ public sealed class EffectiveRemovals
     }
 
     /// <summary>Retraits du preset, contenu des ensembles compris.</summary>
-    public static EffectiveRemovals Of(Preset preset, BundleCatalog? bundles = null, ProtectionCatalog? protections = null)
+    /// <param name="preset">Preset.</param>
+    /// <param name="bundles">Ensembles, ou null pour ceux de NTLike.</param>
+    /// <param name="protections">Fonctions, ou null pour celles de NTLike.</param>
+    /// <param name="services">
+    /// Services de l'image, si elle est connue : ceux dont dépendent les services protégés et leurs fichiers sont alors conservés ici
+    /// comme ils le seront à la construction.
+    /// </param>
+    public static EffectiveRemovals Of(Preset preset, BundleCatalog? bundles = null, ProtectionCatalog? protections = null, ServiceNeeds? services = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
         var own = Names(preset.Services?.Changes);
-        return Guard(BundleExpansion.Apply(preset, bundles), protections, own, BundleExpansion.Resolve(preset.Components?.RemoveBundles, bundles));
+        return Guard(BundleExpansion.Apply(preset, bundles), protections, own, BundleExpansion.Resolve(preset.Components?.RemoveBundles, bundles), services);
     }
 
     /// <summary>Retraits écrits dans le preset, sans ceux des ensembles.</summary>
     public static EffectiveRemovals WithoutBundles(Preset preset, ProtectionCatalog? protections = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        return Guard(preset, protections, Names(preset.Services?.Changes), []);
+        return Guard(preset, protections, Names(preset.Services?.Changes), [], null);
     }
 
     /// <summary>
@@ -124,10 +131,12 @@ public sealed class EffectiveRemovals
             .ToList();
     }
 
-    private static EffectiveRemovals Guard(Preset preset, ProtectionCatalog? catalog, HashSet<string> ownChanges, IReadOnlyList<RemovalBundle> bundles)
+    private static EffectiveRemovals Guard(
+        Preset preset, ProtectionCatalog? catalog, HashSet<string> ownChanges, IReadOnlyList<RemovalBundle> bundles, ServiceNeeds? services)
     {
         var source = catalog ?? ProtectionCatalog.Default;
-        var functions = source.Resolve(preset.Components?.Protect);
+        var described = source.Resolve(preset.Components?.Protect);
+        var functions = Complete(described);
         var level = preset.Components?.Level ?? RemovalLevel.Unlimited;
         var result = new EffectiveRemovals(preset, functions);
         if (preset.Components is null || (functions.Count == 0 && level == RemovalLevel.Unlimited))
@@ -139,6 +148,7 @@ public sealed class EffectiveRemovals
         var kept = new List<KeptRemoval>();
         var excluded = new List<ExcludedRemoval>();
         var levelFunctions = FunctionsOf(level, source);
+        var levelNeeds = Complete(levelFunctions);
         foreach (var list in RemovalLists.All)
         {
             var patterns = RemovalLists.Of(copy, list);
@@ -156,7 +166,7 @@ public sealed class EffectiveRemovals
                 continue;
             }
 
-            foreach (var function in levelFunctions)
+            foreach (var function in levelNeeds)
             {
                 excluded.AddRange(Protect(patterns, list, function).Select(k => new ExcludedRemoval(list, k.Name, k.Removal)));
             }
@@ -174,11 +184,15 @@ public sealed class EffectiveRemovals
         }
 
         ApplyOptions(copy, level, functions, kept, excluded);
-        result.Disabled = ApplyServiceChanges(copy, functions, kept, ownChanges);
+
+        // Le mode de démarrage est écrit d'après le catalogue seul : la chaîne de l'image n'y change rien.
+        result.Disabled = ApplyServiceChanges(copy, described, kept, ownChanges);
         result.Preset = copy;
         result.Kept = kept.DistinctBy(k => (k.Function.Id, k.List, k.Name.ToUpperInvariant())).ToList();
         result.Excluded = excluded.DistinctBy(e => (e.List, e.Name)).ToList();
         return result;
+
+        IReadOnlyList<ProtectedFunction> Complete(IReadOnlyList<ProtectedFunction> all) => services is null ? all : [.. all.Select(services.Complete)];
     }
 
     private static List<KeptRemoval> Protect(List<string> patterns, RemovalList list, ProtectedFunction function) =>

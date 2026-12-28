@@ -283,6 +283,36 @@ public class ProtectionPageTests
         Assert.Equal("Exclu : natif", fax.Choice);
     });
 
+    /// <summary>Un service, ou son fichier, dont dépend un service protégé n'est pas annoncé comme retiré.</summary>
+    [Fact]
+    public void Ce_dont_depend_un_service_protege_est_montre_conserve() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        var services = image.Inventory.Services;
+        services[services.FindIndex(s => s.Name == "RpcSs")] = new ImageServiceInfo("RpcSs") { Dependencies = ["Chaine"] };
+        services.Add(new ImageServiceInfo("Chaine") { ServiceDll = @"%SystemRoot%\system32\chaine.dll" });
+        image.Inventory.Dependencies = new ImageDependencyFacts { Services = services };
+        image.Inventory.AddFile(@"Windows\System32\chaine.dll", 5).AddFile(@"Windows\System32\autre.dll", 5);
+        image.Session.Preset.Services.Remove.AddRange(["Chaine", "Fax"]);
+        image.Session.Preset.Components.RemovePaths.AddRange([@"Windows\System32\chaine.dll", @"Windows\System32\autre.dll"]);
+        image.Session.Preset.Components.Protect.Add("printing");
+
+        var page = await OpenServicesAsync(image);
+        Assert.Equal("Conservé pour l'impression", page.AllRows.Single(r => r.Name == "Chaine").Choice);
+        Assert.True(page.AllRows.Single(r => r.Name == "Fax").IsRemoved);
+
+        var files = image.Host.Get<FilesViewModel>();
+        await files.OnActivatedAsync();
+        foreach (var folder in new[] { "Windows", @"Windows\System32" })
+        {
+            files.Explorer.Rows.Single(r => r.Path == folder).IsExpanded = true;
+            await files.Explorer.Loading;
+        }
+
+        Assert.Equal(RemovalState.Kept, files.Explorer.Rows.Single(r => r.Name == "chaine.dll").State);
+        Assert.Equal(RemovalState.Removed, files.Explorer.Rows.Single(r => r.Name == "autre.dll").State);
+    });
+
     [Fact]
     public void Les_liens_de_la_ligne_choisie_sont_montres_et_recherches() => UiThread.Run(async () =>
     {
