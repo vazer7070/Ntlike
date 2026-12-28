@@ -197,6 +197,53 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
         }
     }
 
+    /// <summary>Deux presets d'un même groupe, puis un identifiant changé : le poste suit toujours la dernière publication de son image.</summary>
+    [LiveFogFact(NeedsLocalServer = true)]
+    public async Task A_computer_follows_the_preset_of_its_image()
+    {
+        var name = "nr-" + Guid.NewGuid().ToString("N")[..8];
+        using var client = await FogApiClient.CreateAsync(Options);
+        var settings = await client.ListSettingsAsync();
+        var (first, second) = (Preset(name + "a"), Preset(name + "b"));
+        foreach (var preset in new[] { first, second })
+        {
+            preset.Deployment.Fog.Publish.Groups = [name];
+            preset.Deployment.Fog.Registration.Groups = [name];
+            preset.Deployment.Fog.Registration.NameMask = (preset == first ? "A" : "B") + "{MAC:12}";
+            preset.Domain.OrganizationalUnit = preset == first ? "OU=a" : "OU=b";
+        }
+
+        try
+        {
+            Assert.False((await RunAsync(client, first, apply: true)).HasFailures);
+            Assert.False((await RunAsync(client, second, apply: true)).HasFailures);
+            await RegisteredAsync("OU=b");
+            second.Deployment.Fog.Registration.Slug = "zz-" + name;
+            second.Domain.OrganizationalUnit = "OU=Neuve";
+            Assert.False((await RunAsync(client, second, apply: true)).HasFailures);
+            await RegisteredAsync("OU=Neuve");
+        }
+        finally
+        {
+            await CleanAsync(client, name, settings);
+            foreach (var image in new[] { first, second })
+            {
+                if (await client.FindImageByNameAsync(image.Name) is { Id: { } id })
+                {
+                    await client.DeleteImageAsync(id);
+                }
+            }
+        }
+
+        async Task RegisteredAsync(string unit)
+        {
+            var mac = RandomMac();
+            output.WriteLine(await RegisterAsync(mac, "SN" + mac.Replace(":", string.Empty, StringComparison.Ordinal)));
+            var host = await FindAsync(client, mac);
+            Assert.Equal(("B" + NameOf(mac)[2..], unit), (host.Name, host.AdOu));
+        }
+    }
+
     internal static string NameOf(string mac) => "UC" + mac.Replace(":", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 
     private static string RandomMac()

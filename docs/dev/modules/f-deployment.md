@@ -385,7 +385,8 @@ Décisions :
 - **Règles en `.php`** : FOG publie le dossier d'une extension externe dans son arborescence web ; un `.json` serait lisible par tous.
 - **`HOST_REGISTER`** est émis après l'enregistrement de l'hôte et avant sa tâche : le nom et l'image donnés par l'extension servent au premier
   déploiement. L'inscription complète, saisie à l'écran, n'est pas touchée.
-- **Une règle par poste** : la première qui correspond, par image ou par groupe. FOG calcule le nom `MAC` ; l'extension met le bon ensuite.
+- **Une règle par poste** : celle du preset qui publie son image (`image`), sinon une qui la cite (`images`), sinon une de ses groupes. Une image
+  publiée n'a qu'une règle : `install.sh` retire les autres de même `image` (`FogPluginServer.ReplacedAsync` les annonce). FOG calcule le nom `MAC` ; l'extension met le bon ensuite.
 - **Nom pris ou impossible** : nom de FOG gardé, domaine non donné, description marquée `[NTLike] a renommer : …`.
 - **Aucun secret** : domaine, unité et compte viennent de `FOG_AD_DEFAULT_*`, que la publication règle par l'API.
 - **Désactivée dans le preset** : la publication suivante retire sa règle. `fog plugin --remove` retire l'extension avec sa dernière règle.

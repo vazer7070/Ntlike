@@ -35,12 +35,14 @@ public sealed partial class FogPublisher
             draft.Created = installed.Count == 0;
             var outdated = plugin.Hashes().Where(h => !installed.TryGetValue(h.Key, out var hash) || hash != h.Value).Select(h => h.Key).ToList();
             draft.Changes.AddRange(outdated.Select(f => new FogPublishChange(f.StartsWith("config/rules/", StringComparison.Ordinal) ? "règle " + plugin.Slug : f)));
+            var replaced = await server.ReplacedAsync(plugin, cancellationToken).ConfigureAwait(false);
+            draft.Changes.AddRange(replaced.Select(RemovedRule));
             if (draft.Created)
             {
                 draft.Notes.AddRange(plugin.Describe());
             }
 
-            if (apply && outdated.Count > 0)
+            if (apply && outdated.Count + replaced.Count > 0)
             {
                 await server.InstallAsync(plugin, cancellationToken).ConfigureAwait(false);
             }
@@ -70,12 +72,14 @@ public sealed partial class FogPublisher
                 return;
             }
 
-            draft.Changes.Add(new FogPublishChange("règle " + slug, "en place", "retirée"));
+            draft.Changes.Add(RemovedRule(slug));
             if (apply && await server.RemoveAsync(slug, cancellationToken).ConfigureAwait(false))
             {
                 await FogPluginServer.DeactivateAsync(Client, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        private static FogPublishChange RemovedRule(string slug) => new("règle " + slug, "en place", "retirée");
 
         /// <summary>L'extension est active sur ce serveur alors que le preset ne la demande pas : sa règle est peut-être à retirer.</summary>
         private async Task<bool> MayRetirePluginAsync()

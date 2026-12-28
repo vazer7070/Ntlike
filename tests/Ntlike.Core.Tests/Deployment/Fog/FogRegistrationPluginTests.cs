@@ -192,6 +192,82 @@ public sealed class FogRegistrationPluginTests : IDisposable
         Assert.False(Directory.Exists(target));
     }
 
+    /// <summary>Deux presets d'un même groupe : le poste suit celui dont FOG lui a donné l'image, quel que soit l'ordre des identifiants.</summary>
+    [PhpFact]
+    public void The_preset_of_the_image_comes_before_the_presets_of_the_group()
+    {
+        var root = _temp.Combine("ntlike");
+        foreach (var (slug, image, more) in new[] { ("a", "Image A", "Autre"), ("b", "Image B", null), ("c", "Image C", "Image D") })
+        {
+            var preset = Preset();
+            preset.Deployment.Fog.Registration.Slug = slug;
+            preset.Deployment.Fog.Registration.Plugin.Images = more is null ? [] : [more, "Image B"];
+            foreach (var (name, content) in FogRegistrationPlugin.FromPreset(preset, image).Files())
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, name))!);
+                File.WriteAllText(Path.Combine(root, name), content);
+            }
+        }
+
+        var chosen = Php($$"""
+            namespace FOG\Base { class Hook { public function __construct() {} public function registerInstalled($h) {} } }
+            namespace FOG\Items { class Group { public function __construct($id) {} public function get($k) { return "salle D'ESSAI"; } } }
+            namespace {
+                class Host {
+                    public function __construct(private $image, private $groups) {}
+                    public function get($k) { return $k === 'groups' ? $this->groups : ('' === $this->image ? 0 : 5); }
+                    public function getImageName() { return $this->image; }
+                }
+                require '{{root}}/src/Hooks/NtlikeRegistration.php';
+                $hook = new \FOG\Plugins\Ntlike\Hooks\NtlikeRegistration();
+                $find = new ReflectionMethod($hook, 'ruleFor');
+                foreach ([['image b', [1]], ['Image D', [1]], ['Inconnue', [1]], ['', [1]], ['Inconnue', []]] as [$image, $groups]) {
+                    echo $find->invoke($hook, new Host($image, $groups))['id'] ?? '-', ' ';
+                }
+            }
+            """);
+
+        Assert.Equal("b c a a -", chosen.Trim());
+    }
+
+    /// <summary>Identifiant changé : l'ancienne règle de la même image part, celle d'un preset qui ne fait que citer l'image reste.</summary>
+    [NonWindowsFact]
+    public async Task A_published_image_has_one_rule()
+    {
+        var root = RootedFogShell.Prepare(_temp.Combine("server"));
+        var rules = Path.Combine(root, "base", "plugins", "ntlike", "config", "rules");
+        Directory.CreateDirectory(Path.Combine(root, "base"));
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = "0", ["installed"] = "0" });
+        var (other, preset) = (Preset(), Preset());
+        other.Name = "Autre";
+        other.Deployment.Fog.Registration.Slug = "autre";
+        other.Deployment.Fog.Registration.Plugin.Images = ["L'été d'essai"];
+        preset.Name = "L'été d'essai";
+        preset.Deployment.Fog.Registration.Slug = "ancien";
+        await RunAsync(other, true);
+        await RunAsync(preset, true);
+        preset.Deployment.Fog.Registration.Slug = "nouveau";
+        preset.Domain.OrganizationalUnit = "OU=Neuve";
+
+        Assert.Contains(new FogPublishChange("règle ancien", "en place", "retirée"), await RunAsync(preset, false));
+        Assert.Equal(["ancien.php", "autre.php"], Names());
+
+        Assert.Contains(new FogPublishChange("règle ancien", "en place", "retirée"), await RunAsync(preset, true));
+        Assert.Equal(["autre.php", "nouveau.php"], Names());
+        Assert.Empty(await RunAsync(preset, true));
+
+        IEnumerable<string?> Names() => Directory.EnumerateFiles(rules).Select(Path.GetFileName).Order(StringComparer.Ordinal);
+
+        async Task<IReadOnlyList<FogPublishChange>> RunAsync(Preset published, bool apply)
+        {
+            using var client = _server.Client();
+            using var publisher = new FogPublisher(client, published, new FogPublishInputs { Build = 26200 }, openShell: _ => Task.FromResult<IFogServerShell?>(new RootedFogShell(root)));
+            var report = apply ? await publisher.PublishAsync() : await publisher.PreviewAsync();
+            Assert.False(report.HasFailures, string.Join('\n', report.Items));
+            return report.Items.Single(i => i.Kind == FogPublishKind.Plugin).Changes;
+        }
+    }
+
     [NonWindowsFact]
     public async Task A_publication_installs_and_starts_the_plugin_once_then_removes_it()
     {

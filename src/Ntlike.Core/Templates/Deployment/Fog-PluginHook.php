@@ -108,7 +108,7 @@ class NtlikeRegistration extends \FOG\Base\Hook
     /** Debut de la description d'un poste dont le nom reste a donner. */
     const MARK = '[NTLike] a renommer : ';
 
-    /** Premiere regle qui concerne l'image ou un groupe du poste. */
+    /** Regle du preset qui publie l'image du poste ; sinon celle qui cite cette image, puis celle d'un de ses groupes. */
     private function ruleFor($host)
     {
         $files = (array) glob(dirname(__DIR__, 2) . '/config/rules/*.php');
@@ -116,27 +116,39 @@ class NtlikeRegistration extends \FOG\Base\Hook
         if (!count($files)) {
             return null;
         }
-        $image = (int) $host->get('imageID') > 0 ? (string) $host->getImageName() : '';
+        $image = (int) $host->get('imageID') > 0 ? strtolower((string) $host->getImageName()) : '';
         $groups = [];
         foreach ((array) $host->get('groups') as $id) {
             if ((int) $id > 0) {
                 $groups[] = strtolower((string) (new \FOG\Items\Group($id))->get('name'));
             }
         }
+        $chosen = null;
+        $best = 2;
         foreach ($files as $file) {
             $rule = include $file;
             if (!is_array($rule) || empty($rule['enabled'])) {
                 continue;
             }
-            $rule += ['pattern' => '', 'strict' => true, 'ignored' => [], 'images' => [], 'groups' => [], 'join' => false,
+            $rule += ['pattern' => '', 'strict' => true, 'ignored' => [], 'image' => '', 'images' => [], 'groups' => [], 'join' => false,
                 'domain' => '', 'ou' => '', 'enforce' => false, 'disk' => ''];
             $rule['id'] = basename($file, '.php');
-            $isImage = '' !== $image && in_array(strtolower($image), array_map('strtolower', $rule['images']), true);
-            if ($isImage || count(array_intersect($groups, array_map('strtolower', $rule['groups'])))) {
+            if ('' !== $image && $image === strtolower($rule['image'])) {
                 return $rule;
             }
+            if ('' !== $image && in_array($image, array_map('strtolower', $rule['images']), true)) {
+                $rank = 0;
+            } elseif (count(array_intersect($groups, array_map('strtolower', $rule['groups'])))) {
+                $rank = 1;
+            } else {
+                continue;
+            }
+            if ($rank < $best) {
+                $best = $rank;
+                $chosen = $rule;
+            }
         }
-        return null;
+        return $chosen;
     }
 
     /** Compte et mot de passe viennent des reglages chiffres de FOG. */
