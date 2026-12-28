@@ -252,6 +252,7 @@ public static class FilesPlanner
                 new PowerShellAction(BuildMergeOemFolderScript(folder, target.MountDirectory))
                 {
                     Description = $"Fusionner {folder} dans l'image ($$ → Windows, $1 → racine)",
+                    Reads = [folder],
                 },
             ]));
             return;

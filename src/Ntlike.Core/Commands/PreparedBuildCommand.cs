@@ -21,6 +21,9 @@ public sealed record PreparedBuildCommand(string Name, IReadOnlyList<BuildComman
     /// <summary>Fichier à écrire ; null si la commande est lue dans un fichier existant ou lance dism.exe.</summary>
     public PreparedScript? Script { get; init; }
 
+    /// <summary>Fichier existant que la commande exécute, ou null.</summary>
+    public string? SourceFile { get; init; }
+
     public string? WorkingDirectory { get; init; }
 
     /// <summary>Délai de chaque appel ; 0 = illimité.</summary>

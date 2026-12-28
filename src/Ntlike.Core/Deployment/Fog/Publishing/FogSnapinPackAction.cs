@@ -58,6 +58,10 @@ public sealed record FogSnapinPackAction : HostedAction
 
     public override bool HasChecks => false;
 
+    public override IEnumerable<string?> Definition => [.. base.Definition, .. _job.Package.Definition];
+
+    public override IEnumerable<string> Reads => _job.Package.Reads;
+
     public override bool UsesSecret(string value) => _job.SecretArguments == value;
 
     public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)

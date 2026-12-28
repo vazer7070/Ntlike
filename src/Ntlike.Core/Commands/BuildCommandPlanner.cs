@@ -233,6 +233,7 @@ public static partial class BuildCommandPlanner
     {
         AllowFailure = item.ContinueOnError,
         TimeoutSeconds = command.TimeoutSeconds,
+        Reads = command.SourceFile is { } file ? [file] : [],
     };
 
     private static PreparedBuildCommand? Prepare(PlanContext context, int index, BuildCommandItem item)
@@ -299,6 +300,7 @@ public static partial class BuildCommandPlanner
         return new PreparedBuildCommand(name, [call], Variables(context, item.Stage))
         {
             Script = script,
+            SourceFile = inline ? null : file,
             WorkingDirectory = inline ? context.Layout.Root : WinPath.GetDirectoryName(file),
             TimeoutSeconds = Timeout(item),
         };

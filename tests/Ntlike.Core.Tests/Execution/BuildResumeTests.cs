@@ -1,7 +1,10 @@
 using System.Text.Json;
+using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Xunit.Abstractions;
 
@@ -374,6 +377,54 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
 
         Assert.Equal(StepFingerprint.Of(Step("S3cret!"), masker), StepFingerprint.Of(Step("Autre1!"), new SecretMasker(["Autre1!"])));
         Assert.NotEqual(StepFingerprint.Of(TestPlans.Step("x", new WriteTextFileAction(@"C:\a", "1"))), StepFingerprint.Of(TestPlans.Step("x", new WriteTextFileAction(@"C:\a", "2"))));
+    }
+
+    /// <summary>Ce qui change un snapin, une commande, un dossier ou une image change son étape ; un secret, jamais.</summary>
+    [Fact]
+    public void What_changes_the_result_of_a_step_changes_its_fingerprint()
+    {
+        static Preset Create(Action<Preset>? change = null)
+        {
+            var preset = new Preset
+            {
+                Name = "Poste",
+                Settings = { OemFolder = @"D:\p\oem", Appearance = new AppearanceOptions { Wallpaper = @"D:\p\fond.jpg" }, DefaultAppAssociations = @"D:\p\associations.xml" },
+                Commands = [new BuildCommandItem { Name = "Avant", Stage = BuildStage.BeforeBuild, Kind = BuildCommandKind.PowerShell, Path = @"D:\p\etape.ps1" }],
+                PostSetup = { Software = [new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Exe, Source = @"D:\p\7z.exe", Arguments = "/S", SecretArguments = new SecretValue { Data = "S3cret!" } }] },
+                Deployment = { Fog = { Enabled = true, GenerateSnapins = true, ServerUrl = "http://fog", ApiToken = new SecretValue { Data = "J3ton!" }, Publish = { Enabled = true, UploadSnapins = true } } },
+            };
+            change?.Invoke(preset);
+            return preset;
+        }
+
+        static BuildPlan Build(Preset preset)
+        {
+            var request = TestSupport.TestContexts.IsoRequest(1);
+            request.Timestamp = Date;
+            return new PlanBuilder().Build(preset, request);
+        }
+
+        var plan = Build(Create());
+        List<string> Changed(Action<Preset> change)
+        {
+            var other = Build(Create(change));
+            Assert.Equal(plan.Steps.Select(s => s.Id), other.Steps.Select(s => s.Id));
+            return [.. plan.Steps.Zip(other.Steps).Where(p => StepFingerprint.Of(p.First) != StepFingerprint.Of(p.Second)).Select(p => StepFingerprint.Name(p.First.Id))];
+        }
+
+        var snapin = plan.Steps.Single(s => s.Actions.OfType<FogSnapinPackAction>().Any());
+        Assert.Contains(StepFingerprint.Name(snapin.Id), Changed(p => p.PostSetup.Software[0].Arguments = "/AUTRE"));
+        Assert.Contains(StepFingerprint.Name(snapin.Id), Changed(p => p.PostSetup.Software[0].Detection = new SoftwareDetection { Kind = DetectionKind.File, Path = @"C:\7z.exe" }));
+        Assert.Contains("global:fog-publish", Changed(p => p.Deployment.Fog.StorageGroupId = 3));
+        Assert.Empty(Changed(p =>
+        {
+            p.PostSetup.Software[0].SecretArguments!.Data = "Autre1!";
+            p.Deployment.Fog.ApiToken!.Data = "Autre2!";
+        }));
+
+        Assert.Equal([@"D:\p\7z.exe"], StepFingerprint.Inputs(snapin, plan.Layout));
+        var inputs = plan.Steps.SelectMany(s => StepFingerprint.Inputs(s, plan.Layout)).ToHashSet();
+        Assert.Superset(new HashSet<string> { @"D:\p\etape.ps1", @"D:\p\oem", @"D:\p\fond.jpg", @"D:\p\associations.xml" }, inputs);
     }
 
     private static string Name(BuildResume resume) => resume.Journal.Steps[resume.NextStep].Id.Split(':')[1];

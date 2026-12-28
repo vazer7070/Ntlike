@@ -25,6 +25,9 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
 
     public override IReadOnlyList<HostedSecret> CommandSecrets => [.. Ssh.Secrets(Secrets), .. FogCredentials.SecretsOf(Fog, Secrets)];
 
+    public override IEnumerable<string?> Definition =>
+        [.. base.Definition, StepFingerprint.Describe(Image), Fog.ServerUrl, Fog.ImagePath, StepFingerprint.Describe(Fog.StorageGroupId), StepFingerprint.Describe(Ssh)];
+
     /// <summary>Compte et droits de l'API, nœud de stockage, puis compte SSH, droits et place.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

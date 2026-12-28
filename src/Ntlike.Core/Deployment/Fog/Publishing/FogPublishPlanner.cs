@@ -61,7 +61,7 @@ public static class FogPublishPlanner
             Title = "FOG : publication sur le serveur",
             Phase = PlanPhase.Publish,
             OnFailure = FailurePolicy.Continue,
-            Actions = [new FogPublishAction(new FogPublishJob(context.Preset, inputs, FogResolvedSecrets.Collect(context, snapins)), details)],
+            Actions = [new FogPublishAction(new FogPublishJob(context.Preset, inputs, FogResolvedSecrets.Collect(context, snapins)) { Snapins = snapins }, details)],
         });
         return steps;
     }

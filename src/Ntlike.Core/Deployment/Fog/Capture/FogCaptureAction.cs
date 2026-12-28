@@ -46,6 +46,9 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
 
     public override IReadOnlyList<HostedSecret> CommandSecrets => FogCredentials.SecretsOf(Fog, Secrets);
 
+    public override IEnumerable<string?> Definition =>
+        [.. base.Definition, StepFingerprint.Describe(Image), StepFingerprint.Describe(Fog.StorageGroupId), StepFingerprint.Describe(Fog.Capture)];
+
     /// <summary>Hyper-V et son commutateur, puis le serveur : compte, droits et nom d'hôte. La place du disque est celle de son étape.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

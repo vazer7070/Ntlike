@@ -731,7 +731,7 @@ public static partial class AdditionsPlanner
                 ("NtlMount", target.MountDirectory),
                 ("NtlWallpaper", wallpaper),
                 ("NtlLockScreen", lockScreen),
-                ("NtlUserPicture", userPicture)));
+                ("NtlUserPicture", userPicture)) with { Reads = [.. new[] { wallpaper, lockScreen, userPicture }.OfType<string>()] });
             _registry.Add(AppearanceOperations(wallpaper is not null, lockScreen is not null, userPicture is not null, appearance.Enforce), "settings.appearance", comment: "Apparence");
         }
 
