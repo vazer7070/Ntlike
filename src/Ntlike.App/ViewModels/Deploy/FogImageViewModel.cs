@@ -45,7 +45,7 @@ public sealed class FogImageViewModel : FogSectionViewModel
     }
 
     public override IReadOnlyList<string> IssuePaths =>
-        ["enabled", "imageName", "imagePath", "osId", "imageTypeId", "partitionTypeId", "storageGroupId", "imageCompression", "linuxHostName", "publish"];
+        ["enabled", "imageName", "imagePath", "osId", "imageTypeId", "partitionTypeId", "storageGroupId", "imageCompression", "linuxHostName"];
 
     /// <summary>Prépare et publie pour FOG pendant la construction.</summary>
     public bool Enabled

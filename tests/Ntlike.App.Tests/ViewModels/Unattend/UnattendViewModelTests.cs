@@ -3,6 +3,7 @@ using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Unattend;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -228,6 +229,44 @@ public class UnattendViewModelTests
         name.IgnoredAddresses.Text = "00:50:B6";
         await page.Check;
         Assert.Null(name.IgnoredAddresses.Issue);
+    }
+
+    [Fact]
+    public async Task La_regle_du_disque_ne_concerne_que_les_dispositions_automatiques()
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenUnattendAsync();
+        Assert.False(page.Disk.HasRule);
+
+        page.Disk.Layout = DiskLayoutChoice.UefiGpt;
+        Assert.Equal((true, true, true), (page.Disk.HasRule, page.Disk.HasWipe, page.Disk.DiskId.IsVisible));
+
+        page.Disk.TargetDisk.Choice = TargetDiskChoice.NvmeThenSsd;
+        page.Disk.TargetDisk.Models.Text = "Samsung*";
+        page.Disk.TargetDisk.UsedDisk = UsedDiskAction.Ask;
+        Assert.Equal((false, false), (page.Disk.HasWipe, page.Disk.DiskId.IsVisible));
+        Assert.Equal((TargetDiskChoice.NvmeThenSsd, UsedDiskAction.Ask), (host.Unattend.TargetDisk.Choice, host.Unattend.TargetDisk.UsedDisk));
+        Assert.Equal(["Samsung*"], host.Unattend.TargetDisk.Models);
+
+        page.Disk.Layout = DiskLayoutChoice.Manual;
+        Assert.Equal((false, true, true), (page.Disk.HasRule, page.Disk.HasWipe, page.Disk.DiskId.IsVisible));
+    }
+
+    [Fact]
+    public async Task Une_plage_de_taille_vide_est_signalee_sous_la_taille_minimale()
+    {
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.DiskLayout = DiskLayoutKind.UefiGpt;
+        preset.Unattend.TargetDisk = new TargetDiskOptions { Choice = TargetDiskChoice.Only, MinSizeGb = 900, MaxSizeGb = 500, AllowUsb = true };
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenUnattendAsync();
+
+        Assert.Contains("plage vide", page.Disk.TargetDisk.MinSizeGb.Issue?.Message, StringComparison.Ordinal);
+        Assert.Equal(IssueSeverity.Warning, page.Disk.RuleIssue.Issue?.Severity);
+        Assert.True(page.Disk.TargetDisk.IsExpanded);
     }
 
     [Fact]

@@ -73,7 +73,7 @@
       "shareUser": "CONTOSO\\svc-ntlike-deploy",
       "sharePassword": { "storage": "environment", "data": "NTLIKE_SHARE_PASSWORD" },
       "diskLayout": "uefiGptWithRecovery",
-      "diskId": 0,
+      "targetDisk": { "choice": "only" },
       "driversByModel": true,
       "autoReboot": true,
       "imageFileName": "Images\\install.wim",

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
@@ -29,6 +30,9 @@ public enum FogHostField
 
     Domain,
     OrganizationalUnit,
+
+    /// <summary>Disque à effacer : « seul », « plus petit », « plus grand », <c>/dev/…</c> ou numéro de série.</summary>
+    Disk,
 }
 
 /// <summary>
@@ -53,6 +57,7 @@ public sealed class FogHostCsv
         [FogHostField.Snapins] = ["snapins", "snapin", "logiciels"],
         [FogHostField.Domain] = ["addomain", "domaine", "domain"],
         [FogHostField.OrganizationalUnit] = ["adou", "ou", "unitedorganisation", "organizationalunit"],
+        [FogHostField.Disk] = ["disque", "disk", "disquecible", "targetdisk"],
     };
 
     /// <summary>
@@ -389,6 +394,9 @@ public sealed class FogHostImportOptions
     /// l'imagerie et l'agent.
     /// </summary>
     public IReadOnlyList<string> IgnoredAddresses { get; init; } = [];
+
+    /// <summary>Disque des lignes qui n'en donnent pas ; null = au choix de FOG. Un hôte garde le disque principal qu'il a déjà.</summary>
+    public FogTargetDisk? DefaultDisk { get; init; }
 }
 
 /// <summary>Ce que l'import fera d'une ligne.</summary>
@@ -436,6 +444,9 @@ public sealed class FogHostImportRow
 
     /// <summary>Autres réglages d'un export de FOG, sous leur nom dans son API.</summary>
     public IReadOnlyDictionary<string, string> OtherFields { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>Disque du poste, en un ou deux mots ; null = inchangé.</summary>
+    public string? Disk { get; init; }
 
     /// <summary>Ce que l'import ne reprend pas : titre de colonne, ou nom d'un objet que le serveur n'a pas.</summary>
     public IReadOnlyList<string> Ignored { get; init; } = [];
@@ -758,12 +769,29 @@ public static class FogHostImporter
                 ignored.Add(csv.Headers[csv.JoinsDomainColumn]);
             }
 
+            var otherFields = OtherFields(existing is null);
+            string? diskText = null;
+            if (Cell(FogHostField.Disk) is { } diskCell)
+            {
+                if (FogTargetDisk.Parse(diskCell) is not { } disk)
+                {
+                    return Invalid($"Disque « {diskCell} » : seul, plus petit, plus grand, /dev/… ou numéro de série attendu");
+                }
+
+                diskText = SetDisk(otherFields, existing, disk, keepsPrimary: false);
+            }
+            else if (options.DefaultDisk is { } disk)
+            {
+                diskText = SetDisk(otherFields, existing, disk, keepsPrimary: true);
+            }
+
             return new FogHostImportRow
             {
                 Line = line,
                 Name = name,
                 Macs = addresses,
                 IgnoredMacs = ignoredMacs,
+                Disk = diskText,
                 Description = Cell(FogHostField.Description),
                 ImageName = imageName,
                 ImageId = imageId,
@@ -771,7 +799,7 @@ public static class FogHostImporter
                 SnapinIds = snapinIds,
                 PrinterIds = printerIds,
                 ModuleIds = moduleIds,
-                OtherFields = OtherFields(existing is null),
+                OtherFields = otherFields,
                 Ignored = ignored,
                 Domain = domain,
                 JoinsDomain = domain is null ? null : At(csv.JoinsDomainColumn) != "0",
@@ -780,6 +808,30 @@ public static class FogHostImporter
                 ExistingName = string.Equals(existingName, name, StringComparison.OrdinalIgnoreCase) ? null : existingName,
                 Action = existing is null ? FogHostImportAction.Create : options.UpdateExisting ? FogHostImportAction.Update : FogHostImportAction.Skip,
             };
+
+            // Les autres arguments du noyau restent ; un choix explicite remplace le disque principal que l'hôte avait.
+            string? SetDisk(Dictionary<string, string> fields, int? hostId, FogTargetDisk disk, bool keepsPrimary)
+            {
+                var host = hostId is { } id ? hosts.FirstOrDefault(h => h.Id == id) : null;
+                var primary = fields.GetValueOrDefault("kernelDevice") ?? host?.KernelDevice?.Trim() ?? string.Empty;
+                if (keepsPrimary && primary.Length > 0)
+                {
+                    return null;
+                }
+
+                if (disk.KernelDevice != primary)
+                {
+                    fields["kernelDevice"] = disk.KernelDevice;
+                }
+
+                var arguments = fields.GetValueOrDefault("kernelArgs") ?? host?.KernelArgs?.Trim() ?? string.Empty;
+                if (disk.MergeArguments(arguments) is var merged && merged != arguments)
+                {
+                    fields["kernelArgs"] = merged;
+                }
+
+                return disk.Text;
+            }
 
             // Comme FOG : l'hôte est importé sans l'imprimante ou le modèle que ce serveur n'a pas.
             List<int> Associated(string label, IReadOnlyList<FogNamedRow> items)

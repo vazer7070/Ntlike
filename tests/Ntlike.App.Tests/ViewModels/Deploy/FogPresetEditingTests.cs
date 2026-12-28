@@ -4,6 +4,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Tests.Shared;
@@ -44,6 +45,14 @@ public class FogPresetEditingTests
         ["Publish.Groups"] = p => p.Image.PublishNow.Groups.Text = "Accueil; Salles",
         ["Publish.GroupKernelArguments"] = p => p.Image.PublishNow.GroupKernelArguments = "acpi=off",
         ["Publish.GroupActiveDirectory"] = p => p.Image.PublishNow.GroupActiveDirectory = true,
+        ["Publish.TargetDisk.Choice"] = p => p.Image.PublishNow.TargetDisk.Choice = TargetDiskChoice.Largest,
+        ["Publish.TargetDisk.Models"] = p => p.Image.PublishNow.TargetDisk.Models.Text = "Samsung*; Micron*",
+        ["Publish.TargetDisk.SerialNumbers"] = p => p.Image.PublishNow.TargetDisk.SerialNumbers.Text = "S64D; ZN1",
+        ["Publish.TargetDisk.MinSizeGb"] = p => p.Image.PublishNow.TargetDisk.MinSizeGb.Text = "200",
+        ["Publish.TargetDisk.MaxSizeGb"] = p => p.Image.PublishNow.TargetDisk.MaxSizeGb.Text = "600",
+        ["Publish.TargetDisk.AllowUsb"] = p => p.Image.PublishNow.TargetDisk.AllowUsb = true,
+        ["Publish.TargetDisk.UsedDisk"] = p => p.Image.PublishNow.TargetDisk.UsedDisk = UsedDiskAction.Ask,
+        ["Publish.TargetDisk.KeepOtherPartitions"] = p => p.Image.PublishNow.TargetDisk.KeepOtherPartitions = true,
         ["Registration.Enabled"] = p => p.Registration.Enabled = true,
         ["Registration.Slug"] = p => p.Registration.Slug = "accueil",
         ["Registration.Name"] = p => p.Registration.ProfileName = "Postes de l'accueil",
@@ -276,6 +285,10 @@ public class FogPresetEditingTests
 
         page.Image.Compression = 9;
         Assert.DoesNotContain(page.Image.Issues, i => i.Message.Contains("40", StringComparison.Ordinal));
+
+        page.Image.PublishNow.Enabled = true;
+        page.Image.PublishNow.TargetDisk.Choice = TargetDiskChoice.NvmeThenSsd;
+        Assert.Contains(page.Image.PublishNow.Issues, i => i.Code == "NTL-FOG-071");
     }
 
     [Theory]

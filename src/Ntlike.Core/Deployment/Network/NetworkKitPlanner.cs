@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Files;
@@ -315,6 +316,10 @@ internal static partial class NetworkKitPlanner
             system)
         {
             Menu = Menu(context, network),
+            Disk = network.TargetDisk,
+            RequiredGb = network.StageImage
+                ? TargetDiskScript.RequiredGb(DeploymentSupport.DeployedEdition(context, network.ImageIndex)?.SizeBytes, efi, HasRecovery(network) ? recovery : 0)
+                : 0,
         };
     }
 
@@ -468,24 +473,19 @@ internal static partial class NetworkKitPlanner
             requested.Add(name);
         }
 
-        if (!settings.ConfirmBeforeWipe)
+        // Le script du disque demande WMI et VBScript ; le type SSD et les partitions, WinPE-StorageWMI, qui demande PowerShell.
+        var precise = !settings.ConfirmBeforeWipe || settings.Disk.Choice == TargetDiskChoice.NvmeThenSsd || settings.Disk.KeepOtherPartitions;
+        if (precise || !settings.UsesDiskNumber)
         {
-            if (!requested.Contains("WinPE-StorageWMI", StringComparer.OrdinalIgnoreCase))
+            foreach (var name in precise ? ["WinPE-StorageWMI"] : new[] { "WinPE-WMI", "WinPE-Scripting" })
             {
-                requested.Add("WinPE-StorageWMI");
+                if (!requested.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    requested.Add(name);
+                }
             }
 
-            var adk = kit.Source == KitBuildSource.Adk;
-            context.Report(adk ? IssueSeverity.Info : IssueSeverity.Warning, NetworkKitIssueCodes.UnattendedDiskCheck,
-                adk ? "Confirmation demandée sur le poste seulement s'il a plusieurs disques internes ou un disque non contrôlable."
-                    : "Sans PowerShell dans le WinPE, la confirmation sera demandée sur le poste.",
-                "Deployment.Network.ConfirmBeforeWipe",
-                kit.Source switch
-                {
-                    KitBuildSource.Adk => "WinPE-StorageWMI et PowerShell sont ajoutés au kit pour contrôler le disque.",
-                    KitBuildSource.MediaBootImage => "Le boot.wim des supports Windows n'a pas PowerShell : utilisez le WinPE de l'ADK.",
-                    _ => "Le mode d'emploi du dossier NetworkKit donne les paquets à ajouter.",
-                });
+            ReportDiskCheck(context, kit, settings, precise);
         }
 
         if (settings.UseBootEx)
@@ -538,6 +538,35 @@ internal static partial class NetworkKitPlanner
         return [.. known, .. others];
     }
 
+    private static void ReportDiskCheck(PlanContext context, NetworkKitInfo kit, KitSettings settings, bool precise)
+    {
+        var detail = kit.Source switch
+        {
+            KitBuildSource.Adk => precise ? "WinPE-StorageWMI et ses dépendances sont ajoutés au kit." : "WinPE-WMI et WinPE-Scripting sont ajoutés au kit.",
+            KitBuildSource.MediaBootImage => "Le boot.wim du support ne reçoit aucun composant : utilisez le WinPE de l'ADK pour les avoir tous.",
+            _ => "Le mode d'emploi du dossier NetworkKit donne les paquets à ajouter.",
+        };
+        if (!settings.ConfirmBeforeWipe)
+        {
+            context.Report(
+                kit.Source == KitBuildSource.None ? IssueSeverity.Warning : IssueSeverity.Info,
+                NetworkKitIssueCodes.UnattendedDiskCheck,
+                "Le poste n'est interrogé que si la règle ne désigne pas un disque avec certitude.",
+                "Deployment.Network.ConfirmBeforeWipe",
+                detail);
+        }
+
+        if (kit.Source == KitBuildSource.MediaBootImage && (settings.Disk.Choice == TargetDiskChoice.NvmeThenSsd || settings.Disk.KeepOtherPartitions))
+        {
+            context.Report(
+                IssueSeverity.Warning,
+                NetworkKitIssueCodes.DiskRuleNeedsStorage,
+                "Sans WinPE-StorageWMI, ni SSD ni partition à garder ne sont reconnus : le disque sera demandé.",
+                "Deployment.Network.TargetDisk",
+                detail);
+        }
+    }
+
     // ----- Partage -----
 
     private static PlanStep? ShareStep(PlanContext context, KitSettings settings)
@@ -556,6 +585,14 @@ internal static partial class NetworkKitPlanner
                 Description = "Script de déploiement (partitionnement, application, pilotes, démarrage)",
             },
         };
+
+        actions.Add(new WriteTextFileAction(
+            WinPath.Combine(scripts, TargetDiskScript.FileName),
+            TargetDiskScript.Build(settings.Disk, settings.DiskId, settings.EfiSizeMb, settings.HasRecovery))
+        {
+            Encoding = TextFileEncoding.Ascii,
+            Description = "Choix du disque cible",
+        });
 
         actions.Add(new WriteTextFileAction(WinPath.Combine(scripts, NetworkKitScripts.MenuFileName), NetworkKitScripts.MenuFile(settings))
         {
@@ -944,15 +981,15 @@ internal static partial class NetworkKitPlanner
         s.Append("> ").Append(ScriptText.GeneratedHeader()).Append("\n\n");
         var network = context.Preset.Deployment.Network;
         var edition = ImagePlanner.DescribeFinalInstallImage(context).Editions.FirstOrDefault(e => e.FinalIndex == settings.ImageIndex)?.Name;
-        s.Append("**Le kit efface le disque ").Append(ScriptText.Int(settings.DiskId)).Append(settings.ConfirmBeforeWipe
+        s.Append("**Le kit efface ").Append(TargetDiskText.Describe(settings.Disk, settings.DiskId)).Append(settings.ConfirmBeforeWipe
             ? "** après confirmation (`OUI`).\n\n"
             : " sans confirmation.**\n\n");
         if (!settings.ConfirmBeforeWipe)
         {
-            s.Append("La confirmation (`OUI`) est demandée si le poste a plusieurs disques internes, si le seul n'a pas ce numéro, ");
-            s.Append("ou si le WinPE n'a pas PowerShell et WinPE-StorageWMI. Clés USB et lecteurs vides ne comptent pas. ");
-            s.Append("Disques vus et motif : `X:\\NTLike\\deploy.log`.\n\n");
+            s.Append("Le poste demande le disque si la règle n'en désigne pas un avec certitude, ou si le WinPE n'a pas WMI et VBScript. ");
         }
+
+        s.Append("Disques vus et motif du choix : `X:\\NTLike\\deploy.log`, copié dans `C:\\Windows\\Logs\\NTLike`.\n\n");
 
         s.Append("## Étapes\n\n");
         var step = 1;
@@ -981,7 +1018,7 @@ internal static partial class NetworkKitPlanner
         s.Append("## Réglages\n\n");
         s.Append("- Image : `").Append(settings.ImageRelativePath).Append("` (index ").Append(ScriptText.Int(settings.ImageIndex))
             .Append(edition is null ? string.Empty : ", édition « " + edition + " »").Append(")\n");
-        s.Append("- Disque ").Append(ScriptText.Int(settings.DiskId)).Append(" : disposition ").Append(settings.Layout switch
+        s.Append("- Disque : ").Append(TargetDiskText.Describe(settings.Disk, settings.DiskId)).Append(" ; disposition ").Append(settings.Layout switch
         {
             DiskLayoutKind.UefiGptWithRecovery => "UEFI/GPT avec partition de récupération",
             DiskLayoutKind.BiosMbr => "BIOS/MBR",
@@ -989,6 +1026,11 @@ internal static partial class NetworkKitPlanner
             _ => "UEFI/GPT",
         });
         s.Append(settings.AutoDetectFirmware ? ", adaptée au mode de démarrage du poste\n" : " ; un poste démarré dans l'autre mode n'est pas modifié\n");
+        if (settings.RequiredGb > 0)
+        {
+            s.Append("- Disque de ").Append(ScriptText.Int(settings.RequiredGb)).Append(" Go au moins\n");
+        }
+
         if (settings.EmbeddedPassword is not null)
         {
             s.Append("- **Le mot de passe du partage est lisible dans startnet.cmd**, donc par quiconque obtient le WinPE\n");

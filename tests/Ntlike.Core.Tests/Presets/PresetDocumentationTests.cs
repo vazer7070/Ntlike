@@ -210,6 +210,17 @@ public partial class PresetDocumentationTests
 
             void Check(string name, string path, bool byPath)
             {
+                if (path.Contains(".targetDisk.", StringComparison.Ordinal))
+                {
+                    // Règle commune à trois sections, décrite une seule fois.
+                    if (!sections.Single(s => s.Name == "Disque cible").Cited.Contains(name))
+                    {
+                        missing.Add(path);
+                    }
+
+                    return;
+                }
+
                 var names = byPath ? [path, path[(path.IndexOf('.', StringComparison.Ordinal) + 1)..]] : new[] { path, name };
                 if (!names.Any(cited.Contains))
                 {

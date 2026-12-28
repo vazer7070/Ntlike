@@ -19,6 +19,8 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 - **Docks** : la liste « Adresses ignorées » de **Inscription** est `unattend.computerNameIgnoredAddresses`, la même que celle de la page
   « Fichier de réponses ». Dans la fiche d'un hôte, elle montre les adresses que FOG ignore ; en lot, elle ne fait qu'ajouter.
 - **Extension d'inscription** : publiée par l'accès SSH de **Pilotes**. L'aperçu de la publication ouvre donc une session SSH.
+- **Disque d'un poste** : la colonne applique la règle du preset, ou ce que l'hôte a déjà, à l'inventaire de FOG. Celui-ci ne garde qu'un disque par
+  poste, sans sa taille : le modèle est montré, et l'infobulle dit ce qui se passe s'il y en a plusieurs. « À demander » seulement quand FOS posera la question.
 - **Tâches** : relues seulement quand la section est affichée ; la ligne garde sa case et sa sélection.
 - **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section
   nomme le poste en cause et la question indique l'image envoyée.

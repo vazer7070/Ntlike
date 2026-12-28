@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Utilities;
 
@@ -181,6 +182,44 @@ public sealed class FogHostImportTests : IDisposable
             FogHostImporter.DescribeIgnored(rows));
         Assert.All(await FogHostImporter.ApplyAsync(_client, rows), r => Assert.Null(r.Error));
         Assert.Equal([null, "1"], _server.All("host").Select(h => h["hardwareModelManual"]?.ToString()));
+    }
+
+    [Fact]
+    public async Task Disk_ComesFromTheFile_OrFromTheRuleOfThePreset()
+    {
+        _server.Add("host", new JsonObject { ["name"] = "PC-6", ["kernelArgs"] = "acpi=off diskselect=1", ["kernelDevice"] = "/dev/sdb" });
+        _server.Add("host", new JsonObject { ["name"] = "PC-7", ["kernelDevice"] = "/dev/sdb" });
+        var csv = FogHostCsv.Parse("""
+            nom;mac;disque
+            PC-1;02:00:00:00:00:01;plus petit
+            PC-2;02:00:00:00:00:02;Le plus grand
+            PC-3;02:00:00:00:00:03;/dev/nvme0n1
+            PC-4;02:00:00:00:00:04;S64DNF0R1, ZN1A2
+            PC-5;02:00:00:00:00:05;
+            PC-6;02:00:00:00:00:06;seul
+            PC-7;02:00:00:00:00:07;
+            PC-8;02:00:00:00:00:08;petit
+            """);
+        var rows = await FogHostImporter.CheckAsync(_client, csv, new FogHostImportOptions
+        {
+            Mapping = csv.SuggestMapping(),
+            UpdateExisting = true,
+            DefaultDisk = FogTargetDisk.From(new TargetDiskOptions { Choice = TargetDiskChoice.Largest }),
+        });
+
+        Assert.Equal(FogHostImportAction.Invalid, rows[7].Action);
+        Assert.Contains("« petit »", rows[7].Problem, StringComparison.Ordinal);
+        Assert.Equal(["le plus petit", "le plus grand", "/dev/nvme0n1", "S64DNF0R1,ZN1A2", "le plus grand", "le seul", null, null], rows.Select(r => r.Disk));
+        Assert.All(await FogHostImporter.ApplyAsync(_client, rows), r => Assert.Null(r.Error));
+
+        (string, string?, string?) Saved(string name) => (name, _server.Named("host", name)["kernelArgs"]?.ToString(), _server.Named("host", name)["kernelDevice"]?.ToString());
+        Assert.Equal(("PC-1", "smallsize=1", null), Saved("PC-1"));
+        Assert.Equal(("PC-2", "largesize=1", null), Saved("PC-2"));
+        Assert.Equal(("PC-3", null, "/dev/nvme0n1"), Saved("PC-3"));
+        Assert.Equal(("PC-4", null, "S64DNF0R1,ZN1A2"), Saved("PC-4"));
+        Assert.Equal(("PC-5", "largesize=1", null), Saved("PC-5"));
+        Assert.Equal(("PC-6", "acpi=off diskselect=multi", string.Empty), Saved("PC-6"));
+        Assert.Equal(("PC-7", null, "/dev/sdb"), Saved("PC-7"));
     }
 
     [Fact]

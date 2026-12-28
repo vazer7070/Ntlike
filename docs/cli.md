@@ -1355,7 +1355,7 @@ un avertissement nomme les colonnes et les objets qui ne le sont pas. Code 3 si 
 
 | Option | Description |
 |---|---|
-| `--column <CHAMP=COLONNE>` | Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable. |
+| `--column <CHAMP=COLONNE>` | Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou, disque) ; répétable. |
 | `--group <GROUPE>` | Groupe ajouté à tous les hôtes, créé s'il manque ; répétable. |
 | `--ignore-mac <ADRESSE>` | Adresse d'un dock, ou préfixe de constructeur, que FOG ignore ; répétable. Par défaut : ceux du preset. |
 | `--image <IMAGE>` | Image des lignes qui n'en nomment pas (nom ou numéro). |
@@ -1371,6 +1371,9 @@ ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12"
 ntlike fog hosts import postes.csv --preset poste.ntlike.json --column "nom=Poste" --column mac=2 --yes
 ```
 
+La colonne `disque` prend `seul`, `plus petit`, `plus grand`, `/dev/…` ou un numéro de série (plusieurs : séparés par une virgule). Sans valeur, la
+règle `deployment.fog.publish.targetDisk` du preset s'applique, sauf à un hôte qui a déjà son disque principal.
+
 Avec `--mac-prefix UC`, la MAC `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`. Le préfixe contient au moins une lettre et ne commence pas par un tiret.
 Quand la ligne a plusieurs adresses, la première donne le nom et devient la principale ; les autres sont des adresses supplémentaires.
 Avec `--update`, l'hôte dont c'est l'adresse principale est renommé si le nouveau nom est libre ; sans `--update`, il reste tel quel.
@@ -1380,8 +1383,8 @@ un autre hôte, une première adresse secondaire, ignorée ou en attente d'appro
 Une adresse ignorée passe après les autres sur sa ligne et ne donne pas de nom ; l'hôte la garde, mais FOG ne s'en sert plus ni pour
 l'imagerie ni pour l'agent. Déjà donnée à un autre hôte, elle est laissée de côté.
 
-JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id`, `existingName` (nom actuel, s'il diffère) et
-`problem`.
+JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id`, `existingName` (nom actuel, s'il diffère),
+`disk` (disque choisi pour l'hôte) et `problem`.
 
 ### `ntlike fog hosts sync`
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 
@@ -216,12 +217,18 @@ public static partial class PresetValidator
                 return;
             }
 
-            if (u.DiskId < 0)
+            CheckTargetDisk(u.TargetDisk, "unattend.targetDisk", "NTL-UNATT-180", "NTL-UNATT-181");
+            var rule = !u.TargetDisk.IsNumberOnly;
+            if (u.DiskId < 0 && u.TargetDisk.Choice == TargetDiskChoice.Number)
             {
                 ErrorDetailed("NTL-UNATT-112", "unattend.diskId", $"Numéro de disque {Number(u.DiskId)} invalide : 0 ou plus attendu.");
             }
 
-            if (u.WipeDisk)
+            if (rule)
+            {
+                InfoDetailed("NTL-UNATT-111", "unattend.targetDisk", "Le disque choisi sera effacé sans confirmation.", "Disque : " + TargetDiskText.Describe(u.TargetDisk, u.DiskId) + ".");
+            }
+            else if (u.WipeDisk)
             {
                 InfoDetailed("NTL-UNATT-111", "unattend.wipeDisk", $"Le disque {Number(u.DiskId)} sera effacé sans confirmation.");
             }

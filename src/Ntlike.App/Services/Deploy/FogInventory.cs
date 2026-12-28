@@ -7,9 +7,21 @@ namespace Ntlike.App.Services.Deploy;
 internal static class FogInventory
 {
     /// <summary>Modèle (<c>sysproduct</c>) de chaque hôte inventorié.</summary>
-    public static async Task<IReadOnlyDictionary<int, string>> ReadModelsAsync(FogApiClient client, CancellationToken cancellationToken)
+    /// <param name="disks">Reçoit le modèle et le numéro de série du disque de chaque hôte ; FOG n'en inventorie qu'un.</param>
+    public static async Task<IReadOnlyDictionary<int, string>> ReadModelsAsync(
+        FogApiClient client,
+        CancellationToken cancellationToken,
+        IDictionary<int, (string? Model, string? Serial)>? disks = null)
     {
         var rows = await client.ListAllAsync<Row>(FogClasses.Inventory, null, cancellationToken).ConfigureAwait(true);
+        foreach (var row in disks is null ? [] : rows)
+        {
+            if (Number(row.Extra, "hostID") is { } host)
+            {
+                disks![host] = (Text(row.Extra, "hdmodel"), Text(row.Extra, "hdserial"));
+            }
+        }
+
         var models = new Dictionary<int, string>();
         foreach (var row in rows)
         {

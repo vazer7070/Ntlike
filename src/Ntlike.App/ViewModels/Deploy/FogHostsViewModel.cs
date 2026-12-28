@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Utilities;
@@ -17,12 +18,17 @@ public sealed partial class FogHostRow : ObservableObject
     [ObservableProperty]
     private bool _isChecked;
 
-    public FogHostRow(FogHost host, IReadOnlyList<string> macs, string? model, Action checkedChanged)
+    /// <summary>Disque que FOG effacera, règle du preset comprise pour les postes de ses groupes.</summary>
+    [ObservableProperty]
+    private FogDiskPreview _disk = new(string.Empty);
+
+    public FogHostRow(FogHost host, IReadOnlyList<string> macs, string? model, (string? Model, string? Serial) inventoriedDisk, Action checkedChanged)
     {
         Host = host ?? throw new ArgumentNullException(nameof(host));
         _checkedChanged = checkedChanged;
         Macs = macs;
         Model = model ?? string.Empty;
+        InventoriedDisk = inventoriedDisk;
         Groups = FogInventory.Text(host.Extra, "groups") ?? string.Empty;
         LastContact = new[] { "lastcheckin", "agentCheckin", "lastping" }.Select(n => FogInventory.Date(host.Extra, n)).Max();
         IsPending = host.Pending == true;
@@ -41,11 +47,13 @@ public sealed partial class FogHostRow : ObservableObject
 
     public IReadOnlyList<string> Macs { get; }
 
-    public string Mac => Macs.Count > 1 ? $"{Macs[0]} (+{Macs.Count - 1})" : Macs.FirstOrDefault() ?? string.Empty;
+    public string Mac => Macs.Count > 1 ? $"{Macs[0]} +{Macs.Count - 1}" : Macs.FirstOrDefault() ?? string.Empty;
 
     public string MacDetail => string.Join(Environment.NewLine, Macs);
 
     public string Model { get; }
+
+    internal (string? Model, string? Serial) InventoriedDisk { get; }
 
     public string Image => Host.ImageName ?? string.Empty;
 
@@ -159,6 +167,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
         IReadOnlyList<FogHost> hosts = [];
         ILookup<int, string> macs = Array.Empty<FogMacAddressAssociation>().ToLookup(_ => 0, _ => string.Empty);
         IReadOnlyDictionary<int, string> models = new Dictionary<int, string>();
+        var disks = new Dictionary<int, (string? Model, string? Serial)>();
         var done = await Operation.RunAsync("Lecture des postes", async (_, token) =>
         {
             var api = Connection.Require();
@@ -169,7 +178,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
                 .ToLookup(m => m.HostId!.Value, m => m.Mac!);
             try
             {
-                models = await FogInventory.ReadModelsAsync(api, token);
+                models = await FogInventory.ReadModelsAsync(api, token, disks);
             }
             catch (FogApiException)
             {
@@ -195,15 +204,39 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
                 h,
                 macs[h.Id!.Value].Any() ? macs[h.Id.Value].ToList() : h.PrimaryMac is { Length: > 0 } primary ? [primary] : [],
                 models.GetValueOrDefault(h.Id.Value),
+                disks.GetValueOrDefault(h.Id.Value),
                 OnTargetsChanged) { IsChecked = picked.Contains(h.Id.Value) })
             .OrderByDescending(h => h.NeedsAction)
             .ThenBy(h => h.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         _checking = false;
         IsLoaded = true;
+        RefreshDisks();
         ApplyFilter();
         SelectedHost = Hosts.FirstOrDefault(h => h.Id == selected);
         OnTargetsChanged();
+    }
+
+    /// <summary>La publication ne donne la règle du disque qu'aux postes des groupes du preset.</summary>
+    private void RefreshDisks()
+    {
+        var rule = FogTargetDisk.From(Publish.TargetDisk);
+        foreach (var row in _all)
+        {
+            var groups = row.Groups.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            row.Disk = FogDiskPreview.Of(
+                Publish.Groups.Any(g => groups.Contains(g.Trim(), StringComparer.OrdinalIgnoreCase)) ? rule : null,
+                row.Host.KernelDevice,
+                row.Host.KernelArgs,
+                row.InventoriedDisk.Model,
+                row.InventoriedDisk.Serial);
+        }
+    }
+
+    public override void Reload()
+    {
+        base.Reload();
+        RefreshDisks();
     }
 
     // ----- Formulaires -----
@@ -350,6 +383,11 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
     {
         // Les groupes du preset ont pu changer dans un autre onglet.
         ApplyPresetCommand.NotifyCanExecuteChanged();
+        if (isVisible)
+        {
+            RefreshDisks();
+        }
+
         if (isVisible && !IsLoaded && CanUseServer)
         {
             _ = ReadAsync();

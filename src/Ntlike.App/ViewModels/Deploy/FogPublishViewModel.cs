@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Presets;
@@ -56,7 +57,10 @@ public sealed partial class FogPublishViewModel : FogSectionViewModel
         : base(context)
     {
         Groups = new FogNamesFieldViewModel(() => Publish.Groups, FieldChanged);
+        TargetDisk = new TargetDiskViewModel(() => Publish.TargetDisk, number: null, FieldChanged);
     }
+
+    public override IReadOnlyList<string> IssuePaths => ["publish"];
 
     public bool Enabled
     {
@@ -95,6 +99,9 @@ public sealed partial class FogPublishViewModel : FogSectionViewModel
         get => Publish.GroupKernelArguments;
         set => Change(Publish.GroupKernelArguments, Verbatim(value), v => Publish.GroupKernelArguments = v, nameof(GroupKernelArguments));
     }
+
+    /// <summary>Disque des hôtes de ces groupes et des postes importés.</summary>
+    public TargetDiskViewModel TargetDisk { get; }
 
     public bool GroupActiveDirectory
     {
@@ -186,6 +193,7 @@ public sealed partial class FogPublishViewModel : FogSectionViewModel
     public override void Reload()
     {
         Groups.Reload();
+        TargetDisk.Reload();
         Close();
         base.Reload();
     }

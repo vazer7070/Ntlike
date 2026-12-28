@@ -470,17 +470,12 @@ première, l'édition d'`ImageIndex`. Une image .swm est reconnue à son extensi
 
 1. micrologiciel : `wpeutil UpdateBootInfo` puis `PEFirmwareType` (1 = BIOS, 2 = UEFI) ; arrêt si la disposition ne
    correspond pas, ou adaptation avec `AutoDetectFirmware` ;
-2. avec `ConfirmBeforeWipe`, `list disk` puis détail de `DiskId` (dans cet ordre : `diskpart /s` s'arrête à la première erreur) et
-   confirmation (`OUI`). Sinon `UnattendedDiskCheck` compare deux inventaires CIM (`MSFT_Disk`, `Win32_DiskDrive`), sans les disques
-   USB (`BusType` 7) ni ceux sans taille :
-   - code 0 : `DiskId` est le seul disque interne, identifié, en ligne, accessible en écriture, de bus SCSI (1), ATA (3), RAID (8),
-     SAS (10), SATA (11), eMMC (13), NVMe (17) ou UFS (19) ; il est effacé sans question ;
-   - code 3 : la copie locale du script diskpart ne vise pas `DiskId` ; arrêt ;
-   - autre code, ou PowerShell absent du WinPE : liste des disques et confirmation, comme avec `ConfirmBeforeWipe`.
-
-   Les disques vus (numéro, modèle, taille, bus, numéro de série) et le motif vont à l'écran et dans `deploy.log` ; sans PowerShell,
-   ce sont ceux de diskpart (sans numéro de série). Le kit ADK ajoute `WinPE-StorageWMI` et ses dépendances ; sans image construite,
-   le README donne les commandes `Add-Package` dans l'ordre. Prévoir un contrôle distinct de l'identité du poste sur le serveur PXE.
+2. disque : `Scripts\disks.vbs` (§ 5.5) applique `network.targetDisk`, écrit `disk.txt` et `partition.txt` dans WinPE, et montre chaque
+   disque avec le motif de son rejet. Tout va aussi dans `deploy.log`. Code 10, disque certain : effacé sans question, sauf avec
+   `ConfirmBeforeWipe` ; 11, à confirmer ; 12, à choisir au clavier ; 13, arrêt. Un numéro tapé repasse par le script, qui refuse le
+   support d'installation et un lecteur vide. Sans VBScript ni WMI, diskpart montre les disques et l'opérateur choisit. Le kit ADK
+   ajoute `WinPE-WMI`, `WinPE-Scripting` et `WinPE-StorageWMI` ; sans image construite, le README donne les commandes
+   `Add-Package`. Prévoir un contrôle distinct de l'identité du poste sur le serveur PXE ;
 3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`) ou BIOS/MBR (système actif `S:`, Windows `W:`), avec une partition
    de récupération `R:` à la suite pour `UefiGptWithRecovery` et `BiosMbrWithRecovery` (type GPT de Windows RE, ou `27` en
    MBR ; elle est aussi créée quand `AutoDetectFirmware` change de disposition) ; tailles reprises de
@@ -507,6 +502,33 @@ support), `Auto` (ADK si disponible, sinon support), `None` (scripts et mode d'e
 composants facultatifs `WinPEOptionalComponents` (ADK uniquement, paquets de langue en-us), pilotes, `startnet.cmd`,
 démontage avec enregistrement, ISO `NTLike-WinPE.iso` par oscdimg (`-bootdata` BIOS + UEFI, UEFI seul pour ARM64 ;
 `NTL-NET-027` sans oscdimg). Sans ADK ni support complet, le README détaille la construction manuelle.
+
+### 5.5 Disque cible (`Deployment/Disks`)
+
+Une seule règle, `TargetDiskOptions`, pour `network.targetDisk`, `unattend.targetDisk` et `fog.publish.targetDisk`.
+
+| Fichier | Rôle |
+|---|---|
+| `TargetDiskRule` | La règle, pure : inventaire en entrée, décision et motif en sortie. Référence des essais. |
+| `TargetDiskScript`, `Templates/Deployment/TargetDisk.vbs` | La même règle en VBScript et WMI. Les mêmes inventaires passent par les deux (`TargetDiskScriptTests`). |
+| `SetupDiskScript` | Installation depuis un fichier de réponses (docs/dev/modules/c-unattend-domain.md, § 3.5). |
+| `FogTargetDisk` | Champs d'un hôte FOG : `From(règle)`, `Parse(texte d'un CSV)`, `Text`, `Losses` (ce que FOG n'applique pas). |
+| `FogDiskPreview` | Ce que montre la liste des postes, d'après l'inventaire de FOG. |
+| `TargetDiskText` | Mots des pages, de la CLI et des messages. |
+
+- **Pourquoi VBScript** : il est dans le WinPE de tous les supports ; PowerShell n'y est pas. `MSFT_Disk` manque souvent : sans lui, le
+  bus, les secteurs et le type viennent de `Win32_DiskDrive`. Deux inventaires qui ne s'accordent pas = question.
+- **Toujours écartés** : support d'installation (`PEBootRamdiskSourceDrive`, lecteur des fichiers, volume amovible avec
+  `sources\boot.wim`), lecteur de taille nulle, USB, 1394, SD et VHD sans `AllowUsb`, disque plus petit que l'image déployée.
+- **Toujours confirmés** : disque dynamique, membre d'un espace de stockage, d'un RAID logiciel ou d'un LVM, bus inconnu, hors ligne. Un volume
+  illisible (BitLocker) est noté. Disque 4Kn : arrêt si la partition EFI fait moins de 260 Mo.
+- **`KeepOtherPartitions`** : jamais de `clean`. Il faut une seule partition de Windows, une seule de démarrage, le bon style, assez de place
+  et des volumes lisibles ; sinon, l'effacement complet est proposé et doit être confirmé.
+- **FOG** : `smallsize=1`, `largesize=1`, `diskselect=multi` (« seulement s'il n'y en a qu'un ») dans `kernelArgs`, ou `kernelDevice` pour des
+  numéros de série exacts (l'emporte sur les arguments ; sans correspondance, FOS s'arrête). FOG 1.8.1 ne transmet pas aux postes le
+  `kernelArgs` de leur groupe : la publication écrit donc chaque hôte des groupes du preset, garde ses autres arguments et ne remplace jamais un disque déjà choisi.
+- Essayé : ligne de démarrage d'un vrai serveur FOG 1.8.1 (`FogPublisherLiveTests`), choix du disque par le vrai FOS dans une machine QEMU à
+  deux disques (SATA 6 Go, NVMe 3 Go). `tests/EndToEnd/Test-Disks.ps1` essaie le fichier de réponses sous Hyper-V.
 
 ## 6. Options du preset
 
@@ -568,7 +590,7 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-FOG-040` à `NTL-FOG-045` | Extension d'inscription : accès SSH, modèle, accord avec le fichier de réponses, compte de FOG, disque, docks. |
 | `NTL-FOG-201` à `NTL-FOG-222` | Publication, inscription et menu, contrôlés par `PresetValidator` ([presets.md](../../presets.md)). |
 | `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), compte du client (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
-| `NTL-NET-001` à `NTL-NET-028` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027), contrôle du disque sans confirmation (028). |
+| `NTL-NET-001` à `NTL-NET-029` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027), choix du disque (028, 029). |
 | `NTL-FOG-030`, `NTL-FOG-031` | Pilotes par modèle : dossier introuvable, aucun pilote pour l'architecture. |
 | `NTL-FOG-032` à `NTL-FOG-034` | Capture automatique : édition restée montée, index de l'édition, fichier de réponses. |
 | `NTL-FOG-146` à `NTL-FOG-151` | Image FOG faite sans machine : système de fichiers, échange, type d'image, aucun compte, nom fixé par le preset, envoi non activé. |
@@ -623,7 +645,9 @@ requêtes de FOS : inscriptions sans nouvelle publication, dock partagé, réins
   n'existe plus dans les ADK récents : sans vérification possible (`Inputs` indisponible), sa présence est supposée.
 - Le nom du partage, le compte et le nom du fichier image du kit sont limités à l'ASCII : `cmd.exe` lit les scripts dans la
   page de codes du WinPE.
-- Un seul disque cible ; BitLocker, disques dynamiques et stockage RAID non gérés par `deploy.cmd`.
+- Un seul disque cible. BitLocker, disque dynamique, espace de stockage et membre d'un RAID sont reconnus par `disks.vbs` et font poser la question ; rien n'est
+  assemblé ni déchiffré. VBScript disparaîtra d'une version future de Windows : le disque sera alors demandé (kit) ou choisi dans l'installation (fichier de réponses).
+- Aucun `disks.vbs` n'a encore lu un vrai WMI (`tests/EndToEnd/Test-Disks.ps1` le fera). FOG 1.8.1 n'applique pas les arguments d'un groupe (`groupKernelArguments`) à ses postes.
 - `ImageIndex` (kit réseau) vaut 1 par défaut, même si l'édition 1 n'est pas traitée : `NTL-NET-021` le signale quand les
   éditions de la source sont connues.
 - `-SetAsDefault` (image de démarrage WDS par défaut) ne concerne que x64.

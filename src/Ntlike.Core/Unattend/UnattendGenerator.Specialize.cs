@@ -63,7 +63,9 @@ public sealed partial class UnattendGenerator
             }
         }
 
-        if (scenario != UnattendScenario.MediaInstall && s.UserProductKey is { } productKey)
+        // La règle du disque applique l'image sans l'installation de Windows : la passe windowsPE ne règle alors rien.
+        var bySetup = scenario == UnattendScenario.MediaInstall && s.SetupDisk is null;
+        if (!bySetup && s.UserProductKey is { } productKey)
         {
             shell.Add(Text("ProductKey", productKey));
         }
@@ -74,7 +76,7 @@ public sealed partial class UnattendGenerator
             s.Locale.TimeZone is { } timeZone ? Text("TimeZone", timeZone) : null);
 
         // Paramètres régionaux : la passe windowsPE les fixe déjà pour une installation depuis un support.
-        if (scenario != UnattendScenario.MediaInstall)
+        if (!bySetup)
         {
             AddInternational(s, SpecializePass);
         }

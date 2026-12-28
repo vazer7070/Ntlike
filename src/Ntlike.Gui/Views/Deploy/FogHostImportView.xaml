@@ -32,86 +32,89 @@
         <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="12,0,0,0" />
       </StackPanel>
     </StackPanel>
-    <Grid>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="*" />
-      </Grid.RowDefinitions>
-      <DockPanel Margin="0,0,0,8">
-        <Button Content="Parcourir…" Command="{Binding BrowseCommand}" DockPanel.Dock="Right" Margin="8,0,0,0" />
-        <TextBox Text="{Binding File, Mode=OneWay}" IsReadOnly="True" infra:Placeholder.Text="Fichier CSV" AutomationProperties.Name="Fichier CSV" />
-      </DockPanel>
-      <StackPanel Grid.Row="1" Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}">
-        <ItemsControl ItemsSource="{Binding Columns}" ItemsPanel="{StaticResource ColumnsPanel}" ItemTemplate="{StaticResource ColumnTemplate}" Focusable="False" />
-        <Grid Margin="0,0,0,8">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
-          <StackPanel Margin="0,0,8,0">
-            <TextBlock Text="Image par défaut" Style="{StaticResource CaptionText}" Margin="0,0,0,2" />
-            <ContentControl Content="{Binding Image}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" deploy:FogField.Label="Image par défaut" />
-          </StackPanel>
-          <StackPanel Grid.Column="1" Margin="0,0,8,0">
-            <TextBlock Text="Groupes de tous les postes" Style="{StaticResource CaptionText}" Margin="0,0,0,2" />
-            <ContentControl Content="{Binding Groups}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" deploy:FogField.Label="Groupes de tous les postes" />
-          </StackPanel>
-          <CheckBox Grid.Column="2" IsChecked="{Binding UpdateExisting}" Content="Mettre à jour les postes inscrits" VerticalAlignment="Bottom" Margin="8,0,0,6" />
-        </Grid>
-        <Grid Margin="0,0,0,8">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-          </Grid.ColumnDefinitions>
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-          </Grid.RowDefinitions>
-          <TextBlock Text="Préfixe du nom par MAC" VerticalAlignment="Center" />
-          <TextBox Grid.Column="1" Text="{Binding MacNamePrefix, UpdateSourceTrigger=PropertyChanged}" Width="82" Margin="8,0,16,0"
-                   infra:Placeholder.Text="Facultatif" ToolTip="UC : UC suivi de la première adresse MAC du poste" AutomationProperties.Name="Préfixe du nom par MAC" />
-          <TextBlock Grid.Column="2" Text="Docks ignorés" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Gardés par l'hôte, mais ni pour le nommer ni pour le reconnaître" />
-          <ContentControl Grid.Column="3" Content="{Binding Docks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" deploy:FogField.Label="Docks ignorés" />
-          <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="1 à 3 lettres (chiffres et - admis)" Margin="0,4,0,0"
-                     Foreground="{StaticResource DangerBrush}" Visibility="{Binding InvalidPrefix, Converter={StaticResource BoolToVisibility}}" />
-        </Grid>
-        <Expander Header="Autres colonnes" IsExpanded="{Binding HasOtherColumns, Mode=OneWay}" Margin="0,0,0,4">
-          <ItemsControl ItemsSource="{Binding OtherColumns}" ItemsPanel="{StaticResource ColumnsPanel}" ItemTemplate="{StaticResource ColumnTemplate}" Focusable="False" />
-        </Expander>
-      </StackPanel>
-      <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}" IsReadOnly="True" AutomationProperties.Name="Postes du fichier">
-        <DataGrid.Columns>
-          <DataGridTextColumn Header="Ligne" Binding="{Binding Line}" Width="56" ElementStyle="{StaticResource CellText}" />
-          <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CellText}" />
-          <DataGridTextColumn Header="Adresses MAC" Binding="{Binding Macs}" Width="1.2*" ElementStyle="{StaticResource CellText}" />
-          <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="*" ElementStyle="{StaticResource CellText}" />
-          <DataGridTextColumn Header="Groupes" Binding="{Binding Groups}" Width="*" ElementStyle="{StaticResource CellText}" />
-          <DataGridTemplateColumn Header="Résultat" Width="1.5*" SortMemberPath="State">
-            <DataGridTemplateColumn.CellTemplate>
-              <DataTemplate>
-                <TextBlock Text="{Binding State}" ToolTip="{Binding State}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                  <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsProblem}" Value="True">
-                          <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding IsDone}" Value="True">
-                          <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </TextBlock.Style>
-                </TextBlock>
-              </DataTemplate>
-            </DataGridTemplateColumn.CellTemplate>
-          </DataGridTemplateColumn>
-        </DataGrid.Columns>
-      </DataGrid>
-    </Grid>
+    <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False" SizeChanged="OnSizeChanged">
+      <Grid x:Name="Body" VerticalAlignment="Top">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <DockPanel x:Name="FileRow" Margin="0,0,0,8">
+          <Button Content="Parcourir…" Command="{Binding BrowseCommand}" DockPanel.Dock="Right" Margin="8,0,0,0" />
+          <TextBox Text="{Binding File, Mode=OneWay}" IsReadOnly="True" infra:Placeholder.Text="Fichier CSV" AutomationProperties.Name="Fichier CSV" />
+        </DockPanel>
+        <StackPanel x:Name="ColumnRows" Grid.Row="1" SizeChanged="OnSizeChanged" Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}">
+          <ItemsControl ItemsSource="{Binding Columns}" ItemsPanel="{StaticResource ColumnsPanel}" ItemTemplate="{StaticResource ColumnTemplate}" Focusable="False" />
+          <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Margin="0,0,8,0">
+              <TextBlock Text="Image par défaut" Style="{StaticResource CaptionText}" Margin="0,0,0,2" />
+              <ContentControl Content="{Binding Image}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" deploy:FogField.Label="Image par défaut" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="0,0,8,0">
+              <TextBlock Text="Groupes de tous les postes" Style="{StaticResource CaptionText}" Margin="0,0,0,2" />
+              <ContentControl Content="{Binding Groups}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" deploy:FogField.Label="Groupes de tous les postes" />
+            </StackPanel>
+            <CheckBox Grid.Column="2" IsChecked="{Binding UpdateExisting}" Content="Mettre à jour les postes inscrits" VerticalAlignment="Bottom" Margin="8,0,0,6" />
+          </Grid>
+          <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Préfixe du nom par MAC" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Text="{Binding MacNamePrefix, UpdateSourceTrigger=PropertyChanged}" Width="82" Margin="8,0,16,0"
+                     infra:Placeholder.Text="Facultatif" ToolTip="UC : UC suivi de la première adresse MAC du poste" AutomationProperties.Name="Préfixe du nom par MAC" />
+            <TextBlock Grid.Column="2" Text="Docks ignorés" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Gardés par l'hôte, mais ni pour le nommer ni pour le reconnaître" />
+            <ContentControl Grid.Column="3" Content="{Binding Docks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" deploy:FogField.Label="Docks ignorés" />
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="1 à 3 lettres (chiffres et - admis)" Margin="0,4,0,0"
+                       Foreground="{StaticResource DangerBrush}" Visibility="{Binding InvalidPrefix, Converter={StaticResource BoolToVisibility}}" />
+          </Grid>
+          <Expander Header="Autres colonnes" IsExpanded="{Binding HasOtherColumns, Mode=OneWay}" Margin="0,0,0,4">
+            <ItemsControl ItemsSource="{Binding OtherColumns}" ItemsPanel="{StaticResource ColumnsPanel}" ItemTemplate="{StaticResource ColumnTemplate}" Focusable="False" />
+          </Expander>
+        </StackPanel>
+        <DataGrid Grid.Row="2" ItemsSource="{Binding Rows}" IsReadOnly="True" AutomationProperties.Name="Postes du fichier">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Ligne" Binding="{Binding Line}" Width="56" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Adresses MAC" Binding="{Binding Macs}" Width="1.2*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Groupes" Binding="{Binding Groups}" Width="*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Disque" Binding="{Binding Disk}" Width="*" ElementStyle="{StaticResource CellText}" />
+            <DataGridTemplateColumn Header="Résultat" Width="1.5*" SortMemberPath="State">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding State}" ToolTip="{Binding State}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding IsDone}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+      </Grid>
+    </ScrollViewer>
   </DockPanel>
 </UserControl>

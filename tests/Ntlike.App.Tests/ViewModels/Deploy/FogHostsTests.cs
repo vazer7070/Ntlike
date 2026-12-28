@@ -4,6 +4,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -40,7 +41,7 @@ public class FogHostsTests
 
         Assert.Equal(["inconnu", "PC-ACCUEIL", "PC-SALLE-01"], page.Hosts.Hosts.Select(h => h.Name));
         var row = page.Hosts.Hosts[2];
-        Assert.Equal(("0a:1b:2c:00:00:01 (+1)", "OptiPlex 7020", "Windows 11", "Salles", "En ligne"), (row.Mac, row.Model, row.Image, row.Groups, row.State));
+        Assert.Equal(("0a:1b:2c:00:00:01 +1", "OptiPlex 7020", "Windows 11", "Salles", "En ligne"), (row.Mac, row.Model, row.Image, row.Groups, row.State));
         Assert.Equal(("À approuver", "Jamais"), (page.Hosts.Hosts[0].State, page.Hosts.Hosts[0].LastContactText));
 
         page.Hosts.Search = "00:F1";
@@ -48,6 +49,31 @@ public class FogHostsTests
         Assert.Equal("1 sur 3 postes", page.Hosts.CountText);
         page.Hosts.Search = "latitude";
         Assert.Equal(["PC-ACCUEIL"], page.Hosts.Hosts.Select(h => h.Name));
+    });
+
+    /// <summary>La règle du preset ne vaut que pour les postes de ses groupes ; l'inventaire de FOG ne nomme qu'un disque.</summary>
+    [Fact]
+    public void Disk_IsTheOneFogWillErase_WithTheRuleOfThePreset() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        var group = host.Site.AddGroup("Salles");
+        host.Site.AddHost("PC-1", "0a:1b:2c:00:00:01", "OptiPlex 7020", null, group);
+        host.Site.AddHost("PC-2", "0a:1b:2c:00:00:02", "OptiPlex 7020");
+        foreach (var inventory in host.Site.All("inventory"))
+        {
+            inventory["hdmodel"] = "Samsung SSD 980";
+            inventory["hdserial"] = "S64D";
+        }
+
+        var page = await host.ConnectAsync();
+        await page.Hosts.RefreshAsync();
+        Assert.Equal(["Samsung SSD 980", "Samsung SSD 980"], page.Hosts.Hosts.Select(h => h.Disk.Text));
+
+        page.Image.PublishNow.Groups.Text = "salles";
+        page.Image.PublishNow.TargetDisk.Choice = TargetDiskChoice.Largest;
+        page.Hosts.OnVisibleChanged(true);
+        Assert.Equal(["Le plus grand", "Samsung SSD 980"], page.Hosts.Hosts.Select(h => h.Disk.Text));
+        Assert.Equal("Disque inventorié : Samsung SSD 980", page.Hosts.Hosts[0].Disk.Detail);
     });
 
     [Fact]

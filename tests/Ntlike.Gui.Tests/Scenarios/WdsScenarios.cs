@@ -1,6 +1,7 @@
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -96,6 +97,7 @@ internal sealed class WdsScenarios : IGuiScenarioSource
         (kit.Enabled, kit.SharePath, kit.ShareUser, kit.SharePassword) = (true, @"\\srv-wds\NTLikeDeploy$", @"CONTOSO\deploiement", SecretValue.PromptAtBuild());
         (kit.ImageFileName, kit.PublishToShare) = (@"Images\atelier.wim", true);
         kit.WinPEOptionalComponents.Add("WinPE-RNDIS");
+        kit.TargetDisk = new() { Choice = TargetDiskChoice.NvmeThenSsd, Models = ["Samsung*", "Micron*"], MinSizeGb = 200, UsedDisk = UsedDiskAction.Ask };
         return preset;
     }
 }

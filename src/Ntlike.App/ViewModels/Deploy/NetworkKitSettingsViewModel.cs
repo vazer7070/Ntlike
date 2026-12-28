@@ -58,6 +58,12 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
         ImageFileName = Text("Fichier", "imageFileName", () => Kit.ImageFileName, v => Kit.ImageFileName = v, @"Images\install.wim");
         ImageIndex = Number("Index", "imageIndex", () => Kit.ImageIndex, v => Kit.ImageIndex = v, 1);
         DiskId = Number("Numéro du disque", "diskId", () => Kit.DiskId, v => Kit.DiskId = v);
+        TargetDisk = new TargetDiskViewModel(() => Kit.TargetDisk, DiskId, OnChanged);
+        foreach (var (name, field) in TargetDisk.Fields)
+        {
+            Add("targetDisk." + name, field);
+        }
+
         KeyboardLayout = Text("Clavier", "keyboardLayout", () => Kit.KeyboardLayout, v => Kit.KeyboardLayout = v);
         NetworkTimeoutSeconds = Number("Attente du réseau", "networkTimeoutSeconds", () => Kit.NetworkTimeoutSeconds, v => Kit.NetworkTimeoutSeconds = v);
         Components = Known.Select(c => new NetworkKitComponent(c, this)).ToList();
@@ -136,6 +142,9 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
 
     public TextFieldViewModel DiskId { get; }
 
+    /// <summary>Règle qui désigne le disque à effacer.</summary>
+    public TargetDiskViewModel TargetDisk { get; }
+
     public bool ConfirmBeforeWipe
     {
         get => Kit.ConfirmBeforeWipe;
@@ -190,6 +199,7 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
     {
         base.Reload();
         SharePassword.Reload();
+        TargetDisk.Reload();
         foreach (var component in Components)
         {
             component.Refresh();

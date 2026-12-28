@@ -123,7 +123,8 @@ public abstract class WdsFormViewModel : ObservableObject
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private TextFieldViewModel Add(string path, TextFieldViewModel field)
+    /// <summary>Relie un champ à la propriété dont il reçoit les remarques.</summary>
+    protected TextFieldViewModel Add(string path, TextFieldViewModel field)
     {
         _fields.Add(path, field);
         return field;

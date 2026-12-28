@@ -1,4 +1,5 @@
 using System.Text;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Deployment.Network;
@@ -9,7 +10,7 @@ namespace Ntlike.Core.Deployment.Network;
 /// <param name="EmbeddedPassword">Mot de passe intégré à startnet.cmd ; null = demandé au démarrage.</param>
 /// <param name="KeyboardLayout">Disposition du clavier pour <c>wpeutil SetKeyboardLayout</c>, ou null.</param>
 /// <param name="NetworkTimeoutSeconds">Délai d'attente du réseau.</param>
-/// <param name="DiskId">Disque cible (numéro diskpart).</param>
+/// <param name="DiskId">Disque cible (numéro diskpart) de <see cref="TargetDiskChoice.Number"/>.</param>
 /// <param name="Layout">Disposition prévue (UEFI/GPT ou BIOS/MBR, avec ou sans partition de récupération).</param>
 /// <param name="AutoDetectFirmware">Adapte la disposition au micrologiciel détecté au lieu d'arrêter.</param>
 /// <param name="IncludeBiosLayout">Un script diskpart BIOS/MBR est fourni (disposition BIOS ou détection automatique hors ARM64).</param>
@@ -53,6 +54,19 @@ internal sealed record KitSettings(
 
     /// <summary>Éditions proposées au démarrage (titre, index), la première par défaut ; vide = celle de <see cref="ImageIndex"/>.</summary>
     public IReadOnlyList<(string Title, int Index)> Menu { get; init; } = [];
+
+    /// <summary>Règle du disque cible.</summary>
+    public TargetDiskOptions Disk { get; init; } = new();
+
+    /// <summary>Taille nécessaire à l'image et à ses partitions (Go) ; 0 = inconnue.</summary>
+    public int RequiredGb { get; init; }
+
+    /// <summary>Paramètres des partitions d'une installation de Windows : tout le reste est propre au kit.</summary>
+    public static KitSettings ForPartitions(DiskLayoutKind layout, int efiSizeMb, int recoverySizeMb, int systemSizeMb, int diskId, TargetDiskOptions disk) =>
+        new(string.Empty, null, null, null, 0, diskId, layout, false, false, false, false, true, string.Empty, 1, false, efiSizeMb, recoverySizeMb, systemSizeMb) { Disk = disk };
+
+    /// <summary>Le disque est désigné par son numéro.</summary>
+    public bool UsesDiskNumber => Disk.Choice == TargetDiskChoice.Number;
 }
 
 /// <summary>
@@ -220,42 +234,6 @@ internal static class NetworkKitScripts
     /// <summary>Test du code de la ligne précédente. Un code de DISM comme 0x800F081E est négatif pour cmd : <c>if errorlevel 1</c> ne le verrait pas.</summary>
     private const string Failed = "if %ERRORLEVEL% NEQ 0 ";
 
-    /// <summary>
-    /// Contrôle du disque sans confirmation. Disques visibles et motif de la décision sur la sortie ; une exception fait demander
-    /// la confirmation, ou arrêter avec <c>$code</c> = 3 (le script diskpart viserait un autre disque que celui annoncé).
-    /// Les disques USB (clé de démarrage) et les lecteurs vides ne sont pas des cibles. Deux inventaires, car le fournisseur de
-    /// stockage peut omettre un périphérique. Bus : valeurs de BusType de MSFT_Disk.
-    /// </summary>
-    internal const string UnattendedDiskCheck =
-        "$ErrorActionPreference='Stop'; Set-StrictMode -Version 2; $code=1; "
-        + "$lines=@(Get-Content -LiteralPath $env:NTL_PART | Where-Object { $_ -notmatch '^\\s*(rem\\s|$)' }); "
-        + "if ($env:NTL_DISK -notmatch '^[0-9]+$' -or $lines.Count -lt 2 -or $lines[0] -ne ('select disk '+$env:NTL_DISK) "
-        + "-or @($lines -match '^\\s*sel').Count -ne 1) { $code=3; throw 'Script diskpart incoherent' }; "
-        + "$bus=@{1='SCSI';3='ATA';7='USB';8='RAID';10='SAS';11='SATA';13='eMMC';17='NVMe';19='UFS'}; "
-        + "$drives=@(Get-CimInstance -ClassName Win32_DiskDrive); $disks=@(); $failure=''; "
-        + "try { $disks=@(Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_Disk) } "
-        + "catch { $failure='Inventaire du stockage impossible : '+$_.Exception.Message }; "
-        + "foreach ($x in $disks) { $type=[string]$bus[[int]$x.BusType]; if (-not $type) { $type=[string]$x.BusType }; "
-        + "'Disque {0} : {1}, {2} Go, bus {3}, serie {4}' -f $x.Number,$x.FriendlyName,[math]::Round($x.Size/1GB),$type,([string]$x.SerialNumber).Trim() }; "
-        + "foreach ($x in $drives) { if (@($disks | Where-Object { $_.Number -eq $x.Index }).Count -eq 0) { "
-        + "'Disque {0} : {1}, {2} Go, interface {3}, serie {4}' -f $x.Index,$x.Model,[math]::Round($x.Size/1GB),$x.InterfaceType,([string]$x.SerialNumber).Trim() } }; "
-        + "if ($failure) { throw $failure }; "
-        + "$usb=@($disks | Where-Object { $_.BusType -eq 7 } | ForEach-Object { [string]$_.Number }); "
-        + "$targets=@($disks | Where-Object { $_.BusType -ne 7 -and $_.Size -gt 0 }); "
-        + "$seen=@($drives | Where-Object { $_.Size -gt 0 -and $_.InterfaceType -ne 'USB' -and $usb -notcontains [string]$_.Index }); "
-        + "if ($targets.Count -gt 1 -or $seen.Count -gt 1) { throw 'Plusieurs disques internes' }; "
-        + "if ($targets.Count -eq 0 -and $seen.Count -eq 0) { throw 'Aucun disque interne' }; "
-        + "if ($targets.Count -ne 1 -or $seen.Count -ne 1 -or [string]$targets[0].Number -ne [string]$seen[0].Index) { throw 'Inventaires de disques divergents' }; "
-        + "$d=$targets[0]; "
-        + "if ([string]$d.Number -ne $env:NTL_DISK) { throw ('Le seul disque interne est le disque '+$d.Number+', pas le disque '+$env:NTL_DISK) }; "
-        + "if (-not $bus.ContainsKey([int]$d.BusType)) { throw 'Type de bus inconnu' }; "
-        + "if ($d.IsOffline -ne $false -or $d.IsReadOnly -ne $false) { throw 'Disque hors ligne ou en lecture seule' }; "
-        + "if ([string]::IsNullOrWhiteSpace($d.UniqueId)) { throw 'Disque sans identifiant' }; "
-        + "'Disque '+$env:NTL_DISK+' retenu : seul disque interne'";
-
-    /// <summary>Commande de contrôle : code 0 (disque retenu), 3 (arrêt), autre (confirmation).</summary>
-    internal const string UnattendedDiskCommand = "$code=1; try { " + UnattendedDiskCheck + " } catch { $_.Exception.Message; exit $code }";
-
     /// <summary><c>Scripts\deploy.cmd</c> du partage : partitionnement, application de l'image, pilotes, fichier de réponses, démarrage.</summary>
     public static string Deploy(KitSettings settings)
     {
@@ -264,12 +242,11 @@ internal static class NetworkKitScripts
         var s = new CmdBuilder();
         s.Line("@echo off");
         s.Line("rem " + ScriptText.ToAscii(ScriptText.GeneratedHeader()));
-        s.Line("rem Kit de deploiement reseau NTLike : applique l'image depuis le partage sur le disque " + ScriptText.Int(settings.DiskId) + ", QUI EST EFFACE.");
+        s.Line("rem Kit de deploiement reseau NTLike : applique l'image depuis le partage sur le disque " + (settings.UsesDiskNumber ? ScriptText.Int(settings.DiskId) : "choisi par disks.vbs") + ", QUI EST EFFACE.");
         s.Line("setlocal EnableExtensions");
         s.Line("set \"NTL_SRC=%~d0\"");
         s.Line("set \"NTL_WORK=" + WorkDirectory + "\"");
         s.Line("set \"NTL_LOG=" + WorkDirectory + "\\deploy.log\"");
-        s.Line("set \"NTL_DISK=" + ScriptText.Int(settings.DiskId) + "\"");
         s.Line("set \"NTL_IMAGE=%NTL_SRC%\\" + image + "\"");
         s.Line("set \"NTL_INDEX=" + ScriptText.Int(settings.ImageIndex) + "\"");
         s.Line("set \"NTL_UNATTEND=%NTL_SRC%\\Unattend\\unattend.xml\"");
@@ -277,6 +254,14 @@ internal static class NetworkKitScripts
         s.Line("call :ntl_log \"Debut du deploiement NTLike depuis %NTL_SRC%\"");
         AppendMenu(s);
         s.Line("if not exist \"%NTL_IMAGE%\" goto ntl_fail_image");
+
+        // La taille n'est connue que pour l'image de NTLike, pas pour celles de menu-local.txt.
+        s.Line("set \"NTL_NEED=0\"");
+        if (settings.RequiredGb > 0)
+        {
+            s.Line("if /i \"%NTL_IMAGE%\"==\"%NTL_SRC%\\" + image + "\" set \"NTL_NEED=" + ScriptText.Int(settings.RequiredGb) + "\"");
+        }
+
         s.Line("set \"NTL_SWM=\"");
         s.Line("for %%F in (\"%NTL_IMAGE%\") do if /i \"%%~xF\"==\".swm\" set \"NTL_SWM=%%~dpnF*.swm\"");
 
@@ -321,7 +306,7 @@ internal static class NetworkKitScripts
         }
 
         s.Line(":ntl_layout_ok");
-        s.Line("call :ntl_log \"Micrologiciel %NTL_MODE%, disque cible %NTL_DISK%, image %NTL_IMAGE% index %NTL_INDEX%\"");
+        s.Line("call :ntl_log \"Micrologiciel %NTL_MODE%, image %NTL_IMAGE% index %NTL_INDEX%\"");
         AppendTargetCheck(s, settings);
 
         // Partitionnement et application.
@@ -375,26 +360,8 @@ internal static class NetworkKitScripts
         s.Line(Failed + "goto ntl_fail_unattend");
         s.Line(":ntl_unattend_done");
 
-        // Partition de récupération.
-        if (settings.HasRecovery)
-        {
-            s.Line("if not exist W:\\Windows\\System32\\Recovery\\Winre.wim goto ntl_no_winre");
-            s.Line("call :ntl_log \"Configuration de Windows RE sur la partition de recuperation\"");
-            s.Line("md R:\\Recovery\\WindowsRE");
-            s.Line("xcopy /h /y W:\\Windows\\System32\\Recovery\\Winre.wim R:\\Recovery\\WindowsRE\\ >nul");
-            s.Line(Failed + "goto ntl_winre_failed");
-            s.Line("W:\\Windows\\System32\\Reagentc.exe /Setreimage /Path R:\\Recovery\\WindowsRE /Target W:\\Windows >>\"%NTL_LOG%\" 2>&1");
-            s.Line(Failed + "goto ntl_winre_failed");
-            s.Line("goto ntl_recovery_done");
-            s.Line(":ntl_winre_failed");
-            s.Line("call :ntl_log \"AVERTISSEMENT : configuration de Windows RE impossible.\"");
-            s.Line("goto ntl_recovery_done");
-            s.Line(":ntl_no_winre");
-            s.Line("call :ntl_log \"AVERTISSEMENT : Winre.wim absent de l'image, partition de recuperation non configuree.\"");
-            s.Line(":ntl_recovery_done");
-        }
-
-        // Fichiers de démarrage.
+        AppendRecovery(s, settings);
+        AppendBootClean(s, settings);
         s.Line("set \"NTL_BCDBOOT=bcdboot.exe\"");
         s.Line("if exist W:\\Windows\\System32\\bcdboot.exe set \"NTL_BCDBOOT=W:\\Windows\\System32\\bcdboot.exe\"");
         s.Line("set \"NTL_BOOTEX=\"");
@@ -453,7 +420,7 @@ internal static class NetworkKitScripts
             "ntl_fail_mismatch",
             "le poste a demarre en mode %NTL_MODE% alors que la disposition prevue est " + expected
             + ". Changez le mode de demarrage du poste ou activez la detection automatique. Le disque n'a pas ete modifie.");
-        Failure("ntl_fail_target", "disque %NTL_DISK% introuvable ou script de partitionnement incoherent, voir %NTL_LOG%. Le disque n'a pas ete modifie.");
+        Failure("ntl_fail_target", "disque refuse, motif ci-dessus et dans %NTL_LOG%. Aucun disque n'a ete modifie.");
         Failure("ntl_fail_diskpart", "echec du partitionnement, voir %NTL_LOG%.");
         Failure("ntl_fail_apply", "echec de l'application de l'image, voir %NTL_WORK%\\dism-apply.log.");
         Failure("ntl_fail_unattend", "copie du fichier de reponses impossible.");
@@ -493,14 +460,62 @@ internal static class NetworkKitScripts
         return s.ToString();
     }
 
+    /// <summary>Windows RE sur la partition de récupération (R:), sous-programme <c>:ntl_log</c> et <c>NTL_LOG</c> attendus.</summary>
+    internal static void AppendRecovery(CmdBuilder s, KitSettings settings)
+    {
+        if (settings.HasRecovery)
+        {
+            if (settings.Disk.KeepOtherPartitions)
+            {
+                s.Line("if not exist R:\\ goto ntl_no_recovery");
+            }
+
+            s.Line("if not exist W:\\Windows\\System32\\Recovery\\Winre.wim goto ntl_no_winre");
+            s.Line("call :ntl_log \"Configuration de Windows RE sur la partition de recuperation\"");
+            s.Line("md R:\\Recovery\\WindowsRE");
+            s.Line("xcopy /h /y W:\\Windows\\System32\\Recovery\\Winre.wim R:\\Recovery\\WindowsRE\\ >nul");
+            s.Line(Failed + "goto ntl_winre_failed");
+            s.Line("W:\\Windows\\System32\\Reagentc.exe /Setreimage /Path R:\\Recovery\\WindowsRE /Target W:\\Windows >>\"%NTL_LOG%\" 2>&1");
+            s.Line(Failed + "goto ntl_winre_failed");
+            s.Line("goto ntl_recovery_done");
+            s.Line(":ntl_winre_failed");
+            s.Line("call :ntl_log \"AVERTISSEMENT : configuration de Windows RE impossible.\"");
+            s.Line("goto ntl_recovery_done");
+            if (settings.Disk.KeepOtherPartitions)
+            {
+                s.Line(":ntl_no_recovery");
+                s.Line("call :ntl_log \"Pas de partition de recuperation unique sur ce disque : Windows RE reste sur la partition de Windows.\"");
+                s.Line("goto ntl_recovery_done");
+            }
+
+            s.Line(":ntl_no_winre");
+            s.Line("call :ntl_log \"AVERTISSEMENT : Winre.wim absent de l'image, partition de recuperation non configuree.\"");
+            s.Line(":ntl_recovery_done");
+        }
+    }
+
+    /// <summary>Une partition système gardée perd les fichiers de démarrage de l'ancien Windows, et eux seuls.</summary>
+    internal static void AppendBootClean(CmdBuilder s, KitSettings settings)
+    {
+        if (settings.Disk.KeepOtherPartitions)
+        {
+            s.Line("if not defined NTL_KEEP goto ntl_boot_clean");
+            s.Line("if exist S:\\EFI\\Microsoft\\ rd /s /q S:\\EFI\\Microsoft");
+            s.Line("if exist S:\\Boot\\ rd /s /q S:\\Boot");
+            s.Line(":ntl_boot_clean");
+        }
+    }
+
     /// <summary>
-    /// Dernier contrôle avant l'effacement : confirmation au clavier. Sans <see cref="KitSettings.ConfirmBeforeWipe"/>, elle n'est
-    /// demandée que si le disque cible n'est pas, de façon certaine, le seul disque interne du poste.
+    /// Choix du disque par <c>disks.vbs</c>, dont l'inventaire et le motif vont dans le journal. Sans
+    /// <see cref="KitSettings.ConfirmBeforeWipe"/>, rien n'est demandé si la règle désigne un disque de façon certaine. Sinon,
+    /// l'opérateur confirme le disque proposé ou en tape un autre. Sans VBScript ni WMI, diskpart montre les disques.
     /// </summary>
     private static void AppendTargetCheck(CmdBuilder s, KitSettings settings)
     {
         const string Disks = "\"%NTL_WORK%\\disks.txt\"";
         const string List = "\"%NTL_WORK%\\listdisk.txt\"";
+        const string Plan = "\"%NTL_WORK%\\partition.txt\"";
 
         // Le résultat est gardé avant d'afficher la liste et de la copier dans le journal.
         void ShowDisks()
@@ -510,42 +525,74 @@ internal static class NetworkKitScripts
             s.Line("type " + Disks + " >>\"%NTL_LOG%\"");
         }
 
+        s.Line("set \"NTL_CSCRIPT=X:\\Windows\\System32\\cscript.exe\"");
+        s.Line("set \"NTL_ASKED=\"");
+        s.Line(":ntl_check_disk");
+        s.Line("set \"NTL_DISK=\"");
+        s.Line("set \"NTL_KEEP=\"");
+        s.Line("if exist " + Plan + " del " + Plan);
+        s.Line("if not exist \"%NTL_CSCRIPT%\" goto ntl_list_disks");
+        s.Line("\"%NTL_CSCRIPT%\" //Nologo //E:vbscript \"%NTL_SRC%\\Scripts\\" + TargetDiskScript.FileName + "\" \"%NTL_WORK%\" \"%NTL_PART%\" %NTL_SRC% %NTL_NEED% %NTL_ASKED% >" + Disks + " 2>&1");
+        ShowDisks();
+        s.Line("if \"%NTL_CODE%\"==\"" + ScriptText.Int(TargetDiskScript.CodeStop) + "\" goto ntl_fail_target");
+        s.Line("if \"%NTL_CODE%\"==\"" + ScriptText.Int(TargetDiskScript.CodeAsk) + "\" goto ntl_ask_disk");
+        s.Line("if not \"%NTL_CODE%\"==\"" + ScriptText.Int(TargetDiskScript.CodeChosen) + "\" if not \"%NTL_CODE%\"==\"" + ScriptText.Int(TargetDiskScript.CodeConfirm) + "\" goto ntl_list_disks");
+        s.Line("for /f \"usebackq tokens=1,2 delims==\" %%A in (\"%NTL_WORK%\\disk.txt\") do set \"NTL_%%A=%%B\"");
+        s.Line("if not exist " + Plan + " goto ntl_list_disks");
+        s.Line("if not defined NTL_DISK goto ntl_list_disks");
         if (!settings.ConfirmBeforeWipe)
         {
-            s.Line("set \"NTL_PS=X:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"");
-            s.Line("if exist \"%NTL_PS%\" goto ntl_check_disk");
-            s.Line("call :ntl_log \"PowerShell absent du WinPE : confirmation demandee.\"");
-            s.Line("goto ntl_confirm");
-            s.Line(":ntl_check_disk");
-            s.Line("copy /y \"%NTL_PART%\" \"%NTL_WORK%\\partition.txt\" >>\"%NTL_LOG%\" 2>&1");
-            s.Line(Failed + "goto ntl_fail_target");
-            s.Line("set \"NTL_PART=%NTL_WORK%\\partition.txt\"");
-            s.Line("\"%NTL_PS%\" -NoLogo -NoProfile -NonInteractive -Command \"" + UnattendedDiskCommand + "\" >" + Disks + " 2>&1");
-            ShowDisks();
-            s.Line("if \"%NTL_CODE%\"==\"0\" goto ntl_wipe");
-            s.Line("if \"%NTL_CODE%\"==\"3\" goto ntl_fail_target");
-            s.Line("call :ntl_log \"Disque %NTL_DISK% non retenu automatiquement : confirmation demandee.\"");
-            s.Line(":ntl_confirm");
+            s.Line("if \"%NTL_CODE%\"==\"" + ScriptText.Int(TargetDiskScript.CodeChosen) + "\" goto ntl_wipe");
         }
 
+        s.Line("goto ntl_ask_disk");
+
         // diskpart /s s'arrête à la première erreur : la liste passe avant le disque désigné, qui peut manquer.
+        s.Line(":ntl_list_disks");
+        s.Line("call :ntl_log \"Regle du disque non appliquee, VBScript ou WMI absent du WinPE : choix au clavier.\"");
+        s.Line("set \"NTL_KEEP=\"");
+        s.Line("set \"NTL_DISK=%NTL_ASKED%\"");
+        if (settings.UsesDiskNumber)
+        {
+            s.Line("if not defined NTL_DISK set \"NTL_DISK=" + ScriptText.Int(settings.DiskId) + "\"");
+        }
+
         s.Line(">" + List + " echo list disk");
-        s.Line(">>" + List + " echo select disk %NTL_DISK%");
-        s.Line(">>" + List + " echo detail disk");
+        s.Line("if defined NTL_DISK >>" + List + " echo select disk %NTL_DISK%");
+        s.Line("if defined NTL_DISK >>" + List + " echo detail disk");
         s.Line("diskpart /s " + List + " >" + Disks + " 2>&1");
         ShowDisks();
-        s.Line("if not \"%NTL_CODE%\"==\"0\" goto ntl_fail_target");
+        s.Line("if not \"%NTL_CODE%\"==\"0\" set \"NTL_DISK=\"");
+        s.Line("if not defined NTL_DISK goto ntl_ask_disk");
+        s.Line(">" + Plan + " echo select disk %NTL_DISK%");
+        s.Line("find /i /v \"select disk\" <\"%NTL_PART%\" >>" + Plan);
+        s.Line("find /i \"sel dis\" <" + Plan + " >nul");
+        s.Line("if %ERRORLEVEL% EQU 0 goto ntl_fail_target");
+
+        s.Line(":ntl_ask_disk");
         s.Line("echo.");
-        s.Line("echo ATTENTION : TOUTES les donnees du disque %NTL_DISK% vont etre effacees.");
         s.Line("set \"NTL_ANSWER=\"");
-        s.Line("set /p \"NTL_ANSWER=Tapez OUI pour effacer le disque %NTL_DISK% et deployer Windows : \"");
-        s.Line("if not defined NTL_ANSWER goto ntl_cancelled");
-        s.Line("if /i not \"%NTL_ANSWER%\"==\"OUI\" goto ntl_cancelled");
-        s.Line("call :ntl_log \"Effacement du disque %NTL_DISK% confirme au clavier.\"");
-        if (!settings.ConfirmBeforeWipe)
+        s.Line("if defined NTL_DISK goto ntl_confirm");
+        s.Line("set /p \"NTL_ANSWER=Numero du disque a effacer, Entree pour annuler : \"");
+        s.Line("goto ntl_answer");
+        s.Line(":ntl_confirm");
+        if (settings.Disk.KeepOtherPartitions)
         {
-            s.Line(":ntl_wipe");
+            s.Line("if defined NTL_KEEP echo ATTENTION : Windows et ses fichiers vont etre effaces du disque %NTL_DISK%, les autres partitions restent.");
         }
+
+        s.Line("if not defined NTL_KEEP echo ATTENTION : TOUTES les donnees du disque %NTL_DISK% vont etre effacees.");
+        s.Line("set /p \"NTL_ANSWER=Tapez OUI pour effacer le disque %NTL_DISK% et deployer Windows, ou le numero d'un autre disque : \"");
+        s.Line(":ntl_answer");
+        s.Line("if not defined NTL_ANSWER goto ntl_cancelled");
+        s.Line("if defined NTL_DISK if /i \"%NTL_ANSWER%\"==\"OUI\" goto ntl_confirmed");
+        s.Line("for /f \"delims=0123456789\" %%A in (\"%NTL_ANSWER%\") do goto ntl_cancelled");
+        s.Line("set \"NTL_ASKED=%NTL_ANSWER%\"");
+        s.Line("goto ntl_check_disk");
+        s.Line(":ntl_confirmed");
+        s.Line("call :ntl_log \"Effacement du disque %NTL_DISK% confirme au clavier.\"");
+        s.Line(":ntl_wipe");
+        s.Line("set \"NTL_PART=%NTL_WORK%\\partition.txt\"");
     }
 
     /// <summary>Choix de l'image parmi <c>menu.txt</c> et <c>menu-local.txt</c> ; rien n'est demandé s'il n'y en a qu'une.</summary>
@@ -577,14 +624,27 @@ internal static class NetworkKitScripts
         s.Line(":ntl_menu_done");
     }
 
+    /// <summary>Disque du script : son numéro, ou celui que <c>disks.vbs</c> ajoute en tête de sa copie.</summary>
+    private static void AppendSelection(CmdBuilder s, KitSettings settings, string kind)
+    {
+        s.Line("rem Disposition " + kind + " du kit NTLike : le disque " + (settings.UsesDiskNumber ? ScriptText.Int(settings.DiskId) : "choisi") + " est entierement efface.");
+        if (settings.UsesDiskNumber)
+        {
+            s.Line("select disk " + ScriptText.Int(settings.DiskId));
+        }
+        else
+        {
+            s.Line("rem Le script du disque ajoute la ligne qui le selectionne.");
+        }
+    }
+
     /// <summary>Script diskpart UEFI/GPT : partition EFI (S:), MSR, Windows (W:) et, si demandé, récupération (R:).</summary>
     public static string DiskpartUefi(KitSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var s = new CmdBuilder();
         s.Line("rem " + ScriptText.ToAscii(ScriptText.GeneratedHeader()));
-        s.Line("rem Disposition UEFI/GPT du kit NTLike : le disque " + ScriptText.Int(settings.DiskId) + " est entierement efface.");
-        s.Line("select disk " + ScriptText.Int(settings.DiskId));
+        AppendSelection(s, settings, "UEFI/GPT");
         s.Line("clean");
         s.Line("convert gpt");
         s.Line("create partition efi size=" + ScriptText.Int(settings.EfiSizeMb));
@@ -601,8 +661,7 @@ internal static class NetworkKitScripts
         ArgumentNullException.ThrowIfNull(settings);
         var s = new CmdBuilder();
         s.Line("rem " + ScriptText.ToAscii(ScriptText.GeneratedHeader()));
-        s.Line("rem Disposition BIOS/MBR du kit NTLike : le disque " + ScriptText.Int(settings.DiskId) + " est entierement efface.");
-        s.Line("select disk " + ScriptText.Int(settings.DiskId));
+        AppendSelection(s, settings, "BIOS/MBR");
         s.Line("clean");
         s.Line("create partition primary size=" + ScriptText.Int(settings.SystemSizeMb));
         s.Line("format quick fs=ntfs label=\"System\"");
@@ -654,7 +713,7 @@ internal static class NetworkKitScripts
     }
 
     /// <summary>Assemble un fichier .cmd (fins de ligne CRLF).</summary>
-    private sealed class CmdBuilder
+    internal sealed class CmdBuilder
     {
         private readonly StringBuilder _builder = new();
 

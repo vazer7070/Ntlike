@@ -412,7 +412,8 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 | `autoProductKey` | `true` | Sans `productKey` : insère pour une édition de Windows Server la clé client KMS (GVLK) publiée par Microsoft, qui demande un serveur KMS pour l'activation ; une édition cliente reçoit une clé vide, pour que l'installation ne la demande pas. |
 | `editionIndex`, `editionName` | — | Édition à installer (un seul des deux ; l'index est prioritaire), désignée dans l'image **source** ; `editionName` accepte aussi le nouveau nom donné par `output.renames`. NTLike écrit l'index de l'image produite, renumérotée si `output.removeOtherEditions` supprime des éditions. |
 | `diskLayout` | `none` | Partitionnement automatique : `none`, `uefiGpt`, `uefiGptWithRecovery`, `biosMbr` ou `biosMbrWithRecovery`. |
-| `diskId`, `wipeDisk` | `0`, `true` | Disque à partitionner et effacement préalable. |
+| `targetDisk` | `number` | Disque à effacer et à partitionner : voir [Disque cible](#disque-cible). |
+| `diskId`, `wipeDisk` | `0`, `true` | Avec la règle `number` seule : numéro du disque à partitionner et effacement préalable. |
 | `efiPartitionSizeMb`, `systemPartitionSizeMb`, `recoveryPartitionSizeMb` | `300`, `500`, `1024` | Tailles (Mo) de la partition EFI (UEFI), de la partition système (BIOS) et de la partition de récupération ; reprises par le kit de déploiement réseau. |
 | `bypassHardwareRequirements` | `false` | Contourne les vérifications matérielles de Windows 11 (TPM, démarrage sécurisé, mémoire, processeur, stockage). |
 | `disableDynamicUpdate` | `false` | Désactive la mise à jour dynamique pendant l'installation. |
@@ -577,6 +578,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. Sans `createImage`, une image absente est quand même créée si la capture d'un Windows doit la remplir et qu'une inscription ou un groupe la demande. |
 | `fog.publish.activeDirectoryDefaults` | `false` | Écrit dans FOG les valeurs Active Directory de `domain`. |
 | `fog.publish.groups` | `[]` | Groupes créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins. |
+| `fog.publish.targetDisk` | `number` | Disque des hôtes de ces groupes et des postes importés d'un CSV : voir [Disque cible](#disque-cible). `number` laisse FOG choisir. |
 | `fog.publish.groupKernelArguments` | — | Arguments du noyau de FOG donnés à ces groupes. |
 | `fog.publish.groupActiveDirectory` | `false` | Donne aux hôtes de ces groupes la jonction au domaine de `domain`, faite par le client FOG. |
 | `fog.publish.userName`, `fog.publish.password` | — | Compte de l'interface web de FOG, pour ce que l'API ne permet pas : envoyer un WinPE et donner des groupes à un profil d'inscription. |
@@ -635,8 +637,9 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `network.enabled`, `network.sharePath` | `false`, `\\serveur\NTLikeDeploy$` | Kit de déploiement réseau et partage qui contient les images. |
 | `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). Sans `embedSharePassword`, le mot de passe est demandé à chaque démarrage du kit. |
 | `network.embedSharePassword` | `false` | Intègre ce mot de passe au WinPE, **en clair** : quiconque obtient le kit ou démarre un poste en PXE peut le lire. |
-| `network.diskLayout`, `network.diskId` | `uefiGpt`, `0` | Partitionnement du disque du poste (effacé), avec les dispositions et les tailles de `unattend`. |
-| `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. Avec `false`, seulement si le disque n'est pas le seul disque interne du poste : voir [Kit de déploiement réseau](#kit-de-déploiement-réseau). |
+| `network.diskLayout` | `uefiGpt` | Partitionnement du disque du poste (effacé), avec les dispositions et les tailles de `unattend`. |
+| `network.targetDisk`, `network.diskId` | `number`, `0` | Disque à effacer : voir [Disque cible](#disque-cible) ; son numéro avec la règle `number`. |
+| `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. Avec `false`, seulement si le disque à effacer n'est pas certain : voir [Kit de déploiement réseau](#kit-de-déploiement-réseau). |
 | `network.autoDetectFirmware` | `false` | Choisit GPT ou MBR d'après le mode de démarrage du poste (UEFI ou BIOS), au lieu de s'arrêter s'il ne correspond pas à `diskLayout`. |
 | `network.driversByModel`, `network.autoReboot` | `true` | Pilotes du dossier `Drivers\<Modèle>` du modèle détecté ; redémarrage à la fin. |
 | `network.kitImageSource` | `auto` | Origine du WinPE : ADK s'il est installé, sinon boot.wim du support (`auto`) ; `adk`, `mediaBootImage` ou `none` (scripts et instructions seulement). |
@@ -645,6 +648,29 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `network.useBootEx` | `false` | Écrit des fichiers de démarrage signés « Windows UEFI CA 2023 » si l'image les contient et si le micrologiciel du poste accepte ce certificat. |
 | `network.stageImage`, `network.publishToShare` | `true`, `false` | Copie l'image produite dans le contenu du partage préparé par NTLike (`Output\NetworkKit\Share`) ; copie ce contenu vers `sharePath` à la fin de la construction. |
 | `network.imageFileName`, `network.imageIndex` | `Images\install.wim`, `1` | Fichier image (relatif au partage) et index à appliquer, dans l'image **produite** (renumérotée si `output.removeOtherEditions` supprime des éditions). |
+
+### Disque cible
+
+La même règle, `targetDisk`, sert au fichier de réponses (`unattend`), au kit réseau (`deployment.network`) et à FOG
+(`deployment.fog.publish`).
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `choice` | `number` | `only` : seul disque interne, demandé s'il y en a plusieurs ; `smallest` : le plus petit ; `largest` : le plus grand ; `nvmeThenSsd` : premier NVMe, sinon premier SSD ; `number` : `diskId`. Un preset créé par NTLike commence avec `only`. |
+| `models`, `serialNumbers` | `[]` | Modèles et numéros de série acceptés, avec `*` et `?` ; un modèle sans `*` est cherché dans le nom du disque. |
+| `minSizeGb`, `maxSizeGb` | — | Tailles acceptées, en Go du fabricant. |
+| `allowUsb` | `false` | Accepte aussi un disque USB ou amovible. Le support d'installation est toujours écarté. |
+| `usedDisk` | `erase` | Si le disque a déjà des partitions : `erase` l'efface, `ask` demande, `emptyOnly` s'arrête. |
+| `keepOtherPartitions` | `false` | Sur un disque qui porte déjà Windows, ne refait que les partitions système, MSR, Windows et récupération ; les autres restent. Un disque vide est partitionné en entier. |
+
+- Les filtres retiennent des disques, puis `choice` en désigne un. Un lecteur de cartes vide ne compte pas. Deux disques à égalité,
+  une taille ou un modèle illisible : NTLike demande au lieu de choisir.
+- **Fichier de réponses** : avec `number` seul, l'installation de Windows partitionne le disque `diskId`, comme avant. Avec une autre
+  règle, un script du fichier de réponses choisit le disque, le partitionne et y applique l'image. S'il ne peut pas trancher, l'écran
+  de choix du disque s'ouvre et rien n'est effacé. Le client WDS ne sait pas lancer ce script : le disque s'y choisit sur le poste
+  (`NTL-UNATT-095`).
+- **FOG** : la règle est écrite dans la fiche de chaque hôte (`smallsize=1`, `largesize=1`, `diskselect=multi` ou disque principal) ;
+  FOG ne lit pas ces réglages sur un groupe au démarrage. Ce qu'il ne sait pas appliquer est signalé (`NTL-FOG-071`).
 
 ## Chemins et jetons
 
@@ -1015,14 +1041,14 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
   l'écrit en clair dans le WinPE, que toute machine du réseau peut télécharger (PXE, http).
 - Le disque indiqué est **entièrement effacé**, après confirmation au clavier. Désactivez `confirmBeforeWipe` seulement si
   aucun poste ne peut démarrer le kit par erreur.
-- Sans `confirmBeforeWipe`, le disque `diskId` est effacé sans question s'il est le seul disque interne du poste (ATA, SATA, SAS,
-  SCSI, RAID, NVMe, eMMC ou UFS), en ligne et accessible en écriture. Les clés USB, dont celle de démarrage, et les lecteurs vides
-  ne comptent pas. Dans les autres cas, le poste affiche ses disques et demande `OUI`.
-- Ce contrôle demande PowerShell et `WinPE-StorageWMI`, que NTLike ajoute au WinPE de l'ADK. Le boot.wim du support ne les a pas :
-  la confirmation est alors demandée sur le poste (`NTL-NET-028`). Si vous construisez le WinPE vous-même, `NetworkKit\README.md`
-  donne les commandes.
-- `X:\NTLike\deploy.log`, copié dans `C:\Windows\Logs\NTLike` du poste, liste les disques vus (numéro, modèle, taille, bus, numéro
-  de série) et le motif de la décision.
+- Sans `confirmBeforeWipe`, le disque que la règle désigne est effacé sans question. Si elle n'en désigne aucun avec certitude,
+  si le disque est en lecture seule, hors ligne, membre d'un ensemble de disques ou trop petit pour l'image, le poste affiche ses
+  disques, le motif, et l'opérateur tape le numéro du disque à effacer.
+- Lire les disques demande `WinPE-WMI`, `WinPE-Scripting` et, sans confirmation, `WinPE-StorageWMI`, que NTLike ajoute au WinPE de
+  l'ADK. Avec le boot.wim du support, le kit demande le disque sur le poste s'il ne peut pas lire ce qu'il lui faut
+  (`NTL-NET-028`, `NTL-NET-029`).
+- `X:\NTLike\deploy.log`, copié dans `C:\Windows\Logs\NTLike` du poste, liste chaque disque vu (numéro, modèle, taille, bus, numéro
+  de série), pourquoi il est écarté et lequel est choisi.
 - `diskLayout` doit correspondre au mode de démarrage des postes ; sinon le kit s'arrête sans modifier le disque, sauf avec
   `autoDetectFirmware`.
 - Si l'image a plusieurs éditions traitées, le kit demande laquelle déployer (celle d'`imageIndex` par défaut), sauf sans
@@ -1460,7 +1486,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-108` | Avertissement | Index et nom d'édition indiqués ensemble : l'index est prioritaire. |
 | `NTL-UNATT-109` | Erreur | Index d'édition inférieur à 1. |
 | `NTL-UNATT-110` | Avertissement | Disposition de disque sans effacement : le partitionnement échouera si le disque contient déjà des partitions. |
-| `NTL-UNATT-111` | Information | Le disque indiqué sera entièrement effacé, sans confirmation. |
+| `NTL-UNATT-111` | Information | Le disque indiqué, ou choisi par `targetDisk`, sera entièrement effacé, sans confirmation. |
 | `NTL-UNATT-112` | Erreur | Disposition de disque invalide : numéro de disque négatif, partition EFI ou partition système (BIOS) de moins de 100 Mo, taille de la partition de récupération nulle. |
 | `NTL-UNATT-113` | Erreur | Nom d'ordinateur (mode `fixed`) ou modèle (mode `pattern`) manquant. |
 | `NTL-UNATT-114` | Erreur | Nom d'ordinateur (ou noms prévus par le modèle : texte fixe et longueurs des jetons) de plus de 15 caractères. |
@@ -1506,6 +1532,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UNATT-154` | Erreur | Adresse ignorée invalide : adresse MAC ou préfixe de 6 à 12 chiffres hexadécimaux attendu. |
 | `NTL-UNATT-155` | Avertissement | Nom d'après l'adresse de l'hôte FOG, sans intégration FOG ou sans accès SSH pour installer le script qui la donne au poste. Sans cette adresse, le nom vient de la carte filaire intégrée ; avec `computerNameFallback: none`, l'ordinateur n'est ni renommé ni joint. |
 | `NTL-UNATT-156` | Information | Carte de référence ou nom de repli choisis sans modèle de nom : sans effet. |
+| `NTL-UNATT-180` | Erreur | Tailles de `targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
+| `NTL-UNATT-181` | Avertissement | `targetDisk.allowUsb` : un disque USB laissé sur le poste peut être effacé. |
 
 ### Domaine
 
@@ -1692,6 +1720,9 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-221` | Erreur | Méthode de démarrage sur le disque inconnue de FOG. |
 | `NTL-FOG-222` | Avertissement | Aucun menu PXE alors que le preset y ajoute ou y choisit une entrée. |
 | `NTL-FOG-223` | Erreur | Plusieurs blocs d'étoiles ou jeton MAC de Windows dans le modèle de nom FOG. |
+| `NTL-FOG-070` | Erreur | Tailles de `publish.targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
+| `NTL-FOG-071` | Avertissement | FOG n'applique pas toute la règle de `publish.targetDisk`. |
+| `NTL-FOG-072` | Information | `publish.targetDisk` sans groupe : seul l'import des postes l'emploie. |
 
 ### Démarrage réseau (PXE)
 
@@ -1760,6 +1791,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-NET-109` | Erreur | Fichier image : chemin relatif au partage attendu (`Images\install.wim`). |
 | `NTL-NET-110` | Erreur | Fichier image : extension .wim, .swm ou .esd attendue. |
 | `NTL-NET-111` | Information | Kit sans fichier de réponses : les postes s'arrêteront sur les écrans de l'OOBE. |
-| `NTL-NET-112` | Information | Le kit efface entièrement le disque indiqué du poste cible (après confirmation au clavier, sauf si `confirmBeforeWipe` est désactivé). |
+| `NTL-NET-112` | Information | Le kit efface entièrement un disque du poste cible (après confirmation au clavier, sauf si `confirmBeforeWipe` est désactivé). |
 | `NTL-NET-113` | Erreur | Compte du partage, disposition de clavier, composant WinPE ou taille de partition (EFI et système : 100 Mo au moins) refusé par le kit. |
 | `NTL-NET-114` | Avertissement | Partition de récupération de moins de 500 Mo : Windows RE n'y tiendra sans doute pas. |
+| `NTL-NET-115` | Erreur | Tailles de `targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
+| `NTL-NET-116` | Avertissement | `targetDisk.allowUsb` : un disque USB laissé sur le poste peut être effacé. |

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Presets;
@@ -119,6 +120,86 @@ public sealed class FogPublisherLiveTests(ITestOutputHelper output) : IDisposabl
             }
 
             await CleanAsync(client, name, settings);
+        }
+    }
+
+    /// <summary>La règle du disque arrive jusqu'à la ligne de démarrage que FOG donne à FOS pour ce poste, par publication puis par import.</summary>
+    [LiveFogFact]
+    public async Task TargetDisk_ReachesTheBootLineOfTheHost()
+    {
+        var name = Unique();
+        using var client = await FogApiClient.CreateAsync(Options);
+        var settings = await client.ListSettingsAsync();
+        var preset = new Preset { Name = name };
+        var publish = preset.Deployment.Fog.Publish;
+        publish.Groups.Add(name + "-salle");
+        publish.TargetDisk = new TargetDiskOptions { Choice = TargetDiskChoice.Smallest };
+        var hosts = new List<int>();
+        try
+        {
+            Assert.False((await RunAsync(client, preset, apply: true)).HasFailures);
+            var group = await client.FindGroupByNameAsync(name + "-salle");
+            var mac = RandomMac();
+            var hostName = name.ToUpperInvariant();
+            var host = await client.RegisterHostAsync(new FogHostRegistration { Name = hostName, Macs = [mac], Groups = [group!.Id!.Value] });
+            hosts.Add(host.Id!.Value);
+            await client.JoinAsync(FogClasses.Host, hosts, new JsonObject { ["kernelArgs"] = "acpi=off largesize=1" });
+
+            Assert.False((await RunAsync(client, preset, apply: true)).HasFailures);
+            Assert.Equal("acpi=off smallsize=1", (await client.GetHostAsync(hosts[0]))!.KernelArgs);
+            Assert.False((await RunAsync(client, preset, apply: true)).HasChanges);
+            var image = await client.FindImageByNameAsync(name);
+            await client.UpdateAsync(FogClasses.Image, image!.Id!.Value, new FogImage { IsEnabled = true });
+            await client.LaunchTaskAsync(FogTaskTarget.Host(hosts[0]), new FogTaskOptions { TaskTypeId = FogTaskTypes.Deploy, Wake = false });
+            var line = await BootLineAsync(mac);
+            Assert.Contains("smallsize=1", line, StringComparison.Ordinal);
+            Assert.Contains("acpi=off", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("largesize=1", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("fdrive=", line, StringComparison.Ordinal);
+
+            // « Seulement s'il n'y en a qu'un » : la question de FOG, posée seulement au poste qui a plusieurs disques.
+            publish.TargetDisk.Choice = TargetDiskChoice.Only;
+            publish.GroupKernelArguments = "ntlike=groupe";
+            Assert.False((await RunAsync(client, preset, apply: true)).HasFailures);
+            line = await BootLineAsync(mac);
+            Assert.Contains("diskselect=multi", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("smallsize", line, StringComparison.Ordinal);
+
+            // FOG 1.8.1 ne transmet pas aux postes les arguments de leur groupe : d'où une écriture hôte par hôte.
+            Assert.Equal("ntlike=groupe", (await client.FindGroupByNameAsync(name + "-salle"))!.KernelArgs);
+            Assert.DoesNotContain("ntlike=groupe", line, StringComparison.Ordinal);
+
+            // L'import d'un CSV remplace la règle de ce poste par un disque précis.
+            var csv = FogHostCsv.Parse($"nom;mac;disque\n{hostName};{mac};S64DNF0R912345,ZN1A2B3C\n");
+            var rows = await FogHostImporter.CheckAsync(client, csv, new FogHostImportOptions { Mapping = csv.SuggestMapping(), UpdateExisting = true });
+            Assert.Null(Assert.Single(await FogHostImporter.ApplyAsync(client, rows)).Error);
+            line = await BootLineAsync(mac);
+            Assert.Contains("fdrive=S64DNF0R912345,ZN1A2B3C", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("diskselect", line, StringComparison.Ordinal);
+
+            // Le disque précis reste quand la règle ne nomme pas de disque.
+            await RunAsync(client, preset, apply: true);
+            Assert.Equal("S64DNF0R912345,ZN1A2B3C", (await client.GetHostAsync(hosts[0]))!.KernelDevice);
+        }
+        finally
+        {
+            foreach (var id in hosts)
+            {
+                await client.CancelTasksAsync(FogTaskTarget.Host(id));
+                await client.DeleteHostAsync(id);
+            }
+
+            await CleanAsync(client, name, settings);
+        }
+
+        async Task<string> BootLineAsync(string mac)
+        {
+            using var http = new HttpClient();
+            using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["mac"] = mac, ["mac0"] = mac, ["arch"] = "x86_64", ["platform"] = "efi" });
+            using var answer = await http.PostAsync(new Uri(Variable("HTTP_URL").TrimEnd('/') + "/service/ipxe/boot.php"), form);
+            var script = await answer.Content.ReadAsStringAsync();
+            output.WriteLine(script);
+            return script.Split('\n').FirstOrDefault(l => l.StartsWith("kernel", StringComparison.Ordinal)) ?? string.Empty;
         }
     }
 

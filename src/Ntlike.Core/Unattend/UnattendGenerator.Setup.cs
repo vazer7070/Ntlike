@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Ntlike.Core.Deployment.Disks;
+using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -14,9 +16,15 @@ public sealed partial class UnattendGenerator
     {
         var options = s.Options;
         AddInternationalWinPE(s);
-        AddDriverPaths(s);
+        var driverPaths = AddDriverPaths(s);
 
         s.DiskLayout = UnattendDiskLayout.Resolve(options, s.Issues, s.TargetBuild);
+        if (s.DiskLayout is not null && !options.TargetDisk.IsNumberOnly)
+        {
+            s.DiskLayout = null;
+            s.SetupDisk = SetupDisk(s, driverPaths);
+        }
+
         var generated = new List<UnattendCommand>();
         if (options.BypassHardwareRequirements)
         {
@@ -35,6 +43,12 @@ public sealed partial class UnattendGenerator
             "unattend.winPECommands",
             s.Request.ExtraWinPECommands ?? [],
             "contributions.winPECommands");
+
+        // La règle passe en dernier : elle installe Windows et redémarre.
+        if (s.SetupDisk is not null)
+        {
+            commands = [.. commands, .. SetupDiskScript.Commands.Select((c, i) => new NormalizedCommand(commands.Count + i + 1, c.CommandLine, c.Description, false, null))];
+        }
 
         var setup = s.Component(WindowsPEPass, "Microsoft-Windows-Setup");
         setup.Add(RunSynchronous(commands));
@@ -55,6 +69,33 @@ public sealed partial class UnattendGenerator
             OwnerElement(s, "FullName"),
             OrganizationElement(s, "Organization"),
             MediaProductKey(s)));
+    }
+
+    /// <summary>Installation sur le disque choisi par la règle ; null si un fragment décrit déjà les partitions.</summary>
+    private static SetupDiskSettings? SetupDisk(GenerationState s, IReadOnlyList<string> driverPaths)
+    {
+        var options = s.Options;
+        if ((options.Fragments ?? []).Any(f => f is { Enabled: true, Pass: UnattendPass.WindowsPE, Xml: { } xml } && xml.Contains("DiskConfiguration", StringComparison.Ordinal)))
+        {
+            s.Issues.Warn(
+                UnattendIssueCodes.DiskRuleReplacedByFragment,
+                "Les partitions du réglage avancé remplacent la règle du disque.",
+                "unattend.targetDisk");
+            return null;
+        }
+
+        var edition = s.EditionSelection;
+        var recovery = options.DiskLayout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
+        var first = options.DiskLayout is DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery ? options.EfiPartitionSizeMb : options.SystemPartitionSizeMb;
+        return new SetupDiskSettings
+        {
+            Partitions = KitSettings.ForPartitions(options.DiskLayout, options.EfiPartitionSizeMb, options.RecoveryPartitionSizeMb, options.SystemPartitionSizeMb, options.DiskId, options.TargetDisk),
+            RequiredGb = TargetDiskScript.RequiredGb(s.Request.TargetImage?.SizeBytes, first, recovery ? options.RecoveryPartitionSizeMb : 0),
+            ImageIndex = edition is { Key: "/IMAGE/INDEX" } index && int.TryParse(index.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null,
+            ImageName = edition is { Key: "/IMAGE/NAME" } name ? name.Value : null,
+            InputLocale = s.Locale.InputLocale,
+            DriverPaths = driverPaths,
+        };
     }
 
     private static void AddWdsWindowsPE(GenerationState s)
@@ -80,6 +121,16 @@ public sealed partial class UnattendGenerator
             detail: "Le mode « mains libres » le rétablit, mais tout poste du réseau peut alors lire le fichier et ses identifiants.");
 
         s.DiskLayout = UnattendDiskLayout.Resolve(options, s.Issues, s.TargetBuild);
+        if (s.DiskLayout is not null && !options.TargetDisk.IsNumberOnly)
+        {
+            s.DiskLayout = null;
+            s.Issues.Warn(
+                UnattendIssueCodes.WdsDiskRule,
+                "Le client WDS n'applique pas la règle du disque : il sera choisi sur le poste.",
+                "unattend.targetDisk",
+                detail: "Le client WDS ne connaît que des numéros de disque. Le kit réseau, lui, applique la règle.");
+        }
+
         if (s.DiskLayout?.Partitions.Any(p => p.TypeId == UnattendDiskLayout.RecoveryGptTypeId) == true)
         {
             s.Issues.Info(
@@ -231,7 +282,7 @@ public sealed partial class UnattendGenerator
             locale.UserLocale is null ? null : Text("UserLocale", locale.UserLocale));
     }
 
-    private static void AddDriverPaths(GenerationState s)
+    private static IReadOnlyList<string> AddDriverPaths(GenerationState s)
     {
         var paths = new List<string>();
         var configured = s.Options.WinPEDriverPaths ?? [];
@@ -263,7 +314,7 @@ public sealed partial class UnattendGenerator
 
         if (paths.Count == 0)
         {
-            return;
+            return paths;
         }
 
         var driverPaths = El("DriverPaths");
@@ -273,6 +324,7 @@ public sealed partial class UnattendGenerator
         }
 
         s.Component(WindowsPEPass, "Microsoft-Windows-PnpCustomizationsWinPE").Add(driverPaths);
+        return paths;
     }
 
     private static XElement? ImageInstall(GenerationState s)
