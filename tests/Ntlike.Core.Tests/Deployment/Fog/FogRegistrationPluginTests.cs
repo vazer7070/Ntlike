@@ -349,6 +349,50 @@ public sealed class FogRegistrationPluginTests : IDisposable
         Assert.Equal("1", _server.Setting("FOG_PLUGINSYS_ENABLED"));
     }
 
+    /// <summary>L'extension sert à un autre preset : retirer une ancienne règle de celui-ci n'est qu'un ménage.</summary>
+    [Fact]
+    public async Task An_unavailable_ssh_password_does_not_stop_a_preset_without_the_plugin()
+    {
+        _server.Add("plugin", new JsonObject { ["name"] = "ntlike", ["state"] = "1", ["installed"] = "1" });
+        var preset = WithoutPlugin();
+        using var client = _server.Client();
+        using var publisher = new FogPublisher(client, preset, new FogPublishInputs { Build = 26200 }, openShell: _ => throw new SecretResolutionException("Saisie impossible."));
+        var problems = new List<string>();
+        await publisher.CheckAsync(problems.Add, _ => { });
+        Assert.Empty(problems);
+
+        var item = (await publisher.PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Plugin);
+        Assert.Equal(FogPublishOutcome.Skipped, item.Outcome);
+        Assert.Contains("Saisie impossible", Assert.Single(item.Warnings), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_ssh_password_typed_for_a_build_also_serves_to_remove_the_rule(bool isTyped)
+    {
+        var preset = WithoutPlugin();
+        preset.Deployment.Fog.Ssh.Password = SecretValue.PromptAtBuild();
+        var context = Deploy.Global(preset, secrets: new SecretResolver(prompt: isTyped ? _ => "tapé" : null));
+
+        var secrets = FogResolvedSecrets.Collect(context, []);
+
+        Assert.Empty(context.Issues);
+        Assert.Equal(isTyped ? 1 : 0, secrets.Used.Count(s => s.Path == "deployment.fog.ssh.password"));
+        if (isTyped)
+        {
+            Assert.Equal("tapé", secrets.Resolve(preset.Deployment.Fog.Ssh.Password, "SSH"));
+        }
+    }
+
+    private static Preset WithoutPlugin()
+    {
+        var preset = Preset();
+        preset.Deployment.Fog.Registration.Plugin.Enabled = false;
+        preset.Deployment.Fog.Registration.NameMask = "MAC";
+        return preset;
+    }
+
     private string Php(string code)
     {
         var file = _temp.Combine("run.php");

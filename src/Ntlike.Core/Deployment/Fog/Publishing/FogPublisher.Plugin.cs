@@ -1,6 +1,7 @@
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
 
@@ -79,14 +80,27 @@ public sealed partial class FogPublisher
         private async Task RetirePluginAsync(Draft draft)
         {
             var slug = Fog.Registration.Slug.Trim();
-            if (await ServerAsync().ConfigureAwait(false) is not { } server
-                || !(await server.ReadAsync(cancellationToken).ConfigureAwait(false)).ContainsKey($"config/rules/{slug}.php"))
+            var isGone = false;
+            try
             {
+                if (await ServerAsync().ConfigureAwait(false) is not { } server
+                    || !(await server.ReadAsync(cancellationToken).ConfigureAwait(false)).ContainsKey($"config/rules/{slug}.php"))
+                {
+                    return;
+                }
+
+                isGone = apply && await server.RemoveAsync(slug, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is SecretResolutionException or FogServerShellException)
+            {
+                // Ce preset ne se sert pas de l'extension : le reste de la publication n'en dépend pas.
+                draft.Skipped = true;
+                draft.Warnings.Add($"la règle {slug} est peut-être encore sur le serveur. {ex.Message}");
                 return;
             }
 
             draft.Changes.Add(RemovedRule(slug));
-            if (apply && await server.RemoveAsync(slug, cancellationToken).ConfigureAwait(false))
+            if (isGone)
             {
                 await FogPluginServer.DeactivateAsync(Client, cancellationToken).ConfigureAwait(false);
             }
