@@ -558,6 +558,87 @@ function Test-NtlLink {
     return [bool]($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and @('Junction', 'SymbolicLink') -contains $Item.LinkType
 }
 
+# Clés « Services » de chaque ControlSet d'une ruche SYSTEM chargée.
+function Get-NtlServiceRoots {
+    param([string]$System)
+    [Ntlike.Offline.Registry]::SubKeys($System) | Where-Object { $_ -match '^ControlSet\d{3}$' } | ForEach-Object { $System + '\' + $_ + '\Services' }
+}
+
+# Services des fonctions protégées et ceux dont ils dépendent, de proche en proche : nom, puis fonctions à qui il est nécessaire.
+function Get-NtlNeededServices {
+    param([string[]]$Roots, [object[]]$Protected)
+    $needed = @{}
+    $queue = New-Object System.Collections.Queue
+    $names = @($Roots | ForEach-Object { [Ntlike.Offline.Registry]::SubKeys($_) } | Sort-Object -Unique)
+    foreach ($entry in $Protected) {
+        foreach ($name in $names) {
+            if (@(Select-NtlPattern -Patterns @($entry['Pattern']) -Names @($name)).Count -gt 0) {
+                $queue.Enqueue(@($entry['Purpose'], $name))
+            }
+        }
+    }
+    while ($queue.Count -gt 0) {
+        $purpose, $name = $queue.Dequeue()
+        if (@($needed[$name]) -contains $purpose) {
+            continue
+        }
+        $needed[$name] = @($needed[$name] | Where-Object { $_ }) + $purpose
+        foreach ($root in $Roots) {
+            foreach ($other in @([Ntlike.Offline.Registry]::Read($root + '\' + $name, 'DependOnService'))) {
+                if ($other) {
+                    $queue.Enqueue(@($purpose, [string]$other))
+                }
+            }
+        }
+    }
+    return $needed
+}
+
+# Fichiers d'un service, relatifs à la racine de l'image : son pilote, ou son programme et sa bibliothèque.
+function Get-NtlServiceFiles {
+    param([string]$Root, [string]$Name)
+    $key = $Root + '\' + $Name
+    $type = [Ntlike.Offline.Registry]::Read($key, 'Type')
+    if ($null -eq $type) {
+        return
+    }
+    $commands = @([string][Ntlike.Offline.Registry]::Read($key, 'ImagePath'))
+    if ($type -band 11) {
+        if (-not $commands[0]) {
+            return 'Windows\System32\drivers\' + $Name + '.sys'
+        }
+    }
+    else {
+        $commands += [string][Ntlike.Offline.Registry]::Read($key, 'ServiceDll')
+        $commands += [string][Ntlike.Offline.Registry]::Read($key + '\Parameters', 'ServiceDll')
+    }
+    foreach ($command in $commands) {
+        $path = $command.Trim()
+        if ($path -match '^"([^"]*)"') {
+            $path = $Matches[1]
+        }
+        elseif ($path -match '^(.*?\.(exe|com|cmd|bat|dll|sys))(\s|$)') {
+            $path = $Matches[1]
+        }
+        $path = $path -replace '^\\[\\?]\?\\', ''
+        $path = $path -replace '^(%SystemRoot%|%windir%|\\SystemRoot)\\', 'Windows\'
+        $path = $path -replace '^%(ProgramFiles|ProgramW6432)%\\', 'Program Files\'
+        $path = $path -replace '^%CommonProgramFiles%\\', 'Program Files\Common Files\'
+        $path = $path -replace '^%(ProgramFiles\(x86\))%\\', 'Program Files (x86)\'
+        $path = $path -replace '^%(CommonProgramFiles\(x86\))%\\', 'Program Files (x86)\Common Files\'
+        $path = $path -replace '^%(ProgramData|ALLUSERSPROFILE)%\\', 'ProgramData\'
+        $path = ($path -replace '^([a-z]:|%SystemDrive%)', '').Trim('\')
+        $path = $path -replace '^(Windows\\)?system32\\', 'Windows\System32\'
+        if (-not $path -or $path -match '[%:]' -or @($path -split '\\') -contains '..') {
+            continue
+        }
+        if ($path -notmatch '\\') {
+            $path = 'Windows\System32\' + $path
+        }
+        $path
+    }
+}
+
 # Supprime un fichier ou un dossier de l'image, sans suivre les liens ; $false s'il n'existe pas.
 function Remove-NtlItem {
     param([string]$Path)

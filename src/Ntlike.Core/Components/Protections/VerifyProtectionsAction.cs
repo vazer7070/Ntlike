@@ -26,6 +26,9 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
     /// <summary>Retraits du preset que les protections empêchent.</summary>
     public IReadOnlyList<KeptRemoval> Kept { get; init; } = [];
 
+    /// <summary>Retraits que le preset fait encore : ce qu'un service protégé en garde n'est connu que dans l'image.</summary>
+    public RequestedRemovals? Requested { get; init; }
+
     public override string Summary => ReadsSource ? "Contenu d'origine des fonctions protégées" : "Fonctions protégées comparées à l'image d'origine";
 
     public override IReadOnlyList<string> Details => [PlanningSupport.FormatList(Selected.Select(f => f.Name), 10)];
@@ -43,7 +46,7 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
     /// <summary>L'image n'est que lue.</summary>
     public override bool CanRepeat => true;
 
-    public override IEnumerable<string?> Definition => [.. base.Definition, .. Functions, .. Kept.Select(k => $"{k.Function.Id} {k.List} {k.Name}")];
+    public override IEnumerable<string?> Definition => [.. base.Definition, .. Functions, .. Kept.Select(k => $"{k.Function.Id} {k.List} {k.Name}"), .. Requested?.Services ?? [], .. Requested?.Paths ?? []];
 
     private IReadOnlyList<ProtectedFunction> Selected => ProtectionCatalog.Default.Resolve(Functions);
 
@@ -105,9 +108,10 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
     {
         ArgumentNullException.ThrowIfNull(files);
         var functions = Selected;
-        var content = await ProtectedImageContent.ReadAsync(
-            functions, inventory ?? new OfflineImageInventory(files), dism, LocalPathFileSystem.PathForThisComputer(MountDirectory), cancellationToken).ConfigureAwait(false);
         var source = ProtectionReport.SourceFileFor(Layout, Index);
+        var before = ReadsSource ? null : ProtectionReport.ReadJson<ProtectedImageContent>(files, source);
+        var content = await ProtectedImageContent.ReadAsync(
+            functions, inventory ?? new OfflineImageInventory(files), dism, LocalPathFileSystem.PathForThisComputer(MountDirectory), cancellationToken, before).ConfigureAwait(false);
         if (ReadsSource)
         {
             files.CreateDirectory(Layout.TempDirectory);
@@ -115,7 +119,7 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
             return null;
         }
 
-        var report = content.Compare(functions, ProtectionReport.ReadJson<ProtectedImageContent>(files, source), Kept) with { Index = Index, Edition = Edition };
+        var report = content.Compare(functions, before, Kept, Requested) with { Index = Index, Edition = Edition };
         files.CreateDirectory(Layout.LogDirectory);
         ProtectionReport.WriteJson(files, ProtectionReport.FileFor(Layout, Index), report);
         if (files.FileExists(source))
@@ -185,6 +189,7 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
                         ReadsSource = kept is null,
                         Edition = target.Name,
                         Kept = kept ?? [],
+                        Requested = kept is null ? null : RequestedRemovals.Of(context.Preset),
                     },
                 ],
             },

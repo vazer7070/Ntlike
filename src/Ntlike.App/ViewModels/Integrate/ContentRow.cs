@@ -83,6 +83,9 @@ public sealed partial class ContentRow : ObservableObject
     /// <summary>Risque du retrait, à signaler même si rien n'est coché ; null sinon.</summary>
     internal string? Risk { get; init; }
 
+    /// <summary>Vrai si le preset demande ce retrait, mais qu'une fonction protégée ou le niveau l'écarte.</summary>
+    internal bool IsOverruled { get; set; }
+
     internal ContentListViewModel? Owner { get; set; }
 
     // ----- Groupe -----

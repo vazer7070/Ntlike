@@ -463,6 +463,38 @@ public class DriversViewModelTests
         Assert.Single(host.Dialogs.Messages);
     });
 
+    /// <summary>Un pilote qu'une fonction protégée ou le niveau garde n'est ni « À retirer », ni compté ; sa case annule la demande.</summary>
+    [Fact]
+    public void DriversLeftByAProtectionOrALevelAreNotAnnouncedAsRemoved() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        host.Inventory.Drivers.AddRange(InboxDrivers());
+        var preset = new Preset { Components = { Protect = ["printing"] } };
+        preset.Drivers.RemoveInboxDrivers.AddRange(["prnms*.inf", "bth.inf"]);
+        host.Session.LoadPreset(preset, null);
+        host.WithMountedImage();
+        var page = Page(host);
+        await page.OnActivatedAsync();
+        ContentRow Printer() => page.Inbox.List.Find("prnms003.inf")!;
+        ContentRow Bluetooth() => page.Inbox.List.Find("bth.inf")!;
+        Assert.Equal((RowChoice.Kept, "Conservé pour l'impression"), (Printer().Choice, Printer().ChoiceText));
+        Assert.Equal("À retirer", Bluetooth().ChoiceText);
+        Assert.EndsWith(", 1 à retirer", page.Inbox.Summary, StringComparison.Ordinal);
+
+        // Le niveau et les protections se règlent sur une autre page.
+        preset.Components.Protect.Clear();
+        preset.Components.Level = RemovalLevel.Native;
+        await page.OnActivatedAsync();
+        Assert.Equal((RowChoice.None, "Exclu : natif"), (Printer().Choice, Printer().ChoiceText));
+        Assert.DoesNotContain("à retirer", page.Inbox.Summary, StringComparison.Ordinal);
+
+        Bluetooth().IsRemoved = true;
+        Assert.Equal(["prnms*.inf"], preset.Drivers.RemoveInboxDrivers);
+        preset.Components.Level = RemovalLevel.Unlimited;
+        await page.OnActivatedAsync();
+        Assert.Equal("À retirer", Printer().ChoiceText);
+    });
+
     private static List<ImageDriverInfo> InboxDrivers() =>
     [
         new("prnms003.inf") { ClassName = "Printer", Provider = "Microsoft", Version = "10.0.26100.1", SizeBytes = 3 * 1024 * 1024 },

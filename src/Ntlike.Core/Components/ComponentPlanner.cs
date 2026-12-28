@@ -6,6 +6,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -110,7 +111,7 @@ public static class ComponentPlanner
     internal static IEnumerable<PlanStep> RemoveReturned(PlanContext context)
     {
         var (packages, capabilities) = UpdatePlanner.RequestedPackages(context);
-        return Again(
+        var again = Again(
             context,
             "returned-remove",
             "Retrait de ce que les ajouts ont ramené",
@@ -120,7 +121,15 @@ public static class ComponentPlanner
                 RemovePackagesAction => packages,
                 RemoveCapabilitiesAction => capabilities,
                 _ => [],
-            });
+            }).ToList();
+
+        // Les paquets que les mises à jour ont remis sont de nouveau masqués : DISM refuserait de les retirer.
+        const string Id = "returned-unhide";
+        const string Title = "Paquets revenus rendus supprimables";
+        var patterns = again.SelectMany(s => s.Actions).OfType<RemovePackagesAction>().SelectMany(a => a.Patterns).ToList();
+        return RegistryPlanner.UnhidePackages(context, Id, Title)
+            .Concat(new[] { SystemContentPlanner.UnhideMatchingPackages(context, patterns, Id, Title) }.OfType<PlanStep>())
+            .Concat(again);
     }
 
     private static IEnumerable<PlanStep> Again(
@@ -395,12 +404,14 @@ public static class ComponentPlanner
                 "Winre.wim est supprimé après son traitement : désactivez ce traitement pour gagner du temps.");
         }
 
+        // Seule l'image nomme les fichiers des services protégés : le script les cherche avant de retirer quoi que ce soit.
+        var services = SystemScripts.Protected(context, RemovalList.Services).Value as IReadOnlyList<string> ?? [];
         var actions = new List<PlanAction>();
         var patterns = new List<string>();
         foreach (var check in accepted)
         {
             var relative = check.RelativePath!;
-            if (check.HasWildcard || kept.Any(k => ProtectedPaths.Overlap(relative, k)))
+            if (services.Count > 0 || check.HasWildcard || kept.Any(k => ProtectedPaths.Overlap(relative, k)))
             {
                 patterns.Add(relative);
                 continue;
@@ -418,20 +429,27 @@ public static class ComponentPlanner
         if (patterns.Count > 0)
         {
             // En premier : ce qu'un motif désigne peut être dans un dossier supprimé en entier.
-            actions.Insert(0, new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep))), SystemScripts.Protected(context, RemovalList.Paths)))
+            actions.Insert(0, new PowerShellAction(SystemScripts.Build(
+                context,
+                "Paths.ps1",
+                ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep))),
+                SystemScripts.Protected(context, RemovalList.Paths),
+                ("services", services),
+                ("system", SystemScripts.HiveName(OfflineHiveKind.System, null))))
             {
                 Description = $"Supprime de l'image : {PlanningSupport.FormatList(patterns, 10)}",
             });
         }
 
-        return new PlanStep
-        {
-            Id = context.StepId(late ? "paths-remove-late" : "paths-remove"),
-            Title = $"Suppression de fichiers et dossiers de l'image ({Count(accepted.Count, "chemin")})",
-            Phase = late ? PlanPhase.Cleanup : PlanPhase.RemoveComponents,
-            TargetLabel = target.Label,
-            Actions = actions,
-        };
+        return RegistryPlanner.BuildHiveStep(
+            context,
+            target,
+            late ? "paths-remove-late" : "paths-remove",
+            $"Suppression de fichiers et dossiers de l'image ({Count(accepted.Count, "chemin")})",
+            late ? PlanPhase.Cleanup : PlanPhase.RemoveComponents,
+            services.Count > 0 ? [OfflineHiveKind.System] : [],
+            actions,
+            scope: null);
     }
 
     /// <summary>Vrai si la suppression vise Winre.wim (ou un dossier qui le contient).</summary>

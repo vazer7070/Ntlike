@@ -6,6 +6,7 @@ using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using static Ntlike.App.Tests.ViewModels.Remove.RemoveTestImage;
 
 namespace Ntlike.App.Tests.ViewModels.Remove;
@@ -169,6 +170,65 @@ public class ProtectionPageTests
     });
 
     [Fact]
+    public void Natif_ne_montre_ni_les_valeurs_ni_les_services_desactives_d_un_ensemble_ampute() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        RegistryOperation[] values = [new() { Kind = RegistryOperationKind.SetValue, Key = @"HKLM\SOFTWARE\Contoso", Name = "Mode", Data = "1" }];
+        image.Host.Get<RemovalCatalogs>().Bundles = new BundleCatalog(
+        [
+            new RemovalBundle { Id = "lot", Name = "Lot", RemoveAppx = [Store], RemovePaths = [@"Windows\Contoso"], DisableServices = ["Spooler"], Registry = [.. values] },
+            new RemovalBundle { Id = "applis", Name = "Applis", RemoveAppx = [Store], DisableServices = ["Fax"], Registry = [.. values] },
+        ]);
+        var page = await OpenAsync(image);
+        page.Level = RemovalLevel.Native;
+        foreach (var bundle in page.AllRows.Where(r => r.IsBundle))
+        {
+            bundle.IsExpanded = true;
+        }
+
+        Assert.Equal(["Application"], page.AllRows.Single(r => r.IsBundle && r.Name == "Lot").Parts.Select(p => p.Type));
+        Assert.Equal(3, page.AllRows.Single(r => r.IsBundle && r.Name == "Applis").Parts.Count);
+    });
+
+    /// <summary>Un ensemble dont rien ne part n'est pas compté, ni la taille de ses fichiers.</summary>
+    [Fact]
+    public void Un_ensemble_laisse_en_place_n_est_pas_compte() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        image.Host.Get<RemovalCatalogs>().Bundles = new BundleCatalog(
+        [
+            new RemovalBundle { Id = "fichiers", Name = "Fichiers", RemovePaths = [@"Windows\Web", @"Windows\WinSxS\Backup"], DisableServices = ["Fax"] },
+            new RemovalBundle { Id = "maj", Name = "Mises à jour", RemoveServices = ["wuauserv"], RemoveTasks = [@"\Microsoft\Windows\WindowsUpdate\*"], Registry = [new() { Kind = RegistryOperationKind.SetValue, Key = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", Name = "NoAutoUpdate", Data = "1" }] },
+        ]);
+        image.Inventory.AddFile(@"Windows\Web\a.jpg", 10).AddFile(@"Windows\WinSxS\Backup\b", 1000);
+        image.Session.Preset.Components.RemoveBundles.AddRange(["fichiers", "maj"]);
+        var page = await OpenAsync(image);
+        var files = page.AllRows.Single(r => r.IsBundle && r.Name == "Fichiers");
+        var updates = page.AllRows.Single(r => r.IsBundle && r.Name == "Mises à jour");
+        Assert.Equal((RemovalState.Removed, RemovalState.Removed, 1010L), (files.State, updates.State, page.RemovedSize));
+
+        page.Level = RemovalLevel.KeepUpdates;
+        Assert.Equal((RemovalState.Partial, 10L), (files.State, page.RemovedSize));
+        Assert.Equal((RemovalState.None, "Exclu : mises à jour conservées"), (updates.State, updates.Choice));
+        Assert.StartsWith("1 ensemble, ", page.Summary, StringComparison.Ordinal);
+        updates.IsExpanded = true;
+        Assert.All(updates.Parts, p => Assert.Equal("Exclu : mises à jour conservées", p.Note));
+
+        page.Level = RemovalLevel.Native;
+        Assert.Equal((RemovalState.None, "Exclu : natif"), (files.State, files.Choice));
+        Assert.Equal("0 élément retiré", page.Summary);
+        Assert.Null(page.RemovedSize);
+
+        page.Level = RemovalLevel.Unlimited;
+        page.Protections.Rows.Single(r => r.Id == "windows-update").IsProtected = true;
+        Assert.Equal((RemovalState.Kept, "Conservé pour Windows Update"), (updates.State, updates.Choice));
+
+        // La case annule la demande.
+        updates.IsRemoved = true;
+        Assert.Equal(["fichiers"], image.Session.Preset.Components.RemoveBundles);
+    });
+
+    [Fact]
     public void Un_niveau_masque_ce_qu_il_exclut_et_compte_les_retraits_ecartes() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
@@ -176,19 +236,22 @@ public class ProtectionPageTests
         page.Selection = [Row(page, PrintDialog), Row(page, "Microsoft-Windows-StepsRecorder-Package"), Row(page, Recorder)];
         page.RemoveCommand.Execute(null);
         image.Session.Preset.Components.TrimComponentStore = true;
+        image.Session.Preset.Components.CleanApps = true;
         Assert.Null(page.LevelNote);
+        Assert.True(page.AllowsOldApps);
 
         page.SelectedTab = page.Tabs.Single(t => t.Group == ComponentGroup.Package);
         page.Level = RemovalLevel.Native;
         Assert.Equal(RemovalLevel.Native, image.Session.Preset.Components.Level);
-        Assert.Equal("3 retraits dépassent ce niveau : ils ne sont pas faits.", page.LevelNote);
+        Assert.Equal("4 retraits dépassent ce niveau : ils ne sont pas faits.", page.LevelNote);
+        Assert.False(page.AllowsOldApps);
         Assert.DoesNotContain(page.Tabs, t => t.Group is ComponentGroup.Package or ComponentGroup.SystemApp);
         Assert.Contains(page.Tabs, t => t.Group == ComponentGroup.Capability);
         Assert.Null(page.SelectedTab.Group);
         Assert.False(page.AllowsPackages);
         Assert.DoesNotContain(page.Rows, r => r.Group is ComponentGroup.Package or ComponentGroup.SystemApp);
         Assert.Equal("1 élément retiré", page.Summary);
-        Assert.Equal(3, EffectiveRemovals.Of(image.Session.Preset).Excluded.Count);
+        Assert.Equal(4, EffectiveRemovals.Of(image.Session.Preset).Excluded.Count);
 
         page.Level = RemovalLevel.KeepUpdates;
         Assert.Contains(page.Tabs, t => t.Group == ComponentGroup.SystemApp);
@@ -218,6 +281,36 @@ public class ProtectionPageTests
         Assert.False(page.RemoveCommand.CanExecute(null));
         Assert.False(fax.IsRemoved);
         Assert.Equal("Exclu : natif", fax.Choice);
+    });
+
+    /// <summary>Un service, ou son fichier, dont dépend un service protégé n'est pas annoncé comme retiré.</summary>
+    [Fact]
+    public void Ce_dont_depend_un_service_protege_est_montre_conserve() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        var services = image.Inventory.Services;
+        services[services.FindIndex(s => s.Name == "RpcSs")] = new ImageServiceInfo("RpcSs") { Dependencies = ["Chaine"] };
+        services.Add(new ImageServiceInfo("Chaine") { ServiceDll = @"%SystemRoot%\system32\chaine.dll" });
+        image.Inventory.Dependencies = new ImageDependencyFacts { Services = services };
+        image.Inventory.AddFile(@"Windows\System32\chaine.dll", 5).AddFile(@"Windows\System32\autre.dll", 5);
+        image.Session.Preset.Services.Remove.AddRange(["Chaine", "Fax"]);
+        image.Session.Preset.Components.RemovePaths.AddRange([@"Windows\System32\chaine.dll", @"Windows\System32\autre.dll"]);
+        image.Session.Preset.Components.Protect.Add("printing");
+
+        var page = await OpenServicesAsync(image);
+        Assert.Equal("Conservé pour l'impression", page.AllRows.Single(r => r.Name == "Chaine").Choice);
+        Assert.True(page.AllRows.Single(r => r.Name == "Fax").IsRemoved);
+
+        var files = image.Host.Get<FilesViewModel>();
+        await files.OnActivatedAsync();
+        foreach (var folder in new[] { "Windows", @"Windows\System32" })
+        {
+            files.Explorer.Rows.Single(r => r.Path == folder).IsExpanded = true;
+            await files.Explorer.Loading;
+        }
+
+        Assert.Equal(RemovalState.Kept, files.Explorer.Rows.Single(r => r.Name == "chaine.dll").State);
+        Assert.Equal(RemovalState.Removed, files.Explorer.Rows.Single(r => r.Name == "autre.dll").State);
     });
 
     [Fact]

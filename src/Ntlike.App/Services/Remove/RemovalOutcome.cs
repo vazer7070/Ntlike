@@ -12,20 +12,25 @@ namespace Ntlike.App.Services.Remove;
 public sealed class RemovalOutcome
 {
     private readonly Dictionary<RemovalList, RemovalRules> _rules = [];
+    private readonly Dictionary<RemovalList, HashSet<string>> _patterns = [];
     private readonly Dictionary<DependencyItem, bool> _removed = [];
     private readonly RemovalLevel _level;
     private readonly bool _isGuarded;
     private Func<DependencyItem, bool>? _isRemoved;
 
-    public RemovalOutcome(Preset preset, BundleCatalog bundles)
+    /// <param name="services">Services de l'image montée, ou null.</param>
+    public RemovalOutcome(Preset preset, BundleCatalog bundles, ServiceNeeds? services = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        Removals = EffectiveRemovals.Of(preset, bundles);
+        Removals = EffectiveRemovals.Of(preset, bundles, services: services);
         _level = preset.Components.Level;
         _isGuarded = Removals.Functions.Count > 0 || _level != RemovalLevel.Unlimited;
     }
 
     public EffectiveRemovals Removals { get; }
+
+    /// <summary>« Exclu : natif ».</summary>
+    public string Excluded => $"Exclu : {EffectiveRemovals.LabelOf(_level).ToLowerInvariant()}";
 
     /// <summary>Vrai si le preset retire l'élément, ou désactive le service.</summary>
     public bool IsRemoved(DependencyItem item)
@@ -44,7 +49,9 @@ public sealed class RemovalOutcome
     public bool CanRemove(DependencyItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return item.List is { } list && EffectiveRemovals.Allows(_level, list) && ReasonFor(list, p => RemovalListEditor.Unit(item.Name).Matches(p)) is null;
+        return item.List is { } list && EffectiveRemovals.Allows(_level, list)
+            && !EffectiveRemovals.PatternsOf(Removals.Preset, list).Any(p => RemovalListEditor.Unit(item.Name).Matches(p.Pattern))
+            && ReasonFor(list, p => RemovalListEditor.Unit(item.Name).Matches(p)) is null;
     }
 
     /// <summary>Sort d'une ligne dont <paramref name="asked"/> est le sort demandé.</summary>
@@ -63,13 +70,52 @@ public sealed class RemovalOutcome
 
     /// <summary>Raison pour laquelle un service désactivé par un ensemble ne l'est pas, ou null.</summary>
     public string? KeptService(string name) =>
-        Removals.Kept.FirstOrDefault(k => k.List == RemovalList.Services && string.Equals(k.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) is { } kept ? For(kept.Function) : null;
+        Removals.Kept.FirstOrDefault(k => k.List == RemovalList.Services && string.Equals(k.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) is { } kept ? For(kept.Function)
+        : Removals.Excluded.Any(e => e.List == RemovalList.Services && string.Equals(e.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) ? Excluded
+        : null;
+
+    /// <summary>Raison pour laquelle un élément d'un ensemble reste, en entier ou en partie, ou null.</summary>
+    public string? ReasonOf(BundleLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        if (!_isGuarded)
+        {
+            return null;
+        }
+
+        if (line.Value is { } value)
+        {
+            return Removals.Functions.FirstOrDefault(f => f.Needs(value)) is { } function ? For(function)
+                : Removals.Excluded.Any(e => e.List is null && e.Name == line.Text) ? Excluded
+                : null;
+        }
+
+        return line.IsDisabledService ? KeptService(line.Text) : line.Removal is { } list ? KeptPattern(list, line.Text) : null;
+    }
+
+    /// <summary>Vrai si rien de l'élément d'un ensemble n'est fait, sans que l'utilisateur l'ait conservé.</summary>
+    public bool IsLeft(BundleLine line) =>
+        ReasonOf(line) is not null && !(line.Removal is { } list && PatternsOf(list).Contains(line.Text));
 
     /// <summary>Raison pour laquelle un motif d'un ensemble n'est pas suivi en entier, ou null.</summary>
-    public string? KeptPattern(RemovalList list, string pattern) =>
-        Removals.Kept.FirstOrDefault(k => k.List == list && string.Equals(k.Removal.TrimStart('\\'), pattern.Trim().TrimStart('\\'), StringComparison.OrdinalIgnoreCase)) is { } kept
-            ? For(kept.Function)
+    private string? KeptPattern(RemovalList list, string pattern)
+    {
+        return Removals.Kept.FirstOrDefault(k => k.List == list && IsSame(k.Removal)) is { } kept ? For(kept.Function)
+            : Removals.Excluded.Any(e => e.List == list && IsSame(e.Removal)) ? Excluded
             : null;
+
+        bool IsSame(string? removal) => string.Equals(removal?.TrimStart('\\'), pattern.Trim().TrimStart('\\'), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private HashSet<string> PatternsOf(RemovalList list)
+    {
+        if (!_patterns.TryGetValue(list, out var patterns))
+        {
+            _patterns.Add(list, patterns = new HashSet<string>(RemovalPatterns.Normalize(RemovalLists.Of(Removals.Preset, list)), StringComparer.OrdinalIgnoreCase));
+        }
+
+        return patterns;
+    }
 
     /// <summary>Raison pour laquelle une option (<see cref="EffectiveRemovals.TrimOption"/>…) n'est pas suivie, ou null.</summary>
     public string? KeptOption(string option) => Removals.Kept.FirstOrDefault(k => k.Removal == option) is { } kept ? For(kept.Function) : null;
@@ -97,7 +143,7 @@ public sealed class RemovalOutcome
         var reason = ReasonFor(list, matches);
         return state == RemovalState.Partial
             ? asked with { State = state, Reason = reason }
-            : new RemovalVerdict(reason is null ? RemovalState.None : RemovalState.Kept, asked.Pattern, asked.Bundle, reason ?? $"Exclu : {EffectiveRemovals.LabelOf(_level).ToLowerInvariant()}");
+            : new RemovalVerdict(reason is null ? RemovalState.None : RemovalState.Kept, asked.Pattern, asked.Bundle, reason ?? Excluded);
     }
 
     private string? ReasonFor(RemovalList list, Func<string, bool> matches) =>

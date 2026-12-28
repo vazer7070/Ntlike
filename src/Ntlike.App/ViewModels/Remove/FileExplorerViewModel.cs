@@ -4,6 +4,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -34,6 +35,7 @@ public sealed partial class FileExplorerViewModel : ObservableObject, IFileOwner
     private CancellationTokenSource _reading = new();
     private int _readings;
     private bool _isStale = true;
+    private ServiceNeeds? _services;
 
     /// <param name="copies">Copies du preset, complétées par les ajouts faits ici.</param>
     /// <param name="changed">Appelé après chaque modification des retraits.</param>
@@ -120,6 +122,33 @@ public sealed partial class FileExplorerViewModel : ObservableObject, IFileOwner
         }
 
         await Loading;
+        await LoadServicesAsync(_reading.Token);
+    }
+
+    /// <summary>Services de l'image, dont une fonction protégée garde les fichiers.</summary>
+    private async Task LoadServicesAsync(CancellationToken cancellationToken)
+    {
+        var options = _session.Preset.Components;
+        if (_services is not null || _session.Mounted is not { } image || (options.Protect.Count == 0 && options.Level == RemovalLevel.Unlimited))
+        {
+            return;
+        }
+
+        try
+        {
+            var dependencies = await _session.Contents.GetDependenciesAsync(image, cancellationToken: cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _services = dependencies.Services;
+            Refresh();
+        }
+        catch (OperationCanceledException)
+        {
+            // La page est quittée.
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Error ??= $"Services de l'image illisibles : {ex.Message}";
+        }
     }
 
     /// <summary>L'image a changé : ce qui a été lu est oublié.</summary>
@@ -128,6 +157,7 @@ public sealed partial class FileExplorerViewModel : ObservableObject, IFileOwner
         Cancel();
         _folders.Clear();
         _rows.Clear();
+        _services = null;
         _isStale = true;
         Error = null;
         Refresh();
@@ -151,7 +181,7 @@ public sealed partial class FileExplorerViewModel : ObservableObject, IFileOwner
         var bundles = BundlePaths;
         Rows.ReplaceAll(_session.IsMounted ? Visible(string.Empty, 0) : []);
         var rules = new RemovalRules(own, bundles);
-        var outcome = new RemovalOutcome(_session.Preset, _catalogs.Bundles);
+        var outcome = new RemovalOutcome(_session.Preset, _catalogs.Bundles, _services);
         foreach (var row in Rows)
         {
             row.SetVerdict(outcome.Apply(PathRemovals.Evaluate(row.Path, rules), row.Path));

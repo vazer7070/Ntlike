@@ -75,7 +75,7 @@ internal sealed class ImageDependenciesCommand(IAnsiConsole console, ErrorConsol
         var graph = DependencyGraph.From(facts);
         if (preset is not null)
         {
-            WriteBroken(graph.Broken(DependencyGraph.RemovedBy(EffectiveRemovals.Of(preset))), settings.Json);
+            WriteBroken(graph.Broken(DependencyGraph.RemovedBy(EffectiveRemovals.Of(preset, services: new ServiceNeeds(facts.Services)))), settings.Json);
             return ExitCodes.Success;
         }
 

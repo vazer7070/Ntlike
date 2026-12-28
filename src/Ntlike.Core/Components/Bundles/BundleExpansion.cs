@@ -50,14 +50,49 @@ public static class BundleExpansion
     }
 
     /// <summary>
-    /// Valeurs de registre des ensembles demandés, à écrire avant tout ce que le preset écrit lui-même, sauf celles qui
-    /// toucheraient une fonction protégée.
+    /// Valeurs de registre des ensembles demandés, à écrire avant tout ce que le preset écrit lui-même, sauf celles que le niveau
+    /// laisse de côté et celles qui toucheraient une fonction protégée.
     /// </summary>
     public static IReadOnlyList<RegistryOperation> RegistryOperations(Preset preset, BundleCatalog? catalog = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
         var functions = ProtectionCatalog.Default.Resolve(preset.Components?.Protect);
-        return DistinctOperations(Resolve(preset.Components?.RemoveBundles, catalog)).Where(o => !functions.Any(f => f.Needs(o))).ToList();
+        return SplitRegistry(preset, catalog, null).Written.Where(o => !functions.Any(f => f.Needs(o))).ToList();
+    }
+
+    /// <summary>
+    /// Valeurs de registre des ensembles demandés, réparties selon le niveau. Celles d'un ensemble que le niveau ampute
+    /// (<see cref="IsCut"/>) ne sont pas écrites : elles bloqueraient ce qui reste.
+    /// </summary>
+    internal static (IReadOnlyList<RegistryOperation> Written, IReadOnlyList<RegistryOperation> Excluded) SplitRegistry(
+        Preset preset, BundleCatalog? catalog, ProtectionCatalog? protections)
+    {
+        var level = preset.Components?.Level ?? RemovalLevel.Unlimited;
+        var bundles = Resolve(preset.Components?.RemoveBundles, catalog);
+        var functions = EffectiveRemovals.FunctionsOf(level, protections);
+        var written = DistinctOperations(bundles.Where(b => !IsCut(b, level))).Where(o => !functions.Any(f => f.Needs(o))).ToList();
+        var keys = written.Select(Identity).ToHashSet();
+        return (written, DistinctOperations(bundles).Where(o => !keys.Contains(Identity(o))).ToList());
+    }
+
+    /// <summary>Nom d'une valeur de registre d'un ensemble, dans les messages et les pages.</summary>
+    public static string NameOf(RegistryOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        return operation.Kind is RegistryOperationKind.DeleteKey or RegistryOperationKind.CreateKey
+            ? operation.Key
+            : $"{operation.Key} : {(string.IsNullOrEmpty(operation.Name) ? "(par défaut)" : operation.Name)}";
+    }
+
+    /// <summary>
+    /// Vrai si le niveau « Natif » laisse en place une partie de l'ensemble. À « Mises à jour conservées », seuls des paquets
+    /// restent : ses fichiers et ses services partent, ses valeurs de registre avec eux.
+    /// </summary>
+    public static bool IsCut(RemovalBundle bundle, RemovalLevel level)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        return level == RemovalLevel.Native
+            && RemovalLists.All.Any(l => !EffectiveRemovals.Allows(level, l) && RemovalLists.Of(bundle, l).Any(p => !RemovalPatterns.IsKeep(p)));
     }
 
     /// <summary>
@@ -135,8 +170,11 @@ public static class BundleExpansion
 
     private static List<RegistryOperation> DistinctOperations(IEnumerable<RemovalBundle> bundles) =>
         bundles.SelectMany(b => b.Registry)
-            .DistinctBy(o => (o.Kind, o.Key.ToUpperInvariant(), o.Name?.ToUpperInvariant(), o.Type, o.Data))
+            .DistinctBy(Identity)
             .ToList();
+
+    private static object Identity(RegistryOperation operation) =>
+        (operation.Kind, operation.Key.ToUpperInvariant(), operation.Name?.ToUpperInvariant(), operation.Type, operation.Data);
 
     private static void AddMissing(List<string> target, IEnumerable<string> items)
     {

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
@@ -12,12 +13,38 @@ namespace Ntlike.Core.Components.Protections;
 /// <param name="Active">Faux pour un service désactivé, une capacité ou une fonctionnalité non installée.</param>
 public sealed record ProtectedItem(RemovalList List, string Key, string Name, bool Active);
 
+/// <summary>Services et chemins retirés par un preset, protections et niveau appliqués (motifs, <c>!</c> compris).</summary>
+public sealed record RequestedRemovals(IReadOnlyList<string> Services, IReadOnlyList<string> Paths)
+{
+    /// <summary>Retraits que rien n'empêche d'après le catalogue seul.</summary>
+    public static RequestedRemovals Of(Preset preset) =>
+        new(RemovalPatterns.Normalize(RemovalLists.Of(preset, RemovalList.Services)), RemovalPatterns.Normalize(RemovalLists.Of(preset, RemovalList.Paths)));
+
+    /// <summary>Vrai pour un élément que ces retraits désignent.</summary>
+    internal Func<ProtectedItem, bool> Matcher()
+    {
+        var services = RemovalPatterns.Parse(Services);
+        var paths = RemovalPatterns.Parse(Paths);
+        var removed = paths.Remove.Select(Relative).ToList();
+        var kept = paths.Keep.Select(Relative).ToList();
+        return item => item.List switch
+        {
+            RemovalList.Services => services.Match(item.Name) is not null,
+            RemovalList.Paths => removed.Exists(p => ProtectedPaths.IsInside(item.Name, p))
+                && !kept.Exists(p => ProtectedPaths.IsInside(item.Name, p) || ProtectedPaths.IsInside(p, item.Name)),
+            _ => false,
+        };
+
+        static string Relative(string path) => ImagePathGuard.Check(path).RelativePath ?? path;
+    }
+}
+
 /// <summary>Ce qu'une image contient des fonctions protégées, lu dans ses ruches, ses dossiers et par DISM.</summary>
-public sealed record ProtectedImageContent
+public sealed partial record ProtectedImageContent
 {
     private static readonly RemovalList[] Lists =
     [
-        RemovalList.Appx, RemovalList.SystemApps, RemovalList.Capabilities, RemovalList.Features, RemovalList.Packages, RemovalList.Paths, RemovalList.Tasks, RemovalList.Services,
+        RemovalList.Appx, RemovalList.SystemApps, RemovalList.Capabilities, RemovalList.Features, RemovalList.Packages, RemovalList.Services, RemovalList.Paths, RemovalList.Tasks,
         RemovalList.InboxDrivers,
     ];
 
@@ -27,18 +54,27 @@ public sealed record ProtectedImageContent
     /// <summary>Listes illisibles dans cette image.</summary>
     public IReadOnlyList<RemovalList> Unread { get; init; } = [];
 
-    /// <summary>Lit une image montée. Sans <paramref name="dism"/>, applications, capacités et fonctionnalités ne sont pas lues.</summary>
+    /// <summary>
+    /// Lit une image montée. Sans <paramref name="dism"/>, applications, capacités et fonctionnalités ne sont pas lues. Les services
+    /// et les fichiers de <paramref name="source"/> sont cherchés même si ce qui menait à eux n'est plus là.
+    /// </summary>
     public static async Task<ProtectedImageContent> ReadAsync(
-        IReadOnlyList<ProtectedFunction> functions, IImageInventory inventory, IDismService? dism, string imageRoot, CancellationToken cancellationToken)
+        IReadOnlyList<ProtectedFunction> functions,
+        IImageInventory inventory,
+        IDismService? dism,
+        string imageRoot,
+        CancellationToken cancellationToken,
+        ProtectedImageContent? source = null)
     {
         ArgumentNullException.ThrowIfNull(functions);
         ArgumentNullException.ThrowIfNull(inventory);
         var items = functions.ToDictionary(f => f.Id, _ => new List<ProtectedItem>(), StringComparer.OrdinalIgnoreCase);
         var unread = new List<RemovalList>();
         var image = DismImageRef.Offline(imageRoot);
+        var serviceFiles = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var list in Lists)
         {
-            var concerned = functions.Where(f => f.Of(list).Count > 0 || (list == RemovalList.Paths && f.Folders.Count > 0)).ToList();
+            var concerned = functions.Where(f => f.Of(list).Count > 0 || (list == RemovalList.Paths && f.Folders.Count + f.Services.Count > 0)).ToList();
             if (concerned.Count == 0)
             {
                 continue;
@@ -102,30 +138,19 @@ public sealed record ProtectedImageContent
                 .Select(d => (new ProtectedItem(list, d.InfName, d.InfName, true), new string?[] { d.InfName })),
         };
 
+        IEnumerable<ProtectedItem> Origin(ProtectedFunction function, RemovalList list) =>
+            source?.Functions.GetValueOrDefault(function.Id)?.Where(i => i.List == list) ?? [];
+
         // Un service protégé emporte ceux dont il dépend, comme lors des retraits.
         void AddServices(List<ProtectedFunction> concerned, IReadOnlyList<ImageServiceInfo> services)
         {
-            var byName = services.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
+            var needs = new ServiceNeeds(services);
             foreach (var function in concerned)
             {
-                var pending = new Queue<ImageServiceInfo>(services.Where(s => function.Needs(RemovalList.Services, s.Name)));
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                while (pending.TryDequeue(out var service))
-                {
-                    if (!seen.Add(service.Name))
-                    {
-                        continue;
-                    }
-
-                    items[function.Id].Add(new ProtectedItem(RemovalList.Services, service.Name, service.Name, service.StartMode != ServiceStartMode.Disabled));
-                    foreach (var dependency in service.Dependencies)
-                    {
-                        if (byName.TryGetValue(dependency, out var next))
-                        {
-                            pending.Enqueue(next);
-                        }
-                    }
-                }
+                // Un service d'origine reste compté même si celui qui en dépendait n'est plus là.
+                var needed = needs.Of(function).UnionBy(services.IntersectBy(Origin(function, RemovalList.Services).Select(i => i.Name), s => s.Name, StringComparer.OrdinalIgnoreCase), s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                items[function.Id].AddRange(needed.Select(s => new ProtectedItem(RemovalList.Services, s.Name, s.Name, s.StartMode != ServiceStartMode.Disabled)));
+                serviceFiles[function.Id] = needed.SelectMany(ServiceNeeds.FilesOf).ToList();
             }
         }
 
@@ -134,7 +159,8 @@ public sealed record ProtectedImageContent
             var folders = new Dictionary<string, IReadOnlyList<ImageFileInfo>>(StringComparer.OrdinalIgnoreCase);
             foreach (var function in concerned)
             {
-                foreach (var path in function.Paths.Concat(function.Folders))
+                var paths = function.Paths.Concat(function.Folders).Concat(serviceFiles.GetValueOrDefault(function.Id) ?? []).Concat(Origin(function, RemovalList.Paths).Select(i => i.Name));
+                foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var separator = path.LastIndexOf('\\');
                     var parent = separator < 0 ? string.Empty : path[..separator];
@@ -165,10 +191,16 @@ public sealed record ProtectedImageContent
     /// <param name="functions">Fonctions protégées.</param>
     /// <param name="source">Contenu lu avant les retraits, ou null.</param>
     /// <param name="kept">Retraits du preset non faits (<see cref="EffectiveRemovals.Kept"/>).</param>
-    public ProtectionReport Compare(IReadOnlyList<ProtectedFunction> functions, ProtectedImageContent? source, IReadOnlyList<KeptRemoval>? kept = null)
+    /// <param name="requested">
+    /// Services et chemins que le preset retire encore : ce qui reste d'eux est conservé parce qu'un service de la fonction en a besoin,
+    /// ce que seule l'image dit.
+    /// </param>
+    public ProtectionReport Compare(
+        IReadOnlyList<ProtectedFunction> functions, ProtectedImageContent? source, IReadOnlyList<KeptRemoval>? kept = null, RequestedRemovals? requested = null)
     {
         ArgumentNullException.ThrowIfNull(functions);
         var unread = Unread.Union(source?.Unread ?? []).ToList();
+        var isRequested = requested?.Matcher() ?? (_ => false);
         return new ProtectionReport
         {
             Unread = unread,
@@ -187,7 +219,8 @@ public sealed record ProtectedImageContent
                     ItemCount = now.Count(i => i.Active),
                     Missing = missing,
                     NotInstalled = now.Where(i => !i.Active && i.List is (RemovalList.Capabilities or RemovalList.Features) && !missing.Exists(m => m.Name == i.Name)).Select(i => i.Name).ToList(),
-                    Kept = (kept ?? []).Where(k => k.Function.Id == function.Id && IsPresent(k, now)).Select(k => k.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                    Kept = (kept ?? []).Where(k => k.Function.Id == function.Id && IsPresent(k, now)).Select(k => k.Name)
+                        .Concat(now.Where(isRequested).Select(i => i.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                 };
             }).ToList(),
         };
@@ -205,10 +238,16 @@ public sealed record ProtectedImageContent
             ? ProtectedPaths.IsInside(kept.Removal, i.Name) || ProtectedPaths.IsInside(i.Name, kept.Removal)
             : Wildcard.IsMatch(i.Name, kept.Removal) || Wildcard.IsMatch(i.Name, kept.Name + "*")));
 
-    /// <summary><c>nom~jeton~architecture~langue~version</c> sans la version.</summary>
+    /// <summary>
+    /// <c>nom~jeton~architecture~langue~version</c> sans la version, ni le numéro que la pile de maintenance porte dans son nom
+    /// (<c>Package_for_ServicingStack_5074</c>) : chaque mise à jour la remplace par une autre.
+    /// </summary>
     private static string WithoutVersion(string identity)
     {
         var separator = identity.LastIndexOf('~');
-        return separator < 0 ? identity : identity[..separator];
+        return ServicingStackNumber().Replace(separator < 0 ? identity : identity[..separator], string.Empty);
     }
+
+    [GeneratedRegex(@"(?<=^Package_for_ServicingStack)_\d+(?=~|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ServicingStackNumber();
 }

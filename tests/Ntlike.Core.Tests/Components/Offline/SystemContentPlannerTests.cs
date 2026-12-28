@@ -293,6 +293,22 @@ public class SystemContentPlannerTests
         Assert.Contains("Accès refusé", lines[1].Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>Au niveau « Natif », rien n'est retiré en dehors de DISM : seule la fusion des fichiers identiques reste.</summary>
+    [Fact]
+    public void OldApps_StayAtLevelNative()
+    {
+        var preset = new Preset { Components = { CleanApps = true, Level = RemovalLevel.Native } };
+        var effective = EffectiveRemovals.Of(preset);
+
+        Assert.Equal(EffectiveRemovals.OldAppsOption, Assert.Single(effective.Excluded).Name);
+        Assert.Contains("appx-optimize", Assert.Single(SystemContentPlanner.CleanApps(TestContexts.Create(effective.Preset))).Id, StringComparison.Ordinal);
+
+        preset.Components.Level = RemovalLevel.KeepUpdates;
+        effective = EffectiveRemovals.Of(preset);
+        Assert.Empty(effective.Excluded);
+        Assert.Equal(2, SystemContentPlanner.CleanApps(TestContexts.Create(effective.Preset)).Count());
+    }
+
     /// <summary>La version d'un ensemble (.msixbundle) et celle de son paquet principal diffèrent : seul le manifeste les relie.</summary>
     [Fact]
     public void OldApps_LeaveOnlyWhatNothingUses()
@@ -402,6 +418,36 @@ public class SystemContentPlannerTests
     }
 
     [Fact]
+    public void KeepUpdates_KeepsTheServicesOfWindowsUpdateAndTheirChain()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        const string services = @"NTLIKE_SYSTEM\ControlSet001\Services\";
+        foreach (var name in new[] { "wuauserv", "RpcSs", "DcomLaunch", "LanmanWorkstation" })
+        {
+            image.AddNumber(services + name, "Type", 32);
+        }
+
+        image.AddList(services + "wuauserv", "DependOnService", "rpcss");
+        image.AddList(services + "RpcSs", "DependOnService", "DcomLaunch");
+
+        var result = image.Run(ProtectedStep(p =>
+        {
+            p.Components.Level = RemovalLevel.KeepUpdates;
+            p.Services.Remove = ["*"];
+        }, "services-remove"));
+
+        Assert.Equal(
+            ["DcomLaunch", "RpcSs", "wuauserv"],
+            result.Registry.Where(l => l.StartsWith(services, StringComparison.Ordinal) && !l.Contains('\t')).Select(l => l[services.Length..]));
+        Assert.Contains("Conservé pour Windows Update : ", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ProtectedTasks_AreNamedInTheOutput()
     {
         if (!OfflineImageHarness.Available)
@@ -442,6 +488,86 @@ public class SystemContentPlannerTests
         Assert.Contains(@"Windows\System32\spool\drivers\x64\a.dll", result.Files);
         Assert.DoesNotContain(@"Windows\System32\speech", result.Files);
         Assert.Contains(@"Conservé pour l'impression : Windows\System32\spool.", result.Output.Replace('/', '\\'), StringComparison.Ordinal);
+    }
+
+    /// <summary>Le programme, la bibliothèque et le pilote d'un service protégé, et de ceux dont il dépend, restent.</summary>
+    [Fact]
+    public void ProtectedPaths_KeepTheFilesOfTheProtectedServices()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        const string services = @"NTLIKE_SYSTEM\ControlSet001\Services\";
+        image.AddNumber(services + "Spooler", "Type", 272);
+        image.AddText(services + "Spooler", "ImagePath", @"%SystemRoot%\System32\spoolsv.exe");
+        image.AddList(services + "Spooler", "DependOnService", "RPCSS", "http", "Agent");
+        image.AddNumber(services + "RpcSs", "Type", 32);
+        image.AddText(services + "RpcSs", "ImagePath", @"%SystemRoot%\System32\svchost.exe -k rpcss -p");
+        image.AddText(services + @"RpcSs\Parameters", "ServiceDll", @"%SystemRoot%\System32\rpcss.dll");
+        image.AddNumber(services + "HTTP", "Type", 1);
+        image.AddText(services + "HTTP", "ImagePath", @"system32\drivers\HTTP.sys");
+        image.AddList(services + "HTTP", "DependOnService", "msquic", "Autre");
+        image.AddNumber(services + "msquic", "Type", 1);
+        image.AddNumber(services + "Autre", "Type", 1);
+        image.AddText(services + "Autre", "ImagePath", @"\SystemRoot\System32\drivers\autre.sys");
+        image.AddNumber(services + "Agent", "Type", 16);
+        image.AddText(services + "Agent", "ImagePath", "\"C:\\Program Files\\Contoso\\agent.exe\" /service");
+        image.AddNumber(services + "Fax", "Type", 16);
+        image.AddText(services + "Fax", "ImagePath", @"%systemroot%\System32\fxssvc.exe");
+        string[] needed =
+        [
+            @"Program Files\Contoso\agent.exe", @"Windows\System32\drivers\HTTP.sys", @"Windows\System32\drivers\autre.sys", @"Windows\System32\drivers\msquic.sys",
+            @"Windows\System32\rpcss.dll", @"Windows\System32\svchost.exe",
+        ];
+        string[] others = [@"Program Files\Contoso\aide.txt", @"Windows\System32\drivers\usb.sys", @"Windows\System32\fxssvc.exe"];
+        Array.ForEach([.. needed, .. others], f => image.AddFile(f));
+        var step = ProtectedStep(
+            p =>
+            {
+                p.Components.Protect = ["printing"];
+                p.Components.RemovePaths = [@"Program Files\Contoso", @"Windows\System32\drivers", @"Windows\System32\rpcss.dll", @"Windows\System32\svchost.exe", @"Windows\System32\fxssvc.exe"];
+            },
+            "paths-remove");
+
+        var result = image.Run(step);
+
+        Assert.All(needed, f => Assert.Contains(f, result.Files));
+        Assert.All(others, f => Assert.DoesNotContain(f, result.Files));
+        var kept = Assert.Single(result.Output.Replace('/', '\\').Split('\n'), l => l.Contains("Conservé pour l'impression : ", StringComparison.Ordinal));
+        Assert.All(needed, f => Assert.Contains(f, kept, StringComparison.Ordinal));
+        Assert.Equal((2, 1), (step.Actions.Count, step.Finally.Count));
+    }
+
+    /// <summary>Le niveau « Mises à jour conservées » garde de même les fichiers de Windows Update.</summary>
+    [Fact]
+    public void KeepUpdates_KeepsTheFilesOfTheServicesOfWindowsUpdate()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        const string services = @"NTLIKE_SYSTEM\ControlSet001\Services\";
+        image.AddNumber(services + "wuauserv", "Type", 32);
+        image.AddList(services + "wuauserv", "DependOnService", "rpcss");
+        image.AddNumber(services + "RpcSs", "Type", 32);
+        image.AddText(services + @"RpcSs\Parameters", "ServiceDll", @"%SystemRoot%\System32\rpcss.dll");
+        image.AddFile(@"Windows\System32\rpcss.dll");
+
+        var result = image.Run(ProtectedStep(
+            p =>
+            {
+                p.Components.Level = RemovalLevel.KeepUpdates;
+                p.Components.RemovePaths = [@"Windows\System32\rpcss.dll"];
+            },
+            "paths-remove"));
+
+        Assert.Contains(@"Windows\System32\rpcss.dll", result.Files);
+        Assert.Contains("Conservé pour Windows Update : ", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

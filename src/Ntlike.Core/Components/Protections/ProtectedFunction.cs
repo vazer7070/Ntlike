@@ -83,8 +83,9 @@ public sealed class ProtectedFunction : CatalogEntry
             : Of(list).Any(p => names.Any(n => Utilities.Wildcard.IsMatch(n, p)));
 
     /// <summary>Vrai si l'opération de registre d'un ensemble toucherait la fonction.</summary>
-    internal bool Needs(Core.Registry.RegistryOperation operation)
+    public bool Needs(Core.Registry.RegistryOperation operation)
     {
+        ArgumentNullException.ThrowIfNull(operation);
         foreach (var item in Registry)
         {
             var separator = item.IndexOf('|', StringComparison.Ordinal);
@@ -103,6 +104,15 @@ public sealed class ProtectedFunction : CatalogEntry
         return false;
     }
 
+    /// <summary>Copie à laquelle s'ajoutent des services et des fichiers.</summary>
+    internal ProtectedFunction With(IEnumerable<string> services, IEnumerable<string> paths)
+    {
+        var copy = (ProtectedFunction)MemberwiseClone();
+        copy.Services = [.. Services, .. services];
+        copy.Paths = [.. Paths, .. paths];
+        return copy;
+    }
+
     private static bool IsWithin(string key, string parent) =>
         key.Equals(parent, StringComparison.OrdinalIgnoreCase) || key.StartsWith(parent + "\\", StringComparison.OrdinalIgnoreCase);
 }
@@ -110,8 +120,11 @@ public sealed class ProtectedFunction : CatalogEntry
 /// <summary>Catalogue des fonctions protégeables (<c>protections.json</c>).</summary>
 public sealed class ProtectionCatalog
 {
-    /// <summary>Fonction dont a besoin <see cref="Presets.RemovalLevel.KeepUpdates"/>.</summary>
+    /// <summary>Fonction que garde <see cref="Presets.RemovalLevel.KeepUpdates"/>.</summary>
     public const string Servicing = "servicing";
+
+    /// <summary>Autre fonction que garde <see cref="Presets.RemovalLevel.KeepUpdates"/>.</summary>
+    public const string WindowsUpdate = "windows-update";
 
     private static readonly Lazy<ProtectionCatalog> Embedded = new(() => new ProtectionCatalog(EmbeddedCatalog.Load<ProtectionFile>("protections.json").Entries));
 

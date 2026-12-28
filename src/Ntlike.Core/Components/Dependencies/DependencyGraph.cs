@@ -272,25 +272,10 @@ public sealed class DependencyGraph
 
             // svchost.exe héberge la bibliothèque : seule celle-ci distingue le service.
             var program = service.IsDriver ? null : service.ServiceDll ?? service.ImagePath;
-            foreach (var file in (program is null ? [] : DependencyFactsReader.FilesOf(program)).Concat(DriverFile(service)))
+            foreach (var file in (program is null ? [] : DependencyFactsReader.FilesOf(program)).Concat(service.IsDriver && ServiceNeeds.DriverFile(service) is { } driver ? [driver] : []))
             {
                 Link(item, [Item(DependencyKind.File, file, present: true)], service.IsDriver ? "ImagePath" : "programme du service");
             }
-        }
-    }
-
-    /// <summary>Fichier d'un pilote : <c>system32\drivers\x.sys</c>, <c>\SystemRoot\…</c>, ou <c>System32\drivers\&lt;nom&gt;.sys</c> par défaut.</summary>
-    private static IEnumerable<string> DriverFile(ImageServiceInfo service)
-    {
-        if (!service.IsDriver)
-        {
-            yield break;
-        }
-
-        var path = service.ImagePath is { Length: > 0 } image ? IndirectStringResolver.ToImagePath(image) : $@"Windows\System32\drivers\{service.Name}.sys";
-        if (path is not null)
-        {
-            yield return path.StartsWith(@"system32\", StringComparison.OrdinalIgnoreCase) ? @"Windows\" + path : path;
         }
     }
 

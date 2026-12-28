@@ -49,7 +49,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     private readonly ComponentRowFactory _factory;
     private readonly IReadOnlyList<ComponentTab> _allTabs;
     private readonly LatestTask _loading = new();
-    private readonly Dictionary<string, long> _bundleFileSizes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _pathSizes = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<ComponentRow> _allRows = [];
     private BundleCatalog? _loadedBundles;
     private RemovalOutcome _outcome;
@@ -214,6 +214,9 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     /// <summary>Faux si le niveau garde le magasin de composants et ses paquets.</summary>
     public bool AllowsPackages => EffectiveRemovals.Allows(Level, RemovalList.Packages);
 
+    /// <summary>Faux au niveau « Natif » : les anciennes versions d'applications ne sont pas retirées.</summary>
+    public bool AllowsOldApps => EffectiveRemovals.AllowsOldApps(Level);
+
     private ComponentOptions Options => Session.Preset.Components;
 
     private int? Build => (Session.Mounted?.Info ?? Session.SelectedEdition)?.Build;
@@ -321,10 +324,10 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     }
 
     IReadOnlyList<BundlePart> IComponentOwner.DescribeBundle(RemovalBundle bundle) =>
-        LinesOf(bundle).Where(l => l.Removal is not { } list || EffectiveRemovals.Allows(Level, list)).Select(l => new BundlePart(this, l)).ToList();
+        LinesOf(bundle).Where(l => IsAllowed(bundle, l)).Select(l => new BundlePart(this, l)).ToList();
 
     string? IComponentOwner.NoteOf(BundleLine line) =>
-        line.Removal is { } list ? _outcome.KeptPattern(list, line.Text) : line.Type.StartsWith("Service", StringComparison.Ordinal) ? _outcome.KeptService(line.Text) : null;
+        _outcome.ReasonOf(line);
 
     partial void OnSelectedTabChanged(ComponentTab? oldValue, ComponentTab newValue)
     {
@@ -500,7 +503,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     private void BuildRows(ImageComponents? contents)
     {
         _loadedBundles = _catalogs.Bundles;
-        _bundleFileSizes.Clear();
+        _pathSizes.Clear();
         _dependencies = ImageDependencies.Catalog;
         _items = [];
         _subject = [];
@@ -539,14 +542,12 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
 
         foreach (var bundle in _catalogs.Bundles.Entries)
         {
-            long total = 0;
             foreach (var path in bundle.RemovePaths.Where(p => !RemovalPatterns.IsKeep(p)))
             {
-                total += await _paths.MeasureAsync(image.MountDirectory, path, cancellationToken) ?? 0;
+                var size = await _paths.MeasureAsync(image.MountDirectory, path, cancellationToken) ?? 0;
+                cancellationToken.ThrowIfCancellationRequested();
+                _pathSizes[path.Trim()] = size;
             }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            _bundleFileSizes[bundle.Id] = total;
         }
 
         MeasureBundles();
@@ -575,8 +576,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         }
 
         MeasureBundles();
-        UpdateSummary();
-        RefreshLinks();
+        RefreshChoices();
         if (DependencyGraph.ParseSearch(SearchText) is not null)
         {
             ApplyFilter();
@@ -641,7 +641,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
                 ComponentGroups.ListOf(Session.Preset, group.Key), group.Select(r => r.Target).ToList(), universe, RemovalCatalogs.PatternsOf(active, b => ComponentGroups.ListOf(b, group.Key)));
         }
 
-        DependencyEdits.Keep(Session.Preset, causes, p => new RemovalOutcome(p, _catalogs.Bundles).IsRemoved);
+        DependencyEdits.Keep(Session.Preset, causes, p => OutcomeOf(p).IsRemoved);
         Changed();
     }
 
@@ -655,7 +655,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
                 continue;
             }
 
-            var size = _bundleFileSizes.GetValueOrDefault(bundle.Id);
+            var size = bundle.RemovePaths.Sum(p => _pathSizes.GetValueOrDefault(p.Trim()));
             foreach (var group in measured)
             {
                 if (ComponentGroups.ListOf(bundle, group.Key) is { Count: > 0 } patterns)
@@ -669,10 +669,12 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         }
     }
 
+    private RemovalOutcome OutcomeOf(Preset preset) => new(preset, _catalogs.Bundles, _dependencies.Services);
+
     private void RefreshChoices()
     {
         var active = _catalogs.Active(Session.Preset);
-        _outcome = new RemovalOutcome(Session.Preset, _catalogs.Bundles);
+        _outcome = OutcomeOf(Session.Preset);
         foreach (var group in _allRows.GroupBy(r => r.Group))
         {
             if (group.Key == ComponentGroup.Bundle)
@@ -716,6 +718,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     private void RefreshLevel()
     {
         OnPropertyChanged(nameof(AllowsPackages));
+        OnPropertyChanged(nameof(AllowsOldApps));
         var visible = _allTabs.Where(t => t.Group is not { } group || IsAllowed(group)).ToList();
         if (SelectedTab is not null && !visible.Contains(SelectedTab))
         {
@@ -748,8 +751,12 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
 
     /// <summary>Un ensemble dont tout le contenu est exclu est masqué comme ses éléments.</summary>
     private bool IsAllowed(ComponentRow row) => row.Bundle is { } bundle
-        ? Level == RemovalLevel.Unlimited || LinesOf(bundle).Any(l => l.Removal is not { } list || EffectiveRemovals.Allows(Level, list))
+        ? Level == RemovalLevel.Unlimited || LinesOf(bundle).Any(l => IsAllowed(bundle, l))
         : IsAllowed(row.Group);
+
+    /// <summary>Les valeurs de registre et les services désactivés d'un ensemble que le niveau ampute sont exclus avec lui.</summary>
+    private bool IsAllowed(RemovalBundle bundle, BundleLine line) =>
+        line.Removal is { } list ? EffectiveRemovals.Allows(Level, list) : line.IsBundle || !BundleExpansion.IsCut(bundle, Level);
 
     private void RefreshSelection()
     {
@@ -764,7 +771,8 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
             return default;
         }
 
-        var lines = LinesOf(bundle).Where(l => l.List is not null).ToList();
+        var all = LinesOf(bundle);
+        var lines = all.Where(l => l.List is not null).ToList();
         var kept = lines.Count(l => l.IsKept);
         var isOwn = Options.RemoveBundles.Any(id => IsId(bundle, id));
         if (!isOwn && lines.Count > 0 && kept == lines.Count)
@@ -772,8 +780,18 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
             return new RemovalVerdict(RemovalState.Kept);
         }
 
+        // Ce que le niveau ou une fonction protégée laisse en place n'est pas retiré.
         var parent = isOwn ? null : active.FirstOrDefault(b => b.Requires.Any(id => IsId(bundle, id)))?.Name;
-        return new RemovalVerdict(kept > 0 ? RemovalState.Partial : RemovalState.Removed, Bundle: parent);
+        var changes = all.Where(l => l.IsChange && !l.IsKept).ToList();
+        var reasons = changes.Select(_outcome.ReasonOf).OfType<string>().ToList();
+        if (reasons.Count > 0 && changes.TrueForAll(_outcome.IsLeft))
+        {
+            return reasons.Find(r => r != _outcome.Excluded) is { } reason
+                ? new RemovalVerdict(RemovalState.Kept, Bundle: parent, Reason: reason)
+                : new RemovalVerdict(RemovalState.None, Bundle: parent, Reason: _outcome.Excluded);
+        }
+
+        return new RemovalVerdict(kept + reasons.Count > 0 ? RemovalState.Partial : RemovalState.Removed, Bundle: parent);
     }
 
     private void UpdateSummary()
@@ -785,7 +803,9 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
             ? RemoveText.Count(items, "élément retiré", "éléments retirés")
             : $"{RemoveText.Count(bundles, "ensemble", "ensembles")}, {RemoveText.Count(items, "élément retiré", "éléments retirés")}";
         var size = removed.Where(r => !r.IsBundle).Sum(r => r.Size ?? 0)
-            + removed.Where(r => r.IsBundle).Sum(r => _bundleFileSizes.GetValueOrDefault(r.Bundle!.Id));
+            + removed.Where(r => r.IsBundle && r.Bundle!.RemovePaths.Count > 0)
+                .SelectMany(r => LinesOf(r.Bundle!)).Where(l => l.Removal == RemovalList.Paths && !l.IsKept && !_outcome.IsLeft(l))
+                .Select(l => l.Text).Distinct(StringComparer.OrdinalIgnoreCase).Sum(p => _pathSizes.GetValueOrDefault(p));
         RemovedSize = size > 0 ? size : null;
         RefreshSelection();
     }

@@ -1,4 +1,5 @@
 using Ntlike.Core.Components.Dependencies;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Inventory;
 
 namespace Ntlike.App.Services.Remove;
@@ -19,10 +20,13 @@ public sealed class ImageDependencies
 
     public DependencyGraph Graph { get; }
 
+    /// <summary>Ce que les services de l'image ajoutent aux fonctions protégées, ou null sans image.</summary>
+    public ServiceNeeds? Services { get; private init; }
+
     public static ImageDependencies From(ImageDependencyFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
-        var result = new ImageDependencies(DependencyGraph.From(facts));
+        var result = new ImageDependencies(DependencyGraph.From(facts)) { Services = new ServiceNeeds(facts.Services) };
         foreach (var package in facts.Packages.Where(p => p.SizeBytes > 0))
         {
             result._packages[package.Identity] = package.SizeBytes!.Value;

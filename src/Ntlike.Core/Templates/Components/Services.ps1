@@ -1,31 +1,12 @@
 # Services et pilotes de service : clé supprimée de chaque ControlSet de l'image.
 $NtlSection = 'services'
 $set = New-NtlPatternSet -Patterns $patterns -Protected $protected
-$roots = @([Ntlike.Offline.Registry]::SubKeys($system) | Where-Object { $_ -match '^ControlSet\d{3}$' } | ForEach-Object { $system + '\' + $_ + '\Services' })
+$roots = @(Get-NtlServiceRoots -System $system)
 $names = @($roots | ForEach-Object { [Ntlike.Offline.Registry]::SubKeys($_) } | Sort-Object -Unique)
 $removed = @{}
 
 # Un service protégé ne démarre pas sans ceux dont il dépend : ils sont conservés avec lui.
-$needed = @{}
-$queue = New-Object System.Collections.Queue
-foreach ($entry in $set['Protected']) {
-    foreach ($name in $names) {
-        if (@(Select-NtlPattern -Patterns @($entry['Pattern']) -Names @($name)).Count -gt 0) {
-            $queue.Enqueue(@($entry['Purpose'], $name))
-        }
-    }
-}
-while ($queue.Count -gt 0) {
-    $purpose, $name = $queue.Dequeue()
-    foreach ($root in $roots) {
-        foreach ($other in @([Ntlike.Offline.Registry]::Read($root + '\' + $name, 'DependOnService'))) {
-            if ($other -and @($needed[$other]) -notcontains $purpose) {
-                $needed[$other] = @($needed[$other] | Where-Object { $_ }) + $purpose
-                $queue.Enqueue(@($purpose, [string]$other))
-            }
-        }
-    }
-}
+$needed = Get-NtlNeededServices -Roots $roots -Protected $set['Protected']
 
 foreach ($name in $names) {
     # Une clé sans Type ni ImagePath n'est pas un service (réglages d'un fournisseur).

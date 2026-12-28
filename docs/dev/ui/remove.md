@@ -10,6 +10,8 @@ Pages du groupe « Alléger ». Sections écrites : `components`, `additions.tas
 - Décocher un ensemble retire son identifiant ; s'il est exigé par un autre, chaque ligne de son contenu est conservée.
 - Les pages montrent ce que le plan fera : `RemovalOutcome` lit `EffectiveRemovals`. Un retrait écarté par une fonction protégée n'est pas coché
   et dit « Conservé pour … » ; il reste écrit dans le preset et revient dès que la protection est décochée.
+- Un ensemble dont une protection ou le niveau laisse tout en place n'est ni coché ni compté ; la taille retirée ne compte que les fichiers qui
+  partent. Ce que seule l'image dit (services dont un service protégé dépend, et leurs fichiers) vient de `ServiceNeeds`.
 - Le niveau cache les onglets, colonnes et options qu'il écarte ; une remarque compte les retraits déjà écrits qui le dépassent.
 - « Nécessaire à » et « Dépend de » ne portent que sur la ligne choisie. L'avertissement apparaît quand un élément retiré manque à un autre qui
   reste ; « Les retirer aussi » et « Garder » (`DependencyEdits`) écrivent dans le preset, rien n'est bloqué. Le programme de l'élément lui-même

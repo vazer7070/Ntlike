@@ -14,6 +14,7 @@ Mises à jour, Pilotes, Fonctionnalités, Ajouts (`ViewModels/Pages`, `ViewModel
 - **Motifs.** `PatternEditing` décoche un élément touché par un joker en ajoutant `!nom`, sans remplacer le joker. Cocher un élément
   conservé par un joker `!…` garde la protection des autres éléments. Une fonctionnalité à activer demande un nom exact : c'est une
   limite de DISM.
+- **Protections et niveau.** Un pilote qu'ils gardent dit « Conservé pour … » ou « Exclu : … », n'est pas compté, et sa case annule la demande.
 - **Chemins.** `PathEntryViewModel` accepte tout chemin écrit correctement, même absent de l'ordinateur ou avec un jeton
   (`{preset}`, `{media}`), et plusieurs lignes à la fois.
 - **Ordre des mises à jour.** Déplacer un paquet passe à l'ordre de la liste (`autoOrder` = false). Cocher `resetBase` coche aussi le
