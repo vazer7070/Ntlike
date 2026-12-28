@@ -25,4 +25,7 @@ public static class NetworkKitIssueCodes
     public const string WinPENotBuilt = "NTL-NET-008";
 
     public const string WinPEComponentsIgnored = "NTL-NET-009";
+
+    /// <summary>Prérequis de la vérification du disque sans confirmation sur le poste.</summary>
+    public const string UnattendedDiskCheck = "NTL-NET-028";
 }
