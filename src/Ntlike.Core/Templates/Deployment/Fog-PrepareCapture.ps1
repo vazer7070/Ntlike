@@ -51,6 +51,7 @@ $AnswerFileIsSensitive = @@ANSWER_SENSITIVE@@
 $CleanAnswerFiles = @@CLEAN_ANSWER_FILES@@
 $CloneScript = Join-Path $PSScriptRoot @@CLONE_SCRIPT@@
 $CaFile = @@CA_FILE@@
+$ModelDrivers = @@MODEL_DRIVERS@@
 
 # Lignes ajoutées à SetupComplete.cmd, exécutées aussi par la tâche des clones ; vrai si elle lance aussi le script des clones.
 $script:CloneLines = @()
@@ -402,7 +403,7 @@ function Register-NtlikeCloneTask {
     # exécute aussi ces lignes au premier démarrage du clone, une fois l'installation terminée. Les exécuter deux fois ne change rien.
     # Le script des clones passe d'abord : il attend cette fin, puis revient à chaque démarrage, une demi-heure après une
     # ouverture de session et toutes les heures ensuite, jusqu'à ce que rien ne reste à faire (code 0). La tâche se supprime alors.
-    if (($script:CloneLines.Count -eq 0) -and (-not $script:CloneCleanup)) { return }
+    if (($script:CloneLines.Count -eq 0) -and (-not $script:CloneCleanup) -and (-not $ModelDrivers)) { return }
     $task = '\NTLike\CloneSetup'
     $directory = Join-Path $env:SystemRoot 'Setup\Scripts'
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
@@ -411,6 +412,10 @@ function Register-NtlikeCloneTask {
         '@echo off'
         'rem NTLike : lignes de SetupComplete.cmd, que Windows ignore avec une cle OEM, puis nettoyage du fichier de reponses'
         'set "NTL_CODE=0"'
+    ) + @(
+        # Pilotes déposés par FOG d'après le modèle : sans attendre la fin de l'installation, qui peut demander le réseau.
+        if ($ModelDrivers) { $ModelDrivers }
+    ) + @(
         ('if exist "%~dpn0.ps1" ' + $ClonePowerShell + ' -File "%~dpn0.ps1" -Trigger Startup >nul 2>&1')
         'if exist "%~dpn0.ps1" set "NTL_CODE=%ERRORLEVEL%"'
         'if exist "%~dpn0.ok" goto ntl_end'
@@ -427,7 +432,7 @@ function Register-NtlikeCloneTask {
         ':ntl_end'
         'if not "%NTL_CODE%"=="0" exit /b 0'
         ('schtasks.exe /delete /tn "' + $task + '" /f >nul 2>&1')
-        'del /f /q "%~dpn0.ok" "%~dpn0.ps1" "%~dpn0.ps1.json" >nul 2>&1'
+        'del /f /q "%~dpn0.ok" "%~dpn0.ps1" "%~dpn0.ps1.json" "%SystemRoot%\Setup\NTLikeDrivers.restart" >nul 2>&1'
         'del /f /q "%~f0" & exit /b 0'
     )
     [IO.File]::WriteAllText($path, ($content -join "`r`n") + "`r`n", [Text.Encoding]::ASCII)
@@ -444,6 +449,7 @@ function Register-NtlikeCloneTask {
     Remove-Item -LiteralPath $xml -Force
     if ($code -ne 0) {
         $missing = 'avec une clé OEM, les lignes de SetupComplete.cmd ne seront pas exécutées.'
+        if ($ModelDrivers) { $missing = 'avec une clé OEM, les pilotes du modèle et les lignes de SetupComplete.cmd ne seront pas exécutés.' }
         if ($script:CloneCleanup) { $missing = 'les mots de passe du fichier de réponses resteront sur les postes déployés, et ' + $missing }
         Write-NtlikeStep ('Tâche ' + $task + ' non créée (code ' + $code + ') : ' + $missing) -Level Warning
     }
@@ -527,6 +533,16 @@ function Add-NtlikeAnswerFileCleanup {
     $script:CloneCleanup = $true
     $path = '"%SystemRoot%\Setup\Scripts\NTLikeClone.ps1"'
     Add-NtlikeSetupCompleteCommands -Label 'nettoyage du fichier de reponses' -SetupCompleteOnly -Lines @('if exist ' + $path + ' ' + $ClonePowerShell + ' -File ' + $path + ' >nul 2>&1')
+}
+
+function Set-NtlikeDriverSearch {
+    # La machine de référence a rendu ce réglage à Windows une fois ses pilotes installés : les clones en ont besoin aussi.
+    if (-not $ModelDrivers) { return }
+    foreach ($name in @('Setup\NTLikeDrivers', 'Setup\NTLikeDrivers.restart')) {
+        $path = Join-Path $env:SystemRoot $name
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+    }
+    reg.exe add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' /v DevicePath /t REG_EXPAND_SZ /d '@@DEVICE_PATH@@' /f | Out-Null
 }
 
 function Remove-NtlikeStaleAnswerFiles {
@@ -613,6 +629,7 @@ if ($SkipSysprep) {
     return
 }
 Remove-NtlikeStaleAnswerFiles
+Set-NtlikeDriverSearch
 Register-NtlikeCloneTask
 Write-NtlikeStep 'Lancement de sysprep : la machine s''arrêtera ; démarrez-la ensuite sur le réseau (PXE) pour la capture.'
 Invoke-NtlikeSysprep

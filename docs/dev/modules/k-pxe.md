@@ -52,6 +52,12 @@ fichier que le micrologiciel : `FollowAutoexecAsync` lit le script qui arrête l
   preset et copie le dossier des pilotes dans `C:\Windows\Setup\NTLikeDrivers`.
 - Dans l'image, `DevicePath` contient ce dossier, et une commande de la passe specialize installe les pilotes avant une jonction au
   domaine, si NTLike écrit le fichier de réponses.
+- `install.cmd`, déposé par FOS avec les pilotes, est le seul point d'entrée ; il lance `install.ps1` (`Fog-ModelDrivers.ps1`) : pnputil, puis
+  `DevicePath` remis à `%SystemRoot%\inf` et dossier supprimé. Trois chemins l'appellent, car Windows ignore `SetupComplete.cmd` avec une
+  clé OEM : la commande specialize (qui garde le dossier), la ligne ajoutée à `SetupComplete.cmd`, et la phase système
+  (`PostSetupHook`, ordre -200) d'une image jamais démarrée ou la tâche `\NTLike\CloneSetup` d'une image capturée, créée même quand le kit
+  n'a rien d'autre à faire. Un mutex nommé n'en laisse passer qu'un ; un arrêt au milieu laisse le dossier au chemin suivant. Un
+  redémarrage demandé (3010) est noté dans `NTLikeDrivers.restart` et laissé à la phase.
 - `install.sh` met les fichiers en place sur le serveur, `--remove` les retire. Avec `deployment.fog.ssh`, `PublishFogDriversAction`
   envoie les pilotes par SFTP (fichiers modifiés seulement) et lance ce script ; sinon le kit et les pilotes sont dans `{output}\FOG\Drivers`.
 - La clé du serveur est comparée à `hostKeyFingerprint` avant tout identifiant. Sans empreinte, l'envoi s'arrête en montrant celle

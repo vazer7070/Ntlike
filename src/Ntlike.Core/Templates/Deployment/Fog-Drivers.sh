@@ -60,21 +60,13 @@ ntlikeDrivers() {
                 fi
             done
             if [[ $copied -eq 1 ]]; then
+                cat > "$target/install.ps1" <<'NTLIKE'
+@@INSTALL@@
+NTLIKE
                 printf '%s\r\n' \
                     '@echo off' \
-                    'setlocal' \
-                    'if not exist "%WINDIR%\Logs\NTLike" mkdir "%WINDIR%\Logs\NTLike"' \
-                    'set "LOG=%WINDIR%\Logs\NTLike\Drivers.log"' \
-                    'pnputil.exe /? | find /i "/add-driver" >nul' \
-                    'if errorlevel 1 goto old' \
-                    'pnputil.exe /add-driver "%~dp0*.inf" /subdirs /install >>"%LOG%" 2>&1' \
-                    'goto done' \
-                    ':old' \
-                    'for /r "%~dp0." %%i in (*.inf) do pnputil.exe -i -a "%%i" >>"%LOG%" 2>&1' \
-                    ':done' \
-                    'reg.exe add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion" /v DevicePath /t REG_EXPAND_SZ /d "%%SystemRoot%%\inf" /f >nul' \
-                    'exit /b 0' > "$target/install.cmd"
-                line='@if exist "%WINDIR%\Setup\NTLikeDrivers\install.cmd" (call "%WINDIR%\Setup\NTLikeDrivers\install.cmd" & rd /s /q "%WINDIR%\Setup\NTLikeDrivers")'
+                    '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0install.ps1" %1 & exit /b 0' > "$target/install.cmd"
+                line='@if exist "%WINDIR%\Setup\NTLikeDrivers\install.cmd" call "%WINDIR%\Setup\NTLikeDrivers\install.cmd"'
                 complete=$(find "$scripts" -maxdepth 1 -type f -iname setupcomplete.cmd | head -n 1)
                 complete="${complete:-$scripts/SetupComplete.cmd}"
                 if ! grep -qsF 'NTLikeDrivers\install.cmd' "$complete"; then

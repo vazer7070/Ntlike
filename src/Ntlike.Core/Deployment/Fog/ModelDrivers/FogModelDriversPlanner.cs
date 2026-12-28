@@ -1,3 +1,4 @@
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -13,9 +14,10 @@ namespace Ntlike.Core.Deployment.Fog.ModelDrivers;
 /// au serveur FOG et script de FOS qui les copie sur le disque après l'image.
 /// </summary>
 /// <remarks>
-/// Windows les installe de deux façons, qui conviennent à une image jamais démarrée comme à une image passée par sysprep : la
-/// recherche des périphériques lit leur dossier (<c>DevicePath</c>), puis <c>pnputil</c> les ajoute tous par
-/// <c>SetupComplete.cmd</c>, avant la première ouverture de session.
+/// La recherche des périphériques lit leur dossier (<c>DevicePath</c>), puis <c>pnputil</c> les ajoute tous par le premier passage qui
+/// arrive : la passe specialize, <c>SetupComplete.cmd</c>, la phase système de la post-installation ou, sur le clone d'une image
+/// capturée, la tâche <c>\NTLike\CloneSetup</c>. Les deux derniers existent parce que Windows ignore <c>SetupComplete.cmd</c> avec une
+/// clé OEM.
 /// </remarks>
 public static class FogModelDriversPlanner
 {
@@ -39,10 +41,18 @@ public static class FogModelDriversPlanner
             context.Contributions.SpecializeCommands.Add(new UnattendCommand
             {
                 Order = -100,
-                CommandLine = $@"cmd.exe /c if exist ""%WINDIR%\{FogDriverKit.TargetFolder}\install.cmd"" call ""%WINDIR%\{FogDriverKit.TargetFolder}\install.cmd""",
+                CommandLine = $@"cmd.exe /c if exist ""%WINDIR%\{FogDriverKit.TargetFolder}\install.cmd"" call ""%WINDIR%\{FogDriverKit.TargetFolder}\install.cmd"" specialize",
                 Description = "Pilotes du modele",
             });
         }
+
+        context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
+        {
+            Label = "Pilotes du modèle",
+            PowerShell = EmbeddedTemplates.ReadText("Deployment/Fog-DriversHook.ps1").TrimStart('\uFEFF'),
+            Stage = PostSetupHookStage.Early,
+            Order = -200,
+        });
 
         var root = OfflineHives.MountedRoot(OfflineHiveKind.Software);
         return
@@ -150,7 +160,8 @@ public static class FogModelDriversPlanner
             ? new PublishFogDriversAction(kit, ssh, context.Secrets) { KitDirectory = DeploymentLayout.FogDriversDirectory(context.Layout) }
             : null;
 
-    private static bool IsRequested(FogOptions fog) => fog is { Enabled: true, ModelDrivers.Enabled: true } && (fog.ModelDrivers.Models ?? []).Any(m => m is { Enabled: true });
+    /// <summary>Le preset a des pilotes par modèle.</summary>
+    internal static bool IsRequested(FogOptions fog) => fog is { Enabled: true, ModelDrivers.Enabled: true } && (fog.ModelDrivers.Models ?? []).Any(m => m is { Enabled: true });
 
     private static FogDriverModel? Prepare(PlanContext context, FogDriverModel model, ImageArchitecture architecture)
     {

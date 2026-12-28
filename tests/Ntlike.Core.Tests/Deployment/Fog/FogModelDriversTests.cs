@@ -5,6 +5,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
 
@@ -130,8 +131,134 @@ public sealed class FogModelDriversTests : IDisposable
         var operation = Assert.Single(Assert.Single(steps.ActionsOf<ApplyRegistryAction>()).Operations);
         Assert.Equal("DevicePath", operation.Name);
         Assert.Contains(@"%SystemRoot%\inf;%SystemRoot%\Setup\NTLikeDrivers", operation.Data);
-        Assert.Contains("install.cmd", Assert.Single(context.Contributions.SpecializeCommands).CommandLine);
+        Assert.EndsWith("install.cmd\" specialize", Assert.Single(context.Contributions.SpecializeCommands).CommandLine);
     }
+
+    /// <summary>Avec une clé OEM, Windows ignore SetupComplete.cmd : la phase système, que d'autres déclencheurs lancent, passe d'abord par là.</summary>
+    [Fact]
+    public void System_phase_installs_the_drivers_of_the_model_first()
+    {
+        var plan = new PlanBuilder().Build(Preset(), TestContexts.IsoRequest(6));
+
+        PlanAssert.WellFormed(plan.Steps.ToList(), plan.Issues);
+        var script = Assert.Single(plan.Steps.ActionsOf<WriteTextFileAction>(), a => a.Path.EndsWith(@"\PostSetup.ps1", StringComparison.OrdinalIgnoreCase)).Content;
+        Assert.Contains("Pilotes du modèle", script);
+        Assert.Contains(plan.Steps, s => s.Title.Contains(@"SetupComplete.cmd, FirstBoot\PostOobe, tâche au démarrage", StringComparison.Ordinal));
+        ScriptChecks.AssertPowerShell51(script);
+
+        Assert.DoesNotContain(new PlanBuilder().Build(Preset(p => p.Deployment.Fog.ModelDrivers.Enabled = false), TestContexts.IsoRequest(6)).Steps, s => s.Phase == PlanPhase.PostSetup);
+    }
+
+    /// <summary>Doublures du poste : pnputil attend puis note son passage, reg note ses arguments.</summary>
+    private const string Computer = """
+        function Note([string]$Text) { [IO.File]::AppendAllText((Join-Path $env:SystemRoot 'appels.txt'), $Text + "`n") }
+        function pnputil.exe {
+            $global:LASTEXITCODE = 0
+            if ($args[0] -eq '/?') { return 'PNPUTIL [/add-driver ...]' }
+            Note ('debut ' + ($args -join ' '))
+            Start-Sleep -Milliseconds 1500
+            Note 'fin'
+            $global:LASTEXITCODE = [int]$env:NTL_CODE
+            return 'Package pilote ajouté'
+        }
+        function reg.exe { Note ('reg ' + $args[-2]) }
+
+        """;
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(3010, true)]
+    public void Drivers_are_installed_once_when_two_triggers_start_together(int code, bool restart)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var folder = ModelFolder();
+        ScriptChecks.AssertPowerShell51(FogDriverKit.InstallScriptOnTarget());
+        var environment = ComputerEnvironment(code);
+
+        var runs = Enumerable.Range(0, 3).AsParallel().WithDegreeOfParallelism(3).Select(_ => PowerShellRunner.Run(InstallScript(), environment)).ToList();
+
+        Assert.All(runs, r => Assert.True(r.ExitCode == 0, r.StandardOutput + r.StandardError));
+        var calls = File.ReadAllLines(Path.Combine(_root.FullName, "appels.txt"));
+        Assert.Equal(3, calls.Length);
+        Assert.EndsWith("*.inf /subdirs /install", calls[0]);
+        Assert.Equal(["fin", @"reg %SystemRoot%\inf"], calls[1..]);
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(restart, File.Exists(folder + ".restart"));
+        Assert.Contains("Code " + code, File.ReadAllText(Path.Combine(_root.FullName, "Logs", "NTLike", "Drivers.log")));
+    }
+
+    [Fact]
+    public void Specialize_keeps_the_drivers_for_the_next_pass()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var folder = ModelFolder();
+        var run = PowerShellRunner.Run(InstallScript("specialize"), ComputerEnvironment(0));
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.True(File.Exists(Path.Combine(folder, "net", "a.inf")));
+        PowerShellRunner.Run(InstallScript(), ComputerEnvironment(0));
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(2, File.ReadAllLines(Path.Combine(_root.FullName, "appels.txt")).Count(l => l == "fin"));
+    }
+
+    [Theory]
+    [InlineData(null, false, "")]
+    [InlineData(0, false, "Info:Pilotes du modèle installés.")]
+    [InlineData(3010, true, "Info:Pilotes du modèle installés.")]
+    [InlineData(5, false, "Warning:Pilotes du modèle : code 5 de pnputil, voir Drivers.log.")]
+    public void System_phase_reports_the_drivers_and_takes_the_restart(int? code, bool restart, string expected)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var folder = Path.Combine(_root.FullName, "Setup", "NTLikeDrivers");
+        if (code is not null)
+        {
+            ModelFolder();
+        }
+
+        var context = TestContexts.Create(Preset());
+        _ = FogModelDriversPlanner.ApplyToImage(context);
+        var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
+        Assert.Equal(PostSetupHookStage.Early, hook.Stage);
+        var run = PowerShellRunner.Run(
+            "function Write-NtlikeLog { param($Message, $Level = 'Info') Write-Output ($Level + ':' + $Message) }\n"
+            + "function Request-NtlikeReboot { Write-Output 'RESTART' }\n"
+            + "function Invoke-NtlikeProcess { param($FilePath, $ArgumentList, $TimeoutMinutes) & {\n" + InstallScript() + "\n} | Out-Null; return 0 }\n"
+            + hook.PowerShell,
+            ComputerEnvironment(code ?? 0));
+
+        var lines = run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Equal(expected, string.Concat(lines.Where(l => l != "RESTART")));
+        Assert.Equal(restart, lines.Contains("RESTART"));
+        Assert.False(Directory.Exists(folder) || File.Exists(folder + ".restart"), run.StandardError);
+    }
+
+    private string ModelFolder()
+    {
+        var folder = Path.Combine(_root.FullName, "Setup", "NTLikeDrivers");
+        Directory.CreateDirectory(Path.Combine(folder, "net"));
+        File.WriteAllText(Path.Combine(folder, "net", "a.inf"), "[Version]");
+        File.WriteAllText(Path.Combine(folder, "install.cmd"), "@echo off");
+        return folder;
+    }
+
+    private Dictionary<string, string> ComputerEnvironment(int code) => new() { ["SystemRoot"] = _root.FullName, ["NTL_CODE"] = code.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+
+    /// <summary>Script du poste, avec ses doublures après le bloc param et un verrou propre à l'essai.</summary>
+    private string InstallScript(string mode = "") => FogDriverKit.InstallScriptOnTarget()
+        .Replace("param([string]$Mode = '')", $"$Mode = '{mode}'\n" + Computer, StringComparison.Ordinal)
+        .Replace(@"Global\NTLike-ModelDrivers", @"Global\" + _root.Name, StringComparison.Ordinal);
 
     [Theory]
     [InlineData("Latitude 5450", "", "Latitude-5450")]
@@ -200,11 +327,13 @@ public sealed class FogModelDriversTests : IDisposable
         Assert.Equal(folders.Split(',').Order(), Directory.EnumerateDirectories(target).Select(d => Path.GetFileName(d)!).Order());
         Assert.All(folders.Split(','), f => Assert.True(File.Exists(Path.Combine(target, f, "net", f + ".inf"))));
         ScriptChecks.AssertBatchFile(File.ReadAllText(Path.Combine(target, "install.cmd")));
-        Assert.Contains("pnputil.exe /add-driver \"%~dp0*.inf\" /subdirs /install", File.ReadAllText(Path.Combine(target, "install.cmd")));
-        Assert.Contains("/d \"%%SystemRoot%%\\inf\"", File.ReadAllText(Path.Combine(target, "install.cmd")));
+        Assert.EndsWith("-File \"%~dp0install.ps1\" %1 & exit /b 0\r\n", File.ReadAllText(Path.Combine(target, "install.cmd")));
+        var install = File.ReadAllText(Path.Combine(target, "install.ps1"));
+        Assert.Equal(FogDriverKit.InstallScriptOnTarget(), install.TrimEnd());
+        Assert.True(install.All(char.IsAscii));
         var lines = File.ReadAllLines(complete);
         Assert.Equal(3, lines.Length);
-        Assert.StartsWith(@"@if exist ""%WINDIR%\Setup\NTLikeDrivers\install.cmd"" (call ", lines[0]);
+        Assert.StartsWith(@"@if exist ""%WINDIR%\Setup\NTLikeDrivers\install.cmd"" call ", lines[0]);
         Assert.Equal("echo existant", lines[2]);
     }
 
