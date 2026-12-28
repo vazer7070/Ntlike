@@ -65,7 +65,8 @@ public sealed partial class ProtectionListViewModel : ObservableObject
         }
 
         var count = outcome.Removals.Kept.DistinctBy(k => (k.List, k.Name.ToUpperInvariant())).Count();
-        Summary = $"{RemoveText.Count(_all.Count(r => r.IsProtected), "fonction protégée", "fonctions protégées")}, {RemoveText.Count(count, "élément conservé", "éléments conservés")}";
+        Summary = RemoveText.Count(_all.Count(r => r.IsProtected), "fonction protégée", "fonctions protégées")
+            + (count == 0 ? string.Empty : ", " + RemoveText.Count(count, "élément conservé", "éléments conservés"));
     }
 
     /// <summary>Vrai si une fonction en demande une autre, directement ou non.</summary>

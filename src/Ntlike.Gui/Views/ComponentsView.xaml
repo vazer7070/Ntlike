@@ -190,7 +190,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Choix" Width="1.5*" MinWidth="110" Binding="{Binding Choice, Mode=OneWay}">
+            <DataGridTextColumn Header="Choix" Width="1.8*" MinWidth="110" Binding="{Binding Choice, Mode=OneWay}">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
                   <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />

@@ -52,7 +52,7 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="Fonction à garder" Width="2*" MinWidth="200" SortMemberPath="Name">
+        <DataGridTemplateColumn Header="Fonction à garder" Width="3*" MinWidth="200" SortMemberPath="Name">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
               <DockPanel ToolTip="{Binding Description}" Background="Transparent">
@@ -63,7 +63,7 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="Catégorie" Width="130" Binding="{Binding Category, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+        <DataGridTextColumn Header="Catégorie" Width="110" Binding="{Binding Category, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
         <DataGridTextColumn Header="Effet" Width="3*" MinWidth="150" Binding="{Binding Effect, Mode=OneWay}">
           <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
