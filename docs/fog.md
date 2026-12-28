@@ -214,7 +214,7 @@ Page **PXE** : choisir le serveur DHCP, donner l'adresse du serveur TFTP (celle 
 
 Si le diagnostic PXE signale une erreur de lecture des interfaces, vérifier la carte sélectionnée et les autorisations du système.
 Une erreur proxyDHCP après une réponse DHCP concerne la liaison avec le serveur de démarrage sur le port UDP 4011.
-Les réponses déjà reçues restent dans le rapport.
+Le diagnostic continue avec les autres réponses reçues.
 
 ![Page PXE](images/pxe.png)
 

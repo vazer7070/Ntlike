@@ -66,10 +66,12 @@ public sealed record DriverPack
             return false;
         }
 
-        // Le nom d'hôte est insensible à la casse, le chemin et les paramètres HTTP peuvent la distinguer.
-        return Address.Equals(other.Address, StringComparison.Ordinal) ||
-            (DownloadHttp.ParseAddress(Address) is { } uri && uri.Equals(DownloadHttp.ParseAddress(other.Address)));
+        return HasAddressOf(other);
     }
+
+    /// <summary>Une extraction répond à cette demande : même archive, ou même adresse si la demande n'en dit pas plus.</summary>
+    internal bool Accepts(DriverPack stored) =>
+        IsSameArchive(stored) || (!HasHash && Size is null && Date is null && Version is null && HasAddressOf(stored));
 
     /// <summary>« Dell Latitude 5450 », sans répéter le constructeur quand le modèle commence par lui.</summary>
     public static string NameOf(string? manufacturer, string model)
@@ -83,6 +85,10 @@ public sealed record DriverPack
         var path = DownloadHttp.ParseAddress(address) is { } uri ? uri.AbsolutePath : address;
         return WinPath.GetExtension(path.Replace('/', '\\')).ToLowerInvariant();
     }
+
+    // Le nom d'hôte est insensible à la casse, le chemin et les paramètres HTTP peuvent la distinguer.
+    private bool HasAddressOf(DriverPack other) => Address.Equals(other.Address, StringComparison.Ordinal)
+        || (DownloadHttp.ParseAddress(Address) is { } uri && uri.Equals(DownloadHttp.ParseAddress(other.Address)));
 }
 
 /// <summary>Constructeur qui publie un catalogue (<c>driver-catalogs.json</c>).</summary>

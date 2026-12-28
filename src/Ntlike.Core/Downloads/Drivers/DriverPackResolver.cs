@@ -220,7 +220,7 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
                 return;
             }
 
-            var folder = run.Stored.FirstOrDefault(s => s.Pack.IsSameArchive(pack))?.Folder;
+            var folder = DriverPackStore.Find(run.Stored, pack)?.Folder;
             var isPresent = folder is not null;
             if (folder is null && store.Check(pack) is { } refusal)
             {

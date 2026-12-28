@@ -83,13 +83,15 @@ public sealed class DriverPackStore
             }
 
             var note = folder + ".json";
-            if (!Path.Exists(folder) && !Path.Exists(note))
+            var isFree = !Path.Exists(folder);
+            if (isFree && !Path.Exists(note))
             {
                 return folder;
             }
 
-            // Un dossier manuel ou une note illisible ne donne pas le droit de remplacer les pilotes.
-            if (ReadNote(note) is { } owner && owner.Pack.IsSameArchive(pack))
+            // Un dossier manuel ou une note illisible ne donne pas le droit de remplacer les pilotes ; une note dont le dossier a été
+            // supprimé ne protège plus rien.
+            if (ParseNote(note) is { } owner && (IsPresent(owner) ? owner.Pack.IsSameArchive(pack) : isFree && !Path.Exists(owner.Folder)))
             {
                 return folder;
             }
@@ -122,8 +124,15 @@ public sealed class DriverPackStore
     /// <summary>Dossier déjà extrait d'un pack, sous ce modèle ou un autre ; null s'il faut le télécharger.</summary>
     public static string? Find(string root, DriverPack pack)
     {
+        return Find(Read(root), pack)?.Folder;
+    }
+
+    /// <summary>Extraction qui répond à un pack, la plus récente d'abord ; null s'il n'y en a pas.</summary>
+    public static StoredDriverPack? Find(IEnumerable<StoredDriverPack> stored, DriverPack pack)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
         ArgumentNullException.ThrowIfNull(pack);
-        return Read(root).FirstOrDefault(s => s.Pack.IsSameArchive(pack))?.Folder;
+        return stored.Where(s => pack.Accepts(s.Pack)).OrderByDescending(s => s.Pack.Date).FirstOrDefault();
     }
 
     /// <summary>Raison pour laquelle ce pack ne peut pas être extrait ici ; null s'il peut l'être.</summary>
@@ -161,14 +170,14 @@ public sealed class DriverPackStore
 
         try
         {
-            if (Find(root, pack) is { } present)
+            if (Find(Read(root), pack) is { } present)
             {
                 lock (Placing)
                 {
-                    WriteNote(root, FolderOf(root, pack), pack, present);
+                    Share(root, pack, present);
                 }
 
-                return present;
+                return present.Folder;
             }
 
             var archive = ArchivePath(root, pack);
@@ -184,18 +193,17 @@ public sealed class DriverPackStore
                 cancellationToken.ThrowIfCancellationRequested();
                 lock (Placing)
                 {
-                    var noteFolder = FolderOf(root, pack);
-                    if (Find(root, pack) is { } shared)
+                    if (Find(Read(root), pack) is { } shared)
                     {
-                        folder = shared;
+                        Share(root, pack, shared);
+                        folder = shared.Folder;
                     }
                     else
                     {
-                        folder = noteFolder;
+                        folder = FolderOf(root, pack);
                         FileTree.Move(temporary, folder);
+                        WriteNote(root, folder, pack, folder);
                     }
-
-                    WriteNote(root, noteFolder, pack, folder);
                 }
             }
             finally
@@ -217,7 +225,10 @@ public sealed class DriverPackStore
     public async Task DownloadArchiveAsync(string destination, DriverPack pack, IProgress<DownloadProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        if (File.Exists(destination) && pack.HasHash && (pack.Size is null || new FileInfo(destination).Length == pack.Size)
+
+        // Aucun catalogue ne garantit l'unité de sa taille : une empreinte SHA suffit, et décide seule.
+        var size = pack.Sha256 is null && pack.Sha1 is null ? pack.Size : null;
+        if (File.Exists(destination) && pack.HasHash && (size is null || new FileInfo(destination).Length == size)
             && await MatchesAsync(destination, pack, progress, cancellationToken).ConfigureAwait(false))
         {
             return;
@@ -227,7 +238,7 @@ public sealed class DriverPackStore
         {
             Address = pack.Address,
             Destination = destination,
-            Size = pack.Size,
+            Size = size,
             Sha256 = pack.Sha256,
             Sha1 = pack.Sha1,
         };
@@ -372,6 +383,15 @@ public sealed class DriverPackStore
 
     private static DownloadException Mismatch() => new(DownloadErrorKind.ChecksumMismatch, "Empreinte différente de celle du catalogue : fichier refusé.");
 
+    /// <summary>Note, sous le nom d'un pack, l'extraction qui lui sert ; une adresse seule n'en dit pas plus que la note présente.</summary>
+    private static void Share(string root, DriverPack pack, StoredDriverPack stored)
+    {
+        if (stored.Pack.IsSameArchive(pack))
+        {
+            WriteNote(root, FolderOf(root, pack), pack, stored.Folder);
+        }
+    }
+
     private static void WriteNote(string root, string folder, DriverPack pack, string actual)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
@@ -379,7 +399,12 @@ public sealed class DriverPackStore
     }
 
     /// <summary>Lit une note ; null si elle est illisible, sort de la racine ou si ses pilotes ont disparu.</summary>
-    private static StoredDriverPack? ReadNote(string path)
+    private static StoredDriverPack? ReadNote(string path) => ParseNote(path) is { } stored && IsPresent(stored) ? stored : null;
+
+    private static bool IsPresent(StoredDriverPack stored) => DriverCabinet.IsExtracted(stored.Folder);
+
+    /// <summary>Lit une note, que ses pilotes soient là ou non ; null si elle est illisible ou sort de la racine.</summary>
+    private static StoredDriverPack? ParseNote(string path)
     {
         try
         {
@@ -396,7 +421,7 @@ public sealed class DriverPackStore
 
             var root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(path)!)!)!;
             var folder = parts.Aggregate(root, UpdateStore.Join);
-            return DriverCabinet.IsExtracted(folder) ? new StoredDriverPack(pack with { Identifiers = pack.Identifiers ?? [] }, folder) : null;
+            return new StoredDriverPack(pack with { Identifiers = pack.Identifiers ?? [] }, folder);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {

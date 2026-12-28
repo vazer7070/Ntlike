@@ -59,8 +59,8 @@ public static partial class PxeDiagnostic
         new(PxeCheckStatus.Error, "Carte réseau", $"Lecture des interfaces réseau impossible. {reason}",
             "Vérifiez que la carte est toujours disponible et que le système autorise la lecture des interfaces.");
 
-    internal static PxeCheck ProxyUnavailable(string reason) =>
-        new(PxeCheckStatus.Error, "proxyDHCP", $"Impossible d’interroger le serveur de démarrage. {reason}",
+    internal static PxeCheck ProxyUnavailable(System.Net.IPAddress server, string reason) =>
+        new(PxeCheckStatus.Error, "proxyDHCP", $"Impossible d’interroger le serveur de démarrage {server}. {reason}",
             "Vérifiez la liaison avec le serveur proxyDHCP et son port UDP 4011.");
 
     /// <summary>Aucune carte n'a pu envoyer la demande.</summary>

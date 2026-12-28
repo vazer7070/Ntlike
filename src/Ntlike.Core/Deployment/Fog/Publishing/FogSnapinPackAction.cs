@@ -81,7 +81,7 @@ public sealed record FogSnapinPackAction : HostedAction
         var sources = new FogSnapinSources(
             package.Source is { } source ? locate(source) : null,
             package.Download is { } download ? locate(download.Directory) : null,
-            destination);
+            destination) { ChecksContent = true };
         using var content = FogSnapinContent.Find(package, _job.SecretArguments, sources, cancellationToken)
             ?? throw new FileNotFoundException($"Fichier introuvable : {package.Source}");
         if (content.IsMissingInstaller)

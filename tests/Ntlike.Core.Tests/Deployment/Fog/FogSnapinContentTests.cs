@@ -132,6 +132,27 @@ public sealed class FogSnapinContentTests : IDisposable
         Assert.False(command.IsMissingInstaller);
     }
 
+    [Fact]
+    public async Task DamagedDownload_IsNotPacked_ButAPreviewOnlyLooksAtItsSize()
+    {
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("programme"u8));
+        var online = Package(new SoftwareItem { Name = "En ligne", Kind = SoftwareKind.Exe, Source = "https://exemple.invalid/outil.exe", Embed = true, Sha256 = hash });
+        var folder = _temp.Combine("cache");
+        var installer = Write("cache/outil.exe", "abîmé");
+        Write("cache.pret", "1");
+        var lines = new List<string>();
+
+        Assert.Equal(new FileInfo(installer).Length, FogSnapinContent.InstallerSize(online, new FogSnapinSources(null, folder, null)));
+        await PackAsync();
+        Assert.Contains("installateur non récupéré", Assert.Single(lines));
+
+        File.WriteAllText(installer, "programme");
+        await PackAsync();
+        Assert.Single(lines);
+
+        Task PackAsync() => new FogSnapinPackAction(new FogSnapinPackJob(online, null), "x").WriteAsync(_ => folder, _temp.Combine("En-ligne.zip"), lines.Add);
+    }
+
     private static FogSnapinPackage Package(SoftwareItem item) => Assert.Single(FogSnapinPackage.List(Deploy.Global(Deploy.Preset(p => p.PostSetup.Software.Add(item)))));
 
     private static FogSnapinContent? Find(FogSnapinPackage package, string? source, string? secret = null, string? previous = null) =>

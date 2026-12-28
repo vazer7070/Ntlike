@@ -80,7 +80,7 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
         }
     }
 
-    /// <summary>Le dossier contient tout ce qui devait être récupéré.</summary>
+    /// <summary>Le dossier contient tout ce qui devait être récupéré ; le contenu n'est pas lu.</summary>
     /// <param name="download">Logiciel récupéré.</param>
     /// <param name="directory">Son dossier, vu de cet ordinateur.</param>
     internal static bool IsComplete(SoftwareDownload download, string directory)
@@ -97,8 +97,7 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
                 return HasInstaller(download.FileName);
             }
 
-            var path = Path.Combine(directory, PostSetupPaths.EmbeddedPackageFileName);
-            var package = NtlikeJson.Deserialize<EmbeddedPackage>(File.ReadAllText(path));
+            var package = ReadPackage(directory);
             return package?.Installers is { } installers
                 && string.Equals(package.Id, download.PackageId, StringComparison.OrdinalIgnoreCase)
                 && installers.All(i => i is not null && HasInstaller(i.File))
@@ -113,8 +112,52 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
         bool HasInstaller(string? file) =>
             !string.IsNullOrWhiteSpace(file) && !WinPath.IsRooted(file) && file.IndexOfAny(['\0', ':']) < 0
             && !file.Split('\\', '/').Any(part => part is "" or "." or "..")
-            && new FileInfo(Path.Combine(directory, file.Replace('\\', Path.DirectorySeparatorChar))) is { Exists: true, Length: > 0 };
+            && new FileInfo(LocalPath(directory, file)) is { Exists: true, Length: > 0 };
     }
+
+    /// <summary>Le dossier est complet et chaque installateur a son empreinte connue. Lit tout le contenu.</summary>
+    /// <param name="download">Logiciel récupéré.</param>
+    /// <param name="directory">Son dossier, vu de cet ordinateur.</param>
+    /// <param name="cancellationToken">Annulation, entre deux fichiers.</param>
+    internal static bool IsIntact(SoftwareDownload download, string directory, CancellationToken cancellationToken)
+    {
+        if (!IsComplete(download, directory))
+        {
+            return false;
+        }
+
+        try
+        {
+            (string? File, string? Sha256)[] files = download.Url is not null
+                ? [(download.FileName, download.Sha256)]
+                : [.. ReadPackage(directory)!.Installers.Select(i => (i.File, i.Sha256))];
+            foreach (var (file, expected) in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (expected is null)
+                {
+                    continue;
+                }
+
+                using var stream = File.OpenRead(LocalPath(directory, file!));
+                if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(expected.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static EmbeddedPackage? ReadPackage(string directory) =>
+        NtlikeJson.Deserialize<EmbeddedPackage>(File.ReadAllText(Path.Combine(directory, PostSetupPaths.EmbeddedPackageFileName)));
+
+    private static string LocalPath(string directory, string file) => Path.Combine(directory, file.Replace('\\', Path.DirectorySeparatorChar));
 
     private static async Task<bool> IsReadyAsync(SoftwareDownload download, string stamp, CancellationToken cancellationToken)
     {
@@ -128,8 +171,7 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
             return false;
         }
 
-        return download.Sha256 is null
-            || string.Equals(await HashAsync(Path.Combine(download.Directory, download.FileName!), cancellationToken).ConfigureAwait(false), download.Sha256, StringComparison.OrdinalIgnoreCase);
+        return await Task.Run(() => IsIntact(download, download.Directory, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     private async Task DownloadFileAsync(SoftwareDownload download, Action<string> report, Action<double>? progress, CancellationToken cancellationToken)
