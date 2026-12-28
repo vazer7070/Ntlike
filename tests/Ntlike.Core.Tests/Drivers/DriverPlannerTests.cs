@@ -55,6 +55,17 @@ public class DriverPlannerTests
         return inputs;
     }
 
+    [Theory]
+    [InlineData(@"D:\", @"D:\Net", @"D:\S")]
+    [InlineData(@"\\nas\pilotes\", @"\\nas\pilotes\Net", @"\\nas\pilotes\S")]
+    public void Cover_keeps_the_first_letter_of_each_directory_at_the_root(string root, string network, string storage)
+    {
+        var skipped = new HashSet<string>([root + "old.inf"], StringComparer.OrdinalIgnoreCase);
+        var infs = new[] { root + "old.inf", network + @"\ethernet.inf", storage + @"\disque.inf" };
+
+        Assert.Equal([(network, true, false), (storage, true, false)], DriverPlanner.Cover(root, infs, skipped, recurse: true));
+    }
+
     [Fact]
     public void Folder_WithoutArchitectureConflict_IsAddedWithOneRecursiveCommand()
     {

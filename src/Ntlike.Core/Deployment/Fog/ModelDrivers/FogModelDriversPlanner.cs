@@ -188,8 +188,7 @@ public static class FogModelDriversPlanner
     /// </summary>
     internal static IReadOnlyList<string> ExcludedDirectories(string source, IReadOnlyList<InfDriverInfo> all, IReadOnlyList<InfDriverInfo> usable)
     {
-        static string Prefix(string directory) => WinPath.TrimTrailingSeparator(directory) + "\\";
-        bool Keeps(string directory) => usable.Any(d => d.Path.StartsWith(Prefix(directory), StringComparison.OrdinalIgnoreCase));
+        bool Keeps(string directory) => usable.Any(d => d.Path.StartsWith(WinPath.DirectoryPrefix(directory), StringComparison.OrdinalIgnoreCase));
         var root = WinPath.TrimTrailingSeparator(WinPath.Normalize(source));
         var excluded = new List<string>();
         foreach (var driver in all.Except(usable))
@@ -206,7 +205,7 @@ public static class FogModelDriversPlanner
             }
 
             // Un pilote conservé plus haut peut ranger ses fichiers ici.
-            if (!usable.Any(d => WinPath.GetDirectoryName(d.Path) is { } owner && directory.StartsWith(Prefix(owner), StringComparison.OrdinalIgnoreCase))
+            if (!usable.Any(d => WinPath.GetDirectoryName(d.Path) is { } owner && directory.StartsWith(WinPath.DirectoryPrefix(owner), StringComparison.OrdinalIgnoreCase))
                 && !excluded.Contains(directory, StringComparer.OrdinalIgnoreCase))
             {
                 excluded.Add(directory);

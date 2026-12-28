@@ -545,7 +545,7 @@ internal sealed class OnlinePlanInputs(IPlanInputs inner, IEnumerable<string> pa
         }
 
         // Le dossier « KB… » peut ne pas exister encore ; s'il existe, son vrai contenu compte aussi.
-        var prefix = WinPath.TrimTrailingSeparator(WinPath.Normalize(directory)) + @"\";
+        var prefix = WinPath.DirectoryPrefix(directory);
         var present = Directory.Exists(directory) ? inner.EnumerateFiles(directory, searchPattern, recurse) : [];
         return present
             .Select(WinPath.Normalize)

@@ -47,6 +47,14 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     }
 
     [Fact]
+    public void Pending_updates_can_be_listed_at_the_drive_root()
+    {
+        var inputs = new OnlinePlanInputs(new InMemoryPlanInputs(), [@"D:\" + Lcu, @"D:\Autre\" + Net, @"E:\" + Net]);
+
+        Assert.Equal([@"D:\" + Lcu], inputs.EnumerateFiles("d:/", "*.msu", recurse: false));
+    }
+
+    [Fact]
     public async Task Disabled_DoesNothing()
     {
         var preset = CreatePreset();
