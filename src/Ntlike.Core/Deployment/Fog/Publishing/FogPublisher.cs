@@ -174,8 +174,9 @@ public sealed partial class FogPublisher : IDisposable
                 var problem = registration.NextNumber < 0 ? "Premier numéro négatif." : FogHostNames.RegistrationMaskError(registration.NameMask);
                 if (problem is not null)
                 {
-                    var invalid = new Draft(FogPublishKind.Registration, registration.Slug.Trim()) { Error = problem };
-                    return new FogPublishReport(!apply, [invalid.Finish(!apply)]);
+                    var refusedItem = new Draft(FogPublishKind.Registration, registration.Slug.Trim()) { Error = problem }.Finish(!apply);
+                    progress?.Report(new FogPublishProgress(100, null, refusedItem));
+                    return new FogPublishReport(!apply, [refusedItem]);
                 }
             }
 
