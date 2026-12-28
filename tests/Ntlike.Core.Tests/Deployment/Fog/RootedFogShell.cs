@@ -13,6 +13,15 @@ internal sealed class RootedFogShell(string root) : IFogServerShell
     {
         Directory.CreateDirectory(Path.Combine(root, "opt", "fog"));
         File.WriteAllText(Path.Combine(root, "opt", "fog", ".fogsettings"), "fogprogramdir='/base'\n");
+
+        // Le vrai sudo refuserait un compte ordinaire, ou oublierait NTLIKE_ROOT et toucherait à la machine.
+        var sudo = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "tools")).FullName, "sudo");
+        File.WriteAllText(sudo, "#!/bin/sh\n[ \"$1\" = -n ] || exit 1\nshift\nexec \"$@\"\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(sudo, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
         return root;
     }
 
@@ -28,7 +37,7 @@ internal sealed class RootedFogShell(string root) : IFogServerShell
     public Task DeleteAsync(string path, CancellationToken cancellationToken) => _shell.DeleteAsync(Home(path), cancellationToken);
 
     public Task<FogServerCommandResult> RunAsync(string command, string? input, CancellationToken cancellationToken) =>
-        _shell.RunAsync($"cd {FogDriverKit.ShellQuote(_home)}; export NTLIKE_ROOT={FogDriverKit.ShellQuote(root)}; {command}", input, cancellationToken);
+        _shell.RunAsync($"cd {FogDriverKit.ShellQuote(_home)}; export NTLIKE_ROOT={FogDriverKit.ShellQuote(root)} PATH={FogDriverKit.ShellQuote(Path.Combine(root, "tools"))}:$PATH; {command}", input, cancellationToken);
 
     private string Home(string path) => Path.IsPathRooted(path) ? path : Path.Combine(_home, path);
 }
