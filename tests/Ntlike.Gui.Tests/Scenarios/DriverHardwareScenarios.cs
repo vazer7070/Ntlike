@@ -29,6 +29,8 @@ internal sealed class DriverHardwareScenarios : IGuiScenarioSource
             host.UpdateCatalog.AddUpdate(41, @"Goodix - Biometric - 3.6.111.130 USB\VID_27C6&PID_633C", "Drivers (Other Hardware)", "2026-03-18", 9_800_000, "a.cab");
             host.UpdateCatalog.AddUpdate(42, @"Goodix - Biometric - 3.4.52.70 USB\VID_27C6&PID_633C", "Drivers (Other Hardware)", "2025-06-02", 9_400_000, "b.cab");
             var page = host.Get<DriversViewModel>();
+            page.Inbox.List.SearchText = ".inf";
+            FogScenarios.Wait(page.Contents.AnalyzeCommand.ExecuteAsync(null));
             FogScenarios.Wait(page.Hardware.Catalog.SearchAsync(DriverSamples.Latitude.Devices[2], ImageTargets.Install));
         }),
 

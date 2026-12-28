@@ -45,6 +45,7 @@ public sealed partial class DriverHardwareViewModel : ObservableObject
         Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         Files = new PathListEditorViewModel(() => _session.Preset.Drivers.Hardware, FilesChanged, dialogs, () => IntegrationPaths.FromSession(session).PresetDirectory)
         {
+            Header = "Fichiers et dossiers",
             FileFilter = ListFilter,
             DialogTitle = "Ajouter du matériel",
             EmptyText = "Aucune liste",
@@ -214,7 +215,7 @@ public sealed partial class DriverHardwareViewModel : ObservableObject
     {
         foreach (var problem in basis.Hardware.Problems)
         {
-            yield return new IssueLine(IssueSeverity.Error, $"{WinPath.GetFileName(problem.Path)} : {problem.Text}") { Detail = problem.Path };
+            yield return new IssueLine(IssueSeverity.Error, $"{problem.Path} : {problem.Text}");
         }
 
         foreach (var note in basis.Hardware.Notes)

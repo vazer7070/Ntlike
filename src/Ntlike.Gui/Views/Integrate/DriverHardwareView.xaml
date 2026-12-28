@@ -107,8 +107,8 @@
             <DataGridTextColumn Header="Périphérique" Width="1.6*" MinWidth="120" Binding="{Binding Name, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
             <DataGridTextColumn Header="Classe" Width="*" MinWidth="70" Binding="{Binding Class, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
-            <DataGridTextColumn Header="Identifiant" Width="1.6*" MinWidth="130" Binding="{Binding Id, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
-            <DataGridTemplateColumn Header="État" Width="1.1*" MinWidth="112" SortMemberPath="State" CellTemplate="{StaticResource DeviceStateCell}" />
+            <DataGridTextColumn Header="Identifiant" Width="1.5*" MinWidth="130" Binding="{Binding Id, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
+            <DataGridTemplateColumn Header="État" Width="140" SortMemberPath="State" CellTemplate="{StaticResource DeviceStateCell}" />
             <DataGridTextColumn Header="Pilote" Width="*" MinWidth="80" Binding="{Binding Driver, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
             <DataGridTextColumn Header="Version" Width="*" MinWidth="76" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
@@ -133,7 +133,6 @@
                     AutomationProperties.Name="Pilotes du catalogue" Visibility="{Binding Catalog.Rows.Count, Converter={StaticResource CountToVisibility}}">
             <DataGrid.Columns>
               <DataGridTextColumn Header="Pilote" Width="2*" MinWidth="180" Binding="{Binding Name, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
-              <DataGridTextColumn Header="Version" Width="*" MinWidth="90" Binding="{Binding KbText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
               <DataGridTextColumn Header="Date" Width="84" Binding="{Binding DateText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
               <DataGridTextColumn Header="Taille" Width="76" Binding="{Binding SizeText, Mode=OneWay}" ElementStyle="{StaticResource ListRightCell}" />
               <DataGridTextColumn Header="État" Width="110" Binding="{Binding StateText, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />

@@ -66,7 +66,7 @@ public sealed class DriverHardwareViewModelTests : IDisposable
         var storage = tab.Devices.Single(d => d.Id == DriverSamples.StorageId);
         Assert.Equal(("Pilote ajouté", "iaStorVD.inf", "20.2.6.1025", "Aucune"), (storage.State, storage.Driver, storage.Version, storage.Signature));
         tab.Filter = DeviceFilter.Hidden;
-        Assert.Equal("Clé de maintenance", Assert.Single(tab.Devices).Name);
+        Assert.Equal(["Realtek USB GbE (station d'accueil)"], tab.Devices.Select(d => d.Name).Distinct());
         Assert.False(_host.Session.IsDirty);
     });
 
@@ -80,7 +80,7 @@ public sealed class DriverHardwareViewModelTests : IDisposable
         _host.WithEdition().WithMountedImage();
         var tab = await OpenAsync(List);
         Assert.Contains("KIOXIA", tab.SelectedModel!.Disks, StringComparison.Ordinal);
-        Assert.StartsWith("Fichier de réponses : ", tab.SelectedModel.Disks, StringComparison.Ordinal);
+        Assert.StartsWith("Fichier de réponses : disque 0, ", tab.SelectedModel.Disks, StringComparison.Ordinal);
 
         // Même contrôleur NVMe et USB : l'image boot.wim, montée ensuite, complète le modèle.
         foreach (var index in new[] { 1, 2 })
@@ -110,7 +110,7 @@ public sealed class DriverHardwareViewModelTests : IDisposable
     {
         var tab = await OpenAsync(@"D:\absent.json");
         Assert.Equal(("Listes de matériel (1)", false), (tab.FilesHeader, tab.ShowsFiles));
-        Assert.Equal((IssueSeverity.Error, "absent.json : Introuvable."), (tab.Issues.Items[0].Severity, tab.Issues.Items[0].Message));
+        Assert.Equal((IssueSeverity.Error, @"D:\absent.json : Introuvable."), (tab.Issues.Items[0].Severity, tab.Issues.Items[0].Message));
         Assert.Empty(tab.Models);
         Assert.False(tab.SearchPackCommand.CanExecute(null));
         Assert.False(tab.SearchCatalogCommand.CanExecute(null));

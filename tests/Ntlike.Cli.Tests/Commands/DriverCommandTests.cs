@@ -113,7 +113,7 @@ public sealed class DriverCommandTests : IDisposable
         var shown = _host.Run("drivers", "hardware", "show", output, "--missing", "--preset", preset);
 
         Assert.True(shown.ExitCode == ExitCodes.Success, shown.All);
-        Assert.All(["Dell Latitude 5450", "PC801 NVMe", "Fichier de réponses : Disque 0 retenu", "code 28", NetworkId], t => Assert.Contains(t, shown.Output));
+        Assert.All(["Dell Latitude 5450", "PC801 NVMe", "Fichier de réponses : disque 0, ", "code 28", NetworkId], t => Assert.Contains(t, shown.Output));
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("drivers", "hardware", "show", Drivers()).ExitCode);
     }
 

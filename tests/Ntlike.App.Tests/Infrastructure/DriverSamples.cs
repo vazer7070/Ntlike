@@ -37,7 +37,7 @@ public static class DriverSamples
             Device("Goodix MOC Fingerprint", "Biometric", FingerprintId, null, @"USB\Class_FF"),
             Device("Intel(R) Graphics", "Display", @"PCI\VEN_8086&DEV_7D45&SUBSYS_0CB21028", @"PCI\VEN_8086&DEV_7D45", @"PCI\CC_030000"),
             Device("Contrôleur xHCI", "USB", @"PCI\VEN_8086&DEV_7E7D&SUBSYS_0CB21028", null, @"PCI\CC_0C0330"),
-            Device("Clé de maintenance", "DiskDrive", @"USBSTOR\DiskSanDisk", null, "GenDisk") with { IsPresent = false },
+            Device("Realtek USB GbE (station d'accueil)", "Net", @"USB\VID_0BDA&PID_8153", null, @"USB\Class_FF") with { IsPresent = false },
         ],
         Disks =
         [

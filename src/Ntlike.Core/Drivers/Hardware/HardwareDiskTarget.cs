@@ -41,11 +41,13 @@ public sealed record HardwareDiskTarget(string Context, TargetDiskDecision Decis
         return result;
     }
 
-    /// <summary>« Disque 0 retenu : … » en une ligne, avec le nom du disque.</summary>
+    /// <summary>« Kit réseau : disque 0, le plus petit (Samsung PM9A1) ».</summary>
     public string Describe(HardwareComputer computer)
     {
         ArgumentNullException.ThrowIfNull(computer);
         var disk = Decision.Number is { } number ? computer.Disks.FirstOrDefault(d => d.Number == number) : null;
-        return $"{Context} : {Decision.Reason}" + (disk is null || disk.Model.Length == 0 || Decision.Reason.Contains(disk.Model, StringComparison.OrdinalIgnoreCase) ? string.Empty : $" ({disk.Model})");
+        var chosen = $"Disque {Decision.Number} retenu : ";
+        var reason = Decision.Reason.StartsWith(chosen, StringComparison.Ordinal) ? $"disque {Decision.Number}, {Decision.Reason[chosen.Length..]}" : Decision.Reason;
+        return $"{Context} : {reason}" + (disk is null || disk.Model.Length == 0 || Decision.Reason.Contains(disk.Model, StringComparison.OrdinalIgnoreCase) ? string.Empty : $" ({disk.Model})");
     }
 }
