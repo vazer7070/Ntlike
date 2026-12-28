@@ -18,6 +18,9 @@ public sealed record DriverExportResult(string Folder, IReadOnlyList<InfDriverIn
 /// </summary>
 public static class DriverExport
 {
+    /// <summary>Racine fictive : les chemins lus par le moteur sont ceux de Windows, quel que soit le dossier réel.</summary>
+    private const string Root = @"X:\";
+
     /// <param name="dism">DISM.</param>
     /// <param name="image">Windows en cours, ou dossier d'une image montée.</param>
     /// <param name="folder">Dossier écrit ; un export déjà présent est complété.</param>
@@ -57,11 +60,16 @@ public static class DriverExport
     internal static DriverExportResult Arrange(string source, string folder, HardwareComputer? usedBy, CancellationToken cancellationToken)
     {
         var platform = DriverPlatform.Of(usedBy?.Architecture ?? ImageArchitecture.Unknown, usedBy?.Build);
-        var inputs = new PhysicalPlanInputs();
-        var files = DriverSet.Read(inputs, source, recurse: true, string.Empty, platform, cancellationToken: cancellationToken);
+        var inputs = new InMemoryPlanInputs();
+        foreach (var inf in FileTree.Files(source, "*.inf", recurse: true))
+        {
+            inputs.AddBytes(Root + Path.GetRelativePath(source, inf).Replace('/', '\\'), File.ReadAllBytes(inf));
+        }
+
+        var files = DriverSet.Read(inputs, Root, recurse: true, string.Empty, platform, cancellationToken: cancellationToken);
         var unused = usedBy is null ? [] : DriverSelection.NotNeeded(files, [usedBy], Presets.ImageTargets.Install).Select(s => s.Driver).ToHashSet();
         var kept = new List<InfDriverInfo>();
-        foreach (var package in files.GroupBy(f => PackageOf(source, f.Path)))
+        foreach (var package in files.GroupBy(f => PackageOf(f.Path)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (package.Key is null || package.All(unused.Contains))
@@ -85,9 +93,9 @@ public static class DriverExport
     }
 
     /// <summary>Dossier du pilote (<c>e1d.inf_amd64_…</c>), premier niveau de l'export.</summary>
-    private static string? PackageOf(string source, string path)
+    private static string? PackageOf(string path)
     {
-        var parts = Path.GetRelativePath(source, path).Split('/', '\\');
+        var parts = path[Root.Length..].Split('\\');
         return parts.Length > 1 ? parts[0] : null;
     }
 }
