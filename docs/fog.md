@@ -92,6 +92,12 @@ Pour une image personnalisée à la main ou des logiciels qui doivent déjà êt
 
 5. La machine s'arrête. La démarrer par le réseau : FOG capture.
 
+Avec `-CreateCaptureTask`, vérifier que les cartes physiques utilisables désignent le même hôte FOG
+et que sa MAC principale lui appartient. Retirer les stations d’accueil partagées en cas de conflit.
+Le kit refuse une tâche déjà active, une image protégée ou plusieurs images du même nom.
+Si FOG ne confirme pas l’association de l’image ou la création de la tâche, le kit s’arrête avant Sysprep.
+Vérifier la fiche et les tâches dans FOG avant de relancer, car une écriture peut déjà avoir eu lieu.
+
 Ne pas lancer ce script depuis un snapin, une tâche SYSTEM ou `SetupComplete.cmd` : sysprep n'y est pas pris en charge. BitLocker et le
 chiffrement automatique doivent être désactivés (réglage « chiffrement automatique du disque », dans **Réglages**).
 

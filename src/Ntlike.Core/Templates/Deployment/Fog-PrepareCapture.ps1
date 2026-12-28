@@ -162,6 +162,28 @@ function Invoke-NtlikeFogApi {
     }
 }
 
+function Get-NtlikeFogList {
+    param([Parameter(Mandatory = $true)][string]$Route)
+
+    # Reconstituer les pages sur la route initiale, sans envoyer le jeton à une URL fournie par le serveur.
+    $next = $Route
+    $offset = 0
+    $separator = if ($Route.Contains('?')) { '&' } else { '?' }
+    for ($page = 0; $page -lt 1000; $page++) {
+        $result = Invoke-NtlikeFogApi -Method Get -Route $next
+        if ($result.data -isnot [array]) { throw ('FOG ne confirme pas la liste demandée pour ' + $Route) }
+        foreach ($row in $result.data) {
+            if ($null -eq $row) { throw ('La liste FOG contient une ligne vide pour ' + $Route) }
+            $row
+        }
+        if (-not $result.links.next) { return }
+        if ($result.data.Count -eq 0 -or $null -eq $result.page.start -or [int]$result.page.start -ne $offset) { break }
+        $offset += $result.data.Count
+        $next = $Route + $separator + 'start=' + $offset
+    }
+    throw ('Liste FOG incomplète pour ' + $Route + '. Vérifiez la pagination du serveur.')
+}
+
 function New-NtlikeFogCaptureTask {
     if ([string]::IsNullOrWhiteSpace($FogServer)) { throw 'URL du serveur FOG manquante (paramètre -FogServer).' }
     $server = $FogServer.Trim().TrimEnd('/')
@@ -194,58 +216,73 @@ function New-NtlikeFogCaptureTask {
     if ([string]::IsNullOrWhiteSpace($script:FogToken)) { throw 'Jeton d''API FOG manquant.' }
 
     try {
-        # 1. Hôte FOG de cet ordinateur : adresse MAC enregistrée et non en attente d'approbation.
-        $macs = Get-NtlikeLocalMacs
+        # Contrôler toutes les cartes avant de modifier la fiche ou de créer une image.
+        $macs = @(Get-NtlikeLocalMacs)
+        $matched = @()
         $hostId = 0
         foreach ($mac in $macs) {
-            $result = Invoke-NtlikeFogApi -Method Get -Route ('macaddressassociation?filter=' + [Uri]::EscapeDataString('mac=' + $mac))
-            foreach ($row in @($result.data)) {
-                if ($null -ne $row -and $row.hostID -and -not (Test-NtlikeTrue $row.pending)) { $hostId = [int]$row.hostID; break }
+            if ($mac -notmatch '^[0-9a-f][02468ace](:[0-9a-f]{2}){5}$' -or $mac -eq '00:00:00:00:00:00') { continue }
+            $route = 'macaddressassociation?filter=' + [Uri]::EscapeDataString('mac=' + $mac)
+            foreach ($row in @(Get-NtlikeFogList -Route $route)) {
+                if (([string]$row.mac).Replace('-', ':') -ne $mac -or (Test-NtlikeTrue $row.pending) -or (Test-NtlikeTrue $row.imageIgnore)) { continue }
+                if ([int]$row.hostID -le 0) { throw ('Adresse MAC sans hôte FOG valide, ' + $mac) }
+                if ($hostId -gt 0 -and $hostId -ne [int]$row.hostID) {
+                    throw 'Les adresses MAC de cet ordinateur correspondent à plusieurs hôtes FOG. Vérifiez les cartes et les stations d''accueil.'
+                }
+                $hostId = [int]$row.hostID
+                $matched += $mac
             }
-            if ($hostId -gt 0) { break }
         }
         if ($hostId -le 0) {
-            throw ('Aucun hôte FOG ne correspond aux adresses MAC de cet ordinateur ({0}) : enregistrez-le (inventaire complet au démarrage PXE ou interface FOG).' -f ($macs -join ', '))
+            throw ('Aucune adresse MAC utilisable pour la capture FOG ({0}). Vérifiez l''inscription et les adresses ignorées ou en attente.' -f ($macs -join ', '))
         }
         $fogHost = Invoke-NtlikeFogApi -Method Get -Route ('host/' + $hostId)
-        Write-NtlikeStep ('Hôte FOG : {0} (n° {1}).' -f $fogHost.name, $hostId)
-
-        # 2. Image FOG : existante, sinon créée d'après fog-image.json.
-        $image = $null
-        $images = Invoke-NtlikeFogApi -Method Get -Route ('image?filter=' + [Uri]::EscapeDataString('name=' + $ImageName))
-        foreach ($candidate in @($images.data)) {
-            if ($null -ne $candidate -and $candidate.name -eq $ImageName) { $image = $candidate; break }
+        if ([int]$fogHost.id -ne $hostId -or (Test-NtlikeTrue $fogHost.pending) -or
+            ($fogHost.primac -and $matched -notcontains ([string]$fogHost.primac).Replace('-', ':'))) {
+            throw 'FOG ne confirme pas l''hôte demandé. Vérifiez son identifiant, son approbation et sa MAC principale.'
         }
+        Write-NtlikeStep ('Hôte FOG : {0} (n° {1}).' -f $fogHost.name, $hostId)
+        foreach ($task in @(Get-NtlikeFogList -Route 'task/current')) {
+            if ([int]$task.hostID -eq $hostId) {
+                throw ('L''hôte a déjà une tâche active (n° {0}). Annulez-la dans FOG ou attendez sa fin.' -f $task.id)
+            }
+        }
+
+        # FOG peut retourner d’autres lignes lors d’une recherche par nom.
+        $route = 'image?filter=' + [Uri]::EscapeDataString('name=' + $ImageName)
+        $images = @(Get-NtlikeFogList -Route $route | Where-Object { $_.name -eq $ImageName })
+        if ($images.Count -gt 1) { throw ('Plusieurs images FOG portent le nom « {0} ».' -f $ImageName) }
+        $image = $images[0]
         if ($null -eq $image) {
             $definitionPath = Join-Path $PSScriptRoot 'fog-image.json'
             if (-not (Test-Path -LiteralPath $definitionPath)) { throw ('Image FOG « {0} » introuvable.' -f $ImageName) }
             $definition = Get-Content -LiteralPath $definitionPath -Raw -Encoding UTF8 | ConvertFrom-Json
             $definition | Add-Member -NotePropertyName 'name' -NotePropertyValue $ImageName -Force
             $image = Invoke-NtlikeFogApi -Method Post -Route 'image' -Body $definition
-            Write-NtlikeStep ('Image FOG « {0} » créée (n° {1}).' -f $ImageName, $image.id)
         }
+        if ([int]$image.id -le 0 -or $image.name -ne $ImageName) {
+            throw ('FOG ne confirme pas le nom et l''identifiant de l''image « {0} ».' -f $ImageName)
+        }
+        if (Test-NtlikeTrue $image.protected) { throw ('L''image FOG « {0} » est protégée.' -f $ImageName) }
         if ($null -ne $image.PSObject.Properties['isEnabled'] -and -not (Test-NtlikeTrue $image.isEnabled)) {
             throw ('L''image FOG « {0} » est désactivée.' -f $ImageName)
         }
         if ([int]$fogHost.imageID -ne [int]$image.id) {
             Invoke-NtlikeFogApi -Method Put -Route ('host/' + $hostId) -Body @{ imageID = [int]$image.id } | Out-Null
+            $confirmed = Invoke-NtlikeFogApi -Method Get -Route ('host/' + $hostId)
+            if ([int]$confirmed.id -ne $hostId -or [int]$confirmed.imageID -ne [int]$image.id) {
+                throw 'FOG ne confirme pas l''association de la bonne image à cet hôte. Vérifiez sa fiche avant de relancer.'
+            }
             Write-NtlikeStep ('Image « {0} » associée à l''hôte.' -f $ImageName)
         }
 
-        # 3. Aucune tâche active pour l'hôte (FOG masque un refus de création derrière une erreur 500).
-        $active = Invoke-NtlikeFogApi -Method Get -Route 'task/current'
-        foreach ($task in @($active.data)) {
-            if ($null -ne $task -and [int]$task.hostID -eq $hostId) {
-                throw ('L''hôte a déjà une tâche active (n° {0}) : annulez-la dans FOG ou attendez sa fin.' -f $task.id)
-            }
-        }
-
-        # 4. Tâche de capture (type 2).
+        # Une réponse HTTP réussie sans tâche ne doit pas déclencher sysprep.
         $created = Invoke-NtlikeFogApi -Method Post -Route ('host/' + $hostId + '/task') -Body @{ taskTypeID = 2; taskName = 'Capture NTLike' }
-        $taskId = $null
-        foreach ($task in @($created.tasks)) {
-            if ($null -ne $task -and $task.id) { $taskId = $task.id; break }
+        $tasks = @($created.tasks)
+        if ($tasks.Count -ne 1 -or [int]$tasks[0].id -le 0) {
+            throw 'FOG ne confirme pas la création de la tâche de capture. Vérifiez les tâches actives avant de relancer.'
         }
+        $taskId = $tasks[0].id
         Write-NtlikeStep ('Tâche de capture créée (n° {0}) : au prochain démarrage PXE, FOG capturera le disque.' -f $taskId)
     }
     finally {
