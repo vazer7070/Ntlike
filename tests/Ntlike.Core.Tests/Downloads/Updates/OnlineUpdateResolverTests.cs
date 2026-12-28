@@ -298,7 +298,7 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     }
 
     [Fact]
-    public async Task SeveralVersions_ServesTheFirst_AndOnlySelectedEditionsCount()
+    public async Task SeveralVersions_RequireSeparatePlans_AndOnlySelectedEditionsCount()
     {
         var request = CreateRequest();
         request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Serveur", Build = 26100, InstallationType = "Server", Architecture = ImageArchitecture.Amd64 });
@@ -306,8 +306,63 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         Assert.DoesNotContain(one.Issues, i => i.Code == UpdateIssueCodes.OnlineSeveralVersions);
         request.Indexes.Add(2);
         var two = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
-        Assert.Contains("Windows Server 2025 x64", Assert.Single(two.Issues, i => i.Code == UpdateIssueCodes.OnlineSeveralVersions).Detail);
-        Assert.Equal(5072033, Assert.Single(two.Updates).Kb);
+        var issue = Assert.Single(two.Issues, i => i.Code == UpdateIssueCodes.OnlineSeveralVersions);
+        Assert.Equal(IssueSeverity.Error, issue.Severity);
+        Assert.Contains("Windows Server 2025 x64", issue.Detail);
+        Assert.Contains("Index 1", issue.Detail);
+        Assert.Contains("Index 2", issue.Detail);
+        Assert.Empty(two.Updates);
+    }
+
+    [Theory]
+    [InlineData(ImageArchitecture.Arm64)]
+    [InlineData(ImageArchitecture.Unknown)]
+    public async Task MixedArchitectures_NeverDownloadForTheFirstIndexOnly(ImageArchitecture other)
+    {
+        var request = CreateRequest();
+        request.Indexes.Add(2);
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Pro", Build = 26200, Architecture = other });
+
+        var result = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Download);
+
+        Assert.Empty(_site.Requests);
+        Assert.Empty(result.Updates);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineSeveralVersions && i.Severity == IssueSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData(@"D:\MAJ\windows11.0-kb5072033-arm64.msu")]
+    [InlineData(@"D:\MAJ\KB5072033\windows11.0-kb5043080-x64.msu")]
+    public async Task WrongArchitectureOrCheckpoint_DoesNotReplaceTheCumulative(string path)
+    {
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = path });
+
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Download);
+
+        Assert.Contains(Lcu, Downloads);
+        Assert.Equal(5072033, Assert.Single(result.Updates).Kb);
+        Assert.DoesNotContain(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere);
+        Assert.Single(preset.Updates.Packages);
+    }
+
+    [Fact]
+    public async Task LocalCumulative_CoversOnlyItsOwnDestinations_EvenFromCache()
+    {
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.BootImage = new BootImageOptions { Enabled = true, ServiceWinRE = true };
+        preset.Updates.Packages.Add(new UpdatePackage { Path = @"D:\MAJ\" + Lcu, Targets = ImageTargets.Install });
+
+        foreach (var mode in new[] { OnlineUpdateMode.Download, OnlineUpdateMode.Offline })
+        {
+            var result = await ResolveAsync(preset, mode);
+            Assert.Equal(ImageTargets.Install, Assert.Single(preset.Updates.Packages).Targets);
+            Assert.Equal([ImageTargets.Install, ImageTargets.Boot | ImageTargets.WinRE, ImageTargets.Boot],
+                result.Preset.Updates.Packages.Select(p => p.Targets));
+        }
+
+        preset.Updates.Packages.Add(new UpdatePackage { Path = @"D:\MAJ\" + Lcu, Targets = ImageTargets.Boot | ImageTargets.WinRE });
+        Assert.Empty((await ResolveAsync(preset, OnlineUpdateMode.Search)).Updates);
     }
 
     [Fact]

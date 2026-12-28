@@ -156,14 +156,16 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
         var groups = targets.GroupBy(t => (t.Release, t.Architecture)).ToList();
         var first = groups[0].First();
-        if (groups.Count > 1)
+        if (groups.Count > 1 || targets.Count != editions.Count)
         {
             issues.Add(new ValidationIssue(
-                IssueSeverity.Warning, UpdateIssueCodes.OnlineSeveralVersions, $"Plusieurs versions de Windows : mises à jour en ligne pour {first.Name} seulement.")
+                IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions, "Les éditions sélectionnées ne partagent pas une version et une architecture Windows connues.")
             {
                 Path = EnabledPath,
-                Detail = "Autres versions : " + string.Join(", ", groups.Skip(1).Select(g => g.First().Name)) + ". Construisez-les séparément.",
+                Detail = "Construisez chaque groupe séparément. " + string.Join(", ", editions.Select(i =>
+                    $"Index {i.Index} ({UpdateTarget.From(i)?.Name ?? "version ou architecture inconnue"})")),
             });
+            return null;
         }
 
         // L'édition la moins à jour décide.
@@ -264,7 +266,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     {
         var update = advice.Update!;
         var title = advice.Title!;
-        if (title.Kb is { } kb && run.Preset.Updates.Packages.Any(p => p is { Enabled: true } && UpdateStore.IsFileOf(p.Path, kb)))
+        if (RemainingTargets(run, advice.Kind, title.Kb) == ImageTargets.None)
         {
             run.InPreset.Add(Name(advice));
             return;
@@ -394,14 +396,46 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
     }
 
+    /// <summary>Retire seulement les destinations déjà couvertes par un paquet compatible du preset.</summary>
+    private static ImageTargets RemainingTargets(Run run, UpdateKind kind, int? kb)
+    {
+        var missing = UpdateAdvisor.Targets(kind, run.Preset.BootImage);
+        if (kb is not { } number)
+        {
+            return missing;
+        }
+
+        foreach (var package in run.Preset.Updates.Packages)
+        {
+            if (package is not { Enabled: true } || !UpdateStore.IsFileOf(package.Path, number))
+            {
+                continue;
+            }
+
+            var file = UpdateClassifier.Classify(package.Path.Trim(), package.Kind);
+            if (file.Architecture != run.Target.Architecture || !UpdateClassifier.PackageExtensions.Contains(file.Extension)
+                || (file.KindSource != UpdateKindSource.Default && file.Kind != kind)
+                || (kind == UpdateKind.SetupDynamicUpdate && file.Extension != ".cab")
+                || (kind == UpdateKind.Cumulative && file.KbNumber != number))
+            {
+                continue;
+            }
+
+            missing &= ~package.Targets;
+        }
+
+        return missing;
+    }
+
     /// <summary>Copie du preset avec les paquets trouvés, après ceux du preset.</summary>
     private static Preset Complete(Run run)
     {
         var copy = PresetSerializer.Load(PresetSerializer.Save(run.Preset)).Preset;
         foreach (var update in run.Updates)
         {
+            var targets = RemainingTargets(run, update.Kind, update.Kb);
             copy.Updates.Packages.AddRange(UpdateStore.CreatePackages(
-                update.Kind, update.Kb, update.Paths, run.Target.Release.Build, UpdateAdvisor.Targets(update.Kind, run.Preset.BootImage)));
+                update.Kind, update.Kb, update.Paths, run.Target.Release.Build, targets).Where(p => p.Targets != ImageTargets.None));
         }
 
         return copy;
