@@ -414,9 +414,10 @@ sont supprimées : `Panther\unattend.xml`, `Panther\unattend-original.xml`, `Pan
 Le moment dépend du contenu (`Test-NtlikeFirstLogonPending`) :
 - aucune copie ne contient `FirstLogonCommands`, `LogonCommands` ni `AutoLogon` → suppression immédiate, à la fin de
   PostSetup.ps1 ;
-- sinon, PostSetup.ps1 **reporte toujours** (la première ouverture de session n'a pas encore eu lieu) : l'état note la date
-  du report et la tâche planifiée supprime les copies quand
-  1. un utilisateur réel a ouvert une session **depuis le report** (profil créé ou utilisé après cette date : un profil
+- sinon, PostSetup.ps1 **reporte toujours**, sauf si le témoin de FirstLogon.ps1 prouve que la première session est finie. L'état note la
+  date du report, ou celle du début de la phase (attente comprise) après un redémarrage ou avec un autre déclencheur que
+  SetupComplete.cmd : la session a pu s'ouvrir pendant ce temps. La tâche planifiée supprime les copies quand
+  1. un utilisateur réel a ouvert une session **depuis cette date** (profil créé ou utilisé après cette date : un profil
      présent dans l'image, comme l'Administrateur du mode audit, ne compte pas),
   2. FirstLogon.ps1 ne s'exécute pas (verrou `NTLike-FirstLogon`),
   3. et, si une copie lance FirstLogon.ps1 (dernière commande, ordre 1000), son témoin existe — ou
@@ -425,6 +426,10 @@ Le moment dépend du contenu (`Test-NtlikeFirstLogonPending`) :
 
 FirstLogon.ps1 démarre cette tâche en terminant avec élévation : les copies disparaissent aussitôt. Sinon elles partent à la prochaine
 échéance de la tâche, sans dépendre de l'élévation de FirstLogon.ps1. `NTL-POST-032` l'annonce dans l'aperçu.
+
+Sans `CleanupAnswerFiles`, les copies restent, mais pas le mot de passe que Windows garde pour une ouverture automatique au nombre limité :
+la tâche planifiée est enregistrée quand même (`Request-NtlikeLogonPasswordRemoval`), le supprime après la dernière ouverture, puis fait le
+contrôle final. Un fichier de réponses de l'administrateur ne la demande que s'il contient `AutoLogon`.
 
 **Image de référence capturée** : la post-installation ne s'exécute qu'une fois, sur la machine de référence, puis est
 supprimée (`DeletePayloadWhenDone`) ; la phase FirstLogon et cette tâche planifiée n'existent donc pas sur les postes

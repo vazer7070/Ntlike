@@ -250,6 +250,7 @@ function Wait-NtlikeSetupEnd {
 
 function Enter-NtlikeStartupLaunch {
     # Déclencheur « Startup » : attend avant d'ouvrir le journal de la phase ; ses lignes vont dans Launch.log.
+    $script:NtlikeWaitingSince = [DateTime]::UtcNow.Ticks
     try {
         foreach ($directory in @($NtlikeLogDir, (Join-Path $env:SystemRoot 'Logs\NTLike'))) {
             try {

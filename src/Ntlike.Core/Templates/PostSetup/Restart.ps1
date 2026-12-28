@@ -28,6 +28,8 @@ $script:NtlikeInterruptedStep = 0
 $script:NtlikeInterruptedTries = 0
 $script:NtlikeStepCut = $false
 $script:NtlikeRestartCount = 0
+# Début de l'attente de la tâche de lancement (Launch.ps1), en ticks UTC ; 0 = aucune.
+$script:NtlikeWaitingSince = [long]0
 $script:NtlikeRestartPending = $false
 $script:NtlikeResumeArmed = $false
 $script:NtlikeResumeRefused = $false
@@ -75,6 +77,7 @@ function Save-NtlikeProgress {
     $document = [ordered]@{
         Build = $script:NtlikeBuildStamp
         Started = $script:NtlikeStartTime.ToUniversalTime().Ticks
+        WaitingSince = [long]$script:NtlikeWaitingSince
         Restarts = $script:NtlikeRestartCount
         NetworkMissing = $script:NtlikeNetworkMissing
         Restarting = $script:NtlikeRestartPending
@@ -183,6 +186,7 @@ function Restore-NtlikeProgress {
         $script:NtlikeInterruptedStep = [int]$json.Running
         $script:NtlikeInterruptedTries = [int]$json.Tries
         $script:NtlikeRestartCount = [int]$json.Restarts
+        $script:NtlikeWaitingSince = [long]$json.WaitingSince
         $script:NtlikeNetworkMissing = [bool]$json.NetworkMissing
         $script:NtlikeStartTime = (New-Object System.DateTime(([long]$json.Started), ([System.DateTimeKind]::Utc))).ToLocalTime()
     }

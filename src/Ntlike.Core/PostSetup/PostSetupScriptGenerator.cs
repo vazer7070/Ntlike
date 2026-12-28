@@ -189,6 +189,10 @@ internal static partial class PostSetupScriptGenerator
         {
             AppendStep(sb, "Suppression des copies du fichier de réponses", continueOnError: true, "$null = Remove-NtlikeAnswerFiles", always: true);
         }
+        else if (model.WatchesLogonPassword)
+        {
+            AppendStep(sb, "Mot de passe de l'ouverture automatique", continueOnError: true, "Request-NtlikeLogonPasswordRemoval" + (model.CountedLogon is null ? " -Unknown" : string.Empty), always: true);
+        }
 
         var cleanupBody = new StringBuilder();
         if (model.DeletePayload)
@@ -450,6 +454,8 @@ internal static partial class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Tâche planifiée conservée : le mot de passe de l''ouverture automatique sera supprimé après la dernière.'").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine);
         sb.Append(Indent).Append("elseif ($remaining.Count -eq 0) {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("$script:NtlikeDeferredState.LogonPassword = 'None'").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Save-NtlikeDeferredState -State $script:NtlikeDeferredState").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Remove-NtlikeSecrets").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeRemainingSecrets").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Unregister-NtlikeDeferredTask").Append(NewLine);

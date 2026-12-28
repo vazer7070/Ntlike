@@ -23,8 +23,9 @@ function Get-NtlikeStatePath {
 
 function Get-NtlikeDeferredState {
     # CleanupSince : report de la suppression des fichiers de réponses (SetupComplete) ; LogonSeen : première
-    # ouverture de session constatée ensuite. Dates en ticks UTC (0 = inconnue).
-    $state = @{ Attempts = 0; Cleanup = 'None'; CleanupSince = [long]0; LogonSeen = [long]0; Items = @() }
+    # ouverture de session constatée ensuite. Dates en ticks UTC (0 = inconnue). LogonPassword : suppression du mot de passe de
+    # l'ouverture automatique, attendue même si les fichiers de réponses restent.
+    $state = @{ Attempts = 0; Cleanup = 'None'; CleanupSince = [long]0; LogonSeen = [long]0; LogonPassword = 'None'; Items = @() }
     $path = Get-NtlikeStatePath
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $state }
     try {
@@ -33,6 +34,7 @@ function Get-NtlikeDeferredState {
         if ($json.Cleanup) { $state.Cleanup = [string]$json.Cleanup }
         if ($json.CleanupSince) { $state.CleanupSince = [long]$json.CleanupSince }
         if ($json.LogonSeen) { $state.LogonSeen = [long]$json.LogonSeen }
+        if ($json.LogonPassword) { $state.LogonPassword = [string]$json.LogonPassword }
         $items = @()
         foreach ($entry in @($json.Items)) {
             if ($null -eq $entry) { continue }
@@ -62,6 +64,7 @@ function Save-NtlikeDeferredState {
         Cleanup = $State.Cleanup
         CleanupSince = [long]$State.CleanupSince
         LogonSeen = [long]$State.LogonSeen
+        LogonPassword = $State.LogonPassword
         Items = @($State.Items | ForEach-Object { [ordered]@{ Key = $_.Key; Status = $_.Status; Reason = $_.Reason } })
     }
     [System.IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $document -Depth 4), $script:NtlikeUtf8Bom)
@@ -368,8 +371,30 @@ function Test-NtlikeLogonPasswordPending {
     }
 }
 
+function Request-NtlikeLogonPasswordRemoval {
+    # Ouverture automatique au nombre limité, fichiers de réponses gardés : la tâche de report supprime son mot de passe après la
+    # dernière. Un fichier de réponses de l'administrateur (-Unknown) n'en demande pas forcément une.
+    param([switch]$Unknown)
+
+    if ($Unknown -and (-not (Test-NtlikeCountedLogon))) {
+        $wanted = $false
+        foreach ($file in (Get-NtlikeAnswerFiles)) {
+            try { if ([System.IO.File]::ReadAllText($file) -match '<AutoLogon\b') { $wanted = $true } } catch { }
+        }
+
+        if (-not $wanted) { return }
+    }
+
+    Register-NtlikeDeferredTask
+    $state = Get-NtlikeDeferredState
+    $state.LogonPassword = 'Pending'
+    Save-NtlikeDeferredState -State $state
+    Write-NtlikeLog -Message 'Le mot de passe de l''ouverture automatique sera supprimé après la dernière.'
+}
+
 function Update-NtlikeLogonPassword {
-    if ((Get-NtlikeSetupState) -ne 'Complete') { return $false }
+    # Avant la fin de l'installation, Windows n'a pas encore préparé l'ouverture automatique attendue.
+    if ((Get-NtlikeSetupState) -ne 'Complete') { return (($null -ne $script:NtlikeDeferredState) -and ($script:NtlikeDeferredState.LogonPassword -eq 'Pending')) }
     if (Test-NtlikeCountedLogon) { return $true }
     if (([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') -and ($null -eq (Get-NtlikeLogonValue -Name 'AutoLogonCount'))) { return $false }
     Remove-NtlikeLogonPassword
@@ -440,7 +465,8 @@ function Get-NtlikeRemainingSecrets {
 function Write-NtlikeRemainingSecrets {
     # Contrôle final : ce qui reste est dit par son emplacement. Une suppression reportée est contrôlée par Deferred.ps1.
     try {
-        if (($script:NtlikeContext -ne 'Deferred') -and (((Get-NtlikeDeferredState).Cleanup -eq 'Pending') -or (@(Get-NtlikePendingDeferredKeys).Count -gt 0))) { return }
+        $state = Get-NtlikeDeferredState
+        if (($script:NtlikeContext -ne 'Deferred') -and (($state.Cleanup -eq 'Pending') -or ($state.LogonPassword -eq 'Pending') -or (@(Get-NtlikePendingDeferredKeys).Count -gt 0))) { return }
         $places = @(Get-NtlikeRemainingSecrets)
         if (Test-NtlikeCountedLogon) { Write-NtlikeLog -Message 'Le mot de passe de l''ouverture automatique sert encore ; il part après la dernière.' }
         if ($places.Count -eq 0) {
@@ -495,7 +521,8 @@ function Test-NtlikeFirstLogonPending {
     .DESCRIPTION
         Seules comptent les copies qui contiennent des commandes de première ouverture de session (FirstLogonCommands,
         LogonCommands) ou une ouverture de session automatique (AutoLogon). Dans ce cas, la suppression attend :
-          - en SetupComplete (contexte System), toujours : la première ouverture de session n'a pas encore eu lieu ;
+          - en SetupComplete (contexte System), toujours : la première ouverture de session n'a pas encore eu lieu, sauf si le
+            témoin de FirstLogon.ps1 (effacé à la construction) prouve le contraire ;
           - qu'un utilisateur réel ait ouvert une session depuis le report (date notée dans l'état) ;
           - que FirstLogon.ps1 ne soit plus en cours d'exécution ;
           - si une copie lance FirstLogon.ps1 (dernière commande, ordre 1000) : son témoin, ou au plus
@@ -519,15 +546,16 @@ function Test-NtlikeFirstLogonPending {
     }
 
     if (-not $hasCommands) { return $false }
-    if ($script:NtlikeContext -eq 'System') { return $true }
+    $finished = Test-Path -LiteralPath $script:NtlikeFirstLogonMarker -PathType Leaf
+    if (($script:NtlikeContext -eq 'System') -and (-not $finished)) { return $true }
     if (Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon') { return $true }
     if ([long]$State.LogonSeen -le 0) {
-        if (-not (Test-NtlikeLogonSince -SinceTicks ([long]$State.CleanupSince))) { return $true }
+        if ((-not $finished) -and (-not (Test-NtlikeLogonSince -SinceTicks ([long]$State.CleanupSince)))) { return $true }
         $State.LogonSeen = [DateTime]::UtcNow.Ticks
         Write-NtlikeLog -Message 'Première ouverture de session constatée.'
     }
 
-    if ($launchesFirstLogon -and (-not (Test-Path -LiteralPath $script:NtlikeFirstLogonMarker -PathType Leaf))) {
+    if ($launchesFirstLogon -and (-not $finished)) {
         $elapsed = [DateTime]::UtcNow - (New-Object System.DateTime(([long]$State.LogonSeen), ([System.DateTimeKind]::Utc)))
         if ($elapsed.TotalHours -lt $script:NtlikeFirstLogonGraceHours) { return $true }
         Write-NtlikeLog -Message ('Témoin de FirstLogon.ps1 absent {0} heures après l''ouverture de session : suppression quand même.' -f $script:NtlikeFirstLogonGraceHours) -Level Warning
@@ -552,10 +580,12 @@ function Remove-NtlikeAnswerFiles {
         if ($script:NtlikeContext -eq 'System') {
             Register-NtlikeDeferredTask
             $state.Cleanup = 'Pending'
-            # Après un redémarrage intermédiaire, une session a pu s'ouvrir avant cette étape : la phase compte depuis son début.
+            # Après un redémarrage intermédiaire, ou avec un autre déclencheur que SetupComplete.cmd, une session a pu s'ouvrir avant
+            # cette étape : la phase compte depuis son début, attente de la fin de l'installation comprise.
             if ([long]$state.CleanupSince -le 0) {
                 $state.CleanupSince = [DateTime]::UtcNow.Ticks
-                if ($script:NtlikeRestartCount -gt 0) { $state.CleanupSince = $script:NtlikeStartTime.ToUniversalTime().Ticks }
+                if (($script:NtlikeRestartCount -gt 0) -or ($Trigger -ne 'SetupComplete')) { $state.CleanupSince = $script:NtlikeStartTime.ToUniversalTime().Ticks }
+                if ([long]$script:NtlikeWaitingSince -gt 0) { $state.CleanupSince = [long]$script:NtlikeWaitingSince }
                 # La session attendue est déjà ouverte : c'est elle qui a lancé la phase.
                 if ($script:NtlikeLaunch -eq 'FirstLogon') { $state.CleanupSince = $script:NtlikeStartTime.ToUniversalTime().AddHours(-1).Ticks }
             }

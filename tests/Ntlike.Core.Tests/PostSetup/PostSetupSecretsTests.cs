@@ -410,6 +410,124 @@ public class PostSetupSecretsTests
         Assert.Contains("TACHE SUPPRIMEE", sandbox.Log("Deferred"));
     }
 
+    /// <summary>
+    /// Avec un autre déclencheur que SetupComplete.cmd, la session peut s'ouvrir avant la phase ou pendant elle : elle compte, et les
+    /// fichiers partent au passage suivant de la tâche au lieu d'attendre une autre session.
+    /// </summary>
+    [Theory]
+    [InlineData("Startup", "attente", true)]
+    [InlineData("Startup", "phase", true)]
+    [InlineData("PostOobe", "phase", true)]
+    [InlineData("SetupComplete", "phase", false)]
+    public void AnswerFiles_LeaveAfterASessionOpenedDuringThePhase(string trigger, string opened, bool deleted)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithAnswerFiles(
+            AnswerFile(autoLogon: true),
+            configure: p => p.PostSetup.Scripts[0].Content = opened == "phase" ? OpenSession : "exit 0",
+            doubles: SessionDoubles + (opened == "attente" ? "function Start-NtlikePause { param([int]$Seconds) " + OpenSession + " }\n" : string.Empty));
+
+        Assert.Equal(0, sandbox.Run(trigger: trigger).ExitCode);
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.DeferredScriptName).ExitCode);
+
+        Assert.All(Places, p => Assert.Equal(!deleted, File.Exists(sandbox.Computer(p))));
+    }
+
+    /// <summary>FirstLogon.ps1 a fini : la première session a eu lieu, même si Windows n'a pas noté son profil.</summary>
+    [Fact]
+    public void AnswerFiles_LeaveWhenTheFirstSessionIsOver()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithAnswerFiles(AnswerFile(autoLogon: true));
+        var marker = Path.Combine(sandbox.Root, "programdata", "NTLike", "State", "FirstLogon.done");
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        File.WriteAllText(marker, "x");
+
+        Assert.Equal(0, sandbox.Run(trigger: "Startup").ExitCode);
+
+        Assert.All(Places, p => Assert.False(File.Exists(sandbox.Computer(p)), p));
+        Assert.Contains("Contrôle des secrets : aucun ne reste", sandbox.Log());
+    }
+
+    private const string OpenSession = "[System.IO.File]::WriteAllText((Join-Path $env:TEMP 'profile'), [DateTime]::UtcNow.Ticks.ToString())";
+
+    private const string SessionDoubles = """
+        function Test-NtlikeLogonSince { param([long]$SinceTicks) $path = Join-Path $env:TEMP 'profile'; return ([System.IO.File]::Exists($path) -and ([long][System.IO.File]::ReadAllText($path) -gt $SinceTicks)) }
+
+        """;
+
+    /// <summary>
+    /// Les fichiers de réponses restent, à la demande de l'administrateur : le mot de passe que Windows garde pour l'ouverture
+    /// automatique part quand même après la dernière. D'ici là, le contrôle ne dit pas que rien ne reste.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LogonPassword_IsRemovedEvenWhenAnswerFilesAreKept(bool custom)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithAnswerFiles(AnswerFile(autoLogon: true), keep: true, p =>
+        {
+            p.Unattend.AutoLogon.Enabled = !custom;
+            p.Unattend.CustomAnswerFile = custom ? @"D:\reponses.xml" : null;
+        });
+        var secret = Path.Combine(sandbox.Root, "lsa-DefaultPassword");
+
+        sandbox.SetSetup("windeploy", "1");
+        Assert.Equal(0, sandbox.Run().ExitCode);
+        Assert.DoesNotContain("Contrôle des secrets", sandbox.Log());
+        Assert.DoesNotContain("Secret encore présent", sandbox.Log());
+
+        // Windows n'a pas fini : l'ouverture automatique n'est pas encore prête, et la tâche reste.
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.DeferredScriptName).ExitCode);
+        Assert.DoesNotContain("TACHE SUPPRIMEE", sandbox.Log("Deferred"));
+
+        sandbox.SetSetup("windeploy", null);
+        sandbox.SetWinlogon("AutoAdminLogon", "1");
+        sandbox.SetWinlogon("AutoLogonCount", "1");
+        File.WriteAllText(secret, "x");
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.DeferredScriptName).ExitCode);
+        Assert.True(File.Exists(secret));
+        Assert.DoesNotContain("TACHE SUPPRIMEE", sandbox.Log("Deferred"));
+
+        sandbox.SetWinlogon("AutoAdminLogon", "0");
+        sandbox.SetWinlogon("AutoLogonCount", "0");
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.DeferredScriptName).ExitCode);
+        Assert.False(File.Exists(secret));
+        Assert.Contains("TACHE SUPPRIMEE", sandbox.Log("Deferred"));
+        Assert.All(Places, p => Assert.Equal(AnswerFile(autoLogon: true), File.ReadAllText(sandbox.Computer(p))));
+        Assert.Contains("Secret encore présent : ", sandbox.Log("Deferred"));
+    }
+
+    /// <summary>Un fichier de réponses de l'administrateur sans ouverture automatique : rien à attendre, le contrôle a lieu aussitôt.</summary>
+    [Fact]
+    public void LogonPassword_IsNotAwaitedWithoutAutomaticLogon()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithAnswerFiles(AnswerFile(autoLogon: false), keep: true, p => p.Unattend.CustomAnswerFile = @"D:\reponses.xml");
+
+        Assert.Equal(0, sandbox.Run().ExitCode);
+
+        Assert.Contains("Secret encore présent : ", sandbox.Log());
+        Assert.DoesNotContain("sera supprimé après la dernière", sandbox.Log());
+    }
+
     /// <summary>Un fichier illisible est gardé et signalé, avant comme après l'essai suivant ; ni son contenu, ni sa valeur ne sont écrits.</summary>
     [Fact]
     public void AnswerFiles_ThatCannotBeReadAreToldByTheirPlace()
@@ -535,7 +653,7 @@ public class PostSetupSecretsTests
         Assert.All(sandbox.AllLogs(), l => Assert.DoesNotContain(Secret, l));
     }
 
-    private static PostSetupSandbox WithAnswerFiles(string content, bool keep = false, Action<Preset>? configure = null)
+    private static PostSetupSandbox WithAnswerFiles(string content, bool keep = false, Action<Preset>? configure = null, string doubles = "")
     {
         var preset = NewPreset(p =>
         {
@@ -548,7 +666,8 @@ public class PostSetupSecretsTests
             function Register-NtlikeDeferredTask { }
             function Unregister-NtlikeDeferredTask { Write-NtlikeLog -Message 'TACHE SUPPRIMEE' }
             function Test-NtlikeLogonSince { param([long]$SinceTicks) return [System.IO.File]::Exists((Join-Path $TestRoot 'session')) }
-            """);
+
+            """ + doubles);
         foreach (var place in Places)
         {
             sandbox.Computer(place, content);
