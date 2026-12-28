@@ -414,6 +414,7 @@ function Get-NtlikeRemainingSecrets {
     if ($script:NtlikeSecretScripts.Count -eq 0) { return }
     $policies = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\'
     if ((Get-NtlikeSetupValue -Key ($policies + 'ScriptBlockLogging') -Name 'EnableScriptBlockLogging') -eq '1') { 'Journal Microsoft-Windows-PowerShell/Operational (blocs de script journalisés par stratégie)' }
+    if ((Get-NtlikeSetupValue -Key ($policies + 'ModuleLogging') -Name 'EnableModuleLogging') -eq '1') { 'Journal Microsoft-Windows-PowerShell/Operational (commandes journalisées par stratégie)' }
     if ((Get-NtlikeSetupValue -Key ($policies + 'Transcription') -Name 'EnableTranscripting') -eq '1') { 'Transcriptions PowerShell (imposées par stratégie)' }
 }
 

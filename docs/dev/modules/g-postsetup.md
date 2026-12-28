@@ -40,7 +40,7 @@ PostSetupPlanner.Apply(context)                 Déclencheur choisi (SYSTEM, § 
 | `Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1` | Phase EveryUserFirstLogon (Active Setup, chaque utilisateur). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\Deferred.ps1` | Éléments reportés et suppression différée des fichiers de réponses. | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\Custom\NN-nom.ps1/.cmd` | Scripts personnalisés du preset (y compris un script sensible des phases d'ouverture de session). | selon le script |
-| `Windows\Setup\NTLike\Scripts\Secrets\…` | Scripts sensibles de la phase SetupComplete et extraits système sensibles (`Hook-NN-nom.ps1`, et leurs valeurs secrètes dans `Hook-NN-nom.ps1.json`), accès SYSTEM et Administrateurs. | selon le fichier |
+| `Windows\Setup\NTLike\Scripts\Secrets\…` | Scripts sensibles de la phase SetupComplete et extraits système sensibles (`Hook-NN-nom.ps1`, et leurs valeurs secrètes dans `Hook-NN-nom.ps1.secrets`, un texte en Base64 par ligne), accès SYSTEM et Administrateurs. | selon le fichier |
 | `Windows\Setup\NTLike\Scripts\LogonSecrets\…` | Arguments secrets de la première ouverture de session, accès SYSTEM et Administrateurs, supprimés par FirstLogon.ps1. | UTF-8 |
 | `Windows\Setup\NTLike\Scripts\UserHooks\…` | Extraits sensibles par utilisateur (lisibles par tous : `NTL-POST-021`). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Software\NN-nom\…` | Installateurs copiés (fichier seul ou dossier entier) ou récupérés à la construction (`embed`). | binaire |
@@ -393,6 +393,7 @@ non retrouvé n'est pas écrit.
 | `Scripts\UserHooks` (chaque utilisateur) | oui, lisible par tous (`NTL-POST-021`) | reste : chaque utilisateur en a besoin ; signalé |
 | `Additions\Wifi`, `Additions\Certificates` | oui | par leur extrait, puis par le nettoyage |
 | Journal PowerShell (événement 4104) si une stratégie l'active | non pour les extraits : leurs valeurs sont lues dans un fichier (`HookSecrets`) ; un script `containsSecret` du preset, oui | non effacé : signalé |
+| Journal PowerShell (événement 4103, paramètres des applets de commande) si une stratégie l'active | non : fichiers, processus aux arguments masqués, `SecureString` et Winlogon passent par .NET ; les applets d'un script `containsSecret` du preset, peut-être | non effacé : signalé |
 | Transcriptions, journaux de NTLike, `setupact.log`, arguments des tâches, registre | non | — |
 | Blob de `djoin` | dans le fichier de réponses (`unattend`), ou inscrit dans l'image par `djoin /requestodj`, jamais copié comme fichier | avec le fichier de réponses ; Windows consomme l'autre au premier démarrage |
 
@@ -579,6 +580,9 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   `Invoke-NtlikeProcess` ; un extrait qui écrit directement sur la console (`[Console]::WriteLine`) ou dans un fichier
   contourne ce masquage. Le journal d'un programme qui recopie sa ligne de commande (`msiexec /l*v`) doit être écrit dans
   `Scripts\Secrets`, puis recopié sans le secret (voir l'extrait de l'agent FOG, module Déploiement).
+- Aucun secret ne passe par une applet de commande (`Start-Process`, `ConvertTo-SecureString`, `New-ItemProperty`, `ForEach-Object`…) : la
+  stratégie ModuleLogging écrirait son paramètre dans un événement 4103. `Start-NtlikeMaskedProcess` lance les processus aux arguments
+  masqués, dont la sortie n'est écrite nulle part. Un extrait suit la même règle (`Secrets_NeverGoThroughACmdlet`).
 - **Arguments secrets** (`secretArguments`) : résolus à la construction et écrits seuls dans un fichier sensible (`Scripts\Secrets`
   pour SetupComplete, `Scripts\LogonSecrets` pour FirstLogon, `Scripts\UserHooks` pour chaque utilisateur), jamais dans un script. Le poste les ajoute en mémoire ; ni les
   arguments, ni la sortie, ni le journal Windows Installer ne sont écrits. Le fichier est supprimé après l'élément, sauf s'il est reporté

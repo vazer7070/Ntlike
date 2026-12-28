@@ -714,39 +714,38 @@ public class PostSetupLibraryTests
             }
 
             function Test-Call {
-                param([hashtable]$Parameters)
+                param([hashtable]$Parameters, [string]$FilePath = 'C:\Outils\outil.exe', [string]$ArgumentList = '/jeton secret-7419')
+                $script:TestOutput = $null
                 $before = [System.IO.File]::ReadAllText($script:NtlikeLogFile).Length
                 $failure = $null
-                try { $null = Invoke-NtlikeProcess -FilePath 'C:\Outils\outil.exe' -ArgumentList '/jeton secret-7419' -SuccessExitCodes @(0) @Parameters } catch { $failure = $_.Exception.Message }
+                try { $null = Invoke-NtlikeProcess -FilePath $FilePath -ArgumentList $ArgumentList -SuccessExitCodes @(0) @Parameters } catch { $failure = $_.Exception.Message }
                 return [ordered]@{
                     Failure = $failure
                     Log = [System.IO.File]::ReadAllText($script:NtlikeLogFile).Substring($before)
-                    OutputKept = (Test-Path -LiteralPath $script:TestOutput)
-                    InTemp = ((Split-Path -Parent $script:TestOutput) -eq $TestTemp)
+                    Output = $script:TestOutput
+                    Files = @(Get-ChildItem -LiteralPath $TestRoot -Recurse -File | Where-Object { [System.IO.File]::ReadAllText($_.FullName).Contains('secret-7419') }).Count
                 }
             }
 
-            $TestTemp = Join-Path $TestRoot 'temp'
-            $env:TEMP = $TestTemp
             $script:NtlikeLogFile = Join-Path $TestRoot 'journal.log'
             [System.IO.File]::WriteAllText($script:NtlikeLogFile, '')
+            $child = '-NoLogo -NoProfile -Command "[Console]::Out.WriteLine(''secret-7419''); [Console]::Error.WriteLine(''secret-7419''); exit 5"'
+            $script:Results.Masked = Test-Call -Parameters @{ SensitiveArguments = $true } -FilePath (Get-Process -Id $PID).Path -ArgumentList $child
             $script:Results.Clear = Test-Call -Parameters @{}
-            $script:Results.Masked = Test-Call -Parameters @{ SensitiveArguments = $true }
             """);
 
         var clear = result.GetProperty("Clear");
         Assert.Contains("/jeton secret-7419", clear.GetProperty("Log").GetString());
         Assert.Contains("| sortie : /jeton secret-7419", clear.GetProperty("Log").GetString());
-        Assert.True(clear.GetProperty("OutputKept").GetBoolean());
-        Assert.False(clear.GetProperty("InTemp").GetBoolean());
+        Assert.NotNull(clear.GetProperty("Output").GetString());
 
         var masked = result.GetProperty("Masked");
         var log = masked.GetProperty("Log").GetString();
         Assert.DoesNotContain("secret-7419", log);
         Assert.Contains("(arguments masqués)", log);
         Assert.Contains("Code de sortie de", log);
-        Assert.False(masked.GetProperty("OutputKept").GetBoolean());
-        Assert.True(masked.GetProperty("InTemp").GetBoolean());
+        Assert.Null(masked.GetProperty("Output").GetString());
+        Assert.Equal(0, masked.GetProperty("Files").GetInt32());
         Assert.StartsWith("Code de sortie inattendu 5", masked.GetProperty("Failure").GetString());
         Assert.DoesNotContain("secret-7419", masked.GetProperty("Failure").GetString());
     }

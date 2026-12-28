@@ -102,7 +102,8 @@ function Get-NtlikeItemArguments {
     try { $secret = [System.IO.File]::ReadAllText($path) }
     catch { throw ('Arguments secrets illisibles ({0}) : ils sont réservés aux administrateurs.' -f $_.Exception.GetType().Name) }
     if ($Text -and $Text.Contains('{secret}')) { return $Text.Replace('{secret}', $secret) }
-    return (@($Text, $secret) | Where-Object { $_ }) -join ' '
+    if ($Text -and $secret) { return ($Text + ' ' + $secret) }
+    return ($Text + $secret)
 }
 
 function Remove-NtlikeSecretFile {

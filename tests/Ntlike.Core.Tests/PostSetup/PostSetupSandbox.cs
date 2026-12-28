@@ -275,12 +275,13 @@ internal sealed class PostSetupSandbox : IDisposable
     public IEnumerable<string> AllLogs() =>
         Directory.EnumerateFiles(Logs, "*", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();
 
-    /// <summary>Fichiers du poste simulé qui contiennent un texte, en UTF-8 ou en UTF-16.</summary>
+    /// <summary>Fichiers du poste simulé qui contiennent un texte, en UTF-8, en UTF-16, ou au début d'une ligne de secrets (UTF-8 en Base64).</summary>
     public IReadOnlyList<string> FilesContaining(string text)
     {
-        var patterns = new[] { Encoding.UTF8.GetBytes(text), Encoding.Unicode.GetBytes(text) };
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var patterns = new[] { bytes, Encoding.Unicode.GetBytes(text), Encoding.ASCII.GetBytes(Convert.ToBase64String(bytes, 0, bytes.Length - (bytes.Length % 3))) };
         return Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)
-            .Where(f => File.ReadAllBytes(f) is var bytes && patterns.Any(p => bytes.AsSpan().IndexOf(p) >= 0))
+            .Where(f => File.ReadAllBytes(f) is var content && patterns.Any(p => p.Length > 0 && content.AsSpan().IndexOf(p) >= 0))
             .Select(f => Path.GetRelativePath(Root, f))
             .ToList();
     }

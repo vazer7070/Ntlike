@@ -1,9 +1,11 @@
 using System.Text;
-using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -73,10 +75,10 @@ public class PostSetupSecretsTests
         });
         var preview = PostSetupPlanner.Preview(context, includeSensitiveContent: true);
         var hook = Assert.Single(preview.Files, f => f.FileName.StartsWith("Hook-", StringComparison.Ordinal) && f.FileName.EndsWith(".ps1", StringComparison.Ordinal));
-        var values = Assert.Single(preview.Files, f => f.FileName == hook.FileName + ".json");
+        var values = Assert.Single(preview.Files, f => f.FileName == hook.FileName + ".secrets");
         Assert.True(hook.Sensitive && values.Sensitive);
         Assert.DoesNotContain(PowerShellLiteral.Quote(secret), hook.Content);
-        Assert.Equal(["=" + secret], JsonSerializer.Deserialize<string[]>(values.Content)!);
+        Assert.Equal(Convert.ToBase64String(Encoding.UTF8.GetBytes(secret)), values.Content);
         if (!ScriptChecks.PowerShellAvailable)
         {
             return;
@@ -88,8 +90,97 @@ public class PostSetupSecretsTests
         Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
         Assert.Equal(secret, Encoding.UTF8.GetString(Convert.FromBase64String(File.ReadAllText(Path.Combine(sandbox.Root, "received")))));
         Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Secrets")));
-        Assert.Empty(sandbox.FilesContaining(secret));
+        Assert.Equal(["received"], sandbox.FilesContaining(secret));
         Assert.Contains("Contrôle des secrets : aucun ne reste aux emplacements connus.", sandbox.Log());
+    }
+
+    /// <summary>
+    /// Une stratégie peut faire écrire dans un journal ce que reçoit chaque applet de commande (événement 4103) : aucun secret n'y passe,
+    /// ni celui d'un extrait et du processus qu'il lance, ni celui d'un logiciel. Les fonctions de NTLike, hors module, ne sont pas
+    /// journalisées.
+    /// </summary>
+    [Fact]
+    public void Secrets_NeverGoThroughACmdlet()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = NewPreset(p =>
+        {
+            (p.PostSetup.WaitForNetwork, p.PostSetup.CleanupAnswerFiles) = (false, false);
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Outil", Kind = SoftwareKind.Exe, Source = @"D:\Installers\outil.exe", Arguments = "-NoLogo -NoProfile -Command", SecretArguments = SecretValue.FromPlain("\"exit ('" + Secret + "'.Length - 23)\"") });
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Seul", Kind = SoftwareKind.Exe, Source = @"D:\Installers\outil.exe", SecretArguments = SecretValue.FromPlain("-NoLogo -NoProfile -Command \"exit ('" + Secret + "'.Length - 23)\"") });
+        });
+        var context = Context(preset);
+        context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
+        {
+            Label = "Extrait",
+            PowerShell = "$password = '" + Secret + "'\n$null = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList ('-NoLogo -NoProfile -Command \"exit (''' + $password + '''.Length - 23)\"')",
+            ContainsSecret = true,
+            Secrets = [Secret],
+        });
+        using var sandbox = new PostSetupSandbox(context, """
+            function Get-NtlikeSoftwareFile { param([hashtable]$Item) return (Get-NtlikePowerShellPath) }
+            [System.Diagnostics.Trace]::AutoFlush = $true
+            Set-TraceSource -Name ParameterBinding -Option All -FilePath (Join-Path $TestRoot 'bindings.txt')
+            """);
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var bindings = File.ReadAllLines(Path.Combine(sandbox.Root, "bindings.txt"));
+        Assert.Contains(bindings, l => l.Contains(Secret, StringComparison.Ordinal));
+        Assert.Contains(bindings, l => l.EndsWith("[ForEach-Object]", StringComparison.Ordinal));
+        Assert.All(ReceivedBy(bindings, Secret), command => Assert.Contains("-Ntlike", command, StringComparison.Ordinal));
+        Assert.All(sandbox.AllLogs(), l => Assert.DoesNotContain(Secret, l));
+        Assert.DoesNotContain(Secret, run.StandardOutput + run.StandardError);
+    }
+
+    [Fact]
+    public void CertificatePassword_BecomesASecureStringWithoutACmdlet()
+    {
+        var certificates = EmbeddedTemplates.ReadText("Additions/Hooks/Certificates.ps1");
+
+        Assert.Contains("[System.Net.NetworkCredential]::new('', $ntlItem.Password).SecurePassword", certificates);
+        Assert.DoesNotContain("ConvertTo-SecureString", certificates);
+    }
+
+    /// <summary>Le mot de passe de l'ouverture automatique est lu et écrit dans le Registre par .NET seulement.</summary>
+    [Fact]
+    public void LogonPassword_IsWrittenWithoutACmdlet()
+    {
+        var script = Preview(NewPreset(p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Script", Content = "Write-Output 'ok'" }))).FileContent(PostSetupPaths.PostSetupScriptName);
+        foreach (var name in new[] { "Set-NtlikeLogonValue", "Get-NtlikeLogonValue", "Get-NtlikeRegistryValue" })
+        {
+            var start = IndexOf(script, "function " + name + " {");
+            var body = script[start..script.IndexOf("\r\n}\r\n", start, StringComparison.Ordinal)];
+            Assert.DoesNotMatch("(New|Set|Get)-Item|ForEach-Object|Where-Object|Out-", body);
+        }
+    }
+
+    /// <summary>Applets et fonctions avancées qui ont reçu le secret, d'après la trace « ParameterBinding » de PowerShell.</summary>
+    private static IEnumerable<string> ReceivedBy(IReadOnlyList<string> bindings, string secret)
+    {
+        static int Level(string line) => line.Length - line[(line.IndexOf(" : ", StringComparison.Ordinal) + 3)..].TrimStart().Length;
+        for (var i = 0; i < bindings.Count; i++)
+        {
+            if (!bindings[i].Contains(secret, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // L'en-tête d'une applet précède ses paramètres, moins décalé qu'eux ; une fonction simple n'en a pas.
+            var header = Enumerable.Range(0, i).Reverse()
+                .Where(j => bindings[j].Contains(" : ", StringComparison.Ordinal) && Level(bindings[j]) < Level(bindings[i]))
+                .Select(j => Regex.Match(bindings[j], @"BIND (NAMED|POSITIONAL|PIPELINE|cmd).*\[([\w-]+)\]$"))
+                .FirstOrDefault();
+            if (header is { Success: true })
+            {
+                yield return header.Groups[2].Value;
+            }
+        }
     }
 
     // ----- Scripts personnalisés -----

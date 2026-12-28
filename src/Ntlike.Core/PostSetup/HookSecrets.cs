@@ -1,11 +1,10 @@
 using System.Text;
-using System.Text.Json;
 
 namespace Ntlike.Core.PostSetup;
 
 /// <summary>
 /// Sort les secrets du texte d'un extrait. PowerShell peut journaliser le texte des scripts (événement 4104, transcription
-/// imposée par stratégie), pas ce qu'ils lisent : l'extrait ne contient plus qu'une référence à <see cref="Variable"/>, et
+/// imposée par stratégie) et les paramètres des applets de commande (4103), pas ce que .NET lit : l'extrait ne contient plus qu'une référence à <see cref="Variable"/>, et
 /// <c>Read-NtlikeHookSecrets</c> lit les valeurs dans un fichier à côté de lui.
 /// </summary>
 internal static class HookSecrets
@@ -14,7 +13,7 @@ internal static class HookSecrets
     public const string Variable = "$script:NtlikeHookSecrets";
 
     /// <summary>Extension ajoutée au nom de l'extrait.</summary>
-    public const string FileSuffix = ".json";
+    public const string FileSuffix = ".secrets";
 
     /// <summary>
     /// Remplace chaque texte entre apostrophes égal à un secret. Un secret écrit autrement reste où il est ; il n'est pas renvoyé.
@@ -56,11 +55,8 @@ internal static class HookSecrets
         return (result.ToString(), values);
     }
 
-    /// <summary>
-    /// Contenu du fichier lu par <c>Read-NtlikeHookSecrets</c> ; « = » en tête de chaque texte empêche ConvertFrom-Json d'en faire
-    /// une date.
-    /// </summary>
-    public static string File(IReadOnlyList<string> values) => JsonSerializer.Serialize(values.Select(v => "=" + v));
+    /// <summary>Contenu du fichier lu par <c>Read-NtlikeHookSecrets</c> : un texte par ligne, UTF-8 en Base64.</summary>
+    public static string File(IReadOnlyList<string> values) => string.Join('\n', values.Select(v => Convert.ToBase64String(Encoding.UTF8.GetBytes(v))));
 
     /// <summary>Fin de l'élément qui commence ici : commentaire, texte ou caractère. <paramref name="literal"/> : valeur d'un texte entre apostrophes.</summary>
     private static int TokenEnd(string code, int start, out string? literal)

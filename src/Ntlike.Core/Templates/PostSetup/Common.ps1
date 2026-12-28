@@ -240,14 +240,18 @@ function Set-NtlikeStepStatus {
 }
 
 function Read-NtlikeHookSecrets {
-    # Secrets d'un extrait, dans un fichier à côté de lui : PowerShell peut journaliser le texte d'un script (événement 4104), pas
-    # ce qu'il lit. Chaque texte commence par « = » : ConvertFrom-Json changerait sinon en date un secret qui y ressemble.
+    # Secrets d'un extrait, dans un fichier à côté de lui (un texte en Base64 par ligne) : PowerShell peut journaliser le texte d'un
+    # script (événement 4104) et ce que reçoivent les applets de commande (4103), pas ce que .NET lit.
     param([Parameter(Mandatory = $true)][string]$ScriptFile)
 
-    $path = $ScriptFile + '.json'
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return @() }
-    $values = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
-    return @($values | ForEach-Object { ([string]$_).Substring(1) })
+    $path = $ScriptFile + '.secrets'
+    if (-not [System.IO.File]::Exists($path)) { return @() }
+    $values = @()
+    foreach ($line in [System.IO.File]::ReadAllLines($path)) {
+        if ($line) { $values += [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) }
+    }
+
+    return $values
 }
 
 function Invoke-NtlikeStep {
@@ -431,7 +435,7 @@ function Invoke-NtlikeStep {
         $script:NtlikeHookSecrets = @()
         if ($RemoveScriptFile -and $ScriptFile) {
             Remove-NtlikePath -Path $ScriptFile
-            Remove-NtlikePath -Path ($ScriptFile + '.json')
+            Remove-NtlikePath -Path ($ScriptFile + '.secrets')
         }
 
         $step.Seconds = [int]((Get-Date) - $started).TotalSeconds
@@ -531,6 +535,25 @@ function Write-NtlikeProcessOutput {
     foreach ($line in $lines) { Write-NtlikeLog -Message ('    | ' + $line) }
 }
 
+function Start-NtlikeMaskedProcess {
+    # Start-Process ferait écrire les arguments dans un événement 4103 si une stratégie le demande. La sortie est lue et oubliée.
+    param([string]$FilePath, [string]$ArgumentList, [string]$WorkingDirectory)
+
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $FilePath
+    $start.Arguments = $ArgumentList
+    $start.WorkingDirectory = $WorkingDirectory
+    if (-not $WorkingDirectory) { $start.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath }
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($start)
+    $process.BeginOutputReadLine()
+    $process.BeginErrorReadLine()
+    return $process
+}
+
 function Invoke-NtlikeProcess {
     <#
     .SYNOPSIS
@@ -578,31 +601,41 @@ function Invoke-NtlikeProcess {
         $script:NtlikeProcessIndex++
         Write-NtlikeLog -Message ('Exécution : "{0}" {1}' -f $FilePath, $shown)
 
-        $outputDirectory = $env:TEMP
-        if ((-not $masked) -and $NtlikeLogDir) { $outputDirectory = Join-Path $NtlikeLogDir 'Processus' }
-        if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
-            $null = New-Item -ItemType Directory -Path $outputDirectory -Force
+        if ($masked) {
+            $process = Start-NtlikeMaskedProcess -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
+        }
+        else {
+            $outputDirectory = $env:TEMP
+            if ($NtlikeLogDir) { $outputDirectory = Join-Path $NtlikeLogDir 'Processus' }
+            if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
+                $null = New-Item -ItemType Directory -Path $outputDirectory -Force
+            }
+
+            $baseName = 'ntlike-{0}-{1:D3}-{2}' -f $script:NtlikeScriptName, $script:NtlikeProcessIndex, ($leaf -replace '[^A-Za-z0-9._-]', '_')
+            $stdout = Join-Path $outputDirectory ($baseName + '.out.txt')
+            $stderr = Join-Path $outputDirectory ($baseName + '.err.txt')
+            $startParameters = @{
+                FilePath = $FilePath
+                PassThru = $true
+                NoNewWindow = $true
+                RedirectStandardOutput = $stdout
+                RedirectStandardError = $stderr
+            }
+            if ($ArgumentList) { $startParameters.ArgumentList = $ArgumentList }
+            if ($WorkingDirectory) { $startParameters.WorkingDirectory = [System.Management.Automation.WildcardPattern]::Escape($WorkingDirectory) }
+
+            $process = Start-Process @startParameters
         }
 
-        $baseName = 'ntlike-{0}-{1:D3}-{2}' -f $script:NtlikeScriptName, $script:NtlikeProcessIndex, ($leaf -replace '[^A-Za-z0-9._-]', '_')
-        $stdout = Join-Path $outputDirectory ($baseName + '.out.txt')
-        $stderr = Join-Path $outputDirectory ($baseName + '.err.txt')
-        $startParameters = @{
-            FilePath = $FilePath
-            PassThru = $true
-            NoNewWindow = $true
-            RedirectStandardOutput = $stdout
-            RedirectStandardError = $stderr
-        }
-        if ($ArgumentList) { $startParameters.ArgumentList = $ArgumentList }
-        if ($WorkingDirectory) { $startParameters.WorkingDirectory = [System.Management.Automation.WildcardPattern]::Escape($WorkingDirectory) }
-
-        $process = Start-Process @startParameters
         $null = $process.Handle
         $finished = $true
         if ($TimeoutMinutes -gt 0) {
             $milliseconds = [int][Math]::Min([double]$TimeoutMinutes * 60000, [double][int]::MaxValue)
             $finished = $process.WaitForExit($milliseconds)
+        }
+        elseif ($masked) {
+            # Sans durée, WaitForExit attendrait aussi la fin de la sortie, donc des programmes laissés derrière lui.
+            while (-not $process.WaitForExit([int]::MaxValue)) { }
         }
         else {
             $process.WaitForExit()
@@ -610,16 +643,12 @@ function Invoke-NtlikeProcess {
 
         if (-not $finished) {
             Stop-NtlikeProcessTree -Process $process
-            if ($masked) { Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue }
             throw ('Délai dépassé ({0} min) : {1} a été arrêté.' -f $TimeoutMinutes, $leaf)
         }
 
-        $process.WaitForExit()
+        if (-not $masked) { $process.WaitForExit() }
         $code = [int]$process.ExitCode
-        if ($masked) {
-            Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
-        }
-        else {
+        if (-not $masked) {
             Write-NtlikeProcessOutput -Path $stdout -Label 'Sortie standard'
             Write-NtlikeProcessOutput -Path $stderr -Label "Sortie d'erreur"
         }

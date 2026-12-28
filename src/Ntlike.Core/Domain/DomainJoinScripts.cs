@@ -210,7 +210,7 @@ internal static class DomainJoinScripts
         Line();
         Line("    # Identifiants du compte de jonction (jamais journalisés).");
         Line($"    $ntlJoinUser = {q(settings.Username)}");
-        Line($"    $ntlJoinPassword = ConvertTo-SecureString -String {q(settings.Password)} -AsPlainText -Force");
+        Line($"    $ntlJoinPassword = [System.Net.NetworkCredential]::new('', {q(settings.Password)}).SecurePassword");
         Line("    $ntlCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList $ntlJoinUser, $ntlJoinPassword");
         Line("    $ntlJoinParameters = @{ DomainName = $ntlDomainName; Credential = $ntlCredential; Options = @('JoinWithNewName', 'AccountCreate'); Force = $true; ErrorAction = 'Stop' }");
         if (!string.IsNullOrWhiteSpace(settings.OrganizationalUnit))

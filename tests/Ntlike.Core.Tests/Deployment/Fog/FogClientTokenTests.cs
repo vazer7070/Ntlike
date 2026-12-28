@@ -22,7 +22,7 @@ public class FogClientTokenTests
 
     /// <summary>
     /// Doublures de msiexec et du service : la simulation écrit, comme msiexec, la ligne de commande dans le journal détaillé
-    /// (UTF-16) et sur ses deux sorties. Le jeton y est écrit en deux morceaux pour ne pas figurer dans le script.
+    /// (UTF-16). Le jeton y est écrit en deux morceaux pour ne pas figurer dans le script.
     /// </summary>
     internal const string Doubles = """
         class TestProcess {
@@ -33,15 +33,13 @@ public class FogClientTokenTests
             [void] WaitForExit() { }
         }
 
-        function Start-Process {
-            param([string]$FilePath, [string]$ArgumentList, [string]$WorkingDirectory, [string]$RedirectStandardOutput, [string]$RedirectStandardError, [switch]$PassThru, [switch]$NoNewWindow)
+        function Start-NtlikeMaskedProcess {
+            param([string]$FilePath, [string]$ArgumentList, [string]$WorkingDirectory)
             if ($ArgumentList -notmatch '/l\*v "([^"]+)"') { throw 'Journal détaillé absent.' }
             $rawLog = $Matches[1]
             $received = $ArgumentList.Contains(' TOKEN="' + 'enroll-Pa55' + '-7419-ZX"')
             [System.IO.File]::WriteAllText((Join-Path $TestRoot 'call.txt'), (Split-Path -Leaf $FilePath) + '|' + $received + '|' + $rawLog)
             [System.IO.File]::WriteAllText($rawLog, "=== Verbose logging started ===`r`nCommand Line: $ArgumentList`r`nMainEngineThread is returning @EXIT@`r`n", [System.Text.Encoding]::Unicode)
-            [System.IO.File]::WriteAllText($RedirectStandardOutput, $ArgumentList)
-            [System.IO.File]::WriteAllText($RedirectStandardError, $ArgumentList)
             $process = [TestProcess]::new()
             $process.ExitCode = @EXIT@
             return $process
@@ -73,7 +71,9 @@ public class FogClientTokenTests
         steps.AddRange(PostSetupPlanner.Apply(context));
 
         PlanAssert.WellFormed(steps, context.Issues);
-        var holders = steps.Actions().Where(a => a.ToString()!.Contains(Token, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(steps.Actions(), a => a.ToString()!.Contains(Token, StringComparison.Ordinal));
+        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(Token));
+        var holders = steps.Actions().Where(a => a.ToString()!.Contains(encoded, StringComparison.Ordinal)).ToList();
         var file = Assert.IsType<WriteTextFileAction>(Assert.Single(holders));
         Assert.True(file.Sensitive);
         Assert.Contains(@"\Scripts\Secrets\", file.Path, StringComparison.Ordinal);

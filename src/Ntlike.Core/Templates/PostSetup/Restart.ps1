@@ -196,8 +196,6 @@ function Restore-NtlikeProgress {
     if ($script:NtlikeInterruptedStep -gt 0) {
         $script:NtlikeRestartCount++
         $script:NtlikeStepCut = (Test-NtlikePowerLost -Since $saved) -or (Test-NtlikeOtherRestart -Since $saved)
-        # Sortie d'un processus aux arguments masqués, laissée par l'arrêt brutal.
-        Remove-Item -Path (Join-Path $env:TEMP ('ntlike-{0}-*.txt' -f $script:NtlikeScriptName)) -Force -ErrorAction SilentlyContinue
     }
 
     $script:NtlikeResumeArmed = $true
@@ -357,15 +355,20 @@ function Set-NtlikeLogonValue {
     # Un entier donne une valeur DWORD, un texte une valeur REG_SZ ; $null supprime la valeur.
     param([Parameter(Mandatory = $true)][string]$Name, $Value)
 
-    $key = $script:NtlikeWinlogonKey -replace '^(\w+)', '$1:'
-    if ($null -eq $Value) {
-        Remove-ItemProperty -LiteralPath $key -Name $Name -Force -ErrorAction SilentlyContinue
-        return
+    $key = $null
+    try {
+        # Sans applet de commande : une stratégie peut faire écrire ses paramètres dans un journal (4103), mot de passe compris.
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey(($script:NtlikeWinlogonKey -replace '^\w+\\', ''), $true)
+        if ($null -eq $Value) { $key.DeleteValue($Name, $false) }
+        elseif ($Value -is [int]) { $key.SetValue($Name, [int]$Value, [Microsoft.Win32.RegistryValueKind]::DWord) }
+        else { $key.SetValue($Name, [string]$Value, [Microsoft.Win32.RegistryValueKind]::String) }
     }
-
-    $type = 'String'
-    if ($Value -is [int]) { $type = 'DWord' }
-    $null = New-ItemProperty -LiteralPath $key -Name $Name -Value $Value -PropertyType $type -Force -ErrorAction Stop
+    catch {
+        if ($null -ne $Value) { throw }
+    }
+    finally {
+        if ($null -ne $key) { $key.Close() }
+    }
 }
 
 function Get-NtlikeAutoLogon {
