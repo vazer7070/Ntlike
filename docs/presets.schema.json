@@ -4346,6 +4346,121 @@
           },
           "additionalProperties": false
         },
+        "registration": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "organization": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "account": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "password": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "storage": {
+                  "enum": [
+                    "plain",
+                    "protected",
+                    "environment",
+                    "prompt"
+                  ],
+                  "default": "plain"
+                },
+                "data": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "protector": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "serverCertificate": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "enable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "disable": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "when": {
+              "enum": [
+                "firstBoot",
+                "install"
+              ],
+              "default": "firstBoot"
+            }
+          },
+          "additionalProperties": false
+        },
         "packages": {
           "type": "object",
           "properties": {

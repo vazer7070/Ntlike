@@ -6,6 +6,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Registration;
 
 namespace Ntlike.Core.Linux.Install;
 
@@ -40,6 +41,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         ArgumentNullException.ThrowIfNull(answers);
         var (identity, install, isFirst) = (answers.Options.Identity, answers.Install, IsFirst(answers.Image));
         var root = new JsonObject { ["product"] = new JsonObject { ["id"] = Product(answers.Image) } };
+        LinuxRegistrationAnswers.AddTo((JsonObject)root["product"]!, answers);
         if (answers.HostName is { } name)
         {
             root["hostname"] = new JsonObject { ["static"] = name };
@@ -146,14 +148,16 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-151", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
         }
 
-        if (install.Offline != true && context.Image is { Distribution: "sles" or "sled" or "sles_sap" } suse && IsOnline(suse) && !HasPackages(context.Options))
+        if (install.Offline != true && context.Image is { Distribution: "sles" or "sled" or "sles_sap" } suse && IsOnline(suse) && !HasPackages(context.Options)
+            && !LinuxRegistrationAnswers.AreNeeded(suse, context.Options, install))
         {
             context.Warn(
                 "NTL-LINS-156", "linux.install.mirror", "Cette image ne porte aucun paquet : SUSE les donne après un enregistrement.",
                 "Donnez un miroir, l'ISO « Full », ou l'enregistrement dans les lignes ajoutées.");
         }
 
-        if (install.Updates == true && context.Image?.Distribution is "sles" or "sled" or "sles_sap" && !IsSupplied(context.Options))
+        if (install.Updates == true && context.Image?.Distribution is "sles" or "sled" or "sles_sap" && !IsSupplied(context.Options)
+            && !LinuxRegistrationAnswers.AreNeeded(context.Image, context.Options, install))
         {
             context.Warn("NTL-LINS-154", "linux.install.updates", "SUSE Linux Enterprise ne reçoit de mises à jour qu'une fois enregistré.");
         }
@@ -178,7 +182,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         }
     }
 
-    private static bool IsOnline(LinuxImageInfo image) => image.Edition is "online" or "netinst";
+    internal static bool IsOnline(LinuxImageInfo image) => image.Edition is "online" or "netinst";
 
     /// <summary>Le poste aura des dépôts : un miroir, des dépôts ajoutés ou un enregistrement.</summary>
     private static bool IsSupplied(LinuxOptions options) =>

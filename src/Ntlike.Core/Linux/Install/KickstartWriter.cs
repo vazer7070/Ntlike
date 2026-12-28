@@ -5,6 +5,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Registration;
 
 namespace Ntlike.Core.Linux.Install;
 
@@ -31,6 +32,7 @@ public sealed partial class KickstartWriter : LinuxAnswerWriter
         Region(text, answers);
         Accounts(text, answers);
         Network(text, answers);
+        LinuxRegistrationAnswers.AddTo(text, answers);
         Source(text, answers);
         text.Title("Disques");
         if (!answers.Storage.IsAsked)
@@ -64,9 +66,9 @@ public sealed partial class KickstartWriter : LinuxAnswerWriter
             parameters.Add("inst.proxy=" + proxy);
         }
 
-        if (answers.Storage.IsEncrypted)
+        if (answers.Storage.IsEncrypted || LinuxRegistrationAnswers.AreNeeded(answers.Image, answers.Options, answers.Install))
         {
-            // Sans cela, la phrase de passe du disque resterait dans /root/original-ks.cfg.
+            // Sans cela, la phrase de passe du disque ou la clé de l'abonnement resterait dans /root/original-ks.cfg.
             parameters.Add("inst.nosave=all_ks");
         }
 
@@ -113,7 +115,8 @@ public sealed partial class KickstartWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-146", "linux.install.partitions", "« / » gardée : l'installeur de Fedora et de Red Hat refuse une racine qui n'est pas vide.");
         }
 
-        if (install.Offline != true && string.IsNullOrWhiteSpace(install.Mirror) && context.Image is { Distribution: "rhel" } red && !HasRepository(red) && !Packages().IsMatch(install.Extra ?? string.Empty))
+        if (install.Offline != true && string.IsNullOrWhiteSpace(install.Mirror) && context.Image is { Distribution: "rhel" } red && !HasRepository(red) && !Packages().IsMatch(install.Extra ?? string.Empty)
+            && !LinuxRegistrationAnswers.AreNeeded(red, context.Options, install))
         {
             context.Warn(
                 "NTL-LINS-145", "linux.install.mirror", "Cette image ne porte aucun paquet : Red Hat les donne après un enregistrement.",

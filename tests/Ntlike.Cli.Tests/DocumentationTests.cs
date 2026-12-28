@@ -52,6 +52,8 @@ public partial class DocumentationTests
         [typeof(LinuxVariantJson)] = "info",
         [typeof(LinuxLayerJson)] = "info",
         [typeof(LinuxDiskJson)] = "info",
+        [typeof(PackageSearchJson)] = "image search",
+        [typeof(PackageJson)] = "image search",
         [typeof(MountedImageJson)] = "image mounted",
         [typeof(SecretCheckJson)] = "secret check",
         [typeof(SecretJson)] = "secret check",

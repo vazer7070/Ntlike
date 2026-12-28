@@ -14,7 +14,8 @@ internal static partial class LinuxSoftwareFiles
 
     /// <summary>La source est un fichier de cet ordinateur.</summary>
     public static bool IsFile(LinuxSoftwareItem item) =>
-        !string.IsNullOrWhiteSpace(item.Source) && !IsUrl(item.Source) && (item.Kind is not (LinuxSoftwareKind.Snap or LinuxSoftwareKind.Flatpak) || KnownKind(item.Source) == item.Kind);
+        !string.IsNullOrWhiteSpace(item.Source) && !IsUrl(item.Source) && !LinuxSoftwareModule.IsIdentifier(item)
+        && (item.Kind is not (LinuxSoftwareKind.Snap or LinuxSoftwareKind.Flatpak) || KnownKind(item.Source) == item.Kind);
 
     /// <summary>Nature d'un fichier ; un nom inconnu est pris pour un programme d'installation.</summary>
     public static LinuxSoftwareKind KindOf(string source) => KnownKind(source) ?? LinuxSoftwareKind.Installer;

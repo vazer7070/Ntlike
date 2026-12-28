@@ -61,6 +61,7 @@ public class HelpTests
         "image mount",
         "image mounted",
         "image remount",
+        "image search",
         "image unmount",
         "info",
         "iso create",

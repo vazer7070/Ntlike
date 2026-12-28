@@ -41,7 +41,7 @@ public static class LinuxPlanBuilder
             Layout = layout,
             CreatedAt = common.Timestamp,
         };
-        var issues = PresetValidator.Validate(preset, new PresetValidationContext { LinuxImage = request.LinuxImage });
+        var issues = PresetValidator.Validate(preset, new PresetValidationContext { LinuxImage = request.LinuxImage, LinuxPackages = request.LinuxPackages });
         if (request.LinuxImage is not { } image)
         {
             common.AddIssue(IssueSeverity.Error, "NTL-LIN-001", "Image Linux non reconnue.");

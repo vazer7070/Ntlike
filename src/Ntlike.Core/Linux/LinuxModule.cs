@@ -1,4 +1,5 @@
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
@@ -46,6 +47,9 @@ public sealed class LinuxCheckContext(Preset preset, LinuxImageInfo? image, Acti
 
     /// <summary>Image choisie, ou null si elle est inconnue.</summary>
     public LinuxImageInfo? Image { get; } = image;
+
+    /// <summary>Paquets de ses dépôts, s'ils ont été lus.</summary>
+    public LinuxPackageIndex? Packages { get; init; }
 
     /// <summary>Famille de l'image, ou null si elle est inconnue.</summary>
     public LinuxFamily? Family => Image?.Family is { } family and not LinuxFamily.Unknown ? family : null;

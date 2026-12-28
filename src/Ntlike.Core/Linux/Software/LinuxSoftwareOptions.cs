@@ -7,7 +7,7 @@ namespace Ntlike.Core.Linux.Software;
 /// <summary>Nature d'un logiciel hors dépôts.</summary>
 public enum LinuxSoftwareKind
 {
-    /// <summary>Paquet <c>.deb</c>, <c>.rpm</c>… avec ses dépendances.</summary>
+    /// <summary>Paquet <c>.deb</c>, <c>.rpm</c>… ou des dépôts, avec ses dépendances.</summary>
     Package,
 
     /// <summary>Programme d'installation (<c>.run</c>, <c>.sh</c>, <c>.bin</c>) et ses arguments.</summary>
@@ -42,7 +42,7 @@ public sealed class LinuxSoftwareItem
 
     public LinuxSoftwareKind Kind { get; set; } = LinuxSoftwareKind.Package;
 
-    /// <summary>Fichier de l'ordinateur ou adresse https ; identifiant pour un snap ou un Flatpak.</summary>
+    /// <summary>Fichier de l'ordinateur ou adresse https ; nom d'un paquet des dépôts, identifiant d'un snap ou d'un Flatpak.</summary>
     public string Source { get; set; } = string.Empty;
 
     /// <summary>Empreinte SHA-256 attendue ; null = aucune vérification.</summary>

@@ -12,6 +12,7 @@ using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Linux.Registration;
 using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Linux.Security;
 using Ntlike.Core.Linux.Services;
@@ -26,6 +27,7 @@ public static class LinuxModules
     public static IReadOnlyList<LinuxModule> All { get; } =
     [
         new LinuxImageModule(),
+        new LinuxRegistrationModule(),
         new LinuxRepositoryModule(),
         new LinuxPackageModule(),
         new LinuxSnapModule(),

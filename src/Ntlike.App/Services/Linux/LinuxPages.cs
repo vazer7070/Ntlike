@@ -15,6 +15,7 @@ public static class LinuxPages
     internal static readonly (string Section, string Domain, IssuePage Page)[] All =
     [
         ("image", "LIMG", IssuePages.Source),
+        ("registration", "LSUB", new IssuePage(nameof(LinuxRepositoriesViewModel), "Dépôts")),
         ("repositories", "LREP", new IssuePage(nameof(LinuxRepositoriesViewModel), "Dépôts")),
         ("packages", "LPKG", Packages),
         ("snaps", "LSNP", Packages),

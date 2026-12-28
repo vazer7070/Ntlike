@@ -6,6 +6,7 @@ using Ntlike.App.ViewModels.Linux.Source;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Security;
 
 namespace Ntlike.App.Services.Linux;
@@ -39,6 +40,16 @@ public static class LinuxServices
         services.AddSingleton<LinuxContents>();
         services.AddSingleton<LinuxFileExtractor>();
         services.AddSingleton<LinuxPackageChoices>();
+        services.TryAddSingleton(_ => new LinuxPackageIndexStore(LinuxPackageIndexStore.DefaultFolder));
+        services.AddSingleton<LinuxPackageIndexReader>();
+        services.AddSingleton(provider => new LinuxAvailablePackages(
+            provider.GetRequiredService<ProjectSession>(),
+            provider.GetRequiredService<LinuxPackageIndexReader>(),
+            provider.GetRequiredService<BuildService>(),
+            new DispatchedSecretResolver(provider.GetRequiredService<ISecretResolver>(), provider.GetRequiredService<IUiDispatcher>()),
+            provider.GetRequiredService<BusyService>(),
+            provider.GetRequiredService<ActivityLog>(),
+            provider.GetRequiredService<IUiDispatcher>()));
         services.AddSingleton<LinuxAnswerService>();
         services.AddTransient<LinuxAnswerPreviewViewModel>();
     }

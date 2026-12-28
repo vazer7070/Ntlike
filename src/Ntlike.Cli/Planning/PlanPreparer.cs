@@ -3,6 +3,7 @@ using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -112,7 +113,8 @@ internal sealed class PlanPreparer(
     SourceInspector inspector,
     IEnumerable<ISecretProtector> protectors,
     IOnlineUpdateResolver onlineUpdates,
-    IDriverPackResolver driverPacks)
+    IDriverPackResolver driverPacks,
+    LinuxPackageIndexStore packages)
 {
     /// <param name="settings">Options de la commande.</param>
     /// <param name="options">Options de préparation.</param>
@@ -262,6 +264,8 @@ internal sealed class PlanPreparer(
                 ? LinuxImages.Select(image, settings.Editions, request.SourcePath).Select(v => v.Id)
                 : settings.Editions);
         }
+
+        request.LinuxPackages = request.LinuxImage is { } known ? packages.Find(known, preset) : null;
     }
 
     /// <summary>Reconnue sans Windows ni droits, avant une lecture par DISM qui, ici, peut être impossible.</summary>

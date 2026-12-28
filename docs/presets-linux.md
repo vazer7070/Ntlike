@@ -52,6 +52,25 @@ Un preset dont `system` vaut `linux` s'applique à une image Linux. Il garde les
 | `suites` | Suites ajoutées à celles de la distribution (`backports`, `proposed`) ; dépôts à activer pour rpm et pacman (`crb`, `multilib`). |
 | `components` | Sections activées dans les dépôts de la distribution (`universe`, `multiverse`, `non-free`). |
 
+#### `linux.registration` : abonnement à l'éditeur
+
+Ubuntu Pro, Red Hat (ou Satellite, qui sert aussi AlmaLinux et Rocky), SUSE Linux Enterprise. Un poste déjà enregistré le reste.
+
+Quand l'installation ne trouve ses paquets ou les mises à jour demandées que chez l'éditeur (RHEL « boot », SUSE « Online »), sans miroir, l'enregistrement est écrit dans le fichier de réponses : la clé est alors sur le support. RHEL demande pour cela une clé d'activation, pas un compte.
+
+| Propriété | Rôle |
+|---|---|
+| `key` | Jeton Ubuntu Pro, clé d'activation Red Hat (ou plusieurs séparées par une virgule), code d'enregistrement SUSE. Voir [Secrets](presets.md#secrets). |
+| `organization` | Organisation Red Hat ou Satellite, exigée avec une clé d'activation. |
+| `account` | Compte Red Hat ou Satellite, à la place d'une clé d'activation. |
+| `password` | Son mot de passe. |
+| `email` | Adresse électronique du compte SUSE. |
+| `server` | Serveur du site : Satellite ou sa capsule, RMT (sans clé), serveur de contrats Ubuntu Pro ; null = celui de l'éditeur. |
+| `serverCertificate` | Autorité de certification de ce serveur : fichier de l'ordinateur ; null = une autorité que le poste connaît déjà. |
+| `enable` | Activé ensuite : services Ubuntu Pro (`esm-infra`, `livepatch`, `usg`), dépôts Red Hat, modules SUSE (`sle-module-containers`, `PackageHub/15.7/x86_64` ; la version et l'architecture de l'image complètent le nom). |
+| `disable` | Désactivé ensuite, désigné de la même façon, avant ce que `enable` active (`*` : tous les dépôts Red Hat). |
+| `when` | `firstBoot` (au premier démarrage de chaque poste ; par défaut), `install` (à la fin de l'installation ; au premier démarrage pour un disque, une archive ou une image FOG faits par la construction). |
+
 #### `linux.packages` : paquets retirés, ajoutés, mis à jour, retenus
 
 | Propriété | Rôle |
@@ -444,7 +463,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `items[].name` | Nom. |
 | `items[].catalogId` | Entrée du catalogue de NTLike dont vient ce logiciel ; null = ajouté à la main. |
 | `items[].kind` | Nature d'un logiciel hors dépôts : `package` (paquet `.deb`, `.rpm`… avec ses dépendances ; par défaut), `installer` (programme d'installation (`.run`, `.sh`, `.bin`) et ses arguments), `archive` (archive décompressée dans un dossier), `appImage` (fichier AppImage, avec son entrée de menu), `snap` (snap), `flatpak` (application Flatpak). |
-| `items[].source` | Fichier de l'ordinateur ou adresse https ; identifiant pour un snap ou un Flatpak. |
+| `items[].source` | Fichier de l'ordinateur ou adresse https ; nom d'un paquet des dépôts, identifiant d'un snap ou d'un Flatpak. |
 | `items[].sha256` | Empreinte SHA-256 attendue ; null = aucune vérification. |
 | `items[].copyWholeFolder` | Copie aussi le dossier qui contient le fichier : installateur en plusieurs fichiers. |
 | `items[].arguments` | Arguments du programme d'installation ou du gestionnaire de paquets ; commande lancée dans le dossier pour une archive. |
@@ -866,6 +885,8 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LPKG-110` | Avertissement | Arch : ajout sans mise à jour complète. |
 | `NTL-LPKG-111` | Avertissement | Arch, openSUSE Tumbleweed : correctifs de sécurité seuls demandés. |
 | `NTL-LPKG-112` | Avertissement | Autres langues retirées sans langue choisie : seul l'anglais reste. |
+| `NTL-LPKG-113` | Avertissement | Paquet absent des dépôts, une fois ceux-ci lus (« Rechercher… », `ntlike image search`). |
+| `NTL-LPKG-114` | Avertissement | Logiciel dont le paquet est absent des dépôts lus. |
 | `NTL-LREP-101` | Erreur | Nom de dépôt impossible. |
 | `NTL-LREP-102` | Erreur | Deux dépôts du même nom. |
 | `NTL-LREP-103` | Erreur | Adresse de dépôt ou de miroir absente ou impossible. |
@@ -933,6 +954,21 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LSOF-112` | Avertissement | Condition sur le numéro de build de Windows. |
 | `NTL-LSOF-113` | Avertissement | Arguments secrets lisibles dans l'image. |
 | `NTL-LSOF-114` | Avertissement | Logiciel en snapin seulement, sans snapin demandé dans l'intégration FOG. |
+| `NTL-LSUB-101` | Avertissement | Abonnement sans clé ni compte : aucun enregistrement. |
+| `NTL-LSUB-102` | Erreur | Clé d'activation Red Hat sans organisation. |
+| `NTL-LSUB-103` | Erreur | Compte Red Hat sans mot de passe, ou mot de passe sans compte. |
+| `NTL-LSUB-104` | Erreur | Adresse du serveur d'abonnement impossible. |
+| `NTL-LSUB-105` | Avertissement | Abonnement sans objet pour cette distribution. |
+| `NTL-LSUB-106` | Avertissement | Programme d'enregistrement retiré par le preset : le retrait l'emporte. |
+| `NTL-LSUB-107` | Avertissement | Clé d'activation et compte Red Hat donnés : seule la clé sert. |
+| `NTL-LSUB-108` | Avertissement | Champ sans effet pour cet éditeur, ou autorité de certification sans serveur. |
+| `NTL-LSUB-109` | Erreur | Nom de service, de dépôt ou de module impossible. |
+| `NTL-LSUB-110` | Avertissement | Service, dépôt ou module activé et désactivé : il reste activé. |
+| `NTL-LSUB-111` | Avertissement | Serveur Satellite sans son autorité de certification. |
+| `NTL-LSUB-112` | Avertissement | Enregistrement à la fin de l'installation d'une image sans installeur : fait au premier démarrage. |
+| `NTL-LSUB-113` | Avertissement | Paquets ajoutés à la construction, avant que les dépôts de l'éditeur s'ouvrent. |
+| `NTL-LSUB-114` | Avertissement | L'installeur a besoin de la clé pour trouver ses paquets : elle est lisible sur le support. |
+| `NTL-LSUB-115` | Avertissement | Autorité de certification que l'installeur de SUSE ne reçoit pas. |
 | `NTL-LSVC-101` | Erreur | Nom d'unité impossible. |
 | `NTL-LSVC-102` | Avertissement | Unité activée et désactivée ou bloquée. |
 | `NTL-LSVC-103` | Avertissement | Service essentiel désactivé ou bloqué. |

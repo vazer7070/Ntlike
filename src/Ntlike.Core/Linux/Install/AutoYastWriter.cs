@@ -7,6 +7,7 @@ using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Registration;
 
 namespace Ntlike.Core.Linux.Install;
 
@@ -39,7 +40,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         var root = new XElement(Y + "profile", new XAttribute(XNamespace.Xmlns + "config", C.NamespaceName));
         root.Add(General(answers), Report(answers));
         root.Add(Region(answers));
-        root.Add(Software(answers), AddOns(answers), Networking(answers), Users(answers));
+        root.Add(LinuxRegistrationAnswers.Section(answers, Y, C), Software(answers), AddOns(answers), Networking(answers), Users(answers));
         if (answers.Install.Bootloader?.Trim() == "none")
         {
             root.Add(E("bootloader", E("loader_type", "none")));

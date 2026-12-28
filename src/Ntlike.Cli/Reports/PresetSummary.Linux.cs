@@ -16,6 +16,7 @@ using Ntlike.Core.Linux.Network;
 using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Registration;
 using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Linux.Security;
 using Ntlike.Core.Linux.Services;
@@ -33,6 +34,7 @@ internal static partial class PresetSummary
     [
         Section("linux.image", "Systèmes de l'image", DescribeImage(linux.Image)),
         Section("linux.repositories", "Dépôts", DescribeRepositories(linux.Repositories)),
+        Section("linux.registration", "Abonnement", DescribeRegistration(linux.Registration)),
         Section("linux.packages", "Paquets", DescribePackages(linux.Packages)),
         Section("linux.snaps", "Snaps", DescribeSnaps(linux.Snaps)),
         Section("linux.flatpaks", "Flatpak", DescribeFlatpaks(linux.Flatpaks)),
@@ -81,6 +83,24 @@ internal static partial class PresetSummary
         yield return Value("Miroir des correctifs de sécurité", WithoutUser(options.SecurityMirror) is { Length: > 0 } security ? security + scope : null);
         yield return List("Suites ajoutées", options.Suites);
         yield return List("Sections activées", options.Components);
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeRegistration(LinuxRegistrationOptions options)
+    {
+        if (options is { Key: null, Password: null, Enable.Count: 0, Disable.Count: 0 } && string.IsNullOrWhiteSpace(options.Organization + options.Account + options.Email + options.Server))
+        {
+            yield break;
+        }
+
+        yield return Statement(true, "Enregistrement " + (options.When == LinuxRegistrationTime.Install ? "à la fin de l'installation" : "au premier démarrage")
+            + (options.Key is not null ? " avec une clé" : string.Empty));
+        yield return Value("Organisation", options.Organization);
+        yield return Value("Compte", options.Account);
+        yield return Value("Adresse électronique", options.Email);
+        yield return Value("Serveur", options.Server);
+        yield return Value("Autorité du serveur", options.ServerCertificate);
+        yield return List("Services, dépôts et modules activés", options.Enable);
+        yield return List("Services, dépôts et modules désactivés", options.Disable);
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribePackages(LinuxPackageOptions options)

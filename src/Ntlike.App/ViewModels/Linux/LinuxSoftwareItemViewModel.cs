@@ -18,6 +18,9 @@ internal interface ILinuxSoftwareHost
 {
     void BrowseSource(LinuxSoftwareItemViewModel item);
 
+    /// <summary>Cherche le paquet dans les dépôts de l'image.</summary>
+    Task SearchSourceAsync(LinuxSoftwareItemViewModel item);
+
     Task ComputeHashAsync(LinuxSoftwareItemViewModel item);
 
     IReadOnlyList<ISecretProtector> Protectors { get; }
@@ -35,11 +38,12 @@ public sealed class LinuxSoftwareItemViewModel : StagedItemViewModel, IExecutedI
         _model = model;
         _host = host;
         NameField = Field("name", new("Nom", () => model.Name, Set(v => model.Name = v ?? string.Empty), OnEdited));
-        Source = Field("source", new("Fichier ou adresse", () => model.Source, SetSource, OnEdited)
+        Source = Field("source", new("Fichier, adresse ou nom", () => model.Source, SetSource, OnEdited)
         {
             ActionText = "Parcourir…",
             ActionCommand = new RelayCommand(() => host.BrowseSource(this)),
         });
+        SearchCommand = new AsyncRelayCommand(() => host.SearchSourceAsync(this));
         Arguments = Field("arguments", new("Arguments", () => model.Arguments, Set(v => model.Arguments = v), OnEdited));
         Destination = Field("destination", new("Dossier du poste", () => model.Destination, Set(v => model.Destination = v), OnEdited) { Placeholder = "/opt/outil" });
         Detection = Field("detection", new("Commande de détection", () => model.Detection, Set(v => model.Detection = v), OnEdited)
@@ -97,6 +101,11 @@ public sealed class LinuxSoftwareItemViewModel : StagedItemViewModel, IExecutedI
     public TextFieldViewModel NameField { get; }
 
     public TextFieldViewModel Source { get; }
+
+    /// <summary>« Rechercher dans les dépôts… », pour un paquet.</summary>
+    public IAsyncRelayCommand SearchCommand { get; }
+
+    public bool CanSearch => _model.Kind == LinuxSoftwareKind.Package;
 
     public TextFieldViewModel Arguments { get; }
 
@@ -201,6 +210,21 @@ public sealed class LinuxSoftwareItemViewModel : StagedItemViewModel, IExecutedI
         UpdateFields();
     }
 
+    /// <summary>Paquet choisi dans les dépôts : un nom vide, ou celui de l'ancien paquet, le suit.</summary>
+    internal void SetSourcePackage(string name)
+    {
+        var follows = string.IsNullOrWhiteSpace(_model.Name) || _model.Name == _model.Source;
+        _model.Kind = LinuxSoftwareKind.Package;
+        Source.Text = name;
+        if (follows)
+        {
+            NameField.Text = name;
+        }
+
+        OnPropertyChanged(nameof(Kind));
+        UpdateFields();
+    }
+
     protected internal override void Refresh()
     {
         UpdateFields();
@@ -210,7 +234,6 @@ public sealed class LinuxSoftwareItemViewModel : StagedItemViewModel, IExecutedI
     /// <summary>Champs sans effet pour cette nature : masqués, sauf s'ils sont remplis.</summary>
     private void UpdateFields()
     {
-        var store = _model.Kind is LinuxSoftwareKind.Snap or LinuxSoftwareKind.Flatpak;
         Source.Placeholder = _model.Kind switch
         {
             LinuxSoftwareKind.Snap => "code",
@@ -227,8 +250,9 @@ public sealed class LinuxSoftwareItemViewModel : StagedItemViewModel, IExecutedI
             _ => null,
         };
         Destination.IsVisible = _model.Kind is LinuxSoftwareKind.Archive or LinuxSoftwareKind.AppImage || _model.Destination is not null;
-        Sha256.IsVisible = !store || LocalSource || RemoteSource || _model.Sha256 is not null;
+        Sha256.IsVisible = !LinuxSoftwareModule.IsIdentifier(_model) || RemoteSource || _model.Sha256 is not null;
         Sha256.ActionCommand?.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(CanSearch));
         OnPropertyChanged(nameof(LocalSource));
         OnPropertyChanged(nameof(RemoteSource));
         OnPropertyChanged(nameof(ShowRestart));

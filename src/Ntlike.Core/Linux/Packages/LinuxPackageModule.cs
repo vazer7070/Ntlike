@@ -5,8 +5,10 @@ using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Linux.Software;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Linux.Packages;
 
@@ -63,6 +65,7 @@ public sealed partial class LinuxPackageModule : LinuxModule
             ? (group, context.Family is not { } family || group.Packages.For(family, context.Image?.Distribution).Count > 0)
             : null);
         CheckConflicts(context);
+        CheckKnown(context);
         CheckDangers(context, options.Remove, "linux.packages.remove");
         CheckDangers(context, options.RemoveOnly, "linux.packages.removeOnly");
         for (var i = 0; i < options.Files.Count; i++)
@@ -164,6 +167,24 @@ public sealed partial class LinuxPackageModule : LinuxModule
                 Body = removal.Files.Count > 0 ? $"{body}ntl_paths_remove {string.Join(' ', removal.Files.Select(LinuxShell.Quote))}" : body,
                 Arguments = removal.HasPackages ? removal.Arguments(options.KeepConfiguration) : [],
                 IsLongRunning = true,
+            };
+        }
+
+        var asked = new List<string>();
+        LinuxArguments.Add(asked, options.Files.Count == 0 ? "package" : "optional", options.Install.Distinct(StringComparer.Ordinal));
+        LinuxArguments.Add(asked, "optional", LinuxSoftwareModule.RepositoryPackages(context.Options).Except(options.Install, StringComparer.Ordinal));
+        if (asked.Count > 0 && context.Image.HasRoot)
+        {
+            yield return new LinuxStep
+            {
+                Name = "packages-check",
+                Title = "Contrôle des noms de paquets",
+                Phase = PlanPhase.RemoveComponents,
+                Stage = LinuxStage.Repositories,
+                Lines = [.. asked.Where((_, i) => i % 2 == 1)],
+                Body = "ntl_packages_verify \"$@\"",
+                Arguments = asked,
+                NeedsNetwork = true,
             };
         }
 
@@ -360,6 +381,30 @@ public sealed partial class LinuxPackageModule : LinuxModule
             {
                 context.Warn("NTL-LPKG-105", PresetPath.Index("linux.packages.install", i), $"Paquet « {name} » bloqué et ajouté.");
             }
+        }
+    }
+
+    /// <summary>Noms que les dépôts lus n'ont pas ; un fichier ajouté peut porter le nom demandé.</summary>
+    private static void CheckKnown(LinuxCheckContext context)
+    {
+        var options = context.Options.Packages;
+        for (var i = 0; i < options.Install.Count; i++)
+        {
+            if (Addition().IsMatch(options.Install[i] ?? string.Empty) && !options.Files.Exists(f => IsFileOf(f, options.Install[i])))
+            {
+                CheckKnown(context, options.Install[i], PresetPath.Index("linux.packages.install", i), "NTL-LPKG-113");
+            }
+        }
+
+        static bool IsFileOf(string? file, string name) => file is not null && WinPath.GetFileName(file).StartsWith(name.Split('=', ':')[0], StringComparison.Ordinal);
+    }
+
+    /// <summary>Avertit si les dépôts lus n'ont pas ce paquet, avec les noms proches.</summary>
+    internal static void CheckKnown(LinuxCheckContext context, string name, string path, string code)
+    {
+        if (context.Packages is { } index && !index.Knows(name))
+        {
+            context.Warn(code, path, $"Introuvable dans les dépôts : {name}", index.Nearest(name) is { Count: > 0 } nearest ? $"Noms proches : {string.Join(", ", nearest)}." : null);
         }
     }
 

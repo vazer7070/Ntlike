@@ -12,8 +12,10 @@ using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Linux.Hosts;
+using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.Infrastructure;
 
@@ -21,6 +23,7 @@ namespace Ntlike.App.Tests.Infrastructure;
 public sealed class TestHost : IDisposable
 {
     private readonly ServiceProvider _provider;
+    private readonly DirectoryInfo _packages = Directory.CreateTempSubdirectory("ntlike-paquets-");
 
     public TestHost(Action<IServiceCollection>? configure = null)
     {
@@ -54,6 +57,10 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<ILinuxHostManager>(Linux);
         services.AddSingleton<ILinuxHostKeyReader>(Linux);
 
+        // Ni dépôt, ni liste gardée dans le profil.
+        services.AddSingleton<ILinuxHost>(Repositories);
+        services.AddSingleton(_ => new LinuxPackageIndexStore(_packages.FullName));
+
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);
         configure?.Invoke(services);
@@ -73,6 +80,9 @@ public sealed class TestHost : IDisposable
     /// <summary>Système des constructions Linux.</summary>
     public FakeLinuxManager Linux { get; } = new();
 
+    /// <summary>Paquets des dépôts de toute image Linux.</summary>
+    public FakeLinuxRepositories Repositories { get; } = new();
+
     public IMessenger Messenger { get; } = new WeakReferenceMessenger();
 
     public IServiceProvider Services => _provider;
@@ -84,7 +94,18 @@ public sealed class TestHost : IDisposable
     public T Get<T>()
         where T : notnull => _provider.GetRequiredService<T>();
 
-    public void Dispose() => _provider.Dispose();
+    public void Dispose()
+    {
+        _provider.Dispose();
+        try
+        {
+            _packages.Delete(recursive: true);
+        }
+        catch (IOException)
+        {
+            // Une lecture finit encore : le système nettoiera.
+        }
+    }
 }
 
 /// <summary>Localise la racine du dépôt (dossier contenant Ntlike.sln).</summary>
