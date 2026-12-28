@@ -3,7 +3,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Components;
+using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
@@ -169,9 +172,11 @@ public sealed partial class DriverRemovalViewModel : ObservableObject
             return;
         }
 
+        // La case d'un pilote que rien ne retirera annule la demande.
+        var withdraws = rows.All(r => r.IsOverruled);
         foreach (var row in rows)
         {
-            if (action == RowAction.Remove)
+            if (action == RowAction.Remove && !withdraws)
             {
                 PatternEditing.Include(Current, row.Names, List.AllRows.Select(r => r.Names));
             }
@@ -220,22 +225,26 @@ public sealed partial class DriverRemovalViewModel : ObservableObject
 
     private void SetChoices(IEnumerable<ContentRow> rows)
     {
+        // Un ensemble ne retire pas de pilote : le preset seul suffit.
+        var outcome = new RemovalOutcome(_session.Preset, new BundleCatalog([]));
         foreach (var row in rows)
         {
             var hit = PatternEditing.Find(Current, row.Names);
-            row.Choice = hit.State switch
-            {
-                PatternState.Matched => RowChoice.Removed,
-                PatternState.Kept => RowChoice.Kept,
-                _ => RowChoice.None,
-            };
+            var verdict = hit.State != PatternState.Matched ? default : outcome.Apply(
+                new RemovalVerdict(RemovalState.Removed),
+                new RemovalTarget([], [RemovalListEditor.Unit(row.Names[0], [.. row.Names])]),
+                IsInbox ? RemovalList.InboxDrivers : RemovalList.Drivers);
+            row.IsOverruled = verdict.Reason is not null;
+            row.Choice = hit.State == PatternState.Kept || verdict.State == RemovalState.Kept ? RowChoice.Kept
+                : verdict.State == RemovalState.Removed ? RowChoice.Removed
+                : RowChoice.None;
             row.ChoiceText = hit.State switch
             {
-                PatternState.Matched => "À retirer",
+                PatternState.Matched => verdict.Reason ?? "À retirer",
                 PatternState.Kept => "Conservé",
                 _ => null,
             };
-            row.ChoiceDetail = hit.Pattern;
+            row.ChoiceDetail = verdict.Reason ?? hit.Pattern;
             row.Warning = row.Risk;
         }
     }

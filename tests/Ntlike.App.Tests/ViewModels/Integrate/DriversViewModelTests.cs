@@ -463,6 +463,38 @@ public class DriversViewModelTests
         Assert.Single(host.Dialogs.Messages);
     });
 
+    /// <summary>Un pilote qu'une fonction protégée ou le niveau garde n'est ni « À retirer », ni compté ; sa case annule la demande.</summary>
+    [Fact]
+    public void DriversLeftByAProtectionOrALevelAreNotAnnouncedAsRemoved() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        host.Inventory.Drivers.AddRange(InboxDrivers());
+        var preset = new Preset { Components = { Protect = ["printing"] } };
+        preset.Drivers.RemoveInboxDrivers.AddRange(["prnms*.inf", "bth.inf"]);
+        host.Session.LoadPreset(preset, null);
+        host.WithMountedImage();
+        var page = Page(host);
+        await page.OnActivatedAsync();
+        var printer = page.Inbox.List.Find("prnms003.inf")!;
+        var bluetooth = page.Inbox.List.Find("bth.inf")!;
+        Assert.Equal((RowChoice.Kept, "Conservé pour l'impression"), (printer.Choice, printer.ChoiceText));
+        Assert.Equal("À retirer", bluetooth.ChoiceText);
+        Assert.EndsWith(", 1 à retirer", page.Inbox.Summary, StringComparison.Ordinal);
+
+        // Le niveau et les protections se règlent sur une autre page.
+        preset.Components.Protect.Clear();
+        preset.Components.Level = RemovalLevel.Native;
+        await page.OnActivatedAsync();
+        Assert.Equal((RowChoice.None, "Exclu : natif"), (printer.Choice, printer.ChoiceText));
+        Assert.DoesNotContain("à retirer", page.Inbox.Summary, StringComparison.Ordinal);
+
+        bluetooth.IsRemoved = true;
+        Assert.Equal(["prnms*.inf"], preset.Drivers.RemoveInboxDrivers);
+        preset.Components.Level = RemovalLevel.Unlimited;
+        await page.OnActivatedAsync();
+        Assert.Equal("À retirer", printer.ChoiceText);
+    });
+
     private static List<ImageDriverInfo> InboxDrivers() =>
     [
         new("prnms003.inf") { ClassName = "Printer", Provider = "Microsoft", Version = "10.0.26100.1", SizeBytes = 3 * 1024 * 1024 },
