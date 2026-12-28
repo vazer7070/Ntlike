@@ -261,6 +261,47 @@ public class DownloadViewModelTests
         await bench.Queue.WhenIdleAsync();
     });
 
+    [Fact]
+    public void A_file_without_a_version_offers_the_checksum_field_then_is_replaced() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop, retryDelays: [TimeSpan.Zero, TimeSpan.Zero]);
+        var address = bench.Serve("perso.iso");
+        (bench.Server.Version, bench.Server.Cuts) = (null, true);
+        bench.Page.Address = address;
+        await bench.Page.AddAddressCommand.ExecuteAsync(null);
+        await bench.Queue.WhenIdleAsync();
+
+        Assert.Equal("Le serveur n'identifie pas la version du fichier : indiquez son empreinte SHA-256 pour permettre la reprise.", Assert.Single(bench.Queue.Items).Message);
+        Assert.Equal(address, bench.Page.Address);
+
+        // Une empreinte illisible ne retire rien.
+        bench.Page.Sha256 = "1234";
+        await bench.Page.AddAddressCommand.ExecuteAsync(null);
+        Assert.True(Assert.Single(bench.Queue.Items).HasFailed);
+
+        bench.Page.Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(DownloadBench.Iso()));
+        await bench.Page.AddAddressCommand.ExecuteAsync(null);
+        await bench.Queue.WhenIdleAsync();
+
+        Assert.Empty(bench.Queue.Items);
+        Assert.Contains(address + " @100000", bench.Server.Requests);
+        Assert.Equal(["perso.image.json", "perso.iso"], bench.FileNames);
+        Assert.Equal(DownloadBench.Iso(), await File.ReadAllBytesAsync(bench.At("perso.iso")));
+    });
+
+    [Fact]
+    public void A_typed_address_is_not_replaced_by_the_failed_one() => UiLoop.Run(async loop =>
+    {
+        using var bench = new DownloadBench(loop, retryDelays: [TimeSpan.Zero, TimeSpan.Zero]);
+        (bench.Server.Version, bench.Server.Cuts) = (null, true);
+        bench.Queue.Add(bench.Serve("perso.iso"), null, allowInsecure: false);
+        bench.Page.Address = "https://dl.example/autre.iso";
+        await bench.Queue.WhenIdleAsync();
+
+        Assert.True(Assert.Single(bench.Queue.Items).HasFailed);
+        Assert.Equal("https://dl.example/autre.iso", bench.Page.Address);
+    });
+
     [Theory]
     [InlineData("pas une adresse", "")]
     [InlineData("https://dl.example/x.iso", "1234")]

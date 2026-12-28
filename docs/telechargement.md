@@ -81,7 +81,8 @@ Seules les listes d'Ubuntu, de ses variantes et de NixOS ont été lues pour de 
 
 NTLike reprend au même point si le serveur accepte la reprise et si une empreinte attendue permet de vérifier le fichier complet.
 Sans empreinte, le serveur doit confirmer la même version du fichier (ETag fort ou date de modification). Sinon, le téléchargement
-recommence au début pour éviter de mélanger deux versions de même taille.
+recommence au début pour éviter de mélanger deux versions de même taille. Après plusieurs coupures, NTLike demande l'empreinte : la
+donner à côté de l'adresse, ou par `--sha256`.
 
 Pendant la réception, le fichier s'appelle `<nom>.partiel`. **Annuler** le supprime.
 

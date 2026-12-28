@@ -625,19 +625,22 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
 
         private void Restart(OriginContent content)
         {
+            var isUnversioned = _checksum is null && _validator is null && !_rangesRefused;
             var fileChanged = content.Validator != _validator || (_total is not null && content.Total is not null && content.Total != _total);
             if (++_restarts > _options.MaxRestarts)
             {
-                throw new DownloadException(DownloadErrorKind.ResumeNotSupported, "Le serveur coupe la connexion et ne permet pas la reprise.");
+                throw isUnversioned
+                    ? new DownloadException(
+                        DownloadErrorKind.VersionUnknown, "Le serveur n'identifie pas la version du fichier : indiquez son empreinte SHA-256 pour permettre la reprise.")
+                    : new DownloadException(DownloadErrorKind.ResumeNotSupported, "Le serveur coupe la connexion et ne permet pas la reprise.");
             }
 
             Truncate();
             _total = _request.Size;
-            Report(
-                DownloadStage.Download,
-                0,
-                content.Total,
-                fileChanged ? "Le fichier a changé sur le serveur : téléchargement repris du début." : "Le serveur ne permet pas la reprise : téléchargement repris du début.");
+            var reason = fileChanged ? "Le fichier a changé sur le serveur"
+                : isUnversioned ? "Le serveur n'identifie pas la version du fichier"
+                : "Le serveur ne permet pas la reprise";
+            Report(DownloadStage.Download, 0, content.Total, reason + " : téléchargement repris du début.");
             if (content.Offset != 0)
             {
                 throw new TransientDownloadException(new DownloadException(DownloadErrorKind.Server, "Le fichier a changé sur le serveur."));

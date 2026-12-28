@@ -86,6 +86,9 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     /// <summary>Une image vient d'être téléchargée et peut servir de source.</summary>
     public event EventHandler<LibraryItem>? ImageReady;
 
+    /// <summary>Une image ne peut pas être reprise sans son empreinte.</summary>
+    public event EventHandler<DownloadItem>? ChecksumNeeded;
+
     /// <summary>Téléchargements en cours, en attente, en pause ou en échec.</summary>
     public ObservableCollection<DownloadItem> Items { get; } = new();
 
@@ -111,8 +114,20 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
 
     /// <summary>Télécharge ou copie une adresse personnelle.</summary>
     /// <exception cref="DownloadException">Adresse refusée ou dossier inaccessible.</exception>
-    public DownloadItem Add(string address, string? sha256, bool allowInsecure) =>
-        Enqueue(Library, library => library.Add(address, sha256, allowInsecure));
+    public DownloadItem Add(string address, string? sha256, bool allowInsecure)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var source = address.Trim().Trim('"');
+        var hash = string.IsNullOrWhiteSpace(sha256) ? null : sha256.Trim();
+        if (hash is not null && Items.FirstOrDefault(i => i is { NeedsChecksum: true, HasFailed: true } && i.Library?.Folder == Folder && i.Entry.Address == source) is { } failed
+            && FileDownloader.Check(new DownloadRequest { Address = source, Destination = string.Empty, Checksum = hash, AllowInsecure = allowInsecure }) is null)
+        {
+            // L'empreinte demandée est fournie : ce téléchargement remplace celui qui a échoué.
+            Cancel(failed);
+        }
+
+        return Enqueue(Library, library => library.Add(address, hash, allowInsecure));
+    }
 
     /// <summary>Donne un lien renouvelé au téléchargement inachevé du même fichier ; <see cref="Add(string, string?, bool)"/> le reprend ensuite.</summary>
     public Task RenewAsync(string address, string? sha256, bool allowInsecure)
@@ -337,6 +352,11 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
             item.State = DownloadItemState.Failed;
             item.Message = error is DownloadException || SourceErrors.IsExpected(error) ? error.Message : "Erreur inattendue : " + error.Message;
             _log.Error($"{item.Title} : {item.Message}");
+            item.NeedsChecksum = item.Job is null && error is DownloadException { Kind: DownloadErrorKind.VersionUnknown };
+            if (item.NeedsChecksum)
+            {
+                ChecksumNeeded?.Invoke(this, item);
+            }
         }
 
         if (item.Job is null)

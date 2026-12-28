@@ -403,6 +403,30 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         Assert.Equal(5, _server.Requests.Count);
     }
 
+    /// <summary>Le serveur accepte la reprise : c'est la version du fichier qui manque.</summary>
+    [Fact]
+    public async Task A_file_without_a_version_that_keeps_being_cut_asks_for_its_checksum()
+    {
+        var file = Serve();
+        file.ETag = null;
+        for (var i = 0; i < 20; i++)
+        {
+            file.Cuts.Enqueue(1_000_000);
+        }
+
+        var request = Request() with { Sha256 = null, AllowInsecure = true };
+        var error = await Assert.ThrowsAsync<DownloadException>(() => Create().DownloadAsync(request, _progress));
+
+        Assert.Equal(DownloadErrorKind.VersionUnknown, error.Kind);
+        Assert.Equal("Le serveur n'identifie pas la version du fichier : indiquez son empreinte SHA-256 pour permettre la reprise.", error.Message);
+        Assert.InRange(error.Message.Length, 1, 120);
+        Assert.Contains(_progress.Values, p => p.Notice == "Le serveur n'identifie pas la version du fichier : téléchargement repris du début.");
+
+        var result = await Create().DownloadAsync(Request());
+        Assert.True(result.IsVerified);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
     [Fact]
     public async Task Partial_response_without_a_total_does_not_replace_an_existing_image()
     {

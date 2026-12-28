@@ -79,6 +79,9 @@ public sealed partial class DownloadItem : ObservableObject
     /// <summary>Bibliothèque du téléchargement : le dossier des images peut changer entre-temps. Null pour un <see cref="Job"/>.</summary>
     internal ImageLibrary? Library { get; }
 
+    /// <summary>Le serveur n'identifie pas la version du fichier : seule une empreinte permettrait la reprise.</summary>
+    internal bool NeedsChecksum { get; set; }
+
     /// <summary>Description enregistrée dans la bibliothèque.</summary>
     public LibraryEntry Entry { get; }
 

@@ -103,6 +103,12 @@ internal sealed class FakeFileServer : HttpMessageHandler
 
     public ConcurrentQueue<string> Requests { get; } = new();
 
+    /// <summary>Marque de version donnée aux fichiers.</summary>
+    public string? Version { get; set; } = "\"v1\"";
+
+    /// <summary>Coupe chaque fichier demandé en entier au milieu.</summary>
+    public bool Cuts { get; set; }
+
     /// <summary>Retient les envois au milieu du fichier tant qu'il n'est pas relâché.</summary>
     public ManualResetEventSlim Gate { get; } = new(initialState: true);
 
@@ -119,9 +125,9 @@ internal sealed class FakeFileServer : HttpMessageHandler
         var response = new HttpResponseMessage(from == 0 ? HttpStatusCode.OK : HttpStatusCode.PartialContent)
         {
             RequestMessage = request,
-            Content = new StreamContent(new GatedStream(content, from, Gate)),
+            Content = Cuts && from == 0 ? new ByteArrayContent(content, 0, content.Length / 2) : new StreamContent(new GatedStream(content, from, Gate)),
         };
-        response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"v1\"");
+        response.Headers.ETag = Version is null ? null : new System.Net.Http.Headers.EntityTagHeaderValue(Version);
         response.Headers.AcceptRanges.Add("bytes");
         response.Content.Headers.ContentLength = content.Length - from;
         if (from > 0)
@@ -248,7 +254,7 @@ internal sealed class DownloadBench : IDisposable
     private readonly bool _ownsFolder;
     private readonly HttpClient _client;
 
-    public DownloadBench(UiLoop loop, string? folder = null)
+    public DownloadBench(UiLoop loop, string? folder = null, IReadOnlyList<TimeSpan>? retryDelays = null)
     {
         _ownsFolder = folder is null;
         Folder = folder ?? Directory.CreateTempSubdirectory("ntlike-dl-").FullName;
@@ -262,7 +268,7 @@ internal sealed class DownloadBench : IDisposable
             services.AddSingleton<IDownloadCatalogs>(Catalogs);
             services.AddSingleton<ILinuxCatalogs>(Linux);
             services.AddSingleton(new ImageDownloader(
-                new FileDownloader(_client, new FileDownloaderOptions { RetryDelays = [], ProgressInterval = TimeSpan.Zero, FreeSpace = static _ => null }),
+                new FileDownloader(_client, new FileDownloaderOptions { RetryDelays = retryDelays ?? [], ProgressInterval = TimeSpan.Zero, FreeSpace = static _ => null }),
                 new MediaPreparer(dism)));
         });
         Source.Host.Get<AppSettings>().ImagesFolder = Folder;
