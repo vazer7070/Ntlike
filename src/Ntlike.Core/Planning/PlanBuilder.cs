@@ -118,6 +118,7 @@ public sealed class PlanBuilder
             Add(SystemContentPlanner.Remove(context));
             Add(DriverPlanner.RemoveInboxDrivers(context));
             Add(ComponentPlanner.ProvisionApps(context));
+            Add(SystemContentPlanner.CleanApps(context));
 
             // Winre.wim : traité une seule fois, puis recopié dans les éditions suivantes de même version.
             if (preset.BootImage.ServiceWinRE)

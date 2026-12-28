@@ -56,6 +56,7 @@ public class HelpTests
         "fog task wait",
         "fog test",
         "image cleanup",
+        "image dependencies",
         "image inventory",
         "image list",
         "image mount",

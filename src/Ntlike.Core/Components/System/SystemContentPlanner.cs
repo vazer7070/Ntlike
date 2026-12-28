@@ -1,3 +1,4 @@
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -55,6 +56,53 @@ public static class SystemContentPlanner
             HiveStep(context, RemovalList.Tasks, "tasks-remove", "tâches planifiées", "Tasks.ps1", OfflineHiveKind.Software, "software"),
             HiveStep(context, RemovalList.Services, "services-remove", "services", "Services.ps1", OfflineHiveKind.System, "system"),
         }.OfType<PlanStep>()).ToList();
+    }
+
+    /// <summary>
+    /// Anciennes versions d'applications, une fois celles du preset ajoutées (<c>components.cleanApps</c>), puis fusion des fichiers
+    /// identiques de celles qui restent.
+    /// </summary>
+    public static IEnumerable<PlanStep> CleanApps(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Target is not { Kind: ImageTargetKind.Install } target || context.Preset.Components?.CleanApps != true)
+        {
+            return [];
+        }
+
+        return new[]
+        {
+            RegistryPlanner.BuildHiveStep(
+                context,
+                target,
+                "appx-old-remove",
+                "Suppression des anciennes versions d'applications",
+                PlanPhase.RemoveComponents,
+                [OfflineHiveKind.Software],
+                [
+                    new PowerShellAction(SystemScripts.Build(context, "OldApps.ps1", ("software", SystemScripts.HiveName(OfflineHiveKind.Software, null))))
+                    {
+                        Description = "Supprime les versions d'applications que plus rien n'utilise",
+                    },
+                ],
+                scope: null),
+            new PlanStep
+            {
+                Id = context.StepId("appx-optimize"),
+                Title = "Fusion des fichiers identiques des applications",
+                Phase = PlanPhase.RemoveComponents,
+                TargetLabel = target.Label,
+                Actions =
+                [
+                    DismCommand.Create(
+                        context,
+                        DismArgs.OptimizeProvisionedAppx(DismImageRef.Offline(target.MountDirectory)),
+                        "Remplace les fichiers identiques des applications par des liens (un échec n'arrête pas la construction)",
+                        servicing: true) with { AllowFailure = true },
+                ],
+                IsLongRunning = true,
+            },
+        }.OfType<PlanStep>();
     }
 
     /// <summary>

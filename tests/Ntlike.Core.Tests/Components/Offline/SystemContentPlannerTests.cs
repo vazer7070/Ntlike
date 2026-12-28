@@ -262,6 +262,82 @@ public class SystemContentPlannerTests
         Assert.Contains("Motifs sans correspondance : Absent.", result.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>La version d'un ensemble (.msixbundle) et celle de son paquet principal diffèrent : seul le manifeste les relie.</summary>
+    [Fact]
+    public void OldApps_LeaveOnlyWhatNothingUses()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        const string apps = @"Program Files\WindowsApps\";
+        const string publisher = "8wekyb3d8bbwe";
+        using var image = new OfflineImageHarness();
+        Bundle("Contoso.News", "2024.1.0.0", "1.5.0.0");
+        Bundle("Contoso.News", "2024.2.0.0", "1.6.0.0");
+        Registered("Contoso.News", "2024.1.0.0", "Lib_1.0.0.0_x64_");
+        Registered("Contoso.News", "2024.2.0.0", "Lib_1.1.0.0_x64_");
+        image.AddKeys($@"{Store}\Staged\Contoso.News_{publisher}\Contoso.News_1.5.0.0_x64__{publisher}");
+        image.AddFile($@"ProgramData\Microsoft\Windows\AppRepository\Contoso.News_1.5.0.0_x64__{publisher}.xml");
+
+        // Bibliothèque : 1.0 remplacée, 1.1 utilisée, 2.0 plus récente, x86 sans remplaçante.
+        foreach (var library in new[] { "Lib_1.0.0.0_x64_", "Lib_1.1.0.0_x64_", "Lib_2.0.0.0_x64_", "Lib_1.0.0.0_x86_" })
+        {
+            image.AddFile($@"{apps}{library}_{publisher}\AppxManifest.xml");
+        }
+
+        // Manifeste illisible, version qu'un utilisateur emploie, application que rien n'inscrit : rien n'est touché.
+        image.AddFile($@"{apps}Contoso.Casse_2.0.0.0_neutral_~_{publisher}\AppxMetadata\AppxBundleManifest.xml");
+        image.AddFile($@"{apps}Contoso.Casse_1.0.0.0_x64__{publisher}\AppxManifest.xml");
+        Registered("Contoso.Casse", "2.0.0.0");
+        Bundle("Contoso.User", "3.0.0.0", "3.0.0.0");
+        Registered("Contoso.User", "3.0.0.0");
+        image.AddFile($@"{apps}Contoso.User_1.0.0.0_x64__{publisher}\AppxManifest.xml");
+        image.AddKeys($@"{Store}\S-1-5-21-1\Contoso.User_1.0.0.0_x64__{publisher}");
+        image.AddFile($@"{apps}Contoso.Seule_1.0.0.0_x64__{publisher}\AppxManifest.xml");
+        image.AddFile(apps + @"Deleted\x");
+        var steps = SystemContentPlanner.CleanApps(TestContexts.Create(new Preset { Components = { CleanApps = true } })).ToList();
+
+        var result = image.Run(steps[0]);
+
+        Assert.Equal(
+            ["Contoso.News_1.5.0.0_x64_", "Contoso.News_2024.1.0.0_neutral_~", "Lib_1.0.0.0_x64_"],
+            result.Output.Split('\n').Where(l => l.StartsWith("Retiré : ", StringComparison.Ordinal)).Select(l => l["Retiré : ".Length..].Trim().Replace("_" + publisher, string.Empty, StringComparison.Ordinal)));
+        var left = result.Files.Where(f => f.StartsWith(apps, StringComparison.Ordinal) && f.Count(c => c == '\\') == 2).Select(f => f[apps.Length..].Replace("_" + publisher, string.Empty, StringComparison.Ordinal)).ToList();
+        Assert.Equivalent(
+            new[]
+            {
+                "Contoso.News_1.6.0.0_x64_", "Contoso.News_2024.2.0.0_neutral_~", "Lib_1.1.0.0_x64_", "Lib_2.0.0.0_x64_", "Lib_1.0.0.0_x86_", "Contoso.Casse_2.0.0.0_neutral_~",
+                "Contoso.Casse_1.0.0.0_x64_", "Contoso.User_3.0.0.0_neutral_~", "Contoso.User_3.0.0.0_x64_", "Contoso.User_1.0.0.0_x64_", "Contoso.Seule_1.0.0.0_x64_", "Deleted",
+            },
+            left,
+            strict: true);
+        Assert.DoesNotContain(result.Registry, l => l.Contains("2024.1.0.0", StringComparison.Ordinal) || l.Contains("1.5.0.0", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Files, f => f.EndsWith("1.5.0.0_x64__8wekyb3d8bbwe.xml", StringComparison.Ordinal));
+        Assert.Contains(result.Registry, l => l.EndsWith($@"\Applications\Contoso.News_2024.2.0.0_neutral_~_{publisher}", StringComparison.Ordinal));
+        Assert.Contains("/Optimize-ProvisionedAppxPackages", Assert.IsType<RunProcessAction>(Assert.Single(steps[1].Actions)).Arguments, StringComparison.Ordinal);
+        ScriptChecks.AssertPowerShell51(steps[0].Actions.OfType<PowerShellAction>().Single().Script);
+
+        void Bundle(string name, string version, string main)
+        {
+            File.WriteAllText(
+                image.AddFile($@"{apps}{name}_{version}_neutral_~_{publisher}\AppxMetadata\AppxBundleManifest.xml"),
+                $"""<Bundle xmlns="http://schemas.microsoft.com/appx/2013/bundle"><Identity Name="{name}" Version="{version}"/><Packages><Package Type="application" Version="{main}" Architecture="x64" FileName="a.msix"/><Package Type="resource" Version="{main}" ResourceId="split.scale-100" FileName="b.msix"/></Packages></Bundle>""");
+            image.AddFile($@"{apps}{name}_{main}_x64__{publisher}\AppxManifest.xml");
+        }
+
+        void Registered(string name, string version, string? library = null)
+        {
+            var key = $@"{Store}\Applications\{name}_{version}_neutral_~_{publisher}";
+            image.AddText(key, "Path", $@"%SYSTEMDRIVE%\Program Files\WindowsApps\{name}_{version}_neutral_~_{publisher}\AppxMetadata\AppxBundleManifest.xml");
+            if (library is not null)
+            {
+                image.AddKeys($@"{key}\{library}_{publisher}");
+            }
+        }
+    }
+
     [Fact]
     public void ProtectedServices_StayWithTheOnesTheyDependOn()
     {

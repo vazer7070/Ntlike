@@ -139,6 +139,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`image list`](#ntlike-image-list) | Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX, ou les couches d'une image Linux. | Windows, administrateur ; tous pour Linux |
 | [`image mount`](#ntlike-image-mount) | Monte une image dans un dossier vide. | Windows, administrateur |
 | [`image inventory`](#ntlike-image-inventory) | Liste le contenu d'un Windows monté ou d'une image Linux : paquets, applications, services, comptes ou fichiers. | tous |
+| [`image dependencies`](#ntlike-image-dependencies) | Montre qui a besoin de quoi dans un Windows monté. | tous |
 | [`image search`](#ntlike-image-search) | Cherche un paquet dans les dépôts d'une image Linux. | tous, avec un [système Linux](#ntlike-linux-status) |
 | [`image unmount`](#ntlike-image-unmount) | Démonte une image, avec (`--commit`) ou sans (`--discard`) ses modifications. | Windows, administrateur |
 | [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
@@ -688,13 +689,14 @@ ntlike linux set --linux-host auto --cache-limit 40
 ```powershell
 ntlike catalog list tweaks --category confidentialité --recommended
 ntlike catalog list services --search télémétrie
+ntlike catalog list protections
 ntlike catalog list software --json
 ntlike catalog list linux-remove --distribution "ubuntu 24.04"
 ```
 
 | Propriété JSON | Contenu |
 |---|---|
-| `kind`, `id`, `name`, `description`, `category` | Catalogue (`tweaks`…, `linuxSettings`, `linuxServices`, `linuxRemove`, `linuxInstall`, `linuxRepositories`, `linuxSoftware`), identifiant, nom, description et catégorie. |
+| `kind`, `id`, `name`, `description`, `category` | Catalogue (`tweaks`…, `protections`, `linuxSettings`, `linuxServices`, `linuxRemove`, `linuxInstall`, `linuxRepositories`, `linuxSoftware`), identifiant, nom, description et catégorie. |
 | `risk` | `safe`, `caution`, `risky` ou `dangerous`. |
 | `reference` | Nom technique : service, application, paquet, identifiant winget. |
 | `recommended`, `protected` | Réglage recommandé ; composant dont Windows dépend (avertissement). |
@@ -1907,6 +1909,35 @@ ntlike image inventory D:\ISO\ubuntu.iso --path /etc/netplan
 | `state` | État (`installed`, `enabled`…), mode de démarrage d'un service, `inbox` ou `added` pour un pilote ; nature d'un fichier. |
 | `version`, `sizeBytes` | Version et taille. |
 | `detail` | Programme, classe de pilote, nom complet du paquet, `hidden` pour un paquet masqué ; adresse d'un dépôt, valeur d'un réglage, droits d'un fichier. |
+
+### `ntlike image dependencies`
+
+Lit dans l'image elle-même qui a besoin de quoi : services et groupes de services, bibliothèques des applications, paquets parents, capacités,
+fonctionnalités, programmes et classes COM des tâches, pilotes. Le catalogue y ajoute les [fonctions](presets.md#fonctions-protégées) (impression,
+domaine…). Le nom peut être celui d'une fonction (`printing`), un chemin de l'image, ou une partie du nom ; `--preset` montre à la place ce qui ne
+fonctionnerait plus avec les retraits d'un preset.
+
+| Option | Description |
+|---|---|
+| `-a`, `--all` | Liens indirects aussi. |
+| `-p`, `--preset <FICHIER>` | Montre plutôt ce qui ne fonctionnerait plus avec les retraits de ce preset. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike image dependencies C:\Montage Spooler
+ntlike image dependencies C:\Montage printing --all --json
+ntlike image dependencies C:\Montage --preset poste.ntlike.json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `kind` | `function`, `app`, `systemApp`, `capability`, `feature`, `package`, `service`, `task`, `driver` ou `file`. |
+| `name`, `title` | Nom à écrire dans un preset, ou identifiant d'une fonction ; nom affiché. |
+| `present` | `false` si l'élément est cité mais absent de l'image. |
+| `requiredBy`, `dependsOn` | Éléments qui en ont besoin ; éléments dont il a besoin. |
+| `reason` | Où le lien est écrit : `DependOnService`, `manifeste`, `paquet parent`, `catalogue`… |
+| `alternatives` | Autres éléments qui rendraient le même service. |
+| `cause` | Avec `--preset` : retrait en cause. |
 
 ### `ntlike image search`
 

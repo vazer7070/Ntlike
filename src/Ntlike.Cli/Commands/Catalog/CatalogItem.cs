@@ -1,5 +1,6 @@
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Services;
 using Ntlike.Core.Linux.Settings;
@@ -19,6 +20,7 @@ internal enum CatalogKind
     Features,
     Packages,
     Software,
+    Protections,
 
     LinuxSettings,
     LinuxServices,
@@ -41,7 +43,7 @@ internal sealed record CatalogWrite(string Path, IReadOnlyList<object> Values);
 /// <param name="PresetValues">Éléments à ajouter à cette liste (texte ou objet).</param>
 internal sealed record CatalogItem(CatalogKind Kind, CatalogEntry Entry, string? Reference, string PresetPath, IReadOnlyList<object> PresetValues)
 {
-    private const string KindList = "tweaks, services, appx, capabilities, features, packages, software, linux-settings, linux-services, linux-remove, linux-install, linux-repositories, linux-software";
+    private const string KindList = "tweaks, services, appx, capabilities, features, packages, software, protections, linux-settings, linux-services, linux-remove, linux-install, linux-repositories, linux-software";
 
     /// <summary>Autres listes à remplir pour la même entrée : le dépôt d'un logiciel Linux.</summary>
     public IReadOnlyList<CatalogWrite> Also { get; init; } = [];
@@ -63,6 +65,7 @@ internal sealed record CatalogItem(CatalogKind Kind, CatalogEntry Entry, string?
         CatalogKind.Features => Components(kind, ComponentCatalogs.Features.Entries, "components.disableFeatures"),
         CatalogKind.Packages => Components(kind, ComponentCatalogs.Packages.Entries, "components.removePackages"),
         CatalogKind.Software => SoftwareCatalog.Entries.Select(Software).ToList(),
+        CatalogKind.Protections => ProtectionCatalog.Default.Entries.Select(e => new CatalogItem(kind, e, null, "components.protect", [e.Id])).ToList(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
@@ -77,6 +80,7 @@ internal sealed record CatalogItem(CatalogKind Kind, CatalogEntry Entry, string?
         "features" or "feature" or "fonctionnalites" or "fonctionnalite" => CatalogKind.Features,
         "packages" or "package" or "paquets" or "paquet" => CatalogKind.Packages,
         "software" or "logiciels" or "logiciel" => CatalogKind.Software,
+        "protections" or "protection" => CatalogKind.Protections,
         "linux-settings" or "linuxsettings" or "reglages-linux" => CatalogKind.LinuxSettings,
         "linux-services" or "linuxservices" or "services-linux" => CatalogKind.LinuxServices,
         "linux-remove" or "linuxremove" or "linux-removals" => CatalogKind.LinuxRemove,
