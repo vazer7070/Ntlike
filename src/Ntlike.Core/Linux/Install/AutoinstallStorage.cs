@@ -131,18 +131,33 @@ internal static class AutoinstallStorage
 
     private static JsonNode Size(int? megabytes) => megabytes is { } value ? value.ToString(CultureInfo.InvariantCulture) + "M" : -1;
 
+    /// <summary>Fonctions de ZFS que GRUB sait lire (« zfs_boot_features » de Subiquity).</summary>
+    private static readonly string[] BootFeatures =
+    [
+        "async_destroy", "bookmarks", "embedded_data", "empty_bpobj", "enabled_txg", "extensible_dataset", "filesystem_limits", "hole_birth", "large_blocks", "lz4_compress",
+        "spacemap_histogram",
+    ];
+
+    /// <summary>Volumes du système que l'installeur d'Ubuntu sépare de la racine (« guided_zfs »).</summary>
+    private static readonly string[] SystemSets =
+    [
+        "/var", "/var/lib", "/var/lib/AccountsService", "/var/lib/apt", "/var/lib/dpkg", "/var/lib/NetworkManager", "/srv", "/usr", "/usr/local", "/var/games", "/var/log", "/var/mail",
+        "/var/snap", "/var/spool", "/var/www",
+    ];
+
     private sealed class Builder(LinuxAnswers answers)
     {
         private readonly LinuxStorage _storage = answers.Storage;
         private readonly JsonArray _actions = [];
         private readonly List<JsonObject> _mounts = [];
+        private readonly List<JsonObject> _pools = [];
         private readonly string? _passphrase = answers.Passphrase();
         private int _containers;
 
         public JsonArray Build()
         {
             var isBios = answers.Install.Firmware != LinuxFirmware.Uefi;
-            var count = _storage.Raid != LinuxRaid.None || (_storage.HasGroup && _storage.Disks.Count > 1) ? _storage.Disks.Count : Math.Max(1, _storage.Volumes.Max(v => v.Disk));
+            var count = _storage.Raid != LinuxRaid.None || _storage.IsPool || (_storage.HasGroup && _storage.Disks.Count > 1) ? _storage.Disks.Count : Math.Max(1, _storage.Volumes.Max(v => v.Disk));
             for (var i = 1; i <= count; i++)
             {
                 _actions.Add(new JsonObject
@@ -163,6 +178,12 @@ internal static class AutoinstallStorage
             }
 
             var groups = new List<string>();
+            var others = _storage.IsPool ? Enumerable.Range(2, count - 1).Select(i => Disk(i) + "-1").ToList() : [];
+            foreach (var id in others)
+            {
+                _actions.Add(new JsonObject { ["type"] = "partition", ["id"] = id, ["device"] = id[..^2], ["size"] = -1 });
+            }
+
             if (_storage.Raid == LinuxRaid.None)
             {
                 for (var i = 1; i <= count; i++)
@@ -190,7 +211,9 @@ internal static class AutoinstallStorage
                 }
 
                 var inside = _storage.Volumes.Where(v => !v.IsLogical && v.Kind is not (LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi)).ToList();
-                var isWhole = inside.Count + (_storage.HasGroup ? 1 : 0) == 1;
+
+                // Un volume ZFS se pose sur une partition, jamais sur le RAID entier.
+                var isWhole = inside.Count + (_storage.HasGroup ? 1 : 0) == 1 && inside.All(v => v.FileSystem != "zfs");
                 var raid = new JsonObject { ["type"] = "raid", ["id"] = "raid", ["name"] = "md0", ["raidlevel"] = Level(_storage.Raid), ["devices"] = members, ["spare_devices"] = new JsonArray() };
                 if (!isWhole)
                 {
@@ -221,6 +244,16 @@ internal static class AutoinstallStorage
                     _actions.Add(new JsonObject { ["type"] = "lvm_partition", ["id"] = id, ["volgroup"] = "group", ["name"] = volume.Name, ["size"] = Size(volume.Megabytes) });
                     Format(id, volume);
                 }
+            }
+
+            foreach (var action in _pools)
+            {
+                if (action["vdevs"] is JsonArray vdevs && (string?)action["pool"] == "rpool")
+                {
+                    others.ForEach(o => vdevs.Add(o));
+                }
+
+                _actions.Add(action);
             }
 
             foreach (var mount in _mounts.OrderBy(m => (string?)m["path"], StringComparer.Ordinal))
@@ -291,6 +324,12 @@ internal static class AutoinstallStorage
 
         private void Format(string volume, LinuxVolume item)
         {
+            if (item.FileSystem == "zfs")
+            {
+                Pool(volume, item);
+                return;
+            }
+
             var format = new JsonObject { ["type"] = "format", ["id"] = "format-" + volume, ["volume"] = volume, ["fstype"] = item.Kind == LinuxVolumeKind.Efi ? "fat32" : item.FileSystem };
             if (item.Label is { } label)
             {
@@ -312,6 +351,74 @@ internal static class AutoinstallStorage
                 }
 
                 _mounts.Add(mount);
+            }
+        }
+
+        /// <summary>
+        /// Volume ZFS sur une partition. Pour la racine et <c>/boot</c>, ceux de l'installeur d'Ubuntu : son GRUB ne trouve le noyau qu'à ces noms.
+        /// </summary>
+        private void Pool(string partition, LinuxVolume item)
+        {
+            const string system = "ubuntu_ntlike";
+            var isRoot = item.Mount == "/";
+            var isBoot = item.Kind == LinuxVolumeKind.Boot && _storage.Volumes.Any(v => v is { Mount: "/", FileSystem: "zfs" });
+            var name = isRoot ? "rpool" : isBoot ? "bpool" : "data-" + item.Name;
+            var pool = new JsonObject { ["ashift"] = 12, ["autotrim"] = "on", ["version"] = null };
+            var files = new JsonObject
+            {
+                ["atime"] = null, ["acltype"] = "posixacl", ["canmount"] = isRoot || isBoot ? "off" : "on", ["compression"] = "lz4", ["devices"] = "off", ["normalization"] = "formD",
+                ["relatime"] = "on", ["sync"] = "standard", ["xattr"] = "sa",
+            };
+            if (isBoot)
+            {
+                foreach (var feature in BootFeatures)
+                {
+                    pool["feature@" + feature] = "enabled";
+                }
+            }
+            else
+            {
+                files["dnodesize"] = "auto";
+            }
+
+            _pools.Add(new JsonObject
+            {
+                ["type"] = "zpool", ["id"] = name, ["vdevs"] = new JsonArray(partition), ["pool"] = name, ["mountpoint"] = item.Mount, ["pool_properties"] = pool, ["fs_properties"] = files,
+                ["default_features"] = !isBoot,
+            });
+            if (isBoot)
+            {
+                Set("BOOT", "none", isMounted: false);
+                Set("BOOT/" + system, "/boot");
+            }
+            else if (isRoot)
+            {
+                Set("ROOT", "none", isMounted: false);
+                Set("ROOT/" + system, "/");
+                foreach (var path in SystemSets.Where(IsFree))
+                {
+                    Set($"ROOT/{system}{path}", null, path is not ("/var" or "/usr"));
+                }
+
+                Set("USERDATA", "none", isMounted: false);
+                foreach (var path in new[] { "/root", "/home" }.Where(IsFree))
+                {
+                    Set($"USERDATA{path}_ntlike", path);
+                }
+            }
+
+            // Une autre partition du preset y sera montée.
+            bool IsFree(string path) => !_storage.Volumes.Any(v => v.Mount.Length > 1 && (path == v.Mount || path.StartsWith(v.Mount + "/", StringComparison.Ordinal)));
+
+            void Set(string volume, string? mount, bool isMounted = true)
+            {
+                var properties = new JsonObject { ["canmount"] = isMounted ? "on" : "off" };
+                if (mount is not null)
+                {
+                    properties["mountpoint"] = mount;
+                }
+
+                _pools.Add(new JsonObject { ["type"] = "zfs", ["id"] = $"{name}-{volume}", ["pool"] = name, ["volume"] = volume, ["properties"] = properties });
             }
         }
 

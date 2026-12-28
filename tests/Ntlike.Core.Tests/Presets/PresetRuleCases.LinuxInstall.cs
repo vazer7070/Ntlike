@@ -45,6 +45,9 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-122 ZFS"] = LinuxRuleCase.Of("NTL-LINS-122", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.DebianInstaller()),
         ["LINS-121 autre disque, Mint"] = LinuxRuleCase.Of(
             "NTL-LINS-121", Warning, "install.partitions", l => { Enable(l).MoreDisks.Add("smallest"); Partition(l, "/"); Partition(l, "/home").Disk = 2; }, LinuxSamples.Mint()),
+        ["LINS-122 ZFS sur LVM"] = LinuxRuleCase.Of(
+            "NTL-LINS-122", Error, "install.fileSystem", l => { Enable(l).FileSystem = "zfs"; l.Install.VolumeGroup = "vg"; Partition(l, "/"); }, LinuxSamples.UbuntuServer()),
+        ["LINS-135 échange et ZFS"] = LinuxRuleCase.Of("NTL-LINS-135", Warning, "install.fileSystem", l => (Enable(l).FileSystem, l.Install.SwapMegabytes) = ("zfs", 0), LinuxSamples.UbuntuServer()),
         ["LINS-122 ZFS, Mint"] = LinuxRuleCase.Of("NTL-LINS-122", Error, "install.fileSystem", l => Enable(l).FileSystem = "zfs", LinuxSamples.Mint()),
         ["LINS-122 ZFS d'un profil"] = LinuxRuleCase.Of("NTL-LINS-122", Error, "install.profiles[0]", l => Enable(l).Profiles.Add(new() { Name = "Salle", FileSystem = "zfs" }), LinuxSamples.DebianInstaller()),
         ["LINS-123 RAID"] = LinuxRuleCase.Of("NTL-LINS-123", Error, "install.raid", l => { Enable(l).Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); }, LinuxSamples.Mint()),

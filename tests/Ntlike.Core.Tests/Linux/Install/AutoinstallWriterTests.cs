@@ -321,6 +321,57 @@ public sealed class AutoinstallWriterTests
         }
     }
 
+    /// <summary>curtin ne sait pas formater « zfs » : la disposition de l'installeur sur un disque seul, même s'il n'en suit pas tous les réglages.</summary>
+    [Fact]
+    public void Zfs_on_one_disk_keeps_the_layout_of_the_installer()
+    {
+        foreach (var set in new Action<LinuxInstallOptions>[] { _ => { }, i => i.EfiMegabytes = 1024, i => i.SwapMegabytes = 0, i => i.Firmware = LinuxFirmware.Uefi, i => i.BootMegabytes = 500, i => i.VolumeGroup = "vg" })
+        {
+            var storage = Yaml(LinuxSamples.UbuntuServer(), o => { Account(o); o.Install.FileSystem = "zfs"; set(o.Install); })["storage"]!;
+            Assert.Equal("zfs", (string?)storage["layout"]!["name"]);
+            Assert.Null(storage["config"]);
+        }
+    }
+
+    /// <summary>Ailleurs, les volumes ZFS que l'installeur créerait, sur les partitions du preset : aucun « format » en ZFS.</summary>
+    [Theory]
+    [InlineData("raid", "raid-1", "raid-3", null)]
+    [InlineData("disques", "disk1-3", "disk1-5", "disk2-1")]
+    [InlineData("partitions", "disk1-3", "disk1-5", null)]
+    public void Zfs_elsewhere_becomes_pools(string kind, string boot, string root, string? other)
+    {
+        var storage = Yaml(LinuxSamples.UbuntuServer(), o =>
+        {
+            Account(o);
+            o.Install.FileSystem = "zfs";
+            if (kind == "partitions")
+            {
+                o.Install.Layout = LinuxDiskLayout.Custom;
+                o.Install.Partitions.Add(new() { Mount = "/" });
+                o.Install.Partitions.Add(new() { Mount = "/var/lib", Megabytes = 9000, FileSystem = "ext4" });
+            }
+            else
+            {
+                o.Install.MoreDisks.Add("first");
+                o.Install.Raid = kind == "raid" ? LinuxRaid.Raid1 : LinuxRaid.None;
+            }
+        })["storage"]!;
+        var actions = storage["config"]!.AsArray();
+        Assert.DoesNotContain(actions, a => (string?)a!["fstype"] == "zfs");
+        var pools = actions.Where(a => (string?)a!["type"] == "zpool").ToDictionary(a => (string)a!["pool"]!, a => a!["vdevs"]!.AsArray().Select(v => (string?)v).ToList());
+        Assert.Equal([boot], pools["bpool"]);
+        Assert.Equal(other is null ? [root] : [root, other], pools["rpool"]);
+        var partitions = Ids(actions, "partition").ToHashSet();
+        Assert.All(pools.Values.SelectMany(v => v), v => Assert.Contains(v, partitions));
+        var volumes = actions.Where(a => (string?)a!["type"] == "zfs").Select(a => (string?)a!["volume"]).ToList();
+        Assert.Contains("BOOT/ubuntu_ntlike", volumes);
+        Assert.Contains("ROOT/ubuntu_ntlike", volumes);
+
+        // Un volume sous une autre partition serait caché par elle.
+        Assert.Equal(kind != "partitions", volumes.Contains("ROOT/ubuntu_ntlike/var/lib/apt"));
+        Assert.Contains("ROOT/ubuntu_ntlike/var/log", volumes);
+    }
+
     [Fact]
     public void Kept_screens_and_asked_disk_stay_interactive()
     {

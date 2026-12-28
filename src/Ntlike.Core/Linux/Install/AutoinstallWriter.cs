@@ -159,6 +159,7 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-132", "linux.install.bootloader", "L'installeur d'Ubuntu pose toujours le chargeur de démarrage.");
         }
 
+        CheckZfs(context, install);
         var family = context.Family ?? LinuxFamily.Debian;
         var removal = LinuxRemovalRequest.Of(options, family, context.Image?.Distribution, context.Image?.Architecture);
         if (install.Extra is { Length: > 0 } extra && removal.Names("cloud-init")
@@ -167,6 +168,42 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
             context.Warn(
                 "NTL-LINS-133", "linux.install.extra", "cloud-init est retiré : user-data, snaps, ssh et ubuntu-pro n'auront aucun effet.",
                 "Ces clés d'autoinstall sont appliquées par cloud-init au premier démarrage. Les réglages de NTLike n'en dépendent pas.");
+        }
+    }
+
+    /// <summary>ZFS sur un seul disque : la disposition de l'installeur, telle quelle ; ailleurs, des volumes sur les partitions du preset.</summary>
+    private static void CheckZfs(LinuxCheckContext context, LinuxInstallOptions install)
+    {
+        var storage = LinuxStorage.Of(install, context.Image?.Installer ?? LinuxInstaller.Subiquity);
+        var volumes = storage.Volumes.Where(v => v.FileSystem == "zfs").ToList();
+        if (volumes.Count == 0)
+        {
+            return;
+        }
+
+        if (!storage.IsPlain && volumes.Any(v => v.IsLogical || v.IsEncrypted || v.Partition is { Keep: true }))
+        {
+            context.Error("NTL-LINS-122", "linux.install.fileSystem", "ZFS impossible sur un groupe LVM, un disque chiffré à partitions choisies ou une partition gardée.");
+            return;
+        }
+
+        List<string> ignored = storage.IsPlain
+            ?
+            [
+                .. install.Firmware != LinuxFirmware.Automatic ? ["micrologiciel"] : Array.Empty<string>(),
+                .. install.EfiMegabytes is not null ? ["partition EFI"] : Array.Empty<string>(),
+                .. install.BootMegabytes is not null ? ["/boot"] : Array.Empty<string>(),
+                .. install.SwapMegabytes is not null ? ["espace d'échange"] : Array.Empty<string>(),
+                .. install.Layout == LinuxDiskLayout.Lvm || !string.IsNullOrWhiteSpace(install.VolumeGroup) ? ["LVM"] : Array.Empty<string>(),
+            ]
+            :
+            [
+                .. volumes.Any(v => v is { Kind: LinuxVolumeKind.Boot, Partition.FileSystem: { } name } && name.Trim() is not ("" or "zfs")) ? ["système de fichiers de /boot"] : Array.Empty<string>(),
+                .. volumes.Any(v => !string.IsNullOrWhiteSpace(v.Partition?.Options)) ? ["options de montage"] : Array.Empty<string>(),
+            ];
+        if (ignored.Count > 0)
+        {
+            context.Warn("NTL-LINS-135", "linux.install.fileSystem", $"Sans effet avec ZFS : {string.Join(", ", ignored)}.");
         }
     }
 
