@@ -64,12 +64,36 @@ public sealed class DriverPackStore
     public static string FolderOf(string root, DriverPack pack, IEnumerable<ResolvedDriverPack>? planned = null)
     {
         ArgumentNullException.ThrowIfNull(pack);
-        var others = (planned ?? []).Where(p => !IsAt(p.Pack, pack.Address)).Select(p => p.Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var others = (planned ?? []).Where(p => !p.Pack.IsSameArchive(pack)).Select(p => p.Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var name = NamedFolder(root, pack);
-        return new[] { 0, 4, 8, 16 }
-            .Select(length => length == 0 ? name : name + Suffix(pack, length))
-            .FirstOrDefault(f => !others.Contains(f) && (ReadNote(f + ".json") is not { } owner || IsAt(owner.Pack, pack.Address)))
-            ?? name + Suffix(pack, 64);
+        for (var index = 0; ; index++)
+        {
+            var folder = index switch
+            {
+                0 => name,
+                1 => name + Suffix(pack, 4),
+                2 => name + Suffix(pack, 8),
+                3 => name + Suffix(pack, 16),
+                4 => name + Suffix(pack, 64),
+                _ => name + Suffix(pack, 8) + "-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            };
+            if (others.Contains(folder))
+            {
+                continue;
+            }
+
+            var note = folder + ".json";
+            if (!Path.Exists(folder) && !Path.Exists(note))
+            {
+                return folder;
+            }
+
+            // Un dossier manuel ou une note illisible ne donne pas le droit de remplacer les pilotes.
+            if (ReadNote(note) is { } owner && owner.Pack.IsSameArchive(pack))
+            {
+                return folder;
+            }
+        }
     }
 
     /// <summary>Packs déjà extraits sous une racine.</summary>
@@ -157,12 +181,21 @@ public sealed class DriverPackStore
             try
             {
                 await ExtractAsync(archive, temporary, pack, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 lock (Placing)
                 {
-                    folder = FolderOf(root, pack);
-                    FileTree.Delete(folder);
-                    FileTree.Move(temporary, folder);
-                    WriteNote(root, folder, pack, folder);
+                    var noteFolder = FolderOf(root, pack);
+                    if (Find(root, pack) is { } shared)
+                    {
+                        folder = shared;
+                    }
+                    else
+                    {
+                        folder = noteFolder;
+                        FileTree.Move(temporary, folder);
+                    }
+
+                    WriteNote(root, noteFolder, pack, folder);
                 }
             }
             finally
@@ -224,8 +257,6 @@ public sealed class DriverPackStore
 
     private static string Suffix(DriverPack pack, int length) =>
         $" ({Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(pack.Address.ToLowerInvariant())))[..length]})";
-
-    private static bool IsAt(DriverPack pack, string address) => pack.Address.Equals(address, StringComparison.OrdinalIgnoreCase);
 
     private async Task ExtractAsync(string archive, string folder, DriverPack pack, CancellationToken cancellationToken)
     {
