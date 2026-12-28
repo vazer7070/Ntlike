@@ -5,6 +5,7 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -64,7 +65,7 @@ internal sealed class FogDriversCommand(IAnsiConsole console, ErrorConsole error
     private static PublishFogDriversAction Action(IReadOnlyList<PlanStep> steps) => (PublishFogDriversAction)steps[0].Actions[0];
 }
 
-/// <summary>Installe sur le serveur FOG le script qui écrit le nom des postes Linux au déploiement.</summary>
+/// <summary>Installe sur le serveur FOG le script qui nomme les postes Linux, ou qui donne à Windows la fiche de l'hôte.</summary>
 internal sealed class FogHostNameCommand(IAnsiConsole console, ErrorConsole errors, PlanPreparer preparer, PlanRunner runner, FogSsh ssh)
     : PresetOperationCommand<FogHostNameCommand.Settings>(console, errors, preparer, runner)
 {
@@ -84,7 +85,7 @@ internal sealed class FogHostNameCommand(IAnsiConsole console, ErrorConsole erro
     protected override void Configure(PreparedContext prepared, Settings settings) => prepared.Preset.Deployment.Fog.Ssh.Enabled = true;
 
     protected override List<PlanStep> CreateSteps(PlanContext context, Settings settings) =>
-        FogHostName.CreateAction(context) is { } action ? [Step("fog-hostname-publish", action)] : [];
+        (context.Preset.System == PresetSystem.Linux ? FogHostName.CreateAction(context) : FogWindowsHost.CreateAction(context)) is { } action ? [Step("fog-hostname-publish", action)] : [];
 
     protected override async Task<List<PlanStep>> CompleteAsync(List<PlanStep> steps, Settings settings, CancellationToken cancellationToken)
     {

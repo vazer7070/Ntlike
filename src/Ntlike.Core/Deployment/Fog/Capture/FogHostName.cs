@@ -68,15 +68,24 @@ public static class FogHostName
     internal static string InstallScript() => FogDriverKit.InstallScript(ScriptFileName, string.Empty, []);
 }
 
-/// <summary>Installe sur le serveur FOG le script qui nomme les postes Linux.</summary>
+/// <summary>Installe sur le serveur FOG un script que FOS exécute après l'image : nom des postes Linux, ou fiche de l'hôte pour Windows.</summary>
 public sealed record PublishFogHostNameAction(FogSshSettings Ssh, ISecretResolver Secrets) : HostedAction
 {
     /// <summary>Dossier du compte SSH qui reçoit les scripts.</summary>
     internal string HomeFolder { get; init; } = ".ntlike-fog/hostname";
 
-    public override string Summary => "Nom des postes Linux vers " + Ssh.Host;
+    /// <summary>Ce que le script écrit sur le poste.</summary>
+    internal string Subject { get; init; } = "Nom des postes Linux";
 
-    public override IReadOnlyList<string> Details => [$"{Ssh.UserName}@{Ssh.Host} : {FogHostName.ScriptFileName}"];
+    internal string ScriptFileName { get; init; } = FogHostName.ScriptFileName;
+
+    internal Func<string> Script { get; init; } = FogHostName.Script;
+
+    internal Func<string> InstallScript { get; init; } = FogHostName.InstallScript;
+
+    public override string Summary => $"{Subject} vers {Ssh.Host}";
+
+    public override IReadOnlyList<string> Details => [$"{Ssh.UserName}@{Ssh.Host} : {ScriptFileName}"];
 
     public override string Command => "fog hostname";
 
@@ -93,9 +102,9 @@ public sealed record PublishFogHostNameAction(FogSshSettings Ssh, ISecretResolve
         using var shell = await FogServerShell.OpenAsync(context, Ssh, Secrets, cancellationToken).ConfigureAwait(false);
         await shell.CreateDirectoryAsync(HomeFolder, cancellationToken).ConfigureAwait(false);
         await shell.RunAsync($"chmod 700 {FogDriverKit.ShellQuote(HomeFolder)}", null, cancellationToken).ConfigureAwait(false);
-        await FogServerScripts.SendAsync(shell, $"{HomeFolder}/{FogHostName.ScriptFileName}", FogHostName.Script(), cancellationToken).ConfigureAwait(false);
+        await FogServerScripts.SendAsync(shell, $"{HomeFolder}/{ScriptFileName}", Script(), cancellationToken).ConfigureAwait(false);
         var install = $"{HomeFolder}/{FogDriverKit.InstallFileName}";
-        await FogServerScripts.SendAsync(shell, install, FogHostName.InstallScript(), cancellationToken).ConfigureAwait(false);
+        await FogServerScripts.SendAsync(shell, install, InstallScript(), cancellationToken).ConfigureAwait(false);
         var password = Ssh.KeyFile is null ? Secrets.Resolve(Ssh.Password, "Mot de passe SSH du serveur FOG") : null;
         var result = await FogServerScripts.RunAsRootAsync(shell, install, string.Empty, password, cancellationToken).ConfigureAwait(false);
         var line = FogServerScripts.LastLine(result.Output);
@@ -105,7 +114,7 @@ public sealed record PublishFogHostNameAction(FogSshSettings Ssh, ISecretResolve
         }
         else
         {
-            context.Warn($"Script des noms à installer sur le serveur : sudo sh ~/{install} ({line})");
+            context.Warn($"{Subject} : script à installer sur le serveur : sudo sh ~/{install} ({line})");
         }
     }
 }

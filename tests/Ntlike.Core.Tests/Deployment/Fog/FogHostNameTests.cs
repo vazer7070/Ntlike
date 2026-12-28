@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -85,6 +86,71 @@ public sealed class FogHostNameTests : IDisposable
         Assert.False(File.Exists(Path.Combine(folder, "ntlike.hostname")));
         Assert.Equal([_temp.Combine("serveur", "opt")], Directory.GetFileSystemEntries(_temp.Combine("serveur")));
         Assert.DoesNotContain(". ${postdownpath}ntlike.hostname", File.ReadAllLines(Path.Combine(folder, "fog.postdownload")));
+    }
+
+    [Theory]
+    [InlineData("PC-12", "a4:bb:cc:00:00:01", "name=PC-12\r\nmac=a4:bb:cc:00:00:01\r\n")]
+    [InlineData("a;reboot", "a4:bb:cc:00:00:01|00:50:b6:00:00:02", "name=\r\nmac=a4:bb:cc:00:00:01\r\n")]
+    [InlineData("", "", null)]
+    public void Fos_gives_the_host_to_windows(string name, string mac, string? expected)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Write("p1/Recovery/x", "");
+        Write("p3/WINDOWS/System32/config/SYSTEM", "");
+        Write("p4/Windows/x", "");
+        var script = Write("script", FogWindowsHost.Script().Replace("/tmp/ntlike-host", _temp.Combine("racine"), StringComparison.Ordinal));
+
+        var output = Run(
+            $$"""
+            cd '{{_temp.FullName}}'; hostname='{{name}}' mac='{{mac}}' hostearly=0 hd=/dev/sda disks='' part=intacte
+            getPartitions() { parts='p1 p2 p3 p4'; }
+            fsTypeSetting() { case $1 in p2) fstype=fat ;; *) fstype=ntfs ;; esac; }
+            ntfs-3g() { rmdir "$4" && ln -s "$PWD/$3" "$4"; }
+            umount() { rm "$1" && mkdir "$1"; }
+            find() { command find -H "$@"; }
+            . '{{script}}'
+            echo "$part ${parts-absent} ${fstype-absent} $(type -t ntlikeWindowsHost)"
+            """);
+
+        Assert.EndsWith("intacte absent absent \n", output, StringComparison.Ordinal);
+        var written = Directory.EnumerateFiles(_temp.FullName, "ntlike-fog-host.txt", SearchOption.AllDirectories).ToList();
+        if (expected is null)
+        {
+            Assert.Empty(written);
+            return;
+        }
+
+        Assert.Equal(_temp.Combine("p3", "WINDOWS", "Setup", "ntlike-fog-host.txt"), Assert.Single(written));
+        Assert.Equal(expected, File.ReadAllText(written[0]));
+        Assert.False(Directory.Exists(_temp.Combine("racine")));
+    }
+
+    [Fact]
+    public void The_host_is_given_to_windows_only_when_something_reads_it()
+    {
+        var preset = new Preset { Name = "Postes" };
+        var fog = preset.Deployment.Fog;
+        (fog.Enabled, fog.ServerUrl) = (true, "https://fog.exemple/fog");
+        (preset.Unattend.Enabled, preset.Unattend.ComputerNameMode, preset.Unattend.ComputerName) = (true, ComputerNameMode.Pattern, "UC{MAC:12}");
+        Assert.Empty(FogWindowsHost.CreateArtifacts(TestContexts.Create(preset)));
+
+        preset.Unattend.ComputerNameAddress = ComputerNameAddress.FogHost;
+        Assert.Single(FogWindowsHost.CreateArtifacts(TestContexts.Create(preset)));
+        (fog.Ssh.Enabled, fog.Ssh.UserName) = (true, "fogadmin");
+        var action = FogWindowsHost.CreateArtifacts(TestContexts.Create(preset)).ActionsOf<PublishFogHostNameAction>().Single();
+        Assert.Equal("Fiche FOG des postes Windows vers fog.exemple", action.Summary);
+
+        preset.Unattend.ComputerNameAddress = ComputerNameAddress.BuiltInWiredFirst;
+        (preset.Domain.Mode, preset.Domain.Domain) = (DomainJoinMode.PostSetup, "corp.example.test");
+        Assert.False(FogWindowsHost.IsRequested(preset));
+        preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
+        Assert.True(FogWindowsHost.IsRequested(preset));
+        preset.Domain.Mode = DomainJoinMode.FogClient;
+        Assert.False(FogWindowsHost.IsRequested(preset));
     }
 
     [Fact]

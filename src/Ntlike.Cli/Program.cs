@@ -234,7 +234,7 @@ public static class Program
                 .WithDescription("Capture par FOG l'image déjà construite (Hyper-V, administrateur), ou envoie l'image faite sans machine (SSH).")
                 .WithExample("fog", "capture", "poste.ntlike.json", "--yes");
             fog.AddCommand<FogHostNameCommand>("hostname")
-                .WithDescription("Installe sur le serveur FOG le script qui nomme les postes Linux au déploiement (SSH).")
+                .WithDescription("Installe sur le serveur FOG le script qui donne au poste déployé son nom d'hôte (SSH).")
                 .WithExample("fog", "hostname", "postes-linux.ntlike.json", "--yes");
             fog.AddCommand<FogDriversCommand>("drivers")
                 .WithDescription("Envoie les pilotes par modèle au serveur FOG (SSH).")

@@ -99,6 +99,12 @@ public static class DeploymentLayout
     /// <summary><c>{output}\FOG\HostName</c> : nom des postes Linux écrit au déploiement.</summary>
     public static string FogHostNameDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "HostName");
 
+    /// <summary><c>{output}\FOG\WindowsHost</c> : nom et adresse de l'hôte FOG, donnés à Windows au déploiement.</summary>
+    public static string FogWindowsHostDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "WindowsHost");
+
+    /// <summary><c>{output}\FOG\Registration</c> : extension d'inscription et son installateur.</summary>
+    public static string FogRegistrationDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "Registration");
+
     /// <summary><c>{output}\FOG\Images</c> : images FOG faites sans FOS, un dossier par image.</summary>
     public static string FogImagesDirectory(WorkspaceLayout layout) => WinPath.Combine(FogDirectory(layout), "Images");
 

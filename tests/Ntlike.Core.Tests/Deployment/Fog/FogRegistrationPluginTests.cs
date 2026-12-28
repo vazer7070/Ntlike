@@ -5,6 +5,7 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Fog.Registration;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Execution;
@@ -72,6 +73,18 @@ public sealed class FogRegistrationPluginTests : IDisposable
             Assert.True(content.All(char.IsAscii), name);
             Assert.True(name.EndsWith(".sh", StringComparison.Ordinal) || content.StartsWith("<?php", StringComparison.Ordinal), name);
         }
+    }
+
+    [Fact]
+    public void The_plan_writes_the_plugin_for_a_manual_installation()
+    {
+        var preset = Preset();
+        var step = Assert.Single(FogRegistrationPlugin.CreateArtifacts(Deploy.Global(preset)));
+        Assert.Contains(step.Actions.OfType<WriteTextFileAction>(), a => a.Path.EndsWith(@"FOG\Registration\install.sh", StringComparison.Ordinal));
+        Assert.Contains(step.Actions, a => a.Description == "Règle du preset : nom UC{MAC:12} ; domaine corp.example.test");
+
+        preset.Deployment.Fog.Registration.Plugin.Enabled = false;
+        Assert.Empty(FogRegistrationPlugin.CreateArtifacts(Deploy.Global(preset)));
     }
 
     [PhpFact]

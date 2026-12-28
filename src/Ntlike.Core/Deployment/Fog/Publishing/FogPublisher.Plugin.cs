@@ -37,7 +37,7 @@ public sealed partial class FogPublisher
             draft.Changes.AddRange(outdated.Select(f => new FogPublishChange(f.StartsWith("config/rules/", StringComparison.Ordinal) ? "règle " + plugin.Slug : f)));
             if (draft.Created)
             {
-                draft.Notes.AddRange(Describe(plugin));
+                draft.Notes.AddRange(plugin.Describe());
             }
 
             if (apply && outdated.Count > 0)
@@ -58,20 +58,6 @@ public sealed partial class FogPublisher
             }
 
             _pluginFailed = false;
-        }
-
-        /// <summary>Ce que l'extension fera des postes du preset.</summary>
-        private static IEnumerable<string> Describe(FogRegistrationPlugin plugin)
-        {
-            if (plugin.Pattern.Length > 0)
-            {
-                yield return "nom " + plugin.Pattern;
-            }
-
-            if (plugin.Domain is { } domain)
-            {
-                yield return "domaine " + domain;
-            }
         }
 
         /// <summary>Le preset n'emploie plus l'extension : sa règle est retirée du serveur.</summary>

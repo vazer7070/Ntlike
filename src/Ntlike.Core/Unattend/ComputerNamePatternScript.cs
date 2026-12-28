@@ -40,7 +40,7 @@ public static class ComputerNamePatternScript
 
     /// <summary>
     /// Fichier que FOS dépose sur le disque après l'image, relatif à <c>C:\Windows</c> : lignes <c>name=</c> et <c>mac=</c> de l'hôte
-    /// FOG (<c>ntlike.hostname</c>).
+    /// FOG (<c>ntlike.host</c>).
     /// </summary>
     internal const string FogHostFile = @"Setup\ntlike-fog-host.txt";
 
@@ -65,7 +65,8 @@ public static class ComputerNamePatternScript
             $isIgnored = { param([string]$Address) foreach ($prefix in $Ignore) { if ($prefix -and $Address.StartsWith($prefix)) { return $true } }; return $false }
             if ($Rule -eq 'FogHost') {
                 $address = (Get-NtlikeFogHost).Address
-                if (($address.Length -eq 12) -and ($address -notmatch '^(.)\1*$') -and (-not (& $isIgnored $address))) {
+                if (($address.Length -eq 12) -and ($address -notmatch '^(.)\1*$') -and ($address -notlike '02*') -and (-not (& $isIgnored $address))) {
+                    # 02 : adresse fabriquée par FOG derrière un dock partagé.
                     Write-NtlikeLog -Message ('Adresse de référence : {0}, adresse principale de l''hôte FOG.' -f $address)
                     return $address
                 }

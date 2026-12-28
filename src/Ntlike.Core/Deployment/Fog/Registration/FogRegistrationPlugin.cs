@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
@@ -150,6 +151,53 @@ public sealed class FogRegistrationPlugin
         // Un fichier PHP, pas du JSON : FOG expose le dossier de ses extensions à son serveur web.
         var text = $"<?php\n// {ScriptText.ToAscii(ScriptText.GeneratedHeader())}\nreturn json_decode({PhpQuote(rule.ToJsonString(RuleJson))}, true);\n";
         return new FogRegistrationPlugin(registration.Slug.Trim(), pattern, images, groups, domain, text);
+    }
+
+    /// <summary>Kit d'installation manuelle, écrit avec les autres fichiers de FOG ; la publication, elle, passe par SSH.</summary>
+    public static IEnumerable<PlanStep> CreateArtifacts(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var preset = context.Preset;
+        if (!IsRequested(preset) || MaskError(preset.Deployment.Fog.Registration) is not null)
+        {
+            yield break;
+        }
+
+        var directory = DeploymentLayout.FogRegistrationDirectory(context.Layout);
+        var plugin = FromPreset(preset, new FogPublishInputs().ImageDefinition(preset).Name);
+        yield return new PlanStep
+        {
+            Id = context.StepId("fog-registration"),
+            Title = "FOG : extension d'inscription",
+            Phase = PlanPhase.Artifacts,
+            Actions =
+            [
+                new CreateDirectoryAction(directory) { Description = "Dossier de l'extension" },
+                .. plugin.Kit().Select(f => new WriteTextFileAction(WinPath.Combine(directory, f.Key), f.Value)
+                {
+                    Description = f.Key switch
+                    {
+                        InstallFileName => "Script à lancer sur le serveur FOG",
+                        "rule.php" => "Règle du preset : " + string.Join(" ; ", plugin.Describe()),
+                        _ => "Extension de FOG",
+                    },
+                }),
+            ],
+        };
+    }
+
+    /// <summary>Ce que l'extension donne aux postes inscrits.</summary>
+    internal IEnumerable<string> Describe()
+    {
+        if (Pattern.Length > 0)
+        {
+            yield return "nom " + Pattern;
+        }
+
+        if (Domain is not null)
+        {
+            yield return "domaine " + Domain;
+        }
     }
 
     /// <summary>Fichiers installés, par chemin relatif au dossier de l'extension.</summary>
