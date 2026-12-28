@@ -70,11 +70,71 @@ WDS simulé : jusqu'au noyau d'Ubuntu 20.04, et jusqu'à la demande du programme
 - Secure Boot activé, les postes ARM64 et UEFI 32 bits ;
 - le kit réseau et la gestion du serveur depuis la page **WDS**.
 
+### Images Linux
+
+Essais du 22 au 28 décembre 2026.
+
+| Point | État |
+|---|---|
+| Ubuntu Server 26.04.1 personnalisé depuis Windows Server 2025, avec WSL 2 | réussi, 4 min |
+| Distribution NTLike : installation, réparation, export, installation sans Internet, retrait | réussis |
+| Installation de WSL sur un ordinateur qui ne l'a pas | non essayée |
+| Construction par une machine SSH | essayée avec un serveur local seulement |
+| Ubuntu Server 20.04 (installeur Debian) installé sans personne, sur deux disques chiffrés avec LVM | réussi en UEFI dans une machine virtuelle : aucune question, connexion et étapes du premier démarrage |
+| Ubuntu Server 26.04.1, exemple « serveur minimal », installé sans personne en UEFI dans une machine virtuelle | réussi en 64 min : système démarré, puis comptes, réseau, LVM, pare-feu, partage et étapes du premier démarrage vérifiés ; un délai de systemd allongé pour cette machine lente |
+| Xubuntu 20.04.6 (ancien installeur graphique d'Ubuntu), deux comptes, six logiciels retirés, installé sans personne en BIOS dans une machine virtuelle | réussi : aucune question, étapes de la fin d'installation et du premier démarrage sans échec, logiciels toujours absents, session ouverte avec le mot de passe du preset |
+| Session live de la même image, ouverte depuis l'ISO en UEFI | réussie : bureau, langue et heure du preset |
+| Ubuntu Desktop 24.04.5, exemple « poste bureautique », installé sans personne en UEFI dans une machine virtuelle | réussi : aucune question ; au premier démarrage, nom, compte, session GNOME en français, applications épinglées, marque-page réseau et pare-feu ; imprimante en attente, faute d'imprimante |
+| Disque prêt à démarrer, Ubuntu 24.04 (qcow2) | ouvert en BIOS et en UEFI ; avec Secure Boot, en ext4 seulement |
+| Disque chiffré (LUKS et LVM), Ubuntu Server 26.04 | déverrouillé et agrandi, invite de connexion atteinte en UEFI ; en BIOS, arrêté avant |
+| Disques VHDX, VHD, VMDK et VDI | contenu comparé ; jamais démarrés dans Hyper-V, VMware ni VirtualBox |
+| Distribution `.wsl` | contenu contrôlé ; jamais importée dans un vrai Windows |
+| Disque, archive et `.wsl` modifiés puis rendus dans leur format | réussi, original intact ; disque déjà chiffré jamais ouvert |
+| Clé USB avec changements gardés | démarrée en UEFI depuis un fichier ; jamais écrite sur une vraie clé |
+| Premier démarrage : nom, réseau, logiciels, scripts | réussi sur Ubuntu Server 26.04.1 et Ubuntu Desktop 24.04.5 |
+| Jonction à un domaine | réussie sur Ubuntu 26.04 avec un contrôleur Samba ; jamais avec un contrôleur Microsoft |
+| FreeIPA : compte, mot de passe à usage unique, clés, sessions, sudo, clés SSH, hors connexion | réussis sur Ubuntu 26.04 avec un vrai serveur ; jamais sur Fedora, Red Hat, Debian ni openSUSE, ni à la fin d'une vraie installation ; dossiers montés non essayés |
+| LDAP avec SSSD, mots de passe vérifiés par l'annuaire ou par Kerberos | réussis sur Ubuntu 26.04 avec de vrais serveurs |
+| Mot de passe du menu de démarrage | réussi sur Ubuntu 24.04, en BIOS ; simulé pour les autres familles. Avec systemd-boot, seule la modification des entrées est interdite |
+| Fond du menu et logo de démarrage | fond vu sur Ubuntu 24.04, en BIOS et en UEFI, sans Secure Boot ; le logo cède la place à l'écran texte si la carte graphique met plus de 8 secondes à paraître. Thèmes GRUB et Plymouth non essayés |
+| Pare-feu fermé en sortie (ufw, nftables, firewalld) | réussi en IPv4 avec les paquets d'Ubuntu ; en IPv6, blocage seulement |
+| Dépôts, snaps et applications Flatpak du catalogue | dépôts de Microsoft seulement ; aucun snap ni Flatpak installé pour de vrai |
+| Recherche de paquets | réussie dans les dépôts d'Ubuntu 26.04 et 20.04 ; pour les autres familles, dans un petit dépôt fait pour l'essai |
+| Abonnement Ubuntu Pro | rattachement, services et jeton refusé essayés avec le vrai client et un serveur de contrats d'essai |
+| Abonnements Red Hat et SUSE | essayés avec des programmes de remplacement, jamais auprès de Red Hat, de SUSE, d'un Satellite ou d'un RMT |
+| Dossier de paquets ajouté comme dépôt | réussi dans une image live et avec un support d'installation |
+| Imprimantes et partages | impression et montage réussis dans une machine virtuelle Ubuntu, avec des serveurs CUPS, Samba et NFS ; jamais avec un serveur d'impression Windows, une imprimante USB ni un ticket Kerberos |
+| Réglages, services, noyau, bureau | étapes essayées dans dix systèmes réels ; sessions GNOME (Ubuntu 24.04) et Xfce (Xubuntu 20.04) ouvertes, images des comptes vues à l'écran de connexion de Xfce ; ouverture automatique, fond d'écran choisi, KDE et MATE jamais vus dans une session |
+| VLAN, Wi-Fi, SELinux (`semanage`), Secure Boot (MOK) | fichiers contrôlés, jamais essayés sur un poste démarré |
+| Debian, Fedora, Red Hat, SUSE, Arch | étapes essayées sur leurs systèmes officiels pour conteneurs, sans installation complète |
+| Supports refaits pour Fedora, Red Hat, openSUSE et Arch | menu atteint en BIOS, en UEFI et depuis une clé, avec des images réduites faites pour l'essai ; jamais avec l'ISO officiel |
+| Réponses pour Kickstart, AutoYaST, Agama et archinstall | acceptées par les contrôleurs de leurs éditeurs ; jamais jouées par un vrai installeur |
+| Partitions d'Arch : LVM, LUKS, RAID, partitions gardées | réussies sur des disques virtuels |
+| Comptes ajoutés à une image live (Xubuntu 20.04) | utilisateur de la session live créé, avec les scripts de l'image |
+| Image live avec SELinux actif | démarrée avec Azure Linux 3 ; jamais avec Fedora |
+
 ## Ce que NTLike ne fait pas
 
 | Sujet | Limite |
 |---|---|
-| Système | Construire demande Windows 64 bits et un compte administrateur. |
+| Système | Construire une image Windows demande Windows 64 bits et un compte administrateur. |
+| Images Linux | Construire demande WSL 2 ou une machine Linux. WSL ne marche pas avec le compte SYSTEM (tâche planifiée) : employer une machine SSH. |
+| Installeurs de Debian, Fedora, Red Hat, SUSE et Arch | Pas de système à modifier dans l'image : les changements se font pendant l'installation. |
+| Entra ID sous Linux | Par un script. |
+| RHEL et SUSE Linux Enterprise | Leurs dépôts ne s'ouvrent qu'aux abonnés : la recherche ne montre que les paquets du support. |
+| RHEL « boot » et SUSE « Online » sans miroir | La clé d'abonnement est dans le fichier de réponses, lisible sur le support. RHEL n'y accepte qu'une clé d'activation, pas un compte. |
+| Installeur de SUSE | Ne reçoit pas l'autorité de certification d'un serveur RMT. Une extension qui demande son propre code (LTSS, HA) s'ajoute par une commande. |
+| Nom fourni par plusieurs paquets | Debian et Ubuntu : `mail-transport-agent` est refusé ; nommer le paquet voulu. |
+| Secret d'un script de première session | Sous Linux, il reste lisible par chaque utilisateur du poste. |
+| Image d'un compte de plus de 1 Mo | Sous Linux, elle est ignorée, avec un avertissement, si le système n'a aucun outil pour la réduire. |
+| Réseau sous Linux | Ni pont ni agrégat de cartes. |
+| Premier démarrage sous Linux | Demande systemd. |
+| Installeur de Debian | Il pose la question s'il faut garder une partition. Pas de RAID chiffré ; la phrase de passe est demandée pour chaque disque. |
+| Image live de Debian installée par l'installeur de Debian | Le compte saisi à l'installation n'est pas créé si le preset en ajoute déjà un. |
+| YaST et Agama | Les changements ne se font que pendant une installation préparée. Un volume LVM existant ne peut pas être repris. |
+| Arch | Pas de version figée ni de mises à jour de sécurité seules. La signature du système modifié est remplacée par une somme de contrôle. |
+| Disque Linux ouvert comme source | En xfs, btrfs, LVM ou LUKS, son contenu n'est lu qu'à la construction. |
+| Téléchargement Linux | La somme de contrôle est vérifiée, pas la signature OpenPGP de sa liste. |
 | Reprise | Possible à une étape choisie tant que NTLike reste ouvert. Ensuite, recommencer. |
 | Avancement | Compté en étapes, pas en temps : l'export de l'image ou l'ISO peuvent sembler arrêtés. |
 | Chocolatey | Pas de téléchargement pendant la construction : le poste a besoin d'Internet. |

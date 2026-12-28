@@ -1,8 +1,8 @@
 # Guide
 
-Les pages, dans l'ordre du menu, puis quatre [exemples complets](#exemples). Les pages remplissent un
-preset, un fichier `.ntlike.json` à enregistrer et à réutiliser ; l'image n'est modifiée que par **Appliquer**. Les pages **FOG**, **PXE** et **WDS**
-agissent aussi directement sur les serveurs, et **Clé USB…** sur la clé.
+Les pages, dans l'ordre du menu, puis quatre [exemples complets](#exemples), pour une image Windows. Pour une image Linux :
+[linux.md](linux.md). Les pages remplissent un preset, un fichier `.ntlike.json` à enregistrer et à réutiliser ; l'image n'est modifiée que
+par **Appliquer**. Les pages **FOG**, **PXE** et **WDS** agissent aussi directement sur les serveurs, et **Clé USB…** sur la clé.
 
 - [Source](#source) : [Accueil](#accueil), [Source](#page-source), [Télécharger](#télécharger), [Espace de travail](#espace-de-travail)
 - [Alléger](#alléger) : [Composants](#composants), [Tâches planifiées](#tâches-planifiées), [Fichiers](#fichiers)
@@ -50,8 +50,9 @@ Dossier des constructions, `C:\NTLike` par défaut : 40 Go libres, sur un disque
 | `Images`, `Updates`, `Drivers`, `Software` | Téléchargements |
 | `Logs` | Journaux des constructions |
 
-**Outils** montre les programmes trouvés. L'ADK est facultatif : il apporte `oscdimg` (ISO plus rapide), WinPE, et un DISM récent. Un DISM plus
-ancien que l'image peut échouer : installer l'ADK de la version de l'image.
+**Outils** montre les programmes trouvés ; **Linux**, le système qui modifie les [images Linux](linux.md#préparer-lordinateur). L'ADK est
+facultatif : il apporte `oscdimg` (ISO plus rapide), WinPE, et un DISM récent. Un DISM plus ancien que l'image peut échouer : installer
+l'ADK de la version de l'image.
 
 **Anciens montages** nettoie ce qu'une construction interrompue a laissé.
 

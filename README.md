@@ -1,24 +1,26 @@
 # NTLike
 
-NTLike modifie une image de Windows 10, 11 ou Windows Server avant son installation, puis la déploie : ISO, clé USB, FOG, WDS ou PXE.
+NTLike modifie une image de Windows 10, 11, Windows Server ou Linux avant son installation, puis la déploie : ISO, clé USB, disque virtuel, FOG, WDS
+ou PXE.
 
 ![Page Composants](docs/images/composants.png)
 
 | | |
 |---|---|
-| **Image** | ISO, dossier, WIM, ESD ou SWM ; ou téléchargement d'une image officielle depuis le logiciel. |
+| **Image** | ISO, dossier, WIM, ESD ou SWM ; ISO, disque ou archive Linux ; ou téléchargement d'une image officielle depuis le logiciel. |
 | **Retirer** | Applications, composants, paquets, fonctionnalités, pilotes, services, tâches planifiées, fichiers, éditions. |
 | **Ajouter** | Mises à jour, pilotes (dossiers ou packs Dell, HP et Lenovo), logiciels (MSI, EXE, MSIX, winget, Chocolatey), scripts, fichiers, certificats, polices, imprimantes, Wi-Fi. |
 | **Configurer** | Registre, services, réglages, bureau, réseau, fichier de réponses, comptes, disques. |
 | **Domaine** | Jonction à l'installation ou hors ligne, unité d'organisation, nom du poste. |
 | **FOG** | Publication de l'image, postes, tâches, snapins, pilotes par modèle, menu PXE. |
+| **Linux** | Ubuntu, Debian, Mint, Fedora, Red Hat, AlmaLinux, Rocky, openSUSE, SUSE, Arch : paquets, dépôts, noyau, services, réglages, bureau, domaine, installation sans question. [Guide](docs/linux.md) |
 | **WDS et réseau** | Import dans WDS, kit WinPE, serveurs DHCP pour BIOS et UEFI. |
-| **Obtenir** | ISO, clé USB, WIM, ESD, SWM, disque virtuel VHDX, script PowerShell équivalent. |
+| **Obtenir** | ISO, clé USB, WIM, ESD, SWM, disque virtuel, archive ou distribution WSL pour Linux, script équivalent. |
 
 ## Installation
 
 Il faut Windows 10, 11 ou Server en 64 bits, un compte administrateur et environ 40 Go libres. L'ADK de Microsoft est facultatif ; il
-devient utile pour modifier une image plus récente que votre Windows.
+devient utile pour modifier une image plus récente que votre Windows. Une image Linux demande WSL 2, que NTLike installe, ou une machine Linux.
 
 1. Ouvrir la dernière exécution réussie de [CI](../../actions/workflows/ci.yml).
 2. Télécharger l'archive `ntlike-win-x64`, en bas de la page, et l'extraire.
@@ -27,7 +29,7 @@ devient utile pour modifier une image plus récente que votre Windows.
 ## Première image
 
 1. **Accueil** : ouvrir une image, ou **Télécharger**.
-2. **Source** : cocher les éditions à traiter.
+2. **Source** : cocher les éditions ou les variantes à traiter.
 3. Faire ses choix dans les pages ; un modèle (**Accueil**, **Modèles…**) donne un point de départ.
 4. **Sortie** et **Support** : choisir le résultat.
 5. **Appliquer** : relire le plan, puis **Appliquer**.
@@ -45,13 +47,14 @@ ntlike build poste.ntlike.json --source $source --index $index --iso C:\NTLike\O
 ## Documentation
 
 - [Guide](docs/guide.md) : chaque page, et quatre exemples complets
+- [Images Linux](docs/linux.md)
 - [Télécharger une image](docs/telechargement.md)
 - [Joindre un domaine](docs/domaine.md)
 - [FOG et démarrage réseau](docs/fog.md)
 - [WDS et kit réseau](docs/wds.md)
 - [Limites, risques et secrets](docs/limites.md)
 - [Ligne de commande](docs/cli.md)
-- [Format des presets](docs/presets.md) et [schéma JSON](docs/presets.schema.json)
+- [Format des presets](docs/presets.md), [images Linux](docs/presets-linux.md) et [schéma JSON](docs/presets.schema.json)
 - [Exemples](samples)
 
 ## Développement

@@ -7,6 +7,7 @@ using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Output;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Linux.Scripts;
 using Ntlike.Core.Linux.Software;
@@ -28,7 +29,7 @@ internal sealed class GuideLinuxScenarios : IGuiScenarioSource
         typeof(LinuxSystemViewModel), typeof(LinuxSettingsViewModel), typeof(LinuxServicesViewModel), typeof(LinuxDesktopViewModel),
         typeof(LinuxNetworkViewModel), typeof(LinuxInstallViewModel), typeof(LinuxDomainViewModel), typeof(LinuxScriptsViewModel),
         typeof(FogViewModel), typeof(PxeViewModel),
-        typeof(LinuxMediaViewModel),
+        typeof(LinuxMediaViewModel), typeof(LinuxOutputViewModel),
     ];
 
     public IEnumerable<GuiScenario> Scenarios { get; } =
@@ -146,6 +147,7 @@ internal sealed class GuideLinuxScenarios : IGuiScenarioSource
         linux.Install.Profiles.Add(new() { Name = "Salle de cours", HostName = "salle-{SERIAL:6}", Disk = "ssd" });
         linux.Media.MenuTimeout = 5;
         linux.Output.Iso.Path = @"{output}\Postes-Ubuntu.iso";
+        linux.Output.Disk = new() { Enabled = true, MoreFormats = [LinuxDiskFormat.Vhdx], Gigabytes = 40, Path = @"{output}\Postes-Ubuntu" };
 
         var fog = preset.Deployment.Fog;
         fog.Enabled = true;
