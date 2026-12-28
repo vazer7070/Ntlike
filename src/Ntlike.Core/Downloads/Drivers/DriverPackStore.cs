@@ -83,13 +83,15 @@ public sealed class DriverPackStore
             }
 
             var note = folder + ".json";
-            if (!Path.Exists(folder) && !Path.Exists(note))
+            var isFree = !Path.Exists(folder);
+            if (isFree && !Path.Exists(note))
             {
                 return folder;
             }
 
-            // Un dossier manuel ou une note illisible ne donne pas le droit de remplacer les pilotes.
-            if (ReadNote(note) is { } owner && owner.Pack.IsSameArchive(pack))
+            // Un dossier manuel ou une note illisible ne donne pas le droit de remplacer les pilotes ; une note dont le dossier a été
+            // supprimé ne protège plus rien.
+            if (ParseNote(note) is { } owner && (IsPresent(owner) ? owner.Pack.IsSameArchive(pack) : isFree && !Path.Exists(owner.Folder)))
             {
                 return folder;
             }
@@ -394,7 +396,12 @@ public sealed class DriverPackStore
     }
 
     /// <summary>Lit une note ; null si elle est illisible, sort de la racine ou si ses pilotes ont disparu.</summary>
-    private static StoredDriverPack? ReadNote(string path)
+    private static StoredDriverPack? ReadNote(string path) => ParseNote(path) is { } stored && IsPresent(stored) ? stored : null;
+
+    private static bool IsPresent(StoredDriverPack stored) => DriverCabinet.IsExtracted(stored.Folder);
+
+    /// <summary>Lit une note, que ses pilotes soient là ou non ; null si elle est illisible ou sort de la racine.</summary>
+    private static StoredDriverPack? ParseNote(string path)
     {
         try
         {
@@ -411,7 +418,7 @@ public sealed class DriverPackStore
 
             var root = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(path)!)!)!;
             var folder = parts.Aggregate(root, UpdateStore.Join);
-            return DriverCabinet.IsExtracted(folder) ? new StoredDriverPack(pack with { Identifiers = pack.Identifiers ?? [] }, folder) : null;
+            return new StoredDriverPack(pack with { Identifiers = pack.Identifiers ?? [] }, folder);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {

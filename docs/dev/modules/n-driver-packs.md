@@ -43,6 +43,8 @@ FOG. Le code est dans `src/Ntlike.Core/Downloads/Drivers/`, les tests dans `test
 - Sans fenêtre, 30 minutes au plus ; le résultat doit contenir un `.inf`. L'archive est supprimée ensuite.
 - Un `.exe` d'un autre constructeur n'est jamais lancé.
 - Deux packs de mêmes constructeur, modèle et système : le second va dans `<système> (3f2a)`, suffixe tiré de son adresse. L'archive reçue porte toujours ce suffixe.
+- Un dossier supprimé à la main rend son nom, même si sa note est restée. Un dossier présent, une note illisible ou une note qui désigne un dossier présent
+  le gardent.
 
 | Constructeur | Paramètres | Codes acceptés |
 |---|---|---|

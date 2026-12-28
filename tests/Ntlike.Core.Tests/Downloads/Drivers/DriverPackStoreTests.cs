@@ -256,6 +256,41 @@ public sealed class DriverPackStoreTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_deleted_folder_gets_its_name_back(bool newRevision)
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPE);
+        var folder = await _site.Store.GetAsync(_site.Root, pack);
+        Directory.Delete(folder, recursive: true);
+        if (newRevision)
+        {
+            var bytes = DriverPackSite.Cabinet("second");
+            _site.Serve(pack.Address, bytes);
+            pack = pack with { Md5 = DriverPackSite.Md5(bytes) };
+        }
+
+        Assert.Equal(folder, DriverPackStore.FolderOf(_site.Root, pack));
+        Assert.Equal(folder, await _site.Store.GetAsync(_site.Root, pack));
+        Assert.Equal(folder + ".json", Assert.Single(Directory.GetFiles(_site.Root, "*.json", SearchOption.AllDirectories)));
+        Assert.Equal(folder, DriverPackStore.Find(_site.Root, pack));
+    }
+
+    [Fact]
+    public async Task A_note_that_shares_a_present_folder_keeps_its_name()
+    {
+        var pack = await _site.PackAsync(DriverPackSite.DellPE);
+        await _site.Store.GetAsync(_site.Root, pack);
+        var other = pack with { Model = "Latitude 5450" };
+        await _site.Store.GetAsync(_site.Root, other);
+        var shared = DriverPackStore.FolderOf(_site.Root, other);
+        Assert.False(Directory.Exists(shared));
+        Assert.True(File.Exists(shared + ".json"));
+
+        Assert.NotEqual(shared, DriverPackStore.FolderOf(_site.Root, other with { Md5 = new string('3', 32) }));
+    }
+
     [Fact]
     public async Task Newly_required_checksum_is_not_satisfied_by_a_pack_downloaded_without_one()
     {
