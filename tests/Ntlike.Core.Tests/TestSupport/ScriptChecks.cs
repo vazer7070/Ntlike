@@ -54,6 +54,14 @@ public static class ScriptChecks
         });
     }
 
+    /// <summary>Texte d'une fonction d'un modèle embarqué, dont l'accolade finale est en début de ligne.</summary>
+    public static string Function(string template, string name)
+    {
+        var text = Ntlike.Core.Catalog.EmbeddedTemplates.ReadText(template).ReplaceLineEndings("\n");
+        var start = text.IndexOf("function " + name + " {", StringComparison.Ordinal);
+        return text[start..(text.IndexOf("\n}\n", start, StringComparison.Ordinal) + 3)];
+    }
+
     /// <summary>
     /// Analyse un script avec un moteur PowerShell. La stratégie d'exécution de la machine est ignorée, et la variable
     /// <c>PSModulePath</c> retirée : héritée de <c>pwsh</c>, elle empêcherait Windows PowerShell de charger ses modules.

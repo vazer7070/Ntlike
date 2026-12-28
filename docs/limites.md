@@ -22,6 +22,7 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Suppression du fichier de réponses en fin d'installation | jusqu'à une heure après la première session ; immédiate depuis, non essayé |
 | Lancement avec une clé du constructeur, reprise après une coupure de courant | non essayés sur un vrai poste |
 | Cartes réseau, proxy et lecteurs réseau | essayés avec des commandes simulées seulement |
+| Nom de repli **Aucun** : attente, tâche planifiée, contrôle du compte ordinateur | essayés avec un Windows et un annuaire simulés |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
 construire d'abord une image, et l'installer dans une machine virtuelle.
@@ -54,6 +55,7 @@ Ce qui a été essayé est dans [fog.md](fog.md#ce-qui-a-été-essayé). Restent
 - Secure Boot jusqu'au noyau d'une distribution ;
 - l'installation, par Windows, des pilotes copiés par FOG ;
 - l'agent FOG : jonction au domaine ;
+- l'extension d'inscription : son installation par SSH, et l'inscription d'une vraie machine (essayée avec les requêtes de FOS) ;
 - le client FOG historique (Mono) sous Linux ;
 - plusieurs nœuds de stockage ;
 - FOG en HTTPS de bout en bout.
@@ -77,6 +79,8 @@ Seul l'import dans WDS a été essayé. Le démarrage d'iPXE par WDS pour instal
 | Lancement automatique | Au premier démarrage, un événement 7000 ou 7009 peut paraître une fois dans le journal Système : le service NTLikeLaunch crée la tâche de lancement puis s'efface. |
 | Type de réseau d'une carte | Posé seulement si la carte est reliée pendant la post-installation. |
 | Lecteurs réseau | Une fenêtre de PowerShell peut paraître un instant à l'ouverture de session. |
+| Nom donné par FOG d'après la carte intégrée | FOS ne voit que les cartes reliées : un portable branché par un dock seulement ne peut pas être nommé ainsi. |
+| Compte ordinateur existant | Contrôlé seulement avec une jonction **Après l'installation**, si le compte porte l'identifiant SMBIOS noté par NTLike ou par WDS. |
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |
 | Wi-Fi | Le profil n'est ajouté que si le poste a une carte Wi-Fi. |
 | Kit réseau | Un seul disque, effacé en entier. BitLocker n'est pas activé. |

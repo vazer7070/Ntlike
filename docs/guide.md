@@ -196,6 +196,8 @@ Cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, fichier `hosts`, 
    sinon Windows en demande un. **Système** : écrans masqués, Bureau à distance.
 4. **Aperçu** montre le fichier produit.
 
+Donner toujours le même nom à un poste réinstallé, docks compris : [domaine.md](domaine.md#nom-du-poste).
+
 ### Domaine
 
 ![Domaine](images/domaine.png)
@@ -236,6 +238,12 @@ script tout de suite. [Variables disponibles](presets.md#commands--commandes-lib
 |---|---|
 | **FOG**, **PXE** | [fog.md](fog.md) |
 | **WDS**, **Kit réseau** | [wds.md](wds.md) |
+
+| Besoin | Page **FOG** |
+|---|---|
+| Nommer et joindre un poste inconnu dès son premier démarrage réseau | **Inscription**, [extension du serveur](fog.md#extension-dinscription) |
+| Mettre au même niveau les postes déjà inscrits | **Postes**, [**Appliquer aux postes…**](fog.md#appliquer-aux-postes-déjà-inscrits) |
+| Partager un dock entre plusieurs portables | [Docks et adaptateurs USB](fog.md#docks-et-adaptateurs-usb) |
 
 ## Finaliser
 
