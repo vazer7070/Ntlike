@@ -74,7 +74,11 @@ public static class RegistryPlanner
     /// rend chaque paquet CBS supprimable (<c>Visibility</c>=1, suppression de la sous-clé <c>Owners</c>) par une
     /// <see cref="UnhidePackagesAction"/>, qui énumère les paquets à l'exécution (liste inconnue à la planification).
     /// </summary>
-    public static IEnumerable<PlanStep> UnhidePackages(PlanContext context)
+    public static IEnumerable<PlanStep> UnhidePackages(PlanContext context) =>
+        UnhidePackages(context, "unhide-packages", "Démasquer les paquets CBS (Visibility=1, suppression des Owners)");
+
+    /// <summary>Même étape, à refaire après des ajouts : une mise à jour remet des paquets masqués.</summary>
+    internal static IEnumerable<PlanStep> UnhidePackages(PlanContext context, string id, string title)
     {
         ArgumentNullException.ThrowIfNull(context);
         var target = context.Target;
@@ -95,8 +99,8 @@ public static class RegistryPlanner
             BuildHiveStep(
                 context,
                 target,
-                "unhide-packages",
-                "Démasquer les paquets CBS (Visibility=1, suppression des Owners)",
+                id,
+                title,
                 PlanPhase.RemoveComponents,
                 [OfflineHiveKind.Software],
                 [

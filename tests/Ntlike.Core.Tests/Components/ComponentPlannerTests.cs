@@ -74,6 +74,20 @@ public class ComponentPlannerTests
         Assert.Null(packages.Match("Microsoft-Windows-LanguageFeatures-Basic-fr-fr-Package~31bf3856ad364e35~amd64~~10.0.26100.1"));
         Assert.Null(packages.Match("Microsoft-Windows-LanguageFeatures-OCR-fr-fr-Package~31bf3856ad364e35~amd64~~10.0.26100.1"));
         Assert.NotNull(packages.Match("Microsoft-Windows-LanguageFeatures-Basic-en-us-Package~31bf3856ad364e35~amd64~~10.0.26100.1"));
+
+        // Les paquets revenus sont masqués de nouveau : rendus supprimables juste avant, sauf ceux que le preset ajoute.
+        Assert.Equal(names.IndexOf("returned-remove") - 1, names.IndexOf("returned-unhide"));
+        var script = Unhide(plan).Actions.OfType<PowerShellAction>().Single().Script;
+        Assert.Contains("$patterns = @('*LanguageFeatures*', '!", script, StringComparison.Ordinal);
+        Assert.Contains("'!Microsoft-Windows-LanguageFeatures-Basic-fr-fr-Package~*'", script, StringComparison.Ordinal);
+
+        preset.Components.UnhidePackages = true;
+        preset.Components.RemovePackages = [];
+        plan = new PlanBuilder(inputs: inputs).Build(preset, TestContexts.IsoRequest(6));
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
+        Assert.Single(Unhide(plan).Actions.OfType<UnhidePackagesAction>());
+
+        static PlanStep Unhide(BuildPlan plan) => Assert.Single(plan.Steps, s => s.Id.Contains(":returned-unhide:", StringComparison.Ordinal));
     }
 
     [Fact]

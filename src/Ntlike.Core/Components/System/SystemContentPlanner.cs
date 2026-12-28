@@ -150,7 +150,8 @@ public static class SystemContentPlanner
     /// <summary>
     /// Script qui rend supprimables les paquets CBS désignés, à exécuter avec la ruche SOFTWARE chargée ; null si aucun motif.
     /// </summary>
-    internal static PlanStep? UnhideMatchingPackages(PlanContext context, IReadOnlyList<string> patterns)
+    internal static PlanStep? UnhideMatchingPackages(
+        PlanContext context, IReadOnlyList<string> patterns, string id = "packages-unhide", string title = "Paquets à supprimer rendus visibles")
     {
         // « unhidePackages » a déjà rendu tous les paquets supprimables.
         return patterns.Count == 0 || context.Preset.Components.UnhidePackages
@@ -158,8 +159,8 @@ public static class SystemContentPlanner
             : RegistryPlanner.BuildHiveStep(
                 context,
                 context.RequireTarget(),
-                "packages-unhide",
-                "Paquets à supprimer rendus visibles",
+                id,
+                title,
                 PlanPhase.RemoveComponents,
                 [OfflineHiveKind.Software],
                 [

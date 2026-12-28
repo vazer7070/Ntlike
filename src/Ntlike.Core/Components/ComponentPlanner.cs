@@ -6,6 +6,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -110,7 +111,7 @@ public static class ComponentPlanner
     internal static IEnumerable<PlanStep> RemoveReturned(PlanContext context)
     {
         var (packages, capabilities) = UpdatePlanner.RequestedPackages(context);
-        return Again(
+        var again = Again(
             context,
             "returned-remove",
             "Retrait de ce que les ajouts ont ramené",
@@ -120,7 +121,15 @@ public static class ComponentPlanner
                 RemovePackagesAction => packages,
                 RemoveCapabilitiesAction => capabilities,
                 _ => [],
-            });
+            }).ToList();
+
+        // Les paquets que les mises à jour ont remis sont de nouveau masqués : DISM refuserait de les retirer.
+        const string Id = "returned-unhide";
+        const string Title = "Paquets revenus rendus supprimables";
+        var patterns = again.SelectMany(s => s.Actions).OfType<RemovePackagesAction>().SelectMany(a => a.Patterns).ToList();
+        return RegistryPlanner.UnhidePackages(context, Id, Title)
+            .Concat(new[] { SystemContentPlanner.UnhideMatchingPackages(context, patterns, Id, Title) }.OfType<PlanStep>())
+            .Concat(again);
     }
 
     private static IEnumerable<PlanStep> Again(
