@@ -54,6 +54,11 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         using var client = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
         await client.TestConnectionAsync(cancellationToken).ConfigureAwait(false);
         var image = await client.FindImageByNameAsync(ImageName, cancellationToken).ConfigureAwait(false);
+        if (image?.Protected == true)
+        {
+            context.Fail(PublishFogImageAction.ProtectedImage(ImageName));
+        }
+
         var host = await client.FindHostByNameAsync(HostName, cancellationToken).ConfigureAwait(false);
         if (host is not null && host.Description != HostDescription)
         {
@@ -165,6 +170,11 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         {
             var created = await client.CreateImageAsync(Image, cancellationToken).ConfigureAwait(false);
             return created.Id ?? throw new InvalidOperationException("FOG n'a pas donné l'identifiant de l'image créée.");
+        }
+
+        if (existing.Protected == true)
+        {
+            throw new InvalidOperationException(PublishFogImageAction.ProtectedImage(ImageName));
         }
 
         if (existing.OsId != Image.OsId)

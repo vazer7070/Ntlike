@@ -636,7 +636,7 @@ public sealed partial class FogApiClient : IDisposable
 
         if (image.Protected == true && taskTypeId is FogTaskTypes.Capture or FogTaskTypes.CaptureDebug)
         {
-            Warn($"L'image FOG « {image.Name} » est protégée : le serveur peut refuser de la remplacer par une capture.");
+            Warn($"L'image FOG « {image.Name} » est protégée : une capture lancée par l'API la remplace quand même.");
         }
     }
 

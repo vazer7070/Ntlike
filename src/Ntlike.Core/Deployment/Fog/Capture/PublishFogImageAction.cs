@@ -38,7 +38,7 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
             existing = await client.FindImageByNameAsync(Image.Name!, cancellationToken).ConfigureAwait(false);
             if (existing?.Protected == true)
             {
-                context.Fail(ProtectedImage);
+                context.Fail(ProtectedImage(Image.Name));
             }
 
             await FogPublisher.CheckRightsAsync(client, [(FogClasses.Image, existing is null ? FogRight.Create : FogRight.Edit)], context.Fail, cancellationToken).ConfigureAwait(false);
@@ -75,7 +75,7 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
         var existing = client is null ? null : await client.FindImageByNameAsync(Image.Name!, cancellationToken).ConfigureAwait(false);
         if (existing?.Protected == true)
         {
-            throw new InvalidOperationException(ProtectedImage);
+            throw new InvalidOperationException(ProtectedImage(Image.Name));
         }
 
         var path = PathOf(existing);
@@ -141,7 +141,8 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
 
     private static string NeedsNodeAccess(FogImageDestination destination) => $"Image à envoyer au nœud de stockage {destination.Label} : indiquez son accès SSH.";
 
-    private string ProtectedImage => $"L'image FOG « {Image.Name} » est protégée contre l'écrasement.";
+    /// <summary>Refus d'une image protégée : seule l'interface web de FOG l'applique, son API écrit quand même.</summary>
+    internal static string ProtectedImage(string? name) => $"L'image FOG « {name} » est protégée contre l'écrasement.";
 
     /// <summary>Sans dossier demandé, une image connue garde le sien.</summary>
     private string PathOf(FogImage? existing) => string.IsNullOrWhiteSpace(Fog.ImagePath) && existing?.Path is { Length: > 0 } known ? known : Image.Path!;

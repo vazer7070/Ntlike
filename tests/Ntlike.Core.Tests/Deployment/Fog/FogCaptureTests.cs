@@ -139,6 +139,22 @@ public sealed class FogCaptureTests
         Assert.DoesNotContain("DEMARRAGE VM", result.Output);
     }
 
+    /// <summary>L'API de FOG capture dans une image protégée sans rien dire : seule son interface web refuse.</summary>
+    [Fact]
+    public async Task Protected_image_is_refused_before_the_build_and_before_any_write()
+    {
+        var server = Server([4], existingHost: true, image: """{"id":7,"name":"Poste NTLike","osID":10,"protected":1}""");
+        var context = new HostedContext(server);
+
+        await Action().CheckAsync(context, default);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(context, default));
+
+        Assert.Equal("L'image FOG « Poste NTLike » est protégée contre l'écrasement.", error.Message);
+        Assert.Contains(error.Message, context.Problems);
+        Assert.DoesNotContain("Start", context.Verbs);
+        Assert.DoesNotContain(server.Requests, r => r.Method != HttpMethod.Get && r.Body != "[]");
+    }
+
     [Fact]
     public async Task Capture_creates_what_is_missing_and_cleans_up()
     {
@@ -291,8 +307,6 @@ public sealed class FogCaptureTests
     public async Task Check_reports_hyper_v_the_host_name_and_the_rights_together()
     {
         var server = Server(taskStates: [4], hosts: """{"data":[{"id":3,"name":"NTLIKE-CAPTURE","description":"poste de Léa"}],"_links":{}}""")
-            .OnJson(HttpMethod.Get, "system/info", """{"version":"1.8.1"}""")
-            .OnJson(HttpMethod.Get, "whoami", "{}")
             .On(HttpMethod.Post, "image", _ => FakeFogServer.Problem(System.Net.HttpStatusCode.Forbidden, "auth.forbidden", "Forbidden"))
             .On(HttpMethod.Post, "host", _ => FakeFogServer.Problem(System.Net.HttpStatusCode.BadRequest, "request.body_not_object", "Bad Request"));
         var context = new HostedContext(server) { Probe = new ProcessResult(1, "", "Hyper-V est absent : activez-le dans les fonctionnalités de Windows.\r\nAt C:\\x.ps1:1", TimeSpan.Zero) };
@@ -384,13 +398,15 @@ public sealed class FogCaptureTests
 
     private static FogCaptureAction Action() => FogCapturePlanner.CreateAction(Deploy.Global(Preset()));
 
-    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null, string? hostDetail = null, string? associations = null, string? active = null, Func<string>? currentHost = null)
+    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null, string? hostDetail = null, string? associations = null, string? active = null, Func<string>? currentHost = null, string? image = null)
     {
         const string Host = """{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike","imageID":7,"pending":false,"primac":"00:15:5d:aa:bb:cc","macs":["00:15:5d:aa:bb:cc"]}""";
         const string Empty = """{"data":[],"_links":{}}""";
         var polls = taskStates.Select(s => (Func<HttpResponseMessage>)(() => FakeFogServer.Json($$"""{"id":9,"stateID":{{s}},"pct":42,"hostID":5}"""))).ToArray();
         return new FakeFogServer()
-            .OnJson(HttpMethod.Get, "image", Empty)
+            .OnJson(HttpMethod.Get, "system/info", """{"version":"1.8.1"}""")
+            .OnJson(HttpMethod.Get, "whoami", "{}")
+            .OnJson(HttpMethod.Get, "image", image is null ? Empty : $$"""{"data":[{{image}}]}""")
             .OnJson(HttpMethod.Get, "image/7", """{"id":7,"name":"Poste NTLike","isEnabled":1}""")
             .OnJson(HttpMethod.Get, "macaddressassociation", associations ?? (existingHost ? """{"data":[{"id":1,"hostID":5,"mac":"00:15:5d:aa:bb:cc","pending":false,"primary":true,"clientIgnore":false,"imageIgnore":false}],"_links":{}}""" : Empty))
             .OnJson(HttpMethod.Get, "host", hosts ?? Empty)
