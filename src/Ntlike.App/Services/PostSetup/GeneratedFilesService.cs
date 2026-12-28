@@ -16,6 +16,10 @@ public sealed record GeneratedFile(string Path, string Content, string Encoding,
     public string Details => IsSensitive ? Path : $"{Path} ({Encoding})";
 }
 
+/// <summary>Résultat de l'aperçu.</summary>
+/// <param name="Launch">Déclencheurs de la phase système ; null si rien ne s'y exécute.</param>
+public sealed record GeneratedFiles(IReadOnlyList<GeneratedFile> Files, string? Launch);
+
 /// <summary>
 /// Fichiers de post-installation que produira la construction : ceux du plan d'aperçu, avec les ajouts des autres pages
 /// (domaine, FOG…). Aucun secret n'est demandé ni montré.
@@ -31,11 +35,11 @@ public sealed class GeneratedFilesService
         _build = build ?? throw new ArgumentNullException(nameof(build));
     }
 
-    public async Task<IReadOnlyList<GeneratedFile>> GetAsync(CancellationToken cancellationToken = default)
+    public async Task<GeneratedFiles> GetAsync(CancellationToken cancellationToken = default)
     {
         var plan = await _build.CreatePlanAsync(CreateRequest(), preview: true, cancellationToken);
         var mount = plan.Layout.MountDirectoryFor(ImageTargetKind.Install);
-        return plan.Steps
+        var files = plan.Steps
             .Where(s => s.Phase == PlanPhase.PostSetup)
             .SelectMany(s => s.Actions)
             .OfType<WriteTextFileAction>()
@@ -45,6 +49,8 @@ public sealed class GeneratedFilesService
                 TextFileEncodings.DisplayName(a.Encoding),
                 a.Sensitive))
             .ToList();
+        var launch = plan.Steps.FirstOrDefault(s => s.Id.Contains(PostSetupTriggers.StepId, StringComparison.Ordinal))?.Title;
+        return new GeneratedFiles(files, launch is null ? null : "Lancement" + launch[launch.IndexOf(" — ", StringComparison.Ordinal)..]);
     }
 
     /// <summary>Une seule édition suffit ; sans source, un support complet est supposé.</summary>

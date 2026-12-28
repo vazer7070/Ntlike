@@ -385,7 +385,7 @@ public static class PostSetupPlanner
             var root = OfflineHives.MountedRoot(OfflineHiveKind.System);
             steps.Add(new PlanStep
             {
-                Id = context.StepId("postsetup.launch"),
+                Id = context.StepId(PostSetupTriggers.StepId),
                 Title = $"Post-installation : lancement — {PostSetupTriggers.Label(model.Launch)} ({PostSetupTriggers.Describe(Launchers(model))})",
                 Phase = PlanPhase.PostSetup,
                 TargetLabel = target.Label,

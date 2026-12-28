@@ -376,6 +376,7 @@ que depuis le support : ils demandent `writeToMedia`.
 | `domain.localAdministrators` | `[]` | Groupes ou comptes du domaine ajoutés aux administrateurs locaux après la jonction : `CORP\Support-Postes`, `support@corp.contoso.local`, ou le nom seul si `domain.domain` est renseigné. |
 | `postSetup.software` | `[]` | Logiciels (tableau suivant). |
 | `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`, ou `registry` : texte ou fichier .reg importé par `reg.exe`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution), ainsi que `secretArguments`, `workingDirectory`, `conditions`, `restartAfter` et `registryView` décrits plus bas. |
+| `postSetup.launch` | `automatic` | Ce qui lance la phase `setupComplete` sur le poste : `automatic` (`SetupComplete.cmd` ou, si Windows l'ignore, un second déclencheur après l'OOBE ; jamais deux fois), `setupComplete` (`SetupComplete.cmd` seul, que Windows ignore avec une clé OEM sauf sur Entreprise et Server), `afterOobe` (sans `SetupComplete.cmd`), `beforeOobe` (pendant l'installation, avant la configuration initiale), `firstLogon` (à la première ouverture de session). |
 | `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction) ; 90 s au plus après une première attente vaine. |
 | `postSetup.cleanupAnswerFiles` | `true` | Supprime les copies du fichier de réponses (qui peuvent contenir des secrets) à la fin. |
 | `postSetup.deletePayloadWhenDone` | `true` | Supprime les installateurs copiés dans l'image une fois l'installation terminée. |
@@ -1367,6 +1368,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-POST-133` | Avertissement | `maximumRestarts` à 0 ou moins : `restartAfter` est sans effet. |
 | `NTL-POST-134` | Avertissement | Script de Chocolatey en http : il peut être modifié en chemin. |
 | `NTL-POST-135` | Avertissement | `snapin` à `only` sans snapin FOG demandé : le logiciel ne serait installé nulle part. |
+| `NTL-POST-136` | Avertissement | `launch` à `beforeOobe` avec `restartAfter` : le redémarrage et la suite attendent la fin de l'installation. |
 
 ### Support, éditions et ISO
 

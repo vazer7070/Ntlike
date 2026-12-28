@@ -17,9 +17,8 @@ public static class PostSetupTriggers
     /// <summary>Repère écrit dans Launch.cmd.</summary>
     internal const string Marker = "NTLIKE-LAUNCH";
 
-    /// <summary>Mécanismes qui lancent PostSetup.ps1 selon la combinaison rendue par <see cref="For"/>.</summary>
-    internal const PostSetupLaunchers All = PostSetupLaunchers.SetupComplete | PostSetupLaunchers.PostOobe | PostSetupLaunchers.PreOobe
-        | PostSetupLaunchers.Specialize | PostSetupLaunchers.Startup;
+    /// <summary>Étape du plan qui écrit les déclencheurs ; son titre les nomme.</summary>
+    public const string StepId = "postsetup.launch";
 
     /// <summary>Commande RunSynchronous de la passe specialize ; moins de 259 caractères.</summary>
     public static string SpecializeCommandLine { get; } = "cmd.exe /d /c " + LaunchCommand("Specialize");

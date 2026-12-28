@@ -355,6 +355,7 @@ public class PresetValidatorRuleTests
         ["POST-132 dossier de travail"] = new("NTL-POST-132", Error, p => { var s = Msi("Lecteur"); s.WorkingDirectory = "C:\\Outils?"; p.PostSetup.Software.Add(s); }, "postSetup.software[0].workingDirectory"),
         ["POST-133 aucun redémarrage"] = new("NTL-POST-133", Warning, p => { var s = Msi("Lecteur"); s.RestartAfter = RestartBehavior.Always; p.PostSetup.Software.Add(s); p.PostSetup.MaximumRestarts = 0; }, "postSetup.maximumRestarts"),
         ["POST-135 snapin seulement, sans FOG"] = new("NTL-POST-135", Warning, p => { var s = Msi("Lecteur"); s.Snapin = SoftwareSnapin.Only; p.PostSetup.Software.Add(s); }, "postSetup.software[0].snapin"),
+        ["POST-136 redémarrage avant l'OOBE"] = new("NTL-POST-136", Warning, p => { var s = Msi("Lecteur"); s.RestartAfter = RestartBehavior.Always; p.PostSetup.Software.Add(s); p.PostSetup.Launch = PostSetupLaunch.BeforeOobe; }, "postSetup.launch"),
         ["POST-134 script de Chocolatey en http"] = new("NTL-POST-134", Warning, p =>
         {
             p.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Chocolatey, PackageId = "7zip" });

@@ -4,6 +4,7 @@ using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Execution;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Updates;
@@ -239,6 +240,9 @@ internal static partial class PresetSummary
             $"{s.Name} — {SoftwareSource(s)}{Suffix(s.Snapin == SoftwareSnapin.Only ? PostSetupPhase.SetupComplete : s.Phase, s.Conditions, s.RestartAfter, s.Embed, s.Snapin == SoftwareSnapin.Only)}"));
         yield return List("Scripts", options.Scripts.Where(s => s.Enabled).OrderBy(s => s.Order).Select(s =>
             $"{s.Name} — {(string.IsNullOrWhiteSpace(s.Path) ? "contenu du preset" : s.Path)}{Suffix(s.Phase, s.Conditions, s.RestartAfter)}"));
+        yield return Statement(
+            options.Launch != PostSetupLaunch.Automatic || options.Software.Any(s => s.Enabled) || options.Scripts.Any(s => s.Enabled),
+            $"Lancement : {PostSetupTriggers.Label(options.Launch)}");
         yield return Statement(options.RebootWhenDone, "Redémarrage à la fin de la post-installation");
     }
 

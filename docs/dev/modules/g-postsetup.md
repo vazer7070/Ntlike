@@ -15,11 +15,12 @@ dans `src/Ntlike.Core/Presets/PostSetupOptions.cs` (voir « Preset »).
 ```
 Construction (planificateur pur)                Poste déployé
 --------------------------------                ------------------------------------------------------------
-PostSetupPlanner.Apply(context)                 Setup (SYSTEM, après l'OOBE)
-  ├─ copie des installateurs locaux               └─ Windows\Setup\Scripts\SetupComplete.cmd
+PostSetupPlanner.Apply(context)                 Déclencheur choisi (SYSTEM, § 2) : SetupComplete.cmd ou Launch.cmd
+  ├─ copie des installateurs locaux               └─ PostSetup.ps1 (Windows PowerShell 5.1)
   ├─ écriture des scripts générés                      ├─ SetupComplete.oem.cmd (script d'origine, cmd.exe distinct)
-  ├─ fichiers sensibles (dossier Secrets)              └─ PostSetup.ps1 (Windows PowerShell 5.1)
+  ├─ fichiers sensibles (dossier Secrets)              ├─ extraits, logiciels, scripts, nettoyage, redémarrage
   ├─ SetupComplete.cmd (+ script d'origine)                 └─ tâche planifiée \NTLike\PostSetupDeferred si besoin
+  ├─ ruche SYSTEM hors ligne : déclencheurs
   ├─ ruche SOFTWARE hors ligne :                Première ouverture de session
   │    Active Setup, RunOnce                      └─ FirstLogonCommands (ordre 1000) et/ou RunOnce → FirstLogon.ps1
   └─ contribution FirstLogonCommands            Chaque utilisateur (Active Setup, avant le bureau) → UserFirstLogon.ps1
@@ -32,27 +33,31 @@ PostSetupPlanner.Apply(context)                 Setup (SYSTEM, après l'OOBE)
 |---|---|---|
 | `Windows\Setup\Scripts\SetupComplete.cmd` | Lanceur exécuté par Setup (SYSTEM). Marqueur `rem NTLIKE-SETUPCOMPLETE` en deuxième ligne, après `@echo off`. | ASCII, CRLF |
 | `Windows\Setup\Scripts\SetupComplete.oem.cmd` | SetupComplete.cmd préexistant (OEM, MDT…) renommé à la construction. | inchangé |
+| `Windows\Setup\NTLike\Scripts\Launch.cmd` | Point d'entrée des autres déclencheurs (registre, passe specialize, service, tâche) ; termine toujours par le code 0. | ASCII, CRLF |
+| `Windows\Setup\NTLike\Scripts\Launch.xml` | Tâche `\NTLike\PostSetupLaunch`, créée par Launch.cmd au premier démarrage. | UTF-16 |
 | `Windows\Setup\NTLike\Scripts\PostSetup.ps1` | Phase SetupComplete : extraits, logiciels, scripts, nettoyage, redémarrage. | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\FirstLogon.ps1` | Phase FirstLogon (premier utilisateur). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1` | Phase EveryUserFirstLogon (Active Setup, chaque utilisateur). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\Deferred.ps1` | Éléments reportés et suppression différée des fichiers de réponses. | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\Custom\NN-nom.ps1/.cmd` | Scripts personnalisés du preset (y compris un script sensible des phases d'ouverture de session). | selon le script |
-| `Windows\Setup\NTLike\Scripts\Secrets\…` | Scripts sensibles de la phase SetupComplete et extraits système sensibles (`Hook-NN-nom.ps1`), accès SYSTEM et Administrateurs. | selon le fichier |
+| `Windows\Setup\NTLike\Scripts\Secrets\…` | Scripts sensibles de la phase SetupComplete et extraits système sensibles (`Hook-NN-nom.ps1`, et leurs valeurs secrètes dans `Hook-NN-nom.ps1.json`), accès SYSTEM et Administrateurs. | selon le fichier |
 | `Windows\Setup\NTLike\Scripts\LogonSecrets\…` | Arguments secrets de la première ouverture de session, accès SYSTEM et Administrateurs, supprimés par FirstLogon.ps1. | UTF-8 |
 | `Windows\Setup\NTLike\Scripts\UserHooks\…` | Extraits sensibles par utilisateur (lisibles par tous : `NTL-POST-021`). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Software\NN-nom\…` | Installateurs copiés (fichier seul ou dossier entier) ou récupérés à la construction (`embed`). | binaire |
 
 Chaque script `.ps1` est **autonome** : configuration générée, tables des logiciels et scripts, puis la bibliothèque
-(`Templates/PostSetup/Common.ps1`, `Restart.ps1`, `Conditions.ps1`, `Software.ps1`, `Maintenance.ps1`, concaténés) et enfin la section
+(`Templates/PostSetup/Common.ps1`, `Launch.ps1`, `Restart.ps1`, `Conditions.ps1`, `Software.ps1`, `Maintenance.ps1`, concaténés) et enfin la section
 `# ----- Exécution -----`. Aucun module PowerShell n'est installé sur le poste.
 
 ### Sur le poste
 
 | Chemin | Contenu |
 |---|---|
-| `LogDirectory` (défaut `C:\Windows\Logs\NTLike` ; `C:\Windows` et `C:\ProgramData` sont réécrits `%SystemRoot%` et `%ProgramData%`) | `SetupComplete.log`, `PostSetup.console.log`, `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json` |
+| `LogDirectory` (défaut `C:\Windows\Logs\NTLike` ; `C:\Windows` et `C:\ProgramData` sont réécrits `%SystemRoot%` et `%ProgramData%`) | `SetupComplete.log`, `PostSetup.console.log`, `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json`, `Launch.cmd.log` et `Launch.log` (attente de la tâche de lancement) |
 | `%LOCALAPPDATA%\NTLike` | Journaux de UserFirstLogon.ps1 (et de FirstLogon.ps1 s'il ne peut pas écrire dans `LogDirectory`) |
 | `%SystemRoot%\Setup\NTLike\State\Deferred.json` | État du report (tentatives, éléments, suppression des fichiers de réponses) |
+| `%SystemRoot%\Setup\NTLike\State\PostSetup.done` | Phase système terminée, avec l'horodatage de la construction |
+| `%SystemRoot%\Setup\NTLike\State\PostSetup.restart-owed` | Redémarrage demandé avant l'OOBE, à faire après elle |
 | `%ProgramData%\NTLike\State\FirstLogon.done` | Témoin d'exécution de FirstLogon.ps1 |
 | `%SystemRoot%\Setup\NTLike\State\PostSetup.resume.json`, `%ProgramData%\NTLike\State\FirstLogon.resume.json` | Avancement d'une phase interrompue par un redémarrage (§ 3) |
 
@@ -65,14 +70,55 @@ toléré, 2 = arrêt après un échec bloquant, 3 = erreur fatale.
 
 | Phase (`PostSetupPhase`) | Script | Compte | Lanceur |
 |---|---|---|---|
-| `SetupComplete` | PostSetup.ps1 | SYSTEM | `SetupComplete.cmd` (toujours, dès qu'il y a du travail système) |
+| `SetupComplete` | PostSetup.ps1 | SYSTEM | selon `postSetup.launch` (ci-dessous) |
 | `FirstLogon` | FirstLogon.ps1 | premier utilisateur | valeur `RunOnce` HKLM `!NTLikeFirstLogon` et commande `FirstLogonCommands` (ordre 1000), puis tâche `\NTLike\FirstLogonResume` |
 | `EveryUserFirstLogon` | UserFirstLogon.ps1 | chaque utilisateur, sans élévation | Active Setup |
 | (report) | Deferred.ps1 | SYSTEM | tâche planifiée `\NTLike\PostSetupDeferred` |
 
-**SetupComplete.cmd** (`SetupCompleteCmdGenerator`) : ASCII pur et CRLF ; exécute d'abord le script d'origine dans un
-`cmd.exe /d /c` distinct (un `exit` sans `/b` dans ce script ne peut pas interrompre celui de NTLike, ses variables et son
-dossier courant ne fuient pas), puis `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File …`
+### Déclencheurs de la phase système (`PostSetupTriggers`, `Launch.ps1`)
+
+« SetupComplete.cmd […] is disabled when using OEM product keys, except on Enterprise editions and Windows Server operating
+systems » ([Microsoft](https://learn.microsoft.com/windows-hardware/manufacture/desktop/add-a-custom-script-to-windows-setup)) ;
+`setupact.log` le dit alors : « Client OS edition and OEM license detected and no enterprise edition detected, will not run
+SetupComplete.cmd » ([Microsoft](https://learn.microsoft.com/troubleshoot/mem/configmgr/os-deployment-task-sequence-not-continue)).
+Le même PostSetup.ps1 peut donc partir d'ailleurs ; son paramètre `-Trigger` et le journal disent d'où.
+
+| `postSetup.launch` | Mécanismes, dans l'ordre où Windows les atteint |
+|---|---|
+| `automatic` (défaut) | `SetupComplete.cmd`, `FirstBoot\PostOobe`, tâche au démarrage |
+| `setupComplete` | `SetupComplete.cmd` seul (`NTL-POST-033` si Windows l'ignore pour l'édition) |
+| `afterOobe` | `FirstBoot\PostOobe`, tâche au démarrage |
+| `beforeOobe` | passe specialize (fichier de réponses de NTLike), `FirstBoot\PreOobe`, tâche au démarrage |
+| `firstLogon` | tâche au démarrage, qui attend la session d'une personne |
+
+- **`HKLM\SYSTEM\Setup\FirstBoot\PostOobe`** : Windows exécute les valeurs de cette clé après l'OOBE, au moment de SetupComplete.cmd, quelle
+  que soit la clé de produit. Rapide, mais non documenté par Microsoft : jamais seul.
+- **Tâche `\NTLike\PostSetupLaunch`** : SYSTEM, au démarrage, sans limite de durée. Elle garantit le résultat. Le service `NTLikeLaunch`
+  (démarrage automatique, dépend de `Schedule`), écrit dans la ruche SYSTEM hors ligne, crée la tâche au premier démarrage avec
+  `schtasks /create /xml`, puis efface sa propre clé. Si la tâche ne se crée pas, le service lance lui-même l'attente et reste
+  pour le démarrage suivant. Le service ne répond pas au gestionnaire de services : un événement 7000 ou 7009 peut paraître
+  une fois dans le journal Système.
+- **Attente** (`Wait-NtlikeSetupEnd`, toutes les 5 s) : `SystemSetupInProgress` et `OOBEInProgress` à 0, `ImageState` absent ou
+  `IMAGE_STATE_COMPLETE`, plus de `windeploy.exe` (il exécute SetupComplete.cmd), deux fois de suite. Personne devant l'OOBE : elle
+  dure sans limite. Une session ouverte par une personne depuis dix minutes la termine avec un avertissement. En mode audit,
+  elle attend le démarrage suivant.
+- **Une seule exécution** : verrou `NTLike-PostSetup`, puis retrait des autres déclencheurs dès que la reprise (§ 3) est armée, puis
+  témoin `State\PostSetup.done`. Une tâche ou une valeur qui survit ne trouve rien à faire et s'efface ; si PostSetup.ps1 n'existe
+  plus, Launch.cmd retire tout.
+- **Avant l'OOBE**, un redémarrage arrêterait l'installation de Windows : il est noté dans `PostSetup.restart-owed` et la tâche le fait
+  ensuite, sauf si Windows a redémarré entre-temps. Les fichiers de réponses ne sont pas touchés avant la fin de l'installation.
+- Une construction efface d'abord les déclencheurs d'une construction précédente de la même image, et rend son
+  SetupComplete.cmd d'origine si le choix ne s'en sert pas.
+
+| Mécanisme étudié | Retenu | Pourquoi |
+|---|---|---|
+| Valeur de `Setup\FirstBoot\PostOobe` | en premier | Quelle que soit la clé ; NTLite s'en sert depuis novembre 2023 ([forum](https://www.ntlite.com/community/threads/how-does-ntlite-fake-setupcomplete-cmd-with-an-oem-key.3985)). Ni documenté, ni garanti après `sysprep /generalize`. |
+| Service dans la ruche SYSTEM hors ligne, qui crée une tâche | en garantie | Services et tâches sont documentés ; un service automatique démarre dès la passe specialize (l'agent FOG le fait). Sans fichier de réponses, avec ou sans sysprep. |
+| `RunSynchronous` de la passe specialize qui crée la tâche | non, sauf « Avant l'OOBE » | Demande un fichier de réponses de NTLike dans l'image ou donné par WDS ou Sysprep. |
+| Tâche écrite dans l'image (fichier et `TaskCache`) | non | Aucune source ne confirme les valeurs `Hash`, `SD` et `Index` attendues par Windows. |
+| `HKLM\SYSTEM\Setup!CmdLine` et `SetupType` | non | Sert à la mini-installation elle-même : la remplacer l'empêcherait ; aucune documentation. |
+
+**SetupComplete.cmd** (`SetupCompleteCmdGenerator`) : ASCII pur et CRLF ; `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File …`
 (`-File` en dernier ; `Sysnative` si le lanceur tourne en 32 bits). Chaque ligne journalisée place la redirection
 **en tête** (`>>"%NTL_LOG%" echo …`) : un code de sortie d'un seul chiffre collé à `>>` serait sinon lu comme un numéro de
 handle. Le fichier se termine toujours par `exit /b 0` (Windows ignore ce code). Si le dossier des journaux ne peut pas être
@@ -120,7 +166,9 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 
 ## 3. Déroulement de PostSetup.ps1
 
-1. Extraits « début » (`PostSetupHookStage.Early`) ;
+0. SetupComplete.cmd d'origine de l'image, s'il y en avait un (`SetupComplete.oem.cmd`) : une seule fois, dans un `cmd.exe /d /c`
+   distinct (un `exit` sans `/b` ne peut pas arrêter NTLike), code de sortie seulement journalisé ;
+1. extraits « début » (`PostSetupHookStage.Early`) ;
 2. attente du réseau (90 s au plus dès qu'une attente de la phase a été vaine, reprises comprises ; `Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
    d'une étape ultérieure existe ; les hôtes testés sont ceux des logiciels : `cdn.winget.microsoft.com`, l'hôte du script
    Chocolatey, les hôtes des URL) ;
@@ -179,6 +227,25 @@ FirstLogon :
   rien écrire dans cette clé (`NTL-POST-131`), une jonction faite plus tard par le client FOG n'est pas suivie, et une coupure de
   courant avant le premier passage de FirstLogon.ps1 consomme une ouverture.
 - La phase de chaque utilisateur ne redémarre pas : l'élément est exécuté, le redémarrage seulement journalisé.
+
+### Coupures
+
+Moment de la coupure (courant, redémarrage forcé), et ce que fait le démarrage suivant. Chaque ligne est un test de
+`PostSetupLaunchTests`, sauf mention contraire.
+
+| Coupure | Ensuite | Test |
+|---|---|---|
+| Pendant l'attente de la fin de l'installation | La tâche attend de nouveau. | `PowerCut_…` (attente) |
+| Avant que la reprise soit armée | La tâche de lancement relance la phase depuis le début ; rien n'avait commencé. | `PowerCut_…` (avant-reprise) |
+| Reprise armée, déclencheurs pas encore retirés | Reprise et tâche partent ensemble : le verrou en garde une, l'autre s'efface. | `PowerCut_…` (reprise-armee) |
+| Pendant une étape | Elle recommence une fois si la coupure est constatée ; sinon la détection décide. | `PostSetupExecutionTests.PowerCut_StartsTheStepAgainOnceAndFinishesThePhase` |
+| Entre deux étapes | La suite, sans refaire ce qui est fini. | `PowerCut_…` (entre-etapes) |
+| Phase finie, avancement pas encore effacé | La reprise ne trouve que la fin à faire. | `PowerCut_…` (fin-notee) |
+| Tâche de reprise retirée, nettoyage à faire | Le témoin empêche une nouvelle exécution. | `PowerCut_…` (tache-retiree) |
+| Pendant la suppression des fichiers | Le reste part au démarrage suivant. | `PowerCut_…` (nettoyage) |
+| Avant l'OOBE, redémarrage dû | Un redémarrage de Windows en tient lieu, sinon la tâche le fait après l'OOBE. | `BeforeOobe_RestartWaitsForTheEndOfTheInstallation` |
+| Pendant la première session | Elle reprend à l'ouverture suivante, puis l'ouverture automatique se referme et son mot de passe est effacé. | `PowerCut_DuringTheFirstSessionResumesAndClosesTheAutomaticLogon` |
+| Entre deux étapes qui ont un secret | Seuls restent les secrets des étapes à faire ; plus aucun après la reprise. | `PostSetupSecretsTests.InterruptedPhase_LeavesNoSecretOnceResumed` |
 
 Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, état dans `result.json`). Un élément
 `ContinueOnError = false` est **bloquant** : après son échec, les étapes suivantes sont ignorées (`Skipped`) sauf celles
@@ -308,7 +375,29 @@ Sources : identifiants winget et recettes, manifestes de `microsoft/winget-pkgs`
 dépôts des mainteneurs (`chocolatey-community` et autres), winutil ou pages du dépôt communautaire. Un identifiant
 non retrouvé n'est pas écrit.
 
-## 5. Fichiers de réponses : suppression
+## 5. Fichiers de réponses et autres secrets
+
+### Secrets sur le poste
+
+| Emplacement | NTLike y met un secret | Suppression |
+|---|---|---|
+| `Panther\unattend.xml`, `unattend-original.xml`, `Panther\Unattend\*`, `Panther\UnattendGC\*`, `$WINDOWS.~BT\Sources\Panther` | oui (fichier intégré), et Windows en fait des copies | fin de la phase système ; reportée si la première session en dépend, mais les mots de passe sont alors masqués dès que l'installation est finie |
+| `System32\Sysprep\unattend.xml`, `Sysprep\Panther\*`, racine du lecteur système, fichier de `HKLM\SYSTEM\Setup!UnattendFile` | non, mais WDS, FOG ou Sysprep le peuvent | comme ci-dessus ; la valeur `UnattendFile` part aussi |
+| `Winlogon!DefaultPassword`, secret LSA `DefaultPassword` | non : Windows, avec `AutoLogon` ; `Protect-NtlikeAutoLogon` ne les lit pas | après la dernière ouverture automatique (FirstLogon.ps1 ou Deferred.ps1) ; une ouverture automatique sans fin est un choix : elle est signalée |
+| `Setup\NTLike\Scripts\Secrets` (extraits, arguments, jonction, agent FOG) | oui, accès SYSTEM et Administrateurs | chaque fichier juste après son élément, le dossier à la fin |
+| `Scripts\LogonSecrets`, `Scripts\Custom` (première session) | oui | par FirstLogon.ps1 ; signalés par le contrôle final sinon |
+| `Scripts\UserHooks` (chaque utilisateur) | oui, lisible par tous (`NTL-POST-021`) | reste : chaque utilisateur en a besoin ; signalé |
+| `Additions\Wifi`, `Additions\Certificates` | oui | par leur extrait, puis par le nettoyage |
+| Journal PowerShell (événement 4104) si une stratégie l'active | non pour les extraits : leurs valeurs sont lues dans un fichier (`HookSecrets`) ; un script `containsSecret` du preset, oui | non effacé : signalé |
+| Transcriptions, journaux de NTLike, `setupact.log`, arguments des tâches, registre | non | — |
+| Blob de `djoin` | dans le fichier de réponses (`unattend`), ou inscrit dans l'image par `djoin /requestodj`, jamais copié comme fichier | avec le fichier de réponses ; Windows consomme l'autre au premier démarrage |
+
+Le contrôle final (`Write-NtlikeRemainingSecrets`, dans PostSetup.ps1 ou, après un report, dans Deferred.ps1) écrit « Secret encore
+présent : » et l'emplacement, jamais la valeur. Personne n'ouvre de session : Deferred.ps1, au démarrage, masque les mots de passe des
+copies gardées (`*SENSITIVE*DATA*DELETED*`, comme Windows) et ne laisse que les commandes de première session.
+`tests/EndToEnd/Find-Secrets.ps1` cherche un secret dans tout un Windows, sous toutes ses formes.
+
+### Suppression
 
 Avec `CleanupAnswerFiles` (défaut), les copies connues du fichier de réponses (qui peuvent contenir des mots de passe)
 sont supprimées : `Panther\unattend.xml`, `Panther\unattend-original.xml`, `Panther\Unattend\(auto)unattend.xml`,
@@ -347,6 +436,7 @@ Uniquement pour une cible `ImageTargetKind.Install` et s'il y a du travail. Iden
 | `postsetup.scripts` | suppression des dossiers `Custom`, `Secrets`, `UserHooks` précédents ; `WriteTextFileAction` des scripts non sensibles ; copie des scripts locaux | `Abort` |
 | `postsetup.secrets` (si fichiers sensibles) | dossier `Secrets` + `icacls … /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F` (`AllowFailure`), `WriteTextFileAction { Sensitive = true }`, copie des scripts locaux sensibles (`CopyAction { Sensitive = true }`) | `Abort` |
 | `postsetup.setupcomplete` | `PowerShellAction` qui renomme un SetupComplete.cmd étranger en `SetupComplete.oem.cmd` (celui de NTLike, reconnu à son marqueur, est simplement remplacé ; un `SetupComplete.oem.cmd` déjà présent devient `SetupComplete.oem.old.cmd` ; avertissement si le script semble appartenir à une séquence de tâches ConfigMgr ou redémarrer le poste), puis écriture de SetupComplete.cmd | `Abort` |
+| `postsetup.launch` | Le titre nomme le choix et ses mécanismes. `reg load HKLM\NTLIKE_SYSTEM …`, `ApplyRegistryAction` (anciens déclencheurs effacés, `Setup\FirstBoot`, service `NTLikeLaunch`) ; `reg unload` dans `Finally` | `Abort` |
 | `postsetup.registry` (Active Setup, RunOnce) | `reg load HKLM\NTLIKE_SOFTWARE …`, `ApplyRegistryAction` ; `reg unload` dans `Finally` | `Abort` |
 
 Chaque édition reçoit ses propres fichiers (le plan les écrit dans chaque image montée) ; les problèmes ne sont ajoutés
@@ -361,11 +451,13 @@ Espace de noms `Ntlike.Core.PostSetup`.
 | `PostSetupPlanner.Apply(PlanContext)` | Étapes de l'édition courante ; appelé par le `PlanBuilder` (après Domain et Deployment, avant Unattend). |
 | `PostSetupPlanner.Preview(PlanContext, bool includeSensitiveContent = false)` | **Aperçu sans effet** : fichiers générés, problèmes, lanceurs. `Target` peut être null (aperçu du preset seul : règles d'édition ignorées, `{mount}` laissé tel quel). Contenu sensible remplacé par `PostSetupGeneratedFile.MaskedContent` sauf demande explicite. |
 | `PostSetupPreview` | `Files` (`PostSetupGeneratedFile` : `PathInImage`, `Content`, `Encoding`, `Sensitive`, `Description`, `FileName`), `Issues`, `Launchers`, `ActiveSetupComponentId`. |
-| `PostSetupLaunchers` (drapeaux) | `SetupComplete`, `FirstLogonCommand`, `RunOnce`, `ActiveSetup`, `DeferredTask`. |
+| `PostSetupLaunchers` (drapeaux) | `SetupComplete`, `FirstLogonCommand`, `RunOnce`, `ActiveSetup`, `DeferredTask`, `PostOobe`, `PreOobe`, `Specialize`, `Startup`. |
+| `PostSetupTriggers` | `Label(launch)`, `For(launch)`, `Describe(launchers)` (les mêmes mots partout), `SpecializeCommandLine`, `StepId`. |
+| `PostSetupHook.Secrets` | Valeurs que le code d'un extrait contient entre apostrophes : le générateur les sort du code (`HookSecrets`). |
 | `PostSetupPlanner.CreateFirstLogonCommand()`, `FirstLogonCommandLine`, `FirstLogonLaunchCommand` | Commande contribuée au module Unattend (`UnattendCommand`, ordre 1000, ASCII, `cmd.exe /d /s /c "…"`) et commande `powershell.exe … -File FirstLogon.ps1` de la valeur RunOnce (REG_EXPAND_SZ, < 260 caractères). |
 | `PostSetupPlanner.DeferredMaxAttempts`, `AnswerFileCleanupGraceHours` | Constantes affichables (12 exécutions, 2 heures). |
 | `PostSetupPaths` | Noms et chemins (scripts, dossiers, tâche, valeur RunOnce, témoins, journaux). |
-| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-049`. |
+| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-051`. |
 | `Embedding.SoftwareDownloads.Find(context)`, `SoftwareDownload`, `SoftwareDownloader` | Logiciels à récupérer pendant la construction, et leur récupération. |
 | `ActiveSetupRegistration` | `Namespace`, `ComponentId(presetName)`, `VersionFor(timestamp)`, `DisplayName(presetName)`, `StubPath()`, `Operations(softwareMountRoot, presetName, timestamp)`. |
 | `SoftwareCatalog`, `SoftwareCatalogEntry`, `SoftwareInstallMethod` | Catalogue pour « Ajouter un logiciel » : `Entries`, `Find(id)`, `entry.Supports(method)`, `CreateItem(id, method, source)`. |
@@ -400,6 +492,7 @@ manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement :
   (`https://community.chocolatey.org/install.ps1`).
 - `SoftwareItem` et `ScriptItem` : `SecretArguments`, `WorkingDirectory`, `Conditions`, `RestartAfter`, `RegistryView` ;
   `SoftwareItem` : `Detection`, `Embed` ; `PostSetupOptions.MaximumRestarts` (10) ; `SoftwareKind.Registry` et `ScriptKind.Registry`.
+- `PostSetupOptions.Launch` (`automatic`).
 - Documentation XML complétée sur des membres existants (aucun renommage, retrait ni changement de type).
 
 ## 8. Codes `NTL-POST-NNN`
@@ -438,7 +531,7 @@ manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement :
 | 030 | Erreur | Version de paquet invalide |
 | 031 | Avertissement | Délai illimité |
 | 032 | Information | Suppression des fichiers de réponses après la première ouverture de session |
-| 033 | Information | SetupComplete.cmd ignoré avec une clé du canal OEM (éditions clientes hors Enterprise) |
+| 033 | Avertissement | `launch` = `setupComplete` : SetupComplete.cmd ignoré avec une clé OEM (éditions clientes hors Enterprise) |
 | 034 | Avertissement | Extrait contribué vide (ignoré) |
 | 035 | Erreur ou avertissement | Adresse du script Chocolatey inutilisable (erreur) ; adresse http (avertissement) |
 | 036 | Avertissement | winget indisponible sur cette build |
@@ -455,6 +548,8 @@ manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement :
 | 047 | Avertissement | Arguments secrets d'un gestionnaire de paquets (son propre journal) |
 | 048 | Avertissement | Options winget sans effet avec `embed` |
 | 049 | Avertissement | Commandes de première session du fichier de réponses qu'un redémarrage de la phase peut couper |
+| 050 | Avertissement | Lancement avant l'OOBE d'éléments qui ont besoin du réseau |
+| 051 | Avertissement | Lancement à la première session : un poste sans session ouverte n'est pas configuré |
 
 Un message tient en une phrase de 120 caractères au plus, sous la forme `« Nom » : phrase.` ; l'explication est dans `Detail`.
 
@@ -493,8 +588,8 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - **winget.exe en SYSTEM** n'est pas pris en charge par Microsoft ; la méthode par `WindowsApps` (choix par défaut) peut
   cesser de fonctionner. Le module `Microsoft.WinGet.Client` (`WingetUseClientModule`) demande l'accès à PSGallery.
   App Installer n'est enregistré qu'à la première ouverture de session sur certaines images : d'où le report.
-- **SetupComplete.cmd n'est pas exécuté** avec une clé du canal OEM sur les éditions clientes hors Enterprise ; le cas
-  d'une clé OEM du microprogramme (MSDM) sans clé dans le fichier de réponses n'est pas vérifié. ConfigMgr interdit un
+- **Déclencheurs de la phase système** : `FirstBoot\PostOobe`, le service et la tâche n'ont pas encore été vus sur un vrai Windows, ni après
+  `sysprep /generalize` ; seule l'attente et l'exclusivité sont essayées, avec des doublures. ConfigMgr interdit un
   SetupComplete.cmd personnalisé ; une mise à niveau sur place utilise `/PostOOBE`, que ce module ne gère pas. Que
   SetupComplete.cmd s'exécute avant l'écran de connexion n'est établi que pour Windows 10.
 - **FirstLogonCommands** : Windows ne garantit ni leur ordre par rapport à la valeur RunOnce, ni leur exécution si l'ordinateur
@@ -504,7 +599,7 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   scripts courts.
 - **Suppression des fichiers de réponses** : sans FirstLogonCommands ni AutoLogon, elle a lieu dans SetupComplete ; que
   les éléments de première ouverture de session fonctionnent encore n'a pas été vérifié sur chaque build. Avec eux, les
-  copies restent sur le disque jusqu'à la fin de la phase FirstLogon (jusqu'à la première ouverture de session et une heure de plus
+  copies, sans leurs mots de passe, restent sur le disque jusqu'à la fin de la phase FirstLogon (jusqu'à la première ouverture de session et une heure de plus
   sans cette phase, au plus 2 heures de plus si FirstLogon.ps1 n'a pas terminé).
 - **Image de référence capturée** (Sysprep puis FOG) : les logiciels et les réglages installés sur la machine de référence
   sont dans l'image, mais aucune phase de post-installation ne se répète sur les postes déployés (jonction, nom
@@ -547,6 +642,9 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   journaux, transcription et console, échec bloquant, nettoyage ; redémarrage remplacé par une simulation).
 - `PostSetupExecutionTests` : scripts générés exécutés avec de faux installateurs : succès, échec, délai, redémarrages au milieu, limite,
   redémarrage brutal, conditions, détection, .reg, secrets absents de tous les fichiers restants.
+- `PostSetupLaunchTests` : ce que chaque choix écrit, attente de la fin de l'installation, exclusivité des déclencheurs, tableau des coupures.
+- `PostSetupSecretsTests` : extraits sans secret dans leur code, copies du fichier de réponses, mot de passe de l'ouverture automatique, contrôle
+  final. `EndToEnd/FindSecretsTests` : l'outil de recherche sur un faux Windows.
 - `PostSetupLibraryTests` : fonctions de la bibliothèque avec doublures (classement des codes winget, version imposée,
   paramètres du module, suppression différée des fichiers de réponses).
 - `PostSetupIntegrationTests` : plan complet (`PlanBuilder`) avec jonction après l'installation, agent FOG, logiciels,
@@ -568,8 +666,7 @@ dossiers temporaires.
   session, plutôt qu'à FirstLogon.ps1 (dont l'élévation n'est pas garantie).
 - **GUID Active Setup dérivé du preset** (UUID v5) : stable, sans état à conserver.
 - **Catalogue limité aux faits vérifiés** : une recette d'installateur n'est donnée que si elle est confirmée.
-- **Pas de GVLK d'office pour une édition cliente** : la clé générique contournerait la règle des clés OEM (`NTL-POST-033`),
-  mais remplacerait l'activation OEM ou numérique du poste par une activation KMS. NTLike prévient et laisse le choix ; seul
+- **Pas de GVLK d'office pour une édition cliente** : la clé générique ferait exécuter SetupComplete.cmd, mais remplacerait l'activation OEM ou numérique du poste par une activation KMS. NTLike prévient et laisse le choix ; seul
   Windows Server en reçoit une (module Unattend, `AutoProductKey`).
 - **App Installer n'est jamais réparé** (`Repair-WinGetPackageManager -AllUsers`, non vérifié sous SYSTEM pendant
   SetupComplete) : un paquet winget qui échoue parce qu'App Installer n'est pas prêt est reporté.

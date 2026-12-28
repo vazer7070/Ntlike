@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
 
@@ -50,6 +51,8 @@ internal static partial class PostSetupText
     public static IReadOnlyList<string> PhaseLabels { get; } = Phases.Select(p => p.Label).ToList();
 
     public static IReadOnlyList<string> StageLabels { get; } = Stages.Select(s => s.Label).ToList();
+
+    public static IReadOnlyList<Choice<PostSetupLaunch>> Launches { get; } = Choices.ForEnum<PostSetupLaunch>(PostSetupTriggers.Label);
 
     public static IReadOnlyList<Choice<RestartBehavior>> Restarts { get; } = Choices.ForEnum<RestartBehavior>(r => r switch
     {

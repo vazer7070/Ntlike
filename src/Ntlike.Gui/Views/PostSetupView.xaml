@@ -1,6 +1,7 @@
 <UserControl x:Class="Ntlike.Gui.Views.PostSetupView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup">
   <TabControl SelectedIndex="{Binding SelectedTab}">
     <TabItem Header="Scripts">
@@ -29,7 +30,12 @@
             <ColumnDefinition Width="*" MaxWidth="640" />
           </Grid.ColumnDefinitions>
           <StackPanel>
-            <CheckBox Content="Attendre le réseau" Margin="0,4" IsChecked="{Binding WaitForNetwork}"
+            <TextBlock Text="Lancement" Style="{StaticResource LabelText}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding Launches}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Launch}"
+                      infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Lancement"
+                      ToolTip="SetupComplete.cmd seul est ignoré par Windows avec une clé OEM, sauf éditions Entreprise et Server" />
+            <post:FieldIssueLine DataContext="{Binding LaunchIssue}" />
+            <CheckBox Content="Attendre le réseau" Margin="0,14,0,4" IsChecked="{Binding WaitForNetwork}"
                       ToolTip="Avant les éléments téléchargés : winget, Chocolatey, adresses" />
             <post:TextFieldView DataContext="{Binding NetworkTimeout}" />
             <CheckBox Content="Redémarrer à la fin" Margin="0,14,0,4" IsChecked="{Binding RebootWhenDone}" />
@@ -69,6 +75,8 @@
         <DockPanel Grid.Column="2">
           <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewError}" Style="{StaticResource ErrorText}" Margin="0,0,0,8"
                      Visibility="{Binding PreviewError, Converter={StaticResource NullToVisibility}}" />
+          <TextBlock DockPanel.Dock="Top" Text="{Binding PreviewLaunch}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                     Visibility="{Binding PreviewLaunch, Converter={StaticResource NullToVisibility}}" />
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding SelectedFile, Converter={StaticResource NullToVisibility}}">
             <Button DockPanel.Dock="Right" Content="Copier" Margin="8,0,0,0" Command="{Binding CopyFileCommand}" />
             <TextBlock Text="{Binding SelectedFile.Details}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />

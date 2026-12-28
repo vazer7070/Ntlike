@@ -377,6 +377,42 @@ public class PostSetupLaunchTests
         Assert.True(File.Exists(sandbox.Payload("State", "PostSetup.done")));
     }
 
+    /// <summary>Coupure pendant la première session : elle reprend, rien n'est refait, et l'ouverture automatique se referme.</summary>
+    [Fact]
+    public void PowerCut_DuringTheFirstSessionResumesAndClosesTheAutomaticLogon()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.Automatic);
+        preset.PostSetup.Software[0].Phase = PostSetupPhase.FirstLogon;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Deux", Phase = PostSetupPhase.FirstLogon, Content = Record.Replace("(Split-Path -Leaf $PSCommandPath)", "'deux'", StringComparison.Ordinal) });
+        using var sandbox = Create(preset, doubles: Cut + """
+            function Test-NtlikeElevated { return $true }
+            function Get-NtlikeCurrentUser { return 'PC-01\Testeur' }
+            $save = ${function:Save-NtlikeProgress}
+            function Save-NtlikeProgress { param([int]$Running = 0, [int]$Tries = 1) & $save -Running $Running -Tries $Tries; if ($script:NtlikeDoneSteps.Count -eq 1) { Cut 'x' } }
+            """);
+        foreach (var (name, value) in new[] { ("AutoAdminLogon", "1"), ("DefaultUserName", "Testeur"), ("DefaultPassword", "mot de passe"), ("AutoLogonCount", "0") })
+        {
+            sandbox.SetWinlogon(name, value);
+        }
+
+        File.WriteAllText(Path.Combine(sandbox.Root, "lsa-DefaultPassword"), "x");
+
+        Assert.Equal(99, sandbox.Run(PostSetupPaths.FirstLogonScriptName).ExitCode);
+        Assert.Equal("1", sandbox.Winlogon("AutoAdminLogon"));
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true).ExitCode);
+        sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true);
+
+        Assert.Equal(["un.ps1", "deux"], Calls(sandbox));
+        Assert.Null(sandbox.Winlogon("DefaultPassword"));
+        Assert.False(File.Exists(Path.Combine(sandbox.Root, "lsa-DefaultPassword")));
+        Assert.NotEqual("1", sandbox.Winlogon("AutoAdminLogon"));
+    }
+
     /// <summary>
     /// Avant l'OOBE : un redémarrage demandé attend la fin de l'installation, sauf si Windows a redémarré entre-temps. La phase
     /// reprend ensuite, et le poste ne redémarre qu'une fois par demande.

@@ -137,6 +137,7 @@ public class PostSetupViewModelTests
         var page = await host.OpenAsync<PostSetupViewModel>();
         var options = host.Preset.PostSetup;
 
+        page.Launch = PostSetupLaunch.AfterOobe;
         page.WaitForNetwork = false;
         page.NetworkTimeout.Text = "60";
         page.RebootWhenDone = true;
@@ -148,6 +149,7 @@ public class PostSetupViewModelTests
         page.MaximumRestarts.Text = "3";
         await page.Check;
 
+        Assert.Equal(PostSetupLaunch.AfterOobe, options.Launch);
         Assert.False(options.WaitForNetwork);
         Assert.Equal(60, options.NetworkTimeoutSeconds);
         Assert.True(options.RebootWhenDone);
@@ -165,6 +167,7 @@ public class PostSetupViewModelTests
         Assert.NotNull(page.NetworkTimeout.Issue);
 
         host.Session.LoadPreset(new Preset(), null);
+        Assert.Equal(PostSetupLaunch.Automatic, page.Launch);
         Assert.True(page.WaitForNetwork);
         Assert.Equal("300", page.NetworkTimeout.Text);
         Assert.Null(page.NetworkTimeout.Issue);
@@ -186,9 +189,35 @@ public class PostSetupViewModelTests
         page.CopyFileCommand.Execute(null);
         Assert.Contains("marqueur-unique", host.Host.Clipboard.Text);
 
+        Assert.Equal(@"Lancement — Automatique (SetupComplete.cmd, FirstBoot\PostOobe, tâche au démarrage)", page.PreviewLaunch);
+
+        page.Launch = PostSetupLaunch.FirstLogon;
+        await page.Preview;
+        Assert.Equal("Lancement — Première session (tâche au démarrage)", page.PreviewLaunch);
+        Assert.DoesNotContain(page.Files, f => f.Name == "SetupComplete.cmd");
+
         page.List.RemoveCommand.Execute(null);
         await page.Preview;
         Assert.DoesNotContain(page.Files, f => f.Content.Contains("marqueur-unique", StringComparison.Ordinal));
+        Assert.Null(page.PreviewLaunch);
+    });
+
+    [Fact]
+    public void LaunchShowsItsOwnIssue() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(new ScriptItem { Name = "Réglages", Content = "'x'", RestartAfter = RestartBehavior.Always }));
+        var page = await host.OpenAsync<PostSetupViewModel>();
+        await page.Check;
+        Assert.Null(page.LaunchIssue);
+        Assert.Equal(["Automatique", "SetupComplete.cmd", "Après l'OOBE", "Avant l'OOBE", "Première session"], page.Launches.Select(l => l.Label));
+
+        page.Launch = PostSetupLaunch.BeforeOobe;
+        await page.Check;
+        Assert.NotNull(page.LaunchIssue);
+
+        page.Launch = PostSetupLaunch.AfterOobe;
+        await page.Check;
+        Assert.Null(page.LaunchIssue);
     });
 
     private static Preset CreatePreset(params ScriptItem[] items)
