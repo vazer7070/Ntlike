@@ -93,6 +93,8 @@ public sealed class FogCaptureTests
 
     [Theory]
     [InlineData("Probe", "", "External", 0, "Commutateur : FOG")]
+    [InlineData("Probe", "", "External", 0, "MAC : 00155D")]
+    [InlineData("Probe", "Autre", "External", 1, "MAC : 00155D")]
     [InlineData("Probe", "Autre", "External", 1, "Commutateur virtuel « Autre » introuvable.")]
     [InlineData("Check", "", "External", 0, "Commutateur : FOG")]
     [InlineData("Check", "FOG", "Internal", 0, "AVERTISSEMENT : « FOG » n'est pas externe : la machine n'atteindra que ce qui est sur ce commutateur.")]
@@ -139,6 +141,83 @@ public sealed class FogCaptureTests
         Assert.DoesNotContain("DEMARRAGE VM", result.Output);
     }
 
+    /// <summary>L'API de FOG capture dans une image protégée sans rien dire : seule son interface web refuse.</summary>
+    [Fact]
+    public async Task Protected_image_is_refused_before_the_build_and_before_any_write()
+    {
+        var server = Server([4], existingHost: true, image: """{"id":7,"name":"Poste NTLike","osID":10,"protected":1}""");
+        var context = new HostedContext(server);
+
+        await Action().CheckAsync(context, default);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(context, default));
+
+        Assert.Equal("L'image FOG « Poste NTLike » est protégée contre l'écrasement.", error.Message);
+        Assert.Contains(error.Message, context.Problems);
+        Assert.DoesNotContain("Start", context.Verbs);
+        Assert.DoesNotContain(server.Requests, r => r.Method != HttpMethod.Get && r.Body != "[]");
+    }
+
+    /// <summary>FOG capture dans le groupe principal de l'image, et met d'abord une nouvelle image dans son groupe par défaut.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Image_is_captured_in_the_chosen_storage_group(bool known)
+    {
+        var groups = new SortedDictionary<int, bool>();
+        if (known)
+        {
+            groups[1] = true;
+        }
+
+        string? atTask = null;
+        string Rows() => string.Join(',', groups.Select(g => $$"""{"id":{{70 + g.Key}},"imageID":7,"storagegroupID":{{g.Key}},"primary":{{(g.Value ? "true" : "false")}}}"""));
+        const string Poste = """{"id":7,"name":"Poste NTLike","osID":10}""";
+        var server = Groups(new FakeFogServer(), """{"id":2,"storagegroupID":3,"isMaster":"1","isEnabled":"1","path":"/images"}""")
+            .On(HttpMethod.Get, "imageassociation", _ => FakeFogServer.Json($$"""{"data":[{{Rows()}}]}"""))
+            .On(HttpMethod.Post, "image", r =>
+            {
+                Assert.Contains("\"storagegroups\":[3]", r.Body);
+                (groups[1], groups[3]) = (true, false);
+                return FakeFogServer.Json(Poste);
+            })
+            .OnJson(HttpMethod.Put, "image/7", Poste)
+            .On(HttpMethod.Put, "image/join", _ =>
+            {
+                groups[3] = false;
+                return new HttpResponseMessage(System.Net.HttpStatusCode.Accepted);
+            })
+            .On(HttpMethod.Post, "host/5/task", _ =>
+            {
+                atTask = Rows();
+                return FakeFogServer.Json("""{"tasks":[{"id":9}]}""");
+            });
+        foreach (var group in new[] { 1, 3 })
+        {
+            server.On(HttpMethod.Put, $"imageassociation/{70 + group}", r =>
+            {
+                groups[group] = JsonDocument.Parse(r.Body!).RootElement.GetProperty("primary").GetInt32() == 1;
+                return FakeFogServer.Json("{}");
+            });
+        }
+
+        Server([4], image: known ? Poste : null, server: server);
+        var action = Action(p => p.Deployment.Fog.StorageGroupId = 3);
+        await action.RunAsync(new HostedContext(server), default);
+
+        Assert.Equal("""{"id":71,"imageID":7,"storagegroupID":1,"primary":false},{"id":73,"imageID":7,"storagegroupID":3,"primary":true}""", atTask);
+    }
+
+    [Fact]
+    public async Task Check_reports_a_storage_group_without_node()
+    {
+        var server = Server([4], server: Groups(new FakeFogServer(), """{"id":1,"storagegroupID":1,"isMaster":"1","isEnabled":"1","path":"/images"}"""));
+        var context = new HostedContext(server);
+
+        await Action(p => p.Deployment.Fog.StorageGroupId = 3).CheckAsync(context, default);
+
+        Assert.Equal(["Aucun nœud de stockage actif dans le groupe n° 3 : les postes ne trouveront pas l'image."], context.Problems);
+    }
+
     [Fact]
     public async Task Capture_creates_what_is_missing_and_cleans_up()
     {
@@ -173,10 +252,14 @@ public sealed class FogCaptureTests
         Assert.Single(server.To(HttpMethod.Delete, "host/5"));
     }
 
-    [Fact]
-    public async Task Interrupted_capture_is_resumed_with_its_host()
+    /// <summary>FOG ajoute « - hôte date » au nom de la tâche ; la capture interrompue pouvait viser une autre image.</summary>
+    [Theory]
+    [InlineData("Poste NTLike")]
+    [InlineData("Autre image")]
+    public async Task Interrupted_capture_is_resumed_with_its_host(string image)
     {
-        var server = Server(taskStates: [4], existingHost: true, active: """{"data":[{"id":8,"hostID":5,"typeID":2,"name":"Capture NTLike : Poste NTLike"}]}""").OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
+        var active = $$"""{"data":[{"id":8,"hostID":5,"typeID":2,"stateID":1,"imageID":7,"name":"Capture NTLike : {{image}} - NTLIKE-CAPTURE 2026-12-28 09:00:00"}]}""";
+        var server = Server(taskStates: [4], existingHost: true, active: active).OnJson(HttpMethod.Post, "image", """{"id":7,"name":"Poste NTLike"}""");
         await Action().RunAsync(new HostedContext(server), default);
 
         Assert.Empty(server.To(HttpMethod.Post, "host"));
@@ -227,10 +310,13 @@ public sealed class FogCaptureTests
         Assert.All(server.Requests, r => Assert.Equal(HttpMethod.Get, r.Method));
     }
 
-    [Fact]
-    public async Task Capture_leaves_a_different_task_in_place()
+    [Theory]
+    [InlineData("""{"id":8,"hostID":5,"typeID":1,"name":"Capture NTLike : Poste NTLike - NTLIKE-CAPTURE 2026-12-28 09:00:00"}""")]
+    [InlineData("""{"id":8,"hostID":5,"typeID":2,"name":"Capture - NTLIKE-CAPTURE 2026-12-28 09:00:00"}""")]
+    [InlineData("""{"id":8,"hostID":5,"typeID":2,"name":"Capture NTLike : A - NTLIKE-CAPTURE 2026-12-28 09:00:00"},{"id":9,"hostID":5,"typeID":2,"name":"Capture NTLike : B - NTLIKE-CAPTURE 2026-12-28 09:00:00"}""")]
+    public async Task Capture_leaves_a_different_task_in_place(string tasks)
     {
-        var server = Server([4], existingHost: true, active: """{"data":[{"id":8,"hostID":5,"typeID":1,"name":"Déploiement"}]}""");
+        var server = Server([4], existingHost: true, active: $$"""{"data":[{{tasks}}]}""");
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Action().RunAsync(new HostedContext(server), default));
 
@@ -284,8 +370,6 @@ public sealed class FogCaptureTests
     public async Task Check_reports_hyper_v_the_host_name_and_the_rights_together()
     {
         var server = Server(taskStates: [4], hosts: """{"data":[{"id":3,"name":"NTLIKE-CAPTURE","description":"poste de Léa"}],"_links":{}}""")
-            .OnJson(HttpMethod.Get, "system/info", """{"version":"1.8.1"}""")
-            .OnJson(HttpMethod.Get, "whoami", "{}")
             .On(HttpMethod.Post, "image", _ => FakeFogServer.Problem(System.Net.HttpStatusCode.Forbidden, "auth.forbidden", "Forbidden"))
             .On(HttpMethod.Post, "host", _ => FakeFogServer.Problem(System.Net.HttpStatusCode.BadRequest, "request.body_not_object", "Bad Request"));
         var context = new HostedContext(server) { Probe = new ProcessResult(1, "", "Hyper-V est absent : activez-le dans les fonctionnalités de Windows.\r\nAt C:\\x.ps1:1", TimeSpan.Zero) };
@@ -301,6 +385,26 @@ public sealed class FogCaptureTests
             context.Problems);
         Assert.All(server.Requests.Where(r => r.Method != HttpMethod.Get), r => Assert.Equal("[]", r.Body));
         Assert.Empty(((InMemoryFileSystem)context.Files).Files);
+    }
+
+    /// <summary>L'adresse de la machine se calcule avant sa création : un hôte laissé par un autre ordinateur est signalé avant la construction.</summary>
+    [Theory]
+    [InlineData(false, false, "L'hôte FOG « NTLIKE-CAPTURE » existe déjà : changez le nom de la machine de capture.")]
+    [InlineData(true, true, "Une autre tâche est active sur « NTLIKE-CAPTURE ». La capture ne l’annule pas.")]
+    [InlineData(true, false, null)]
+    public async Task Check_reports_what_would_stop_the_capture_after_the_build(bool sameAddress, bool busy, string? expected)
+    {
+        var server = Server(
+            [4],
+            existingHost: sameAddress,
+            hosts: """{"data":[{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike"}]}""",
+            active: busy ? """{"data":[{"id":8,"hostID":5,"typeID":1,"name":"Déploiement - NTLIKE-CAPTURE 2026-12-28 09:00:00"}]}""" : null);
+        var context = new HostedContext(server);
+
+        await Action().CheckAsync(context, default);
+
+        Assert.Equal(expected is null ? [] : [expected], context.Problems);
+        Assert.All(server.Requests.Where(r => r.Method != HttpMethod.Get), r => Assert.Equal("[]", r.Body));
     }
 
     [LiveFogFact]
@@ -345,6 +449,97 @@ public sealed class FogCaptureTests
         }
     }
 
+    /// <summary>Capture tuée puis reprise pour une autre image, groupe de stockage et image protégée, sur un vrai serveur.</summary>
+    [LiveFogFact]
+    public async Task Real_server_resumes_a_killed_capture_in_the_chosen_group_and_keeps_a_protected_image()
+    {
+        static string Variable(string name) => Environment.GetEnvironmentVariable("NTLIKE_FOG_" + name)!;
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var group = 0;
+        FogCaptureAction Capture(string image, string? host = null) => Action(p =>
+        {
+            var fog = p.Deployment.Fog;
+            fog.ServerUrl = Variable("URL");
+            fog.ApiToken = SecretValue.FromPlain(Variable("TOKEN"));
+            fog.CaFingerprint = Variable("CA_FINGERPRINT");
+            fog.ImageName = $"nd-{image}-{suffix}";
+            fog.StorageGroupId = group;
+            fog.Capture.HostName = host ?? "nd-" + suffix;
+        });
+        using var client = await FogApiClient.CreateAsync(FogApiClientOptions.FromPreset(Capture("a").Fog));
+        async Task<int> CreateAsync(string fogClass, System.Text.Json.Nodes.JsonObject body) => (await client.SendAsync(HttpMethod.Post, fogClass, body: body))!.Value.GetProperty("id").GetInt32();
+        group = await CreateAsync("storagegroup", new() { ["name"] = "nd-groupe-" + suffix });
+        var node = await CreateAsync("storagenode", new()
+        {
+            ["name"] = "nd-noeud-" + suffix, ["storagegroupID"] = group, ["isMaster"] = "1", ["isEnabled"] = "1", ["ip"] = "127.8." + (group % 250) + ".9", ["path"] = "/images",
+            ["ftppath"] = "/images", ["user"] = "nd", ["pass"] = "nd", ["interface"] = "lo", ["maxClients"] = 10,
+        });
+        var address = "02155D" + suffix[..6];
+        var tasks = new List<FogTask>();
+        var host = 0;
+        HostedContext Machine() => new(null)
+        {
+            Address = address,
+            Probe = FakeProcessRunner.Ok("MAC : " + address),
+            OnStart = async () =>
+            {
+                host = (await client.FindHostByNameAsync("nd-" + suffix))!.Id!.Value;
+                tasks.Add(Assert.Single(await client.ListActiveTasksAsync(), t => t.HostId == host));
+                await client.CancelTaskAsync(tasks[^1].Id!.Value);
+            },
+        };
+        try
+        {
+            // Nouvelle image, puis la même déjà connue. L'hôte est ensuite recréé avec sa tâche, comme après une coupure.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Capture("a").RunAsync(Machine(), default));
+            var image = (await client.FindImageByNameAsync("nd-a-" + suffix))!.Id!.Value;
+            host = (await client.RegisterHostAsync(new FogHostRegistration
+            {
+                Name = "nd-" + suffix, Macs = [FogMacAddress.Normalize(address)], Description = FogCaptureAction.HostDescription, ImageId = image,
+            })).Id!.Value;
+            var left = await client.CreateCaptureTaskAsync(host, "Capture NTLike : nd-a-" + suffix, shutdown: true, wol: false);
+            var context = Machine();
+            await Capture("b").CheckAsync(context, default);
+            Assert.Empty(context.Problems);
+            Assert.Contains("annulée", (await Assert.ThrowsAsync<InvalidOperationException>(() => Capture("b").RunAsync(context, default))).Message);
+            Assert.DoesNotContain(await client.ListActiveTasksAsync(), t => t.Id == left);
+            Assert.Equal([group, group], tasks.Select(t => t.StorageGroupId));
+            Assert.Equal([node, node], tasks.Select(t => t.StorageNodeId));
+
+            // Un autre ordinateur a laissé son hôte : le contrôle préalable le dit.
+            host = (await client.RegisterHostAsync(new FogHostRegistration { Name = "nd-" + suffix, Macs = ["02:15:5d:00:00:01"], Description = FogCaptureAction.HostDescription })).Id!.Value;
+            context = Machine();
+            await Capture("a").CheckAsync(context, default);
+            Assert.Contains("existe déjà", Assert.Single(context.Problems));
+
+            await client.UpdateImageAsync(image, new FogImageDefinition { Protected = true });
+            context = Machine();
+            await Capture("a", "nd2-" + suffix).CheckAsync(context, default);
+            Assert.Contains("protégée", Assert.Single(context.Problems));
+            Assert.Contains("protégée", (await Assert.ThrowsAsync<InvalidOperationException>(() => Capture("a", "nd2-" + suffix).RunAsync(context, default))).Message);
+            Assert.Null(await client.FindHostByNameAsync("nd2-" + suffix));
+        }
+        finally
+        {
+            if (await client.FindHostByNameAsync("nd-" + suffix) is { Id: { } left })
+            {
+                await client.DeleteHostAsync(left);
+            }
+
+            foreach (var name in new[] { "nd-a-", "nd-b-" })
+            {
+                if (await client.FindImageByNameAsync(name + suffix) is { Id: { } image })
+                {
+                    await client.UpdateImageAsync(image, new FogImageDefinition { Protected = false });
+                    await client.DeleteImageAsync(image);
+                }
+            }
+
+            await client.DeleteAsync("storagenode", node);
+            await client.DeleteAsync("storagegroup", group);
+        }
+    }
+
     private static PwshResult Machine(string action, string virtualSwitch, string switchType, string notes)
     {
         var context = Deploy.Global(Preset(p => p.Deployment.Fog.Capture.VirtualSwitch = virtualSwitch));
@@ -375,17 +570,23 @@ public sealed class FogCaptureTests
         }
     }
 
-    private static FogCaptureAction Action() => FogCapturePlanner.CreateAction(Deploy.Global(Preset()));
+    private static FogCaptureAction Action(Action<Preset>? configure = null) => FogCapturePlanner.CreateAction(Deploy.Global(Preset(configure)));
 
-    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null, string? hostDetail = null, string? associations = null, string? active = null, Func<string>? currentHost = null)
+    private static FakeFogServer Groups(FakeFogServer server, string node) => server
+        .OnJson(HttpMethod.Get, "storagegroup", """{"data":[{"id":1,"name":"default"},{"id":3,"name":"site B"}]}""")
+        .OnJson(HttpMethod.Get, "storagenode", $$"""{"data":[{{node}}]}""");
+
+    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null, string? hostDetail = null, string? associations = null, string? active = null, Func<string>? currentHost = null, string? image = null, FakeFogServer? server = null)
     {
-        const string Host = """{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike","imageID":7}""";
+        const string Host = """{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike","imageID":7,"pending":false,"primac":"00:15:5d:aa:bb:cc","macs":["00:15:5d:aa:bb:cc"]}""";
         const string Empty = """{"data":[],"_links":{}}""";
         var polls = taskStates.Select(s => (Func<HttpResponseMessage>)(() => FakeFogServer.Json($$"""{"id":9,"stateID":{{s}},"pct":42,"hostID":5}"""))).ToArray();
-        return new FakeFogServer()
-            .OnJson(HttpMethod.Get, "image", Empty)
+        return (server ?? new FakeFogServer())
+            .OnJson(HttpMethod.Get, "system/info", """{"version":"1.8.1"}""")
+            .OnJson(HttpMethod.Get, "whoami", "{}")
+            .OnJson(HttpMethod.Get, "image", image is null ? Empty : $$"""{"data":[{{image}}]}""")
             .OnJson(HttpMethod.Get, "image/7", """{"id":7,"name":"Poste NTLike","isEnabled":1}""")
-            .OnJson(HttpMethod.Get, "macaddressassociation", associations ?? (existingHost ? """{"data":[{"id":1,"hostID":5,"mac":"00:15:5d:aa:bb:cc"}],"_links":{}}""" : Empty))
+            .OnJson(HttpMethod.Get, "macaddressassociation", associations ?? (existingHost ? """{"data":[{"id":1,"hostID":5,"mac":"00:15:5d:aa:bb:cc","pending":false,"primary":true,"clientIgnore":false,"imageIgnore":false}],"_links":{}}""" : Empty))
             .OnJson(HttpMethod.Get, "host", hosts ?? Empty)
             .On(HttpMethod.Get, "host/5", _ => FakeFogServer.Json(currentHost?.Invoke() ?? hostDetail ?? Host))
             .OnJson(HttpMethod.Put, "host/5", Host)
@@ -418,7 +619,7 @@ public sealed class FogCaptureTests
 
         public Func<Task>? OnStart { get; set; }
 
-        public ProcessResult Probe { get; init; } = FakeProcessRunner.Ok();
+        public ProcessResult Probe { get; init; } = FakeProcessRunner.Ok("Commutateur : ABCDEF012345\r\nMAC : " + Mac + "\r\n");
 
         public List<string> Problems { get; } = [];
 

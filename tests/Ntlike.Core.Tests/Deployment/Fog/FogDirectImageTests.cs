@@ -136,10 +136,8 @@ public sealed class FogDirectImageTests : IDisposable
 
         await action.RunAsync(context, default);
 
-        var association = Assert.Single(server.All("imageassociation"));
-        Assert.Equal(Text(server.Named("image", "Postes Linux"), "id"), Text(association, "imageID"));
-        Assert.Equal("2", Text(association, "storagegroupID"));
-        Assert.Equal("1", Text(association, "primary"));
+        Assert.All(server.All("imageassociation"), a => Assert.Equal(Text(server.Named("image", "Postes Linux"), "id"), Text(a, "imageID")));
+        Assert.Equal(["1:0", "2:1"], server.All("imageassociation").Select(a => a["storagegroupID"] + ":" + a["primary"]).Order(StringComparer.Ordinal));
         Assert.Contains("Image « Postes Linux » prête à déployer.", context.Messages);
     }
 

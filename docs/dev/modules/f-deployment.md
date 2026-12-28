@@ -188,8 +188,9 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
 `GenerateCaptureKit` (par défaut). `prepare-capture.ps1` (Windows PowerShell 5.1) :
 
 1. vérifications : droits d'administrateur, compte (voir ci-dessous), BitLocker, fichier de réponses ;
-2. avec `-CreateCaptureTask` : hôte retrouvé par son adresse MAC, image associée ou créée d'après `fog-image.json`,
-   aucune tâche active, puis création de la tâche de capture (type 2). Le jeton d'API est demandé (ou lu dans la
+2. avec `-CreateCaptureTask` : hôte retrouvé par ses adresses MAC (entre plusieurs, celui dont la MAC principale est là, comme
+   `getHostByMacAddresses` de FOG ; MAC principale absente : confirmation, ou `-Force`), image associée ou créée d'après
+   `fog-image.json`, aucune tâche active, puis création de la tâche de capture (type 2). Le jeton d'API est demandé (ou lu dans la
    variable d'environnement `NTLIKE_FOG_TOKEN`) et n'est jamais écrit sur disque. Un certificat que Windows ne reconnaît
    pas est contrôlé d'après l'autorité de FOG : `fog-ca.crt` (copie de `CaCertificatePath`) ou celle que le serveur publie,
    comparée à `-CaFingerprint` (`CaFingerprint` par défaut). La racine et le nom du serveur doivent correspondre ; rien
@@ -345,7 +346,7 @@ Avant la construction, `CheckAsync` signale tout ce qui empêcherait la suite :
 | Publication | Connexion, certificat, compte ; ce que l'aperçu refuse déjà ; droits d'écriture nécessaires aux différences trouvées ; session web si elle sert ; groupe de stockage ; place des nœuds (avertissement). |
 | Pilotes par modèle | Clé SSH du serveur, compte, dossier inscriptible (sinon `sudo`), place contre la taille des dossiers locaux. |
 | Image sans machine | Image protégée ; nœud de stockage du groupe, et accès SSH qui y mène ; compte, dossier inscriptible, place pour ce qui reste à envoyer. |
-| Capture | Hyper-V, son service et son commutateur, nom de la machine ; connexion, compte, nom d'hôte et droits FOG. |
+| Capture | Hyper-V, son service et son commutateur, nom de la machine ; connexion, compte, image protégée, groupe de stockage, nom d'hôte et droits FOG. |
 
 `FogApiClient.HasRightAsync` lit un droit sans rien écrire : FOG contrôle la permission avant de lire le corps, et refuse ensuite
 celui qui n'est pas un objet.

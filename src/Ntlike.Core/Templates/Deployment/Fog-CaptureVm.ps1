@@ -61,6 +61,8 @@ function Test-NtlikeHyperV {
 & {
     switch ($Action) {
         'Probe' {
+            # L'adresse de la future machine permet de contrôler son hôte FOG avant la construction.
+            Write-Host ('MAC : {0}' -f (Get-NtlikeMac))
             # Message seul : PowerShell couperait une erreur à la largeur de la console.
             try { Test-NtlikeHyperV }
             catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }

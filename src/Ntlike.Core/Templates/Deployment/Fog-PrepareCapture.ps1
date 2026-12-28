@@ -9,6 +9,8 @@
 .PARAMETER CreateCaptureTask
     Crée la tâche de capture de cet ordinateur dans FOG (hôte retrouvé par son adresse MAC, image associée ou créée
     d'après fog-image.json, aucune tâche active).
+.PARAMETER Force
+    N'attend pas de confirmation si la MAC principale de l'hôte FOG n'est pas sur cet ordinateur.
 .PARAMETER FogServer
     URL de l'interface web FOG (ex. https://fog.exemple.local/fog).
 .PARAMETER ImageName
@@ -31,6 +33,7 @@
 [CmdletBinding()]
 param(
     [switch]$CreateCaptureTask,
+    [switch]$Force,
     [string]$FogServer = @@FOG_SERVER@@,
     [string]$ImageName = @@FOG_IMAGE@@,
     [switch]$AllowInsecureHttp = @@ALLOW_HTTP@@,
@@ -184,6 +187,43 @@ function Get-NtlikeFogList {
     throw ('Liste FOG incomplète pour ' + $Route + '. Vérifiez la pagination du serveur.')
 }
 
+function Confirm-NtlikeFogHost {
+    # L'hôte trouvé peut être celui d'un autre poste, qui a prêté sa station d'accueil.
+    param([Parameter(Mandatory = $true)][object]$FogHost)
+    Write-NtlikeStep ('La MAC principale de l''hôte FOG « {0} » ({1}) n''est pas sur cet ordinateur.' -f $FogHost.name, $FogHost.primac) -Level Warning
+    if ($Force) { return }
+    try { $answer = Read-Host ('Capturer cet ordinateur sous l''hôte « {0} » ? (o/N)' -f $FogHost.name) }
+    catch { throw 'Confirmation impossible dans cette console : relancez avec -Force.' }
+    if ($answer -notmatch '^\s*o(ui)?\s*$') { throw 'Capture abandonnée : rien n''a été modifié dans FOG.' }
+}
+
+function Set-NtlikeFogStorageGroup {
+    # FOG met toute nouvelle image dans son premier groupe, et capture dans le groupe principal de l'image.
+    param(
+        [Parameter(Mandatory = $true)][int]$ImageId,
+        [Parameter(Mandatory = $true)][int]$GroupId
+    )
+    $route = 'imageassociation?filter=' + [Uri]::EscapeDataString('imageID=' + $ImageId)
+    $refused = 'FOG ne confirme pas le groupe de stockage n° {0} comme groupe principal de l''image.' -f $GroupId
+    $rows = @(Get-NtlikeFogList -Route $route | Where-Object { [int]$_.imageID -eq $ImageId })
+    if (@($rows | Where-Object { [int]$_.storagegroupID -eq $GroupId }).Count -eq 0) {
+        Invoke-NtlikeFogApi -Method Put -Route 'image/join' -Body @{ ids = @($ImageId); storagegroups = @($GroupId) } | Out-Null
+        $rows = @(Get-NtlikeFogList -Route $route | Where-Object { [int]$_.imageID -eq $ImageId })
+    }
+
+    # Le nouveau groupe est confirmé avant que l'ancien ne perde son rôle.
+    foreach ($primary in @($true, $false)) {
+        foreach ($row in $rows) {
+            if (([int]$row.storagegroupID -eq $GroupId) -ne $primary -or (Test-NtlikeTrue $row.primary) -eq $primary) { continue }
+            Invoke-NtlikeFogApi -Method Put -Route ('imageassociation/' + [int]$row.id) -Body @{ primary = [int]$primary } | Out-Null
+        }
+        $rows = @(Get-NtlikeFogList -Route $route | Where-Object { [int]$_.imageID -eq $ImageId })
+        $main = @($rows | Where-Object { Test-NtlikeTrue $_.primary } | ForEach-Object { [int]$_.storagegroupID })
+        if ($main -notcontains $GroupId) { throw $refused }
+    }
+    if ($main.Count -ne 1) { throw $refused }
+}
+
 function New-NtlikeFogCaptureTask {
     if ([string]::IsNullOrWhiteSpace($FogServer)) { throw 'URL du serveur FOG manquante (paramètre -FogServer).' }
     $server = $FogServer.Trim().TrimEnd('/')
@@ -218,28 +258,31 @@ function New-NtlikeFogCaptureTask {
     try {
         # Contrôler toutes les cartes avant de modifier la fiche ou de créer une image.
         $macs = @(Get-NtlikeLocalMacs)
-        $matched = @()
-        $hostId = 0
+        $found = @()
         foreach ($mac in $macs) {
             if ($mac -notmatch '^[0-9a-f][02468ace](:[0-9a-f]{2}){5}$' -or $mac -eq '00:00:00:00:00:00') { continue }
             $route = 'macaddressassociation?filter=' + [Uri]::EscapeDataString('mac=' + $mac)
             foreach ($row in @(Get-NtlikeFogList -Route $route)) {
                 if (([string]$row.mac).Replace('-', ':') -ne $mac -or (Test-NtlikeTrue $row.pending) -or (Test-NtlikeTrue $row.imageIgnore)) { continue }
                 if ([int]$row.hostID -le 0) { throw ('Adresse MAC sans hôte FOG valide, ' + $mac) }
-                if ($hostId -gt 0 -and $hostId -ne [int]$row.hostID) {
-                    throw 'Les adresses MAC de cet ordinateur correspondent à plusieurs hôtes FOG. Vérifiez les cartes et les stations d''accueil.'
-                }
-                $hostId = [int]$row.hostID
-                $matched += $mac
+                $found += [pscustomobject]@{ HostId = [int]$row.hostID; Mac = $mac; Primary = Test-NtlikeTrue $row.primary }
             }
         }
-        if ($hostId -le 0) {
+        $hosts = @($found | Select-Object -ExpandProperty HostId -Unique)
+        if ($hosts.Count -gt 1) {
+            # Comme FOG au démarrage PXE : l'hôte dont la MAC principale est sur cet ordinateur (station d'accueil inscrite ailleurs).
+            $hosts = @($found | Where-Object { $_.Primary } | Select-Object -ExpandProperty HostId -Unique)
+            if ($hosts.Count -ne 1) {
+                throw 'Les adresses MAC de cet ordinateur correspondent à plusieurs hôtes FOG. Vérifiez les cartes et les stations d''accueil.'
+            }
+        }
+        if ($hosts.Count -eq 0) {
             throw ('Aucune adresse MAC utilisable pour la capture FOG ({0}). Vérifiez l''inscription et les adresses ignorées ou en attente.' -f ($macs -join ', '))
         }
+        $hostId = $hosts[0]
         $fogHost = Invoke-NtlikeFogApi -Method Get -Route ('host/' + $hostId)
-        if ([int]$fogHost.id -ne $hostId -or (Test-NtlikeTrue $fogHost.pending) -or
-            ($fogHost.primac -and $matched -notcontains ([string]$fogHost.primac).Replace('-', ':'))) {
-            throw 'FOG ne confirme pas l''hôte demandé. Vérifiez son identifiant, son approbation et sa MAC principale.'
+        if ([int]$fogHost.id -ne $hostId -or (Test-NtlikeTrue $fogHost.pending)) {
+            throw 'FOG ne confirme pas l''hôte demandé. Vérifiez son identifiant et son approbation.'
         }
         Write-NtlikeStep ('Hôte FOG : {0} (n° {1}).' -f $fogHost.name, $hostId)
         foreach ($task in @(Get-NtlikeFogList -Route 'task/current')) {
@@ -247,16 +290,27 @@ function New-NtlikeFogCaptureTask {
                 throw ('L''hôte a déjà une tâche active (n° {0}). Annulez-la dans FOG ou attendez sa fin.' -f $task.id)
             }
         }
+        $matched = @($found | Where-Object { $_.HostId -eq $hostId } | Select-Object -ExpandProperty Mac)
+        if ($fogHost.primac -and $matched -notcontains ([string]$fogHost.primac).Replace('-', ':')) {
+            Confirm-NtlikeFogHost $fogHost
+        }
 
         # FOG peut retourner d’autres lignes lors d’une recherche par nom.
         $route = 'image?filter=' + [Uri]::EscapeDataString('name=' + $ImageName)
         $images = @(Get-NtlikeFogList -Route $route | Where-Object { $_.name -eq $ImageName })
         if ($images.Count -gt 1) { throw ('Plusieurs images FOG portent le nom « {0} ».' -f $ImageName) }
         $image = $images[0]
+        $definition = $null
+        $definitionPath = Join-Path $PSScriptRoot 'fog-image.json'
+        if (Test-Path -LiteralPath $definitionPath) { $definition = Get-Content -LiteralPath $definitionPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+
+        # Le groupe du preset vaut pour son image, déjà connue ou non.
+        $groupId = 0
+        if ($null -ne $definition -and $definition.storagegroups -and ($null -eq $image -or $definition.name -eq $ImageName)) {
+            $groupId = [int]@($definition.storagegroups)[0]
+        }
         if ($null -eq $image) {
-            $definitionPath = Join-Path $PSScriptRoot 'fog-image.json'
-            if (-not (Test-Path -LiteralPath $definitionPath)) { throw ('Image FOG « {0} » introuvable.' -f $ImageName) }
-            $definition = Get-Content -LiteralPath $definitionPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -eq $definition) { throw ('Image FOG « {0} » introuvable.' -f $ImageName) }
             $definition | Add-Member -NotePropertyName 'name' -NotePropertyValue $ImageName -Force
             $image = Invoke-NtlikeFogApi -Method Post -Route 'image' -Body $definition
         }
@@ -267,6 +321,7 @@ function New-NtlikeFogCaptureTask {
         if ($null -ne $image.PSObject.Properties['isEnabled'] -and -not (Test-NtlikeTrue $image.isEnabled)) {
             throw ('L''image FOG « {0} » est désactivée.' -f $ImageName)
         }
+        if ($groupId -gt 0) { Set-NtlikeFogStorageGroup -ImageId ([int]$image.id) -GroupId $groupId }
         if ([int]$fogHost.imageID -ne [int]$image.id) {
             Invoke-NtlikeFogApi -Method Put -Route ('host/' + $hostId) -Body @{ imageID = [int]$image.id } | Out-Null
             $confirmed = Invoke-NtlikeFogApi -Method Get -Route ('host/' + $hostId)

@@ -50,14 +50,35 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        await CheckHyperVAsync(context, cancellationToken).ConfigureAwait(false);
+        var mac = await CheckHyperVAsync(context, cancellationToken).ConfigureAwait(false);
         using var client = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
         await client.TestConnectionAsync(cancellationToken).ConfigureAwait(false);
         var image = await client.FindImageByNameAsync(ImageName, cancellationToken).ConfigureAwait(false);
-        var host = await client.FindHostByNameAsync(HostName, cancellationToken).ConfigureAwait(false);
-        if (host is not null && host.Description != HostDescription)
+        if (image?.Protected == true)
+        {
+            context.Fail(PublishFogImageAction.ProtectedImage(ImageName));
+        }
+
+        if (mac is not null)
+        {
+            try
+            {
+                await FindCaptureHostAsync(client, mac, cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException ex)
+            {
+                context.Fail(ex.Message);
+            }
+        }
+        else if (await client.FindHostByNameAsync(HostName, cancellationToken).ConfigureAwait(false) is { } host && host.Description != HostDescription)
         {
             context.Fail(HostNameTaken);
+        }
+
+        if (Fog.StorageGroupId is { } group
+            && (await FogImageDestination.FindAsync(client, group, image?.Id, cancellationToken).ConfigureAwait(false)).Problem is { } problem)
+        {
+            context.Fail(problem);
         }
 
         var rights = new List<(string Class, FogRight Right)>();
@@ -65,7 +86,8 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         {
             rights.Add((FogClasses.Image, FogRight.Create));
         }
-        else if (image.OsId != Image.OsId)
+
+        if (Fog.StorageGroupId is not null || (image is not null && image.OsId != Image.OsId))
         {
             rights.Add((FogClasses.Image, FogRight.Edit));
         }
@@ -83,6 +105,12 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
 
         var previous = await FindCaptureHostAsync(client, mac, cancellationToken).ConfigureAwait(false);
         var image = await PrepareImageAsync(client, context, cancellationToken).ConfigureAwait(false);
+        if (Fog.StorageGroupId is { } group)
+        {
+            // FOG capture sur le nœud maître du groupe principal de l'image.
+            await FogImageDestination.AttachAsync(client, image, group, cancellationToken).ConfigureAwait(false);
+        }
+
         var host = await PrepareHostAsync(client, previous, mac, image, cancellationToken).ConfigureAwait(false);
         await VerifyHostAsync(client, host, mac, cancellationToken).ConfigureAwait(false);
         int? task = null;
@@ -102,7 +130,9 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         context.Report($"Image « {captured?.Name ?? ImageName} » capturée.");
     }
 
-    private string CaptureTaskName => $"Capture NTLike : {ImageName}";
+    private const string TaskNamePrefix = "Capture NTLike";
+
+    private string CaptureTaskName => $"{TaskNamePrefix} : {ImageName}";
 
     private string HostNameTaken => $"L'hôte FOG « {HostName} » existe déjà : changez le nom de la machine de capture.";
 
@@ -120,11 +150,12 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
     }
 
     /// <summary>Lance le script de la machine sans rien créer ; un échec est retenu, le serveur est contrôlé quand même.</summary>
-    private async Task CheckHyperVAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    /// <returns>Adresse MAC qu'aura la machine ; null si le script ne l'a pas donnée.</returns>
+    private async Task<string?> CheckHyperVAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         if (Script is null)
         {
-            return;
+            return null;
         }
 
         var folder = WinPath.GetDirectoryName(ScriptPath)!;
@@ -139,10 +170,15 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             {
                 context.Fail(ScriptError(result));
             }
+
+            const string Prefix = "MAC : ";
+            var line = result.StandardOutput.Split('\n', StringSplitOptions.TrimEntries).FirstOrDefault(l => l.StartsWith(Prefix, StringComparison.Ordinal));
+            return FogMacAddress.TryNormalize(line?[Prefix.Length..], out var mac) ? mac : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             context.Fail("Hyper-V n'a pas pu être contrôlé : " + ex.Message);
+            return null;
         }
         finally
         {
@@ -163,6 +199,11 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         {
             var created = await client.CreateImageAsync(Image, cancellationToken).ConfigureAwait(false);
             return created.Id ?? throw new InvalidOperationException("FOG n'a pas donné l'identifiant de l'image créée.");
+        }
+
+        if (existing.Protected == true)
+        {
+            throw new InvalidOperationException(PublishFogImageAction.ProtectedImage(ImageName));
         }
 
         if (existing.OsId != Image.OsId)
@@ -209,7 +250,8 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             return (id, null);
         }
 
-        if (tasks.Count == 1 && tasks[0] is { Id: > 0, TypeId: FogTaskTypes.Capture } task && task.Name == CaptureTaskName)
+        // FOG ajoute « - hôte date » au nom demandé ; la capture interrompue pouvait viser une autre image.
+        if (tasks.Count == 1 && tasks[0] is { Id: > 0, TypeId: FogTaskTypes.Capture } task && task.Name?.StartsWith(TaskNamePrefix, StringComparison.Ordinal) == true)
         {
             return (id, task.Id);
         }
