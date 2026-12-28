@@ -266,7 +266,7 @@ public static partial class PresetValidator
 
             if (FogHostNames.RegistrationMaskError(mask) is { } problem)
             {
-                FogError("NTL-FOG-223", path, problem);
+                FogError("NTL-FOG-223", path, problem, FogRegistrationPlugin.UsesWindowsTokens(mask) ? "L'extension d'inscription de NTLike accepte ce modèle." : null);
                 return;
             }
 

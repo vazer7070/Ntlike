@@ -469,7 +469,7 @@ public class FogServerTests
         page.Image.PublishNow.Enabled = true;
         page.Registration.Enabled = true;
         page.Registration.NameMask.Text = "UC{MAC:12}";
-        Assert.Contains(page.Registration.Issues, i => i.Code == "NTL-FOG-223");
+        Assert.Contains(page.Registration.Issues, i => i.Code == "NTL-FOG-223" && i.Detail!.Contains("extension", StringComparison.Ordinal));
         Assert.Equal("Modèle invalide", page.Registration.ExampleName);
 
         page.Registration.PluginEnabled = true;
