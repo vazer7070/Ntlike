@@ -439,7 +439,7 @@ public sealed partial class FogPublisher : IDisposable
 
         private async Task SnapinAsync(Draft draft, FogSnapinPackage package)
         {
-            using var content = BeforeBuild ? null : FogSnapinContent.Find(package, owner.SecretArguments(package), owner.Sources(package), cancellationToken);
+            using var content = BeforeBuild ? null : FogSnapinContent.Find(package, owner.SecretArguments(package), owner.Sources(package) with { ChecksContent = apply }, cancellationToken);
             if (content is { IsMissingInstaller: true })
             {
                 draft.Warnings.Add("installateur non récupéré, le poste le téléchargera");

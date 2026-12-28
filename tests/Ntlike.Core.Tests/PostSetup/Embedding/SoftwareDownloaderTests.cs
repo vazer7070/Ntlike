@@ -188,6 +188,33 @@ public sealed class SoftwareDownloaderTests : IDisposable
         Assert.Equal(2, runner.CommandLines.Count);
     }
 
+    [Theory]
+    [InlineData("app.msi")]
+    [InlineData("Dependencies/runtime.exe")]
+    public async Task Winget_DamagedPinnedCacheIsRebuiltAtTheBuildOnly(string relative)
+    {
+        var runner = Winget(directory =>
+        {
+            Write(Path.Combine(directory, "app.msi"), "app");
+            Write(Path.Combine(directory, "app.yaml"), "PackageIdentifier: Contoso.App\nPackageVersion: 1\nInstallerType: msi\n");
+            Write(Path.Combine(directory, "Dependencies", "runtime.exe"), "runtime");
+            Write(Path.Combine(directory, "Dependencies", "runtime.yaml"), "PackageIdentifier: Contoso.Runtime\nInstallerType: burn\n");
+        });
+        var downloader = new SoftwareDownloader(new FileDownloader(new HttpClient()), runner);
+        var package = Package() with { Version = "1" };
+        await downloader.DownloadAsync(package, "1");
+        var path = Path.Combine(Target, relative);
+        var original = File.ReadAllText(path);
+        File.WriteAllText(path, "abîmé");
+
+        Assert.True(SoftwareDownloader.IsComplete(package, Target));
+        await downloader.DownloadAsync(package, "2");
+        Assert.Equal(original, File.ReadAllText(path));
+        await downloader.DownloadAsync(package, "3");
+
+        Assert.Equal(2, runner.CommandLines.Count);
+    }
+
     [Fact]
     public async Task Winget_EmptyInstallerDoesNotMarkPackageReady()
     {

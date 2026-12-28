@@ -66,7 +66,7 @@ internal sealed class FogSnapinContent : IDisposable
         var previous = OpenPrevious(sources.PreviousPackage);
         try
         {
-            var installer = Installer(package, sources, previous);
+            var installer = Installer(package, sources, previous, cancellationToken);
             if (installer is null && package.Source is not null)
             {
                 previous?.Dispose();
@@ -206,7 +206,7 @@ internal sealed class FogSnapinContent : IDisposable
     }
 
     /// <summary>Fichiers de l'installateur ; vide s'il n'y en a pas, null s'ils manquent.</summary>
-    private static List<Entry>? Installer(FogSnapinPackage package, FogSnapinSources sources, ZipArchive? previous)
+    private static List<Entry>? Installer(FogSnapinPackage package, FogSnapinSources sources, ZipArchive? previous, CancellationToken cancellationToken = default)
     {
         if (package.Source is not null)
         {
@@ -219,7 +219,8 @@ internal sealed class FogSnapinContent : IDisposable
         }
         else if (package.Download is { } download)
         {
-            if (sources.DownloadDirectory is { } directory && SoftwareDownloader.IsComplete(download, directory))
+            if (sources.DownloadDirectory is { } directory
+                && (sources.ChecksContent ? SoftwareDownloader.IsIntact(download, directory, cancellationToken) : SoftwareDownloader.IsComplete(download, directory)))
             {
                 return package.CopiesDownloadFolder ? Folder(package, directory) : [FileEntry(package, package.FileName, new FileInfo(Path.Combine(directory, download.FileName!)))];
             }
@@ -312,4 +313,8 @@ internal sealed class FogSnapinContent : IDisposable
 /// <param name="Source">Fichier d'installation local.</param>
 /// <param name="DownloadDirectory">Dossier où la construction récupère un installateur d'Internet.</param>
 /// <param name="PreviousPackage">Paquet déjà fait.</param>
-internal sealed record FogSnapinSources(string? Source, string? DownloadDirectory, string? PreviousPackage);
+internal sealed record FogSnapinSources(string? Source, string? DownloadDirectory, string? PreviousPackage)
+{
+    /// <summary>Compare l'installateur récupéré à son empreinte ; faux pour un aperçu.</summary>
+    public bool ChecksContent { get; init; }
+}
