@@ -9,6 +9,7 @@ est dans `src/Ntlike.Core/Downloads/Updates/`, les tests dans `tests/Ntlike.Core
 | `CatalogPageParser.cs`, `UpdateCatalogClient.cs` | Recherche, pages, fichiers, cache |
 | `UpdateTitle.cs` | Type, KB, build, version, architecture et titre court d'après un titre anglais |
 | `UpdateAdvisor.cs` | Ce qu'il faut à une image, et ce qu'elle contient déjà |
+| `PresetUpdateFiles.cs` | Fichiers des paquets du preset, pour ne pas chercher ce qui y est déjà |
 | `UpdateStore.cs` | Dossier des fichiers : `Updates\Windows11-24H2-x64\KB…`, liste `ntlike-updates.json` |
 | `OnlineUpdateResolver.cs` | `updates.online` : copie du preset complétée avant la planification |
 | `DriverCabinet.cs` | Extraction d'un pilote `.cab` (`expand -F:*`) |
@@ -49,8 +50,12 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - Catalogue injoignable : la dernière réponse, du cache ou du dossier, sert quel que soit son âge ; un avertissement donne sa date (`NTL-UPD-024`). Ce que l'image
   a déjà, ou que le catalogue n'a pas, ne manque donc pas. Sans réponse, les derniers fichiers du dossier de la version servent (`NTL-UPD-024`) ; sans aucun
   fichier, une seule erreur (`NTL-UPD-025`), et la construction peut continuer sans eux.
-- Un paquet local ne couvre que ses destinations explicites et l'architecture identifiée. Pour une cumulative, le fichier doit porter
-  le numéro KB de la cible. Un point de contrôle dans le même dossier ne suffit pas. Les fichiers .NET groupés peuvent porter d'autres numéros.
+- Un paquet local ne couvre que ses destinations. Comme dans le plan, seules deux architectures connues et différentes l'écartent.
+  `PresetUpdateFiles` lit les dossiers selon `recurse` ; un dossier illisible ici est jugé sur son nom. Pour une cumulative, un fichier doit porter
+  le numéro KB de la cible, ou n'en porter aucun et être le seul .msu de son dossier `KB…`. Un point de contrôle ne suffit pas.
+  Les fichiers .NET groupés peuvent porter d'autres numéros.
+- Un paquet automatique dont le nom ne dit pas le type, mais dont le catalogue connaît la KB, reçoit ce type dans la copie du preset : un .cab du
+  programme d'installation va alors dans le support. Non reconnu comme tel, il ne remplace pas la mise à jour en ligne.
 - Le plan déduplique chaque chemin par destination, y compris si un dossier et un fichier explicite se recoupent.
 - `updates get <source> --output C:\NTLike\Updates` prépare le même dossier pour un poste sans réseau.
 - Le dossier `Updates` de l'espace de travail est rempli avant la planification : ses fichiers sont vérifiés et utilisés sur place.

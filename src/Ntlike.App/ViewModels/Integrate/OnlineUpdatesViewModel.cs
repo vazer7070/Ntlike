@@ -34,6 +34,8 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     private readonly ActivityLog _log;
     private readonly Action<IReadOnlyList<UpdatePackage>> _addPackages;
     private readonly LatestTask _reading = new();
+    private readonly LatestTask _packages = new();
+    private PresetUpdateFiles _files = PresetUpdateFiles.NamesOnly;
     private bool _isActive;
     private string? _shown;
     private int _page = 1;
@@ -117,6 +119,9 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     /// <summary>Fin de la lecture en cours.</summary>
     internal Task Reading => _reading.Completion;
 
+    /// <summary>Fin de la lecture des dossiers de mises à jour du preset.</summary>
+    internal Task PackagesReading => _packages.Completion;
+
     /// <summary>Les dernières mises à jour sont ajoutées à chaque construction.</summary>
     public bool IsEnabled
     {
@@ -187,6 +192,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         }
 
         Folder.Reload();
+        _files = PresetUpdateFiles.NamesOnly;
         MarkPreset();
         EnsureShown();
     }
@@ -205,6 +211,25 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         {
             row.IsInPreset = IsInPreset(row);
         }
+
+        // Le contenu d'un dossier du preset se lit hors du fil de l'interface.
+        if (Rows.Count > 0 && !_files.Knows(_session.Preset.Updates.Packages))
+        {
+            _ = _packages.Start(async token =>
+            {
+                await ReadPackagesAsync(token);
+                MarkPreset();
+            });
+        }
+    }
+
+    private async Task ReadPackagesAsync(CancellationToken cancellationToken)
+    {
+        var packages = _session.Preset.Updates.Packages.ToList();
+        var paths = IntegrationPaths.FromSession(_session);
+        var files = await Task.Run(() => PresetUpdateFiles.Read(packages, paths.Resolve, cancellationToken), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        _files = files;
     }
 
     partial void OnIsSelectedChanged(bool value) => EnsureShown();
@@ -283,7 +308,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             }
 
             var advices = await Task.Run(() => new UpdateAdvisor(_catalog).AdviseAsync(target, null, previews, read, null, token), token);
-            token.ThrowIfCancellationRequested();
+            await ReadPackagesAsync(token);
             Show(advices.Select(a => new OnlineUpdateRow(a)), target.Name + (target.Revision is { } revision ? string.Create(CultureInfo.InvariantCulture, $" · {target.Release.Build}.{revision}") : string.Empty));
             foreach (var row in Rows)
             {
@@ -443,7 +468,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             var targets = RequestedTargets(row.Kind);
             if (row.Advice is not null)
             {
-                targets = OnlineUpdateResolver.RemainingTargets(preset, architecture, row.Kind, title.Kb, targets);
+                targets = OnlineUpdateResolver.RemainingTargets(preset, _files, architecture, row.Kind, title.Kb, targets);
             }
 
             var packages = UpdateStore.CreatePackages(row.Kind, title.Kb, paths, build, targets).Where(p => p.Targets != ImageTargets.None).ToList();
@@ -582,7 +607,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         }
 
         return row.Advice is not null && Target is { } target
-            ? OnlineUpdateResolver.RemainingTargets(_session.Preset, target.Architecture, row.Kind, kb, RequestedTargets(row.Kind)) == ImageTargets.None
+            ? OnlineUpdateResolver.RemainingTargets(_session.Preset, _files, target.Architecture, row.Kind, kb, RequestedTargets(row.Kind)) == ImageTargets.None
             : _session.Preset.Updates.Packages.Any(p => p is { Enabled: true } && UpdateStore.IsFileOf(p.Path, kb));
     }
 }

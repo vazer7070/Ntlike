@@ -458,6 +458,117 @@ public sealed class OnlineUpdateResolverTests : IDisposable
         Assert.Single(preset.Updates.Packages);
     }
 
+    /// <summary>Crée des fichiers dans un dossier de l'utilisateur et rend le chemin demandé.</summary>
+    private string Local(string package, params string[] files)
+    {
+        foreach (var file in files)
+        {
+            var path = _sandbox.At(file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, [1]);
+        }
+
+        return _sandbox.At(package);
+    }
+
+    [Theory]
+    [InlineData("MAJ/KB5072033", "MAJ/KB5072033/" + Lcu, "MAJ/KB5072033/" + Checkpoint)]
+    [InlineData("MAJ", "MAJ/x64/" + Lcu)]
+    [InlineData("MAJ/KB5072033.msu", "MAJ/KB5072033.msu")]
+    [InlineData("KB5072033", "KB5072033/cumul-x64.msu")]
+    [InlineData("KB5072033/cumul.msu", "KB5072033/cumul.msu")]
+    public async Task LocalFolderOrFileWithoutArchitecture_CoversTheCumulative(string package, params string[] files)
+    {
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = Local(package, files) });
+
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Download);
+
+        Assert.Empty(result.Updates);
+        Assert.Single(result.Preset.Updates.Packages);
+        Assert.Empty(Downloads);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere && i.Message.Contains("KB5072033", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(@"D:\MAJ\KB5072033", true)]
+    [InlineData(@"D:\MAJ\KB5072033.msu", true)]
+    [InlineData(@"D:\KB5072033\cumul-x64.msu", true)]
+    [InlineData(@"D:\MAJ\KB5072033-arm64", false)]
+    [InlineData(@"D:\MAJ\KB5072033.exe", true)]
+    [InlineData(@"D:\MAJ", false)]
+    public async Task UnreadablePackage_IsKnownByItsName(string path, bool covered)
+    {
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = path });
+        Assert.Equal(covered, (await ResolveAsync(preset, OnlineUpdateMode.Search)).Updates.Count == 0);
+    }
+
+    [Theory]
+    [InlineData("KB5072033", "KB5072033/" + Checkpoint)]
+    [InlineData("KB5072033", "KB5072033/windows11.0-kb5072033-arm64.msu")]
+    [InlineData("KB5072033", "KB5072033/a.msu", "KB5072033/b.msu")]
+    [InlineData("KB5072033/a.msu", "KB5072033/a.msu", "KB5072033/b.msu")]
+    [InlineData("KB5072033", "KB5072033/sous-dossier/" + Lcu)]
+    [InlineData("KB5072033", "KB5072033/lisez-moi.txt")]
+    [InlineData("KB5072033.exe", "KB5072033.exe")]
+    public async Task LocalFolderWithoutTheCumulative_DoesNotReplaceIt(string package, params string[] files)
+    {
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = Local(package, files), Recurse = false });
+        Assert.Equal(5072033, Assert.Single((await ResolveAsync(preset, OnlineUpdateMode.Search)).Updates).Kb);
+    }
+
+    [Fact]
+    public async Task LocalFolder_WithoutNetwork_IsEnough()
+    {
+        // Seule la recherche est en cache : ni fichiers, ni dossier préparé.
+        await ResolveAsync(CreatePreset(UpdateKind.Cumulative), OnlineUpdateMode.Search);
+        foreach (var file in Directory.GetFiles(_sandbox.At("cache"), "*", SearchOption.AllDirectories).Where(f => File.ReadAllText(f).Contains(Lcu, StringComparison.Ordinal)))
+        {
+            File.Delete(file);
+        }
+
+        _site.IsDown = true;
+        _time.Advance(TimeSpan.FromDays(1));
+        var preset = CreatePreset(UpdateKind.Cumulative);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = Local("KB5072033", "KB5072033/" + Lcu, "KB5072033/" + Checkpoint) });
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Download);
+        Assert.DoesNotContain(result.Issues, i => i.Severity == IssueSeverity.Error);
+        Assert.Contains(result.Issues, i => i.Code == UpdateIssueCodes.OnlineAlreadyThere);
+    }
+
+    [Fact]
+    public async Task LocalSetupCab_OfAutomaticKind_ReceivesItsKind()
+    {
+        const string cab = @"D:\MAJ\windows11.0-kb5072003-x64_x.cab";
+        var preset = CreatePreset(UpdateKind.SetupDynamicUpdate);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = cab });
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Search);
+
+        Assert.Empty(result.Updates);
+        Assert.Equal((cab, UpdateKind.SetupDynamicUpdate), (Assert.Single(result.Preset.Updates.Packages).Path, result.Preset.Updates.Packages[0].Kind));
+        Assert.Equal(UpdateKind.Auto, Assert.Single(preset.Updates.Packages).Kind);
+
+        var plan = new PlanBuilder(new DefaultToolLocator(), new InMemoryPlanInputs().AddText(@"D:\ISO\win11.iso", "ISO").AddText(cab, "CAB"))
+            .Build(result.Preset, CreateRequest(), SecretResolver.Basic);
+        Assert.Contains(plan.Steps, s => s.Id.Contains("setup-du", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Issues, i => i.Code == UpdateIssueCodes.UnknownKind);
+    }
+
+    [Theory]
+    [InlineData(@"D:\MAJ\windows11.0-kb5072003-x64.cab", UpdateKind.Other)]
+    [InlineData(@"D:\MAJ\KB5072003", UpdateKind.Auto)]
+    [InlineData(@"D:\MAJ\windows11.0-kb5072003-arm64.cab", UpdateKind.Auto)]
+    public async Task LocalPackage_NotAppliedToTheMedia_DoesNotReplaceTheSetupUpdate(string path, UpdateKind kind)
+    {
+        var preset = CreatePreset(UpdateKind.SetupDynamicUpdate);
+        preset.Updates.Packages.Add(new UpdatePackage { Path = path, Kind = kind });
+        var result = await ResolveAsync(preset, OnlineUpdateMode.Search);
+        Assert.Equal(5072003, Assert.Single(result.Updates).Kb);
+        Assert.Equal(kind, result.Preset.Updates.Packages[0].Kind);
+    }
+
     [Fact]
     public async Task LocalCumulative_CoversOnlyItsOwnDestinations_EvenFromCache()
     {

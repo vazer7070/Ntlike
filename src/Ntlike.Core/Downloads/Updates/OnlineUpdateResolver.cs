@@ -1,8 +1,10 @@
 using System.Globalization;
+using Ntlike.Core.Components;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -101,14 +103,14 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
         var kinds = UsefulKinds(preset, request, online, target, issues);
         var store = UpdateStore.For(root, target);
-        var run = new Run(preset, target, online, store, mode, progress);
+        var run = new Run(preset, PresetUpdateFiles.Read(preset.Updates.Packages, p => Locate(preset, request, p), cancellationToken), target, online, store, mode, progress);
         if (kinds.Count > 0)
         {
             await ResolveAsync(run, kinds, cancellationToken).ConfigureAwait(false);
         }
 
         Report(run, issues);
-        return new OnlineUpdateResult { Preset = run.Updates.Count == 0 ? preset : Complete(run), Updates = run.Updates, Issues = issues };
+        return new OnlineUpdateResult { Preset = run.Updates.Count == 0 ? run.Preset : Complete(run), Updates = run.Updates, Issues = issues };
     }
 
     /// <summary>Racine des mises à jour d'un preset : dossier choisi, sinon celui de l'espace de travail ; null si le chemin est incorrect.</summary>
@@ -134,6 +136,19 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
 
         return Path.IsPathRooted(folder) || WinPath.IsRooted(folder) ? folder : UpdateStore.Join(request.WorkspaceRoot, folder);
+    }
+
+    /// <summary>Chemin complet d'un paquet ; null s'il ne peut pas être lu avant la construction (image montée, support et fichiers temporaires).</summary>
+    private static string? Locate(Preset preset, BuildRequest request, string path)
+    {
+        if (path.Contains("{mount}", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var layout = new WorkspaceLayout(request.WorkspaceRoot);
+        var full = PlanningSupport.ExpandPath(new PlanContext(preset, request, layout, SecretResolver.Basic), path, out _);
+        return full is null || new[] { layout.MediaDirectory, layout.MountDirectory, layout.TempDirectory }.Any(d => WinPath.IsUnder(full, d)) ? null : full;
     }
 
     private static UpdateTarget? FindTarget(BuildRequest request, List<ValidationIssue> issues)
@@ -233,6 +248,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             var advice = recalled ?? fresh;
             var read = recalled is null ? CatalogRead.Normal : CatalogRead.CacheOnly;
             var failures = run.LastUsed.Count + run.Missing.Count;
+            GiveKind(run, advice);
             switch (advice.State)
             {
                 case UpdateAdviceState.Included:
@@ -414,14 +430,42 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         }
     }
 
+    /// <summary>
+    /// Le catalogue connaît la KB d'un paquet automatique dont le nom ne dit pas le type : la copie du preset reçoit ce type, sans quoi
+    /// un .cab du programme d'installation irait dans l'image et non dans le support.
+    /// </summary>
+    private static void GiveKind(Run run, UpdateAdvice advice)
+    {
+        if (advice.Title?.Kb is not { } kb)
+        {
+            return;
+        }
+
+        var targets = UpdateAdvisor.Targets(advice.Kind, run.Preset.BootImage);
+        bool IsUntyped(UpdatePackage? package) => package is { Enabled: true } && !string.IsNullOrWhiteSpace(package.Path)
+            && (package.Targets & targets) != ImageTargets.None && run.Files.IsUntyped(package, run.Target.Architecture, advice.Kind, kb);
+        if (!run.Preset.Updates.Packages.Exists(IsUntyped))
+        {
+            return;
+        }
+
+        run.Preset = PresetSerializer.Load(PresetSerializer.Save(run.Preset)).Preset;
+        foreach (var package in run.Preset.Updates.Packages.Where(IsUntyped))
+        {
+            package.Kind = advice.Kind;
+        }
+    }
+
     /// <summary>Retire seulement les destinations déjà couvertes par un paquet compatible du preset.</summary>
     private static ImageTargets RemainingTargets(Run run, UpdateKind kind, int? kb) =>
-        RemainingTargets(run.Preset, run.Target.Architecture, kind, kb, UpdateAdvisor.Targets(kind, run.Preset.BootImage));
+        RemainingTargets(run.Preset, run.Files, run.Target.Architecture, kind, kb, UpdateAdvisor.Targets(kind, run.Preset.BootImage));
 
     /// <summary>Destinations sans paquet compatible, pour les propositions et le plan de construction.</summary>
-    public static ImageTargets RemainingTargets(Preset preset, ImageArchitecture architecture, UpdateKind kind, int? kb, ImageTargets missing)
+    public static ImageTargets RemainingTargets(
+        Preset preset, PresetUpdateFiles files, ImageArchitecture architecture, UpdateKind kind, int? kb, ImageTargets missing)
     {
         ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(files);
         if (kb is not { } number)
         {
             return missing;
@@ -429,21 +473,10 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
         foreach (var package in preset.Updates.Packages)
         {
-            if (package is not { Enabled: true } || !UpdateStore.IsFileOf(package.Path, number))
+            if (package is { Enabled: true } && !string.IsNullOrWhiteSpace(package.Path) && files.Holds(package, architecture, kind, number))
             {
-                continue;
+                missing &= ~package.Targets;
             }
-
-            var file = UpdateClassifier.Classify(package.Path.Trim(), package.Kind);
-            if (file.Architecture != architecture || !UpdateClassifier.PackageExtensions.Contains(file.Extension)
-                || (file.KindSource != UpdateKindSource.Default && file.Kind != kind)
-                || (kind == UpdateKind.SetupDynamicUpdate && file.Extension != ".cab")
-                || (kind == UpdateKind.Cumulative && file.KbNumber != number))
-            {
-                continue;
-            }
-
-            missing &= ~package.Targets;
         }
 
         return missing;
@@ -478,9 +511,13 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
     private static string Shorten(string message) => message.Length <= 120 ? message : message[..117] + "…";
 
-    private sealed class Run(Preset preset, UpdateTarget target, OnlineUpdateOptions online, UpdateStore store, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress)
+    private sealed class Run(
+        Preset preset, PresetUpdateFiles files, UpdateTarget target, OnlineUpdateOptions online, UpdateStore store, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress)
     {
-        public Preset Preset { get; } = preset;
+        /// <summary>Preset reçu, ou sa copie avec les types que le catalogue a donnés.</summary>
+        public Preset Preset { get; set; } = preset;
+
+        public PresetUpdateFiles Files { get; } = files;
 
         public UpdateTarget Target { get; } = target;
 
