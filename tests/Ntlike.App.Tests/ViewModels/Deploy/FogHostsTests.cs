@@ -333,7 +333,7 @@ public class FogHostsTests
             var import = Assert.IsType<FogHostImportViewModel>(page.Hosts.Panel);
             await import.LoadAsync(file);
             Assert.Equal("a4bbcc010203", Assert.Single(import.Rows).Name);
-            import.MacNamePrefix = "A1";
+            import.MacNamePrefix = "-A";
             Assert.False(import.CheckCommand.CanExecute(null));
             Assert.Empty(import.Rows);
             import.MacNamePrefix = "UC";
@@ -347,6 +347,36 @@ public class FogHostsTests
         {
             File.Delete(file);
         }
+    });
+
+    [Fact]
+    public void Import_ShowsThatAHostChangesItsName() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01");
+        var page = await LoadAsync(host, 0);
+        var file = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(file, "MAC\n0a:1b:2c:00:00:01\n");
+            page.Hosts.ImportCommand.Execute(null);
+            var import = Assert.IsType<FogHostImportViewModel>(page.Hosts.Panel);
+            await import.LoadAsync(file);
+            import.MacNamePrefix = "UC";
+            await import.CheckCommand.ExecuteAsync(null);
+            Assert.Equal("Déjà inscrit : PC-01", Assert.Single(import.Rows).State);
+
+            import.UpdateExisting = true;
+            await import.CheckCommand.ExecuteAsync(null);
+            Assert.Equal("À renommer : PC-01 → UC0A1B2C000001", Assert.Single(import.Rows).State);
+            await import.ImportCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        Assert.Equal("UC0A1B2C000001", Assert.Single(page.Hosts.Hosts).Name);
     });
 
     [Fact]

@@ -204,6 +204,25 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.Equal("UCA4BBCC010203", body.RootElement.GetProperty("name").GetString());
     }
 
+    [Fact]
+    public void HostImport_ShowsTheRenamedHost()
+    {
+        _server.On("GET host", """{"data":[{"id":12,"name":"PC-001","primac":"a4:bb:cc:01:02:03"}]}""").On("GET image", """{"data":[]}""")
+            .On("GET macaddressassociation", """{"data":[{"id":1,"hostID":12,"mac":"a4:bb:cc:01:02:03","primary":"1"}]}""")
+            .On("PUT host/12", """{"id":12,"name":"UC-A4BBCC010203","macs":["a4:bb:cc:01:02:03"]}""");
+        var csv = _directory.Write("postes.csv", "MAC\na4:bb:cc:01:02:03\n");
+
+        var kept = Run("fog", "hosts", "import", csv, "--mac-prefix", "UC-", "--yes");
+        var preview = Run("fog", "hosts", "import", csv, "--mac-prefix", "UC-", "--update", "--what-if");
+        Assert.DoesNotContain("PUT host/12", _server.Calls);
+        var done = Run("fog", "hosts", "import", csv, "--mac-prefix", "UC-", "--update", "--yes");
+
+        Assert.Contains("déjà enregistré : PC-001", kept.Output);
+        Assert.Contains("à renommer : PC-001 → UC-A4BBCC010203", preview.Output);
+        Assert.Contains("renommé : PC-001 → UC-A4BBCC010203", done.Output);
+        Assert.Equal(ExitCodes.Success, done.ExitCode);
+    }
+
     // ----- Tâches -----
 
     [Fact]

@@ -64,8 +64,8 @@
           <TextBlock Text="Préfixe du nom par MAC" VerticalAlignment="Center" />
           <TextBox Text="{Binding MacNamePrefix, UpdateSourceTrigger=PropertyChanged}" Width="82" Margin="8,0"
                    infra:Placeholder.Text="Facultatif" AutomationProperties.Name="Préfixe du nom par MAC" />
-          <TextBlock Text="Ex. UC + une seule MAC par poste" VerticalAlignment="Center" Style="{StaticResource CaptionText}" />
-          <TextBlock Text="Utilisez de 1 à 3 lettres de A à Z." Margin="8,0,0,0" VerticalAlignment="Center"
+          <TextBlock Text="Ex. UC + première MAC du poste" VerticalAlignment="Center" Style="{StaticResource CaptionText}" />
+          <TextBlock Text="1 à 3 lettres, chiffres ou tirets, dont une lettre au moins." Margin="8,0,0,0" VerticalAlignment="Center"
                      Foreground="{StaticResource DangerBrush}" Visibility="{Binding InvalidPrefix, Converter={StaticResource BoolToVisibility}}" />
         </WrapPanel>
         <Expander Header="Autres colonnes" IsExpanded="{Binding HasOtherColumns, Mode=OneWay}" Margin="0,0,0,4">
