@@ -1262,7 +1262,7 @@ un avertissement nomme les colonnes et les objets qui ne le sont pas. Code 3 si 
 | `--group <GROUPE>` | Groupe ajouté à tous les hôtes, créé s'il manque ; répétable. |
 | `--image <IMAGE>` | Image des lignes qui n'en nomment pas (nom ou numéro). |
 | `--mac-prefix <PRÉFIXE>` | Impose un nom composé de 1 à 3 lettres, chiffres ou tirets, puis des 12 chiffres hexadécimaux de la première MAC. |
-| `--update` | Met à jour les hôtes déjà enregistrés. |
+| `--update` | Met à jour les hôtes déjà enregistrés. Une ligne sans nom garde celui de l'hôte. |
 | `--what-if` | Contrôle les lignes, sans rien écrire. |
 | `-y`, `--yes` | Sans confirmation. |
 

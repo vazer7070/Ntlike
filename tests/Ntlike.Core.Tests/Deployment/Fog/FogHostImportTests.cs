@@ -56,6 +56,21 @@ public sealed class FogHostImportTests : IDisposable
         Assert.Equal(["02:00:00:00:00:01", "02:00:00:00:00:02"], rows[0].Macs);
     }
 
+    /// <summary>Un CSV d'adresses, importé pour ajouter un groupe, ne change aucun nom.</summary>
+    [Fact]
+    public async Task Update_WithoutAName_KeepsTheNameOfTheHost()
+    {
+        var host = _server.Add("host", new JsonObject { ["name"] = "UCA4BBCC010203", ["macs"] = new JsonArray("02:00:00:00:00:01") });
+        _server.Add("macaddressassociation", new JsonObject { ["mac"] = "02:00:00:00:00:01", ["hostID"] = host });
+
+        var rows = await CheckAsync("mac;groupe\n02:00:00:00:00:01;Salle 1\n02:00:00:00:00:02;Salle 1\n", update: true);
+
+        Assert.Equal([(FogHostImportAction.Update, "UCA4BBCC010203"), (FogHostImportAction.Create, "020000000002")], rows.Select(r => (r.Action, r.Name)));
+        Assert.Null(rows[0].ExistingName);
+        await FogHostImporter.ApplyAsync(_client, rows);
+        Assert.Equal(["020000000002", "UCA4BBCC010203"], _server.All("host").Select(h => h["name"]!.ToString()).Order(StringComparer.Ordinal));
+    }
+
     [Theory]
     [InlineData("PC-1;02:00:00:00:00:01|02:00:00:00:00:02;Salle 1\nPC-2;02:00:00:00:00:03;Salle 1\n")]
     [InlineData("PC-1;02:00:00:00:00;Salle 1\nPC-2;02:00:00:00:00:03;Salle 1\n")]

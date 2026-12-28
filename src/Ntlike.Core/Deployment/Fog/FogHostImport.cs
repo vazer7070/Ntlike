@@ -638,9 +638,12 @@ public static class FogHostImporter
                 name = expected;
             }
 
-            // Comme FOG : un poste sans nom prend son adresse MAC.
-            name ??= addresses[0].Replace(":", string.Empty, StringComparison.Ordinal);
-            if (FogHostNames.Validate(name) is { } nameProblem)
+            var owners = addresses.Where(ownersByMac.ContainsKey).SelectMany(m => ownersByMac[m]).Distinct().ToList();
+            var current = name is null && owners.Count == 1 ? nameByHost.GetValueOrDefault(owners[0]) : null;
+
+            // Un poste sans nom garde celui qu'il a dans FOG ; un nouveau prend son adresse MAC, comme FOG le fait.
+            name ??= current ?? addresses[0].Replace(":", string.Empty, StringComparison.Ordinal);
+            if (current is null && FogHostNames.Validate(name) is { } nameProblem)
             {
                 return Invalid(nameProblem);
             }
@@ -687,7 +690,6 @@ public static class FogHostImporter
                 return Invalid($"Le nom du groupe « {tooLong} » dépasse {FogGroupDefinition.MaxNameLength} caractères");
             }
 
-            var owners = addresses.Where(ownersByMac.ContainsKey).SelectMany(m => ownersByMac[m]).Distinct().ToList();
             var namedHosts = hostsByName[name].Distinct().ToList();
             if (namedHosts.Count > 1)
             {
