@@ -1,5 +1,6 @@
 using System.Text;
 using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
@@ -7,6 +8,7 @@ using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Tests.Deployment.Fog;
 using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 
@@ -211,6 +213,36 @@ public sealed class UpdatePresenceTests : IDisposable
         var dism = new MountingDism { FailsOn = "Winre.wim" };
         await Assert.ThrowsAsync<IOException>(() => new ImageUpdateReader(dism, new PackagesOnly()).ReadAsync(install, 1, Path.Combine(_directory.FullName, "montages")));
         Assert.Equal(1, dism.Unmounted);
+    }
+
+    [Fact]
+    public async Task AResumedStep_DoesNotAddTwice()
+    {
+        var first = Save("windows11.0-kb5072033-x64.msu", [1]);
+        var second = Save("windows11.0-kb5049624-x64.msu", [1]);
+        var inventory = new PackagesOnly();
+        var runner = new FakeProcessRunner()
+            .OnAsync(r => r.Arguments.Contains("kb5072033", StringComparison.Ordinal), (_, _, _) =>
+            {
+                inventory.ByFolder["image"] = [new($"Package_for_RollupFix{Token}26100.7462.1.5") { State = 112, Kb = 5072033 }];
+                return Task.FromResult(FakeProcessRunner.Ok());
+            })
+            .On("kb5049624", FakeProcessRunner.Exit(5), FakeProcessRunner.Ok());
+        var plan = TestPlans.Plan(TestPlans.Step("updates", [.. new[] { first, second }.Select(f => Action(f) with { Guard = Guard(f) })]));
+        var executor = new PlanExecutor(runner, new InMemoryFileSystem(), new FakeDismService(), services: new Services(inventory, Cache()));
+
+        Assert.Equal("updates", (await executor.ExecuteAsync(plan)).ResumeStepId);
+        runner.Requests.Clear();
+        var resumed = await executor.ExecuteAsync(plan, new ExecutionOptions { StartAtStepId = "updates" });
+
+        Assert.True(resumed.Success, resumed.Error);
+        Assert.DoesNotContain(runner.CommandLines, c => c.Contains("kb5072033", StringComparison.Ordinal));
+        Assert.Contains(runner.CommandLines, c => c.Contains("kb5049624", StringComparison.Ordinal));
+    }
+
+    private sealed class Services(params object[] all) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => all.FirstOrDefault(serviceType.IsInstanceOfType);
     }
 
     private PackageCache Cache() => new(Path.Combine(_directory.FullName, "cache"));

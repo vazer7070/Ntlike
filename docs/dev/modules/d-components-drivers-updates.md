@@ -36,6 +36,11 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `src/Ntlike.Core/Updates/UpdateClassifier.cs` | `UpdateClassifier`, `UpdateFileInfo`, `UpdateKindSource`. |
 | `Updates/UpdateScheduler.cs` (interne) | Calcul pur du calendrier d'intégration d'une image. |
 | `Updates/UpdatePlanner.cs`, `Updates/UpdateIssueCodes.cs` | `IntegrateUpdates`, `Cleanup` ; codes `NTL-UPD-001` à `NTL-UPD-019` (la suite : `m-online-updates.md`). |
+| `Updates/UpdatePackageGuard.cs`, `SetupFilesGuard.cs` | Contrôles avant et après l'ajout : « déjà présent », une ligne de rapport par fichier (`ActionGuard`). |
+| `Updates/CbsIdentity.cs`, `InstalledUpdate.cs`, `ImageUpdateReader.cs`, `VerifyUpdatesAction.cs` | Mises à jour lues dans une image : sur demande, avant l'ajout, à la fin. |
+| `Updates/PackageCache.cs`, `UpdateStorage.cs`, `Dism/ServicedImages.cs` | Fichiers extraits gardés, place occupée, éditions gardées. |
+| `Updates/DefenderPackages.cs`, `ComponentUpdates.cs`, `FirstStartUpdates.cs` | Microsoft Defender, composants publiés à part, `/ResetBase` laissé au poste. |
+| `Updates/WindowsSupport.cs`, `EditionSelector.cs` | Fin du support d'une édition ; choix des éditions d'un paquet. |
 | `src/Ntlike.Core/Drivers/InfParser.cs` | `InfParser`, `InfDocument`, `InfLine`. |
 | `Drivers/InfDriverInfo.cs` | `InfDriverInfo`, `DriverScanner`, `DriverScanResult`. |
 | `Drivers/DriverPlanner.cs`, `Drivers/DriverIssueCodes.cs` | `AddDrivers` ; codes `NTL-DRV-001` à `NTL-DRV-010`. |
@@ -395,6 +400,54 @@ dossier est passé tel quel à DISM (`updates-folder`, `NTL-UPD-009`) : DISM int
 s'il en contient, ceux de ses sous-dossiers, dans son propre ordre ; un tel dossier n'est pas appliqué de nouveau après
 NetFx3. Une mise à jour cumulative 24H2 non vérifiable est copiée dans le dossier dédié par précaution.
 
+### Déjà présent
+
+`UpdatePackageGuard` s'exécute juste avant `/Add-Package` : l'identité annoncée par le fichier (`update.mum`, ou `*-pkgProperties*.txt` et le
+.cab d'un .msu) est comparée aux paquets de l'image montée, à l'état 112. Même nom, même architecture, même langue et version au moins égale :
+l'ajout est sauté et le rapport dit « Déjà présent ». Une construction reprise n'ajoute donc rien deux fois.
+
+- Sans identité lisible (paquet différentiel ou WIM de 24H2, `cabextract` absent), le numéro KB du manifeste installé décide, puis la révision du titre.
+  Sans preuve, le paquet est ajouté : DISM refuse lui-même un doublon.
+- La seconde passe d'une mise à jour cumulative n'est jamais sautée : elle sert ce que la première ne connaissait pas (langue, capacité, .NET 3.5).
+- Un script exporté ne lit pas l'image : il ajoute tout, et DISM décide.
+- Fichiers du programme d'installation : ceux du .cab sont extraits à part, puis seuls ceux dont la version est supérieure sont copiés. Un
+  fichier sans version est comparé par sa date.
+
+`updates-verify` relit l'image en fin d'édition, donne au rapport tout ce qu'elle contient et signale ce qui manque.
+
+### Après une langue ou une fonctionnalité
+
+Une étape qui ajoute à l'image des fichiers venus d'un autre support appelle `UpdatePlanner.RequestCumulative(context, "ce qui est ajouté")`.
+`PlanBuilder` appelle ensuite `UpdatePlanner.ReapplyCumulative(context)`, une fois par image, après la dernière de ces étapes : rien si l'ordre
+le fait déjà, la mise à jour cumulative du preset et ses points de contrôle sinon, `NTL-UPD-034` si l'image est à jour et que le preset n'en a pas.
+
+### Éditions, WinRE et support
+
+`UpdatePackage.Editions` filtre par index ou par identifiant (`*` et `?`). WinRE suit l'édition dont il vient ; deux éditions dont les paquets de
+WinRE diffèrent ne partagent plus le même fichier (`WinREGroup`). boot.wim et le programme d'installation n'ont qu'une version : la plus récente
+des éditions traitées, de l'architecture de la première.
+
+### Fichiers gardés
+
+| Quoi | Où | Clé | Durée |
+|---|---|---|---|
+| Paquets extraits | `%LOCALAPPDATA%\NTLike\Paquets` | SHA-256 du paquet | 60 jours et 20 Go au plus, les moins utilisés d'abord ; quatre extractions à la fois |
+| Éditions (`keepServicedImage`) | `{workspace}\Images\Gardees` | Empreinte de l'édition source, des étapes jusqu'aux pilotes et de leurs fichiers | Jusqu'à `ntlike updates cache --clear` ou « Vider » |
+
+L'édition est gardée au point de reprise de `build.resumePoint` (`ResumePointPlanner`), avec son inventaire et l'état de ses fonctions protégées :
+les étapes suivantes (applications, registre, services…) sont faites comme d'habitude.
+
+### Microsoft Defender
+
+Le kit KB4568292 contient `defender-dism-<arch>.cab`, prévu pour une image arrêtée. NTLike lit les versions de l'image, puis copie plateforme,
+moteur et définitions s'ils sont plus récents. Une image sans Defender est laissée telle quelle. Au premier démarrage, `mpam-fe.exe` est lancé
+comme un logiciel. Les adresses sont celles de la documentation de Microsoft (`DefenderPackages`).
+
+### `/ResetBase` laissé au poste
+
+`FirstStartUpdates` enregistre la tâche `\NTLike\ResetBase` (compte SYSTEM, dix minutes après l'ouverture de session, quinze après un
+démarrage). Elle attend la fin de l'OOBE et un redémarrage en attente, abandonne après cinq essais et se supprime une fois le nettoyage fait.
+
 ## Pilotes
 
 ### Inspection
@@ -578,6 +631,8 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   bloquer le plan.
 - **Nettoyage** : W10UI ajuste des valeurs de `SideBySide\Configuration` (ex. `DisableResetbase`) autour du nettoyage ;
   NTLike ne le fait pas (domaine du registre), l'effet de `/ResetBase` peut donc différer selon les versions (non vérifié).
+- **Mises à jour** : la lecture des identités, le cache, Defender et l'image gardée n'ont été essayés que sur des fichiers fabriqués et sur la liste
+  CBS d'une vraie image. `tests/EndToEnd/Test-Updates.ps1` les essaie sur une vraie image.
 - **Suppressions** : les motifs sont résolus à l'exécution ; la planification ne peut signaler que les composants connus du
   catalogue et de `CriticalContent`.
 - **Ensembles** : noms relevés dans Windows 11 Entreprise 25H2 (x64) ; ceux de Windows 10 et de Windows Server viennent des

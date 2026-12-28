@@ -73,16 +73,16 @@
               <ContentControl Grid.Column="1" Content="{Binding Path}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
               <TextBlock Grid.Row="1" Text="Type" Style="{StaticResource FieldLabel}" Margin="0,16,12,0" />
-              <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
-                <ComboBox Width="270" Margin="0,0,24,0" ItemsSource="{Binding KindChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Kind}"
+              <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,-6">
+                <ComboBox Width="270" Margin="0,0,24,6" ItemsSource="{Binding KindChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Kind}"
                           infra:ComboBoxWheel.PassThrough="True" ToolTip="{Binding Detection}" AutomationProperties.Name="Type" />
-                <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
+                <StackPanel Orientation="Horizontal" Margin="0,0,24,6">
                   <TextBlock Text="Ordre" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
                   <TextBox Width="60" Text="{Binding OrderText, UpdateSourceTrigger=PropertyChanged, Delay=600}" AutomationProperties.Name="Ordre" />
                   <TextBlock Text="{Binding OrderError}" Style="{StaticResource ErrorText}" VerticalAlignment="Center" Margin="8,0,0,0"
                              Visibility="{Binding OrderError, Converter={StaticResource NullToVisibility}}" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
+                <StackPanel Orientation="Horizontal" Margin="0,0,24,6">
                   <TextBlock Text="Éditions" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
                   <TextBox Width="150" infra:Placeholder.Text="Toutes" ToolTip="6, Professional, *Education*" Text="{Binding EditionsText, UpdateSourceTrigger=PropertyChanged, Delay=600}"
                            AutomationProperties.Name="Éditions" />

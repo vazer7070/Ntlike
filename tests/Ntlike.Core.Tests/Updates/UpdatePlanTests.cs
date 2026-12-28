@@ -241,6 +241,7 @@ public class UpdatePlanTests
         Assert.Contains("Microsoft.PowerShell", firstStart);
         Assert.Contains("Microsoft.WSL", firstStart);
         Assert.Contains("Définitions de Microsoft Defender", firstStart);
+        Assert.DoesNotContain(plan.Issues, i => i.Code == Ntlike.Core.PostSetup.PostSetupIssueCodes.ExeWithoutArguments);
         Assert.DoesNotContain("Microsoft.WindowsTerminal", firstStart);
     }
 

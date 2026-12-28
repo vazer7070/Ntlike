@@ -56,7 +56,7 @@ internal sealed class OnlineScenarios : IGuiScenarioSource
             var folder = Path.Combine(host.Session.Settings.WorkspaceRoot, "Images", "Gardees");
             Directory.CreateDirectory(folder);
             File.WriteAllBytes(Path.Combine(folder, $"poste-6-{new string('a', 32)}.wim"), new byte[3_400_000]);
-            host.Get<UpdatesViewModel>().Online.Time = new Later();
+            host.Session.SelectedEdition!.Build = 19045;
         }),
 
         // Catalogue injoignable.
@@ -72,12 +72,6 @@ internal sealed class OnlineScenarios : IGuiScenarioSource
         var item = new DownloadItem(new Sample(update));
         host.Get<DownloadQueue>().Items.Add(item);
         return item;
-    }
-
-    /// <summary>Après la fin du support de toutes les versions de Windows 11 connues.</summary>
-    private sealed class Later : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(2036, 1, 1, 12, 0, 0, TimeSpan.Zero);
     }
 
     private sealed class Sample(CatalogUpdate update) : OnlineDownload(update)
