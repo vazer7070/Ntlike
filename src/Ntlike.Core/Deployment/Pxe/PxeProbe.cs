@@ -165,10 +165,29 @@ public sealed class PxeProbe(PxeProbeOptions options, IPxeProbeNetwork? network 
             Add([PxeDiagnostic.Unresolved(options.ExpectedServer)]);
         }
 
-        IReadOnlyList<PxeOffer> offers;
+        List<PxeOffer>? all = null;
         try
         {
-            offers = await _network.DiscoverAsync(options.Clients, options.DhcpTimeout, cancellationToken).ConfigureAwait(false);
+            var offers = await _network.DiscoverAsync(options.Clients, options.DhcpTimeout, cancellationToken).ConfigureAwait(false);
+            all = offers.ToList();
+            foreach (var proxy in offers.Where(o => o.Packet is { AnnouncesBootServer: true, BootFile: null } && !o.Client.Http))
+            {
+                if (await _network.RequestBootServerAsync(proxy, TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false) is { } answer)
+                {
+                    all.Add(answer);
+                }
+            }
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException ex)
+        {
+            Add([PxeDiagnostic.InterfacesUnavailable(ex.Message)]);
+            return new PxeReport(checks, all ?? []);
+        }
+        catch (System.Net.Sockets.SocketException ex) when (all is not null)
+        {
+            // Le DHCP a déjà répondu. Le problème concerne l’interrogation du serveur de démarrage.
+            Add([PxeDiagnostic.ProxyUnavailable(ex.Message)]);
+            return new PxeReport(checks, all);
         }
         catch (System.Net.Sockets.SocketException ex)
         {
@@ -176,15 +195,6 @@ public sealed class PxeProbe(PxeProbeOptions options, IPxeProbeNetwork? network 
                 ? PxeDiagnostic.PortUnavailable(ex.Message)
                 : PxeDiagnostic.NetworkUnavailable(ex.Message)]);
             return new PxeReport(checks, []);
-        }
-
-        var all = offers.ToList();
-        foreach (var proxy in offers.Where(o => o.Packet is { AnnouncesBootServer: true, BootFile: null } && !o.Client.Http).ToList())
-        {
-            if (await _network.RequestBootServerAsync(proxy, TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false) is { } answer)
-            {
-                all.Add(answer);
-            }
         }
 
         Add(PxeDiagnostic.Servers(all, options.Clients));

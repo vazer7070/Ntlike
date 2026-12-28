@@ -440,7 +440,11 @@ première, l'édition d'`ImageIndex`. Une image .swm est reconnue à son extensi
 
 1. micrologiciel : `wpeutil UpdateBootInfo` puis `PEFirmwareType` (1 = BIOS, 2 = UEFI) ; arrêt si la disposition ne
    correspond pas, ou adaptation avec `AutoDetectFirmware` ;
-2. confirmation (taper `OUI`) avant d'effacer le disque `DiskId` (`ConfirmBeforeWipe`) ;
+2. avec `ConfirmBeforeWipe`, affichage du détail de `DiskId` puis confirmation (`OUI`).
+   En mode automatique, contrôle de la copie locale du script et de deux inventaires CIM concordants avant DiskPart.
+   Le disque doit être unique, identifié, en ligne, accessible en écriture et sur bus ATA, RAID, SAS, SATA ou NVMe.
+   Le kit ADK ajoute `WinPE-StorageWMI` et ses dépendances. Un WinPE fourni séparément doit les inclure.
+   Un inventaire incomplet ou ambigu arrête la procédure. Prévoir un contrôle distinct de l'identité du poste sur le serveur PXE.
 3. `diskpart /s` : UEFI/GPT (EFI `S:`, MSR, Windows `W:`) ou BIOS/MBR (système actif `S:`, Windows `W:`), avec une partition
    de récupération `R:` à la suite pour `UefiGptWithRecovery` et `BiosMbrWithRecovery` (type GPT de Windows RE, ou `27` en
    MBR ; elle est aussi créée quand `AutoDetectFirmware` change de disposition) ; tailles reprises de
@@ -527,7 +531,7 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-FOG-026`, `NTL-FOG-027` | Jonction au domaine déléguée au client FOG. |
 | `NTL-FOG-201` à `NTL-FOG-222` | Publication, inscription et menu, contrôlés par `PresetValidator` ([presets.md](../../presets.md)). |
 | `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), compte du client (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
-| `NTL-NET-001` à `NTL-NET-027` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027). |
+| `NTL-NET-001` à `NTL-NET-028` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027), contrôle du disque sans confirmation (028). |
 | `NTL-FOG-030`, `NTL-FOG-031` | Pilotes par modèle : dossier introuvable, aucun pilote pour l'architecture. |
 | `NTL-FOG-032` à `NTL-FOG-034` | Capture automatique : édition restée montée, index de l'édition, fichier de réponses. |
 | `NTL-FOG-146` à `NTL-FOG-151` | Image FOG faite sans machine : système de fichiers, échange, type d'image, aucun compte, nom fixé par le preset, envoi non activé. |

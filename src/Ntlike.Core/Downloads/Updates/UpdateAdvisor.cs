@@ -1,4 +1,6 @@
+using System.Globalization;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Updates;
 
@@ -16,6 +18,34 @@ public sealed record UpdateTarget
 
     /// <summary>Date de création de l'image, si elle est connue.</summary>
     public DateOnly? Date { get; init; }
+
+    private HashSet<int>? InstalledKbs { get; init; }
+
+    /// <summary>Utilise uniquement les identités CBS explicites des paquets installés dans cette édition.</summary>
+    public UpdateTarget WithInstalledPackages(IEnumerable<ImageCbsPackageInfo> packages)
+    {
+        ArgumentNullException.ThrowIfNull(packages);
+        const string prefix = "Package_for_KB";
+        var installed = new HashSet<int>();
+        foreach (var package in packages)
+        {
+            if (!package.IsInstalled || !package.Identity.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var parts = package.Identity.Split('~');
+            if (parts.Length == 5 && parts[2].Equals(Architecture.ToString(), StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(parts[0].AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var kb) && kb > 0)
+            {
+                installed.Add(kb);
+            }
+        }
+
+        return this with { InstalledKbs = installed };
+    }
+
+    internal bool HasPackage(int? kb) => kb is { } number && InstalledKbs?.Contains(number) == true;
 
     /// <summary>Nom affiché (<c>Windows 11 25H2 x64</c>).</summary>
     public string Name => Release.Name + " " + ArchitectureText(Architecture);
@@ -75,6 +105,9 @@ public sealed record UpdateAdvice
     public required UpdateKind Kind { get; init; }
 
     public required UpdateAdviceState State { get; init; }
+
+    /// <summary>La date suggère que le paquet pourrait être présent, sans preuve suffisante.</summary>
+    public bool NeedsVerification { get; init; }
 
     /// <summary>Mise à jour trouvée (à ajouter, ou déjà contenue).</summary>
     public CatalogUpdate? Update { get; init; }
@@ -183,15 +216,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
 
                 advices.Add(found.Count == 0
                     ? new UpdateAdvice { Kind = kind, State = UpdateAdviceState.NotFound, ReadAt = reading.Oldest, Address = address }
-                    : new UpdateAdvice
-                    {
-                        Kind = kind,
-                        Update = found[0].Update,
-                        Title = found[0].Title,
-                        State = IsIncluded(kind, found[0], target, cumulatives) ? UpdateAdviceState.Included : UpdateAdviceState.Missing,
-                        ReadAt = reading.Oldest,
-                        Address = address,
-                    });
+                    : Judge(kind, found[0], target, cumulatives, reading.Oldest, address));
             }
             catch (UpdateCatalogException ex)
             {
@@ -229,17 +254,24 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             return new UpdateAdvice { Kind = answer.Kind, State = UpdateAdviceState.NotFound, ReadAt = answer.ReadAt, Address = address };
         }
 
-        // Une image au moins aussi récente que celle qui contenait déjà la mise à jour la contient aussi.
-        var isLater = answer.WasIncluded
-            && (target.Revision is { } revision && answer.ImageRevision is { } known ? revision >= known : target.Date is { } date && answer.ImageDate is { } created && date >= created);
-        var title = UpdateTitle.Parse(update.Title, update.Products);
+        // Une réponse peut provenir d'une autre image. Seul le résultat de la recherche est réutilisable.
+        var candidate = new Candidate(update, UpdateTitle.Parse(update.Title, update.Products));
+        return Judge(answer.Kind, candidate, target, [], answer.ReadAt, address);
+    }
+
+    private static UpdateAdvice Judge(
+        UpdateKind kind, Candidate best, UpdateTarget target, IReadOnlyList<Candidate> cumulatives, DateTimeOffset? readAt, string address)
+    {
+        var included = IsIncluded(kind, best, target, cumulatives);
         return new UpdateAdvice
         {
-            Kind = answer.Kind,
-            Update = update,
-            Title = title,
-            State = isLater || IsIncluded(answer.Kind, new Candidate(update, title), target, []) ? UpdateAdviceState.Included : UpdateAdviceState.Missing,
-            ReadAt = answer.ReadAt,
+            Kind = kind,
+            Update = best.Update,
+            Title = best.Title,
+            State = included ? UpdateAdviceState.Included : UpdateAdviceState.Missing,
+            NeedsVerification = !included && target.Date >= best.Update.Date
+                && !(kind == UpdateKind.Cumulative && best.Title.Revision.HasValue && target.Revision is > 0),
+            ReadAt = readAt,
             Address = address,
         };
     }
@@ -327,18 +359,14 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             return current >= revision;
         }
 
-        if (best.Update.Date is not { } date)
-        {
-            return false;
-        }
-
-        if (target.Date is { } created && created >= date)
+        // Les paquets de l'édition Windows ne décrivent ni WinRE ni le programme d'installation.
+        if ((kind is UpdateKind.Cumulative or UpdateKind.DotNet or UpdateKind.ServicingStack) && target.HasPackage(best.Title.Kb))
         {
             return true;
         }
 
         // Une cumulative au moins aussi récente que la pile de maintenance est déjà dans l'image : la pile aussi.
-        return kind == UpdateKind.ServicingStack && target.Revision is { } level
+        return kind == UpdateKind.ServicingStack && best.Update.Date is { } date && target.Revision is { } level && level > 0
             && cumulatives.Any(c => c.Title.Revision <= level && c.Update.Date >= date);
     }
 

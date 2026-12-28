@@ -362,7 +362,8 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         Assert.False(File.Exists(PathOf("robocopy-args.txt")));
     }
 
-    private (PwshResult Result, string Iso) RunCreateIso(int exitCode, Action<OutputOptions>? configure = null, bool withBios = true)
+    private (PwshResult Result, string Iso) RunCreateIso(
+        int exitCode, Action<OutputOptions>? configure = null, bool withBios = true, bool previous = true, string output = "ISO")
     {
         CreateFile("media/sources/install.wim", "WIM");
         CreateFile("media/efi/microsoft/boot/efisys.bin", "EFISYS");
@@ -372,7 +373,11 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         }
 
         var iso = PathOf("out", "Poste Bureau.iso");
-        CreateFile("out/Poste Bureau.iso", "ANCIEN");
+        if (previous)
+        {
+            CreateFile("out/Poste Bureau.iso", "ANCIEN");
+        }
+
         var oscdimg = FakeTool("adk/oscdimg.exe", $$"""
             printf '%s\n' "$@" > "$NTL_FAKE_ARGS"
             echo "Scanning source tree"
@@ -380,7 +385,9 @@ public sealed class MediaScriptBehaviorTests : IDisposable
             echo "7% complete"
             echo "55% complete"
             echo "100% complete"
-            printf 'ISO' > "$NTL_FAKE_ISO"
+            for target in "$@"; do :; done
+            target=$(printf '%s' "$target" | tr '\\' '/')
+            if [ "$NTL_FAKE_OUTPUT" != "absent" ]; then printf '%s' "$NTL_FAKE_OUTPUT" > "$target"; fi
             exit {{exitCode}}
             """);
         var preset = new Preset { Name = "Poste Bureau" };
@@ -404,7 +411,7 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         var result = PwshRunner.Run(script, new Dictionary<string, string>
         {
             ["NTL_FAKE_ARGS"] = PathOf("oscdimg-args.txt"),
-            ["NTL_FAKE_ISO"] = iso,
+            ["NTL_FAKE_OUTPUT"] = output,
         });
         return (result, iso);
     }
@@ -417,15 +424,20 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         Assert.True(result.Succeeded, result.Output);
         Assert.Equal("ISO", File.ReadAllText(iso));
         var media = WinPath.Normalize(PathOf("media"));
+        var arguments = File.ReadAllLines(PathOf("oscdimg-args.txt"));
+        var temporary = arguments[^1];
+        Assert.Equal(Path.GetDirectoryName(iso), Path.GetDirectoryName(temporary));
+        Assert.NotEqual(iso, temporary);
+        Assert.Equal([iso], Directory.GetFiles(PathOf("out")));
         Assert.Equal(
             new[]
             {
                 "-m", "-o", "-u2", "-udfver102", "-lNTLIKE_WIN",
                 $@"-bootdata:2#p0,e,b{media}\boot\etfsboot.com#pEF,e,b{media}\efi\microsoft\boot\efisys.bin",
                 media,
-                WinPath.Normalize(iso),
+                temporary,
             },
-            File.ReadAllLines(PathOf("oscdimg-args.txt")));
+            arguments);
         var lines = Lines(result);
         Assert.Contains("5% complete", lines);
         Assert.DoesNotContain("7% complete", lines);
@@ -451,7 +463,35 @@ public sealed class MediaScriptBehaviorTests : IDisposable
 
         Assert.False(result.Succeeded);
         Assert.Contains("oscdimg a échoué (code 3)", result.Output, StringComparison.Ordinal);
-        Assert.False(File.Exists(iso));
+        Assert.Equal("ANCIEN", File.ReadAllText(iso));
+        Assert.Equal([iso], Directory.GetFiles(PathOf("out")));
+    }
+
+    [UnixPowerShellFact]
+    public void CreateIso_RejectsEmptyAndMissingOutputWithoutLosingThePreviousIso()
+    {
+        foreach (var output in new[] { string.Empty, "absent" })
+        {
+            var (result, iso) = RunCreateIso(exitCode: 0, output: output);
+
+            Assert.False(result.Succeeded);
+            Assert.Equal("ANCIEN", File.ReadAllText(iso));
+            Assert.Equal([iso], Directory.GetFiles(PathOf("out")));
+        }
+    }
+
+    [UnixPowerShellFact]
+    public void CreateIso_FirstCreationLeavesOnlyTheCompleteIso()
+    {
+        var (failed, missing) = RunCreateIso(exitCode: 3, previous: false);
+        Assert.False(failed.Succeeded);
+        Assert.False(File.Exists(missing));
+        Assert.Empty(Directory.GetFiles(PathOf("out")));
+
+        var (success, iso) = RunCreateIso(exitCode: 0, previous: false);
+        Assert.True(success.Succeeded, success.Output);
+        Assert.Equal("ISO", File.ReadAllText(iso));
+        Assert.Equal([iso], Directory.GetFiles(PathOf("out")));
     }
 
     [UnixPowerShellFact]

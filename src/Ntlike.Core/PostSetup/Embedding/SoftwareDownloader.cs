@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -82,8 +83,38 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
     /// <summary>Le dossier contient tout ce qui devait être récupéré.</summary>
     /// <param name="download">Logiciel récupéré.</param>
     /// <param name="directory">Son dossier, vu de cet ordinateur.</param>
-    internal static bool IsComplete(SoftwareDownload download, string directory) =>
-        File.Exists(MarkerPath(directory)) && File.Exists(Path.Combine(directory, download.Url is null ? PostSetupPaths.EmbeddedPackageFileName : download.FileName!));
+    internal static bool IsComplete(SoftwareDownload download, string directory)
+    {
+        if (!File.Exists(MarkerPath(directory)))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (download.Url is not null)
+            {
+                return HasInstaller(download.FileName);
+            }
+
+            var path = Path.Combine(directory, PostSetupPaths.EmbeddedPackageFileName);
+            var package = NtlikeJson.Deserialize<EmbeddedPackage>(File.ReadAllText(path));
+            return package?.Installers is { } installers
+                && string.Equals(package.Id, download.PackageId, StringComparison.OrdinalIgnoreCase)
+                && installers.All(i => i is not null && HasInstaller(i.File))
+                && installers.Any(i => i.Main);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+
+        // Le descriptif utilise des chemins Windows, y compris lors de la publication depuis Linux.
+        bool HasInstaller(string? file) =>
+            !string.IsNullOrWhiteSpace(file) && !WinPath.IsRooted(file) && file.IndexOfAny(['\0', ':']) < 0
+            && !file.Split('\\', '/').Any(part => part is "" or "." or "..")
+            && new FileInfo(Path.Combine(directory, file.Replace('\\', Path.DirectorySeparatorChar))) is { Exists: true, Length: > 0 };
+    }
 
     private static async Task<bool> IsReadyAsync(SoftwareDownload download, string stamp, CancellationToken cancellationToken)
     {
@@ -107,9 +138,17 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
         var destination = Path.Combine(download.Directory, download.FileName!);
         try
         {
-            File.Delete(destination);
             var result = await files.DownloadAsync(
-                new DownloadRequest { Address = download.Url!, Destination = destination, Sha256 = download.Sha256, AllowInsecure = true },
+                new DownloadRequest
+                {
+                    Address = download.Url!,
+                    Destination = destination,
+                    Sha256 = download.Sha256,
+                    AllowInsecure = true,
+                    Place = (_, received) => received.Size > 0
+                        ? destination
+                        : throw new DownloadException(DownloadErrorKind.SizeMismatch, "L'installateur reçu est vide."),
+                },
                 progress is null ? null : new DirectProgress(progress),
                 cancellationToken).ConfigureAwait(false);
             report($"SHA-256 : {result.Sha256}" + (result.IsVerified ? " (vérifiée)" : string.Empty));
@@ -239,6 +278,11 @@ public sealed class SoftwareDownloader(FileDownloader files, IProcessRunner proc
         else
         {
             sha256 = await HashAsync(file, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (new FileInfo(file).Length == 0)
+        {
+            throw new SoftwareDownloadException($"{label} : installateur vide.");
         }
 
         var kind = type switch

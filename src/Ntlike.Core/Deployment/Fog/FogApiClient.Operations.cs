@@ -299,7 +299,18 @@ public sealed partial class FogApiClient
         if (schedule is not null)
         {
             await EnsureTargetExistsAsync(target, cancellationToken).ConfigureAwait(false);
-            var planned = await PostJsonAsync<FogScheduledTask>(FogClasses.ScheduledTask, options.ToScheduledJson(target, schedule), cancellationToken).ConfigureAwait(false);
+            using var response = await PostResponseAsync(FogClasses.ScheduledTask, options.ToScheduledJson(target, schedule), cancellationToken).ConfigureAwait(false);
+            var planned = await ReadTaskResponseAsync<FogScheduledTask>(response, cancellationToken).ConfigureAwait(false);
+            // Certaines versions ne renvoient que l'identifiant. Vérifier les autres champs quand ils sont présents.
+            if (planned.Id is not > 0 || planned.IsActive == false ||
+                (planned.TargetId is { } id && id != target.Id) ||
+                (planned.IsGroupTask is { } group && group != target.IsGroup) ||
+                (planned.TaskTypeId is { } type && type != options.TaskTypeId) ||
+                (options.ImageId is { } requested && planned.ImageId is { } actual && requested != actual))
+            {
+                throw UnconfirmedTask(response);
+            }
+
             return new FogTaskLaunch([], planned.Id);
         }
 
@@ -312,11 +323,59 @@ public sealed partial class FogApiClient
             await EnsureHostTaskPreconditionsAsync(target.Id, options.TaskTypeId, cancellationToken, imageGiven: options.ImageId is not null).ConfigureAwait(false);
         }
 
-        // Un réveil seul ne crée aucune tâche : la réponse est vide.
-        var answer = await SendAsync(HttpMethod.Post, target.IsGroup ? FogClasses.Group : FogClasses.Host, target.Id, options.ToJson(target), "task", cancellationToken).ConfigureAwait(false);
-        var created = answer is { ValueKind: JsonValueKind.Object } json ? json.Deserialize<FogTaskCreation>(FogJson.Options) : null;
-        return new FogTaskLaunch(created?.Tasks.Where(t => t.Id is > 0).Select(t => t.Id!.Value).ToList() ?? [], null);
+        var resource = target.IsGroup ? FogClasses.Group : FogClasses.Host;
+        if (options.TaskTypeId == FogTaskTypes.WakeUp)
+        {
+            // Un réveil immédiat ne crée aucune tâche.
+            await SendAsync(HttpMethod.Post, resource, target.Id, options.ToJson(target), "task", cancellationToken).ConfigureAwait(false);
+            return new FogTaskLaunch([], null);
+        }
+
+        var ids = await CreateTasksAsync(Route(resource, target.Id) + "/task", options.ToJson(target), cancellationToken).ConfigureAwait(false);
+        return new FogTaskLaunch(ids, null);
     }
+
+    private async Task<IReadOnlyList<int>> CreateTasksAsync(string route, JsonNode body, CancellationToken cancellationToken)
+    {
+        using var response = await PostResponseAsync(route, body, cancellationToken).ConfigureAwait(false);
+        var created = await ReadTaskResponseAsync<FogTaskCreation>(response, cancellationToken).ConfigureAwait(false);
+        if (created.Tasks is not { Count: > 0 } tasks)
+        {
+            throw UnconfirmedTask(response);
+        }
+
+        var ids = new List<int>(tasks.Count);
+        var seen = new HashSet<int>();
+        foreach (var task in tasks)
+        {
+            if (task?.Id is not int id || id <= 0 || !seen.Add(id))
+            {
+                throw UnconfirmedTask(response);
+            }
+
+            ids.Add(id);
+        }
+
+        return ids;
+    }
+
+    private static async Task<T> ReadTaskResponseAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ReadJsonAsync<T>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (FogApiException ex)
+        {
+            // Un corps vide ou illisible après le POST ne permet pas de savoir si le serveur a créé les tâches.
+            throw UnconfirmedTask(response, ex);
+        }
+    }
+
+    private static FogApiException UnconfirmedTask(HttpResponseMessage response, FogApiException? error = null) =>
+        new(response.StatusCode, null, "Réponse inattendue",
+            "FOG n'a pas confirmé la création de toutes les tâches demandées. Vérifiez les tâches actives ou planifiées avant de relancer.",
+            innerException: error);
 
     /// <summary>Annule les tâches actives d'un hôte ou d'un groupe ; faux s'il n'y en avait pas.</summary>
     public Task<bool> CancelTasksAsync(FogTaskTarget target, CancellationToken cancellationToken = default) =>

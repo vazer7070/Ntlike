@@ -163,13 +163,14 @@ public sealed class LinuxInventoryCommandTests : IDisposable
     [InlineData("validate")]
     public void The_linux_host_is_chosen_wherever_a_plan_is_made(string command)
     {
+        _host.Host.IsWindows = OperatingSystem.IsWindows();
         var preset = new Preset { Name = "Serveur", System = PresetSystem.Linux };
         preset.Linux.Packages.Remove.Add("snapd");
         var file = _directory.Save(preset);
 
         var result = _host.Run(command, file, "--source", _iso, "--linux-host", "root@atelier", "--linux-host-key", "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU");
 
-        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.True(result.ExitCode == ExitCodes.Success, result.Output + result.Errors);
     }
 
     /// <summary>Sur un ordinateur Linux, les chemins sont ceux qu'on y tape, et l'espace de travail y est par défaut.</summary>

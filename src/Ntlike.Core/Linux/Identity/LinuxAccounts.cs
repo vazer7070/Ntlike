@@ -61,7 +61,7 @@ public static class LinuxAccounts
     {
         ArgumentNullException.ThrowIfNull(context);
         return context.Secret(secret, purpose, path) is { Length: > 0 } password
-            ? context.Common.Secrets.IsPlaceholder(password) ? password : LinuxPasswordHash.Of(password)
+            ? context.Common.Secrets.IsPlaceholder(password) ? DeferredSecret.HashOf(password) ?? password : LinuxPasswordHash.Of(password)
             : null;
     }
 

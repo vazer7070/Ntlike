@@ -335,8 +335,9 @@ public static class DriverPlanner
                 return;
             }
 
+            var prefix = WinPath.DirectoryPrefix(directory);
             var children = files.Except(direct)
-                .GroupBy(f => ChildDirectory(directory, f), StringComparer.OrdinalIgnoreCase)
+                .GroupBy(f => ChildDirectory(prefix, f), StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
             foreach (var child in children)
             {
@@ -349,12 +350,12 @@ public static class DriverPlanner
         return result;
     }
 
-    /// <summary>Sous-dossier direct de <paramref name="directory"/> qui contient <paramref name="file"/>.</summary>
-    private static string ChildDirectory(string directory, string file)
+    /// <summary>Sous-dossier direct de <paramref name="prefix"/> qui contient <paramref name="file"/>.</summary>
+    private static string ChildDirectory(string prefix, string file)
     {
-        var relative = file[(WinPath.TrimTrailingSeparator(directory).Length + 1)..];
+        var relative = file[prefix.Length..];
         var separator = relative.IndexOf('\\');
-        return WinPath.Combine(directory, relative[..separator]);
+        return WinPath.Combine(prefix, relative[..separator]);
     }
 
     private static RunProcessAction AddDriver(PlanContext context, DismImageRef image, string path, bool recurse, bool forceUnsigned, string description) =>

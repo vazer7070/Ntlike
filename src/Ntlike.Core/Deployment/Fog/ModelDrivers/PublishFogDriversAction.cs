@@ -23,6 +23,8 @@ public sealed record PublishFogDriversAction(FogDriverKit Kit, FogSshSettings Ss
 
     public override string Command => "fog drivers";
 
+    public override IReadOnlyList<HostedSecret> CommandSecrets => Ssh.Secrets(Secrets);
+
     /// <summary>Clé du serveur, compte, dossier inscriptible et place.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

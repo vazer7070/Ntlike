@@ -77,8 +77,11 @@ Seules les listes d'Ubuntu, de ses variantes et de NixOS ont été lues pour de 
 
 ## Pause et reprise
 
-**Pause**, une coupure du réseau ou la fermeture de NTLike gardent la partie reçue ; le téléchargement reprend au même point. En ligne de
-commande, relancer la même commande après Ctrl+C.
+**Pause**, une coupure du réseau ou la fermeture de NTLike gardent la partie reçue. En ligne de commande, relancer la même commande après Ctrl+C.
+
+NTLike reprend au même point si le serveur accepte la reprise et si une empreinte attendue permet de vérifier le fichier complet.
+Sans empreinte, le serveur doit confirmer la même version du fichier (ETag fort ou date de modification). Sinon, le téléchargement
+recommence au début pour éviter de mélanger deux versions de même taille.
 
 Pendant la réception, le fichier s'appelle `<nom>.partiel`. **Annuler** le supprime.
 

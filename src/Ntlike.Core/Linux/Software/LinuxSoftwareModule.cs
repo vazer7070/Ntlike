@@ -243,6 +243,9 @@ public sealed partial class LinuxSoftwareModule : LinuxModule
 
     private static bool IsUrl(string source) => source.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || source.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Vrai si la source est un fichier de l'ordinateur, et non une adresse ou un identifiant.</summary>
+    internal static bool IsHostFile(LinuxSoftwareItem item) => !IsUrl(item.Source.Trim()) && !IsIdentifier(item);
+
     /// <summary>Snap ou Flatpak désigné par son nom, et non par un fichier.</summary>
     private static bool IsIdentifier(LinuxSoftwareItem item) => item.Kind switch
     {

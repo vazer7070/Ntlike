@@ -573,7 +573,7 @@ Selon la propriété, un chemin désigne un emplacement différent :
 
 | Emplacement | Exemples de propriétés | Forme attendue |
 |---|---|---|
-| Ordinateur de construction | `drivers.sources[].path`, `updates.packages[].path`, `registry.regFiles`, `settings.files[].source`, `postSetup.software[].source`, `output.isoPath` | Chemin absolu (`D:\Pilotes`), chemin réseau (`\\serveur\partage\Pilotes`) ou jeton. Un chemin relatif est signalé (`NTL-PRESET-028`). |
+| Ordinateur de construction | Fichiers et résultats de la section `linux` (`linux.files.copy[].source`, `linux.output.iso.path`…), `drivers.sources[].path`, `updates.packages[].path`, `registry.regFiles`, `settings.files[].source`, `postSetup.software[].source`, `output.isoPath` | Chemin absolu (`D:\Pilotes`), chemin réseau (`\\serveur\partage\Pilotes`) ou jeton. Un chemin relatif part du dossier du preset (de `{output}` pour `output.isoPath`) et est signalé (`NTL-PRESET-028`). |
 | Image Windows | `settings.files[].destination`, `components.removePaths` | Relatif à la racine de l'image (`Windows\Web\Wallpaper\Entreprise\`) : ni lettre de lecteur, ni chemin réseau, ni `..`. |
 | Partage du kit réseau | `deployment.network.imageFileName` | Relatif au partage (`Images\install.wim`). |
 | Poste installé | `postSetup.logDirectory` | Chemin absolu sur le poste (`C:\Windows\Logs\NTLike`). |
@@ -1083,9 +1083,9 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-PRESET-023` | Erreur | Section, valeur obligatoire ou élément de liste `null` (preset construit par programme). |
 | `NTL-PRESET-024` | Avertissement | Secret (mot de passe, jeton) stocké en clair dans le preset. |
 | `NTL-PRESET-025` | Erreur | Secret inutilisable : variable d'environnement sans nom ou dont le nom contient « = » ou un caractère de contrôle, secret chiffré sans `protector` ou sans `data`. |
-| `NTL-PRESET-026` | Erreur | Chemin vide là où un fichier ou un dossier est attendu (pilotes, mises à jour, fichiers .reg, fichiers à copier, applications à provisionner, pilotes de Windows PE). |
+| `NTL-PRESET-026` | Erreur | Chemin vide là où un fichier ou un dossier est attendu (pilotes, mises à jour, fichiers .reg, fichiers à copier, applications à provisionner, pilotes de Windows PE, autorités et connexions de `linux`). |
 | `NTL-PRESET-027` | Avertissement | Jeton inconnu dans un chemin (seuls `{media}`, `{workspace}`, `{mount}`, `{temp}`, `{output}` et `{preset}` sont remplacés). |
-| `NTL-PRESET-028` | Avertissement | Chemin relatif sur l'ordinateur de construction : il dépendrait du dossier courant. Utilisez un chemin absolu ou un jeton (`{preset}\…`). |
+| `NTL-PRESET-028` | Avertissement | Chemin relatif sur l'ordinateur de construction : il part du dossier du preset (de `{output}` pour `output.isoPath`). |
 | `NTL-PRESET-029` | Avertissement | Nom de variable d'environnement inhabituel (espace, lettre accentuée, chiffre initial…) : seuls les lettres non accentuées, les chiffres et « _ » sont utilisables partout. |
 | `NTL-PRESET-031` | Information | Section propre à l'autre système (Windows ou Linux) : gardée dans le fichier, sans effet sur l'image. Dans un preset Linux, aussi `deployment.wds` et `deployment.network` quand ils sont activés. |
 | `NTL-PRESET-030` | Information | Secret chiffré (DPAPI) : il ne peut être déchiffré que sur l'ordinateur qui l'a chiffré (et, pour `dpapi-user`, avec le même compte). Le preset n'est pas portable. |
@@ -1476,6 +1476,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-FOG-220` | Erreur | Durée du menu PXE négative. |
 | `NTL-FOG-221` | Erreur | Méthode de démarrage sur le disque inconnue de FOG. |
 | `NTL-FOG-222` | Avertissement | Aucun menu PXE alors que le preset y ajoute ou y choisit une entrée. |
+| `NTL-FOG-223` | Erreur | Plusieurs blocs d'étoiles ou jeton MAC de Windows dans le modèle de nom FOG. |
 
 ### Démarrage réseau (PXE)
 

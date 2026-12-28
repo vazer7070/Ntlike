@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
@@ -193,6 +194,98 @@ public sealed class KickstartWriterTests
         Assert.Contains("bootloader --boot-drive=nvme0n1\n", Storage(With(new() { Mount = "/boot/efi", Device = "ESP", Keep = true }), "uefi"), StringComparison.Ordinal);
     }
 
+    /// <summary>Périphériques où Anaconda accepte son chargeur (« stage2 ») : résultat de is_valid_stage2_device des classes GRUB2 et EFIGRUB, pour chaque produit.</summary>
+    private static readonly string[] Stage2 =
+    [
+        "partition ext2", "partition ext3", "partition ext4", "partition xfs", "btrfs", "RAID1 ext2", "RAID1 ext3", "RAID1 ext4", "RAID1 xfs", "RAID1 btrfs",
+    ];
+
+    public static TheoryData<string, string, string> Layouts()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var layout in new[] { "simple", "xfs", "btrfs", "f2fs", "lvm", "deux disques", "raid0", "raid1", "raid5", "raid10", "raid1 lvm", "raid1 f2fs", "chiffré", "chiffré raid1", "libre", "libre lvm", "libre /boot", "sans chargeur" })
+        {
+            foreach (var (distribution, version) in new[] { ("fedora", "45"), ("rhel", "8.10"), ("rhel", "9.8"), ("rhel", "10.2"), ("almalinux", "10.2") })
+            {
+                data.Add(layout, distribution, version);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>« You have not created a bootable partition » : Anaconda s'arrête si son chargeur ne lit ni /boot ni « / ».</summary>
+    [Theory]
+    [MemberData(nameof(Layouts))]
+    public void Boot_loader_reads_its_partition(string layout, string distribution, string version)
+    {
+        foreach (var firmware in new[] { "bios", "uefi" })
+        {
+            var lines = Storage(Change, firmware, distribution, version).Split('\n');
+            var start = lines.FirstOrDefault(l => l.Split(' ') is [_, "/boot", ..]) ?? lines.First(l => l.Split(' ') is [_, "/", ..]);
+            if (layout == "sans chargeur")
+            {
+                Assert.StartsWith("logvol / ", start, StringComparison.Ordinal);
+                continue;
+            }
+
+            var system = Regex.Match(start, "--fstype=(\\w+)").Groups[1].Value;
+            var kind = start.StartsWith("btrfs ", StringComparison.Ordinal) ? "btrfs" : $"{(start.StartsWith("raid ", StringComparison.Ordinal) ? Regex.Match(start, "--level=(\\w+)").Groups[1].Value : start.StartsWith("part ", StringComparison.Ordinal) ? "partition" : "volume")} {system}";
+            Assert.Contains(kind, Stage2.Where(s => distribution != "rhel" || !s.Contains("btrfs", StringComparison.Ordinal)));
+            Assert.DoesNotContain("--encrypted", start, StringComparison.Ordinal);
+
+            // Une partition /boot n'est ajoutée que s'il en faut une.
+            Assert.Equal(layout is "simple" or "xfs" or "raid1" or "libre" || (layout == "btrfs" && distribution != "rhel"), !start.Contains(" /boot ", StringComparison.Ordinal));
+        }
+
+        void Change(LinuxOptions options)
+        {
+            var install = options.Install;
+            install.Disk = "/dev/sda";
+            install.FileSystem = layout.Split(' ')[^1] is "xfs" or "btrfs" or "f2fs" ? layout.Split(' ')[^1] : "ext4";
+            if (layout.StartsWith("raid", StringComparison.Ordinal) || layout is "deux disques" or "chiffré raid1")
+            {
+                install.MoreDisks.AddRange(["/dev/sdb", "/dev/nvme0n1", "/dev/sdd"]);
+                install.Raid = layout switch { "raid0" => LinuxRaid.Raid0, "raid5" => LinuxRaid.Raid5, "raid10" => LinuxRaid.Raid10, "deux disques" => LinuxRaid.None, _ => LinuxRaid.Raid1 };
+            }
+
+            install.Layout = layout.StartsWith("libre", StringComparison.Ordinal) ? LinuxDiskLayout.Custom : layout.EndsWith("lvm", StringComparison.Ordinal) || layout == "sans chargeur" ? LinuxDiskLayout.Lvm : LinuxDiskLayout.WholeDisk;
+            install.DiskPassphrase = layout.StartsWith("chiffré", StringComparison.Ordinal) ? Plain("Phrase-2026") : null;
+            install.Bootloader = layout == "sans chargeur" ? "none" : null;
+            if (install.Layout == LinuxDiskLayout.Custom)
+            {
+                install.Partitions.AddRange([new() { Mount = "/", Megabytes = 30000, Lvm = layout == "libre lvm" }, new() { Mount = "/home" }]);
+            }
+
+            if (layout == "libre /boot")
+            {
+                install.Partitions.Insert(0, new() { Mount = "/boot", Megabytes = 1024, FileSystem = "xfs" });
+            }
+        }
+    }
+
+    /// <summary>L'image de démarrage de Red Hat n'a de paquets qu'avec un miroir ou un enregistrement ; celles d'AlmaLinux et de Fedora en trouvent seules.</summary>
+    [Theory]
+    [InlineData("rhel", "boot", null, null, true)]
+    [InlineData("rhel", "boot", "http://miroir/rhel9", null, false)]
+    [InlineData("rhel", "boot", null, "# essai\nrhsm --organization=1 --activation-key=cle", false)]
+    [InlineData("rhel", "boot", null, "%post\necho url\n%end", true)]
+    [InlineData("rhel", "dvd", null, null, false)]
+    [InlineData("almalinux", "boot", null, null, false)]
+    public void Red_hat_without_packages_is_told(string distribution, string edition, string? mirror, string? extra, bool isTold)
+    {
+        var plan = LinuxStepTrial.Plan(o => { o.Install.Enabled = true; o.Install.Mirror = mirror; o.Install.Extra = extra; }, LinuxSamples.AlmaLinux() with { Distribution = distribution, Edition = edition });
+        Assert.Equal(isTold, plan.Issues.Any(i => i.Code == "NTL-LINS-145"));
+    }
+
+    [Fact]
+    public void Added_boot_partition_is_a_mirror_of_the_raid()
+    {
+        var lines = Storage(o => { o.Install.Disk = "first"; o.Install.MoreDisks.Add("/dev/sdb"); o.Install.Raid = LinuxRaid.Raid0; }, "uefi");
+        Assert.Contains("raid /boot --level=RAID1 --device=boot --fstype=ext4 raid.201 raid.202\n", lines, StringComparison.Ordinal);
+        Assert.Contains("raid / --level=RAID0", lines, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Validator_names_the_line_at_fault()
     {
@@ -205,15 +298,15 @@ public sealed class KickstartWriterTests
         Assert.Single(writer.Validate("rdp --username=a\n", Fedora("41")));
     }
 
-    private static string Storage(Action<LinuxOptions> change, string firmware)
+    private static string Storage(Action<LinuxOptions> change, string firmware, string distribution = "fedora", string version = "45")
     {
-        var text = Of(LinuxSamples.AlmaLinux() with { Distribution = "fedora", Version = "45" }, change);
+        var text = Of(LinuxSamples.AlmaLinux() with { Distribution = distribution, Version = version }, change);
         var folder = Directory.CreateTempSubdirectory("ntlike-ks");
         try
         {
             var start = text.IndexOf("%pre", StringComparison.Ordinal);
             var script = text[(text.IndexOf('\n', start) + 1)..text.IndexOf("\n%end", start, StringComparison.Ordinal)]
-                .Replace("/tmp/ntlike-storage.ks", folder.FullName + "/storage", StringComparison.Ordinal)
+                .Replace("/tmp/ntlike-storage.ks", "./storage", StringComparison.Ordinal)
                 .Replace("/sys/firmware/efi", firmware == "uefi" ? "/" : "/absent", StringComparison.Ordinal);
             var disks = """
                 lsblk() {
@@ -222,7 +315,7 @@ public sealed class KickstartWriterTests
                         *TYPE,PKNAME*absent) return 32 ;;
                         *TYPE,PKNAME*) echo 'disk ' ;;
                         *PARTTYPE*/dev/sd*) ;;
-                        *NAME,SIZE,ROTA*) printf '%s\n' '/dev/sda 500 1 0 disk' '/dev/sdb 250 0 0 disk' '/dev/nvme0n1 900 0 0 disk' '/dev/sdc 1000 1 0 disk' '/dev/sr0 5 1 1 rom' ;;
+                        *NAME,SIZE,ROTA*) printf '%s\n' '/dev/sda 500 1 0 disk' '/dev/sdb 250 0 0 disk' '/dev/nvme0n1 900 0 0 disk' '/dev/sdc 1000 1 0 disk' '/dev/sdd 300 1 0 disk' '/dev/sr0 5 1 1 rom' ;;
                         *MOUNTPOINT*/dev/sdc) echo /run/install/repo ;;
                         *PARTTYPE*) echo "${@: -1}p1 c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ;;
                         *PTTYPE*) echo gpt ;;
@@ -232,11 +325,25 @@ public sealed class KickstartWriterTests
                 blkid() { if [ "$1 $2" = '-L ESP' ]; then echo /dev/nvme0n1p1; else return 2; fi; }
 
                 """;
-            using var process = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", (disks + script).ReplaceLineEndings("\n") }, RedirectStandardError = true, RedirectStandardOutput = true })!;
+            // Sous Windows, bash.exe du système lance WSL, qui peut n'avoir aucune distribution.
+            // Git pour Windows fournit Bash et les utilitaires Unix du script, notamment sort et sed.
+            var gitBash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe");
+            var bash = OperatingSystem.IsWindows() && File.Exists(gitBash) ? gitBash : "bash";
+            var tools = OperatingSystem.IsWindows() ? "export PATH=/usr/bin:/bin:$PATH\n" : string.Empty;
+            File.WriteAllText(Path.Combine(folder.FullName, "storage.sh"), (tools + disks + script).ReplaceLineEndings("\n"));
+            using var process = Process.Start(new ProcessStartInfo(bash)
+            {
+                ArgumentList = { "--noprofile", "--norc", "./storage.sh" },
+                WorkingDirectory = folder.FullName,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+            })!;
+            var output = process.StandardOutput.ReadToEnd();
             var error = process.StandardError.ReadToEnd();
             process.WaitForExit();
-            Assert.Equal((0, string.Empty), (process.ExitCode, error));
-            return File.ReadAllText(folder.FullName + "/storage");
+            Assert.True(process.ExitCode == 0, $"{bash} ({process.ExitCode})\n{output}\n{error}");
+            Assert.Empty(error);
+            return File.ReadAllText(Path.Combine(folder.FullName, "storage"));
         }
         finally
         {

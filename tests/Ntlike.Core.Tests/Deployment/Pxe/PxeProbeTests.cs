@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -308,6 +309,50 @@ public sealed class PxeProbeTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Missing_interface_information_is_reported_without_losing_received_offers(bool duringProxy)
+    {
+        var offer = PxeTests.Offer(PxeProbeClient.UefiX64, "10.0.0.7", null, address: "0.0.0.0", vendorClass: "PXEClient");
+        var network = new FakeNetwork
+        {
+            Offers = [offer],
+            Failure = duringProxy ? null : new NetworkInformationException(),
+            ProxyFailure = duringProxy ? new NetworkInformationException() : null,
+        };
+
+        var report = await new PxeProbe(new PxeProbeOptions { Clients = [PxeProbeClient.UefiX64] }, network).RunAsync();
+
+        var error = Assert.Single(report.Checks);
+        Assert.Equal(PxeCheckStatus.Error, error.Status);
+        Assert.Equal("Carte réseau", error.Subject);
+        Assert.Contains("interfaces", error.Message);
+        Assert.Equal(duringProxy ? 1 : 0, report.Offers.Count);
+    }
+
+    [Fact]
+    public async Task A_proxy_socket_failure_is_distinct_from_a_busy_dhcp_port()
+    {
+        var offer = PxeTests.Offer(PxeProbeClient.UefiX64, "10.0.0.7", null, address: "0.0.0.0", vendorClass: "PXEClient");
+        var network = new FakeNetwork { Offers = [offer], ProxyFailure = new SocketException((int)SocketError.AccessDenied) };
+
+        var report = await new PxeProbe(new PxeProbeOptions { Clients = [PxeProbeClient.UefiX64] }, network).RunAsync();
+
+        Assert.Equal(offer, Assert.Single(report.Offers));
+        var error = Assert.Single(report.Checks);
+        Assert.Equal(PxeCheckStatus.Error, error.Status);
+        Assert.Equal("proxyDHCP", error.Subject);
+        Assert.DoesNotContain("UDP 68", error.Message);
+    }
+
+    [Fact]
+    public async Task Cancelling_network_discovery_still_interrupts_the_probe()
+    {
+        var network = new FakeNetwork { Failure = new OperationCanceledException() };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => new PxeProbe(new PxeProbeOptions(), network).RunAsync());
+    }
+
+    [Theory]
     [InlineData(SocketError.AccessDenied, "Port UDP 68")]
     [InlineData(SocketError.NetworkUnreachable, "Demande non envoyée")]
     public async Task Unsent_request_is_not_reported_as_silence(SocketError error, string expected)
@@ -396,7 +441,9 @@ public sealed class PxeProbeTests
 
         public PxeOffer? BootServer { get; init; }
 
-        public SocketException? Failure { get; init; }
+        public Exception? Failure { get; init; }
+
+        public Exception? ProxyFailure { get; init; }
 
         public Dictionary<string, byte[]> Files { get; } = [];
 
@@ -404,7 +451,8 @@ public sealed class PxeProbeTests
 
         public Task<IReadOnlyList<PxeOffer>> DiscoverAsync(IReadOnlyList<PxeProbeClient> clients, TimeSpan timeout, CancellationToken cancellationToken) => Failure is null ? Task.FromResult(Offers) : Task.FromException<IReadOnlyList<PxeOffer>>(Failure);
 
-        public Task<PxeOffer?> RequestBootServerAsync(PxeOffer offer, TimeSpan timeout, CancellationToken cancellationToken) => Task.FromResult(BootServer);
+        public Task<PxeOffer?> RequestBootServerAsync(PxeOffer offer, TimeSpan timeout, CancellationToken cancellationToken) =>
+            ProxyFailure is null ? Task.FromResult(BootServer) : Task.FromException<PxeOffer?>(ProxyFailure);
 
         public Task<PxeFileResult> ReadTftpAsync(string server, string file, TimeSpan timeout, CancellationToken cancellationToken) => Task.FromResult(Read($"tftp://{server}/{file}", Files.GetValueOrDefault(file)));
 

@@ -13,6 +13,9 @@ namespace Ntlike.Core.Downloads;
 /// <param name="Owner">Ressource à libérer avec le flux.</param>
 internal sealed record OriginContent(Stream Stream, long Offset, long? Total, string? Validator, string FileName, IDisposable? Owner) : IAsyncDisposable
 {
+    /// <summary>Dernier octet inclus d'une réponse HTTP partielle, distinct de la fin du fichier.</summary>
+    public long? RangeEnd { get; init; }
+
     public async ValueTask DisposeAsync()
     {
         await Stream.DisposeAsync().ConfigureAwait(false);
@@ -83,19 +86,37 @@ internal sealed class HttpOrigin(HttpClient client, Uri address, TimeProvider ti
 
         switch (response.StatusCode)
         {
-            case HttpStatusCode.PartialContent when response.Content.Headers.ContentRange is { From: { } from } range && from == offset:
-                return new OriginContent(await BodyAsync(response, cancellationToken).ConfigureAwait(false), offset, range.Length, validator, name, response);
-
             case HttpStatusCode.PartialContent:
-                throw new DownloadException(DownloadErrorKind.Server, "Le serveur répond par une partie inattendue du fichier.");
+                if (response.Content.Headers.ContentRange is not { From: { } from, To: { } to } range ||
+                    !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) || from != offset || to == long.MaxValue ||
+                    (response.Content.Headers.ContentLength is { } length && length != to - from + 1))
+                {
+                    throw new DownloadException(DownloadErrorKind.Server, "Le serveur répond par une partie inattendue du fichier.");
+                }
+
+                return new OriginContent(await BodyAsync(response, cancellationToken).ConfigureAwait(false), offset, range.Length, validator, name, response)
+                {
+                    RangeEnd = to,
+                };
 
             case HttpStatusCode.OK:
+                if (response.Content.Headers.Contains("Content-Range"))
+                {
+                    throw new DownloadException(DownloadErrorKind.Server, "Le serveur présente une partie du fichier comme un fichier complet.");
+                }
+
                 return new OriginContent(
                     await BodyAsync(response, cancellationToken).ConfigureAwait(false), 0, response.Content.Headers.ContentLength, validator, name, response);
 
             case HttpStatusCode.RequestedRangeNotSatisfiable when offset > 0:
                 // Tout est déjà reçu, ou le fichier a changé : l'appelant compare la taille annoncée.
-                return new OriginContent(Stream.Null, offset, response.Content.Headers.ContentRange?.Length ?? 0, validator, name, response);
+                if (response.Content.Headers.ContentRange is not { HasRange: false, Length: { } total } unsatisfied ||
+                    !unsatisfied.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) || total > offset)
+                {
+                    throw new DownloadException(DownloadErrorKind.Server, "Le serveur refuse la reprise sans confirmer la taille du fichier.");
+                }
+
+                return new OriginContent(Stream.Null, offset, total, validator, name, response);
 
             case HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError:
                 throw new TransientDownloadException(DownloadHttp.FromStatus(response.StatusCode), RetryAfter(response));

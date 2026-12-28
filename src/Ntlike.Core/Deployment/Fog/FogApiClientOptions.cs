@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Serialization;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 
@@ -47,6 +48,14 @@ public abstract class FogCredentials
                 return Has(options.ApiToken) ? new FogBearerTokenCredentials { Token = options.ApiToken! } : null;
         }
     }
+
+    /// <summary>Jetons du preset qu'une commande de NTLike lira pour joindre l'API ; aucun sans serveur.</summary>
+    internal static IReadOnlyList<HostedSecret> SecretsOf(FogOptions options, ISecretResolver resolver) => string.IsNullOrWhiteSpace(options.ServerUrl) ? [] :
+    [
+        .. HostedSecret.Of("deployment.fog.apiToken", "Jeton d'API FOG", options.ApiToken, resolver),
+        .. HostedSecret.Of("deployment.fog.userToken", "Jeton d'API de l'utilisateur FOG", options.UserToken, resolver),
+        .. HostedSecret.Of("deployment.fog.oAuthClientSecret", "Secret du client OAuth FOG", options.OAuthClientSecret, resolver),
+    ];
 
     /// <summary>Jeton en clair commençant par <c>fog_</c> (forme des jetons porteurs de FOG 1.8).</summary>
     private static bool LooksLikeBearer(SecretValue token) =>

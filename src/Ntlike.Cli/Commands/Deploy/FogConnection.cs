@@ -223,6 +223,7 @@ internal sealed class FogConnector(IHostEnvironment host, IEnumerable<ISecretPro
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(prompts);
         var target = Read(settings);
+        PresetSecrets.UseEnvironment(target.Preset, host.GetEnvironmentVariable);
         var fog = target.Preset.Deployment.Fog;
         var secrets = SecretSession.Create(SecretMode.Resolve, prompts, protectors, host, cancellationToken);
         FogApiClientOptions options;

@@ -271,6 +271,21 @@ public sealed class BuildCommandTests : IDisposable
         }
     }
 
+    /// <summary>Le script exporté donne les secrets à saisir par l'environnement d'un seul appel.</summary>
+    [Fact]
+    public void PromptedSecret_IsReadFromItsVariable()
+    {
+        var preset = TestPresets.WithSecrets();
+        preset.Domain!.Password = SecretValue.PromptAtBuild();
+        _host.Host.Variables["NTLIKE_SECRET_DOMAIN_PASSWORD"] = "Par-Variable!45";
+
+        var result = Build(preset, "--yes", "--verbose");
+
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("Par-Variable!45", string.Concat(_host.Files.Files.Values));
+        Assert.DoesNotContain("Par-Variable!45", result.All + File.ReadAllText(_log));
+    }
+
     [Fact]
     public void PromptedSecret_IsRefusedInNonInteractiveMode()
     {

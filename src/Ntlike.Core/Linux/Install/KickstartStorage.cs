@@ -211,7 +211,7 @@ internal static partial class KickstartStorage
             var mount = volume.Kind == LinuxVolumeKind.Swap ? "swap" : volume.Mount;
             var type = volume.Kind == LinuxVolumeKind.Efi ? "efi" : volume.FileSystem;
             var size = volume.Megabytes is { } megabytes ? string.Create(CultureInfo.InvariantCulture, $"--size={megabytes}") : "--size=1024 --grow";
-            string?[] options = [KickstartText.Option("label", partition?.Label), KickstartText.Option("fsoptions", partition?.Options)];
+            string?[] options = [KickstartText.Option("label", volume.Label), KickstartText.Option("fsoptions", partition?.Options)];
             if (Existing(volume) is { } device)
             {
                 // Une partition gardée se retrouve par son numéro, son étiquette ou son UUID.
@@ -221,7 +221,7 @@ internal static partial class KickstartStorage
             if (type == "btrfs" && command == "part")
             {
                 var name = string.Create(CultureInfo.InvariantCulture, $"btrfs.{++tree}");
-                var label = partition?.Label is { Length: > 0 } own ? own : volume.Name;
+                var label = volume.Label ?? volume.Name;
                 return
                 [
                     Join($"part {name} {size} {place}", encryption),
@@ -245,7 +245,7 @@ internal static partial class KickstartStorage
             var type = volume.Kind == LinuxVolumeKind.Efi ? "efi" : volume.FileSystem;
             yield return Join(
                 $"raid {(volume.Kind == LinuxVolumeKind.Swap ? "swap" : volume.Mount)} --level={raidLevel} --device={KickstartText.Quote(volume.Name)} --fstype={type}",
-                encryption, KickstartText.Option("label", volume.Partition?.Label), KickstartText.Option("fsoptions", volume.Partition?.Options), string.Join(' ', disks.Select(d => Member(member, d))));
+                encryption, KickstartText.Option("label", volume.Label), KickstartText.Option("fsoptions", volume.Partition?.Options), string.Join(' ', disks.Select(d => Member(member, d))));
         }
     }
 

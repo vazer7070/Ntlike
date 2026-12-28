@@ -52,7 +52,7 @@ public static partial class PresetValidator
 
             if (registration is not null)
             {
-                CheckFogRegistration(publish, registration);
+                CheckFogRegistration(publish, registration, menu);
             }
 
             if (menu is not null)
@@ -131,7 +131,7 @@ public static partial class PresetValidator
             }
         }
 
-        private void CheckFogRegistration(FogPublishOptions publish, FogRegistrationOptions r)
+        private void CheckFogRegistration(FogPublishOptions publish, FogRegistrationOptions r, FogMenuOptions? menu)
         {
             const string root = "deployment.fog.registration.";
             if (!Has(r.Slug) || !FogProfileSlug().IsMatch(r.Slug.Trim()))
@@ -175,11 +175,13 @@ public static partial class PresetValidator
                     "Utilisez la clé du micrologiciel, ou celle du fichier de réponses.");
             }
 
-            if (r.DefaultForUnknownHosts && r.DeployImmediately)
+            var defaultInMenu = Has(r.Slug) && Has(r.NameMask)
+                && string.Equals(menu?.DefaultEntry?.Trim(), FogPublisher.RegistrationEntryName(r), StringComparison.OrdinalIgnoreCase);
+            if (r.DeployImmediately && (r.DefaultForUnknownHosts || defaultInMenu))
             {
                 FogWarning(
                     "NTL-FOG-219",
-                    root + "defaultForUnknownHosts",
+                    r.DefaultForUnknownHosts ? root + "defaultForUnknownHosts" : "deployment.fog.menu.defaultEntry",
                     "Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question.");
             }
         }
@@ -190,6 +192,12 @@ public static partial class PresetValidator
             if (!Has(mask))
             {
                 FogError("NTL-FOG-213", path, "Modèle de nom des postes vide.");
+                return;
+            }
+
+            if (FogHostNames.RegistrationMaskError(mask) is { } problem)
+            {
+                FogError("NTL-FOG-223", path, problem);
                 return;
             }
 

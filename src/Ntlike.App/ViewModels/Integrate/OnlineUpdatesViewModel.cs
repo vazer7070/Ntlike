@@ -220,7 +220,13 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         }
     }
 
-    private string? ProposalKey() => Target is { } target ? string.Create(CultureInfo.InvariantCulture, $"{target.Name}|{target.Revision}|{target.Date}|{IncludePreviews}") : null;
+    private MountedImageState? SelectedMount =>
+        _session.Mounted is { } mounted && mounted.Index == (_session.SelectedEdition ?? _session.Editions.FirstOrDefault())?.Index
+            && _session.InstallImagePath is { Length: > 0 } install && WinPath.EqualsPath(install, mounted.ImageFile) ? mounted : null;
+
+    private string? ProposalKey() => Target is { } target
+        ? string.Create(CultureInfo.InvariantCulture, $"{target.Name}|{target.Revision}|{target.Date}|{IncludePreviews}|{_session.InstallImagePath}|{_session.SelectedEdition?.Index}|{SelectedMount?.MountDirectory}")
+        : null;
 
     /// <summary>Cherche ; un texte vide affiche les mises à jour de la source.</summary>
     [RelayCommand]
@@ -262,6 +268,20 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         return ReadAsync(async token =>
         {
             var previews = IncludePreviews;
+            if (SelectedMount is { } mounted)
+            {
+                try
+                {
+                    var packages = await _session.Contents.GetCbsPackagesAsync(mounted, read == CatalogRead.Refresh, token);
+                    target = target.WithInstalledPackages(packages);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    // L'inventaire est facultatif. En son absence, ne jamais conclure à partir de la date.
+                    token.ThrowIfCancellationRequested();
+                }
+            }
+
             var advices = await Task.Run(() => new UpdateAdvisor(_catalog).AdviseAsync(target, null, previews, read, null, token), token);
             token.ThrowIfCancellationRequested();
             Show(advices.Select(a => new OnlineUpdateRow(a)), target.Name + (target.Revision is { } revision ? string.Create(CultureInfo.InvariantCulture, $" · {target.Release.Build}.{revision}") : string.Empty));
@@ -420,8 +440,18 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
                 return;
             }
 
-            var targets = UpdateAdvisor.Targets(row.Kind, _session.Preset.BootImage);
-            _addPackages(UpdateStore.CreatePackages(row.Kind, title.Kb, paths, build, targets == ImageTargets.None ? UpdateClassifier.ApplicableTargets(row.Kind) : targets));
+            var targets = RequestedTargets(row.Kind);
+            if (row.Advice is not null)
+            {
+                targets = OnlineUpdateResolver.RemainingTargets(preset, architecture, row.Kind, title.Kb, targets);
+            }
+
+            var packages = UpdateStore.CreatePackages(row.Kind, title.Kb, paths, build, targets).Where(p => p.Targets != ImageTargets.None).ToList();
+            if (packages.Count > 0)
+            {
+                _addPackages(packages);
+            }
+
             MarkPreset();
         });
         return true;
@@ -527,6 +557,12 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         _session.MarkDirty();
     }
 
+    private ImageTargets RequestedTargets(UpdateKind kind)
+    {
+        var targets = UpdateAdvisor.Targets(kind, _session.Preset.BootImage);
+        return targets == ImageTargets.None ? UpdateClassifier.ApplicableTargets(kind) : targets;
+    }
+
     private bool IsInPreset(OnlineUpdateRow row)
     {
         if (row.Update is not { } update)
@@ -540,6 +576,13 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             return _session.Preset.Drivers.Sources.Any(s => s is not null && WinPath.EqualsPath(s.Path, folder));
         }
 
-        return row.Title?.Kb is { } kb && _session.Preset.Updates.Packages.Any(p => p is not null && UpdateStore.IsFileOf(p.Path, kb));
+        if (row.Title?.Kb is not { } kb)
+        {
+            return false;
+        }
+
+        return row.Advice is not null && Target is { } target
+            ? OnlineUpdateResolver.RemainingTargets(_session.Preset, target.Architecture, row.Kind, kb, RequestedTargets(row.Kind)) == ImageTargets.None
+            : _session.Preset.Updates.Packages.Any(p => p is { Enabled: true } && UpdateStore.IsFileOf(p.Path, kb));
     }
 }

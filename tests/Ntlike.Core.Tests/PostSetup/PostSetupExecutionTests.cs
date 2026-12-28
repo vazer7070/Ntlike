@@ -363,6 +363,58 @@ public class PostSetupExecutionTests
         Assert.Empty(sandbox.FilesContaining(Secret));
     }
 
+    [Theory]
+    [InlineData("missing", "Installateur introuvable")]
+    [InlineData("empty", "Installateur vide")]
+    [InlineData("changed", "Empreinte SHA-256 incorrecte")]
+    [InlineData("dependency-only", "installateur principal")]
+    [InlineData("other-package", "Contoso.Other")]
+    [InlineData("unknown-type", "Type d'installateur")]
+    [InlineData("invalid-path", "Chemin d'installateur")]
+    public void EmbeddedPackage_ChecksAllFilesBeforeRunningAnyDependency(string problem, string expected)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(
+            p => p.PostSetup.Software.Add(With(Winget("App", "Contoso.App"), i => i.Embed = true)),
+            [],
+            """
+            function Install-NtlikeWingetPackage { Write-NtlikeLog -Message 'APPEL WINGET' }
+            function Invoke-NtlikeProcess { Write-NtlikeLog -Message 'APPEL INSTALLATEUR'; return 0 }
+            """);
+        sandbox.Write(@"Software\01-app\dep.exe", "dep");
+        if (problem != "missing")
+        {
+            sandbox.Write(@"Software\01-app\app.exe", problem == "empty" ? "" : "app");
+        }
+
+        var id = problem == "other-package" ? "Contoso.Other" : "Contoso.App";
+        var kind = problem == "unknown-type" ? "Other" : "Exe";
+        var file = problem == "invalid-path" ? "../01-app/app.exe" : "app.exe";
+        var hash = Sha(problem == "changed" ? "previous" : "app");
+        var main = problem == "dependency-only" ? "false" : "true";
+        sandbox.Write(
+            @"Software\01-app\ntlike-package.json",
+            $$"""
+            {"id":"{{id}}","version":"1","installers":[
+                {"file":"dep.exe","kind":"Exe","arguments":"","successExitCodes":[],"rebootExitCodes":[],"main":false},
+                {"file":"{{file}}","kind":"{{kind}}","arguments":"","successExitCodes":[],"rebootExitCodes":[],"sha256":"{{hash}}","main":{{main}}}
+            ]}
+            """);
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 1, run.StandardOutput + run.StandardError);
+        Assert.Equal("Failed", sandbox.Steps()[0].Status);
+        var log = sandbox.Log();
+        Assert.DoesNotContain("APPEL INSTALLATEUR", log);
+        Assert.DoesNotContain("APPEL WINGET", log);
+        Assert.Contains(expected, log);
+    }
+
     [Fact]
     public void DeferredItem_KeepsItsSecretUntilItIsInstalled()
     {
