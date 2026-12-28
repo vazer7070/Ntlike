@@ -22,7 +22,9 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Suppression du fichier de réponses en fin d'installation | jusqu'à une heure après la première session ; immédiate depuis, non essayé |
 | Lancement avec une clé du constructeur, reprise après une coupure de courant | non essayés sur un vrai poste |
 | Cartes réseau, proxy et lecteurs réseau | essayés avec des commandes simulées seulement |
-| Choix du disque par une règle, dans le fichier de réponses et le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
+| Choix du disque par une règle, dans le fichier de réponses (28 décembre 2026) | réussi, 7 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et deux disques, rien d'effacé, disque demandé |
+| Disque occupé, partitions gardées, NVMe ou USB, démarrage en BIOS ou par une clé USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
+| Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
 | Nom de repli **Aucun**, compte préparé par WDS, nom avec `{RANDOM}` : attente, tâche planifiée, contrôle du compte ordinateur | essayés avec un Windows et un annuaire simulés |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
@@ -139,7 +141,7 @@ Essais du 22 au 28 décembre 2026.
 | Reprise | Le preset doit être enregistré. Un mot de passe changé entre-temps n'est pas détecté. Une image perdue pendant son enregistrement est refaite depuis la source, ou depuis le point de reprise. |
 | Reprise d'une image Linux | Les étapes du système sont refaites depuis la source ; seule une construction coupée à sa fermeture est gardée. |
 | Rapport d'une image Linux | Pas d'inventaire avant et après : il dit seulement ce que les étapes ont fait. |
-| Fonction protégée | Garde ce que NTLike connaît et les dépendances déclarées par Windows ; un logiciel peut avoir d'autres besoins. |
+| Fonction protégée | Garde ce que NTLike connaît et les dépendances déclarées par Windows ; un logiciel peut avoir d'autres besoins. Sans image ouverte, les services requis et leurs fichiers ne sont connus qu'à la construction. |
 | Retraits et mises à jour | Une fois Windows installé, une mise à jour peut ramener des fichiers, applications système, tâches ou services retirés. |
 | Taille d'une capacité ou d'une fonctionnalité | Celle d'une capacité n'apparaît que si ses paquets la déclarent ; celle d'une fonctionnalité n'est pas connue. |
 | Avancement | Compté en étapes, pas en temps : l'export de l'image ou l'ISO peuvent sembler arrêtés. |

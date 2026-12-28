@@ -66,10 +66,10 @@ Applications, applications système, capacités, fonctionnalités, paquets, et e
 prévient ; rien n'est interdit. Conséquence de chaque ensemble : [presets.md](presets.md#ensembles-à-retirer).
 
 - **Protections** : cocher ce qui doit marcher (impression, domaine, Bureau à distance, Windows Update…). Les retraits qui l'abîmeraient ne sont pas
-  faits et affichent « Conservé pour … » ; décocher les rétablit. L'image est contrôlée avant d'être enregistrée : ce qui manque est signalé, sans
-  arrêter la construction.
-- **Niveau** : **Natif** se limite à ce que Windows sait retirer lui-même, **Mises à jour conservées** garde les paquets et le magasin de composants,
-  **Sans limite** permet tout.
+  faits et affichent « Conservé pour … » ; décocher les rétablit. Les services dont une fonction dépend et leurs fichiers, lus dans l'image, sont gardés
+  avec elle. L'image est contrôlée avant d'être enregistrée : ce qui manque est signalé, sans arrêter la construction.
+- **Niveau** : **Natif** se limite à ce que Windows sait retirer lui-même, **Mises à jour conservées** garde les paquets, le magasin de composants,
+  Windows Update et les services dont il dépend, **Sans limite** permet tout.
 - **Dépendances** : une ligne sélectionnée montre à quoi elle sert et ce dont elle dépend. Si un retrait casse autre chose, **Les retirer aussi** ou
   **Garder**.
 
