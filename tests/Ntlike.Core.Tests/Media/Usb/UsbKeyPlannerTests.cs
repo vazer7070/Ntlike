@@ -223,6 +223,27 @@ public sealed class UsbKeyPlannerTests
     }
 
     [Fact]
+    public void Workspace_inside_source_is_refused_before_listing_the_folder()
+    {
+        var request = UsbTestData.Request(@"C:\Depot\Media") with { WorkspaceRoot = @"C:\Depot\Temp\..\Media\NTLike" };
+        var plan = Plan(request, UsbTestData.Media(1, root: request.Source));
+
+        Assert.Equal(UsbIssues.SourceNotFound, Code(plan));
+        Assert.Contains("espace de travail", Assert.Single(plan.Issues).Message);
+    }
+
+    [Theory]
+    [InlineData(@"C:\NTLike")]
+    [InlineData(@"C:\Temp\..\NTLike")]
+    [InlineData(@"\\?\C:\NTLike")]
+    public void Export_without_file_access_still_refuses_a_source_containing_the_workspace(string source)
+    {
+        var plan = Plan(UsbTestData.Request(source), NoPlanInputs.Instance);
+
+        Assert.Equal(UsbIssues.SourceNotFound, Code(plan));
+    }
+
+    [Fact]
     public void Other_disks_are_only_a_warning() =>
         Assert.Equal(UsbIssues.NotRemovable, Code(Plan(UsbTestData.Request(disk: UsbTestData.Key() with { Bus = UsbDiskBus.Other })), IssueSeverity.Warning));
 

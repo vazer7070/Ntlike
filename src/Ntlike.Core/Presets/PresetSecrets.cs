@@ -46,6 +46,37 @@ public static partial class PresetSecrets
         return found;
     }
 
+    /// <summary>
+    /// Nom d'un secret pour un script exporté : <c>linux.identity.accounts[0].password</c> donne <c>LINUX_IDENTITY_ACCOUNTS_0_PASSWORD</c>.
+    /// </summary>
+    public static string Name(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return NotInName().Replace(path, "_").Trim('_').ToUpperInvariant();
+    }
+
+    /// <summary>Variable d'environnement qui donne ce secret à une commande de NTLike à la place d'une saisie.</summary>
+    public static string EnvironmentVariable(string path) => "NTLIKE_SECRET_" + Name(path);
+
+    /// <summary>
+    /// Fait lire dans l'environnement les secrets à saisir ou chiffrés dont la variable (<see cref="EnvironmentVariable"/>) est définie : un
+    /// script exporté donne ainsi à une commande ce qu'il a déjà demandé.
+    /// </summary>
+    /// <param name="preset">Preset, modifié en mémoire.</param>
+    /// <param name="environment">Lecture d'une variable.</param>
+    public static void UseEnvironment(Preset preset, Func<string, string?> environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        foreach (var (path, _, secret) in Find(preset).Where(s => s.Secret.Storage is SecretStorage.Prompt or SecretStorage.Protected))
+        {
+            var name = EnvironmentVariable(path);
+            if (!string.IsNullOrEmpty(environment(name)))
+            {
+                (secret.Storage, secret.Data, secret.Protector) = (SecretStorage.Environment, name, null);
+            }
+        }
+    }
+
     /// <summary>Vrai si le preset contient au moins un secret en clair non vide.</summary>
     public static bool HasPlainSecrets(Preset preset) =>
         Find(preset).Any(s => s.Secret.Storage == SecretStorage.Plain && !s.Secret.IsEmpty);
@@ -96,6 +127,9 @@ public static partial class PresetSecrets
         var index = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
         return items is not null && index < items.Count ? items[index] : null;
     }
+
+    [GeneratedRegex("[^A-Za-z0-9]+")]
+    private static partial Regex NotInName();
 
     [GeneratedRegex(@"^unattend\.localAccounts\[(\d+)\]\.password$", RegexOptions.CultureInvariant)]
     private static partial Regex LocalAccountPassword();

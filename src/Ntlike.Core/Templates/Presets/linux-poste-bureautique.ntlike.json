@@ -42,10 +42,7 @@
     },
     "settings": {
       "apply": [
-        "privacy.disable-hardware-report",
         "privacy.disable-usage-statistics",
-        "ads.no-welcome-screen",
-        "ads.ubuntu-pro-desktop",
         "firefox.no-telemetry",
         "firefox.no-sponsored-content",
         "firefox.no-welcome-pages",

@@ -43,6 +43,11 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
         get
         {
             var mask = Options.NameMask.Trim();
+            if (FogHostNames.RegistrationMaskError(mask) is not null || Options.NextNumber < 0)
+            {
+                return "Modèle invalide";
+            }
+
             if (mask.Equals("MAC", StringComparison.OrdinalIgnoreCase))
             {
                 return SampleMac;
@@ -52,9 +57,9 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
             string name;
             if (digits > 0)
             {
-                var number = Math.Max(Options.NextNumber, 1).ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0');
+                var number = Options.NextNumber.ToString(CultureInfo.InvariantCulture).PadLeft(digits, '0');
                 var start = mask.IndexOf('*', StringComparison.Ordinal);
-                name = mask[..start] + number + mask[start..].Replace("*", string.Empty, StringComparison.Ordinal);
+                name = mask[..start] + number + mask[(start + digits)..];
             }
             else
             {

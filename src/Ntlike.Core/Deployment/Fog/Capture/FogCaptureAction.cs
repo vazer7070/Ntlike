@@ -44,6 +44,8 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
 
     public override string Command => "fog capture";
 
+    public override IReadOnlyList<HostedSecret> CommandSecrets => FogCredentials.SecretsOf(Fog, Secrets);
+
     /// <summary>Hyper-V et son commutateur, puis le serveur : compte, droits et nom d'hôte. La place du disque est celle de son étape.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
@@ -79,24 +81,28 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         var mac = await ReadMacAsync(context, cancellationToken).ConfigureAwait(false);
         using var client = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
 
+        var previous = await FindCaptureHostAsync(client, mac, cancellationToken).ConfigureAwait(false);
         var image = await PrepareImageAsync(client, context, cancellationToken).ConfigureAwait(false);
-        var host = await PrepareHostAsync(client, mac, image, cancellationToken).ConfigureAwait(false);
+        var host = await PrepareHostAsync(client, previous, mac, image, cancellationToken).ConfigureAwait(false);
+        await VerifyHostAsync(client, host, mac, cancellationToken).ConfigureAwait(false);
         int? task = null;
         try
         {
-            task = await client.CreateCaptureTaskAsync(host, $"Capture NTLike : {ImageName}", shutdown: true, wol: false, cancellationToken).ConfigureAwait(false);
+            task = await client.CreateCaptureTaskAsync(host, CaptureTaskName, shutdown: true, wol: false, cancellationToken).ConfigureAwait(false);
             await MachineAsync(context, "Start", cancellationToken).ConfigureAwait(false);
             await FollowAsync(client, task.Value, context, cancellationToken).ConfigureAwait(false);
             task = null;
         }
         finally
         {
-            await CleanAsync(client, host, task, context).ConfigureAwait(false);
+            await CleanAsync(client, host, mac, task, context).ConfigureAwait(false);
         }
 
         var captured = await client.GetImageAsync(image, cancellationToken).ConfigureAwait(false);
         context.Report($"Image « {captured?.Name ?? ImageName} » capturée.");
     }
+
+    private string CaptureTaskName => $"Capture NTLike : {ImageName}";
 
     private string HostNameTaken => $"L'hôte FOG « {HostName} » existe déjà : changez le nom de la machine de capture.";
 
@@ -168,26 +174,73 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
         return id;
     }
 
-    /// <summary>Hôte de la machine virtuelle : repris s'il existe déjà avec cette adresse MAC.</summary>
-    private async Task<int> PrepareHostAsync(FogApiClient client, string mac, int image, CancellationToken cancellationToken)
+    /// <summary>Avant toute écriture, distinguer une reprise de capture d’une collision avec un poste du parc.</summary>
+    private async Task<(int Host, int? Task)?> FindCaptureHostAsync(FogApiClient client, string mac, CancellationToken token)
     {
-        var host = await client.FindHostByMacAsync(mac, cancellationToken).ConfigureAwait(false);
-        if (host is null && await client.FindHostByNameAsync(HostName, cancellationToken).ConfigureAwait(false) is { Id: { } named } other)
+        var links = await client.ListAllAsync<FogMacAddressAssociation>(
+            "macaddressassociation", new FogQuery().Where("mac", mac), token).ConfigureAwait(false);
+        var named = await client.FindHostByNameAsync(HostName, token).ConfigureAwait(false);
+        if (links.Count == 0)
         {
-            if (other.Description != HostDescription)
+            if (named is not null)
             {
                 throw new InvalidOperationException(HostNameTaken);
             }
 
-            await client.CancelHostTaskAsync(named, cancellationToken).ConfigureAwait(false);
-            await client.DeleteHostAsync(named, cancellationToken).ConfigureAwait(false);
+            return null;
         }
 
-        if (host?.Id is { } id)
+        if (links.Count != 1 || links[0] is not { HostId: > 0 } link || link.Pending == true
+            || link.ImageIgnore == true || link.Primary == false || !FogMacAddress.TryNormalize(link.Mac, out var linked) || linked != mac)
         {
-            await client.CancelHostTaskAsync(id, cancellationToken).ConfigureAwait(false);
-            await client.UpdateHostAsync(id, new FogHostUpdate { ImageId = image, Description = HostDescription }, cancellationToken).ConfigureAwait(false);
-            return id;
+            throw new InvalidOperationException($"Capture refusée. FOG ne confirme pas une seule association utilisable pour la MAC {mac}.");
+        }
+
+        var id = link.HostId.Value;
+        if (named is not null && named.Id != id)
+        {
+            throw new InvalidOperationException(HostNameTaken);
+        }
+
+        await VerifyHostAsync(client, id, mac, token).ConfigureAwait(false);
+        var tasks = (await client.ListActiveTasksAsync(token).ConfigureAwait(false)).Where(t => t.HostId == id).ToList();
+        if (tasks.Count == 0)
+        {
+            return (id, null);
+        }
+
+        if (tasks.Count == 1 && tasks[0] is { Id: > 0, TypeId: FogTaskTypes.Capture } task && task.Name == CaptureTaskName)
+        {
+            return (id, task.Id);
+        }
+
+        throw new InvalidOperationException($"Une autre tâche est active sur « {HostName} ». La capture ne l’annule pas.");
+    }
+
+    private async Task VerifyHostAsync(FogApiClient client, int id, string mac, CancellationToken token)
+    {
+        var host = await client.GetHostAsync(id, token).ConfigureAwait(false);
+        if (host?.Id != id || !string.Equals(host.Name, HostName, StringComparison.OrdinalIgnoreCase)
+            || host.Description != HostDescription || host.Pending == true
+            || (!string.IsNullOrWhiteSpace(host.PrimaryMac) && (!FogMacAddress.TryNormalize(host.PrimaryMac, out var primary) || primary != mac))
+            || (host.Macs is { Count: > 0 } && !host.Macs.Any(m => FogMacAddress.TryNormalize(m, out var value) && value == mac)))
+        {
+            throw new InvalidOperationException($"L’hôte FOG n° {id} ne correspond pas à la machine de capture « {HostName} » ({mac}).");
+        }
+    }
+
+    private async Task<int> PrepareHostAsync(FogApiClient client, (int Host, int? Task)? previous, string mac, int image, CancellationToken cancellationToken)
+    {
+        if (previous is { } known)
+        {
+            await VerifyHostAsync(client, known.Host, mac, cancellationToken).ConfigureAwait(false);
+            if (known.Task is { } task)
+            {
+                await client.CancelTaskAsync(task, cancellationToken).ConfigureAwait(false);
+            }
+
+            await client.UpdateHostAsync(known.Host, new FogHostUpdate { ImageId = image }, cancellationToken).ConfigureAwait(false);
+            return known.Host;
         }
 
         var created = await client.RegisterHostAsync(
@@ -234,7 +287,7 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
     }
 
     /// <summary>Annule la tâche inachevée et retire l'hôte, même après une annulation.</summary>
-    private async Task CleanAsync(FogApiClient client, int host, int? task, IHostedActionContext context)
+    private async Task CleanAsync(FogApiClient client, int host, string mac, int? task, IHostedActionContext context)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         try
@@ -246,20 +299,38 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
 
             if (Fog.Capture.RemoveWhenDone)
             {
+                await VerifyHostAsync(client, host, mac, timeout.Token).ConfigureAwait(false);
+                var active = await client.ListActiveTasksAsync(timeout.Token).ConfigureAwait(false);
+                if (active.Any(t => t.HostId == host))
+                {
+                    context.Warn($"Hôte FOG « {HostName} » conservé. Une tâche est encore active.");
+                    return;
+                }
+
                 await client.DeleteHostAsync(host, timeout.Token).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            context.Warn($"Hôte FOG « {HostName} » à supprimer à la main : {ex.Message}");
+            context.Warn($"Nettoyage interrompu. Vérifiez l’hôte FOG « {HostName} » avant toute suppression. {ex.Message}");
         }
     }
 
     private async Task<string> ReadMacAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         var output = await MachineAsync(context, "State", cancellationToken).ConfigureAwait(false);
-        var mac = output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(w => w.Length == 12 && w.All(char.IsAsciiHexDigit));
-        return mac ?? throw new InvalidOperationException("La machine virtuelle de capture n'existe pas : relancez la capture depuis la construction.");
+        var addresses = output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length == 12 && w.All(char.IsAsciiHexDigit)).ToArray();
+        if (addresses.Length == 0)
+        {
+            throw new InvalidOperationException("La machine virtuelle de capture n'existe pas : relancez la capture depuis la construction.");
+        }
+
+        if (addresses.Length != 1 || addresses[0] == "000000000000" || (Convert.ToByte(addresses[0][..2], 16) & 1) != 0)
+        {
+            throw new InvalidOperationException("La capture exige une seule adresse MAC individuelle et non nulle.");
+        }
+
+        return FogMacAddress.Normalize(addresses[0]);
     }
 
     private async Task<string> MachineAsync(IHostedActionContext context, string verb, CancellationToken cancellationToken)

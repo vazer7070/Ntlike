@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Hosts;
@@ -70,6 +71,14 @@ public sealed partial class LinuxInstallModule : LinuxModule
             if (install.Profiles[i].Layout is not null || install.Profiles[i].Partitions.Count > 0)
             {
                 CheckStorage(context, LinuxAnswers.Merge(install, install.Profiles[i]), install, path);
+            }
+        }
+
+        for (var i = 0; context.Image is { } target && i < context.Options.Identity.Accounts.Count; i++)
+        {
+            if (context.Options.Identity.Accounts[i].Name is { } name && InstallerNames.IsImpossible(target, name))
+            {
+                context.Error("NTL-LINS-125", PresetPath.Index("linux.identity.accounts", i) + ".name", $"Compte « {name} » : cette distribution refuse un nom fait de chiffres seulement.");
             }
         }
 
@@ -205,7 +214,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var mounts = new HashSet<string>(StringComparer.Ordinal);
-        var storage = LinuxStorage.Of(install, context.Image?.Installer ?? LinuxInstaller.None);
+        var storage = LinuxStorage.Of(install, context.Image?.Installer ?? LinuxInstaller.None, context.Image?.Distribution);
         var count = storage.Disks.Count;
         for (var i = 0; i < partitions.Count; i++)
         {
@@ -241,6 +250,13 @@ public sealed partial class LinuxInstallModule : LinuxModule
             }
 
             CheckFileSystem(context, partition.FileSystem, place + ".fileSystem");
+        }
+
+        foreach (var volume in storage.Volumes.Where(v => v.Partition is { Keep: false, Label: { } label } && Encoding.UTF8.GetByteCount(label.Trim()) > v.LabelLimit))
+        {
+            context.Warn(
+                "NTL-LINS-126", PresetPath.Index(list, partitions.IndexOf(volume.Partition!)) + ".label",
+                $"Étiquette « {ShortText.Cut(volume.Partition!.Label!.Trim(), 40)} » trop longue pour {volume.FileSystem} : {volume.LabelLimit!.Value.ToString(CultureInfo.InvariantCulture)} caractères au plus.");
         }
 
         foreach (var volume in storage.Volumes.Where(v => storage.IsEncrypted && v is { IsEncrypted: false, Kind: LinuxVolumeKind.Data or LinuxVolumeKind.Swap }))

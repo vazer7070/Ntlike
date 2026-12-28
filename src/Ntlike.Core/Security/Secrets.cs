@@ -78,6 +78,10 @@ public interface ISecretResolver
     /// <exception cref="SecretResolutionException">Le secret ne peut pas être résolu.</exception>
     string? Resolve(SecretValue? secret, string purpose);
 
+    /// <inheritdoc cref="Resolve(SecretValue?, string)"/>
+    /// <param name="path">Chemin du secret dans le preset ; null s'il n'est pas connu.</param>
+    string? Resolve(SecretValue? secret, string purpose, string? path) => Resolve(secret, purpose);
+
     /// <summary>Vrai si <paramref name="value"/> tient lieu du secret (aperçu, vérification) : son contenu ne doit pas être jugé.</summary>
     bool IsPlaceholder(string value) => false;
 }

@@ -14,6 +14,30 @@ public class FilesPlannerTests
     private const string ShellDirectory = Mount + @"\Users\Default\AppData\Local\Microsoft\Windows\Shell";
 
     [Fact]
+    public void Oem_folders_at_the_drive_root_keep_their_dollar_prefix()
+    {
+        var inputs = new InMemoryPlanInputs()
+            .AddBytes(@"D:\$$\System32\config\SOFTWARE", [1])
+            .AddBytes(@"D:\$1\Outils\a.exe", [2]);
+        var context = Install(new Preset { Name = "Test", Settings = new SystemSettingsOptions { OemFolder = @"D:\" } }, inputs: inputs);
+
+        var step = Assert.Single(FilesPlanner.CopyFiles(context));
+
+        Assert.Equal([@"copy D:\$$ -> " + Mount + @"\Windows", @"copy D:\$1 -> " + Mount], Describe(step));
+        AssertIssue(context, RegistryIssueCodes.FileDestinationCritical, IssueSeverity.Warning, "settings.oemFolder", @"Windows\System32\config\SOFTWARE");
+    }
+
+    [Fact]
+    public void Copy_from_a_drive_root_checks_the_destination_of_each_file()
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\Application Data\Contoso\a.ini", [1]);
+        var context = Install(Copies(new FileCopy { Source = @"D:\", Destination = "ProgramData" }), inputs: inputs);
+
+        Assert.Empty(FilesPlanner.CopyFiles(context));
+        AssertIssue(context, RegistryIssueCodes.FileDestinationInvalid, IssueSeverity.Error, "settings.files[0]", @"ProgramData\Contoso\a.ini");
+    }
+
+    [Fact]
     public void Nothing_is_planned_without_file_settings()
     {
         var context = Install(new Preset { Name = "Test" });

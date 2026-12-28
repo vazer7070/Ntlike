@@ -251,6 +251,45 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Equal(2, File.ReadAllLines(PathOf("diskpart.txt")).Count(l => l == "clean"));
     }
 
+    [UnixPowerShellFact]
+    public void Formatting_does_not_retry_on_a_disk_with_a_new_signature()
+    {
+        Media();
+        Succeeds(Run("source"));
+        File.WriteAllText(PathOf("echec"), string.Empty);
+
+        var result = Run("disk", extra: """
+            $script:disk = Get-Disk
+            function Get-Disk { return $script:disk }
+            function Start-Sleep { $script:disk.Signature = 7 }
+            """);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("contenu du disque", result.Output);
+        Assert.Single(File.ReadAllLines(PathOf("diskpart.txt")), line => line == "clean");
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData("copy")]
+    [InlineData("finish")]
+    public void Same_disk_number_and_letters_are_not_enough_after_formatting(string step)
+    {
+        Media();
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+
+        var result = Run(step, extra: """
+            $script:disk = Get-Disk
+            $script:disk.Signature = 7
+            function Get-Disk { return $script:disk }
+            """);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("disque", result.Output);
+        Assert.Empty(Files(Letters()[0]));
+        Assert.DoesNotContain("label ", Calls);
+    }
+
     /// <summary>« Reprendre » après une copie interrompue : la clé que NTLike vient de formater n'a plus sa signature d'origine.</summary>
     [UnixPowerShellFact]
     public void Key_formatted_by_ntlike_is_accepted_again()
@@ -413,6 +452,63 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.False(Run("write", UsbKeyLayout.Raw, other, iso: true, linux: Casper).Succeeded);
         Assert.False(File.Exists(PathOf("diskpart.txt")));
         Assert.False(File.Exists(PathOf("disque")));
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData(0, "Image vide")]
+    [InlineData(8193, "Pas assez de place")]
+    public void Raw_write_rechecks_the_open_image_before_accessing_the_device(int length, string message)
+    {
+        var disk = UsbTestData.Key(size: 8192) with { DevicePath = DevicePath };
+        File.WriteAllBytes(PathOf("Win11.iso"), new byte[4096]);
+        Succeeds(Run("disk", UsbKeyLayout.Raw, Device, iso: true, disk: disk, linux: Casper));
+        File.WriteAllBytes(PathOf("Win11.iso"), new byte[length]);
+
+        var result = Run("write", UsbKeyLayout.Raw, Device, iso: true, disk: disk, linux: Casper);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(message, result.Output);
+        Assert.False(File.Exists(PathOf("disque")));
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData(@"D:\Win11.iso")]
+    [InlineData(@"C:\NTLike")]
+    public void Raw_write_still_protects_the_source_and_workspace(string path)
+    {
+        File.WriteAllBytes(PathOf("Win11.iso"), new byte[4096]);
+        Succeeds(Run("disk", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
+        var volume = $$"""
+
+            function Get-Volume {
+                param($FilePath, $ErrorAction)
+                if ($FilePath -ne '{{path}}') { throw 'inconnu' }
+                [pscustomobject]@{ DriveType = 'Removable' }
+            }
+            """;
+
+        var result = Run("write", UsbKeyLayout.Raw, Device + volume, iso: true, linux: Casper);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Ce disque contient", result.Output);
+        Assert.False(File.Exists(PathOf("disque")));
+    }
+
+    [UnixPowerShellFact]
+    public void Raw_write_requires_a_prepared_disk_even_if_it_is_blank()
+    {
+        File.WriteAllBytes(PathOf("Win11.iso"), new byte[4096]);
+        var blank = Device + "\n$script:disk = Get-Disk; $script:disk.PartitionStyle = 'RAW'; function Get-Disk { return $script:disk }";
+
+        var result = Run("write", UsbKeyLayout.Raw, blank, iso: true, linux: Casper);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("disque", result.Output);
+        Assert.False(File.Exists(PathOf("disque")));
+
+        Succeeds(Run("disk", UsbKeyLayout.Raw, blank, iso: true, linux: Casper));
+        Succeeds(Run("write", UsbKeyLayout.Raw, blank, iso: true, linux: Casper));
+        Assert.Equal(4096, new FileInfo(PathOf("disque")).Length);
     }
 
     [UnixPowerShellFact]

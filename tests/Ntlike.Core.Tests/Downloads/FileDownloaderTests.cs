@@ -1,3 +1,4 @@
+using System.Net;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Tests.Dism;
 
@@ -39,6 +40,114 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         Assert.False(File.Exists(Partial + ".json"));
         Assert.Equal(100, _progress.Values[^1].Percent);
         Assert.Matches(@"^NTLike/\d+\.\d+", _server.Requests[0].Header("User-Agent"));
+    }
+
+    [Fact]
+    public async Task Zero_expected_bytes_still_requires_a_real_source()
+    {
+        await File.WriteAllTextAsync(Destination, "original");
+        var request = Request() with { Address = _sandbox.At("absent.iso"), Size = 0, Sha256 = null };
+
+        await FailsAsync(DownloadErrorKind.NotFound, request);
+
+        Assert.Equal("original", await File.ReadAllTextAsync(Destination));
+    }
+
+    [Fact]
+    public async Task Zero_expected_bytes_does_not_replace_an_image_without_consulting_the_server()
+    {
+        Serve();
+        await File.WriteAllTextAsync(Destination, "original");
+        var request = Request() with { Size = 0, Sha256 = null, AllowInsecure = true };
+
+        await FailsAsync(DownloadErrorKind.SizeMismatch, request);
+
+        Assert.Single(_server.Requests);
+        Assert.Equal("original", await File.ReadAllTextAsync(Destination));
+    }
+
+    [Fact]
+    public async Task An_empty_file_confirmed_by_the_server_is_still_supported()
+    {
+        _server.Files[Path] = new ServedFile { Content = [] };
+        var request = Request() with { Size = 0, Sha256 = DownloadSandbox.Sha256([]) };
+
+        var result = await Create().DownloadAsync(request);
+
+        Assert.Single(_server.Requests);
+        Assert.True(result.IsVerified);
+        Assert.Equal(0, new FileInfo(Destination).Length);
+    }
+
+    [Fact]
+    public async Task A_pre_cancelled_request_cannot_erase_a_different_paused_download()
+    {
+        Serve();
+        await PauseAtAsync(500_000);
+        var previous = await File.ReadAllBytesAsync(Partial);
+        var state = await File.ReadAllTextAsync(Partial + ".json");
+        var other = Request() with { Sha256 = new string('a', 64) };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Create().DownloadAsync(other, cancellationToken: new CancellationToken(canceled: true)));
+
+        Assert.Equal(previous, await File.ReadAllBytesAsync(Partial));
+        Assert.Equal(state, await File.ReadAllTextAsync(Partial + ".json"));
+        Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task Cancellation_while_verifying_a_complete_partial_file_defers_publication()
+    {
+        Serve();
+        await PauseAtAsync(_content.Length);
+        using var stop = new CancellationTokenSource();
+        var watcher = new Watcher(p =>
+        {
+            if (p.Stage == DownloadStage.Verify && p.Bytes == _content.Length)
+            {
+                stop.Cancel();
+            }
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create().DownloadAsync(Request(), watcher, stop.Token));
+
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(_content.Length, FileDownloader.ReceivedBytes(Destination));
+        await Create().DownloadAsync(Request());
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+        Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task Cancellation_on_the_final_report_keeps_the_complete_partial_file()
+    {
+        Serve();
+        await PauseAtAsync(_content.Length);
+        using var stop = new CancellationTokenSource();
+        var watcher = new Watcher(p =>
+        {
+            if (p.Stage == DownloadStage.Download)
+            {
+                stop.Cancel();
+            }
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create().DownloadAsync(Request(), watcher, stop.Token));
+
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(_content.Length, FileDownloader.ReceivedBytes(Destination));
+        await Create().DownloadAsync(Request());
+        Assert.Single(_server.Requests);
+    }
+
+    [Fact]
+    public async Task A_negative_size_is_refused_before_opening_the_partial_file()
+    {
+        await FailsAsync(DownloadErrorKind.InvalidAddress, Request() with { Size = -1 });
+
+        Assert.Empty(_server.Requests);
+        Assert.False(File.Exists(Partial));
     }
 
     [Fact]
@@ -137,6 +246,56 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         Assert.Contains(_progress.Values, p => p.Notice == "Le fichier a changé sur le serveur : téléchargement repris du début.");
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("W/\"v1\"", "W/\"v1\"")]
+    [InlineData("\"v1\"", "\"v2\"")]
+    [InlineData("\"v1\"", null)]
+    public async Task An_unverified_resume_never_splices_versions_of_the_same_length(string? first, string? second)
+    {
+        var file = Serve();
+        var request = Request() with { Sha256 = null, AllowInsecure = true };
+        file.ETag = first;
+        await PauseAtAsync(500_000, request);
+        file.Content = DownloadSandbox.RandomBytes(_content.Length, seed: 2);
+        file.ETag = second;
+        file.IgnoreIfRange = true;
+
+        var result = await Create().DownloadAsync(request, _progress);
+
+        Assert.Null(_server.Requests[^1].Header("Range"));
+        Assert.False(result.IsVerified);
+        Assert.Equal(file.Content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Fact]
+    public async Task A_checksum_allows_a_resume_without_a_version()
+    {
+        Serve().ETag = null;
+        await PauseAtAsync(500_000);
+        var received = FileDownloader.ReceivedBytes(Destination);
+
+        var result = await Create().DownloadAsync(Request());
+
+        Assert.Equal($"bytes={received}-", _server.Requests[^1].Header("Range"));
+        Assert.True(result.IsVerified);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Fact]
+    public async Task An_unverified_resume_keeps_matching_versions()
+    {
+        Serve();
+        var request = Request() with { Sha256 = null, AllowInsecure = true };
+        await PauseAtAsync(500_000, request);
+        var received = FileDownloader.ReceivedBytes(Destination);
+
+        await Create().DownloadAsync(request);
+
+        Assert.Equal($"bytes={received}-", _server.Requests[^1].Header("Range"));
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
     [Fact]
     public async Task Server_without_ranges_restarts_and_says_so()
     {
@@ -162,6 +321,107 @@ public sealed class FileDownloaderTests : IAsyncLifetime
 
         await FailsAsync(DownloadErrorKind.ResumeNotSupported, Request());
         Assert.Equal(5, _server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Partial_response_without_a_total_does_not_replace_an_existing_image()
+    {
+        await File.WriteAllTextAsync(Destination, "original");
+        using var http = new HttpClient(new RangeHandler(_ => Reply(206, "bytes 0-3/*", "abcd")));
+        var request = Request() with { Size = null, Sha256 = null, AllowInsecure = true };
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() => new FileDownloader(http, Options()).DownloadAsync(request));
+
+        Assert.Equal(DownloadErrorKind.Server, error.Kind);
+        Assert.Equal("original", await File.ReadAllTextAsync(Destination));
+        Assert.Equal(0, FileDownloader.ReceivedBytes(Destination));
+    }
+
+    [Theory]
+    [InlineData(206, "items 0-3/4", false)]
+    [InlineData(206, "bytes 0-2/4", false)]
+    [InlineData(206, "bytes 0-2/4", true)]
+    [InlineData(206, "bytes 0-4/*", true)]
+    [InlineData(200, "bytes 0-3/8", false)]
+    public async Task Inconsistent_range_is_rejected_before_publication(int status, string range, bool hideLength)
+    {
+        using var http = new HttpClient(new RangeHandler(_ => Reply(status, range, "abcd", hideLength)));
+        var request = Request() with { Size = 4, Sha256 = null, AllowInsecure = true };
+
+        await Assert.ThrowsAsync<DownloadException>(() => new FileDownloader(http, Options()).DownloadAsync(request));
+
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(0, FileDownloader.ReceivedBytes(Destination));
+    }
+
+    [Theory]
+    [InlineData("4", null)]
+    [InlineData("*", 4L)]
+    public async Task Partial_ranges_can_use_the_total_from_the_server_or_the_request(string total, long? size)
+    {
+        using var http = new HttpClient(new RangeHandler(offset => offset is null
+            ? Reply(206, $"bytes 0-1/{total}", "ab")
+            : Reply(206, $"BYTES 2-3/{total}", "cd")));
+        var request = Request() with { Size = size, Sha256 = null, AllowInsecure = true };
+
+        await new FileDownloader(http, Options()).DownloadAsync(request);
+
+        Assert.Equal("abcd", await File.ReadAllTextAsync(Destination));
+    }
+
+    [Theory]
+    [InlineData("bytes 0-1")]
+    [InlineData("items *")]
+    public async Task Invalid_unsatisfied_range_cannot_complete_a_paused_file(string range)
+    {
+        Serve().HideLength = true;
+        var request = Request() with { Size = null, Sha256 = null, AllowInsecure = true };
+        await PauseAtAsync(500_000, request);
+        var received = FileDownloader.ReceivedBytes(Destination);
+        using var http = new HttpClient(new RangeHandler(_ => Reply(416, $"{range}/{received}", "")));
+
+        await Assert.ThrowsAsync<DownloadException>(() => new FileDownloader(http, Options()).DownloadAsync(request));
+
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(received, FileDownloader.ReceivedBytes(Destination));
+        await Create().DownloadAsync(request);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Fact]
+    public async Task Valid_unsatisfied_byte_range_confirms_a_file_paused_at_its_end()
+    {
+        Serve().HideLength = true;
+        var request = Request() with { Size = null, Sha256 = null, AllowInsecure = true };
+        await PauseAtAsync(_content.Length, request);
+        using var http = new HttpClient(new RangeHandler(offset =>
+        {
+            Assert.Equal(_content.Length, offset);
+            return Reply(416, $"bytes */{_content.Length}", "");
+        }));
+
+        await new FileDownloader(http, Options()).DownloadAsync(request);
+
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    private sealed class RangeHandler(Func<long?, HttpResponseMessage> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(reply(request.Headers.Range?.Ranges.Single().From));
+    }
+
+    private static HttpResponseMessage Reply(int status, string range, string text, bool hideLength = false)
+    {
+        var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent(System.Text.Encoding.ASCII.GetBytes(text)) };
+        response.Headers.ETag = new("\"v1\"");
+        response.Content.Headers.Add("Content-Range", range);
+        if (hideLength)
+        {
+            response.Content.Headers.ContentLength = null;
+        }
+
+        return response;
     }
 
     [Fact]

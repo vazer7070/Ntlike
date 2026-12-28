@@ -81,6 +81,34 @@ public sealed class LinuxSessionTests : IDisposable
         Assert.Empty(Directory.GetDirectories(_directory + "/run"));
     }
 
+    /// <summary>Un dossier de plusieurs gigaoctets s'efface en plus de temps que n'en a l'arrêt : il ne doit rien en rester.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_long_cleaning_goes_to_its_end(bool isStuck)
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var host = new PrivateLinuxHost(_directory) { StopTimeout = TimeSpan.FromSeconds(1), CleaningSeconds = 4 };
+        var session = await host.OpenShellAsync(null, CancellationToken.None);
+        Assert.True(Directory.Exists(session.Directory));
+        if (isStuck)
+        {
+            using var stop = new CancellationTokenSource();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.RunAsync(
+                Host("long", "trap '' TERM; echo prêt; while :; do sleep 0.2; done"), line => { if (line == "prêt") { stop.Cancel(); } }, stop.Token));
+        }
+
+        await session.DisposeAsync();
+
+        Assert.False(Directory.Exists(session.Directory));
+        Assert.Empty(Directory.GetDirectories(_directory + "/run"));
+        Assert.Equal(0, host.Terminated);
+    }
+
     [Fact]
     public async Task Second_channel_stops_a_session_and_the_next_one_cleans_up()
     {

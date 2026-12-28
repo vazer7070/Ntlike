@@ -136,6 +136,7 @@ public sealed class DriverPacksViewModelTests : IDisposable
     [Fact]
     public void AddChecked_WritesThePresetAndDownloads() => UiThread.Run(async () =>
     {
+        Catalog.Packs[0] = Catalog.Packs[0] with { Size = _host.Host.UpdateCatalog.Contents[FakeDriverPackCatalog.Archive].LongLength };
         var start = new TaskCompletionSource();
         _host.Host.UpdateCatalog.BeforeTransfer = token => start.Task.WaitAsync(token);
         var tab = await OpenAsync();

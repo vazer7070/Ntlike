@@ -28,12 +28,11 @@ public sealed class LinuxFileExtractor
         {
             cancellationToken.ThrowIfCancellationRequested();
             var entry = root.Find(path, follow: false);
-            var target = Path.Combine(folder, SafeName(path));
-
-            // Windows ne distingue pas « Makefile » de « makefile » : le second garde son contenu sous un autre nom.
-            for (var n = 2; !targets.Add(target); n++)
+            var target = AllocateTarget(path, folder, targets);
+            if (entry?.Type == LinuxEntryType.Link)
             {
-                target = Path.Combine(folder, $"{SafeName(path)}~{n}");
+                // La taille à vérifier est celle du fichier désigné. Ne jamais descendre dans un dossier lié.
+                entry = root.Find(path) is { Type: LinuxEntryType.File } file ? file : null;
             }
 
             switch (entry?.Type)
@@ -47,19 +46,8 @@ public sealed class LinuxFileExtractor
 
                     break;
                 case LinuxEntryType.File:
-                case LinuxEntryType.Link when root.Find(path) is { Type: LinuxEntryType.File }:
                     Directory.CreateDirectory(folder);
-                    using (var source = root.OpenRead(path))
-                    using (var output = File.Create(target))
-                    {
-                        var buffer = new byte[128 * 1024];
-                        for (int read; (read = source.Read(buffer)) > 0;)
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            output.Write(buffer, 0, read);
-                        }
-                    }
-
+                    CopyFile(root, path, target, entry.Size, cancellationToken);
                     copied++;
                     progress?.Report(copied);
                     break;
@@ -71,8 +59,73 @@ public sealed class LinuxFileExtractor
     }
 
     /// <summary>Éléments déjà présents dans le dossier de destination.</summary>
-    public IReadOnlyList<string> FindExisting(IEnumerable<string> paths, string destination) =>
-        paths.Select(SafeName).Where(n => Path.Exists(Path.Combine(destination, n))).ToList();
+    public IReadOnlyList<string> FindExisting(IEnumerable<string> paths, string destination)
+    {
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return paths.Select(path => AllocateTarget(path, destination, targets)).Where(Path.Exists).Select(path => Path.GetFileName(path)).ToList();
+    }
+
+    // Utiliser les mêmes suffixes pour la confirmation et la copie, même si deux noms ne diffèrent que par la casse.
+    private static string AllocateTarget(string path, string folder, HashSet<string> targets)
+    {
+        var name = SafeName(path);
+        var target = Path.Combine(folder, name);
+        for (var n = 2; !targets.Add(target); n++)
+        {
+            target = Path.Combine(folder, $"{name}~{n}");
+        }
+
+        return target;
+    }
+
+    private static void CopyFile(ILinuxRoot root, string path, string target, long size, CancellationToken cancellationToken)
+    {
+        // Le fichier précédent reste accessible jusqu'à la fermeture des deux flux et au dernier contrôle d'annulation.
+        var temporary = Path.Combine(Path.GetDirectoryName(target)!, Path.GetRandomFileName());
+        var created = false;
+        try
+        {
+            using (var source = root.OpenRead(path))
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                var buffer = new byte[128 * 1024];
+                for (int read; (read = source.Read(buffer)) > 0;)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (read > size - output.Position)
+                    {
+                        throw new IOException($"Taille dépassée lors de l'extraction de {path}.");
+                    }
+
+                    output.Write(buffer, 0, read);
+                }
+
+                if (output.Position != size)
+                {
+                    throw new EndOfStreamException($"Fichier incomplet dans l'image : {path}.");
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, target, overwrite: true);
+            created = false;
+        }
+        finally
+        {
+            if (created)
+            {
+                try
+                {
+                    File.Delete(temporary);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Garder l'erreur de lecture ou l'annulation si le temporaire est encore occupé.
+                }
+            }
+        }
+    }
 
     /// <summary>Nom accepté par Windows : Linux permet « : » et « ? » dans un nom.</summary>
     private static string SafeName(string path)

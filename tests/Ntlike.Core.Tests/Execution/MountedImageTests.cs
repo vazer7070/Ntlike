@@ -185,15 +185,17 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
     {
         var script = _directory.Combine("plan.ps1");
         File.WriteAllText(script, new PowerShellScriptExporter().Export(Plan(actions), new ScriptExportOptions { Tools = SystemTools }), PowerShellScriptExporter.FileEncoding);
+        // Seul le script exporté utilise ce dossier pour NTLike\construction.lock.
         await RunAsync(
             SystemTools.PowerShellPath,
-            $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -LogPath \"{_directory.Combine("script.log")}\" -TempDirectory \"{_directory.Combine("temporaire")}\"");
+            $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -LogPath \"{_directory.Combine("script.log")}\" -TempDirectory \"{_directory.Combine("temporaire")}\"",
+            new Dictionary<string, string> { ["ProgramData"] = _directory.Combine("ProgramData") });
         Assert.DoesNotContain("AVERTISSEMENT", File.ReadAllText(_directory.Combine("script.log")), StringComparison.Ordinal);
     }
 
-    private async Task<string> RunAsync(string program, string arguments)
+    private async Task<string> RunAsync(string program, string arguments, IReadOnlyDictionary<string, string>? environment = null)
     {
-        var result = await _runner.RunAsync(new ProcessRequest(program, arguments));
+        var result = await _runner.RunAsync(new ProcessRequest(program, arguments) { Environment = environment });
         Assert.True(result.ExitCode == 0, $"{program} {arguments} : code {result.ExitCode}{Environment.NewLine}{result.StandardOutput}{result.StandardError}");
         return result.StandardOutput;
     }

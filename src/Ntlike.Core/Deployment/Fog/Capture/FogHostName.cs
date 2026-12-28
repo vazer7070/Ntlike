@@ -80,6 +80,8 @@ public sealed record PublishFogHostNameAction(FogSshSettings Ssh, ISecretResolve
 
     public override string Command => "fog hostname";
 
+    public override IReadOnlyList<HostedSecret> CommandSecrets => Ssh.Secrets(Secrets);
+
     /// <summary>Clé du serveur et compte.</summary>
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {

@@ -38,6 +38,14 @@ internal static class HostPaths
         return path.TrimStart().StartsWith('{') ? path.Trim() : ToAbsolute(path);
     }
 
+    /// <summary>Vrai si les outils Linux de cet ordinateur trouvent <c>D:\…</c> : sous Windows, ou dans une distribution WSL.</summary>
+    /// <param name="isWindows">Vrai sur un ordinateur Windows.</param>
+    public static bool ReadsWindowsPaths(bool isWindows)
+    {
+        const string Release = "/proc/sys/kernel/osrelease";
+        return isWindows || (File.Exists(Release) && File.ReadAllText(Release).Contains("microsoft", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Chemin avec lettre de lecteur (<c>D:\…</c>) ou partage UNC (<c>\\serveur\…</c>).</summary>
     public static bool IsWindowsAbsolute(string path)
     {

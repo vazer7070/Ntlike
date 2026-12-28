@@ -37,6 +37,9 @@ public abstract class LinuxShellHost(string name, string workDirectory) : ILinux
     /// <summary>Taille maximale du cache, en octets ; null : aucune limite.</summary>
     public long? CacheLimit { get; init; }
 
+    /// <summary>Attente de l'arrêt d'une étape annulée ou de la session (10 s laissées aux scripts), avant de la fermer de force.</summary>
+    internal TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
     public abstract string? Problem { get; }
 
     public virtual long? DiskFreeSpace => null;

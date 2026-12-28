@@ -40,13 +40,25 @@ public sealed class MediaPreparer(IDismService dism)
     public async Task PrepareAsync(
         string esdFile, string mediaFolder, IProgress<PreparationProgress>? progress = null, CancellationToken cancellationToken = default, bool replace = false)
     {
-        if (!replace && Directory.Exists(mediaFolder))
+        ArgumentException.ThrowIfNullOrWhiteSpace(esdFile);
+        ArgumentException.ThrowIfNullOrWhiteSpace(mediaFolder);
+        mediaFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(mediaFolder));
+        var work = mediaFolder + WorkExtension;
+        var replaced = mediaFolder + ReplacedExtension;
+        var source = Path.GetFullPath(esdFile);
+        if (Path.GetDirectoryName(mediaFolder) is null)
         {
-            throw new DownloadException(DownloadErrorKind.Preparation, "Le dossier de l'image existe déjà.");
+            throw new DownloadException(DownloadErrorKind.Preparation, "Choisissez un sous-dossier pour préparer le support.");
         }
 
-        var work = mediaFolder + WorkExtension;
+        if (Contains(mediaFolder, source) || Contains(work, source) || Contains(replaced, source) || Contains(work + ".verrou", source))
+        {
+            throw new DownloadException(DownloadErrorKind.Preparation, "Déplacez le fichier source hors des chemins utilisés pour préparer le support.");
+        }
+
+        CheckDestination(mediaFolder, replace);
         using var turn = Lock(work);
+        var started = false;
         try
         {
             progress?.Report(new PreparationProgress(0, "Lecture du fichier"));
@@ -61,11 +73,13 @@ public sealed class MediaPreparer(IDismService dism)
                 throw new DownloadException(DownloadErrorKind.Preparation, "Ce fichier ne contient pas de support d'installation Windows.");
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             FileTree.Delete(work);
             var sources = Path.Combine(work, "sources");
             var boot = Path.Combine(sources, "boot.wim");
             var install = Path.Combine(sources, "install.wim");
             Directory.CreateDirectory(work);
+            started = true;
 
             var steps = new List<(string Name, string Arguments, double Weight)>
             {
@@ -102,18 +116,22 @@ public sealed class MediaPreparer(IDismService dism)
                 done += weight;
             }
 
-            if (!File.Exists(boot) || !File.Exists(install))
+            if (new FileInfo(boot) is not { Exists: true, Length: > 0 } || new FileInfo(install) is not { Exists: true, Length: > 0 })
             {
                 throw new DownloadException(DownloadErrorKind.Preparation, "La préparation n'a pas produit les fichiers attendus.");
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            Install(work, mediaFolder);
+            Install(work, mediaFolder, replaced, replace);
+            started = false;
             progress?.Report(new PreparationProgress(100, "Terminé"));
         }
         catch (Exception ex)
         {
-            TryDeleteFolder(work);
+            if (started)
+            {
+                TryDeleteFolder(work);
+            }
             if (ex is DownloadException or OperationCanceledException)
             {
                 throw;
@@ -127,6 +145,20 @@ public sealed class MediaPreparer(IDismService dism)
                 IOException or UnauthorizedAccessException => new DownloadException(DownloadErrorKind.Disk, "Écriture impossible dans le dossier des images.", ex),
                 _ => ex,
             };
+        }
+    }
+
+    private static bool Contains(string folder, string path)
+    {
+        var relative = Path.GetRelativePath(folder, path);
+        return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
+    private static void CheckDestination(string mediaFolder, bool replace)
+    {
+        if (!replace && Path.Exists(mediaFolder))
+        {
+            throw new DownloadException(DownloadErrorKind.Preparation, "Le dossier de l'image existe déjà.");
         }
     }
 
@@ -148,13 +180,14 @@ public sealed class MediaPreparer(IDismService dism)
     }
 
     /// <summary>Donne son nom au support ; celui qu'il remplace revient en place si ce n'est pas possible.</summary>
-    private static void Install(string work, string mediaFolder)
+    private static void Install(string work, string mediaFolder, string replaced, bool replace)
     {
-        var replaced = mediaFolder + ReplacedExtension;
-        FileTree.Delete(replaced);
-        var isReplacing = Directory.Exists(mediaFolder);
+        // Une autre préparation a pu terminer pendant les exports DISM.
+        CheckDestination(mediaFolder, replace);
+        var isReplacing = replace && Directory.Exists(mediaFolder);
         if (isReplacing)
         {
+            FileTree.Delete(replaced);
             FileTree.Move(mediaFolder, replaced);
         }
 
@@ -168,7 +201,10 @@ public sealed class MediaPreparer(IDismService dism)
             throw;
         }
 
-        TryDeleteFolder(replaced);
+        if (isReplacing)
+        {
+            TryDeleteFolder(replaced);
+        }
     }
 
     private static void TryDeleteFolder(string folder)

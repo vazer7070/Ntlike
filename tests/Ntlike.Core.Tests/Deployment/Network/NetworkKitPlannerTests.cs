@@ -235,6 +235,25 @@ public class NetworkKitPlannerTests
     }
 
     [Fact]
+    public void UnattendedKit_AddsStorageAndPowerShellInOrder_OrExplainsThePrerequisite()
+    {
+        var preset = KitPreset(n => n.ConfirmBeforeWipe = false);
+        var context = Deploy.Global(preset, tools: FakeAdkTools.Full);
+        var steps = Plan(context);
+        var packages = Assert.Single(steps.Named("net-kit-components")).Actions.OfType<RunProcessAction>().Select(a => a.Arguments).ToList();
+        var ps = packages.FindIndex(p => p.Contains(@"\WinPE-PowerShell.cab", StringComparison.Ordinal));
+        var storage = packages.FindIndex(p => p.Contains(@"\WinPE-StorageWMI.cab", StringComparison.Ordinal));
+        Assert.True(ps >= 0 && storage > ps);
+        Assert.Contains(NetworkKitIssueCodes.UnattendedDiskCheck, context.Codes(IssueSeverity.Info));
+        Assert.Empty(preset.Deployment.Network.WinPEOptionalComponents);
+
+        var media = Deploy.Global(KitPreset(n => n.ConfirmBeforeWipe = false));
+        var readme = Plan(media).OutputFile(@"NetworkKit\README.md").Content;
+        Assert.Contains(NetworkKitIssueCodes.UnattendedDiskCheck, media.Codes(IssueSeverity.Warning));
+        Assert.Contains("WinPE-StorageWMI", readme, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UseBootEx_WithAdk_AddsTheSecureBootCmdlets_AndChecksTheDbBeforeBootex()
     {
         var context = Deploy.Global(KitPreset(n => n.UseBootEx = true), tools: FakeAdkTools.Full);

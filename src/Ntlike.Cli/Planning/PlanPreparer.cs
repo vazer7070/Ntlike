@@ -29,6 +29,12 @@ internal sealed class PreparedPlan
     /// <summary>Remarques sur la préparation (éditions non lues, fichiers non vérifiés…).</summary>
     public required IReadOnlyList<string> Notes { get; init; }
 
+    /// <summary>Plan d'un script Linux sans secrets : une marque à la place de chacun ; null pour les autres commandes.</summary>
+    public BuildPlan? Script { get; init; }
+
+    /// <summary>Résolveur qui a fait <see cref="Script"/>.</summary>
+    public DeferredSecretResolver? Deferred { get; init; }
+
     /// <summary>Problèmes de chargement du preset, puis de validation et de planification (réunis dans <see cref="BuildPlan.Issues"/>).</summary>
     public IReadOnlyList<ValidationIssue> Issues => Plan.Issues;
 
@@ -81,6 +87,9 @@ internal sealed class PreparedContext
 /// <param name="RequireInspection">Une lecture impossible est une erreur (construction) au lieu d'une remarque (aperçu).</param>
 internal sealed record PlanPreparationOptions(SecretMode Secrets, bool InspectSource, bool RequireInspection)
 {
+    /// <summary>Le plan devient un script, peut-être pour un autre ordinateur.</summary>
+    public bool ForScript { get; init; }
+
     /// <summary>Outils inscrits dans le plan ; null = ceux de cet ordinateur.</summary>
     public IToolLocator? Tools { get; init; }
 
@@ -122,10 +131,16 @@ internal sealed class PlanPreparer(
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(options);
         var loaded = PresetFiles.Load(settings.PresetPath);
+        if (!options.ForScript)
+        {
+            PresetSecrets.UseEnvironment(loaded.Preset, host.GetEnvironmentVariable);
+        }
+
         var notes = new List<string>();
         var request = settings.ToRequest();
         request.WorkspaceRoot = HostPaths.Workspace(settings.Workspace, loaded.Preset, host.IsWindows);
         request.Timestamp = host.Now;
+        request.BuildsOnWindows = options.ForScript ? null : HostPaths.ReadsWindowsPaths(host.IsWindows);
         if (loaded.Preset.System == PresetSystem.Linux)
         {
             ReadLinuxImage(loaded.Preset, request, settings, cancellationToken);
@@ -133,6 +148,7 @@ internal sealed class PlanPreparer(
         else
         {
             ImageArguments.ToIndexes(settings.Editions);
+            RefuseLinuxImage(settings, request, cancellationToken);
             request.KnownImages = (await ReadImagesAsync(request, options, notes, progress, cancellationToken).ConfigureAwait(false)).ToList();
         }
 
@@ -144,6 +160,15 @@ internal sealed class PlanPreparer(
         plan.Issues.InsertRange(0, [.. loaded.Issues, .. online.Issues, .. packs.Issues]);
         secrets.ReportFailures(plan.Issues);
         cancellationToken.ThrowIfCancellationRequested();
+        BuildPlan? script = null;
+        DeferredSecretResolver? deferred = null;
+        if (options is { ForScript: true, Secrets: SecretMode.Placeholder } && plan.System == PresetSystem.Linux)
+        {
+            // Les problèmes viennent du plan ordinaire ; celui du script a une marque à la place de chaque secret.
+            deferred = new DeferredSecretResolver();
+            script = Build(packs.Preset, i => packs.WrapInputs(online.WrapInputs(i)), request, settings, options.Tools ?? tools, deferred, context, []);
+        }
+
         return new PreparedPlan
         {
             PresetPath = settings.PresetPath,
@@ -152,6 +177,8 @@ internal sealed class PlanPreparer(
             Plan = plan,
             Secrets = secrets,
             Notes = notes,
+            Script = script,
+            Deferred = deferred,
         };
     }
 
@@ -171,6 +198,7 @@ internal sealed class PlanPreparer(
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(options);
         var loaded = PresetFiles.Load(settings.PresetPath);
+        PresetSecrets.UseEnvironment(loaded.Preset, host.GetEnvironmentVariable);
         var notes = new List<string>();
         var request = settings.ToRequest();
         request.WorkspaceRoot = HostPaths.Workspace(settings.Workspace, loaded.Preset, host.IsWindows);
@@ -187,6 +215,7 @@ internal sealed class PlanPreparer(
         else
         {
             ImageArguments.ToIndexes(settings.Editions);
+            RefuseLinuxImage(settings, request, cancellationToken);
             request.KnownImages = (await ReadImagesAsync(request, options, notes, progress, cancellationToken).ConfigureAwait(false)).ToList();
         }
 
@@ -237,6 +266,16 @@ internal sealed class PlanPreparer(
         }
 
         request.LinuxPackages = request.LinuxImage is { } known ? packages.Find(known, preset) : null;
+    }
+
+    /// <summary>Reconnue sans Windows ni droits, avant une lecture par DISM qui, ici, peut être impossible.</summary>
+    private void RefuseLinuxImage(PresetSourceSettings settings, BuildRequest request, CancellationToken cancellationToken)
+    {
+        if (settings.Source is { Length: > 0 } source)
+        {
+            LinuxImages.Refuse(
+                host, request.SourcePath, $"Preset adapté : ntlike preset new --source {CommandLine.Quote(source)} -o <FICHIER>", cancellationToken, "Image Linux avec un preset Windows.");
+        }
     }
 
     private async Task<IReadOnlyList<WimImageInfo>> ReadImagesAsync(BuildRequest request, PlanPreparationOptions options, List<string> notes, Action<string>? progress, CancellationToken cancellationToken)

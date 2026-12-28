@@ -33,7 +33,8 @@ internal sealed record FogImageDestination(int? GroupId, FogStorageNode? Node)
 
         var all = await client.ListAllAsync<FogStorageNode>(FogClasses.StorageNode, null, cancellationToken).ConfigureAwait(false);
         group ??= await FirstGroupAsync(client, cancellationToken).ConfigureAwait(false) ?? all.Select(n => n.StorageGroupId).Where(i => i is > 0).Min();
-        var nodes = all.Where(n => n.IsEnabled != false && !string.IsNullOrWhiteSpace(n.Path) && (group is null || n.StorageGroupId is null || n.StorageGroupId == group));
+        var nodes = all.Where(n => n.IsEnabled != false && !string.IsNullOrWhiteSpace(n.Path)
+            && (group is null || n.StorageGroupId == group || (asked is null && n.StorageGroupId is null && all.Count == 1)));
         return new FogImageDestination(group, nodes.OrderByDescending(n => n.IsMaster == true).ThenBy(n => n.Id).FirstOrDefault());
     }
 
@@ -46,7 +47,8 @@ internal sealed record FogImageDestination(int? GroupId, FogStorageNode? Node)
             return null;
         }
 
-        if (string.Equals(address, host, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(address, host, StringComparison.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(address, out var ip) && IPAddress.IsLoopback(ip)))
         {
             return true;
         }
@@ -54,17 +56,29 @@ internal sealed record FogImageDestination(int? GroupId, FogStorageNode? Node)
         var answer = await shell.RunAsync(
             $"n={FogDriverKit.ShellQuote(address)}; "
             + """
+            if [ "$n" = "$(hostname 2>/dev/null)" ]; then echo here; exit 0; fi
             own=" $( { hostname -I || ip -o addr show | awk '{ sub("/.*", "", $4); print $4 }'; } 2>/dev/null | tr '\n' ' ') "; [ -n "$(echo $own)" ] || exit 0
-            for a in "$n" $(getent ahosts "$n" 2>/dev/null | awk '{ print $1 }'); do case $a in 127.*|::1) echo here; exit 0 ;; esac; case $own in *" $a "*) echo here; exit 0 ;; esac; done; echo elsewhere
+            case $own in *" $n "*) echo here; exit 0 ;; esac
+            for a in $(getent ahosts "$n" 2>/dev/null | awk '{ print $1 }'); do
+                case $a in 127.*|::1) echo here; exit 0 ;; esac
+                case $own in *" $a "*) echo here; exit 0 ;; esac
+            done
+            echo elsewhere
             """,
             null,
             cancellationToken).ConfigureAwait(false);
-        return answer.Output.Trim() switch
+        if (answer.ExitCode == 0 && answer.Output.Trim() == "here")
         {
-            "here" => true,
-            "elsewhere" => await HasAddressAsync(host, address, cancellationToken).ConfigureAwait(false),
-            _ => null,
-        };
+            return true;
+        }
+
+        // Une sonde sans résultat ne prouve pas que le serveur SSH héberge l’image.
+        if (await HasAddressAsync(host, address, cancellationToken).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        return answer.ExitCode == 0 && answer.Output.Trim() == "elsewhere" ? false : null;
     }
 
     /// <summary>Donne l'image au groupe demandé, d'où les postes la liront : FOG recopierait sinon dans ce groupe l'image du groupe principal.</summary>
@@ -77,11 +91,48 @@ internal sealed record FogImageDestination(int? GroupId, FogStorageNode? Node)
             rows = await AssociationsAsync(client, imageId, cancellationToken).ConfigureAwait(false);
         }
 
-        // Le nouveau d'abord : l'image a toujours un groupe principal.
-        foreach (var row in rows.Where(r => r.Id is not null && (r.Primary == true) != (r.StorageGroupId == groupId)).OrderByDescending(r => r.StorageGroupId == groupId))
+        // FOG peut accepter une requête sans avoir appliqué l’association. Relire avant de retirer l’ancien groupe.
+        var targets = rows.Where(r => r.StorageGroupId == groupId).ToList();
+        if (targets.Count != 1 || targets[0].Id is not > 0)
         {
+            throw new InvalidOperationException($"FOG ne confirme pas une seule association de l’image au groupe n° {groupId}.");
+        }
+
+        if (targets[0].Primary != true)
+        {
+            await SetPrimaryAsync(targets[0], true).ConfigureAwait(false);
+            rows = await AssociationsAsync(client, imageId, cancellationToken).ConfigureAwait(false);
+            if (rows.Count(r => r.StorageGroupId == groupId) != 1
+                || !rows.Any(r => r.Id == targets[0].Id && r.StorageGroupId == groupId && r.Primary == true))
+            {
+                throw new InvalidOperationException($"FOG n’a pas confirmé le groupe n° {groupId} comme groupe principal.");
+            }
+        }
+
+        var old = rows.Where(r => r.StorageGroupId != groupId && r.Primary == true).ToList();
+        foreach (var row in old)
+        {
+            await SetPrimaryAsync(row, false).ConfigureAwait(false);
+        }
+
+        if (old.Count > 0)
+        {
+            rows = await AssociationsAsync(client, imageId, cancellationToken).ConfigureAwait(false);
+            if (rows.Count(r => r.Primary == true) != 1 || !rows.Any(r => r.StorageGroupId == groupId && r.Primary == true))
+            {
+                throw new InvalidOperationException($"FOG ne confirme pas le groupe n° {groupId} comme seul groupe principal.");
+            }
+        }
+
+        async Task SetPrimaryAsync(FogStorageAssociation row, bool primary)
+        {
+            if (row.Id is not > 0)
+            {
+                throw new InvalidOperationException("Association FOG sans identifiant. Vérifiez les groupes de stockage.");
+            }
+
             await client.SendAsync(
-                HttpMethod.Put, FogClasses.ImageAssociation, row.Id, new JsonObject { ["primary"] = row.StorageGroupId == groupId ? 1 : 0 }, cancellationToken: cancellationToken).ConfigureAwait(false);
+                HttpMethod.Put, FogClasses.ImageAssociation, row.Id, new JsonObject { ["primary"] = primary ? 1 : 0 }, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
     }
 

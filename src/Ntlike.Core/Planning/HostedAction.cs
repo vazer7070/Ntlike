@@ -1,4 +1,6 @@
 using Ntlike.Core.Execution;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Planning;
 
@@ -34,6 +36,12 @@ public abstract record HostedAction : PlanAction
     public virtual bool UsesSecret(string value) => false;
 
     /// <summary>
+    /// Secrets du preset que <see cref="Command"/> lira. Un script exporté demande au début ceux que la commande ne trouvera pas dans le
+    /// preset, et les lui donne par son environnement.
+    /// </summary>
+    public virtual IReadOnlyList<HostedSecret> CommandSecrets => [];
+
+    /// <summary>
     /// Réalise l'opération. Un échec est une exception, dont le message est montré tel quel ; une réserve passe par
     /// <see cref="IHostedActionContext.Warn"/>. N'est jamais appelée par une simulation.
     /// </summary>
@@ -48,6 +56,33 @@ public abstract record HostedAction : PlanAction
 
     /// <summary>Faux si <see cref="CheckAsync"/> n'a rien à contrôler : l'opération n'est alors pas annoncée parmi les vérifications.</summary>
     public virtual bool HasChecks => true;
+}
+
+/// <summary>Secret du preset lu par la commande d'une <see cref="HostedAction"/>.</summary>
+/// <param name="path">Chemin dans le preset.</param>
+/// <param name="purpose">Libellé de la saisie.</param>
+/// <param name="secret">Secret, sans sa valeur.</param>
+/// <param name="resolver">Donne sa valeur.</param>
+/// <remarks>Classe et non enregistrement : <c>ToString</c> ne montre rien.</remarks>
+public sealed class HostedSecret(string path, string purpose, SecretValue secret, ISecretResolver resolver)
+{
+    public string Path { get; } = path;
+
+    public string Purpose { get; } = purpose;
+
+    public SecretValue Secret { get; } = secret;
+
+    /// <summary>La commande ne le trouve pas dans le preset : saisi, chiffré pour un autre compte, ou dans l'environnement.</summary>
+    public bool IsAsked => !Secret.IsEmpty && Secret.Storage != SecretStorage.Plain;
+
+    /// <summary>Variable d'environnement où la commande le lit.</summary>
+    public string Variable => Secret.Storage == SecretStorage.Environment ? Secret.Data!.Trim() : PresetSecrets.EnvironmentVariable(Path);
+
+    internal string Value() => resolver.Resolve(Secret, Purpose, Path) ?? string.Empty;
+
+    /// <summary>Liste d'un seul secret, vide s'il n'y en a pas.</summary>
+    internal static IReadOnlyList<HostedSecret> Of(string path, string purpose, SecretValue? secret, ISecretResolver resolver) =>
+        secret is null ? [] : [new HostedSecret(path, purpose, secret, resolver)];
 }
 
 /// <summary>Moyens donnés à une <see cref="HostedAction"/> pendant l'exécution d'un plan.</summary>

@@ -167,8 +167,8 @@ public class PresetSampleTests
     }
 
     /// <summary>
-    /// Chaque modèle Linux donne un plan sans erreur ni avertissement pour les images auxquelles il s'adresse, sauf le rappel que ses mots
-    /// de passe attendent le premier démarrage dans l'image.
+    /// Chaque modèle Linux donne un plan sans erreur ni avertissement pour les images auxquelles il s'adresse, sauf le rappel que le mot de passe
+    /// de la jonction attend le premier démarrage dans l'image.
     /// </summary>
     [Theory]
     [MemberData(nameof(LinuxTemplateIds))]
@@ -179,7 +179,7 @@ public class PresetSampleTests
 
         var plan = new PlanBuilder().Build(PresetTemplates.Load(id).Preset, request, new AvailableSecrets());
 
-        Assert.Empty(plan.Issues.Where(i => i.Severity != IssueSeverity.Info && i.Code != "NTL-LFBT-001").Select(i => i.ToString()));
+        Assert.Equal(id == "linux-poste-domaine" ? ["NTL-LFBT-001"] : [], plan.Issues.Where(i => i.Severity != IssueSeverity.Info).Select(i => i.Code));
         Assert.NotEmpty(plan.Steps);
     }
 

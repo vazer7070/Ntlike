@@ -39,7 +39,7 @@ public abstract class LiveMedia : LayeredMedia
     }
 
     /// <summary>Le support est refait : pour l'ISO, ou pour son contenu livré à part.</summary>
-    private static bool IsRebuilt(LinuxPlanContext context) => context.Options.Output is { Iso.Enabled: true } or { Content.Enabled: true };
+    private static bool IsRebuilt(LinuxPlanContext context) => context.HasIso || context.Options.Output.Content.Enabled;
 
     /// <summary>Ouvre aussi les systèmes que l'ISO garde tels quels et dont une autre sortie a besoin (disque, archive, image FOG).</summary>
     private static void AddOutputs(LinuxPlanContext context, LinuxWork work, Arrangement arrangement) =>

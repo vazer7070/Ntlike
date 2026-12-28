@@ -1,8 +1,7 @@
 # --- Clé USB : copie de l'image telle quelle ---
-# Variables : $NtlSource.
+# Variables : $NtlSource, $NtlProtected (chemins à ne pas effacer).
 # Le premier Mo, qui porte la table des partitions, est écrit en dernier : une copie interrompue ne laisse pas une clé qui semble bonne.
 
-Assert-NtlikeUsbErasable (Get-NtlikeUsbDisk) -Chosen
 $NtlInput = $null
 $NtlDevice = $null
 $NtlHash = [System.Security.Cryptography.SHA256]::Create()
@@ -12,6 +11,8 @@ $NtlShown = -1
 try {
     $NtlInput = New-Object System.IO.FileStream($NtlSource, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
     [long]$NtlTotal = $NtlInput.Length
+    Assert-NtlikeUsbImageSize $NtlTotal
+    Assert-NtlikeUsbErasable (Get-NtlikePreparedUsbDisk)
     $NtlDevice = Open-NtlikeUsbDevice $true
     [long]$NtlDone = 0
     while ($NtlDone -lt $NtlTotal) {

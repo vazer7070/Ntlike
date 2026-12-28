@@ -67,6 +67,12 @@ public sealed partial class FogHostImportViewModel : ObservableObject
     private readonly List<string> _groups = [];
     private FogHostCsv? _csv;
     private int? _imageId;
+    private int _revision;
+
+    [ObservableProperty]
+    private string _macNamePrefix = string.Empty;
+
+    public bool InvalidPrefix => !string.IsNullOrEmpty(MacNamePrefix) && !FogHostImportOptions.IsValidMacNamePrefix(MacNamePrefix);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFile))]
@@ -162,7 +168,7 @@ public sealed partial class FogHostImportViewModel : ObservableObject
         await CheckAsync();
     }
 
-    private bool CanCheck => HasFile && Operation.IsIdle && _context.Connection.IsConnected;
+    private bool CanCheck => HasFile && !InvalidPrefix && Operation.IsIdle && _context.Connection.IsConnected;
 
     /// <summary>Compare le fichier et le serveur ; rien n'est écrit.</summary>
     [RelayCommand(CanExecute = nameof(CanCheck))]
@@ -173,15 +179,18 @@ public sealed partial class FogHostImportViewModel : ObservableObject
             return;
         }
 
+        var revision = _revision;
         IReadOnlyList<FogHostImportRow> rows = [];
         var options = new FogHostImportOptions
         {
             Mapping = Columns.Concat(OtherColumns).Where(c => c.Column != FogImportColumn.None).ToDictionary(c => c.Field, c => c.Column),
             UpdateExisting = UpdateExisting,
+            MacNamePrefix = string.IsNullOrEmpty(MacNamePrefix) ? null : MacNamePrefix,
             DefaultImageId = _imageId,
             Groups = [.. _groups],
         };
-        if (await Operation.RunAsync("Vérification", async (_, token) => rows = await FogHostImporter.CheckAsync(_context.Connection.Require(), csv, options, token)))
+        if (await Operation.RunAsync("Vérification", async (_, token) => rows = await FogHostImporter.CheckAsync(_context.Connection.Require(), csv, options, token))
+            && revision == _revision)
         {
             Rows.Clear();
             foreach (var row in rows)
@@ -237,9 +246,16 @@ public sealed partial class FogHostImportViewModel : ObservableObject
 
     partial void OnUpdateExistingChanged(bool value) => Outdate();
 
+    partial void OnMacNamePrefixChanged(string value)
+    {
+        OnPropertyChanged(nameof(InvalidPrefix));
+        Outdate();
+    }
+
     /// <summary>La vérification affichée ne correspond plus aux choix.</summary>
     private void Outdate()
     {
+        _revision++;
         Rows.Clear();
         OnRowsChanged();
     }

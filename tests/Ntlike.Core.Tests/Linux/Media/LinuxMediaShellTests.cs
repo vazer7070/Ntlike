@@ -151,6 +151,24 @@ public sealed class LinuxMediaShellTests : IDisposable
         Assert.Equal("« /casper » est un dossier du support : terminez la destination par « / » pour y copier le fichier.\n", text);
     }
 
+    /// <summary>Une archive ouverte est lue dans un squashfs de la session, nommé « @… ».</summary>
+    [Fact]
+    public void Compression_of_a_layer_is_read_in_the_session_too()
+    {
+        if (!LinuxStepTrial.IsAvailable || !File.Exists("/usr/bin/mksquashfs"))
+        {
+            return;
+        }
+
+        var (code, text) = Run("""
+            mkdir -p "$NTL_SESSION/media" "$folder/racine"; touch "$folder/racine/a"
+            mksquashfs "$folder/racine" "$NTL_SESSION/media/source.squashfs" -comp zstd -b 262144 -quiet -no-progress
+            ntl_layer_format /absente.tar.gz @source.squashfs
+            """);
+
+        Assert.Equal((0, "zstd 262144\n"), (code, text));
+    }
+
     /// <summary>Range des entrées dans un initramfs d'exemple, dont /lib, /lib64 et /sbin sont des liens ; rend les fichiers posés.</summary>
     /// <param name="prepare">Instructions qui créent les entrées dans <c>$inputs</c>.</param>
     /// <param name="files">« ENTRÉE NOM CHEMIN ».</param>

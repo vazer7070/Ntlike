@@ -185,7 +185,7 @@ public sealed class LinuxInstallModuleTests
         Assert.Contains("'source' 'http://archive.ubuntu.com/ubuntu focal main restricted universe multiverse'", scripts[2].Body);
         Assert.Contains("'package' 'jq' 'remove' 'samba*'", scripts[2].Body);
         Assert.Contains("ntl_write '/ntlike/install.sh' 0755", scripts[0].Body);
-        Assert.Contains("ntl_write '/ntlike/auto.cfg' 0644 \"$SECRET_", scripts[0].Body);
+        Assert.Contains("ntl_write '/ntlike/auto.cfg' 0644 \"$FILE_", scripts[0].Body);
     }
 
     /// <summary>Les réponses appellent ce lanceur « s'il est sur le support » : son absence ferait perdre les étapes sans un mot.</summary>

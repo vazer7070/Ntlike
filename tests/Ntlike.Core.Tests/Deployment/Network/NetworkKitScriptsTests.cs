@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Platform;
+using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Deployment.Network;
@@ -129,6 +130,90 @@ public class NetworkKitScriptsTests
         Assert.DoesNotContain("/Add-Driver", deploy, StringComparison.Ordinal);
         Assert.DoesNotContain("wpeutil reboot\r\n", deploy, StringComparison.Ordinal);
         Assert.Contains("tapez wpeutil reboot pour redemarrer", deploy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Deploy_VerifiesTheLocalScriptAndDiskImmediatelyBeforePartitioning()
+    {
+        var deploy = NetworkKitScripts.Deploy(Settings(confirm: false) with { DiskId = 2 });
+        var copy = deploy.IndexOf("set \"NTL_PART=%NTL_WORK%\\partition.txt\"", StringComparison.Ordinal);
+        var check = deploy.IndexOf(NetworkKitScripts.UnattendedDiskCheck, StringComparison.Ordinal);
+        var stop = deploy.IndexOf("if %ERRORLEVEL% NEQ 0 goto ntl_fail_target", check, StringComparison.Ordinal);
+        var wipe = deploy.IndexOf("diskpart /s \"%NTL_PART%\"", StringComparison.Ordinal);
+        Assert.True(copy > 0 && copy < check && check < stop && stop < wipe);
+        Assert.Contains("if not exist \"%NTL_PS%\" goto ntl_fail_target", deploy, StringComparison.Ordinal);
+        Assert.Contains("set \"NTL_DISK=2\"", deploy, StringComparison.Ordinal);
+        Assert.Contains(":ntl_fail_target\r\n", deploy, StringComparison.Ordinal);
+        Assert.DoesNotContain(NetworkKitScripts.UnattendedDiskCheck, NetworkKitScripts.Deploy(Settings()), StringComparison.Ordinal);
+        ScriptChecks.AssertPowerShell51(NetworkKitScripts.UnattendedDiskCheck);
+    }
+
+    [Fact]
+    public void UnattendedDiskCheck_RequiresOneIdentifiedWritableDiskAndMatchingScript()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        // Les deux commandes sont remplacées. Aucun appel au matériel ni à diskpart.
+        var script = """
+            $env:NTL_DISK='2'
+            $env:NTL_PART='simulation'
+            function Get-Content($LiteralPath) { $linesForTest }
+            function Get-CimInstance($ClassName, $Namespace) {
+                if ($ClassName -eq 'Win32_DiskDrive') { return $physical }
+                if ($ClassName -eq 'MSFT_Disk') { return $storage }
+                throw 'unexpected class'
+            }
+            function Test-Target([string]$name, [bool]$expected) {
+                $ok=$true
+                try { $null = & { CHECK_DISK } } catch { $ok=$false }
+                if ($ok -ne $expected) { throw ('Unexpected verdict: '+$name) }
+            }
+            $linesForTest=@('rem NTLike','select disk 2','clean')
+            $physical=@([pscustomobject]@{Index=2})
+            $disk=[pscustomobject]@{Number=2; BusType=17; IsOffline=$false; IsReadOnly=$false; Size=1024; UniqueId='test'}
+            $storage=@($disk)
+            Test-Target 'NVMe' $true
+            $storage=@()
+            Test-Target 'empty' $false
+            $storage=@($disk,$disk)
+            Test-Target 'multiple' $false
+            $storage=@($disk)
+            $physical+=@([pscustomobject]@{Index=3})
+            Test-Target 'second disk missing in storage' $false
+            $physical=@([pscustomobject]@{Index=2})
+            $disk.Number=0
+            Test-Target 'wrong number' $false
+            $disk.Number=2
+            $disk.BusType=7
+            Test-Target 'USB' $false
+            $disk.BusType=0
+            Test-Target 'unknown bus' $false
+            $disk.BusType=11
+            $disk.IsOffline=$true
+            Test-Target 'offline' $false
+            $disk.IsOffline=$false
+            $disk.IsReadOnly=$true
+            Test-Target 'read only' $false
+            $disk.IsReadOnly=$false
+            $disk.UniqueId=''
+            Test-Target 'missing identifier' $false
+            $disk.UniqueId='test'
+            Test-Target 'SATA' $true
+            $linesForTest=@('select disk 0','clean')
+            Test-Target 'inconsistent script' $false
+            $linesForTest=@('select disk 2','clean','select disk 1')
+            Test-Target 'second selection' $false
+            $linesForTest=@('select disk 2','clean')
+            function Get-CimInstance { throw 'unavailable' }
+            Test-Target 'no inventory' $false
+            'verified'
+            """.Replace("CHECK_DISK", NetworkKitScripts.UnattendedDiskCheck, StringComparison.Ordinal);
+        var result = PowerShellRunner.Run(script);
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        Assert.Contains("verified", result.StandardOutput, StringComparison.Ordinal);
     }
 
     [Fact]

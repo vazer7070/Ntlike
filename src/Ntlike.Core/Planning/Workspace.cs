@@ -62,6 +62,9 @@ public sealed class BuildRequest
     /// <summary>Fichier du preset, que le script exporté transmet à <c>ntlike.exe</c> (<see cref="HostedAction"/>) ; null = demandé au lancement.</summary>
     public string? PresetFile { get; set; }
 
+    /// <summary>Faux si l'ordinateur qui construit n'est pas sous Windows ; null = inconnu (script exporté pour un autre ordinateur).</summary>
+    public bool? BuildsOnWindows { get; set; }
+
     /// <summary>Date utilisée dans les noms générés ; null = maintenant (fixer pour des sorties reproductibles).</summary>
     public DateTimeOffset? Timestamp { get; set; }
 

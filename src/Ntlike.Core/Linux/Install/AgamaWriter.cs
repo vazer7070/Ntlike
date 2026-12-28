@@ -47,8 +47,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             root["hostname"] = new JsonObject { ["static"] = name };
         }
 
-        var layout = Or(identity.KeyboardLayout, "us") + (string.IsNullOrWhiteSpace(identity.KeyboardVariant) ? string.Empty : $"({identity.KeyboardVariant.Trim()})");
-        var (language, zone) = (Or(identity.Language, "en_US.UTF-8"), Or(identity.TimeZone, "Etc/UTC"));
+        var (language, layout, zone) = (AgamaRegion.Language(identity.Language), AgamaRegion.Keyboard(identity.KeyboardLayout, identity.KeyboardVariant), AgamaRegion.Zone(identity.TimeZone));
         root[isFirst ? "localization" : "l10n"] = isFirst
             ? new JsonObject { ["language"] = language, ["keyboard"] = layout, ["timezone"] = zone }
             : new JsonObject { ["locale"] = language, ["keymap"] = layout, ["timezone"] = zone };
@@ -125,7 +124,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(install);
-        CheckCommon(context, install, ["zfs"]);
+        CheckCommon(context, install, ["zfs", "f2fs", "jfs"]);
         CheckPlace(context, install);
         if (!string.IsNullOrWhiteSpace(install.Extra) && AnswerJson.Parse(install.Extra) is null)
         {
@@ -149,7 +148,16 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             context.Warn("NTL-LINS-151", "linux.install.offline", "Cette image ne porte aucun paquet : l'installation a besoin du réseau.");
         }
 
-        if (install.Updates == true && context.Image?.Distribution is "sles" or "sled" or "sles_sap" && !IsSupplied(context.Options) && !LinuxRegistrationAnswers.AreNeeded(context.Image, context.Options, install))
+        if (install.Offline != true && context.Image is { Distribution: "sles" or "sled" or "sles_sap" } suse && IsOnline(suse) && !HasPackages(context.Options)
+            && !LinuxRegistrationAnswers.AreNeeded(suse, context.Options, install))
+        {
+            context.Warn(
+                "NTL-LINS-156", "linux.install.mirror", "Cette image ne porte aucun paquet : SUSE les donne après un enregistrement.",
+                "Donnez un miroir, l'ISO « Full », ou l'enregistrement dans les lignes ajoutées.");
+        }
+
+        if (install.Updates == true && context.Image?.Distribution is "sles" or "sled" or "sles_sap" && !IsSupplied(context.Options)
+            && !LinuxRegistrationAnswers.AreNeeded(context.Image, context.Options, install))
         {
             context.Warn("NTL-LINS-154", "linux.install.updates", "SUSE Linux Enterprise ne reçoit de mises à jour qu'une fois enregistré.");
         }
@@ -178,7 +186,11 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
     /// <summary>Le poste aura des dépôts : un miroir, des dépôts ajoutés ou un enregistrement.</summary>
     private static bool IsSupplied(LinuxOptions options) =>
-        !string.IsNullOrWhiteSpace(options.Install.Mirror) || options.Repositories.Add.Any(r => r is { Enabled: true, BuildOnly: false })
+        HasPackages(options) || options.Repositories.Add.Any(r => r is { Enabled: true, BuildOnly: false });
+
+    /// <summary>L'installeur aura des paquets : un miroir ou un enregistrement.</summary>
+    private static bool HasPackages(LinuxOptions options) =>
+        !string.IsNullOrWhiteSpace(options.Install.Mirror)
         || (options.Install.Extra is { } extra && (extra.Contains("suse_register", StringComparison.Ordinal) || extra.Contains("registrationCode", StringComparison.Ordinal)));
 
     /// <summary>Agama lit aussi des profils Jsonnet et AutoYaST.</summary>
@@ -323,8 +335,17 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         {
             var addresses = Values(link.Addresses);
             var gateways = Values(link.Gateways);
-            var name = link.Match.Trim();
-            var connection = new JsonObject { ["id"] = name, ["interface"] = link.Vlan is null ? name : string.Create(CultureInfo.InvariantCulture, $"{name}.{link.Vlan}") };
+            var (name, mac) = (LinuxAnswers.CardOf(link.Match), LinuxAnswers.Mac(link.Match));
+            if (mac is not null && link.Vlan is not null && answers.IsAlone)
+            {
+                // Rien ne cherche le nom de la carte.
+                continue;
+            }
+
+            var own = link.Vlan is null ? name : string.Create(CultureInfo.InvariantCulture, $"{name}.{link.Vlan}");
+
+            // NetworkManager refuse une adresse MAC comme nom de carte, et tout le profil avec elle.
+            var connection = mac is not null && link.Vlan is null ? new JsonObject { ["id"] = "mac-" + mac.Replace(":", string.Empty, StringComparison.Ordinal), ["macAddress"] = mac } : new JsonObject { ["id"] = own, ["interface"] = own };
             var (hasV4, hasV6) = (addresses.Any(a => !LinuxNetworkAddress.IsIpv6(a)), addresses.Any(LinuxNetworkAddress.IsIpv6));
             connection["method4"] = link.Dhcp ? "auto" : hasV4 ? "manual" : "disabled";
             connection["method6"] = options.DisableIpv6 ? "disabled" : hasV6 && !link.Dhcp ? "manual" : "auto";
@@ -373,6 +394,17 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             scripts.Add((JsonNode)Script("ntlike-updates.sh", Update, true));
         }
 
+        if (answers.IsAlone && answers.Options.Identity.TimeZone?.Trim() is { Length: > 0 } zone && AgamaRegion.Zone(zone) == "UTC")
+        {
+            // Aucune étape ne remettra ce fuseau, qu'Agama ignore.
+            scripts.Add((JsonNode)Script("ntlike-zone.sh", $"ln -sfn -- {LinuxShell.Quote("/usr/share/zoneinfo/" + zone)} /etc/localtime\n", true));
+        }
+
+        if (answers.AccountScript() is { } account)
+        {
+            scripts.Add((JsonNode)Script("ntlike-account.sh", account, true));
+        }
+
         if (answers.Install.Oem)
         {
             scripts.Add((JsonNode)Script("ntlike-oem.sh", OemScript, true));
@@ -414,7 +446,12 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             return text.Append("cat >/run/ntlike/hook.sh <<'NTLIKE_HOOK'\n#!/bin/bash\n").Append(Hook).Append("NTLIKE_HOOK\nntl_profile_own ").Append(Profile).Append('\n').ToString();
         }
 
-        text.Append("ntl_profile_product\n");
+        text.Append("ntl_profile_product\nntl_profile_region\n");
+        if (HasMarkedCard(answers, isVlanOnly: true))
+        {
+            text.Append("ntl_profile_cards\n");
+        }
+
         if (!storage.IsAsked)
         {
             text.Append(Disks(answers));
@@ -426,6 +463,9 @@ public sealed class AgamaWriter : LinuxAnswerWriter
 
         return text.Append("ntl_profile_write ").Append(Profile).Append('\n').ToString();
     }
+
+    /// <summary>Le profil désigne une carte par un repère.</summary>
+    internal static bool HasMarkedCard(LinuxAnswers answers, bool isVlanOnly = false) => answers.Options.Network.Interfaces.Any(i => LinuxAnswers.Mac(i.Match) is not null && (!isVlanOnly || i.Vlan is not null));
 
     /// <summary>Choix des disques et des partitions existantes ; s'arrête s'il en manque.</summary>
     internal static string Disks(LinuxAnswers answers)
@@ -572,7 +612,7 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         }
 
         system["type"] = volume.FileSystem;
-        if (volume.Partition?.Label?.Trim() is { Length: > 0 } label)
+        if (volume.Label is { } label)
         {
             system["label"] = label;
         }

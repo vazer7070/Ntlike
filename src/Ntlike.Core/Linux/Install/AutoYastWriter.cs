@@ -285,11 +285,45 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             answers.Options.Packages.Recommended is { } recommended ? Flag("install_recommended", recommended) : null);
     }
 
-    /// <summary>Dépôts d'un miroir ajoutés à ceux du support.</summary>
-    private static XElement? AddOns(LinuxAnswers answers) =>
-        answers.Install.Offline == true || !string.IsNullOrWhiteSpace(answers.Install.Mirror) || AgamaWriter.Mirrors(answers) is not { Count: > 0 } mirrors
+    /// <summary>Modules de SUSE Linux Enterprise 15 pris à la source d'installation, et dépôts d'un miroir ajoutés à ceux du support.</summary>
+    private static XElement? AddOns(LinuxAnswers answers)
+    {
+        var modules = Modules(answers).Select(m => Map("listentry", E("media_url", "relurl://"), E("product_dir", "/Module-" + m), E("product", "sle-module-" + m.ToLowerInvariant()))).ToList();
+        var mirrors = answers.Install.Offline == true || !string.IsNullOrWhiteSpace(answers.Install.Mirror) ? [] : AgamaWriter.Mirrors(answers);
+        return modules.Count + mirrors.Count == 0
             ? null
-            : Map("add-on", List("add_on_others", mirrors.Select((m, i) => Map("listentry", E("alias", string.Create(CultureInfo.InvariantCulture, $"ntlike-{i + 1}")), E("media_url", m), E("product_dir", "/"), Number("priority", 90)))));
+            : Map(
+                "add-on",
+                modules.Count == 0 ? null : List("add_on_products", modules),
+                mirrors.Count == 0 ? null : List("add_on_others", mirrors.Select((m, i) => Map("listentry", E("alias", string.Create(CultureInfo.InvariantCulture, $"ntlike-{i + 1}")), E("media_url", m), E("product_dir", "/"), Number("priority", 90)))));
+    }
+
+    /// <summary>
+    /// Le produit seul n'a ni noyau ni système de base : ils sont dans les modules, chacun dans son dossier du support « Full » ou de sa copie.
+    /// Sans eux (support « Online »), l'enregistrement les donne.
+    /// </summary>
+    private static IEnumerable<string> Modules(LinuxAnswers answers)
+    {
+        if (answers.Image.Distribution is not ("sles" or "sled" or "sles_sap"))
+        {
+            return [];
+        }
+
+        // SLES 12 n'a pas de modules sur son support.
+        var isCopy = PreseedWriter.Major(answers.Image) >= 15 && answers.Install.Offline != true && !string.IsNullOrWhiteSpace(answers.Install.Mirror);
+        List<string> wanted = ["Basesystem"];
+        if (answers.Image.Distribution != "sled")
+        {
+            wanted.Add("Server-Applications");
+        }
+
+        if (answers.Image.Distribution == "sled" || AgamaWriter.Patterns(answers.Install.Variant).Count > 0)
+        {
+            wanted.Add("Desktop-Applications");
+        }
+
+        return wanted.Where(m => isCopy || answers.Image.Folders.Contains("Module-" + m));
+    }
 
     private static XElement Networking(LinuxAnswers answers)
     {
@@ -299,7 +333,8 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         foreach (var link in options.Interfaces.Where(i => i.Match.Trim() is { Length: > 0 } m && !m.Contains('*', StringComparison.Ordinal)))
         {
             var addresses = Values(link.Addresses);
-            var name = link.Vlan is null ? link.Match.Trim() : string.Create(CultureInfo.InvariantCulture, $"{link.Match.Trim()}.{link.Vlan}");
+            var card = LinuxAnswers.CardOf(link.Match);
+            var name = link.Vlan is null ? card : string.Create(CultureInfo.InvariantCulture, $"{card}.{link.Vlan}");
             var isStatic = !link.Dhcp && addresses.Count > 0;
             interfaces.Add(Map(
                 "interface", E("name", name), E("bootproto", link.Dhcp ? "dhcp" : isStatic ? "static" : "none"), E("startmode", "auto"),
@@ -307,7 +342,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
                 isStatic ? E("prefixlen", addresses[0].Split('/') is [_, var prefix] ? prefix : LinuxNetworkAddress.IsIpv6(addresses[0]) ? "64" : "24") : null,
                 addresses.Count > 1 ? Map("aliases", [.. addresses.Skip(1).Select((a, i) => Map(string.Create(CultureInfo.InvariantCulture, $"alias{i}"), E("IPADDR", a.Split('/')[0]), E("PREFIXLEN", a.Split('/') is [_, var length] ? length : "24")))]) : null,
                 link.Mtu is { } mtu ? E("mtu", mtu.ToString(CultureInfo.InvariantCulture)) : null,
-                link.Vlan is { } vlan ? E("etherdevice", link.Match.Trim()) : null,
+                link.Vlan is { } vlan ? E("etherdevice", card) : null,
                 link.Vlan is { } id ? E("vlan_id", id.ToString(CultureInfo.InvariantCulture)) : null));
             routes.AddRange(Values(link.Gateways).Select(g => Map("route", E("destination", "default"), E("gateway", g), E("device", name))));
         }
@@ -410,7 +445,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             E("mount", volume.Kind == LinuxVolumeKind.Swap ? "swap" : volume.Mount), Symbol("mountby", "uuid"),
             isExisting || logical is not null ? null : Number("partition_id", volume.Kind switch { LinuxVolumeKind.Efi => 259, LinuxVolumeKind.Swap => 130, _ => 131 }),
             isExisting ? null : E("size", volume.Megabytes is { } size ? string.Create(CultureInfo.InvariantCulture, $"{size}MiB") : "max"));
-        if (partition?.Label?.Trim() is { Length: > 0 } label)
+        if (volume.Label is { } label)
         {
             element.Add(E("label", label));
         }
@@ -443,9 +478,10 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         }
 
         before.Append(AgamaWriter.Lines(install.CommandsBefore));
-        if (!answers.Storage.IsAsked)
+        var hasCard = AgamaWriter.HasMarkedCard(answers);
+        if (!answers.Storage.IsAsked || hasCard)
         {
-            before.Append(LinuxShell.Template("install/suse.sh")).Append("ntl_profile=/tmp/profile/autoinst.xml\n").Append(AgamaWriter.Disks(answers));
+            before.Append(LinuxShell.Template("install/suse.sh")).Append("ntl_profile=/tmp/profile/autoinst.xml\n").Append(hasCard ? "ntl_profile_cards\n" : null).Append(answers.Storage.IsAsked ? null : AgamaWriter.Disks(answers));
             before.Append("ntl_profile_write /tmp/profile/modified.xml\n");
         }
 
@@ -454,6 +490,11 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         {
             // « do_online_update » ne servirait qu'à la seconde étape de YaST, qui n'a pas lieu.
             chroot.Add(Script("ntlike-updates.sh", Repositories(answers) + AgamaWriter.Update, true));
+        }
+
+        if (answers.AccountScript() is { } account)
+        {
+            chroot.Add(Script("ntlike-account.sh", account, true));
         }
 
         if (install.Oem)

@@ -59,10 +59,21 @@ hôte sont supprimés ensuite.
 Il faut Hyper-V sur l'ordinateur de construction et un commutateur externe relié au réseau de FOG. Valeurs par défaut : 4096 Mo, disque de
 40 Go, 120 minutes au plus. `ntlike fog capture` relance la capture seule.
 
+En cas d’interruption, NTLike vérifie le nom, l’adresse MAC et la description de l’hôte de capture avant de le reprendre.
+Une MAC ambiguë, une autre tâche ou un nom déjà pris sans la bonne MAC bloque la reprise.
+Vérifier la fiche dans FOG et le nom de la VM dans Hyper-V. Si l’identité de l’hôte a changé pendant la capture,
+NTLike le conserve et signale le contrôle à effectuer.
+
 ### Sans machine
 
 **Capture**, **Méthode**, **Directe**. NTLike écrit lui-même les fichiers de l'image, les envoie dans `/images` par SSH et crée sa définition.
 C'est la méthode des images Linux. Pour Windows, il faut un système Linux (**Espace de travail**, **Linux**), mais ni Hyper-V ni commutateur.
+
+Si le remplacement échoue après le transfert, NTLike tente de remettre l’ancienne image en place.
+Après une coupure, relancer la même publication. Si le dossier cible est absent, NTLike restaure d’abord la sauvegarde
+`dev/ntlike-….previous`. Si les deux dossiers existent, comparer leur contenu avant de relancer.
+Les noms composés et les sous-dossiers ont désormais chacun leur propre dossier temporaire.
+Un transfert interrompu avec une version antérieure peut donc devoir repartir de zéro. Vérifier les anciens dossiers avant de les retirer.
 
 Un disque Linux a sa racine en dernier : FOG l'agrandit à la taille du disque du poste. Il démarre en BIOS et en UEFI.
 
@@ -81,6 +92,12 @@ Pour une image personnalisée à la main ou des logiciels qui doivent déjà êt
 
 5. La machine s'arrête. La démarrer par le réseau : FOG capture.
 
+Avec `-CreateCaptureTask`, vérifier que les cartes physiques utilisables désignent le même hôte FOG
+et que sa MAC principale lui appartient. Retirer les stations d’accueil partagées en cas de conflit.
+Le kit refuse une tâche déjà active, une image protégée ou plusieurs images du même nom.
+Si FOG ne confirme pas l’association de l’image ou la création de la tâche, le kit s’arrête avant Sysprep.
+Vérifier la fiche et les tâches dans FOG avant de relancer, car une écriture peut déjà avoir eu lieu.
+
 Ne pas lancer ce script depuis un snapin, une tâche SYSTEM ou `SetupComplete.cmd` : sysprep n'y est pas pris en charge. BitLocker et le
 chiffrement automatique doivent être désactivés (réglage « chiffrement automatique du disque », dans **Réglages**).
 
@@ -91,6 +108,12 @@ La post-installation s'exécute sur la machine de référence, pas sur les poste
 
 **Postes** liste les hôtes de FOG. Cocher plusieurs lignes, puis **Modifier…** ou **Lancer une tâche…** les traite ensemble ; seuls les champs
 remplis sont écrits.
+
+Pour nommer les postes d’après l’inventaire, renseigner **Préfixe du nom par MAC** avec `UC` puis cliquer sur **Vérifier**.
+Une ligne avec `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`. Utiliser une seule MAC stable par poste, par exemple celle de la carte intégrée.
+Écarter les docks partagés. Une adresse répétée invalide toutes les lignes qui la contiennent dans ce mode.
+Si le fichier indique un nom différent ou si le nom et la MAC ne correspondent pas au même hôte dans FOG, la ligne est refusée.
+Ce réglage concerne l’import CSV. L’inscription PXE d’une machine inconnue conserve ses propres règles.
 
 **Importer…** lit un CSV : séparateur, encodage et colonnes sont reconnus, et **Vérifier** montre chaque ligne avant l'écriture.
 
@@ -107,9 +130,25 @@ ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12"
 
 Le CSV exporté par FOG est accepté tel quel. FOG n'y met ni le mot de passe de jonction ni la clé de produit.
 
-**Inscription** : un poste inconnu qui démarre par le réseau s'inscrit et reçoit l'image. Son nom vient du numéro de série
-(`PC-{SYSSERIAL}`), d'un compteur (`S12-***`) ou de l'adresse MAC. **Démarrée par défaut par les postes inconnus** efface sans aucune question
-tout ordinateur inconnu qui démarre par le réseau.
+**Inscription** permet de nommer un poste inconnu d'après son numéro de série (`PC-{SYSSERIAL}`), un compteur (`S12-***`) ou son adresse MAC.
+L'exemple `PC-***` donne `PC-000` si le premier numéro vaut zéro. Ce numéro sert uniquement à créer un profil.
+L’aperçu de publication indique la valeur du compteur existant quand FOG la fournit.
+FOG conserve ce compteur et saute les noms déjà utilisés. Le premier nom libre peut donc différer de l'exemple.
+Utiliser un seul bloc d'étoiles. `PC-**-**` et le modèle Windows `UC{MAC:12}` bloquent la publication avant toute écriture (`NTL-FOG-223`).
+Le masque FOG `MAC` donne l'adresse seule, sans préfixe.
+Si le réglage de nommage `FOG_QUICKREG_SYS_NAME` est inaccessible, NTLike refuse de configurer l’inscription rapide.
+
+Avec le déploiement immédiat, choisir cette inscription par défaut peut **effacer sans confirmation** tout poste inconnu qui démarre par le réseau.
+L'avertissement `NTL-FOG-219` couvre la case **Démarrée par défaut par les postes inconnus** et le choix de la même entrée dans **Menu PXE**.
+
+Si l'image demandée manque ou si FOG refuse sa publication, NTLike bloque l'inscription avec déploiement immédiat et ignore les réglages
+du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un avertissement sur l'ancienne affectation.
+FOG applique les écritures une à une. En cas d'échec, vérifier l'image et le menu actifs sur le serveur avant tout démarrage réseau.
+La publication ne désactive pas une configuration antérieure et ne vérifie pas le contenu du disque capturé.
+
+Lorsqu’un groupe est demandé, NTLike vérifie sa publication avant de changer l’inscription. Une erreur sur le groupe bloque aussi
+les réglages du menu PXE. L’inscription rapide utilise le premier groupe et exige le réglage `FOG_QUICKREG_GROUP_ASSOC`.
+Un profil numéroté tient compte de tous les groupes demandés. Leur association au profil nécessite le compte web FOG.
 
 ## Tâches
 
@@ -167,6 +206,10 @@ Sans client, un poste Linux prend quand même son nom dans FOG : **Image**, **Do
 
 Page **PXE** : choisir le serveur DHCP, donner l'adresse du serveur TFTP (celle de FOG), puis **Générer…**. Les fichiers vont dans
 `C:\NTLike\Output\PXE`.
+
+Si le diagnostic PXE signale une erreur de lecture des interfaces, vérifier la carte sélectionnée et les autorisations du système.
+Une erreur proxyDHCP après une réponse DHCP concerne la liaison avec le serveur de démarrage sur le port UDP 4011.
+Les réponses déjà reçues restent dans le rapport.
 
 ![Page PXE](images/pxe.png)
 
@@ -230,6 +273,12 @@ Chaque constat vient avec son remède.
 Une image faite sans machine va sur le nœud maître du **Groupe de stockage** choisi. Si ce nœud n'est pas le serveur FOG, donner son accès
 SSH dans **Capture**, **Nœud de stockage sur une autre machine**. Le groupe choisi devient le groupe principal d'une image déjà connue : les
 postes la lisent là, et FOG la recopie dans ses autres groupes.
+
+Si le groupe choisi ne contient aucun nœud actif avec un dossier d’images, l’envoi s’arrête.
+Lorsque FOG fournit l’adresse du nœud, NTLike vérifie que la connexion SSH par défaut y mène avant d’envoyer les fichiers.
+Un accès distinct configuré dans **Capture** reste utilisable avec un avertissement si la correspondance est incertaine.
+Lors d’un changement de groupe principal, NTLike attend la confirmation du nouveau groupe avant de retirer ce rôle à l’ancien.
+En cas de refus, vérifier les associations sur le serveur avant de relancer. Les fichiers peuvent déjà être arrivés.
 
 FOG recopie les images et les snapins sur les nœuds du groupe. Il ne recopie pas `/images/drivers` : sur les autres nœuds, le poste affiche
 « dossier absent » et continue sans pilotes. Copier ce dossier sur chaque nœud, par exemple avec `rsync`.

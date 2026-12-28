@@ -37,7 +37,8 @@ internal static class LinuxArguments
 
     /// <summary>Vrai pour un fichier ou un dossier de l'ordinateur, faux pour une adresse.</summary>
     public static bool IsHostPath(string text) =>
-        text is ['/' or '\\' or '{', ..] || text is [var drive, ':', '\\' or '/', ..] && char.IsAsciiLetter(drive);
+        text is ['/' or '\\' or '{', ..] || text is [var drive, ':', '\\' or '/', ..] && char.IsAsciiLetter(drive)
+        || !text.Contains(':') && (text.StartsWith('.') || Extension(text).Length > 0 || KeyExtensions.Any(e => text.EndsWith(e, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Extension d'un paquet ou d'un dépôt, vide pour un dossier (<c>depot-1.0</c>).</summary>
     public static string Extension(string path)
@@ -50,6 +51,8 @@ internal static class LinuxArguments
 
         return Extensions.FirstOrDefault(e => name.EndsWith(e, StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
     }
+
+    private static readonly string[] KeyExtensions = [".key", ".pub", ".pem"];
 
     private static readonly string[] Extensions = [".deb", ".rpm", ".repo", ".snap", ".assert", ".flatpak", ".flatpakref", ".flatpakrepo", ".asc", ".gpg"];
 }

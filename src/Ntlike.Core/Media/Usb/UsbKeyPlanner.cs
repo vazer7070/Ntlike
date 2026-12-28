@@ -105,6 +105,13 @@ public static class UsbKeyPlanner
             yield return Error(UsbIssues.InvalidLabel, problem);
         }
 
+        if (!request.IsIso && !isRaw && WinPath.IsRooted(source) && ContainsWorkspace(request, source))
+        {
+            // Racine d'un disque, le plus souvent : inutile d'en lire tous les fichiers.
+            yield return Error(UsbIssues.SourceNotFound, "Ce dossier contient l'espace de travail : " + source);
+            yield break;
+        }
+
         if (!inputs.IsAvailable || !WinPath.IsRooted(source))
         {
             yield break;
@@ -135,13 +142,6 @@ public static class UsbKeyPlanner
                 yield return new ValidationIssue(IssueSeverity.Warning, UsbIssues.NotBootable, "La clé ne démarrera pas : cette ISO n'est pas celle d'un système Linux.");
             }
 
-            yield break;
-        }
-
-        if (WinPath.IsUnder(request.WorkspaceRoot, source))
-        {
-            // Racine d'un disque, le plus souvent : inutile d'en lire tous les fichiers.
-            yield return Error(UsbIssues.SourceNotFound, "Ce dossier contient l'espace de travail : " + source);
             yield break;
         }
 
@@ -211,6 +211,9 @@ public static class UsbKeyPlanner
 
     private static readonly string[] VirtualDiskExtensions = [".qcow2", ".vhdx", ".vhd", ".vmdk", ".vdi"];
 
+    private static bool ContainsWorkspace(UsbKeyRequest request, string source) =>
+        WinPath.IsUnder(WinPath.ComparisonPath(request.WorkspaceRoot), WinPath.ComparisonPath(source));
+
     /// <summary>Dossiers des supports Linux.</summary>
     private static bool IsLinux(IEnumerable<string> names) => names.Any(n => LinuxFolders.Any(f => n.StartsWith(f, StringComparison.OrdinalIgnoreCase)));
 
@@ -221,7 +224,7 @@ public static class UsbKeyPlanner
         var disk = request.Disk;
         var temp = WinPath.Combine(layout.TempDirectory, "usb");
         var twoPartitions = request.Layout == UsbKeyLayout.Fat32Ntfs;
-        var isLinux = request.Linux is not null || (!request.IsIso && inputs.IsAvailable && WinPath.IsRooted(source) && !WinPath.IsUnder(request.WorkspaceRoot, source) && IsLinux(Files(source, inputs).Select(f => f.Name)));
+        var isLinux = request.Linux is not null || (!request.IsIso && inputs.IsAvailable && WinPath.IsRooted(source) && !ContainsWorkspace(request, source) && IsLinux(Files(source, inputs).Select(f => f.Name)));
         var keepsChanges = request.Persistent && !twoPartitions;
         var label = string.IsNullOrWhiteSpace(request.Label) ? UsbVolumeLabel.Fallback : request.Label.Trim();
         if (isLinux)
@@ -382,7 +385,11 @@ public static class UsbKeyPlanner
             Title = "Copie de " + WinPath.GetFileName(source),
             Phase = PlanPhase.Media,
             IsLongRunning = true,
-            Actions = [script("Écrire l'image sur la clé", "RawWrite.ps1", [("NtlSource", source)]) with { OutputKind = ProcessOutputKind.Dism }],
+            Actions =
+            [
+                script("Écrire l'image sur la clé", "RawWrite.ps1",
+                    [("NtlSource", source), ("NtlProtected", new[] { source, layout.Root })]) with { OutputKind = ProcessOutputKind.Dism },
+            ],
         };
         yield return new PlanStep
         {

@@ -465,6 +465,21 @@ internal static partial class NetworkKitPlanner
             requested.Add(name);
         }
 
+        if (!settings.ConfirmBeforeWipe)
+        {
+            var adk = kit.Source == KitBuildSource.Adk;
+            if (adk && !requested.Contains("WinPE-StorageWMI", StringComparer.OrdinalIgnoreCase))
+            {
+                requested.Add("WinPE-StorageWMI");
+            }
+
+            context.Report(adk ? IssueSeverity.Info : IssueSeverity.Warning, NetworkKitIssueCodes.UnattendedDiskCheck,
+                adk ? "WinPE-StorageWMI et PowerShell sont inclus pour contrôler le disque avant effacement."
+                    : "Sans confirmation, le kit exige WinPE-StorageWMI et PowerShell dans votre WinPE.",
+                "Deployment.Network.ConfirmBeforeWipe",
+                "Le déploiement s'arrête si le contrôle échoue ou si plusieurs disques sont visibles. Activez la confirmation pour examiner le disque avant de décider.");
+        }
+
         if (settings.UseBootEx)
         {
             if (kit.Source == KitBuildSource.Adk)
@@ -920,6 +935,12 @@ internal static partial class NetworkKitPlanner
         s.Append("**Le kit efface le disque ").Append(ScriptText.Int(settings.DiskId)).Append(settings.ConfirmBeforeWipe
             ? "** après confirmation (`OUI`).\n\n"
             : " sans confirmation.**\n\n");
+        if (!settings.ConfirmBeforeWipe)
+        {
+            s.Append("Le WinPE doit inclure PowerShell et WinPE-StorageWMI. Sans ces composants ou si les inventaires divergent, le kit s'arrête avant effacement. ");
+            s.Append("Un seul disque identifié, en ligne et accessible en écriture, de type ATA, RAID, SAS, SATA ou NVMe, doit correspondre au numéro prévu. ");
+            s.Append("Le numéro du disque ne garantit pas l'identité du poste. Vérifiez le matériel et le ciblage PXE en laboratoire.\n\n");
+        }
 
         s.Append("## Étapes\n\n");
         var step = 1;

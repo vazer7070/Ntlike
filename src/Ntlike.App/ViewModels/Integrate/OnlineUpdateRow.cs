@@ -76,6 +76,7 @@ public sealed partial class OnlineUpdateRow : ObservableObject
         : IsInPreset ? "Dans le preset"
         : Advice?.State switch
         {
+            UpdateAdviceState.Missing when Advice?.NeedsVerification == true => "Présence à vérifier",
             UpdateAdviceState.Missing => "À ajouter",
             UpdateAdviceState.Included => "Déjà dans l'image",
             UpdateAdviceState.NotFound => "Aucune",

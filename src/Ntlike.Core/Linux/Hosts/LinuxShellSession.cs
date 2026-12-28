@@ -10,8 +10,8 @@ namespace Ntlike.Core.Linux.Hosts;
 /// </summary>
 internal sealed class LinuxShellSession : ILinuxSession
 {
-    /// <summary>Attente de l'arrêt d'une étape annulée ou de la session (10 s laissées aux scripts), avant de la fermer de force.</summary>
-    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(20);
+    /// <summary>Attente du ménage d'une session finie : son dossier tient parfois plusieurs gigaoctets. Au-delà, la suivante le fait.</summary>
+    private static readonly TimeSpan CleanTimeout = TimeSpan.FromMinutes(10);
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -138,8 +138,9 @@ internal sealed class LinuxShellSession : ILinuxSession
             if (!_transport.Exit.IsCompleted)
             {
                 // L'entrée reste ouverte : par SSH, une fermeture reçue après la fin de la session ferait couper la liaison par le serveur.
-                await WriteAsync("end\n").WaitAsync(StopTimeout).ConfigureAwait(false);
-                await DrainAsync().WaitAsync(StopTimeout).ConfigureAwait(false);
+                await WriteAsync("end\n").WaitAsync(_host.StopTimeout).ConfigureAwait(false);
+                await DrainAsync().WaitAsync(_host.StopTimeout).ConfigureAwait(false);
+                await CleanAsync().ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or InvalidOperationException)
@@ -157,14 +158,17 @@ internal sealed class LinuxShellSession : ILinuxSession
         _output.Dispose();
     }
 
-    /// <summary>Lit la fin de la sortie : un tube plein empêcherait la session de finir.</summary>
+    /// <summary>Lit la sortie jusqu'à l'adieu de la session (un tube plein l'empêcherait de finir), ou attend la fin du programme.</summary>
     private async Task DrainAsync()
     {
-        var buffer = new char[4096];
         try
         {
-            while (await _output.ReadAsync(buffer).ConfigureAwait(false) > 0)
+            while (await _output.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
+                if (Answer(line, out _) == "bye")
+                {
+                    return;
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
@@ -173,6 +177,18 @@ internal sealed class LinuxShellSession : ILinuxSession
         }
 
         await _transport.Exit.ConfigureAwait(false);
+    }
+
+    /// <summary>La session est finie : laisse effacer son dossier avant de couper la liaison.</summary>
+    private async Task CleanAsync()
+    {
+        try
+        {
+            await _transport.Exit.WaitAsync(CleanTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+        }
     }
 
     /// <summary>Attend une réponse de la session, avant toute étape.</summary>
@@ -210,7 +226,7 @@ internal sealed class LinuxShellSession : ILinuxSession
         int? code = null;
         try
         {
-            code = await _transport.Exit.WaitAsync(StopTimeout, cancellationToken).ConfigureAwait(false);
+            code = await _transport.Exit.WaitAsync(_host.StopTimeout, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -294,8 +310,8 @@ internal sealed class LinuxShellSession : ILinuxSession
     {
         try
         {
-            await WriteAsync("cancel\n").WaitAsync(StopTimeout).ConfigureAwait(false);
-            await finished.WaitAsync(StopTimeout).ConfigureAwait(false);
+            await WriteAsync("cancel\n").WaitAsync(_host.StopTimeout).ConfigureAwait(false);
+            await finished.WaitAsync(_host.StopTimeout).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or TimeoutException)
         {
@@ -318,6 +334,11 @@ internal sealed class LinuxShellSession : ILinuxSession
             // Le système ne répond plus.
         }
 
+        if (stopped)
+        {
+            await CleanAsync().ConfigureAwait(false);
+        }
+
         _transport.Kill();
         if (!stopped)
         {
@@ -338,7 +359,7 @@ internal sealed class LinuxShellSession : ILinuxSession
         {
             try
             {
-                await _transport.Exit.WaitAsync(StopTimeout).ConfigureAwait(false);
+                await _transport.Exit.WaitAsync(_host.StopTimeout).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
