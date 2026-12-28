@@ -357,7 +357,7 @@ Serveur FOG 1.8.1 et machines virtuelles QEMU :
 | Ubuntu Server 26.04 installé par le menu de FOG, en UEFI et par NFS | sans intervention ; nom donné par l'adresse MAC, compte créé, secrets effacés au premier démarrage |
 | Image FOG d'un disque Windows virtuel | déployée par FOS sur un disque plus grand (GPT, UEFI) ; NTFS agrandi, fichiers identiques. Windows de remplacement, jamais démarré |
 | Agent FOG sous Linux | inscrit seul, snapin installé avec ses arguments, code de retour reçu par FOG |
-| Extension d'inscription : deux postes inscrits après la publication, dock partagé, réinstallation, nom déjà pris | nom, image, groupe, domaine et disque donnés ; nom pris refusé. Inscriptions envoyées comme le fait FOS, sans machine |
+| Extension d'inscription : deux postes inscrits après la publication, dock partagé, réinstallation, nom déjà pris | nom, image, groupe, domaine et disque donnés ; nom pris refusé. Inscriptions envoyées comme le fait FOS, sans machine ; extension installée sur place, pas par SSH |
 | Mise en accord des postes et renommage | hôtes corrigés et relus ; seconde vérification sans écart |
 | Pilotes par modèle | modèle reconnu, fichiers copiés |
 
