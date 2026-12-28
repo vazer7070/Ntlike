@@ -53,6 +53,7 @@ public sealed class SecretLeakTests : IDisposable
         fog.Ssh.Password = Secret("ssh");
         preset.Additions.Certificates.Add(new CertificateAddition { Path = _directory.Write("poste.pfx", "certificat"), Store = CertificateStoreKind.Personal, Password = Secret("certificat") });
         preset.Additions.WifiProfiles.Add(new WifiProfileAddition { Ssid = "Bureau", Key = Secret("wifi") });
+        preset.Additions.NetworkDrives.Add(new NetworkDriveAddition { Letter = "S", Path = @"\\serveur\commun", Account = @"exemple\lecture", Password = Secret("lecteur") });
         var wds = preset.Deployment.Wds;
         wds.Enabled = true;
         wds.Server = "wds01";

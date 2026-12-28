@@ -4,7 +4,7 @@
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
              Focusable="False" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}">
-  <!-- Services, dépôts ou modules d'un éditeur (DataContext : LinuxSubscriptionItems). -->
+  <!-- Services, dépôts ou modules d'un éditeur (DataContext : LinuxSubscriptionItemsViewModel). -->
   <Border Style="{StaticResource CardBorder}">
     <StackPanel>
       <ContentControl Content="{Binding Editor}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />

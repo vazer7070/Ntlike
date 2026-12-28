@@ -335,11 +335,13 @@ public sealed class ExportedSecretsTests(ITestOutputHelper output) : IDisposable
         linux.Identity.RootPassword = secret("linux.identity.rootPassword");
         linux.Identity.Accounts.Add(new() { Name = "alice", Password = secret("linux.identity.accounts[0].password") });
         linux.Identity.Accounts.Add(new() { Name = "bruno", Password = secret("linux.identity.accounts[1].password") });
+        linux.Boot.Password = secret("linux.boot.password");
         linux.Install.Enabled = true;
         linux.Install.DiskPassphrase = secret("linux.install.diskPassphrase");
         linux.Install.RecoveryPassphrase = secret("linux.install.recoveryPassphrase");
         linux.Network.Wifi.Add(new() { Ssid = "Bureau", Key = secret("linux.network.wifi[0].key") });
         (linux.Domain.Enabled, linux.Domain.Domain, linux.Domain.Account, linux.Domain.Password) = (true, "exemple.lan", "jonction", secret("linux.domain.password"));
+        (linux.Registration.Key, linux.Registration.Account, linux.Registration.Password) = (secret("linux.registration.key"), "marie", secret("linux.registration.password"));
         linux.Shares.Add(new() { Source = "//srv/commun", SignIn = Core.Linux.Devices.LinuxShareSignIn.Account, Account = "marie", Password = secret("linux.shares[0].password") });
         linux.Printers.Add(new() { Name = "Hall", Address = "ipp://imprimante/ipp/print", SignIn = Core.Linux.Devices.LinuxPrinterSignIn.Account, Account = "marie", Password = secret("linux.printers[0].password") });
         linux.Software.Items.Add(new() { Name = "Agent", Source = "https://exemple.org/agent.run", SecretArguments = secret("linux.software.items[0].secretArguments") });

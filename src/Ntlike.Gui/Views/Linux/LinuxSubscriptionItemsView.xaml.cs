@@ -18,7 +18,7 @@ public partial class LinuxSubscriptionItemsView : UserControl
         if (sender is ComboBox { SelectedItem: Choice<string> known } box)
         {
             box.SelectedIndex = -1;
-            (DataContext as LinuxSubscriptionItems)?.Editor.AddRange([known.Value]);
+            (DataContext as LinuxSubscriptionItemsViewModel)?.Editor.AddRange([known.Value]);
         }
     }
 }

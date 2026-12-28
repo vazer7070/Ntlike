@@ -388,7 +388,7 @@ public sealed class InstallerAccountTests
     [Fact]
     public void Missing_picture_is_told_on_its_account()
     {
-        var missing = Issues("serveur", l => l.Identity.Accounts.AddRange([new() { Name = "paul" }, new() { Name = "eleve", Picture = "/travail/absente.png" }]))
+        var missing = Issues("serveur", l => l.Identity.Accounts.AddRange([new() { Name = "paul" }, new() { Name = "eleve", Picture = "/images/absente.png" }]), new InMemoryPlanInputs())
             .Where(i => i.Code == "NTL-LDSK-001");
         Assert.Equal("linux.identity.accounts[1].picture", Assert.Single(missing).Path);
     }
@@ -400,10 +400,10 @@ public sealed class InstallerAccountTests
         return options;
     }
 
-    private static IReadOnlyList<Core.Validation.ValidationIssue> Issues(string image, Action<LinuxOptions> change)
+    private static IReadOnlyList<Core.Validation.ValidationIssue> Issues(string image, Action<LinuxOptions> change, IPlanInputs? inputs = null)
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
         change(preset.Linux);
-        return new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = Image(image) }).Issues;
+        return new PlanBuilder(inputs: inputs).Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = Image(image) }).Issues;
     }
 }

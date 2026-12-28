@@ -20,6 +20,9 @@ internal sealed class LinuxSectionCheck(ProjectSession session, LinuxSectionChec
     /// <summary>Reçoit toutes les remarques, pour les listes.</summary>
     public Action<IReadOnlyList<ValidationIssue>>? Checked { get; init; }
 
+    /// <summary>Comme <see cref="Checked"/>, quand la suite du contrôle attend une lecture : il n'est fini qu'après elle.</summary>
+    public Func<IReadOnlyList<ValidationIssue>, CancellationToken, Task>? CheckedAsync { get; init; }
+
     public TextFieldViewModel Track(string path, TextFieldViewModel field)
     {
         _targets.Add((path, true, field.SetChecked));
@@ -51,5 +54,9 @@ internal sealed class LinuxSectionCheck(ProjectSession session, LinuxSectionChec
         }
 
         Checked?.Invoke(issues);
+        if (CheckedAsync is not null)
+        {
+            await CheckedAsync(issues, token);
+        }
     });
 }

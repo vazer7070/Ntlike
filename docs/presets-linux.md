@@ -633,7 +633,6 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 
 | Code | Gravité | Problème |
 |---|---|---|
-| `NTL-LBOO-001` | Erreur | Image ou thème de démarrage introuvable. |
 | `NTL-LBOO-101` | Erreur | Format d'image non lu : PNG, JPEG, BMP, TGA, GIF ou PSD. |
 | `NTL-LBOO-102` | Erreur | Archive de thème d'un format non lu. |
 | `NTL-LBOO-103` | Avertissement | Mot de passe du menu vide. |

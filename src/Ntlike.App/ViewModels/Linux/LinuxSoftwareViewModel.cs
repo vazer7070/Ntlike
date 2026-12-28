@@ -75,7 +75,7 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
         _analyzer = analyzer;
         _inputs = inputs;
         _protectors = [.. protectors];
-        _check = new LinuxSectionCheck(session, checker) { Checked = ShowIssues };
+        _check = new LinuxSectionCheck(session, checker) { CheckedAsync = ShowIssuesAsync };
         List = new StagedListViewModel(
             "Aucun logiciel",
             () => Software.Where(s => s is not null).Select(s => new LinuxSoftwareItemViewModel(s, this)),
@@ -373,16 +373,13 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
 
     private Task Check(TimeSpan delay) => _isActive ? _check.Start(delay) : Task.CompletedTask;
 
-    private void ShowIssues(IReadOnlyList<ValidationIssue> issues)
+    /// <summary>Remarques de chaque logiciel ; à côté d'un paquet introuvable, le nom le plus proche des dépôts.</summary>
+    private async Task ShowIssuesAsync(IReadOnlyList<ValidationIssue> issues, CancellationToken cancellationToken)
     {
         List.SetIssues(issues.Select(Locate).OfType<LocatedIssue>());
-        _ = SuggestAsync(issues.Where(i => i.Code == "NTL-LPKG-114").Select(i => i.Path).ToHashSet(StringComparer.Ordinal));
-    }
-
-    /// <summary>Propose le nom le plus proche des dépôts à côté d'un nom introuvable.</summary>
-    private async Task SuggestAsync(HashSet<string?> unknown)
-    {
+        var unknown = issues.Where(i => i.Code == "NTL-LPKG-114").Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
         var index = unknown.Count > 0 ? await _available.FindAsync() : null;
+        cancellationToken.ThrowIfCancellationRequested();
         foreach (var item in List.Items.OfType<LinuxSoftwareItemViewModel>())
         {
             var model = (LinuxSoftwareItem)item.Model;

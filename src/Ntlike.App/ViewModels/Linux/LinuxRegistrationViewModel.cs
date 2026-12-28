@@ -13,9 +13,9 @@ using Ntlike.Core.Security;
 namespace Ntlike.App.ViewModels.Linux;
 
 /// <summary>Services, dépôts ou modules activés ou désactivés, avec les noms usuels de l'éditeur.</summary>
-public sealed class LinuxSubscriptionItems
+public sealed class LinuxSubscriptionItemsViewModel
 {
-    internal LinuxSubscriptionItems(string header, string emptyText, Func<List<string>> list, Action changed, IReadOnlyList<Choice<string>> known)
+    internal LinuxSubscriptionItemsViewModel(string header, string emptyText, Func<List<string>> list, Action changed, IReadOnlyList<Choice<string>> known)
     {
         Known = known;
         Editor = new StringListEditorViewModel(list, changed, ignoreCase: false) { Header = header, EmptyText = emptyText };
@@ -112,9 +112,9 @@ public sealed partial class LinuxRegistrationViewModel : ObservableObject
 
     public TextFieldViewModel ServerCertificate { get; private set; }
 
-    public LinuxSubscriptionItems Enabled { get; private set; }
+    public LinuxSubscriptionItemsViewModel Enabled { get; private set; }
 
-    public LinuxSubscriptionItems Disabled { get; private set; }
+    public LinuxSubscriptionItemsViewModel Disabled { get; private set; }
 
     public IReadOnlyList<Choice<LinuxRegistrationTime>> Times { get; } =
         Choices.ForEnum<LinuxRegistrationTime>(t => t == LinuxRegistrationTime.Install ? "Fin de l'installation" : "Premier démarrage");
