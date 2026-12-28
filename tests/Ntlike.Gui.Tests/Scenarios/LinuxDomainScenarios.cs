@@ -18,6 +18,7 @@ internal sealed class LinuxDomainScenarios : IGuiScenarioSource
         new("linux-domaine-erreurs", static (host, _) => LinuxNetworkScenarios.Open(host, Wrong())),
         new("linux-domaine-aucun", static (host, _) => LinuxNetworkScenarios.Open(host, new Preset { Name = "Postes", System = PresetSystem.Linux })),
         new("linux-domaine-freeipa", static (host, _) => LinuxNetworkScenarios.Open(host, FreeIpa())),
+        new("linux-domaine-freeipa-cles", static (host, _) => LinuxNetworkScenarios.Open(host, IpaKeys())),
         new("linux-domaine-ldap", static (host, _) => LinuxNetworkScenarios.Open(host, Ldap())),
         new("linux-domaine-ldap-erreurs", static (host, _) => LinuxNetworkScenarios.Open(host, WrongLdap())),
     ];
@@ -44,6 +45,15 @@ internal sealed class LinuxDomainScenarios : IGuiScenarioSource
         (domain.Directory, domain.Account, domain.Server) = (LinuxDirectory.FreeIpa, "jonction", null);
         (domain.CertificateAuthority, domain.AutomountLocation, domain.JoinArguments) = (@"{preset}\ipa.crt", "default", "--ssh-trust-dns");
         domain.ExtraLines.Clear();
+        return preset;
+    }
+
+    private static Preset IpaKeys()
+    {
+        var preset = FreeIpa();
+        var domain = preset.Linux.Domain;
+        (domain.Method, domain.KeytabFile, domain.Account, domain.Password, domain.OrganizationalUnit) = (LinuxDomainMethod.Keytab, @"{preset}\poste1.keytab", null, null, null);
+        preset.Linux.Identity.HostName = "poste1";
         return preset;
     }
 

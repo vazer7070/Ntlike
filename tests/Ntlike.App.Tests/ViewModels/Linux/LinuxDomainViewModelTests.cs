@@ -137,12 +137,15 @@ public sealed class LinuxDomainViewModelTests : IDisposable
         Assert.Equal("CONTOSO.LOCAL", _page.Realm.Placeholder);
         Assert.False(_page.HasDirectoryIds);
         _page.Method = LinuxDomainMethod.Keytab;
-        Assert.False(_page.IsOffline);
+        Assert.Equal((false, true, true), (_page.IsOffline, _page.HasMoment, _page.HostKeys.IsVisible));
+        _page.HostKeys.Text = @"{preset}\pc01.keytab";
+        _page.Directory = _page.Directories[1];
+        Assert.Equal((false, @"{preset}\pc01.keytab"), (_page.HasMoment, _page.KeytabFile.Text));
 
         _page.Directory = _page.Directories[3];
         Assert.Equal((false, false, true, false, true), (_page.IsActiveDirectory, _page.IsFreeIpa, _page.IsLdap, _page.IsJoined, _page.HasRules));
         Assert.True(_page.ShowsPassword);
-        Assert.False(_page.IsOnline);
+        Assert.False(_page.HasMoment);
         Assert.Equal("dc=contoso,dc=local", _page.SearchBase.Placeholder);
         Assert.False(_page.Realm.IsVisible);
         _page.SignIn = LinuxLdapSignIn.Kerberos;

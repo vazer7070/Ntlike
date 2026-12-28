@@ -124,6 +124,56 @@ public sealed class LinuxDirectoryTests
         Assert.Equal("domain-check FirstBoot", Names(steps)[^1]);
     }
 
+    /// <summary>Une base sans « dc= » n'a pas de domaine : les serveurs donnés suffisent.</summary>
+    [Fact]
+    public void ABaseWithoutADomainNeedsOnlyItsServers()
+    {
+        var (steps, _) = Plan(d => { Ldap(d); d.Ldap.SearchBase = "o=exemple"; });
+
+        Assert.Equal(["domain-packages Image", "domain Image"], Names(steps));
+        Assert.Contains("name=ldap", steps[1].Arguments);
+        Assert.DoesNotContain(steps[1].Arguments, a => a.StartsWith("domain=", StringComparison.Ordinal));
+    }
+
+    /// <summary>Un script exporté lit le fichier de clés sur l'ordinateur au lieu de le contenir.</summary>
+    /// <summary>FreeIPA inscrit aussi au moment choisi le poste qui a ses clés ; celles d'Active Directory n'ont pas de moment.</summary>
+    [Theory]
+    [InlineData(LinuxDirectory.FreeIpa, true)]
+    [InlineData(LinuxDirectory.ActiveDirectory, false)]
+    public void KeysHaveAMomentOnlyWithFreeIpa(LinuxDirectory directory, bool expected)
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        var domain = preset.Linux.Domain;
+        (domain.Enabled, domain.Directory, domain.Domain, domain.Method, domain.KeytabFile, domain.When) =
+            (true, directory, "exemple.lan", LinuxDomainMethod.Keytab, "/cles/poste1.keytab", LinuxDomainTime.Build);
+        preset.Linux.Identity.HostName = "poste1";
+
+        var issues = PresetValidator.Validate(preset, new PresetValidationContext { LinuxImage = LinuxSamples.DebianInstaller() });
+
+        Assert.Equal(expected, issues.Any(i => i.Code == "NTL-LDOM-113"));
+    }
+
+    [Fact]
+    public void AHostKeytabIsDeclaredToTheExporter()
+    {
+        var secrets = new DeferredSecretResolver();
+        var (steps, _) = Plan(d => { FreeIpa(d); (d.Method, d.KeytabFile) = (LinuxDomainMethod.Keytab, "/cles/poste.keytab"); }, secrets: secrets, files: ("/cles/poste.keytab", Keytab("host/pc01.exemple.lan", "EXEMPLE.LAN")));
+
+        Assert.True(secrets.TryGetFile(Assert.Single(steps, s => s.Name == "domain-join").Secrets["KEYTAB"], out var path));
+        Assert.Equal("/cles/poste.keytab", path);
+    }
+
+    [Theory]
+    [InlineData("Mot de passe", false)]
+    [InlineData(" Mot de passe", true)]
+    [InlineData("Mot de passe ", true)]
+    public void AReadingPasswordThatSssdWouldCutIsReported(string password, bool expected)
+    {
+        var (_, issues) = Plan(d => { Ldap(d); d.Password = SecretValue.FromPlain(password); });
+
+        Assert.Equal(expected ? ["NTL-LDOM-009"] : [], issues.Select(i => i.Code));
+    }
+
     [Fact]
     public void NothingIsDoneWithoutABase() => Assert.Empty(Plan(d => { Ldap(d); d.Ldap.SearchBase = null; }).Steps);
 
@@ -228,7 +278,7 @@ public sealed class LinuxDirectoryTests
         static void Number(List<byte> bytes, int value) => bytes.AddRange([(byte)(value >> 8), (byte)value]);
     }
 
-    private static (IReadOnlyList<LinuxStep> Steps, List<ValidationIssue> Issues) Plan(Action<LinuxDomainOptions> change, LinuxImageInfo? image = null, params (string Path, byte[] Content)[] files)
+    private static (IReadOnlyList<LinuxStep> Steps, List<ValidationIssue> Issues) Plan(Action<LinuxDomainOptions> change, LinuxImageInfo? image = null, ISecretResolver? secrets = null, params (string Path, byte[] Content)[] files)
     {
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
         preset.Linux.Identity.HostName = "pc01";
@@ -241,7 +291,7 @@ public sealed class LinuxDirectoryTests
         }
 
         var request = new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image ?? LinuxSamples.UbuntuServer() };
-        var common = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), new SecretResolver(), new DefaultToolLocator(), files.Length > 0 ? inputs : new NoPlanInputs());
+        var common = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), secrets ?? new SecretResolver(), new DefaultToolLocator(), files.Length > 0 ? inputs : new NoPlanInputs());
         var context = new LinuxPlanContext(common, request.LinuxImage!);
         return (context.PlanFor(context.Targets[0], [new LinuxDomainModule()]), [.. common.Issues]);
     }

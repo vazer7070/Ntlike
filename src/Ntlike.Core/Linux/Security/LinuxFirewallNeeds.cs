@@ -192,15 +192,25 @@ internal static partial class LinuxFirewallNeeds
 
         if (options.Directory == LinuxDirectory.Ldap)
         {
-            foreach (var server in LinuxLdapDirectory.Servers(options))
+            var servers = LinuxLdapDirectory.Servers(options);
+            foreach (var server in servers)
             {
                 yield return new("annuaire", server.Host, server.Port);
             }
 
-            var kerberos = string.IsNullOrWhiteSpace(options.Ldap.KerberosServer) ? options.DnsDomain : options.Ldap.KerberosServer;
-            if (options.HasKerberos && Host(kerberos) is { } center)
+            if (servers.Count == 0 && options.DnsDomain.Length > 0)
             {
-                yield return new("Kerberos", center.Name, center.Port ?? 88);
+                yield return new("annuaire", options.DnsDomain, 389);
+            }
+
+            if (options.HasKerberos)
+            {
+                var kerberos = LinuxLdapServer.Parse(options.Ldap.KerberosServer);
+                if ((kerberos?.Host ?? (options.Realm?.Trim() is { Length: > 0 } realm ? realm.ToLowerInvariant() : options.DnsDomain)) is { Length: > 0 } center)
+                {
+                    yield return new("Kerberos", center, kerberos is { Port: not 389 } ? kerberos.Port : 88);
+                    yield return new("Kerberos", center, 464);
+                }
             }
 
             yield break;
@@ -211,8 +221,8 @@ internal static partial class LinuxFirewallNeeds
             yield break;
         }
 
-        // FreeIPA sert aussi son interface web, que la jonction appelle ; les stratégies de groupe et Winbind passent par SMB.
-        IEnumerable<int> ports = options.Directory == LinuxDirectory.FreeIpa ? [88, 389, 443, 464]
+        // Le client de FreeIPA parle aussi à son serveur web ; les stratégies de groupe et Winbind passent par SMB.
+        IEnumerable<int> ports = options.Directory == LinuxDirectory.FreeIpa ? [80, 88, 389, 443, 464]
             : options.GroupPolicyAccess || options.Client == LinuxDomainClient.Winbind ? [88, 389, 445, 464] : [88, 389, 464];
         foreach (var port in ports)
         {
@@ -223,15 +233,6 @@ internal static partial class LinuxFirewallNeeds
         {
             yield return new("heure", domain, 123, "udp");
         }
-    }
-
-    /// <summary>« serveur » ou « serveur:port ».</summary>
-    private static (string Name, int? Port)? Host(string? text)
-    {
-        var value = text?.Trim() ?? string.Empty;
-        var colon = value.IndexOf(':', StringComparison.Ordinal);
-        return value.Length == 0 ? null
-            : colon > 0 && colon == value.LastIndexOf(':') && int.TryParse(value[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var port) ? (value[..colon], port) : (value.Trim('[', ']'), null);
     }
 
     /// <summary>Serveur de l'éditeur, ou celui du site.</summary>

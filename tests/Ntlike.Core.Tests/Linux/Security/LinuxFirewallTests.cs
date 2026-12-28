@@ -117,7 +117,7 @@ public sealed class LinuxFirewallTests
         (domain.Enabled, domain.Directory, domain.Domain, domain.Server) = (true, LinuxDirectory.FreeIpa, "exemple.test", "ipa.exemple.test");
         string[] Needs(LinuxImageInfo? image = null) => [.. LinuxFirewallNeeds.Closed(preset, image).Select(n => n.ToString())];
 
-        Assert.Equal(["DNS : 53/udp", "domaine : ipa.exemple.test, 88/tcp", "domaine : ipa.exemple.test, 389/tcp", "domaine : ipa.exemple.test, 443/tcp", "domaine : ipa.exemple.test, 464/tcp", "heure : ipa.exemple.test, 123/udp"], Needs());
+        Assert.Equal(["DNS : 53/udp", "domaine : ipa.exemple.test, 80/tcp", "domaine : ipa.exemple.test, 88/tcp", "domaine : ipa.exemple.test, 389/tcp", "domaine : ipa.exemple.test, 443/tcp", "domaine : ipa.exemple.test, 464/tcp", "heure : ipa.exemple.test, 123/udp"], Needs());
 
         (domain.Directory, domain.Client, domain.TimeFromDomain) = (LinuxDirectory.ActiveDirectory, LinuxDomainClient.Winbind, false);
         Assert.Contains("domaine : ipa.exemple.test, 445/tcp", Needs());
@@ -131,6 +131,25 @@ public sealed class LinuxFirewallTests
         domain.Enabled = false;
         linux.Registration.Key = SecretValue.FromPlain("jeton");
         Assert.Equal(["DNS : 53/udp", "abonnement : contracts.canonical.com, 443/tcp"], Needs(LinuxSamples.UbuntuServer()));
+    }
+
+    /// <summary>FreeIPA et LDAP ont leurs ports ; un serveur LDAP peut avoir le sien.</summary>
+    [Theory]
+    [InlineData(LinuxDirectory.FreeIpa, "", "domaine : exemple.test, 80/tcp|domaine : exemple.test, 88/tcp|domaine : exemple.test, 389/tcp|domaine : exemple.test, 443/tcp|domaine : exemple.test, 464/tcp|heure : exemple.test, 123/udp")]
+    [InlineData(LinuxDirectory.Ldap, "", "annuaire : exemple.test, 389/tcp")]
+    [InlineData(LinuxDirectory.Ldap, "ldaps://a.exemple b.exemple:3389", "annuaire : a.exemple, 636/tcp|annuaire : b.exemple, 3389/tcp")]
+    public void Each_directory_has_its_ports(LinuxDirectory directory, string servers, string expected)
+    {
+        var preset = new Preset { System = PresetSystem.Linux };
+        var domain = preset.Linux.Domain;
+        preset.Linux.Security.Firewall = new() { Enabled = true, BlockOutgoing = true };
+        (domain.Enabled, domain.Directory, domain.Domain) = (true, directory, "exemple.test");
+        domain.Ldap.Servers.AddRange(servers.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(expected.Split('|').Prepend("DNS : 53/udp"), LinuxFirewallNeeds.Closed(preset, null).Select(n => n.ToString()));
+
+        (domain.Ldap.SignIn, domain.Ldap.KerberosServer) = (LinuxLdapSignIn.Kerberos, "kdc.exemple");
+        var closed = LinuxFirewallNeeds.Closed(preset, null).Select(n => n.ToString()).ToList();
+        Assert.Equal(directory == LinuxDirectory.Ldap, closed.Contains("Kerberos : kdc.exemple, 88/tcp"));
     }
 
     /// <summary>nftables : la chaîne de sortie n'existe que si elle sert.</summary>

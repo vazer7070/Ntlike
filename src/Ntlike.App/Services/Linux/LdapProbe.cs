@@ -254,7 +254,7 @@ public sealed class LdapProbe : ILdapProbe
                     var (code, detail) = Result(message);
 
                     // 4 : le serveur s'arrête au premier compte, comme demandé.
-                    return code is 0 or 4 ? user : throw new LdapProbeException(code == 32 ? "base de recherche inconnue" : "recherche refusée", Describe(code, detail));
+                    return code is 0 or 4 ? user : throw new LdapProbeException(code == 32 ? "base de recherche inconnue ou refusée" : "recherche refusée", Describe(code, detail));
             }
         }
     }

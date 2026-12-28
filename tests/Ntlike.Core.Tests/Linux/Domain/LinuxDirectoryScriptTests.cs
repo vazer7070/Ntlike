@@ -53,6 +53,27 @@ public sealed class LinuxDirectoryScriptTests
         Assert.DoesNotContain("services =", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Sans domaine DNS, le domaine Kerberos et son serveur, avec un port ou non, suffisent.</summary>
+    [NonWindowsFact]
+    public void KerberosNeedsNoDnsDomain()
+    {
+        using var trial = new LinuxStepTrial();
+        trial.InRoot("NTL_DIR=/absent", """
+            set -u
+            ntl_domain directory=ldap name=ldap uri=ldap://10.0.0.2 base=o=exemple schema=rfc2307 signIn=ldap
+            ntl_ldap_sssd
+            ntl_domain directory=ldap name=ldap uri=ldap://10.0.0.2 base=o=exemple schema=rfc2307 signIn=krb5 realm=EXEMPLE.LAN server=kdc:8088
+            ntl_domain_kerberos
+            ntl_ldap_sssd
+            """);
+
+        var text = trial.Read("/etc/krb5.conf");
+        Assert.Contains("kdc = kdc:8088\n", text, StringComparison.Ordinal);
+        Assert.Contains("admin_server = kdc\n", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("domain_realm", text, StringComparison.Ordinal);
+        Assert.Contains("krb5_server = kdc:8088\n", trial.Read(Sssd), StringComparison.Ordinal);
+    }
+
     /// <summary>Le mot de passe n'est jamais sur la ligne de commande : le client le lit sur son entrée.</summary>
     [NonWindowsFact]
     public void TheIpaClientReadsThePasswordOnItsInput()
@@ -85,13 +106,14 @@ public sealed class LinuxDirectoryScriptTests
     [NonWindowsFact]
     public void MountedFoldersAreTriedAgainThenReported()
     {
-        const string Tools = "sleep() { :; }\nipa-client-automount() { echo \"$*\"; [ \"$FAIL\" = 0 ]; }";
-        const string Call = "ntl_domain domain=exemple.lan automount=paris\nNTL_DOM[found]=ipa.exemple.lan\nntl_ipa_automount";
-        const string Line = "--unattended --server=ipa.exemple.lan --location=paris\n";
+        const string Tools = "sleep() { :; }\nntl_ipa_python() { echo python; }\npython() { echo \"$NTL_FQDN ${*:4}\"; [ \"$FAIL\" = 0 ]; }";
+        const string Call = "ntl_domain domain=exemple.lan automount=paris\nNTL_DOM[found]=ipa.exemple.lan NTL_DOM[fqdn]=pc01.exemple.lan\nntl_ipa_automount";
+        const string Line = "pc01.exemple.lan --unattended --server=ipa.exemple.lan --location=paris\n";
         using var trial = new LinuxStepTrial().WithFile(Sssd, "[domain/exemple.lan]\n");
         Assert.Equal(Line, trial.InRoot(Tools, "FAIL=0\n" + Call));
         Assert.Equal(Line + Line + Line + "##ntlike warning Dossiers montés non réglés : paris\n", trial.InRoot(Tools, "FAIL=1\n" + Call));
 
+        Assert.Empty(trial.InRoot("set -u\n" + Tools, "ntl_domain domain=exemple.lan automount=paris\nntl_ipa_automount"));
         trial.WithFile(Sssd, "[domain/exemple.lan]\nipa_automount_location = paris\n");
         Assert.Empty(trial.InRoot(Tools, "FAIL=1\n" + Call));
     }

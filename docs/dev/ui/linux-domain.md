@@ -4,8 +4,9 @@
 
 - « Annuaire » est le premier choix de la page : Aucun, Active Directory, FreeIPA ou LDAP. « Aucun » garde les réglages : le choisir puis revenir ne fait rien perdre.
 - Chaque annuaire ne montre que ses champs. Ce qu'ils ont en commun (domaine, mot de passe, comptes autorisés, administrateurs, dossier, sessions hors connexion, serveurs DNS, lignes libres) est le même champ, à la même place.
-- Une propriété dont le libellé change d'un annuaire à l'autre a deux champs (`Account` et `Reader`, `Server` et `IpaServer`, `ExtraLines` et `SssdLines`, `JoinArguments` et `IpaArguments`) ; ils sont relus quand l'annuaire change.
+- Une propriété dont le libellé change d'un annuaire à l'autre a deux champs (`Account` et `Reader`, `Server` et `IpaServer`, `ExtraLines` et `SssdLines`, `JoinArguments` et `IpaArguments`, `KeytabFile` et `HostKeys`, `Methods` et `IpaMethods`) ; ils sont relus quand l'annuaire change.
 - LDAP n'a ni jonction, ni moment, ni tentatives : SSSD est réglé dans l'image.
+- FreeIPA avec un fichier de clés garde « Moment » : `ipa-client-install` inscrit alors le poste au moment choisi. Avec Active Directory, les clés suffisent et le champ disparaît.
 - Un champ sans objet pour la méthode de jonction choisie disparaît, sauf s'il est rempli : rien ne reste sans se voir pour l'annuaire choisi.
 - « Nom de l'ordinateur » est celui de la page « Système » (`linux.identity.hostName`), car le compte de l'annuaire porte ce nom.
 - « Tester » (`LinuxDirectoryTester`) : pour Active Directory, celui de la page Windows ; pour FreeIPA, l'enregistrement `_ldap._tcp`, le port 443 et le certificat que donne `http://serveur/ipa/config/ca.crt` ; pour LDAP, chaque serveur avec les choix de la page (chiffrement, certificat, compte de lecture, base), puis un compte lu. Le résultat s'efface quand un des champs qu'il a lus change.

@@ -347,7 +347,7 @@ internal static partial class PresetSummary
     private static IEnumerable<PresetSummaryGroup?> DescribeJoin(LinuxDomainOptions options)
     {
         var isFreeIpa = options.Directory == LinuxDirectory.FreeIpa;
-        yield return Statement(true, $"Jonction au domaine {(isFreeIpa ? "FreeIPA " : null)}{options.Domain} {(options.Method == LinuxDomainMethod.Keytab ? "hors ligne" : options.When switch
+        yield return Statement(true, $"Jonction au domaine {(isFreeIpa ? "FreeIPA " : null)}{options.Domain} {(options.Method == LinuxDomainMethod.Keytab && !isFreeIpa ? "hors ligne" : options.When switch
         {
             LinuxDomainTime.Install => "à la fin de l'installation",
             LinuxDomainTime.Build => "à la construction",

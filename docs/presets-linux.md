@@ -366,7 +366,7 @@ Quand l'installation ne trouve ses paquets ou les mises à jour demandées que c
 |---|---|
 | `enabled` | Pris en compte. |
 | `directory` | Annuaire : `activeDirectory` (par défaut), `freeIpa` (FreeIPA, Red Hat IdM), `ldap` (annuaire LDAP, sans jonction). |
-| `domain` | Domaine (`exemple.local`) ; facultatif pour `ldap` quand `ldap.searchBase` le donne. |
+| `domain` | Domaine (`exemple.local`) ; facultatif pour `ldap` quand `ldap.searchBase` le donne (`dc=…`), ou avec `ldap.servers` (et `realm` pour Kerberos). |
 | `netbiosDomain` | Nom court du domaine (`EXEMPLE`) ; null = demandé au contrôleur. Active Directory. |
 | `realm` | Domaine Kerberos de FreeIPA, ou de `ldap` avec `ldap.signIn` à `kerberos` ; null = le domaine en majuscules. |
 | `certificateAuthority` | Certificat de l'autorité de FreeIPA ou de LDAP (PEM, DER ou PKCS #7) ; null = celui que donne FreeIPA, ou les autorités du système. |
@@ -379,10 +379,10 @@ Quand l'installation ne trouve ses paquets ou les mises à jour demandées que c
 | `ldap.kerberosServer` | Serveur Kerberos ; null = trouvé par le DNS. |
 | `ldap.accessFilter` | Filtre LDAP des comptes acceptés (`(memberOf=cn=postes,ou=groups,dc=exemple,dc=local)`), quand `allow` est vide. |
 | `method` | Moyen de joindre le domaine : `account` (avec un compte du domaine ; par défaut), `oneTimePassword` (avec le mot de passe à usage unique d'un ordinateur déjà créé dans l'annuaire), `keytab` (hors ligne : fichier de clés (`.keytab`) ou fichier de `djoin /provision`). |
-| `when` | Quand le domaine est joint, sauf pour `keytab` : `firstBoot` (au premier démarrage de chaque poste ; par défaut), `install` (à la fin de l'installation), `build` (à la construction, pour un seul poste au nom fixe : l'image ne reçoit que les clés de l'ordinateur). |
+| `when` | Quand le domaine est joint, sauf pour `keytab` d'Active Directory : `firstBoot` (au premier démarrage de chaque poste ; par défaut), `install` (à la fin de l'installation), `build` (à la construction, pour un seul poste au nom fixe : l'image ne reçoit que les clés de l'ordinateur). |
 | `account` | Compte autorisé à joindre des ordinateurs. Pour `ldap`, nom complet du compte de lecture (`cn=lecture,dc=exemple,dc=local`) ; null = lecture anonyme. |
 | `password` | Son mot de passe, ou le mot de passe à usage unique (vide : celui d'un compte ordinateur réinitialisé d'Active Directory). |
-| `keytabFile` | Fichier de clés de l'ordinateur ou fichier de `djoin`, pour `keytab`. |
+| `keytabFile` | Fichier de clés de l'ordinateur (`.keytab`), ou fichier de `djoin` d'Active Directory, pour `keytab`. |
 | `keepPassword` | Garde toujours le mot de passe de l'ordinateur : la même image peut être redéployée sur le même poste. |
 | `organizationalUnit` | Unité d'organisation (`OU=Postes,DC=exemple,DC=local`). Active Directory. |
 | `server` | Contrôleur de domaine ou serveur FreeIPA à joindre ; null = trouvé par le DNS. |
@@ -671,7 +671,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LDEV-133` | Erreur | L'adresse du partage nomme un autre compte que son champ. |
 | `NTL-LDEV-134` | Avertissement | Groupe sans effet avec NFS ou un ticket Kerberos : le serveur décide. |
 | `NTL-LDEV-135` | Avertissement | Mot de passe dans les options de montage, lisible par tous. |
-| `NTL-LDOM-101` | Erreur | Nom du domaine manquant. |
+| `NTL-LDOM-101` | Erreur | Nom du domaine manquant ; pour LDAP, base de recherche et serveurs manquants aussi. |
 | `NTL-LDOM-102` | Erreur | Nom du domaine ou du contrôleur invalide. |
 | `NTL-LDOM-103` | Avertissement | Domaine sur un seul niveau. |
 | `NTL-LDOM-104` | Erreur | Nom court du domaine impossible. |
@@ -697,7 +697,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LDOM-124` | Avertissement | Mot de passe à usage unique avec winbind. |
 | `NTL-LDOM-125` | Avertissement | Client FreeIPA absent des dépôts officiels du système. |
 | `NTL-LDOM-126` | Erreur | Base de recherche LDAP invalide. |
-| `NTL-LDOM-127` | Erreur | Serveur LDAP invalide. |
+| `NTL-LDOM-127` | Erreur | Serveur LDAP ou Kerberos invalide. |
 | `NTL-LDOM-128` | Avertissement | Annuaire LDAP lu en clair, avec le mot de passe du compte de lecture s'il y en a un. |
 | `NTL-LDOM-129` | Avertissement | Certificat du serveur LDAP non vérifié. |
 | `NTL-LDOM-130` | Avertissement | Compte de lecture sans mot de passe, ou l'inverse : lecture anonyme. |

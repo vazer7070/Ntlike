@@ -111,7 +111,7 @@ public sealed class LinuxDomainOptions
     /// <summary>Annuaire.</summary>
     public LinuxDirectory Directory { get; set; } = LinuxDirectory.ActiveDirectory;
 
-    /// <summary>Domaine (<c>exemple.local</c>) ; facultatif pour LDAP quand la base de recherche le donne.</summary>
+    /// <summary>Domaine (<c>exemple.local</c>) ; facultatif pour LDAP quand la base de recherche le donne, ou quand les serveurs sont donnés.</summary>
     public string Domain { get; set; } = string.Empty;
 
     /// <summary>Nom court du domaine (<c>EXEMPLE</c>) ; null = demandé au contrôleur.</summary>
@@ -119,7 +119,7 @@ public sealed class LinuxDomainOptions
 
     public LinuxDomainMethod Method { get; set; } = LinuxDomainMethod.Account;
 
-    /// <summary>Quand le domaine est joint, sauf pour <see cref="LinuxDomainMethod.Keytab"/>.</summary>
+    /// <summary>Quand le domaine est joint, sauf pour <see cref="LinuxDomainMethod.Keytab"/> avec Active Directory.</summary>
     public LinuxDomainTime When { get; set; } = LinuxDomainTime.FirstBoot;
 
     /// <summary>Compte autorisé à joindre des ordinateurs ; pour LDAP, nom complet (DN) du compte de lecture, null = anonyme.</summary>
