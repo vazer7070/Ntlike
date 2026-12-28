@@ -154,6 +154,7 @@ n'est pas vérifié.
 Lorsqu’un groupe est demandé, NTLike vérifie sa publication avant de changer l’inscription. Une erreur sur le groupe bloque aussi
 les réglages du menu PXE. L’inscription rapide utilise le premier groupe et exige le réglage `FOG_QUICKREG_GROUP_ASSOC`.
 Un profil numéroté tient compte de tous les groupes demandés. Leur association au profil nécessite le compte web FOG.
+Si elle échoue, un nouveau profil reste désactivé jusqu'à la prochaine publication réussie.
 
 ## Tâches
 

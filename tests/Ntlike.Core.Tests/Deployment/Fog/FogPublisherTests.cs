@@ -726,6 +726,70 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Empty((await PublishAsync()).Items.SelectMany(i => i.Warnings));
     }
 
+    [Fact]
+    public async Task ProfileGroups_RefusedAccountLeavesNoProfile()
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "PC-***";
+        Fog.Registration.Groups.Add("Salle 1");
+        _server.Intercept = request => request.RequestUri!.Query.Contains("sub=login", StringComparison.Ordinal)
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":"Invalid Login"}""") }
+            : null;
+
+        Assert.Equal(Failed, (await PublishAsync()).Items[^1].Outcome);
+
+        Assert.Empty(_server.All("regprofile"));
+        Assert.DoesNotContain(_server.All("pxemenuoptions"), e => e["name"]!.ToString().StartsWith("fog.reg.", StringComparison.Ordinal));
+        _server.Intercept = null;
+        Assert.False((await PublishAsync()).HasFailures);
+        Assert.Single(_server.ProfileGroups[(int)Assert.Single(_server.All("regprofile"))["id"]!]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProfileGroups_FailedAssociationLeavesTheProfileDisabledUntilRetry(bool isKnown)
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "PC-***";
+        if (isKnown)
+        {
+            await PublishAsync();
+            _server.Named("regprofile", "Poste standard")["enabled"] = false;
+        }
+
+        Fog.Registration.Groups.Add("Salle 1");
+        _server.Intercept = request => request.Method == HttpMethod.Post && request.RequestUri!.Query.Contains("node=regprofile", StringComparison.Ordinal)
+            ? new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError) { Content = new StringContent("{}") }
+            : null;
+
+        Assert.Equal(Failed, (await PublishAsync()).Items[^1].Outcome);
+        Assert.False((bool)Assert.Single(_server.All("regprofile"))["enabled"]!);
+
+        _server.Intercept = null;
+        Assert.False((await PublishAsync()).HasFailures);
+        var profile = Assert.Single(_server.All("regprofile"));
+        Assert.True((bool)profile["enabled"]!);
+        Assert.Single(_server.ProfileGroups[(int)profile["id"]!]);
+        Assert.Equal(FogPxeMenuVisibility.NotRegistered, (int)_server.Named("pxemenuoptions", "fog.reg.ntlike")["regMenu"]!);
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Fact]
+    public async Task ProfileGroups_WithoutAccountAreOnlyReported()
+    {
+        _account = false;
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "PC-***";
+        Fog.Registration.Groups.Add("Salle 1");
+
+        var item = (await PublishAsync()).Items[^1];
+
+        Assert.Equal(Created, item.Outcome);
+        Assert.Contains("compte de l'interface web", Assert.Single(item.Warnings), StringComparison.Ordinal);
+        Assert.True((bool)Assert.Single(_server.All("regprofile"))["enabled"]!);
+    }
+
     [Theory]
     [InlineData("PC-**-**")]
     [InlineData("UC{MAC:12}")]
@@ -1045,7 +1109,7 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Empty(_server.Writes);
         Assert.Equal("Espace libre sur le nœud FOG « principal » : 0 Mo, environ 400 Mo nécessaires.", Assert.Single(warnings));
         Assert.Equal(
-            ["POST image", "POST snapin", "POST group", "PUT group/join", "PUT setting/join", "POST pxemenuoptions", "POST regprofile", "PUT pxemenuoptions/join"],
+            ["POST image", "POST snapin", "POST group", "PUT group/join", "PUT setting/join", "POST pxemenuoptions", "POST regprofile", "PUT regprofile/join", "PUT pxemenuoptions/join"],
             _server.Probes);
 
         // Une fois publié, seul le mot de passe du domaine, que FOG ne restitue pas, serait encore écrit.

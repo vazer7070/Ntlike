@@ -240,15 +240,23 @@ public sealed partial class FogPublisher
             var name = string.IsNullOrWhiteSpace(options.Name) ? Preset.Name : options.Name.Trim();
             var mask = options.NameMask.Trim();
             CheckRegistration(draft);
-            await RetireQuickRegistrationAsync(draft).ConfigureAwait(false);
 
             var profiles = await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false);
             var existing = profiles.FirstOrDefault(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
             var profileId = existing?.Id;
+
+            // Lus avant toute écriture : un compte web refusé ne laisse pas un profil actif sans ses groupes.
+            var groups = await MissingProfileGroupsAsync(draft, profileId).ConfigureAwait(false);
+            await RetireQuickRegistrationAsync(draft).ConfigureAwait(false);
             if (existing is null)
             {
                 draft.Created = true;
                 Needs(FogClasses.RegistrationProfile, FogRight.Create);
+                if (groups.Count > 0)
+                {
+                    Needs(FogClasses.RegistrationProfile, FogRight.Edit);
+                }
+
                 if (apply)
                 {
                     var created = await Client.CreateAsync(
@@ -263,11 +271,18 @@ public sealed partial class FogPublisher
                             ImageId = _imageId,
                             ProductKey = options.UseFirmwareProductKey,
                             Deploy = options.DeployImmediately,
-                            Enabled = true,
+                            Enabled = groups.Count == 0,
                             ManageMenu = options.AddMenuEntry || options.DefaultForUnknownHosts,
                         },
                         cancellationToken).ConfigureAwait(false);
                     profileId = created.Id;
+                    if (groups.Count > 0)
+                    {
+                        // Actif seulement avec ses groupes : un poste inscrit entre-temps serait déployé sans leurs snapins.
+                        var id = profileId ?? throw new InvalidOperationException("FOG n'a pas donné l'identifiant du profil créé.");
+                        await AddProfileGroupsAsync(id, groups).ConfigureAwait(false);
+                        await Client.UpdateAsync(FogClasses.RegistrationProfile, id, new FogRegistrationProfile { Enabled = true }, cancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
             else
@@ -275,6 +290,7 @@ public sealed partial class FogPublisher
                 draft.Notes.Add(existing.NextNumber is { } next
                     ? $"Compteur conservé sur le serveur à {Text(next)}. FOG saute les noms déjà utilisés."
                     : "FOG conserve son compteur. Sa valeur n’est pas disponible.");
+                var before = draft.Changes.Count;
                 var changes = new FogRegistrationProfile();
                 if (draft.Compare("nom", existing.Name, name))
                 {
@@ -299,19 +315,24 @@ public sealed partial class FogPublisher
                 changes.ProductKey = Flag(draft, "clé du firmware", existing.ProductKey, options.UseFirmwareProductKey);
                 changes.Enabled = Flag(draft, "actif", existing.Enabled, true);
                 changes.ManageMenu = Flag(draft, "entrée de menu", existing.ManageMenu, options.AddMenuEntry || options.DefaultForUnknownHosts);
-                if (draft.Changes.Count > 0)
+                var hasChanges = draft.Changes.Count > before;
+                if (hasChanges)
                 {
                     Needs(FogClasses.RegistrationProfile, FogRight.Edit);
                 }
 
-                if (apply && draft.Changes.Count > 0)
+                if (apply && groups.Count > 0)
+                {
+                    await AddProfileGroupsAsync(existing.Id!.Value, groups).ConfigureAwait(false);
+                }
+
+                if (apply && hasChanges)
                 {
                     await Client.UpdateAsync(FogClasses.RegistrationProfile, existing.Id!.Value, changes, cancellationToken).ConfigureAwait(false);
                 }
             }
 
             draft.Id = profileId;
-            await ProfileGroupsAsync(draft, profileId).ConfigureAwait(false);
             await SwitchAsync(draft, "FOG_REGISTRATION_ENABLED", "inscription par le réseau", true).ConfigureAwait(false);
 
             // L'entrée est créée et nommée par FOG.
@@ -324,33 +345,35 @@ public sealed partial class FogPublisher
         private static bool? Flag(Draft draft, string label, bool? before, bool after) =>
             draft.Compare(label, before == true ? "oui" : "non", after ? "oui" : "non") ? after : null;
 
-        /// <summary>Groupes du profil : l'API de FOG ne les accepte pas, l'interface web si.</summary>
-        private async Task ProfileGroupsAsync(Draft draft, int? profileId)
+        /// <summary>Groupes demandés que le profil n'a pas encore : l'API de FOG ne les accepte pas, l'interface web si.</summary>
+        private async Task<IReadOnlyList<string>> MissingProfileGroupsAsync(Draft draft, int? profileId)
         {
             var names = Names(Fog.Registration.Groups);
             if (names.Count == 0)
             {
-                return;
+                return [];
             }
 
             if (await SessionAsync().ConfigureAwait(false) is not { } session)
             {
                 draft.Warnings.Add("Les groupes du profil demandent un compte de l'interface web de FOG : ils n'ont pas été donnés.");
-                return;
+                return [];
             }
 
             var current = profileId is { } id ? await session.ListProfileGroupIdsAsync(id, cancellationToken).ConfigureAwait(false) : [];
             var missing = names.Where(n => !_groups.TryGetValue(n, out var group) || !current.Contains(group)).ToList();
-            if (missing.Count == 0)
+            if (missing.Count > 0)
             {
-                return;
+                draft.Changes.Add(new FogPublishChange("groupes", null, string.Join(", ", missing)));
             }
 
-            draft.Changes.Add(new FogPublishChange("groupes", null, string.Join(", ", missing)));
-            if (apply && profileId is { } target)
-            {
-                await session.AddProfileGroupsAsync(target, missing.Select(n => _groups[n]), cancellationToken).ConfigureAwait(false);
-            }
+            return missing;
+        }
+
+        private async Task AddProfileGroupsAsync(int profileId, IReadOnlyList<string> names)
+        {
+            var session = await SessionAsync().ConfigureAwait(false) ?? throw new InvalidOperationException("Le compte de l'interface web de FOG n'est plus disponible.");
+            await session.AddProfileGroupsAsync(profileId, names.Select(n => _groups[n]), cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
