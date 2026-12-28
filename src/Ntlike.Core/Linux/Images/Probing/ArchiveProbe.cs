@@ -1,4 +1,3 @@
-using System.Formats.Tar;
 using Ntlike.Core.Linux.Images.FileSystems;
 
 namespace Ntlike.Core.Linux.Images.Probing;
@@ -23,14 +22,14 @@ internal static class ArchiveProbe
         var found = new SmallRoot();
         var isRoot = false;
         var isWsl = path.EndsWith(".wsl", StringComparison.OrdinalIgnoreCase);
-        using var reader = new TarReader(content ?? file, leaveOpen: true);
+        var scanner = new TarScanner(content ?? file);
         for (var count = 0; ; count++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            TarEntry? entry;
+            TarItem? entry;
             try
             {
-                entry = TarEntries.Next(reader);
+                entry = scanner.Next();
             }
             catch (Exception ex) when (count == 0 && ex is InvalidDataException or EndOfStreamException)
             {
@@ -55,15 +54,15 @@ internal static class ArchiveProbe
 
             isRoot |= name is "/etc/passwd" or "/usr/bin" or "/etc/os-release" or "/var/lib/dpkg/status";
             isWsl |= name == "/etc/wsl-distribution.conf";
-            if (entry is { EntryType: TarEntryType.RegularFile or TarEntryType.V7RegularFile, DataStream: { } data })
+            if (entry.Type == '0')
             {
-                if (Releases.Contains(name) && entry.Length < 65536)
+                if (Releases.Contains(name) && entry.Size < 65536)
                 {
-                    found.Add("/etc/os-release", data, (int)entry.Length);
+                    found.Add("/etc/os-release", scanner.ReadStart((int)entry.Size));
                 }
-                else if (!found.HasProgram && entry.Length > 20 && (name.StartsWith("/usr/bin/", StringComparison.Ordinal) || name.StartsWith("/bin/", StringComparison.Ordinal)))
+                else if (!found.HasProgram && entry.Size > 20 && (name.StartsWith("/usr/bin/", StringComparison.Ordinal) || name.StartsWith("/bin/", StringComparison.Ordinal)))
                 {
-                    found.AddProgram(data);
+                    found.AddProgram(scanner.ReadStart(21));
                 }
             }
 
@@ -114,17 +113,11 @@ internal static class ArchiveProbe
 
         public bool IsComplete => _files.Count == 2;
 
-        public void Add(string path, Stream data, int length)
-        {
-            var content = new byte[length];
-            data.ReadExactly(content);
-            _files[path] = content;
-        }
+        public void Add(string path, byte[] content) => _files[path] = content;
 
-        public void AddProgram(Stream data)
+        public void AddProgram(byte[] head)
         {
-            var head = new byte[21];
-            if (data.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) == head.Length && head.AsSpan().StartsWith("\u007fELF"u8))
+            if (head.AsSpan().StartsWith("\u007fELF"u8))
             {
                 _files["/bin/sh"] = head;
             }

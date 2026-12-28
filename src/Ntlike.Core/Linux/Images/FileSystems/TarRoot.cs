@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Formats.Tar;
 using System.IO.Compression;
 using Ntlike.Core.Linux.Images.Compression;
 using ZstdSharp;
@@ -90,7 +89,9 @@ internal sealed class TarRoot : LinuxRoot
     protected override IReadOnlyList<LinuxEntry> ListDirect(string directory) => _items.GetValueOrDefault(directory)?.Sorted() ?? [];
 
     protected override Stream OpenDirect(string path) =>
-        _items.GetValueOrDefault(path) is { } item ? new PartStream(_tar, _lock, item.Offset, item.Entry.Size) : throw new FileNotFoundException("Fichier absent de l'image.", path);
+        _items.GetValueOrDefault(path) is { } item
+            ? new PartStream(_tar, _lock, item.Parts ?? [new TarPart(0, item.Entry.Size, item.Offset)], item.Entry.Size)
+            : throw new FileNotFoundException("Fichier absent de l'image.", path);
 
     protected override void Dispose(bool disposing) => _tar.Dispose();
 
@@ -114,8 +115,8 @@ internal sealed class TarRoot : LinuxRoot
 
     private void Index(CancellationToken cancellationToken)
     {
-        using var reader = new TarReader(_tar, leaveOpen: true);
-        while (TarEntries.Next(reader) is { } entry)
+        var scanner = new TarScanner(_tar);
+        while (scanner.Next() is { } entry)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (Normalize(entry.Name) is not { } path || _items.Count > MaxEntries)
@@ -123,33 +124,33 @@ internal sealed class TarRoot : LinuxRoot
                 continue;
             }
 
-            LinuxEntryType? type = entry.EntryType switch
+            LinuxEntryType? type = entry.Type switch
             {
-                TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile => LinuxEntryType.File,
-                TarEntryType.Directory => LinuxEntryType.Directory,
-                TarEntryType.SymbolicLink => LinuxEntryType.Link,
-                TarEntryType.BlockDevice or TarEntryType.CharacterDevice or TarEntryType.Fifo => LinuxEntryType.Other,
+                '0' => LinuxEntryType.File,
+                '5' => LinuxEntryType.Directory,
+                '2' => LinuxEntryType.Link,
+                '3' or '4' or '6' => LinuxEntryType.Other,
                 _ => null,
             };
-            if (entry.EntryType == TarEntryType.HardLink)
+            if (entry.Type == '1')
             {
                 // Même contenu et mêmes droits que l'élément déjà lu.
                 if (Normalize(entry.LinkName) is { } original && _items.GetValueOrDefault(original) is { Entry.Type: not LinuxEntryType.Directory } known)
                 {
-                    Add(path, new Item(known.Entry with { Name = NameOf(path) }) { Offset = known.Offset });
+                    Add(path, new Item(known.Entry with { Name = NameOf(path) }) { Offset = known.Offset, Parts = known.Parts });
                 }
             }
             else if (type is { } kind)
             {
-                Add(path, new Item(new LinuxEntry(NameOf(path), kind, kind == LinuxEntryType.File ? entry.Length : 0)
+                Add(path, new Item(new LinuxEntry(NameOf(path), kind, kind == LinuxEntryType.File ? entry.Size : 0)
                 {
-                    Mode = (int)entry.Mode,
-                    Owner = entry.Uid,
-                    Group = entry.Gid,
-                    Modified = entry.ModificationTime,
+                    Mode = entry.Mode,
+                    Owner = entry.Owner,
+                    Group = entry.Group,
+                    Modified = entry.Modified,
                     LinkTarget = kind == LinuxEntryType.Link ? entry.LinkName : null,
                 })
-                { Offset = entry.DataOffset });
+                { Offset = entry.Offset, Parts = entry.Parts });
             }
         }
     }
@@ -207,6 +208,9 @@ internal sealed class TarRoot : LinuxRoot
 
         public long Offset { get; init; }
 
+        /// <summary>Morceaux d'un fichier creux ; null si le contenu est entier.</summary>
+        public TarPart[]? Parts { get; init; }
+
         public Dictionary<string, Item> Children { get; } = new(0, StringComparer.Ordinal);
 
         public IReadOnlyList<LinuxEntry> Sorted() => _sorted ??= Children.Values.Select(c => c.Entry).OrderBy(e => e.Name, StringComparer.Ordinal).ToList();
@@ -214,33 +218,35 @@ internal sealed class TarRoot : LinuxRoot
 
     private sealed class SourceLock;
 
-    private sealed class PartStream(Stream tar, SourceLock gate, long start, long length) : ReadOnlySeekableStream
+    /// <summary>Contenu d'un fichier ; ce qui n'est dans aucun morceau vaut zéro.</summary>
+    private sealed class PartStream(Stream tar, SourceLock gate, TarPart[] parts, long length) : ReadOnlySeekableStream
     {
         public override long Length => length;
 
         protected override int ReadAt(long position, Span<byte> buffer)
         {
+            // Premier morceau qui finit après la position.
+            var (low, high) = (0, parts.Length);
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                (low, high) = parts[middle].Start + parts[middle].Length > position ? (low, middle) : (middle + 1, high);
+            }
+
+            var hole = (low == parts.Length ? length : parts[low].Start) - position;
+            if (hole > 0)
+            {
+                buffer = buffer[..(int)Math.Min(buffer.Length, hole)];
+                buffer.Clear();
+                return buffer.Length;
+            }
+
+            var part = parts[low];
             lock (gate)
             {
-                tar.Position = start + position;
-                return tar.Read(buffer) is > 0 and var count ? count : throw ImageSource.Truncated();
+                tar.Position = part.Offset + position - part.Start;
+                return tar.Read(buffer[..(int)Math.Min(buffer.Length, part.Start + part.Length - position)]) is > 0 and var count ? count : throw ImageSource.Truncated();
             }
-        }
-    }
-}
-
-internal static class TarEntries
-{
-    /// <summary>Entrée suivante, ou null à la fin ; une archive abîmée donne toujours la même erreur.</summary>
-    public static TarEntry? Next(TarReader reader)
-    {
-        try
-        {
-            return reader.GetNextEntry();
-        }
-        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException or NotSupportedException)
-        {
-            throw new InvalidDataException("Archive tar abîmée.", ex);
         }
     }
 }
