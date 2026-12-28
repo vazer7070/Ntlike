@@ -135,6 +135,43 @@ public class NetworkSettingsTests
     });
 
     [Fact]
+    public void Un_tableau_de_postes_s_importe() => UiThread.Run(async () =>
+    {
+        using var bench = new DesktopBench();
+        var page = await bench.OpenAsync<NetworkViewModel>();
+        bench.Inputs.AddText(@"D:\parc.csv", "Poste;Adresse MAC;Adresse IP;Masque;Passerelle;DNS;Suffixe DNS;VLAN;Salle\r\nCAISSE-01;00:11:22:33:44:55;192.168.1.11;255.255.254.0;192.168.1.1;\"192.168.1.2;192.168.1.3\";contoso.com;20;Accueil\r\nCAISSE-02;;192.168.1.12;24;192.168.1.1;192.168.1.2;;;\r\n;;;;;;;;\r\nCAISSE-03;;;;;;;;\r\n");
+        bench.Files.Enqueue(@"D:\parc.csv");
+        page.Adapters.Actions[2].Command.Execute(null);
+        await page.ImportAdaptersCommand.ExecutionTask!;
+        await page.Inspection;
+        var cards = bench.Preset.Additions.NetworkAdapters;
+        Assert.Equal(["00:11:22:33:44:55|", "|CAISSE-02", "|CAISSE-03"], cards.Select(c => $"{c.Match}|{string.Join(',', c.Computers)}"));
+        Assert.Equal(["192.168.1.11/23", "192.168.1.12/24", string.Empty], cards.Select(c => string.Join(',', c.Addresses)));
+        Assert.Equal([false, false, true], cards.Select(c => c.Dhcp));
+        Assert.Equal((20, "contoso.com", "192.168.1.1"), (cards[0].Vlan, cards[0].DnsSuffix, cards[0].Gateways[0]));
+        Assert.Equal(["192.168.1.2", "192.168.1.3"], cards[0].DnsServers);
+        Assert.All(page.Adapters.Rows, r => Assert.Null(r.Attention));
+        Assert.True(bench.TakeDirty());
+
+        bench.Inputs.AddText(@"D:\autre.csv", "a;b\r\n1;2\r\n");
+        page.Adapters.AddPaths!([@"D:\autre.csv", @"D:\absent.csv"]);
+        await page.ImportingAdapters;
+        Assert.Equal(2, bench.Host.Dialogs.Messages.Count(m => m.Kind == "error"));
+        Assert.Equal(3, cards.Count);
+    });
+
+    /// <summary>Séparateurs et noms de colonnes d'autres tableurs ; un masque faux reste visible.</summary>
+    [Theory]
+    [InlineData("Hostname,IP,Prefix\nPC,10.0.0.1,8", "|PC|10.0.0.1/8")]
+    [InlineData("\uFEFFNuméro de série\tAdresse\nABC 1\t10.0.0.1/8 fd00::1/64", "|ABC 1|10.0.0.1/8,fd00::1/64")]
+    [InlineData("mac;adresse;masque\n001122334455;10.0.0.1;255.0.255.0", "001122334455||10.0.0.1/255.0.255.0")]
+    [InlineData("poste;adresse\nPC;10.0.0.1", "|PC|10.0.0.1")]
+    [InlineData("poste;adresse", "")]
+    [InlineData("adresse;dns\n10.0.0.1;10.0.0.2", "")]
+    public void Un_tableau_se_lit(string text, string expected) =>
+        Assert.Equal(expected, string.Join('\n', NetworkTable.Parse(text).Select(c => $"{c.Match}|{string.Join(',', c.Computers)}|{string.Join(',', c.Addresses)}")));
+
+    [Fact]
     public void Une_carte_automatique_garde_son_nom()
     {
         var card = LocalNetwork.Create("Wi-Fi", [0, 1, 2, 3, 4, 5], dhcp: true, [], ["192.168.1.1"], [], "maison");

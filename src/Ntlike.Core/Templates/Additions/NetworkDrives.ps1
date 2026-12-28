@@ -39,17 +39,22 @@ function Get-NtlPassword([int]$Index) {
     return ''
 }
 
+# Serveur WebDAV, ou proxy qui y mène.
+function Get-NtlWebEndpoint([Uri]$Address) {
+    $ntlProxy = $null
+    try { $ntlProxy = [System.Net.WebRequest]::GetSystemWebProxy().GetProxy($Address) } catch { }
+    if (-not $ntlProxy) { $ntlProxy = $Address }
+    return @($ntlProxy.DnsSafeHost, $ntlProxy.Port)
+}
+
 function Get-NtlEndpoint([string]$Path) {
-    if ($Path -match '^https?://') {
-        $ntlUri = [Uri]$Path
-        return @($ntlUri.DnsSafeHost, $ntlUri.Port)
-    }
+    if ($Path -match '^https?://') { return (Get-NtlWebEndpoint $Path) }
     $ntlServer, $ntlOptions = $Path.TrimStart('\').Split('\')[0].Split('@')
     $ntlOptions = @($ntlOptions | Where-Object { $_ })
     if ($ntlOptions.Count -eq 0) { return @($ntlServer, 445) }
-    $ntlPort = @($ntlOptions | Where-Object { $_ -match '^\d+$' })
-    if ($ntlPort.Count -gt 0) { return @($ntlServer, [int]$ntlPort[0]) }
-    return @($ntlServer, 443)
+    $ntlAddress = $(if ($ntlOptions -contains 'SSL') { 'https://' } else { 'http://' }) + $ntlServer
+    foreach ($ntlPort in @($ntlOptions | Where-Object { $_ -match '^\d+$' } | Select-Object -First 1)) { $ntlAddress += ':' + $ntlPort }
+    return (Get-NtlWebEndpoint $ntlAddress)
 }
 
 # Un serveur absent ferait attendre Windows près d'une minute par lecteur.
@@ -96,7 +101,9 @@ function Connect-NtlDrive($Drive) {
     if (-not $ntlConnected) {
         if (-not (Test-NtlServer $ntlPath)) { return $false }
         $ntlNetwork = New-Object -ComObject WScript.Network
-        if ($ntlDisk) { try { $ntlNetwork.RemoveNetworkDrive($ntlDevice, $true, $true) } catch { } }
+        # Un lecteur retenu par le profil occupe sa lettre même quand son serveur n'a pas répondu.
+        $ntlRemembered = (Get-ItemProperty -LiteralPath ('HKCU:\Network\' + $Drive.Letter) -ErrorAction SilentlyContinue).RemotePath
+        if ($ntlDisk -or $ntlRemembered) { try { $ntlNetwork.RemoveNetworkDrive($ntlDevice, $true, $true) } catch { } }
         if ($Drive.Account) { $ntlNetwork.MapNetworkDrive($ntlDevice, $ntlPath, [bool]$Drive.Once, $Drive.Account, (Get-NtlPassword $Drive.Index)) }
         else { $ntlNetwork.MapNetworkDrive($ntlDevice, $ntlPath, [bool]$Drive.Once) }
         Write-NtlLog "$ntlDevice connecté à $ntlPath."

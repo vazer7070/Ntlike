@@ -262,10 +262,12 @@ Deux étapes au plus, « fichiers » puis « registre », et des extraits `Setup
 | Apparence | images de Windows remplacées à leur taille (`Appearance.ps1`), profil par défaut, stratégies si `enforce` | — |
 
 Cartes : `Adapters.state` retient l'adresse MAC choisie au premier passage, car un nouveau nom ou un câble débranché changerait le
-choix du second. Les réglages qu'un fragment du fichier de réponses fait déjà pour une carte lui sont laissés (`NetworkAdapters.Answered`).
+choix du second. Une adresse refusée (« L'objet existe déjà ») est reprise après un retour à l'adresse automatique. IPv6 absent de l'ordinateur ou
+de la carte n'est pas une erreur. Les réglages qu'un fragment du fichier de réponses fait déjà pour une carte lui sont laissés (`NetworkAdapters.Answered`).
 
 Lecteurs réseau : les extraits du mot de passe et de la tâche sont séparés, pour que le journal du premier reste sans secret. La tâche tourne
-avec le compte de chaque session, à l'ouverture et à chaque nouvelle connexion réseau ; elle essaie le port du serveur avant `MapNetworkDrive`.
+avec le compte de chaque session, à l'ouverture et à chaque nouvelle connexion réseau ; elle essaie le port du serveur, ou celui du proxy pour une adresse WebDAV, avant `MapNetworkDrive`. Un lecteur retenu par le profil
+(`HKCU\Network`) est d'abord retiré de sa lettre.
 `Drives.secrets` est chiffré par DPAPI pour l'ordinateur : tout utilisateur du poste peut le lire (`NTL-ADD-248`).
 
 `AdditionChecks` contrôle chaque élément pour `PresetValidator` et le planificateur (`NTL-ADD-1xx`, `NTL-ADD-2xx`) ; un élément
@@ -373,7 +375,7 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 - Apparence imposée sur les éditions Famille et Professionnel : l'écriture directe de `PersonalizationCSP` n'est pas documentée.
 - Cartes, proxy et lecteurs réseau n'ont été essayés qu'avec des commandes simulées ; l'essai complet les contrôle sur un vrai poste. Sans essai :
   les cartes dans la passe specialize, un identifiant de carte absent du poste dans `Microsoft-Windows-TCPIP`, et la tâche de groupe dans
-  plusieurs sessions ouvertes à la fois.
+  plusieurs sessions ouvertes à la fois. La fenêtre de PowerShell peut apparaître un instant quand la tâche démarre.
 - `DefaultConnectionSettings` n'est pas écrit : son format n'est pas documenté. WinINET lit les valeurs `Proxy*` à défaut.
 - Un profil Wi-Fi n'est ajouté que si une carte est présente pendant la post-installation.
 

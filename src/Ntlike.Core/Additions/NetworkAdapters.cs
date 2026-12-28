@@ -106,6 +106,10 @@ internal static partial class NetworkAdapters
         return match.Length == 0 || IsPattern(match) || item.Computers is { Count: > 0 } ? null : Mac(match) ?? match;
     }
 
+    /// <summary>Adresses qui servent : celles d'IPv6 sont laissées de côté quand il est désactivé sur la carte.</summary>
+    private static List<string> Usable(NetworkAdapterAddition item, IEnumerable<string>? values) =>
+        [.. (values ?? []).Select(v => v.Trim()).Where(v => !item.DisableIpv6 || !LinuxNetworkAddress.IsIpv6(v))];
+
     /// <summary>La carte reçoit une adresse, une passerelle ou un serveur DNS dont une jonction peut dépendre.</summary>
     public static bool ChangesAddress(NetworkAdapterAddition item) =>
         !item.Dhcp || item.Addresses is { Count: > 0 } || item.Gateways is { Count: > 0 } || item.DnsServers is { Count: > 0 };
@@ -150,9 +154,9 @@ internal static partial class NetworkAdapters
     private static PsObject Describe(NetworkAdapterAddition item)
     {
         var match = item.Match?.Trim() ?? string.Empty;
-        var addresses = (item.Addresses ?? []).Select(Split).ToList();
-        var gateways = (item.Gateways ?? []).Select(g => IPAddress.Parse(g.Trim())).ToList();
-        var servers = (item.DnsServers ?? []).Select(d => IPAddress.Parse(d.Trim())).ToList();
+        var addresses = Usable(item, item.Addresses).Select(Split).ToList();
+        var gateways = Usable(item, item.Gateways).Select(IPAddress.Parse).ToList();
+        var servers = Usable(item, item.DnsServers).Select(IPAddress.Parse).ToList();
         static List<object?> Texts(IEnumerable<IPAddress> values, bool ipv4) => values.Where(v => IsIpv4(v) == ipv4).Select(v => (object?)v.ToString()).ToList();
         return new PsObject(
             ("Mac", Mac(match)),
@@ -181,8 +185,8 @@ internal static partial class NetworkAdapters
     /// <summary>Carte de <c>Microsoft-Windows-TCPIP</c>, ou null si elle garde une adresse automatique seule.</summary>
     public static XElement? TcpIpInterface(NetworkAdapterAddition item, string identifier)
     {
-        var addresses = item.Addresses ?? [];
-        var gateways = item.Gateways ?? [];
+        var addresses = Usable(item, item.Addresses);
+        var gateways = Usable(item, item.Gateways);
         if (item.Dhcp && addresses.Count == 0 && gateways.Count == 0)
         {
             return null;
@@ -193,26 +197,26 @@ internal static partial class NetworkAdapters
             null,
             UnattendXml.El("Ipv4Settings", UnattendXml.Bool("DhcpEnabled", item.Dhcp), item.Metric is { } metric ? UnattendXml.Int("Metric", metric) : null),
             UnattendXml.Text("Identifier", identifier),
-            addresses.Count == 0 ? null : UnattendXml.El("UnicastIpAddresses", addresses.Select((a, i) => UnattendXml.Add("IpAddress", Key(i), a.Trim()))),
+            addresses.Count == 0 ? null : UnattendXml.El("UnicastIpAddresses", addresses.Select((a, i) => UnattendXml.Add("IpAddress", Key(i), a))),
             gateways.Count == 0 ? null : UnattendXml.El("Routes", gateways.Select((g, i) => UnattendXml.Add(
                 "Route",
                 null,
                 UnattendXml.Text("Identifier", Key(i)),
-                UnattendXml.Text("NextHopAddress", g.Trim()),
+                UnattendXml.Text("NextHopAddress", g),
                 UnattendXml.Text("Prefix", LinuxNetworkAddress.IsIpv6(g) ? "::/0" : "0.0.0.0/0")))));
     }
 
     /// <summary>Carte de <c>Microsoft-Windows-DNS-Client</c>, ou null si elle garde ses serveurs et son suffixe.</summary>
     public static XElement? DnsInterface(NetworkAdapterAddition item, string identifier)
     {
-        var servers = item.DnsServers ?? [];
+        var servers = Usable(item, item.DnsServers);
         return servers.Count == 0 && Trimmed(item.DnsSuffix) is null
             ? null
             : UnattendXml.Add(
                 "Interface",
                 null,
                 Trimmed(item.DnsSuffix) is { } suffix ? UnattendXml.Text("DNSDomain", suffix) : null,
-                servers.Count == 0 ? null : UnattendXml.El("DNSServerSearchOrder", servers.Select((d, i) => UnattendXml.Add("IpAddress", Key(i), d.Trim()))),
+                servers.Count == 0 ? null : UnattendXml.El("DNSServerSearchOrder", servers.Select((d, i) => UnattendXml.Add("IpAddress", Key(i), d))),
                 UnattendXml.Text("Identifier", identifier));
     }
 

@@ -115,6 +115,28 @@ public class NetworkPlannerTests
     }
 
     [Fact]
+    public void Ipv6_addresses_are_left_out_when_it_is_disabled()
+    {
+        var card = new NetworkAdapterAddition { Match = "Ethernet", DisableIpv6 = true, Addresses = { "192.168.1.10/24", "fd00::10/64" }, Gateways = { "fe80::1" }, DnsServers = { "fd00::2" } };
+        var document = Answer(UnattendScenario.ImageEmbedded, DomainJoinMode.Unattend, card);
+        Assert.Equal(["DhcpEnabled=true", "Identifier=Ethernet", "IpAddress=192.168.1.10/24"], Texts(Component(document, "Microsoft-Windows-TCPIP")));
+        Assert.Null(Component(document, "Microsoft-Windows-DNS-Client"));
+    }
+
+    /// <summary>Une adresse fixe n'est sûre que pour un seul poste.</summary>
+    [Theory]
+    [InlineData("00-11-22-33-44-55", "", false)]
+    [InlineData(null, "CAISSE-02", false)]
+    [InlineData(null, "", true)]
+    [InlineData(null, "CAISSE-*", true)]
+    [InlineData(null, "CAISSE-01|CAISSE-02", true)]
+    public void A_fixed_address_of_several_computers_is_reported(string? match, string computers, bool reported)
+    {
+        var card = new NetworkAdapterAddition { Match = match, Computers = [.. computers.Split('|', StringSplitOptions.RemoveEmptyEntries)], Addresses = { "10.0.0.1/8" } };
+        Assert.Equal(reported ? ["NTL-ADD-235"] : [], AdditionChecks.Adapter(card, "p").Select(i => i.Code));
+    }
+
+    [Fact]
     public void A_fragment_wins_over_the_cards()
     {
         List<UnattendFragment> fragments =
@@ -215,12 +237,15 @@ public class NetworkPlannerTests
     [InlineData("https://nuage.contoso.com/dav/", "nuage.contoso.com")]
     [InlineData(@"\\srv", null)]
     [InlineData(@"\\srv\a*", null)]
+    [InlineData(@"%LOGONSERVER%\commun", null, true)]
+    [InlineData("%HOMESHARE%", null, true)]
+    [InlineData(@"%HOME", null)]
     [InlineData("//srv/partage", null)]
     [InlineData(@"C:\partage", null)]
     [InlineData("ftp://srv/a", null)]
-    public void Drive_paths(string path, string? server)
+    public void Drive_paths(string path, string? server, bool variable = false)
     {
-        Assert.Equal(server is not null, NetworkDrives.IsPath(path));
+        Assert.Equal(server is not null || variable, NetworkDrives.IsPath(path));
         Assert.Equal(server, NetworkDrives.Server(path));
     }
 

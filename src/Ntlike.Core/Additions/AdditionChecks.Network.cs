@@ -71,13 +71,24 @@ internal static partial class AdditionChecks
             }
         }
 
-        if (subnets.Count > 0 && item.Computers is not { Count: > 0 } && NetworkAdapters.Mac(item.Match) is null)
+        var ignored = item.DisableIpv6 ? new[] { ("addresses", item.Addresses), ("gateways", item.Gateways), ("dnsServers", item.DnsServers) } : [];
+        foreach (var (property, values) in ignored)
+        {
+            if ((values ?? []).FirstOrDefault(LinuxNetworkAddress.IsIpv6) is { } address)
+            {
+                yield return Warning(AdditionPresetIssues.AdapterIpv6Disabled, path + "." + property, $"Adresse ignorée, IPv6 est désactivé sur la carte : {Quote(address)}.");
+            }
+        }
+
+        // Un seul poste : son adresse MAC, ou un nom ou un numéro de série sans motif.
+        var single = NetworkAdapters.Mac(item.Match) is not null || (item.Computers is { Count: 1 } && Has(item.Computers[0]) && !NetworkAdapters.IsPattern(item.Computers[0]));
+        if (subnets.Count > 0 && !single)
         {
             yield return Warning(
                 AdditionPresetIssues.AdapterSharedAddress,
                 path + ".addresses",
-                "La même adresse fixe sera donnée à tous les postes.",
-                "Désignez la carte par son adresse MAC, ou indiquez les postes concernés.");
+                item.Computers is { Count: > 0 } ? "La même adresse fixe sera donnée à plusieurs postes." : "La même adresse fixe sera donnée à tous les postes.",
+                "Désignez la carte par son adresse MAC, ou faites une ligne par poste.");
         }
     }
 
@@ -85,6 +96,7 @@ internal static partial class AdditionChecks
     public static IEnumerable<ValidationIssue> AdaptersTogether(Preset preset, string path)
     {
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var addresses = new HashSet<IPAddress>();
         var answers = preset.Unattend is { Enabled: true } unattend && !Has(unattend.CustomAnswerFile);
         AnsweredAdapters? answered = null;
         var items = preset.Additions.NetworkAdapters ?? [];
@@ -100,6 +112,14 @@ internal static partial class AdditionChecks
             if (!known.Add(match + "|" + string.Join('|', (item.Computers ?? []).Order(StringComparer.OrdinalIgnoreCase))) && match.Length > 0 && !NetworkAdapters.IsPattern(match))
             {
                 yield return Warning(AdditionPresetIssues.AdapterDuplicate, property, $"Carte déjà réglée plus haut : {Quote(match)}.", "Seule la première ligne qui désigne une carte s'applique.");
+            }
+
+            foreach (var address in (item.Addresses ?? []).Where(a => LinuxNetworkAddress.IsPrefix(a?.Trim())))
+            {
+                if (!addresses.Add(NetworkAdapters.Split(address).Address))
+                {
+                    yield return Warning(AdditionPresetIssues.AdapterSameAddress, $"{path}[{i.ToString(CultureInfo.InvariantCulture)}].addresses", $"Adresse déjà donnée plus haut : {Quote(address)}.");
+                }
             }
 
             if (!answers)
