@@ -231,6 +231,9 @@ desktop-color: "#000000"
 ' "$1" >"$store/background.txt"
 }
 
+# Le chargeur UEFI signé de Fedora et de Red Hat n'a pas la commande « background_image » : une fonction de ce nom, que GRUB n'appelle qu'à
+# défaut de la commande, montre l'image par un thème. « if » n'y verrait rien : une commande inconnue y passe pour réussie.
+#
 # Script du menu : les images sont recopiées à côté de grub.cfg, que GRUB sait lire même si la racine est chiffrée ou dans LVM.
 ntl_boot_pictures() {
     # shellcheck disable=SC2016
@@ -252,6 +255,15 @@ for file in /boot/efi/EFI/*/grub.cfg; do
 done
 serial=
 case " ${GRUB_TERMINAL_OUTPUT:-} ${GRUB_TERMINAL:-} " in *" serial "*) serial=" serial" ;; esac
+if [ -f "$store/background.txt" ]; then cat <<EOF
+# Appelée si GRUB ne connaît pas cette commande.
+function background_image {
+  insmod gfxmenu
+  set theme=\$prefix/ntlike/background.txt
+  export theme
+}
+EOF
+fi
 cat <<EOF
 # Signé dans les chargeurs UEFI, la police est à côté des images ailleurs.
 if loadfont unicode ; then
@@ -282,20 +294,14 @@ else
         [ -f "$picture" ] || continue
         cat <<EOF
   unset theme
-  if insmod gfxterm_background ; then
-    background_image -m stretch \$prefix/ntlike/${picture##*/}
-    set menu_color_normal=white/black
-    set menu_color_highlight=black/light-gray
-    set color_normal=white/black
-    set color_highlight=black/light-gray
-    export color_normal
-    export color_highlight
-  else
-    # Chargeur UEFI signé de Fedora et de Red Hat : ce module lui manque, un thème montre la même image.
-    insmod gfxmenu
-    set theme=\$prefix/ntlike/background.txt
-    export theme
-  fi
+  insmod gfxterm_background
+  set menu_color_normal=white/black
+  set menu_color_highlight=black/light-gray
+  set color_normal=white/black
+  set color_highlight=black/light-gray
+  export color_normal
+  export color_highlight
+  background_image -m stretch \$prefix/ntlike/${picture##*/}
 EOF
     done
 fi
