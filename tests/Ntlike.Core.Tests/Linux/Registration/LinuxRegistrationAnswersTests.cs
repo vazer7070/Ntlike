@@ -55,12 +55,21 @@ public sealed class LinuxRegistrationAnswersTests
             ((string?)product["id"], (string?)product["registrationCode"], (string?)product["registrationEmail"], (string?)product["registrationUrl"]));
 
         var section = XDocument.Parse(Of(Yast, Code)).Root!.Element(Y + "suse_register")!;
-        Assert.Equal(["true", "false", "CODE<&>1", "linux@exemple.fr", "https://rmt.exemple.fr"], section.Elements().Select(e => e.Value));
+        Assert.Equal(["true", "false", "CODE<&>1", "linux@exemple.fr", "https://rmt.exemple.fr"], section.Elements().Take(5).Select(e => e.Value));
+
+        // Le produit seul n'a ni noyau ni système de base.
+        Assert.Equal(["sle-module-basesystem 15.6 x86_64", "sle-module-server-applications 15.6 x86_64"], Addons(section));
+        section = XDocument.Parse(Of(Yast with { Distribution = "sled" }, Code)).Root!.Element(Y + "suse_register")!;
+        Assert.Equal(["sle-module-basesystem 15.6 x86_64", "sle-module-desktop-applications 15.6 x86_64"], Addons(section));
+        section = XDocument.Parse(Of(Yast with { Version = "12.5" }, Code)).Root!.Element(Y + "suse_register")!;
+        Assert.Empty(Addons(section));
 
         // RMT n'a pas besoin de code.
         product = JsonNode.Parse(Of(Agama, o => o.Registration.Server = "http://rmt.exemple.fr"))!["product"]!;
         Assert.Null(product["registrationCode"]);
         Assert.Equal("http://rmt.exemple.fr", (string?)product["registrationUrl"]);
+
+        static IEnumerable<string> Addons(XElement section) => section.Elements(Y + "addons").Elements().Select(a => string.Join(' ', a.Elements().Select(e => e.Value)));
     }
 
     /// <summary>La clé ne va sur le support que si l'installeur en a besoin et si rien ne la remplace.</summary>

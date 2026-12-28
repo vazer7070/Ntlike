@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Install;
+using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Linux.Packages;
 
 namespace Ntlike.Core.Linux.Registration;
@@ -59,11 +60,25 @@ internal static class LinuxRegistrationAnswers
     }
 
     /// <summary>Section « suse_register » d'AutoYaST ; null si l'installeur n'enregistre pas le poste.</summary>
-    public static XElement? Section(LinuxAnswers answers, XNamespace profile, XNamespace config)
+    /// <param name="answers">Installation.</param>
+    /// <param name="profile">Espace de noms du profil.</param>
+    /// <param name="config">Espace de noms des types.</param>
+    /// <param name="modules">Modules dont le produit a besoin (<c>Basesystem</c>) : depuis SUSE Linux Enterprise 15, le produit seul n'a pas de paquets, et AutoYaST n'en ajoute aucun.</param>
+    public static XElement? Section(LinuxAnswers answers, XNamespace profile, XNamespace config, IReadOnlyList<string> modules)
     {
         var values = Suse(answers, "reg_code", "email", "reg_server").ToList();
-        return values.Count == 0 ? null
-            : new XElement(profile + "suse_register", Flag("do_registration", true), Flag("install_updates", answers.Install.Updates == true), values.Select(v => new XElement(profile + v.Name, v.Value)));
+        if (values.Count == 0)
+        {
+            return null;
+        }
+
+        var version = answers.Image.Version ?? string.Empty;
+        var addons = PreseedWriter.Major(answers.Image) >= 15 && version.Length > 0 ? modules : [];
+        return new XElement(
+            profile + "suse_register", Flag("do_registration", true), Flag("install_updates", answers.Install.Updates == true), values.Select(v => new XElement(profile + v.Name, v.Value)),
+            addons.Count == 0 ? null : new XElement(profile + "addons", new XAttribute(config + "type", "list"), addons.Select(m => new XElement(
+                profile + "addon", new XAttribute(config + "type", "map"), new XElement(profile + "name", "sle-module-" + m.ToLowerInvariant()), new XElement(profile + "version", version),
+                new XElement(profile + "arch", RpmMediaPool.Architecture(answers.Image))))));
 
         XElement Flag(string name, bool value) => new(profile + name, new XAttribute(config + "type", "boolean"), value ? "true" : "false");
     }

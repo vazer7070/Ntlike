@@ -40,7 +40,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         var root = new XElement(Y + "profile", new XAttribute(XNamespace.Xmlns + "config", C.NamespaceName));
         root.Add(General(answers), Report(answers));
         root.Add(Region(answers));
-        root.Add(LinuxRegistrationAnswers.Section(answers, Y, C), Software(answers), AddOns(answers), Networking(answers), Users(answers));
+        root.Add(LinuxRegistrationAnswers.Section(answers, Y, C, WantedModules(answers)), Software(answers), AddOns(answers), Networking(answers), Users(answers));
         if (answers.Install.Bootloader?.Trim() == "none")
         {
             root.Add(E("bootloader", E("loader_type", "none")));
@@ -304,13 +304,19 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
     /// </summary>
     private static IEnumerable<string> Modules(LinuxAnswers answers)
     {
+        // SLES 12 n'a pas de modules sur son support.
+        var isCopy = PreseedWriter.Major(answers.Image) >= 15 && answers.Install.Offline != true && !string.IsNullOrWhiteSpace(answers.Install.Mirror);
+        return WantedModules(answers).Where(m => isCopy || answers.Image.Folders.Contains("Module-" + m));
+    }
+
+    /// <summary>Modules sans lesquels le produit choisi ne s'installe pas ; aucun hors de SUSE Linux Enterprise.</summary>
+    private static List<string> WantedModules(LinuxAnswers answers)
+    {
         if (answers.Image.Distribution is not ("sles" or "sled" or "sles_sap"))
         {
             return [];
         }
 
-        // SLES 12 n'a pas de modules sur son support.
-        var isCopy = PreseedWriter.Major(answers.Image) >= 15 && answers.Install.Offline != true && !string.IsNullOrWhiteSpace(answers.Install.Mirror);
         List<string> wanted = ["Basesystem"];
         if (answers.Image.Distribution != "sled")
         {
@@ -322,7 +328,7 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
             wanted.Add("Desktop-Applications");
         }
 
-        return wanted.Where(m => isCopy || answers.Image.Folders.Contains("Module-" + m));
+        return wanted;
     }
 
     private static XElement Networking(LinuxAnswers answers)
