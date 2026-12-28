@@ -1003,3 +1003,4 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LSYS-122` | Avertissement | Compte que son nom rend administrateur. |
 | `NTL-LSYS-123` | Avertissement | Image d'un compte sans extension d'image. |
 | `NTL-LSYS-124` | Avertissement | Image d'un compte de service, qu'aucun écran ne montre. |
+| `NTL-LSYS-125` | Avertissement | Fuseau horaire que tz database n'a pas. |

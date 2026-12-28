@@ -147,9 +147,15 @@ public sealed class PreseedWriter : LinuxAnswerWriter
             {
                 text.Line("keyboard-configuration/optionscode", "string", identity.KeyboardOptions.Trim(), owner);
             }
+
+            // Deux claviers, ou une variante absente de sa liste : l'installeur demanderait s'il faut les garder.
+            foreach (var kept in new[] { "unsupported_layout", "unsupported_config_layout", "unsupported_options", "unsupported_config_options" })
+            {
+                text.Line("keyboard-configuration/" + kept, "boolean", "true", owner);
+            }
         }
 
-        text.Line("time/zone", isUbuntu ? "select" : "string", string.IsNullOrWhiteSpace(identity.TimeZone) ? "Etc/UTC" : identity.TimeZone.Trim());
+        text.Line("time/zone", isUbuntu ? "select" : "string", string.IsNullOrWhiteSpace(identity.TimeZone) ? "Etc/UTC" : LinuxTimeZoneNames.ForPreseed(identity.TimeZone, answers.Image));
         text.Line("clock-setup/utc", true);
 
         // Sans réseau, l'installeur attendrait des minutes un serveur de temps.

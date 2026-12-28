@@ -42,7 +42,14 @@ public sealed partial class LinuxSystemViewModel : AdditionPageViewModel
         Keyboard = new SuggestedFieldViewModel(
             Field("keyboardLayout", "Clavier", () => Model.KeyboardLayout, v => Model.KeyboardLayout = v), LinuxChoices.Keyboards, LinuxChoices.DescribeKeyboard);
         KeyboardVariant = new SuggestedFieldViewModel(
-            Field("keyboardVariant", "Variante", () => Model.KeyboardVariant, v => Model.KeyboardVariant = v), LinuxChoices.KeyboardVariants, _ => null);
+            Field("keyboardVariant", "Variante", () => Model.KeyboardVariant, v => Model.KeyboardVariant = v), LinuxChoices.VariantsOf(Keyboard.Field.Text), _ => null);
+        Keyboard.Field.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TextFieldViewModel.Text))
+            {
+                KeyboardVariant.Offer(LinuxChoices.VariantsOf(Keyboard.Field.Text));
+            }
+        };
         KeyboardOptions = new SuggestedFieldViewModel(
             Field("keyboardOptions", "Options du clavier", () => Model.KeyboardOptions, v => Model.KeyboardOptions = v), LinuxChoices.KeyboardOptions, LinuxChoices.DescribeOptions);
         TimeZone = new SuggestedFieldViewModel(

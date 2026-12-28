@@ -55,6 +55,55 @@ public sealed class AutoinstallWriterTests
         Assert.Equal("poweroff", (string?)root["shutdown"]);
     }
 
+    /// <summary>PyYAML lit « \uD83D\uDE00 » comme deux demi-caractères, et l'installeur s'arrête en les écrivant.</summary>
+    [Theory]
+    [InlineData("Alice \U0001F600")]
+    [InlineData("a\\uD83D\\uDE00\U0001F468\u200D\U0001F4BB")]
+    [InlineData("C:\\\U0001F600 \"é\"")]
+    public void Characters_out_of_the_basic_plane_are_whole(string name)
+    {
+        var text = Of(LinuxSamples.UbuntuServer(), o => { Account(o); o.Identity.Accounts[0].FullName = name; });
+        Assert.Equal(name, (string?)Yaml(text)["identity"]!["realname"]);
+        var line = text.Split('\n').Single(l => l.Contains("realname", StringComparison.Ordinal));
+        Assert.DoesNotMatch(@"(?<!\\)(\\\\)*\\u[dD][89aAbB]", line);
+        Assert.Contains("\\U0001F", line, StringComparison.Ordinal);
+    }
+
+    /// <summary>L'installeur s'arrête sur un fuseau absent de sa liste.</summary>
+    [Theory]
+    [InlineData("US/Eastern", "26.04.1", "America/New_York")]
+    [InlineData("Europe/Kiev", "26.04.1", "Europe/Kyiv")]
+    [InlineData("Europe/Kyiv", "22.04", "Europe/Kiev")]
+    [InlineData("CET", "24.04.5", "Europe/Brussels")]
+    [InlineData("America/Coyhaique", "24.04", null)]
+    [InlineData("Etc/GMT+5", "26.04", "Etc/GMT+5")]
+    [InlineData("Europe/Pariss", "26.04", null)]
+    public void Installer_receives_a_time_zone_it_lists(string zone, string version, string? expected)
+    {
+        var image = LinuxSamples.UbuntuServer() with { Version = version };
+        Assert.Equal(expected, (string?)Yaml(image, o => { Account(o); o.Identity.TimeZone = zone; })["timezone"]);
+
+        // Sans aucune étape de NTLike, une commande remet celui que l'installeur ignore.
+        Assert.Equal(expected is null, Alone(image, o => { Account(o); o.Identity.TimeZone = zone; }).Contains($"for z in '{zone}'", StringComparison.Ordinal));
+    }
+
+    /// <summary>L'installeur s'arrête sur un clavier absent de sa liste, ou sans autant de variantes que de claviers.</summary>
+    [Theory]
+    [InlineData("fr,us", null, """{"layout":"fr,us","variant":","}""", false)]
+    [InlineData("us", "bepo", """{"layout":"us"}""", true)]
+    [InlineData("xx", null, null, true)]
+    public void Installer_receives_a_keyboard_it_lists(string layout, string? variant, string? expected, bool isFixedAfter)
+    {
+        void Set(LinuxOptions o)
+        {
+            Account(o);
+            (o.Identity.KeyboardLayout, o.Identity.KeyboardVariant) = (layout, variant);
+        }
+
+        Assert.Equal(expected, Yaml(LinuxSamples.UbuntuServer(), Set)["keyboard"]?.ToJsonString());
+        Assert.Equal(isFixedAfter, Alone(LinuxSamples.UbuntuServer(), Set).Contains($"XKBLAYOUT=\\\"{layout}\\\"", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Encrypted_lvm_uses_the_layout_of_the_installer()
     {

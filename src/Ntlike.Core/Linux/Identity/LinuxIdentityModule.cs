@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Images;
@@ -101,6 +102,11 @@ public sealed partial class LinuxIdentityModule : LinuxModule
         }
 
         CheckText(context, identity.TimeZone, Root + ".timeZone", Zone(), "NTL-LSYS-105", "Fuseau horaire");
+        if (identity.TimeZone?.Trim() is { Length: > 0 } zone && Zone().IsMatch(zone) && !LinuxTimeZoneNames.IsKnown(zone))
+        {
+            context.Warn("NTL-LSYS-125", Root + ".timeZone", $"Fuseau horaire « {ShortText.Cut(zone, 40)} » inconnu : le poste resterait à l'heure UTC.");
+        }
+
         CheckTexts(context, identity.TimeServers, Root + ".timeServers", Server(), "NTL-LSYS-106", "Serveur de temps");
         CheckAccounts(context, identity);
         CheckGroups(context, identity);
@@ -202,7 +208,7 @@ public sealed partial class LinuxIdentityModule : LinuxModule
 
         if (identity.TimeZone is { Length: > 0 } zone)
         {
-            body.Add("ntl_identity_time_zone " + LinuxShell.Quote(zone));
+            body.Add("ntl_identity_time_zone " + Join(LinuxTimeZoneNames.NamesOf(zone)));
             lines.Add("Fuseau horaire : " + zone);
         }
 

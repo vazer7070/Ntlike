@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Install;
 using Ntlike.Tests.Shared;
 using static Ntlike.Core.Tests.Linux.Install.LinuxAnswerTexts;
@@ -57,6 +58,22 @@ public sealed class PreseedWriterTests
     [InlineData("ch", "fr", "ch(fr)")]
     [InlineData("xx", "yy", "xx(yy)")]
     public void Installer_keyboard_is_the_nearest_it_has(string layout, string variant, string expected) => Assert.Equal(expected, PreseedWriter.Keymap(layout, variant));
+
+    /// <summary>ubiquity ouvre une fenêtre pour deux claviers ou une variante absente de sa liste, sauf si la réponse est déjà donnée.</summary>
+    [Fact]
+    public void Unlisted_keyboard_is_kept_without_a_question()
+    {
+        void Set(LinuxOptions o) { Account(o); (o.Identity.KeyboardLayout, o.Identity.KeyboardOptions) = ("fr,us", "grp:alt_shift_toggle"); }
+        foreach (var text in new[] { Of(LinuxSamples.UbuntuLegacy(), Set), Of(LinuxSamples.Mint(), Set), Of(LinuxSamples.DebianInstaller(), Set) })
+        {
+            Assert.Contains("keyboard-configuration keyboard-configuration/layoutcode string fr,us\n", text, StringComparison.Ordinal);
+            foreach (var question in new[] { "unsupported_layout", "unsupported_config_layout", "unsupported_options", "unsupported_config_options" })
+            {
+                Assert.Contains($"d-i keyboard-configuration/{question} boolean true\n", text, StringComparison.Ordinal);
+                Assert.Contains($"keyboard-configuration keyboard-configuration/{question} boolean true\n", text, StringComparison.Ordinal);
+            }
+        }
+    }
 
     [Fact]
     public void Lvm_recipe_names_volumes_and_group()

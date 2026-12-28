@@ -184,15 +184,15 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         var root = new JsonObject { ["version"] = 1 };
         Interactive(root, answers);
         Text(root, "locale", identity.Language);
-        if (identity.KeyboardLayout is { Length: > 0 } layout)
+        if (LinuxKeyboardNames.ForInstaller(identity.KeyboardLayout ?? string.Empty, identity.KeyboardVariant) is { } known)
         {
-            var keyboard = new JsonObject { ["layout"] = layout };
-            Text(keyboard, "variant", identity.KeyboardVariant);
+            var keyboard = new JsonObject { ["layout"] = known.Layout };
+            Text(keyboard, "variant", known.Variant);
             Text(keyboard, "toggle", identity.KeyboardOptions?.Split(',').FirstOrDefault(o => o.StartsWith("grp:", StringComparison.Ordinal))?[4..]);
             root["keyboard"] = keyboard;
         }
 
-        Text(root, "timezone", identity.TimeZone);
+        Text(root, "timezone", Zone(answers));
         Account(root, answers);
         var source = new JsonObject();
         if (install.Variant is { Length: > 0 } variant)
@@ -251,6 +251,10 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         root["shutdown"] = install.End == LinuxInstallEnd.ShutDown ? "poweroff" : "reboot";
         return root;
     }
+
+    /// <summary>Fuseau que l'installeur a dans sa liste, ou null : l'étape « Nom, langue et heure » écrit toujours celui du preset.</summary>
+    private static string? Zone(LinuxAnswers answers) =>
+        answers.Options.Identity.TimeZone is { } zone && !string.IsNullOrWhiteSpace(zone) ? LinuxTimeZoneNames.ForSubiquity(zone, answers.Image) : null;
 
     private static void Interactive(JsonObject root, LinuxAnswers answers)
     {
@@ -446,6 +450,20 @@ public sealed class AutoinstallWriter : LinuxAnswerWriter
         if (AutoinstallStorage.BootDevice(answers) is { } device)
         {
             after.Add($"[ -d /sys/firmware/efi ] || curtin in-target -- grub-install {LinuxShell.Quote(device)}");
+        }
+
+        // Sans étape de NTLike, rien ne remettrait le fuseau et le clavier que l'installeur ne connaît pas.
+        if (answers is { IsAlone: true, Options.Identity.TimeZone: { Length: > 0 } zone } && Zone(answers) is null)
+        {
+            after.Add($"for z in {string.Join(' ', LinuxTimeZoneNames.NamesOf(zone).Select(LinuxShell.Quote))}; do [ -e \"/target/usr/share/zoneinfo/$z\" ] || continue; "
+                + "ln -sfn \"/usr/share/zoneinfo/$z\" /target/etc/localtime; echo \"$z\" >/target/etc/timezone; break; done");
+        }
+
+        var typed = answers.Options.Identity;
+        if (answers.IsAlone && typed.KeyboardLayout is { Length: > 0 } layout
+            && (LinuxKeyboardNames.ForInstaller(layout, typed.KeyboardVariant) is not { } known || known.Layout != layout || known.Variant.Trim(',') != (typed.KeyboardVariant ?? string.Empty).Trim(',')))
+        {
+            after.Add($"sed -i -e {LinuxShell.Quote($"s/^XKBLAYOUT=.*/XKBLAYOUT=\"{layout}\"/")} -e {LinuxShell.Quote($"s/^XKBVARIANT=.*/XKBVARIANT=\"{typed.KeyboardVariant}\"/")} /target/etc/default/keyboard");
         }
 
         after.AddRange(answers.Install.CommandsAfter);
