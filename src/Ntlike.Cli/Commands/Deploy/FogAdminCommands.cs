@@ -425,7 +425,7 @@ internal sealed class FogRegistrationSetCommand(IAnsiConsole console, ErrorConso
         public string? Mask { get; set; }
 
         [CommandOption("--next <N>")]
-        [Description("Prochain numéro.")]
+        [Description("Premier numéro d'un nouveau profil.")]
         public int? NextNumber { get; set; }
 
         [CommandOption("--image <IMAGE>")]
@@ -448,6 +448,8 @@ internal sealed class FogRegistrationSetCommand(IAnsiConsole console, ErrorConso
         [Description("Profil actif (oui ou non).")]
         public string? IsEnabled { get; set; }
 
+        internal bool ChangesMoreThanTheCounter => new[] { ProfileName, Mask, Image, Deploy, Menu, FirmwareKey, IsEnabled }.Any(v => v is not null);
+
         public override ValidationResult Validate() =>
             new[] { Deploy, Menu, FirmwareKey, IsEnabled }.FirstOrDefault(v => v is not null && YesNo(v) is null) is { } invalid
                 ? ValidationResult.Error($"« {invalid} » : répondez oui ou non.")
@@ -457,6 +459,11 @@ internal sealed class FogRegistrationSetCommand(IAnsiConsole console, ErrorConso
     protected override async Task<int> RunAsync(FogConnection connection, Settings settings, CancellationToken cancellationToken)
     {
         var client = connection.Client;
+        if (settings.Mask is not null && FogHostNames.RegistrationMaskError(settings.Mask) is { } problem)
+        {
+            Errors.WriteWarning(problem);
+        }
+
         var image = settings.Image is null ? null : await FogNames.ImageAsync(client, settings.Image, cancellationToken).ConfigureAwait(false);
         var existing = (await client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false))
             .FirstOrDefault(p => string.Equals(p.Slug, settings.Slug, StringComparison.OrdinalIgnoreCase));
@@ -475,13 +482,22 @@ internal sealed class FogRegistrationSetCommand(IAnsiConsole console, ErrorConso
         var saved = existing?.Id is { } id
             ? await client.UpdateAsync(FogClasses.RegistrationProfile, id, profile, cancellationToken).ConfigureAwait(false)
             : await client.CreateAsync(FogClasses.RegistrationProfile, profile, cancellationToken).ConfigureAwait(false);
+
+        // FOG ne prend le compteur qu'à la création du profil et rend celui qu'il a gardé.
+        var keptNumber = existing is not null && settings.NextNumber is { } asked && saved.NextNumber is { } next && next != asked ? saved.NextNumber : null;
         if (settings.Json)
         {
             Console.WriteJson(FogRegistrationJson.From(saved));
         }
-        else
+        else if (keptNumber is null || settings.ChangesMoreThanTheCounter)
         {
             Console.WriteMarkupLine($"[green]Profil « {settings.Slug} » {(existing is null ? "créé" : "modifié")}.[/]");
+        }
+
+        if (keptNumber is { } kept)
+        {
+            Errors.WriteWarning($"prochain numéro toujours à {kept} : celui d'un profil existant ne se change que dans la page web de FOG.");
+            return ExitCodes.CompletedWithErrors;
         }
 
         return ExitCodes.Success;

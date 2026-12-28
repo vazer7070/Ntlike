@@ -383,6 +383,44 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.False(body.RootElement.TryGetProperty("mask", out _));
     }
 
+    [Fact]
+    public void RegistrationMask_ThatFogIgnoresIsSaid()
+    {
+        _server.On("GET regprofile", """{"data":[]}""").On("POST regprofile", """{"id":6,"slug":"salle13"}""", HttpStatusCode.Created);
+
+        var split = Run("fog", "registration", "set", "salle13", "--mask", "PC-**-**");
+        var correct = Run("fog", "registration", "set", "salle13", "--mask", "PC-***");
+
+        Assert.Equal(ExitCodes.Success, split.ExitCode);
+        Assert.Contains("créé", split.Output, StringComparison.Ordinal);
+        Assert.Contains("un seul bloc d'étoiles", split.Errors, StringComparison.Ordinal);
+        Assert.Empty(correct.Errors);
+    }
+
+    [Fact]
+    public void RegistrationCounter_OfAStoredProfileIsNotSaidModified()
+    {
+        _server.On("GET regprofile", """{"data":[{"id":5,"slug":"salle12","mask":"S12-***","nextNumber":6}]}""")
+            .On("PUT regprofile/5", """{"id":5,"slug":"salle12","mask":"S12-***","nextNumber":6}""");
+
+        var alone = Run("fog", "registration", "set", "salle12", "--next", "40");
+        var together = Run("fog", "registration", "set", "salle12", "--next", "40", "--deploy", "non");
+        var json = Run("fog", "registration", "set", "salle12", "--next", "40", "--json");
+        var same = Run("fog", "registration", "set", "salle12", "--next", "6");
+
+        foreach (var result in new[] { alone, together, json })
+        {
+            Assert.Equal(ExitCodes.CompletedWithErrors, result.ExitCode);
+            Assert.Contains("6", result.Errors, StringComparison.Ordinal);
+            Assert.Contains("page web de FOG", result.Errors, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain("modifié", alone.Output, StringComparison.Ordinal);
+        Assert.Contains("modifié", together.Output, StringComparison.Ordinal);
+        Assert.Contains("\"nextNumber\": 6", json.Output, StringComparison.Ordinal);
+        Assert.Equal((ExitCodes.Success, string.Empty), (same.ExitCode, same.Errors));
+    }
+
     // ----- API libre -----
 
     [Fact]
