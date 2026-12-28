@@ -8,10 +8,13 @@ using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Registry;
+using Ntlike.App.ViewModels.Remove;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.Dependencies;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -50,11 +53,15 @@ public sealed partial class ServicesViewModel : PageViewModel
     private readonly RemovalCatalogs _removals;
     private readonly ServiceCatalog _catalog = ServiceCatalog.Default;
     private readonly LatestTask _reading = new();
+    private readonly LatestTask _linking = new();
     private readonly List<ServiceRow> _all = [];
     private readonly List<string> _added = [];
     private IReadOnlyList<ImageServiceInfo> _image = [];
     private IReadOnlyList<string> _bundled = [];
     private bool _isActive;
+    private RemovalOutcome _outcome;
+    private ImageDependencies _dependencies = ImageDependencies.Catalog;
+    private IReadOnlyList<ServiceRow> _subject = [];
 
     public ServicesViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, PresetSectionValidator validator, RemovalCatalogs removals)
         : base(session)
@@ -62,6 +69,8 @@ public sealed partial class ServicesViewModel : PageViewModel
         _dialogs = dialogs;
         _validator = validator;
         _removals = removals;
+        _outcome = new RemovalOutcome(Session.Preset, removals.Bundles);
+        Links = new DependencyPanelViewModel(RemoveToo, KeepCauses);
         ImageStatus = new ImageStatusViewModel(session, messenger);
         Patterns = new StringListEditorViewModel(() => Session.Preset.Services.Remove, OnPatternsChanged) { EmptyText = "Aucun motif" };
         session.PresetReplaced += (_, _) => Reload();
@@ -127,6 +136,12 @@ public sealed partial class ServicesViewModel : PageViewModel
     [ObservableProperty]
     private string? _error;
 
+    /// <summary>Liens du service choisi, et ce que son retrait empêche de fonctionner.</summary>
+    public DependencyPanelViewModel Links { get; }
+
+    /// <summary>Faux si le niveau de retrait exclut la suppression d'un service.</summary>
+    public bool AllowsRemoval => EffectiveRemovals.Allows(Session.Preset.Components.Level, RemovalList.Services);
+
     /// <summary>Motifs de <c>services.remove</c>.</summary>
     public StringListEditorViewModel Patterns { get; }
 
@@ -148,7 +163,7 @@ public sealed partial class ServicesViewModel : PageViewModel
     }
 
     /// <summary>Fin de la lecture de l'image en cours.</summary>
-    internal Task Reading => _reading.Completion;
+    internal Task Reading => Task.WhenAll(_reading.Completion, _linking.Completion);
 
     /// <summary>La validation et les ensembles dépendent d'autres pages : ils sont relus à l'affichage.</summary>
     public override Task OnActivatedAsync()
@@ -211,7 +226,7 @@ public sealed partial class ServicesViewModel : PageViewModel
     private void Disable() => ChangeModes(Selection, ServiceStartMode.Disabled);
 
     /// <summary>Supprime la sélection de l'image.</summary>
-    [RelayCommand(CanExecute = nameof(HasSelection))]
+    [RelayCommand(CanExecute = nameof(CanRemove))]
     private void Remove() => ChangeRemovals(Selection, true);
 
     /// <summary>Protège la sélection de tout motif et de tout ensemble.</summary>
@@ -252,6 +267,8 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     private bool HasSelection() => Selection.Count > 0;
 
+    private bool CanRemove() => HasSelection() && AllowsRemoval;
+
     private bool CanReset() => Selection.Any(r => r.IsChosen || r.IsKept);
 
     private List<ServiceChange> Changes => Session.Preset.Services.Changes;
@@ -264,6 +281,7 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     private void ChangeModes(IReadOnlyList<ServiceRow> rows, ServiceStartMode? mode)
     {
+        _subject = rows;
         if (mode == ServiceStartMode.Disabled && !Confirm(rows, "Les désactiver ?"))
         {
             return;
@@ -279,6 +297,7 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     private void ChangeRemovals(IReadOnlyList<ServiceRow> rows, bool remove)
     {
+        _subject = rows;
         if (remove && !Confirm(rows, "Les supprimer ?"))
         {
             return;
@@ -363,6 +382,7 @@ public sealed partial class ServicesViewModel : PageViewModel
         var dependents = _image.SelectMany(s => s.Dependencies.Select(d => (Required: d, s.Name)))
             .ToLookup(p => p.Required, p => p.Name, StringComparer.OrdinalIgnoreCase);
         _bundled = BundledNames();
+        _subject = [];
         var names = _image.Select(s => s.Name)
             .Concat(_catalog.Entries.Select(e => e.ServiceName))
             .Concat(Changes.Where(c => c is not null).Select(c => (c.Name ?? string.Empty).Trim()))
@@ -406,6 +426,9 @@ public sealed partial class ServicesViewModel : PageViewModel
         }
 
         var active = _removals.Active(Session.Preset);
+        _outcome = new RemovalOutcome(Session.Preset, _removals.Bundles);
+        OnPropertyChanged(nameof(AllowsRemoval));
+        RemoveCommand.NotifyCanExecuteChanged();
         var own = new RemovalRules(Session.Preset.Services.Remove, []);
         var all = new RemovalRules(Session.Preset.Services.Remove, RemovalCatalogs.PatternsOf(active, b => b.RemoveServices));
         foreach (var row in _all)
@@ -414,10 +437,13 @@ public sealed partial class ServicesViewModel : PageViewModel
 
             // Un ensemble ne touche ni un service que l'image n'a pas, ni un service dont le preset règle le démarrage.
             var isBundled = _image.Count == 0 || row.Image is not null;
-            row.Removal = RemovalListEditor.Evaluate(row.Target, isBundled && (row.Mode is null or ServiceStartMode.Disabled) ? all : own);
-            row.DisablingBundle = isBundled && row is { Mode: null, Removal.State: RemovalState.None }
+            row.Removal = _outcome.Apply(
+                RemovalListEditor.Evaluate(row.Target, isBundled && (row.Mode is null or ServiceStartMode.Disabled) ? all : own), row.Target, RemovalList.Services);
+            var disabling = isBundled && row is { Mode: null, Removal.State: RemovalState.None }
                 ? active.FirstOrDefault(b => b.DisableServices.Any(s => SameName(s, row.Name)))?.Name
                 : null;
+            row.KeptReason = disabling is null ? null : _outcome.KeptService(row.Name);
+            row.DisablingBundle = row.KeptReason is null ? disabling : null;
         }
 
         var warnings = ReadWarnings();
@@ -428,6 +454,7 @@ public sealed partial class ServicesViewModel : PageViewModel
         }
 
         Refilter();
+        RefreshLinks();
         ApplySuggestionsCommand.NotifyCanExecuteChanged();
         ResetCommand.NotifyCanExecuteChanged();
         AddServiceCommand.NotifyCanExecuteChanged();
@@ -445,6 +472,31 @@ public sealed partial class ServicesViewModel : PageViewModel
         var broken = _all.Where(r => names.Contains(r.Name) && !r.IsRemoved && (r.PlannedMode ?? r.CurrentMode) != ServiceStartMode.Disabled).Select(r => r.Name).ToList();
         return broken.Count == 0 ? null
             : $"Ne démarreront plus : {string.Join(", ", broken.Take(4))}" + (broken.Count > 4 ? $"… ({broken.Count})" : string.Empty);
+    }
+
+    partial void OnSelectionChanged(IReadOnlyList<ServiceRow> value)
+    {
+        _subject = value;
+        RefreshLinks();
+    }
+
+    private void RefreshLinks() =>
+        Links.Show(_dependencies.Graph, _subject.SelectMany(ItemsOf).Distinct().ToList(), _outcome, showsLinks: _subject.Count == 1);
+
+    private IReadOnlyList<DependencyItem> ItemsOf(ServiceRow row) => _dependencies.Graph.Find(DependencyKind.Service, row.Name.Trim());
+
+    private void RemoveToo(IReadOnlyList<DependencyItem> items)
+    {
+        if (DependencyEdits.Remove(Session.Preset, items, _outcome.IsRemoved))
+        {
+            AfterChange();
+        }
+    }
+
+    private void KeepCauses(IReadOnlyList<DependencyItem> causes)
+    {
+        DependencyEdits.Keep(Session.Preset, causes, p => new RemovalOutcome(p, _removals.Bundles).IsRemoved);
+        AfterChange();
     }
 
     private ILookup<string, string> ReadWarnings()
@@ -481,7 +533,8 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     private void Refilter()
     {
-        var terms = ChecklistViewModel.Fold(SearchText).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var linked = _dependencies.Graph.Search(SearchText)?.ToHashSet();
+        var terms = linked is null ? ChecklistViewModel.Fold(SearchText).Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
         var hasImage = _image.Count > 0;
         Rows.ReplaceAll(_all.Where(r =>
             (SelectedCategory is null or AllCategories || r.Category == SelectedCategory)
@@ -494,6 +547,7 @@ public sealed partial class ServicesViewModel : PageViewModel
                 ServiceFilter.Missing => hasImage && r.Image is null,
                 _ => true,
             }
+            && (linked is null || ItemsOf(r).Any(linked.Contains))
             && terms.All(t => r.SearchKey.Contains(t, StringComparison.Ordinal))).ToList());
         OnPropertyChanged(nameof(Summary));
     }
@@ -504,10 +558,16 @@ public sealed partial class ServicesViewModel : PageViewModel
         if (_isActive && Session.IsMounted)
         {
             _ = _reading.Start(ReadImageAsync);
+            _ = _linking.Start(LinkAsync);
             return;
         }
 
         StopReading();
+        if (!Session.IsMounted)
+        {
+            _dependencies = ImageDependencies.Catalog;
+        }
+
         if (_image.Count > 0)
         {
             _image = [];
@@ -541,9 +601,36 @@ public sealed partial class ServicesViewModel : PageViewModel
         }
     }
 
+    /// <summary>Liens entre les éléments de l'image : la liste n'attend pas leur lecture.</summary>
+    private async Task LinkAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var dependencies = await Session.Contents.GetDependenciesAsync(Session.Mounted!, cancellationToken: cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ReferenceEquals(dependencies, _dependencies))
+            {
+                return;
+            }
+
+            _dependencies = dependencies;
+            RefreshLinks();
+            if (DependencyGraph.ParseSearch(SearchText) is not null)
+            {
+                Refilter();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            // Les services sont lus à part : seuls les liens du catalogue restent montrés.
+            Error ??= $"Dépendances de l'image illisibles : {ex.Message}";
+        }
+    }
+
     private void StopReading()
     {
         _reading.Cancel();
+        _linking.Cancel();
         IsBusy = false;
     }
 

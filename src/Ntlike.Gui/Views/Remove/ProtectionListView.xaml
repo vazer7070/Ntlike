@@ -1,0 +1,78 @@
+<UserControl x:Class="Ntlike.Gui.Views.Remove.ProtectionListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <!-- Fonctions protégées (DataContext : ProtectionListViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="RemoveStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- Ce qu'il faut à une fonction (ProtectionRow). -->
+      <DataTemplate x:Key="DetailsTemplate">
+        <Border Background="{StaticResource SurfaceAltBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="68,8,12,8">
+          <ItemsControl ItemsSource="{Binding Contents}" Focusable="False" IsTabStop="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,0,0,4" Background="Transparent" ToolTip="{Binding Source}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Type}" Style="{StaticResource CaptionText}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Items}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Border>
+      </DataTemplate>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <DockPanel>
+    <TextBox DockPanel.Dock="Top" Margin="0,0,0,8" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher"
+             AutomationProperties.Name="Rechercher une fonction" />
+    <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Text="{Binding Summary}" Style="{StaticResource CaptionText}" />
+    <DataGrid x:Name="Functions" ItemsSource="{Binding Rows}" IsReadOnly="True" RowDetailsTemplate="{StaticResource DetailsTemplate}"
+              infra:GridCheckBoxes.KeepSelection="True" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Fonctions protégées">
+      <DataGrid.InputBindings>
+        <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />
+      </DataGrid.InputBindings>
+      <DataGrid.RowStyle>
+        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+          <Setter Property="DetailsVisibility" Value="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}" />
+        </Style>
+      </DataGrid.RowStyle>
+      <DataGrid.Columns>
+        <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" CanUserSort="False">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <CheckBox IsChecked="{Binding IsProtected}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="Fonction à garder" Width="2*" MinWidth="200" SortMemberPath="Name">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <DockPanel ToolTip="{Binding Description}" Background="Transparent">
+                <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding IsExpanded}" Style="{StaticResource ChevronToggle}" Margin="-4,0,4,0"
+                              AutomationProperties.Name="Détail" />
+                <TextBlock Text="{Binding Name}" Style="{StaticResource TrimmedCell}" />
+              </DockPanel>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Header="Catégorie" Width="130" Binding="{Binding Category, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+        <DataGridTextColumn Header="Effet" Width="3*" MinWidth="150" Binding="{Binding Effect, Mode=OneWay}">
+          <DataGridTextColumn.ElementStyle>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+              <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+              <Setter Property="ToolTip" Value="{Binding EffectDetail}" />
+            </Style>
+          </DataGridTextColumn.ElementStyle>
+        </DataGridTextColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

@@ -151,9 +151,10 @@ public sealed partial class FileExplorerViewModel : ObservableObject, IFileOwner
         var bundles = BundlePaths;
         Rows.ReplaceAll(_session.IsMounted ? Visible(string.Empty, 0) : []);
         var rules = new RemovalRules(own, bundles);
+        var outcome = new RemovalOutcome(_session.Preset, _catalogs.Bundles);
         foreach (var row in Rows)
         {
-            row.SetVerdict(PathRemovals.Evaluate(row.Path, rules));
+            row.SetVerdict(outcome.Apply(PathRemovals.Evaluate(row.Path, rules), row.Path));
         }
 
         var removed = rules.Removed.Count;
@@ -324,7 +325,7 @@ public sealed partial class FileExplorerViewModel : ObservableObject, IFileOwner
     void IFileOwner.Toggle(FileRow row)
     {
         var rows = Selection.Contains(row) ? Selection : [row];
-        if (row.State == RemovalState.Removed)
+        if (row.IsAsked)
         {
             Edit(rows, PathRemovals.Restore, removesCopies: false);
         }

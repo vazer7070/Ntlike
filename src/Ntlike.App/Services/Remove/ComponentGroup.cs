@@ -1,3 +1,4 @@
+using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Presets;
 
@@ -46,6 +47,17 @@ public static class ComponentGroups
             _ => throw new ArgumentOutOfRangeException(nameof(group), group, null),
         };
     }
+
+    /// <summary>Liste de retrait du type ; null pour un ensemble, qui en touche plusieurs.</summary>
+    public static RemovalList? RemovalListOf(ComponentGroup group) => group switch
+    {
+        ComponentGroup.Appx => RemovalList.Appx,
+        ComponentGroup.SystemApp => RemovalList.SystemApps,
+        ComponentGroup.Capability => RemovalList.Capabilities,
+        ComponentGroup.Feature => RemovalList.Features,
+        ComponentGroup.Package => RemovalList.Packages,
+        _ => null,
+    };
 
     /// <summary>Même liste dans un ensemble (aucune pour <see cref="ComponentGroup.Bundle"/>).</summary>
     public static IReadOnlyList<string> ListOf(RemovalBundle bundle, ComponentGroup group)

@@ -15,6 +15,9 @@ internal interface IComponentOwner
     void Toggle(BundlePart part);
 
     IReadOnlyList<BundlePart> DescribeBundle(RemovalBundle bundle);
+
+    /// <summary>« Conservé pour … » d'un élément d'un ensemble, ou null.</summary>
+    string? NoteOf(BundleLine line);
 }
 
 /// <summary>Élément de la page « Composants » : ensemble, application, capacité, fonctionnalité ou paquet.</summary>
@@ -83,6 +86,9 @@ public sealed partial class ComponentRow : ObservableObject
 
     public bool IsKept => State == RemovalState.Kept;
 
+    /// <summary>Vrai si le preset demande ce retrait, même quand une fonction protégée ou le niveau l'écarte.</summary>
+    internal bool IsAsked => _verdict.IsAsked;
+
     /// <summary>Case « Retirer » : indéterminée si une partie seulement est retirée. Une écriture inverse le choix.</summary>
     public bool? IsRemoved
     {
@@ -119,6 +125,13 @@ public sealed partial class ComponentRow : ObservableObject
         }
     }
 
+    /// <summary>Oublie le contenu établi d'un ensemble : le niveau en montre un autre.</summary>
+    internal void ResetParts()
+    {
+        _parts = null;
+        OnPropertyChanged(nameof(Parts));
+    }
+
     internal void RefreshParts()
     {
         foreach (var part in _parts ?? [])
@@ -129,6 +142,7 @@ public sealed partial class ComponentRow : ObservableObject
 
     internal static string? ChoiceText(RemovalVerdict verdict, RemovalTarget target) => verdict switch
     {
+        { Reason: { } reason } => reason,
         { State: RemovalState.Kept } => "Conservé",
         { State: RemovalState.None or RemovalState.Partial } => null,
         { Bundle: { } bundle } => bundle,
@@ -166,7 +180,14 @@ public sealed class BundlePart : ObservableObject
         }
     }
 
+    /// <summary>« Conservé pour … », ou null.</summary>
+    public string? Note => _owner.NoteOf(_line);
+
     internal void Toggle() => _line.SetKept(IsIncluded);
 
-    internal void Refresh() => OnPropertyChanged(nameof(IsIncluded));
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(IsIncluded));
+        OnPropertyChanged(nameof(Note));
+    }
 }

@@ -111,14 +111,20 @@ public sealed partial class ServiceRow : ObservableObject
     /// <summary>Mode écrit dans l'image, ou null (inchangé).</summary>
     public ServiceStartMode? PlannedMode => Mode ?? (DisablingBundle is null ? null : ServiceStartMode.Disabled);
 
+    /// <summary>Raison pour laquelle un ensemble ne désactive pas le service, ou null.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsKept), nameof(Choice))]
+    private string? _keptReason;
+
     /// <summary>« Conservé », ou l'ensemble qui décide du sort du service.</summary>
-    public string? Choice => IsKept ? "Conservé"
+    public string? Choice => (Removal.Reason ?? KeptReason) is { } reason ? reason
+        : IsKept ? "Conservé"
         : IsRemoved && Removal.Bundle is { } remover ? "Supprimé : " + remover
         : DisablingBundle is { } disabler ? "Désactivé : " + disabler
         : null;
 
-    /// <summary>Protégé par un motif <c>!</c>.</summary>
-    public bool IsKept => Removal.State == RemovalState.Kept;
+    /// <summary>Protégé par un motif <c>!</c> ou par une fonction protégée.</summary>
+    public bool IsKept => Removal.State == RemovalState.Kept || KeptReason is not null;
 
     public bool IsRemoved
     {
@@ -127,7 +133,8 @@ public sealed partial class ServiceRow : ObservableObject
         {
             if (value != IsRemoved)
             {
-                _changeRemoval(this, value);
+                // Demandé mais écarté par une fonction protégée ou par le niveau : la case annule la demande.
+                _changeRemoval(this, value && !Removal.IsAsked);
             }
         }
     }

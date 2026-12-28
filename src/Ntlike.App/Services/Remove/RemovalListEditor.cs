@@ -22,7 +22,12 @@ public enum RemovalState
 /// <summary>Sort d'un élément et motif (ou ensemble) qui en décide.</summary>
 /// <param name="Pattern">Motif du preset, sans <c>!</c> ; null si la décision vient d'un ensemble.</param>
 /// <param name="Bundle">Nom de l'ensemble, ou null.</param>
-public readonly record struct RemovalVerdict(RemovalState State, string? Pattern = null, string? Bundle = null);
+/// <param name="Reason">Pourquoi un retrait demandé n'est pas fait (<see cref="RemovalOutcome"/>), ou null.</param>
+public readonly record struct RemovalVerdict(RemovalState State, string? Pattern = null, string? Bundle = null, string? Reason = null)
+{
+    /// <summary>Vrai si le preset demande ce retrait, fait ou non.</summary>
+    public bool IsAsked => State == RemovalState.Removed || Reason is not null;
+}
 
 /// <summary>Plus petit élément reconnu par les motifs : un paquet, une tâche, une application.</summary>
 /// <param name="Name">Motif qui désigne cet élément seul.</param>

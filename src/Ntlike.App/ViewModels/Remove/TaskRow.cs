@@ -73,6 +73,10 @@ public sealed partial class TaskRow : ObservableObject
 
     public RemovalState Disabling => _disabling.State;
 
+    internal bool IsRemovalAsked => _removal.IsAsked;
+
+    internal bool IsDisablingAsked => _disabling.IsAsked;
+
     /// <summary>Case « Retirer » ; une écriture inverse le choix.</summary>
     public bool? IsRemoved
     {
@@ -98,7 +102,8 @@ public sealed partial class TaskRow : ObservableObject
     public bool IsKept => _removal.State == RemovalState.Kept || (_removal.State == RemovalState.None && _disabling.State == RemovalState.Kept);
 
     /// <summary>« Conservée », ou l'ensemble ou le motif qui décide du sort de la tâche.</summary>
-    public string? Choice => IsKept ? "Conservée"
+    public string? Choice => (_removal.Reason ?? _disabling.Reason) is { } reason ? reason.Replace("Conservé ", "Conservée ", StringComparison.Ordinal)
+        : IsKept ? "Conservée"
         : _removal.State != RemovalState.None ? ComponentRow.ChoiceText(_removal, Target) : ComponentRow.ChoiceText(_disabling, Target);
 
     internal bool MatchesSearch(IEnumerable<string> terms) => terms.All(t => _searchKey.Contains(t, StringComparison.Ordinal));

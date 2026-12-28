@@ -103,6 +103,8 @@ public sealed partial class FileRow : ObservableObject
 
     public bool IsKept => State == RemovalState.Kept;
 
+    internal bool IsAsked => _verdict.IsAsked;
+
     /// <summary>Case « Retirer » ; une écriture inverse le choix.</summary>
     public bool? IsRemoved
     {
@@ -123,6 +125,7 @@ public sealed partial class FileRow : ObservableObject
     public string? Choice => Info is null ? "Ajouté" : IsReplaced ? "Remplacé" : Copy is not null ? IsFolder ? "Complété" : "Conservé"
         : _verdict switch
         {
+            { Reason: { } reason } => reason,
             { State: RemovalState.Kept } => "Conservé",
             { State: RemovalState.None or RemovalState.Partial } => null,
             { Bundle: { } bundle } => bundle,

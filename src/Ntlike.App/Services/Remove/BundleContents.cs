@@ -7,7 +7,8 @@ namespace Ntlike.App.Services.Remove;
 
 /// <summary>Ligne du contenu d'un ensemble.</summary>
 /// <param name="List">Liste du preset où un motif <c>!</c> conserve l'élément ; null s'il ne se conserve pas séparément.</param>
-public sealed record BundleLine(string Type, string Text, Func<List<string>>? List)
+/// <param name="Removal">Liste de retrait dont l'élément fait partie, ou null.</param>
+public sealed record BundleLine(string Type, string Text, Func<List<string>>? List, RemovalList? Removal = null)
 {
     public bool IsKept => List?.Invoke().Any(IsOwnKeep) == true;
 
@@ -44,21 +45,21 @@ public static class BundleContents
         lines.AddRange(bundle.Requires.Select(id => new BundleLine("Ensemble", catalog.Find(id)?.Name ?? id, null)));
         foreach (var group in new[] { ComponentGroup.Appx, ComponentGroup.SystemApp, ComponentGroup.Capability, ComponentGroup.Feature, ComponentGroup.Package })
         {
-            Add(ComponentGroups.Label(group), ComponentGroups.ListOf(bundle, group), () => ComponentGroups.ListOf(preset(), group));
+            Add(ComponentGroups.Label(group), ComponentGroups.ListOf(bundle, group), ComponentGroups.RemovalListOf(group));
         }
 
-        Add("Fichier", bundle.RemovePaths, () => preset().Components.RemovePaths);
-        Add("Tâche", bundle.RemoveTasks, () => preset().Components.RemoveTasks);
-        Add("Tâche désactivée", bundle.DisableTasks, () => preset().Components.DisableTasks);
-        Add("Service", bundle.RemoveServices, () => preset().Services.Remove);
+        Add("Fichier", bundle.RemovePaths, RemovalList.Paths);
+        Add("Tâche", bundle.RemoveTasks, RemovalList.Tasks);
+        Add("Tâche désactivée", bundle.DisableTasks, RemovalList.DisabledTasks);
+        Add("Service", bundle.RemoveServices, RemovalList.Services);
         Add("Service désactivé", bundle.DisableServices, null);
         lines.AddRange(bundle.Registry.Select(o => new BundleLine("Registre", Describe(o), null)));
         return lines;
 
-        void Add(string type, IEnumerable<string> patterns, Func<List<string>>? list) =>
+        void Add(string type, IEnumerable<string> patterns, RemovalList? list) =>
             lines.AddRange(patterns.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => RemovalPatterns.IsKeep(p)
                 ? new BundleLine("Conservé", RemovalPatterns.Bare(p), null)
-                : new BundleLine(type, p.Trim(), list)));
+                : new BundleLine(type, p.Trim(), list is { } removal ? () => RemovalLists.Of(preset(), removal) : null, list)));
     }
 
     private static string Describe(RegistryOperation operation) =>

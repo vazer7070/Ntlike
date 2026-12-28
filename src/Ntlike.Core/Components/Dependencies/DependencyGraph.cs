@@ -18,6 +18,8 @@ public sealed class DependencyGraph
     private readonly Dictionary<(DependencyKind, string), DependencyItem> _items = [];
     private readonly List<DependencyLink> _links = [];
     private readonly HashSet<string> _known = new(StringComparer.Ordinal);
+    private readonly ILookup<(DependencyKind, string), DependencyItem> _byAlias;
+    private readonly ILookup<DependencyKind, DependencyItem> _patterns;
     private readonly ILookup<DependencyItem, DependencyLink> _needs;
     private readonly ILookup<DependencyItem, DependencyLink> _neededBy;
 
@@ -33,6 +35,8 @@ public sealed class DependencyGraph
         }
 
         AddCatalog(protections);
+        _byAlias = _items.Values.SelectMany(i => i.Aliases.Select(a => (Item: i, Alias: a))).ToLookup(p => (p.Item.Kind, Key(p.Alias)), p => p.Item);
+        _patterns = _items.Values.Where(i => i.Kind != DependencyKind.File && Wildcard.HasWildcards(i.Name)).ToLookup(i => i.Kind);
         _needs = _links.ToLookup(l => l.Item);
         _neededBy = _links.SelectMany(l => l.Needs.Select(n => (Item: n, Link: l))).ToLookup(p => p.Item, p => p.Link);
     }
@@ -60,14 +64,19 @@ public sealed class DependencyGraph
         var found = new List<DependencyItem>();
         foreach (var name in names.OfType<string>().Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (kind != DependencyKind.File && _items.TryGetValue((kind, Key(name)), out var exact))
+            if (kind == DependencyKind.File)
+            {
+                found.AddRange(_items.Values.Where(i => i.Kind == kind && (ProtectedPaths.IsInside(i.Name, name) || ProtectedPaths.IsInside(name, i.Name))));
+                continue;
+            }
+
+            if (_items.TryGetValue((kind, Key(name)), out var exact))
             {
                 found.Add(exact);
             }
 
-            found.AddRange(_items.Values.Where(i => i.Kind == kind && (kind == DependencyKind.File
-                ? ProtectedPaths.IsInside(i.Name, name) || ProtectedPaths.IsInside(name, i.Name)
-                : i.Aliases.Contains(name) || (Wildcard.HasWildcards(i.Name) && Wildcard.IsMatch(name, i.Name)))));
+            found.AddRange(_byAlias[(kind, Key(name))]);
+            found.AddRange(_patterns[kind].Where(i => Wildcard.IsMatch(name, i.Name)));
         }
 
         return found.Distinct().ToList();

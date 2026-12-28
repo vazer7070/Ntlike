@@ -27,6 +27,9 @@ public sealed class FakeImageInventory : IImageInventory
 
     public List<ImageDriverInfo> Drivers { get; } = new();
 
+    /// <summary>Liens entre les éléments ; les services sont ceux de <see cref="Services"/>.</summary>
+    public ImageDependencyFacts Dependencies { get; set; } = new();
+
     /// <summary>Appels reçus, sous la forme « Méthode racine argument ».</summary>
     public ConcurrentQueue<string> Calls { get; } = new();
 
@@ -97,6 +100,9 @@ public sealed class FakeImageInventory : IImageInventory
 
     public Task<IReadOnlyList<ImageDriverInfo>> GetDriversAsync(string imageRoot, CancellationToken cancellationToken = default) =>
         Run($"GetDrivers {imageRoot}", cancellationToken, () => (IReadOnlyList<ImageDriverInfo>)Drivers.ToList());
+
+    public Task<ImageDependencyFacts> ReadDependenciesAsync(string imageRoot, CancellationToken cancellationToken = default) =>
+        Run($"ReadDependencies {imageRoot}", cancellationToken, () => Dependencies with { Services = Services.ToList() });
 
     public Task<IReadOnlyList<ImageFileInfo>> ListFolderAsync(string imageRoot, string relativePath, CancellationToken cancellationToken = default) =>
         _others.TryGetValue(imageRoot, out var other) ? other.ListFolderAsync(imageRoot, relativePath, cancellationToken) : Run($"ListFolder {imageRoot} {relativePath}", cancellationToken, () =>

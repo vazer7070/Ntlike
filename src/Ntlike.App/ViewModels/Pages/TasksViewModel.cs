@@ -241,10 +241,10 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     }
 
     void ITaskOwner.ToggleRemoved(TaskRow row) =>
-        Edit(Selection.Contains(row) ? Selection : [row], row.Removal == RemovalState.Removed ? RemovalListEditor.Restore : RemovalListEditor.Remove, null);
+        Edit(Selection.Contains(row) ? Selection : [row], row.IsRemovalAsked ? RemovalListEditor.Restore : RemovalListEditor.Remove, null);
 
     void ITaskOwner.ToggleDisabled(TaskRow row) =>
-        Edit(Selection.Contains(row) ? Selection : [row], null, row.Disabling == RemovalState.Removed ? RemovalListEditor.Restore : RemovalListEditor.Remove);
+        Edit(Selection.Contains(row) ? Selection : [row], null, row.IsDisablingAsked ? RemovalListEditor.Restore : RemovalListEditor.Remove);
 
     void ITaskOwner.OnExpandedChanged()
     {
@@ -396,9 +396,12 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
         var components = Session.Preset.Components;
         var removal = new RemovalRules(components.RemoveTasks, RemovalCatalogs.PatternsOf(active, b => b.RemoveTasks));
         var disabling = new RemovalRules(components.DisableTasks, RemovalCatalogs.PatternsOf(active, b => b.DisableTasks));
+        var outcome = new RemovalOutcome(Session.Preset, _catalogs.Bundles);
         foreach (var row in _all)
         {
-            row.SetVerdicts(RemovalListEditor.Evaluate(row.Target, removal), RemovalListEditor.Evaluate(row.Target, disabling));
+            row.SetVerdicts(
+                outcome.Apply(RemovalListEditor.Evaluate(row.Target, removal), row.Target, RemovalList.Tasks),
+                outcome.Apply(RemovalListEditor.Evaluate(row.Target, disabling), row.Target, RemovalList.DisabledTasks));
         }
 
         var tasks = _all.Where(r => !r.IsFolder).ToList();

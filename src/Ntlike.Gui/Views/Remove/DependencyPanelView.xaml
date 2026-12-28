@@ -1,0 +1,32 @@
+<UserControl x:Class="Ntlike.Gui.Views.Remove.DependencyPanelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Liens de la ligne choisie (DataContext : DependencyPanelViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="RemoveStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="LinkLine" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="Margin" Value="0,4,0,0" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <DockPanel Margin="0,6,0,0" Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibility}}">
+      <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="14" Foreground="{StaticResource WarningBrush}"
+                 VerticalAlignment="Center" Margin="0,0,8,0" />
+      <Button DockPanel.Dock="Right" Content="Garder" Margin="8,0,0,0" Command="{Binding KeepCommand}" ToolTip="Annule le retrait qui en est la cause" />
+      <Button DockPanel.Dock="Right" Content="Les retirer aussi" Margin="8,0,0,0" Command="{Binding RemoveTooCommand}"
+              Visibility="{Binding CanRemoveToo, Converter={StaticResource BoolToVisibility}}" />
+      <TextBlock Text="{Binding Warning, Converter={StaticResource FrenchSpacing}}" ToolTip="{Binding WarningDetail}" VerticalAlignment="Center"
+                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+    </DockPanel>
+    <TextBlock Style="{StaticResource LinkLine}" Text="{Binding RequiredBy, StringFormat='Nécessaire à&#160;: {0}'}" ToolTip="{Binding RequiredByDetail}"
+               Visibility="{Binding RequiredBy, Converter={StaticResource NullToVisibility}}" />
+    <TextBlock Style="{StaticResource LinkLine}" Text="{Binding DependsOn, StringFormat='Dépend de&#160;: {0}'}" ToolTip="{Binding DependsOnDetail}"
+               Visibility="{Binding DependsOn, Converter={StaticResource NullToVisibility}}" />
+  </StackPanel>
+</UserControl>
