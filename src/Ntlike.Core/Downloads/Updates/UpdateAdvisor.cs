@@ -387,6 +387,9 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         return new[] { release }.Concat(shared.Where(b => b != release.Build).Select(b => WindowsReleases.Find(b, isServer: false)).OfType<WindowsRelease>());
     }
 
+    /// <summary>Version de base des mises à jour d'une version : la même pour toutes celles que les mêmes fichiers servent.</summary>
+    internal static WindowsRelease ServicedAs(WindowsRelease release) => Family(release).MinBy(r => r.Build)!;
+
     private static string Query(UpdateKind kind, WindowsRelease release, ImageArchitecture architecture, bool withVersion)
     {
         var system = release switch

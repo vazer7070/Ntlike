@@ -169,12 +169,14 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             return null;
         }
 
-        var groups = targets.GroupBy(t => (t.Release, t.Architecture)).ToList();
-        var first = groups[0].First();
-        if (groups.Count > 1 || targets.Count != editions.Count)
+        // Des versions servies par les mêmes mises à jour (24H2 et 25H2) ne font qu'un groupe ; la plus récente le nomme.
+        var target = targets.MaxBy(t => t.Release.Build)!;
+        var unknown = editions.Where(i => UpdateTarget.From(i) is null).ToList();
+        if (targets.DistinctBy(t => (UpdateAdvisor.ServicedAs(t.Release), t.Architecture)).Count() > 1
+            || unknown.Any(i => i.Architecture != target.Architecture && (i.Architecture != ImageArchitecture.Unknown || WindowsReleases.Find(i.Build, i.IsServer) is not null)))
         {
             issues.Add(new ValidationIssue(
-                IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions, "Les éditions sélectionnées ne partagent pas une version et une architecture Windows connues.")
+                IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions, "Éditions de versions ou d'architectures différentes : mises à jour en ligne non cherchées.")
             {
                 Path = EnabledPath,
                 Detail = "Construisez chaque groupe séparément. " + string.Join(", ", editions.Select(i =>
@@ -183,11 +185,23 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             return null;
         }
 
-        // L'édition la moins à jour décide.
-        return first with
+        if (unknown.Count > 0)
         {
-            Revision = groups[0].Any(t => t.Revision is null) ? null : groups[0].Min(t => t.Revision),
-            Date = groups[0].Any(t => t.Date is null) ? null : groups[0].Min(t => t.Date),
+            issues.Add(new ValidationIssue(
+                IssueSeverity.Warning,
+                UpdateIssueCodes.OnlineUnknownVersion,
+                Shorten($"Version de Windows inconnue, mises à jour de {target.Name} utilisées : {Join(unknown.Select(i => $"index {i.Index}"))}."))
+            {
+                Path = EnabledPath,
+                Detail = Join(unknown.Select(i => $"Index {i.Index} : build {i.Build?.ToString(CultureInfo.InvariantCulture) ?? "non lu"}")),
+            });
+        }
+
+        // L'édition la moins à jour décide.
+        return target with
+        {
+            Revision = targets.Any(t => t.Revision is null) ? null : targets.Min(t => t.Revision),
+            Date = targets.Any(t => t.Date is null) ? null : targets.Min(t => t.Date),
         };
     }
 

@@ -70,7 +70,8 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 ## Limites
 
 - Les anciens dossiers `KB…` ne sont pas supprimés.
-- Pour les mises à jour automatiques, sélectionner des index de même version et architecture. En cas de mélange, `NTL-UPD-027`
-  indique les index à séparer et aucune recherche partielle n'est lancée.
+- Une seule recherche par construction : les index doivent être servis par les mêmes mises à jour (24H2 et 25H2, Windows 10 2004 à 22H2 ; un serveur
+  est toujours à part), sur la même architecture. La révision et la date les plus anciennes décident. Sinon, `NTL-UPD-027` indique les index à
+  séparer et rien n'est cherché. Une édition de version inconnue reçoit les mises à jour des autres, avec un avertissement (`NTL-UPD-026`).
 - L'interface lit l'inventaire CBS de l'édition déjà montée. Seules les identités explicites `Package_for_KB…` installées sont reconnues.
   L'inventaire de Windows ne décrit ni le support Setup ni WinRE. La CLI et les plans n'ouvrent aucun nouveau montage pour cette recherche.

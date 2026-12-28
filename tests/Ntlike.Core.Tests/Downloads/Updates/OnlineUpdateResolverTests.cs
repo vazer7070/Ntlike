@@ -427,6 +427,52 @@ public sealed class OnlineUpdateResolverTests : IDisposable
     }
 
     [Theory]
+    [InlineData(26200, 26100)]
+    [InlineData(26100, 26200)]
+    public async Task VersionsServedByTheSameUpdates_ShareOneSearch(int first, int second)
+    {
+        var request = CreateRequest();
+        request.Indexes = [];
+        request.KnownImages[0].Build = first;
+        request.KnownImages[0].ServicePackBuild = 7462;
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Pro", Build = second, ServicePackBuild = 6584, Architecture = ImageArchitecture.Amd64 });
+
+        // La moins à jour décide : la cumulative manque encore à l'index 2.
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
+        Assert.Equal(5072033, Assert.Single(result.Updates).Kb);
+        Assert.DoesNotContain(result.Issues, i => i.Severity >= IssueSeverity.Warning);
+        Assert.Contains("Windows11-25H2-x64", result.Updates[0].Paths[0]);
+    }
+
+    [Theory]
+    [InlineData(26100, "Server", ImageArchitecture.Amd64)]
+    [InlineData(22631, "Client", ImageArchitecture.Amd64)]
+    [InlineData(99999, "Client", ImageArchitecture.Arm64)]
+    public async Task ReallyDifferentEditions_AreStillRefused(int build, string installation, ImageArchitecture architecture)
+    {
+        var request = CreateRequest();
+        request.Indexes = [];
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Autre", Build = build, InstallationType = installation, Architecture = architecture });
+        var result = await CreateResolver().ResolveAsync(CreatePreset(), request, OnlineUpdateMode.Search);
+        Assert.Equal((IssueSeverity.Error, UpdateIssueCodes.OnlineSeveralVersions), (Assert.Single(result.Issues).Severity, result.Issues[0].Code));
+        Assert.Empty(_site.Requests);
+    }
+
+    [Fact]
+    public async Task EditionOfUnknownVersion_IsAWarning_AndTheOthersAreServed()
+    {
+        var request = CreateRequest();
+        request.Indexes = [];
+        request.KnownImages.Add(new WimImageInfo { Index = 2, Name = "Insider", Build = 99999, Architecture = ImageArchitecture.Amd64 });
+        var result = await CreateResolver().ResolveAsync(CreatePreset(UpdateKind.Cumulative), request, OnlineUpdateMode.Search);
+        Assert.Equal(5072033, Assert.Single(result.Updates).Kb);
+        var issue = Assert.Single(result.Issues, i => i.Severity >= IssueSeverity.Warning);
+        Assert.Equal((IssueSeverity.Warning, UpdateIssueCodes.OnlineUnknownVersion), (issue.Severity, issue.Code));
+        Assert.Contains("index 2", issue.Message);
+        Assert.Contains("99999", issue.Detail);
+    }
+
+    [Theory]
     [InlineData(ImageArchitecture.Arm64)]
     [InlineData(ImageArchitecture.Unknown)]
     public async Task MixedArchitectures_NeverDownloadForTheFirstIndexOnly(ImageArchitecture other)
