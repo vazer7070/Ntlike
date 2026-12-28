@@ -60,7 +60,7 @@ Il faut Hyper-V sur l'ordinateur de construction et un commutateur externe reli�
 40 Go, 120 minutes au plus. `ntlike fog capture` relance la capture seule.
 
 En cas d’interruption, NTLike vérifie le nom, l’adresse MAC et la description de l’hôte de capture avant de le reprendre.
-Une MAC ambiguë, une autre tâche ou un nom déjà pris sans la bonne MAC bloque la reprise.
+Une MAC ambiguë, une autre tâche ou un nom déjà pris (capture d'un autre ordinateur, par exemple) bloque la capture, avant la construction.
 Vérifier la fiche dans FOG et le nom de la VM dans Hyper-V. Si l’identité de l’hôte a changé pendant la capture,
 NTLike le conserve et signale le contrôle à effectuer. Une image protégée dans FOG n'est pas remplacée.
 

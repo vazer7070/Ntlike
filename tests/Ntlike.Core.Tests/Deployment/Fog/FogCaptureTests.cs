@@ -93,6 +93,8 @@ public sealed class FogCaptureTests
 
     [Theory]
     [InlineData("Probe", "", "External", 0, "Commutateur : FOG")]
+    [InlineData("Probe", "", "External", 0, "MAC : 00155D")]
+    [InlineData("Probe", "Autre", "External", 1, "MAC : 00155D")]
     [InlineData("Probe", "Autre", "External", 1, "Commutateur virtuel « Autre » introuvable.")]
     [InlineData("Check", "", "External", 0, "Commutateur : FOG")]
     [InlineData("Check", "FOG", "Internal", 0, "AVERTISSEMENT : « FOG » n'est pas externe : la machine n'atteindra que ce qui est sur ce commutateur.")]
@@ -385,6 +387,26 @@ public sealed class FogCaptureTests
         Assert.Empty(((InMemoryFileSystem)context.Files).Files);
     }
 
+    /// <summary>L'adresse de la machine se calcule avant sa création : un hôte laissé par un autre ordinateur est signalé avant la construction.</summary>
+    [Theory]
+    [InlineData(false, false, "L'hôte FOG « NTLIKE-CAPTURE » existe déjà : changez le nom de la machine de capture.")]
+    [InlineData(true, true, "Une autre tâche est active sur « NTLIKE-CAPTURE ». La capture ne l’annule pas.")]
+    [InlineData(true, false, null)]
+    public async Task Check_reports_what_would_stop_the_capture_after_the_build(bool sameAddress, bool busy, string? expected)
+    {
+        var server = Server(
+            [4],
+            existingHost: sameAddress,
+            hosts: """{"data":[{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike"}]}""",
+            active: busy ? """{"data":[{"id":8,"hostID":5,"typeID":1,"name":"Déploiement - NTLIKE-CAPTURE 2026-12-28 09:00:00"}]}""" : null);
+        var context = new HostedContext(server);
+
+        await Action().CheckAsync(context, default);
+
+        Assert.Equal(expected is null ? [] : [expected], context.Problems);
+        Assert.All(server.Requests.Where(r => r.Method != HttpMethod.Get), r => Assert.Equal("[]", r.Body));
+    }
+
     [LiveFogFact]
     public async Task Real_server_accepts_the_capture_and_ends_clean()
     {
@@ -506,7 +528,7 @@ public sealed class FogCaptureTests
 
         public Func<Task>? OnStart { get; set; }
 
-        public ProcessResult Probe { get; init; } = FakeProcessRunner.Ok();
+        public ProcessResult Probe { get; init; } = FakeProcessRunner.Ok("Commutateur : ABCDEF012345\r\nMAC : " + Mac + "\r\n");
 
         public List<string> Problems { get; } = [];
 

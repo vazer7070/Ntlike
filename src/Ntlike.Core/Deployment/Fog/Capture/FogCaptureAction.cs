@@ -50,7 +50,7 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
     public override async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        await CheckHyperVAsync(context, cancellationToken).ConfigureAwait(false);
+        var mac = await CheckHyperVAsync(context, cancellationToken).ConfigureAwait(false);
         using var client = await ConnectAsync(context, cancellationToken).ConfigureAwait(false);
         await client.TestConnectionAsync(cancellationToken).ConfigureAwait(false);
         var image = await client.FindImageByNameAsync(ImageName, cancellationToken).ConfigureAwait(false);
@@ -59,8 +59,18 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             context.Fail(PublishFogImageAction.ProtectedImage(ImageName));
         }
 
-        var host = await client.FindHostByNameAsync(HostName, cancellationToken).ConfigureAwait(false);
-        if (host is not null && host.Description != HostDescription)
+        if (mac is not null)
+        {
+            try
+            {
+                await FindCaptureHostAsync(client, mac, cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException ex)
+            {
+                context.Fail(ex.Message);
+            }
+        }
+        else if (await client.FindHostByNameAsync(HostName, cancellationToken).ConfigureAwait(false) is { } host && host.Description != HostDescription)
         {
             context.Fail(HostNameTaken);
         }
@@ -140,11 +150,12 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
     }
 
     /// <summary>Lance le script de la machine sans rien créer ; un échec est retenu, le serveur est contrôlé quand même.</summary>
-    private async Task CheckHyperVAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    /// <returns>Adresse MAC qu'aura la machine ; null si le script ne l'a pas donnée.</returns>
+    private async Task<string?> CheckHyperVAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         if (Script is null)
         {
-            return;
+            return null;
         }
 
         var folder = WinPath.GetDirectoryName(ScriptPath)!;
@@ -159,10 +170,15 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             {
                 context.Fail(ScriptError(result));
             }
+
+            const string Prefix = "MAC : ";
+            var line = result.StandardOutput.Split('\n', StringSplitOptions.TrimEntries).FirstOrDefault(l => l.StartsWith(Prefix, StringComparison.Ordinal));
+            return FogMacAddress.TryNormalize(line?[Prefix.Length..], out var mac) ? mac : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             context.Fail("Hyper-V n'a pas pu être contrôlé : " + ex.Message);
+            return null;
         }
         finally
         {
