@@ -83,8 +83,9 @@ public sealed class ProtectedFunction : CatalogEntry
             : Of(list).Any(p => names.Any(n => Utilities.Wildcard.IsMatch(n, p)));
 
     /// <summary>Vrai si l'opération de registre d'un ensemble toucherait la fonction.</summary>
-    internal bool Needs(Core.Registry.RegistryOperation operation)
+    public bool Needs(Core.Registry.RegistryOperation operation)
     {
+        ArgumentNullException.ThrowIfNull(operation);
         foreach (var item in Registry)
         {
             var separator = item.IndexOf('|', StringComparison.Ordinal);

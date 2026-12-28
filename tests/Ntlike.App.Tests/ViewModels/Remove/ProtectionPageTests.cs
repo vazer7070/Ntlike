@@ -190,6 +190,44 @@ public class ProtectionPageTests
         Assert.Equal(3, page.AllRows.Single(r => r.IsBundle && r.Name == "Applis").Parts.Count);
     });
 
+    /// <summary>Un ensemble dont rien ne part n'est pas compté, ni la taille de ses fichiers.</summary>
+    [Fact]
+    public void Un_ensemble_laisse_en_place_n_est_pas_compte() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        image.Host.Get<RemovalCatalogs>().Bundles = new BundleCatalog(
+        [
+            new RemovalBundle { Id = "fichiers", Name = "Fichiers", RemovePaths = [@"Windows\Web", @"Windows\WinSxS\Backup"], DisableServices = ["Fax"] },
+            new RemovalBundle { Id = "maj", Name = "Mises à jour", RemoveServices = ["wuauserv"], RemoveTasks = [@"\Microsoft\Windows\WindowsUpdate\*"], Registry = [new() { Kind = RegistryOperationKind.SetValue, Key = @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", Name = "NoAutoUpdate", Data = "1" }] },
+        ]);
+        image.Inventory.AddFile(@"Windows\Web\a.jpg", 10).AddFile(@"Windows\WinSxS\Backup\b", 1000);
+        image.Session.Preset.Components.RemoveBundles.AddRange(["fichiers", "maj"]);
+        var page = await OpenAsync(image);
+        var files = page.AllRows.Single(r => r.IsBundle && r.Name == "Fichiers");
+        var updates = page.AllRows.Single(r => r.IsBundle && r.Name == "Mises à jour");
+        Assert.Equal((RemovalState.Removed, RemovalState.Removed, 1010L), (files.State, updates.State, page.RemovedSize));
+
+        page.Level = RemovalLevel.KeepUpdates;
+        Assert.Equal((RemovalState.Partial, 10L), (files.State, page.RemovedSize));
+        Assert.Equal((RemovalState.None, "Exclu : mises à jour conservées"), (updates.State, updates.Choice));
+        Assert.StartsWith("1 ensemble, ", page.Summary, StringComparison.Ordinal);
+        updates.IsExpanded = true;
+        Assert.All(updates.Parts, p => Assert.Equal("Exclu : mises à jour conservées", p.Note));
+
+        page.Level = RemovalLevel.Native;
+        Assert.Equal((RemovalState.None, "Exclu : natif"), (files.State, files.Choice));
+        Assert.Equal("0 élément retiré", page.Summary);
+        Assert.Null(page.RemovedSize);
+
+        page.Level = RemovalLevel.Unlimited;
+        page.Protections.Rows.Single(r => r.Id == "windows-update").IsProtected = true;
+        Assert.Equal((RemovalState.Kept, "Conservé pour Windows Update"), (updates.State, updates.Choice));
+
+        // La case annule la demande.
+        updates.IsRemoved = true;
+        Assert.Equal(["fichiers"], image.Session.Preset.Components.RemoveBundles);
+    });
+
     [Fact]
     public void Un_niveau_masque_ce_qu_il_exclut_et_compte_les_retraits_ecartes() => UiThread.Run(async () =>
     {

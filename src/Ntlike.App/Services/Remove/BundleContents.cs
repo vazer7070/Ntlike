@@ -10,6 +10,14 @@ namespace Ntlike.App.Services.Remove;
 /// <param name="Removal">Liste de retrait dont l'élément fait partie, ou null.</param>
 public sealed record BundleLine(string Type, string Text, Func<List<string>>? List, RemovalList? Removal = null)
 {
+    /// <summary>Valeur de registre, ou null.</summary>
+    public RegistryOperation? Value { get; init; }
+
+    /// <summary>Vrai pour ce que l'ensemble change lui-même : ni un autre ensemble, ni ce qu'il conserve.</summary>
+    public bool IsChange => Removal is not null || IsDisabledService || Value is not null;
+
+    public bool IsDisabledService { get; init; }
+
     /// <summary>Vrai pour un autre ensemble, retiré avec celui-ci.</summary>
     public bool IsBundle { get; init; }
 
@@ -55,8 +63,8 @@ public static class BundleContents
         Add("Tâche", bundle.RemoveTasks, RemovalList.Tasks);
         Add("Tâche désactivée", bundle.DisableTasks, RemovalList.DisabledTasks);
         Add("Service", bundle.RemoveServices, RemovalList.Services);
-        Add("Service désactivé", bundle.DisableServices, null);
-        lines.AddRange(bundle.Registry.Select(o => new BundleLine("Registre", Describe(o), null)));
+        lines.AddRange(bundle.DisableServices.Select(s => new BundleLine("Service désactivé", s.Trim(), null) { IsDisabledService = true }));
+        lines.AddRange(bundle.Registry.Select(o => new BundleLine("Registre", BundleExpansion.NameOf(o), null) { Value = o }));
         return lines;
 
         void Add(string type, IEnumerable<string> patterns, RemovalList? list) =>
@@ -64,9 +72,4 @@ public static class BundleContents
                 ? new BundleLine("Conservé", RemovalPatterns.Bare(p), null)
                 : new BundleLine(type, p.Trim(), list is { } removal ? () => RemovalLists.Of(preset(), removal) : null, list)));
     }
-
-    private static string Describe(RegistryOperation operation) =>
-        operation.Kind is RegistryOperationKind.DeleteKey or RegistryOperationKind.CreateKey
-            ? operation.Key
-            : $@"{operation.Key} : {(string.IsNullOrEmpty(operation.Name) ? "(par défaut)" : operation.Name)}";
 }

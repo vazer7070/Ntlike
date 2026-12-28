@@ -75,6 +75,15 @@ public static class BundleExpansion
         return (written, DistinctOperations(bundles).Where(o => !keys.Contains(Identity(o))).ToList());
     }
 
+    /// <summary>Nom d'une valeur de registre d'un ensemble, dans les messages et les pages.</summary>
+    public static string NameOf(RegistryOperation operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        return operation.Kind is RegistryOperationKind.DeleteKey or RegistryOperationKind.CreateKey
+            ? operation.Key
+            : $"{operation.Key} : {(string.IsNullOrEmpty(operation.Name) ? "(par défaut)" : operation.Name)}";
+    }
+
     /// <summary>
     /// Vrai si le niveau « Natif » laisse en place une partie de l'ensemble. À « Mises à jour conservées », seuls des paquets
     /// restent : ses fichiers et ses services partent, ses valeurs de registre avec eux.

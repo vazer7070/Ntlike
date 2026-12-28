@@ -17,8 +17,9 @@ public sealed record KeptRemoval(ProtectedFunction Function, RemovalList List, s
 
 /// <summary>Retrait que le niveau choisi laisse de côté.</summary>
 /// <param name="List">Liste, ou null pour une option (<paramref name="Name"/> est alors son nom en français) et une valeur de registre d'un ensemble.</param>
-/// <param name="Name">Motif du retrait.</param>
-public sealed record ExcludedRemoval(RemovalList? List, string Name);
+/// <param name="Name">Élément laissé en place, ou motif du retrait.</param>
+/// <param name="Removal">Motif du retrait, ou null pour une option ou une valeur de registre.</param>
+public sealed record ExcludedRemoval(RemovalList? List, string Name, string? Removal = null);
 
 /// <summary>
 /// Retraits réellement faits par un preset : ensembles remplacés par leur contenu, retraits au-delà du niveau choisi écartés,
@@ -147,7 +148,7 @@ public sealed class EffectiveRemovals
                 {
                     if (!string.IsNullOrWhiteSpace(patterns[i]) && !RemovalPatterns.IsKeep(patterns[i]))
                     {
-                        excluded.Add(new ExcludedRemoval(list, patterns[i].Trim()));
+                        excluded.Add(new ExcludedRemoval(list, patterns[i].Trim(), patterns[i].Trim()));
                         patterns[i] = string.Empty;
                     }
                 }
@@ -157,7 +158,7 @@ public sealed class EffectiveRemovals
 
             foreach (var function in levelFunctions)
             {
-                excluded.AddRange(Protect(patterns, list, function).Select(k => new ExcludedRemoval(list, k.Name)));
+                excluded.AddRange(Protect(patterns, list, function).Select(k => new ExcludedRemoval(list, k.Name, k.Removal)));
             }
 
             foreach (var function in functions)
@@ -168,7 +169,7 @@ public sealed class EffectiveRemovals
 
         if (bundles.Count > 0)
         {
-            excluded.AddRange(BundleExpansion.SplitRegistry(preset, new BundleCatalog(bundles), source).Excluded.Select(o => new ExcludedRemoval(null, NameOf(o))));
+            excluded.AddRange(BundleExpansion.SplitRegistry(preset, new BundleCatalog(bundles), source).Excluded.Select(o => new ExcludedRemoval(null, BundleExpansion.NameOf(o))));
             ExcludeServiceChanges(copy, level, levelFunctions, bundles, ownChanges, excluded);
         }
 
@@ -176,7 +177,7 @@ public sealed class EffectiveRemovals
         result.Disabled = ApplyServiceChanges(copy, functions, kept, ownChanges);
         result.Preset = copy;
         result.Kept = kept.DistinctBy(k => (k.Function.Id, k.List, k.Name.ToUpperInvariant())).ToList();
-        result.Excluded = excluded.Distinct().ToList();
+        result.Excluded = excluded.DistinctBy(e => (e.List, e.Name)).ToList();
         return result;
     }
 
@@ -292,13 +293,10 @@ public sealed class EffectiveRemovals
                 return false;
             }
 
-            excluded.Add(new ExcludedRemoval(RemovalList.Services, name));
+            excluded.Add(new ExcludedRemoval(RemovalList.Services, name, name));
             return true;
         });
     }
-
-    private static string NameOf(Registry.RegistryOperation operation) =>
-        operation.Name is null ? operation.Key : $"{operation.Key} : {(operation.Name.Length == 0 ? "(par défaut)" : operation.Name)}";
 
     /// <summary>Un service désactivé par un ensemble garde son mode de démarrage ; le choix de l'utilisateur est gardé et signalé.</summary>
     private static List<(ProtectedFunction Function, int Index, string Service)> ApplyServiceChanges(
