@@ -10,14 +10,19 @@ ntl_storage_disk() { set -- "$1" $NTL_DISKS; shift "$1"; echo "${1:-}"; }
 
 # ntl_storage_clear : disques vides, table GPT.
 ntl_storage_clear() {
-    local disk
+    local disk prefix part
     # Un ancien groupe LVM ou un RAID garderait le disque occupé. Vidé d'abord : un RAID refait à la même place montrerait encore son groupe LVM.
     vgchange -an >/dev/null 2>&1
     # shellcheck disable=SC2086
     lsblk -nrp -o NAME,TYPE $NTL_DISKS | awk '$2 ~ /^raid/ { print $1 }' | sort -u | while read -r disk; do wipefs -af "$disk" >/dev/null 2>&1; done
     mdadm --stop --scan >/dev/null 2>&1
     for disk in $NTL_DISKS; do
-        wipefs -af "$disk"?* >/dev/null 2>&1
+        # sda1 appartient à sda, mais sdaa est un autre disque. Même distinction pour nvme0n1p1 et nvme0n10.
+        case $disk in *[0-9]) prefix=${disk}p ;; *) prefix=$disk ;; esac
+        for part in "$prefix"[0-9]*; do
+            case ${part#"$prefix"} in *[!0-9]*) continue ;; esac
+            wipefs -af "$part" >/dev/null 2>&1
+        done
         wipefs -af "$disk" >/dev/null || ntl_storage_fail "Disque $disk occupé."
         sgdisk --zap-all "$disk" >/dev/null 2>&1
         sgdisk -o "$disk" >/dev/null || ntl_storage_fail "Table de partitions refusée par $disk."

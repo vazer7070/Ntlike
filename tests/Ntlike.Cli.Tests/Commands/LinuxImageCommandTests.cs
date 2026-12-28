@@ -159,6 +159,8 @@ public sealed class LinuxImageCommandTests : IDisposable
     [Fact]
     public void Paths_of_a_linux_preset_are_those_of_this_computer()
     {
+        // L'espace de travail par défaut est dans le profil réel de l'utilisateur du test.
+        _host.Host.IsWindows = OperatingSystem.IsWindows();
         Directory.CreateDirectory(_directory.File("sous"));
         File.WriteAllText(_directory.File("sous/police.ttf"), "x");
         var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
@@ -167,13 +169,15 @@ public sealed class LinuxImageCommandTests : IDisposable
         var result = _host.Run("plan", file, "--source", _iso);
         Assert.DoesNotContain("Introuvable", result.Output);
         Assert.Contains("Chemin relatif : sous/police.ttf", result.Output);
-        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.True(result.ExitCode == ExitCodes.Success, result.Output + result.Errors);
 
+        // Sur un hôte Linux, la destination Windows doit être refusée même si le test tourne sous Windows.
+        _host.Host.IsWindows = false;
         preset.Linux.Desktop.Fonts[0] = "sous/absente.ttf";
         preset.Linux.Output.Iso.Path = @"D:\Images\essai.iso";
         file = _directory.Save(preset);
         result = _host.Run("plan", file, "--source", _iso);
-        Assert.Contains("Introuvable : " + _directory.File("sous/absente.ttf"), result.Output);
+        Assert.Contains("Introuvable : " + _directory.File(Path.Combine("sous", "absente.ttf")), result.Output);
         Assert.Contains(@"Chemin de Windows, impossible sur cet ordinateur : D:\Images\essai.iso", result.Output);
 
         // Le script peut être lancé ailleurs : lui-même demande alors où mettre l'ISO.

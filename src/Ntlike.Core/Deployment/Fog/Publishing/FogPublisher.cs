@@ -70,6 +70,10 @@ public sealed partial class FogPublisher : IDisposable
     /// <summary>Nom de l'entrée de menu qui démarre l'inscription rapide.</summary>
     internal static string QuickRegistrationEntryName(FogRegistrationOptions registration) => "ntlike.reg." + registration.Slug.Trim();
 
+    /// <summary>Nom de l'entrée PXE créée pour le mode d'inscription du preset.</summary>
+    internal static string RegistrationEntryName(FogRegistrationOptions registration) =>
+        UsesProfile(registration) ? "fog.reg." + registration.Slug.Trim() : QuickRegistrationEntryName(registration);
+
     /// <summary>Un modèle numéroté passe par un profil d'inscription ; les autres, par l'inscription rapide de FOG.</summary>
     internal static bool UsesProfile(FogRegistrationOptions registration) => registration.NameMask.Contains('*', StringComparison.Ordinal);
 
@@ -181,7 +185,8 @@ public sealed partial class FogPublisher : IDisposable
             }
             else if (managedGroups.Count > 0 || Fog.Registration.Enabled)
             {
-                _imageId = (await Client.FindImageByNameAsync(_imageName!, cancellationToken).ConfigureAwait(false))?.Id;
+                var existing = await Client.FindImageByNameAsync(_imageName!, cancellationToken).ConfigureAwait(false);
+                _imageId = existing?.Id is > 0 ? existing.Id : null;
             }
 
             work.AddRange(packages.Select(p => (FogPublishKind.Snapin, p.Name, (Func<Draft, Task>)(d => SnapinAsync(d, p)))));
@@ -296,7 +301,6 @@ public sealed partial class FogPublisher : IDisposable
 
         private async Task ImageAsync(Draft draft)
         {
-            _imageExpected = true;
             var definition = owner._inputs.ImageDefinition(Preset);
             var existing = await Client.FindImageByNameAsync(definition.Name!, cancellationToken).ConfigureAwait(false);
             if (existing?.Id is not { } id)
@@ -313,15 +317,28 @@ public sealed partial class FogPublisher : IDisposable
                     throw new ArgumentException(string.Join(" ", errors));
                 }
 
-                if (apply)
+                if (!apply)
                 {
-                    draft.Id = _imageId = (await Client.CreateImageAsync(definition, cancellationToken).ConfigureAwait(false)).Id;
+                    _imageExpected = true;
+                    return;
                 }
 
+                var created = await Client.CreateImageAsync(definition, cancellationToken).ConfigureAwait(false);
+                if (created.Id is not > 0)
+                {
+                    throw new InvalidOperationException("FOG n'a pas renvoyé d'identifiant d'image valide.");
+                }
+
+                draft.Id = _imageId = created.Id;
                 return;
             }
 
-            draft.Id = _imageId = id;
+            if (id <= 0)
+            {
+                throw new InvalidOperationException("L'identifiant de l'image FOG est invalide.");
+            }
+
+            draft.Id = id;
 
             // Une valeur laissée au choix de NTLike ne sert qu'à la création : le serveur garde ses propres réglages.
             var groups = Fog.StorageGroupId is { } group && !await HasStorageGroupAsync(id, group).ConfigureAwait(false) ? new[] { group } : null;
@@ -383,6 +400,9 @@ public sealed partial class FogPublisher : IDisposable
                     await Client.JoinAsync(FogClasses.Image, [id], new JsonObject { ["storagegroups"] = new JsonArray(groups[0]) }, cancellationToken).ConfigureAwait(false);
                 }
             }
+
+            // Une mise à jour refusée ne doit pas fournir une ancienne image aux groupes ou à l'inscription.
+            _imageId = id;
         }
 
         private async Task<bool> HasStorageGroupAsync(int imageId, int storageGroupId)
@@ -663,7 +683,7 @@ public sealed partial class FogPublisher : IDisposable
             var hasImage = _imageId is not null || _imageExpected;
             if (!hasImage)
             {
-                draft.Warnings.Add($"L'image « {_imageName} » n'existe pas dans FOG : les hôtes du groupe gardent la leur.");
+                draft.Warnings.Add($"L'image « {_imageName} » est indisponible. Les hôtes du groupe gardent la leur.");
             }
 
             var ids = await Client.ListGroupHostIdsAsync(groupId, cancellationToken).ConfigureAwait(false);
@@ -820,6 +840,13 @@ public sealed partial class FogPublisher : IDisposable
 
         private async Task MenuAsync(Draft draft)
         {
+            // L'entrée d'une publication précédente peut encore exister malgré l'échec de l'inscription.
+            if (_items.Any(i => i.Kind == FogPublishKind.Registration && i.Outcome == FogPublishOutcome.Failed))
+            {
+                await Refuse(draft, "Réglages du menu PXE ignorés après l'échec de l'inscription.").ConfigureAwait(false);
+                return;
+            }
+
             var menu = Fog.Menu;
             if (menu.TimeoutSeconds is { } timeout)
             {
@@ -855,7 +882,10 @@ public sealed partial class FogPublisher : IDisposable
             {
                 var name = menu.DefaultEntry.Trim();
                 var entry = await Client.FindPxeMenuEntryAsync(name, cancellationToken).ConfigureAwait(false);
-                if (entry is null && (apply || !_items.Any(i => i.Kind == FogPublishKind.MenuEntry && i.Name == name)))
+                var planned = !apply && (_items.Any(i => i.Kind == FogPublishKind.MenuEntry && i.Name == name)
+                    || (Fog.Registration.Enabled && (Fog.Registration.AddMenuEntry || Fog.Registration.DefaultForUnknownHosts)
+                        && Same(name, RegistrationEntryName(Fog.Registration))));
+                if (entry is null && !planned)
                 {
                     draft.Warnings.Add($"L'entrée de menu « {name} » n'existe pas dans FOG.");
                     return;

@@ -225,7 +225,6 @@ public sealed partial class FogPublisher
             var name = string.IsNullOrWhiteSpace(options.Name) ? Preset.Name : options.Name.Trim();
             var mask = options.NameMask.Trim();
             CheckRegistration(draft);
-            await SwitchAsync(draft, "FOG_REGISTRATION_ENABLED", "inscription par le réseau", true).ConfigureAwait(false);
 
             var profiles = await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false);
             var existing = profiles.FirstOrDefault(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase));
@@ -294,12 +293,13 @@ public sealed partial class FogPublisher
 
             draft.Id = profileId;
             await ProfileGroupsAsync(draft, profileId).ConfigureAwait(false);
+            await SwitchAsync(draft, "FOG_REGISTRATION_ENABLED", "inscription par le réseau", true).ConfigureAwait(false);
 
             // L'entrée est créée et nommée par FOG.
             var menuId = apply && profileId is { } saved
                 ? (await Client.GetAsync<FogRegistrationProfile>(FogClasses.RegistrationProfile, saved, cancellationToken).ConfigureAwait(false))?.MenuId
                 : existing?.MenuId;
-            await DefaultEntryAsync(draft, "fog.reg." + slug, menuId).ConfigureAwait(false);
+            await DefaultEntryAsync(draft, RegistrationEntryName(options), menuId).ConfigureAwait(false);
         }
 
         private static bool? Flag(Draft draft, string label, bool? before, bool after) =>
@@ -342,11 +342,18 @@ public sealed partial class FogPublisher
         {
             var options = Fog.Registration;
             CheckRegistration(draft);
-            await SwitchAsync(draft, "FOG_REGISTRATION_ENABLED", "inscription par le réseau", true).ConfigureAwait(false);
-            await SwitchAsync(draft, "FOG_QUICKREG_AUTOPOP", "inscription sans question", true).ConfigureAwait(false);
-            await SettingAsync(draft, "FOG_QUICKREG_SYS_NAME", "modèle de nom", options.NameMask.Trim()).ConfigureAwait(false);
-            await SwitchAsync(draft, "FOG_QUICKREG_IMG_WHEN_REG", "déploiement immédiat", options.DeployImmediately).ConfigureAwait(false);
-            await SwitchAsync(draft, "FOG_QUICKREG_PROD_KEY_BIOS", "clé du firmware", options.UseFirmwareProductKey).ConfigureAwait(false);
+            var settings = await SettingsAsync().ConfigureAwait(false);
+            RequireSetting("FOG_QUICKREG_IMG_WHEN_REG");
+            if (options.DeployImmediately)
+            {
+                RequireSetting("FOG_QUICKREG_IMG_ID");
+            }
+            else
+            {
+                await SwitchAsync(draft, "FOG_QUICKREG_IMG_WHEN_REG", "déploiement immédiat", false).ConfigureAwait(false);
+            }
+
+            // FOG écrit chaque réglage séparément. Affecter l'image avant d'activer le déploiement.
             if (_imageId is { } image)
             {
                 await SettingAsync(draft, "FOG_QUICKREG_IMG_ID", "image", Text(image), string.Empty, _imageName).ConfigureAwait(false);
@@ -356,6 +363,8 @@ public sealed partial class FogPublisher
                 draft.Changes.Add(new FogPublishChange("image", null, _imageName));
             }
 
+            await SettingAsync(draft, "FOG_QUICKREG_SYS_NAME", "modèle de nom", options.NameMask.Trim()).ConfigureAwait(false);
+            await SwitchAsync(draft, "FOG_QUICKREG_PROD_KEY_BIOS", "clé du firmware", options.UseFirmwareProductKey).ConfigureAwait(false);
             var groups = Names(options.Groups);
             if (groups.Count > 1)
             {
@@ -374,7 +383,14 @@ public sealed partial class FogPublisher
                 }
             }
 
-            var name = QuickRegistrationEntryName(options);
+            if (options.DeployImmediately)
+            {
+                await SwitchAsync(draft, "FOG_QUICKREG_IMG_WHEN_REG", "déploiement immédiat", true).ConfigureAwait(false);
+            }
+
+            await SwitchAsync(draft, "FOG_QUICKREG_AUTOPOP", "inscription sans question", true).ConfigureAwait(false);
+            await SwitchAsync(draft, "FOG_REGISTRATION_ENABLED", "inscription par le réseau", true).ConfigureAwait(false);
+            var name = RegistrationEntryName(options);
             int? entryId;
             if (options.AddMenuEntry || options.DefaultForUnknownHosts)
             {
@@ -394,13 +410,26 @@ public sealed partial class FogPublisher
             }
 
             await DefaultEntryAsync(draft, name, entryId).ConfigureAwait(false);
+
+            void RequireSetting(string key)
+            {
+                if (!settings.TryGetValue(key, out var setting) || setting.Id is not > 0)
+                {
+                    throw new InvalidOperationException($"Inscription rapide refusée. Le réglage FOG {key} est indisponible.");
+                }
+            }
         }
 
         private void CheckRegistration(Draft draft)
         {
-            if (_imageId is null && (apply || !_imageExpected))
+            if (_imageId is null && !_imageExpected)
             {
-                draft.Warnings.Add($"L'image « {_imageName} » n'existe pas dans FOG : les postes inscrits n'en auront pas.");
+                if (Fog.Registration.DeployImmediately)
+                {
+                    throw new InvalidOperationException($"Inscription avec déploiement immédiat refusée. L'image « {_imageName} » est indisponible. Vérifiez sa publication dans FOG.");
+                }
+
+                draft.Warnings.Add($"L'image « {_imageName} » est indisponible. Une image précédemment affectée peut rester sélectionnée dans FOG.");
             }
 
             if (!string.IsNullOrWhiteSpace(Fog.Registration.ProductKey))

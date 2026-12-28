@@ -47,6 +47,18 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["FOG-217 plusieurs groupes"] = Warning("NTL-FOG-217", Registration + "groups", p => Register(p).Groups.AddRange(["Salle 1", "Salle 2"])),
         ["FOG-218 clé de produit"] = Warning("NTL-FOG-218", Registration + "productKey", p => Register(p).ProductKey = "VK7JG-NPHTM-C97JM-9MPGT-3V66T"),
         ["FOG-219 sans aucune touche"] = Warning("NTL-FOG-219", Registration + "defaultForUnknownHosts", p => Register(p).DefaultForUnknownHosts = true),
+        ["FOG-219 inscription rapide par le menu"] = Warning("NTL-FOG-219", Menu + "defaultEntry", p =>
+        {
+            Register(p).NameMask = "MAC";
+            PxeMenu(p).DefaultEntry = " NTLIKE.REG.NTLIKE ";
+        }),
+        ["FOG-219 profil par le menu"] = Warning("NTL-FOG-219", Menu + "defaultEntry", p =>
+        {
+            var registration = Register(p);
+            registration.NameMask = "PC-***";
+            registration.Slug = "salle";
+            PxeMenu(p).DefaultEntry = "fog.reg.salle";
+        }),
         ["FOG-220 durée du menu"] = Error("NTL-FOG-220", Menu + "timeoutSeconds", p => PxeMenu(p).TimeoutSeconds = -1),
         ["FOG-221 démarrage inconnu"] = Error("NTL-FOG-221", Menu + "efiExitType", p => PxeMenu(p).EfiExitType = "refind"),
         ["FOG-222 aucun menu"] = Warning("NTL-FOG-222", Menu + "noMenu", p =>

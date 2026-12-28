@@ -107,9 +107,14 @@ ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12"
 
 Le CSV exporté par FOG est accepté tel quel. FOG n'y met ni le mot de passe de jonction ni la clé de produit.
 
-**Inscription** : un poste inconnu qui démarre par le réseau s'inscrit et reçoit l'image. Son nom vient du numéro de série
-(`PC-{SYSSERIAL}`), d'un compteur (`S12-***`) ou de l'adresse MAC. **Démarrée par défaut par les postes inconnus** efface sans aucune question
-tout ordinateur inconnu qui démarre par le réseau.
+**Inscription** permet de nommer un poste inconnu d'après son numéro de série (`PC-{SYSSERIAL}`), un compteur (`S12-***`) ou son adresse MAC.
+Avec le déploiement immédiat, choisir cette inscription par défaut peut **effacer sans confirmation** tout poste inconnu qui démarre par le réseau.
+L'avertissement `NTL-FOG-219` couvre la case **Démarrée par défaut par les postes inconnus** et le choix de la même entrée dans **Menu PXE**.
+
+Si l'image demandée manque ou si FOG refuse sa publication, NTLike bloque l'inscription avec déploiement immédiat et ignore les réglages
+du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un avertissement sur l'ancienne affectation.
+FOG applique les écritures une à une. En cas d'échec, vérifier l'image et le menu actifs sur le serveur avant tout démarrage réseau.
+La publication ne désactive pas une configuration antérieure et ne vérifie pas le contenu du disque capturé.
 
 ## Tâches
 

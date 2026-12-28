@@ -31,9 +31,10 @@ public sealed partial class FogPublisher
             {
                 fail($"{item.Title} : {item.Error}");
             }
-            else if (item.Outcome == FogPublishOutcome.Skipped)
+
+            foreach (var warning in item.Warnings)
             {
-                item.Warnings.ToList().ForEach(w => warn($"{item.Title} : {w}"));
+                warn($"{item.Title} : {warning}");
             }
         }
 

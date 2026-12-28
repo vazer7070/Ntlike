@@ -306,7 +306,7 @@ public sealed class KickstartWriterTests
         {
             var start = text.IndexOf("%pre", StringComparison.Ordinal);
             var script = text[(text.IndexOf('\n', start) + 1)..text.IndexOf("\n%end", start, StringComparison.Ordinal)]
-                .Replace("/tmp/ntlike-storage.ks", folder.FullName + "/storage", StringComparison.Ordinal)
+                .Replace("/tmp/ntlike-storage.ks", "./storage", StringComparison.Ordinal)
                 .Replace("/sys/firmware/efi", firmware == "uefi" ? "/" : "/absent", StringComparison.Ordinal);
             var disks = """
                 lsblk() {
@@ -325,11 +325,25 @@ public sealed class KickstartWriterTests
                 blkid() { if [ "$1 $2" = '-L ESP' ]; then echo /dev/nvme0n1p1; else return 2; fi; }
 
                 """;
-            using var process = Process.Start(new ProcessStartInfo("bash") { ArgumentList = { "-c", (disks + script).ReplaceLineEndings("\n") }, RedirectStandardError = true, RedirectStandardOutput = true })!;
+            // Sous Windows, bash.exe du système lance WSL, qui peut n'avoir aucune distribution.
+            // Git pour Windows fournit Bash et les utilitaires Unix du script, notamment sort et sed.
+            var gitBash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe");
+            var bash = OperatingSystem.IsWindows() && File.Exists(gitBash) ? gitBash : "bash";
+            var tools = OperatingSystem.IsWindows() ? "export PATH=/usr/bin:/bin:$PATH\n" : string.Empty;
+            File.WriteAllText(Path.Combine(folder.FullName, "storage.sh"), (tools + disks + script).ReplaceLineEndings("\n"));
+            using var process = Process.Start(new ProcessStartInfo(bash)
+            {
+                ArgumentList = { "--noprofile", "--norc", "./storage.sh" },
+                WorkingDirectory = folder.FullName,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true,
+            })!;
+            var output = process.StandardOutput.ReadToEnd();
             var error = process.StandardError.ReadToEnd();
             process.WaitForExit();
-            Assert.Equal((0, string.Empty), (process.ExitCode, error));
-            return File.ReadAllText(folder.FullName + "/storage");
+            Assert.True(process.ExitCode == 0, $"{bash} ({process.ExitCode})\n{output}\n{error}");
+            Assert.Empty(error);
+            return File.ReadAllText(Path.Combine(folder.FullName, "storage"));
         }
         finally
         {

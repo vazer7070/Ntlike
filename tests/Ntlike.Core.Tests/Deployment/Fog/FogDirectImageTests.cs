@@ -401,6 +401,10 @@ public sealed class FogDirectImageTests : IDisposable
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(tools + "/df", (UnixFileMode)0x1ED);
+                // Le vrai sudo peut remplacer PATH et appeler le df de la machine. Garder les commandes
+                // de ce serveur simulé dans le dossier du test, sous le compte qui l'exécute.
+                File.WriteAllText(tools + "/sudo", "#!/bin/sh\n[ \"$1\" = -n ] || exit 1\nshift\nexec \"$@\"\n");
+                File.SetUnixFileMode(tools + "/sudo", (UnixFileMode)0x1ED);
             }
 
             return tools;
