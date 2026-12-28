@@ -44,12 +44,6 @@ public sealed partial class UnattendGenerator
             s.Request.ExtraWinPECommands ?? [],
             "contributions.winPECommands");
 
-        // La règle passe en dernier : elle installe Windows et redémarre.
-        if (s.SetupDisk is not null)
-        {
-            commands = [.. commands, .. SetupDiskScript.Commands.Select((c, i) => new NormalizedCommand(commands.Count + i + 1, c.CommandLine, c.Description, false, null))];
-        }
-
         var setup = s.Component(WindowsPEPass, "Microsoft-Windows-Setup");
         setup.Add(RunSynchronous(commands));
         if (s.DiskLayout is not null)
@@ -85,17 +79,60 @@ public sealed partial class UnattendGenerator
         }
 
         var edition = s.EditionSelection;
+        var name = edition is { Key: "/IMAGE/NAME" } named ? named.Value : null;
+        var hasIndex = edition is { Key: "/IMAGE/INDEX" };
+        var editionIds = EditionIds(s);
+        var asksEdition = !hasIndex && !SetupDiskScript.IsSafeName(name) && editionIds.Count == 0;
+        s.Issues.Info(
+            UnattendIssueCodes.DiskRuleScript,
+            "Un script choisit le disque et installe Windows ; dans le doute, l'installation de Windows le demande.",
+            "unattend.targetDisk",
+            detail: "Disque : " + TargetDiskText.Describe(options.TargetDisk, options.DiskId) + "."
+                + (asksEdition ? " Si l'image a plusieurs éditions, le poste demande laquelle." : string.Empty)
+                + " Motif du choix : C:\\Windows\\Logs\\NTLike\\deploy.log.");
+        if (TargetDiskText.WithoutStorage(options.TargetDisk) is { } storage)
+        {
+            s.Issues.Warn(UnattendIssueCodes.DiskRuleNeedsStorage, storage.Message, "unattend.targetDisk", detail: storage.Detail);
+        }
+
         var recovery = options.DiskLayout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
         var first = options.DiskLayout is DiskLayoutKind.UefiGpt or DiskLayoutKind.UefiGptWithRecovery ? options.EfiPartitionSizeMb : options.SystemPartitionSizeMb;
         return new SetupDiskSettings
         {
             Partitions = KitSettings.ForPartitions(options.DiskLayout, options.EfiPartitionSizeMb, options.RecoveryPartitionSizeMb, options.SystemPartitionSizeMb, options.DiskId, options.TargetDisk),
             RequiredGb = TargetDiskScript.RequiredGb(s.Request.TargetImage?.SizeBytes, first, recovery ? options.RecoveryPartitionSizeMb : 0),
-            ImageIndex = edition is { Key: "/IMAGE/INDEX" } index && int.TryParse(index.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null,
-            ImageName = edition is { Key: "/IMAGE/NAME" } name ? name.Value : null,
+            ImageIndex = hasIndex && int.TryParse(edition!.Value.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null,
+            ImageName = name,
+            EditionIds = editionIds,
             InputLocale = s.Locale.InputLocale,
             DriverPaths = driverPaths,
         };
+    }
+
+    /// <summary>Édition que l'installation de Windows déduirait de la clé, sinon celle de <c>ei.cfg</c>.</summary>
+    private static IReadOnlyList<string> EditionIds(GenerationState s)
+    {
+        var ids = ProductKeyCatalog.FindByKey(s.UserProductKey ?? s.SetupProductKey)?.EditionIds ?? [];
+        return ids.Count > 0 ? ids : s.Request.Media?.EditionConfig?.EditionId?.Trim() is { } id && SetupDiskScript.IsSafeId(id) ? [id] : [];
+    }
+
+    /// <summary>Commandes de la règle du disque, après celles du preset et des fragments : elles installent Windows et redémarrent.</summary>
+    private static void AddDiskRuleCommands(GenerationState s)
+    {
+        if (s.SetupDisk is null)
+        {
+            return;
+        }
+
+        var setup = s.Component(WindowsPEPass, "Microsoft-Windows-Setup");
+        var list = setup.Element(Ns + "RunSynchronous");
+        if (list is null)
+        {
+            setup.AddFirst(list = El("RunSynchronous"));
+        }
+
+        var last = list.Elements().Select(c => int.TryParse((string?)c.Element(Ns + "Order"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var order) ? order : 0).DefaultIfEmpty(0).Max();
+        list.Add(RunSynchronous([.. SetupDiskScript.Commands.Select((c, i) => new NormalizedCommand(last + i + 1, c.CommandLine, c.Description, false, null))])!.Elements());
     }
 
     private static void AddWdsWindowsPE(GenerationState s)
@@ -347,28 +384,11 @@ public sealed partial class UnattendGenerator
         : El("InstallTo", Int("DiskID", s.Options.DiskId), Int("PartitionID", s.DiskLayout.WindowsPartitionId));
 
     /// <summary>
-    /// Clé de la passe windowsPE : clé fournie ; sinon clé KMS publiée (GVLK) d'une édition serveur sélectionnée ;
-    /// sinon clé vide (<c>&lt;Key /&gt;</c>), qui évite la page de saisie de la clé.
+    /// Clé de la passe windowsPE : <see cref="GenerationState.MediaProductKey"/>, sinon clé vide (<c>&lt;Key /&gt;</c>), qui évite
+    /// la page de saisie de la clé.
     /// </summary>
-    private static XElement MediaProductKey(GenerationState s)
-    {
-        if (s.UserProductKey is { } key)
-        {
-            return El("ProductKey", Text("Key", key), Text("WillShowUI", "OnError"));
-        }
-
-        if (s.Options.AutoProductKey && s.EditionSelection is not null && s.IsServer
-            && ProductKeyCatalog.FindGvlk(s.EditionId, s.TargetBuild) is { } gvlk)
-        {
-            s.Issues.Info(
-                UnattendIssueCodes.GenericKeyInserted,
-                $"Clé KMS publique ajoutée pour {ShortText.Quote(gvlk.Name)} : activez par un serveur KMS ou avec votre clé.",
-                "unattend.productKey");
-            return El("ProductKey", Text("Key", gvlk.Key), Text("WillShowUI", "OnError"));
-        }
-
-        return El("ProductKey", El("Key"));
-    }
+    private static XElement MediaProductKey(GenerationState s) =>
+        s.MediaProductKey is { } key ? El("ProductKey", Text("Key", key), Text("WillShowUI", "OnError")) : El("ProductKey", El("Key"));
 
     private static XElement? OwnerElement(GenerationState s, string name) =>
         s.LimitedText(s.Options.RegisteredOwner, 256, "unattend.registeredOwner", "Le propriétaire enregistré") is { } owner

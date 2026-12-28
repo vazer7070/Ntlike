@@ -98,6 +98,17 @@ public sealed record FogTargetDisk(string KernelDevice, string Arguments, IReadO
     public string MergeArguments(string? current) => FogKernelArguments.Merge(current, Arguments, Managed);
 
     /// <summary>
+    /// La fiche d'un hôte porte une règle de disque : un argument de FOS qui le choisit, ou des numéros de série. Un chemin <c>/dev/…</c>
+    /// est le choix de l'opérateur.
+    /// </summary>
+    /// <param name="device">Disque principal de l'hôte.</param>
+    /// <param name="arguments">Arguments de l'hôte.</param>
+    /// <param name="given">Arguments que le preset donne lui-même : ils ne comptent pas.</param>
+    internal static bool IsOn(string? device, string? arguments, string? given) =>
+        device?.Trim() is { Length: > 0 } serials && !serials.StartsWith("/dev/", StringComparison.Ordinal)
+        || FogKernelArguments.HasAny(arguments, Managed.Where(m => !FogKernelArguments.HasAny(given, [m])));
+
+    /// <summary>
     /// Lit le choix d'un poste tel qu'il s'écrit dans un fichier CSV : « seul », « plus petit », « plus grand », un chemin
     /// <c>/dev/…</c> ou un ou plusieurs numéros de série. Null si rien n'est reconnu : un mot mal écrit deviendrait un numéro de série, et le
     /// poste refuserait de se déployer.

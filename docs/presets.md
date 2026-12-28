@@ -578,7 +578,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.publish.createImage`, `fog.publish.uploadSnapins`, `fog.publish.uploadWinPE` | `true`, `false`, `false` | Crée ou met à jour l'image, les snapins (fichiers compris), le WinPE du kit réseau et son entrée dans le menu PXE. Sans `createImage`, une image absente est quand même créée si la capture d'un Windows doit la remplir et qu'une inscription ou un groupe la demande. |
 | `fog.publish.activeDirectoryDefaults` | `false` | Écrit dans FOG les valeurs Active Directory de `domain`. |
 | `fog.publish.groups` | `[]` | Groupes créés s'ils manquent ; leurs hôtes reçoivent l'image et les snapins. |
-| `fog.publish.targetDisk` | `number` | Disque des hôtes de ces groupes, des postes importés d'un CSV et de ceux qui s'inscrivent avec l'extension : voir [Disque cible](#disque-cible). `number` laisse FOG choisir. |
+| `fog.publish.targetDisk` | `number` | Disque des hôtes de ces groupes, des postes importés d'un CSV et de ceux qui s'inscrivent avec l'extension : voir [Disque cible](#disque-cible). `number` ne change rien aux fiches : FOG choisit, sauf pour un hôte qui garde une règle publiée avant, ce qui est signalé. |
 | `fog.publish.groupKernelArguments` | — | Arguments du noyau de FOG donnés à ces groupes et à chacun de leurs hôtes : FOG n'applique pas au poste ceux de son groupe. Les autres arguments d'un hôte restent. |
 | `fog.publish.groupActiveDirectory` | `false` | Donne aux hôtes de ces groupes la jonction au domaine de `domain`, faite par le client FOG. |
 | `fog.publish.userName`, `fog.publish.password` | — | Compte de l'interface web de FOG, pour ce que l'API ne permet pas : envoyer un WinPE et donner des groupes à un profil d'inscription. |
@@ -667,7 +667,10 @@ La même règle, `targetDisk`, sert au fichier de réponses (`unattend`), au kit
   une taille ou un modèle illisible : NTLike demande au lieu de choisir.
 - **Fichier de réponses** : avec `number` seul, l'installation de Windows partitionne le disque `diskId`, comme avant. Avec une autre
   règle, un script du fichier de réponses choisit le disque, le partitionne et y applique l'image. S'il ne peut pas trancher, l'écran
-  de choix du disque s'ouvre et rien n'est effacé. Le client WDS ne sait pas lancer ce script : le disque s'y choisit sur le poste
+  de choix du disque s'ouvre et rien n'est effacé. L'édition vient de `editionIndex` ou `editionName`, sinon de la clé, puis de
+  `media.editionConfig` ; à défaut, le poste la demande. Les réglages d'installation d'un fragment windowsPE sont alors sans effet
+  (`NTL-UNATT-099`). Sans WinPE-StorageWMI, absent des supports Windows, un SSD SATA n'est pas reconnu et le numéro de série d'un NVMe
+  peut différer (`NTL-UNATT-098`). Le client WDS ne sait pas lancer ce script : le disque s'y choisit sur le poste
   (`NTL-UNATT-095`).
 - **FOG** : la règle est écrite dans la fiche de chaque hôte (`smallsize=1`, `largesize=1`, `diskselect=multi` ou disque principal) ;
   FOG ne lit pas ces réglages sur un groupe au démarrage. Ce qu'il ne sait pas appliquer est signalé (`NTL-FOG-071`).
@@ -1045,7 +1048,8 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
 - Sans `confirmBeforeWipe`, le disque que la règle désigne est effacé sans question. Si elle n'en désigne aucun avec certitude,
   si le disque est en lecture seule, hors ligne, membre d'un ensemble de disques ou trop petit pour l'image, le poste affiche ses
   disques, le motif, et l'opérateur tape le numéro du disque à effacer.
-- Lire les disques demande `WinPE-WMI`, `WinPE-Scripting` et, sans confirmation, `WinPE-StorageWMI`, que NTLike ajoute au WinPE de
+- Lire les disques demande `WinPE-WMI`, `WinPE-Scripting` et, sans confirmation ou pour reconnaître un SSD, un numéro de série ou des
+  partitions à garder, `WinPE-StorageWMI`, que NTLike ajoute au WinPE de
   l'ADK. Avec le boot.wim du support, le kit demande le disque sur le poste s'il ne peut pas lire ce qu'il lui faut
   (`NTL-NET-028`, `NTL-NET-029`).
 - `X:\NTLike\deploy.log`, copié dans `C:\Windows\Logs\NTLike` du poste, liste chaque disque vu (numéro, modèle, taille, bus, numéro

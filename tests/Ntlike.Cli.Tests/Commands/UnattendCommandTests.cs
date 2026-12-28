@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using Ntlike.Cli.Commands.AnswerFiles;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -180,6 +181,24 @@ public sealed class UnattendCommandTests : IDisposable
         Assert.Contains(UnattendPassword.Encode(PlaceholderSecretResolver.Placeholder, UnattendPasswordKind.AdministratorPassword), result.Output);
         Assert.DoesNotContain(UnattendPassword.Encode(TestPresets.AccountPassword), result.Output);
         Assert.Contains("inutilisable tel quel", result.Errors);
+    }
+
+    /// <summary>Avec une règle de disque, la clé de PID.txt entre dans le fichier de réponses : elle est masquée elle aussi.</summary>
+    [Fact]
+    public void NoSecrets_HidesTheKeyOfTheMedia()
+    {
+        const string Key = "ABCDE-FGHJK-MNPQR-TVWXY-23467";
+        var preset = TestPresets.WithSecrets();
+        preset.Unattend.ProductKey = null;
+        preset.Unattend.DiskLayout = DiskLayoutKind.UefiGpt;
+        preset.Unattend.TargetDisk = new() { Choice = TargetDiskChoice.Only };
+        preset.Media.SetupProductKey = Key;
+        var file = _directory.Save(preset);
+
+        Assert.Contains(Key, _host.Run("unattend", "generate", file).Output);
+        var hidden = _host.Run("unattend", "generate", file, "--no-secrets");
+        Assert.DoesNotContain(Key, hidden.All);
+        Assert.Contains(UnattendGenerateCommand.PlaceholderProductKey, hidden.Output);
     }
 
     [Fact]

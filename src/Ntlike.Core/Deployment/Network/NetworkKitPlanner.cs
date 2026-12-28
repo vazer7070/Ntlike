@@ -473,8 +473,8 @@ internal static partial class NetworkKitPlanner
             requested.Add(name);
         }
 
-        // Le script du disque demande WMI et VBScript ; le type SSD et les partitions, WinPE-StorageWMI, qui demande PowerShell.
-        var precise = !settings.ConfirmBeforeWipe || settings.Disk.Choice == TargetDiskChoice.NvmeThenSsd || settings.Disk.KeepOtherPartitions;
+        // Le script du disque demande WMI et VBScript ; le type SSD, le numéro de série d'un NVMe et les partitions, WinPE-StorageWMI, qui demande PowerShell.
+        var precise = !settings.ConfirmBeforeWipe || settings.Disk.KeepOtherPartitions || TargetDiskText.WithoutStorage(settings.Disk) is not null;
         if (precise || !settings.UsesDiskNumber)
         {
             foreach (var name in precise ? ["WinPE-StorageWMI"] : new[] { "WinPE-WMI", "WinPE-Scripting" })
@@ -556,14 +556,14 @@ internal static partial class NetworkKitPlanner
                 detail);
         }
 
-        if (kit.Source == KitBuildSource.MediaBootImage && (settings.Disk.Choice == TargetDiskChoice.NvmeThenSsd || settings.Disk.KeepOtherPartitions))
+        if (kit.Source == KitBuildSource.MediaBootImage && TargetDiskText.WithoutStorage(settings.Disk) is { } storage)
         {
             context.Report(
                 IssueSeverity.Warning,
                 NetworkKitIssueCodes.DiskRuleNeedsStorage,
-                "Sans WinPE-StorageWMI, ni SSD ni partition à garder ne sont reconnus : le disque sera demandé.",
+                storage.Message,
                 "Deployment.Network.TargetDisk",
-                detail);
+                storage.Detail is null ? detail : detail + " " + storage.Detail);
         }
     }
 

@@ -122,6 +122,8 @@ internal sealed record FakePartition(int Number, double SizeGb, string Gpt = Fak
     public int Mbr { get; init; }
 
     public bool Active { get; init; }
+
+    public string Offset => (Number * 1048576L).ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>Résultat de <c>disks.vbs</c>.</summary>
@@ -146,6 +148,7 @@ internal static class DiskScriptRunner
     /// <param name="uefi">Poste démarré en UEFI.</param>
     /// <param name="efiSizeMb">Partition EFI.</param>
     /// <param name="partitionScript">Script diskpart du partage.</param>
+    /// <param name="diskpart">Sans l'inventaire du stockage : diskpart décrit les partitions.</param>
     /// <param name="files">Fichiers présents.</param>
     public static DiskScriptResult Run(
         TargetDiskOptions options,
@@ -158,6 +161,7 @@ internal static class DiskScriptRunner
         bool uefi = true,
         int efiSizeMb = 300,
         string? partitionScript = null,
+        bool diskpart = true,
         params string[] files)
     {
         var folder = Directory.CreateTempSubdirectory("ntlike-disks-").FullName;
@@ -168,6 +172,9 @@ internal static class DiskScriptRunner
             var end = script.IndexOf("'#end", StringComparison.Ordinal);
             Assert.True(start > 0 && end > start);
             script = script[..start] + Fake(disks, storage, uefi, files).ReplaceLineEndings("\r\n") + script[end..];
+            Assert.Contains("cmd.exe /c diskpart.exe /s ", script, StringComparison.Ordinal);
+            script = script.Replace("cmd.exe /c diskpart.exe /s ", "cmd.exe /c " + WindowsPrograms.PathOf(folder) + "\\diskpart.cmd ", StringComparison.Ordinal);
+            WriteDiskpart(folder, diskpart ? disks : []);
             File.WriteAllText(Path.Combine(folder, "disks.vbs"), script, Encoding.Latin1);
             File.WriteAllText(Path.Combine(folder, "source.txt"), partitionScript ?? PartitionScript, Encoding.ASCII);
             var native = WindowsPrograms.PathOf(folder);
@@ -187,6 +194,43 @@ internal static class DiskScriptRunner
         }
     }
 
+    /// <summary>diskpart remplacé par un script qui rend la liste des partitions d'un disque, ou leur détail, comme le vrai le fait en français.</summary>
+    private static void WriteDiskpart(string folder, IReadOnlyList<FakeDisk> disks)
+    {
+        File.WriteAllText(
+            Path.Combine(folder, "diskpart.cmd"),
+            "@echo off\r\nfor /f \"usebackq tokens=1-3\" %%A in (\"%~1\") do if \"%%A %%B\"==\"select disk\" set NTL_D=%%C\r\nset NTL_K=list\r\nfind \"detail\" \"%~1\" >nul && set NTL_K=detail\r\n"
+                + "if not exist \"%~dp0%NTL_K%-%NTL_D%.out\" exit /b 1\r\ntype \"%~dp0%NTL_K%-%NTL_D%.out\"\r\nexit /b 0\r\n",
+            Encoding.ASCII);
+        const string Header = "\r\nMicrosoft DiskPart version 10.0.26100.1150\r\n\r\nCopyright (C) Microsoft Corporation.\r\nSur l'ordinateur : MININT-1A2B3C\r\n\r\nLe disque 0 est maintenant le disque s\u0082lectionn\u0082.\r\n\r\n";
+        foreach (var disk in disks)
+        {
+            var list = new StringBuilder(Header);
+            var detail = new StringBuilder(Header);
+            if (disk.Partitions.Count == 0)
+            {
+                list.Append("Il n'y a pas de partitions sur ce disque.\r\n");
+            }
+            else
+            {
+                list.Append("  N\u00f8 partition   Type              Taille   D\u0082calage\r\n  -------------  ----------------  -------  --------\r\n");
+            }
+
+            foreach (var p in disk.Partitions)
+            {
+                list.Append(CultureInfo.InvariantCulture, $"  Partition {p.Number}    Principale         {p.SizeGb:0} G octets  {p.Number} M octets\r\n");
+                detail.Append(CultureInfo.InvariantCulture, $"La partition {p.Number} est maintenant la partition s\u0082lectionn\u0082e.\r\n\r\nPartition {p.Number}\r\n");
+                detail.Append(disk.IsMbr
+                    ? $"Type  : {p.Mbr:X2}\r\nMasqu\u0082 : Non\r\nActif  : {(p.Active ? "Oui" : "Non")}\r\n"
+                    : $"Type    : {p.Gpt.Trim('{', '}')}\r\nMasqu\u0082  : Non\r\nRequis: Non\r\nAttrib  : 0000000000000000\r\n");
+                detail.Append(CultureInfo.InvariantCulture, $"D\u0082calage en octets : {p.Offset}\r\n\r\n  N\u00f8 volume   Ltr  Nom          Fs     Type        Taille   Statut     Info\r\n  ----------  ---  -----------  -----  ----------  -------  ---------  --------\r\n* Volume {p.Number}     {p.Letter ?? " "}   Donnees      NTFS   Partition    {p.SizeGb:0} G   Sain\r\n\r\n");
+            }
+
+            File.WriteAllText(Path.Combine(folder, $"list-{disk.Index}.out"), list.ToString(), Encoding.Latin1);
+            File.WriteAllText(Path.Combine(folder, $"detail-{disk.Index}.out"), detail.ToString(), Encoding.Latin1);
+        }
+    }
+
     private static string Fake(IReadOnlyList<FakeDisk> disks, bool storage, bool uefi, string[] files)
     {
         // Une seule variable par ligne : le VBScript de Wine s'arrête sur une liste.
@@ -196,7 +240,7 @@ internal static class DiskScriptRunner
             "Index", "Model", "Size", "SerialNumber", "BytesPerSector", "PNPDeviceID", "MediaType", "InterfaceType", "Number", "FriendlyName",
             "LogicalSectorSize", "NumberOfPartitions", "PartitionStyle", "BusType", "IsOffline", "IsReadOnly", "UniqueId", "DeviceId",
             "AdapterSerialNumber", "DiskIndex", "Type_", "DiskNumber", "PartitionNumber", "DriveLetter", "GptType", "MbrType", "IsActive",
-            "Antecedent", "Dependent",
+            "Antecedent", "Dependent", "StartingOffset", "BootPartition",
         ])
         {
             s.Append("  Public ").Append(property).Append('\n');
@@ -275,6 +319,10 @@ internal static class DiskScriptRunner
         {
             ["DiskIndex"] = d.Index,
             ["Type_"] = p.Type,
+            ["DeviceId"] = $"Disk #{d.Index}, Partition #{p.Number - 1}",
+            ["StartingOffset"] = p.Offset,
+            ["Size"] = ((long)(p.SizeGb * 1e9)).ToString(CultureInfo.InvariantCulture),
+            ["BootPartition"] = p.Active,
         })));
         Class("MSFT_Partition", disks.SelectMany(d => d.Partitions.Select(p => new Dictionary<string, object?>
         {

@@ -6,7 +6,8 @@
   2. Relève dans boot.wim (index 1 et 2) ce dont le script a besoin : cscript, VBScript, WMI et l'espace de noms Storage.
   3. Règle « le plus petit » : le disque 0, le plus grand, porte des données ; Windows doit être installé sur le disque 1, et le disque 0
      rester identique (partitions, volume et empreinte d'un fichier).
-  4. Règle « seulement s'il n'y en a qu'un » avec les deux mêmes disques : aucun ne doit changer.
+  4. Règle « seulement s'il n'y en a qu'un » avec les deux mêmes disques : aucun ne doit changer. Un troisième disque de 1 Go reçoit le
+     journal de WinPE : sans lui, des disques intacts ne prouveraient pas que la règle a été appliquée.
   Le fichier de réponses est sur un second DVD ; « Appuyez sur une touche » reçoit une frappe au clavier de la machine.
   À lancer en administrateur sur une machine d'essai avec Hyper-V et 40 Go libres. Durée : 25 à 45 minutes ; 5 avec -Quick (étapes 1 et 2).
 .EXAMPLE
@@ -40,7 +41,7 @@ if ($Image -match '^https://') {
 }
 
 # Fichier de réponses produit par NTLike pour une règle de disque.
-function New-AnswerFile([Parameter(Mandatory)] [string] $Label, [Parameter(Mandatory)] [hashtable] $Rule) {
+function New-AnswerFile([Parameter(Mandatory)] [string] $Label, [Parameter(Mandatory)] [hashtable] $Rule, [object[]] $Commands = @()) {
     $directory = Join-Path $WorkDirectory "reponses-$Label"
     New-Item -ItemType Directory -Force -Path $directory | Out-Null
     $password = @{ storage = 'environment'; data = 'NTLIKE_ESSAI_MOTDEPASSE' }
@@ -50,6 +51,7 @@ function New-AnswerFile([Parameter(Mandatory)] [string] $Label, [Parameter(Manda
         unattend = @{
             enabled = $true; uiLanguage = 'fr-FR'; inputLocale = '040c:0000040c'; systemLocale = 'fr-FR'; userLocale = 'fr-FR'; timeZone = 'Romance Standard Time'
             editionIndex = $Index; diskLayout = 'uefiGptWithRecovery'; wipeDisk = $true; targetDisk = $Rule; bypassHardwareRequirements = $true
+            winPECommands = $Commands
             computerNameMode = 'fixed'; computerName = 'ESSAI-DISQUES'
             localAccounts = @(@{ name = 'Testeur'; password = $password; isAdministrator = $true })
             autoLogon = @{ enabled = $true; username = 'Testeur'; password = $password; logonCount = 1 }
@@ -144,6 +146,32 @@ function New-Disks([Parameter(Mandatory)] [string] $Label) {
     [pscustomobject]@{ Large = $large; Small = $small; Before = (Get-Fingerprint $large); SmallBefore = (Get-Fingerprint $small) }
 }
 
+# Disque de 1 Go dont le script copie sur lui-même le journal de WinPE, jusqu'à la ligne qui dit que rien n'a été effacé.
+function New-ProofDisk {
+    $path = Join-Path $WorkDirectory 'preuve.vhdx'
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    New-VHD -Path $path -SizeBytes 1GB -Dynamic | Out-Null
+    Use-Disk $path -Write {
+        param($number)
+        Initialize-Disk -Number $number -PartitionStyle GPT
+        $volume = New-Partition -DiskNumber $number -UseMaximumSize | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'PREUVE'
+        $lines = '@echo off', ':copie', 'ping -n 4 127.0.0.1 >nul', 'copy /y X:\NTLike\deploy.log "%~dp0deploy.log" >nul 2>&1',
+            'find "Aucun disque n''a ete modifie" "%~dp0deploy.log" >nul 2>&1', 'if %ERRORLEVEL% NEQ 0 goto copie'
+        [IO.File]::WriteAllText($volume.Path + 'preuve.cmd', ($lines -join "`r`n") + "`r`n", [Text.Encoding]::ASCII)
+    }
+    $path
+}
+
+# Journal copié par WinPE ; vide si la machine n'a jamais lancé le script. L'arrêt brutal laisse un journal NTFS à rejouer : montage en écriture.
+function Get-ProofLog([Parameter(Mandatory)] [string] $Path) {
+    Use-Disk $Path -Write {
+        param($number)
+        $volume = Get-Partition -DiskNumber $number | Get-Volume | Where-Object FileSystemLabel -eq 'PREUVE'
+        $file = $volume.Path + 'deploy.log'
+        if ([IO.File]::Exists($file)) { [IO.File]::ReadAllText($file) } else { '' }
+    }
+}
+
 function Show-Screen([Parameter(Mandatory)] [string] $Label) {
     $file = Join-Path $screens "$Label.jpg"
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Get-VmScreen.ps1') -VMName $name -Path $file 2>&1 | Out-Null
@@ -155,7 +183,7 @@ function Show-Screen([Parameter(Mandatory)] [string] $Label) {
 }
 
 # Machine UEFI : disque 0 = le grand, disque 1 = le petit, support d'origine, puis le DVD du fichier de réponses.
-function Start-DiskMachine([Parameter(Mandatory)] $Disks, [Parameter(Mandatory)] [string] $Answer) {
+function Start-DiskMachine([Parameter(Mandatory)] $Disks, [Parameter(Mandatory)] [string] $Answer, [string] $Proof) {
     Remove-Machine
     $disc = Join-Path $WorkDirectory 'reponses.iso'
     if (Test-Path -LiteralPath $disc) { Remove-Item -LiteralPath $disc -Force }
@@ -165,6 +193,7 @@ function Start-DiskMachine([Parameter(Mandatory)] $Disks, [Parameter(Mandatory)]
     Add-VMHardDiskDrive -VMName $name -ControllerType SCSI -ControllerNumber 0 -ControllerLocation 1 -Path $Disks.Small
     Add-VMDvdDrive -VMName $name -ControllerNumber 0 -ControllerLocation 2 -Path $Image
     Add-VMDvdDrive -VMName $name -ControllerNumber 0 -ControllerLocation 3 -Path $disc
+    if ($Proof) { Add-VMHardDiskDrive -VMName $name -ControllerType SCSI -ControllerNumber 0 -ControllerLocation 4 -Path $Proof }
     Set-VM -Name $name -ProcessorCount ([Environment]::ProcessorCount) -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
     Set-VMFirmware -VMName $name -FirstBootDevice (Get-VMDvdDrive -VMName $name -ControllerNumber 0 -ControllerLocation 2) -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
     Start-TestMachine $name $memory
@@ -261,14 +290,18 @@ try {
         foreach ($path in $disks.Large, $disks.Small) { Remove-Item -LiteralPath $path -Force }
 
         Write-Section 'Règle « seulement s''il n''y en a qu''un » : rien ne doit être effacé'
-        $only = New-AnswerFile 'seul' @{ choice = 'only' }
+        $only = New-AnswerFile 'seul' @{ choice = 'only' } @(@{ commandLine = 'cmd.exe /c for %D in (C D E F G H I J) do if exist %D:\preuve.cmd start "" /min cmd.exe /c %D:\preuve.cmd'; description = 'Copie du journal' })
         $disks = New-Disks 'seul'
-        Start-DiskMachine $disks $only
+        $proof = New-ProofDisk
+        Start-DiskMachine $disks $only $proof
         for ($minute = 1; $minute -le $StopMinutes; $minute++) { Start-Sleep -Seconds 60; if ($minute % 2 -eq 0) { Show-Screen "seul-$minute" } }
         Remove-Machine
+        $log = Get-ProofLog $proof
+        $log | Write-Host
+        Confirm-That 'WinPE a appliqué la règle et l''a refusée' { if ($log -match 'Plusieurs disques conviennent' -and $log -match 'Aucun disque n''a ete modifie') { $true } else { 'journal absent ou sans le motif' } }
         Confirm-Equal 'Grand disque intact' $disks.Before (Get-Fingerprint $disks.Large)
         Confirm-Equal 'Petit disque intact' $disks.SmallBefore (Get-Fingerprint $disks.Small)
-        foreach ($path in $disks.Large, $disks.Small) { Remove-Item -LiteralPath $path -Force }
+        foreach ($path in $disks.Large, $disks.Small, $proof) { Remove-Item -LiteralPath $path -Force }
     }
 }
 catch { Add-Check 'Essai des disques' 'ECHEC' "$($_.Exception.Message) ($($_.InvocationInfo.ScriptLineNumber))" }

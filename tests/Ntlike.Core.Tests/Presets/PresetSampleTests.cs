@@ -340,6 +340,17 @@ public class PresetSampleTests
         public string? Resolve(SecretValue? secret, string purpose) => secret is null || secret.IsEmpty ? null : "s3cret-de-test";
     }
 
+    [Theory]
+    [MemberData(nameof(WindowsTemplateIds))]
+    public void Descriptions_name_the_disk_that_the_rule_erases(string id)
+    {
+        var preset = PresetTemplates.Load(id).Preset;
+        Assert.False(
+            preset.Description?.Contains("disque 0", StringComparison.OrdinalIgnoreCase) is true
+                && (preset.Deployment.Network.Enabled ? preset.Deployment.Network.TargetDisk : preset.Unattend.TargetDisk).Choice != TargetDiskChoice.Number,
+            preset.Description);
+    }
+
     /// <summary>Un nouveau preset ne vise plus le disque 0 ; un preset déjà enregistré garde son numéro.</summary>
     [Fact]
     public void New_presets_take_the_only_disk_and_existing_ones_keep_their_number()

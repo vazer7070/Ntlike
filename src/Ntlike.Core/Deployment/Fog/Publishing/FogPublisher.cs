@@ -806,7 +806,7 @@ public sealed partial class FogPublisher : IDisposable
             var disk = FogTargetDisk.From(Fog.Publish.TargetDisk);
             var arguments = Fog.Publish.GroupKernelArguments?.Trim() ?? string.Empty;
             var ids = await Client.ListGroupHostIdsAsync(groupId, cancellationToken).ConfigureAwait(false);
-            if (ids.Count == 0 || (!hasImage && !joinsDomain && disk is null && arguments.Length == 0))
+            if (ids.Count == 0)
             {
                 return;
             }
@@ -828,6 +828,12 @@ public sealed partial class FogPublisher : IDisposable
                         throw new InvalidOperationException($"FOG n'a pas confirmé l'image « {_imageName} » pour l'hôte n° {unchanged.Id}. Vérifiez le groupe avant de relancer.");
                     }
                 }
+            }
+
+            if (disk is null && hosts.Count(h => FogTargetDisk.IsOn(h.KernelDevice, h.KernelArgs, arguments)) is > 0 and var ruled)
+            {
+                // Rien ne dit si elle vient d'une publication passée ou d'un opérateur : elle n'est pas effacée.
+                draft.Warnings.Add($"Règle de disque gardée par {Count(ruled)} : retirez-la de leur fiche FOG pour laisser FOG choisir.");
             }
 
             if (disk is not null || arguments.Length > 0)

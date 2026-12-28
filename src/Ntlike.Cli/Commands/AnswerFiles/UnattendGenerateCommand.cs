@@ -128,6 +128,11 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
             unattend.ProductKey = PlaceholderProductKey;
         }
 
+        if (settings.NoSecrets && !string.IsNullOrWhiteSpace(prepared.Preset.Media.SetupProductKey))
+        {
+            prepared.Preset.Media.SetupProductKey = PlaceholderProductKey;
+        }
+
         var scenario = settings.Scenario is null
             ? unattend is { EmbedInImage: true, WriteToMedia: false } ? UnattendScenario.ImageEmbedded : UnattendScenario.MediaInstall
             : ParseScenario(settings.Scenario)!.Value;
@@ -200,6 +205,7 @@ internal sealed class UnattendGenerateCommand(IAnsiConsole console, ErrorConsole
             NetworkAdapters = preset.Additions.NetworkAdapters,
             InstallImageIndex = media?.FinalIndex,
             UseResolvedEdition = media is not null,
+            Media = preset.Media,
 
             // Jamais d'identifiants : le fichier du client WDS est lisible sans authentification (CVE-2026-0386).
             Wds = scenario != UnattendScenario.WdsClient ? null : new WdsClientSettings

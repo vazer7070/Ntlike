@@ -154,6 +154,7 @@ public static class UnattendPlanner
             OfflineDomainBlob = ReadBlob(context, out var blobReported),
             InstallImageIndex = selection.FinalIndex,
             UseResolvedEdition = true,
+            Media = context.MediaRoot is null ? null : context.Preset.Media,
             ExtraWinPECommands = contributions.WinPECommands.ToList(),
             ExtraSpecializeCommands = contributions.SpecializeCommands.ToList(),
             NetworkAdapters = context.Preset.Additions.NetworkAdapters,

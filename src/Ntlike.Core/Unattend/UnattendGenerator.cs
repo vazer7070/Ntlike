@@ -66,6 +66,12 @@ public sealed class UnattendRequest
     /// <summary>Contenu du blob djoin (base64) pour <c>Provisioning/AccountData</c>, déjà lu.</summary>
     public string? OfflineDomainBlob { get; init; }
 
+    /// <summary>
+    /// Édition et clé écrites sur le support (<c>ei.cfg</c>, <c>PID.txt</c>) : la règle du disque applique l'image à la place de
+    /// l'installation de Windows, qui les lit.
+    /// </summary>
+    public MediaOptions? Media { get; init; }
+
     /// <summary>Paramètres WDS du scénario <see cref="UnattendScenario.WdsClient"/>.</summary>
     public WdsClientSettings? Wds { get; init; }
 
@@ -158,6 +164,7 @@ public sealed partial class UnattendGenerator
         }
 
         AddFragments(state);
+        AddDiskRuleCommands(state);
         return state.Build();
     }
 }

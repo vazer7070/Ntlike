@@ -325,6 +325,44 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Equal("acpi=off", _server.Named("host", "PC-2")["kernelArgs"]!.ToString());
     }
 
+    /// <summary>Revenir au disque choisi par FOG n'efface pas la règle déjà publiée sur les hôtes : la publication le dit.</summary>
+    [Fact]
+    public async Task GroupHosts_ThatKeepAnOldDiskRule_AreAnnounced()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Publish.Groups.Add("Salle 1");
+        var image = _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        var group = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        foreach (var name in new[] { "PC-1", "PC-2", "PC-3" })
+        {
+            _server.AddHost(name, group);
+            _server.Named("host", name)["imageID"] = image;
+        }
+
+        _server.Named("host", "PC-3")["kernelDevice"] = "/dev/sda";
+        Fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Smallest };
+        Assert.Equal(Updated, Assert.Single((await PublishAsync()).Items).Outcome);
+
+        Fog.Publish.TargetDisk = new();
+        foreach (var item in new[] { Assert.Single((await PreviewAsync()).Items), Assert.Single((await PublishAsync()).Items) })
+        {
+            Assert.Equal("Règle de disque gardée par 2 hôtes : retirez-la de leur fiche FOG pour laisser FOG choisir.", Assert.Single(item.Warnings));
+            Assert.Empty(item.Changes);
+        }
+
+        Assert.Equal(["smallsize=1", "smallsize=1"], _server.All("host").Take(2).Select(h => h["kernelArgs"]?.ToString()));
+
+        // La même règle demandée par les arguments du preset est voulue.
+        Fog.Publish.GroupKernelArguments = "smallsize=1";
+        Assert.Empty(Assert.Single((await PreviewAsync()).Items).Warnings);
+        Fog.Publish.GroupKernelArguments = null;
+        _server.Named("host", "PC-1")["kernelArgs"] = "acpi=off";
+        _server.Named("host", "PC-2")["kernelArgs"] = null;
+        Assert.Empty(Assert.Single((await PublishAsync()).Items).Warnings);
+        _server.Named("host", "PC-2")["kernelDevice"] = "S64D,ZN1";
+        Assert.Contains("par 1 hôte :", Assert.Single(Assert.Single((await PublishAsync()).Items).Warnings), StringComparison.Ordinal);
+    }
+
     /// <summary>Les arguments donnés au groupe n'atteignent pas ses postes : ils sont écrits sur chacun, sans toucher aux siens.</summary>
     [Fact]
     public async Task GroupHosts_GetTheKernelArgumentsOfTheGroup()
