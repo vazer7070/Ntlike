@@ -354,7 +354,7 @@ celui qui n'est pas un objet.
 
 | Besoin | Membres |
 |---|---|
-| Tâches, maintenant ou planifiées | `LaunchTaskAsync(FogTaskTarget, FogTaskOptions, FogTaskSchedule?)`, `CancelTasksAsync`, `ListScheduledTasksAsync`, `CancelScheduledTaskAsync` ; cron à l'heure du serveur FOG |
+| Tâches, maintenant ou planifiées | `LaunchTaskAsync(FogTaskTarget, FogTaskOptions, FogTaskSchedule?)`, `CancelTasksAsync`, `ListScheduledTasksAsync`, `CancelScheduledTaskAsync` ; cron à l'heure du serveur FOG ; l'image choisie pour un hôte est d'abord écrite sur sa fiche, puis relue sur la tâche |
 | Suivi | `ListActiveTasksAsync`, `ListMulticastSessionsAsync`, `ListTaskHistoryAsync`, `ListHistoryAsync` |
 | Groupes | `CreateGroupAsync`, `UpdateGroupAsync`, `DeleteGroupAsync`, `ListGroupHostIdsAsync`, `AddHostsToGroupAsync`, `RemoveHostsFromGroupAsync`, `AddSnapinsToGroupAsync` |
 | Snapins et réglages | `UpdateSnapinAsync`, `UploadSnapinFileAsync`, `DeleteSnapinAsync`, `ListSettingsAsync`, `UpdateSettingAsync` |

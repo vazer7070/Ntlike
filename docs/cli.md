@@ -1261,7 +1261,7 @@ un avertissement nomme les colonnes et les objets qui ne le sont pas. Code 3 si 
 | `--column <CHAMP=COLONNE>` | Titre ou rang de la colonne d'un champ (nom, mac, description, image, groupes, snapins, domaine, ou) ; répétable. |
 | `--group <GROUPE>` | Groupe ajouté à tous les hôtes, créé s'il manque ; répétable. |
 | `--image <IMAGE>` | Image des lignes qui n'en nomment pas (nom ou numéro). |
-| `--mac-prefix <PRÉFIXE>` | Impose un nom composé de 1 à 3 lettres puis des 12 chiffres hexadécimaux de la MAC unique. |
+| `--mac-prefix <PRÉFIXE>` | Impose un nom composé de 1 à 3 lettres, chiffres ou tirets, puis des 12 chiffres hexadécimaux de la première MAC. |
 | `--update` | Met à jour les hôtes déjà enregistrés. |
 | `--what-if` | Contrôle les lignes, sans rien écrire. |
 | `-y`, `--yes` | Sans confirmation. |
@@ -1273,11 +1273,14 @@ ntlike fog hosts import postes.csv --preset poste.ntlike.json --group "Salle 12"
 ntlike fog hosts import postes.csv --preset poste.ntlike.json --column "nom=Poste" --column mac=2 --yes
 ```
 
-Avec `--mac-prefix UC`, une ligne avec la seule MAC `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`.
-Le nom du CSV, s’il est renseigné, doit correspondre. Les MAC partagées entre plusieurs lignes et les identités
-en conflit dans FOG sont refusées, même avec `--update`. Les autres lignes restent importables.
+Avec `--mac-prefix UC`, la MAC `A4:BB:CC:01:02:03` donne `UCA4BBCC010203`. Le préfixe contient au moins une lettre et ne commence pas par un tiret.
+Quand la ligne a plusieurs adresses, la première donne le nom et devient la principale ; les autres sont des adresses supplémentaires.
+Avec `--update`, l'hôte dont c'est l'adresse principale est renommé si le nouveau nom est libre ; sans `--update`, il reste tel quel.
+Le nom du CSV, s’il est renseigné, doit correspondre. Sont refusés, même avec `--update` : une MAC partagée entre plusieurs lignes, un nom pris par
+un autre hôte, une première adresse secondaire, ignorée ou en attente d'approbation. Les autres lignes restent importables.
 
-JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id` et `problem`.
+JSON : `line`, `action` (`create`, `update`, `skip`, `invalid`), `name`, `macs`, `image`, `groups`, `id`, `existingName` (nom actuel, s'il diffère) et
+`problem`.
 
 ### `ntlike fog hosts create`
 
@@ -1369,7 +1372,7 @@ Le disque de l'hôte **remplace** le contenu de son image au prochain démarrage
 |---|---|
 | `--at <DATE>` | Planifie la tâche (ex. "2026-12-24 22:00", heure de cet ordinateur). |
 | `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
-| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--image <IMAGE>` | Image à employer au lieu de celle de l'hôte (nom ou numéro) ; un hôte visé seul garde ensuite cette image. |
 | `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
 | `-n`, `--name <NOM>` | Nom de la tâche. |
 | `--no-wol` | N'allume pas le poste par le réseau. |
@@ -1391,7 +1394,7 @@ Le disque de l'hôte, ou de tous ceux du groupe, est **effacé** au prochain dé
 | `--at <DATE>` | Planifie la tâche (ex. "2026-12-24 22:00", heure de cet ordinateur). |
 | `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
 | `--group <GROUPE>` | Vise tous les hôtes d'un groupe (nom ou numéro). |
-| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--image <IMAGE>` | Image à employer au lieu de celle de l'hôte (nom ou numéro) ; un hôte visé seul garde ensuite cette image. |
 | `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
 | `-n`, `--name <NOM>` | Nom de la tâche. |
 | `--no-snapins` | Sans les snapins. |
@@ -1450,7 +1453,7 @@ Un numéro de type FOG est aussi accepté.
 | `--cron <EXPRESSION>` | Répète la tâche (ex. "0 22 * * 1-5", heure du serveur). |
 | `--debug` | Ouvre une console sur le poste avant l'exécution. |
 | `--group <GROUPE>` | Vise tous les hôtes d'un groupe (nom ou numéro). |
-| `--image <IMAGE>` | Image à employer (nom ou numéro) ; par défaut celle de l'hôte. |
+| `--image <IMAGE>` | Image à employer au lieu de celle de l'hôte (nom ou numéro) ; un hôte visé seul garde ensuite cette image. |
 | `--interval <SECONDES>` | Délai entre deux interrogations du serveur. |
 | `-n`, `--name <NOM>` | Nom de la tâche. |
 | `--no-wol` | N'allume pas le poste par le réseau. |

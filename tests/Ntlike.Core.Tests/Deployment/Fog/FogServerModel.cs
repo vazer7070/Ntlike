@@ -207,7 +207,8 @@ internal sealed class FogServerModel : HttpMessageHandler
             var rows = All(fogClass).AsEnumerable();
             foreach (var condition in query.GetValueOrDefault("filter", string.Empty).Split('&', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Split('=', 2)))
             {
-                rows = rows.Where(r => string.Equals(r[condition[0]]?.ToString(), condition[1], StringComparison.OrdinalIgnoreCase));
+                // Une virgule sépare les valeurs admises.
+                rows = rows.Where(r => condition[1].Split(',').Contains(r[condition[0]]?.ToString(), StringComparer.OrdinalIgnoreCase));
             }
 
             var data = new JsonArray(rows.Select(r => (JsonNode)Row(fogClass, r)).ToArray());

@@ -348,6 +348,7 @@ internal sealed record FogHostImportJson(
     string? Image,
     IReadOnlyList<string>? Groups,
     int? Id,
+    string? ExistingName,
     string? Problem);
 
 /// <summary>Enregistre les hôtes d'un fichier CSV.</summary>
@@ -371,7 +372,7 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
         public string[] Columns { get; set; } = [];
 
         [CommandOption("--mac-prefix <PRÉFIXE>")]
-        [Description("Impose un nom composé de 1 à 3 lettres puis des 12 chiffres hexadécimaux de la MAC unique.")]
+        [Description("Impose un nom composé de 1 à 3 lettres, chiffres ou tirets, puis des 12 chiffres hexadécimaux de la première MAC.")]
         public string? MacNamePrefix { get; set; }
 
         [CommandOption("--update")]
@@ -396,7 +397,7 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
 
         public override ValidationResult Validate() =>
             !File.Exists(CsvPath) ? ValidationResult.Error($"Fichier introuvable : {CsvPath}")
-            : MacNamePrefix is not null && !FogHostImportOptions.IsValidMacNamePrefix(MacNamePrefix) ? ValidationResult.Error("--mac-prefix attend de 1 à 3 lettres de A à Z.")
+            : MacNamePrefix is not null && !FogHostImportOptions.IsValidMacNamePrefix(MacNamePrefix) ? ValidationResult.Error("--mac-prefix attend 1 à 3 lettres, chiffres ou tirets, dont une lettre et sans tiret au début.")
             : Columns.FirstOrDefault(c => ParseColumn(c) is null) is { } invalid ? ValidationResult.Error($"--column attend CHAMP=COLONNE : « {invalid} ».")
             : base.Validate();
     }
@@ -452,7 +453,7 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
             Console.WriteJson(rows.Select(r =>
             {
                 var result = results.FirstOrDefault(x => x.Row == r);
-                return new FogHostImportJson(r.Line, r.Action, r.Name, r.Macs, r.ImageName, r.Groups.Count == 0 ? null : r.Groups, result?.HostId ?? r.ExistingId, r.Problem ?? result?.Error);
+                return new FogHostImportJson(r.Line, r.Action, r.Name, r.Macs, r.ImageName, r.Groups.Count == 0 ? null : r.Groups, result?.HostId ?? r.ExistingId, r.ExistingName, r.Problem ?? result?.Error);
             }));
         }
         else
@@ -481,10 +482,11 @@ internal sealed class FogHostImportCommand(IAnsiConsole console, ErrorConsole er
                 {
                     (_, { Error: { } error }) => "échec : " + error,
                     (FogHostImportAction.Invalid, _) => row.Problem,
-                    (FogHostImportAction.Skip, _) => "déjà enregistré",
+                    (FogHostImportAction.Skip, _) => "déjà enregistré" + (row.ExistingName is null ? string.Empty : $" : {row.ExistingName}"),
                     (FogHostImportAction.Create, null) => "à créer",
                     (FogHostImportAction.Create, _) => "créé",
-                    (_, null) => "à mettre à jour",
+                    (_, null) => row.ExistingName is null ? "à mettre à jour" : $"à renommer : {row.ExistingName} → {row.Name}",
+                    _ when row.ExistingName is not null => $"renommé : {row.ExistingName} → {row.Name}",
                     _ => "mis à jour",
                 });
         }

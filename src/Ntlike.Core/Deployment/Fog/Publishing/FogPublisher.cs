@@ -154,7 +154,6 @@ public sealed partial class FogPublisher : IDisposable
         private int? _imageId;
         private bool _imageExpected;
         private IReadOnlyDictionary<string, FogSetting>? _settings;
-        private Dictionary<int, FogHost>? _hosts;
         private bool _signedIn;
         private double _done;
         private double _total;
@@ -694,10 +693,15 @@ public sealed partial class FogPublisher : IDisposable
         /// <summary>Vérifie chaque membre avant une écriture collective. Seule la fiche individuelle donne les réglages du domaine.</summary>
         private async Task<List<FogHost>> GroupMembersAsync(IReadOnlyList<int> ids, bool details)
         {
-            if (!details && _hosts is null)
+            // FOG liste deux fois un hôte à deux adresses principales : la dernière ligne lue suffit.
+            var listed = new Dictionary<int, FogHost>();
+            foreach (var batch in details ? [] : ids.Chunk(100))
             {
-                var inventory = await Client.ListAllAsync<FogHost>(FogClasses.Host, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false);
-                _hosts = inventory.Where(h => h.Id is > 0).ToDictionary(h => h.Id!.Value);
+                var query = new FogQuery { Length = 500 }.Where("id", string.Join(',', batch));
+                foreach (var host in await Client.ListAllAsync<FogHost>(FogClasses.Host, query, cancellationToken).ConfigureAwait(false))
+                {
+                    listed[host.Id ?? 0] = host;
+                }
             }
 
             var members = new List<FogHost>(ids.Count);
@@ -708,7 +712,7 @@ public sealed partial class FogPublisher : IDisposable
                     Report((double)members.Count / ids.Count);
                 }
 
-                var host = details ? await Client.GetHostAsync(id, cancellationToken).ConfigureAwait(false) : _hosts!.GetValueOrDefault(id);
+                var host = details ? await Client.GetHostAsync(id, cancellationToken).ConfigureAwait(false) : listed.GetValueOrDefault(id);
                 if (host is null || host.Id != id)
                 {
                     throw new InvalidOperationException($"Impossible de vérifier l'hôte FOG n° {id}. Vérifiez les membres du groupe puis relancez la publication.");
@@ -745,7 +749,6 @@ public sealed partial class FogPublisher : IDisposable
                 if (apply && _imageId is { } image)
                 {
                     // Un succès sur le groupe ne garantit pas que tous les membres ont reçu l'image.
-                    _hosts = null;
                     await Client.UpdateGroupAsync(groupId, new FogGroupDefinition { ImageId = image }, cancellationToken).ConfigureAwait(false);
                     var saved = await GroupMembersAsync(ids, details: false).ConfigureAwait(false);
                     if (saved.FirstOrDefault(h => h.ImageId != image) is { } unchanged)

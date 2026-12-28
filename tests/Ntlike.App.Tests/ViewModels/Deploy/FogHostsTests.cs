@@ -333,7 +333,7 @@ public class FogHostsTests
             var import = Assert.IsType<FogHostImportViewModel>(page.Hosts.Panel);
             await import.LoadAsync(file);
             Assert.Equal("a4bbcc010203", Assert.Single(import.Rows).Name);
-            import.MacNamePrefix = "A1";
+            import.MacNamePrefix = "-A";
             Assert.False(import.CheckCommand.CanExecute(null));
             Assert.Empty(import.Rows);
             import.MacNamePrefix = "UC";
@@ -347,6 +347,36 @@ public class FogHostsTests
         {
             File.Delete(file);
         }
+    });
+
+    [Fact]
+    public void Import_ShowsThatAHostChangesItsName() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01");
+        var page = await LoadAsync(host, 0);
+        var file = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(file, "MAC\n0a:1b:2c:00:00:01\n");
+            page.Hosts.ImportCommand.Execute(null);
+            var import = Assert.IsType<FogHostImportViewModel>(page.Hosts.Panel);
+            await import.LoadAsync(file);
+            import.MacNamePrefix = "UC";
+            await import.CheckCommand.ExecuteAsync(null);
+            Assert.Equal("Déjà inscrit : PC-01", Assert.Single(import.Rows).State);
+
+            import.UpdateExisting = true;
+            await import.CheckCommand.ExecuteAsync(null);
+            Assert.Equal("À renommer : PC-01 → UC0A1B2C000001", Assert.Single(import.Rows).State);
+            await import.ImportCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        Assert.Equal("UC0A1B2C000001", Assert.Single(page.Hosts.Hosts).Name);
     });
 
     [Fact]
@@ -417,6 +447,57 @@ public class FogHostsTests
         Assert.Equal(2, host.Site.All("task").Count);
         Assert.Equal((TasksTab, FogTaskView.Active), (page.SelectedTab, page.Tasks.View));
         Assert.Null(page.Hosts.Panel);
+    });
+
+    /// <summary>FOG ignore l'image d'une tâche de poste : elle devient celle du poste, et la question le dit.</summary>
+    [Fact]
+    public void ChosenImage_BecomesTheOneOfEachHost_AfterOneQuestion() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        var old = host.Site.AddImage("Windows 10");
+        var image = host.Site.AddImage("Windows 11");
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, old);
+        host.Site.AddHost("PC-02", "0a:1b:2c:00:00:02", null, old);
+        host.Site.AddHost("PC-03", "0a:1b:2c:00:00:03");
+        host.Site.AddHost("PC-04", "0a:1b:2c:00:00:04", null, image);
+        var page = await LoadAsync(host, 0);
+        page.Hosts.AllChecked = true;
+        page.Hosts.LaunchCommand.Execute(null);
+        var form = Assert.IsType<FogHostTaskViewModel>(page.Hosts.Panel);
+        form.Image.Text = "Windows 11";
+
+        await form.StartCommand.ExecuteAsync(null);
+
+        Assert.Null(form.Operation.Error);
+        Assert.Equal(
+            [
+                "Déploiement : effacer le disque de 4 postes ?",
+                "Image de 2 postes : « Windows 11 » au lieu de « Windows 10 ».",
+                "Image de PC-03 : « Windows 11 », jusqu'ici sans image.",
+            ],
+            Assert.Single(host.Dialogs.Messages).Message.Split(Environment.NewLine));
+        Assert.Equal(3, host.Site.Writes.Count(w => w.StartsWith("PUT host/", StringComparison.Ordinal)));
+        Assert.All(host.Site.All("task"), t => Assert.Equal(image, (int)t["imageID"]!));
+        Assert.All(page.Hosts.Hosts, h => Assert.Equal("Windows 11", h.Image));
+    });
+
+    [Fact]
+    public void Capture_NamesEveryImageItReplaces() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", null, host.Site.AddImage("Windows 10"));
+        host.Site.AddHost("PC-02", "0a:1b:2c:00:00:02", null, host.Site.AddImage("Windows 11"));
+        var page = await LoadAsync(host, 0);
+        page.Hosts.AllChecked = true;
+        page.Hosts.LaunchCommand.Execute(null);
+        var form = Assert.IsType<FogHostTaskViewModel>(page.Hosts.Panel);
+        form.TaskType = FogTaskTypes.Capture;
+        host.Dialogs.ConfirmAnswer = false;
+
+        await form.StartCommand.ExecuteAsync(null);
+
+        Assert.Equal("Capture : remplacer les images « Windows 10 », « Windows 11 » du serveur ?", Assert.Single(host.Dialogs.Messages).Message);
+        Assert.Empty(host.Site.Writes);
     });
 
     [Fact]

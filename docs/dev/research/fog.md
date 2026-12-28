@@ -374,7 +374,7 @@ POST /host/{id}/task  {"taskTypeID":1,"taskName":"NTLike deploy","shutdown":fals
   - `deploySnapins`: `true` = all of the host's snapins, a number = one snapin ID, otherwise none
   - `snapinAbortOnFailure`, `cancelSnapins`, `passreset`, `sessionjoin`
   - `firmwareFirst` 0/1 (Deploy only; needs `tasktype.30`)
-  - group only: `imageID`, `conflicts` (`exclude`|`replace`; `replace` needs `task.task`), `splitByStorageGroup` (bool)
+  - group only: `imageID` (a host task and a scheduled host task ignore it and use the host's image: `PUT /host/{id} {"imageID"}` first; run on 1.8.1), `conflicts` (`exclude`|`replace`; `replace` needs `task.task`), `splitByStorageGroup` (bool)
   - H.
 - Pre-checks, because failures come back as a redacted 500:
   - the host has `imageID`;
@@ -600,7 +600,7 @@ POST /host/{id}/task  {"taskTypeID":1,"taskName":"NTLike deploy","shutdown":fals
 - The OpenAPI fixture `tests/fixtures/openapi-unversioned.json.gz` is labelled `1.6.0-unversioned-frozen-test` and lags the code (for example it lacks `pxemenuoptions.winpeID` and `host.hardwareModelID`). Field lists come from `src/Items/*.php`.
 - **v1 boolean input:** a JSON `true` for char(1) `useAD` is unverified; send `"1"`. A JSON boolean for tinyint(1) fields is per ADR 0050.
 - **The `ids` route** `/{class}/ids/{where}/{getField}` and the 200-vs-201 behaviour on a task create that converts an existing snapin task are unverified (M).
-- **Capturing into a `protected` image**, and the exact semantics of the group-only task `imageID`, are not traced.
+- **Capturing into a `protected` image** is not traced.
 - **Group edit with `snapins`, `printers` or `modules`:** the full-replace behaviour comes from my earlier reading of `Route.php:11375-11605`. The exact scope (group only, or the member hosts) is M.
 - **Legacy client internals** are in the Zazzles.dll binary, not in source: MAC list formatting, `Settings.Location`, the log file name and location when `ROOTLOG=1`, and the encryption handshake.
 - **Sysprep and the legacy client:** community practice only, and I did not read the forum posts themselves. The SetupComplete.cmd OEM-key rule is documented for Windows 8 only.

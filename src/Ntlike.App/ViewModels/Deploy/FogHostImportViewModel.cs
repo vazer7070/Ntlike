@@ -45,8 +45,8 @@ public sealed partial class FogImportRow(FogHostImportRow row) : ObservableObjec
     public string State => Error ?? (IsDone ? "Fait" : Row.Action switch
     {
         FogHostImportAction.Create => "À créer",
-        FogHostImportAction.Update => "À mettre à jour",
-        FogHostImportAction.Skip => "Déjà inscrit",
+        FogHostImportAction.Update => Row.ExistingName is null ? "À mettre à jour" : $"À renommer : {Row.ExistingName} → {Row.Name}",
+        FogHostImportAction.Skip => Row.ExistingName is null ? "Déjà inscrit" : "Déjà inscrit : " + Row.ExistingName,
         _ => Row.Problem ?? "Invalide",
     });
 

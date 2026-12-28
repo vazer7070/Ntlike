@@ -280,7 +280,8 @@ public sealed partial class FogApiClient
 
     /// <summary>
     /// Lance une tâche pour un hôte ou un groupe, maintenant ou selon <paramref name="schedule"/>, après vérification des
-    /// conditions préalables.
+    /// conditions préalables. FOG n'accepte une image de tâche que pour un groupe : celle qui est choisie pour un hôte devient
+    /// d'abord la sienne.
     /// </summary>
     /// <exception cref="FogPreconditionException">Condition non remplie ; rien n'est créé.</exception>
     public async Task<FogTaskLaunch> LaunchTaskAsync(
@@ -291,14 +292,27 @@ public sealed partial class FogApiClient
     {
         ArgumentNullException.ThrowIfNull(options);
         ThrowIfInvalid(options.Validate(target));
-        if (options.ImageId is { } image && UsesImage(options.TaskTypeId))
+        var image = UsesImage(options.TaskTypeId) ? options.ImageId : null;
+        if (image is { } wanted)
         {
-            await EnsureImageUsableAsync(image, options.TaskTypeId, cancellationToken).ConfigureAwait(false);
+            await EnsureImageUsableAsync(wanted, options.TaskTypeId, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!target.IsGroup && image is { } hostImage)
+        {
+            await SetHostImageAsync(target.Id, hostImage, planned: schedule is not null, cancellationToken).ConfigureAwait(false);
+        }
+        else if (target.IsGroup || schedule is not null)
+        {
+            await EnsureTargetExistsAsync(target, cancellationToken).ConfigureAwait(false);
+        }
+        else if (options.TaskTypeId != FogTaskTypes.WakeUp)
+        {
+            await EnsureHostTaskPreconditionsAsync(target.Id, options.TaskTypeId, cancellationToken).ConfigureAwait(false);
         }
 
         if (schedule is not null)
         {
-            await EnsureTargetExistsAsync(target, cancellationToken).ConfigureAwait(false);
             using var response = await PostResponseAsync(FogClasses.ScheduledTask, options.ToScheduledJson(target, schedule), cancellationToken).ConfigureAwait(false);
             var planned = await ReadTaskResponseAsync<FogScheduledTask>(response, cancellationToken).ConfigureAwait(false);
             // Certaines versions ne renvoient que l'identifiant. Vérifier les autres champs quand ils sont présents.
@@ -314,15 +328,6 @@ public sealed partial class FogApiClient
             return new FogTaskLaunch([], planned.Id);
         }
 
-        if (target.IsGroup)
-        {
-            await EnsureTargetExistsAsync(target, cancellationToken).ConfigureAwait(false);
-        }
-        else if (options.TaskTypeId != FogTaskTypes.WakeUp)
-        {
-            await EnsureHostTaskPreconditionsAsync(target.Id, options.TaskTypeId, cancellationToken, imageGiven: options.ImageId is not null).ConfigureAwait(false);
-        }
-
         var resource = target.IsGroup ? FogClasses.Group : FogClasses.Host;
         if (options.TaskTypeId == FogTaskTypes.WakeUp)
         {
@@ -332,7 +337,70 @@ public sealed partial class FogApiClient
         }
 
         var ids = await CreateTasksAsync(Route(resource, target.Id) + "/task", options.ToJson(target), cancellationToken).ConfigureAwait(false);
+        if (!target.IsGroup && image is { } expected)
+        {
+            foreach (var id in ids)
+            {
+                await EnsureTaskImageAsync(id, expected, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         return new FogTaskLaunch(ids, null);
+    }
+
+    /// <summary>Donne l'image à l'hôte s'il en a une autre. Comme FOG, refuse de la changer pendant une tâche.</summary>
+    private async Task SetHostImageAsync(int hostId, int imageId, bool planned, CancellationToken cancellationToken)
+    {
+        var host = await RequireHostAsync(hostId, cancellationToken).ConfigureAwait(false);
+        var changes = host.ImageId != imageId;
+        if (changes || !planned)
+        {
+            await EnsureNoActiveTaskAsync(host, hostId, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!changes)
+        {
+            return;
+        }
+
+        var saved = await UpdateHostAsync(hostId, new FogHostUpdate { ImageId = imageId }, cancellationToken).ConfigureAwait(false);
+        if (saved.Id != hostId || saved.ImageId != imageId)
+        {
+            throw new FogApiException(HttpStatusCode.OK, null, "Réponse inattendue",
+                $"FOG n'a pas confirmé l'image n° {imageId} de l'hôte « {host.Name} ». Aucune tâche n'est créée.");
+        }
+    }
+
+    /// <summary>Annule la tâche si FOG lui a donné une autre image, par exemple après un changement simultané de l'hôte.</summary>
+    private async Task EnsureTaskImageAsync(int taskId, int imageId, CancellationToken cancellationToken)
+    {
+        FogTask? task;
+        try
+        {
+            task = await GetTaskAsync(taskId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is FogApiException or FogConnectionException)
+        {
+            Warn($"L'image de la tâche n° {taskId} n'a pas pu être relue : {ex.Message}");
+            return;
+        }
+
+        if (task?.ImageId is not { } actual || actual == imageId)
+        {
+            return;
+        }
+
+        var end = "Elle est annulée.";
+        try
+        {
+            await CancelTaskAsync(taskId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is FogApiException or FogConnectionException)
+        {
+            end = "Annulez-la dans FOG : " + ex.Message;
+        }
+
+        throw new FogApiException(HttpStatusCode.OK, null, "Image inattendue", $"La tâche n° {taskId} emploie l'image n° {actual} au lieu de la n° {imageId}. {end}");
     }
 
     private async Task<IReadOnlyList<int>> CreateTasksAsync(string route, JsonNode body, CancellationToken cancellationToken)
@@ -445,11 +513,7 @@ public sealed partial class FogApiClient
     {
         if (!target.IsGroup)
         {
-            if (await GetHostAsync(target.Id, cancellationToken).ConfigureAwait(false) is null)
-            {
-                throw new FogPreconditionException(FogPreconditionReason.HostNotFound, $"L'hôte FOG n° {target.Id} est introuvable.");
-            }
-
+            await RequireHostAsync(target.Id, cancellationToken).ConfigureAwait(false);
             return;
         }
 

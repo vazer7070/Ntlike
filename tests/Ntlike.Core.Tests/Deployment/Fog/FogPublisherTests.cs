@@ -293,6 +293,48 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Equal(0, (int)_server.Named("host", "PC-1")["imageID"]!);
     }
 
+    /// <summary>FOG liste deux fois un hôte à deux adresses principales, ou que l'inscription d'une machine décale d'une page à l'autre.</summary>
+    [Fact]
+    public async Task GroupHosts_AHostListedTwiceStopsNothing_AndOnlyTheMembersAreRead()
+    {
+        Fog.Publish.CreateImage = false;
+        var image = _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        for (var g = 1; g <= 2; g++)
+        {
+            Fog.Publish.Groups.Add($"Salle {g}");
+            var group = _server.Add("group", new JsonObject { ["name"] = $"Salle {g}" });
+            for (var h = 0; h < 120; h++)
+            {
+                _server.AddHost($"PC-{g}-{h}", group);
+            }
+        }
+
+        var other = _server.AddHost("AUTRE");
+        foreach (var name in new[] { "PC-1-0", "PC-1-1", "AUTRE" })
+        {
+            var host = _server.Named("host", name);
+            _server.Add("host", (JsonObject)host.DeepClone(), (int)host["id"]!);
+        }
+
+        var reads = new List<string>();
+        _server.Intercept = r =>
+        {
+            if (r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.EndsWith("/host", StringComparison.Ordinal))
+            {
+                reads.Add(Uri.UnescapeDataString(r.RequestUri.Query));
+            }
+
+            return null;
+        };
+
+        var report = await PublishAsync();
+
+        Assert.False(report.HasFailures, string.Join('\n', report.Items));
+        Assert.All(_server.All("host").Where(h => (int)h["id"]! != other), h => Assert.Equal(image, (int)h["imageID"]!));
+        Assert.Equal(8, reads.Count);
+        Assert.All(reads, q => Assert.Contains("filter=id=", q, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
