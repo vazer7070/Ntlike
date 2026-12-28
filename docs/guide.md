@@ -177,8 +177,14 @@ Fond d'écran, écran de verrouillage, image de compte, raccourcis, polices.
 
 ![Réseau et sécurité](images/reseau-securite.png)
 
-Certificats, Wi-Fi, pare-feu, fichier `hosts`, variables d'environnement, imprimantes, stratégies de groupe (`Registry.pol`, dossier
-`GroupPolicy` ou sauvegarde de GPO).
+Cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, fichier `hosts`, variables d'environnement, imprimantes, stratégies de groupe
+(`Registry.pol`, dossier `GroupPolicy` ou sauvegarde de GPO).
+
+- **Cartes** : adresse fixe ou automatique, passerelles, DNS, VLAN, nom et type de réseau, pour la première carte connectée, un nom, un motif ou
+  une adresse MAC. **Postes** limite une ligne à certains ordinateurs ; **Importer…** lit un `.csv` d'une ligne par poste.
+- **Proxy** : adresse, exceptions, script de configuration ; pour tous les comptes et les services, ou au départ des nouveaux comptes.
+- **Lecteurs** : à chaque session ou une fois, avec le compte de chacun ou un compte commun. Un serveur absent ne retarde pas l'ouverture de
+  session.
 
 ### Fichier de réponses
 
@@ -202,6 +208,18 @@ Certificats, Wi-Fi, pare-feu, fichier `hosts`, variables d'environnement, imprim
 
 Scripts exécutés sur le poste, avant la première session, à la première session ou pour chaque utilisateur. **Aperçu** montre les fichiers
 produits.
+
+**Options**, **Lancement** choisit ce qui démarre les logiciels et les scripts prévus avant la première session :
+
+| Choix | Moment |
+|---|---|
+| **Automatique** | Fin de l'installation, sur toutes les éditions, clé du constructeur comprise |
+| **SetupComplete.cmd** | Fin de l'installation ; ignoré par Windows avec une clé du constructeur, sauf éditions Entreprise et Server |
+| **Après l'OOBE** | Après les écrans de configuration de Windows |
+| **Avant l'OOBE** | Avant ces écrans : le réseau n'est pas toujours prêt, et un redémarrage attend la fin de l'installation |
+| **Première session** | À la première ouverture de session d'une personne |
+
+Les mots de passe sont effacés du poste dès qu'ils ne servent plus. Ce qui reste est signalé dans `PostSetup.log` par « Secret encore présent ».
 
 Journaux du poste : `C:\Windows\Logs\NTLike`.
 

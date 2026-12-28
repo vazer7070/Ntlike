@@ -63,6 +63,9 @@ pour un seul poste ; donner au poste le même nom.
 
 La jonction a lieu pendant l'installation, sans nouvelle tentative : la carte réseau doit fonctionner avec les pilotes de l'image.
 
+Une adresse fixe de la page **Réseau et sécurité** n'est connue avant la jonction que si la carte est désignée par son adresse MAC ou son nom exact,
+sans **Postes**.
+
 **Compte ordinateur créé à l'avance, sans identifiants** évite le compte de jonction : le compte ordinateur existe déjà dans l'annuaire, et le
 mot de passe éventuel de ce compte est écrit dans le fichier.
 
@@ -80,6 +83,23 @@ est coché ([wds.md](wds.md)).
    (**Image**, à la publication) le font pour plusieurs hôtes.
 
 FOG ne remet le mot de passe qu'à un hôte approuvé : premier contact dans les 24 heures après un déploiement, ou bouton **Approuver**.
+
+## Postes Linux
+
+Page **Domaine** d'une image Linux : Active Directory, FreeIPA ou LDAP.
+
+**FreeIPA.** Le compte de jonction doit pouvoir inscrire des ordinateurs. Sans ce compte, préparer l'ordinateur sur le serveur, avec un mot de passe à
+usage unique ou un fichier de clés :
+
+```bash
+ipa host-add poste1.exemple.lan --password=…
+ipa-getkeytab -s ipa.exemple.lan -p host/poste1.exemple.lan -k poste1.keytab
+```
+
+Un poste redéployé garde son nom dans FreeIPA : **Accepter un poste déjà inscrit** l'inscrit de nouveau.
+
+**LDAP.** Sans jonction : SSSD lit les comptes. Il n'envoie jamais un mot de passe de session en clair : le serveur doit accepter StartTLS ou `ldaps`,
+avec un certificat que le poste reconnaît. Le mot de passe du compte de lecture reste sur le poste, lisible par root et SSSD seulement.
 
 ## Droits du compte de jonction
 
@@ -129,8 +149,7 @@ passe, ou domaine joint hors ligne ou par le fichier de réponses. Avec **Après
 | Hors ligne | Mot de passe du compte ordinateur, dans l'image ou le fichier de réponses | Idem |
 | Client FOG | Sur le serveur FOG | |
 
-L'ISO et l'image gardent ces secrets : les protéger, et changer le mot de passe du compte s'ils sortent de l'entreprise. Si une stratégie active la
-journalisation des blocs de script PowerShell, le mot de passe est aussi écrit dans le journal d'événements du poste.
+L'ISO et l'image gardent ces secrets : les protéger, et changer le mot de passe du compte s'ils sortent de l'entreprise.
 
 ## En cas d'échec
 
