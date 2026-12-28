@@ -60,6 +60,9 @@ public sealed record DriverMatch
 /// <param name="Extensions">Extensions qui s'y ajoutent.</param>
 public sealed record DeviceCoverage(HardwareDevice Device, DriverCoverageState State, DriverMatch? Best, IReadOnlyList<DriverMatch> Others, IReadOnlyList<DriverMatch> Extensions)
 {
+    /// <summary>Pilotes qui conviendraient, mais que DISM refuse faute de signature valide.</summary>
+    public IReadOnlyList<DriverMatch> Refused { get; init; } = [];
+
     /// <summary>Il manque quelque chose, ou rien ne le prouve.</summary>
     public bool IsOpen => State is DriverCoverageState.Missing or DriverCoverageState.Unknown;
 }
@@ -99,7 +102,11 @@ public sealed record ModelCoverage(HardwareModel Model, IReadOnlyList<ImageCover
 /// <param name="Image">Image.</param>
 /// <param name="Drivers">Pilotes ajoutés.</param>
 /// <param name="Database">Base de pilotes de l'image ; null si elle n'est pas connue.</param>
-public sealed record CoverageImage(ImageTargets Image, IReadOnlyList<DriverFile> Drivers, DriverDatabase? Database);
+public sealed record CoverageImage(ImageTargets Image, IReadOnlyList<DriverFile> Drivers, DriverDatabase? Database)
+{
+    /// <summary>Un pilote mal signé n'y entre pas.</summary>
+    public bool RefusesUnsigned { get; init; }
+}
 
 /// <summary>
 /// Choisit, comme Windows, le pilote de chaque périphérique : rang (signature, score de fonction, identifiant), puis date, puis version.
@@ -127,18 +134,23 @@ public static class DriverCoverage
     private static IReadOnlyList<DeviceCoverage> Devices(IEnumerable<HardwareDevice> devices, CoverageImage image)
     {
         var index = new DriverIndex(image.Drivers);
-        return [.. Relevant(devices, image.Image).Select(d => Cover(d, index, image.Database)).OrderByDescending(c => c.State).ThenBy(c => c.Device.Name, StringComparer.CurrentCultureIgnoreCase)];
+        return [.. Relevant(devices, image.Image).Select(d => Cover(d, index, image.Database, image.RefusesUnsigned)).OrderByDescending(c => c.State).ThenBy(c => c.Device.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
     /// <summary>Couverture d'un périphérique.</summary>
-    internal static DeviceCoverage Cover(HardwareDevice device, DriverIndex index, DriverDatabase? database)
+    internal static DeviceCoverage Cover(HardwareDevice device, DriverIndex index, DriverDatabase? database, bool refusesUnsigned = false)
     {
         var candidates = new List<DriverMatch>();
         var extensions = new List<(string Key, DriverMatch Match)>();
+        var refused = new List<DriverMatch>();
         foreach (var (file, matches) in index.Find(device))
         {
             var match = matches.MinBy(m => m.Rank)!;
-            if (file.Info.IsExtension)
+            if (refusesUnsigned && file.Signature?.IsValid == false)
+            {
+                refused.Add(match);
+            }
+            else if (file.Info.IsExtension)
             {
                 extensions.Add((file.Info.ExtensionId ?? file.Path, match));
             }
@@ -162,7 +174,7 @@ public static class DriverCoverage
 
         // D'une même extension (ExtensionId), Windows n'installe que la plus récente.
         var kept = extensions.GroupBy(e => e.Key, StringComparer.OrdinalIgnoreCase).Select(g => g.Select(e => e.Match).Order(Comparer<DriverMatch>.Create(CompareAge)).First());
-        return new DeviceCoverage(device, state, best, [.. candidates.Skip(1)], [.. kept]);
+        return new DeviceCoverage(device, state, best, [.. candidates.Skip(1)], [.. kept]) { Refused = refused };
     }
 
     /// <summary>Rang, puis date la plus récente, puis version la plus haute.</summary>

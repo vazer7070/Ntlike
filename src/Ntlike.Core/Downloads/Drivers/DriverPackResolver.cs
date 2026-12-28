@@ -222,6 +222,11 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
 
             var folder = DriverPackStore.Find(run.Stored, pack)?.Folder;
             var isPresent = folder is not null;
+            if (folder is not null && (run.Mode is OnlineUpdateMode.Download or OnlineUpdateMode.Resume))
+            {
+                DriverPackShelf.MarkUsed(run.Root, folder);
+            }
+
             if (folder is null && store.Check(pack) is { } refusal)
             {
                 run.Add(IssueSeverity.Error, DriverIssueCodes.PackUnavailable, entry.Path, $"Pack {pack.FullName} non obtenu.", refusal + "\n" + pack.Address);

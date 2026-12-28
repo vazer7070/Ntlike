@@ -99,7 +99,10 @@ public sealed class DriverPackStore
     }
 
     /// <summary>Packs déjà extraits sous une racine.</summary>
-    public static IReadOnlyList<StoredDriverPack> Read(string root)
+    public static IReadOnlyList<StoredDriverPack> Read(string root) => [.. ReadNotes(root).Select(n => n.Stored)];
+
+    /// <summary>Notes des packs déjà extraits.</summary>
+    internal static IReadOnlyList<(string Path, StoredDriverPack Stored)> ReadNotes(string root)
     {
         try
         {
@@ -111,8 +114,8 @@ public sealed class DriverPackStore
             return Directory.EnumerateDirectories(root)
                 .SelectMany(m => Directory.EnumerateDirectories(m))
                 .SelectMany(m => Directory.EnumerateFiles(m, "*.json"))
-                .Select(ReadNote)
-                .OfType<StoredDriverPack>()
+                .Select(p => (Path: p, Stored: ReadNote(p)!))
+                .Where(n => n.Stored is not null)
                 .ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -176,6 +179,8 @@ public sealed class DriverPackStore
                 {
                     Share(root, pack, present);
                 }
+
+                DriverPackShelf.MarkUsed(root, present.Folder);
 
                 return present.Folder;
             }

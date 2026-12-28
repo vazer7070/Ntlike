@@ -74,4 +74,7 @@ public static class DriverIssueCodes
 
     /// <summary>Liste de matériel introuvable ou non reconnue, dont seule la vérification dépend (avertissement).</summary>
     public const string HardwareIgnored = "NTL-DRV-037";
+
+    /// <summary>Le kit réseau écrit le matériel des postes sur le partage : le compte doit pouvoir y écrire (information).</summary>
+    public const string HardwareFolder = "NTL-DRV-038";
 }

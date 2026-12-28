@@ -379,6 +379,7 @@ internal static partial class PresetSummary
 
         yield return Value("Partage", options.SharePath);
         yield return Statement(true, $"Disque effacé et partitionné : {TargetDiskText.Describe(options.TargetDisk, options.DiskId)}, {DiskLayoutLabel(options.DiskLayout)}{(options.ConfirmBeforeWipe ? ", après confirmation" : ", sans confirmation")}");
+        yield return Statement(options.CollectHardware, "Matériel de chaque poste relevé avant l'installation");
         yield return Statement(options.PublishToShare, "Kit publié sur le partage à la fin de la construction");
     }
 

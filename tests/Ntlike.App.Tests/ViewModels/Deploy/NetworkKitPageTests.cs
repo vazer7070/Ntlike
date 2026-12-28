@@ -46,6 +46,7 @@ public sealed class NetworkKitPageTests
         s.NetworkTimeoutSeconds.Text = "300";
         s.UseBootEx = !s.UseBootEx;
         s.DriversByModel = !s.DriversByModel;
+        s.CollectHardware = !s.CollectHardware;
         s.OtherComponents.Text = "WinPE-RNDIS";
 
         PresetProperties.AssertAllChanged(new NetworkDeployOptions(), host.Kit);

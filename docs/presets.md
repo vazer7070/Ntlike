@@ -645,6 +645,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. Avec `false`, seulement si le disque à effacer n'est pas certain : voir [Kit de déploiement réseau](#kit-de-déploiement-réseau). |
 | `network.autoDetectFirmware` | `false` | Choisit GPT ou MBR d'après le mode de démarrage du poste (UEFI ou BIOS), au lieu de s'arrêter s'il ne correspond pas à `diskLayout`. |
 | `network.driversByModel`, `network.autoReboot` | `true` | Pilotes du dossier `Drivers\<Modèle>` du modèle détecté ; redémarrage à la fin. |
+| `network.collectHardware` | `false` | Écrit le matériel de chaque poste dans `Materiel` du partage, avant l'installation : fichiers à donner à [`drivers.hardware`](#updates-et-drivers--mises-à-jour-et-pilotes). Le compte du partage doit pouvoir y écrire. |
 | `network.kitImageSource` | `auto` | Origine du WinPE : ADK s'il est installé, sinon boot.wim du support (`auto`) ; `adk`, `mediaBootImage` ou `none` (scripts et instructions seulement). |
 | `network.winPEOptionalComponents` | `[]` | Composants facultatifs de l'ADK à ajouter au WinPE (`WinPE-WMI`). NTLike ajoute de lui-même ceux dont le kit a besoin (`confirmBeforeWipe` à `false`, `useBootEx`). |
 | `network.keyboardLayout`, `network.networkTimeoutSeconds` | —, `120` | Clavier du WinPE (`040c:0000040c` ; absent : celui du fichier de réponses) et attente du réseau (10 à 3600 secondes). |

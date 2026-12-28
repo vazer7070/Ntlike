@@ -35,6 +35,16 @@ public sealed class DriverDatabase
     /// <summary>Nombre d'identifiants connus.</summary>
     public int IdCount => _matches.Count;
 
+    /// <summary>Même base sans certains pilotes.</summary>
+    public DriverDatabase Without(Func<ImageDriverInfo, bool> removed)
+    {
+        ArgumentNullException.ThrowIfNull(removed);
+        var gone = Drivers.Where(removed).Select(d => d.PublishedName ?? d.InfName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return gone.Count == 0 ? this : new DriverDatabase(
+            [.. Drivers.Where(d => !gone.Contains(d.PublishedName ?? d.InfName))],
+            _matches.SelectMany(m => m.Value.Where(v => !gone.Contains(v.InfName)).Select(v => (m.Key, v))));
+    }
+
     /// <summary>Pilotes qui reconnaissent un identifiant.</summary>
     public IReadOnlyList<DriverDatabaseMatch> Find(string id) => _matches.TryGetValue(id, out var matches) ? matches : [];
 

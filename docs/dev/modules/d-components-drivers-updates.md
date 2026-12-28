@@ -38,7 +38,7 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `Updates/UpdatePlanner.cs`, `Updates/UpdateIssueCodes.cs` | `IntegrateUpdates`, `Cleanup` ; codes `NTL-UPD-001` à `NTL-UPD-019` (la suite : `m-online-updates.md`). |
 | `src/Ntlike.Core/Drivers/InfParser.cs` | `InfParser`, `InfDocument`, `InfLine`. |
 | `Drivers/InfDriverInfo.cs` | `InfDriverInfo`, `DriverScanner`, `DriverScanResult`. |
-| `Drivers/DriverPlanner.cs`, `Drivers/DriverIssueCodes.cs` | `AddDrivers` ; codes `NTL-DRV-001` à `NTL-DRV-010`. |
+| `Drivers/DriverPlanner.cs`, `Drivers/DriverIssueCodes.cs` | `AddDrivers` ; codes `NTL-DRV-001` à `NTL-DRV-010` et `NTL-DRV-032` à `NTL-DRV-038`. |
 | `src/Ntlike.Core/Catalog/Data/{appx,capabilities,features,packages}.json` | Catalogues intégrés (ressources incorporées). |
 | `tests/Ntlike.Core.Tests/{Components,Updates,Drivers}/**` | Tests du module. |
 
@@ -478,6 +478,7 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-DRV-035` | Avertissement | Aucun pilote de la source ne sert au matériel importé dans cette image. |
 | `NTL-DRV-036` | Information | Exemplaires en trop d'un même pilote écartés. |
 | `NTL-DRV-037` | Avertissement | Liste de matériel ignorée : seule la vérification de l'image en dépend. |
+| `NTL-DRV-038` | Information | Le kit réseau relève le matériel : le compte du partage doit pouvoir écrire dans `Materiel`. |
 
 Un message tient en une phrase de 120 caractères au plus ; l'explication est dans `ValidationIssue.Detail`.
 Les problèmes sont dédoublonnés (gravité, code, message et chemin) : une même source signalée pour plusieurs éditions

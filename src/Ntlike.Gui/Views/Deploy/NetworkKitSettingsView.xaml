@@ -53,6 +53,7 @@
             <ContentControl Content="{Binding TargetDisk}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <CheckBox IsChecked="{Binding ConfirmBeforeWipe}" Content="Confirmer avant d'effacer le disque" Style="{StaticResource FieldCheckBox}" />
             <CheckBox IsChecked="{Binding DriversByModel}" Content="Ajouter les pilotes du modèle" Style="{StaticResource FieldCheckBox}" />
+            <CheckBox IsChecked="{Binding CollectHardware}" Content="Relever le matériel" Style="{StaticResource FieldCheckBox}" ToolTip="Un fichier par poste dans « Materiel » du partage, avant l'installation" />
             <CheckBox IsChecked="{Binding AutoReboot}" Content="Redémarrer à la fin" Style="{StaticResource FieldCheckBox}" />
           </StackPanel>
         </Border>

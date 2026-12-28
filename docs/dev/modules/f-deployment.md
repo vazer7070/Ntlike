@@ -463,6 +463,9 @@ avertissement `NTL-NET-004`), ou compte et mot de passe demandés si `ShareUser`
 
 ### 5.3 `deploy.cmd` (sur le partage)
 
+Avec `CollectHardware`, `Scripts\materiel.vbs` écrit d'abord `Materiel\<modèle>_<adresse MAC>.materiel.json` (voir
+`d-components-drivers-updates.md`) ; un échec est journalisé et n'arrête rien.
+
 Choix de l'image d'abord : `Scripts\menu.txt` (écrit par NTLike, les éditions traitées ; une seule sans `ConfirmBeforeWipe`) puis
 `Scripts\menu-local.txt` (à l'administrateur, jamais écrit), une image par ligne :
 `titre|fichier du partage|index|fichier de réponses`. Le numéro n'est demandé que s'il y a plusieurs lignes ; Entrée choisit la
