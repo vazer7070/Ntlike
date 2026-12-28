@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
@@ -80,7 +81,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
     [NotifyPropertyChangedFor(nameof(TargetText), nameof(HasTargets))]
     private FogHostRow? _selectedHost;
 
-    /// <summary>Formulaire ouvert à la place de la liste : <see cref="FogHostFormViewModel"/>, <see cref="FogHostImportViewModel"/> ou <see cref="FogHostTaskViewModel"/>.</summary>
+    /// <summary>Formulaire ouvert à la place de la liste : <see cref="FogHostFormViewModel"/>, <see cref="FogHostImportViewModel"/>, <see cref="FogHostSyncViewModel"/> ou <see cref="FogHostTaskViewModel"/>.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsListVisible))]
     private object? _panel;
@@ -225,6 +226,20 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
     [RelayCommand(CanExecute = nameof(CanUseServer))]
     private void Import() => Panel = new FogHostImportViewModel(Context, this);
 
+    private bool CanApplyPreset => CanUseServer && FogHostSync.Groups(Session.Preset).Count > 0;
+
+    /// <summary>Compare les postes des groupes du preset à ce qu'il demande, avant de les corriger.</summary>
+    [RelayCommand(CanExecute = nameof(CanApplyPreset))]
+    private async Task ApplyPresetAsync()
+    {
+        var panel = new FogHostSyncViewModel(Context, this);
+        Panel = panel;
+        await panel.CheckAsync();
+    }
+
+    /// <summary>Relit la liste cachée par un formulaire qui reste ouvert.</summary>
+    internal Task ReloadBehindAsync() => ReadAsync();
+
     /// <summary>Referme le formulaire.</summary>
     [RelayCommand]
     public void ClosePanel() => Panel = null;
@@ -323,6 +338,8 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
 
     public override void OnVisibleChanged(bool isVisible)
     {
+        // Les groupes du preset ont pu changer dans un autre onglet.
+        ApplyPresetCommand.NotifyCanExecuteChanged();
         if (isVisible && !IsLoaded && CanUseServer)
         {
             _ = ReadAsync();
@@ -354,6 +371,7 @@ public sealed partial class FogHostsViewModel : FogSectionViewModel
         EditCommand.NotifyCanExecuteChanged();
         LaunchCommand.NotifyCanExecuteChanged();
         ImportCommand.NotifyCanExecuteChanged();
+        ApplyPresetCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
         ApproveCommand.NotifyCanExecuteChanged();
     }

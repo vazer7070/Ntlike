@@ -388,7 +388,7 @@ public static partial class PresetValidator
             {
                 WarningDetailed(
                     "NTL-UNATT-155",
-                    FogEnabled ? "deployment.fog.ssh.enabled" : "unattend.computerNameAddress",
+                    "unattend.computerNameAddress",
                     FogEnabled
                         ? "Sans accès SSH, le script qui donne au poste l'adresse de FOG est à installer à la main."
                         : "L'adresse de l'hôte FOG ne sera pas connue du poste : l'intégration FOG est désactivée.",

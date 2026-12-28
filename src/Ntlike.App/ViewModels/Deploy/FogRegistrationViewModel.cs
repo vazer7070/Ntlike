@@ -1,7 +1,10 @@
 using System.Globalization;
 using Ntlike.App.Services.Deploy;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Unattend;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -12,16 +15,26 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
     private const string SampleSerial = "5CG1234XYZ";
     private const string SampleMac = "0A1B2C3D4E5F";
 
+    /// <summary>Texte d'un champ d'adresses de docks.</summary>
+    internal const string DocksPlaceholder = "00:50:B6 ; A4:BB:6D:01:02:03";
+
+    private static readonly string[] ServerPatterns = ["PC-" + Serial, "PC-***", Serial, "MAC"];
+    private static readonly string[] PluginPatterns = ["UC{MAC:12}", "PC-{SERIAL:8}", .. ServerPatterns];
+
     public FogRegistrationViewModel(FogContext context)
         : base(context)
     {
         Groups = new FogNamesFieldViewModel(() => Options.Groups, FieldChanged);
+        PluginGroups = new FogNamesFieldViewModel(() => Options.Plugin.Groups, FieldChanged);
+        PluginImages = new FogNamesFieldViewModel(() => Options.Plugin.Images, FieldChanged);
+        Docks = new FogNamesFieldViewModel(() => Session.Preset.Unattend.ComputerNameIgnoredAddresses, FieldChanged) { Placeholder = DocksPlaceholder };
+        PrimaryDisk = new FogTextFieldViewModel("Choisi par FOG", () => Options.Plugin.PrimaryDisk, v => Options.Plugin.PrimaryDisk = v?.Trim(), FieldChanged, ["/dev/nvme0n1", "/dev/sda"]);
         NameMask = new FogTextFieldViewModel(
             string.Empty,
             () => Options.NameMask,
             v => Options.NameMask = v ?? string.Empty,
             () => Changed(nameof(ExampleName)),
-            ["PC-" + Serial, "PC-***", Serial, "MAC"]);
+            Options.Plugin.Enabled ? PluginPatterns : ServerPatterns);
     }
 
     public override IReadOnlyList<string> IssuePaths => ["registration"];
@@ -43,9 +56,15 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
         get
         {
             var mask = Options.NameMask.Trim();
-            if (FogHostNames.RegistrationMaskError(mask) is not null || Options.NextNumber < 0)
+            if (FogRegistrationPlugin.MaskError(Options) is not null || Options.NextNumber < 0)
             {
                 return "Modèle invalide";
+            }
+
+            if (UsesPluginPattern)
+            {
+                var rule = new ComputerNameRule(mask, ComputerNameAddress.FogHost, [], ComputerNameFallback.OtherIdentifier);
+                return ComputerNameExpectation.Compute(rule, SampleMac, SampleSerial) is { Name: { } expected } ? expected : "Nom aléatoire";
             }
 
             if (mask.Equals("MAC", StringComparison.OrdinalIgnoreCase))
@@ -77,6 +96,60 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
     }
 
     public FogNamesFieldViewModel Groups { get; }
+
+    private bool UsesPluginPattern => Options.Plugin.Enabled && FogRegistrationPlugin.UsesWindowsTokens(Options.NameMask);
+
+    /// <summary>Extension NTLike du serveur : elle finit l'inscription, et comprend les modèles de nom de Windows.</summary>
+    public bool PluginEnabled
+    {
+        get => Options.Plugin.Enabled;
+        set
+        {
+            Change(Options.Plugin.Enabled, value, v => Options.Plugin.Enabled = v, nameof(PluginEnabled), nameof(ExampleName));
+            NameMask.Suggest(value ? PluginPatterns : ServerPatterns);
+        }
+    }
+
+    /// <summary>Le client FOG fait la jonction : l'extension peut donner le domaine du preset.</summary>
+    public bool CanJoinDomain => Session.Preset.Domain.Mode == DomainJoinMode.FogClient;
+
+    public bool JoinDomain
+    {
+        get => Options.Plugin.JoinDomain;
+        set => Change(Options.Plugin.JoinDomain, value, v => Options.Plugin.JoinDomain = v, nameof(JoinDomain));
+    }
+
+    public bool Enforce
+    {
+        get => Options.Plugin.Enforce;
+        set => Change(Options.Plugin.Enforce, value, v => Options.Plugin.Enforce = v, nameof(Enforce));
+    }
+
+    /// <summary>Disque sur lequel FOS écrit l'image.</summary>
+    public FogTextFieldViewModel PrimaryDisk { get; }
+
+    /// <summary>Images et groupes concernés, en plus de l'image du preset et des groupes de l'inscription.</summary>
+    public FogNamesFieldViewModel PluginImages { get; }
+
+    public FogNamesFieldViewModel PluginGroups { get; }
+
+    /// <summary>Adresses qui passent d'un poste à l'autre : jamais utilisées pour nommer un poste.</summary>
+    public FogNamesFieldViewModel Docks { get; }
+
+    public IReadOnlyList<Choice<FogSmbiosIdentity?>> Identities { get; } =
+    [
+        new(null, "Réglage du serveur"),
+        new(FogSmbiosIdentity.Off, "Par l'adresse MAC seulement"),
+        new(FogSmbiosIdentity.Log, "Par l'adresse MAC, écarts dans le journal"),
+        new(FogSmbiosIdentity.Enforce, "Aussi par le firmware"),
+        new(FogSmbiosIdentity.Register, "Par le firmware, même neuf sur un dock connu"),
+    ];
+
+    public FogSmbiosIdentity? Identity
+    {
+        get => Options.SmbiosIdentity;
+        set => Change(Options.SmbiosIdentity, value, v => Options.SmbiosIdentity = v, nameof(Identity));
+    }
 
     public bool DeployImmediately
     {
@@ -125,13 +198,30 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
     public override void Reload()
     {
         Groups.Reload();
+        PluginGroups.Reload();
+        PluginImages.Reload();
+        Docks.Reload();
+        PrimaryDisk.Reload();
+        NameMask.Suggest(Options.Plugin.Enabled ? PluginPatterns : ServerPatterns);
         NameMask.Reload();
         base.Reload();
+    }
+
+    public override void OnVisibleChanged(bool isVisible)
+    {
+        // Le mode de jonction et les adresses ignorées se changent aussi sur d'autres pages.
+        if (isVisible)
+        {
+            Docks.Reload();
+            OnPropertyChanged(nameof(CanJoinDomain));
+        }
     }
 
     public override void OnConnectionChanged()
     {
         Groups.SetKnown(Connection.Lists.Groups.Select(g => g.Name));
+        PluginGroups.SetKnown(Connection.Lists.Groups.Select(g => g.Name));
+        PluginImages.SetKnown(Connection.Lists.Images.Select(i => i.Name));
         base.OnConnectionChanged();
     }
 }

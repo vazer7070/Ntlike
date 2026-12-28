@@ -68,6 +68,11 @@ public static partial class PresetValidator
                         "Le client FOG joint le poste avec le domaine indiqué sur son hôte dans FOG.",
                         "Seul un hôte approuvé reçoit les identifiants : déploiement FOG récent, ou approbation dans FOG.");
                     CheckFogRegistrationJoin();
+                    if (FogEnabled && Has(d.Domain))
+                    {
+                        CheckDomainName(d);
+                    }
+
                     break;
             }
 
@@ -127,7 +132,8 @@ public static partial class PresetValidator
                     "Utilisez un compte limité à la jonction.");
             }
 
-            if (!joins || d.Mode == DomainJoinMode.FogClient || d.Mode == DomainJoinMode.OfflineBlob)
+            // Avec FOG, domaine, unité et compte servent à la publication, à l'extension d'inscription et aux hôtes.
+            if (!joins || (d.Mode == DomainJoinMode.FogClient && !FogEnabled) || d.Mode == DomainJoinMode.OfflineBlob)
             {
                 var ignored = new List<string>();
                 if (d.Mode != DomainJoinMode.FogClient && d.Mode != DomainJoinMode.OfflineBlob && Has(d.Domain))

@@ -60,6 +60,14 @@
           </StackPanel>
           <CheckBox Grid.Column="2" IsChecked="{Binding UpdateExisting}" Content="Mettre à jour les postes inscrits" VerticalAlignment="Bottom" Margin="8,0,0,6" />
         </Grid>
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Text="Docks ignorés" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Gardés par l'hôte, mais ni pour le nommer ni pour le reconnaître" />
+          <ContentControl Grid.Column="1" Content="{Binding Docks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" deploy:FogField.Label="Docks ignorés" />
+        </Grid>
         <WrapPanel Margin="0,0,0,8" VerticalAlignment="Center">
           <TextBlock Text="Préfixe du nom par MAC" VerticalAlignment="Center" />
           <TextBox Text="{Binding MacNamePrefix, UpdateSourceTrigger=PropertyChanged}" Width="82" Margin="8,0"

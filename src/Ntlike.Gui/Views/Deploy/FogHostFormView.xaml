@@ -35,6 +35,9 @@
                   <TextBox Text="{Binding Macs, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource MultilineTextBox}" MinHeight="52" infra:Placeholder.Text="Une par ligne" />
                 </deploy:FogField>
               </StackPanel>
+              <deploy:FogField Header="Docks ignorés" ToolTip="Adresses de l'hôte dont FOG ne se sert ni pour l'imagerie ni pour l'agent">
+                <ContentControl Content="{Binding Docks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              </deploy:FogField>
               <deploy:FogField Header="Description">
                 <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding UnchangedText}" />
               </deploy:FogField>

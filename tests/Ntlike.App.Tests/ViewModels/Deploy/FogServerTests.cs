@@ -458,6 +458,35 @@ public class FogServerTests
         }
     });
 
+    /// <summary>L'extension d'inscription passe par l'accès SSH de la page, à la publication.</summary>
+    [Fact]
+    public void Publication_ReachesTheServerBySsh_ForTheRegistrationPlugin() => UiThread.Run(async () =>
+    {
+        var shell = new FakeSshServer();
+        using var host = SendingHost(shell);
+        host.Fog.Enabled = true;
+        var page = await host.ConnectAsync();
+        page.Image.PublishNow.Enabled = true;
+        page.Registration.Enabled = true;
+        page.Registration.NameMask.Text = "UC{MAC:12}";
+        Assert.Contains(page.Registration.Issues, i => i.Code == "NTL-FOG-223");
+        Assert.Equal("Modèle invalide", page.Registration.ExampleName);
+
+        page.Registration.PluginEnabled = true;
+        Assert.DoesNotContain(page.Registration.Issues, i => i.Code == "NTL-FOG-223");
+        Assert.Equal("UC0A1B2C3D4E5F", page.Registration.ExampleName);
+        Assert.Contains("PC-{SERIAL:8}", page.Registration.NameMask.Suggestions);
+        page.Drivers.Ssh.Enabled = true;
+        page.Drivers.Ssh.UserName = "deploiement";
+        page.Drivers.Ssh.Password.Input = "mot-de-passe-ssh";
+        page.Drivers.Ssh.Fingerprint = FakeFogAccess.SshKey;
+
+        await page.Image.PublishNow.PreviewCommand.ExecuteAsync(null);
+
+        Assert.Equal("deploiement", shell.Settings?.UserName);
+        Assert.Contains(page.Image.PublishNow.Lines, l => l.Title.Contains("xtension", StringComparison.Ordinal));
+    });
+
     private static FogHost SendingHost(FakeSshServer shell) => new(configure: services =>
     {
         services.AddSingleton<IFogServerShellFactory>(shell);

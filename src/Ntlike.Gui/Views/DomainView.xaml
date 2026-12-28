@@ -60,7 +60,7 @@
         <StackPanel Visibility="{Binding Join.HasComputer, Converter={StaticResource BoolToVisibility}}">
           <unattend:ComputerNameView DataContext="{Binding ComputerName}" />
         </StackPanel>
-        <StackPanel Visibility="{Binding Join.HasDomain, Converter={StaticResource BoolToVisibility}}">
+        <StackPanel Visibility="{Binding Join.HasAdministrators, Converter={StaticResource BoolToVisibility}}">
           <shared:StringListEditorView DataContext="{Binding Join.Administrators}" Margin="0,16,0,0" />
           <post:FieldIssueLine DataContext="{Binding Join.AdministratorsIssue.Issue}" />
         </StackPanel>

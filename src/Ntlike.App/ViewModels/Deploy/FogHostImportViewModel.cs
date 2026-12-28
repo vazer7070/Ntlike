@@ -65,6 +65,7 @@ public sealed partial class FogHostImportViewModel : ObservableObject
     private readonly FogContext _context;
     private readonly FogHostsViewModel _owner;
     private readonly List<string> _groups = [];
+    private readonly List<string> _docks;
     private FogHostCsv? _csv;
     private int? _imageId;
     private int _revision;
@@ -92,6 +93,8 @@ public sealed partial class FogHostImportViewModel : ObservableObject
         Image.SetItems(context.Connection.Lists.Images);
         Groups = new FogNamesFieldViewModel(() => _groups, Outdate);
         Groups.SetKnown(context.Connection.Lists.Groups.Select(g => g.Name));
+        _docks = [.. context.Session.Preset.Unattend.ComputerNameIgnoredAddresses];
+        Docks = new FogNamesFieldViewModel(() => _docks, Outdate) { Placeholder = FogRegistrationViewModel.DocksPlaceholder };
     }
 
     public FogOperation Operation { get; }
@@ -110,6 +113,9 @@ public sealed partial class FogHostImportViewModel : ObservableObject
 
     /// <summary>Groupes de tous les postes importés.</summary>
     public FogNamesFieldViewModel Groups { get; }
+
+    /// <summary>Adresses de docks : elles ne nomment pas l'hôte et FOG les ignore. Celles du preset au départ.</summary>
+    public FogNamesFieldViewModel Docks { get; }
 
     public ObservableCollection<FogImportRow> Rows { get; } = [];
 
@@ -188,6 +194,7 @@ public sealed partial class FogHostImportViewModel : ObservableObject
             MacNamePrefix = string.IsNullOrEmpty(MacNamePrefix) ? null : MacNamePrefix,
             DefaultImageId = _imageId,
             Groups = [.. _groups],
+            IgnoredAddresses = [.. _docks],
         };
         if (await Operation.RunAsync("Vérification", async (_, token) => rows = await FogHostImporter.CheckAsync(_context.Connection.Require(), csv, options, token))
             && revision == _revision)

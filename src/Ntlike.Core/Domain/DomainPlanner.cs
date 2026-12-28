@@ -75,7 +75,10 @@ public static class DomainPlanner
             return [];
         }
 
-        PlanIssues.AddOnce(context, DomainJoinValidator.Validate(domain, context.Preset.Unattend));
+
+        // Avec FOG, le compte du preset sert à la publication et à la mise en accord des hôtes.
+        var issues = DomainJoinValidator.Validate(domain, context.Preset.Unattend);
+        PlanIssues.AddOnce(context, context.Preset.Deployment.Fog.Enabled ? issues.Where(i => i.Code != DomainIssueCodes.FogCredentialsIgnored) : issues);
         PlanNameIssues(context, domain);
         var steps = new List<PlanStep>();
         switch (domain.Mode)

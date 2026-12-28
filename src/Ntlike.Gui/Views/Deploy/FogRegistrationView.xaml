@@ -20,7 +20,7 @@
         <Border Style="{StaticResource CardBorder}">
           <StackPanel>
             <TextBlock Text="Postes" Style="{StaticResource SectionTitleText}" />
-            <deploy:FogField Header="Nom des postes" ToolTip="{}Utilisez {SYSSERIAL} pour le numéro de série, un bloc continu d’étoiles pour le compteur ou MAC seul pour l’adresse MAC.">
+            <deploy:FogField Header="Nom des postes" ToolTip="{}{SYSSERIAL}, un « * » par chiffre ou MAC ; avec l'extension, {MAC:12} et {SERIAL:8}">
               <ContentControl Content="{Binding NameMask}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             </deploy:FogField>
             <deploy:FogField Header="Exemple" ToolTip="Le serveur peut avancer le compteur si un nom est déjà pris.">
@@ -37,6 +37,39 @@
               <CheckBox IsChecked="{Binding AddMenuEntry}" Content="Entrée dans le menu PXE" HorizontalAlignment="Left" />
               <CheckBox IsChecked="{Binding DefaultForUnknownHosts}" Content="Démarrée par défaut par les postes inconnus" HorizontalAlignment="Left" />
             </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <CheckBox IsChecked="{Binding PluginEnabled}" Content="Finir l'inscription par l'extension NTLike du serveur" HorizontalAlignment="Left"
+                      ToolTip="Installée par SSH à la publication ; elle ne contient aucun secret" />
+            <StackPanel Visibility="{Binding PluginEnabled, Converter={StaticResource BoolToVisibility}}">
+              <StackPanel Margin="190,4,0,0">
+                <CheckBox IsChecked="{Binding JoinDomain}" Content="Donner le domaine et l'unité d'organisation" HorizontalAlignment="Left"
+                          Visibility="{Binding CanJoinDomain, Converter={StaticResource BoolToVisibility}}" />
+                <CheckBox IsChecked="{Binding Enforce}" Content="Appliquer même si une session est ouverte" HorizontalAlignment="Left" />
+              </StackPanel>
+              <deploy:FogField Header="Disque principal" ToolTip="Disque sur lequel FOG écrit l'image">
+                <ContentControl Content="{Binding PrimaryDisk}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              </deploy:FogField>
+              <deploy:FogField Header="Autres images" ToolTip="Postes concernés, en plus de ceux de l'image du preset">
+                <ContentControl Content="{Binding PluginImages}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              </deploy:FogField>
+              <deploy:FogField Header="Autres groupes" ToolTip="Postes concernés, en plus de ceux des groupes de l'inscription">
+                <ContentControl Content="{Binding PluginGroups}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+              </deploy:FogField>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource CardBorder}">
+          <StackPanel>
+            <TextBlock Text="Docks et adaptateurs USB" Style="{StaticResource SectionTitleText}" />
+            <deploy:FogField Header="Adresses ignorées" ToolTip="Adresses ou préfixes qui ne nomment jamais un poste">
+              <ContentControl Content="{Binding Docks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+            </deploy:FogField>
+            <deploy:FogField Header="Reconnaître les postes" ToolTip="Réglage FOG_HOST_IDENTIFY_SMBIOS, écrit à la publication">
+              <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Identities}" SelectedValue="{Binding Identity}" />
+            </deploy:FogField>
           </StackPanel>
         </Border>
         <Border Style="{StaticResource CardBorder}">

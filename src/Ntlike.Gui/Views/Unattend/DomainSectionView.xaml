@@ -53,6 +53,8 @@
       </Grid>
       <CheckBox Content="Redémarrer ensuite" Margin="0,12,0,0" IsChecked="{Binding RebootAfterJoin}" />
       <post:FieldIssueLine DataContext="{Binding RebootIssue.Issue}" />
+      <CheckBox Content="Refuser le compte d'un autre ordinateur" Margin="0,12,0,0" IsChecked="{Binding CheckExistingAccount}"
+                ToolTip="Une réinstallation du même ordinateur reprend son compte" />
     </StackPanel>
   </StackPanel>
 </UserControl>

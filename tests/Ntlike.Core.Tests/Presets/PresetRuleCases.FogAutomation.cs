@@ -53,7 +53,7 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["DOM-142 compte vérifié pour rien"] = Info("NTL-DOM-142", "domain.checkExistingAccount", p => { FogJoin(p); p.Domain.CheckExistingAccount = true; }),
         ["UNATT-154 adresse ignorée"] = Error("NTL-UNATT-154", "unattend.computerNameIgnoredAddresses[1]", p => { p.Unattend.Enabled = true; p.Unattend.ComputerNameIgnoredAddresses.AddRange(["00-50-B6", "00:50"]); }),
         ["UNATT-155 adresse de FOG sans FOG"] = Warning("NTL-UNATT-155", "unattend.computerNameAddress", p => FogNamed(p)),
-        ["UNATT-155 adresse de FOG sans SSH"] = Warning("NTL-UNATT-155", "deployment.fog.ssh.enabled", p => { Fog(p); FogNamed(p); }),
+        ["UNATT-155 adresse de FOG sans SSH"] = Warning("NTL-UNATT-155", "unattend.computerNameAddress", p => { Fog(p); FogNamed(p); }),
         ["UNATT-156 sans modèle"] = Info("NTL-UNATT-156", "unattend.computerNameMode", p => { p.Unattend.Enabled = true; p.Unattend.ComputerNameFallback = ComputerNameFallback.None; }),
         ["FOG-214 caractère refusé"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "PC_***"),
         ["FOG-214 nom trop long"] = Warning("NTL-FOG-214", Registration + "nameMask", p => Register(p).NameMask = "SALLE-INFORMATIQUE-**"),

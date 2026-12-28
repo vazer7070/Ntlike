@@ -73,25 +73,49 @@ public static class FogDocks
     {
         ArgumentNullException.ThrowIfNull(client);
         var prefixes = NetworkAddress.Prefixes(ignored);
-        var plan = Plan(await ReadAsync().ConfigureAwait(false), prefixes);
+        var plan = Plan(await ReadAsync(client, hostId, cancellationToken).ConfigureAwait(false), prefixes);
         if (plan.OnlyAddresses.Count > 0)
         {
             throw new InvalidOperationException($"{plan.OnlyAddresses[0].Mac} est la seule adresse de l'hôte : FOG ne le reconnaîtrait plus.");
         }
 
         await ApplyAsync(client, hostId, plan, cancellationToken).ConfigureAwait(false);
-        if (plan.Docks.Count > 0 && Plan(await ReadAsync().ConfigureAwait(false), prefixes) is { Docks.Count: > 0 } left)
+        if (plan.Docks.Count > 0 && Plan(await ReadAsync(client, hostId, cancellationToken).ConfigureAwait(false), prefixes) is { Docks.Count: > 0 } left)
         {
             throw new InvalidOperationException($"FOG n'a pas gardé l'adresse {left.Docks[0].Mac} comme ignorée.");
         }
 
         return [.. plan.Docks.Select(d => d.Mac!)];
+    }
 
-        Task<IReadOnlyList<FogMacAddressAssociation>> ReadAsync() => client.ListAllAsync<FogMacAddressAssociation>(
+    /// <summary>Adresses de l'hôte que FOG ignore pour l'imagerie et pour l'agent.</summary>
+    public static async Task<IReadOnlyList<string>> ReadIgnoredAsync(FogApiClient client, int hostId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        return [.. (await ReadAsync(client, hostId, cancellationToken).ConfigureAwait(false)).Where(a => a is { Mac.Length: > 0, ImageIgnore: true, ClientIgnore: true }).Select(a => a.Mac!)];
+    }
+
+    /// <summary>Remet en service des adresses écartées par <see cref="IgnoreAsync"/>.</summary>
+    public static async Task UseAsync(FogApiClient client, int hostId, IReadOnlyList<string> addresses, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        var prefixes = NetworkAddress.Prefixes(addresses);
+        foreach (var address in (await ReadAsync(client, hostId, cancellationToken).ConfigureAwait(false)).Where(a => a.Id is not null && NetworkAddress.IsIgnored(a.Mac, prefixes)))
+        {
+            await client.SendAsync(
+                HttpMethod.Put,
+                FogClasses.MacAssociation,
+                address.Id!.Value,
+                new JsonObject { ["imageIgnore"] = 0, ["clientIgnore"] = 0, ["hostID"] = hostId },
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<IReadOnlyList<FogMacAddressAssociation>> ReadAsync(FogApiClient client, int hostId, CancellationToken cancellationToken) =>
+        [.. (await client.ListAllAsync<FogMacAddressAssociation>(
             FogClasses.MacAssociation,
             new FogQuery { Length = 500 }.Where("hostID", hostId.ToString(CultureInfo.InvariantCulture)),
-            cancellationToken);
-    }
+            cancellationToken).ConfigureAwait(false)).Where(a => a.HostId is null || a.HostId == hostId)];
 
     internal static async Task ApplyAsync(FogApiClient client, int hostId, DockPlan plan, CancellationToken cancellationToken)
     {

@@ -103,6 +103,8 @@ internal static partial class UnattendText
         ["NTL-UNATT-150"] = "Nom trop court.",
         ["NTL-UNATT-151"] = "Nom réservé par Windows.",
         ["NTL-UNATT-153"] = "Sans effet : cette passe n'est lue que depuis le support.",
+        ["NTL-UNATT-154"] = "Adresse MAC ou préfixe attendu, comme 00:50:B6.",
+        ["NTL-UNATT-155"] = "Accès SSH au serveur FOG nécessaire ; sinon, la carte filaire intégrée sert.",
         ["NTL-DOM-001"] = "Domaine à indiquer.",
         ["NTL-DOM-002"] = "Nom de domaine invalide.",
         ["NTL-DOM-003"] = "Compte à indiquer.",
@@ -165,6 +167,20 @@ internal static partial class UnattendText
         ComputerNameMode.Pattern => "Modèle",
         ComputerNameMode.Prompt => "Demandé à l'installation",
         _ => "Aléatoire",
+    });
+
+    public static IReadOnlyList<Choice<ComputerNameAddress>> NameAddresses { get; } = Choices.ForEnum<ComputerNameAddress>(a => a switch
+    {
+        ComputerNameAddress.BuiltInWiredOnly => "Filaire intégrée seulement",
+        ComputerNameAddress.AnyConnected => "N'importe quelle carte connectée",
+        ComputerNameAddress.FogHost => "Adresse principale de l'hôte FOG",
+        _ => "Filaire intégrée d'abord",
+    });
+
+    public static IReadOnlyList<Choice<ComputerNameFallback>> NameFallbacks { get; } = Choices.ForEnum<ComputerNameFallback>(f => f switch
+    {
+        ComputerNameFallback.None => "Aucun : ni renommé, ni joint au domaine",
+        _ => "Autre identifiant, puis aléatoire",
     });
 
     public static IReadOnlyList<Choice<ImageArchitecture?>> Architectures { get; } =
