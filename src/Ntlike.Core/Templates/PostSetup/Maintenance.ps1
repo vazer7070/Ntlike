@@ -251,7 +251,7 @@ function Get-NtlikeAnswerFileSecret {
     # Éléments d'un fichier de réponses qui contiennent encore un secret : mots de passe et blob de jonction.
     param([Parameter(Mandatory = $true)][System.Xml.XmlDocument]$Document)
 
-    $names = @('Password', 'AdministratorPassword', 'MachinePassword', 'DomainAccountPassword', 'AccountData')
+    $names = @('Password', 'AdministratorPassword', 'OfflineAdministratorPassword', 'MachinePassword', 'DomainAccountPassword', 'AccountData')
     foreach ($node in @($Document.SelectNodes('//*'))) {
         if ($names -notcontains $node.LocalName) { continue }
         # <Password><Value>…</Value><PlainText>…</PlainText></Password>, ou le texte seul (compte de jonction, blob).

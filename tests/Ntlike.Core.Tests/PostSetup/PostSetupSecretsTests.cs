@@ -125,7 +125,7 @@ public class PostSetupSecretsTests
         Assert.All(Places, p =>
         {
             var document = XDocument.Load(sandbox.Computer(p));
-            Assert.Equal(["*SENSITIVE*DATA*DELETED*", "*SENSITIVE*DATA*DELETED*", "*SENSITIVE*DATA*DELETED*"], document.Descendants().Where(e => e.Name.LocalName is "Password" or "AdministratorPassword").Select(e => e.Value));
+            Assert.Equal(["*SENSITIVE*DATA*DELETED*", "*SENSITIVE*DATA*DELETED*", "*SENSITIVE*DATA*DELETED*", "*SENSITIVE*DATA*DELETED*"], document.Descendants().Where(e => e.Name.LocalName is "Password" or "AdministratorPassword" or "OfflineAdministratorPassword").Select(e => e.Value));
             Assert.Equal("cmd.exe /c echo ok", document.Descendants(Ns + "CommandLine").Single().Value);
             Assert.Equal("Testeur", document.Descendants(Ns + "Username").Single().Value);
         });
@@ -300,6 +300,11 @@ public class PostSetupSecretsTests
     private static string AnswerFile(bool autoLogon, bool command = true) => $"""
         <?xml version="1.0" encoding="utf-8"?>
         <unattend xmlns="urn:schemas-microsoft-com:unattend">
+          <settings pass="offlineServicing">
+            <component name="Microsoft-Windows-Shell-Setup">
+              <OfflineUserAccounts><OfflineAdministratorPassword><Value>{Encoded}</Value><PlainText>false</PlainText></OfflineAdministratorPassword></OfflineUserAccounts>
+            </component>
+          </settings>
           <settings pass="oobeSystem">
             <component name="Microsoft-Windows-Shell-Setup">
               <UserAccounts>
