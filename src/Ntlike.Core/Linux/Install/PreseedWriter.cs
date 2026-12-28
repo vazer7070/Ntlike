@@ -109,7 +109,7 @@ public sealed class PreseedWriter : LinuxAnswerWriter
 
         foreach (var volume in PreseedStorage.RepeatedLabels(storage))
         {
-            context.Warn("NTL-LINS-137", Place(volume.Partition!) + ".label", $"Étiquette « {volume.Label} » donnée deux fois : seule la première partition la portera.");
+            context.Warn("NTL-LINS-137", Place(volume.Partition!) + ".label", $"Étiquette « {volume.Label} » donnée deux fois : une seule partition la portera.");
         }
 
         string Place(LinuxPartition partition) => PresetPath.Index("linux.install.partitions", install.Partitions.IndexOf(partition));
