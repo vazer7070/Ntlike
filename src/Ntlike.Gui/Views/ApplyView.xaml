@@ -175,6 +175,20 @@
       </Grid>
     </Border>
 
+    <!-- ===== Construction interrompue ===== -->
+    <Border DockPanel.Dock="Top" Style="{StaticResource CardBorder}" Padding="16,12" Visibility="{Binding HasInterrupted, Converter={StaticResource BoolToVisibility}}">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="24" Foreground="{StaticResource WarningBrush}" Margin="0,0,14,0" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+          <Button Content="Journal" Command="{Binding OpenLogCommand}" CommandParameter="{Binding InterruptedLog}" Margin="0,0,8,0"
+                  Visibility="{Binding InterruptedLog, Converter={StaticResource NullToVisibility}}" />
+          <Button Content="Abandonner" Command="{Binding AbandonBuildCommand}" Margin="0,0,8,0" />
+          <Button Content="Reprendre" Style="{StaticResource PrimaryButton}" Command="{Binding ResumeBuildCommand}" />
+        </StackPanel>
+        <TextBlock Text="{Binding InterruptedText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+
     <TabControl SelectedIndex="{Binding SelectedTab}">
       <!-- ===== Vérification ===== -->
       <TabItem Header="Vérification">
@@ -267,6 +281,21 @@
                             Visibility="{Binding CanServiceWinREPerEdition, Converter={StaticResource BoolToVisibility}}" />
                   <Button Content="Oublier les mots de passe saisis" Command="{Binding ForgetPromptedSecretsCommand}" HorizontalAlignment="Left" Margin="0,10,0,0"
                           Visibility="{Binding HasPromptedSecrets, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+              </Border>
+
+              <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Construction" Style="{StaticResource SectionTitleText}" />
+                  <CheckBox IsChecked="{Binding WritesReport}" Content="Rapport à côté du résultat" HorizontalAlignment="Left" />
+                  <CheckBox IsChecked="{Binding TakesInventory}" Content="Inventaire avant et après" HorizontalAlignment="Left" Margin="0,6,0,0"
+                            Visibility="{Binding IsWindowsPreset, Converter={StaticResource BoolToVisibility}}" />
+                  <CheckBox IsChecked="{Binding SignsImage}" Content="Nom et date de la construction dans l'image" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                  <StackPanel Orientation="Horizontal" Margin="0,10,0,0" Visibility="{Binding IsWindowsPreset, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Point de reprise" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <ComboBox ItemsSource="{Binding ResumePoints}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ResumePoint}"
+                              Width="300" ToolTip="Quelques minutes par édition ; la copie demande la place d'install.wim" AutomationProperties.Name="Point de reprise" />
+                  </StackPanel>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -376,6 +405,8 @@
                 <TextBlock DockPanel.Dock="Left" DataContext="{Binding Run}" Style="{StaticResource ResultIcon}" Margin="0,0,14,0" VerticalAlignment="Top" />
                 <StackPanel>
                   <TextBlock TextWrapping="Wrap"><Run Text="{Binding Run.StateText, Mode=OneWay}" FontWeight="SemiBold" FontSize="15" /> <Run Text="{Binding ResultText, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" /></TextBlock>
+                  <TextBlock Text="{Binding ResultFigures}" TextWrapping="Wrap" Margin="0,4,0,0"
+                             Visibility="{Binding ResultFigures, Converter={StaticResource NullToVisibility}}" />
                   <TextBlock Text="{Binding Run.Error}" Style="{StaticResource ErrorText}" Margin="0,4,0,0" MaxHeight="66" TextTrimming="CharacterEllipsis"
                              ToolTip="{Binding Run.Error}" Visibility="{Binding Run.Error, Converter={StaticResource NullToVisibility}}" />
                   <TextBlock Text="{Binding ResultWarning}" Style="{StaticResource WarningText}" Margin="0,4,0,0"
@@ -397,11 +428,13 @@
                     <Button Content="{Binding ResumeText}" Style="{StaticResource PrimaryButton}" Command="{Binding ResumeCommand}" Margin="0,0,8,0"
                             ToolTip="Choisissez une étape dans la liste pour reprendre ailleurs"
                             Visibility="{Binding ResumeText, Converter={StaticResource NullToVisibility}}" />
+                    <Button Content="Rapport" Command="{Binding OpenReportCommand}" CommandParameter="{Binding Run.Result.ReportFile}" Margin="0,0,8,0"
+                            Visibility="{Binding Run.Result.ReportFile, Converter={StaticResource NullToVisibility}, FallbackValue=Collapsed}" />
                     <Button Content="Journal" Command="{Binding OpenLogCommand}" CommandParameter="{Binding Run.LogFile}" Margin="0,0,8,0"
                             Visibility="{Binding Run.LogFile, Converter={StaticResource NullToVisibility}}" />
                     <Button Content="Clé USB…" Command="{Binding CreateUsbKeyCommand}" Margin="0,0,8,0"
                             Visibility="{Binding UsbSource, Converter={StaticResource NullToVisibility}}" />
-                    <Button Content="Dossier de sortie" Command="{Binding OpenOutputDirectoryCommand}"
+                    <Button Content="Dossier" Command="{Binding OpenOutputDirectoryCommand}"
                             Visibility="{Binding Artifacts.Count, Converter={StaticResource CountToVisibility}}" />
                   </WrapPanel>
                 </StackPanel>
@@ -460,18 +493,28 @@
         <DockPanel>
           <Button DockPanel.Dock="Top" Content="Dossier des journaux" Command="{Binding OpenLogDirectoryCommand}" HorizontalAlignment="Right" Margin="0,0,0,8" />
           <TextBlock DockPanel.Dock="Top" Style="{StaticResource CaptionText}" Text="Aucune exécution"
-                     Visibility="{Binding History.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
-          <ListBox ItemsSource="{Binding History}" AutomationProperties.Name="Exécutions terminées" VerticalAlignment="Top"
-                   Visibility="{Binding History.Count, Converter={StaticResource CountToVisibility}}">
+                     Visibility="{Binding Builds.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+          <ListBox ItemsSource="{Binding Builds}" AutomationProperties.Name="Exécutions terminées" VerticalAlignment="Top"
+                   Visibility="{Binding Builds.Count, Converter={StaticResource CountToVisibility}}">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Left" Style="{StaticResource ResultIcon}" FontSize="14" Width="24" />
-                  <TextBlock DockPanel.Dock="Left" Text="{Binding TimeText}" Style="{StaticResource CaptionText}" Width="48" VerticalAlignment="Center" />
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding DateText}" Style="{StaticResource CaptionText}" Width="120" VerticalAlignment="Center" />
+                  <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" ToolTip="Effacer" AutomationProperties.Name="Effacer la construction"
+                          Command="{Binding DataContext.DeleteBuildCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}"
+                          Visibility="{Binding Journal, Converter={StaticResource NullToVisibility}}">
+                    <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" />
+                  </Button>
                   <Button DockPanel.Dock="Right" Content="Journal" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
                           Command="{Binding DataContext.OpenLogCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding LogFile}"
                           Visibility="{Binding LogFile, Converter={StaticResource NullToVisibility}}" />
+                  <Button DockPanel.Dock="Right" Content="Rapport" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                          Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding Report}"
+                          Visibility="{Binding Report, Converter={StaticResource NullToVisibility}}" />
                   <TextBlock DockPanel.Dock="Right" Text="{Binding DurationText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="12,0,0,0" />
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding StateText}" TextWrapping="Wrap" />

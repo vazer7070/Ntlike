@@ -93,6 +93,9 @@ public sealed record BuildContents
     /// <summary>La source elle-même est modifiée : une construction reprise à son début n'en retrouve pas l'état d'origine.</summary>
     public bool ModifiesSource { get; init; }
 
+    /// <summary>WinRE est traité dans chaque édition (<see cref="BuildRequest.ServiceWinREPerEdition"/>).</summary>
+    public bool WinREPerEdition { get; init; }
+
     /// <summary>Nom montré et chemin de chaque fichier produit.</summary>
     public IReadOnlyList<(string Label, string Path)> Outputs { get; init; } = [];
 

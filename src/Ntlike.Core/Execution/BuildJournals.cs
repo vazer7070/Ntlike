@@ -16,6 +16,7 @@ public sealed class BuildJournals(IFileSystem files)
     private const string FileName = "journal.json", PreviousName = "journal.precedent.json";
 
     private readonly IFileSystem _files = files ?? throw new ArgumentNullException(nameof(files));
+    private (string Id, string Text)? _last;
 
     /// <summary>Le programme qui construit existe-t-il encore ? Remplaçable dans les tests.</summary>
     internal Func<BuildJournal, bool> IsAlive { get; init; } = IsProcessAlive;
@@ -37,8 +38,6 @@ public sealed class BuildJournals(IFileSystem files)
         _files.WriteDurable(path, text);
         _last = (journal.Id, text);
     }
-
-    private (string Id, string Text)? _last;
 
     /// <summary>Lit un journal ; null s'il est absent ou illisible.</summary>
     public BuildJournal? Read(string workspace, string id)
@@ -67,6 +66,13 @@ public sealed class BuildJournals(IFileSystem files)
         }
     }
 
+    /// <summary>La construction travaille encore.</summary>
+    public bool IsRunning(BuildJournal journal)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        return journal.State == BuildState.Running && IsAlive(journal);
+    }
+
     /// <summary>
     /// Construction arrêtée par la fin brutale de son programme : ses images sont peut-être encore montées. Null s'il n'y en a pas, ou si
     /// elle travaille encore.
@@ -78,6 +84,24 @@ public sealed class BuildJournals(IFileSystem files)
     {
         var all = List(workspace);
         return all.FirstOrDefault(j => j.State == BuildState.Running && !IsAlive(j)) ?? all.Take(1).FirstOrDefault(j => j.CanResume && j.State != BuildState.Running);
+    }
+
+    /// <summary>
+    /// Abandonne une construction : images démontées sans enregistrer, ruches déchargées, fichiers temporaires effacés. Si l'ordinateur ne
+    /// peut pas être remis en état, elle reste à reprendre ou à abandonner.
+    /// </summary>
+    public async Task<ExecutionResult> AbandonAsync(BuildJournal journal, PlanExecutor executor, IToolLocator tools, ExecutionOptions? options = null, IExecutionObserver? observer = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        ArgumentNullException.ThrowIfNull(executor);
+        var result = await executor.ExecuteAsync(BuildResume.AbandonPlan(journal, tools), options, observer, cancellationToken).ConfigureAwait(false);
+        if (result.Success)
+        {
+            (journal.State, journal.Updated, journal.OpenScopes) = (BuildState.Abandoned, DateTimeOffset.Now, []);
+            Save(journal);
+        }
+
+        return result;
     }
 
     /// <summary>Efface une construction de la liste, avec son journal et son rapport ; les images produites restent.</summary>
@@ -101,7 +125,13 @@ public sealed class BuildJournals(IFileSystem files)
 
     private static bool IsProcessAlive(BuildJournal journal)
     {
-        if (journal.ProcessId <= 0 || !string.Equals(journal.Machine, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(journal.Machine, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+        {
+            // Espace de travail partagé : l'autre ordinateur travaille peut-être encore.
+            return DateTimeOffset.Now - journal.Updated < TimeSpan.FromHours(12);
+        }
+
+        if (journal.ProcessId <= 0)
         {
             return false;
         }

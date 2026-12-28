@@ -14,20 +14,21 @@ public sealed class BuildIdentityTests
     private static readonly DateTimeOffset Date = new(2026, 12, 28, 14, 30, 12, TimeSpan.FromHours(1));
 
     [Fact]
-    public void Identifier_depends_on_the_preset_the_date_and_the_workspace_only()
+    public void Identifier_depends_on_the_date_and_the_workspace_only()
     {
         var identity = BuildIdentity.For("Poste", Date, @"C:\NTLike");
 
         Assert.Matches("^20261228-143012-[0-9A-F]{6}$", identity.Id);
         Assert.Equal(identity, BuildIdentity.For("Poste", Date, @"C:\NTLike"));
-        Assert.Equal(4, new[] { identity, BuildIdentity.For("Autre", Date, @"C:\NTLike"), BuildIdentity.For("Poste", Date.AddTicks(1), @"C:\NTLike"), BuildIdentity.For("Poste", Date, @"D:\NTLike") }
+        Assert.Equal(identity.Id, BuildIdentity.For("Renommé", Date, @"C:\NTLike").Id);
+        Assert.Equal(3, new[] { identity, BuildIdentity.For("Poste", Date.AddTicks(1), @"C:\NTLike"), BuildIdentity.For("Poste", Date, @"D:\NTLike") }
             .Select(i => i.Id).Distinct().Count());
     }
 
     [Fact]
     public void Every_edition_receives_the_identity_just_before_its_unmount()
     {
-        var plan = new PlanBuilder().Build(new Preset { Name = "Poste" }, TestContexts.IsoRequest(1, 6));
+        var plan = new PlanBuilder().Build(new Preset { Name = "Poste", Build = { Inventory = false } }, TestContexts.IsoRequest(1, 6));
 
         PlanAssert.WellFormed(plan.Steps);
         var steps = plan.Steps.Where(s => s.Id.Contains(":identity:", StringComparison.Ordinal)).ToList();

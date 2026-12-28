@@ -330,7 +330,11 @@ public sealed partial class PlanExecutor
 
                 if (IsAlreadyDone(i))
                 {
-                    FollowScopes(step, i);
+                    if (i >= _followed)
+                    {
+                        FollowScopes(step, i);
+                    }
+
                     MarkNotExecuted(step, StepOutcome.Skipped);
                     continue;
                 }

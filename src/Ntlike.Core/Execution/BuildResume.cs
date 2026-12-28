@@ -161,6 +161,9 @@ public sealed class BuildResume
         private List<MountedImageInfo> _mounted = [];
         private string? _reason;
 
+        /// <summary>DISM enregistrait l'image, maintenant perdue : son fichier a, ou non, reçu les modifications.</summary>
+        private bool _wasSaving;
+
         public async Task<BuildResume> RunAsync(CancellationToken cancellationToken)
         {
             var finished = old.Steps.Count(s => s.IsFinished);
@@ -373,6 +376,7 @@ public sealed class BuildResume
                 return;
             }
 
+            _wasSaving = lost == inner && (step?.Commits?.ScopeId ?? step?.ClosesScope?.ScopeId) == old.OpenScopes[inner].Id;
             if (step is not null && (changed is not null || !CanRepeat(step)))
             {
                 _reason = $"L'étape coupée ne peut pas être refaite sur place : {step.Title}.";
@@ -447,7 +451,7 @@ public sealed class BuildResume
                 return;
             }
 
-            if (files.FileExists(image))
+            if (!_wasSaving && files.FileExists(image))
             {
                 try
                 {
@@ -469,7 +473,7 @@ public sealed class BuildResume
                 return;
             }
 
-            Restart($"Image abîmée : {image}.");
+            Restart(_wasSaving ? "L'image a été perdue pendant son enregistrement." : $"Image abîmée : {image}.");
         }
 
         /// <summary>L'étape, coupée n'importe où, donne le même résultat si on la recommence dans l'image déjà modifiée.</summary>
@@ -477,13 +481,15 @@ public sealed class BuildResume
         {
             WriteTextFileAction or CreateDirectoryAction or DeletePathAction or MessageAction or ApplyRegistryAction or UnhidePackagesAction => true,
             CopyAction copy => copy.Overwrite,
-            RunProcessAction process => IsProgram(process, "reg") || IsUnmount(process, step),
+            RunProcessAction process => IsProgram(process, "reg") || IsSave(process, step),
             HostedAction hosted => hosted.CanRepeat,
             _ => false,
         });
 
-        /// <summary>Enregistrement et démontage : tant que l'image est montée intacte, il suffit de recommencer.</summary>
-        private static bool IsUnmount(RunProcessAction process, PlanStep step) => step.ClosesScope is not null && step.Actions.Count == 1 && process.Arguments.Contains("/Unmount-Image", StringComparison.OrdinalIgnoreCase);
+        /// <summary>Enregistrement, avec ou sans démontage : tant que l'image est montée intacte, il suffit de recommencer.</summary>
+        private static bool IsSave(RunProcessAction process, PlanStep step) =>
+            (step.Commits is not null && process.Arguments.Contains("/Commit-Image", StringComparison.OrdinalIgnoreCase))
+            || (step.ClosesScope is not null && step.Actions.Count == 1 && process.Arguments.Contains("/Unmount-Image", StringComparison.OrdinalIgnoreCase));
 
         private static bool IsProgram(RunProcessAction process, string name) => WinPath.GetFileNameWithoutExtension(process.FileName).Equals(name, StringComparison.OrdinalIgnoreCase);
 

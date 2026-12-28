@@ -152,6 +152,9 @@ public sealed class BuildJournal
     /// <summary>Source modifiée par la construction elle-même.</summary>
     public bool ModifiesSource { get; init; }
 
+    /// <summary>WinRE est traité dans chaque édition.</summary>
+    public bool WinREPerEdition { get; init; }
+
     public List<int> Indexes { get; init; } = [];
 
     /// <summary>Éditions traitées, ou systèmes d'une image Linux.</summary>
@@ -187,6 +190,22 @@ public sealed class BuildJournal
     [JsonIgnore]
     public int NextStep => Steps.FindIndex(s => !s.IsFinished);
 
+    /// <summary>Étape où la construction s'est arrêtée (index) : celle qui était commencée, sinon la première à faire.</summary>
+    [JsonIgnore]
+    public int StoppedStep => Steps.FindIndex(s => s.State == JournalStepState.Running) is >= 0 and var running ? running : Math.Clamp(NextStep, 0, Math.Max(0, Steps.Count - 1));
+
+    /// <summary>« Construction interrompue le 28/12/2026 14:05 à l'étape 23 sur 61 : Ajout des mises à jour ».</summary>
+    [JsonIgnore]
+    public string StopText
+    {
+        get
+        {
+            var how = State switch { BuildState.Failed => "en échec", BuildState.Cancelled => "annulée", _ => "interrompue" };
+            var where = Steps.Count == 0 ? string.Empty : $" à l'étape {StoppedStep + 1} sur {Steps.Count} : {Steps[StoppedStep].Title}";
+            return $"Construction {how} le {FrenchFormat.DateAndTime(Updated)}{where}";
+        }
+    }
+
     /// <summary>La construction n'est pas allée au bout et n'a pas été abandonnée.</summary>
     [JsonIgnore]
     public bool CanResume => State is BuildState.Running or BuildState.Failed or BuildState.Cancelled && Format <= CurrentFormat;
@@ -214,6 +233,7 @@ public sealed class BuildJournal
             PlanDate = plan.CreatedAt,
             Started = plan.CreatedAt,
             ModifiesSource = contents.ModifiesSource,
+            WinREPerEdition = contents.WinREPerEdition,
             Indexes = [.. contents.Indexes],
             Editions = [.. contents.Editions],
             Sources = [new JournalFile(contents.SourcePath, 0, default, 0)],

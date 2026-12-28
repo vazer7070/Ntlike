@@ -15,6 +15,9 @@ public sealed partial class PlanExecutor
         private DateTimeOffset _journalStart;
         private double _journalSeconds;
 
+        /// <summary>Étapes du début déjà parcourues par <see cref="FollowScopes"/>.</summary>
+        private int _followed;
+
         private BuildJournal? Journal => WhatIf ? null : _options.Resume?.Journal ?? _options.Journal;
 
         /// <summary>Étape déjà faite par une exécution précédente de la même construction.</summary>
@@ -83,6 +86,15 @@ public sealed partial class PlanExecutor
                 if (!journal.Steps[i].IsFinished)
                 {
                     journal.Steps[i].State = JournalStepState.NotRun;
+                }
+            }
+
+            if (_options.Resume is not null)
+            {
+                // Les portées retrouvées entrent au journal avant tout : une nouvelle coupure ne doit pas les faire oublier.
+                for (_followed = 0; _followed < StepCount && IsAlreadyDone(_followed); _followed++)
+                {
+                    FollowScopes(_plan.Steps[_followed], _followed);
                 }
             }
 

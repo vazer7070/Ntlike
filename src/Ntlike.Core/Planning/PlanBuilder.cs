@@ -193,6 +193,7 @@ public sealed class PlanBuilder
             Editions = [.. ResolveEditions(request).Select(e => e.Info?.Name is { Length: > 0 } name ? name : $"Édition {e.Index}")],
             ModifiesSource = request.ExistingMountDirectory is not null
                 || (WinPath.IsUnder(ImagePlanner.WorkingInstallImage(context), WinPath.Normalize(request.SourcePath)) && context.SourceKind is not SourceKind.Iso),
+            WinREPerEdition = request.ServiceWinREPerEdition,
             Outputs = BuildOutputs.Of(context),
             WritesReport = preset.Build.Report,
         };

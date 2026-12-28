@@ -176,7 +176,8 @@ public sealed partial class PlanRunService : ObservableObject
             WhatIf = run.Options.WhatIf,
             ContinueOnError = run.Options.ContinueOnError,
             AllowPlanWithErrors = run.Options.AllowPlanWithErrors,
-            StartAtStepId = run.Options.StartAtStepId,
+            StartAtStepId = run.Options.Resume is null ? run.Options.StartAtStepId : null,
+            Resume = run.Options.Resume,
             LogFile = run.LogFile,
         };
 

@@ -79,6 +79,7 @@ public static class CliServices
         services.AddSingleton<LinuxPackageIndexReader>();
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<PlanRunner>();
+        services.AddSingleton<Commands.Report.ReportSource>();
         services.AddSingleton<DeploymentArtifacts>();
         services.AddSingleton(_ => new DownloadConnection());
         services.AddSingleton<DownloadService>();

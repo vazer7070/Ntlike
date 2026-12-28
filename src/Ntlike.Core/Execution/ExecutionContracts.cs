@@ -334,6 +334,9 @@ public static class ExecutionErrorCodes
 
     /// <summary>Une vérification faite avant la première étape a échoué : rien n'a été modifié.</summary>
     public const string ChecksFailed = "NTL-EXEC-008";
+
+    /// <summary>L'espace de travail contient une construction interrompue : à reprendre ou à abandonner d'abord.</summary>
+    public const string InterruptedBuild = "NTL-EXEC-009";
 }
 
 /// <summary>Observateur des événements d'exécution (interface graphique, console).</summary>
