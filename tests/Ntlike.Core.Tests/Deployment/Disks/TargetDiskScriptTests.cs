@@ -43,11 +43,12 @@ public sealed class TargetDiskScriptTests
         Assert.Equal(
             [
                 "Disque 0 : SAMSUNG MZVL2512HCJQ, 512 Go, NVMe, SSD, serie 0025_38B1, 5 partitions C: D:",
-                "Disque 1 : SanDisk Ultra, 32 Go, USB, serie S1, 0 partitions - ecarte : USB ou amovible",
-                "Disque 2 : Generic- SD/MMC, 0 Go, USB, serie S1, 0 partitions - ecarte : lecteur vide",
+                "Disque 1 : SanDisk Ultra, 32 Go, USB, serie S1, aucune partition - ecarte : USB ou amovible",
+                "Disque 2 : Generic- SD/MMC, 0 Go, USB, serie S1, aucune partition - ecarte : lecteur vide",
                 "Disque 0 retenu : seul disque qui convient",
             ],
             result.Output.TrimEnd().Split('\n').Select(l => l.TrimEnd('\r')));
+        Assert.Contains(", 1 partition C:\r\n", DiskScriptRunner.Run(Only, [Disk with { Partitions = [Installed[2]] }]).Output.ReplaceLineEndings("\r\n"), StringComparison.Ordinal);
     }
 
     [CscriptFact]

@@ -516,8 +516,9 @@ Une seule règle, `TargetDiskOptions`, pour `network.targetDisk`, `unattend.targ
 | `FogDiskPreview` | Ce que montre la liste des postes, d'après l'inventaire de FOG. |
 | `TargetDiskText` | Mots des pages, de la CLI et des messages. |
 
-- **Pourquoi VBScript** : il est dans le WinPE de tous les supports ; PowerShell n'y est pas. `MSFT_Disk` manque souvent : sans lui, le
-  bus, les secteurs et le type viennent de `Win32_DiskDrive`. Deux inventaires qui ne s'accordent pas = question.
+- **Pourquoi VBScript** : il est dans le WinPE de tous les supports ; PowerShell n'y est pas. `MSFT_Disk` manque dans le boot.wim des
+  supports : sans lui, le bus, les secteurs et le type viennent de `Win32_DiskDrive`, le type des partitions de `diskpart` (lignes lues
+  par leur forme, quelle que soit la langue). Restent inconnus un SSD SATA et le numéro de série de certains NVMe (`NTL-NET-029`, `NTL-UNATT-098`). Deux inventaires qui ne s'accordent pas = question.
 - **Toujours écartés** : support d'installation (`PEBootRamdiskSourceDrive`, lecteur des fichiers, volume amovible avec
   `sources\boot.wim`), lecteur de taille nulle, USB, 1394, SD et VHD sans `AllowUsb`, disque plus petit que l'image déployée.
 - **Toujours confirmés** : disque dynamique, membre d'un espace de stockage, d'un RAID logiciel ou d'un LVM, bus inconnu, hors ligne. Un volume
@@ -527,8 +528,10 @@ Une seule règle, `TargetDiskOptions`, pour `network.targetDisk`, `unattend.targ
 - **FOG** : `smallsize=1`, `largesize=1`, `diskselect=multi` (« seulement s'il n'y en a qu'un ») dans `kernelArgs`, ou `kernelDevice` pour des
   numéros de série exacts (l'emporte sur les arguments ; sans correspondance, FOS s'arrête). FOG 1.8.1 ne transmet pas aux postes le
   `kernelArgs` de leur groupe : la publication écrit donc chaque hôte des groupes du preset, garde ses autres arguments et ne remplace jamais un disque déjà choisi.
+  Revenir à `number` n'efface rien : la publication compte les hôtes qui gardent une règle.
 - Essayé : ligne de démarrage d'un vrai serveur FOG 1.8.1 (`FogPublisherLiveTests`), choix du disque par le vrai FOS dans une machine QEMU à
-  deux disques (SATA 6 Go, NVMe 3 Go). `tests/EndToEnd/Test-Disks.ps1` essaie le fichier de réponses sous Hyper-V.
+  deux disques (SATA 6 Go, NVMe 3 Go). `tests/EndToEnd/Test-Disks.ps1` a installé Windows 11 25H2 sous Hyper-V avec le fichier de réponses : le
+  plus petit de deux disques, et aucun effacé avec `only`. `diskpart` n'est essayé qu'avec des sorties simulées.
 
 ## 6. Options du preset
 
@@ -647,7 +650,7 @@ requêtes de FOS : inscriptions sans nouvelle publication, dock partagé, réins
   page de codes du WinPE.
 - Un seul disque cible. BitLocker, disque dynamique, espace de stockage et membre d'un RAID sont reconnus par `disks.vbs` et font poser la question ; rien n'est
   assemblé ni déchiffré. VBScript disparaîtra d'une version future de Windows : le disque sera alors demandé (kit) ou choisi dans l'installation (fichier de réponses).
-- Aucun `disks.vbs` n'a encore lu un vrai WMI (`tests/EndToEnd/Test-Disks.ps1` le fera). FOG 1.8.1 n'applique pas les arguments d'un groupe à ses postes : `groupKernelArguments` est écrit sur le groupe et sur chaque hôte, `FogKernelArguments` garde les autres.
+- FOG 1.8.1 n'applique pas les arguments d'un groupe à ses postes : `groupKernelArguments` est écrit sur le groupe et sur chaque hôte, `FogKernelArguments` garde les autres.
 - `ImageIndex` (kit réseau) vaut 1 par défaut, même si l'édition 1 n'est pas traitée : `NTL-NET-021` le signale quand les
   éditions de la source sont connues.
 - `-SetAsDefault` (image de démarrage WDS par défaut) ne concerne que x64.

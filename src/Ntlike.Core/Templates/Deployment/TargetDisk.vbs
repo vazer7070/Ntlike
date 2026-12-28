@@ -788,7 +788,11 @@ Sub ShowDisks
     line = "Disque " & number & " : " & d("model") & ", " & Gigabytes(d("size")) & " Go, " & d("bus")
     If d("media") <> "" Then line = line & ", " & d("media")
     If d("serials") <> "" Then line = line & ", serie " & Replace(d("serials"), vbTab, " / ")
-    line = line & ", " & d("partitions") & " partitions"
+    Select Case d("partitions")
+      Case 0: line = line & ", aucune partition"
+      Case 1: line = line & ", 1 partition"
+      Case Else: line = line & ", " & d("partitions") & " partitions"
+    End Select
     If d("letters") <> "" Then line = line & " " & d("letters")
     If d("sector") = 4096 Then line = line & ", 4Kn"
     line = line & d("note")
