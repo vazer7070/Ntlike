@@ -190,13 +190,19 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
         {
             using var stall = new StallGuard(_options, cancellationToken);
             await using var content = await stall.RunAsync(token => new HttpOrigin(http, uri, _options.Time).OpenAsync(received, validator, token)).ConfigureAwait(false);
-            return content.Offset == received && content.Total == size && content.Validator == validator;
+            return content.Offset == received && content.Total == size && IsSameVersion(validator, content.Validator);
         }
         catch (Exception ex) when (ex is DownloadException or TransientDownloadException or UnusableRangeException)
         {
             return false;
         }
     }
+
+    /// <summary>
+    /// La réponse à une reprise confirme la version de départ. Une date envoyée par <c>If-Range</c> n'est pas toujours répétée ; un ETag l'est.
+    /// </summary>
+    private static bool IsSameVersion(string? expected, string? received) =>
+        expected is not null && (received == expected || (received is null && !expected.StartsWith('"')));
 
     /// <summary>Le texte est un chemin de fichier, local ou réseau.</summary>
     internal static bool IsFilePath(string address)
@@ -590,7 +596,7 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
             var resumed = _position > 0;
             // Certains serveurs ignorent If-Range. Sans empreinte finale, exiger la même version avant de raccorder les octets.
             var changed = resumed && (content.Offset != _position
-                || (_checksum is null && (_validator is null || content.Validator != _validator))
+                || (_checksum is null && !IsSameVersion(_validator, content.Validator))
                 || (_total is not null && content.Total is not null && content.Total != _total)
                 || content.Total < _position);
             if (changed)
@@ -598,7 +604,11 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 Restart(content);
             }
 
-            _validator = content.Validator;
+            if (!resumed || changed || !IsSameVersion(_validator, content.Validator))
+            {
+                _validator = content.Validator;
+            }
+
             if (content.Total is not null)
             {
                 _total = content.Total;
