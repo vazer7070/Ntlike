@@ -62,8 +62,8 @@ internal sealed class LinuxPackageSearchScenarios : IGuiScenarioSource
     [
         Create("recherche-ouverte", isOpen: true, _ => { }),
         Create("recherche-noms", isOpen: false, _ => { }),
-        Create("recherche-lecture", isOpen: true, static host => host.Repositories.Gate = Task.Delay(Timeout.Infinite)),
-        Create("recherche-echec", isOpen: true, static host => host.Repositories.Failure = "E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/InRelease  Temporary failure resolving 'archive.ubuntu.com'"),
+        Create("recherche-lecture", isOpen: true, static host => host.Repositories.Gate = Task.Delay(Timeout.Infinite)) with { StaysBusy = true },
+        Create("recherche-echec", isOpen: true, static host => host.Repositories.Failure = "E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/InRelease  Temporary failure resolving 'archive.ubuntu.com'") with { LogsErrors = true },
     ];
 
     private static GuiScenario Create(string name, bool isOpen, Action<TestHost> configure) => new(name, (host, _) =>

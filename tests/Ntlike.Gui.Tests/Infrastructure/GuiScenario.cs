@@ -28,6 +28,12 @@ internal sealed record GuiScenario(string Name, Action<TestHost, FakeDismService
     /// <summary>Remplace des services, par exemple <c>ILinuxRootReader</c> par un système en mémoire.</summary>
     public Action<IServiceCollection>? Services { get; init; }
 
+    /// <summary>L'état à montrer est une lecture sans fin : la page reste occupée.</summary>
+    public bool StaysBusy { get; init; }
+
+    /// <summary>L'état à montrer est un échec, écrit au journal.</summary>
+    public bool LogsErrors { get; init; }
+
     /// <summary>Preset vierge, image montée, journal ouvert, un scénario par modèle livré avec NTLike, puis ceux des <see cref="IGuiScenarioSource"/>.</summary>
     public static IReadOnlyList<GuiScenario> All { get; } =
     [

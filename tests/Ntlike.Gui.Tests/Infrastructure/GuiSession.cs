@@ -39,9 +39,11 @@ internal sealed class GuiSession : IDisposable
     private readonly List<string> _exceptions = [];
     private readonly List<string> _logErrors = [];
     private readonly MainWindow _window;
+    private readonly bool _staysBusy;
 
     public GuiSession(GuiScenario scenario, Size size)
     {
+        _staysBusy = scenario.StaysBusy;
         _listener = BindingErrorListener.Attach();
         Application.Current.DispatcherUnhandledException += OnUnhandledException;
 
@@ -59,7 +61,7 @@ internal sealed class GuiSession : IDisposable
         });
         Host.Main.Log.EntryAdded += (_, entry) =>
         {
-            if (entry.Level == LogLevel.Error)
+            if (entry.Level == LogLevel.Error && !scenario.LogsErrors)
             {
                 _logErrors.Add("journal : " + entry.Message);
             }
@@ -139,7 +141,7 @@ internal sealed class GuiSession : IDisposable
     {
         WpfHost.Pump(TimeSpan.FromMilliseconds(audit ? 120 : 20));
         var errors = new List<string>();
-        if (!WpfHost.PumpWhile(() => page.IsBusy || Host.Main.Busy.IsBusy, TimeSpan.FromSeconds(10)))
+        if (!_staysBusy && !WpfHost.PumpWhile(() => page.IsBusy || Host.Main.Busy.IsBusy, TimeSpan.FromSeconds(10)))
         {
             errors.Add("la page est toujours occupée après 10 s");
         }
@@ -149,7 +151,7 @@ internal sealed class GuiSession : IDisposable
         {
             errors.Add($"vue introuvable : {ViewLocator.ViewTypeNameFor(page.GetType())}");
         }
-        else
+        else if (!_staysBusy)
         {
             // Une partie de la page peut lire l'image de son côté : la ligne « BusyLine » le montre.
             WpfHost.PumpWhile(() => LayoutAudit.VisibleElements(view).OfType<ProgressBar>().Any(b => b is { IsIndeterminate: true, Height: 2 }), TimeSpan.FromSeconds(5));
