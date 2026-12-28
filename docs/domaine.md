@@ -38,7 +38,8 @@ Le poste attend le réseau, cherche un contrôleur (DNS, puis ports 389 et 445),
 
 **Refuser le compte d'un autre ordinateur** : avant de joindre, le poste cherche son nom dans l'annuaire. Le compte est repris s'il porte
 l'identifiant SMBIOS de ce poste ; s'il porte celui d'un autre, la jonction attend. Sans identifiant, le journal le dit et Windows décide. Après la
-jonction, l'identifiant est noté sur le compte (`netbootGUID`, sinon une description vide), si le compte de jonction peut l'écrire.
+jonction, l'identifiant est noté sur le compte (`netbootGUID`, sinon une description vide), si le compte de jonction peut l'écrire. Sur un compte
+préparé dans WDS d'après l'adresse, c'est elle qui est comparée aux cartes du poste, et elle reste.
 
 ```jsonc
 "domain": {
@@ -141,6 +142,10 @@ Pour qu'une réinstallation redonne toujours le même nom :
 3. **Adresses ignorées** : docks et adaptateurs USB partagés.
 4. **Nom de repli** : **Aucun**. Sans l'adresse voulue, le poste n'est ni renommé ni joint ; il réessaie à chaque démarrage pendant trente jours.
    Une jonction par le fichier de réponses est alors faite après l'installation.
+
+Un hôte que FOG nomme autrement fait aussi attendre la jonction, sauf si FOG ne lui a donné que son adresse. Le poste garde la fiche du
+déploiement : corrigez le nom dans FOG et redéployez, ou supprimez `C:\Windows\Setup\ntlike-fog-host.txt` pour garder le nom du modèle ; il
+joint au démarrage suivant. Avec `{RANDOM}`, le poste prend le nom de l'hôte FOG.
 
 La carte retenue et la raison sont dans `PostSetup.log` ; les essais suivants dans `DomainJoin.log` ou `ComputerName.log`, au même endroit.
 

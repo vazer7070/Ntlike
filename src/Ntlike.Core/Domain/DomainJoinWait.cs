@@ -101,12 +101,20 @@ internal static class DomainJoinWait
         }
         """;
 
-    /// <summary>Modèle sans nom de repli : aucun nom, ou un autre nom que celui de FOG, fait attendre la jonction.</summary>
+    /// <summary>
+    /// Modèle sans nom de repli : aucun nom, ou un autre nom choisi dans FOG, fait attendre la jonction. Un hôte nommé d'après son
+    /// adresse, comme FOG le fait à l'inscription, n'a pas de nom choisi. La fiche date du déploiement : le journal dit comment sortir
+    /// de l'attente.
+    /// </summary>
     public const string StrictNameBlock = """
         $ntlWait = ''
         $ntlFogName = (Get-NtlikeFogHost).Name
         if (-not $ntlDesiredName) { $ntlWait = 'aucun identifiant ne donne le nom de l''ordinateur' }
-        elseif ($ntlFogName -and ($ntlFogName -ne $ntlDesiredName)) { $ntlWait = "FOG nomme cet ordinateur $ntlFogName, le modèle donne $ntlDesiredName" }
+        elseif ($ntlFogName -match '^[0-9A-Fa-f]{12}$') { if ($ntlFogName -ne $ntlDesiredName) { Write-NtlikeLog -Message "FOG nomme cet ordinateur $ntlFogName, NTLike $ntlDesiredName." -Level Warning } }
+        elseif ($ntlFogName -and ($ntlFogName -ne $ntlDesiredName)) {
+            $ntlWait = "FOG nomme cet ordinateur $ntlFogName, le modèle donne $ntlDesiredName"
+            Write-NtlikeLog -Message "Pour le joindre sous le nom $ntlDesiredName, supprimez $env:SystemRoot\Setup\ntlike-fog-host.txt ; sinon, corrigez le nom dans FOG et redéployez." -Level Warning
+        }
         """;
 
     /// <summary>Autres noms : un nom différent dans FOG est seulement signalé.</summary>
@@ -114,6 +122,11 @@ internal static class DomainJoinWait
         $ntlWait = ''
         $ntlFogName = (Get-NtlikeFogHost).Name
         if ($ntlFogName -and ($ntlFogName -ne $ntlDesiredName)) { Write-NtlikeLog -Message "FOG nomme cet ordinateur $ntlFogName, NTLike $ntlDesiredName." -Level Warning }
+        """;
+
+    /// <summary>Nom aléatoire sans nom de repli : seul un nom impossible à calculer fait attendre.</summary>
+    public const string RandomNameBlock = OtherNameBlock + "\n" + """
+        if (-not $ntlDesiredName) { $ntlWait = 'aucun identifiant ne donne le nom de l''ordinateur' }
         """;
 
     /// <summary>Attente : raison au journal, étape reportée, aucun compte créé.</summary>

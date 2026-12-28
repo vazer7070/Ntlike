@@ -370,8 +370,11 @@ personnalisé, ne sont jamais utilisés ; le poste est joint sous son nom actuel
 
 ### 4.7 Jonction qui attend
 
-- **Quand.** Aucun nom calculable sans nom de repli ; nom différent de celui de l'hôte FOG (modèle sans repli) ; compte d'un autre ordinateur
+- **Quand.** Aucun nom calculable sans nom de repli ; nom différent de celui choisi pour l'hôte FOG (modèle sans repli) ; compte d'un autre ordinateur
   (`domain.checkExistingAccount`). L'étape finit `Deferred`, la raison est une erreur du journal, aucun compte n'est créé.
+- **Nom de FOG.** Une adresse de douze chiffres n'est pas un nom choisi : la différence est journalisée, la jonction se fait. Un modèle avec
+  `{RANDOM}` prend le nom de l'hôte FOG (`Get-NtlikeComputerNameFromPattern -Strict`), sinon rien n'est comparé. La fiche date du
+  déploiement et le poste ne demande rien à FOG : le journal dit de corriger FOG et de redéployer, ou de supprimer la fiche, relue à chaque essai.
 - **Comment.** `Register-NtlikeWait` écrit le texte de l'étape (`$ntlSelf`) dans `State\Waiting`, fermé à tous sauf SYSTEM et administrateurs avant
   l'écriture, puis enregistre la tâche `\NTLike\DomainJoin` (ou `ComputerName`) au démarrage. Réussite ou trente jours : tâche et fichier, donc
   mot de passe, supprimés.
@@ -379,8 +382,9 @@ personnalisé, ne sont jamais utilisés ; le poste est joint sous son nom actuel
   (NTL-DOM-037) : Windows joindrait sous un nom aléatoire. Pas pour `unsecureJoin` ni pour `djoin`, dont le compte est créé d'avance.
 - **Compte existant** (`Get-NtlikeDomainAccount`, LDAP avec le compte de jonction) : identifiant SMBIOS noté dans `netbootGUID` ou, à
   défaut, dans la description (`NTLike <identifiant>`). Le même : compte repris. Un autre : attente. Absent, ou annuaire illisible : jonction, avec un
-  avertissement. L'identifiant est noté après la jonction, si le compte de jonction en a le droit. L'adresse n'est pas comparée : elle donne déjà
-  le nom.
+  avertissement. L'identifiant est noté après la jonction, si le compte de jonction en a le droit. L'adresse du nom n'est pas
+  comparée : elle le donne déjà. Vingt zéros puis une adresse dans `netbootGUID` viennent de WDS (compte préparé d'après l'adresse) : celle d'une
+  carte du poste, compte repris, sinon attente ; WDS s'en sert, la note ne la remplace pas. Une valeur nulle ne vaut pas une note.
 
 ## 5. Nom de l'ordinateur
 

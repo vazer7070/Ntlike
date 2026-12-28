@@ -13,7 +13,8 @@ namespace Ntlike.Core.Unattend;
 /// caractères aléatoires (6 par défaut, sans I, O, 0 ni 1). Un numéro de série générique (<see cref="PlaceholderSerials"/>) ou
 /// absent est remplacé par l'adresse MAC, et inversement ; sans aucun des deux, par des caractères aléatoires : deux postes ne
 /// reçoivent pas le même nom. Le remplacement est journalisé (<c>Write-NtlikeLog</c>, fonction de la post-installation).
-/// Sans nom de repli (<see cref="Presets.ComputerNameFallback.None"/>), la fonction ne rend rien quand l'identifiant demandé manque.
+/// Sans nom de repli (<see cref="Presets.ComputerNameFallback.None"/>), la fonction ne rend rien quand l'identifiant demandé manque,
+/// et <c>{RANDOM}</c> cède la place au nom de l'hôte FOG s'il est connu.
 /// La carte vient de <see cref="Presets.ComputerNameAddress"/> ; le Wi-Fi se reconnaît par <c>MSFT_NetAdapter</c>
 /// (<c>NdisPhysicalMedium</c>) : <c>Win32_NetworkAdapter</c> le dit « Ethernet 802.3 ».
 /// Le résultat est mis en majuscules, limité aux lettres, chiffres et tirets, tronqué à 15 caractères, débarrassé des tirets de
@@ -119,6 +120,14 @@ public static class ComputerNamePatternScript
         }
         function Get-NtlikeComputerNameFromPattern {
             param([Parameter(Mandatory = $true)][string]$Pattern, [string]$Address = 'BuiltInWiredFirst', [string[]]$Ignore = @(), [switch]$Strict)
+            if ($Strict -and ($Pattern -match '\{RANDOM')) {
+                # Un nom aléatoire n'est jamais celui de FOG : le nom choisi dans FOG le remplace.
+                $known = (Get-NtlikeFogHost).Name
+                if (($known -match '^[A-Za-z0-9-]{2,15}$') -and ($known -notmatch '^([0-9]+|[0-9A-Fa-f]{12})$')) {
+                    Write-NtlikeLog -Message ('Nom de l''ordinateur : {0}, celui de FOG.' -f $known)
+                    return $known
+                }
+            }
             $identifiers = @{ 'SERIAL' = ''; 'MAC' = '' }
             $labels = @{ 'SERIAL' = 'numéro de série'; 'MAC' = 'adresse MAC' }
             try {
