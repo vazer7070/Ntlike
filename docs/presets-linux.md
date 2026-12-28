@@ -519,7 +519,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `layout` | Partitionnement du disque : `wholeDisk` (tout le disque, une partition par système de fichiers ; par défaut), `lvm` (tout le disque, avec LVM), `custom` (partitions de `partitions`), `ask` (l'installeur pose la question). |
 | `disk` | Disque : `largest`, `smallest`, `ssd`, chemin (`/dev/nvme0n1`), modèle ou numéro de série avec `*` ; par défaut `largest`. |
 | `moreDisks` | Autres disques, dans l'ordre, choisis par les mêmes règles : ils agrandissent le groupe LVM ou forment le RAID. |
-| `raid` | RAID logiciel sur tous les disques choisis : `none` (par défaut), `raid0` (réparties, sans copie), `raid1` (copiées sur chaque disque), `raid5`, `raid6`, `raid10`. |
+| `raid` | RAID logiciel sur tous les disques choisis : `none` (par défaut), `raid0` (réparties, sans copie), `raid1` (copiées sur chaque disque ; un miroir ZFS pour les volumes ZFS non chiffrés), `raid5`, `raid6`, `raid10`. |
 | `keepExisting` | Garde ce que contient le disque et s'installe dans la plus grande place libre. |
 | `firmware` | Partitions de démarrage créées : `automatic` (celles qu'il faut au poste ; par défaut), `uefi`, `bios`. |
 | `efiMegabytes` | Taille de la partition EFI en Mo ; null = 512. |

@@ -255,6 +255,11 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - ZFS par Subiquity : sur un disque seul, sa disposition `zfs` sans rien d'autre ; ailleurs, `AutoinstallStorage` écrit ses volumes `bpool` et `rpool`
   (« guided_zfs ») sur des partitions. `/boot` est toujours en ZFS : le GRUB d'Ubuntu ne trouve pas le noyau autrement. `ZfsListCommand` donne à systemd la
   liste des volumes : sans elle, ils sont montés les derniers et cachent `/boot/efi` et le journal du système.
+- RAID redondant sous Ubuntu (`LinuxStorage.IsRedundant`) : le système démarre sans un de ses disques. `raid1` et ZFS : une partition par disque, puis `zpool attach`
+  (`storage.py --mirror`, en fin d'installation : curtin ne connaît pas les miroirs ZFS) ; chaque autre volume a son RAID. `/boot/efi` reçoit `nofail`. dracut (Ubuntu
+  25.10 et suivants) attend sans limite tout ce qui était monté à la génération, donc la partition EFI du disque perdu : `hostonly_cmdline="no"`, et `rd.auto=1` pour
+  que les RAID s'assemblent encore. ZFS sur un RAID (`raid5`, `raid6`, `raid10`, chiffré) : `rd.md.uuid`, et `zfs-import-cache.service` après `dracut-initqueue.service`,
+  car un RAID incomplet ne démarre qu'aux deux tiers de `rd.retry`. Un échec est noté dans `/var/log/ntlike/install/mirror.log` et montré à la connexion.
 - Anaconda s'arrête si son chargeur ne lit ni `/boot` ni « / » : `LinuxStorage.Of` ajoute alors `/boot` (LVM, RAID autre que 1, F2FS ; btrfs sur Red Hat).
 - Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
   montage de ses listes : une commande de fin les met toutes dans `fstab`.
