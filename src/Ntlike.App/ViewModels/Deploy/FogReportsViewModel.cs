@@ -6,6 +6,7 @@ using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
@@ -48,7 +49,8 @@ public sealed partial class FogReportRow(ComputerReportEntry entry, Action check
 
     public DateTimeOffset? Written => Entry.Report?.Written;
 
-    public string When => ComputerReportText.Date(Entry);
+    /// <summary>Année sur deux chiffres : la colonne tient dans une fenêtre étroite.</summary>
+    public string When => Entry.Report?.Written.ToLocalTime().ToString("dd/MM/yy HH:mm", FrenchFormat.Culture) ?? string.Empty;
 
     /// <summary>FOG sait lui demander un rapport.</summary>
     internal bool CanAsk => Entry.HostId is not null;
