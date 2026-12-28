@@ -270,6 +270,18 @@ public sealed class FogAdminCommandTests : IDisposable
         Assert.Equal("snapin", document.RootElement.GetProperty("type").GetString());
     }
 
+    [Fact]
+    public void TaskStart_DoesNotAnnounceAnUnconfirmedSchedule()
+    {
+        KnownHost().On("POST scheduledtask", "{}", HttpStatusCode.Created);
+
+        var result = Run("fog", "task", "start", "deploy", "PC-001", "--cron", "0 22 * * 1", "--yes");
+
+        Assert.NotEqual(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("avant de relancer", result.Errors);
+        Assert.Single(_server.Calls, c => c == "POST scheduledtask");
+    }
+
     [Theory]
     [InlineData("inconnu", null, null, "secureboot-enroll")]
     [InlineData("deploy", "--at", "demain", "date illisible")]
