@@ -65,12 +65,19 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
             context.Fail(HostNameTaken);
         }
 
+        if (Fog.StorageGroupId is { } group
+            && (await FogImageDestination.FindAsync(client, group, image?.Id, cancellationToken).ConfigureAwait(false)).Problem is { } problem)
+        {
+            context.Fail(problem);
+        }
+
         var rights = new List<(string Class, FogRight Right)>();
         if (image is null)
         {
             rights.Add((FogClasses.Image, FogRight.Create));
         }
-        else if (image.OsId != Image.OsId)
+
+        if (Fog.StorageGroupId is not null || (image is not null && image.OsId != Image.OsId))
         {
             rights.Add((FogClasses.Image, FogRight.Edit));
         }
@@ -88,6 +95,12 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
 
         var previous = await FindCaptureHostAsync(client, mac, cancellationToken).ConfigureAwait(false);
         var image = await PrepareImageAsync(client, context, cancellationToken).ConfigureAwait(false);
+        if (Fog.StorageGroupId is { } group)
+        {
+            // FOG capture sur le nœud maître du groupe principal de l'image.
+            await FogImageDestination.AttachAsync(client, image, group, cancellationToken).ConfigureAwait(false);
+        }
+
         var host = await PrepareHostAsync(client, previous, mac, image, cancellationToken).ConfigureAwait(false);
         await VerifyHostAsync(client, host, mac, cancellationToken).ConfigureAwait(false);
         int? task = null;

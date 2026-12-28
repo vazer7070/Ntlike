@@ -155,6 +155,67 @@ public sealed class FogCaptureTests
         Assert.DoesNotContain(server.Requests, r => r.Method != HttpMethod.Get && r.Body != "[]");
     }
 
+    /// <summary>FOG capture dans le groupe principal de l'image, et met d'abord une nouvelle image dans son groupe par défaut.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Image_is_captured_in_the_chosen_storage_group(bool known)
+    {
+        var groups = new SortedDictionary<int, bool>();
+        if (known)
+        {
+            groups[1] = true;
+        }
+
+        string? atTask = null;
+        string Rows() => string.Join(',', groups.Select(g => $$"""{"id":{{70 + g.Key}},"imageID":7,"storagegroupID":{{g.Key}},"primary":{{(g.Value ? "true" : "false")}}}"""));
+        const string Poste = """{"id":7,"name":"Poste NTLike","osID":10}""";
+        var server = Groups(new FakeFogServer(), """{"id":2,"storagegroupID":3,"isMaster":"1","isEnabled":"1","path":"/images"}""")
+            .On(HttpMethod.Get, "imageassociation", _ => FakeFogServer.Json($$"""{"data":[{{Rows()}}]}"""))
+            .On(HttpMethod.Post, "image", r =>
+            {
+                Assert.Contains("\"storagegroups\":[3]", r.Body);
+                (groups[1], groups[3]) = (true, false);
+                return FakeFogServer.Json(Poste);
+            })
+            .OnJson(HttpMethod.Put, "image/7", Poste)
+            .On(HttpMethod.Put, "image/join", _ =>
+            {
+                groups[3] = false;
+                return new HttpResponseMessage(System.Net.HttpStatusCode.Accepted);
+            })
+            .On(HttpMethod.Post, "host/5/task", _ =>
+            {
+                atTask = Rows();
+                return FakeFogServer.Json("""{"tasks":[{"id":9}]}""");
+            });
+        foreach (var group in new[] { 1, 3 })
+        {
+            server.On(HttpMethod.Put, $"imageassociation/{70 + group}", r =>
+            {
+                groups[group] = JsonDocument.Parse(r.Body!).RootElement.GetProperty("primary").GetInt32() == 1;
+                return FakeFogServer.Json("{}");
+            });
+        }
+
+        Server([4], image: known ? Poste : null, server: server);
+        var action = Action(p => p.Deployment.Fog.StorageGroupId = 3);
+        await action.RunAsync(new HostedContext(server), default);
+
+        Assert.Equal("""{"id":71,"imageID":7,"storagegroupID":1,"primary":false},{"id":73,"imageID":7,"storagegroupID":3,"primary":true}""", atTask);
+    }
+
+    [Fact]
+    public async Task Check_reports_a_storage_group_without_node()
+    {
+        var server = Server([4], server: Groups(new FakeFogServer(), """{"id":1,"storagegroupID":1,"isMaster":"1","isEnabled":"1","path":"/images"}"""));
+        var context = new HostedContext(server);
+
+        await Action(p => p.Deployment.Fog.StorageGroupId = 3).CheckAsync(context, default);
+
+        Assert.Equal(["Aucun nœud de stockage actif dans le groupe n° 3 : les postes ne trouveront pas l'image."], context.Problems);
+    }
+
     [Fact]
     public async Task Capture_creates_what_is_missing_and_cleans_up()
     {
@@ -396,14 +457,18 @@ public sealed class FogCaptureTests
         }
     }
 
-    private static FogCaptureAction Action() => FogCapturePlanner.CreateAction(Deploy.Global(Preset()));
+    private static FogCaptureAction Action(Action<Preset>? configure = null) => FogCapturePlanner.CreateAction(Deploy.Global(Preset(configure)));
 
-    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null, string? hostDetail = null, string? associations = null, string? active = null, Func<string>? currentHost = null, string? image = null)
+    private static FakeFogServer Groups(FakeFogServer server, string node) => server
+        .OnJson(HttpMethod.Get, "storagegroup", """{"data":[{"id":1,"name":"default"},{"id":3,"name":"site B"}]}""")
+        .OnJson(HttpMethod.Get, "storagenode", $$"""{"data":[{{node}}]}""");
+
+    private static FakeFogServer Server(int[] taskStates, bool existingHost = false, string? hosts = null, string? hostDetail = null, string? associations = null, string? active = null, Func<string>? currentHost = null, string? image = null, FakeFogServer? server = null)
     {
         const string Host = """{"id":5,"name":"NTLIKE-CAPTURE","description":"Machine de capture NTLike","imageID":7,"pending":false,"primac":"00:15:5d:aa:bb:cc","macs":["00:15:5d:aa:bb:cc"]}""";
         const string Empty = """{"data":[],"_links":{}}""";
         var polls = taskStates.Select(s => (Func<HttpResponseMessage>)(() => FakeFogServer.Json($$"""{"id":9,"stateID":{{s}},"pct":42,"hostID":5}"""))).ToArray();
-        return new FakeFogServer()
+        return (server ?? new FakeFogServer())
             .OnJson(HttpMethod.Get, "system/info", """{"version":"1.8.1"}""")
             .OnJson(HttpMethod.Get, "whoami", "{}")
             .OnJson(HttpMethod.Get, "image", image is null ? Empty : $$"""{"data":[{{image}}]}""")

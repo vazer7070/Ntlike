@@ -270,11 +270,13 @@ Chaque constat vient avec son remède.
 
 ## Plusieurs nœuds de stockage
 
-Une image faite sans machine va sur le nœud maître du **Groupe de stockage** choisi. Si ce nœud n'est pas le serveur FOG, donner son accès
-SSH dans **Capture**, **Nœud de stockage sur une autre machine**. Le groupe choisi devient le groupe principal d'une image déjà connue : les
-postes la lisent là, et FOG la recopie dans ses autres groupes.
+L'image va sur le nœud maître du **Groupe de stockage** choisi, qu'elle soit capturée par la machine virtuelle ou faite sans machine.
+FOG met toujours une nouvelle image dans son premier groupe : NTLike donne ensuite le rôle de groupe principal au groupe choisi, pour une
+image nouvelle ou déjà connue. Les postes la lisent là, et FOG la recopie dans ses autres groupes.
 
-Si le groupe choisi ne contient aucun nœud actif avec un dossier d’images, l’envoi s’arrête.
+Sans machine, si ce nœud n'est pas le serveur FOG, donner son accès SSH dans **Capture**, **Nœud de stockage sur une autre machine**.
+
+Si le groupe choisi ne contient aucun nœud actif avec un dossier d’images, la publication s’arrête avant la construction.
 Lorsque FOG fournit l’adresse du nœud, NTLike vérifie que la connexion SSH par défaut y mène avant d’envoyer les fichiers.
 Un accès distinct configuré dans **Capture** reste utilisable avec un avertissement si la correspondance est incertaine.
 Lors d’un changement de groupe principal, NTLike attend la confirmation du nouveau groupe avant de retirer ce rôle à l’ancien.

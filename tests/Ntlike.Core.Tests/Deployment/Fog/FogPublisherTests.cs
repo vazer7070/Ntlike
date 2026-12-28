@@ -131,7 +131,7 @@ public sealed class FogPublisherTests : IDisposable
         var image = _server.Named("image", "Poste standard");
         Assert.Equal((2, 19, "ancien"), ((int)image["imageTypeID"]!, (int)image["compress"]!, image["path"]!.ToString()));
         Assert.Equal((10, 3), ((int)image["osID"]!, (int)image["imagePartitionTypeID"]!));
-        Assert.Equal(id, (int)Assert.Single(_server.All("imageassociation"))["imageID"]!);
+        Assert.Equal([(id, 1), (id, 4)], _server.All("imageassociation").Select(a => ((int)a["imageID"]!, (int)a["storagegroupID"]!)));
         Assert.False((await PublishAsync()).HasChanges);
     }
 
