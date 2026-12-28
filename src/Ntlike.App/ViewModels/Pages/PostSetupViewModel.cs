@@ -6,6 +6,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.App.ViewModels.PostSetup;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;

@@ -605,7 +605,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
     [GeneratedRegex(@"^schtasks\.exe /create /tn ""\\NTLike\\AnswerFileCleanup"" /sc onlogon /delay 0030:00 /ru System /f /tr ""([^""]+)"" >nul 2>&1$")]
     private static partial Regex ScheduledCommand();
 
-    [GeneratedRegex(@"\$files\.Add\(\(Join-Path \$env:(SystemRoot|SystemDrive) '([^']+)'\)\)")]
+    [GeneratedRegex(@"^\s*\(Join-Path \$env:(SystemRoot|SystemDrive) '([^']+\.xml)'\)\r?$", RegexOptions.Multiline)]
     private static partial Regex LibraryCopy();
 
     [GeneratedRegex(@"'(%[A-Za-z]+%[^']+)'")]

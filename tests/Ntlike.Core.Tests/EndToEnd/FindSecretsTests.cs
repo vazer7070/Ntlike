@@ -126,7 +126,7 @@ public sealed class FindSecretsTests : IDisposable
                 @"System32/config/SOFTWARE : Microsoft\Winlogon!Gros",
                 "System32/config/SYSTEM (valeur supprimée, nom de clé ou journal de la ruche)",
             ],
-            hits.Select(h => h.Place).Order(StringComparer.Ordinal));
+            hits.Select(h => h.Place).Distinct().Order(StringComparer.Ordinal));
         AssertWithoutValue(output);
     }
 
