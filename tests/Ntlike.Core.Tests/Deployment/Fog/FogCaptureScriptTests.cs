@@ -540,6 +540,79 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         Assert.Equal(answer is null && !goesOn, lines.Any(l => l.StartsWith("THROW|", StringComparison.Ordinal) && l.Contains("-Force", StringComparison.Ordinal)));
     }
 
+    /// <summary>FOG met une nouvelle image dans son premier groupe et capture dans le groupe principal : le groupe du preset le devient avant la tâche.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Image_is_captured_in_the_chosen_storage_group(bool known)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        if (known)
+        {
+            server.Routes["GET api/v1/image"] = """{"data":[{"id":7,"name":"Poste NTLike","isEnabled":true,"protected":0}]}""";
+        }
+
+        var groups = new SortedDictionary<int, bool> { [1] = true };
+        string Rows() => string.Join(',', groups.Select(g => $$"""{"id":{{70 + g.Key}},"imageID":7,"storagegroupID":{{g.Key}},"primary":{{(g.Value ? "true" : "false")}}}"""));
+        string? atTask = null;
+        var reply = server.Reply!;
+        server.Reply = request =>
+        {
+            var body = server.Requests[^1].Split("\r\n\r\n", 2)[^1];
+            switch (request)
+            {
+                case "POST /fog/api/v1/image" when body.Contains("\"storagegroups\":[3]", StringComparison.Ordinal):
+                    groups[3] = false;
+                    break;
+                case "PUT /fog/api/v1/image/join":
+                    Assert.Contains("\"ids\":[7]", body);
+                    Assert.Contains("\"storagegroups\":[3]", body);
+                    groups[3] = false;
+                    return string.Empty;
+                case "PUT /fog/api/v1/imageassociation/71" or "PUT /fog/api/v1/imageassociation/73":
+                    groups[request[^1] - '0'] = body == """{"primary":1}""";
+                    return string.Empty;
+                case "GET /fog/api/v1/imageassociation?filter=imageID%3D7":
+                    return $$"""{"data":[{{Rows()}}]}""";
+                case "POST /fog/api/v1/host/5/task":
+                    atTask = Rows();
+                    break;
+            }
+
+            return reply(request);
+        };
+
+        var lines = Capture(server, authority, group: 3);
+
+        Assert.True(lines.Any(l => l.Contains("Tâche de capture créée (n° 9)", StringComparison.Ordinal)), string.Join('\n', lines));
+        Assert.Equal("""{"id":71,"imageID":7,"storagegroupID":1,"primary":false},{"id":73,"imageID":7,"storagegroupID":3,"primary":true}""", atTask);
+    }
+
+    [Fact]
+    public void Capture_stops_if_the_storage_group_is_not_confirmed()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var authority = FogCertificatePinningTests.CreateCa("CN=FOG Server CA");
+        using var server = CaptureServer(authority);
+        server.Routes["GET api/v1/imageassociation"] = """{"data":[{"id":71,"imageID":7,"storagegroupID":1,"primary":true}]}""";
+        server.Routes["PUT api/v1/image/join"] = string.Empty;
+
+        var lines = Capture(server, authority, group: 3);
+
+        Assert.Contains("THROW|FOG ne confirme pas le groupe de stockage n° 3 comme groupe principal de l'image.", lines);
+        Assert.DoesNotContain(server.Requests, r => r.Contains("/imageassociation/71 ", StringComparison.Ordinal) || r.Contains("/host/5/task ", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

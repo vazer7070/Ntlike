@@ -197,6 +197,33 @@ function Confirm-NtlikeFogHost {
     if ($answer -notmatch '^\s*o(ui)?\s*$') { throw 'Capture abandonnée : rien n''a été modifié dans FOG.' }
 }
 
+function Set-NtlikeFogStorageGroup {
+    # FOG met toute nouvelle image dans son premier groupe, et capture dans le groupe principal de l'image.
+    param(
+        [Parameter(Mandatory = $true)][int]$ImageId,
+        [Parameter(Mandatory = $true)][int]$GroupId
+    )
+    $route = 'imageassociation?filter=' + [Uri]::EscapeDataString('imageID=' + $ImageId)
+    $refused = 'FOG ne confirme pas le groupe de stockage n° {0} comme groupe principal de l''image.' -f $GroupId
+    $rows = @(Get-NtlikeFogList -Route $route | Where-Object { [int]$_.imageID -eq $ImageId })
+    if (@($rows | Where-Object { [int]$_.storagegroupID -eq $GroupId }).Count -eq 0) {
+        Invoke-NtlikeFogApi -Method Put -Route 'image/join' -Body @{ ids = @($ImageId); storagegroups = @($GroupId) } | Out-Null
+        $rows = @(Get-NtlikeFogList -Route $route | Where-Object { [int]$_.imageID -eq $ImageId })
+    }
+
+    # Le nouveau groupe est confirmé avant que l'ancien ne perde son rôle.
+    foreach ($primary in @($true, $false)) {
+        foreach ($row in $rows) {
+            if (([int]$row.storagegroupID -eq $GroupId) -ne $primary -or (Test-NtlikeTrue $row.primary) -eq $primary) { continue }
+            Invoke-NtlikeFogApi -Method Put -Route ('imageassociation/' + [int]$row.id) -Body @{ primary = [int]$primary } | Out-Null
+        }
+        $rows = @(Get-NtlikeFogList -Route $route | Where-Object { [int]$_.imageID -eq $ImageId })
+        $main = @($rows | Where-Object { Test-NtlikeTrue $_.primary } | ForEach-Object { [int]$_.storagegroupID })
+        if ($main -notcontains $GroupId) { throw $refused }
+    }
+    if ($main.Count -ne 1) { throw $refused }
+}
+
 function New-NtlikeFogCaptureTask {
     if ([string]::IsNullOrWhiteSpace($FogServer)) { throw 'URL du serveur FOG manquante (paramètre -FogServer).' }
     $server = $FogServer.Trim().TrimEnd('/')
@@ -273,10 +300,17 @@ function New-NtlikeFogCaptureTask {
         $images = @(Get-NtlikeFogList -Route $route | Where-Object { $_.name -eq $ImageName })
         if ($images.Count -gt 1) { throw ('Plusieurs images FOG portent le nom « {0} ».' -f $ImageName) }
         $image = $images[0]
+        $definition = $null
+        $definitionPath = Join-Path $PSScriptRoot 'fog-image.json'
+        if (Test-Path -LiteralPath $definitionPath) { $definition = Get-Content -LiteralPath $definitionPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+
+        # Le groupe du preset vaut pour son image, déjà connue ou non.
+        $groupId = 0
+        if ($null -ne $definition -and $definition.storagegroups -and ($null -eq $image -or $definition.name -eq $ImageName)) {
+            $groupId = [int]@($definition.storagegroups)[0]
+        }
         if ($null -eq $image) {
-            $definitionPath = Join-Path $PSScriptRoot 'fog-image.json'
-            if (-not (Test-Path -LiteralPath $definitionPath)) { throw ('Image FOG « {0} » introuvable.' -f $ImageName) }
-            $definition = Get-Content -LiteralPath $definitionPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($null -eq $definition) { throw ('Image FOG « {0} » introuvable.' -f $ImageName) }
             $definition | Add-Member -NotePropertyName 'name' -NotePropertyValue $ImageName -Force
             $image = Invoke-NtlikeFogApi -Method Post -Route 'image' -Body $definition
         }
@@ -287,6 +321,7 @@ function New-NtlikeFogCaptureTask {
         if ($null -ne $image.PSObject.Properties['isEnabled'] -and -not (Test-NtlikeTrue $image.isEnabled)) {
             throw ('L''image FOG « {0} » est désactivée.' -f $ImageName)
         }
+        if ($groupId -gt 0) { Set-NtlikeFogStorageGroup -ImageId ([int]$image.id) -GroupId $groupId }
         if ([int]$fogHost.imageID -ne [int]$image.id) {
             Invoke-NtlikeFogApi -Method Put -Route ('host/' + $hostId) -Body @{ imageID = [int]$image.id } | Out-Null
             $confirmed = Invoke-NtlikeFogApi -Method Get -Route ('host/' + $hostId)

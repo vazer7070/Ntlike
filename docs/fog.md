@@ -271,9 +271,9 @@ Chaque constat vient avec son remède.
 
 ## Plusieurs nœuds de stockage
 
-L'image va sur le nœud maître du **Groupe de stockage** choisi, qu'elle soit capturée par la machine virtuelle ou faite sans machine.
-FOG met toujours une nouvelle image dans son premier groupe : NTLike donne ensuite le rôle de groupe principal au groupe choisi, pour une
-image nouvelle ou déjà connue. Les postes la lisent là, et FOG la recopie dans ses autres groupes.
+L'image va sur le nœud maître du **Groupe de stockage** choisi, qu'elle soit capturée par la machine virtuelle ou par le kit de la machine
+de référence, ou faite sans machine. FOG met toujours une nouvelle image dans son premier groupe : NTLike donne ensuite le rôle de groupe
+principal au groupe choisi, pour une image nouvelle ou déjà connue. Les postes la lisent là, et FOG la recopie dans ses autres groupes.
 
 Sans machine, si ce nœud n'est pas le serveur FOG, donner son accès SSH dans **Capture**, **Nœud de stockage sur une autre machine**.
 
