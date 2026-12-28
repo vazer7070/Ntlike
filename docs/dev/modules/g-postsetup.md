@@ -387,14 +387,16 @@ non retrouvé n'est pas écrit.
 | `System32\Sysprep\unattend.xml`, `Sysprep\Panther\*`, racine du lecteur système, fichier de `HKLM\SYSTEM\Setup!UnattendFile` | non, mais WDS, FOG ou Sysprep le peuvent | comme ci-dessus ; la valeur `UnattendFile` part aussi |
 | `Winlogon!DefaultPassword`, secret LSA `DefaultPassword` | non : Windows, avec `AutoLogon` ; `Protect-NtlikeAutoLogon` ne les lit pas | après la dernière ouverture automatique (FirstLogon.ps1 ou Deferred.ps1) ; une ouverture automatique sans fin est un choix : elle est signalée |
 | `Setup\NTLike\Scripts\Secrets` (extraits, arguments, jonction, agent FOG) | oui, accès SYSTEM et Administrateurs | chaque fichier juste après son élément, le dossier à la fin |
-| `Scripts\LogonSecrets`, `Scripts\Custom` (première session) | oui | par FirstLogon.ps1 ; signalés par le contrôle final sinon |
+| `Scripts\LogonSecrets`, scripts sensibles de `Scripts\Custom` (première session) | oui | par FirstLogon.ps1 ; signalés tant qu'ils restent |
+| Scripts sensibles de `Scripts\Custom` (chaque utilisateur) | oui, lisibles par tous (`NTL-POST-021`) | restent ; signalés |
 | `Scripts\UserHooks` (chaque utilisateur) | oui, lisible par tous (`NTL-POST-021`) | reste : chaque utilisateur en a besoin ; signalé |
 | `Additions\Wifi`, `Additions\Certificates` | oui | par leur extrait, puis par le nettoyage |
 | Journal PowerShell (événement 4104) si une stratégie l'active | non pour les extraits : leurs valeurs sont lues dans un fichier (`HookSecrets`) ; un script `containsSecret` du preset, oui | non effacé : signalé |
 | Transcriptions, journaux de NTLike, `setupact.log`, arguments des tâches, registre | non | — |
 | Blob de `djoin` | dans le fichier de réponses (`unattend`), ou inscrit dans l'image par `djoin /requestodj`, jamais copié comme fichier | avec le fichier de réponses ; Windows consomme l'autre au premier démarrage |
 
-Le contrôle final (`Write-NtlikeRemainingSecrets`, dans PostSetup.ps1 ou, après un report, dans Deferred.ps1) écrit « Secret encore
+Le contrôle final (`Write-NtlikeRemainingSecrets`, dans PostSetup.ps1 ou, après un report, dans Deferred.ps1 ; refait à la fin de
+FirstLogon.ps1 avec élévation) écrit « Secret encore
 présent : » et l'emplacement, jamais la valeur. Personne n'ouvre de session : Deferred.ps1, au démarrage, masque les mots de passe des
 copies gardées (`*SENSITIVE*DATA*DELETED*`, comme Windows) et ne laisse que les commandes de première session.
 `tests/EndToEnd/Find-Secrets.ps1` cherche un secret dans tout un Windows, sous toutes ses formes.

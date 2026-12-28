@@ -400,12 +400,18 @@ function Get-NtlikeRemainingSecrets {
         if (@(Get-ChildItem -LiteralPath $folder -File -Recurse -Force -ErrorAction SilentlyContinue).Count -gt 0) { $folder }
     }
 
+    # Scripts sensibles des phases d'ouverture de session, dans Scripts\Custom (ceux de Secrets sont comptés avec leur dossier).
+    foreach ($relative in $script:NtlikeSecretScripts) {
+        $file = Join-Path $NtlikeRoot $relative
+        if (($relative -notlike 'Scripts\Secrets\*') -and (Test-Path -LiteralPath $file -PathType Leaf)) { $file }
+    }
+
     if (-not (Test-NtlikeCountedLogon)) {
         if ($null -ne (Get-NtlikeLogonValue -Name 'DefaultPassword')) { $script:NtlikeWinlogonKey + '!DefaultPassword' }
         if ([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') { 'Secret LSA DefaultPassword (ouverture automatique sans fin)' }
     }
 
-    if (-not $script:NtlikeSecretScripts) { return }
+    if ($script:NtlikeSecretScripts.Count -eq 0) { return }
     $policies = 'HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\'
     if ((Get-NtlikeSetupValue -Key ($policies + 'ScriptBlockLogging') -Name 'EnableScriptBlockLogging') -eq '1') { 'Journal Microsoft-Windows-PowerShell/Operational (blocs de script journalisés par stratégie)' }
     if ((Get-NtlikeSetupValue -Key ($policies + 'Transcription') -Name 'EnableTranscripting') -eq '1') { 'Transcriptions PowerShell (imposées par stratégie)' }
@@ -414,7 +420,7 @@ function Get-NtlikeRemainingSecrets {
 function Write-NtlikeRemainingSecrets {
     # Contrôle final : ce qui reste est dit par son emplacement. Une suppression reportée est contrôlée par Deferred.ps1.
     try {
-        if (($script:NtlikeContext -eq 'System') -and (((Get-NtlikeDeferredState).Cleanup -eq 'Pending') -or (@(Get-NtlikePendingDeferredKeys).Count -gt 0))) { return }
+        if (($script:NtlikeContext -ne 'Deferred') -and (((Get-NtlikeDeferredState).Cleanup -eq 'Pending') -or (@(Get-NtlikePendingDeferredKeys).Count -gt 0))) { return }
         $places = @(Get-NtlikeRemainingSecrets)
         if (Test-NtlikeCountedLogon) { Write-NtlikeLog -Message 'Le mot de passe de l''ouverture automatique sert encore ; il part après la dernière.' }
         if ($places.Count -eq 0) {

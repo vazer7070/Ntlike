@@ -523,7 +523,7 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("$script:NtlikePresetName = ").Append(PowerShellLiteral.Quote(PowerShellLiteral.SingleLine(model.PresetName, 100))).Append(NewLine);
         sb.Append("$script:NtlikeBuildStamp = ").Append(PowerShellLiteral.Quote(model.BuildStamp)).Append(NewLine);
         sb.Append("$script:NtlikeLaunch = ").Append(PowerShellLiteral.Quote(model.Launch.ToString())).Append(NewLine);
-        sb.Append("$script:NtlikeSecretScripts = ").Append(PowerShellLiteral.Bool(model.Scripts.Any(s => s.Sensitive))).Append(NewLine);
+        sb.Append("$script:NtlikeSecretScripts = ").Append(PowerShellLiteral.StringArray(model.Scripts.Where(s => s.Sensitive).Select(s => s.RelativePath))).Append(NewLine);
         sb.Append("$script:NtlikeRebootWhenDone = ").Append(PowerShellLiteral.Bool(context == "System" && model.RebootWhenDone)).Append(NewLine);
         sb.Append("$script:NtlikeMaximumRestarts = ").Append(PowerShellLiteral.Int(model.MaximumRestarts)).Append(NewLine);
         sb.Append("$script:NtlikeDeletePayload = ").Append(PowerShellLiteral.Bool(model.DeletePayload)).Append(NewLine);

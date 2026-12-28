@@ -914,6 +914,8 @@ function Complete-NtlikeSession {
     else {
         Clear-NtlikeProgress
         if ($script:NtlikeContext -eq 'FirstLogon') { Unprotect-NtlikeAutoLogon }
+        # La phase vient de finir avec élévation : ses scripts sensibles sont partis, le contrôle de la phase système est refait.
+        if ($script:NtlikeFirstLogonDone) { Write-NtlikeRemainingSecrets }
     }
 
     $steps = $script:NtlikeSteps.ToArray()

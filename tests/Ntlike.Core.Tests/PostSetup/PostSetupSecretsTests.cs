@@ -92,6 +92,50 @@ public class PostSetupSecretsTests
         Assert.Contains("Contrôle des secrets : aucun ne reste aux emplacements connus.", sandbox.Log());
     }
 
+    // ----- Scripts personnalisés -----
+
+    /// <summary>
+    /// Un script sensible d'une phase d'ouverture de session reste dans <c>Scripts\Custom</c> après la phase système : le contrôle le
+    /// nomme. FirstLogon.ps1 refait le contrôle une fois ses scripts exécutés ; celui de chaque utilisateur reste, et il le dit.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SecretScripts_OfTheSessionsAreToldWhileTheyStay(bool everyUser)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = NewPreset(p =>
+        {
+            (p.PostSetup.WaitForNetwork, p.PostSetup.CleanupAnswerFiles) = (false, false);
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Système", Content = "$null = '" + Secret + "'", ContainsSecret = true });
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Session", Content = "$null = '" + Secret + "'", ContainsSecret = true, Phase = PostSetupPhase.FirstLogon });
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Ordinaire", Content = "$null = 1", Phase = PostSetupPhase.EveryUserFirstLogon });
+            if (everyUser)
+            {
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Chacun", Content = "$null = '" + Secret + "'", ContainsSecret = true, Phase = PostSetupPhase.EveryUserFirstLogon });
+            }
+        });
+        using var sandbox = new PostSetupSandbox(Context(preset), "function Test-NtlikeElevated { return $true }");
+
+        Assert.Equal(0, sandbox.Run().ExitCode);
+
+        var expected = everyUser ? new[] { "02-session.ps1", "04-chacun.ps1" } : ["02-session.ps1"];
+        Assert.Equal(expected, Told(sandbox.Log()));
+
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.FirstLogonScriptName).ExitCode);
+
+        Assert.Equal(expected.Skip(1), Told(sandbox.Log("FirstLogon")));
+        Assert.Equal(everyUser ? 1 : 0, sandbox.FilesContaining(Secret).Count);
+        Assert.Equal(!everyUser, sandbox.Log("FirstLogon").Contains("Contrôle des secrets : aucun ne reste aux emplacements connus.", StringComparison.Ordinal));
+
+        static IEnumerable<string> Told(string log) =>
+            log.Split('\n').Where(l => l.Contains("Secret encore présent : ", StringComparison.Ordinal)).Select(l => Path.GetFileName(l.Trim().Replace('\\', '/')));
+    }
+
     // ----- Fichiers de réponses -----
 
     /// <summary>
