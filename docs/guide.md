@@ -236,7 +236,7 @@ script tout de suite. [Variables disponibles](presets.md#commands--commandes-lib
 
 | Page | Document |
 |---|---|
-| **FOG**, **PXE** | [fog.md](fog.md) |
+| **FOG**, **PXE** | [fog.md](fog.md) ; iPXE démarré par WDS : [wds.md](wds.md#démarrer-ipxe-par-wds) |
 | **WDS**, **Kit réseau** | [wds.md](wds.md) |
 
 | Besoin | Page **FOG** |

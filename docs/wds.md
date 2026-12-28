@@ -74,6 +74,27 @@ Restart-Service WDSServer, DHCPServer
 Si WDS et DHCP sont sur deux serveurs du même réseau, ne rien régler : le poste reçoit les deux réponses. Sur des réseaux différents, relayer aussi
 le DHCP vers le serveur WDS.
 
+## Démarrer iPXE par WDS
+
+Pour installer Linux ou ouvrir le menu de FOG depuis un serveur WDS, sans perdre Windows.
+
+1. Page **PXE**, **Serveurs** : cocher **WDS** et donner le **Serveur TFTP** (celui de FOG). Il est inutile si le script iPXE est à une adresse web.
+2. Carte **WDS** :
+   - **Programmes iPXE** : vide, ceux que FOG publie ; sinon un dossier ou une archive ;
+   - **Démarrage** : l'entrée choisie d'office ;
+   - **Montrer un menu** : sa durée, avec **Windows (WDS)** et **Disque local** ;
+   - **Publier par IIS** et **Dossier du serveur** : pour servir les fichiers de Linux depuis ce serveur.
+3. **Générer…**, ou la construction, puis copier le dossier sur le serveur WDS et y lancer, en administrateur :
+
+```powershell
+.\Set-NtlikeWdsBoot.ps1
+.\Set-NtlikeWdsBoot.ps1 -Remove
+```
+
+Le script se relance sans risque. `-Remove` remet les programmes de démarrage, les fichiers et IIS comme avant, sauf ce qui a été changé depuis, même si WDS a été désinstallé.
+
+Un serveur donné par son nom est remplacé par son adresse à l'écriture des fichiers : les générer de nouveau si l'adresse change.
+
 ## Kit réseau
 
 ![Page Kit réseau](images/kit-reseau.png)

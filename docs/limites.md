@@ -62,8 +62,13 @@ Ce qui a été essayé est dans [fog.md](fog.md#ce-qui-a-été-essayé). Restent
 
 ### WDS et kit réseau
 
-Seul l'import dans WDS a été essayé. Le démarrage d'iPXE par WDS pour installer Linux, le démarrage d'un poste par WDS, le kit réseau et la gestion du serveur depuis la page **WDS** ne l'ont pas
-été.
+Seul l'import dans WDS a été essayé sur un vrai serveur. Le démarrage d'iPXE par WDS l'a été en machine virtuelle, BIOS et UEFI, avec un serveur
+WDS simulé : jusqu'au noyau d'Ubuntu 20.04, et jusqu'à la demande du programme de démarrage de Windows. Restent à vérifier :
+
+- `Set-NtlikeWdsBoot.ps1` et IIS sur un vrai Windows Server ;
+- le retour à Windows jusqu'au bout : un défaut de `wdsmgfw.efi` lancé par iPXE 2.0.0 est signalé ;
+- Secure Boot activé, les postes ARM64 et UEFI 32 bits ;
+- le kit réseau et la gestion du serveur depuis la page **WDS**.
 
 ## Ce que NTLike ne fait pas
 
