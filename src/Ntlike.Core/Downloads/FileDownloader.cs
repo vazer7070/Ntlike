@@ -465,7 +465,12 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                     return _position == _total;
                 }
 
-                if (_position + read > (_total ?? long.MaxValue))
+                if (content.RangeEnd is { } end && read > end + 1 - _position)
+                {
+                    throw new DownloadException(DownloadErrorKind.SizeMismatch, "Le serveur dépasse la plage d'octets annoncée.");
+                }
+
+                if (read > (_total ?? long.MaxValue) - _position)
                 {
                     throw new DownloadException(DownloadErrorKind.SizeMismatch, "Le serveur envoie plus de données qu'annoncé.");
                 }
@@ -518,6 +523,12 @@ public sealed partial class FileDownloader(HttpClient http, FileDownloaderOption
                 && !actual.Equals(language, StringComparison.OrdinalIgnoreCase))
             {
                 throw new DownloadException(DownloadErrorKind.WrongLanguage, $"Le serveur propose une autre langue ({actual}).");
+            }
+
+            // La fin d'une plage ne prouve pas la fin du fichier. Le total peut aussi provenir du catalogue ou de la reprise.
+            if (content.RangeEnd is { } end && ((content.Total ?? _total) is not { } size || end >= size))
+            {
+                throw new DownloadException(DownloadErrorKind.Server, "La taille totale du fichier est inconnue ou incompatible avec la plage reçue.");
             }
 
             if (_request.Size is { } expected && content.Total is { } announced && announced != expected)

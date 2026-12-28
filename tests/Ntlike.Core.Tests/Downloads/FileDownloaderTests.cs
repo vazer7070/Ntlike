@@ -1,3 +1,4 @@
+using System.Net;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Tests.Dism;
 
@@ -212,6 +213,107 @@ public sealed class FileDownloaderTests : IAsyncLifetime
 
         await FailsAsync(DownloadErrorKind.ResumeNotSupported, Request());
         Assert.Equal(5, _server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Partial_response_without_a_total_does_not_replace_an_existing_image()
+    {
+        await File.WriteAllTextAsync(Destination, "original");
+        using var http = new HttpClient(new RangeHandler(_ => Reply(206, "bytes 0-3/*", "abcd")));
+        var request = Request() with { Size = null, Sha256 = null, AllowInsecure = true };
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() => new FileDownloader(http, Options()).DownloadAsync(request));
+
+        Assert.Equal(DownloadErrorKind.Server, error.Kind);
+        Assert.Equal("original", await File.ReadAllTextAsync(Destination));
+        Assert.Equal(0, FileDownloader.ReceivedBytes(Destination));
+    }
+
+    [Theory]
+    [InlineData(206, "items 0-3/4", false)]
+    [InlineData(206, "bytes 0-2/4", false)]
+    [InlineData(206, "bytes 0-2/4", true)]
+    [InlineData(206, "bytes 0-4/*", true)]
+    [InlineData(200, "bytes 0-3/8", false)]
+    public async Task Inconsistent_range_is_rejected_before_publication(int status, string range, bool hideLength)
+    {
+        using var http = new HttpClient(new RangeHandler(_ => Reply(status, range, "abcd", hideLength)));
+        var request = Request() with { Size = 4, Sha256 = null, AllowInsecure = true };
+
+        await Assert.ThrowsAsync<DownloadException>(() => new FileDownloader(http, Options()).DownloadAsync(request));
+
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(0, FileDownloader.ReceivedBytes(Destination));
+    }
+
+    [Theory]
+    [InlineData("4", null)]
+    [InlineData("*", 4L)]
+    public async Task Partial_ranges_can_use_the_total_from_the_server_or_the_request(string total, long? size)
+    {
+        using var http = new HttpClient(new RangeHandler(offset => offset is null
+            ? Reply(206, $"bytes 0-1/{total}", "ab")
+            : Reply(206, $"BYTES 2-3/{total}", "cd")));
+        var request = Request() with { Size = size, Sha256 = null, AllowInsecure = true };
+
+        await new FileDownloader(http, Options()).DownloadAsync(request);
+
+        Assert.Equal("abcd", await File.ReadAllTextAsync(Destination));
+    }
+
+    [Theory]
+    [InlineData("bytes 0-1")]
+    [InlineData("items *")]
+    public async Task Invalid_unsatisfied_range_cannot_complete_a_paused_file(string range)
+    {
+        Serve().HideLength = true;
+        var request = Request() with { Size = null, Sha256 = null, AllowInsecure = true };
+        await PauseAtAsync(500_000, request);
+        var received = FileDownloader.ReceivedBytes(Destination);
+        using var http = new HttpClient(new RangeHandler(_ => Reply(416, $"{range}/{received}", "")));
+
+        await Assert.ThrowsAsync<DownloadException>(() => new FileDownloader(http, Options()).DownloadAsync(request));
+
+        Assert.False(File.Exists(Destination));
+        Assert.Equal(received, FileDownloader.ReceivedBytes(Destination));
+        await Create().DownloadAsync(request);
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Fact]
+    public async Task Valid_unsatisfied_byte_range_confirms_a_file_paused_at_its_end()
+    {
+        Serve().HideLength = true;
+        var request = Request() with { Size = null, Sha256 = null, AllowInsecure = true };
+        await PauseAtAsync(_content.Length, request);
+        using var http = new HttpClient(new RangeHandler(offset =>
+        {
+            Assert.Equal(_content.Length, offset);
+            return Reply(416, $"bytes */{_content.Length}", "");
+        }));
+
+        await new FileDownloader(http, Options()).DownloadAsync(request);
+
+        Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    private sealed class RangeHandler(Func<long?, HttpResponseMessage> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(reply(request.Headers.Range?.Ranges.Single().From));
+    }
+
+    private static HttpResponseMessage Reply(int status, string range, string text, bool hideLength = false)
+    {
+        var response = new HttpResponseMessage((HttpStatusCode)status) { Content = new ByteArrayContent(System.Text.Encoding.ASCII.GetBytes(text)) };
+        response.Headers.ETag = new("\"v1\"");
+        response.Content.Headers.Add("Content-Range", range);
+        if (hideLength)
+        {
+            response.Content.Headers.ContentLength = null;
+        }
+
+        return response;
     }
 
     [Fact]
