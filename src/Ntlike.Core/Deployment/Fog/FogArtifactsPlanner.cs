@@ -85,6 +85,7 @@ internal static class FogArtifactsPlanner
             ["DELAY_CLIENT"] = ScriptText.PsBool(fog.DelayClientUntilSetupComplete),
             ["ANSWER_SENSITIVE"] = ScriptText.PsBool(answer.MayContainSecrets),
             ["CLEAN_ANSWER_FILES"] = ScriptText.PsBool(context.Preset.PostSetup.CleanupAnswerFiles),
+            ["CLONE_SCRIPT"] = ScriptText.PsQuote(DeploymentLayout.CloneScriptFileName),
             ["SYSPREP_FILE"] = ScriptText.PsQuote(DeploymentLayout.SysprepAnswerFileName),
         });
 
@@ -109,6 +110,13 @@ internal static class FogArtifactsPlanner
                 {
                     Encoding = TextFileEncoding.Utf8Bom,
                     Description = "Script de préparation de la machine de référence",
+                },
+                new WriteTextFileAction(
+                    WinPath.Combine(directory, DeploymentLayout.CloneScriptFileName),
+                    PostSetupScriptGenerator.CloneScript(context.Preset.Name, context.Timestamp, context.Preset.PostSetup.LogDirectory, context.Preset.PostSetup.CleanupAnswerFiles))
+                {
+                    Encoding = TextFileEncoding.Utf8Bom,
+                    Description = "Script des postes déployés, copié dans l'image avant la capture",
                 },
                 new WriteTextFileAction(WinPath.Combine(directory, DeploymentLayout.FogImageDefinitionFileName), definition.ToJsonString() + "\n")
                 {
@@ -186,7 +194,7 @@ internal static class FogArtifactsPlanner
             : "- La post-installation est exécutée de nouveau sur chaque poste ; sinon, supprimez `" + PostSetupPaths.ScriptOnTarget(PostSetupPaths.PostSetupScriptName) + "` de la machine de référence.\n");
         if (fog.DelayClientUntilSetupComplete)
         {
-            s.Append("- Le client FOG est désactivé avant sysprep, puis réactivé par `SetupComplete.cmd` ; Windows n'exécute pas ce fichier avec une clé OEM.\n");
+            s.Append("- Le client FOG est désactivé avant sysprep, puis réactivé par `SetupComplete.cmd`, ou par une tâche planifiée avec une clé OEM.\n");
         }
 
         s.Append("\n## Fichier de réponses\n\n");
@@ -196,7 +204,7 @@ internal static class FogArtifactsPlanner
         }
 
         s.Append(preset.PostSetup.CleanupAnswerFiles
-            ? "- La copie que Windows garde dans `%WINDIR%\\Panther` est supprimée par `SetupComplete.cmd`, sauf avec une clé OEM ou `-SkipSysprep`.\n"
+            ? "- Sur chaque poste, ses mots de passe sont effacés à la fin de l'installation et ses copies supprimées, au plus tard après la première ouverture de session ; ce qui reste est dans `CloneSetup.log`. Rien de tel avec `-SkipSysprep`.\n"
             : "- La copie que Windows garde dans `%WINDIR%\\Panther` reste sur chaque poste.\n");
         return s.ToString();
     }

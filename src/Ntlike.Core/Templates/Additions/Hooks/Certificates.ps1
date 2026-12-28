@@ -6,7 +6,7 @@ try {
         try {
             if ($ntlItem.Pfx) {
                 $ntlImport = @{ FilePath = $ntlFile; CertStoreLocation = 'Cert:\LocalMachine\' + $ntlItem.Store; ErrorAction = 'Stop' }
-                if ($ntlItem.Password) { $ntlImport.Password = ConvertTo-SecureString -String $ntlItem.Password -AsPlainText -Force }
+                if ($ntlItem.Password) { $ntlImport.Password = [System.Net.NetworkCredential]::new('', $ntlItem.Password).SecurePassword }
                 $null = Import-PfxCertificate @ntlImport
             }
             else {

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
@@ -126,6 +127,7 @@ public class PostSetupLaunchTests
         Assert.Contains(@"HKLM\SYSTEM\Setup\FirstBoot\PostOobe"" /v NTLike /f", clean);
         Assert.Contains(@"delete ""HKLM\SYSTEM\CurrentControlSet\Services\NTLikeLaunch"" /f", clean);
         Assert.Contains(@"/delete /tn ""\NTLike\PostSetupLaunch"" /f", clean);
+        Assert.Contains(@"del /f /q ""%SystemRoot%\Setup\NTLike\State\PostSetup.restart-owed""", clean);
 
         // Le service ne s'efface qu'une fois la tâche créée.
         Assert.True(IndexOf(content, "/create /tn") < IndexOf(content, "if %ERRORLEVEL% NEQ 0 goto ntl_direct"));
@@ -189,7 +191,8 @@ public class PostSetupLaunchTests
 
     /// <summary>
     /// Chaque ligne de la chronologie dure cinq secondes : S = installation, O = OOBE, W = windeploy encore présent, C = terminé,
-    /// U = terminé avec une session ouverte, o = OOBE avec une session ouverte ; la dernière dure sans fin.
+    /// U = terminé avec une session ouverte, R = terminé avec une session à distance (Bureau à distance) et personne devant l'écran,
+    /// o = OOBE avec une session ouverte ; la dernière dure sans fin.
     /// </summary>
     [Theory]
     [InlineData("SSOOCC", PostSetupLaunch.Automatic, 6, false)]
@@ -197,6 +200,7 @@ public class PostSetupLaunchTests
     [InlineData("OWWCC", PostSetupLaunch.AfterOobe, 5, false)]
     [InlineData("CC", PostSetupLaunch.BeforeOobe, 2, false)]
     [InlineData("OCCCCU", PostSetupLaunch.FirstLogon, 6, false)]
+    [InlineData("OCCCCR", PostSetupLaunch.FirstLogon, 6, false)]
     [InlineData("O", PostSetupLaunch.Automatic, null, false)]
     [InlineData("OC", PostSetupLaunch.FirstLogon, null, false)]
     [InlineData("o", PostSetupLaunch.Automatic, 121, true)]
@@ -228,6 +232,40 @@ public class PostSetupLaunchTests
         Assert.Equal((expectedTurns.Value - 1).ToString(System.Globalization.CultureInfo.InvariantCulture), File.ReadAllText(Path.Combine(sandbox.Root, "turns")));
         Assert.Equal(warning, log.Contains("alors qu'une session est ouverte", StringComparison.Ordinal));
         Assert.Contains("Déclencheur : Startup.", sandbox.Log());
+    }
+
+    /// <summary>La fonction qui interroge les services de session se compile ; hors de Windows, ils n'existent pas et la console répond.</summary>
+    [Fact]
+    public void SessionUsers_AreReadFromTheSessionServices()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var template = Ntlike.Core.Catalog.EmbeddedTemplates.ReadText("PostSetup/Launch.ps1").ReplaceLineEndings("\n");
+        var start = template.IndexOf("function Get-NtlikeSessionUser {", StringComparison.Ordinal);
+        var end = template.IndexOf("function Wait-NtlikeSetupEnd {", StringComparison.Ordinal);
+        var folder = Directory.CreateTempSubdirectory("ntlike-tests-");
+        try
+        {
+            var script = Path.Combine(folder.FullName, "essai.ps1");
+            File.WriteAllText(script, template[start..end] + """
+                function Get-NtlikeConsoleUser { return 'PC-01\Testeur' }
+                $answer = [string](Test-NtlikeRealUser)
+                Write-Output ('type=' + [bool]('NtlikeSessions' -as [type]))
+                Write-Output ('session=' + $answer)
+                """, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            var run = PowerShellRunner.RunFile(script, new Dictionary<string, string>(), resume: false);
+
+            Assert.Contains("type=True", run.StandardOutput);
+            Assert.Matches(OperatingSystem.IsWindows() ? "session=(True|False)" : "session=True", run.StandardOutput);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -276,8 +314,11 @@ public class PostSetupLaunchTests
         Assert.Equal(["un.ps1"], Calls(sandbox));
         Assert.Empty(sandbox.Launchers);
         Assert.False(sandbox.ResumeRegistered());
-        Assert.Contains($"Déclencheur : {triggers[0]}.", sandbox.Log());
-        Assert.Contains("déjà terminée", string.Join('\n', sandbox.AllLogs()));
+        var logs = string.Join('\n', sandbox.AllLogs());
+
+        // Le journal nomme un seul déclencheur, celui qui a fait la phase ; un autre qui part dit seulement qu'il n'a rien fait.
+        Assert.Equal([triggers[0]], Regex.Matches(sandbox.Log(), @"Déclencheur : (\w+)\.").Select(m => m.Groups[1].Value));
+        Assert.Contains($"La phase système est déjà terminée : rien à faire. Déclencheur {triggers.First(t => t is not "Startup" && t != triggers[0])}.", logs);
     }
 
     [Fact]
@@ -296,6 +337,7 @@ public class PostSetupLaunchTests
         await Task.WhenAll(new[] { "SetupComplete", "PostOobe", "Startup" }.Select(t => Task.Run(() => sandbox.Run(trigger: t))));
 
         Assert.Equal(["un.ps1"], Calls(sandbox));
+        Assert.Single(Regex.Matches(sandbox.Log(), @"Déclencheur : (\w+)\."));
         Assert.Empty(sandbox.Launchers);
     }
 
@@ -451,8 +493,11 @@ public class PostSetupLaunchTests
         if (windowsRestarts)
         {
             // Windows redémarre de lui-même après la passe specialize : la reprise fait la suite, et rien n'est plus dû.
-            File.WriteAllText(Path.Combine(sandbox.Root, "uptime"), "5000");
+            // Ordinateur lent : il fonctionne depuis plus longtemps que le premier passage ne l'avait noté.
+            sandbox.RestartWindows();
+            File.WriteAllText(Path.Combine(sandbox.Root, "uptime"), "300000");
             Assert.Equal(0, sandbox.Run(resume: true).ExitCode);
+            Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.restart-owed")));
             Assert.Equal(["un.ps1", "deux"], Calls(sandbox));
         }
 
@@ -469,6 +514,90 @@ public class PostSetupLaunchTests
         Assert.Equal(["un.ps1", "deux"], Calls(sandbox));
         Assert.Empty(sandbox.Launchers);
         Assert.False(sandbox.ResumeRegistered());
+    }
+
+    /// <summary>
+    /// Avant l'OOBE, avec un redémarrage à la fin : Windows redémarre de lui-même, puis une session s'ouvre bien plus tard. Rien n'est
+    /// dû, et FirstLogon.ps1 n'attend pas.
+    /// </summary>
+    [Fact]
+    public void BeforeOobe_RestartOfWindowsReplacesTheFinalOne()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.BeforeOobe);
+        preset.PostSetup.RebootWhenDone = true;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Session", Phase = PostSetupPhase.FirstLogon, Content = "Write-Output 'ok'" });
+        using var sandbox = Create(preset, doubles: """
+            function Get-NtlikeUptime { if ($script:NtlikeContext -eq 'System') { return 60000 }; return 300000 }
+            function Invoke-NtlikeRestart { if ($script:NtlikeRebootWhenDone) { $null = Request-NtlikeShutdown -Comment 'essai' } }
+            function Start-Sleep { param([int]$Seconds, [int]$Milliseconds) if ($Seconds -ge 5) { [System.IO.File]::AppendAllText((Join-Path $TestRoot 'waits'), "x`n") } }
+            """);
+        sandbox.RegisterLaunch();
+        sandbox.SetSetup("SystemSetupInProgress", "1");
+
+        Assert.Equal(0, sandbox.Run(trigger: "Specialize").ExitCode);
+        Assert.True(File.Exists(sandbox.Payload("State", "PostSetup.restart-owed")));
+        Assert.False(File.Exists(sandbox.Payload("Scripts", "PostSetup.ps1")));
+
+        sandbox.RestartWindows();
+        sandbox.SetSetup("SystemSetupInProgress", null);
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.FirstLogonScriptName).ExitCode);
+
+        Assert.False(File.Exists(Path.Combine(sandbox.Root, "waits")));
+        Assert.Equal(0, sandbox.Restarts);
+        Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.restart-owed")));
+    }
+
+    /// <summary>
+    /// Active Setup s'exécute à l'ouverture de session, parfois avant la phase système (second déclencheur) : il l'attend, sans pouvoir
+    /// lire la tâche de SYSTEM. Il ne l'attend ni si elle est finie, ni si aucun déclencheur ne la lancera, et jamais longtemps.
+    /// </summary>
+    [Theory]
+    [InlineData(PostSetupLaunch.Automatic, "due", 3, "La phase SetupComplete est terminée.")]
+    [InlineData(PostSetupLaunch.Automatic, "never", 12, "La phase SetupComplete est arrêtée")]
+    [InlineData(PostSetupLaunch.Automatic, "done", 0, null)]
+    [InlineData(PostSetupLaunch.SetupComplete, "never", 0, null)]
+    public void UserPhase_WaitsForTheSystemPhase(PostSetupLaunch launch, string phase, int waits, string? message)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(launch);
+        preset.PostSetup.DeletePayloadWhenDone = false;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Profil", Phase = PostSetupPhase.EveryUserFirstLogon, Content = Record });
+        using var sandbox = Create(preset, doubles: $$"""
+            function Test-NtlikeLaunchRegistered { if ($script:NtlikeContext -eq 'User') { return $false }; return $true }
+            $script:TestWaits = 0
+            function Start-Sleep {
+                param([int]$Seconds, [int]$Milliseconds)
+                if ($Seconds -lt 5) { return }
+                $script:TestWaits++
+                [System.IO.File]::WriteAllText((Join-Path $TestRoot 'waits'), [string]$script:TestWaits)
+                if (('{{phase}}' -eq 'due') -and ($script:TestWaits -eq 3)) { Set-NtlikePostSetupDone; [System.IO.File]::AppendAllText((Join-Path $env:ProgramData 'calls.txt'), "phase`n") }
+            }
+            """);
+        if (phase == "done")
+        {
+            Assert.Equal(0, sandbox.Run().ExitCode);
+        }
+
+        var before = Calls(sandbox).Count;
+        var run = sandbox.Run(PostSetupPaths.UserFirstLogonScriptName);
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Equal(phase == "due" ? ["phase", "01-profil.ps1"] : ["01-profil.ps1"], Calls(sandbox).Skip(before));
+        var turns = Path.Combine(sandbox.Root, "waits");
+        Assert.Equal(waits, File.Exists(turns) ? int.Parse(File.ReadAllText(turns), System.Globalization.CultureInfo.InvariantCulture) : 0);
+        if (message is not null)
+        {
+            Assert.Contains(message, sandbox.Log("UserFirstLogon"));
+        }
     }
 
     /// <summary>Démarrage de l'ordinateur : la tâche de reprise puis la tâche de lancement, si elles existent.</summary>
@@ -504,12 +633,13 @@ public class PostSetupLaunchTests
             $state = $line[[Math]::Min($script:turns, $line.Length - 1)]
             $folder = Join-Path $TestRoot 'setup'
             $null = [System.IO.Directory]::CreateDirectory($folder)
-            foreach ($name in @('SystemSetupInProgress', 'OOBEInProgress', 'windeploy', 'user', 'ImageState')) { [System.IO.File]::Delete((Join-Path $folder $name)) }
+            foreach ($name in @('SystemSetupInProgress', 'OOBEInProgress', 'windeploy', 'user', 'remote-user', 'ImageState')) { [System.IO.File]::Delete((Join-Path $folder $name)) }
             $values = @{ user = 'PC-01\defaultuser0'; ImageState = 'IMAGE_STATE_COMPLETE' }
             if ($state -ceq 'S') { $values.SystemSetupInProgress = '1'; $values.OOBEInProgress = '1'; $values.ImageState = 'IMAGE_STATE_SPECIALIZE_RESEAL_TO_OOBE' }
             if ($state -eq 'O') { $values.OOBEInProgress = '1' }
             if ($state -ceq 'W') { $values.windeploy = '1' }
             if (($state -ceq 'U') -or ($state -ceq 'o')) { $values.user = 'PC-01\Testeur' }
+            if ($state -ceq 'R') { $values.Remove('user'); $values['remote-user'] = 'PC-01\Testeur' }
             foreach ($name in $values.Keys) { [System.IO.File]::WriteAllText((Join-Path $folder $name), $values[$name]) }
             [System.IO.File]::WriteAllText((Join-Path $TestRoot 'turns'), [string]$script:turns)
         }

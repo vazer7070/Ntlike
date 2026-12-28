@@ -262,12 +262,13 @@ public sealed class BuildCommandTests : IDisposable
         var result = Build(preset, "--yes", "--verbose");
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains(TestPresets.JoinPassword, string.Concat(_host.Files.Files.Values));
+        Assert.Contains(TestPresets.Encoded(TestPresets.JoinPassword), string.Concat(_host.Files.Files.Values));
         var log = File.ReadAllText(_log);
         foreach (var secret in TestPresets.Secrets.Append("Administrateur!44"))
         {
             Assert.DoesNotContain(secret, result.All);
             Assert.DoesNotContain(secret, log);
+            Assert.DoesNotContain(TestPresets.Encoded(secret), result.All + log);
         }
     }
 
@@ -282,8 +283,8 @@ public sealed class BuildCommandTests : IDisposable
         var result = Build(preset, "--yes", "--verbose");
 
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains("Par-Variable!45", string.Concat(_host.Files.Files.Values));
-        Assert.DoesNotContain("Par-Variable!45", result.All + File.ReadAllText(_log));
+        Assert.Contains(TestPresets.Encoded("Par-Variable!45"), string.Concat(_host.Files.Files.Values));
+        Assert.All(["Par-Variable!45", TestPresets.Encoded("Par-Variable!45")], s => Assert.DoesNotContain(s, result.All + File.ReadAllText(_log)));
     }
 
     [Fact]

@@ -127,6 +127,7 @@ internal static partial class PostSetupScriptGenerator
 
     internal static string PostSetupScript(PostSetupModel model)
     {
+        const string Origin = "' Déclencheur ' + $origin + '.'";
         var sb = new StringBuilder();
         AppendHeader(sb, model, "Post-installation NTLike, phase SetupComplete : exécuté en SYSTEM, une seule fois, par le premier déclencheur, puis repris après chaque redémarrage intermédiaire.", "param([switch]$Resume, [string]$Trigger = 'SetupComplete')");
         AppendConfiguration(sb, model, "System", "PostSetup", PostSetupPaths.FirstLogonMarkerOnTarget);
@@ -143,13 +144,15 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("$owner = $false").Append(NewLine);
         sb.Append("try {").Append(NewLine);
-        sb.Append(Indent).Append("Write-NtlikeLog -Message ('Déclencheur : {0}.' -f $(if ($Resume) { 'reprise après redémarrage' } else { $Trigger }))").Append(NewLine);
+        sb.Append(Indent).Append("$origin = $(if ($Resume) { 'reprise après redémarrage' } else { $Trigger })").Append(NewLine);
         AppendComment(sb, "Un autre déclencheur, ou la reprise après un arrêt brutal, travaille peut-être déjà");
-        AppendLock(sb, PowerShellLiteral.Quote(PostSetupMutex), PostSetupPaths.PostSetupScriptName);
+        AppendLock(sb, PowerShellLiteral.Quote(PostSetupMutex), PostSetupPaths.PostSetupScriptName, detail: Origin);
         sb.Append(Indent).Append("if (Test-NtlikePostSetupDone) {").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Unregister-NtlikeLaunch -KeepTask:(Test-NtlikeRestartOwed)").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("if ($Resume) { Unregister-NtlikeResume }").Append(NewLine);
-        AppendLeave(sb, "La phase système est déjà terminée : rien à faire.");
+        AppendLeave(sb, "La phase système est déjà terminée : rien à faire.", detail: Origin);
+        AppendComment(sb, "Nommé une fois la phase acquise : le journal ne cite ainsi qu'un déclencheur");
+        sb.Append(Indent).Append("Write-NtlikeLog -Message ('Déclencheur : {0}.' -f $origin)").Append(NewLine);
         sb.Append(Indent).Append("$owner = $true").Append(NewLine);
         AppendResume(sb);
         AppendComment(sb, "La reprise armée prend le relais des déclencheurs ; avant l'OOBE, la tâche reste pour un redémarrage remis à plus tard");
@@ -185,6 +188,10 @@ internal static partial class PostSetupScriptGenerator
         if (model.CleanupAnswerFiles)
         {
             AppendStep(sb, "Suppression des copies du fichier de réponses", continueOnError: true, "$null = Remove-NtlikeAnswerFiles", always: true);
+        }
+        else if (model.WatchesLogonPassword)
+        {
+            AppendStep(sb, "Mot de passe de l'ouverture automatique", continueOnError: true, "Request-NtlikeLogonPasswordRemoval" + (model.CountedLogon is null ? " -Unknown" : string.Empty), always: true);
         }
 
         var cleanupBody = new StringBuilder();
@@ -336,6 +343,12 @@ internal static partial class PostSetupScriptGenerator
 
         var inner = new StringBuilder();
         var level = Indent + Indent;
+        if (model.NeedsPostSetup)
+        {
+            AppendComment(inner, "Attente de la phase système (courte : l'ouverture de session attend la fin du script)", level);
+            AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup -TimeoutMinutes 5 -IdleMinutes 2", level: level);
+        }
+
         AppendHookStage(inner, model.UserHooks, PostSetupHookStage.Early, "Extraits « début »", removeSecretFiles: false, level);
         var networkSoftware = software.Where(s => s.NeedsNetwork).ToList();
         if (model.WaitForNetwork && networkSoftware.Count > 0)
@@ -447,6 +460,8 @@ internal static partial class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Tâche planifiée conservée : le mot de passe de l''ouverture automatique sera supprimé après la dernière.'").Append(NewLine);
         sb.Append(Indent).Append('}').Append(NewLine);
         sb.Append(Indent).Append("elseif ($remaining.Count -eq 0) {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("$script:NtlikeDeferredState.LogonPassword = 'None'").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Save-NtlikeDeferredState -State $script:NtlikeDeferredState").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Remove-NtlikeSecrets").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Write-NtlikeRemainingSecrets").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("Unregister-NtlikeDeferredTask").Append(NewLine);
@@ -520,7 +535,7 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("$script:NtlikePresetName = ").Append(PowerShellLiteral.Quote(PowerShellLiteral.SingleLine(model.PresetName, 100))).Append(NewLine);
         sb.Append("$script:NtlikeBuildStamp = ").Append(PowerShellLiteral.Quote(model.BuildStamp)).Append(NewLine);
         sb.Append("$script:NtlikeLaunch = ").Append(PowerShellLiteral.Quote(model.Launch.ToString())).Append(NewLine);
-        sb.Append("$script:NtlikeSecretScripts = ").Append(PowerShellLiteral.Bool(model.Scripts.Any(s => s.Sensitive))).Append(NewLine);
+        sb.Append("$script:NtlikeSecretScripts = ").Append(PowerShellLiteral.StringArray(model.Scripts.Where(s => s.Sensitive).Select(s => s.RelativePath))).Append(NewLine);
         sb.Append("$script:NtlikeRebootWhenDone = ").Append(PowerShellLiteral.Bool(context == "System" && model.RebootWhenDone)).Append(NewLine);
         sb.Append("$script:NtlikeMaximumRestarts = ").Append(PowerShellLiteral.Int(model.MaximumRestarts)).Append(NewLine);
         sb.Append("$script:NtlikeDeletePayload = ").Append(PowerShellLiteral.Bool(model.DeletePayload)).Append(NewLine);
@@ -820,19 +835,20 @@ internal static partial class PostSetupScriptGenerator
     }
 
     /// <summary>Prend le verrou du script. Une autre instance le tient : elle fait déjà le travail, celle-ci quitte sans rien toucher.</summary>
-    private static void AppendLock(StringBuilder sb, string nameExpression, string script, string level = Indent)
+    private static void AppendLock(StringBuilder sb, string nameExpression, string script, string level = Indent, string? detail = null)
     {
         sb.Append(level).Append("$mutex = Enter-NtlikeMutex -Name ").Append(nameExpression).Append(NewLine);
         sb.Append(level).Append("if ($mutex -is [bool]) {").Append(NewLine);
-        AppendLeave(sb, $"{script} est déjà en cours : rien à faire.", level);
+        AppendLeave(sb, $"{script} est déjà en cours : rien à faire.", level, detail);
     }
 
     /// <summary>Corps et fin d'un bloc <c>if</c> qui quitte le script sans rien faire.</summary>
-    private static void AppendLeave(StringBuilder sb, string? message = null, string level = Indent)
+    private static void AppendLeave(StringBuilder sb, string? message = null, string level = Indent, string? detail = null)
     {
         if (message is not null)
         {
-            sb.Append(level).Append(Indent).Append("Write-NtlikeLog -Message ").Append(PowerShellLiteral.Quote(message)).Append(NewLine);
+            var text = PowerShellLiteral.Quote(message);
+            sb.Append(level).Append(Indent).Append("Write-NtlikeLog -Message ").Append(detail is null ? text : $"({text} + {detail})").Append(NewLine);
         }
 
         sb.Append(level).Append(Indent).Append("Suspend-NtlikeTranscript").Append(NewLine);

@@ -8,7 +8,7 @@ namespace Ntlike.Core.Tests.PostSetup;
 
 /// <summary>
 /// Poste simulé dans un dossier temporaire : écrit la charge utile de l'édition courante, puis exécute réellement
-/// PostSetup.ps1, FirstLogon.ps1 ou Deferred.ps1 avec <c>pwsh</c>. La racine, les journaux et les variables d'environnement
+/// PostSetup.ps1, FirstLogon.ps1, UserFirstLogon.ps1 ou Deferred.ps1 avec <c>pwsh</c>. La racine, les journaux et les variables d'environnement
 /// sont redirigés ; le redémarrage et la tâche de reprise sont remplacés par des fichiers témoins.
 /// </summary>
 internal sealed class PostSetupSandbox : IDisposable
@@ -21,13 +21,13 @@ internal sealed class PostSetupSandbox : IDisposable
     /// Doublures communes : les processus « Windows PowerShell » sont lancés avec <c>pwsh</c>, le redémarrage intermédiaire ajoute
     /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume (enregistrée, jamais démarrée), la tâche de
     /// report démarrée à la fin de la première session est le fichier deferred.txt, la clé Winlogon est le dossier winlogon. Les
-    /// valeurs de HKLM\SYSTEM\Setup sont les fichiers du dossier setup, avec user (session ouverte) et windeploy ; les déclencheurs
-    /// sont launch-task et launch-firstboot, le secret LSA lsa-DefaultPassword.
+    /// valeurs de HKLM\SYSTEM\Setup sont les fichiers du dossier setup, avec user (session sur place), remote-user (session à distance) et windeploy ; les déclencheurs
+    /// sont launch-task et launch-firstboot, le secret LSA lsa-DefaultPassword, la clé volatile d'un redémarrage dû restart-mark.
     /// </summary>
     private const string CommonDoubles = """
         function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }
         function Get-NtlikePowerShellPath { return (Get-Process -Id $PID).Path }
-        function Invoke-NtlikeShutdown { param([string]$Comment) Protect-NtlikeAutoLogon -BeforeRestart; [System.IO.File]::AppendAllText((Join-Path $TestRoot 'restarts.txt'), $script:NtlikeScriptName + "`n") }
+        function Invoke-NtlikeShutdown { param([string]$Comment) Protect-NtlikeAutoLogon -BeforeRestart; [System.IO.File]::Delete((Join-Path $TestRoot 'restart-mark')); [System.IO.File]::AppendAllText((Join-Path $TestRoot 'restarts.txt'), $script:NtlikeScriptName + "`n") }
         function Get-NtlikeLogonValue {
             param([string]$Name)
             $path = Join-Path (Join-Path $TestRoot 'winlogon') $Name
@@ -47,6 +47,8 @@ internal sealed class PostSetupSandbox : IDisposable
             if (-not [System.IO.File]::Exists($path)) { return 0 }
             return (3600000 * [System.IO.File]::ReadAllLines($path).Count)
         }
+        function Set-NtlikeRestartMark { [System.IO.File]::WriteAllText((Join-Path $TestRoot 'restart-mark'), 'x') }
+        function Test-NtlikeRestartMark { return [System.IO.File]::Exists((Join-Path $TestRoot 'restart-mark')) }
         function Get-NtlikeSetupValue {
             param([string]$Key, [string]$Name)
             $path = Join-Path (Join-Path $TestRoot 'setup') $Name
@@ -61,6 +63,12 @@ internal sealed class PostSetupSandbox : IDisposable
             $path = Join-Path (Join-Path $TestRoot 'setup') 'user'
             if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllText($path) }
             return $null
+        }
+        function Get-NtlikeSessionUser {
+            foreach ($name in @('user', 'remote-user')) {
+                $path = Join-Path (Join-Path $TestRoot 'setup') $name
+                if ([System.IO.File]::Exists($path)) { ([System.IO.File]::ReadAllText($path) -split '\\')[-1] }
+            }
         }
         function Test-NtlikeLaunchRegistered { return [System.IO.File]::Exists((Join-Path $TestRoot 'launch-task')) }
         function Remove-NtlikeLaunchTask { [System.IO.File]::Delete((Join-Path $TestRoot 'launch-task')) }
@@ -77,7 +85,7 @@ internal sealed class PostSetupSandbox : IDisposable
         function Start-NtlikeDeferredTask { [System.IO.File]::AppendAllText((Join-Path $TestRoot 'deferred.txt'), [string](Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon') + "`n") }
         """;
 
-    private static readonly string[] Patched = [PostSetupPaths.PostSetupScriptName, PostSetupPaths.FirstLogonScriptName, PostSetupPaths.DeferredScriptName];
+    private static readonly string[] Patched = [PostSetupPaths.PostSetupScriptName, PostSetupPaths.FirstLogonScriptName, PostSetupPaths.UserFirstLogonScriptName, PostSetupPaths.DeferredScriptName];
 
     private readonly string _doubles;
 
@@ -211,6 +219,9 @@ internal sealed class PostSetupSandbox : IDisposable
         }
     }
 
+    /// <summary>Windows redémarre de lui-même : il perd ses clés volatiles.</summary>
+    public void RestartWindows() => File.Delete(Path.Combine(Root, "restart-mark"));
+
     /// <summary>Déclencheurs autres que SetupComplete.cmd, tels que la construction les écrit.</summary>
     public void RegisterLaunch()
     {
@@ -270,12 +281,13 @@ internal sealed class PostSetupSandbox : IDisposable
     public IEnumerable<string> AllLogs() =>
         Directory.EnumerateFiles(Logs, "*", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();
 
-    /// <summary>Fichiers du poste simulé qui contiennent un texte, en UTF-8 ou en UTF-16.</summary>
+    /// <summary>Fichiers du poste simulé qui contiennent un texte, en UTF-8, en UTF-16, ou au début d'une ligne de secrets (UTF-8 en Base64).</summary>
     public IReadOnlyList<string> FilesContaining(string text)
     {
-        var patterns = new[] { Encoding.UTF8.GetBytes(text), Encoding.Unicode.GetBytes(text) };
+        var bytes = Encoding.UTF8.GetBytes(text);
+        var patterns = new[] { bytes, Encoding.Unicode.GetBytes(text), Encoding.ASCII.GetBytes(Convert.ToBase64String(bytes, 0, bytes.Length - (bytes.Length % 3))) };
         return Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)
-            .Where(f => File.ReadAllBytes(f) is var bytes && patterns.Any(p => bytes.AsSpan().IndexOf(p) >= 0))
+            .Where(f => File.ReadAllBytes(f) is var content && patterns.Any(p => p.Length > 0 && content.AsSpan().IndexOf(p) >= 0))
             .Select(f => Path.GetRelativePath(Root, f))
             .ToList();
     }

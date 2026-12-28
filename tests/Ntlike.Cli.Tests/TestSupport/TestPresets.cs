@@ -14,6 +14,9 @@ internal static class TestPresets
     /// <summary>Toutes les valeurs secrètes des presets de test.</summary>
     public static readonly IReadOnlyList<string> Secrets = [AccountPassword, JoinPassword, FogToken];
 
+    /// <summary>Forme d'un secret dans le fichier lu par un script d'un module : un journal de PowerShell n'en garde pas le texte.</summary>
+    public static string Encoded(string secret) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(secret));
+
     /// <summary>Preset simple : ni secret, ni fichier d'entrée, ni ISO.</summary>
     public static Preset Simple() => new()
     {

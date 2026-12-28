@@ -71,7 +71,7 @@ UTF-8 avec BOM.
 ```
 {output}\
   FOG\
-    CaptureKit\  prepare-capture.ps1, unattend-sysprep.xml, fog-image.json, fog-ca.crt, README.md
+    CaptureKit\  prepare-capture.ps1, clone-cleanup.ps1, unattend-sysprep.xml, fog-image.json, fog-ca.crt, README.md
     Ipxe\        ntlike-winpe.ipxe, pxemenuoptions.json, README.md
     Snapins\     <logiciel>\ (fichier, ntlike-install.cmd), <logiciel>.zip, snapins.json, README.md
   WDS\           Import-NtlikeInstallImage.ps1, Import-NtlikeBootImage.ps1, Set-NtlikeWdsClientUnattend.ps1,
@@ -215,8 +215,9 @@ est signalé (`NTL-POST-042`).
 **SetupComplete.cmd** : rien n'est exécuté après `exit`. Les lignes de réactivation sont donc insérées avant la ligne
 `exit` ou `goto :eof` qui termine le fichier (celui de NTLike finit par `exit /b 0`), sinon ajoutées à la fin ; un `exit`
 ou un `shutdown` situé plus haut donne un avertissement. Le reste du fichier est réécrit octet pour octet et une seconde
-exécution n'ajoute rien. Windows n'exécute pas SetupComplete.cmd avec une clé du canal OEM (`NTL-POST-033`) : le service
-resterait alors désactivé, ce que le README du kit indique.
+exécution n'ajoute rien. Windows n'exécute pas SetupComplete.cmd avec une clé du canal OEM (`NTL-POST-033`) : la tâche
+SYSTEM `\NTLike\CloneSetup`, créée avant sysprep à partir d'un fichier XML (elle démarre donc aussi sur batterie), exécute les mêmes
+lignes au premier démarrage du poste, une fois l'installation finie.
 
 Les lignes ajoutées supposent que Windows exécute SetupComplete.cmd à chaque déploiement d'une image passée par
 `sysprep /generalize /oobe` (non vérifié sur un poste réel).
@@ -224,13 +225,16 @@ Les lignes ajoutées supposent que Windows exécute SetupComplete.cmd à chaque 
 **Fichiers de réponses** : la post-installation s'exécute sur la machine de référence, puis PostSetup.ps1 est supprimé ; elle ne
 peut donc pas nettoyer les postes déployés.
 
-- Avant sysprep, les anciennes copies de la machine de référence sont supprimées (mêmes chemins que la post-installation, sauf le
-  fichier passé à sysprep) : elles seraient capturées avec l'image, et une copie de `Panther\Unattend` passerait avant celle de
+- Avant sysprep, les anciennes copies de la machine de référence sont supprimées (mêmes emplacements que la post-installation,
+  sous-dossiers de `Panther` et de `Sysprep` compris, sauf le fichier passé à sysprep) : elles seraient capturées avec l'image, et une copie de `Panther\Unattend` passerait avant celle de
   sysprep dans l'ordre de recherche de Windows.
-- Si `PostSetup.CleanupAnswerFiles` est actif, une ligne de SetupComplete.cmd supprime la copie que Windows garde sur chaque
-  poste déployé, avant de réactiver le client FOG (qui peut redémarrer le poste). Si le fichier contient `FirstLogonCommands`,
-  `LogonCommands` ou `AutoLogon`, SetupComplete.cmd crée plutôt une tâche SYSTEM (`\NTLike\AnswerFileCleanup`, à l'ouverture de
-  session + 30 min) qui supprime la copie puis se supprime. Rien n'est ajouté avec `-SkipSysprep`.
+- `clone-cleanup.ps1` (`PostSetupScriptGenerator.CloneScript`, mêmes fonctions que la post-installation) est copié dans l'image
+  (`Setup\Scripts\NTLikeClone.ps1`). SetupComplete.cmd le lance avant de réactiver le client FOG (qui peut redémarrer le poste), puis
+  `\NTLike\CloneSetup` à chaque démarrage, 30 minutes après une ouverture de session et toutes les heures ensuite. Il masque les mots de
+  passe dès la fin de l'installation, supprime les copies après la première ouverture de session (aussitôt sans `FirstLogonCommands`,
+  `LogonCommands` ni `AutoLogon`), supprime le secret LSA de l'ouverture automatique après la dernière, écrit ce qui reste dans
+  `CloneSetup.log`, puis la tâche et ses fichiers disparaissent. Sans `PostSetup.CleanupAnswerFiles`, il n'est là que pour une ouverture
+  automatique. Rien n'est ajouté avec `-SkipSysprep`.
 
 **Jonction et noms** : pour la même raison, une jonction `PostSetup` et un modèle de nom (`Pattern`) ne concernent que la machine
 de référence (`NTL-FOG-123`, `NTL-FOG-124`) ; le README du kit le rappelle.

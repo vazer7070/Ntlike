@@ -42,6 +42,9 @@ public static class DeploymentLayout
     /// <summary>Script de préparation de la machine de référence (kit de capture FOG).</summary>
     public const string CaptureScriptFileName = "prepare-capture.ps1";
 
+    /// <summary>Script des postes déployés, copié dans l'image capturée : il efface les mots de passe du fichier de réponses.</summary>
+    public const string CloneScriptFileName = "clone-cleanup.ps1";
+
     /// <summary>Fichier de réponses passé à <c>sysprep /unattend:</c> (kit de capture FOG).</summary>
     public const string SysprepAnswerFileName = "unattend-sysprep.xml";
 

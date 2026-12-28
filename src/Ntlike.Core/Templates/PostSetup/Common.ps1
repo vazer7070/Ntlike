@@ -27,6 +27,7 @@ $script:NtlikeRebootReasons = New-Object System.Collections.Generic.List[string]
 $script:NtlikeSteps = New-Object System.Collections.Generic.List[object]
 $script:NtlikeCurrentStep = $null
 $script:NtlikeHookSecrets = @()
+$script:NtlikeItemSecret = $null
 $script:NtlikeWarningCount = 0
 $script:NtlikeErrorCount = 0
 $script:NtlikeStartTime = Get-Date
@@ -240,14 +241,18 @@ function Set-NtlikeStepStatus {
 }
 
 function Read-NtlikeHookSecrets {
-    # Secrets d'un extrait, dans un fichier à côté de lui : PowerShell peut journaliser le texte d'un script (événement 4104), pas
-    # ce qu'il lit. Chaque texte commence par « = » : ConvertFrom-Json changerait sinon en date un secret qui y ressemble.
+    # Secrets d'un extrait, dans un fichier à côté de lui (un texte en Base64 par ligne) : PowerShell peut journaliser le texte d'un
+    # script (événement 4104) et ce que reçoivent les applets de commande (4103), pas ce que .NET lit.
     param([Parameter(Mandatory = $true)][string]$ScriptFile)
 
-    $path = $ScriptFile + '.json'
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return @() }
-    $values = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
-    return @($values | ForEach-Object { ([string]$_).Substring(1) })
+    $path = $ScriptFile + '.secrets'
+    if (-not [System.IO.File]::Exists($path)) { return @() }
+    $values = @()
+    foreach ($line in [System.IO.File]::ReadAllLines($path)) {
+        if ($line) { $values += [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) }
+    }
+
+    return $values
 }
 
 function Invoke-NtlikeStep {
@@ -431,7 +436,7 @@ function Invoke-NtlikeStep {
         $script:NtlikeHookSecrets = @()
         if ($RemoveScriptFile -and $ScriptFile) {
             Remove-NtlikePath -Path $ScriptFile
-            Remove-NtlikePath -Path ($ScriptFile + '.json')
+            Remove-NtlikePath -Path ($ScriptFile + '.secrets')
         }
 
         $step.Seconds = [int]((Get-Date) - $started).TotalSeconds
@@ -531,6 +536,74 @@ function Write-NtlikeProcessOutput {
     foreach ($line in $lines) { Write-NtlikeLog -Message ('    | ' + $line) }
 }
 
+# Journaux de Windows où un secret peut être écrit : ligne de commande auditée, ligne de commande de Windows PowerShell (toujours
+# écrite), commandes et blocs de script (selon la stratégie, ou jugés suspects par Windows).
+$script:NtlikeTraceLogs = @(
+    @{ LogName = 'Security'; Id = @(4688); Place = 'Journal Sécurité (événement 4688 : ligne de commande d''un programme)' }
+    @{ LogName = 'Windows PowerShell'; Id = @(400); Place = 'Journal Windows PowerShell (événement 400 : ligne de commande de PowerShell)' }
+    @{ LogName = 'Microsoft-Windows-PowerShell/Operational'; Id = @(4103, 4104); Place = 'Journal Microsoft-Windows-PowerShell/Operational (événements 4103 et 4104)' }
+)
+
+function Get-NtlikeEventText {
+    # Textes des événements d'un journal ; rien s'il est vide ou illisible.
+    param([Parameter(Mandatory = $true)][hashtable]$Filter)
+
+    foreach ($record in @(Get-WinEvent -FilterHashtable $Filter -ErrorAction SilentlyContinue)) {
+        foreach ($property in $record.Properties) { [string]$property.Value }
+    }
+}
+
+function Get-NtlikeSecretTracePath { return (Join-Path $NtlikeRoot 'State\SecretTraces.txt') }
+
+function Search-NtlikeSecretTrace {
+    # Cherche dans les journaux de Windows les arguments secrets d'un processus lancé depuis $Since, et note où ils sont pour le
+    # contrôle final. Les guillemets et les espaces ne comptent pas : Windows PowerShell les change en écrivant sa ligne de commande.
+    param([Parameter(Mandatory = $true)][datetime]$Since)
+
+    $secrets = @(foreach ($secret in (@($script:NtlikeHookSecrets) + @($script:NtlikeItemSecret))) {
+            $compact = [string]$secret -replace '[\s"]', ''
+            if ($compact) { $compact }
+        })
+    if ($secrets.Count -eq 0) { return }
+    foreach ($log in $script:NtlikeTraceLogs) {
+        try {
+            $found = $false
+            foreach ($text in @(Get-NtlikeEventText -Filter @{ LogName = $log.LogName; Id = $log.Id; StartTime = $Since })) {
+                $compact = $text -replace '[\s"]', ''
+                foreach ($secret in $secrets) { if ($compact.Contains($secret)) { $found = $true } }
+                if ($found) { break }
+            }
+
+            if (-not $found) { continue }
+            Write-NtlikeLog -Message ('Arguments secrets enregistrés par Windows : {0}' -f $log.Place) -Level Warning
+            $path = Get-NtlikeSecretTracePath
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force -ErrorAction Stop
+            if ((Test-Path -LiteralPath $path -PathType Leaf) -and (@([System.IO.File]::ReadAllLines($path)) -contains $log.Place)) { continue }
+            [System.IO.File]::AppendAllText($path, $log.Place + "`r`n", $script:NtlikeUtf8Bom)
+        }
+        catch { }
+    }
+}
+
+function Start-NtlikeMaskedProcess {
+    # Start-Process ferait écrire les arguments dans un événement 4103 si une stratégie le demande. La sortie est lue et oubliée.
+    param([string]$FilePath, [string]$ArgumentList, [string]$WorkingDirectory)
+
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $FilePath
+    $start.Arguments = $ArgumentList
+    $start.WorkingDirectory = $WorkingDirectory
+    if (-not $WorkingDirectory) { $start.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath }
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $process = [System.Diagnostics.Process]::Start($start)
+    $process.BeginOutputReadLine()
+    $process.BeginErrorReadLine()
+    return $process
+}
+
 function Invoke-NtlikeProcess {
     <#
     .SYNOPSIS
@@ -571,6 +644,7 @@ function Invoke-NtlikeProcess {
     $shown = $ArgumentList
     if ($masked -and $ArgumentList) { $shown = '(arguments masqués)' }
     $leaf = Split-Path -Leaf $FilePath
+    $started = (Get-Date).AddSeconds(-1)
     $attempt = 0
     $code = $null
     while ($true) {
@@ -578,48 +652,55 @@ function Invoke-NtlikeProcess {
         $script:NtlikeProcessIndex++
         Write-NtlikeLog -Message ('Exécution : "{0}" {1}' -f $FilePath, $shown)
 
-        $outputDirectory = $env:TEMP
-        if ((-not $masked) -and $NtlikeLogDir) { $outputDirectory = Join-Path $NtlikeLogDir 'Processus' }
-        if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
-            $null = New-Item -ItemType Directory -Path $outputDirectory -Force
+        if ($masked) {
+            $process = Start-NtlikeMaskedProcess -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory $WorkingDirectory
+        }
+        else {
+            $outputDirectory = $env:TEMP
+            if ($NtlikeLogDir) { $outputDirectory = Join-Path $NtlikeLogDir 'Processus' }
+            if (-not (Test-Path -LiteralPath $outputDirectory -PathType Container)) {
+                $null = New-Item -ItemType Directory -Path $outputDirectory -Force
+            }
+
+            $baseName = 'ntlike-{0}-{1:D3}-{2}' -f $script:NtlikeScriptName, $script:NtlikeProcessIndex, ($leaf -replace '[^A-Za-z0-9._-]', '_')
+            $stdout = Join-Path $outputDirectory ($baseName + '.out.txt')
+            $stderr = Join-Path $outputDirectory ($baseName + '.err.txt')
+            $startParameters = @{
+                FilePath = $FilePath
+                PassThru = $true
+                NoNewWindow = $true
+                RedirectStandardOutput = $stdout
+                RedirectStandardError = $stderr
+            }
+            if ($ArgumentList) { $startParameters.ArgumentList = $ArgumentList }
+            if ($WorkingDirectory) { $startParameters.WorkingDirectory = [System.Management.Automation.WildcardPattern]::Escape($WorkingDirectory) }
+
+            $process = Start-Process @startParameters
         }
 
-        $baseName = 'ntlike-{0}-{1:D3}-{2}' -f $script:NtlikeScriptName, $script:NtlikeProcessIndex, ($leaf -replace '[^A-Za-z0-9._-]', '_')
-        $stdout = Join-Path $outputDirectory ($baseName + '.out.txt')
-        $stderr = Join-Path $outputDirectory ($baseName + '.err.txt')
-        $startParameters = @{
-            FilePath = $FilePath
-            PassThru = $true
-            NoNewWindow = $true
-            RedirectStandardOutput = $stdout
-            RedirectStandardError = $stderr
-        }
-        if ($ArgumentList) { $startParameters.ArgumentList = $ArgumentList }
-        if ($WorkingDirectory) { $startParameters.WorkingDirectory = [System.Management.Automation.WildcardPattern]::Escape($WorkingDirectory) }
-
-        $process = Start-Process @startParameters
         $null = $process.Handle
         $finished = $true
         if ($TimeoutMinutes -gt 0) {
             $milliseconds = [int][Math]::Min([double]$TimeoutMinutes * 60000, [double][int]::MaxValue)
             $finished = $process.WaitForExit($milliseconds)
         }
+        elseif ($masked) {
+            # Sans durée, WaitForExit attendrait aussi la fin de la sortie, donc des programmes laissés derrière lui.
+            while (-not $process.WaitForExit([int]::MaxValue)) { }
+        }
         else {
             $process.WaitForExit()
         }
 
+        if ($masked) { Search-NtlikeSecretTrace -Since $started }
         if (-not $finished) {
             Stop-NtlikeProcessTree -Process $process
-            if ($masked) { Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue }
             throw ('Délai dépassé ({0} min) : {1} a été arrêté.' -f $TimeoutMinutes, $leaf)
         }
 
-        $process.WaitForExit()
+        if (-not $masked) { $process.WaitForExit() }
         $code = [int]$process.ExitCode
-        if ($masked) {
-            Remove-Item -LiteralPath $stdout, $stderr -Force -ErrorAction SilentlyContinue
-        }
-        else {
+        if (-not $masked) {
             Write-NtlikeProcessOutput -Path $stdout -Label 'Sortie standard'
             Write-NtlikeProcessOutput -Path $stderr -Label "Sortie d'erreur"
         }
@@ -914,6 +995,8 @@ function Complete-NtlikeSession {
     else {
         Clear-NtlikeProgress
         if ($script:NtlikeContext -eq 'FirstLogon') { Unprotect-NtlikeAutoLogon }
+        # La phase vient de finir avec élévation : ses scripts sensibles sont partis, le contrôle de la phase système est refait.
+        if ($script:NtlikeFirstLogonDone) { Write-NtlikeRemainingSecrets }
     }
 
     $steps = $script:NtlikeSteps.ToArray()

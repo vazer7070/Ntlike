@@ -40,7 +40,7 @@ PostSetupPlanner.Apply(context)                 Déclencheur choisi (SYSTEM, § 
 | `Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1` | Phase EveryUserFirstLogon (Active Setup, chaque utilisateur). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\Deferred.ps1` | Éléments reportés et suppression différée des fichiers de réponses. | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Scripts\Custom\NN-nom.ps1/.cmd` | Scripts personnalisés du preset (y compris un script sensible des phases d'ouverture de session). | selon le script |
-| `Windows\Setup\NTLike\Scripts\Secrets\…` | Scripts sensibles de la phase SetupComplete et extraits système sensibles (`Hook-NN-nom.ps1`, et leurs valeurs secrètes dans `Hook-NN-nom.ps1.json`), accès SYSTEM et Administrateurs. | selon le fichier |
+| `Windows\Setup\NTLike\Scripts\Secrets\…` | Scripts sensibles de la phase SetupComplete et extraits système sensibles (`Hook-NN-nom.ps1`, et leurs valeurs secrètes dans `Hook-NN-nom.ps1.secrets`, un texte en Base64 par ligne), accès SYSTEM et Administrateurs. | selon le fichier |
 | `Windows\Setup\NTLike\Scripts\LogonSecrets\…` | Arguments secrets de la première ouverture de session, accès SYSTEM et Administrateurs, supprimés par FirstLogon.ps1. | UTF-8 |
 | `Windows\Setup\NTLike\Scripts\UserHooks\…` | Extraits sensibles par utilisateur (lisibles par tous : `NTL-POST-021`). | UTF-8 avec BOM |
 | `Windows\Setup\NTLike\Software\NN-nom\…` | Installateurs copiés (fichier seul ou dossier entier) ou récupérés à la construction (`embed`). | binaire |
@@ -100,13 +100,14 @@ Le même PostSetup.ps1 peut donc partir d'ailleurs ; son paramètre `-Trigger` e
   une fois dans le journal Système.
 - **Attente** (`Wait-NtlikeSetupEnd`, toutes les 5 s) : `SystemSetupInProgress` et `OOBEInProgress` à 0, `ImageState` absent ou
   `IMAGE_STATE_COMPLETE`, plus de `windeploy.exe` (il exécute SetupComplete.cmd), deux fois de suite. Personne devant l'OOBE : elle
-  dure sans limite. Une session ouverte par une personne depuis dix minutes la termine avec un avertissement. En mode audit,
+  dure sans limite. Une session ouverte par une personne depuis dix minutes, sur place ou à distance (`WTSEnumerateSessions`), la termine avec un avertissement. En mode audit,
   elle attend le démarrage suivant.
 - **Une seule exécution** : verrou `NTLike-PostSetup`, puis retrait des autres déclencheurs dès que la reprise (§ 3) est armée, puis
   témoin `State\PostSetup.done`. Une tâche ou une valeur qui survit ne trouve rien à faire et s'efface ; si PostSetup.ps1 n'existe
   plus, Launch.cmd retire tout.
 - **Avant l'OOBE**, un redémarrage arrêterait l'installation de Windows : il est noté dans `PostSetup.restart-owed` et la tâche le fait
-  ensuite, sauf si Windows a redémarré entre-temps. Les fichiers de réponses ne sont pas touchés avant la fin de l'installation.
+  ensuite, sauf si Windows a redémarré entre-temps : la clé volatile `HKLM\SOFTWARE\NTLikeRestartOwed` a alors disparu (l'horloge est corrigée
+  pendant l'OOBE et les durées de fonctionnement de deux démarrages ne se comparent pas). Les fichiers de réponses ne sont pas touchés avant la fin de l'installation.
 - Une construction efface d'abord les déclencheurs d'une construction précédente de la même image, et rend son
   SetupComplete.cmd d'origine si le choix ne s'en sert pas.
 
@@ -387,14 +388,18 @@ non retrouvé n'est pas écrit.
 | `System32\Sysprep\unattend.xml`, `Sysprep\Panther\*`, racine du lecteur système, fichier de `HKLM\SYSTEM\Setup!UnattendFile` | non, mais WDS, FOG ou Sysprep le peuvent | comme ci-dessus ; la valeur `UnattendFile` part aussi |
 | `Winlogon!DefaultPassword`, secret LSA `DefaultPassword` | non : Windows, avec `AutoLogon` ; `Protect-NtlikeAutoLogon` ne les lit pas | après la dernière ouverture automatique (FirstLogon.ps1 ou Deferred.ps1) ; une ouverture automatique sans fin est un choix : elle est signalée |
 | `Setup\NTLike\Scripts\Secrets` (extraits, arguments, jonction, agent FOG) | oui, accès SYSTEM et Administrateurs | chaque fichier juste après son élément, le dossier à la fin |
-| `Scripts\LogonSecrets`, `Scripts\Custom` (première session) | oui | par FirstLogon.ps1 ; signalés par le contrôle final sinon |
+| `Scripts\LogonSecrets`, scripts sensibles de `Scripts\Custom` (première session) | oui | par FirstLogon.ps1 ; signalés tant qu'ils restent |
+| Scripts sensibles de `Scripts\Custom` (chaque utilisateur) | oui, lisibles par tous (`NTL-POST-021`) | restent ; signalés |
 | `Scripts\UserHooks` (chaque utilisateur) | oui, lisible par tous (`NTL-POST-021`) | reste : chaque utilisateur en a besoin ; signalé |
 | `Additions\Wifi`, `Additions\Certificates` | oui | par leur extrait, puis par le nettoyage |
-| Journal PowerShell (événement 4104) si une stratégie l'active | non pour les extraits : leurs valeurs sont lues dans un fichier (`HookSecrets`) ; un script `containsSecret` du preset, oui | non effacé : signalé |
+| Journal PowerShell (événement 4104), si une stratégie l'active ou si Windows juge le script suspect | non pour les extraits : leurs valeurs sont lues dans un fichier (`HookSecrets`) ; un script `containsSecret` du preset, oui | non effacé : signalé si le journal contient un événement de ce script |
+| Ligne de commande d'un programme : journal Sécurité (4688) si l'audit la demande, journal « Windows PowerShell » (400, toujours écrit) | non pour un script PowerShell (lanceur) ; oui pour les autres programmes, qui la reçoivent ainsi | non effacé : signalé si le secret y est (`Search-NtlikeSecretTrace`) |
+| Journal PowerShell (événement 4103, paramètres des applets de commande) si une stratégie l'active | non : fichiers, processus aux arguments masqués, `SecureString` et Winlogon passent par .NET ; les applets d'un script du preset, peut-être | non effacé : signalé si le journal contient un événement de ce script |
 | Transcriptions, journaux de NTLike, `setupact.log`, arguments des tâches, registre | non | — |
 | Blob de `djoin` | dans le fichier de réponses (`unattend`), ou inscrit dans l'image par `djoin /requestodj`, jamais copié comme fichier | avec le fichier de réponses ; Windows consomme l'autre au premier démarrage |
 
-Le contrôle final (`Write-NtlikeRemainingSecrets`, dans PostSetup.ps1 ou, après un report, dans Deferred.ps1) écrit « Secret encore
+Le contrôle final (`Write-NtlikeRemainingSecrets`, dans PostSetup.ps1 ou, après un report, dans Deferred.ps1 ; refait à la fin de
+FirstLogon.ps1 avec élévation) écrit « Secret encore
 présent : » et l'emplacement, jamais la valeur. Personne n'ouvre de session : Deferred.ps1, au démarrage, masque les mots de passe des
 copies gardées (`*SENSITIVE*DATA*DELETED*`, comme Windows) et ne laisse que les commandes de première session.
 `tests/EndToEnd/Find-Secrets.ps1` cherche un secret dans tout un Windows, sous toutes ses formes.
@@ -409,9 +414,10 @@ sont supprimées : `Panther\unattend.xml`, `Panther\unattend-original.xml`, `Pan
 Le moment dépend du contenu (`Test-NtlikeFirstLogonPending`) :
 - aucune copie ne contient `FirstLogonCommands`, `LogonCommands` ni `AutoLogon` → suppression immédiate, à la fin de
   PostSetup.ps1 ;
-- sinon, PostSetup.ps1 **reporte toujours** (la première ouverture de session n'a pas encore eu lieu) : l'état note la date
-  du report et la tâche planifiée supprime les copies quand
-  1. un utilisateur réel a ouvert une session **depuis le report** (profil créé ou utilisé après cette date : un profil
+- sinon, PostSetup.ps1 **reporte toujours**, sauf si le témoin de FirstLogon.ps1 prouve que la première session est finie. L'état note la
+  date du report, ou celle du début de la phase (attente comprise) après un redémarrage ou avec un autre déclencheur que
+  SetupComplete.cmd : la session a pu s'ouvrir pendant ce temps. La tâche planifiée supprime les copies quand
+  1. un utilisateur réel a ouvert une session **depuis cette date** (profil créé ou utilisé après cette date : un profil
      présent dans l'image, comme l'Administrateur du mode audit, ne compte pas),
   2. FirstLogon.ps1 ne s'exécute pas (verrou `NTLike-FirstLogon`),
   3. et, si une copie lance FirstLogon.ps1 (dernière commande, ordre 1000), son témoin existe — ou
@@ -421,11 +427,20 @@ Le moment dépend du contenu (`Test-NtlikeFirstLogonPending`) :
 FirstLogon.ps1 démarre cette tâche en terminant avec élévation : les copies disparaissent aussitôt. Sinon elles partent à la prochaine
 échéance de la tâche, sans dépendre de l'élévation de FirstLogon.ps1. `NTL-POST-032` l'annonce dans l'aperçu.
 
+Sans `CleanupAnswerFiles`, les copies restent, mais pas le mot de passe que Windows garde pour une ouverture automatique au nombre limité :
+la tâche planifiée est enregistrée quand même (`Request-NtlikeLogonPasswordRemoval`), le supprime après la dernière ouverture, puis fait le
+contrôle final. Un fichier de réponses de l'administrateur ne la demande que s'il contient `AutoLogon`.
+
 **Image de référence capturée** : la post-installation ne s'exécute qu'une fois, sur la machine de référence, puis est
 supprimée (`DeletePayloadWhenDone`) ; la phase FirstLogon et cette tâche planifiée n'existent donc pas sur les postes
-déployés à partir de l'image. Le fichier de réponses donné à Sysprep y est supprimé par le kit de capture du module F
-(`Fog-PrepareCapture.ps1` : SetupComplete.cmd, ou la tâche SYSTEM `\NTLike\AnswerFileCleanup` après la première ouverture de
-session).
+déployés à partir de l'image. Le kit de capture du module F y place le script de `PostSetupScriptGenerator.CloneScript`, lancé par
+SetupComplete.cmd et la tâche SYSTEM `\NTLike\CloneSetup` : il fait le même nettoyage que Deferred.ps1 (mots de passe masqués, copies
+supprimées après la première session, secret LSA supprimé après la dernière ouverture automatique, contrôle final). Son état est à côté
+de lui : celui de la machine de référence, resté dans l'image, ne dit rien du poste.
+
+Une telle image, exportée puis construite de nouveau, garde les états de la machine de référence (`FirstLogon.done`, `Deferred.json`…) :
+la construction supprime `Windows\Setup\NTLike\State` et `ProgramData\NTLike\State` avant d'écrire les scripts, sinon la nouvelle
+phase FirstLogon ne ferait rien.
 
 ## 6. Étapes du plan (`PostSetupPlanner.Apply`)
 
@@ -435,7 +450,7 @@ Uniquement pour une cible `ImageTargetKind.Install` et s'il y a du travail. Iden
 | Étape | Actions | Échec |
 |---|---|---|
 | `postsetup.copy` (une par installateur local ou récupéré) | `DeletePathAction`, `DownloadSoftwareAction` avec `embed`, `CreateDirectoryAction`, `CopyAction` (fichier, ou dossier entier en `IsLongRunning`) | `Continue` si `ContinueOnError`, sinon `Abort` |
-| `postsetup.scripts` | suppression des dossiers `Custom`, `Secrets`, `UserHooks` précédents ; `WriteTextFileAction` des scripts non sensibles ; copie des scripts locaux | `Abort` |
+| `postsetup.scripts` | suppression des dossiers `Custom`, `Secrets`, `LogonSecrets`, `UserHooks` et des deux dossiers `State` précédents ; `WriteTextFileAction` des scripts non sensibles ; copie des scripts locaux | `Abort` |
 | `postsetup.secrets` (si fichiers sensibles) | dossier `Secrets` + `icacls … /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F` (`AllowFailure`), `WriteTextFileAction { Sensitive = true }`, copie des scripts locaux sensibles (`CopyAction { Sensitive = true }`) | `Abort` |
 | `postsetup.setupcomplete` | `PowerShellAction` qui renomme un SetupComplete.cmd étranger en `SetupComplete.oem.cmd` (celui de NTLike, reconnu à son marqueur, est simplement remplacé ; un `SetupComplete.oem.cmd` déjà présent devient `SetupComplete.oem.old.cmd` ; avertissement si le script semble appartenir à une séquence de tâches ConfigMgr ou redémarrer le poste), puis écriture de SetupComplete.cmd | `Abort` |
 | `postsetup.launch` | Le titre nomme le choix et ses mécanismes. `reg load HKLM\NTLIKE_SYSTEM …`, `ApplyRegistryAction` (anciens déclencheurs effacés, `Setup\FirstBoot`, service `NTLikeLaunch`) ; `reg unload` dans `Finally` | `Abort` |
@@ -572,11 +587,18 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   `Invoke-NtlikeProcess` ; un extrait qui écrit directement sur la console (`[Console]::WriteLine`) ou dans un fichier
   contourne ce masquage. Le journal d'un programme qui recopie sa ligne de commande (`msiexec /l*v`) doit être écrit dans
   `Scripts\Secrets`, puis recopié sans le secret (voir l'extrait de l'agent FOG, module Déploiement).
+- Aucun secret ne passe par une applet de commande (`Start-Process`, `ConvertTo-SecureString`, `New-ItemProperty`, `ForEach-Object`…) : la
+  stratégie ModuleLogging écrirait son paramètre dans un événement 4103. `Start-NtlikeMaskedProcess` lance les processus aux arguments
+  masqués, dont la sortie n'est écrite nulle part. Un extrait suit la même règle (`Secrets_NeverGoThroughACmdlet`).
 - **Arguments secrets** (`secretArguments`) : résolus à la construction et écrits seuls dans un fichier sensible (`Scripts\Secrets`
   pour SetupComplete, `Scripts\LogonSecrets` pour FirstLogon, `Scripts\UserHooks` pour chaque utilisateur), jamais dans un script. Le poste les ajoute en mémoire ; ni les
   arguments, ni la sortie, ni le journal Windows Installer ne sont écrits. Le fichier est supprimé après l'élément, sauf s'il est reporté
-  (jusqu'à la fin du report) ou dans la phase de chaque utilisateur (`NTL-POST-021`). La ligne de commande reste visible dans la
-  liste des processus pendant l'installation. `arguments` est, lui, journalisé en clair.
+  (jusqu'à la fin du report) ou dans la phase de chaque utilisateur (`NTL-POST-021`). `arguments` est, lui, journalisé en clair.
+  Un script PowerShell les reçoit d'un lanceur temporaire (`New-NtlikeSecretLauncher`) : Windows PowerShell écrit toujours sa ligne de
+  commande dans son journal, et elle ne nomme que ce lanceur. Il suit les règles de `-File` : découpe des arguments, noms de paramètres,
+  `$true` et `$false` après `:`, code de sortie. Pour les autres types, la ligne de commande est visible dans la liste des processus ;
+  après chaque processus, `Search-NtlikeSecretTrace` cherche le secret dans les journaux de Windows et note ceux qui le contiennent dans
+  `State\SecretTraces.txt`, que le contrôle final reprend.
 - Les URL : https conseillé (http est signalé), identifiants `utilisateur:motdepasse@` refusés (`NTL-POST-038`) ; les journaux n'affichent
   l'URL que sans sa chaîne de requête, mais une URL signée (jeton dans la requête) reste en clair dans PostSetup.ps1 dans
   l'image jusqu'à sa suppression en fin d'exécution : préférez un fichier local.
@@ -598,7 +620,8 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   redémarre aussitôt (mise à jour, client FOG) ; un élément de la phase FirstLogon, lui, est repris. **RunOnce HKLM** ne s'exécute qu'à
   l'ouverture de session d'un administrateur ; constaté avec élévation sous Windows 11 25H2.
 - **Active Setup** s'exécute avant le bureau et bloque l'ouverture de session pendant UserFirstLogon.ps1 : garder ces
-  scripts courts.
+  scripts courts. Il attend donc la phase système cinq minutes au plus, et deux si elle ne s'exécute pas (`Wait-NtlikePostSetup`). Un
+  utilisateur standard ne voit pas la tâche de lancement : l'attente se fie au verrou, au dossier `State` et au déclencheur choisi.
 - **Suppression des fichiers de réponses** : sans FirstLogonCommands ni AutoLogon, elle a lieu dans SetupComplete ; que
   les éléments de première ouverture de session fonctionnent encore n'a pas été vérifié sur chaque build. Avec eux, les
   copies, sans leurs mots de passe, restent sur le disque jusqu'à la fin de la phase FirstLogon (jusqu'à la première ouverture de session et une heure de plus

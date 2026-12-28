@@ -133,13 +133,14 @@ public sealed class DomainPlannerTests
         Assert.Contains("_ldap._tcp.dc._msdcs.$DomainName", script, StringComparison.Ordinal);
         Assert.DoesNotContain("nltest", script, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(@"$ntlJoinUser = 'CORP\svc-join'", script, StringComparison.Ordinal);
-        Assert.Contains("ConvertTo-SecureString -String 'J0in''Secret!' -AsPlainText -Force", script, StringComparison.Ordinal);
+        Assert.Contains("[System.Net.NetworkCredential]::new('', 'J0in''Secret!').SecurePassword", script, StringComparison.Ordinal);
         Assert.Contains("$ntlJoinParameters['OUPath'] = 'OU=Postes,DC=corp,DC=contoso,DC=local'", script, StringComparison.Ordinal);
         Assert.Contains("Add-Computer @ntlJoinParameters", script, StringComparison.Ordinal);
         Assert.Contains(@"@('corp.contoso.local\Support', 'CORP\Admins poste')", script, StringComparison.Ordinal);
         Assert.Contains("Add-LocalGroupMember -SID 'S-1-5-32-544'", script, StringComparison.Ordinal);
         Assert.Contains("Request-NtlikeReboot", script, StringComparison.Ordinal);
         Assert.Contains("throw \"Jonction au domaine", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("ConvertTo-SecureString", script, StringComparison.Ordinal);
         Assert.DoesNotMatch(@"(?i)\bexit\b", script);
         Assert.Single(script.Split('\n'), line => line.Contains("J0in", StringComparison.Ordinal));
         Assert.DoesNotContain(script.Split('\n'), line => line.TrimStart().StartsWith('#') && line.Contains("J0in", StringComparison.Ordinal));

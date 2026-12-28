@@ -182,6 +182,15 @@ internal sealed class PostSetupModel
     /// </summary>
     public (string User, int Count)? AutoLogon { get; init; }
 
+    /// <summary>
+    /// Windows peut garder le mot de passe d'une ouverture automatique au nombre limité : fichier de réponses de NTLike qui en demande
+    /// une (vrai), ou fichier de l'administrateur, lu sur le poste (null).
+    /// </summary>
+    public bool? CountedLogon { get; init; } = false;
+
+    /// <summary>La tâche de report supprime ce mot de passe : personne d'autre ne le fait quand les fichiers de réponses restent.</summary>
+    public bool WatchesLogonPassword => !CleanupAnswerFiles && CountedLogon != false;
+
     public bool WingetUseClientModule { get; init; }
 
     public string ChocolateyBootstrapUrl { get; init; } = string.Empty;
@@ -218,7 +227,7 @@ internal sealed class PostSetupModel
     public bool NeedsPostSetup =>
         HasPhase(PostSetupPhase.SetupComplete) || SystemHooks.Count > 0 || RebootWhenDone || CleanupAnswerFiles;
 
-    public bool NeedsDeferred => NeedsPostSetup && (CleanupAnswerFiles || Software.Any(s => s.Deferrable));
+    public bool NeedsDeferred => NeedsPostSetup && (CleanupAnswerFiles || WatchesLogonPassword || Software.Any(s => s.Deferrable));
 
     public bool HasWork => NeedsPostSetup || NeedsFirstLogon || NeedsUserFirstLogon;
 }

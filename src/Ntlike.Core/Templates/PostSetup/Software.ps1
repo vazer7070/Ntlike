@@ -101,13 +101,125 @@ function Get-NtlikeItemArguments {
     $path = Join-Path $NtlikeRoot $Item.SecretFile
     try { $secret = [System.IO.File]::ReadAllText($path) }
     catch { throw ('Arguments secrets illisibles ({0}) : ils sont réservés aux administrateurs.' -f $_.Exception.GetType().Name) }
+    $script:NtlikeItemSecret = $secret
     if ($Text -and $Text.Contains('{secret}')) { return $Text.Replace('{secret}', $secret) }
-    return (@($Text, $secret) | Where-Object { $_ }) -join ' '
+    if ($Text -and $secret) { return ($Text + ' ' + $secret) }
+    return ($Text + $secret)
+}
+
+# Lanceur d'un script PowerShell aux arguments secrets. Windows PowerShell écrit toujours sa ligne de commande dans le journal
+# « Windows PowerShell » (événements 400, 403 et 600) : elle ne nomme que ce lanceur, qui lit le secret puis appelle le script comme
+# le ferait « -File » : mêmes règles de découpe, noms de paramètres, code de sortie.
+$script:NtlikeLauncherText = @'
+$ErrorActionPreference = 'Stop'
+$ntlSecret = [System.IO.File]::ReadAllText($ntlSecretFile)
+if ($ntlText.Contains('{secret}')) { $ntlText = $ntlText.Replace('{secret}', $ntlSecret) } else { $ntlText += ' ' + $ntlSecret }
+
+$ntlTokens = New-Object 'System.Collections.Generic.List[string]'
+$ntlToken = New-Object System.Text.StringBuilder
+$ntlQuoted = $false
+$ntlStarted = $false
+for ($ntlIndex = 0; $ntlIndex -lt $ntlText.Length; $ntlIndex++) {
+    $ntlChar = $ntlText[$ntlIndex]
+    if (($ntlChar -eq '\') -or ($ntlChar -eq '"')) {
+        $ntlStarted = $true
+        $ntlSlashes = 0
+        while (($ntlIndex -lt $ntlText.Length) -and ($ntlText[$ntlIndex] -eq '\')) { $ntlSlashes++; $ntlIndex++ }
+        if (($ntlIndex -ge $ntlText.Length) -or ($ntlText[$ntlIndex] -ne '"')) {
+            [void]$ntlToken.Append('\', $ntlSlashes)
+            $ntlIndex--
+        }
+        else {
+            [void]$ntlToken.Append('\', [int][Math]::Floor($ntlSlashes / 2))
+            if ($ntlSlashes % 2) { [void]$ntlToken.Append('"') }
+            elseif ($ntlQuoted -and ($ntlIndex + 1 -lt $ntlText.Length) -and ($ntlText[$ntlIndex + 1] -eq '"')) { [void]$ntlToken.Append('"'); $ntlIndex++ }
+            else { $ntlQuoted = -not $ntlQuoted }
+        }
+    }
+    elseif ((-not $ntlQuoted) -and (($ntlChar -eq ' ') -or ($ntlChar -eq "`t"))) {
+        if ($ntlStarted) { $ntlTokens.Add($ntlToken.ToString()); [void]$ntlToken.Clear(); $ntlStarted = $false }
+    }
+    else {
+        [void]$ntlToken.Append($ntlChar)
+        $ntlStarted = $true
+    }
+}
+if ($ntlStarted) { $ntlTokens.Add($ntlToken.ToString()) }
+
+$ntlCommand = $ExecutionContext.InvokeCommand.GetCommand($ntlTarget, [System.Management.Automation.CommandTypes]::ExternalScript)
+$ntlNamed = @{}
+$ntlValues = New-Object 'System.Collections.Generic.List[object]'
+$ntlDeclared = ($null -ne $ntlCommand.Parameters) -and ($ntlCommand.Parameters.Count -gt 0)
+for ($ntlIndex = 0; $ntlIndex -lt $ntlTokens.Count; $ntlIndex++) {
+    $ntlItem = $ntlTokens[$ntlIndex]
+    $ntlParameter = $null
+    if ($ntlDeclared -and ($ntlItem.Length -gt 1) -and ($ntlItem[0] -eq '-')) {
+        $ntlName, $ntlValue = $ntlItem.Substring(1).Split([char[]]':', 2)
+        try { $ntlParameter = $ntlCommand.ResolveParameter($ntlName) } catch { }
+    }
+
+    if ($null -eq $ntlParameter) { $ntlValues.Add($ntlItem) }
+    elseif ($ntlValue) {
+        if (@('$true', '$false') -contains $ntlValue) { $ntlValue = ($ntlValue -eq '$true') }
+        $ntlNamed[$ntlParameter.Name] = $ntlValue
+    }
+    elseif ($ntlParameter.SwitchParameter) { $ntlNamed[$ntlParameter.Name] = $true }
+    else {
+        $ntlIndex++
+        if ($ntlIndex -ge $ntlTokens.Count) { throw ('Valeur absente : -{0}' -f $ntlParameter.Name) }
+        $ntlNamed[$ntlParameter.Name] = $ntlTokens[$ntlIndex]
+    }
+}
+
+$ntlSecret = $ntlText = $ntlTokens = $ntlToken = $ntlItem = $ntlValue = $null
+$ErrorActionPreference = 'Continue'
+$global:LASTEXITCODE = 0
+. $ntlTarget @ntlNamed @ntlValues
+if ($?) { exit 0 }
+exit $LASTEXITCODE
+'@
+
+function New-NtlikeSecretLauncher {
+    # Écrit le lanceur d'un script aux arguments secrets ; il ne contient que leur emplacement.
+    param([Parameter(Mandatory = $true)][hashtable]$Item, [Parameter(Mandatory = $true)][string]$Path)
+
+    # Un secret illisible est signalé ici, avec sa raison.
+    $null = Get-NtlikeItemArguments -Item $Item
+    $text = ''
+    foreach ($pair in @(@('ntlTarget', $Path), @('ntlSecretFile', (Join-Path $NtlikeRoot $Item.SecretFile)), @('ntlText', [string]$Item.Arguments))) {
+        $text += "`${0} = '{1}'`r`n" -f $pair[0], [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($pair[1])
+    }
+
+    $launcher = Join-Path $env:TEMP ('ntlike-{0}.ps1' -f [Guid]::NewGuid().ToString('N'))
+    [System.IO.File]::WriteAllText($launcher, $text + $script:NtlikeLauncherText, $script:NtlikeUtf8Bom)
+    return $launcher
+}
+
+function Invoke-NtlikePowerShellFile {
+    # Exécute un .ps1 avec ses arguments dans un processus distinct.
+    param(
+        [Parameter(Mandatory = $true)][hashtable]$Item,
+        [Parameter(Mandatory = $true)][string]$Path,
+        [int[]]$SuccessExitCodes,
+        [string]$WorkingDirectory
+    )
+
+    $file = $Path
+    if ($Item.SecretFile) { $file = New-NtlikeSecretLauncher -Item $Item -Path $Path }
+    $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $file
+    if ($Item.Arguments -and (-not $Item.SecretFile)) { $arguments += (' ' + $Item.Arguments) }
+    try {
+        $null = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList $arguments -SuccessExitCodes $SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory $WorkingDirectory -RetryExitCodes @() -SensitiveArguments:([bool]$Item.SecretFile)
+    }
+    finally {
+        if ($Item.SecretFile) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    }
 }
 
 function Remove-NtlikeSecretFile {
     # Un élément terminé n'a plus besoin de son secret ; reporté, il le garde. Phase de chaque utilisateur : le suivant s'en sert.
     param([Parameter(Mandatory = $true)][hashtable]$Item)
+    $script:NtlikeItemSecret = $null
     if ((-not $Item.SecretFile) -or ($script:NtlikeContext -eq 'User')) { return }
     if ($script:NtlikeCurrentStep -and ($script:NtlikeCurrentStep.Status -eq 'Deferred')) { return }
     Remove-NtlikePath -Path (Join-Path $NtlikeRoot $Item.SecretFile)
@@ -636,7 +748,7 @@ function Invoke-NtlikeSoftwareInstaller {
         if ($path) { $workingDirectory = Split-Path -Parent $path }
         $workingDirectory = Get-NtlikeWorkingDirectory -Item $Item -Default $workingDirectory
         $given = $null
-        if (@('Exe', 'PowerShell', 'Command') -contains $Item.Kind) { $given = Get-NtlikeItemArguments -Item $Item }
+        if (@('Exe', 'Command') -contains $Item.Kind) { $given = Get-NtlikeItemArguments -Item $Item }
         $secret = [bool]$Item.SecretFile
         switch ($Item.Kind) {
             'Msi' {
@@ -652,9 +764,7 @@ function Invoke-NtlikeSoftwareInstaller {
                 Import-NtlikeRegFile -Item $Item -Path $path
             }
             'PowerShell' {
-                $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $path
-                if ($given) { $arguments += (' ' + $given) }
-                $null = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory $workingDirectory -RetryExitCodes @() -SensitiveArguments:$secret
+                Invoke-NtlikePowerShellFile -Item $Item -Path $path -SuccessExitCodes $Item.SuccessExitCodes -WorkingDirectory $workingDirectory
             }
             'Command' {
                 $line = $given
@@ -708,21 +818,18 @@ function Invoke-NtlikeScriptItem {
             return
         }
 
-        $given = Get-NtlikeItemArguments -Item $Item
-        if ($Item.Kind -eq 'Cmd') {
-            $line = '"{0}"' -f $path
-            if ($given) { $line += (' ' + $given) }
-            $file = Join-Path $env:SystemRoot 'System32\cmd.exe'
-            $arguments = '/d /s /c "{0}"' -f $line
-        }
-        else {
-            $file = Get-NtlikePowerShellPath
-            $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $path
-            if ($given) { $arguments += (' ' + $given) }
+        # Les arguments d'un script sensible le sont aussi.
+        if ($script:NtlikeSensitiveDepth -gt 0) { $script:NtlikeItemSecret = $Item.Arguments }
+        $directory = Get-NtlikeWorkingDirectory -Item $Item -Default (Split-Path -Parent $path)
+        if ($Item.Kind -ne 'Cmd') {
+            Invoke-NtlikePowerShellFile -Item $Item -Path $path -SuccessExitCodes @(0, 3010, 1641) -WorkingDirectory $directory
+            return
         }
 
-        $directory = Get-NtlikeWorkingDirectory -Item $Item -Default (Split-Path -Parent $path)
-        $null = Invoke-NtlikeProcess -FilePath $file -ArgumentList $arguments -SuccessExitCodes @(0, 3010, 1641) -TimeoutMinutes $Item.TimeoutMinutes -RetryExitCodes @() -WorkingDirectory $directory -SensitiveArguments:([bool]$Item.SecretFile)
+        $given = Get-NtlikeItemArguments -Item $Item
+        $line = '"{0}"' -f $path
+        if ($given) { $line += (' ' + $given) }
+        $null = Invoke-NtlikeProcess -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') -ArgumentList ('/d /s /c "{0}"' -f $line) -SuccessExitCodes @(0, 3010, 1641) -TimeoutMinutes $Item.TimeoutMinutes -RetryExitCodes @() -WorkingDirectory $directory -SensitiveArguments:([bool]$Item.SecretFile)
     }
     finally {
         if ($Item.RemoveAfterRun) { Remove-NtlikePath -Path $path }

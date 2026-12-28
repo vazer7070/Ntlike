@@ -58,7 +58,7 @@ function Get-NtlikeRegistryValue {
             $value = $opened.GetValue([string]$Name, $null)
             if ($null -eq $value) { return @{ Exists = $false; Data = $null } }
             if ($value -is [byte[]]) { $value = [BitConverter]::ToString($value).Replace('-', '') }
-            return @{ Exists = $true; Data = ((@($value) | ForEach-Object { [string]$_ }) -join ';') }
+            return @{ Exists = $true; Data = (@($value) -join ';') }
         }
         finally {
             $opened.Close()

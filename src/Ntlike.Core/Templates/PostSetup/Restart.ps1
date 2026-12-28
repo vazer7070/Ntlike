@@ -28,6 +28,8 @@ $script:NtlikeInterruptedStep = 0
 $script:NtlikeInterruptedTries = 0
 $script:NtlikeStepCut = $false
 $script:NtlikeRestartCount = 0
+# Début de l'attente de la tâche de lancement (Launch.ps1), en ticks UTC ; 0 = aucune.
+$script:NtlikeWaitingSince = [long]0
 $script:NtlikeRestartPending = $false
 $script:NtlikeResumeArmed = $false
 $script:NtlikeResumeRefused = $false
@@ -75,6 +77,7 @@ function Save-NtlikeProgress {
     $document = [ordered]@{
         Build = $script:NtlikeBuildStamp
         Started = $script:NtlikeStartTime.ToUniversalTime().Ticks
+        WaitingSince = [long]$script:NtlikeWaitingSince
         Restarts = $script:NtlikeRestartCount
         NetworkMissing = $script:NtlikeNetworkMissing
         Restarting = $script:NtlikeRestartPending
@@ -183,6 +186,7 @@ function Restore-NtlikeProgress {
         $script:NtlikeInterruptedStep = [int]$json.Running
         $script:NtlikeInterruptedTries = [int]$json.Tries
         $script:NtlikeRestartCount = [int]$json.Restarts
+        $script:NtlikeWaitingSince = [long]$json.WaitingSince
         $script:NtlikeNetworkMissing = [bool]$json.NetworkMissing
         $script:NtlikeStartTime = (New-Object System.DateTime(([long]$json.Started), ([System.DateTimeKind]::Utc))).ToLocalTime()
     }
@@ -196,11 +200,11 @@ function Restore-NtlikeProgress {
     if ($script:NtlikeInterruptedStep -gt 0) {
         $script:NtlikeRestartCount++
         $script:NtlikeStepCut = (Test-NtlikePowerLost -Since $saved) -or (Test-NtlikeOtherRestart -Since $saved)
-        # Sortie d'un processus aux arguments masqués, laissée par l'arrêt brutal.
-        Remove-Item -Path (Join-Path $env:TEMP ('ntlike-{0}-*.txt' -f $script:NtlikeScriptName)) -Force -ErrorAction SilentlyContinue
     }
 
     $script:NtlikeResumeArmed = $true
+    # Un redémarrage dû avant l'OOBE vient peut-être d'avoir lieu : sa note s'efface ici.
+    if ($script:NtlikeContext -eq 'System') { $null = Test-NtlikeRestartOwed }
     if (($script:NtlikeRestartCount -gt 0) -or ($script:NtlikeDoneSteps.Count -gt 0)) {
         Write-NtlikeLog -Message ('Reprise après redémarrage ({0} sur {1}) : {2} étape(s) déjà terminée(s).' -f $script:NtlikeRestartCount, $script:NtlikeMaximumRestarts, $script:NtlikeDoneSteps.Count)
     }
@@ -355,15 +359,20 @@ function Set-NtlikeLogonValue {
     # Un entier donne une valeur DWORD, un texte une valeur REG_SZ ; $null supprime la valeur.
     param([Parameter(Mandatory = $true)][string]$Name, $Value)
 
-    $key = $script:NtlikeWinlogonKey -replace '^(\w+)', '$1:'
-    if ($null -eq $Value) {
-        Remove-ItemProperty -LiteralPath $key -Name $Name -Force -ErrorAction SilentlyContinue
-        return
+    $key = $null
+    try {
+        # Sans applet de commande : une stratégie peut faire écrire ses paramètres dans un journal (4103), mot de passe compris.
+        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey(($script:NtlikeWinlogonKey -replace '^\w+\\', ''), $true)
+        if ($null -eq $Value) { $key.DeleteValue($Name, $false) }
+        elseif ($Value -is [int]) { $key.SetValue($Name, [int]$Value, [Microsoft.Win32.RegistryValueKind]::DWord) }
+        else { $key.SetValue($Name, [string]$Value, [Microsoft.Win32.RegistryValueKind]::String) }
     }
-
-    $type = 'String'
-    if ($Value -is [int]) { $type = 'DWord' }
-    $null = New-ItemProperty -LiteralPath $key -Name $Name -Value $Value -PropertyType $type -Force -ErrorAction Stop
+    catch {
+        if ($null -ne $Value) { throw }
+    }
+    finally {
+        if ($null -ne $key) { $key.Close() }
+    }
 }
 
 function Get-NtlikeAutoLogon {
@@ -537,13 +546,16 @@ function Test-NtlikePostSetupPending {
     if ((Test-NtlikeResumePending -Name 'PostSetup') -or (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup')) { return $true }
     if (Test-NtlikeRestartOwed) { return $true }
     if (-not (Test-Path -LiteralPath (Join-Path $NtlikeRoot 'Scripts\PostSetup.ps1') -PathType Leaf)) { return $false }
+    # Un utilisateur standard ne voit pas la tâche de SYSTEM : seul le déclencheur choisi dit si la phase doit encore avoir lieu.
+    if ($script:NtlikeContext -eq 'User') { return ((-not (Test-NtlikePostSetupDone)) -and ($script:NtlikeLaunch -ne 'SetupComplete')) }
     return ((-not (Test-NtlikePostSetupDone)) -and (Test-NtlikeLaunchRegistered))
 }
 
 function Wait-NtlikePostSetup {
     # La première ouverture de session peut avoir lieu pendant la phase SetupComplete, ou pendant le délai de son dernier
     # redémarrage : attend sa fin, ou l'arrêt de Windows ; la phase reprend à l'ouverture de session suivante.
-    param([int]$TimeoutMinutes = 240)
+    # -IdleMinutes : durée admise sans que la phase s'exécute.
+    param([int]$TimeoutMinutes = 240, [int]$IdleMinutes = 15)
 
     if (Test-NtlikePostSetupPending) {
         Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.'
@@ -552,7 +564,7 @@ function Wait-NtlikePostSetup {
         while (Test-NtlikePostSetupPending) {
             # Arrêtée sans redémarrage, elle ne reprend qu'au prochain démarrage.
             if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { $idle = 0 } else { $idle++ }
-            if ($idle -gt 90) {
+            if ($idle -gt (6 * $IdleMinutes)) {
                 Write-NtlikeLog -Message 'La phase SetupComplete est arrêtée ; elle reprendra au prochain démarrage. La suite commence.' -Level Warning
                 return
             }

@@ -457,7 +457,7 @@ que depuis le support : ils demandent `writeToMedia`.
 | `postSetup.scripts` | `[]` | Scripts : `name`, `path` (fichier) ou `content` (texte du script), `kind` (`powerShell`, `cmd`, ou `registry` : texte ou fichier .reg importé par `reg.exe`), `phase`, `arguments`, `order`, `enabled`, `continueOnError`, `timeoutMinutes`, `containsSecret` (arguments et sortie absents des journaux, script supprimé après son exécution), ainsi que `secretArguments`, `workingDirectory`, `conditions`, `restartAfter` et `registryView` décrits plus bas. |
 | `postSetup.launch` | `automatic` | Ce qui lance la phase `setupComplete` sur le poste : `automatic` (`SetupComplete.cmd` ou, si Windows l'ignore, un second déclencheur après l'OOBE ; jamais deux fois), `setupComplete` (`SetupComplete.cmd` seul, que Windows ignore avec une clé OEM sauf sur Entreprise et Server), `afterOobe` (sans `SetupComplete.cmd`), `beforeOobe` (pendant l'installation, avant la configuration initiale), `firstLogon` (à la première ouverture de session). |
 | `postSetup.waitForNetwork`, `postSetup.networkTimeoutSeconds` | `true`, `300` | Attente du réseau avant les étapes qui en ont besoin (winget, téléchargements, jonction) ; 90 s au plus après une première attente vaine. |
-| `postSetup.cleanupAnswerFiles` | `true` | Supprime les copies du fichier de réponses (qui peuvent contenir des secrets) à la fin. |
+| `postSetup.cleanupAnswerFiles` | `true` | Supprime les copies du fichier de réponses (qui peuvent contenir des secrets) à la fin. Le mot de passe d'une ouverture automatique au nombre limité part après la dernière, même avec `false`. |
 | `postSetup.deletePayloadWhenDone` | `true` | Supprime les installateurs copiés dans l'image une fois l'installation terminée. |
 | `postSetup.rebootWhenDone` | `false` | Redémarre à la fin de la post-installation. |
 | `postSetup.logDirectory` | `C:\Windows\Logs\NTLike` | Dossier des journaux sur le poste installé (chemin local absolu, sans accent). |
@@ -474,7 +474,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `source` | — | Fichier local (copié dans l'image) ou adresse https (téléchargée sur le poste). |
 | `copyWholeFolder` | `false` | Copie tout le dossier du fichier source (installateurs en plusieurs fichiers). |
 | `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart`). Ils sont écrits **en clair** dans le journal : un mot de passe ou une clé va dans `secretArguments`. |
-| `secretArguments` | — | Arguments secrets ([secret](#secrets)) : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. Absents des journaux, y compris celui de Windows Installer (aucun n'est alors produit). Lus dans un fichier réservé aux administrateurs, supprimé après usage ; en phase `everyUserFirstLogon`, le fichier reste et chaque utilisateur peut le lire. |
+| `secretArguments` | — | Arguments secrets ([secret](#secrets)) : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. Absents des journaux de NTLike et de Windows Installer (aucun n'est alors produit), et de la ligne de commande d'un script PowerShell. Pour les autres types, Windows peut enregistrer la ligne de commande (audit des processus, commande qui appelle `powershell.exe`) : le contrôle final de `PostSetup.log` nomme alors son journal. Lus dans un fichier réservé aux administrateurs, supprimé après usage ; en phase `everyUserFirstLogon`, le fichier reste et chaque utilisateur peut le lire. |
 | `workingDirectory` | dossier du fichier | Dossier de travail sur le poste (`%ProgramFiles%\Outil`), ou sous-dossier du dossier du fichier. |
 | `conditions` | — | Conditions évaluées sur le poste (tableau suivant) ; non remplies, l'élément est ignoré et le journal dit pourquoi. |
 | `restartAfter` | `atEnd` | Redémarrage après l'élément : `atEnd` (aucun ; un code 3010 ou 1641 redémarre à la fin), `whenRequested` (si l'élément le demande par 3010 ou 1641), `always` (s'il réussit). La suite reprend ensuite dans l'ordre, sans rejouer ce qui est fait. |
@@ -484,7 +484,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `snapin` | `withImage` | Avec les snapins FOG (`deployment.fog`) : `withImage` (dans l'image et en snapin), `only` (en snapin seulement, absent de l'image), `never` (dans l'image seulement). Un snapin s'installe une fois par ordinateur, sous le compte SYSTEM, quelle que soit la phase, avec les mêmes conditions, détection, arguments secrets et redémarrages que dans l'image. |
 | `sha256` | — | Empreinte SHA-256 attendue du fichier copié ou téléchargé, vérifiée sur le poste avant l'exécution. |
 | `packageId`, `version` | — | Identifiant et version du paquet winget ou Chocolatey. |
-| `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session d'un administrateur, reprise après chaque redémarrage) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation). |
+| `phase` | `setupComplete` | `setupComplete` (une fois, en SYSTEM, avant la première ouverture de session), `firstLogon` (première ouverture de session d'un administrateur, reprise après chaque redémarrage) ou `everyUserFirstLogon` (chaque utilisateur, sans élévation, avant son bureau). Une session ouverte avant la fin de `setupComplete` attend cette phase : `firstLogon` jusqu'au bout, `everyUserFirstLogon` cinq minutes au plus. |
 | `successExitCodes` | `[0, 3010, 1641]` | Codes de sortie considérés comme une réussite. |
 | `timeoutMinutes`, `continueOnError`, `order`, `enabled` | `30`, `true`, `0`, `true` | Délai maximal (`0` : illimité), poursuite en cas d'échec, ordre, activation. |
 | `catalogId` | — | Entrée du catalogue de logiciels dont vient l'élément (information : tout ce qui est exécuté est décrit par les autres propriétés). |
@@ -984,7 +984,9 @@ réinstallation et le compte est repris. Un compte sans identifiant est repris a
   l'image capturée, mais une jonction en mode `postSetup` et un nom en mode `pattern` ne valent que pour cette machine. Pour les
   postes déployés, confiez la jonction au client FOG (`fogClient`) ou au fichier de réponses (`unattend`).
 - Le script supprime les anciens fichiers de réponses de la machine de référence avant sysprep et, si `cleanupAnswerFiles` est
-  actif, fait supprimer par `SetupComplete.cmd` la copie que Windows garde sur chaque poste déployé.
+  actif, chaque poste déployé efface les mots de passe du sien à la fin de l'installation, puis le supprime au plus tard après la
+  première ouverture de session. Le mot de passe d'une ouverture automatique part après la dernière. `CloneSetup.log`, dans le dossier
+  des journaux, dit ce qui reste.
 - Si vous n'utilisez que le client FOG, sans capturer d'image, désactivez `generateCaptureKit`.
 
 ### WDS

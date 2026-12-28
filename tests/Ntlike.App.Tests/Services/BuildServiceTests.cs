@@ -130,7 +130,7 @@ public class BuildServiceTests
         var plan = await service.CreatePlanAsync();
 
         Assert.False(BuildService.IsPreview(plan));
-        Assert.Contains(plan.AllActions.OfType<WriteTextFileAction>(), a => a.Sensitive && a.Content.Contains(Secret, StringComparison.Ordinal));
+        Assert.Contains(plan.AllActions.OfType<WriteTextFileAction>(), a => a.Sensitive && a.Content.Contains(EncodedSecret, StringComparison.Ordinal));
         Assert.Empty(host.Dialogs.SecretAnswers);
         Assert.True(service.HasPromptedSecrets);
 
@@ -233,8 +233,9 @@ public class BuildServiceTests
             byte[] bom = [0xEF, 0xBB, 0xBF];
             Assert.Equal(bom, File.ReadAllBytes(script)[..3]);
             Assert.DoesNotContain(Secret, File.ReadAllText(script));
+            Assert.DoesNotContain(EncodedSecret, File.ReadAllText(script));
             Assert.Equal(BuildService.GetSensitiveParameters(plan).Count, written.Count);
-            Assert.Contains(written, f => File.ReadAllText(f).Contains(Secret, StringComparison.Ordinal));
+            Assert.Contains(written, f => File.ReadAllText(f).Contains(EncodedSecret, StringComparison.Ordinal));
         }
         finally
         {
@@ -310,6 +311,9 @@ public class BuildServiceTests
     }
 
     private const string Secret = "S3cret-de-jonction!";
+
+    /// <summary>Forme du secret dans le fichier lu par un script d'un module.</summary>
+    private static readonly string EncodedSecret = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Secret));
 
     private static void UseDomainJoin(ProjectSession session, SecretValue password)
     {

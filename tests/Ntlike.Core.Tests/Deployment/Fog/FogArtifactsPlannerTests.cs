@@ -141,7 +141,7 @@ public class FogArtifactsPlannerTests
     }
 
     [Theory]
-    [InlineData(true, "est supprimée par `SetupComplete.cmd`")]
+    [InlineData(true, "ses copies supprimées, au plus tard après la première ouverture de session")]
     [InlineData(false, "reste sur chaque poste.")]
     public void CaptureKit_FollowsTheAnswerFileCleanupOfThePreset(bool cleanup, string explanation)
     {

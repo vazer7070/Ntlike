@@ -62,6 +62,7 @@ internal static partial class PostSetupAnalyzer
             RebootWhenDone = rebootWhenDone,
             MaximumRestarts = Math.Max(0, options.MaximumRestarts),
             AutoLogon = UnattendAccounts.AutomaticAdministrator(unattend) is { } administrator ? (administrator, Math.Max(1, unattend.AutoLogon.LogonCount)) : null,
+            CountedLogon = !unattend.Enabled ? false : string.IsNullOrWhiteSpace(unattend.CustomAnswerFile) ? unattend.AutoLogon.Enabled : null,
             WingetUseClientModule = options.WingetUseClientModule,
             ChocolateyBootstrapUrl = (options.ChocolateyBootstrapUrl ?? string.Empty).Trim(),
             HasCandidates = hasCandidates,

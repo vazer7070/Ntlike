@@ -125,7 +125,9 @@ public partial class PostSetupIntegrationTests
         foreach (var secret in new[] { JoinPassword, EnrollmentToken })
         {
             // Une copie par édition, chacune dans le dossier des secrets.
-            var holders = plan.AllActions.Where(a => Contains(a, secret)).ToList();
+            Assert.DoesNotContain(plan.AllActions, a => Contains(a, secret));
+            var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(secret));
+            var holders = plan.AllActions.Where(a => Contains(a, encoded)).ToList();
             Assert.Equal(2, holders.Count);
             Assert.All(holders, a =>
             {

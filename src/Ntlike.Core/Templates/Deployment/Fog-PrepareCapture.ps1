@@ -49,10 +49,12 @@ $PresetName = @@PRESET_NAME@@
 $DelayClient = @@DELAY_CLIENT@@
 $AnswerFileIsSensitive = @@ANSWER_SENSITIVE@@
 $CleanAnswerFiles = @@CLEAN_ANSWER_FILES@@
+$CloneScript = Join-Path $PSScriptRoot @@CLONE_SCRIPT@@
 $CaFile = @@CA_FILE@@
 
-# Lignes ajoutées à SetupComplete.cmd, exécutées aussi par la tâche des clones.
+# Lignes ajoutées à SetupComplete.cmd, exécutées aussi par la tâche des clones ; vrai si elle lance aussi le script des clones.
 $script:CloneLines = @()
+$script:CloneCleanup = $false
 
 # Copies connues d'un fichier de réponses (programme d'installation de Windows, sysprep).
 $AnswerFileCopies = @(
@@ -352,8 +354,10 @@ function Add-NtlikeSetupCompleteCommands {
     # Ajoute des lignes à SetupComplete.cmd, une seule fois par étiquette (ASCII : elle est écrite dans le fichier).
     param(
         [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $true)][string[]]$Lines
+        [Parameter(Mandatory = $true)][string[]]$Lines,
+        [switch]$SetupCompleteOnly
     )
+    if (-not $SetupCompleteOnly) { $script:CloneLines += $Lines }
     $directory = Join-Path $env:SystemRoot 'Setup\Scripts'
     $path = Join-Path $directory 'SetupComplete.cmd'
     $marker = 'rem NTLike : ' + $Label
@@ -364,12 +368,10 @@ function Add-NtlikeSetupCompleteCommands {
     $existing = ''
     if (Test-Path -LiteralPath $path) { $existing = $encoding.GetString([IO.File]::ReadAllBytes($path)) }
     if ($existing.Contains($marker)) {
-        $script:CloneLines += $Lines
         Write-NtlikeStep ('SetupComplete.cmd contient déjà les lignes « ' + $Label + ' ».')
         return
     }
 
-    $script:CloneLines += $Lines
     $block = $marker + "`r`n" + ($Lines -join "`r`n") + "`r`n"
     if ($existing.Length -eq 0) {
         $updated = '@echo off' + "`r`n" + $block
@@ -397,14 +399,21 @@ function Add-NtlikeSetupCompleteCommands {
 
 function Register-NtlikeCloneTask {
     # Windows n'exécute pas SetupComplete.cmd avec une clé OEM, sauf sur les éditions Entreprise et Server : une tâche SYSTEM
-    # exécute aussi ces lignes au premier démarrage du clone, une fois l'installation terminée, puis se supprime. Les exécuter
-    # deux fois ne change rien.
-    if ($script:CloneLines.Count -eq 0) { return }
+    # exécute aussi ces lignes au premier démarrage du clone, une fois l'installation terminée. Les exécuter deux fois ne change rien.
+    # Le script des clones passe d'abord : il attend cette fin, puis revient à chaque démarrage, une demi-heure après une
+    # ouverture de session et toutes les heures ensuite, jusqu'à ce que rien ne reste à faire (code 0). La tâche se supprime alors.
+    if (($script:CloneLines.Count -eq 0) -and (-not $script:CloneCleanup)) { return }
     $task = '\NTLike\CloneSetup'
-    $path = Join-Path $env:SystemRoot 'Setup\Scripts\NTLikeClone.cmd'
+    $directory = Join-Path $env:SystemRoot 'Setup\Scripts'
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    $path = Join-Path $directory 'NTLikeClone.cmd'
     $content = @(
         '@echo off'
-        'rem NTLike : lignes de SetupComplete.cmd, que Windows ignore avec une cle OEM'
+        'rem NTLike : lignes de SetupComplete.cmd, que Windows ignore avec une cle OEM, puis nettoyage du fichier de reponses'
+        'set "NTL_CODE=0"'
+        ('if exist "%~dpn0.ps1" ' + $ClonePowerShell + ' -File "%~dpn0.ps1" -Trigger Startup >nul 2>&1')
+        'if exist "%~dpn0.ps1" set "NTL_CODE=%ERRORLEVEL%"'
+        'if exist "%~dpn0.ok" goto ntl_end'
         ':ntl_wait'
         'ping.exe -n 6 127.0.0.1 >nul'
         'reg.exe query "HKLM\SYSTEM\Setup" /v SystemSetupInProgress 2>nul | find.exe "0x1" >nul'
@@ -413,11 +422,68 @@ function Register-NtlikeCloneTask {
         'if %ERRORLEVEL% EQU 0 goto ntl_wait'
         'reg.exe query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State" /v ImageState 2>nul | find.exe "IMAGE_STATE_COMPLETE" >nul'
         'if %ERRORLEVEL% NEQ 0 goto ntl_wait'
-    ) + $script:CloneLines + @(('schtasks.exe /delete /tn "' + $task + '" /f >nul 2>&1'), 'del /f /q "%~f0" & exit /b 0')
+    ) + $script:CloneLines + @(
+        '>"%~dpn0.ok" echo ok'
+        ':ntl_end'
+        'if not "%NTL_CODE%"=="0" exit /b 0'
+        ('schtasks.exe /delete /tn "' + $task + '" /f >nul 2>&1')
+        'del /f /q "%~dpn0.ok" "%~dpn0.ps1" "%~dpn0.ps1.json" >nul 2>&1'
+        'del /f /q "%~f0" & exit /b 0'
+    )
     [IO.File]::WriteAllText($path, ($content -join "`r`n") + "`r`n", [Text.Encoding]::ASCII)
-    schtasks.exe /create /tn $task /sc onstart /ru System /f /tr 'cmd.exe /d /c %SystemRoot%\Setup\Scripts\NTLikeClone.cmd' | Out-Null
-    if ($LASTEXITCODE -ne 0) { Write-NtlikeStep ('Tâche ' + $task + ' non créée (code ' + $LASTEXITCODE + ') : avec une clé OEM, les lignes de SetupComplete.cmd ne seront pas exécutées.') -Level Warning }
+    # Traces d'une capture précédente, dont le nettoyage n'était pas fini.
+    $stale = @('NTLikeClone.ok', 'NTLikeClone.ps1.json')
+    if (-not $script:CloneCleanup) { $stale += 'NTLikeClone.ps1' }
+    foreach ($name in $stale) { Remove-Item -LiteralPath (Join-Path $directory $name) -Force -ErrorAction SilentlyContinue }
+
+    # Une tâche créée sans fichier XML ne démarre pas sur batterie, et s'arrête quand l'alimentation est débranchée.
+    $xml = Join-Path $directory 'NTLikeClone.xml'
+    [IO.File]::WriteAllText($xml, $CloneTask.Replace("`r`n", "`n").Replace("`n", "`r`n"), [Text.Encoding]::Unicode)
+    schtasks.exe /create /tn $task /xml $xml /f | Out-Null
+    $code = $LASTEXITCODE
+    Remove-Item -LiteralPath $xml -Force
+    if ($code -ne 0) {
+        $missing = 'avec une clé OEM, les lignes de SetupComplete.cmd ne seront pas exécutées.'
+        if ($script:CloneCleanup) { $missing = 'les mots de passe du fichier de réponses resteront sur les postes déployés, et ' + $missing }
+        Write-NtlikeStep ('Tâche ' + $task + ' non créée (code ' + $code + ') : ' + $missing) -Level Warning
+    }
 }
+
+$ClonePowerShell = '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass'
+
+# Ni limite de durée (l'OOBE attend une personne), ni arrêt sur batterie. La demi-heure laisse finir les commandes de première session.
+$CloneTask = @'
+<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>NTLike : fin de l'installation du poste et nettoyage du fichier de réponses. Se supprime d'elle-même.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <BootTrigger><Enabled>true</Enabled></BootTrigger>
+    <LogonTrigger><Repetition><Interval>PT1H</Interval></Repetition><Delay>PT30M</Delay></LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>%SystemRoot%\System32\cmd.exe</Command>
+      <Arguments>/d /q /c %SystemRoot%\Setup\Scripts\NTLikeClone.cmd</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+'@
 
 function Initialize-NtlikeFogClientForCapture {
     $found = $false
@@ -450,29 +516,30 @@ function Initialize-NtlikeFogClientForCapture {
 }
 
 function Add-NtlikeAnswerFileCleanup {
-    # PostSetup.ps1 a été exécuté puis supprimé sur la machine de référence : sur les postes déployés, SetupComplete.cmd se charge
-    # donc de la copie du fichier de réponses (mots de passe) que Windows garde dans Panther.
-    if ([IO.File]::ReadAllText($AnswerFile) -notmatch '<(?:\w+:)?(?:FirstLogonCommands|LogonCommands|AutoLogon)\b') {
-        $files = ($AnswerFileCopies | ForEach-Object { '"' + $_ + '"' }) -join ' '
-        $line = 'for %%F in (' + $files + ') do if exist %%F del /f /q %%F'
-    }
-    else {
-        # La première ouverture de session peut encore dépendre du fichier : une tâche SYSTEM le supprime 30 minutes après elle,
-        # puis se supprime. La commande d'une tâche (/tr) est limitée à 262 caractères : caractères génériques, et pas de copie à
-        # la racine du disque (supprimée avant la capture).
-        $task = '\NTLike\AnswerFileCleanup'
-        $commands = @('%SystemRoot%\Panther\unattend*.xml', '%SystemRoot%\Panther\Unattend\*unattend.xml', '%SystemRoot%\System32\Sysprep\unattend.xml') |
-            ForEach-Object { 'del /f /q ' + $_ }
-        $commands += 'schtasks.exe /delete /tn ' + $task + ' /f'
-        $line = 'schtasks.exe /create /tn "' + $task + '" /sc onlogon /delay 0030:00 /ru System /f /tr "cmd.exe /d /c ' + ($commands -join ' & ') + '" >nul 2>&1'
-    }
-    Add-NtlikeSetupCompleteCommands -Label 'suppression du fichier de reponses' -Lines @($line)
+    # PostSetup.ps1 a été exécuté puis supprimé sur la machine de référence : sur les postes déployés, le script des clones, avec les
+    # mêmes fonctions, se charge des copies du fichier de réponses et du mot de passe de l'ouverture automatique (secret LSA).
+    # SetupComplete.cmd le lance une première fois : sans commande de première session, les copies partent aussitôt.
+    if ((-not $CleanAnswerFiles) -and ([IO.File]::ReadAllText($AnswerFile) -notmatch '<(?:\w+:)?AutoLogon\b')) { return }
+    if (-not (Test-Path -LiteralPath $CloneScript -PathType Leaf)) { throw ('Fichier du kit introuvable : ' + $CloneScript) }
+    $directory = Join-Path $env:SystemRoot 'Setup\Scripts'
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    Copy-Item -LiteralPath $CloneScript -Destination (Join-Path $directory 'NTLikeClone.ps1') -Force
+    $script:CloneCleanup = $true
+    $path = '"%SystemRoot%\Setup\Scripts\NTLikeClone.ps1"'
+    Add-NtlikeSetupCompleteCommands -Label 'nettoyage du fichier de reponses' -SetupCompleteOnly -Lines @('if exist ' + $path + ' ' + $ClonePowerShell + ' -File ' + $path + ' >nul 2>&1')
 }
 
 function Remove-NtlikeStaleAnswerFiles {
-    # Une ancienne copie serait capturée avec l'image et pourrait passer avant le fichier donné à sysprep (Panther\Unattend).
-    foreach ($copy in $AnswerFileCopies) {
-        $path = [Environment]::ExpandEnvironmentVariables($copy)
+    # Une ancienne copie serait capturée avec l'image et pourrait passer avant le fichier donné à sysprep (Panther\Unattend). Windows
+    # en garde d'autres dans les sous-dossiers de ses journaux (Panther\UnattendGC, Sysprep\Panther), reconnues à leur contenu.
+    $copies = @(foreach ($copy in $AnswerFileCopies) { [Environment]::ExpandEnvironmentVariables($copy) })
+    foreach ($folder in @('Panther', 'System32\Sysprep')) {
+        foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $env:SystemRoot $folder) -Filter '*.xml' -File -Recurse -Force -ErrorAction SilentlyContinue)) {
+            if (($file.Length -le 5MB) -and [IO.File]::ReadAllText($file.FullName).Contains('urn:schemas-microsoft-com:unattend')) { $copies += $file.FullName }
+        }
+    }
+
+    foreach ($path in $copies) {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
         $path = (Resolve-Path -LiteralPath $path).ProviderPath
         if ($path -eq $AnswerFile) { continue }
@@ -539,7 +606,7 @@ if ($CreateCaptureTask) {
 else {
     Write-NtlikeStep 'Tâche de capture non créée par le script : créez-la dans FOG (hôte > tâches de base > Capture) ou relancez avec -CreateCaptureTask.'
 }
-if ($CleanAnswerFiles -and -not $SkipSysprep) { Add-NtlikeAnswerFileCleanup }
+if (-not $SkipSysprep) { Add-NtlikeAnswerFileCleanup }
 Initialize-NtlikeFogClientForCapture
 if ($SkipSysprep) {
     Write-NtlikeStep 'Sysprep non lancé (-SkipSysprep).'
