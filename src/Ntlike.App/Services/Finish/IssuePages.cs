@@ -40,6 +40,7 @@ public static class IssuePages
     public static readonly IssuePage BootImage = new("BootImageViewModel", "Images de démarrage");
     public static readonly IssuePage Media = new("MediaViewModel", "Support");
     public static readonly IssuePage Output = new("OutputViewModel", "Sortie");
+    public static readonly IssuePage Apply = new("ApplyViewModel", "Appliquer");
 
     /// <summary>Propriétés du preset, de la plus précise à la plus générale : la première qui correspond l'emporte.</summary>
     private static readonly (string Path, IssuePage Page)[] ByPath =
@@ -77,6 +78,7 @@ public static class IssuePages
         ("postSetup", PostSetup),
         ("bootImage", BootImage),
         ("output", Output),
+        ("build", Apply),
         ("deployment.fog", Fog),
         ("deployment.wds", Wds),
         ("deployment.network", NetworkKit),

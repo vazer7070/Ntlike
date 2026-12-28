@@ -2901,6 +2901,33 @@
       "additionalProperties": false,
       "description": "Reconstruction, compression, découpage, création d'ISO et de disque virtuel."
     },
+    "build": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "type": "boolean",
+          "default": true
+        },
+        "inventory": {
+          "type": "boolean",
+          "default": true
+        },
+        "imageIdentity": {
+          "type": "boolean",
+          "default": true
+        },
+        "resumePoint": {
+          "enum": [
+            "none",
+            "commit",
+            "copy"
+          ],
+          "default": "none"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Rapport, inventaires, identité et points de reprise de la construction."
+    },
     "deployment": {
       "type": "object",
       "properties": {

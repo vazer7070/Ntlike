@@ -1,4 +1,5 @@
 using Ntlike.Core.Planning;
+using Ntlike.Core.Reports;
 
 namespace Ntlike.Core.Execution;
 
@@ -17,13 +18,15 @@ public sealed partial class PlanExecutor
             public IToolLocator Tools => run._owner._tools;
 
             public T? GetService<T>()
-                where T : class => run._owner._services?.GetService(typeof(T)) as T;
+                where T : class => run._owner._services?.GetService(typeof(T)) as T ?? run._owner._dism as T;
 
             public void Report(string message) => run.Note(message);
 
             public void ReportProgress(double percent) => run._observer.Progress(Math.Clamp(percent, 0, 100));
 
             public void Warn(string message) => run.AddWarning(context, message);
+
+            public void Contribute(ReportEntry entry) => run.Contribute(context, entry);
 
             public void Fail(string message)
             {

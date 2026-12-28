@@ -375,7 +375,7 @@ public static partial class ImagePlanner
         IsLongRunning = true,
         DiskSpace = target.Kind == ImageTargetKind.Install && context.IsFirstEdition ? [new DiskSpaceNeed(target.MountDirectory, DiskSpaceNeed.Mount)] : [],
         Actions = [DismCommand.Create(context, DismArgs.MountImage(target.ImageFile, target.Index, target.MountDirectory), $"Montage de {target.Label}")],
-        OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, null)),
+        OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, null)) { MountDirectory = target.MountDirectory, ImageFile = target.ImageFile },
     };
 
     private static PlanStep MountWinReStep(PlanContext context, ImageTarget target)
@@ -402,7 +402,7 @@ public static partial class ImagePlanner
                     ("NtlShared", target.SharedImageFile)),
                 DismCommand.Create(context, DismArgs.MountImage(copy, target.Index, target.MountDirectory), $"Montage de la copie de {target.Label}"),
             ],
-            OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, work)) { RequiredFile = target.ImageFile },
+            OpensScope = new ScopeOpen(target.ScopeId, Rollback(context, target, work)) { RequiredFile = target.ImageFile, MountDirectory = target.MountDirectory, ImageFile = copy },
         };
     }
 
@@ -1132,6 +1132,7 @@ public static partial class ImagePlanner
             DiskSpace = [new DiskSpaceNeed(work, DiskSpaceNeed.Export)],
             Actions = actions,
             Finally = [new DeletePathAction(work) { Description = "Suppression de l'export temporaire", Recurse = false }],
+            Proof = removeAfter.Length > 0 ? new StepProof(layout.WorkingImage, destination) : null,
         };
     }
 
@@ -1176,6 +1177,7 @@ public static partial class ImagePlanner
             Phase = PlanPhase.Export,
             IsLongRunning = true,
             Actions = actions,
+            Proof = layout.WorkingOwned ? new StepProof(layout.WorkingImage, layout.FinalImage) : null,
         };
     }
 

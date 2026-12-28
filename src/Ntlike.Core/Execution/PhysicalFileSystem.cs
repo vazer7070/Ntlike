@@ -1,3 +1,4 @@
+using System.Text;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -233,6 +234,84 @@ public sealed class PhysicalFileSystem : IFileSystem
             throw;
         }
     }
+
+    /// <inheritdoc />
+    public void WriteDurable(string path, string content)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(content);
+        EnsureParentDirectory(path);
+        var temporary = $"{path}.{Path.GetRandomFileName()}.tmp";
+        try
+        {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                file.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(content));
+                file.Flush(flushToDisk: true);
+            }
+
+            FileTree.Replace(temporary, path);
+        }
+        catch
+        {
+            File.Delete(temporary);
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public FileStamp? GetStamp(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                var file = new FileInfo(path);
+                return new FileStamp(file.Length, Seconds(file.LastWriteTimeUtc));
+            }
+
+            if (!Directory.Exists(path))
+            {
+                return null;
+            }
+
+            var (bytes, modified, count) = (0L, DateTime.UnixEpoch, 0);
+            foreach (var file in FileTree.Files(path, "*", recurse: true).Select(f => new FileInfo(f)))
+            {
+                (bytes, count) = (bytes + file.Length, count + 1);
+                modified = file.LastWriteTimeUtc > modified ? file.LastWriteTimeUtc : modified;
+            }
+
+            return new FileStamp(bytes, Seconds(modified), count);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+
+        static DateTimeOffset Seconds(DateTime utc) => DateTimeOffset.FromUnixTimeSeconds(new DateTimeOffset(utc).ToUnixTimeSeconds());
+    }
+
+    /// <inheritdoc />
+    public void FlushVolume(string path)
+    {
+        try
+        {
+            // Volume entier : l'image montée est écrite par DISM, dont NTLike ne tient pas les fichiers.
+            if (OperatingSystem.IsWindows() && Path.GetPathRoot(Path.GetFullPath(path)) is [var letter, ':', ..])
+            {
+                using var volume = File.OpenHandle($@"\\.\{letter}:", FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                RandomAccess.FlushToDisk(volume);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Sans droits sur le volume : le système écrira de lui-même.
+        }
+    }
+
+    /// <inheritdoc />
+    public Stream? OpenRead(string path) => File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan) : null;
 
     private static string? DeleteLinks(DirectoryInfo directory)
     {

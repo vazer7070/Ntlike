@@ -1,0 +1,142 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text.Json;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Serialization;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Execution;
+
+/// <summary>Constructions d'un espace de travail : un dossier chacune sous <c>Constructions</c>, avec son journal, ses inventaires et son rapport.</summary>
+public sealed class BuildJournals(IFileSystem files)
+{
+    /// <summary>Dossier des constructions dans l'espace de travail.</summary>
+    public const string FolderName = "Constructions";
+
+    private const string FileName = "journal.json", PreviousName = "journal.precedent.json";
+
+    private readonly IFileSystem _files = files ?? throw new ArgumentNullException(nameof(files));
+
+    /// <summary>Le programme qui construit existe-t-il encore ? Remplaçable dans les tests.</summary>
+    internal Func<BuildJournal, bool> IsAlive { get; init; } = IsProcessAlive;
+
+    /// <summary>Dossier d'une construction.</summary>
+    public static string FolderOf(string workspace, string id) => WinPath.Combine(workspace, FolderName, id);
+
+    /// <summary>Écrit le journal ; l'écriture précédente reste à côté, pour un disque qui perdrait la dernière.</summary>
+    public void Save(BuildJournal journal)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        var path = WinPath.Combine(journal.Folder, FileName);
+        var text = NtlikeJson.Serialize(journal);
+        if (_files.FileExists(path) && _last?.Id == journal.Id)
+        {
+            _files.WriteDurable(WinPath.Combine(journal.Folder, PreviousName), _last.Value.Text);
+        }
+
+        _files.WriteDurable(path, text);
+        _last = (journal.Id, text);
+    }
+
+    private (string Id, string Text)? _last;
+
+    /// <summary>Lit un journal ; null s'il est absent ou illisible.</summary>
+    public BuildJournal? Read(string workspace, string id)
+    {
+        var folder = FolderOf(workspace, id);
+        return Read(WinPath.Combine(folder, FileName)) ?? Read(WinPath.Combine(folder, PreviousName));
+    }
+
+    /// <summary>Constructions de l'espace de travail, de la plus récente à la plus ancienne.</summary>
+    public IReadOnlyList<BuildJournal> List(string workspace)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
+        try
+        {
+            return [.. _files.EnumerateFiles(WinPath.Combine(workspace, FolderName), "journal*.json", recurse: true)
+                .Select(f => WinPath.GetFileName(WinPath.GetDirectoryName(WinPath.Normalize(f)) ?? string.Empty))
+                .Where(id => id.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(id => Read(workspace, id))
+                .OfType<BuildJournal>()
+                .OrderByDescending(j => j.Updated)];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Construction arrêtée par la fin brutale de son programme : ses images sont peut-être encore montées. Null s'il n'y en a pas, ou si
+    /// elle travaille encore.
+    /// </summary>
+    public BuildJournal? Interrupted(string workspace) => List(workspace).FirstOrDefault(j => j.State == BuildState.Running && !IsAlive(j));
+
+    /// <summary>Construction que « Reprendre » continuerait : l'interrompue, sinon la dernière si elle a échoué ou a été annulée.</summary>
+    public BuildJournal? Resumable(string workspace)
+    {
+        var all = List(workspace);
+        return all.FirstOrDefault(j => j.State == BuildState.Running && !IsAlive(j)) ?? all.Take(1).FirstOrDefault(j => j.CanResume && j.State != BuildState.Running);
+    }
+
+    /// <summary>Efface une construction de la liste, avec son journal et son rapport ; les images produites restent.</summary>
+    public void Delete(BuildJournal journal)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        _files.Delete(journal.Folder, recurse: true);
+    }
+
+    private BuildJournal? Read(string path)
+    {
+        try
+        {
+            return _files.FileExists(path) && NtlikeJson.Deserialize<BuildJournal>(_files.ReadAllText(path)) is { } journal ? journal : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsProcessAlive(BuildJournal journal)
+    {
+        if (journal.ProcessId <= 0 || !string.Equals(journal.Machine, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (journal.ProcessId == Environment.ProcessId)
+        {
+            return journal.ProcessStarted == ThisProcess.Started;
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById(journal.ProcessId);
+
+            // Un numéro de processus est réemployé : la date de départ tranche.
+            return !process.HasExited && (journal.ProcessStarted is not { } started || (process.StartTime.ToUniversalTime() - started.UtcDateTime).Duration() < TimeSpan.FromSeconds(2));
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            // Processus absent ; ou d'un autre compte : alors il existe.
+            return ex is Win32Exception;
+        }
+    }
+
+    internal static (int Id, DateTimeOffset? Started) ThisProcess { get; } = Current();
+
+    private static (int, DateTimeOffset?) Current()
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            return (process.Id, new DateTimeOffset(process.StartTime.ToUniversalTime()));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            return (Environment.ProcessId, null);
+        }
+    }
+}

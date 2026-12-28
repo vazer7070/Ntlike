@@ -729,7 +729,11 @@ internal static partial class NetworkKitPlanner
                     new CreateDirectoryAction(mount) { Description = "Dossier de montage du kit" },
                     DismCommand.Create(context, DismArgs.MountImage(kit.BootImage, 1, mount), "Montage de l'image WinPE du kit"),
                 ],
-                OpensScope = new ScopeOpen(target.ScopeId, [DismCommand.Create(context, DismArgs.UnmountImage(mount, commit: false), "Démontage du kit sans enregistrer")]),
+                OpensScope = new ScopeOpen(target.ScopeId, [DismCommand.Create(context, DismArgs.UnmountImage(mount, commit: false), "Démontage du kit sans enregistrer")])
+                {
+                    MountDirectory = mount,
+                    ImageFile = kit.BootImage,
+                },
             });
 
             if (components.Count > 0 && context.Tools.WinPEAddonPath is { } addon)

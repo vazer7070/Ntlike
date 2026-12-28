@@ -1,0 +1,95 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Ntlike.Core.Linux.Planning;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Serialization;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Execution;
+
+/// <summary>
+/// Empreinte de ce que fait une étape : la même tant que ses commandes, ses fichiers et ses scripts sont les mêmes. Un secret n'y entre pas,
+/// sinon l'empreinte permettrait de l'essayer hors ligne : la reprise ne voit donc pas qu'un mot de passe a changé.
+/// </summary>
+public static partial class StepFingerprint
+{
+    public static string Of(PlanStep step, SecretMasker? masker = null)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        masker ??= SecretMasker.Default;
+        var text = new StringBuilder();
+        Add(step.OnFailure.ToString(), step.OpensScope?.ScopeId, step.ClosesScope?.ScopeId, step.Commits?.ToString());
+        foreach (var action in step.Actions.Append(null).Concat(step.Finally))
+        {
+            Add(action?.GetType().Name);
+            Add([.. Parts(action)]);
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..32];
+
+        void Add(params string?[] parts)
+        {
+            foreach (var part in parts)
+            {
+                var value = part is null ? "-" : masker.Apply(part);
+                text.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value).Append('\n');
+            }
+        }
+    }
+
+    /// <summary>Étapes comparables d'un plan à l'autre : l'identifiant sans le numéro d'ordre, qui change dès qu'une étape s'ajoute.</summary>
+    internal static string Name(string stepId) => Sequence().Replace(stepId, string.Empty);
+
+    /// <summary>Fichiers et dossiers de l'ordinateur que lit une étape, hors du dossier de travail que la construction remplit elle-même.</summary>
+    internal static IReadOnlyList<string> Inputs(PlanStep step, WorkspaceLayout layout) =>
+        [.. step.Actions.SelectMany(a => a switch
+            {
+                CopyAction copy => [copy.Source],
+                LinuxScriptAction linux => linux.Script.Inputs.Select(i => i.HostPath),
+                RunProcessAction { Arguments: { } arguments } => FileOption().Matches(arguments).Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value),
+                _ => Enumerable.Empty<string>(),
+            })
+            .Where(p => WinPath.IsRooted(p) && !Working(layout).Any(f => WinPath.IsUnder(p, f)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Dossiers que la construction écrit.</summary>
+    private static string[] Working(WorkspaceLayout layout) =>
+        [layout.MediaDirectory, layout.MountDirectory, layout.ScratchDirectory, layout.TempDirectory, layout.LogDirectory, layout.OutputDirectory];
+
+    private static IEnumerable<string?> Parts(PlanAction? action) => action switch
+    {
+        null => [],
+        RunProcessAction p => [p.FileName, p.Arguments, p.WorkingDirectory, p.AllowFailure.ToString(), string.Join(',', p.SuccessExitCodes)],
+        PowerShellAction p => [p.Script],
+        WriteTextFileAction f => [f.Path, f.Encoding.ToString(), f.Sensitive ? null : f.Content],
+        CopyAction c => [c.Source, c.Destination, c.Recurse.ToString(), c.Overwrite.ToString()],
+        CreateDirectoryAction d => [d.Path],
+        DeletePathAction d => [d.Path, d.Recurse.ToString()],
+        MessageAction m => [m.Message],
+        ApplyRegistryAction r => r.Operations.Select(Text),
+        DismPatternAction d => [d.ImagePath, d.ContinueOnItemError.ToString(), (d as DisableFeaturesAction)?.RemovePayload.ToString(), .. d.Patterns],
+        HostedAction h => h.Definition,
+        _ => [action.ToString()],
+    };
+
+    private static string Text(RegistryOperation operation)
+    {
+        var shown = operation;
+        if (operation.HidesData)
+        {
+            shown = NtlikeJson.Clone(operation);
+            shown.Data = null;
+        }
+
+        return NtlikeJson.Serialize(shown, indented: false);
+    }
+
+    [GeneratedRegex(@":\d+\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Sequence();
+
+    [GeneratedRegex("""/(?:PackagePath|Driver|LicensePath|DependencyPackagePath|CustomDataPath|Source|Apply-Unattend):(?:"([^"]+)"|([^\s"]+))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FileOption();
+}

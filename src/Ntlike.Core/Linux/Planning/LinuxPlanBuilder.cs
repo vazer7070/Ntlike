@@ -14,6 +14,7 @@ using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -40,6 +41,7 @@ public static class LinuxPlanBuilder
             System = PresetSystem.Linux,
             Layout = layout,
             CreatedAt = common.Timestamp,
+            Identity = common.Identity,
         };
         var issues = PresetValidator.Validate(preset, new PresetValidationContext { LinuxImage = request.LinuxImage, LinuxPackages = request.LinuxPackages });
         if (request.LinuxImage is not { } image)
@@ -72,6 +74,13 @@ public static class LinuxPlanBuilder
             plan.Steps.AddRange(fogImage);
             plan.Steps.AddRange(FogPublishPlanner.Publish(common, imageComesBefore: fogImage.Count > 0));
             plan.Steps.AddRange(BuildCommandPlanner.At(common, BuildStage.AfterBuild));
+            plan.Contents = new BuildContents
+            {
+                SourcePath = request.SourcePath,
+                Editions = [.. context.Targets.Select(t => t.Name)],
+                Outputs = BuildOutputs.Of(common),
+                WritesReport = preset.Build.Report,
+            };
         }
 
         plan.PlanningIssues = common.Issues.ToList();
@@ -144,7 +153,7 @@ public static class LinuxPlanBuilder
         var isDeferred = context.Image.HasRoot && (!LinuxAnswers.AreAllWritten(context.Image, context.Options) || context.Options.Install.KeepManual);
         foreach (var target in context.Targets)
         {
-            var steps = context.PlanFor(target, modules);
+            var steps = BuildIdentityPlanner.AddTo(context, target, context.PlanFor(target, modules));
             var now = steps.Where(s => s.Moment == LinuxMoment.Image).ToList();
             var end = steps.Where(s => s.Moment == LinuxMoment.Install).ToList();
             var later = steps.Where(s => s.Moment == LinuxMoment.FirstBoot).ToList();

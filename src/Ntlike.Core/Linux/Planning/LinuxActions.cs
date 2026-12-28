@@ -2,6 +2,7 @@ using System.Globalization;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Reports;
 
 namespace Ntlike.Core.Linux.Planning;
 
@@ -100,6 +101,8 @@ public sealed record LinuxScriptAction(LinuxScript Script) : HostedAction
 
     public override IReadOnlyList<string> Details => Lines.Count > 0 ? Lines : [Script.Name + ".sh"];
 
+    public override IEnumerable<string?> Definition => [Script.Text(), .. Script.Inputs.Select(i => $"{i.Name}={i.HostPath}"), .. Script.Secrets.Keys];
+
     public override string? Command => null;
 
     public override bool HasChecks => false;
@@ -133,6 +136,12 @@ public sealed record LinuxScriptAction(LinuxScript Script) : HostedAction
         if (line.StartsWith(warning, StringComparison.Ordinal))
         {
             context.Warn(line[warning.Length..]);
+            return false;
+        }
+
+        if (ReportEntry.TryParse(line) is { } entry)
+        {
+            context.Contribute(entry);
             return false;
         }
 

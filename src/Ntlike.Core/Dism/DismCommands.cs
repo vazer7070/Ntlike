@@ -221,13 +221,19 @@ public static class DismCommand
     public static RunProcessAction Create(PlanContext context, string arguments, string description, bool servicing = false)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var args = arguments + " /English " + CommandLine.Option("LogPath", context.Layout.DismLogFile);
+        return Create(context.Tools, context.Layout, arguments, description, servicing);
+    }
+
+    /// <summary>Même action, sans plan : reprise ou abandon d'une construction interrompue.</summary>
+    internal static RunProcessAction Create(IToolLocator tools, WorkspaceLayout layout, string arguments, string description, bool servicing = false)
+    {
+        var args = arguments + " /English " + CommandLine.Option("LogPath", layout.DismLogFile);
         if (servicing)
         {
-            args += " " + CommandLine.Option("ScratchDir", context.Layout.ScratchDirectory);
+            args += " " + CommandLine.Option("ScratchDir", layout.ScratchDirectory);
         }
 
-        return new RunProcessAction(context.Tools.DismPath, args)
+        return new RunProcessAction(tools.DismPath, args)
         {
             Description = description,
             SuccessExitCodes = DismErrors.IsOnline(arguments) ? DismErrors.OnlineSuccessExitCodes : SuccessCodes,

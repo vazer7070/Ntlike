@@ -341,7 +341,7 @@ public sealed class PowerShellScriptExporter
 
         /// <summary>Vrai si une action est réalisée par ntlike.exe (<see cref="HostedAction"/>).</summary>
         private bool RunsNtlike =>
-            _plan.Steps.Any(s => s.Actions.Concat(s.Finally).Concat(s.OpensScope?.Rollback ?? []).OfType<HostedAction>().Any());
+            _plan.Steps.Any(s => s.Actions.Concat(s.Finally).Concat(s.OpensScope?.Rollback ?? []).OfType<HostedAction>().Any(a => !a.IsProgramOnly));
 
         private List<ValidationIssue> Errors => _plan.Issues.Where(i => i.Severity == IssueSeverity.Error).ToList();
 
@@ -877,6 +877,9 @@ public sealed class PowerShellScriptExporter
                     break;
                 case DismPatternAction dynamic:
                     WriteDismPattern(code, dynamic);
+                    break;
+                case HostedAction { IsProgramOnly: true } own:
+                    code.Line($"Write-Host {Literal($"{Mask(ActionText.Title(own))} : dans NTLike seulement.")}");
                     break;
                 case HostedAction { Command: { } command } hosted:
                     code.Line($"Invoke-NtlHosted -Command {Literal(hosted.CommandOptions is { } options ? command + " " + options : command)} -Description {Literal(Mask(ActionText.Title(hosted)))}"

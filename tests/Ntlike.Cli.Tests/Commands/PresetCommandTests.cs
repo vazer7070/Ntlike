@@ -196,7 +196,7 @@ public sealed class PresetCommandTests : IDisposable
         var sections = PresetSummary.Describe(preset);
 
         Assert.Equal(
-            ["components", "features", "updates", "drivers", "registry", "services", "settings", "additions", "commands", "unattend", "domain", "postSetup", "bootImage", "media", "output", "deployment.fog", "deployment.wds", "deployment.network", "deployment.pxe"],
+            ["components", "features", "updates", "drivers", "registry", "services", "settings", "additions", "commands", "unattend", "domain", "postSetup", "bootImage", "media", "output", "build", "deployment.fog", "deployment.wds", "deployment.network", "deployment.pxe"],
             sections.Select(s => s.Id));
         var text = string.Join("\n", sections.SelectMany(s => s.Groups).SelectMany(g => g.Items.Prepend(g.Title)));
         Assert.Contains("disque 0", text, StringComparison.OrdinalIgnoreCase);

@@ -31,8 +31,8 @@ public sealed class LinuxWorkTests
         var work = LinuxPlanBuilder.Collect(Context(preset), [new Sample()]);
 
         Assert.Equal(["petit", "grand", "live"], work.Targets.Select(t => t.Target.Id));
-        Assert.Equal(["retrait", "ajout", "first-boot", "fin"], work.Targets[0].Steps.Select(s => s.Name));
-        Assert.Equal(["retrait", "ajout", "first-boot", "fin"], work.Targets[1].Steps.Select(s => s.Name));
+        Assert.Equal(["retrait", "ajout", "first-boot", "fin", "build-identity"], work.Targets[0].Steps.Select(s => s.Name));
+        Assert.Equal(["retrait", "ajout", "first-boot", "fin", "build-identity"], work.Targets[1].Steps.Select(s => s.Name));
         Assert.Equal(["retrait", "ajout", "fin"], work.Targets[2].Steps.Select(s => s.Name));
 
         // Sans réponses de NTLike, « installation » se fait au premier démarrage.

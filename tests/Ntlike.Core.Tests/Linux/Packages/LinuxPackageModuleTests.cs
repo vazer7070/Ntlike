@@ -316,7 +316,7 @@ public class LinuxPackageModuleTests
 
     private static List<(string Name, LinuxScript Script)> Scripts(Action<LinuxOptions> change, LinuxFamily family = LinuxFamily.Debian, string distribution = "ubuntu")
     {
-        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux, Build = { ImageIdentity = false } };
         change(preset.Linux);
         var image = new LinuxImageInfo { Kind = LinuxImageKind.Casper, Family = family, Distribution = distribution, Architecture = "amd64", Layers = [new LinuxLayer("minimal", 2048, 4096)] };
         var plan = new PlanBuilder().Build(preset, new BuildRequest { SourcePath = "/images/x.iso", WorkspaceRoot = "/travail", LinuxImage = image });

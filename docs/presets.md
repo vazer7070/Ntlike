@@ -113,6 +113,7 @@ Les propriétés absentes prennent leur valeur par défaut : ce preset se conten
 | `bootImage` | Images de démarrage (boot.wim) et de récupération (WinRE). |
 | `media` | Contenu du support d'installation. |
 | `output` | Reconstruction, compression, éditions, découpage, création de l'ISO et du disque virtuel. |
+| `build` | Rapport, inventaires, identité et point de reprise de la construction. |
 | `deployment` | Intégrations FOG (`fog`), WDS (`wds`), kit de déploiement réseau (`network`) et démarrage PXE (`pxe`). |
 | `system` | `windows` (par défaut, non écrit) ou `linux`. |
 | `linux` | Image Linux : voir [presets-linux.md](presets-linux.md). |
@@ -536,6 +537,15 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `removePaths` | `[]` | Fichiers ou dossiers retirés du support ; jokers dans le dernier élément (`support\*`) ; `!support\logging` garde ce dossier. |
 | `editionConfig` | — | Fichier `sources\ei.cfg` : `editionId` (édition imposée), `channel` (`retail`, `oem`, `volume`), `volumeLicense`. |
 | `setupProductKey` | — | Clé écrite dans `sources\PID.txt`. |
+
+### `build` : construction
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `report` | `true` | Écrit `<preset>.rapport.html` et `<preset>.rapport.json` à côté du résultat. |
+| `inventory` | `true` | Windows : relève le contenu de chaque édition à son ouverture et avant sa fermeture, pour le rapport. |
+| `imageIdentity` | `true` | Écrit dans l'image l'identifiant de la construction, le nom du preset, la date et la version de NTLike : `HKLM\SOFTWARE\NTLike\Build`, ou `/etc/ntlike-build` sous Linux. |
+| `resumePoint` | `none` | Windows : point de reprise gardé après les mises à jour de chaque édition. `commit` les enregistre dans install.wim (quelques minutes) ; `copy` garde en plus une copie du fichier (sa taille en espace libre). |
 
 ### `deployment` : FOG, WDS et kit réseau
 

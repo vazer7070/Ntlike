@@ -77,6 +77,9 @@ public sealed class Preset
     /// <summary>Reconstruction, compression, découpage et création d'ISO.</summary>
     public OutputOptions Output { get; set; } = new();
 
+    /// <summary>Rapport, inventaires, identité et points de reprise de la construction.</summary>
+    public PresetBuildOptions Build { get; set; } = new();
+
     /// <summary>Intégrations FOG, WDS et kit de déploiement réseau.</summary>
     public DeploymentOptions Deployment { get; set; } = new();
 
