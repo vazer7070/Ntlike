@@ -400,5 +400,6 @@ Serveur FOG 1.8.1 et machines virtuelles QEMU :
 | Extension d'inscription : deux postes inscrits après la publication, dock partagé, réinstallation, nom déjà pris | nom, image, groupe, domaine et disque donnés ; nom pris refusé. Inscriptions envoyées comme le fait FOS, sans machine ; extension installée sur place, pas par SSH |
 | Mise en accord des postes et renommage | hôtes corrigés et relus ; seconde vérification sans écart |
 | Pilotes par modèle | modèle reconnu, fichiers copiés |
+| Rapport d'un ordinateur par FOG | agent FOG sous Linux : inscrit, snapin relancé pendant le premier démarrage, rapport relu ; client historique : rapport du script Windows, lancé sous Linux avec des réponses simulées, reçu et relu |
 
 Le reste est dans [limites.md](limites.md#fog-et-démarrage-réseau).

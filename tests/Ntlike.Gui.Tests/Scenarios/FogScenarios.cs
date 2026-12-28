@@ -240,7 +240,7 @@ internal sealed class FogScenarios : IGuiScenarioSource
             Verdict = ComputerVerdict.Failed,
             Name = new() { Current = "PC-ACCUEIL-02" },
             Computer = new() { Manufacturer = "HP", Model = "HP EliteBook 840 G11", Serial = "5CG4123ABC", Addresses = ["0A1B2C000002"], Networks = ["192.168.1.52"] },
-            Reasons = ["LibreOffice 25.8 : code de sortie 1603", "2 pilote(s) manquant(s) : Carte réseau Ethernet, Périphérique inconnu", "Secret encore présent : C:\\Windows\\Panther\\unattend.xml"],
+            Reasons = ["LibreOffice 25.8 : code de sortie 1603", "2 pilotes manquants : Carte réseau Ethernet, Périphérique inconnu", "Secret encore présent : C:\\Windows\\Panther\\unattend.xml"],
             Fog = new() { Client = "fog-agent", Running = true, Server = FakeFogSite.Url, Approved = true },
             Devices = [new() { Name = "Carte réseau Ethernet", Id = @"PCI\VEN_8086&DEV_550A&SUBSYS_8C26103C", Code = 28 }, new() { Name = "Périphérique inconnu", Id = @"ACPI\HPQ6007", Code = 28 }],
             Software = [new() { Name = "7-Zip", Seconds = 4 }, new() { Name = "LibreOffice 25.8", State = ReportedSoftwareState.Failed, Message = "Code de sortie 1603", Seconds = 95 }],

@@ -286,7 +286,7 @@ internal sealed class FogReportExportCommand(IAnsiConsole console, ErrorConsole 
         }
         else
         {
-            Console.WriteMarkupLine($"[green]Écrit[/] : {written} ({chosen.Count.ToString(CultureInfo.InvariantCulture)} ordinateur(s))");
+            Console.WriteMarkupLine($"[green]Écrit[/] : {written} ({chosen.Count.ToString(CultureInfo.InvariantCulture)} ordinateur{(chosen.Count > 1 ? "s" : string.Empty)})");
         }
 
         return Task.FromResult(ExitCodes.Success);

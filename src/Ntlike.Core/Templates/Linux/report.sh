@@ -135,7 +135,8 @@ for device in "$root"/sys/bus/pci/devices/*; do
 done
 if [ "${#missing[@]}" -gt 0 ]; then
     text=$(printf ', %s' "${missing[@]:0:3}")
-    review+=("${#missing[@]} pilote(s) manquant(s) : ${text:2}")
+    plural=; if [ ${#missing[@]} -gt 1 ]; then plural=s; fi
+    review+=("${#missing[@]} pilote$plural manquant$plural : ${text:2}")
 fi
 if [ -z "$root" ]; then
     mapfile -t firmware < <(dmesg 2>/dev/null | sed -n 's/.*Direct firmware load for \([^ ]*\) failed.*/\1/p' | sort -u | head -n 5)

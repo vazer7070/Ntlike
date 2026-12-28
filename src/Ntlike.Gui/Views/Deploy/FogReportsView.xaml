@@ -61,7 +61,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Verdict" Width="98" SortMemberPath="Verdict">
+            <DataGridTemplateColumn Header="Verdict" Width="94" SortMemberPath="Verdict">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <TextBlock Text="{Binding VerdictText}" ToolTip="{Binding Reasons}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
@@ -82,13 +82,13 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="9*" MinWidth="90" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="9*" MinWidth="118" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" Width="8*" MinWidth="66" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="8*" MinWidth="60" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Domaine" Binding="{Binding Domain}" Width="7*" MinWidth="72" ElementStyle="{StaticResource CellText}" />
-            <DataGridTextColumn Header="Pilotes" Binding="{Binding Drivers}" Width="5*" MinWidth="62" ElementStyle="{StaticResource CellText}" />
-            <DataGridTextColumn Header="Logiciels" Binding="{Binding Software}" Width="76" ElementStyle="{StaticResource CellText}" />
-            <DataGridTextColumn Header="Rapport" Binding="{Binding When}" SortMemberPath="Written" Width="128" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Pilotes" Binding="{Binding Drivers}" Width="5*" MinWidth="88" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Logiciels" Binding="{Binding Software}" Width="72" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Rapport" Binding="{Binding When}" SortMemberPath="Written" Width="118" ElementStyle="{StaticResource CellText}" />
           </DataGrid.Columns>
         </DataGrid>
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}">

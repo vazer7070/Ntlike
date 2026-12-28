@@ -10,7 +10,7 @@ namespace Ntlike.Core.Deployment.Reports;
 /// <summary>Liste des ordinateurs en CSV (point-virgule, pour Excel en français) ou en une page HTML autonome.</summary>
 public static class ComputerReportExport
 {
-    private static readonly string[] Headers = ["Verdict", "Nom", "Modèle", "Numéro de série", "Image", "Windows", "Domaine", "Pilotes manquants", "Logiciels", "Rapport", "Déployé", "À vérifier"];
+    private static readonly string[] Headers = ["Verdict", "Nom", "Modèle", "Numéro de série", "Image", "Système", "Domaine", "Pilotes manquants", "Logiciels", "Rapport", "Déployé", "À vérifier"];
 
     /// <summary>À écrire en UTF-8 avec BOM : Excel lit alors les accents.</summary>
     public static string Csv(IEnumerable<ComputerReportEntry> entries)

@@ -386,8 +386,8 @@ function New-Report {
     # Pilotes
     $devices = @(Get-ReportDevices)
     $missing = @($devices | Where-Object { $_.code -eq 28 })
-    if ($missing.Count -gt 0) { $null = $review.Add(('{0} pilote(s) manquant(s) : {1}' -f $missing.Count, (@($missing | Select-Object -First 3 | ForEach-Object { if ($_.name) { $_.name } else { $_.id } }) -join ', '))) }
-    if ($devices.Count -gt $missing.Count) { $null = $review.Add(('{0} périphérique(s) en erreur : {1}' -f ($devices.Count - $missing.Count), (@($devices | Where-Object { $_.code -ne 28 } | Select-Object -First 3 | ForEach-Object { '{0} (code {1})' -f $(if ($_.name) { $_.name } else { $_.id }), $_.code }) -join ', '))) }
+    if ($missing.Count -gt 0) { $null = $review.Add(('{0} pilote{2} manquant{2} : {1}' -f $missing.Count, (@($missing | Select-Object -First 3 | ForEach-Object { if ($_.name) { $_.name } else { $_.id } }) -join ', '), $(if ($missing.Count -gt 1) { 's' }))) }
+    if ($devices.Count -gt $missing.Count) { $null = $review.Add(('{0} périphérique{2} en erreur : {1}' -f ($devices.Count - $missing.Count), (@($devices | Where-Object { $_.code -ne 28 } | Select-Object -First 3 | ForEach-Object { '{0} (code {1})' -f $(if ($_.name) { $_.name } else { $_.id }), $_.code }) -join ', '), $(if (($devices.Count - $missing.Count) -gt 1) { 's' }))) }
 
     # Disque et secrets
     $disk = [ordered]@{ size = [long]0; free = [long]0 }

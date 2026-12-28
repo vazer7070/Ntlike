@@ -62,7 +62,7 @@ public class ComputerReportRuntimeTests
 
         Assert.Equal(ComputerVerdict.Review, report.Verdict);
         Assert.Equal(
-            ["1 pilote(s) manquant(s) : Contrôleur Ethernet", "1 périphérique(s) en erreur : Webcam (code 10)", "Espace libre : 2 Go", "Secret encore présent : compte de démarrage automatique"],
+            ["1 pilote manquant : Contrôleur Ethernet", "1 périphérique en erreur : Webcam (code 10)", "Espace libre : 2 Go", "Secret encore présent : compte de démarrage automatique"],
             report.Reasons);
         Assert.Equal([(28, @"PCI\VEN_8086&DEV_15FB"), (10, @"USB\VID_2")], report.Devices.Select(d => (d.Code, d.Id)));
         Assert.Contains(report.Journal, l => l.EndsWith("PostSetup : Secret encore présent : ancien", StringComparison.Ordinal));
