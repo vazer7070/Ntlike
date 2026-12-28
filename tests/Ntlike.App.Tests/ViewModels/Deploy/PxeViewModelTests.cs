@@ -49,6 +49,13 @@ public class PxeViewModelTests
             var row = p.Linux.Machines[0];
             (row.Mac, row.Name, row.Entry, row.KernelParameters) = ("52:54:00:00:00:01", "srv-01", "Réinstaller", "nomodeset");
         },
+        ["Wds.BootFiles"] = p => p.Wds.BootFiles = @"\\serveur\ipxe",
+        ["Wds.MenuSeconds"] = p => p.Wds.HasMenu = false,
+        ["Wds.DefaultEntry"] = p => p.Wds.DefaultEntry = PxeWdsEntry.Windows,
+        ["Wds.WindowsEntry"] = p => p.Wds.WindowsEntry = false,
+        ["Wds.DiskEntry"] = p => p.Wds.DiskEntry = false,
+        ["Wds.Iis"] = p => p.Wds.Iis = true,
+        ["Wds.WebFolder"] = p => p.Wds.WebFolder = @"D:\Web",
         ["HttpBootUrl"] = p => p.HttpBootUrl = "http://192.168.1.20/fog/",
     };
 
@@ -181,6 +188,67 @@ public class PxeViewModelTests
 
         Assert.NotEmpty(host.Files.Files);
         Assert.Equal("Nom introuvable : inconnu.exemple.fr.", page.Generate.Error);
+    }
+
+    /// <summary>« Générer… » réunit aussi les programmes iPXE que le script de WDS copie, et garde les scripts s'il en manque.</summary>
+    [Fact]
+    public async Task WdsScript_ComesWithTheIpxePrograms()
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-pxe-wds-").FullName;
+        try
+        {
+            using var host = new FogHost();
+            var page = host.Pxe;
+            (page.WindowsDhcp, page.DnsmasqProxy, page.ServerAddress) = (false, false, "192.168.1.10");
+            Assert.False(page.HasFiles);
+            page.WdsServer = true;
+            Assert.True(page.Wds.IsChosen);
+            Assert.Equal(["Set-NtlikeWdsBoot.ps1", "autoexec.ipxe"], page.GeneratedFiles.Select(f => f.Name));
+
+            foreach (var file in page.BootFiles.Skip(1))
+            {
+                file.IsOffered = false;
+            }
+
+            page.BootFiles[4].IsOffered = true;
+            var programs = Directory.CreateDirectory(Path.Combine(folder, "programmes")).FullName;
+            page.Wds.BootFiles = programs;
+            var target = Path.Combine(folder, "PXE");
+            host.Dialogs.FoldersToOpen.Enqueue(target);
+            await page.GenerateCommand.ExecuteAsync(null);
+            Assert.Contains("undionly.kkpxe", page.Generate.Error, StringComparison.Ordinal);
+            Assert.Equal(target, page.GeneratedFolder);
+            Assert.Equal(2, host.Files.Files.Count);
+
+            await File.WriteAllTextAsync(Path.Combine(programs, "undionly.kkpxe"), "ipxe");
+            host.Dialogs.FoldersToOpen.Enqueue(target);
+            await page.GenerateCommand.ExecuteAsync(null);
+            Assert.Null(page.Generate.Error);
+            Assert.Equal("ipxe", await File.ReadAllTextAsync(Path.Combine(target, "ipxe", "undionly.kkpxe")));
+        }
+        finally
+        {
+            TestFolder.Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void WdsProblems_AreShownOnItsCard()
+    {
+        using var host = new FogHost();
+        var page = host.Pxe;
+        (page.Enabled, page.WdsServer, page.ServerAddress) = (true, true, "192.168.1.10");
+        page.Wds.Iis = true;
+
+        Assert.Equal(["NTL-PXE-135"], page.Wds.Issues.Select(i => i.Code));
+        Assert.DoesNotContain(page.Issues, i => i.Code == "NTL-PXE-135");
+        Assert.Equal("Ceux que FOG publie sur GitHub", page.Wds.BootFilesPlaceholder);
+        host.Dialogs.FilesToOpen.Enqueue(@"D:\ipxe.zip");
+        page.Wds.BrowseArchiveCommand.Execute(null);
+        Assert.Equal(@"D:\ipxe.zip", page.Wds.BootFiles);
+        host.Dialogs.FoldersToOpen.Enqueue(@"D:\ipxe");
+        page.Wds.BrowseBootFilesCommand.Execute(null);
+        Assert.Equal(@"D:\ipxe", page.Wds.BootFiles);
     }
 
     // ----- Diagnostic -----

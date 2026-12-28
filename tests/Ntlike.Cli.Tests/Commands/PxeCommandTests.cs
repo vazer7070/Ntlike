@@ -63,6 +63,39 @@ public sealed class PxeCommandTests : IDisposable
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("pxe", "config", preset, "-o", _directory.File("pxe"), "--dhcp", "autre", "--tftp", "10.0.0.1").ExitCode);
     }
 
+    /// <summary>Un même preset Windows ou Linux : le script de WDS, puis les programmes qu'il copie.</summary>
+    [Theory]
+    [InlineData(PresetSystem.Windows, "tftp://192.168.1.10/default.ipxe")]
+    [InlineData(PresetSystem.Linux, "http://192.168.1.10/ntlike/Labo/boot.ipxe")]
+    public void Wds_GetsItsScriptAndItsPrograms(PresetSystem system, string script)
+    {
+        var preset = new Preset { Name = "Labo", System = system };
+        preset.Deployment.Pxe.ServerAddress = "192.168.1.10";
+        (preset.Deployment.Pxe.UefiX64BootFile, preset.Deployment.Pxe.UefiArm64BootFile) = ("snponly.efi", string.Empty);
+        preset.Deployment.Pxe.Linux.Enabled = system == PresetSystem.Linux;
+        var file = _directory.Save(preset, "labo");
+        var output = _directory.File("pxe");
+
+        var config = _host.Run("pxe", "config", file, "-o", output, "--dhcp", "wds");
+        Assert.True(config.ExitCode == ExitCodes.Success, config.All);
+        Assert.Equal(["Set-NtlikeWdsBoot.ps1", "autoexec.ipxe"], Directory.GetFiles(output).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Contains("ntlike pxe files", config.All);
+        Assert.Contains(script, File.ReadAllText(Path.Combine(output, "autoexec.ipxe")));
+
+        var source = Directory.CreateDirectory(_directory.File("programmes")).FullName;
+        File.WriteAllText(Path.Combine(source, "undionly.kkpxe"), "bios");
+        var programs = Path.Combine(output, "ipxe");
+        var missing = _host.Run("pxe", "files", file, "-o", programs, "--from", source, "--yes");
+        Assert.NotEqual(ExitCodes.Success, missing.ExitCode);
+        Assert.Contains("snponly.efi", missing.All);
+
+        File.WriteAllText(Path.Combine(source, "snponly.efi"), "uefi");
+        var files = _host.Run("pxe", "files", file, "-o", programs, "--from", source, "--yes");
+        Assert.True(files.ExitCode == ExitCodes.Success, files.All);
+        Assert.Equal("uefi", File.ReadAllText(Path.Combine(programs, "snponly.efi")));
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("pxe", "files", file, "--from", "ftp://serveur/ipxe").ExitCode);
+    }
+
     [Fact]
     public void Test_NobodyAnswers()
     {

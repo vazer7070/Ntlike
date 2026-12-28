@@ -80,6 +80,9 @@ public sealed record PxeSettings(string Server, PxeBootFiles BootFiles)
     /// <summary>Adresse web du démarrage HTTP, terminée par <c>/</c>, ou null.</summary>
     public string? HttpBootUrl { get; init; }
 
+    /// <summary>iPXE servi par WDS ; null sans preset entier.</summary>
+    public PxeWdsSettings? Wds { get; init; }
+
     /// <summary>Le serveur est donné par son adresse.</summary>
     public bool IsResolved => PxeNetwork.ParseIPv4(Server) is not null;
 
@@ -142,10 +145,18 @@ public sealed record PxeSettings(string Server, PxeBootFiles BootFiles)
     {
         ArgumentNullException.ThrowIfNull(preset);
         var (pxe, fog) = (preset.Deployment.Pxe, preset.Deployment.Fog);
-        return FromPreset(pxe, fog) is { } settings && !fog.Enabled && LinuxNetworkSettings.IsRequested(preset) && pxe.IpxeBootFile?.Trim() == PxeBootFiles.FogIpxe
-            && LinuxNetworkSettings.FromPreset(preset, string.Empty, p => p) is { } linux
-            ? settings with { BootFiles = settings.BootFiles with { Ipxe = linux.ScriptUrl } }
-            : FromPreset(pxe, fog);
+        if (FromPreset(pxe, fog) is not { } settings)
+        {
+            return null;
+        }
+
+        if (!fog.Enabled && LinuxNetworkSettings.IsRequested(preset) && pxe.IpxeBootFile?.Trim() == PxeBootFiles.FogIpxe
+            && LinuxNetworkSettings.FromPreset(preset, string.Empty, p => p) is { } linux)
+        {
+            settings = settings with { BootFiles = settings.BootFiles with { Ipxe = linux.ScriptUrl } };
+        }
+
+        return settings with { Wds = PxeWdsSettings.FromPreset(preset, settings) };
     }
 
     internal static bool IsHttpUrl(string? value) =>

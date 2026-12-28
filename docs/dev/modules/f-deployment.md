@@ -536,6 +536,7 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-FOG-032` à `NTL-FOG-034` | Capture automatique : édition restée montée, index de l'édition, fichier de réponses. |
 | `NTL-FOG-146` à `NTL-FOG-151` | Image FOG faite sans machine : système de fichiers, échange, type d'image, aucun compte, nom fixé par le preset, envoi non activé. |
 | `NTL-PXE-121` à `NTL-PXE-131` | Installation d'un Linux par le réseau ([presets.md](../../presets.md)). |
+| `NTL-PXE-132` à `NTL-PXE-139` | iPXE servi par WDS ([presets.md](../../presets.md)). |
 | `NTL-VHD-001` à `NTL-VHD-004` | Disque virtuel : édition restée montée, chemin, index de l'édition, fichier de réponses. |
 | `NTL-SECRET-001` | Secret impossible à résoudre (émis une seule fois). |
 

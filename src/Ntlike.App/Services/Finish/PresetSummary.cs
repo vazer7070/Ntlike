@@ -49,7 +49,7 @@ public static class PresetSummary
             }
 
             AddFog();
-            Add(IssuePages.Pxe, preset.Deployment.Pxe.Linux.Enabled ? "installation par le réseau" : null, preset.Deployment.Pxe.Enabled ? "configuration DHCP" : null);
+            Add(IssuePages.Pxe, preset.Deployment.Pxe.Linux.Enabled ? "installation par le réseau" : null, Dhcp(preset.Deployment.Pxe), Wds(preset.Deployment.Pxe));
             return lines;
         }
 
@@ -153,7 +153,7 @@ public static class PresetSummary
 
         var deployment = preset.Deployment;
         AddFog();
-        Add(IssuePages.Pxe, deployment.Pxe.Enabled ? "configuration DHCP" : null);
+        Add(IssuePages.Pxe, Dhcp(deployment.Pxe), Wds(deployment.Pxe));
         Add(IssuePages.Wds, deployment.Wds.Enabled ? deployment.Wds.RunImport ? "importation dans WDS" : "scripts d'importation WDS" : null);
         Add(IssuePages.NetworkKit, deployment.Network.Enabled ? "kit de déploiement réseau" : null);
 
@@ -229,4 +229,8 @@ public static class PresetSummary
         1 => "1 " + singular,
         _ => $"{value} {plural}",
     };
+
+    private static string? Dhcp(PxeOptions pxe) => pxe.Enabled && (pxe.DhcpServers & ~DhcpServerKinds.Wds) != DhcpServerKinds.None ? "configuration DHCP" : null;
+
+    private static string? Wds(PxeOptions pxe) => pxe.Enabled && pxe.DhcpServers.HasFlag(DhcpServerKinds.Wds) ? "iPXE par WDS" : null;
 }

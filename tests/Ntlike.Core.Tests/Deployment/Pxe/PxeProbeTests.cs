@@ -154,6 +154,45 @@ public sealed class PxeProbeTests
         Assert.Contains(PxeDiagnostic.Targets(targets, [], null), c => c is { Subject: "iPXE", Status: PxeCheckStatus.Error } && c.Message.Contains("boucle", StringComparison.Ordinal));
     }
 
+    /// <summary>WDS donne iPXE à iPXE : le script lu à côté de lui, ou à la racine avec des « \ », arrête la boucle.</summary>
+    [Theory]
+    [InlineData("Boot/NTLike/snponly.efi", "Boot/NTLike/autoexec.ipxe")]
+    [InlineData(@"Boot\NTLike\snponly.efi", "autoexec.ipxe")]
+    public async Task Wds_gives_a_script_to_ipxe(string program, string script)
+    {
+        const string address = "http://10.0.0.5/ntlike/Labo/boot.ipxe";
+        PxeOffer Offer(PxeProbeClient client) => PxeTests.Offer(client, "10.0.0.5", program, address: "0.0.0.0", next: "10.0.0.5", vendorClass: "PXEClient");
+        var network = new FakeNetwork
+        {
+            Offers = [Offer(PxeProbeClient.UefiX64), Offer(PxeProbeClient.Ipxe), PxeTests.Offer(PxeProbeClient.UefiX64, "10.0.0.1", null), PxeTests.Offer(PxeProbeClient.Ipxe, "10.0.0.1", null)],
+            Files = { [program] = PxeTests.Executable(0x8664), [script] = Encoding.ASCII.GetBytes($"#!ipxe\nset ntl-script {address}\n") },
+        };
+        var options = new PxeProbeOptions { Clients = [PxeProbeClient.UefiX64, PxeProbeClient.Ipxe] };
+
+        var broken = await new PxeProbe(options, network).RunAsync();
+        Assert.Contains(broken.Checks, c => c.Status == PxeCheckStatus.Error && c.Message.Contains(address, StringComparison.Ordinal));
+        Assert.DoesNotContain(broken.Checks, c => c.Message.Contains("boucle", StringComparison.Ordinal));
+
+        network.Pages[address] = "#!ipxe\n"u8.ToArray();
+        var report = await new PxeProbe(options, network).RunAsync();
+        Assert.True(report.Succeeded, string.Join('\n', report.Checks));
+        Assert.Contains(report.Checks, c => c.Message.Contains("tftp://10.0.0.5/" + script, StringComparison.Ordinal));
+
+        network.Files.Remove(script);
+        Assert.Contains((await new PxeProbe(options, network).RunAsync()).Checks, c => c.Message.Contains("boucle", StringComparison.Ordinal));
+    }
+
+    /// <summary>Le serveur du preset est celui du script : WDS, qui envoie iPXE, peut en être un autre.</summary>
+    [Fact]
+    public void Wds_server_is_not_compared_with_the_one_of_the_preset()
+    {
+        var preset = new Preset();
+        (preset.Deployment.Pxe.Enabled, preset.Deployment.Pxe.ServerAddress) = (true, "10.0.0.5");
+        Assert.Equal("10.0.0.5", PxeProbeOptions.FromPreset(preset.Deployment).ExpectedServer);
+        preset.Deployment.Pxe.DhcpServers = DhcpServerKinds.Wds;
+        Assert.Null(PxeProbeOptions.FromPreset(preset.Deployment).ExpectedServer);
+    }
+
     [Theory]
     [InlineData(0xAA64, "x64")]
     [InlineData(0, "exécutable UEFI")]

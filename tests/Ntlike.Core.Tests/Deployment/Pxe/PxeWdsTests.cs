@@ -1,0 +1,320 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Pxe;
+using Ntlike.Core.Downloads;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Presets;
+using Ntlike.Core.Tests.TestSupport;
+
+namespace Ntlike.Core.Tests.Deployment.Pxe;
+
+/// <summary>iPXE servi par WDS : fichiers écrits, script exécuté sur un serveur simulé, réunion des programmes.</summary>
+public sealed class PxeWdsTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("ntlike-wds-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void Files_are_written_for_windows_and_linux()
+    {
+        var windows = PxePlanner.CreateArtifacts(Deploy.Global(Preset())).ToList();
+        PlanAssert.WellFormed(windows);
+        var script = windows.OutputFile(@"PXE\Set-NtlikeWdsBoot.ps1");
+        Assert.Equal(TextFileEncoding.Utf8Bom, script.Encoding);
+        Deploy.AssertCrlf(script.Content);
+        Deploy.AssertPowerShell51(("Set-NtlikeWdsBoot", script.Content));
+        Deploy.AssertLf(windows.OutputFile(@"PXE\autoexec.ipxe").Content);
+        Assert.Contains("set ntl-script tftp://192.168.1.10/default.ipxe\n", windows.OutputFile(@"PXE\autoexec.ipxe").Content, StringComparison.Ordinal);
+        var action = Assert.IsType<CollectIpxeProgramsAction>(Assert.Single(windows[^1].Actions));
+        Assert.Equal(
+            ["undionly.kkpxe", "secureboot/snponly-shimx64.efi", "secureboot/snponly.efi", "secureboot/mmx64.efi", "secureboot/arm64-efi/snponly-shimaa64.efi", "secureboot/arm64-efi/snponly.efi", "secureboot/arm64-efi/mmaa64.efi"],
+            action.Files.Select(f => f.Path));
+        Assert.Null(action.Source);
+
+        var linux = PxePlanner.CreateArtifacts(Deploy.Global(Preset(Linux))).ToList();
+        Assert.Contains("set ntl-script http://192.168.1.10/ntlike/Labo/boot.ipxe\n", linux.OutputFile(@"PXE\autoexec.ipxe").Content, StringComparison.Ordinal);
+        Assert.Contains("[string]$WebUrl = 'http://192.168.1.10/ntlike/Labo'", linux.OutputFile(@"PXE\Set-NtlikeWdsBoot.ps1").Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fog_gives_the_script_and_the_programs()
+    {
+        var steps = PxePlanner.CreateArtifacts(Deploy.Global(Preset(p =>
+        {
+            p.Deployment.Pxe.ServerAddress = null;
+            p.Deployment.Fog.Enabled = true;
+            p.Deployment.Fog.ServerUrl = "http://192.168.1.20/fog";
+        }))).ToList();
+
+        var text = steps.OutputFile(@"PXE\autoexec.ipxe").Content;
+        Assert.Contains("item script FOG\n", text, StringComparison.Ordinal);
+        Assert.Contains("set next-server 192.168.1.20\nchain ${ntl-script}", text, StringComparison.Ordinal);
+        Assert.Equal("tftp://192.168.1.20", Assert.IsType<CollectIpxeProgramsAction>(steps[^1].Actions[0]).Source);
+    }
+
+    [Theory]
+    [InlineData(10, "choose --default script --timeout 10000 ntl-entry")]
+    [InlineData(0, "choose --default script ntl-entry")]
+    [InlineData(null, null)]
+    public void Menu_follows_the_preset(int? seconds, string? choice)
+    {
+        var text = Autoexec(o => o.MenuSeconds = seconds);
+
+        Assert.StartsWith("#!ipxe\n", text, StringComparison.Ordinal);
+        Assert.True(text.All(char.IsAscii));
+        Assert.Equal(choice is not null, text.Contains("menu NTLike", StringComparison.Ordinal));
+        Assert.Contains(choice ?? "set ntl-entry script\n:menu\ngoto ${ntl-entry}", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Menu_entries_can_be_removed_but_the_default_one_stays()
+    {
+        var text = Autoexec(o => (o.WindowsEntry, o.DiskEntry, o.DefaultEntry) = (false, false, PxeWdsEntry.Disk));
+
+        Assert.DoesNotContain("item windows", text, StringComparison.Ordinal);
+        Assert.Contains("item disk", text, StringComparison.Ordinal);
+        Assert.Contains("--default disk", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("undionly.kkpxe", "")]
+    [InlineData("secureboot/snponly-shimx64.efi", "secureboot/snponly.efi secureboot/mmx64.efi?")]
+    [InlineData("a/shimaa64.efi", "a/grubaa64.efi a/mmaa64.efi?")]
+    public void Signed_loader_brings_what_it_reads(string file, string expected) =>
+        Assert.Equal(expected, string.Join(' ', IpxePrograms.Next(file).Select(f => f.Path + (f.IsOptional ? "?" : string.Empty))));
+
+    /// <summary>Installe deux fois puis retire : rien ne change au second passage, et tout revient comme avant.</summary>
+    [Theory]
+    [InlineData("Garder", false, "x86 x64 x86uefi x64uefi arm64")]
+    [InlineData("Refuser", true, "x86 x64 x86uefi x64uefi arm64")]
+    [InlineData("Convertir", false, "x86 x64 x64uefi")]
+    public void Server_script_can_be_run_again_and_undone(string slash, bool withIis, string architectures)
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer(slash, withIis, architectures, """
+            Set-Content (Join-Path $remote 'default.ipxe') 'ancien'
+            $before = Get-FakeServer
+            Install
+            $first = Get-FakeServer
+            Install
+            'SAME|' + ($first -eq (Get-FakeServer))
+            foreach ($a in 'x86', 'x64uefi', 'arm64') {
+                $key = $wds + '\WDSPXE\Providers\BINLSVC\BootPrograms\' + $a
+                if (Test-Path $key) { $v = Get-ItemProperty -LiteralPath $key; 'BOOT|' + $a + '|' + $v.Default + '|' + $v.'.n12' }
+            }
+            'ROOT|' + ((Get-ChildItem -File $remote).Name -join ',')
+            'IIS|' + [System.IO.File]::ReadAllText([Microsoft.Web.Administration.ServerManager]::File)
+            Install -Remove
+            'BACK|' + ($before -eq (Get-FakeServer))
+            Compare-Object ($before -split "`n") ((Get-FakeServer) -split "`n") | Out-String -Width 300
+            """);
+
+        Assert.Contains("SAME|True", result);
+        Assert.True(result.Contains("BACK|True"), string.Join('\n', result));
+        var separator = slash == "Garder" ? '/' : '\\';
+        Assert.Contains($"BOOT|x86|Boot{separator}NTLike{separator}undionly.kkpxe|Boot{separator}NTLike{separator}undionly.kkpxe", result);
+        Assert.Contains(result, l => l.StartsWith("BOOT|x64uefi|Boot" + separator + "NTLike", StringComparison.Ordinal));
+
+        // iPXE et shim ne séparent les dossiers que sur « / » : avec « \ », la suite est cherchée à la racine.
+        Assert.Equal(slash == "Garder" ? "ROOT|autoexec.ipxe,default.ipxe" : "ROOT|autoexec.ipxe,default.ipxe,mmx64.efi,snponly.efi", result.Single(l => l.StartsWith("ROOT|", StringComparison.Ordinal)));
+        var iis = result.Single(l => l.StartsWith("IIS|", StringComparison.Ordinal));
+        Assert.Contains("\"/ntlike/Labo\"", iis, StringComparison.Ordinal);
+        Assert.Contains("\".squashfs\"", iis, StringComparison.Ordinal);
+        Assert.Contains("\".0-31-generic\"", iis, StringComparison.Ordinal);
+        Assert.Contains("allowDoubleEscaping=True", iis, StringComparison.Ordinal);
+    }
+
+    /// <summary>Ce que l'administrateur a changé entre-temps est gardé, et le site d'un autre port est créé puis retiré.</summary>
+    [Fact]
+    public void Later_choices_of_the_administrator_are_kept()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: true, "x86 x64 x64uefi x86uefi arm64", """
+            $before = Get-FakeServer
+            Install -WebUrl 'http://192.168.1.10:8080/labo'
+            'SITE|' + [System.IO.File]::ReadAllText([Microsoft.Web.Administration.ServerManager]::File).Contains('*:8080:') + '|' + $global:Fake.Firewall
+            wdsutil.exe /Set-Server '/BootProgram:Boot\x86\wdsmgfw.efi' /Architecture:x86uefi > $null
+            New-ItemProperty -LiteralPath ($wds + '\WDSTFTP') -Name ReadFilter -PropertyType MultiString -Value ([string[]](@((Get-ItemProperty -LiteralPath ($wds + '\WDSTFTP')).ReadFilter) + 'outils\*'))
+            Install -Remove
+            'KEPT|' + (Get-ItemProperty -LiteralPath ($wds + '\WDSPXE\Providers\BINLSVC\BootPrograms\x86uefi')).Default
+            'FILTER|' + ((Get-ItemProperty -LiteralPath ($wds + '\WDSTFTP')).ReadFilter -join ' ')
+            'GONE|' + [System.IO.File]::ReadAllText([Microsoft.Web.Administration.ServerManager]::File).Contains('8080') + '|' + @($global:Fake.Firewall).Count
+            """);
+
+        Assert.Contains("SITE|True|NTLike-Web-8080 8080", result);
+        Assert.Contains(@"KEPT|Boot\x86\wdsmgfw.efi", result);
+        Assert.Contains(@"FILTER|\boot\* \tmp\* boot\* tmp\* outils\*", result);
+        Assert.Contains("GONE|False|0", result);
+    }
+
+    /// <summary>L'essai sur un vrai serveur Windows ne se lance qu'à la demande : sa syntaxe est contrôlée ici.</summary>
+    [Fact]
+    public void Script_of_the_real_test_is_valid_in_powershell_51() =>
+        ScriptChecks.AssertPowerShell51(File.ReadAllText(Path.Combine(PresetTestFiles.Root, "tests", "EndToEnd", "linux", "Test-Wds.ps1")));
+
+    [Fact]
+    public async Task Programs_come_from_a_folder_or_an_archive()
+    {
+        IpxeFile[] files = [new("undionly.kkpxe"), new("secureboot/snponly-shimx64.efi"), new("secureboot/mmx64.efi", IsOptional: true)];
+        var source = Path.Combine(_folder, "source");
+        Directory.CreateDirectory(Path.Combine(source, "secureboot"));
+        await File.WriteAllTextAsync(Path.Combine(source, "undionly.kkpxe"), "bios");
+        await File.WriteAllTextAsync(Path.Combine(source, "snponly-shimx64.efi"), "shim");
+        await CollectAsync(files, source, "dossier");
+        Assert.Equal("shim", await File.ReadAllTextAsync(Path.Combine(_folder, "dossier", "secureboot", "snponly-shimx64.efi")));
+
+        var zip = Path.Combine(_folder, "ipxe.zip");
+        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        {
+            foreach (var name in new[] { "fog/undionly.kkpxe", "fog/secureboot/snponly-shimx64.efi", "fog/../../ailleurs" })
+            {
+                await using var entry = archive.CreateEntry(name).Open();
+                await entry.WriteAsync(Encoding.ASCII.GetBytes(name));
+            }
+        }
+
+        await CollectAsync(files, zip, "zip");
+        Assert.Equal("fog/undionly.kkpxe", await File.ReadAllTextAsync(Path.Combine(_folder, "zip", "undionly.kkpxe")));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(_folder, "zip"), "*", SearchOption.AllDirectories).Length);
+
+        var error = await Assert.ThrowsAsync<FileNotFoundException>(() => CollectAsync([new("i386-efi/ipxe.efi")], zip, "manque"));
+        Assert.Contains("i386-efi/ipxe.efi", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Published_archives_are_checked_against_their_hash()
+    {
+        var pages = new Dictionary<string, byte[]>();
+        foreach (var (address, name) in IpxePrograms.Published.Zip(["undionly.kkpxe", "secureboot/snponly-shimx64.efi"]))
+        {
+            pages[address] = TarGz("./" + name);
+            pages[address + ".sha256"] = Encoding.ASCII.GetBytes(Convert.ToHexStringLower(SHA256.HashData(pages[address])) + "  archive.tar.gz\n");
+        }
+
+        IpxeFile[] files = [new("undionly.kkpxe"), new("secureboot/snponly-shimx64.efi")];
+        await CollectAsync(files, null, "fog", pages);
+        Assert.Equal("./undionly.kkpxe", await File.ReadAllTextAsync(Path.Combine(_folder, "fog", "undionly.kkpxe")));
+
+        pages[IpxePrograms.Published[0]][^1] ^= 1;
+        await Assert.ThrowsAnyAsync<Exception>(() => CollectAsync(files, null, "faux", pages));
+        Assert.False(File.Exists(Path.Combine(_folder, "faux", "undionly.kkpxe")));
+    }
+
+    private static byte[] TarGz(string name)
+    {
+        var content = new MemoryStream();
+        using (var gzip = new GZipStream(content, CompressionLevel.Fastest))
+        using (var tar = new TarWriter(gzip))
+        {
+            tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(Encoding.ASCII.GetBytes(name)) });
+        }
+
+        return content.ToArray();
+    }
+
+    private async Task CollectAsync(IReadOnlyList<IpxeFile> files, string? source, string folder, Dictionary<string, byte[]>? pages = null)
+    {
+        using var client = new HttpClient(new PagesHandler(pages ?? []));
+        var action = new CollectIpxeProgramsAction(files, source, Path.Combine(_folder, folder)) { Work = Path.Combine(_folder, "travail") };
+        await action.RunAsync(new Context(new FileDownloader(client, new FileDownloaderOptions { RetryDelays = [] })), CancellationToken.None);
+    }
+
+    private sealed class PagesHandler(Dictionary<string, byte[]> pages) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(
+            pages.TryGetValue(request.RequestUri!.AbsoluteUri, out var content)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content), RequestMessage = request }
+                : new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request });
+    }
+
+    private sealed class Context(FileDownloader downloader) : IHostedActionContext
+    {
+        public IProcessRunner Processes => throw new NotSupportedException();
+
+        public IFileSystem Files => throw new NotSupportedException();
+
+        public IToolLocator Tools => throw new NotSupportedException();
+
+        public T? GetService<T>()
+            where T : class => downloader as T;
+
+        public void Report(string message)
+        {
+        }
+
+        public void ReportProgress(double percent)
+        {
+        }
+
+        public void Warn(string message)
+        {
+        }
+    }
+
+    private static Preset Preset(Action<Preset>? change = null) => Deploy.Preset(p =>
+    {
+        p.Name = "Labo";
+        p.Deployment.Pxe.Enabled = true;
+        p.Deployment.Pxe.DhcpServers = DhcpServerKinds.Wds;
+        p.Deployment.Pxe.ServerAddress = "192.168.1.10";
+        change?.Invoke(p);
+    });
+
+    private static void Linux(Preset preset)
+    {
+        preset.System = PresetSystem.Linux;
+        preset.Deployment.Pxe.Linux.Enabled = true;
+    }
+
+    private static string Autoexec(Action<PxeWdsOptions> change) =>
+        PxePlanner.Files(PxeSettings.FromPreset(Preset(p => change(p.Deployment.Pxe.Wds)))!, DhcpServerKinds.Wds).Single(f => f.Name == DeploymentLayout.PxeAutoexecFileName).Content;
+
+    /// <summary>Lance le script généré sur <c>tests/EndToEnd/linux/wds/Serveur-Simule.ps1</c>.</summary>
+    private List<string> RunServer(string slash, bool withIis, string architectures, string body)
+    {
+        var pxe = Path.Combine(_folder, "PXE");
+        foreach (var file in new[] { "ipxe/undionly.kkpxe", "ipxe/i386-efi/snponly.efi", "ipxe/secureboot/snponly-shimx64.efi", "ipxe/secureboot/snponly.efi", "ipxe/secureboot/mmx64.efi", "ipxe/secureboot/arm64-efi/snponly-shimaa64.efi", "ipxe/secureboot/arm64-efi/snponly.efi", "Labo/casper/vmlinuz-6.8.0-31-generic" })
+        {
+            var path = Path.Combine([pxe, .. file.Split('/')]);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, file);
+        }
+
+        var settings = PxeSettings.FromPreset(Preset(p =>
+        {
+            Linux(p);
+            p.Deployment.Pxe.UefiX86BootFile = "i386-efi/snponly.efi";
+            p.Deployment.Pxe.Wds.Iis = true;
+        }))!;
+        foreach (var file in PxePlanner.Files(settings, DhcpServerKinds.Wds))
+        {
+            File.WriteAllText(Path.Combine(pxe, file.Name), file.Content, new UTF8Encoding(file.Name.EndsWith(".ps1", StringComparison.Ordinal)));
+        }
+
+        var fake = Path.Combine(PresetTestFiles.Root, "tests", "EndToEnd", "linux", "wds", "Serveur-Simule.ps1");
+        var result = PwshRunner.Run($$"""
+            $ErrorActionPreference = 'Stop'
+            . '{{fake}}' -State '{{Path.Combine(_folder, "etat.json")}}' -Root '{{Path.Combine(_folder, "serveur")}}' -Slash {{slash}} -Architectures {{string.Join(',', architectures.Split(' '))}} -WithIis:{{(withIis ? "$true" : "$false")}}
+            function Install { & '{{Path.Combine(pxe, "Set-NtlikeWdsBoot.ps1")}}' @args 3>$null 6>$null }
+            {{body}}
+            """);
+        Assert.True(result.Succeeded, result.Output);
+        return [.. result.Output.Split('\n', StringSplitOptions.TrimEntries)];
+    }
+}

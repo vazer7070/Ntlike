@@ -71,7 +71,9 @@ public sealed record PxeProbeOptions
         return new PxeProbeOptions
         {
             Clients = clients,
-            ExpectedServer = PxeSettings.ServerOf(pxe, fog),
+
+            // WDS envoie son propre fichier : le serveur du preset n'est alors que celui du script iPXE.
+            ExpectedServer = pxe.Enabled && pxe.DhcpServers.HasFlag(DhcpServerKinds.Wds) ? null : PxeSettings.ServerOf(pxe, fog),
             BootScript = fog.Enabled && Fog.FogServerAddress.TryParse(fog.ServerUrl, out var server) ? new Uri(server.WebRootUri.AbsoluteUri.TrimEnd('/') + "/service/ipxe/boot.php") : null,
             PinnedCaFingerprint = string.IsNullOrWhiteSpace(fog.CaFingerprint) ? null : fog.CaFingerprint,
         };
@@ -197,6 +199,7 @@ public sealed class PxeProbe(PxeProbeOptions options, IPxeProbeNetwork? network 
 
         Add(PxeDiagnostic.Servers(all, options.Clients));
         var targets = options.Clients.Select(c => PxeBootTarget.Select(c, all)).ToList();
+        var chained = await FollowAutoexecAsync(targets, cancellationToken).ConfigureAwait(false);
         Add(PxeDiagnostic.Targets(targets, expected.Select(a => a.ToString()).ToList(), options.ExpectedServer));
 
         var script = options.BootScript;
@@ -215,12 +218,17 @@ public sealed class PxeProbe(PxeProbeOptions options, IPxeProbeNetwork? network 
             }
 
             Add(PxeDiagnostic.File(target, file));
+            if (target == chained && PxeDiagnostic.ChainedAddress(file.Head) is { } next)
+            {
+                Add(PxeDiagnostic.File(target with { File = next.AbsoluteUri }, await _network.ReadHttpAsync(next, options.PinnedCaFingerprint, options.TransferTimeout, cancellationToken).ConfigureAwait(false)));
+            }
+
             if (target.Client.IsIpxe && file.Succeeded)
             {
                 script = PxeDiagnostic.ScriptAddress(file.Head) ?? script;
             }
 
-            if (target.File!.StartsWith("secureboot/", StringComparison.OrdinalIgnoreCase) && file.Succeeded)
+            if (target.File!.Replace('\\', '/').Contains("secureboot/", StringComparison.OrdinalIgnoreCase) && file.Succeeded)
             {
                 secureChain = file;
             }
@@ -233,6 +241,35 @@ public sealed class PxeProbe(PxeProbeOptions options, IPxeProbeNetwork? network 
         }
 
         return new PxeReport(checks, all);
+    }
+
+    /// <summary>
+    /// WDS donne le même programme à tous, iPXE compris : iPXE lit alors <c>autoexec.ipxe</c> à côté de lui, ou à la racine. Remplace dans
+    /// <paramref name="targets"/> le fichier du poste iPXE par ce script, s'il existe, et rend ce poste.
+    /// </summary>
+    private async Task<PxeBootTarget?> FollowAutoexecAsync(List<PxeBootTarget> targets, CancellationToken cancellationToken)
+    {
+        var index = targets.FindIndex(t => t is { Client: { IsIpxe: true, Architecture: not 0 }, File: not null, Server: not null, HttpAddress: null }
+            && targets.Any(o => !o.Client.IsIpxe && string.Equals(o.File, t.File, StringComparison.OrdinalIgnoreCase)));
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var target = targets[index];
+
+        // iPXE ne sépare les dossiers que sur « / ».
+        var folder = target.File![..(target.File!.LastIndexOf('/') + 1)];
+        foreach (var file in new[] { folder + DeploymentLayout.PxeAutoexecFileName, DeploymentLayout.PxeAutoexecFileName }.Distinct(StringComparer.Ordinal))
+        {
+            var result = await _network.ReadTftpAsync(target.Server!, file, options.TransferTimeout, cancellationToken).ConfigureAwait(false);
+            if (result.Succeeded && PxeDiagnostic.StartsWithIpxe(result.Head))
+            {
+                return targets[index] = target with { File = file };
+            }
+        }
+
+        return null;
     }
 }
 

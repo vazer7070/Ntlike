@@ -128,7 +128,8 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`fog registration delete`](#ntlike-fog-registration-delete) | Supprime un profil d'inscription. | tous |
 | [`fog api`](#ntlike-fog-api) | Envoie une requête à l'API de FOG et affiche la réponse JSON. | tous |
 | [`fog artifacts`](#ntlike-fog-artifacts) | Génère le kit de capture, l'entrée de menu iPXE et les snapins d'un preset. | tous |
-| [`pxe config`](#ntlike-pxe-config) | Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq). | tous |
+| [`pxe config`](#ntlike-pxe-config) | Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq) et le script de WDS. | tous |
+| [`pxe files`](#ntlike-pxe-files) | Réunit les programmes iPXE que WDS doit servir. | tous |
 | [`pxe linux`](#ntlike-pxe-linux) | Prépare l'installation par le réseau d'une ISO Linux (HTTP ou NFS, script iPXE). | tous |
 | [`pxe test`](#ntlike-pxe-test) | Joue le démarrage réseau de chaque type de poste ; code de sortie 1 en cas de problème. | tous |
 | [`wds status`](#ntlike-wds-status) | Affiche l'état et les images d'un serveur WDS. | Windows |
@@ -1645,17 +1646,36 @@ ntlike fog artifacts poste.ntlike.json -o fog --item 2
 
 ### `ntlike pxe config`
 
-Écrit la configuration des serveurs DHCP : script PowerShell pour Windows Server, fichiers pour ISC dhcpd, Kea et dnsmasq.
+Écrit la configuration des serveurs DHCP (script PowerShell pour Windows Server, fichiers pour ISC dhcpd, Kea et dnsmasq) et, avec `wds`, le
+script qui fait démarrer iPXE par WDS.
 
 | Option | Description |
 |---|---|
-| `--dhcp <SERVEUR>` | windows, isc, kea ou dnsmasq (proxyDHCP) ; répétable. Par défaut : ceux du preset. |
+| `--dhcp <SERVEUR>` | windows, isc, kea, dnsmasq (proxyDHCP) ou wds ; répétable. Par défaut : ceux du preset. |
 | `-o`, `--output <DOSSIER>` | Dossier de sortie. Obligatoire. |
 | `--tftp <ADRESSE>` | Adresse ou nom du serveur TFTP, au lieu de celui du preset. |
 
 ```powershell
 ntlike pxe config poste.ntlike.json -o pxe
 ntlike pxe config poste.ntlike.json -o pxe --dhcp dnsmasq --tftp 192.168.1.10
+ntlike pxe config serveur.ntlike.json -o pxe --dhcp wds
+```
+
+### `ntlike pxe files`
+
+Réunit les programmes iPXE que `Set-NtlikeWdsBoot.ps1` copie sur le serveur WDS : ceux du serveur FOG du preset, sinon ceux que FOG publie sur
+GitHub, dont l'empreinte est vérifiée. Avec les [options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--from <ORIGINE>` | Dossier, archive (.zip, .tar.gz) ou adresse http, https, tftp ; remplace celle du preset. |
+| `-o`, `--output <DOSSIER>` | Dossier à remplir ; par défaut `PXE\ipxe` dans la sortie du preset. |
+| `-y`, `--yes` | Sans confirmation. |
+| `--what-if` | Simule sans rien écrire. |
+
+```powershell
+ntlike pxe files serveur.ntlike.json -o pxe\ipxe
+ntlike pxe files serveur.ntlike.json -o pxe\ipxe --from tftp://192.168.1.10
 ```
 
 ### `ntlike pxe linux`
@@ -1708,7 +1728,7 @@ ntlike pxe test --tftp 192.168.1.10 --client uefi-x64 --json
 | Option | Description |
 |---|---|
 | `--server <NOM>` | Serveur interrogé par WinRM. Par défaut : cet ordinateur. |
-| `--json` | Sortie JSON (service, dossier, mode mains libres, groupes et images). |
+| `--json` | Sortie JSON (service, dossier, mode mains libres, programmes de démarrage, groupes et images). |
 
 ```powershell
 ntlike wds status
@@ -1721,6 +1741,7 @@ ntlike wds status --server wds01.exemple.local --json
 | `installed`, `moduleAvailable` | Rôle WDS et module PowerShell présents. |
 | `service`, `startType` | État (`running`, `stopped`…) et démarrage (`automatic`, `manual`, `disabled`). |
 | `rootFolder` | Dossier RemoteInstall. |
+| `bootPrograms` | Programme donné aux postes : `architecture`, `program`, `noPrompt` (sans attente de F12). |
 | `handsFree` | Fichiers de réponses remis aux clients non authentifiés : `notSet`, `blocked`, `allowed` (non sûr) ou `unknown`. |
 | `dhcpBlocked` | WDS occupe le port 67 du serveur DHCP installé sur le même ordinateur, qui ne répond plus aux postes. |
 | `imageGroups` | Groupes d'images. |
@@ -1730,7 +1751,8 @@ ntlike wds status --server wds01.exemple.local --json
 
 ### `ntlike wds scripts`
 
-Écrit les scripts d'import et les fichiers de réponses [WDS](presets.md#wds), à lancer sur le serveur. En plus des
+Écrit les scripts d'import et les fichiers de réponses [WDS](presets.md#wds), à lancer sur le serveur. Image Windows seulement ; pour démarrer
+Linux par WDS : [`ntlike pxe config --dhcp wds`](#ntlike-pxe-config). En plus des
 [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |

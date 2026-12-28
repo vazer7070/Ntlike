@@ -17,6 +17,9 @@ public enum DhcpServerKinds
 
     /// <summary>dnsmasq en proxyDHCP : le serveur DHCP existant n'est pas modifié.</summary>
     DnsmasqProxy = 8,
+
+    /// <summary>Services de déploiement Windows : iPXE devient leur programme de démarrage (script PowerShell).</summary>
+    Wds = 16,
 }
 
 /// <summary>Démarrage réseau (PXE) : configuration du serveur DHCP pour chaque type de poste.</summary>
@@ -74,6 +77,9 @@ public sealed class PxeOptions
     /// <c>HTTPClient</c>) ; null = non proposé.
     /// </summary>
     public string? HttpBootUrl { get; set; }
+
+    /// <summary>iPXE servi par WDS, avec <see cref="DhcpServerKinds.Wds"/>.</summary>
+    public PxeWdsOptions Wds { get; set; } = new();
 
     /// <summary>Installation par le réseau de l'image Linux produite.</summary>
     public LinuxNetworkOptions Linux { get; set; } = new();

@@ -7,6 +7,7 @@ using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -97,6 +98,8 @@ public sealed partial class PxeViewModel : PageViewModel
         Clients = [];
         Linux = new PxeLinuxViewModel(context);
         Linux.PresetChanged += (_, _) => Refresh();
+        Wds = new PxeWdsViewModel(context);
+        Wds.PresetChanged += (_, _) => Refresh();
         Session.PresetReplaced += (_, _) => Reload();
         Connection.Changed += (_, _) => OnConnectionChanged();
         LoadClients();
@@ -127,6 +130,9 @@ public sealed partial class PxeViewModel : PageViewModel
 
     /// <summary>Installation d'une image Linux par le réseau.</summary>
     public PxeLinuxViewModel Linux { get; }
+
+    /// <summary>iPXE servi par WDS.</summary>
+    public PxeWdsViewModel Wds { get; }
 
     public bool IsLinux => Linux.IsLinux;
 
@@ -167,6 +173,12 @@ public sealed partial class PxeViewModel : PageViewModel
     {
         get => Has(DhcpServerKinds.Kea);
         set => Set(DhcpServerKinds.Kea, value, nameof(KeaDhcp));
+    }
+
+    public bool WdsServer
+    {
+        get => Has(DhcpServerKinds.Wds);
+        set => Set(DhcpServerKinds.Wds, value, nameof(WdsServer));
     }
 
     public string? ServerAddress
@@ -256,8 +268,9 @@ public sealed partial class PxeViewModel : PageViewModel
 
         var servers = Pxe.DhcpServers;
         IReadOnlyList<PxeFile> written = [];
-        var unresolved = false;
-        var done = await Generate.RunAsync("Configurations PXE", async (_, token) => await Task.Run(
+        var (unresolved, complete) = (false, false);
+        var programs = Wds.ProgramSteps(settings, WinPath.Combine(folder, DeploymentLayout.PxeProgramsFolder));
+        var done = await Generate.RunAsync("Configurations PXE", async (progress, token) => await Task.Run(
             async () =>
             {
                 if (!settings.IsResolved)
@@ -274,15 +287,24 @@ public sealed partial class PxeViewModel : PageViewModel
                     var encoding = file.Name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) ? TextFileEncoding.Utf8Bom : TextFileEncoding.Utf8;
                     _files.WriteAllText(WinPath.Combine(folder, file.Name), file.Content, encoding);
                 }
+
+                complete = true;
+                await Wds.RunAsync(programs, progress, token).ConfigureAwait(false);
             },
             token));
-        if (!done)
+        if (!complete)
         {
             return;
         }
 
         GeneratedFolder = folder;
         ShowFiles(written);
+        if (!done)
+        {
+            // Configurations écrites, mais programmes iPXE incomplets : l'erreur reste affichée.
+            return;
+        }
+
         _log.Success($"PXE : {FinishText.Count(written.Count, "configuration")} dans {folder}");
         if (unresolved)
         {
@@ -442,6 +464,7 @@ public sealed partial class PxeViewModel : PageViewModel
         }
 
         Linux.Reload();
+        Wds.Reload();
         if (!IsLinux && SelectedTab == LinuxTab)
         {
             SelectedTab = 0;
@@ -514,12 +537,13 @@ public sealed partial class PxeViewModel : PageViewModel
     /// <summary>Problèmes et configurations d'après le preset.</summary>
     private void Refresh()
     {
-        const string linux = "deployment.pxe.linux";
         var all = _validator.Validate("deployment.pxe");
-        Linux.Show(all.Where(IsForLinux));
-        var issues = all.Where(i => !IsForLinux(i)).ToList();
+        Linux.Show(all.Where(i => IsUnder(i, "linux")));
+        Wds.ShowIssues(all.Where(i => IsUnder(i, "wds")));
+        Wds.RefreshFromPage();
+        var issues = all.Where(i => !IsUnder(i, "linux") && !IsUnder(i, "wds")).ToList();
 
-        static bool IsForLinux(ValidationIssue issue) => issue.Path?.StartsWith(linux, StringComparison.Ordinal) == true;
+        static bool IsUnder(ValidationIssue issue, string section) => issue.Path?.StartsWith("deployment.pxe." + section, StringComparison.Ordinal) == true;
 
         if (!issues.SequenceEqual(Issues))
         {

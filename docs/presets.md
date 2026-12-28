@@ -513,11 +513,15 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.ssh.enabled`, `fog.ssh.host`, `fog.ssh.port` | `false`, —, `22` | Accès SSH au serveur FOG, pour les fichiers que son API n'accepte pas. |
 | `fog.ssh.userName`, `fog.ssh.password`, `fog.ssh.keyFile` | — | Compte, mot de passe (secret) ou clé privée, dont le mot de passe est alors la phrase secrète. |
 | `fog.ssh.hostKeyFingerprint` | — | Empreinte de la clé du serveur (`SHA256:…`), exigée pour se connecter. |
-| `pxe.enabled`, `pxe.dhcpServers` | `false`, `windows, dnsmasqProxy` | Configurations DHCP écrites dans `{output}\PXE` : `windows`, `isc`, `kea`, `dnsmasqProxy` (sans toucher au serveur DHCP). |
+| `pxe.enabled`, `pxe.dhcpServers` | `false`, `windows, dnsmasqProxy` | Configurations écrites dans `{output}\PXE` : `windows`, `isc`, `kea`, `dnsmasqProxy` (sans toucher au serveur DHCP) et `wds` (iPXE servi par WDS : `Set-NtlikeWdsBoot.ps1`). |
 | `pxe.serverAddress`, `pxe.subnet`, `pxe.subnetMask` | —, —, `255.255.255.0` | Adresse IP du serveur TFTP (absente : serveur FOG) et étendue concernée. |
 | `pxe.rangeStart`, `pxe.rangeEnd`, `pxe.gateway`, `pxe.dnsServers` | —, —, —, `[]` | Plage distribuée, passerelle et DNS : avec `subnet`, ISC dhcpd et Kea reçoivent une configuration complète au lieu d'un extrait. |
 | `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG) ; un texte vide retire ce type. |
 | `pxe.ipxeBootFile`, `pxe.httpBootUrl` | `default.ipxe`, — | Script donné à iPXE une fois chargé ; adresse web des mêmes fichiers pour le démarrage HTTP des postes UEFI. |
+| `pxe.wds.bootFiles` | — | Programmes iPXE pour WDS : dossier, archive (.zip, .tar.gz) ou adresse http, https, tftp (absent : ceux du serveur FOG du preset, sinon ceux que FOG publie sur GitHub). |
+| `pxe.wds.menuSeconds`, `pxe.wds.defaultEntry` | `10`, `script` | Durée du menu qu'iPXE montre (`0` : sans fin, `null` : aucun menu) ; entrée démarrée sans choix : `script` (`ipxeBootFile`, ou l'image Linux), `windows` ou `disk`. |
+| `pxe.wds.windowsEntry`, `pxe.wds.diskEntry` | `true` | Entrées du menu qui rendent le poste à WDS et à son disque. |
+| `pxe.wds.iis`, `pxe.wds.webFolder` | `false`, — | Publie par IIS, sur le serveur WDS, le dossier de l'adresse web (absent : celui de l'image, à côté du script). |
 | `pxe.linux.enabled`, `pxe.linux.source` | `false`, `http` | Linux : prépare l'installation par le réseau de l'ISO produite, script `boot.ipxe` compris. Système lu par `http` (une image Ubuntu entière tient alors dans la mémoire du poste) ou `nfs`. Implicite avec `fog.generateIpxeMenu`, dont l'entrée charge ce script. |
 | `pxe.linux.url`, `pxe.linux.nfsPath` | — | Adresse web du dossier servi (absente : `http://SERVEUR/ntlike/NOM`) ; partage NFS (absent : `SERVEUR:/images/ntlike/NOM`). |
 | `pxe.linux.publish`, `pxe.linux.serverFolder`, `pxe.linux.folder` | `true`, —, — | Envoi au serveur par `fog.ssh` ; dossier du serveur (absent : `ntlike/NOM` sous la racine web de FOG) ; dossier de l'ordinateur ou partage (sans envoi : `{output}\PXE\NOM`). |
@@ -1083,7 +1087,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-PRESET-027` | Avertissement | Jeton inconnu dans un chemin (seuls `{media}`, `{workspace}`, `{mount}`, `{temp}`, `{output}` et `{preset}` sont remplacés). |
 | `NTL-PRESET-028` | Avertissement | Chemin relatif sur l'ordinateur de construction : il part du dossier du preset (de `{output}` pour `output.isoPath`). |
 | `NTL-PRESET-029` | Avertissement | Nom de variable d'environnement inhabituel (espace, lettre accentuée, chiffre initial…) : seuls les lettres non accentuées, les chiffres et « _ » sont utilisables partout. |
-| `NTL-PRESET-031` | Information | Section propre à l'autre système (Windows ou Linux) : gardée dans le fichier, sans effet sur l'image. |
+| `NTL-PRESET-031` | Information | Section propre à l'autre système (Windows ou Linux) : gardée dans le fichier, sans effet sur l'image. Dans un preset Linux, aussi `deployment.wds` et `deployment.network` quand ils sont activés. |
 | `NTL-PRESET-030` | Information | Secret chiffré (DPAPI) : il ne peut être déchiffré que sur l'ordinateur qui l'a chiffré (et, pour `dpapi-user`, avec le même compte). Le preset n'est pas portable. |
 
 ### Composants et fonctionnalités
@@ -1498,6 +1502,14 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-PXE-129` | Avertissement | Cette image ne se lit pas par NFS : elle passe par HTTP. |
 | `NTL-PXE-130` | Erreur | Durée du menu négative. |
 | `NTL-PXE-131` | Avertissement | L'image servie contient des secrets du preset, listés avec l'avertissement : tout poste du réseau peut les lire. Les mots de passe des comptes n'y sont qu'en empreintes ; les clés Wi-Fi, les mots de passe des partages, les jetons et les phrases de passe y sont en clair. |
+| `NTL-PXE-132` | Avertissement | WDS : aucun script iPXE (`ipxeBootFile` vide), les postes n'ont que l'entrée Windows et leur disque. |
+| `NTL-PXE-133` | Erreur | Origine des programmes iPXE : dossier, archive, http, https ou tftp attendu. |
+| `NTL-PXE-134` | Erreur | Durée du menu servi par WDS négative. |
+| `NTL-PXE-135` | Avertissement | IIS demandé, mais aucune adresse web dans le preset : rien à publier. |
+| `NTL-PXE-136` | Avertissement | IIS demandé, mais les fichiers partent vers le serveur FOG par SSH : rien à publier. |
+| `NTL-PXE-137` | Erreur | Dossier publié par IIS impossible (caractère interdit). |
+| `NTL-PXE-138` | Avertissement | IIS avec une adresse https : le site et son certificat doivent déjà exister. |
+| `NTL-PXE-139` | Avertissement | Aucun programme iPXE choisi : WDS garde les siens. |
 
 ### WDS
 

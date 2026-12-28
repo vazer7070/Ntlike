@@ -333,7 +333,9 @@ internal static partial class PresetSummary
     private static IEnumerable<PresetSummaryGroup?> DescribePxe(PxeOptions options)
     {
         yield return Statement(options.Linux.Enabled, "Installation par le réseau");
-        yield return Statement(options.Enabled, $"Configurations DHCP produites : {options.DhcpServers}");
+        var dhcp = options.DhcpServers & ~DhcpServerKinds.Wds;
+        yield return Statement(options.Enabled && dhcp != DhcpServerKinds.None, $"Configurations DHCP produites : {dhcp}");
+        yield return Statement(options.Enabled && options.DhcpServers.HasFlag(DhcpServerKinds.Wds), "iPXE servi par WDS" + (options.Wds.Iis ? ", fichiers publiés par IIS" : string.Empty));
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeAdditions(AdditionOptions options)

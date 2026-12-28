@@ -10,6 +10,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Deploy;
@@ -137,6 +138,22 @@ public abstract partial class FogSectionViewModel : ObservableObject
             Issues.Clear();
             list.ForEach(Issues.Add);
         }
+    }
+
+    /// <summary>Copie du preset, pour une opération lancée depuis la page.</summary>
+    protected Preset Copy() => PresetSerializer.Load(PresetSerializer.Save(Session.Preset)).Preset;
+
+    /// <summary>Contexte de planification d'une étape lancée sans construction.</summary>
+    protected PlanContext CreatePlan(Preset preset)
+    {
+        var layout = Context.Build.Layout;
+        var request = new BuildRequest
+        {
+            SourcePath = Session.SourcePath ?? string.Empty,
+            WorkspaceRoot = layout.Root,
+            PresetDirectory = string.IsNullOrEmpty(Session.PresetPath) ? null : WinPath.GetDirectoryName(Session.PresetPath),
+        };
+        return new PlanContext(preset, request, layout, Connection.Secrets, Context.Tools, Context.Inputs);
     }
 
     /// <summary>Écrit une valeur dans le preset.</summary>

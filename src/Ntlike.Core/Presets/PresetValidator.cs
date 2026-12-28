@@ -166,7 +166,12 @@ public static partial class PresetValidator
         {
             foreach (var section in PresetSections.FilledButUnused(P))
             {
-                Info("NTL-PRESET-031", section, P.System == PresetSystem.Linux ? "Section propre à Windows, sans effet sur une image Linux." : "Section propre à Linux, sans effet sur une image Windows.");
+                Info("NTL-PRESET-031", section, P.System == PresetSystem.Linux ? "Section propre à Windows, sans effet sur une image Linux." : "Section propre à Linux, sans effet sur une image Windows.", section switch
+                {
+                    "deployment.wds" => "Pour démarrer Linux par WDS : deployment.pxe.dhcpServers, wds.",
+                    "deployment.network" => "Pour installer Linux par le réseau : deployment.pxe.linux.",
+                    _ => null,
+                });
             }
         }
 

@@ -52,6 +52,21 @@ internal static class PresetSections
     public static IEnumerable<string> FilledButUnused(Preset preset)
     {
         var document = JsonSerializer.SerializeToNode(preset, PresetSerializer.WriteOptions)!.AsObject();
-        return Unused(preset.System).Where(section => !JsonNode.DeepEquals(document[section], Defaults.Value[section])).ToList();
+        var unused = Unused(preset.System).Where(section => !JsonNode.DeepEquals(document[section], Defaults.Value[section])).ToList();
+        if (preset is { System: PresetSystem.Linux, Deployment: { } deployment })
+        {
+            // Communes à l'écran et dans le fichier, mais le plan d'une image Linux n'en fait rien.
+            if (deployment.Wds is { Enabled: true })
+            {
+                unused.Add("deployment.wds");
+            }
+
+            if (deployment.Network is { Enabled: true })
+            {
+                unused.Add("deployment.network");
+            }
+        }
+
+        return unused;
     }
 }

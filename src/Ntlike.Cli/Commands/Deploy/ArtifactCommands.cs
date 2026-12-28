@@ -114,7 +114,7 @@ internal sealed class WdsScriptsCommand(IAnsiConsole console, ErrorConsole error
 
     protected override void Configure(Settings settings, Preset preset, ICollection<string> notes)
     {
-        PresetFiles.RequireWindows(preset, "WDS n'installe pas Linux.", "Par le réseau : ntlike pxe linux.");
+        PresetFiles.RequireWindows(preset, "Un preset Linux n'a pas d'image à importer dans WDS.", "iPXE par WDS : ntlike pxe config --dhcp wds.");
         preset.Deployment.Wds.Enabled = true;
         preset.Deployment.Wds.RunImport = false;
     }

@@ -10,16 +10,35 @@
 | `dhcpd.conf` ou `dhcpd-pxe.conf` | ISC dhcpd : configuration complète si `subnet`, `rangeStart` et `rangeEnd` sont donnés, sinon extrait à inclure. |
 | `kea-dhcp4.conf` ou `kea-client-classes.json` | Kea DHCPv4, même règle. |
 | `dnsmasq-proxy.conf` | dnsmasq en proxyDHCP : le serveur DHCP du réseau n'est pas modifié. |
+| `Set-NtlikeWdsBoot.ps1`, `autoexec.ipxe`, `ipxe\` | WDS : voir 1.1. |
 
 Types de postes (option 93, RFC 4578 et registre IANA) : `PxeClientType.All`. iPXE est reconnu à sa classe d'utilisateur (option 77)
 et reçoit `ipxeBootFile` au lieu du premier fichier, ce qui évite la boucle. `httpBootUrl` ajoute les postes UEFI en démarrage HTTP
 (option 60 `HTTPClient`). Un serveur donné par son nom est résolu pendant la construction.
 
+### 1.1 iPXE servi par WDS (`dhcpServers: wds`, `deployment.pxe.wds`)
+
+`PxeWds` écrit le script du serveur et `autoexec.ipxe` ; `CollectIpxeProgramsAction` (`ntlike pxe files`, étape « PXE : programmes iPXE », bouton
+**Générer…**) réunit les programmes de `IpxePrograms.Files`, avec ce qu'un chargeur signé lit ensuite.
+
+- WDS donne le même programme à toutes les demandes, iPXE compris. La boucle est évitée par le script qu'iPXE lit avant d'obéir au DHCP :
+  `autoexec.ipxe` en UEFI, `default.ipxe` pour les programmes BIOS de FOG, qui ont un script intégré. `undionly` d'origine, sans script
+  intégré, boucle.
+- iPXE et shim ne séparent les dossiers que sur « / ». Le script essaie donc `Boot/NTLike/…`, puis `Boot\NTLike\…` si `wdsutil` le refuse ou le
+  réécrit ; dans ce cas, le script et la suite de shim sont aussi à la racine de RemoteInstall.
+- `ReadFilter` est complété, jamais réduit. Valeurs, fichiers déplacés, rôles et droits d'origine sont dans `%ProgramData%\NTLike\wds-boot.json`,
+  écrit avant chaque changement ; `-Remove` les remet, sauf ce que l'administrateur a changé depuis.
+- L'entrée Windows enchaîne le programme que WDS donnait avant, lu dans ce même état : `.n12` en BIOS, qui ne redemande rien au serveur.
+- IIS : `Microsoft.Web.Administration`, une seule validation. Répertoire virtuel dans le site qui écoute déjà à l'adresse, sinon site « NTLike » ; types MIME des
+  extensions présentes, `allowDoubleEscaping`, lecture pour IUSR et IIS_IUSRS. Un rôle qu'il a installé est désinstallé par `-Remove`, sauf si
+  d'autres sites ou fichiers y ont été ajoutés.
+
 ## 2. Diagnostic : `PxeProbe`
 
 `PxeProbe` envoie les demandes d'un vrai poste (DHCPDISCOVER avec les options 60, 93, 94 et 97, puis PXE sur le port 4011) pour
 chaque type, lit les réponses de tous les serveurs, puis lit les fichiers annoncés en TFTP ou en HTTP. Il n'accepte aucune adresse
-(aucun DHCPREQUEST). `PxeProbeOptions.FromPreset` reprend le preset ; `PxeReport` et `PxeCheck` portent le résultat.
+(aucun DHCPREQUEST). `PxeProbeOptions.FromPreset` reprend le preset ; `PxeReport` et `PxeCheck` portent le résultat. Avec WDS, iPXE reçoit le même
+fichier que le micrologiciel : `FollowAutoexecAsync` lit le script qui arrête la boucle, puis l'adresse qu'il enchaîne.
 
 ## 3. Pilotes par modèle (`Deployment/Fog/ModelDrivers`)
 
@@ -108,8 +127,12 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 - Capture : client FOG simulé, et `[LiveFogFact]` contre un serveur réel.
 - `tests/EndToEnd/fog/pxe/essai.sh` : tout ce qui suit, dans un réseau isolé, avec un serveur FOG 1.8.1 et des postes QEMU (hors CI).
 
+- WDS : `PxeWdsTests` lance le script deux fois puis `-Remove` sur `tests/EndToEnd/linux/wds/Serveur-Simule.ps1` ; `tests/EndToEnd/linux/wds/essai.sh`
+  fait démarrer des postes QEMU jusqu'à l'installeur Debian ; `tests/EndToEnd/linux/Test-Wds.ps1` fait de même sur un vrai Windows Server, sans poste.
+
 | Point | Prouvé par |
 |---|---|
+| iPXE par WDS, avec « / » ou « \ » | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd ; entrée Windows : `pxeboot.n12` ou `wdsmgfw.efi` demandé à WDS |
 | Publication du WinPE | `FogPublisher` : fichiers identiques une fois relus par HTTP, seconde publication sans écriture, un seul fichier modifié renvoyé |
 | `dhcpd.conf`, `kea-dhcp4.conf`, `dnsmasq-proxy.conf` (à côté d'un autre DHCP) | BIOS (iPXE de QEMU), UEFI x64 (OVMF, PXE puis « UEFI HTTPv4 ») : fichier de démarrage, `default.ipxe`, `boot.php`, menu de FOG avec l'entrée de NTLike |
 | Secure Boot | OVMF avec les clés de Microsoft charge `secureboot/snponly-shimx64.efi`, puis le menu |
@@ -136,6 +159,7 @@ mot de passe que si cette clé est approuvée : première connexion dans les 24 
 
 Reste à essayer :
 
+- `Set-NtlikeWdsBoot.ps1` sur un vrai serveur (`Test-Wds.ps1`), et les programmes de Windows une fois enchaînés par iPXE ;
 - le script du DHCP de Windows, la création du disque et la machine Hyper-V, sur un vrai Windows ;
 - un vrai WinPE (l'essai emploie un chargeur factice, non signé) et un vrai ordinateur, dont l'UEFI ARM64 et 32 bits ;
 - un disque GPT avec ses partitions EFI et de récupération : l'essai emploie un disque MBR d'une partition NTFS ;

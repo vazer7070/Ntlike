@@ -103,6 +103,7 @@ public partial class DocumentationTests
         [typeof(DriverPackGetJson)] = "drivers packs get",
         [typeof(UpdateJson)] = "updates list",
         [typeof(WdsStatusJson)] = "wds status",
+        [typeof(WdsBootProgramJson)] = "wds status",
         [typeof(WdsInstallImageJson)] = "wds status",
         [typeof(WdsBootImageJson)] = "wds status",
     };
