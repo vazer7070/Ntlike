@@ -253,6 +253,10 @@ try {
             $failed = @($steps | Where-Object { $_.status -eq 'Failed' -and "$($_.name) $($_.message)" -notmatch 'domaine|réseau|Internet' })
             if ($failed) { ($failed | ForEach-Object { "$($_.name) : $($_.message)" }) -join ' ; ' } else { $true }
         }
+        Confirm-That 'Rapport du poste écrit sans réseau' {
+            $text = Invoke-Guest { $file = 'C:\Windows\Logs\NTLike\Report.json'; if (Test-Path $file) { [IO.File]::ReadAllText($file) } }
+            if ($text -and ("$text" | ConvertFrom-Json).verdict -in 'right', 'review', 'failed') { $true } else { 'absent' }
+        }
         exit [Math]::Min(1, (Save-Checks $ReportDirectory $part))
     }
 
@@ -509,6 +513,38 @@ try {
     Confirm-That 'Redémarrages de la première session (1 demandé)' { if ($results['FirstLogon'].restarts -ge 1) { $true } else { "$($results['FirstLogon'].restarts)" } } $results['FirstLogon'].restarts
     Confirm-Equal 'Argument secret reçu en entier' $env:NTLIKE_ESSAI_MOTDEPASSE.Length (& $witness 'secret.txt')
     Confirm-Equal 'Fichiers .reg importés (64 bits|32 bits)' 'valeur é|32' $facts.RegistreImporte
+    # Rapport du poste : refait après la première session, contre ce que l'essai a constaté.
+    $script:computerReport = $null
+    Confirm-That 'Rapport du poste : conforme' {
+        $reportLimit = (Get-Date).AddMinutes(20)
+        do {
+            $text = Invoke-Guest { $file = 'C:\Windows\Logs\NTLike\Report.json'; if (Test-Path $file) { [IO.File]::ReadAllText($file) } }
+            if ($text) {
+                [IO.File]::WriteAllText((Join-Path $ReportDirectory "rapport-$part.json"), "$text", (New-Object System.Text.UTF8Encoding $false))
+                $script:computerReport = "$text" | ConvertFrom-Json
+                if ($script:computerReport.verdict -eq 'right') { return $true }
+                if (-not @($script:computerReport.waiting).Count) { break }
+            }
+            Start-Sleep -Seconds 30
+        } while ((Get-Date) -lt $reportLimit)
+        if (-not $script:computerReport) { return 'absent' }
+        "$($script:computerReport.verdict) : $((@($script:computerReport.reasons) + @($script:computerReport.waiting)) -join ' ; ')"
+    }
+    if ($script:computerReport) {
+        Confirm-Equal 'Rapport du poste : nom' (Invoke-Guest { $env:COMPUTERNAME }) $script:computerReport.name.current
+        Confirm-Equal 'Rapport du poste : image' (Invoke-Guest { (Get-ItemProperty 'HKLM:\SOFTWARE\NTLike\Build' -ErrorAction SilentlyContinue).Id }) $script:computerReport.image.id
+        foreach ($phase in 'PostSetup', 'FirstLogon') { Confirm-That "Rapport du poste : phase $phase" { $phase -in @($script:computerReport.phases | ForEach-Object name) } }
+        Confirm-That 'Rapport du poste : aucun mot de passe' {
+            $written = [IO.File]::ReadAllText((Join-Path $ReportDirectory "rapport-$part.json"))
+            $known = @($env:NTLIKE_ESSAI_MOTDEPASSE, $env:NTLIKE_ESSAI_MOTDEPASSE_DOMAINE | Where-Object { $_ })
+            if ($known | Where-Object { $written.Contains($_) }) { 'mot de passe trouvé' } else { $true }
+        }
+        Confirm-That 'Rapport du poste : logiciels' {
+            $expected = @($options.postSetup.software | Where-Object { $_.enabled -ne $false } | ForEach-Object name)
+            $absent = @($expected | Where-Object { $_ -notin @($script:computerReport.software | ForEach-Object name) })
+            if ($absent) { "absents : $($absent -join ' ; ')" } else { $true }
+        }
+    }
     # Mot de passe de la dernière ouverture automatique : effacé par la tâche de report, dans les minutes qui la suivent.
     Confirm-That "Mot de passe de l'ouverture automatique effacé" {
         $passwordLimit = (Get-Date).AddMinutes(15)

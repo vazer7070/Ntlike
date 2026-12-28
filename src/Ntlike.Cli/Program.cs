@@ -286,6 +286,24 @@ public static class Program
                     .WithDescription("Supprime des hôtes.")
                     .WithExample("fog", "hosts", "delete", "PC-001", "--preset", "poste.ntlike.json", "--yes");
             });
+            fog.AddBranch("report", report =>
+            {
+                report.SetDescription("Rapports des ordinateurs déployés.");
+                report.AddCommand<FogReportListCommand>("list")
+                    .WithDescription("Liste les ordinateurs déployés et leur verdict ; code de sortie 10 si l'un n'est pas conforme.")
+                    .WithExample("fog", "report", "list", "--preset", "poste.ntlike.json", "--problems")
+                    .WithExample("fog", "report", "list", "--folder", @"\\serveur\rapports", "--json");
+                report.AddCommand<FogReportShowCommand>("show")
+                    .WithDescription("Affiche le rapport d'un ordinateur.")
+                    .WithExample("fog", "report", "show", "PC-001", "--preset", "poste.ntlike.json");
+                report.AddCommand<FogReportExportCommand>("export")
+                    .WithDescription("Écrit les rapports dans un fichier CSV, HTML ou JSON.")
+                    .WithExample("fog", "report", "export", "ordinateurs.csv", "--preset", "poste.ntlike.json")
+                    .WithExample("fog", "report", "export", "PC-001.html", "--computer", "PC-001", "--folder", @"\\serveur\rapports");
+                report.AddCommand<FogReportRequestCommand>("request")
+                    .WithDescription("Demande un nouveau rapport par le client FOG.")
+                    .WithExample("fog", "report", "request", "PC-001", "--preset", "poste.ntlike.json");
+            });
             fog.AddBranch("task", task =>
             {
                 task.SetDescription("Tâches du serveur FOG.");

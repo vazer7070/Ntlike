@@ -175,7 +175,7 @@ public class PostSetupPlannerTests
         Assert.Equal(
             [
                 Scripts + @"\Custom", Scripts + @"\Secrets", Scripts + @"\LogonSecrets", Scripts + @"\UserHooks",
-                Mount + @"\Windows\Setup\NTLike\State", Mount + @"\ProgramData\NTLike\State",
+                Mount + @"\Windows\Setup\NTLike\State", Mount + @"\ProgramData\NTLike\State", Mount + @"\Windows\Setup\NTLike\Report",
             ],
             deleted);
         Assert.True(scripts.Actions.FindIndex(a => a is WriteTextFileAction) > scripts.Actions.FindLastIndex(a => a is DeletePathAction));

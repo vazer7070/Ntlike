@@ -40,7 +40,8 @@ public static class PresetSummary
                 fog is { Enabled: true, Registration.Enabled: true } ? "inscription automatique" : null,
                 fog is { Enabled: true, Registration: { Enabled: true, Plugin.Enabled: true } } ? "extension d'inscription" : null,
                 fog is { Enabled: true, ModelDrivers.Enabled: true } ? "pilotes par modèle" : null,
-                fog is { Enabled: true, Capture.Enabled: true } ? FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "image FOG" : "capture automatique" : null);
+                fog is { Enabled: true, Capture.Enabled: true } ? FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "image FOG" : "capture automatique" : null,
+                preset is { System: PresetSystem.Linux, PostSetup.Report: { Enabled: true, SendToFog: true }, Deployment.Fog.Enabled: true } ? "rapport de chaque ordinateur" : null);
         }
 
         if (preset.System == PresetSystem.Linux)
@@ -158,7 +159,7 @@ public static class PresetSummary
         }
 
         Add(IssuePages.Domain, DescribeDomain(preset.Domain));
-        Add(IssuePages.PostSetup, Count(preset.PostSetup.Scripts.Count(s => s is { Enabled: true }), "script exécuté sur le poste", "scripts exécutés sur le poste"));
+        Add(IssuePages.PostSetup, Count(preset.PostSetup.Scripts.Count(s => s is { Enabled: true }), "script exécuté sur le poste", "scripts exécutés sur le poste"), preset.PostSetup.Report.Enabled ? "rapport de chaque ordinateur" : null);
 
         Add(IssuePages.Commands, Count(preset.Commands.Count(c => c is { Enabled: true }), "commande", "commandes"));
 

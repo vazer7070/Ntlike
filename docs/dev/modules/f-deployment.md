@@ -311,6 +311,41 @@ dans `snapinfile`) :
 | `os` | `windows` |
 | `returnCodes` | Une ligne par code : `0=success`, `1618=retry`, `3010=reboot` ; tout autre code est un échec |
 
+### 3.5 bis Rapports des ordinateurs (`Deployment/Reports`)
+
+`PostSetup.Report`. `ComputerReport` est le format commun (JSON, `format` = 1, `kind` = `ntlike-computer`), écrit sur l'ordinateur et relu ici.
+
+| Élément | Rôle |
+|---|---|
+| `ComputerReportScript` | `Setup\NTLike\Report\Report.ps1` : écrit `Report.json`, le dépose dans le dossier, gère la tâche `\NTLike\Report`. |
+| `FogReportSnapin` | Paquet « NTLike - Rapport - *preset* ». Windows : lance le script de l'image, sinon celui du paquet. Linux : `report.sh` (`LinuxReportScript`). Publié même sans `UploadSnapins`. |
+| `FogReportSource` | Lit les rapports dans FOG et demande de nouveaux (`RequestAsync`). |
+| `FolderReports` | Lit un dossier. |
+| `ComputerReportReview` | Écarts avec le preset et l'hôte de FOG ; un ordinateur conforme passe « à vérifier », jamais l'inverse. |
+| `ComputerReportText`, `ComputerReportExport` | Textes, CSV et HTML. |
+| `ImageReports` | Rapport de la construction, par l'identifiant de `BuildIdentity`. |
+
+Déclenchements de `Report.ps1` : `Register` (début de la phase système : la tâche existe même si la phase est coupée), `PostSetup` (sa fin), `Task`
+(démarrage, session, puis tous les quarts d'heure ; la tâche se retire quand plus rien n'attend, ou après 31 jours), `Snapin`, `Request` (par défaut)
+et `Prepare` (avant sysprep : les clones ne prennent pas les étapes de la machine de référence pour les leurs).
+
+Le rapport dans FOG 1.8.1 :
+
+- l'agent garde les 4096 derniers octets de la sortie du snapin, que FOG range dans `snapinTasks.stReturnDetails` (`details` dans l'API). Le script
+  écrit une ligne lisible, puis `NTLIKE-RAPPORT:1:<JSON compressé, Base64>:FIN`, 3600 caractères au plus : ce qui dépasse part dans l'ordre journal,
+  messages, logiciels installés, phases (`cut` dit jusqu'où) ;
+- le client historique n'envoie que le code de sortie : le script poste lui-même `exitdesc` à `service/snapins.checkin.php` avec les variables
+  `FOG_URL`, `FOG_SNAPIN_TASK_ID` et `FOG_MAC_ADDRESSES` que ce client lui donne ;
+- code 1618 (75 sous Linux) = `retry` : le premier démarrage n'est pas fini, FOG garde la sortie et relance ;
+- un snapin ne part pas tant que la tâche de déploiement est active ;
+- la liste des hôtes ne donne ni `useAD`, ni `ADDomain`, ni `ADOU` : ils sont lus hôte par hôte, seulement si l'image n'attendait pas de domaine.
+
+Les faits que l'agent envoie seul (`inventory`, `hostdirectory`) complètent un ordinateur sans rapport : modèle, série, domaine. Ils ne disent ni les
+logiciels du preset, ni les pilotes manquants, ni les erreurs : un snapin ou un dossier est nécessaire.
+
+« Sans rapport » : `host.deployed` est après la dernière sortie lue (dates du serveur, l'horloge de l'ordinateur n'y entre pas), et l'hôte a l'image
+du preset, le snapin du rapport, ou l'a déjà exécuté.
+
 ### 3.6 Publication (`Fog.Publish`)
 
 `FogPublishPlanner.Publish` ajoute l'étape `fog-publish` : une `FogPublishAction` (`HostedAction`, commande `fog publish`) dont les

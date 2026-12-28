@@ -205,9 +205,7 @@ public sealed partial class FogPublisher : IDisposable
             }
 
             var refused = new List<(string Name, string Reason)>();
-            var packages = Fog.Publish.UploadSnapins
-                ? FogSnapinPackage.List(owner._inputs.CreateContext(Preset), owner._inputs.Expand, (name, issues) => refused.Add((name, Reason(issues))))
-                : [];
+            var packages = FogSnapinPackage.Published(owner._inputs.CreateContext(Preset), owner._inputs.Expand, (name, issues) => refused.Add((name, Reason(issues))));
             var managedGroups = Names(Fog.Publish.Groups);
             var otherGroups = Fog.Registration.Enabled
                 ? Names(Fog.Registration.Groups).Where(g => !managedGroups.Contains(g, StringComparer.OrdinalIgnoreCase)).ToList()

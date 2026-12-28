@@ -242,7 +242,7 @@ public class FogServerTests
     {
         using var host = new FogHost();
         var page = await host.ConnectAsync();
-        page.SelectedTab = 5;
+        page.SelectedTab = 6;
         await page.OnActivatedAsync();
         await FogHost.WaitAsync(() => page.Menu.Entries.Count == 1 && page.Menu.Operation.IsIdle);
         Assert.True(page.Menu.Entries[0].IsBuiltIn);
@@ -295,7 +295,7 @@ public class FogServerTests
         host.Site.AddHost("PC-01", "0a:1b:2c:00:00:01", "Latitude 5450");
         host.Site.AddHost("PC-02", "0a:1b:2c:00:00:02", "OptiPlex 7020");
         var page = await host.ConnectAsync();
-        page.SelectedTab = 7;
+        page.SelectedTab = 8;
         await page.OnActivatedAsync();
         await FogHost.WaitAsync(() => page.Drivers.HasKnownModels);
         Assert.Equal(["Latitude 5450", "OptiPlex 7020"], page.Drivers.KnownModels);

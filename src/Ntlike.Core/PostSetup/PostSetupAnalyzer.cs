@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
@@ -65,6 +66,7 @@ internal static partial class PostSetupAnalyzer
             CountedLogon = !unattend.Enabled ? false : string.IsNullOrWhiteSpace(unattend.CustomAnswerFile) ? unattend.AutoLogon.Enabled : null,
             WingetUseClientModule = options.WingetUseClientModule,
             ChocolateyBootstrapUrl = (options.ChocolateyBootstrapUrl ?? string.Empty).Trim(),
+            Report = ComputerReportScript.IsRequested(context.Preset) ? ComputerReportScript.Generate(context.Preset) : null,
             HasCandidates = hasCandidates,
         };
 

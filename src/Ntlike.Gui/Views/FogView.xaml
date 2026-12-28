@@ -65,6 +65,9 @@
       <TabItem Header="Tâches">
         <ContentControl Content="{Binding Tasks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
+      <TabItem Header="Rapports">
+        <ContentControl Content="{Binding Reports}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
       <TabItem Header="Inscription">
         <ContentControl Content="{Binding Registration}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>

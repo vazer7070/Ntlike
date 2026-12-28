@@ -1,0 +1,106 @@
+<UserControl x:Class="Ntlike.Gui.Views.Deploy.FogReportsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid>
+    <DockPanel Visibility="{Binding IsListVisible, Converter={StaticResource BoolToVisibility}}">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Content="Actualiser" Command="{Binding RefreshCommand}" Margin="8,0,0,0" />
+          <Button Content="Exporter…" Command="{Binding ExportCommand}" ToolTip="Ordinateurs affichés, en page web ou en CSV" Margin="8,0,0,0" />
+        </StackPanel>
+        <ComboBox DockPanel.Dock="Left" ItemsSource="{Binding Origins}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Origin}" Width="100"
+                  AutomationProperties.Name="Origine des rapports" Margin="0,0,8,0" />
+        <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Nom, modèle, image, domaine, raison" AutomationProperties.Name="Rechercher un ordinateur" />
+      </DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisibility}}">
+        <Button DockPanel.Dock="Right" Content="Parcourir…" Command="{Binding BrowseFolderCommand}" Margin="8,0,0,0" />
+        <TextBox Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="\\serveur\rapports" AutomationProperties.Name="Dossier des rapports">
+          <TextBox.InputBindings>
+            <KeyBinding Key="Return" Command="{Binding RefreshCommand}" />
+          </TextBox.InputBindings>
+        </TextBox>
+      </DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+        <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Visibility="{Binding IsLoaded, Converter={StaticResource BoolToVisibility}}" />
+        <CheckBox Content="À vérifier seulement" IsChecked="{Binding OnlyProblems}" HorizontalAlignment="Left" />
+      </DockPanel>
+      <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+        <WrapPanel DockPanel.Dock="Right">
+          <Button Content="Détails" Command="{Binding OpenCommand}" Margin="8,0,0,0" />
+          <Button Content="Demander un rapport" Command="{Binding AskCommand}" ToolTip="Fait par le client FOG à son prochain passage" Margin="8,0,0,0"
+                  Visibility="{Binding CanAsk, Converter={StaticResource BoolToVisibility}}" />
+        </WrapPanel>
+        <TextBlock Text="{Binding TargetText}" ToolTip="{Binding Selected.Reasons}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
+      <ContentControl DockPanel.Dock="Bottom" Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
+      <Grid>
+        <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True" AutomationProperties.Name="Rapports">
+          <DataGrid.InputBindings>
+            <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenCommand}" />
+            <KeyBinding Key="Return" Command="{Binding OpenCommand}" />
+          </DataGrid.InputBindings>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Width="34" CanUserResize="False">
+              <DataGridTemplateColumn.HeaderTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding DataContext.AllChecked, RelativeSource={RelativeSource AncestorType=DataGrid}}" Style="{StaticResource CellCheckBox}"
+                            AutomationProperties.Name="Tout cocher" />
+                </DataTemplate>
+              </DataGridTemplateColumn.HeaderTemplate>
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CellCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Verdict" Width="90" SortMemberPath="Verdict">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding VerdictText}" ToolTip="{Binding Reasons}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Verdict}" Value="Right">
+                            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding Verdict}" Value="Failed">
+                            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="110" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Modèle" Binding="{Binding Model}" Width="8*" MinWidth="40" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Image" Binding="{Binding Image}" Width="7*" MinWidth="40" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Domaine" Binding="{Binding Domain}" Width="9.5*" MinWidth="40" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Pilotes" Binding="{Binding Drivers}" Width="90" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Logiciels" Binding="{Binding Software}" Width="72" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Rapport" Binding="{Binding When}" SortMemberPath="Written" Width="100" ElementStyle="{StaticResource CellText}" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock Text="Aucun rapport" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12" />
+          <CheckBox Content="Rapport de chaque ordinateur" IsChecked="{Binding IsRequested}" HorizontalAlignment="Center" />
+        </StackPanel>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsOffline, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock Text="{Binding Connection.StateText}" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12" />
+          <Button Content="Connecter" Command="{Binding Connection.ConnectCommand}" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Grid>
+    </DockPanel>
+    <ContentControl Content="{Binding Panel}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Visibility="{Binding Panel, Converter={StaticResource NullToVisibility}}" />
+  </Grid>
+</UserControl>

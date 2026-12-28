@@ -47,6 +47,15 @@
                       ToolTip="Méthode officielle sous le compte SYSTEM ; le module est téléchargé depuis PowerShell Gallery" />
             <post:TextFieldView DataContext="{Binding LogDirectory}" />
             <post:TextFieldView DataContext="{Binding ChocolateyUrl}" />
+            <CheckBox Content="Rapport de chaque ordinateur" Margin="0,14,0,4" IsChecked="{Binding Reports}"
+                      ToolTip="Nom, domaine, pilotes, logiciels et erreurs, à la fin du premier démarrage ; aucun secret" />
+            <StackPanel Margin="24,0,0,0" Visibility="{Binding Reports, Converter={StaticResource BoolToVisibility}}">
+              <CheckBox Content="Envoyer à FOG" Margin="0,4" IsChecked="{Binding ReportToFog}" ToolTip="Par un snapin publié avec l'image" />
+              <post:FieldIssueLine DataContext="{Binding ReportFogIssue}" />
+              <CheckBox Content="À chaque démarrage" Margin="0,4" IsChecked="{Binding ReportEveryStartup}" />
+              <post:TextFieldView DataContext="{Binding ReportFolder}" />
+              <post:TextFieldView DataContext="{Binding ReportIgnoredDevices}" />
+            </StackPanel>
           </StackPanel>
         </Grid>
       </ScrollViewer>

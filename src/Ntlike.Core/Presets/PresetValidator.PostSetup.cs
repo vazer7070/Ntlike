@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Unattend;
@@ -66,6 +67,45 @@ public static partial class PresetValidator
                     "postSetup.logDirectory",
                     "Journaux : chemin local sans accent attendu, le dossier par défaut sera utilisé.",
                     $"Refusé : {Show(ps.LogDirectory)}. Attendu : un chemin absolu, sans « & | < > ^ \" ! ». Par défaut : {PostSetupPaths.DefaultLogDirectory}.");
+            }
+
+            CheckComputerReport(ps.Report);
+        }
+
+        private void CheckComputerReport(ComputerReportOptions report)
+        {
+            if (!report.Enabled)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(report.Folder))
+            {
+                if (P.System == PresetSystem.Linux)
+                {
+                    Info("NTL-RAP-105", "postSetup.report.folder", "Dossier des rapports : sans effet sur une image Linux.", "Les ordinateurs Linux rendent leur rapport par FOG.");
+                }
+                else if (ComputerReportScript.NormalizeFolder(report.Folder) is null)
+                {
+                    Report(IssueSeverity.Warning, "NTL-RAP-101", "postSetup.report.folder", "Dossier des rapports : chemin réseau attendu, il sera ignoré.", $"Refusé : {Show(report.Folder)}. Attendu : \\\\serveur\\partage\\dossier.");
+                }
+                else if (P.Domain.Mode is DomainJoinMode.None or DomainJoinMode.Workgroup && P.Deployment.Fog is not { Enabled: true, Publish.ActiveDirectoryDefaults: true })
+                {
+                    Report(IssueSeverity.Warning, "NTL-RAP-102", "postSetup.report.folder", "Dossier des rapports : sans domaine, le partage doit accepter les anonymes.", "Le rapport est déposé avec le compte de l'ordinateur, que seul un membre du domaine peut reconnaître.");
+                }
+            }
+
+            if (report.SendToFog && P.Deployment.Fog is { Enabled: true } fog)
+            {
+                if (!fog.GenerateSnapins && !fog.Publish.Enabled)
+                {
+                    Report(IssueSeverity.Warning, "NTL-RAP-103", "postSetup.report.sendToFog", "Rapports vers FOG : leur snapin n'est ni produit ni publié.", "Demandez les snapins ou la publication sur le serveur dans l'intégration FOG.");
+                }
+
+                if (!fog.InstallClient)
+                {
+                    Report(IssueSeverity.Info, "NTL-RAP-104", "postSetup.report.sendToFog", "Rapports vers FOG : le client FOG n'est pas dans l'image.", "C'est lui qui lance le snapin du rapport.");
+                }
             }
         }
 

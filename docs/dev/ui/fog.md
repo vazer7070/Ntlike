@@ -21,6 +21,9 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 - **Extension d'inscription** : publiée par l'accès SSH de **Pilotes**. L'aperçu de la publication ouvre donc une session SSH.
 - **Disque d'un poste** : la colonne applique la règle du preset, ou ce que l'hôte a déjà, à l'inventaire de FOG. Celui-ci ne garde qu'un disque par
   poste, sans sa taille : le modèle est montré, et l'infobulle dit ce qui se passe s'il y en a plusieurs. « À demander » seulement quand FOS posera la question.
+- **Rapports** (`FogReportsViewModel`) : lus dans FOG ou dans un dossier, à l'ouverture de l'onglet puis à la demande. Ceux qui demandent une action
+  viennent en premier. Le détail s'ouvre à la place de la liste ; « Rapport de l'image » n'est là que si la construction est dans cet espace de travail.
+  Sans adresse de FOG, le dossier du preset est choisi d'office.
 - **Tâches** : relues seulement quand la section est affichée ; la ligne garde sa case et sa sélection.
 - **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section
   nomme le poste en cause et la question indique l'image envoyée.
@@ -32,7 +35,7 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 
 - `FakeFogSite` est un serveur FOG 1.8 en mémoire derrière le vrai client ; `FakePxeNetwork` répond au DHCP, au TFTP et aux noms.
 - `FogPresetEditingTests` et `PxeViewModelTests` échouent si une propriété de `deployment.fog` ou `deployment.pxe` ne se modifie dans aucune page.
-- Scénarios d'affichage : `fog`, `fog-poste`, `fog-lot`, `fog-import`, `fog-tache`, `fog-identite`, `fog-erreur`, `pxe`.
+- Scénarios d'affichage : `fog`, `fog-poste`, `fog-lot`, `fog-import`, `fog-tache`, `fog-identite`, `fog-rapports`, `fog-rapport`, `fog-erreur`, `pxe`.
 
 ## Limites
 

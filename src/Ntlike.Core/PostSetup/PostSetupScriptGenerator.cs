@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -75,6 +76,11 @@ internal static partial class PostSetupScriptGenerator
             files.Add(Script(PostSetupPaths.UserFirstLogonScriptName, UserFirstLogonScript(model), "Première ouverture de session de chaque utilisateur (Active Setup)"));
         }
 
+        if (model.Report is { } report)
+        {
+            files.Add(new PostSetupGeneratedFile(PayloadConventions.InImage(ComputerReportScript.RelativePath), report, TextFileEncoding.Utf8Bom, Sensitive: false, "Rapport de l'ordinateur (SYSTEM)"));
+        }
+
         foreach (var script in model.Scripts.Where(s => s.Content is not null))
         {
             files.Add(new PostSetupGeneratedFile(
@@ -136,6 +142,7 @@ internal static partial class PostSetupScriptGenerator
         AppendSoftwareTable(sb, software);
         AppendScriptTable(sb, scripts);
         AppendLibrary(sb);
+        AppendReportCall(sb, model);
 
         sb.Append("# ----- Exécution -----").Append(NewLine);
         sb.Append("$script:NtlikeExitCode = 3").Append(NewLine);
@@ -159,6 +166,12 @@ internal static partial class PostSetupScriptGenerator
         sb.Append(Indent).Append(ArmResume).Append(NewLine);
         sb.Append(Indent).Append("if ($script:NtlikeResumeArmed) { Unregister-NtlikeLaunch -KeepTask:($script:NtlikeLaunch -eq 'BeforeOobe') }").Append(NewLine);
         sb.Append(Indent).Append(KeepAutoLogon).Append(NewLine).Append(NewLine);
+        if (model.Report is not null)
+        {
+            AppendComment(sb, "La tâche du rapport existe dès maintenant : une phase coupée se verra aussi");
+            sb.Append(Indent).Append("if (-not $Resume) { Invoke-NtlikeReport -Trigger 'Register' }").Append(NewLine).Append(NewLine);
+        }
+
         if (PostSetupTriggers.For(model.Launch).HasFlag(PostSetupLaunchers.SetupComplete))
         {
             AppendComment(sb, "0. SetupComplete.cmd d'origine de l'image");
@@ -230,6 +243,12 @@ internal static partial class PostSetupScriptGenerator
         AppendComment(sb, "Un redémarrage intermédiaire garde les secrets des étapes restantes");
         sb.Append(Indent).Append("if ($owner -and (-not $script:NtlikeRestartPending)) { Remove-NtlikeSecrets }").Append(NewLine);
         sb.Append(Indent).Append("Exit-NtlikeMutex -Mutex $mutex").Append(NewLine);
+        if (model.Report is not null)
+        {
+            AppendComment(sb, "Même après un échec ; le redémarrage final attend trente secondes");
+            sb.Append(Indent).Append("if ($owner -and (-not $script:NtlikeRestartPending)) { Invoke-NtlikeReport -Trigger 'PostSetup' }").Append(NewLine);
+        }
+
         sb.Append('}').Append(NewLine).Append(NewLine);
         sb.Append("exit $script:NtlikeExitCode").Append(NewLine);
         return sb.ToString();
@@ -245,6 +264,7 @@ internal static partial class PostSetupScriptGenerator
         AppendSoftwareTable(sb, software);
         AppendScriptTable(sb, scripts);
         AppendLibrary(sb);
+        AppendReportCall(sb, model);
 
         sb.Append("# ----- Exécution -----").Append(NewLine);
         sb.Append("$script:NtlikeExitCode = 3").Append(NewLine);
@@ -314,6 +334,7 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("finally {").Append(NewLine);
         sb.Append(Indent).Append("Exit-NtlikeMutex -Mutex $mutex").Append(NewLine);
         sb.Append(Indent).Append("if ($script:NtlikeFirstLogonDone) { Start-NtlikeDeferredTask }").Append(NewLine);
+        AppendReportStart(sb, model);
         sb.Append('}').Append(NewLine).Append(NewLine);
         sb.Append("exit $script:NtlikeExitCode").Append(NewLine);
         return sb.ToString();
@@ -385,6 +406,7 @@ internal static partial class PostSetupScriptGenerator
         AppendSoftwareTable(sb, software);
         sb.Append("$script:NtlikeDeferredOrder = ").Append(PowerShellLiteral.StringArray(software.Select(s => s.Key))).Append(NewLine).Append(NewLine);
         AppendLibrary(sb);
+        AppendReportCall(sb, model);
 
         sb.Append("# ----- Exécution -----").Append(NewLine);
         sb.Append("$script:NtlikeExitCode = 3").Append(NewLine);
@@ -474,6 +496,7 @@ internal static partial class PostSetupScriptGenerator
         AppendFatalHandler(sb);
         sb.Append("finally {").Append(NewLine);
         sb.Append(Indent).Append("Exit-NtlikeMutex -Mutex $mutex").Append(NewLine);
+        AppendReportStart(sb, model);
         sb.Append('}').Append(NewLine).Append(NewLine);
         sb.Append("exit $script:NtlikeExitCode").Append(NewLine);
         return sb.ToString();
@@ -710,6 +733,23 @@ internal static partial class PostSetupScriptGenerator
 
     private static void AppendEntry(StringBuilder sb, string name, string value) =>
         sb.Append(Indent).Append(name).Append(" = ").Append(value).Append(NewLine);
+
+    private static void AppendReportStart(StringBuilder sb, PostSetupModel model)
+    {
+        if (model.Report is not null)
+        {
+            sb.Append(Indent).Append("Start-NtlikeReportTask").Append(NewLine);
+        }
+    }
+
+    /// <summary>Fonctions qui lancent le rapport de l'ordinateur ; sans rapport, les scripts restent les mêmes.</summary>
+    private static void AppendReportCall(StringBuilder sb, PostSetupModel model)
+    {
+        if (model.Report is not null)
+        {
+            sb.Append(ComputerReportScript.Call);
+        }
+    }
 
     private static void AppendLibrary(StringBuilder sb)
     {

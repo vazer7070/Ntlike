@@ -16,6 +16,7 @@ public static class FogClasses
     public const string HardwareModelRule = "hardwaremodelrule";
     public const string History = "history";
     public const string Host = "host";
+    public const string HostDirectory = "hostdirectory";
     public const string Image = "image";
     public const string ImageAssociation = "imageassociation";
     public const string Inventory = "inventory";
@@ -32,6 +33,7 @@ public static class FogClasses
     public const string Snapin = "snapin";
     public const string SnapinAssociation = "snapinassociation";
     public const string SnapinGroupAssociation = "snapingroupassociation";
+    public const string SnapinTask = "snapintask";
     public const string Software = "software";
     public const string StorageGroup = "storagegroup";
     public const string StorageNode = "storagenode";

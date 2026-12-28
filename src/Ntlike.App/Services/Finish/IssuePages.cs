@@ -104,6 +104,7 @@ public static class IssuePages
         ["UNATT"] = Unattend,
         ["DOM"] = Domain,
         ["POST"] = PostSetup,
+        ["RAP"] = PostSetup,
         ["ISO"] = Output,
         ["FOG"] = Fog,
         ["WDS"] = Wds,

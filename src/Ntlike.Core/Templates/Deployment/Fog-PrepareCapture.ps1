@@ -548,6 +548,15 @@ function Remove-NtlikeStaleAnswerFiles {
     }
 }
 
+function Reset-NtlikeComputerReport {
+    # Le rapport de cet ordinateur ne part pas dans l'image : chaque clone fera le sien, sans prendre les étapes d'ici pour les siennes.
+    $path = Join-Path $env:SystemRoot 'Setup\NTLike\Report\Report.ps1'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
+    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Trigger Prepare' -f $path) -Wait -PassThru -NoNewWindow
+    if ($process.ExitCode -eq 0) { Write-NtlikeStep 'Rapport de cet ordinateur retiré : chaque clone fera le sien.' }
+    else { Write-NtlikeStep 'Rapport de cet ordinateur non retiré : les clones pourraient le montrer.' -Level Warning }
+}
+
 function Assert-NtlikeBitLockerOff {
     $volume = $null
     try {
@@ -613,6 +622,7 @@ if ($SkipSysprep) {
     return
 }
 Remove-NtlikeStaleAnswerFiles
+Reset-NtlikeComputerReport
 Register-NtlikeCloneTask
 Write-NtlikeStep 'Lancement de sysprep : la machine s''arrêtera ; démarrez-la ensuite sur le réseau (PXE) pour la capture.'
 Invoke-NtlikeSysprep

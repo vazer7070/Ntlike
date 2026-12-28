@@ -195,6 +195,9 @@ internal sealed class PostSetupModel
 
     public string ChocolateyBootstrapUrl { get; init; } = string.Empty;
 
+    /// <summary>Script du rapport de l'ordinateur ; null = aucun rapport.</summary>
+    public string? Report { get; init; }
+
     /// <summary>
     /// Le fichier de réponses lance aussi FirstLogon.ps1 (commande FirstLogonCommands). La valeur RunOnce de la machine le lance
     /// toujours : Windows peut perdre les commandes du fichier de réponses.
@@ -225,7 +228,7 @@ internal sealed class PostSetupModel
     public bool NeedsUserFirstLogon => HasPhase(PostSetupPhase.EveryUserFirstLogon) || UserHooks.Count > 0;
 
     public bool NeedsPostSetup =>
-        HasPhase(PostSetupPhase.SetupComplete) || SystemHooks.Count > 0 || RebootWhenDone || CleanupAnswerFiles;
+        HasPhase(PostSetupPhase.SetupComplete) || SystemHooks.Count > 0 || RebootWhenDone || CleanupAnswerFiles || Report is not null;
 
     public bool NeedsDeferred => NeedsPostSetup && (CleanupAnswerFiles || WatchesLogonPassword || Software.Any(s => s.Deferrable));
 

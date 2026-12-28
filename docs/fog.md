@@ -258,6 +258,34 @@ fichiers. Le choix **Snapin FOG** de chaque logiciel décide :
 Un snapin s'exécute sous le compte SYSTEM, sans session ouverte, une fois par ordinateur. Ses arguments secrets sont lisibles par les
 administrateurs du serveur FOG.
 
+## Rapports
+
+**Post-installation**, **Options**, **Rapport de chaque ordinateur** : à la fin du premier démarrage, même après un échec, l'ordinateur note
+l'image reçue, son nom, son domaine, le client FOG, les pilotes manquants, chaque logiciel, les durées et les erreurs, avec un verdict : conforme,
+à vérifier ou échec. Le rapport ne contient aucun secret. Il est refait tant qu'une étape attend (jonction, nom, logiciel, redémarrage).
+
+| Destination | Ce qu'il faut |
+|---|---|
+| **Envoyer à FOG** | Le client FOG dans l'image et l'image publiée : NTLike ajoute le snapin « NTLike - Rapport - *preset* », à donner aux hôtes ou aux groupes comme les autres. FOG garde la fin de sa sortie, où tient un rapport court. |
+| **Dossier partagé** | Un partage où les ordinateurs du domaine écrivent. Un fichier complet par ordinateur ; s'il est injoignable, nouvel essai tous les quarts d'heure pendant un mois. |
+| Aucune | `C:\Windows\Logs\NTLike\Report.json` seulement. |
+
+Droits du dossier partagé, en plus de ceux de vos administrateurs : **Ordinateurs du domaine**, créer des fichiers et lister, sur ce dossier seulement ;
+**CREATEUR PROPRIETAIRE**, modifier, sur les fichiers seulement. Un ordinateur ne peut alors pas changer le rapport d'un autre.
+
+L'onglet **Rapports** lit FOG ou le dossier : une ligne par ordinateur, comparée au preset et à l'hôte de FOG. Double clic : tout le détail, et le
+rapport de la construction de son image si elle a été faite sur ce poste. Un ordinateur que FOG a déployé et qui n'a rien rendu depuis est « Sans
+rapport ». **Demander un rapport** relance le snapin. En ligne de commande : `ntlike fog report` ; code de sortie 10 si un ordinateur n'est pas
+conforme.
+
+Sur l'ordinateur, en administrateur, pour le refaire :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Windows\Setup\NTLike\Report\Report.ps1
+```
+
+Une image Linux rend le même rapport par FOG, sans dossier partagé ; les microprogrammes absents et les services en échec y sont notés.
+
 ## Client FOG
 
 **Client** installe l'agent dans l'image. Fournir le fichier téléchargé depuis le serveur FOG, ou son adresse : `.msi` pour Windows,
@@ -372,5 +400,6 @@ Serveur FOG 1.8.1 et machines virtuelles QEMU :
 | Extension d'inscription : deux postes inscrits après la publication, dock partagé, réinstallation, nom déjà pris | nom, image, groupe, domaine et disque donnés ; nom pris refusé. Inscriptions envoyées comme le fait FOS, sans machine ; extension installée sur place, pas par SSH |
 | Mise en accord des postes et renommage | hôtes corrigés et relus ; seconde vérification sans écart |
 | Pilotes par modèle | modèle reconnu, fichiers copiés |
+| Rapport d'un ordinateur par FOG | agent FOG sous Linux : inscrit, snapin relancé pendant le premier démarrage, rapport relu ; client historique : rapport du script Windows, lancé sous Linux avec des réponses simulées, reçu et relu |
 
 Le reste est dans [limites.md](limites.md#fog-et-démarrage-réseau).

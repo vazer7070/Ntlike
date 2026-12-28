@@ -290,6 +290,12 @@ internal static partial class PresetSummary
                 || DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain).Mode == DomainJoinMode.PostSetup || preset.Deployment.Fog is { Enabled: true, InstallClient: true },
             $"Lancement : {PostSetupTriggers.Label(options.Launch)}");
         yield return Statement(options.RebootWhenDone, "Redémarrage à la fin de la post-installation");
+        if (options.Report is { Enabled: true } report)
+        {
+            var targets = new[] { report.SendToFog && preset.Deployment.Fog.Enabled ? "FOG" : null, string.IsNullOrWhiteSpace(report.Folder) ? null : report.Folder.Trim() }.OfType<string>().ToList();
+            yield return Statement(true, $"Rapport de chaque ordinateur{(targets.Count == 0 ? string.Empty : " vers " + string.Join(" et ", targets))}{(report.EveryStartup ? ", refait à chaque démarrage" : string.Empty)}");
+            yield return List("Périphériques sans effet sur le verdict", report.IgnoredDevices);
+        }
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeBootImage(BootImageOptions options)
@@ -342,6 +348,7 @@ internal static partial class PresetSummary
         }
 
         yield return Statement(preset.System == PresetSystem.Linux && options.LinuxHostName, "Nom du poste donné par FOG au système Linux");
+        yield return Statement(preset is { System: PresetSystem.Linux, PostSetup.Report: { Enabled: true, SendToFog: true } }, "Rapport de chaque ordinateur vers FOG");
         yield return Statement(options.Capture.Enabled, FogDirectImagePlanner.Method(preset) == FogCaptureMethod.Direct ? "Image FOG faite et envoyée à la fin de la construction" : "Capture automatique par une machine virtuelle");
         yield return Statement(options.Registration.Enabled, $"Inscription des postes inconnus : {options.Registration.NameMask}{(options.Registration.DeployImmediately ? ", déploiement immédiat" : string.Empty)}");
         if (options.Registration is { Enabled: true, Plugin: { Enabled: true } plugin })
