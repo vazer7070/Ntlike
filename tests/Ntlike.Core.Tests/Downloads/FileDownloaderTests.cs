@@ -343,6 +343,8 @@ public sealed class FileDownloaderTests : IAsyncLifetime
     [InlineData(206, "bytes 0-2/4", true)]
     [InlineData(206, "bytes 0-4/*", true)]
     [InlineData(200, "bytes 0-3/8", false)]
+    [InlineData(200, "bytes 4-7/8", false)]
+    [InlineData(200, "bytes 4-7/*", false)]
     public async Task Inconsistent_range_is_rejected_before_publication(int status, string range, bool hideLength)
     {
         using var http = new HttpClient(new RangeHandler(_ => Reply(status, range, "abcd", hideLength)));
@@ -403,6 +405,25 @@ public sealed class FileDownloaderTests : IAsyncLifetime
         await new FileDownloader(http, Options()).DownloadAsync(request);
 
         Assert.Equal(_content, await File.ReadAllBytesAsync(Destination));
+    }
+
+    [Theory]
+    [InlineData("bytes 0-3/4")]
+    [InlineData("bytes 0-3/*")]
+    [InlineData("bytes */4")]
+    [InlineData("illisible")]
+    public async Task A_whole_file_is_accepted_whatever_header_repeats_its_range(string range)
+    {
+        using var http = new HttpClient(new RangeHandler(_ =>
+        {
+            var response = Reply(200, null, "abcd");
+            response.Content.Headers.TryAddWithoutValidation("Content-Range", range);
+            return response;
+        }));
+
+        await new FileDownloader(http, Options()).DownloadAsync(Request() with { Size = null, Sha256 = null, AllowInsecure = true });
+
+        Assert.Equal("abcd", await File.ReadAllTextAsync(Destination));
     }
 
     /// <summary>Réponses inutilisables à une demande de reprise ; le fichier entier, lui, est bien servi.</summary>

@@ -103,7 +103,8 @@ internal sealed class HttpOrigin(HttpClient client, Uri address, TimeProvider ti
                 };
 
             case HttpStatusCode.OK:
-                if (response.Content.Headers.Contains("Content-Range"))
+                // L'en-tête n'a pas de sens ici ; il ne compte que s'il annonce une partie du fichier.
+                if (response.Content.Headers.ContentRange is { From: { } first, To: { } last } given && (first != 0 || (given.Length is { } size && last != size - 1)))
                 {
                     throw Unusable("Le serveur présente une partie du fichier comme un fichier complet.");
                 }
