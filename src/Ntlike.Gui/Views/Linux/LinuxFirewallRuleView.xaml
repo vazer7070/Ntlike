@@ -14,8 +14,21 @@
   </UserControl.Resources>
   <StackPanel>
     <post:FieldIssueLine DataContext="{Binding ItemIssue}" />
-    <TextBlock Text="Action" Style="{StaticResource LabelText}" />
-    <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Actions}" SelectedValue="{Binding Block}" AutomationProperties.Name="Action" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <TextBlock Text="Sens" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Directions}" SelectedValue="{Binding Direction}" AutomationProperties.Name="Sens" />
+      </StackPanel>
+      <StackPanel Grid.Column="2">
+        <TextBlock Text="Action" Style="{StaticResource LabelText}" />
+        <ComboBox Style="{StaticResource ChoiceBox}" ItemsSource="{Binding Actions}" SelectedValue="{Binding Block}" AutomationProperties.Name="Action" />
+      </StackPanel>
+    </Grid>
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
@@ -30,6 +43,14 @@
         <post:FieldIssueLine DataContext="{Binding ProtocolIssue.Issue}" />
       </StackPanel>
     </Grid>
-    <post:TextFieldView DataContext="{Binding Source}" />
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <post:TextFieldView DataContext="{Binding Source}" />
+      <post:TextFieldView Grid.Column="2" DataContext="{Binding Destination}" />
+    </Grid>
   </StackPanel>
 </UserControl>

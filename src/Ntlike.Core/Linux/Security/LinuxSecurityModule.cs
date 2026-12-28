@@ -181,18 +181,24 @@ public sealed partial class LinuxSecurityModule : LinuxModule
     private static LinuxStep Firewall(LinuxFirewallOptions firewall)
     {
         var enabled = firewall.Enabled switch { true => "1", false => "0", _ => string.Empty };
-        var body = new StringBuilder($"ntl_firewall_begin {LinuxShell.Quote(enabled)} {(firewall.BlockIncoming ? 1 : 0)}\n");
+        var body = new StringBuilder($"ntl_firewall_begin {LinuxShell.Quote(enabled)} {(firewall.BlockIncoming ? 1 : 0)}{(firewall is { Enabled: true, BlockOutgoing: true } ? " 1" : string.Empty)}\n");
 
         // Les refus d'abord : ufw et nftables appliquent la première règle qui convient, firewalld les refus avant tout.
         var rules = firewall.Rules.OrderByDescending(r => r.Block).ToList();
         foreach (var rule in rules)
         {
-            body.Append("ntl_firewall_rule ").AppendJoin(' ', new[] { rule.Port.Trim(), rule.Protocol?.Trim().ToLowerInvariant(), rule.Source?.Trim(), rule.Block ? "1" : "0" }.Select(LinuxShell.Quote)).Append('\n');
+            List<string?> arguments = [rule.Port.Trim(), rule.Protocol?.Trim().ToLowerInvariant(), rule.Source?.Trim(), rule.Block ? "1" : "0"];
+            if (rule.Direction == LinuxFirewallDirection.Outgoing || !string.IsNullOrWhiteSpace(rule.Destination))
+            {
+                arguments.AddRange([rule.Direction == LinuxFirewallDirection.Outgoing ? "1" : string.Empty, rule.Destination?.Trim()]);
+            }
+
+            body.Append("ntl_firewall_rule ").AppendJoin(' ', arguments.Select(LinuxShell.Quote)).Append('\n');
         }
 
         IEnumerable<string> state = firewall.Enabled switch
         {
-            true => [firewall.BlockIncoming ? "actif, refuse ce qui arrive sans règle" : "actif"],
+            true => [string.Join(", ", ["actif", .. firewall.BlockIncoming ? ["refuse ce qui arrive sans règle"] : Array.Empty<string>(), .. firewall.BlockOutgoing ? ["refuse ce qui sort sans règle"] : Array.Empty<string>()])],
             false => ["arrêté"],
             _ => [],
         };
@@ -202,12 +208,35 @@ public sealed partial class LinuxSecurityModule : LinuxModule
             Title = "Pare-feu",
             Stage = LinuxStage.Network,
             Body = body.Append("ntl_firewall_end").ToString(),
-            Lines = [.. state, .. rules.Select(Describe)],
+            Lines = [.. state, .. rules.Select(DescribeRule)],
         };
     }
 
-    private static string Describe(LinuxFirewallRule rule) =>
-        $"{(rule.Block ? "refuse" : "autorise")} {rule.Port}{(string.IsNullOrWhiteSpace(rule.Protocol) ? string.Empty : "/" + rule.Protocol.Trim())}{(string.IsNullOrWhiteSpace(rule.Source) ? string.Empty : " depuis " + rule.Source.Trim())}";
+    /// <summary>Règle en quelques mots : <c>refuse en sortie 25/tcp vers 192.168.1.0/24</c>.</summary>
+    public static string DescribeRule(LinuxFirewallRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        var protocol = rule.Protocol?.Trim();
+        var port = rule.Port.Trim();
+        var words = new List<string> { rule.Block ? "refuse" : "autorise" };
+        if (rule.Direction == LinuxFirewallDirection.Outgoing)
+        {
+            words.Add("en sortie");
+        }
+
+        words.Add(port.Length == 0 ? string.IsNullOrEmpty(protocol) ? "tout" : protocol : string.IsNullOrEmpty(protocol) ? port : port + "/" + protocol);
+        if (!string.IsNullOrWhiteSpace(rule.Source))
+        {
+            words.Add("depuis " + rule.Source.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.Destination))
+        {
+            words.Add("vers " + rule.Destination.Trim());
+        }
+
+        return string.Join(' ', words);
+    }
 
     private static void CheckFirewall(LinuxCheckContext context, LinuxSecurityOptions security)
     {
@@ -217,7 +246,15 @@ public sealed partial class LinuxSecurityModule : LinuxModule
             var rule = firewall.Rules[i];
             var path = $"linux.security.firewall.rules[{i}]";
             var port = rule.Port.Trim();
-            if (Range().Match(port) is { Success: true } range)
+            var (source, destination) = (rule.Source?.Trim() ?? string.Empty, rule.Destination?.Trim() ?? string.Empty);
+            if (port.Length == 0)
+            {
+                if (source.Length + destination.Length == 0)
+                {
+                    context.Error("NTL-LSEC-101", path + ".port", "Port ou adresse attendu.");
+                }
+            }
+            else if (Range().Match(port) is { Success: true } range)
             {
                 var first = Number(range.Groups[1].Value);
                 var last = range.Groups[2].Success ? Number(range.Groups[2].Value) : first;
@@ -236,9 +273,18 @@ public sealed partial class LinuxSecurityModule : LinuxModule
                 context.Error("NTL-LSEC-102", path + ".protocol", $"Protocole inconnu : {rule.Protocol}");
             }
 
-            if (rule.Source?.Trim() is { Length: > 0 } source && !LinuxNetworkAddress.IsIp(source) && !LinuxNetworkAddress.IsPrefix(source))
+            if (source.Length > 0 && !IsAddress(source))
             {
                 context.Error("NTL-LSEC-103", path + ".source", $"Origine invalide : {source}", "Exemple : 192.168.1.0/24");
+            }
+
+            if (destination.Length > 0 && !IsAddress(destination))
+            {
+                context.Error("NTL-LSEC-106", path + ".destination", $"Destination invalide : {destination}", "Exemple : 192.168.1.0/24");
+            }
+            else if (source.Length > 0 && destination.Length > 0 && LinuxNetworkAddress.IsIpv6(source) != LinuxNetworkAddress.IsIpv6(destination))
+            {
+                context.Error("NTL-LSEC-107", path + ".destination", "Origine et destination : une adresse IPv4 et une IPv6.");
             }
         }
 
@@ -248,14 +294,32 @@ public sealed partial class LinuxSecurityModule : LinuxModule
         }
 
         var sshPort = security.Ssh.Port ?? 22;
-        if (firewall is { Enabled: true, BlockIncoming: true } && security.Ssh.Enabled == true && !firewall.Rules.Any(r => !r.Block && Opens(r.Port.Trim(), sshPort)))
+        if (firewall is { Enabled: true, BlockIncoming: true } && security.Ssh.Enabled == true && !firewall.Rules.Any(r => r is { Block: false, Direction: LinuxFirewallDirection.Incoming } && (r.Port.Trim().Length == 0 || Opens(r.Port.Trim(), sshPort))))
         {
             context.Warn("NTL-LSEC-105", "linux.security.firewall.rules", $"SSH injoignable : aucune règle n'ouvre le port {sshPort}.");
         }
+
+        if (firewall is { BlockOutgoing: true, Enabled: not true })
+        {
+            context.Warn("NTL-LSEC-108", "linux.security.firewall.blockOutgoing", "Sorties non refusées : le pare-feu n'est pas activé.");
+        }
+
+        if (firewall.Enabled != false && LinuxFirewallNeeds.Closed(context.Preset, context.Image) is { Count: > 0 } closed)
+        {
+            var path = firewall is { Enabled: true, BlockOutgoing: true } ? "blockOutgoing" : "rules";
+            context.Warn("NTL-LSEC-109", "linux.security.firewall." + path, "Fermé en sortie : " + string.Join(", ", closed.Select(n => n.Name).Distinct()), string.Join('\n', closed));
+        }
     }
 
-    private static bool Opens(string port, int wanted) => Range().Match(port) is { Success: true } range
-        ? Number(range.Groups[1].Value) <= wanted && wanted <= Number(range.Groups[2].Success ? range.Groups[2].Value : range.Groups[1].Value)
+    private static bool IsAddress(string text) => LinuxNetworkAddress.IsIp(text) || LinuxNetworkAddress.IsPrefix(text);
+
+    /// <summary>Ports d'un numéro ou d'une plage ; null pour un nom de service.</summary>
+    internal static (int First, int Last)? PortRange(string port) => Range().Match(port) is { Success: true } range
+        ? (Number(range.Groups[1].Value), Number(range.Groups[2].Success ? range.Groups[2].Value : range.Groups[1].Value))
+        : null;
+
+    private static bool Opens(string port, int wanted) => PortRange(port) is { } range
+        ? range.First <= wanted && wanted <= range.Last
         : wanted == 22 && port.Equals("ssh", StringComparison.OrdinalIgnoreCase);
 
     private static int Number(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : int.MaxValue;

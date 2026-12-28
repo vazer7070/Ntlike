@@ -1,3 +1,4 @@
+using Ntlike.Core.Linux.Boot;
 using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Devices;
 using Ntlike.Core.Linux.Domain;
@@ -35,6 +36,7 @@ public static class LinuxModules
         new LinuxServiceModule(),
         new LinuxNetworkModule(),
         new LinuxSecurityModule(),
+        new LinuxBootModule(),
         new LinuxDesktopModule(),
         new LinuxFileModule(),
         new LinuxDomainModule(),

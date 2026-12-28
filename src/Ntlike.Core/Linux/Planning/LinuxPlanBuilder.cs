@@ -62,6 +62,7 @@ public static class LinuxPlanBuilder
             }
 
             plan.Steps.AddRange(context.Downloads.Steps());
+            plan.Steps.AddRange(context.Pictures.Steps());
             plan.Steps.AddRange(steps);
             plan.Steps.AddRange(PxePlanner.CreateArtifacts(common));
             plan.Steps.AddRange(LinuxNetworkModule.CreateArtifacts(context));

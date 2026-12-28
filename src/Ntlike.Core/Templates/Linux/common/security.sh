@@ -4,9 +4,10 @@
 #
 # NTL_FW : ufw, firewalld ou nftables. Pendant la construction, seuls les fichiers changent : le noyau est celui de la machine qui construit.
 
-# ntl_firewall_begin ACTIF REFUSER : ACTIF vide = état inchangé ; REFUSER=1 = ce qui arrive sans règle est refusé.
+# ntl_firewall_begin ACTIF REFUSER [SORTIES] : ACTIF vide = état inchangé ; REFUSER=1 = ce qui arrive sans règle est refusé ;
+# SORTIES=1 = ce qui sort sans règle l'est aussi, sauf DHCP, la découverte des voisins et les réponses aux connexions acceptées.
 ntl_firewall_begin() {
-    NTL_FW='' NTL_FW_ENABLED=$1 NTL_FW_BLOCK=$2 NTL_FW_ZONE='' NTL_FW_RULES=''
+    NTL_FW='' NTL_FW_ENABLED=$1 NTL_FW_BLOCK=$2 NTL_FW_OUT=${3:-0} NTL_FW_ZONE='' NTL_FW_RULES='' NTL_FW_OUTPUT='' NTL_FW_POLICY=''
     if command -v ufw >/dev/null; then NTL_FW=ufw
     elif command -v firewall-offline-cmd >/dev/null; then NTL_FW=firewalld
     elif [ "$1" != 0 ]; then
@@ -18,12 +19,19 @@ ntl_firewall_begin() {
     [ -n "$NTL_FW" ] || NTL_FW=nftables
     printf 'Pare-feu : %s\n' "$NTL_FW"
     case $NTL_FW:$1 in
-        ufw:1) if [ "$2" = 1 ]; then ntl_ufw default deny incoming; else ntl_ufw default allow incoming; fi ;;
+        ufw:1) if [ "$2" = 1 ]; then ntl_ufw default deny incoming; else ntl_ufw default allow incoming; fi
+            if [ "$NTL_FW_OUT" = 1 ]; then
+                ntl_ufw default deny outgoing
+                ntl_ufw allow out proto udp from any port 68 to any port 67
+                ntl_ufw allow out proto udp from any port 546 to any port 547
+            fi ;;
         firewalld:1)
             NTL_FW_ZONE=ntlike
             ntl_firewalld --delete-zone=ntlike >/dev/null 2>&1 || true
+            ntl_firewalld --delete-policy=ntlike-out >/dev/null 2>&1 || true
             ntl_firewalld --new-zone=ntlike
-            if [ "$2" = 1 ]; then ntl_firewalld --zone=ntlike --add-service=dhcpv6-client; else ntl_firewalld --zone=ntlike --set-target=ACCEPT; fi ;;
+            if [ "$2" = 1 ]; then ntl_firewalld --zone=ntlike --add-service=dhcpv6-client; else ntl_firewalld --zone=ntlike --set-target=ACCEPT; fi
+            if [ "$NTL_FW_OUT" = 1 ]; then ntl_firewalld_out; fi ;;
         firewalld:) NTL_FW_ZONE=$(if ntl_firewalld_running; then firewall-cmd --get-default-zone; else firewall-offline-cmd --get-default-zone; fi) ;;
     esac
 }
@@ -59,15 +67,29 @@ ntl_port() {
     printf '%s' "$found"
 }
 
-# ntl_firewall_rule PORT PROTOCOLE ORIGINE REFUS : port, plage « 6000-6010 » ou service ; protocole vide = tcp et udp ; refus = 1.
+# ntl_firewall_rule PORT PROTOCOLE ORIGINE REFUS [SORTIE DESTINATION] : port, plage « 6000-6010 » ou service, vide = tous ceux de l'adresse ;
+# protocole vide = tcp et udp ; refus = 1 ; sortie = 1 pour ce que le poste envoie.
 ntl_firewall_rule() {
-    local port=$1 protocol=$2 from=$3 block=$4 action=allow found='' target
+    local port=$1 protocol=$2 from=$3 block=$4 out=${5:-} to=${6:-} action=allow found='' target way=()
     [ "$block" != 1 ] || action=deny
+    [ "$out" != 1 ] || way=(out)
+    if [ -z "$port" ]; then
+        case $NTL_FW in
+            ufw) ntl_ufw "$action" "${way[@]}" ${protocol:+proto "$protocol"} from "${from:-any}" to "${to:-any}" || ntl_warn "Règle refusée : ${to:-$from}" ;;
+            firewalld) ntl_firewalld_rule "${protocol:+protocol value=\"$protocol\"}" "$from" "$block" '' "$out" "$to" "$protocol" ;;
+            nftables) ntl_nftables_rule "${protocol:+meta l4proto $protocol }" "$from" "$block" "$out" "$to" ;;
+        esac
+        return
+    fi
     if [[ ! $port =~ ^[0-9]+(-[0-9]+)?$ ]]; then
         # Un nom connu du pare-feu ouvre tous les ports du service ; sinon, /etc/services donne son numéro.
         case $NTL_FW in
-            ufw) if ntl_ufw app info "$port" >/dev/null 2>&1; then ntl_ufw "$action" from "${from:-any}" to any app "$port" || ntl_warn "Règle refusée : $port"; return; fi ;;
-            firewalld) if [ -z "$protocol" ] && firewall-offline-cmd --info-service="$port" >/dev/null 2>&1; then ntl_firewalld_rule "service name=\"$port\"" "$from" "$block" "--add-service=$port"; return; fi ;;
+            ufw) if ntl_ufw app info "$port" >/dev/null 2>&1; then ntl_ufw "$action" "${way[@]}" from "${from:-any}" to "${to:-any}" app "$port" || ntl_warn "Règle refusée : $port"; return; fi ;;
+            firewalld)
+                if [ -z "$protocol" ] && { [ "$out" != 1 ] || ntl_firewalld_policies; } && firewall-offline-cmd --info-service="$port" >/dev/null 2>&1; then
+                    ntl_firewalld_rule "service name=\"$port\"" "$from" "$block" "--add-service=$port" "$out" "$to"
+                    return
+                fi ;;
         esac
     fi
     for protocol in ${protocol:-tcp udp}; do
@@ -76,28 +98,85 @@ ntl_firewall_rule() {
         [ -n "$target" ] || continue
         found=1
         case $NTL_FW in
-            ufw) ntl_ufw "$action" proto "$protocol" from "${from:-any}" to any port "${target//-/:}" || ntl_warn "Règle refusée : $port $from" ;;
-            firewalld) ntl_firewalld_rule "port port=\"$target\" protocol=\"$protocol\"" "$from" "$block" "--add-port=$target/$protocol" ;;
-            nftables)
-                NTL_FW_RULES+="        "
-                case $from in '') ;; *:*) NTL_FW_RULES+="ip6 saddr $from " ;; *) NTL_FW_RULES+="ip saddr $from " ;; esac
-                NTL_FW_RULES+="$protocol dport $target $([ "$block" = 1 ] && echo drop || echo accept)
-" ;;
+            ufw) ntl_ufw "$action" "${way[@]}" proto "$protocol" from "${from:-any}" to "${to:-any}" port "${target//-/:}" || ntl_warn "Règle refusée : $port $from$to" ;;
+            firewalld) ntl_firewalld_rule "port port=\"$target\" protocol=\"$protocol\"" "$from" "$block" "--add-port=$target/$protocol" "$out" "$to" "$protocol" "$target" ;;
+            nftables) ntl_nftables_rule "$protocol dport $target " "$from" "$block" "$out" "$to" ;;
         esac
     done
     [ -n "$found" ] || ntl_warn "Service inconnu : $port"
 }
 
-# ntl_firewalld_rule ÉLÉMENT ORIGINE REFUS OPTION_SIMPLE
+# ntl_nftables_rule CRITÈRE ORIGINE REFUS SORTIE DESTINATION
+ntl_nftables_rule() {
+    local line='        '
+    case $2 in '') ;; *:*) line+="ip6 saddr $2 " ;; *) line+="ip saddr $2 " ;; esac
+    case $5 in '') ;; *:*) line+="ip6 daddr $5 " ;; *) line+="ip daddr $5 " ;; esac
+    line+="$1$(if [ "$3" = 1 ]; then echo drop; else echo accept; fi)"$'\n'
+    if [ "$4" = 1 ]; then NTL_FW_OUTPUT+=$line; else NTL_FW_RULES+=$line; fi
+}
+
+# firewalld filtre les sorties par une politique depuis la version 0.9 ; avant, par des règles directes.
+ntl_firewalld_policies() { firewall-offline-cmd --get-policies >/dev/null 2>&1; }
+
+# Prépare les sorties de firewalld, une fois.
+ntl_firewalld_out() {
+    [ -z "$NTL_FW_POLICY" ] || return 0
+    NTL_FW_POLICY=ntlike-out
+    local name family
+    if ntl_firewalld_policies; then
+        ntl_firewalld --delete-policy=ntlike-out >/dev/null 2>&1 || true
+        ntl_firewalld --new-policy=ntlike-out
+        ntl_firewalld --policy=ntlike-out --add-ingress-zone=HOST
+        ntl_firewalld --policy=ntlike-out --add-egress-zone=ANY
+        [ "$NTL_FW_OUT" = 1 ] || return 0
+        ntl_firewalld --policy=ntlike-out --set-target=DROP
+        ntl_firewalld --policy=ntlike-out --add-rich-rule='rule family="ipv4" port port="67" protocol="udp" accept'
+        ntl_firewalld --policy=ntlike-out --add-rich-rule='rule family="ipv6" port port="547" protocol="udp" accept'
+        for name in neighbour-solicitation neighbour-advertisement router-solicitation; do
+            ntl_firewalld --policy=ntlike-out --add-rich-rule="rule family=\"ipv6\" icmp-type name=\"$name\" accept"
+        done
+        return 0
+    fi
+    NTL_FW_POLICY=direct
+    for family in ipv4 ipv6; do
+        ntl_firewalld --direct --add-rule "$family" filter OUTPUT 0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+        ntl_firewalld --direct --add-rule "$family" filter OUTPUT 0 -o lo -j ACCEPT
+    done
+    ntl_firewalld --direct --add-rule ipv4 filter OUTPUT 0 -p udp --sport 68 --dport 67 -j ACCEPT
+    ntl_firewalld --direct --add-rule ipv6 filter OUTPUT 0 -p udp --sport 546 --dport 547 -j ACCEPT
+    for name in 133 135 136 143; do ntl_firewalld --direct --add-rule ipv6 filter OUTPUT 0 -p ipv6-icmp --icmpv6-type "$name" -j ACCEPT; done
+    [ "$NTL_FW_OUT" = 1 ] || return 0
+    for family in ipv4 ipv6; do ntl_firewalld --direct --add-rule "$family" filter OUTPUT 9 -j DROP; done
+}
+
+# ntl_firewalld_rule ÉLÉMENT ORIGINE REFUS OPTION_SIMPLE [SORTIE DESTINATION PROTOCOLE PORT]
 ntl_firewalld_rule() {
-    local family=''
-    if [ -z "$2" ] && [ "$3" != 1 ]; then ntl_firewalld --zone="$NTL_FW_ZONE" "$4"; return; fi
-    case $2 in '') ;; *:*) family=" family=\"ipv6\" source address=\"$2\"" ;; *) family=" family=\"ipv4\" source address=\"$2\"" ;; esac
-    ntl_firewalld --zone="$NTL_FW_ZONE" --add-rich-rule="rule$family $1 $(if [ "$3" = 1 ]; then echo drop; else echo accept; fi)"
+    local family='' place=--zone=$NTL_FW_ZONE verdict=accept addresses='' protocol
+    [ "$3" != 1 ] || verdict=drop
+    if [ "${5:-}" = 1 ]; then
+        ntl_firewalld_out
+        place=--policy=$NTL_FW_POLICY
+        if [ "$NTL_FW_POLICY" = direct ]; then
+            local rule=(${7:+-p "$7"} ${2:+-s "$2"} ${6:+-d "$6"} ${8:+--dport "${8//-/:}"} -j "$(if [ "$3" = 1 ]; then echo DROP; else echo ACCEPT; fi)")
+            case $2${6:-} in *:*) ;; *) ntl_firewalld --direct --add-rule ipv4 filter OUTPUT 1 "${rule[@]}" ;; esac
+            case $2${6:-} in *:* | '') ntl_firewalld --direct --add-rule ipv6 filter OUTPUT 1 "${rule[@]}" ;; esac
+            return
+        fi
+    fi
+    if [ -z "$2${6:-}" ] && [ "$3" != 1 ]; then ntl_firewalld "$place" "$4"; return; fi
+    case $2${6:-} in '') ;; *:*) family=' family="ipv6"' ;; *) family=' family="ipv4"' ;; esac
+    addresses=${2:+ source address=\"$2\"}${6:+ destination address=\"$6\"}
+    if [ -n "$1" ]; then ntl_firewalld "$place" --add-rich-rule="rule$family$addresses $1 $verdict"; return; fi
+    # Les versions anciennes refusent une destination seule : un protocole à la fois.
+    if ! ntl_firewalld "$place" --add-rich-rule="rule$family$addresses $verdict" 2>/dev/null; then
+        for protocol in tcp udp "$(case $family in *6*) echo ipv6-icmp ;; *) echo icmp ;; esac)"; do
+            ntl_firewalld "$place" --add-rich-rule="rule$family$addresses protocol value=\"$protocol\" $verdict"
+        done
+    fi
 }
 
 ntl_firewall_end() {
-    local key value
+    local key value output=''
     if [ "$NTL_FW" = ufw ] && [ -f /etc/sysctl.d/zz-ntlike.conf ]; then
         while IFS=' =' read -r key value; do ntl_sysctl_ufw "$key" "$value"; done < <(grep -E '^[a-z].*=' /etc/sysctl.d/zz-ntlike.conf || true)
     fi
@@ -120,6 +199,17 @@ ntl_firewall_end() {
             if ntl_live; then systemctl stop nftables.service ntlike-firewall.service 2>/dev/null || true; fi ;;
         nftables:*)
             if ! command -v nft >/dev/null && ! ntl_provide nft nftables nftables nftables nftables; then ntl_fail 'Aucun pare-feu installé.'; fi
+            if [ "$NTL_FW_OUT" = 1 ] || [ -n "$NTL_FW_OUTPUT" ]; then
+                output="    chain output {
+        type filter hook output priority filter; policy $(if [ "$NTL_FW_ENABLED$NTL_FW_OUT" = 11 ]; then echo drop; else echo accept; fi);
+        ct state established,related accept
+        oifname \"lo\" accept
+        udp sport 68 udp dport 67 accept
+        udp sport 546 udp dport 547 accept
+        icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert, mld2-listener-report } accept
+$NTL_FW_OUTPUT    }
+"
+            fi
             ntl_write /etc/nftables.d/ntlike.nft 0644 "table inet ntlike
 delete table inet ntlike
 
@@ -132,7 +222,7 @@ table inet ntlike {
         udp sport 67 udp dport 68 accept
         udp sport 547 udp dport 546 accept
 $NTL_FW_RULES    }
-}
+$output}
 "
             unshare --net nft -c -f /etc/nftables.d/ntlike.nft || ntl_fail 'Règles refusées par nftables.'
             ntl_write /etc/systemd/system/ntlike-firewall.service 0644 "[Unit]

@@ -13,8 +13,9 @@ public sealed class LinuxFirewallRuleViewModel : LinuxRowViewModel<LinuxFirewall
     public LinuxFirewallRuleViewModel(LinuxFirewallRule item, AdditionServices services)
         : base(item, services, "linux.security.firewall.rules")
     {
-        Port = Field("port", "Port", () => Item.Port, v => Item.Port = v ?? string.Empty, "22", toolTip: "Port, plage (6000-6010) ou service (ssh)");
+        Port = Field("port", "Port", () => Item.Port, v => Item.Port = v ?? string.Empty, "Tous", toolTip: "Port, plage (6000-6010) ou service (ssh)");
         Source = Field("source", "Origine", () => Item.Source, v => Item.Source = v, "Toutes", toolTip: "Adresse ou réseau, ex. 192.168.1.0/24");
+        Destination = Field("destination", "Destination", () => Item.Destination, v => Item.Destination = v, "Toutes", toolTip: "Adresse ou réseau, ex. 192.168.1.0/24");
         ProtocolIssue = Slot("protocol");
         string?[] known = [null, "tcp", "udp"];
         Protocols = [.. (known.Contains(item.Protocol?.ToLowerInvariant()) ? known : [.. known, item.Protocol]).Select(p => new Choice<string?>(p, ProtocolName(p)))];
@@ -33,15 +34,39 @@ public sealed class LinuxFirewallRuleViewModel : LinuxRowViewModel<LinuxFirewall
         Template("Impression (CUPS)", "631", "tcp"),
         Template("Découverte (mDNS)", "5353", "udp"),
         Template("Cockpit", "9090", "tcp"),
+        Outgoing("web (HTTPS)", "443", null),
+        Outgoing("web (HTTP)", "80", "tcp"),
+        Outgoing("DNS", "53", null),
+        Outgoing("heure (NTP)", "123", "udp"),
+        Outgoing("Kerberos", "88", null),
+        Outgoing("annuaire (LDAP)", "389", null),
+        Outgoing("fichiers (SMB)", "445", "tcp"),
+        Outgoing("fichiers (NFS)", "2049", "tcp"),
+        Outgoing("impression (IPP)", "631", "tcp"),
+        Outgoing("SSH", "22", "tcp"),
+        Outgoing("bloquer le courrier (SMTP)", "25", "tcp", block: true),
+        Outgoing("bloquer un réseau", string.Empty, null, block: true),
     ];
 
     public IReadOnlyList<Choice<string?>> Protocols { get; }
 
     public IReadOnlyList<Choice<bool>> Actions { get; } = [new(false, "Autoriser"), new(true, "Bloquer")];
 
-    public override string Kind => Item.Block ? "Bloquer" : "Autoriser";
+    public IReadOnlyList<Choice<LinuxFirewallDirection>> Directions { get; } = [new(LinuxFirewallDirection.Incoming, "Entrée"), new(LinuxFirewallDirection.Outgoing, "Sortie")];
 
-    public override string Extra => string.Join(", ", new[] { ProtocolName(Item.Protocol), Item.Source }.Where(t => !string.IsNullOrWhiteSpace(t)));
+    public override string Kind => (Item.Block ? "Bloquer" : "Autoriser") + (Item.Direction == LinuxFirewallDirection.Outgoing ? " en sortie" : string.Empty);
+
+    public override string Extra => string.Join(", ", new[]
+    {
+        IsWholeNetwork && Item.Protocol is null ? null : ProtocolName(Item.Protocol),
+        string.IsNullOrWhiteSpace(Item.Source) || string.IsNullOrWhiteSpace(Item.Destination) ? Item.Source ?? Item.Destination : $"{Item.Source} → {Item.Destination}",
+    }.Where(t => !string.IsNullOrWhiteSpace(t)));
+
+    public LinuxFirewallDirection Direction
+    {
+        get => Item.Direction;
+        set => Set(Item.Direction, value, v => Item.Direction = v);
+    }
 
     public TextFieldViewModel Port { get; }
 
@@ -56,17 +81,24 @@ public sealed class LinuxFirewallRuleViewModel : LinuxRowViewModel<LinuxFirewall
 
     public TextFieldViewModel Source { get; }
 
+    public TextFieldViewModel Destination { get; }
+
     public bool Block
     {
         get => Item.Block;
         set => Set(Item.Block, value, v => Item.Block = v);
     }
 
-    protected override string? NameText => Item.Port;
+    protected override string? NameText => IsWholeNetwork ? "Tous" : Item.Port;
+
+    private bool IsWholeNetwork => string.IsNullOrWhiteSpace(Item.Port) && !(string.IsNullOrWhiteSpace(Item.Source) && string.IsNullOrWhiteSpace(Item.Destination));
 
     protected override void Put(LinuxOptions options, LinuxFirewallRule item) => options.Security.Firewall.Rules.Add(item);
 
     private static string ProtocolName(string? protocol) => protocol is null ? "TCP et UDP" : protocol.ToUpperInvariant();
 
     private static Choice<Func<object>> Template(string name, string port, string? protocol) => new(() => new LinuxFirewallRule { Port = port, Protocol = protocol }, name);
+
+    private static Choice<Func<object>> Outgoing(string name, string port, string? protocol, bool block = false) =>
+        new(() => new LinuxFirewallRule { Port = port, Protocol = protocol, Direction = LinuxFirewallDirection.Outgoing, Block = block }, "Sortie : " + name);
 }

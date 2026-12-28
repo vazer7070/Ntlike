@@ -51,6 +51,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
         LockScreen = Picture("lockScreen", "Écran de verrouillage", () => Desktop.LockScreen, v => Desktop.LockScreen = v, "Celui du fond d'écran");
         LoginScreen = Picture("loginScreen", "Écran de connexion", () => Desktop.LoginScreen, v => Desktop.LoginScreen = v, "Inchangé");
         _pictures = [Wallpaper, LockScreen, LoginScreen];
+        Boot = new LinuxBootLookViewModel(services, contents, inputs, OnChanged);
         Theme = Fields.Suggest("theme", "Thème des fenêtres", () => Desktop.Theme, v => Desktop.Theme = v, "Inchangé");
         IconTheme = Fields.Suggest("iconTheme", "Thème des icônes", () => Desktop.IconTheme, v => Desktop.IconTheme = v, "Inchangé");
         ReplaceFavorites = Fields.Check("favorites", "Remplacer les applications épinglées", () => Desktop.Favorites is not null, v =>
@@ -127,6 +128,9 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
 
     public LinuxPictureViewModel LoginScreen { get; }
 
+    /// <summary>Images du démarrage.</summary>
+    public LinuxBootLookViewModel Boot { get; }
+
     public RowSuggestion Theme { get; }
 
     public RowSuggestion IconTheme { get; }
@@ -162,7 +166,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
 
     public AdditionListViewModel Printers { get; }
 
-    internal override Task Inspection => Task.WhenAll([base.Inspection, .. _pictures.Select(p => p.Reading)]);
+    internal override Task Inspection => Task.WhenAll([base.Inspection, Boot.Inspection, .. _pictures.Select(p => p.Reading)]);
 
     protected override IReadOnlyList<AdditionListViewModel> Lists { get; }
 
@@ -238,6 +242,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
             _ = picture.ReadAsync();
         }
 
+        Boot.Activate();
         return base.OnActivatedAsync();
     }
 
@@ -249,11 +254,14 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
             picture.IsActive = false;
             picture.Cancel();
         }
+
+        Boot.Deactivate();
     }
 
     protected override void Load()
     {
         base.Load();
+        Boot.Load();
         OnPropertyChanged(nameof(Appearance));
         RefreshPreset();
     }
@@ -261,6 +269,7 @@ public sealed partial class LinuxDesktopViewModel : LinuxSectionViewModel<LinuxD
     protected override void OnChanged()
     {
         base.OnChanged();
+        Boot.Check(EditDelay);
         Catalog.Mark(Desktop.Dconf.Select(d => d.Key));
     }
 

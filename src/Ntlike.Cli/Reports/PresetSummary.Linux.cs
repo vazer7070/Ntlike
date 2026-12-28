@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Boot;
 using Ntlike.Core.Linux.Desktop;
 using Ntlike.Core.Linux.Devices;
 using Ntlike.Core.Linux.Domain;
@@ -41,6 +42,7 @@ internal static partial class PresetSummary
         Section("linux.services", "Services", DescribeServices(linux.Services)),
         Section("linux.network", "Réseau", DescribeNetwork(linux.Network)),
         Section("linux.security", "Sécurité", DescribeSecurity(linux.Security)),
+        Section("linux.boot", "Démarrage", DescribeBoot(linux.Boot)),
         Section("linux.desktop", "Bureau", DescribeDesktop(linux.Desktop)),
         Section("linux.files", "Fichiers", DescribeFiles(linux.Files)),
         Section("linux.domain", "Domaine", DescribeDomain(linux.Domain)),
@@ -224,8 +226,8 @@ internal static partial class PresetSummary
         var firewall = options.Firewall;
         yield return firewall.Enabled is { } on ? Statement(true, on ? "Pare-feu actif" : "Pare-feu arrêté") : null;
         yield return Statement(!firewall.BlockIncoming, "Connexions entrantes acceptées sans règle");
-        yield return List("Règles de pare-feu", firewall.Rules.Select(r =>
-            $"{(r.Block ? "refuse" : "autorise")} {r.Port}{(string.IsNullOrWhiteSpace(r.Protocol) ? string.Empty : "/" + r.Protocol)}{(string.IsNullOrWhiteSpace(r.Source) ? string.Empty : " depuis " + r.Source)}"));
+        yield return Statement(firewall.BlockOutgoing, "Connexions sortantes refusées sans règle");
+        yield return List("Règles de pare-feu", firewall.Rules.Select(LinuxSecurityModule.DescribeRule));
         var ssh = options.Ssh;
         yield return ssh.Enabled is { } server ? Statement(true, server ? "Serveur SSH actif" : "Serveur SSH arrêté") : null;
         yield return ssh.Port is { } port ? Value("Port SSH", Number(port)) : null;
@@ -240,6 +242,15 @@ internal static partial class PresetSummary
             LinuxAccessControl.Disabled => "désactivé",
             _ => null,
         });
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeBoot(LinuxBootOptions options)
+    {
+        yield return Statement(options.Password is not null, "Menu de démarrage protégé par un mot de passe");
+        yield return Value("Fond du menu", options.Background);
+        yield return Value("Thème du menu", options.MenuTheme);
+        yield return Value("Logo de l'écran de démarrage", options.Logo);
+        yield return Value("Thème de l'écran de démarrage", options.SplashTheme);
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeDesktop(LinuxDesktopOptions options)

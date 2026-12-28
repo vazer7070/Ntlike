@@ -1,0 +1,26 @@
+<UserControl x:Class="Ntlike.Gui.Views.Linux.Look.LinuxBootLookView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+  <!-- Images du démarrage (DataContext : LinuxBootLookViewModel). -->
+  <UserControl.Resources>
+    <ResourceDictionary Source="../Rows/RowFields.xaml" />
+  </UserControl.Resources>
+  <Grid Margin="0,20,0,0">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <ContentControl Content="{Binding Background}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    <ContentControl Grid.Column="2" Content="{Binding Logo}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    <StackPanel Grid.Column="4" Margin="0,-8,0,0">
+      <ContentPresenter Content="{Binding MenuTheme}" />
+      <ContentPresenter Content="{Binding MenuThemeFolder}" />
+      <ContentPresenter Content="{Binding SplashTheme}" />
+      <ContentPresenter Content="{Binding SplashThemeFolder}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

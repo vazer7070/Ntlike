@@ -52,6 +52,7 @@ Preset ─► PlanBuilder.Build ─► LinuxPlanBuilder
 | `settings` | `Settings` | `NTL-LSET` | Réglages |
 | `services` | `Services` | `NTL-LSVC` | Services |
 | `network`, `security` | `Network`, `Security` | `NTL-LNET`, `NTL-LSEC` | Réseau et sécurité |
+| `boot` | `Boot` | `NTL-LBOO` | Bureau, Réseau et sécurité (mot de passe) |
 | `desktop` | `Desktop` | `NTL-LDSK` | Bureau |
 | `files` | `Files` | `NTL-LFIC` | Fichiers |
 | `domain` | `Domain` | `NTL-LDOM` | Domaine |

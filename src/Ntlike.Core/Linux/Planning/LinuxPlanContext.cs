@@ -41,6 +41,9 @@ public sealed class LinuxPlanContext(PlanContext common, LinuxImageInfo image)
     /// <summary>Fichiers https téléchargés avant l'ouverture de l'image.</summary>
     public LinuxDownloads Downloads { get; } = new(common);
 
+    /// <summary>Images de l'ordinateur converties avant l'ouverture de l'image.</summary>
+    public LinuxPictures Pictures { get; } = new(common);
+
     /// <summary>Script exécuté dans l'image ou le système qui construit, numéroté dans l'ordre du plan.</summary>
     public LinuxScript Script(LinuxStep step, LinuxPlace place = LinuxPlace.Root)
     {

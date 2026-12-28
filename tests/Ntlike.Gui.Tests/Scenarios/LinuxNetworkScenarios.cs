@@ -64,7 +64,12 @@ internal sealed class LinuxNetworkScenarios : IGuiScenarioSource
             new() { Port = "22", Protocol = "tcp", Source = "192.168.1.0/24" },
             new() { Port = "443" },
             new() { Port = "5353", Protocol = "udp", Block = true },
+            new() { Port = "443", Direction = LinuxFirewallDirection.Outgoing },
+            new() { Destination = "192.168.1.0/24", Direction = LinuxFirewallDirection.Outgoing },
+            new() { Port = "25", Protocol = "tcp", Direction = LinuxFirewallDirection.Outgoing, Block = true },
         ]);
+        security.Firewall.BlockOutgoing = true;
+        preset.Linux.Boot.Password = SecretValue.FromProtected("dpapi-user", "AAAA");
         security.Ssh.Enabled = true;
         security.Ssh.PasswordAuthentication = false;
         security.Ssh.RootLogin = false;
@@ -85,7 +90,9 @@ internal sealed class LinuxNetworkScenarios : IGuiScenarioSource
         network.Interfaces.Add(new() { Dhcp = false, Addresses = ["192.168.1.10"], Gateways = ["passerelle"], Vlan = 5000 });
         network.Wifi.Add(new() { Ssid = "Contoso", Security = LinuxWifiSecurity.EnterpriseCertificate });
         preset.Linux.Security.Firewall.Enabled = true;
-        preset.Linux.Security.Firewall.Rules.Add(new() { Port = "99999", Protocol = "icmp", Source = "partout" });
+        preset.Linux.Security.Firewall.BlockOutgoing = true;
+        preset.Linux.Security.Firewall.Rules.Add(new() { Port = "99999", Protocol = "icmp", Source = "partout", Destination = "ailleurs", Direction = LinuxFirewallDirection.Outgoing });
+        preset.Linux.Boot.Password = SecretValue.FromPlain(string.Empty);
         preset.Linux.Security.Ssh = new LinuxSshOptions { Enabled = true, Port = 70000, PasswordAuthentication = false, Allow = ["Jean Dupont"] };
         return preset;
     }
