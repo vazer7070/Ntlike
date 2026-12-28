@@ -222,6 +222,32 @@ public sealed class OfflineImageInventoryTests : IDisposable
         Assert.Equal(("e1d.inf", false), (found.DriverOf("OEM0.inf")!.InfName, found.DriverOf("oem0.inf")!.IsInbox));
     }
 
+    /// <summary>Windows 11 : les pilotes du démarrage sont dans SYSTEM, les autres dans DRIVERS (ruches réelles d'une image 25H2 : 266 et 448).</summary>
+    [Fact]
+    public async Task DriverDatabase_JoinsTheTwoHives()
+    {
+        var drivers = new HiveBuilder();
+        var others = drivers.Key("DriverDatabase");
+        others.Key(@"DriverPackages\display.inf_amd64_1111111111111111").Set(null, "display.inf").Set("Provider", "Microsoft");
+        others.Key(@"DeviceIds\PCI\CC_0300").Raw("display.inf", 3, [1, 0xFB, 0, 0]);
+        drivers.Save(_image[Hives + "DRIVERS"]);
+        var boot = _system.Key("DriverDatabase");
+        boot.Key(@"DriverPackages\stornvme.inf_amd64_2222222222222222").Set(null, "stornvme.inf").Set("Provider", "Microsoft");
+        boot.Key(@"DriverPackages\display.inf_amd64_1111111111111111").Set(null, "display.inf").Set("Provider", "Microsoft");
+        boot.Key(@"DeviceIds\PCI\CC_010802").Raw("stornvme.inf", 3, [1, 0xFF, 0, 0]);
+        _system.Key(@"ControlSet001\Control\Session Manager\Environment").Set("PROCESSOR_ARCHITECTURE", "ARM64");
+        _software.Key(@"Microsoft\Windows NT\CurrentVersion").Set("CurrentBuildNumber", "26200").Set("InstallationType", "Client");
+        Save();
+
+        var found = await ImageDrivers.ReadAsync(_inventory, _image.Path);
+
+        Assert.NotNull(found);
+        Assert.Equal(["display.inf", "stornvme.inf"], found.Database.Drivers.Select(d => d.InfName));
+        Assert.Equal("stornvme.inf", Assert.Single(found.Database.Find(@"PCI\CC_010802")).InfName);
+        Assert.Equal("display.inf", Assert.Single(found.Database.Find(@"PCI\CC_0300")).InfName);
+        Assert.Equal(DriverPlatform.Of(Imaging.ImageArchitecture.Arm64, 26200), found.Platform);
+    }
+
     [Fact]
     public async Task ListFolder_GivesFoldersFirstWithSizesAndDates()
     {
