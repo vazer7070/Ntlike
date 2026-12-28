@@ -5476,6 +5476,14 @@
               "type": "boolean",
               "default": false
             },
+            "directory": {
+              "enum": [
+                "activeDirectory",
+                "freeIpa",
+                "ldap"
+              ],
+              "default": "activeDirectory"
+            },
             "domain": {
               "type": "string"
             },
@@ -5559,6 +5567,71 @@
                 "null"
               ]
             },
+            "realm": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "certificateAuthority": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ldap": {
+              "type": "object",
+              "properties": {
+                "servers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "searchBase": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "schema": {
+                  "enum": [
+                    "rfc2307",
+                    "rfc2307bis",
+                    "activeDirectory"
+                  ],
+                  "default": "rfc2307"
+                },
+                "startTls": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "verifyCertificate": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "signIn": {
+                  "enum": [
+                    "ldap",
+                    "kerberos"
+                  ],
+                  "default": "ldap"
+                },
+                "kerberosServer": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accessFilter": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "dnsServers": {
               "type": "array",
               "items": {
@@ -5619,6 +5692,24 @@
             "directoryIds": {
               "type": "boolean",
               "default": false
+            },
+            "sudoRules": {
+              "type": "boolean",
+              "default": true
+            },
+            "sshKeys": {
+              "type": "boolean",
+              "default": true
+            },
+            "automountLocation": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "forceJoin": {
+              "type": "boolean",
+              "default": true
             },
             "groupPolicyAccess": {
               "type": "boolean",
