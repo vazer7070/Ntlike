@@ -172,7 +172,12 @@ public class PostSetupPlannerTests
         var scripts = Apply(context).Single(s => s.Id.Contains(":postsetup.scripts:", StringComparison.Ordinal));
 
         var deleted = scripts.Actions.OfType<DeletePathAction>().Select(a => a.Path).ToList();
-        Assert.Equal([Scripts + @"\Custom", Scripts + @"\Secrets", Scripts + @"\LogonSecrets", Scripts + @"\UserHooks"], deleted);
+        Assert.Equal(
+            [
+                Scripts + @"\Custom", Scripts + @"\Secrets", Scripts + @"\LogonSecrets", Scripts + @"\UserHooks",
+                Mount + @"\Windows\Setup\NTLike\State", Mount + @"\ProgramData\NTLike\State",
+            ],
+            deleted);
         Assert.True(scripts.Actions.FindIndex(a => a is WriteTextFileAction) > scripts.Actions.FindLastIndex(a => a is DeletePathAction));
     }
 

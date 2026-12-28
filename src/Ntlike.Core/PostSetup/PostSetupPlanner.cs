@@ -273,6 +273,10 @@ public static class PostSetupPlanner
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.SecretsFolder)) { Description = "Supprimer les fichiers sensibles précédents" },
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.LogonSecretsFolder)) { Description = "Supprimer les secrets de session précédents" },
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.UserHooksFolder)) { Description = "Supprimer les extraits par utilisateur précédents" },
+
+            // Image capturée après une première session : ses témoins empêcheraient les nouvelles phases.
+            new DeletePathAction(InImage(PayloadConventions.RootInImage, PostSetupPaths.StateFolder)) { Description = "Supprimer l'état de la phase système précédente" },
+            new DeletePathAction(InImage(PostSetupPaths.FirstLogonStateInImage)) { Description = "Supprimer l'état de la première session précédente" },
             new CreateDirectoryAction(scriptsRoot),
         };
         foreach (var file in files.Where(f => !f.Sensitive && f.PathInImage != PostSetupPaths.SetupCompleteInImage))

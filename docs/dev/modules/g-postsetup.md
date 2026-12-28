@@ -427,6 +427,10 @@ déployés à partir de l'image. Le fichier de réponses donné à Sysprep y est
 (`Fog-PrepareCapture.ps1` : SetupComplete.cmd, ou la tâche SYSTEM `\NTLike\AnswerFileCleanup` après la première ouverture de
 session).
 
+Une telle image, exportée puis construite de nouveau, garde les états de la machine de référence (`FirstLogon.done`, `Deferred.json`…) :
+la construction supprime `Windows\Setup\NTLike\State` et `ProgramData\NTLike\State` avant d'écrire les scripts, sinon la nouvelle
+phase FirstLogon ne ferait rien.
+
 ## 6. Étapes du plan (`PostSetupPlanner.Apply`)
 
 Uniquement pour une cible `ImageTargetKind.Install` et s'il y a du travail. Identifiants `context.StepId(...)`, phase
@@ -435,7 +439,7 @@ Uniquement pour une cible `ImageTargetKind.Install` et s'il y a du travail. Iden
 | Étape | Actions | Échec |
 |---|---|---|
 | `postsetup.copy` (une par installateur local ou récupéré) | `DeletePathAction`, `DownloadSoftwareAction` avec `embed`, `CreateDirectoryAction`, `CopyAction` (fichier, ou dossier entier en `IsLongRunning`) | `Continue` si `ContinueOnError`, sinon `Abort` |
-| `postsetup.scripts` | suppression des dossiers `Custom`, `Secrets`, `UserHooks` précédents ; `WriteTextFileAction` des scripts non sensibles ; copie des scripts locaux | `Abort` |
+| `postsetup.scripts` | suppression des dossiers `Custom`, `Secrets`, `LogonSecrets`, `UserHooks` et des deux dossiers `State` précédents ; `WriteTextFileAction` des scripts non sensibles ; copie des scripts locaux | `Abort` |
 | `postsetup.secrets` (si fichiers sensibles) | dossier `Secrets` + `icacls … /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F` (`AllowFailure`), `WriteTextFileAction { Sensitive = true }`, copie des scripts locaux sensibles (`CopyAction { Sensitive = true }`) | `Abort` |
 | `postsetup.setupcomplete` | `PowerShellAction` qui renomme un SetupComplete.cmd étranger en `SetupComplete.oem.cmd` (celui de NTLike, reconnu à son marqueur, est simplement remplacé ; un `SetupComplete.oem.cmd` déjà présent devient `SetupComplete.oem.old.cmd` ; avertissement si le script semble appartenir à une séquence de tâches ConfigMgr ou redémarrer le poste), puis écriture de SetupComplete.cmd | `Abort` |
 | `postsetup.launch` | Le titre nomme le choix et ses mécanismes. `reg load HKLM\NTLIKE_SYSTEM …`, `ApplyRegistryAction` (anciens déclencheurs effacés, `Setup\FirstBoot`, service `NTLikeLaunch`) ; `reg unload` dans `Finally` | `Abort` |

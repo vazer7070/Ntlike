@@ -85,6 +85,12 @@ public static class PostSetupPaths
     /// <summary>Nom de la valeur de NTLike dans <see cref="FirstBootKey"/>.</summary>
     public const string FirstBootValueName = "NTLike";
 
+    /// <summary>Dossier d'état de la phase système, relatif à la racine de la charge utile.</summary>
+    internal const string StateFolder = "State";
+
+    /// <summary>Dossier d'état de la première session (<see cref="FirstLogonMarkerOnTarget"/>), relatif à la racine de l'image.</summary>
+    internal const string FirstLogonStateInImage = @"ProgramData\NTLike\State";
+
     /// <summary>Témoin de fin de PostSetup.ps1 : aucun déclencheur ne la relance.</summary>
     public const string PostSetupMarkerOnTarget = PayloadConventions.RootCmdExpression + @"\State\PostSetup.done";
 
