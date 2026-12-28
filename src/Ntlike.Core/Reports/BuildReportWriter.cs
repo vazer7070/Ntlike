@@ -19,10 +19,9 @@ public static class BuildReportWriter
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(journal);
         var report = BuildReport.From(journal, Images(files, plan));
-        var (html, json) = (BuildReportHtml.Render(report), report.ToJson());
         var own = WinPath.Combine(journal.Folder, HtmlName);
-        files.WriteDurable(own, html);
-        files.WriteDurable(WinPath.Combine(journal.Folder, JsonName), json);
+        files.WriteDurable(own, BuildReportHtml.Render(report));
+        files.WriteDurable(WinPath.Combine(journal.Folder, JsonName), report.ToJson());
         if (journal.State is not (BuildState.Succeeded or BuildState.CompletedWithErrors))
         {
             return own;
@@ -32,8 +31,9 @@ public static class BuildReportWriter
         var output = journal.Outputs.FirstOrDefault(o => !WinPath.IsUnder(o.Path, plan.Layout.MediaDirectory))?.Path;
         var folder = output is null ? plan.Layout.OutputDirectory : WinPath.GetDirectoryName(output) ?? plan.Layout.OutputDirectory;
         var name = WinPath.Combine(folder, IsoOutputPath.SanitizeFileName(journal.Preset) + ".rapport");
-        files.WriteDurable(name + ".html", html);
-        files.WriteDurable(name + ".json", json);
+        report = report with { Logs = BuildReport.LogsFrom(journal, folder) };
+        files.WriteDurable(name + ".html", BuildReportHtml.Render(report));
+        files.WriteDurable(name + ".json", report.ToJson());
         return name + ".html";
     }
 

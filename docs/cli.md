@@ -606,7 +606,7 @@ Format 1 de `<preset>.rapport.json` ; une propriété ajoutée ne change pas ce 
 | `state`, `error`, `started`, `ended`, `seconds` | Résultat, raison d'un échec, dates et temps passé. |
 | `resumed`, `savedSeconds` | Nombre de reprises ; temps épargné par les étapes gardées et winre.wim. |
 | `source`, `outputs` | Fichiers : `label`, `name`, `bytes`, `sha256`. |
-| `editions`, `logs` | Éditions ou systèmes ; journaux texte. |
+| `editions`, `logs` | Éditions ou systèmes ; journaux texte, relatifs au dossier du rapport (nom seul sur un autre disque). |
 | `sections` | `id`, `title` et `entries` : `section`, `status`, `name`, `detail`, `image`, `stepId`. |
 | `sections[].entries[].status` | `done`, `removed`, `added`, `changed`, `kept` (gardé par une protection), `returned` (retiré puis revenu), `notFound`, `refused` (`detail` dit pourquoi), `failed`, `notRun` ou `info`. |
 | `images` | Une par édition : `name`, `bytesBefore`, `bytesAfter`, `differences` (`kind`, `status`, `name`, `before`, `after`) et `content`, son inventaire à la fermeture. |

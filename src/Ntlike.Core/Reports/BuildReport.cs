@@ -4,6 +4,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Serialization;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Reports;
 
@@ -89,7 +90,9 @@ public sealed partial record BuildReport
 
     public IReadOnlyList<ReportStep> Steps { get; init; } = [];
 
-    /// <summary>Journaux texte, relatifs au dossier de la construction quand ils sont dans le même espace de travail.</summary>
+    /// <summary>
+    /// Journaux texte : chemin relatif au dossier du rapport (<see cref="LogsFrom"/>), ou nom seul s'ils ne peuvent pas être atteints ainsi.
+    /// </summary>
     public IReadOnlyList<string> Logs { get; init; } = [];
 
     /// <summary>Lignes d'un état donné.</summary>
@@ -120,7 +123,7 @@ public sealed partial record BuildReport
             Sections = [.. entries.GroupBy(e => e.Section, StringComparer.OrdinalIgnoreCase).OrderBy(g => ReportSections.Order(g.Key)).Select(g => new ReportSection(g.Key, ReportSections.Title(g.Key), [.. g.Distinct()]))],
             Images = images,
             Steps = [.. journal.Steps.Select((s, i) => new ReportStep(i + 1, Anonymous(s.Title)!, s.Target, s.State, s.Seconds) { Error = Anonymous(s.Error), Warnings = [.. s.Warnings.Select(w => Anonymous(w)!)] })],
-            Logs = [.. journal.Logs.Select(l => RelativeLog(l, journal.Workspace))],
+            Logs = LogsFrom(journal, journal.Folder),
         };
     }
 
@@ -151,9 +154,19 @@ public sealed partial record BuildReport
             return entry;
         }
 
+        // Une application retirée est nommée avec sa version, qui n'est pas forcément celle de l'image finale.
+        var family = entry.Name.IndexOf('_') is > 0 and var cut ? entry.Name[..cut] : entry.Name;
+        foreach (var apps in entry.Section == ReportSections.Features ? [] : new[] { content.Apps, content.SystemApps })
+        {
+            if ((apps.ContainsKey(entry.Name) ? entry.Name : apps.ContainsKey(family) ? family : null) is { } name)
+            {
+                return entry with { Status = ReportStatus.Returned, Name = name, Detail = apps[name] is { Length: > 0 } version ? version : entry.Detail };
+            }
+        }
+
         var isBack = entry.Section == ReportSections.Features
             ? content.Features.TryGetValue(entry.Name, out var state) && state == "activée"
-            : new[] { content.Apps, content.Capabilities, content.Packages, content.SystemApps, content.Services, content.Tasks }.Any(c => c.ContainsKey(entry.Name) || (entry.Name.IndexOf('_') is > 0 and var cut && c.ContainsKey(entry.Name[..cut])));
+            : new[] { content.Capabilities, content.Packages, content.Services, content.Tasks }.Any(c => c.ContainsKey(entry.Name) || c.ContainsKey(family));
         return isBack ? entry with { Status = ReportStatus.Returned } : entry;
     }
 
@@ -165,16 +178,41 @@ public sealed partial record BuildReport
         return times == 0 ? 0 : serviced.Sum(s => s.Seconds) / times * journal.Steps.Count(s => s.Id.Contains(":winre.copy:", StringComparison.OrdinalIgnoreCase) && s.State == JournalStepState.Succeeded);
     }
 
-    private static string RelativeLog(string log, string workspace)
+    /// <summary>
+    /// Journaux d'une construction, vus d'un dossier. Un autre disque, un autre partage ou un chemin qui nommerait un compte : le nom seul.
+    /// </summary>
+    internal static IReadOnlyList<string> LogsFrom(BuildJournal journal, string folder)
     {
-        var (path, root) = (Slashes(log), Slashes(workspace).TrimEnd('/') + "/");
-        return path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? "../../" + path[root.Length..] : Name(log);
+        return [.. journal.Logs.Select(l => WinPath.IsUnder(l, journal.Workspace) && Relative(l) is { } relative && Anonymous("/" + relative) == "/" + relative ? relative : Name(l))];
+
+        string? Relative(string log)
+        {
+            var (from, to) = (Parts(folder), Parts(log));
+            if (from[0].Equals(to[0], StringComparison.OrdinalIgnoreCase) is false)
+            {
+                return null;
+            }
+
+            var common = from.Zip(to).TakeWhile(p => p.First.Equals(p.Second, StringComparison.OrdinalIgnoreCase)).Count();
+            return string.Concat(Enumerable.Repeat("../", from.Length - common)) + string.Join('/', to[common..]);
+        }
+
+        // Le lecteur ou le partage est le premier élément ; vide pour un dossier de Linux.
+        static string[] Parts(string path)
+        {
+            var parts = Slashes(WinPath.TrimTrailingSeparator(WinPath.Normalize(path))).Split('/');
+            return WinPath.IsUnc(path) && parts.Length >= 4 ? [string.Join('/', parts[..4]), .. parts[4..]] : parts;
+        }
     }
 
     private static string Slashes(string path) => path.Replace('\\', '/');
 
     private static string Name(string path) => Slashes(path).TrimEnd('/').Split('/')[^1];
 
-    [GeneratedRegex(@"((?:[A-Za-z]:)?[\\/](?:Users|home)[\\/])(?!Public\b|Default\b|All Users\b)[^\\/\s""'«»:]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// Le nom va jusqu'au séparateur ou au guillemet suivant, espaces compris ; sans l'un ni l'autre, il s'arrête au premier espace, car la
+    /// suite est la phrase.
+    /// </summary>
+    [GeneratedRegex(@"((?:[A-Za-z]:)?[\\/](?:Users|home)[\\/])(?!Public\b|Default\b|All Users\b)(?:(?:[^\\/""'«»:\r\n]|(?<=\w)'(?=\w))+(?<=\S)(?=[\\/""»]|'(?!\w))|[^\\/\s""'«»:]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Profile();
 }
