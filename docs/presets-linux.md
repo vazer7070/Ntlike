@@ -671,15 +671,6 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LDEV-133` | Erreur | L'adresse du partage nomme un autre compte que son champ. |
 | `NTL-LDEV-134` | Avertissement | Groupe sans effet avec NFS ou un ticket Kerberos : le serveur décide. |
 | `NTL-LDEV-135` | Avertissement | Mot de passe dans les options de montage, lisible par tous. |
-| `NTL-LDOM-001` | Erreur | Mot de passe de jonction sur plusieurs lignes. |
-| `NTL-LDOM-002` | Erreur | Fichier de clés illisible pendant la planification. |
-| `NTL-LDOM-003` | Erreur | Fichier de clés introuvable. |
-| `NTL-LDOM-004` | Erreur | Fichier qui n'est ni un fichier de clés, ni un fichier de `djoin`. |
-| `NTL-LDOM-005` | Avertissement | Fichier de clés d'un autre domaine. |
-| `NTL-LDOM-006` | Avertissement | Fichier de clés d'un autre ordinateur que celui choisi. |
-| `NTL-LDOM-007` | Avertissement | Fichier `.keytab` avec winbind. |
-| `NTL-LDOM-008` | Avertissement | Fichier de clés sans clé d'ordinateur (`host/…`), pour FreeIPA. |
-| `NTL-LDOM-009` | Avertissement | Mot de passe de lecture LDAP bordé d'une espace : SSSD la retire. |
 | `NTL-LDOM-101` | Erreur | Nom du domaine manquant ; pour LDAP, base de recherche et serveurs manquants aussi. |
 | `NTL-LDOM-102` | Erreur | Nom du domaine ou du contrôleur invalide. |
 | `NTL-LDOM-103` | Avertissement | Domaine sur un seul niveau. |

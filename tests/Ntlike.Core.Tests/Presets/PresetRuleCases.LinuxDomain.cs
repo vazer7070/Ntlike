@@ -30,7 +30,6 @@ internal sealed class LinuxDomainRuleCases : IRuleCaseSource
         ["LDOM-111 compte réinitialisé"] = LinuxRuleCase.Of("NTL-LDOM-111", Info, "domain.password", l => (Join(l).Method, l.Domain.Password) = (LinuxDomainMethod.OneTimePassword, null)),
         ["LDOM-112 clés"] = LinuxRuleCase.Of("NTL-LDOM-112", Error, "domain.keytabFile", l => Join(l).Method = LinuxDomainMethod.Keytab),
         ["LDOM-113 sans système"] = LinuxRuleCase.Of("NTL-LDOM-113", Warning, "domain.when", l => Join(l).When = LinuxDomainTime.Build, LinuxSamples.DebianInstaller()),
-        ["LDOM-113 clés de FreeIPA"] = LinuxRuleCase.Of("NTL-LDOM-113", Warning, "domain.when", l => (Ipa(l).Method, l.Domain.KeytabFile, l.Domain.When) = (LinuxDomainMethod.Keytab, "/cles/poste.keytab", LinuxDomainTime.Build), LinuxSamples.DebianInstaller()),
         ["LDOM-113 sans installeur"] = LinuxRuleCase.Of("NTL-LDOM-113", Warning, "domain.when", l => Join(l).When = LinuxDomainTime.Install, Disk),
         ["LDOM-114 groupe"] = LinuxRuleCase.Of("NTL-LDOM-114", Error, "domain.allow[0]", l => Join(l).Allow.Add("@")),
         ["LDOM-114 administrateur"] = LinuxRuleCase.Of("NTL-LDOM-114", Error, "domain.administrators[0]", l => Join(l).Administrators.Add("a:b")),

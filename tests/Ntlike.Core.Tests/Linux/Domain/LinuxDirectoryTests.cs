@@ -136,6 +136,23 @@ public sealed class LinuxDirectoryTests
     }
 
     /// <summary>Un script exporté lit le fichier de clés sur l'ordinateur au lieu de le contenir.</summary>
+    /// <summary>FreeIPA inscrit aussi au moment choisi le poste qui a ses clés ; celles d'Active Directory n'ont pas de moment.</summary>
+    [Theory]
+    [InlineData(LinuxDirectory.FreeIpa, true)]
+    [InlineData(LinuxDirectory.ActiveDirectory, false)]
+    public void KeysHaveAMomentOnlyWithFreeIpa(LinuxDirectory directory, bool expected)
+    {
+        var preset = new Preset { Name = "Essai", System = PresetSystem.Linux };
+        var domain = preset.Linux.Domain;
+        (domain.Enabled, domain.Directory, domain.Domain, domain.Method, domain.KeytabFile, domain.When) =
+            (true, directory, "exemple.lan", LinuxDomainMethod.Keytab, "/cles/poste1.keytab", LinuxDomainTime.Build);
+        preset.Linux.Identity.HostName = "poste1";
+
+        var issues = PresetValidator.Validate(preset, new PresetValidationContext { LinuxImage = LinuxSamples.DebianInstaller() });
+
+        Assert.Equal(expected, issues.Any(i => i.Code == "NTL-LDOM-113"));
+    }
+
     [Fact]
     public void AHostKeytabIsDeclaredToTheExporter()
     {

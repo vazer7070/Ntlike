@@ -121,7 +121,7 @@ public sealed class LinuxDirectoryTesterTests
     [Theory]
     [InlineData("mauvais", "dc=exemple", "compte de lecture refusé")]
     [InlineData(null, "dc=exemple", "lecture anonyme refusée")]
-    [InlineData("secret", "dc=absent", "base de recherche inconnue")]
+    [InlineData("secret", "dc=absent", "base de recherche inconnue ou refusée")]
     [InlineData("secret", "dc=vide", "")]
     public async Task Le_client_dit_ce_que_le_serveur_refuse(string? password, string searchBase, string expected)
     {
