@@ -114,7 +114,7 @@ public static class SystemContentPlanner
                 PlanPhase.RemoveComponents,
                 [OfflineHiveKind.Software],
                 [
-                    new PowerShellAction(SystemScripts.Build(context, "HiddenPackages.ps1", ("patterns", patterns), ("software", SystemScripts.HiveName(OfflineHiveKind.Software, null))))
+                    new PowerShellAction(SystemScripts.Build(context, "HiddenPackages.ps1", ("patterns", patterns), SystemScripts.Protected(context, RemovalList.Packages), ("software", SystemScripts.HiveName(OfflineHiveKind.Software, null))))
                     {
                         Description = $"Rend supprimables les paquets : {PlanningSupport.FormatList(patterns, 10)}",
                     },
@@ -138,7 +138,7 @@ public static class SystemContentPlanner
             PlanPhase.RemoveComponents,
             [hive],
             [
-                new PowerShellAction(SystemScripts.Build(context, template, ("patterns", patterns), (variable, SystemScripts.HiveName(hive, null))))
+                new PowerShellAction(SystemScripts.Build(context, template, ("patterns", patterns), SystemScripts.Protected(context, list), (variable, SystemScripts.HiveName(hive, null))))
                 {
                     Description = $"Supprime {label} : {PlanningSupport.FormatList(patterns, 10)}",
                 },

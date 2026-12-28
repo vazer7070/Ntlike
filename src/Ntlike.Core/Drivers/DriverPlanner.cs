@@ -154,6 +154,7 @@ public static class DriverPlanner
                     context,
                     "InboxDrivers.ps1",
                     ("patterns", patterns),
+                    SystemScripts.Protected(context, RemovalList.InboxDrivers),
                     ("databases", hives.Select(h => SystemScripts.HiveName(h, scope) + @"\DriverDatabase"))))
                 {
                     Description = $"Supprime les pilotes fournis avec Windows : {PlanningSupport.FormatList(patterns, 10)}",

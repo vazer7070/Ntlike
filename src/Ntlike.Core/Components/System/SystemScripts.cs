@@ -1,4 +1,5 @@
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 
@@ -27,6 +28,19 @@ internal static class SystemScripts
         }
 
         return PlanningSupport.Script(lines);
+    }
+
+    /// <summary>
+    /// Variable <c>$protected</c> : motifs des fonctions protégées utiles à une liste (« fonction|motif »). Pour les services, tous :
+    /// l'image dit de quels autres ils dépendent.
+    /// </summary>
+    public static (string Name, object Value) Protected(PlanContext context, RemovalList list)
+    {
+        var patterns = RemovalPatterns.Parse(RemovalLists.Of(context.Preset, list)).Keep;
+        return ("protected", EffectiveRemovals.PatternsOf(context.Preset, list)
+            .Where(p => list == RemovalList.Services || patterns.Contains(p.Pattern, StringComparer.OrdinalIgnoreCase))
+            .Select(p => $"{p.Purpose}|{p.Pattern}")
+            .ToList());
     }
 
     /// <summary>Modèle de <c>Templates/Components</c>, avec des fins de ligne LF.</summary>

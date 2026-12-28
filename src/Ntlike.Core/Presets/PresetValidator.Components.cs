@@ -1,5 +1,6 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Utilities;
@@ -22,6 +23,10 @@ public static partial class PresetValidator
                 CheckStringList(components.DisableFeatures, "components.disableFeatures", "NTL-COMP-101", "NTL-COMP-103", "des fonctionnalités à désactiver");
                 CheckStringList(components.RemovePackages, "components.removePackages", "NTL-COMP-101", "NTL-COMP-103", "des paquets à supprimer");
                 CheckStringList(components.RemovePaths, "components.removePaths", "NTL-COMP-101", "NTL-COMP-103", "des fichiers à supprimer");
+                CheckProtections(components);
+
+                // Ce qui n'est pas retiré (niveau, fonctions protégées) n'a pas à être signalé.
+                components = Removals.Components;
                 CheckRemovedComponents(components);
                 CheckRemovedPaths(components);
                 if (components.RemovePackages?.Any(Has) == true)
@@ -63,7 +68,7 @@ public static partial class PresetValidator
             CheckStringList(features.AddCapabilities, "features.addCapabilities", "NTL-COMP-101", "NTL-COMP-103", "des capacités à ajouter");
 
             var bundles = BundleExpansion.Resolve(components?.RemoveBundles);
-            var disabled = RemovalPatterns.Parse(components?.DisableFeatures);
+            var disabled = RemovalPatterns.Parse(Removals.Components?.DisableFeatures);
             foreach (var (i, feature) in Items(features.EnableFeatures))
             {
                 if (!Has(feature))
@@ -95,7 +100,7 @@ public static partial class PresetValidator
                 }
             }
 
-            var removed = RemovalPatterns.Parse(components?.RemoveCapabilities);
+            var removed = RemovalPatterns.Parse(Removals.Components?.RemoveCapabilities);
             foreach (var (i, capability) in Items(features.AddCapabilities))
             {
                 if (Has(capability) && removed.Match(capability.Trim(), CatalogMatcher.IdentityName(ComponentKind.Capability, capability)) is { } pattern)
@@ -128,6 +133,60 @@ public static partial class PresetValidator
                     ? $"{Brief(name)} est {added}, mais un ensemble retire ce qu'il lui faut."
                     : $"{Brief(name)} est {removed} par un ensemble, puis {added}.",
                 $"Ensemble « {bundle.Name} ».");
+        }
+
+        /// <summary>Fonctions protégées et niveau de retrait : ce qu'ils laissent en place, contenu des ensembles compris.</summary>
+        private void CheckProtections(ComponentOptions components)
+        {
+            CheckStringList(components.Protect, "components.protect", "NTL-COMP-101", "NTL-COMP-103", "des fonctions protégées");
+            var effective = EffectiveRemovals.Of(P);
+            foreach (var (i, id) in Items(components.Protect))
+            {
+                if (!Has(id))
+                {
+                    continue;
+                }
+
+                if (ProtectionCatalog.Default.Find(id) is not { } function)
+                {
+                    Report(IssueSeverity.Warning, "NTL-COMP-126", Index("components.protect", i), $"Fonction protégée {Brief(id)} inconnue : elle est ignorée.");
+                    continue;
+                }
+
+                var kept = effective.Kept.Where(k => k.Function.Id == function.Id).ToList();
+                if (kept.Count > 0)
+                {
+                    Report(
+                        IssueSeverity.Info,
+                        "NTL-COMP-124",
+                        Index("components.protect", i),
+                        RemovalAdvice.KeptSentence(function, kept.Select(k => k.Name)),
+                        kept.Count == 1 ? null : string.Join("\n", kept.Select(k => k.Name).Distinct(StringComparer.OrdinalIgnoreCase)));
+                }
+            }
+
+            if (effective.Excluded.Count > 0)
+            {
+                var count = effective.Excluded.Count;
+                Report(
+                    IssueSeverity.Warning,
+                    "NTL-COMP-125",
+                    "components.level",
+                    count == 1
+                        ? $"1 retrait dépasse le niveau {Brief(RemovalAdvice.LevelLabel(components.Level))} : il n'est pas fait."
+                        : $"{count} retraits dépassent le niveau {Brief(RemovalAdvice.LevelLabel(components.Level))} : ils ne sont pas faits.",
+                    string.Join("\n", effective.Excluded.Select(e => e.Name).Distinct(StringComparer.OrdinalIgnoreCase)));
+            }
+
+            foreach (var service in effective.Disabled.GroupBy(d => (d.Index, d.Service)))
+            {
+                Report(
+                    IssueSeverity.Warning,
+                    "NTL-COMP-127",
+                    Index("services.changes", service.Key.Index),
+                    $"{Brief(service.Key.Service)} est désactivé, mais nécessaire pour {service.First().Function.Purpose}.",
+                    service.Count() == 1 ? null : "Fonctions concernées : " + string.Join(", ", service.Select(d => d.Function.Name)) + ".");
+            }
         }
 
         /// <summary>Composants utiles que retirent les listes : mêmes phrases que le planificateur (<see cref="RemovalAdvice"/>).</summary>

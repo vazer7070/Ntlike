@@ -16,11 +16,15 @@ public sealed record DismPatternMatch(string Name, string DisplayName, string Pa
 /// <summary>Éléments retenus par une action DISM dynamique.</summary>
 public sealed class DismPatternMatches : ReadOnlyCollection<DismPatternMatch>
 {
-    internal DismPatternMatches(IList<DismPatternMatch> matches, IReadOnlyList<string> unmatchedPatterns)
+    internal DismPatternMatches(IList<DismPatternMatch> matches, IReadOnlyList<string> unmatchedPatterns, IReadOnlyList<(string Purpose, string Name)>? kept = null)
         : base(matches)
     {
         UnmatchedPatterns = unmatchedPatterns;
+        Kept = kept ?? [];
     }
+
+    /// <summary>Éléments désignés par un motif de retrait et conservés pour une fonction protégée.</summary>
+    public IReadOnlyList<(string Purpose, string Name)> Kept { get; }
 
     /// <summary>Motifs de retrait qui ne désignent aucun élément, même conservé (les motifs <c>!</c> n'en font pas partie).</summary>
     public IReadOnlyList<string> UnmatchedPatterns { get; }
@@ -53,7 +57,7 @@ public static class DismPatternMatcher
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(packages);
         return Collect(
-            action.Patterns,
+            action,
             packages.Where(p => !string.IsNullOrWhiteSpace(p.PackageName)),
             p => p.PackageName,
             p => string.IsNullOrWhiteSpace(p.DisplayName) ? p.PackageName : p.DisplayName,
@@ -65,7 +69,7 @@ public static class DismPatternMatcher
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(capabilities);
         return Collect(
-            action.Patterns,
+            action,
             capabilities.Where(c => !string.IsNullOrWhiteSpace(c.Name) && !IsAbsent(c.State)),
             c => c.Name,
             c => c.Name,
@@ -77,7 +81,7 @@ public static class DismPatternMatcher
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(features);
         return Collect(
-            action.Patterns,
+            action,
             features.Where(f => !string.IsNullOrWhiteSpace(f.Name) && IsDisableCandidate(f.State, action.RemovePayload)),
             f => f.Name,
             f => f.Name,
@@ -89,7 +93,7 @@ public static class DismPatternMatcher
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(packages);
         return Collect(
-            action.Patterns,
+            action,
             packages.Where(p => !string.IsNullOrWhiteSpace(p.Identity) && !IsAbsent(p.State)),
             p => p.Identity,
             p => p.Identity,
@@ -101,7 +105,7 @@ public static class DismPatternMatcher
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(drivers);
         return Collect(
-            action.Patterns,
+            action,
             drivers.Where(d => !d.Inbox && !string.IsNullOrWhiteSpace(d.PublishedName)),
             d => d.PublishedName,
             d => string.IsNullOrWhiteSpace(d.OriginalFileName) ? d.PublishedName : $"{d.PublishedName} ({WinPath.GetFileName(d.OriginalFileName)})",
@@ -160,19 +164,26 @@ public static class DismPatternMatcher
     }
 
     private static DismPatternMatches Collect<T>(
-        IReadOnlyList<string> rawPatterns,
+        DismPatternAction action,
         IEnumerable<T> items,
         Func<T, string> name,
         Func<T, string> displayName,
         Func<T, string?[]> keys)
     {
-        var patterns = RemovalPatterns.Parse(rawPatterns);
+        var patterns = RemovalPatterns.Parse(action.Patterns);
         var result = new List<DismPatternMatch>();
+        var kept = new List<(string, string)>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in patterns.IsEmpty ? [] : items)
         {
-            used.UnionWith(patterns.Matching(keys(item)));
+            var found = patterns.Matching(keys(item)).ToList();
+            used.UnionWith(found);
+            if (found.Count > 0)
+            {
+                kept.AddRange(action.Protected.Where(p => keys(item).Any(k => Wildcard.IsMatch(k, p.Pattern))).Select(p => (p.Purpose, displayName(item).Trim())));
+            }
+
             if (patterns.Match(keys(item)) is not { } pattern)
             {
                 continue;
@@ -185,7 +196,7 @@ public static class DismPatternMatcher
             }
         }
 
-        return new DismPatternMatches(result, patterns.Remove.Where(p => !used.Contains(p)).ToList());
+        return new DismPatternMatches(result, patterns.Remove.Where(p => !used.Contains(p)).ToList(), kept.Distinct().ToList());
     }
 
     private static string NameBeforeTilde(string identity)

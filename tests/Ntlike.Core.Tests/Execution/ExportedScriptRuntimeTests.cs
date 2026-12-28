@@ -290,7 +290,10 @@ public sealed class ExportedScriptRuntimeTests
                 new RemoveProvisionedAppxAction(mount, ["Microsoft.Bing*", "*Xbox*", "Nom[1]"]),
                 new DisableFeaturesAction(mount, ["SMB1Protocol*"]) { RemovePayload = true },
                 new RemoveDriversAction(mount, ["prnms*.inf", "oem9.inf"]),
-                new RemovePackagesAction(mount, ["Absent*"])),
+                new RemovePackagesAction(mount, ["Absent*"]),
+                new RemoveProvisionedAppxAction(mount, ["*Xbox*", "!Microsoft.XboxApp"]) { Protected = [new("l'impression", "Microsoft.XboxApp")] },
+                new RemoveProvisionedAppxAction(mount, ["Absent*"]) { Returned = true },
+                new RemoveProvisionedAppxAction(mount, ["*Xbox*"]) { Returned = true }),
             TestPlans.Step(
                 "scripts",
                 new PowerShellAction($"Set-Content -LiteralPath {PowerShellCode.Literal(marker)} -Value 'écrit' -Encoding utf8\r\nWrite-Output \"Bonjour l'équipe\"\r\nexit 0"),
@@ -321,8 +324,15 @@ public sealed class ExportedScriptRuntimeTests
                 item + "/Remove-Driver /Driver:oem3.inf" + tail,
                 item + "/Remove-Driver /Driver:oem9.inf" + tail,
                 item + @"/Get-Packages /English /Format:List /LogPath:C:\NTLike\Logs\dism.log",
+                item + @"/Get-ProvisionedAppxPackages /English /LogPath:C:\NTLike\Logs\dism.log",
+                item + @"/Get-ProvisionedAppxPackages /English /LogPath:C:\NTLike\Logs\dism.log",
+                item + @"/Get-ProvisionedAppxPackages /English /LogPath:C:\NTLike\Logs\dism.log",
+                item + "/Remove-ProvisionedAppxPackage /PackageName:Microsoft.XboxApp_1.0_x64__8wekyb3d8bbwe" + tail,
             ],
             Lines(directory.Combine("calls.log")));
+        Assert.Contains("Conservé pour l'impression : Microsoft.XboxApp.", run.Output);
+        Assert.Contains("Rien n'est revenu parmi les applications provisionnées.", run.Output);
+        Assert.Contains("Revenus ou restés après les ajouts, retirés : Microsoft.XboxApp", run.Output);
         Assert.Contains("Motifs sans correspondance : Browser.*.", run.Output);
         Assert.Contains("(erreur DISM 0x80070005)", run.Output);
         Assert.Contains("Aucun élément ne correspond aux motifs « Absent* » parmi les paquets", run.Output);

@@ -1,7 +1,7 @@
 using Ntlike.Core.Additions;
 using Ntlike.Core.Commands;
 using Ntlike.Core.Components;
-using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Components.System;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Dism;
@@ -53,7 +53,7 @@ public sealed class PlanBuilder
         }
 
         var issues = PresetValidator.Validate(preset, validationContext);
-        preset = BundleExpansion.Apply(preset);
+        preset = EffectiveRemovals.Of(preset).Preset;
 
         var layout = new WorkspaceLayout(request.WorkspaceRoot);
         var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools, _inputs);
@@ -99,8 +99,21 @@ public sealed class PlanBuilder
             Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
             Add(RegistryPlanner.UnhidePackages(context));
             Add(ComponentPlanner.RemoveComponents(context));
+
+            // Un paquet ajouté peut ramener ce qui vient d'être retiré.
+            var added = plan.Steps.Count;
             Add(UpdatePlanner.IntegrateUpdates(context));
+            if (plan.Steps.Count > added)
+            {
+                Add(ComponentPlanner.RemoveReturnedFeatures(context));
+            }
+
             Add(ComponentPlanner.EnableFeatures(context));
+            if (plan.Steps.Count > added)
+            {
+                Add(ComponentPlanner.RemoveReturned(context));
+            }
+
             Add(DriverPlanner.AddDrivers(context));
             Add(SystemContentPlanner.Remove(context));
             Add(DriverPlanner.RemoveInboxDrivers(context));

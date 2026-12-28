@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Components.System;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
@@ -48,7 +49,7 @@ public static class ComponentPlanner
                 context,
                 "appx-remove",
                 $"Suppression des applications provisionnées ({Count(appx.Count, "motif")})",
-                new RemoveProvisionedAppxAction(image, appx) { Description = $"Supprime les applications provisionnées : {PlanningSupport.FormatList(appx, 10)}" }));
+                new RemoveProvisionedAppxAction(image, appx) { Protected = ProtectedOf(context, RemovalList.Appx), Description = $"Supprime les applications provisionnées : {PlanningSupport.FormatList(appx, 10)}" }));
         }
 
         var capabilities = PatternsOf(context, ComponentKind.Capability, options.RemoveCapabilities, "components.removeCapabilities", build);
@@ -58,7 +59,7 @@ public static class ComponentPlanner
                 context,
                 "capabilities-remove",
                 $"Suppression des capacités ({Count(capabilities.Count, "motif")})",
-                new RemoveCapabilitiesAction(image, capabilities) { Description = $"Supprime les capacités : {PlanningSupport.FormatList(capabilities, 10)}" }));
+                new RemoveCapabilitiesAction(image, capabilities) { Protected = ProtectedOf(context, RemovalList.Capabilities), Description = $"Supprime les capacités : {PlanningSupport.FormatList(capabilities, 10)}" }));
         }
 
         var features = PatternsOf(context, ComponentKind.Feature, options.DisableFeatures, "components.disableFeatures", build);
@@ -71,6 +72,7 @@ public static class ComponentPlanner
                 new DisableFeaturesAction(image, features)
                 {
                     RemovePayload = options.RemoveFeaturePayload,
+                    Protected = ProtectedOf(context, RemovalList.Features),
                     Description = $"Désactive les fonctionnalités : {PlanningSupport.FormatList(features, 10)}"
                         + (options.RemoveFeaturePayload ? " (avec /Remove)" : string.Empty),
                 }));
@@ -88,10 +90,58 @@ public static class ComponentPlanner
                 context,
                 "packages-remove",
                 $"Suppression de paquets du magasin de composants ({Count(packages.Count, "motif")})",
-                new RemovePackagesAction(image, packages) { Description = $"Supprime les paquets : {PlanningSupport.FormatList(packages, 10)}" }));
+                new RemovePackagesAction(image, packages) { Protected = ProtectedOf(context, RemovalList.Packages), Description = $"Supprime les paquets : {PlanningSupport.FormatList(packages, 10)}" }));
         }
 
         return steps;
+    }
+
+    /// <summary>
+    /// Second retrait des fonctionnalités, entre les mises à jour et les fonctionnalités demandées : fait plus tard, il
+    /// désactiverait celles qu'<c>/Enable-Feature /All</c> vient d'activer.
+    /// </summary>
+    internal static IEnumerable<PlanStep> RemoveReturnedFeatures(PlanContext context) =>
+        Again(context, "features-returned", "Fonctionnalités revenues avec les mises à jour", action => action is DisableFeaturesAction);
+
+    /// <summary>
+    /// Second retrait des applications, capacités et paquets, après le dernier paquet ajouté : ce que les mises à jour ont ramené.
+    /// Ce que le preset ajoute lui-même est gardé.
+    /// </summary>
+    internal static IEnumerable<PlanStep> RemoveReturned(PlanContext context)
+    {
+        var steps = Again(context, "returned-remove", "Retrait de ce que les ajouts ont ramené", action => action is not DisableFeaturesAction).ToList();
+        var (packages, capabilities) = UpdatePlanner.RequestedPackages(context);
+        return steps.Select(s => s with
+        {
+            Actions = s.Actions.Cast<DismPatternAction>().Select(PlanAction (a) => a with
+            {
+                Patterns = [.. a.Patterns, .. a switch
+                {
+                    RemovePackagesAction => packages.Select(RemovalPatterns.ToKeep),
+                    RemoveCapabilitiesAction => capabilities.Select(RemovalPatterns.ToKeep),
+                    _ => [],
+                }],
+            }).ToList(),
+        });
+    }
+
+    private static IEnumerable<PlanStep> Again(PlanContext context, string id, string title, Func<DismPatternAction, bool> include)
+    {
+        var actions = RemoveComponents(context).SelectMany(s => s.Actions).OfType<DismPatternAction>().Where(include)
+            .Select(PlanAction (a) => a with { Returned = true, Description = null })
+            .ToList();
+        return actions.Count == 0 ? [] :
+        [
+            new PlanStep
+            {
+                Id = context.StepId(id),
+                Title = title,
+                Phase = PlanPhase.RemoveComponents,
+                TargetLabel = context.RequireTarget().Label,
+                Actions = actions,
+                IsLongRunning = true,
+            },
+        ];
     }
 
     /// <summary>Fichiers et dossiers à supprimer, sauf ceux de <see cref="RemoveLatePaths"/>.</summary>
@@ -257,6 +307,11 @@ public static class ComponentPlanner
         ];
     }
 
+    private static IReadOnlyList<ProtectedPattern> ProtectedOf(PlanContext context, RemovalList list) =>
+        EffectiveRemovals.PatternsOf(context.Preset, list)
+            .Where(p => RemovalLists.Of(context.Preset, list).Contains(RemovalPatterns.ToKeep(p.Pattern), StringComparer.OrdinalIgnoreCase))
+            .ToList();
+
     /// <summary>Motifs de la liste, signalés s'ils retirent un composant utile ; vide si rien n'est retiré.</summary>
     private static IReadOnlyList<string> PatternsOf(PlanContext context, ComponentKind kind, List<string>? patterns, string optionPath, int? build)
     {
@@ -346,7 +401,7 @@ public static class ComponentPlanner
         foreach (var check in accepted)
         {
             var relative = check.RelativePath!;
-            if (check.HasWildcard || kept.Any(k => MayOverlap(relative, k)))
+            if (check.HasWildcard || kept.Any(k => ProtectedPaths.Overlap(relative, k)))
             {
                 patterns.Add(relative);
                 continue;
@@ -364,7 +419,7 @@ public static class ComponentPlanner
         if (patterns.Count > 0)
         {
             // En premier : ce qu'un motif désigne peut être dans un dossier supprimé en entier.
-            actions.Insert(0, new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep)))))
+            actions.Insert(0, new PowerShellAction(SystemScripts.Build(context, "Paths.ps1", ("patterns", patterns.Concat(kept.Select(RemovalPatterns.ToKeep))), SystemScripts.Protected(context, RemovalList.Paths)))
             {
                 Description = $"Supprime de l'image : {PlanningSupport.FormatList(patterns, 10)}",
             });
@@ -379,10 +434,6 @@ public static class ComponentPlanner
             Actions = actions,
         };
     }
-
-    /// <summary>Vrai si un chemin conservé peut se trouver dans le chemin supprimé, ou l'inverse.</summary>
-    private static bool MayOverlap(string removed, string kept) =>
-        removed.Split('\\').Zip(kept.Split('\\')).All(p => PatternOverlap.Intersects(p.First, p.Second));
 
     /// <summary>Vrai si la suppression vise Winre.wim (ou un dossier qui le contient).</summary>
     private static bool TouchesWinRE(string relative)

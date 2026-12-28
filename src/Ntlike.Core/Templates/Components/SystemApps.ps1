@@ -1,5 +1,5 @@
 # Applications système : dossier, inscription (InboxApplications) et marque Deprovisioned, qui empêche leur retour.
-$set = New-NtlPatternSet -Patterns $patterns
+$set = New-NtlPatternSet -Patterns $patterns -Protected $protected
 $store = $software + '\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore'
 $inbox = $store + '\InboxApplications'
 

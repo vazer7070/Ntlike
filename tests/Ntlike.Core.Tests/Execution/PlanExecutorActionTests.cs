@@ -562,6 +562,35 @@ public sealed class PlanExecutorActionTests
     }
 
     [Fact]
+    public async Task Protected_items_are_kept_and_named()
+    {
+        _dism.Appx.Add(new AppxPackageInfo { DisplayName = "Microsoft.WindowsStore", PackageName = "Microsoft.WindowsStore_1_neutral_~_x" });
+        var action = new RemoveProvisionedAppxAction(Mount, ["*Store*", "!Microsoft.WindowsStore_*"]) { Protected = [new("le Store", "Microsoft.WindowsStore_*")] };
+
+        var result = await Execute(action);
+
+        Assert.Empty(_runner.Requests);
+        Assert.Empty(Assert.Single(result.Steps).Warnings);
+        Assert.Contains("Conservé pour le Store : Microsoft.WindowsStore.", _observer.Outputs);
+    }
+
+    [Fact]
+    public async Task Second_pass_names_what_came_back_and_never_warns()
+    {
+        var action = new RemoveProvisionedAppxAction(Mount, ["*Xbox*", "Absent"]) { Returned = true };
+
+        var nothing = await Execute(action);
+        _dism.Appx.Add(new AppxPackageInfo { DisplayName = "Microsoft.XboxApp", PackageName = "Microsoft.XboxApp_1_neutral_~_x" });
+        var found = await Execute(action);
+
+        Assert.Empty(nothing.Steps.Concat(found.Steps).SelectMany(s => s.Warnings));
+        Assert.Contains("Rien n'est revenu parmi les applications provisionnées.", _observer.Outputs);
+        Assert.Contains("Revenus ou restés après les ajouts, retirés : Microsoft.XboxApp.", _observer.Outputs);
+        Assert.DoesNotContain(_observer.Outputs, o => o.StartsWith("Motifs sans", StringComparison.Ordinal));
+        Assert.Single(_runner.Requests);
+    }
+
+    [Fact]
     public async Task Item_errors_continue_or_stop_according_to_the_action()
     {
         _dism.Capabilities.AddRange(

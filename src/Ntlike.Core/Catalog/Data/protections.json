@@ -1,0 +1,1585 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "domain",
+      "name": "Domaine et ouverture de session",
+      "purpose": "le domaine",
+      "category": "Entreprise",
+      "description": "Jonction, ouverture de session et stratégies de groupe.",
+      "requires": [
+        "network"
+      ],
+      "systemApps": [
+        "Microsoft.AAD.BrokerPlugin_*",
+        "Microsoft.AccountsControl_*",
+        "Microsoft.CredDialogHost_*",
+        "Microsoft.LockApp_*",
+        "Microsoft.Windows.CloudExperienceHost_*"
+      ],
+      "paths": [
+        "Windows\\System32\\djoin.exe",
+        "Windows\\System32\\dsregcmd.exe",
+        "Windows\\System32\\dsreg.dll",
+        "Windows\\System32\\netlogon.dll",
+        "Windows\\System32\\kerberos.dll",
+        "Windows\\System32\\msv1_0.dll",
+        "Windows\\System32\\gpsvc.dll",
+        "Windows\\System32\\gpupdate.exe",
+        "Windows\\System32\\GroupPolicy",
+        "Windows\\System32\\LogonUI.exe"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Workplace Join\\*",
+        "\\Microsoft\\Windows\\CertificateServicesClient\\*",
+        "\\Microsoft\\Windows\\Time Synchronization\\*"
+      ],
+      "services": [
+        "Netlogon",
+        "LanmanWorkstation",
+        "SamSs",
+        "LSM",
+        "KeyIso",
+        "VaultSvc",
+        "CryptSvc",
+        "EFS",
+        "W32Time",
+        "gpsvc",
+        "ProfSvc",
+        "UserManager",
+        "TokenBroker",
+        "NgcSvc",
+        "NgcCtnrSvc",
+        "seclogon",
+        "LocalKdc"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "systemApps": "https://learn.microsoft.com/microsoft-365/troubleshoot/authentication/automatic-authentication-fails ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/djoin-command-line-options ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "https://learn.microsoft.com/entra/identity/devices/troubleshoot-hybrid-join-windows-current ; Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "network",
+      "name": "Réseau et partages",
+      "purpose": "le réseau",
+      "category": "Réseau",
+      "description": "Connexion filaire, noms, pare-feu et partages de fichiers.",
+      "capabilities": [
+        "Microsoft.Windows.Ethernet.Client.*"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\NlaSvc\\*",
+        "\\Microsoft\\Windows\\WCM\\*",
+        "\\Microsoft\\Windows\\Windows Filtering Platform\\*"
+      ],
+      "services": [
+        "NDIS",
+        "Ndisuio",
+        "Tcpip",
+        "Tcpip6",
+        "tcpipreg",
+        "AFD",
+        "tdx",
+        "NetBT",
+        "nsi",
+        "nsiproxy",
+        "Dhcp",
+        "Dnscache",
+        "NlaSvc",
+        "netprofm",
+        "Netman",
+        "NetSetupSvc",
+        "lmhosts",
+        "iphlpsvc",
+        "WinHttpAutoProxySvc",
+        "Wcmsvc",
+        "NcbService",
+        "BFE",
+        "mpssvc",
+        "mpsdrv",
+        "LanmanWorkstation",
+        "LanmanServer",
+        "mrxsmb",
+        "mrxsmb20",
+        "srv2",
+        "srvnet",
+        "rdbss",
+        "bowser",
+        "Mup",
+        "Dfsc",
+        "HTTP",
+        "DeviceInstall",
+        "DsmSvc"
+      ],
+      "inboxDrivers": [
+        "nettcpip.inf",
+        "netip6.inf",
+        "netnb.inf",
+        "netserv.inf",
+        "netmscli.inf",
+        "ndisuio.inf",
+        "ndisimplatform.inf",
+        "netpacer.inf",
+        "netloop.inf",
+        "net*x64.inf",
+        "net1*.inf",
+        "net2*.inf",
+        "nete1*.inf",
+        "netrtl64.inf",
+        "rt640x64.inf",
+        "rtcx21x64.inf",
+        "c_net.inf",
+        "c_netclient.inf",
+        "c_netservice.inf",
+        "c_nettrans.inf",
+        "c_netdriver.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements",
+        "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "wifi",
+      "name": "Wi-Fi",
+      "purpose": "le Wi-Fi",
+      "category": "Réseau",
+      "description": "Connexion aux réseaux sans fil, 802.1X compris.",
+      "requires": [
+        "network"
+      ],
+      "capabilities": [
+        "Microsoft.Windows.Wifi.Client.*"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\WlanSvc\\*",
+        "\\Microsoft\\Windows\\WCM\\WiFiTask",
+        "\\Microsoft\\Windows\\NlaSvc\\WiFiTask"
+      ],
+      "services": [
+        "WlanSvc",
+        "NativeWifiP",
+        "wdiwifi",
+        "Wificx",
+        "vwififlt",
+        "vwifibus",
+        "Wcmsvc",
+        "EapHost",
+        "dot3svc",
+        "RmSvc"
+      ],
+      "inboxDrivers": [
+        "netnwifi.inf",
+        "netvwififlt.inf",
+        "netvwifibus.inf",
+        "netvwifimp.inf",
+        "eaphost.inf",
+        "netwlv64.inf",
+        "netwns64.inf",
+        "netwsw00.inf",
+        "netwbw02.inf",
+        "netwew0?.inf",
+        "netwtw??.inf",
+        "netathr*.inf",
+        "netr28*.inf",
+        "netr7364.inf",
+        "netrtwlan*.inf",
+        "rtwlanu_oldic.inf",
+        "bcmwdidhdpcie.inf",
+        "bcmdhd64.inf",
+        "mrvlpcie8897.inf",
+        "mbtr8897w81x64.inf",
+        "athw8x.inf",
+        "qcwlan64.inf",
+        "net819*.inf",
+        "net8187bv64.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-client/networking/wireless-network-connectivity-issues-troubleshooting",
+        "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "vpn",
+      "name": "VPN",
+      "purpose": "les VPN",
+      "category": "Réseau",
+      "description": "Connexions VPN de Windows et IPsec.",
+      "requires": [
+        "network"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Ras\\*"
+      ],
+      "services": [
+        "RasMan",
+        "RasAuto",
+        "RasAcd",
+        "RasAgileVpn",
+        "Rasl2tp",
+        "RasPppoe",
+        "RasSstp",
+        "SstpSvc",
+        "PptpMiniport",
+        "NdisTapi",
+        "NdisWan",
+        "ndiswanlegacy",
+        "wanarp",
+        "wanarpv6",
+        "IKEEXT",
+        "PolicyAgent",
+        "TapiSrv",
+        "EapHost"
+      ],
+      "inboxDrivers": [
+        "netrasa.inf",
+        "netavpna.inf",
+        "netrast.inf",
+        "netrass.inf",
+        "netsstpa.inf",
+        "eaphost.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-client/networking/error-codes-for-dial-up-vpn-connection",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "mobile-broadband",
+      "name": "Modem mobile",
+      "purpose": "le modem mobile",
+      "category": "Réseau",
+      "description": "Connexion 4G et 5G intégrée.",
+      "requires": [
+        "network"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\WwanSvc\\*",
+        "\\Microsoft\\Windows\\Management\\Provisioning\\Cellular"
+      ],
+      "services": [
+        "WwanSvc",
+        "MbbCx",
+        "wlpasvc",
+        "McmSvc",
+        "SmsRouter",
+        "icssvc",
+        "Wcmsvc",
+        "autotimesvc"
+      ],
+      "inboxDrivers": [
+        "netwmbclass.inf",
+        "netvwwanmp.inf",
+        "uicciso.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "bluetooth",
+      "name": "Bluetooth",
+      "purpose": "le Bluetooth",
+      "category": "Périphériques",
+      "description": "Association et usage des appareils Bluetooth.",
+      "tasks": [
+        "\\Microsoft\\Windows\\Bluetooth\\*"
+      ],
+      "services": [
+        "bthserv",
+        "BTHPORT",
+        "BTHUSB",
+        "BthEnum",
+        "BthLEEnum",
+        "BthMini",
+        "BTHMODEM",
+        "BthHFEnum",
+        "BthA2dp",
+        "HidBth",
+        "RFCOMM",
+        "BTAGService",
+        "BthAvctpSvc",
+        "BluetoothUserService",
+        "DeviceAssociationService",
+        "Microsoft_Bluetooth_AvrcpTransport"
+      ],
+      "inboxDrivers": [
+        "bth*.inf",
+        "tdibth.inf",
+        "hidbth.inf",
+        "hidbthle.inf",
+        "microsoft_bluetooth_*.inf",
+        "c_bluetooth.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "printing",
+      "name": "Impression",
+      "purpose": "l'impression",
+      "category": "Périphériques",
+      "description": "Imprimantes locales et réseau, impression en PDF.",
+      "systemApps": [
+        "Windows.PrintDialog_*",
+        "Microsoft.Windows.PrintQueueActionCenter_*"
+      ],
+      "features": [
+        "Printing-Foundation-Features",
+        "Printing-Foundation-InternetPrinting-Client",
+        "Printing-PrintToPDFServices-Features"
+      ],
+      "packages": [
+        "Microsoft-Windows-Printing-*"
+      ],
+      "paths": [
+        "Windows\\System32\\spoolsv.exe",
+        "Windows\\System32\\spool",
+        "Windows\\System32\\localspl.dll",
+        "Windows\\System32\\win32spl.dll",
+        "Windows\\System32\\winspool.drv",
+        "Windows\\System32\\spoolss.dll",
+        "Windows\\System32\\printui.exe",
+        "Windows\\System32\\printui.dll"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Printing\\*"
+      ],
+      "services": [
+        "Spooler",
+        "PrintNotify",
+        "PrintWorkflowUserSvc",
+        "PrintDeviceConfigurationService",
+        "PrintScanBrokerService",
+        "usbprint",
+        "HTTP",
+        "McpManagementService"
+      ],
+      "inboxDrivers": [
+        "ntprint*.inf",
+        "prn*.inf",
+        "printqueue.inf",
+        "usbprint.inf",
+        "c_printer.inf",
+        "c_pnpprinters.inf",
+        "tsprint.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-server/printing/print-spooler-service-not-running",
+        "features": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "scanning",
+      "name": "Numérisation",
+      "purpose": "la numérisation",
+      "category": "Périphériques",
+      "description": "Scanners et application Télécopie et numérisation.",
+      "capabilities": [
+        "Print.Fax.Scan*"
+      ],
+      "services": [
+        "StiSvc",
+        "WiaRpc",
+        "PrintScanBrokerService"
+      ],
+      "inboxDrivers": [
+        "sti.inf",
+        "image.inf",
+        "c_image.inf",
+        "escl.inf",
+        "hidscanner.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "windows-update",
+      "name": "Windows Update",
+      "purpose": "Windows Update",
+      "category": "Système",
+      "description": "Recherche et installation des mises à jour, WSUS compris.",
+      "requires": [
+        "servicing",
+        "network"
+      ],
+      "paths": [
+        "Windows\\System32\\wuaueng.dll",
+        "Windows\\System32\\wuapi.dll",
+        "Windows\\System32\\wuauclt.exe",
+        "Windows\\System32\\UsoClient.exe",
+        "Windows\\System32\\usosvc.dll",
+        "Windows\\System32\\MoUsoCoreWorker.exe",
+        "Windows\\System32\\qmgr.dll"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\UpdateOrchestrator\\*",
+        "\\Microsoft\\Windows\\WindowsUpdate\\*",
+        "\\Microsoft\\Windows\\WaaSMedic\\*"
+      ],
+      "services": [
+        "wuauserv",
+        "UsoSvc",
+        "WaaSMedicSvc",
+        "BITS",
+        "DoSvc",
+        "CryptSvc",
+        "WManSvc"
+      ],
+      "registry": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DeliveryOptimization"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-server/installing-updates-features-roles/fix-windows-update-errors",
+        "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "registry": "https://learn.microsoft.com/windows/deployment/update/waas-wu-settings"
+      }
+    },
+    {
+      "id": "servicing",
+      "name": "Ajout de mises à jour, fonctionnalités et langues",
+      "purpose": "la maintenance de Windows",
+      "category": "Système",
+      "description": "Mises à jour, capacités et langues, sur le poste et hors ligne.",
+      "componentStore": true,
+      "packages": [
+        "Microsoft-Windows-Foundation-Package~*",
+        "Package_for_ServicingStack_*",
+        "Package_for_RollupFix~*"
+      ],
+      "paths": [
+        "Windows\\WinSxS",
+        "Windows\\servicing",
+        "Windows\\System32\\catroot",
+        "Windows\\System32\\catroot2",
+        "Windows\\System32\\Dism",
+        "Windows\\System32\\Dism.exe",
+        "Windows\\System32\\config\\COMPONENTS",
+        "Windows\\System32\\poqexec.exe",
+        "Windows\\System32\\wusa.exe",
+        "Windows\\System32\\sfc.exe",
+        "Windows\\CbsTemp"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Servicing\\*",
+        "\\Microsoft\\Windows\\LanguageComponentsInstaller\\*"
+      ],
+      "services": [
+        "TrustedInstaller",
+        "CryptSvc"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/troubleshoot/windows-client/installing-updates-features-roles/system-error-126-start-windows-modules-installer",
+        "paths": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/manage-the-component-store ; https://learn.microsoft.com/troubleshoot/windows-server/installing-updates-features-roles/fix-windows-update-errors",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "componentStore": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/manage-the-component-store"
+      }
+    },
+    {
+      "id": "security",
+      "name": "Sécurité Windows",
+      "purpose": "la sécurité",
+      "category": "Sécurité",
+      "description": "Antivirus Defender, pare-feu, SmartScreen et application Sécurité Windows.",
+      "appx": [
+        "Microsoft.SecHealthUI*"
+      ],
+      "systemApps": [
+        "Microsoft.Windows.AppRep.ChxApp_*",
+        "Microsoft.Windows.SecHealthUI_*"
+      ],
+      "capabilities": [
+        "Microsoft.Windows.Sense.Client*"
+      ],
+      "features": [
+        "Windows-Defender*"
+      ],
+      "packages": [
+        "Windows-Defender-*"
+      ],
+      "paths": [
+        "Program Files\\Windows Defender",
+        "Program Files (x86)\\Windows Defender",
+        "Program Files\\Windows Defender Advanced Threat Protection",
+        "ProgramData\\Microsoft\\Windows Defender",
+        "ProgramData\\Microsoft\\Windows Defender Advanced Threat Protection",
+        "ProgramData\\Microsoft\\Windows Security Health",
+        "Windows\\System32\\drivers\\wd",
+        "Windows\\System32\\SecurityHealth",
+        "Windows\\System32\\SecurityHealthSystray.exe",
+        "Windows\\System32\\smartscreen.exe",
+        "Windows\\System32\\smartscreen.dll",
+        "Windows\\System32\\smartscreenps.dll",
+        "Windows\\SysWOW64\\smartscreen.dll",
+        "Windows\\SysWOW64\\smartscreenps.dll",
+        "Windows\\System32\\WebThreatDefSvc"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Windows Defender\\*",
+        "\\Microsoft\\Windows\\ExploitGuard\\*",
+        "\\Microsoft\\Windows\\Sense\\*"
+      ],
+      "services": [
+        "WinDefend",
+        "WdNisSvc",
+        "WdNisDrv",
+        "WdFilter",
+        "WdBoot",
+        "WdmCompanionFilter",
+        "MDCoreSvc",
+        "Sense",
+        "SecurityHealthService",
+        "wscsvc",
+        "BFE",
+        "mpssvc",
+        "mpsdrv",
+        "webthreatdefsvc",
+        "webthreatdefusersvc",
+        "wtd",
+        "MsSecCore",
+        "MsSecFlt",
+        "MsSecWfp"
+      ],
+      "registry": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender",
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender Security Center",
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\MRT",
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System|EnableSmartScreen",
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge|SmartScreenEnabled",
+        "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer|SmartScreenEnabled",
+        "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run|SecurityHealth",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AppHost|EnableWebContentEvaluation"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "appx": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "features": "https://learn.microsoft.com/defender-endpoint/microsoft-defender-antivirus-on-windows-server",
+        "capabilities": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "registry": "https://learn.microsoft.com/defender-endpoint/use-group-policy-microsoft-defender-antivirus"
+      }
+    },
+    {
+      "id": "tpm",
+      "name": "TPM, Secure Boot et BitLocker",
+      "purpose": "le TPM, Secure Boot et BitLocker",
+      "category": "Sécurité",
+      "description": "Attestation demandée par les antitriches et le chiffrement des disques.",
+      "paths": [
+        "Windows\\System32\\SecureBootUpdates",
+        "Windows\\System32\\tpm.msc",
+        "Windows\\System32\\TpmCoreProvisioning.dll",
+        "Windows\\System32\\TpmTasks.dll",
+        "Windows\\System32\\manage-bde.exe",
+        "Windows\\System32\\bdesvc.dll",
+        "Windows\\System32\\fvecpl.dll",
+        "Windows\\System32\\fveapi.dll",
+        "Windows\\Boot"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\TPM\\*",
+        "\\Microsoft\\Windows\\PI\\Secure-Boot-Update",
+        "\\Microsoft\\Windows\\BitLocker\\*",
+        "\\Microsoft\\Windows\\PCRPF\\*",
+        "\\Microsoft\\Windows\\CertificateServicesClient\\AikCertEnrollTask"
+      ],
+      "services": [
+        "TPM",
+        "BDESVC",
+        "fvevol",
+        "KeyIso",
+        "CryptSvc",
+        "bam"
+      ],
+      "inboxDrivers": [
+        "tpm.inf",
+        "c_securitydevices.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "https://support.microsoft.com/topic/how-to-manage-the-windows-boot-manager-revocations-for-secure-boot-changes-associated-with-cve-2023-24932-41a975df-beb2-40c1-99a3-b3ff139f832d ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "recovery",
+      "name": "WinRE et réinitialisation",
+      "purpose": "la récupération",
+      "category": "Système",
+      "description": "Environnement de récupération et « Réinitialiser ce PC ».",
+      "notes": "La réinitialisation reconstruit Windows à partir du magasin de composants.",
+      "requires": [
+        "servicing"
+      ],
+      "paths": [
+        "Windows\\System32\\Recovery",
+        "Windows\\System32\\ReAgentc.exe",
+        "Windows\\System32\\ReAgent.dll",
+        "Windows\\System32\\systemreset.exe",
+        "Windows\\System32\\ResetEngine.dll",
+        "Windows\\System32\\ResetEngine.exe",
+        "Windows\\System32\\RecoveryDrive.exe",
+        "Recovery"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\RecoveryEnvironment\\*"
+      ],
+      "sources": {
+        "paths": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/how-push-button-reset-features-work ; https://learn.microsoft.com/windows-hardware/manufacture/desktop/windows-recovery-environment--windows-re--technical-reference",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "upgrade",
+      "name": "Mise à niveau sur place",
+      "purpose": "la mise à niveau",
+      "category": "Système",
+      "description": "Passage à une version suivante de Windows en gardant fichiers et logiciels.",
+      "requires": [
+        "servicing",
+        "recovery"
+      ],
+      "paths": [
+        "Windows\\System32\\CompatTelRunner.exe",
+        "Windows\\System32\\appraiser.dll"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Application Experience\\Microsoft Compatibility Appraiser*",
+        "\\Microsoft\\Windows\\Application Experience\\ProgramDataUpdater",
+        "\\Microsoft\\Windows\\Device Setup\\*",
+        "\\Microsoft\\Windows\\Setup\\*"
+      ],
+      "services": [
+        "AppXSvc",
+        "AppReadiness",
+        "StateRepository",
+        "ProfSvc",
+        "PlugPlay",
+        "DeviceInstall",
+        "DsmSvc",
+        "msiserver",
+        "vds",
+        "VSS",
+        "swprv",
+        "InventorySvc"
+      ],
+      "registry": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/windows/deployment/upgrade/resolve-windows-upgrade-errors",
+        "paths": "https://learn.microsoft.com/windows/deployment/update/safeguard-holds",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "registry": "https://learn.microsoft.com/windows/deployment/update/safeguard-holds"
+      }
+    },
+    {
+      "id": "edition",
+      "name": "Activation et changement d'édition",
+      "purpose": "l'activation",
+      "category": "Système",
+      "description": "Clé de produit, abonnement Entreprise et passage à une autre édition.",
+      "requires": [
+        "servicing"
+      ],
+      "capabilities": [
+        "VBSCRIPT*"
+      ],
+      "paths": [
+        "Windows\\servicing\\Editions",
+        "Windows\\System32\\spp",
+        "Windows\\System32\\slmgr.vbs",
+        "Windows\\System32\\changepk.exe",
+        "Windows\\System32\\slui.exe",
+        "Windows\\System32\\LicensingUI.exe",
+        "Windows\\System32\\sppsvc.exe",
+        "Windows\\System32\\EditionUpgradeHelper.dll",
+        "Windows\\System32\\EditionUpgradeManagerObj.dll"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\SoftwareProtectionPlatform\\*",
+        "\\Microsoft\\Windows\\License Manager\\*",
+        "\\Microsoft\\Windows\\Clip\\*",
+        "\\Microsoft\\Windows\\Subscription\\*",
+        "\\Microsoft\\Windows\\Windows Activation Technologies\\*"
+      ],
+      "services": [
+        "sppsvc",
+        "ClipSVC",
+        "LicenseManager",
+        "wlidsvc"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/windows/deployment/windows-subscription-activation",
+        "capabilities": "https://learn.microsoft.com/troubleshoot/windows-server/licensing-and-activation/troubleshoot-activation-error-codes",
+        "paths": "https://learn.microsoft.com/windows/deployment/upgrade/windows-edition-upgrades ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "app-install",
+      "name": "Installation d'applications Appx et MSIX",
+      "purpose": "les applications Appx",
+      "category": "Applications",
+      "description": "Applications du Store et paquets MSIX, y compris ceux ajoutés à l'image.",
+      "appx": [
+        "Microsoft.VCLibs.*",
+        "Microsoft.UI.Xaml.*",
+        "Microsoft.NET.Native.*",
+        "Microsoft.WindowsAppRuntime.*",
+        "MicrosoftCorporationII.WinAppRuntime.*",
+        "Microsoft.WinAppRuntime.*",
+        "Microsoft.Services.Store.Engagement*"
+      ],
+      "systemApps": [
+        "Microsoft.UI.Xaml.CBS_*",
+        "Microsoft.WindowsAppRuntime.CBS_*"
+      ],
+      "paths": [
+        "ProgramData\\Microsoft\\Windows\\AppRepository"
+      ],
+      "folders": [
+        "Program Files\\WindowsApps"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\AppxDeploymentClient\\*",
+        "\\Microsoft\\Windows\\StateRepository\\*"
+      ],
+      "services": [
+        "AppXSvc",
+        "ClipSVC",
+        "StateRepository",
+        "camsvc",
+        "UserManager",
+        "TokenBroker",
+        "AppReadiness",
+        "EntAppSvc",
+        "CoreMessagingRegistrar"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "appx": "https://learn.microsoft.com/windows/iot/iot-enterprise/deployment/install-winget-windows-iot ; https://learn.microsoft.com/troubleshoot/windows-client/shell-experience/microsoft-store-apps-fail-to-start",
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "folders": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "https://learn.microsoft.com/troubleshoot/windows-client/shell-experience/modern-inbox-store-apps-troubleshooting-guidance",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "store",
+      "name": "Microsoft Store",
+      "purpose": "le Store",
+      "category": "Applications",
+      "description": "Achat, installation et mise à jour des applications du Store.",
+      "requires": [
+        "app-install",
+        "network"
+      ],
+      "appx": [
+        "Microsoft.WindowsStore*",
+        "Microsoft.StorePurchaseApp*"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\InstallService\\*",
+        "\\Microsoft\\Windows\\WS\\*",
+        "\\Microsoft\\Windows\\WindowsUpdate\\Automatic App Update"
+      ],
+      "services": [
+        "InstallService",
+        "LicenseManager",
+        "wlidsvc",
+        "wuauserv",
+        "BITS",
+        "DoSvc",
+        "PushToInstall"
+      ],
+      "registry": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\WindowsStore"
+      ],
+      "sources": {
+        "appx": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-client/shell-experience/troubleshooting-microsoft-store-apps-download-failure",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "registry": "https://learn.microsoft.com/windows/configuration/store/"
+      }
+    },
+    {
+      "id": "winget",
+      "name": "winget",
+      "purpose": "winget",
+      "category": "Applications",
+      "description": "Installation de logiciels par winget, y compris ceux du preset.",
+      "requires": [
+        "app-install",
+        "network"
+      ],
+      "appx": [
+        "Microsoft.DesktopAppInstaller*",
+        "Microsoft.Winget.Platform.Source*"
+      ],
+      "sources": {
+        "appx": "https://learn.microsoft.com/windows/package-manager/winget/"
+      }
+    },
+    {
+      "id": "webview2",
+      "name": "WebView2",
+      "purpose": "WebView2",
+      "category": "Applications",
+      "description": "Moteur web des widgets, d'Outlook, de Teams et de nombreux logiciels.",
+      "systemApps": [
+        "Microsoft.Win32WebViewHost_*"
+      ],
+      "capabilities": [
+        "Edge.Webview2.Platform*"
+      ],
+      "packages": [
+        "Microsoft-Edge-WebView-FOD-Package~*"
+      ],
+      "paths": [
+        "Program Files (x86)\\Microsoft\\EdgeWebView",
+        "Windows\\System32\\Microsoft-Edge-WebView",
+        "Program Files (x86)\\Microsoft\\EdgeUpdate"
+      ],
+      "tasks": [
+        "\\MicrosoftEdgeUpdateTask*"
+      ],
+      "services": [
+        "edgeupdate",
+        "edgeupdatem"
+      ],
+      "registry": [
+        "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Microsoft EdgeWebView",
+        "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Microsoft Edge Update",
+        "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+        "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\ClientState\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\EdgeUpdate|Install{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+      ],
+      "sources": {
+        "capabilities": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution",
+        "services": "https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "registry": "https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution"
+      }
+    },
+    {
+      "id": "remote-desktop",
+      "name": "Bureau à distance",
+      "purpose": "le Bureau à distance",
+      "category": "Entreprise",
+      "description": "Se connecter au poste et se connecter à un autre.",
+      "requires": [
+        "network"
+      ],
+      "features": [
+        "Microsoft-RemoteDesktopConnection",
+        "MSRDC-Infrastructure"
+      ],
+      "paths": [
+        "Windows\\System32\\mstsc.exe",
+        "Windows\\SysWOW64\\mstsc.exe",
+        "Windows\\System32\\mstscax.dll",
+        "Windows\\System32\\termsrv.dll"
+      ],
+      "services": [
+        "TermService",
+        "SessionEnv",
+        "UmRdpService",
+        "RDPDR",
+        "rdpbus",
+        "terminpt",
+        "CertPropSvc"
+      ],
+      "inboxDrivers": [
+        "rdpbus.inf",
+        "rdpidd.inf",
+        "termkbd.inf",
+        "termmou.inf",
+        "termbus.inf",
+        "rdcameradriver.inf",
+        "ts_generic.inf",
+        "tsprint.inf",
+        "ts_wpdmtp.inf"
+      ],
+      "registry": [
+        "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-server/remote/rdp-error-general-troubleshooting",
+        "features": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "registry": "https://learn.microsoft.com/troubleshoot/windows-server/remote/rdp-error-general-troubleshooting"
+      }
+    },
+    {
+      "id": "remote-management",
+      "name": "Administration à distance",
+      "purpose": "l'administration à distance",
+      "category": "Entreprise",
+      "description": "WMI, WinRM, registre et journaux lus par les outils d'inventaire et de parc.",
+      "requires": [
+        "network"
+      ],
+      "capabilities": [
+        "WMIC*"
+      ],
+      "paths": [
+        "Windows\\System32\\wbem"
+      ],
+      "services": [
+        "Winmgmt",
+        "WinRM",
+        "RemoteRegistry",
+        "EventLog",
+        "Schedule",
+        "RpcSs",
+        "RpcLocator",
+        "Wecsvc"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-server/networking/service-overview-and-network-port-requirements",
+        "capabilities": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "quick-assist",
+      "name": "Assistance rapide",
+      "purpose": "l'assistance rapide",
+      "category": "Entreprise",
+      "description": "Dépannage à distance d'un utilisateur.",
+      "requires": [
+        "webview2",
+        "network"
+      ],
+      "appx": [
+        "MicrosoftCorporationII.QuickAssist*"
+      ],
+      "capabilities": [
+        "App.Support.QuickAssist*"
+      ],
+      "sources": {
+        "appx": "https://learn.microsoft.com/windows/client-management/client-tools/quick-assist",
+        "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod"
+      }
+    },
+    {
+      "id": "device-management",
+      "name": "Intune et Autopilot",
+      "purpose": "la gestion par Intune",
+      "category": "Entreprise",
+      "description": "Inscription, stratégies et configuration envoyées par Intune ou un autre MDM.",
+      "requires": [
+        "domain"
+      ],
+      "systemApps": [
+        "Microsoft.Windows.CloudExperienceHost_*",
+        "MicrosoftWindows.Client.OOBE_*",
+        "Microsoft.Windows.OOBENetworkConnectionFlow_*",
+        "Microsoft.Windows.OOBENetworkCaptivePortal_*",
+        "Microsoft.AAD.BrokerPlugin_*"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\EnterpriseMgmt\\*",
+        "\\Microsoft\\Windows\\Management\\*",
+        "\\Microsoft\\Windows\\PushToInstall\\*"
+      ],
+      "services": [
+        "DmEnrollmentSvc",
+        "dmwappushservice",
+        "EntAppSvc",
+        "wlidsvc",
+        "PushToInstall",
+        "WpnService",
+        "embeddedmode",
+        "dcsvc"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "sysprep",
+      "name": "Sysprep et premier démarrage",
+      "purpose": "le premier démarrage",
+      "category": "Entreprise",
+      "description": "Préparation du poste modèle, clonage FOG ou WDS, premier démarrage.",
+      "systemApps": [
+        "Microsoft.Windows.CloudExperienceHost_*",
+        "MicrosoftWindows.Client.OOBE_*",
+        "Microsoft.Windows.OOBENetworkConnectionFlow_*",
+        "Microsoft.Windows.OOBENetworkCaptivePortal_*",
+        "Microsoft.Windows.ShellExperienceHost_*",
+        "ShellExperienceHost_*"
+      ],
+      "paths": [
+        "Windows\\System32\\Sysprep",
+        "Windows\\System32\\oobe",
+        "Windows\\Setup",
+        "Windows\\Panther",
+        "Windows\\System32\\setupapi.dll",
+        "Windows\\System32\\drvinst.exe"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Plug and Play\\*",
+        "\\Microsoft\\Windows\\CloudExperienceHost\\*",
+        "\\Microsoft\\Windows\\Setup\\*"
+      ],
+      "services": [
+        "TrustedInstaller",
+        "sppsvc",
+        "PlugPlay",
+        "DeviceInstall",
+        "DsmSvc",
+        "ProfSvc",
+        "UserManager",
+        "AppReadiness",
+        "AppXSvc",
+        "StateRepository",
+        "Schedule",
+        "gpsvc",
+        "wlidsvc"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/sysprep-process-overview ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/sysprep-process-overview",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "hyper-v",
+      "name": "Hyper-V",
+      "purpose": "Hyper-V",
+      "category": "Système",
+      "description": "Machines virtuelles, sur le poste et lorsque Windows en est une.",
+      "features": [
+        "Microsoft-Hyper-V*",
+        "HypervisorPlatform",
+        "VirtualMachinePlatform",
+        "HyperV-*"
+      ],
+      "packages": [
+        "Microsoft-Hyper-V-*",
+        "HyperV-*"
+      ],
+      "services": [
+        "HvHost",
+        "hvservice",
+        "Vid",
+        "vmbus",
+        "storvsc",
+        "storflt",
+        "netvsc",
+        "VMBusHID",
+        "hyperkbd",
+        "HyperVideo",
+        "bttflt",
+        "gencounter",
+        "vmgid",
+        "vmicheartbeat",
+        "vmickvpexchange",
+        "vmicshutdown",
+        "vmictimesync",
+        "vmicvss",
+        "vmicrdv",
+        "vmicguestinterface",
+        "vmicvmsession",
+        "vmcompute",
+        "vmms",
+        "vhdmp"
+      ],
+      "inboxDrivers": [
+        "wvm*.inf",
+        "wstor*.inf",
+        "wnetvsc.inf",
+        "hvservice.inf"
+      ],
+      "sources": {
+        "features": "https://learn.microsoft.com/windows-server/virtualization/hyper-v/get-started/install-hyper-v",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "services": "https://learn.microsoft.com/virtualization/hyper-v-on-windows/reference/integration-services ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "wsl",
+      "name": "WSL",
+      "purpose": "WSL",
+      "category": "Système",
+      "description": "Distributions Linux dans Windows.",
+      "appx": [
+        "MicrosoftCorporationII.WindowsSubsystemForLinux*"
+      ],
+      "features": [
+        "Microsoft-Windows-Subsystem-Linux",
+        "VirtualMachinePlatform"
+      ],
+      "packages": [
+        "Microsoft-Windows-Lxss-*",
+        "Microsoft-Windows-VirtualMachinePlatform*"
+      ],
+      "paths": [
+        "Windows\\System32\\wsl.exe",
+        "Windows\\System32\\lxss",
+        "Windows\\System32\\bash.exe"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Windows Subsystem For Linux\\*"
+      ],
+      "services": [
+        "LxssManager",
+        "P9NP",
+        "P9Rdr",
+        "P9RdrService",
+        "HvHost",
+        "hvservice",
+        "vmcompute"
+      ],
+      "sources": {
+        "features": "https://learn.microsoft.com/windows/wsl/install-manual",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "appx": "https://learn.microsoft.com/windows/wsl/install-manual",
+        "services": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "search",
+      "name": "Menu Démarrer et recherche",
+      "purpose": "le menu Démarrer",
+      "category": "Système",
+      "description": "Menu Démarrer, barre des tâches, recherche et application Paramètres.",
+      "systemApps": [
+        "MicrosoftWindows.Client.CBS_*",
+        "MicrosoftWindows.Client.Core_*",
+        "MicrosoftWindows.Client.Photon_*",
+        "MicrosoftWindows.Client.FileExp_*",
+        "Microsoft.Windows.StartMenuExperienceHost_*",
+        "Microsoft.Windows.ShellExperienceHost_*",
+        "ShellExperienceHost_*",
+        "Microsoft.Windows.Search_*",
+        "Microsoft.UI.Xaml.CBS_*",
+        "Microsoft.WindowsAppRuntime.CBS_*",
+        "MicrosoftWindows.UndockedDevKit_*"
+      ],
+      "features": [
+        "SearchEngine-Client-Package"
+      ],
+      "paths": [
+        "Windows\\ImmersiveControlPanel",
+        "Windows\\explorer.exe",
+        "Windows\\System32\\SearchIndexer.exe"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\Shell\\IndexerAutomaticMaintenance",
+        "\\Microsoft\\Windows\\Shell\\CreateObjectTask"
+      ],
+      "services": [
+        "WSearch",
+        "StateRepository",
+        "AppXSvc",
+        "UserManager",
+        "TokenBroker",
+        "CoreMessagingRegistrar",
+        "UdkUserSvc",
+        "TextInputManagementService",
+        "WpnService",
+        "WpnUserService",
+        "CDPSvc",
+        "CDPUserSvc"
+      ],
+      "sources": {
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "features": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "office",
+      "name": "Office",
+      "purpose": "Office",
+      "category": "Applications",
+      "description": "Installation, activation et connexion de Microsoft 365 et d'Office.",
+      "requires": [
+        "webview2",
+        "network"
+      ],
+      "systemApps": [
+        "Microsoft.AAD.BrokerPlugin_*",
+        "Microsoft.Windows.CloudExperienceHost_*",
+        "Microsoft.AccountsControl_*"
+      ],
+      "services": [
+        "TokenBroker",
+        "UserManager",
+        "sppsvc",
+        "msiserver",
+        "Schedule",
+        "wlidsvc",
+        "BITS",
+        "DoSvc"
+      ],
+      "sources": {
+        "systemApps": "https://learn.microsoft.com/microsoft-365/troubleshoot/authentication/automatic-authentication-fails",
+        "services": "https://learn.microsoft.com/microsoft-365/troubleshoot/authentication/automatic-authentication-fails ; https://learn.microsoft.com/microsoft-365-apps/deploy/office-deployment-tool-configuration-options"
+      }
+    },
+    {
+      "id": "onenote",
+      "name": "OneNote",
+      "purpose": "OneNote",
+      "category": "Applications",
+      "description": "OneNote, sa recherche et l'encre manuscrite.",
+      "requires": [
+        "office"
+      ],
+      "appx": [
+        "Microsoft.Office.OneNote*"
+      ],
+      "capabilities": [
+        "Language.Handwriting*",
+        "MathRecognizer*",
+        "OneCoreUAP.OneSync*"
+      ],
+      "features": [
+        "SearchEngine-Client-Package"
+      ],
+      "services": [
+        "WSearch",
+        "OneSyncSvc"
+      ],
+      "sources": {
+        "appx": "https://support.microsoft.com/onenote",
+        "services": "https://learn.microsoft.com/archive/blogs/descapa/try-onenote-instant-search ; https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "features": "https://learn.microsoft.com/archive/blogs/descapa/try-onenote-instant-search",
+        "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-language-fod"
+      }
+    },
+    {
+      "id": "onedrive",
+      "name": "OneDrive",
+      "purpose": "OneDrive",
+      "category": "Applications",
+      "description": "Synchronisation et fichiers à la demande.",
+      "requires": [
+        "network"
+      ],
+      "appx": [
+        "Microsoft.OneDriveSync*"
+      ],
+      "packages": [
+        "Microsoft-Windows-OneDrive-Setup-Package~*"
+      ],
+      "paths": [
+        "Windows\\System32\\OneDriveSetup.exe",
+        "Windows\\SysWOW64\\OneDriveSetup.exe",
+        "Windows\\System32\\OneDrive.ico",
+        "Program Files\\Microsoft OneDrive",
+        "Windows\\System32\\cldapi.dll",
+        "ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\OneDrive.lnk",
+        "Users\\Default\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\OneDrive.lnk"
+      ],
+      "tasks": [
+        "\\OneDrive*"
+      ],
+      "services": [
+        "CldFlt",
+        "FileInfo",
+        "wlidsvc",
+        "TokenBroker"
+      ],
+      "registry": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\OneDrive",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|OneDriveSetup",
+        "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run|OneDrive",
+        "HKLM\\SOFTWARE\\Classes\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
+        "HKLM\\SOFTWARE\\Classes\\WOW6432Node\\CLSID\\{018D5C66-4533-4307-9B53-224DE2ED1FE6}"
+      ],
+      "sources": {
+        "appx": "https://learn.microsoft.com/sharepoint/per-machine-installation",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "services": "https://learn.microsoft.com/windows/win32/cfapi/cloud-files-api-portal ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "https://learn.microsoft.com/sharepoint/per-machine-installation ; Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "tasks": "https://learn.microsoft.com/sharepoint/per-machine-installation",
+        "registry": "https://learn.microsoft.com/sharepoint/use-group-policy"
+      }
+    },
+    {
+      "id": "screen-capture",
+      "name": "Capture d'écran",
+      "purpose": "la capture d'écran",
+      "category": "Applications",
+      "description": "Outil Capture d'écran et enregistrement par les logiciels de visioconférence.",
+      "appx": [
+        "Microsoft.ScreenSketch*"
+      ],
+      "systemApps": [
+        "Microsoft.Windows.CapturePicker_*"
+      ],
+      "services": [
+        "CaptureService",
+        "camsvc"
+      ],
+      "sources": {
+        "appx": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services"
+      }
+    },
+    {
+      "id": "camera-audio",
+      "name": "Caméra, micro et son",
+      "purpose": "la caméra, le micro et le son",
+      "category": "Périphériques",
+      "description": "Webcam, micro et haut-parleurs, visioconférence.",
+      "appx": [
+        "Microsoft.WindowsCamera*"
+      ],
+      "features": [
+        "MediaPlayback"
+      ],
+      "services": [
+        "FrameServer",
+        "FrameServerMonitor",
+        "camsvc",
+        "Audiosrv",
+        "AudioEndpointBuilder",
+        "MMCSS",
+        "usbaudio",
+        "usbaudio2",
+        "HDAudBus",
+        "HdAudAddService",
+        "ksthunk",
+        "PEAUTH",
+        "drmkaud"
+      ],
+      "inboxDrivers": [
+        "usbvideo.inf",
+        "wdma_usb.inf",
+        "usbaudio2.inf",
+        "hdaudio.inf",
+        "hdaudbus.inf",
+        "hdaudss.inf",
+        "audioendpoint.inf",
+        "ks.inf",
+        "kscaptur.inf",
+        "ksfilter.inf",
+        "c_media.inf",
+        "c_camera.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "appx": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "features": "https://support.microsoft.com/topic/media-feature-pack-list-for-windows-n-editions-c1c6fffa-d052-8338-7a79-a4bb980a700a",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "biometrics",
+      "name": "Windows Hello",
+      "purpose": "Windows Hello",
+      "category": "Sécurité",
+      "description": "Visage, empreinte et code PIN.",
+      "requires": [
+        "tpm"
+      ],
+      "systemApps": [
+        "Microsoft.BioEnrollment_*",
+        "Microsoft.CredDialogHost_*"
+      ],
+      "capabilities": [
+        "Hello.Face.*"
+      ],
+      "packages": [
+        "Microsoft-Windows-Hello-Face-Package~*"
+      ],
+      "services": [
+        "WbioSrvc",
+        "NgcSvc",
+        "NgcCtnrSvc",
+        "NaturalAuthentication"
+      ],
+      "inboxDrivers": [
+        "helloface.inf",
+        "c_biometric.inf"
+      ],
+      "registry": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Biometrics"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "capabilities": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "registry": "https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/"
+      }
+    },
+    {
+      "id": "smart-card",
+      "name": "Cartes à puce",
+      "purpose": "les cartes à puce",
+      "category": "Sécurité",
+      "description": "Lecteurs et ouverture de session par carte.",
+      "services": [
+        "SCardSvr",
+        "ScDeviceEnum",
+        "SCPolicySvc",
+        "CertPropSvc",
+        "scfilter",
+        "WUDFRd",
+        "WudfPf"
+      ],
+      "inboxDrivers": [
+        "usbccid*.inf",
+        "wudfusb*.inf",
+        "scunknown.inf",
+        "msclmd.inf",
+        "scrawpdo.inf",
+        "tpmvsc.inf",
+        "c_smartcard.inf",
+        "c_smartcardreader.inf",
+        "c_smartcardfilter.inf"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/windows/security/identity-protection/smart-cards/smart-card-smart-cards-for-windows-service",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    },
+    {
+      "id": "backup",
+      "name": "Sauvegarde et clichés instantanés",
+      "purpose": "la sauvegarde",
+      "category": "Système",
+      "description": "VSS, points de restauration, historique des fichiers et logiciels de sauvegarde.",
+      "paths": [
+        "Windows\\System32\\vssadmin.exe",
+        "Windows\\System32\\VSSVC.exe",
+        "Windows\\System32\\swprv.dll",
+        "Windows\\System32\\wbadmin.exe",
+        "Windows\\System32\\sdclt.exe",
+        "Windows\\System32\\rstrui.exe",
+        "Windows\\System32\\SrTasks.exe"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\SystemRestore\\*",
+        "\\Microsoft\\Windows\\FileHistory\\*",
+        "\\Microsoft\\Windows\\WindowsBackup\\*",
+        "\\Microsoft\\Windows\\CloudRestore\\*"
+      ],
+      "services": [
+        "VSS",
+        "swprv",
+        "volsnap",
+        "SDRSVC",
+        "wbengine",
+        "fhsvc",
+        "vds",
+        "CryptSvc",
+        "EventSystem",
+        "COMSysApp",
+        "CloudBackupRestoreSvc"
+      ],
+      "inboxDrivers": [
+        "volsnap.inf",
+        "c_volsnap.inf"
+      ],
+      "registry": [
+        "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\SystemRestore"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services ; https://learn.microsoft.com/troubleshoot/windows-server/backup-and-storage/vss-error-8193-restart-cryptographic-services",
+        "paths": "https://learn.microsoft.com/windows-server/storage/file-server/volume-shadow-copy-service",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "inboxDrivers": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "registry": "https://learn.microsoft.com/windows/client-management/mdm/policy-csp-admx-systemrestore"
+      }
+    },
+    {
+      "id": "legacy-software",
+      "name": "Anciens logiciels",
+      "purpose": "les anciens logiciels",
+      "category": "Applications",
+      "description": "Logiciels 32 bits, .msi, .NET 3.5, VBScript et DirectPlay.",
+      "capabilities": [
+        "VBSCRIPT*",
+        "WMIC*"
+      ],
+      "features": [
+        "NetFx3",
+        "NetFx4*",
+        "DirectPlay",
+        "LegacyComponents",
+        "WCF-*"
+      ],
+      "packages": [
+        "Microsoft-Windows-NetFx*"
+      ],
+      "paths": [
+        "Windows\\Microsoft.NET",
+        "Windows\\assembly",
+        "Windows\\Installer",
+        "Windows\\System32\\msiexec.exe",
+        "Windows\\System32\\msi.dll"
+      ],
+      "folders": [
+        "Windows\\SysWOW64",
+        "Program Files (x86)"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\.NET Framework\\*"
+      ],
+      "services": [
+        "msiserver",
+        "clr_optimization_v*",
+        "PcaSvc"
+      ],
+      "sources": {
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "features": "https://learn.microsoft.com/windows-hardware/manufacture/desktop/enable-net-framework-35-by-using-windows-powershell",
+        "capabilities": "https://techcommunity.microsoft.com/blog/windows-itpro-blog/vbscript-deprecation-timelines-and-next-steps/4148301",
+        "packages": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "folders": "https://learn.microsoft.com/windows/win32/winprog64/running-32-bit-applications",
+        "paths": "https://learn.microsoft.com/windows/win32/msi/windows-installer-portal",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image"
+      }
+    }
+  ]
+}

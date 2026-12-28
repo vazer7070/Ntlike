@@ -722,13 +722,34 @@ public sealed partial class PlanExecutor
                 throw new ExecutionActionException($"Impossible de lister les {kind} de l'image {action.ImagePath} : {DescribeException(ex)}", ex);
             }
 
+            foreach (var function in matches.Kept.GroupBy(k => k.Purpose, StringComparer.OrdinalIgnoreCase))
+            {
+                Note($"Conservé pour {function.Key} : {string.Join(", ", function.Select(k => k.Name))}.");
+            }
+
+            if (matches.Count == 0 && action.Returned)
+            {
+                Note($"Rien n'est revenu parmi les {kind}.");
+                return;
+            }
+
+            if (matches.Count == 0 && matches.Kept.Count > 0)
+            {
+                return;
+            }
+
             if (matches.Count == 0)
             {
                 AddWarning(context, $"Aucun élément ne correspond aux motifs « {string.Join(", ", patterns)} » parmi les {kind} de l'image {action.ImagePath}.");
                 return;
             }
 
-            if (matches.UnmatchedPatterns.Count > 0)
+            if (action.Returned)
+            {
+                Note($"Revenus ou restés après les ajouts, retirés : {string.Join(", ", matches.Select(m => m.DisplayName))}.");
+            }
+
+            if (matches.UnmatchedPatterns.Count > 0 && !action.Returned)
             {
                 Note($"Motifs sans correspondance : {string.Join(", ", matches.UnmatchedPatterns)}.");
             }

@@ -137,6 +137,31 @@ internal static class RemovalAdvice
     /// <summary>Texte entre guillemets, raccourci pour tenir dans une phrase.</summary>
     public static string Quote(string value) => PlanningSupport.QuoteShort(value);
 
+    /// <summary>« Conservé pour l'impression : Spooler, PrintNotify et 3 autres. »</summary>
+    public static string KeptSentence(Protections.ProtectedFunction function, IEnumerable<string> names)
+    {
+        var list = names.Select(n => n.Contains('\\', StringComparison.Ordinal) ? n[(n.TrimEnd('\\').LastIndexOf('\\') + 1)..] : n)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var start = $"Conservé pour {function.Purpose} : ";
+        var shown = 1;
+        while (shown < list.Count && start.Length + list.Take(shown + 1).Sum(n => n.Length + 2) <= 100)
+        {
+            shown++;
+        }
+
+        var rest = list.Count - shown;
+        return start + string.Join(", ", list.Take(shown)) + (rest == 0 ? "." : rest == 1 ? " et 1 autre." : $" et {rest} autres.");
+    }
+
+    /// <summary>Nom affiché d'un niveau de retrait.</summary>
+    public static string LevelLabel(Presets.RemovalLevel level) => level switch
+    {
+        Presets.RemovalLevel.Native => "Natif",
+        Presets.RemovalLevel.KeepUpdates => "Mises à jour conservées",
+        _ => "Sans limite",
+    };
+
     private static string? Notes(IReadOnlyList<ComponentCatalogEntry> entries)
     {
         var lines = entries.Select(e => e.Notes is { } notes ? $"{e.Name} : {notes}" : e.Name).ToList();

@@ -1640,10 +1640,15 @@ function ConvertTo-NtlLikePattern {
 }
 
 # Motifs d'une liste (* et ?, insensibles à la casse). Précédé de !, un motif
-# conserve ce qu'il désigne, quelle que soit sa place dans la liste.
+# conserve ce qu'il désigne, quelle que soit sa place dans la liste. Protected :
+# « fonction|motif », motifs des fonctions protégées, conservés de la même façon.
 function New-NtlPatternSet {
-    param([AllowEmptyCollection()][AllowEmptyString()][string[]]$Patterns = @())
-    $set = @{ Remove = @(); Keep = @(); Used = @{} }
+    param([AllowEmptyCollection()][AllowEmptyString()][string[]]$Patterns = @(), [AllowEmptyCollection()][string[]]$Protected = @())
+    $set = @{ Remove = @(); Keep = @(); Used = @{}; Protected = @(); Kept = @{} }
+    foreach ($entry in $Protected) {
+        $purpose, $pattern = $entry -split '\|', 2
+        $set['Protected'] += @{ Purpose = $purpose; Pattern = $pattern }
+    }
     foreach ($pattern in $Patterns) {
         if ([string]::IsNullOrWhiteSpace($pattern)) {
             continue
@@ -1684,10 +1689,36 @@ function Find-NtlPattern {
     foreach ($pattern in $found) {
         $Set['Used'][$pattern] = $true
     }
-    if ($found.Count -eq 0 -or @(Select-NtlPattern -Patterns $Set['Keep'] -Names $Names).Count -gt 0) {
+    if ($found.Count -eq 0) {
+        return $null
+    }
+    $protected = $false
+    foreach ($entry in $Set['Protected']) {
+        if (@(Select-NtlPattern -Patterns @($entry['Pattern']) -Names $Names).Count -gt 0) {
+            Add-NtlKept -Set $Set -Purpose $entry['Purpose'] -Name (@($Names | Where-Object { $_ })[0])
+            $protected = $true
+        }
+    }
+    if ($protected -or @(Select-NtlPattern -Patterns $Set['Keep'] -Names $Names).Count -gt 0) {
         return $null
     }
     return $found[0]
+}
+
+# Note un élément laissé en place pour une fonction protégée.
+function Add-NtlKept {
+    param([hashtable]$Set, [string]$Purpose, [string]$Name)
+    if (@($Set['Kept'][$Purpose]) -notcontains $Name) {
+        $Set['Kept'][$Purpose] = @($Set['Kept'][$Purpose] | Where-Object { $_ }) + $Name
+    }
+}
+
+# Une phrase par fonction protégée dont un élément aurait été retiré.
+function Get-NtlKept {
+    param([hashtable]$Set)
+    foreach ($purpose in @($Set['Kept'].Keys | Sort-Object)) {
+        'Conservé pour ' + $purpose + ' : ' + (@($Set['Kept'][$purpose]) -join ', ') + '.'
+    }
 }
 
 # ----- Fin des motifs ------------------------------------------------------
@@ -1725,14 +1756,16 @@ function Invoke-NtlDismPatternRemoval {
         [Parameter(Mandatory = $true)][string]$Label,
         [Parameter(Mandatory = $true)][string]$Image,
         [AllowEmptyCollection()][string[]]$Patterns = @(),
+        [AllowEmptyCollection()][string[]]$Protected = @(),
         [Parameter(Mandatory = $true)][string]$ListArguments,
         [Parameter(Mandatory = $true)][string]$RemoveTemplate,
         [string]$RemoveVerb = 'Traiter',
         [string]$Description = 'Action DISM dynamique',
         [switch]$IncludeDisabled,
+        [switch]$Returned,
         [switch]$ContinueOnItemError
     )
-    $wanted = New-NtlPatternSet -Patterns $Patterns
+    $wanted = New-NtlPatternSet -Patterns $Patterns -Protected $Protected
     if ($wanted['Remove'].Count -eq 0) {
         Add-NtlWarning -Message ($Description + ' : aucun motif indiqué, action ignorée.')
         return
@@ -1806,13 +1839,26 @@ function Invoke-NtlDismPatternRemoval {
         }
         [void]$selected.Add(@{ Name = $name; Display = $display })
     }
+    foreach ($line in @(Get-NtlKept -Set $wanted)) {
+        Write-NtlLog -Message $line
+    }
+    if ($selected.Count -eq 0 -and $Returned) {
+        Write-NtlLog -Message ('Rien n''est revenu parmi les ' + $Label + '.')
+        return
+    }
+    if ($selected.Count -eq 0 -and $wanted['Kept'].Count -gt 0) {
+        return
+    }
     if ($selected.Count -eq 0) {
         Add-NtlWarning -Message ('Aucun élément ne correspond aux motifs « ' + $patternText + ' » parmi les ' + $Label + ' de l''image ' + $Image + '.')
         return
     }
     $unmatched = @($wanted['Remove'] | Where-Object { -not $wanted['Used'].ContainsKey($_) })
-    if ($unmatched.Count -gt 0) {
+    if ($unmatched.Count -gt 0 -and -not $Returned) {
         Write-NtlLog -Message ('Motifs sans correspondance : ' + ($unmatched -join ', ') + '.')
+    }
+    if ($Returned) {
+        Write-NtlLog -Message ('Revenus ou restés après les ajouts, retirés : ' + (($selected | ForEach-Object { $_['Display'] }) -join ', ') + '.')
     }
     Write-NtlLog -Message ((Format-NtlCount -Count $selected.Count -Singular 'élément retenu' -Plural 'éléments retenus') + ' : ' + (($selected | ForEach-Object { $_['Display'] }) -join ', ') + '.')
     $failures = 0

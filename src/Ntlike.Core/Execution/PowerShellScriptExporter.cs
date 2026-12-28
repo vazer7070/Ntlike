@@ -1271,6 +1271,7 @@ public sealed class PowerShellScriptExporter
                 .Append(" -Label ").Append(Literal(DismPatternMatcher.KindLabel(action)))
                 .Append(" -Image ").Append(Literal(action.ImagePath))
                 .Append(" -Patterns ").Append(StringArray(DismPatternMatcher.NormalizePatterns(action.Patterns)))
+                .Append(action.Protected.Count == 0 ? string.Empty : " -Protected " + StringArray(action.Protected.Select(p => $"{p.Purpose}|{p.Pattern}").ToList()))
                 .Append(" -ListArguments ").Append(Literal(list))
                 .Append(" -RemoveTemplate ").Append(Literal(template))
                 .Append(" -RemoveVerb ").Append(Literal(ActionText.ItemVerb(action)))
@@ -1278,6 +1279,11 @@ public sealed class PowerShellScriptExporter
             if (action is DisableFeaturesAction { RemovePayload: true })
             {
                 sb.Append(" -IncludeDisabled");
+            }
+
+            if (action.Returned)
+            {
+                sb.Append(" -Returned");
             }
 
             if (action.ContinueOnItemError)

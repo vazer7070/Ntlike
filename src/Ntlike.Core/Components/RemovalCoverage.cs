@@ -1,4 +1,5 @@
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Components.System;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
@@ -33,7 +34,7 @@ public static class RemovalCoverage
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentNullException.ThrowIfNull(preset);
-        var expanded = BundleExpansion.Apply(preset, catalog);
+        var expanded = EffectiveRemovals.Of(preset, catalog).Preset;
         var total = 0;
         var covered = 0;
         var kept = false;
@@ -43,7 +44,7 @@ public static class RemovalCoverage
             foreach (var item in RemovalLists.Of(bundle, list))
             {
                 total++;
-                covered += set.Remove.Any(p => Contains(p, item)) ? 1 : 0;
+                covered += set.Remove.Any(p => PatternOverlap.Covers(p, item)) ? 1 : 0;
                 kept |= set.Keep.Any(k => PatternOverlap.Intersects(k, item));
             }
         }
@@ -72,7 +73,7 @@ public static class RemovalCoverage
     /// <summary>Entrées des catalogues que retire le preset, ensembles compris.</summary>
     public static IReadOnlyList<ComponentCatalogEntry> CatalogEntries(Preset preset, BundleCatalog? catalog = null)
     {
-        var expanded = BundleExpansion.Apply(preset, catalog);
+        var expanded = EffectiveRemovals.Of(preset, catalog).Preset;
         return Enum.GetValues<ComponentKind>()
             .SelectMany(kind => CatalogMatcher.FindRemovedEntries(kind, RemovalLists.Of(expanded, RemovalLists.For(kind))))
             .ToList();
@@ -117,8 +118,4 @@ public static class RemovalCoverage
         var fields = packageFullName?.Split('_') ?? [];
         return fields.Length < 2 ? [] : [packageFullName!, $"{fields[0]}_{fields[^1]}", fields[0]];
     }
-
-    /// <summary>Vrai si <paramref name="outer"/> désigne tout ce que désigne <paramref name="inner"/>.</summary>
-    private static bool Contains(string outer, string inner) =>
-        Wildcard.IsMatch(inner, outer) && !(inner.Contains('*') && !outer.Contains('*'));
 }

@@ -53,6 +53,10 @@ public static class PatternOverlap
         return reach[0, 0];
     }
 
+    /// <summary>Vrai si <paramref name="outer"/> désigne tout ce que désigne <paramref name="inner"/> ; faux dans le doute.</summary>
+    public static bool Covers(string outer, string inner) =>
+        Utilities.Wildcard.IsMatch(inner, outer) && !(inner.Contains('*') && !outer.Contains('*'));
+
     /// <summary>Partie fixe d'un motif : les caractères situés avant le premier joker.</summary>
     public static string LiteralPrefix(string pattern)
     {

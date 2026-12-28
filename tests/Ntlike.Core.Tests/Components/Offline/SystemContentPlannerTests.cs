@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Ntlike.Core.Components;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Components.System;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Execution;
@@ -262,6 +263,81 @@ public class SystemContentPlannerTests
     }
 
     [Fact]
+    public void ProtectedServices_StayWithTheOnesTheyDependOn()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        const string services = @"NTLIKE_SYSTEM\ControlSet001\Services\";
+        foreach (var name in new[] { "Spooler", "Contoso", "ContosoBase", "Autre", "DiagTrack" })
+        {
+            image.AddNumber(services + name, "Type", 16);
+        }
+
+        image.AddList(services + "Spooler", "DependOnService", "Contoso");
+        image.AddList(services + "Contoso", "DependOnService", "contosobase", "Absent");
+
+        var result = image.Run(ProtectedStep(p =>
+        {
+            p.Components.Protect = ["printing"];
+            p.Services.Remove = ["*"];
+        }, "services-remove"));
+
+        Assert.Equal(
+            ["Contoso", "ContosoBase", "Spooler"],
+            result.Registry.Where(l => l.StartsWith(services, StringComparison.Ordinal) && !l.Contains('\t')).Select(l => l[services.Length..]));
+        var kept = Assert.Single(result.Output.Split('\n'), l => l.Contains("Conservé pour l'impression : ", StringComparison.Ordinal));
+        Assert.All(new[] { "Spooler", "Contoso", "ContosoBase" }, n => Assert.Contains(n, kept, StringComparison.Ordinal));
+        Assert.Contains("2 éléments retirés.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProtectedTasks_AreNamedInTheOutput()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        AddTask(image, @"\Microsoft\Windows\Printing\EduPrintProv", "{1}", "Plain");
+        AddTask(image, @"\Microsoft\Windows\Maps\MapsUpdateTask", "{2}", "Plain");
+
+        var result = image.Run(ProtectedStep(p =>
+        {
+            p.Components.Protect = ["printing"];
+            p.Components.RemoveTasks = [@"\Microsoft\Windows\*"];
+        }, "tasks-remove"));
+
+        Assert.Contains(@"Conservé pour l'impression : \Microsoft\Windows\Printing\EduPrintProv.", result.Output, StringComparison.Ordinal);
+        Assert.Contains(result.Registry, l => l == Cache + @"\Tasks\{1}");
+        Assert.DoesNotContain(result.Registry, l => l == Cache + @"\Tasks\{2}");
+    }
+
+    [Fact]
+    public void ProtectedPaths_StayInsideARemovedFolder()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        image.AddFile(@"Windows\System32\spool\drivers\x64\a.dll");
+        image.AddFile(@"Windows\System32\speech\b.dll");
+        var preset = new Preset { Components = { Protect = ["printing"], RemovePaths = [@"Windows\System32\sp*"] } };
+
+        var result = image.Run(Assert.Single(ComponentPlanner.RemovePaths(TestContexts.Create(EffectiveRemovals.Of(preset).Preset))));
+
+        Assert.Contains(@"Windows\System32\spool\drivers\x64\a.dll", result.Files);
+        Assert.DoesNotContain(@"Windows\System32\speech", result.Files);
+        Assert.Contains(@"Conservé pour l'impression : Windows\System32\spool.", result.Output.Replace('/', '\\'), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void InboxDrivers_LeaveTheStoreTheInfFolderAndTheDatabase()
     {
         if (!OfflineImageHarness.Available)
@@ -494,6 +570,13 @@ public class SystemContentPlannerTests
     {
         image.AddText(Cache + @"\Tree" + path, "Id", id);
         image.AddKeys(Cache + @"\Tasks\" + id, Cache + '\\' + list + '\\' + id);
+    }
+
+    private static PlanStep ProtectedStep(Action<Preset> arrange, string name)
+    {
+        var preset = new Preset();
+        arrange(preset);
+        return Assert.Single(SystemContentPlanner.Remove(TestContexts.Create(EffectiveRemovals.Of(preset).Preset)), s => s.Id.Contains(name, StringComparison.Ordinal));
     }
 
     private static PlanStep Step(Action<Preset> arrange, string name)
