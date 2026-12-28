@@ -612,7 +612,9 @@ jonction des fichiers de réponses de tous les artefacts. Aucun test n'exige Win
   n'existe plus dans les ADK récents : sans vérification possible (`Inputs` indisponible), sa présence est supposée.
 - Le nom du partage, le compte et le nom du fichier image du kit sont limités à l'ASCII : `cmd.exe` lit les scripts dans la
   page de codes du WinPE.
-- Un seul disque cible ; BitLocker, disques dynamiques et stockage RAID non gérés par `deploy.cmd`.
+- Un seul disque cible. BitLocker, disque dynamique, espace de stockage et membre d'un RAID sont reconnus par `disks.vbs` et font poser la question ; rien n'est
+  assemblé ni déchiffré. VBScript disparaîtra d'une version future de Windows : le disque sera alors demandé (kit) ou choisi dans l'installation (fichier de réponses).
+- Aucun `disks.vbs` n'a encore lu un vrai WMI (`tests/EndToEnd/Test-Disks.ps1` le fera). FOG 1.8.1 n'applique pas les arguments d'un groupe (`groupKernelArguments`) à ses postes.
 - `ImageIndex` (kit réseau) vaut 1 par défaut, même si l'édition 1 n'est pas traitée : `NTL-NET-021` le signale quand les
   éditions de la source sont connues.
 - `-SetAsDefault` (image de démarrage WDS par défaut) ne concerne que x64.
