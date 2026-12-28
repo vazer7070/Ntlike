@@ -395,6 +395,112 @@ public sealed class FogPublisherTests : IDisposable
         Assert.False((await PublishAsync()).HasChanges);
     }
 
+    [Theory]
+    [InlineData("MAC", "ntlike.reg.ntlike")]
+    [InlineData("PC-***", "fog.reg.ntlike")]
+    public async Task RegistrationGroup_CreationFailureBlocksRegistrationAndMenuUntilRetry(string mask, string entry)
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = mask;
+        Fog.Registration.Groups.Add("Salle 1");
+        Fog.Menu.Enabled = true;
+        Fog.Menu.DefaultEntry = entry;
+        _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        _server.Named("setting", "FOG_QUICKREG_GROUP_ASSOC")["value"] = "43";
+        _server.Denied.Add("POST group");
+
+        Assert.False((await PreviewAsync()).HasFailures);
+        var result = await PublishAsync();
+
+        Assert.Equal([Failed, Failed, Skipped], result.Items.Select(i => i.Outcome));
+        Assert.Contains("Salle 1", result.Items[1].Error, StringComparison.Ordinal);
+        Assert.Empty(_server.Writes);
+        Assert.Equal("43", _server.Setting("FOG_QUICKREG_GROUP_ASSOC"));
+        Assert.Equal("0", _server.Setting("FOG_QUICKREG_IMG_WHEN_REG"));
+        Assert.Empty(_server.All("regprofile"));
+
+        _server.Denied.Clear();
+        Assert.False((await PublishAsync()).HasFailures);
+        var group = (int)_server.Named("group", "Salle 1")["id"]!;
+        if (mask == "MAC")
+        {
+            Assert.Equal(group.ToString(System.Globalization.CultureInfo.InvariantCulture), _server.Setting("FOG_QUICKREG_GROUP_ASSOC"));
+        }
+        else
+        {
+            Assert.Equal([group], Assert.Single(_server.ProfileGroups).Value);
+        }
+
+        Assert.False((await PublishAsync()).HasChanges);
+    }
+
+    [Theory]
+    [InlineData("MAC", true)]
+    [InlineData("PC-***", false)]
+    public async Task RegistrationGroup_OnlyDependsOnTheGroupsUsedByTheChosenMode(string mask, bool quick)
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = mask;
+        Fog.Registration.Groups.AddRange(["Salle 1", "Salle 2"]);
+        Fog.Publish.Groups.Add("salle 2");
+        Fog.Publish.GroupKernelArguments = "debug";
+        _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        var first = _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        var second = _server.Add("group", new JsonObject { ["name"] = "Salle 2" });
+        _server.Denied.Add("PUT group/" + second);
+
+        var result = await PublishAsync();
+
+        Assert.Equal(Failed, result.Items[0].Outcome);
+        if (quick)
+        {
+            Assert.Equal(Updated, result.Items[^1].Outcome);
+            Assert.Equal(first.ToString(System.Globalization.CultureInfo.InvariantCulture), _server.Setting("FOG_QUICKREG_GROUP_ASSOC"));
+        }
+        else
+        {
+            Assert.Equal(Failed, result.Items[^1].Outcome);
+            Assert.Empty(_server.All("regprofile"));
+        }
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"id":0}""")]
+    public async Task RegistrationGroup_RequiresAValidIdFromFog(string response)
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Registration.Enabled = true;
+        Fog.Registration.Groups.Add("Salle 1");
+        _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        _server.Intercept = r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath.EndsWith("/group", StringComparison.Ordinal)
+            ? FakeFogServer.Json(response, System.Net.HttpStatusCode.Created)
+            : null;
+
+        Assert.Equal([Failed, Failed], (await PublishAsync()).Items.Select(i => i.Outcome));
+        Assert.Empty(_server.Writes);
+    }
+
+    [Fact]
+    public async Task QuickRegistrationGroup_MissingSettingBlocksOnlyAnExplicitAssignment()
+    {
+        Fog.Publish.CreateImage = false;
+        Fog.Registration.Enabled = true;
+        Fog.Registration.Groups.Add("Salle 1");
+        _server.Add("image", new JsonObject { ["name"] = "Poste standard" });
+        _server.Add("group", new JsonObject { ["name"] = "Salle 1" });
+        _server.Named("setting", "FOG_QUICKREG_GROUP_ASSOC")["name"] = "absent";
+
+        Assert.Contains("FOG_QUICKREG_GROUP_ASSOC", Assert.Single((await CheckAsync()).Problems), StringComparison.Ordinal);
+        Assert.True((await PublishAsync()).HasFailures);
+        Assert.Empty(_server.Writes);
+
+        Fog.Registration.Groups.Clear();
+        Assert.False((await PublishAsync()).HasFailures);
+    }
+
     [Fact]
     public async Task RejectedImageAssignment_DoesNotEnableImmediateDeployment()
     {

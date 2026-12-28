@@ -576,7 +576,7 @@ public sealed partial class FogPublisher : IDisposable
             var name = draft.Name;
             var existing = await Client.FindGroupByNameAsync(name, cancellationToken).ConfigureAwait(false);
             var kernelArgs = managed ? Fog.Publish.GroupKernelArguments?.Trim() : null;
-            if (existing?.Id is not { } id)
+            if (existing is null)
             {
                 draft.Created = true;
                 Needs(FogClasses.Group, FogRight.Create);
@@ -597,19 +597,18 @@ public sealed partial class FogPublisher : IDisposable
                 var created = await Client.CreateGroupAsync(
                     new FogGroupDefinition { Name = name, Description = FogSnapinPlanner.GeneratedDescription(Preset), KernelArgs = kernelArgs },
                     cancellationToken).ConfigureAwait(false);
-                draft.Id = created.Id;
-                if (created.Id is { } newId)
+                var newId = RequireGroupId(created);
+                draft.Id = newId;
+                if (managed && SnapinIds() is { Count: > 0 } ids)
                 {
-                    _groups[name] = newId;
-                    if (managed && SnapinIds() is { Count: > 0 } ids)
-                    {
-                        await Client.AddSnapinsToGroupAsync(newId, ids, cancellationToken).ConfigureAwait(false);
-                    }
+                    await Client.AddSnapinsToGroupAsync(newId, ids, cancellationToken).ConfigureAwait(false);
                 }
 
+                _groups[name] = newId;
                 return;
             }
 
+            var id = RequireGroupId(existing);
             draft.Id = id;
             _groups[name] = id;
             if (!managed)
@@ -630,6 +629,10 @@ public sealed partial class FogPublisher : IDisposable
 
             await GroupHostsAsync(draft, id).ConfigureAwait(false);
         }
+
+        private static int RequireGroupId(FogGroup group) => group.Id is > 0 and { } id
+            ? id
+            : throw new InvalidOperationException("FOG n'a pas renvoyé d'identifiant de groupe valide.");
 
         private List<int> SnapinIds() => _snapins.Select(s => s.Id).OfType<int>().ToList();
 
