@@ -247,9 +247,13 @@ public sealed partial class FogPublisher
 
             // Lus avant toute écriture : un compte web refusé ne laisse pas un profil actif sans ses groupes.
             var groups = await MissingProfileGroupsAsync(draft, profileId).ConfigureAwait(false);
+            var known = draft.Changes.Count;
             await RetireQuickRegistrationAsync(draft).ConfigureAwait(false);
             if (existing is null)
             {
+                // Les différences d'un élément créé ne sont pas montrées ; celles-ci touchent une autre entrée du serveur.
+                draft.Notes.AddRange(draft.Changes.Skip(known).Select(c => c.ToString()));
+                draft.Changes.RemoveRange(known, draft.Changes.Count - known);
                 draft.Created = true;
                 Needs(FogClasses.RegistrationProfile, FogRight.Create);
                 if (groups.Count > 0)

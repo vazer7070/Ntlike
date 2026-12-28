@@ -936,9 +936,13 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Contains(startsWithProfile ? "PUT regprofile/join" : "PUT setting/join", _server.Probes);
         var published = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration);
 
-        Assert.Equal(preview.Changes, published.Changes);
-        Assert.Contains($"entrée « {oldEntry} » : masquée, plus par défaut", published.Changes.Select(c => c.ToString()));
-        Assert.Contains(published.Changes, c => startsWithProfile ? c is { Label: "ancien profil", After: "désactivé" } : c is { Label: "déploiement de l'inscription rapide", After: "non" });
+        Assert.Equal(startsWithProfile ? Updated : Created, preview.Outcome);
+        foreach (var line in new[] { preview.ToString(), published.ToString() })
+        {
+            Assert.Contains($"entrée « {oldEntry} » : masquée, plus par défaut", line, StringComparison.Ordinal);
+            Assert.Contains(startsWithProfile ? "ancien profil : actif → désactivé" : "déploiement de l'inscription rapide : oui → non", line, StringComparison.Ordinal);
+        }
+
         var entry = _server.Named("pxemenuoptions", oldEntry);
         Assert.Equal((false, FogPxeMenuVisibility.DoNotList), ((bool)entry["default"]!, (int)entry["regMenu"]!));
         Assert.Equal(!startsWithProfile, (bool)Assert.Single(_server.All("regprofile"))["enabled"]!);
