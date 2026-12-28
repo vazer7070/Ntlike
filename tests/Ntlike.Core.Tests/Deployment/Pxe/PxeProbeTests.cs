@@ -384,8 +384,8 @@ public sealed class PxeProbeTests
     [Fact]
     public async Task An_unsent_tftp_request_is_a_result()
     {
-        // Le port 0 est refusé à l'envoi, comme une adresse sans route.
-        var result = await new PxeProbeNetwork { TftpPort = 0 }.ReadTftpAsync("127.0.0.1", "a.efi", TimeSpan.FromSeconds(5), CancellationToken.None);
+        // Une demande plus longue qu'un datagramme est refusée à l'envoi, sur tout système, comme une adresse sans route.
+        var result = await new PxeProbeNetwork().ReadTftpAsync("127.0.0.1", new string('a', 70_000), TimeSpan.FromSeconds(5), CancellationToken.None);
 
         Assert.False(result.Succeeded);
         Assert.NotNull(result.Error);
