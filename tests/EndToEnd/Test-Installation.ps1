@@ -830,7 +830,8 @@ try {
             $secrets = @{}
             foreach ($secret in 'NTLIKE_ESSAI_MOTDEPASSE', 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE') { if ([Environment]::GetEnvironmentVariable($secret)) { $secrets[$secret] = [Environment]::GetEnvironmentVariable($secret) } }
             Confirm-That 'Aucun mot de passe sur le poste : fichiers, registre, journaux, tâches, secret LSA' {
-                $places = @(Invoke-Guest { param([string] $Search, [hashtable] $Secrets) & ([scriptblock]::Create($Search)) -Secrets $Secrets } @([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Find-Secrets.ps1')), $secrets))
+                # Les fichiers de Windows et des logiciels gardent leur date, plus ancienne que l'installation : ils ne sont pas lus.
+                $places = @(Invoke-Guest { param([string] $Search, [hashtable] $Secrets) & ([scriptblock]::Create($Search)) -Secrets $Secrets -Since (Get-Date).AddHours(-12) } @([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Find-Secrets.ps1')), $secrets))
                 if ($places) { ($places | ForEach-Object { "$($_.Lieu) ($($_.Forme), $($_.Secret))" }) -join ' ; ' } else { $true }
             }
         } $script:LastLogon

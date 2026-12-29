@@ -15,6 +15,9 @@
   Secrets par nom, à la place des variables d'environnement.
 .PARAMETER Exclude
   Chemins à ignorer (caractères génériques), en plus des fichiers d'échange.
+.PARAMETER Since
+  Laisse de côté les fichiers créés et modifiés avant cette date : ceux de Windows et des logiciels, sur un poste installé depuis.
+  Les dossiers des comptes, de ProgramData, des journaux, des tâches et de l'installation sont lus en entier.
 .EXAMPLE
   $env:MDP = 'Essai-0123456789'; .\Find-Secrets.ps1 -Variables MDP -Root E:\
 #>
@@ -23,7 +26,8 @@ param(
     [string[]] $Variables = @(),
     [hashtable] $Secrets = @{},
     [string] $Root,
-    [string[]] $Exclude = @()
+    [string[]] $Exclude = @(),
+    [datetime] $Since = [datetime]::MinValue
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -58,7 +62,9 @@ namespace NtlikeSearch
         private readonly List<Pattern>[] _starts = new List<Pattern>[65536];
         private readonly int _longest;
         private readonly byte[] _buffer;
-        public long Files; public long Bytes;
+        public long Files; public long Bytes; public long Older;
+        public DateTime Since = DateTime.MinValue;
+        public string[] Always = new string[0];
         public readonly List<string> Unreadable = new List<string>();
         public readonly List<Hit> Hits = new List<Hit>();
 
@@ -82,7 +88,7 @@ namespace NtlikeSearch
             try
             {
                 bool hive; int before = Hits.Count;
-                using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan))
+                using (FileStream stream = new FileStream(Long(path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan))
                 {
                     Files++;
                     Scan(stream, place, out hive);
@@ -92,8 +98,20 @@ namespace NtlikeSearch
             }
             catch (Exception e)
             {
-                if (e is IOException || e is UnauthorizedAccessException) { Unreadable.Add(place); } else { throw; }
+                if (!IsRefusal(e)) { throw; }
+                Unreadable.Add(place);
             }
+        }
+
+        private static bool IsRefusal(Exception e)
+        {
+            return e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException || e is System.Security.SecurityException;
+        }
+
+        // Windows PowerShell 5.1 ne lit un chemin de plus de 260 caractères que sous cette forme.
+        private static string Long(string path)
+        {
+            return Path.DirectorySeparatorChar == '\\' && path.Length > 200 && !path.StartsWith("\\\\", StringComparison.Ordinal) ? "\\\\?\\" + path : path;
         }
 
         // Une ruche où un secret a été trouvé est relue clé par clé : le lieu devient la clé et la valeur.
@@ -200,21 +218,26 @@ namespace NtlikeSearch
             {
                 string current = folders.Pop();
                 FileSystemInfo[] entries;
-                try { entries = new DirectoryInfo(current).GetFileSystemInfos(); }
+                try { entries = new DirectoryInfo(Long(current)).GetFileSystemInfos(); }
                 catch (Exception e)
                 {
-                    if (e is IOException || e is UnauthorizedAccessException) { Unreadable.Add(current); continue; }
-                    throw;
+                    if (!IsRefusal(e)) { throw; }
+                    Unreadable.Add(current);
+                    continue;
                 }
+                string start = current[current.Length - 1] == Path.DirectorySeparatorChar ? current : current + Path.DirectorySeparatorChar;
                 foreach (FileSystemInfo entry in entries)
                 {
-                    if (IsExcluded(entry.FullName, excluded)) { continue; }
-                    ScanName(entry.Name, entry.FullName);
+                    string path = start + entry.Name;
+                    if (IsExcluded(path, excluded)) { continue; }
+                    ScanName(entry.Name, path);
                     if ((entry.Attributes & FileAttributes.Directory) != 0)
                     {
-                        if ((entry.Attributes & FileAttributes.ReparsePoint) == 0) { folders.Push(entry.FullName); }
+                        if ((entry.Attributes & FileAttributes.ReparsePoint) == 0) { folders.Push(path); }
                     }
-                    else if (!hives.ContainsKey(entry.FullName)) { ScanFile(entry.FullName, entry.FullName); }
+                    else if (hives.ContainsKey(path)) { continue; }
+                    else if (entry.CreationTimeUtc < Since && entry.LastWriteTimeUtc < Since && !IsExcluded(path, Always)) { Older++; }
+                    else { ScanFile(path, path); }
                 }
             }
         }
@@ -334,6 +357,7 @@ namespace NtlikeSearch
                 // STATUS_OBJECT_NAME_NOT_FOUND : aucun mot de passe.
                 if (status == 0xC0000034) { return null; }
                 if (status != 0) { throw new System.ComponentModel.Win32Exception(LsaNtStatusToWinError(status)); }
+                if (data == IntPtr.Zero) { return null; }
                 Text value = (Text)Marshal.PtrToStructure(data, typeof(Text));
                 return value.Buffer == IntPtr.Zero ? "" : Marshal.PtrToStringUni(value.Buffer, value.Length / 2);
             }
@@ -347,7 +371,8 @@ namespace NtlikeSearch
     }
 }
 '@
-if (-not ('NtlikeSearch.Scanner' -as [type])) { Add-Type -TypeDefinition $source }
+# Windows PowerShell 5.1 prend un avertissement du compilateur pour une erreur.
+if (-not ('NtlikeSearch.Scanner' -as [type])) { Add-Type -TypeDefinition $source -IgnoreWarnings }
 
 # Partie d'un Base64 qui ne dépend ni de ce qui précède, ni de ce qui suit le secret, pour chacun des trois alignements.
 function Get-Base64Core([byte[]] $Bytes) {
@@ -405,6 +430,11 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 $live = -not $Root
 if ($live) { $Root = "$env:SystemDrive\" }
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath
+if ($Since -gt [datetime]::MinValue) {
+    # Là où Windows et les programmes écrivent, une date ne dit pas tout : un journal ouvert garde l'ancienne, une copie celle de l'original.
+    $scanner.Since = $Since.ToUniversalTime()
+    $scanner.Always = @('^' + [regex]::Escape($Root.TrimEnd('\', '/')) + '[\\/](Users|ProgramData|Windows[\\/](Logs|Panther|Setup|Temp|debug|ServiceProfiles|System32[\\/](config|LogFiles|Tasks|winevt)))[\\/]')
+}
 # Fichiers d'échange : la mémoire de l'ordinateur, que Windows écrase.
 $excluded = @('[\\/](pagefile|swapfile|hiberfil)\.sys$') + @($Exclude | ForEach-Object { '^' + [regex]::Escape($_).Replace('\*', '.*') + '$' })
 $hives = New-Object 'System.Collections.Generic.Dictionary[string,bool]' ([StringComparer]::OrdinalIgnoreCase)
@@ -448,6 +478,6 @@ function Hide-Value([string] $Text) {
     $Text
 }
 $result = @($scanner.Hits | Sort-Object Place, Secret, Form | ForEach-Object { [pscustomobject]@{ Secret = $_.Secret; Lieu = (Hide-Value $_.Place); Forme = $_.Form; Nombre = $_.Count } })
-Write-Host ('{0} fichiers, {1:N1} Go lus en {2:N0} s ; {3} illisibles ; {4} lieu(x).' -f $scanner.Files, ($scanner.Bytes / 1GB), $clock.Elapsed.TotalSeconds, $scanner.Unreadable.Count, @($result | ForEach-Object Lieu | Sort-Object -Unique).Count)
+Write-Host ('{0} fichiers, {1:N1} Go lus en {2:N0} s ; {3} illisibles ; {4} antérieurs non lus ; {5} lieu(x).' -f $scanner.Files, ($scanner.Bytes / 1GB), $clock.Elapsed.TotalSeconds, $scanner.Unreadable.Count, $scanner.Older, @($result | ForEach-Object Lieu | Sort-Object -Unique).Count)
 $scanner.Unreadable | Select-Object -First 50 | ForEach-Object { Write-Host ('  illisible : ' + (Hide-Value $_)) }
 $result
