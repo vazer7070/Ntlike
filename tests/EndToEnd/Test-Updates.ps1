@@ -40,8 +40,8 @@ param(
     [switch] $RunResetBase
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
+. (Join-Path $PSScriptRoot 'Image.ps1')
 if (-not $ReportDirectory) { $ReportDirectory = Join-Path $WorkDirectory 'rapport' }
-$utf8 = New-Object System.Text.UTF8Encoding $false
 $mount = Join-Path $WorkDirectory 'montage'
 $inner = Join-Path $WorkDirectory 'winre'
 $scratch = Join-Path $WorkDirectory 'temporaire'
@@ -53,8 +53,6 @@ $edition = "install.wim #$Index"
 $taskPath = '\NTLike\'
 $taskName = 'ResetBase'
 $taskLog = Join-Path $ReportDirectory 'ResetBase.log'
-$dismLog = Join-Path $env:SystemRoot 'Logs\DISM\dism.log'
-$started = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
 
 # État d'un paquet : nombre du magasin de composants, mot de DISM, texte du rapport de NTLike.
 $stateNames = @{ 112 = 'Installed'; 101 = 'PartiallyInstalled'; 96 = 'InstallPending'; 80 = 'Superseded'; 64 = 'Staged'; 5 = 'UninstallPending' }
@@ -62,7 +60,6 @@ $stateTexts = @{ Installed = 'installé'; PartiallyInstalled = 'installé en par
 
 # Ce qu'une partie laisse aux suivantes.
 $script:revision = 0
-$script:mounts = New-Object 'System.Collections.Generic.Stack[string]'
 $script:hook = ''
 $script:found = @()
 $script:images = @()
@@ -72,74 +69,7 @@ $script:entries = @()
 $script:after = @()
 $script:isBuilt = $false
 
-function Get-FreeSpace { ([IO.DriveInfo][IO.Path]::GetPathRoot([IO.Path]::GetFullPath($WorkDirectory))).AvailableFreeSpace / 1GB }
-
-# Une partie de l'essai : une erreur y met fin, sans empêcher les suivantes.
-function Invoke-Part([string] $Title, [scriptblock] $Part) {
-    Write-Section ('{0} ({1:N0} Go libres)' -f $Title, (Get-FreeSpace))
-    try { & $Part }
-    catch {
-        Add-Check "$Title : jusqu'au bout" 'ECHEC' $_.Exception.Message
-        Write-Host $_.ScriptStackTrace
-        Show-ErrorLine $dismLog
-    }
-}
-
-# Contrôle réussi quand la liste est vide ; sinon, ses premiers éléments disent pourquoi.
-function Confirm-None([string] $Name, [object[]] $Wrong, [string] $Detail) {
-    $Wrong = @($Wrong | Where-Object { $_ })
-    if ($Wrong.Count) { Add-Check $Name 'ECHEC' ('{0} : {1}' -f $Wrong.Count, (($Wrong | Select-Object -First 10) -join ' ; ')) }
-    else { Add-Check $Name 'OK' $Detail }
-}
-
-function Compare-List([object[]] $Expected, [object[]] $Actual) {
-    $Expected | Where-Object { $_ -and $Actual -notcontains $_ } | ForEach-Object { "manque $_" }
-    $Actual | Where-Object { $_ -and $Expected -notcontains $_ } | ForEach-Object { "en trop $_" }
-}
-
-# Lance ntlike et rend son code, sa sortie, ses messages et sa durée, séparés.
-function Invoke-Program([string[]] $Arguments) {
-    Write-Host ('> ntlike {0}' -f ($Arguments -join ' '))
-    $errorFile = Join-Path $scratch 'erreurs.txt'
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    $previous = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try {
-        $lines = @(& $Program @Arguments 2> $errorFile)
-        $code = $LASTEXITCODE
-    }
-    finally { $ErrorActionPreference = $previous }
-    $errors = "$(Get-Content -LiteralPath $errorFile -Raw -ErrorAction SilentlyContinue)".Trim()
-    Write-Host ('code {0}, {1:N0} s' -f $code, $clock.Elapsed.TotalSeconds)
-    if ($errors) { Write-Host $errors }
-    [pscustomobject]@{ Code = $code; Text = $lines -join [Environment]::NewLine; Errors = $errors; Seconds = $clock.Elapsed.TotalSeconds }
-}
-
-function Open-Image([string] $File, [int] $ImageIndex, [string] $Path, [switch] $ReadOnly) {
-    New-Item -ItemType Directory -Force -Path $Path | Out-Null
-    Mount-WindowsImage -ImagePath $File -Index $ImageIndex -Path $Path -ReadOnly:$ReadOnly | Out-Null
-    $script:mounts.Push($Path)
-}
-
-# Démonte la dernière image ouverte, sans rien enregistrer. Un fichier encore ouvert un instant fait échouer un premier essai.
-function Close-Image {
-    $path = $script:mounts.Pop()
-    for ($try = 1; ; $try++) {
-        [GC]::Collect()
-        [GC]::WaitForPendingFinalizers()
-        try { Dismount-WindowsImage -Path $path -Discard | Out-Null; return }
-        catch {
-            if ($try -eq 3) { throw }
-            Write-Host "Démontage de $path, essai $try : $($_.Exception.Message)"
-            Start-Sleep -Seconds 5
-        }
-    }
-}
-
-function Use-Image([string] $File, [int] $ImageIndex, [string] $Path, [scriptblock] $Reading) {
-    Open-Image $File $ImageIndex $Path -ReadOnly
-    try { & $Reading } finally { Close-Image }
-}
+function New-Content($PresetUpdates, [bool] $WithRecovery) { [ordered]@{ updates = $PresetUpdates; bootImage = [ordered]@{ serviceWinRE = $WithRecovery } } }
 
 # Copie de WinRE, prise dans l'édition montée.
 function Use-Recovery([scriptblock] $RecoveryReading) {
@@ -300,53 +230,6 @@ function Show-Catalog([string[]] $Kinds, [string] $System, [string] $Errors) {
     Write-Host "##CATALOGUE`n$([Convert]::ToBase64String($stream.ToArray(), 'InsertLineBreaks'))`n##FIN"
 }
 
-# Dernières erreurs que DISM ou le magasin de composants ont écrites depuis le début de l'essai.
-function Show-ErrorLine([string] $File) {
-    if (-not (Test-Path -LiteralPath $File)) { return }
-    Write-Host "--- $File (erreurs et avertissements)"
-    Get-Content -LiteralPath $File -Tail 20000 | Where-Object { $_ -match '^(\S+ \S+), (Error|Warning)\s' -and $Matches[1] -ge $started } | Select-Object -Last 60 | Write-Host
-}
-
-# Fin des journaux d'une construction, après un échec.
-function Show-Log([string] $Directory) {
-    foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $Directory 'Logs') -File -Filter 'ntlike-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1)) {
-        Write-Host "--- $($file.FullName)"
-        Get-Content -LiteralPath $file.FullName -Tail 60 -Encoding UTF8 | Write-Host
-    }
-    foreach ($log in (Join-Path $Directory 'Logs\dism.log'), (Join-Path $env:SystemRoot 'Logs\CBS\CBS.log')) { Show-ErrorLine $log }
-}
-
-function Save-Preset([string] $Name, $PresetUpdates, [bool] $WithRecovery) {
-    $content = [ordered]@{
-        schemaVersion = 1; name = $Name; updates = $PresetUpdates
-        bootImage = [ordered]@{ serviceWinRE = $WithRecovery }
-        output = [ordered]@{ rebuildImage = $false; createIso = $false }
-    }
-    $path = Join-Path $ReportDirectory "$Name.ntlike.json"
-    [IO.File]::WriteAllText($path, ($content | ConvertTo-Json -Depth 8), $utf8)
-    $path
-}
-
-# Construit, montre les étapes longues ou en échec, et rend les lignes « mises à jour » du rapport.
-function Invoke-Build([string] $Name, $PresetUpdates, [bool] $WithRecovery, [string[]] $Source, [string] $Workspace) {
-    $preset = Save-Preset $Name $PresetUpdates $WithRecovery
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    $code = Invoke-Logged $Program (@('build', $preset) + $Source + @('--index', "$Index", '--workspace', $Workspace, '--yes', '--verbose', '--continue-on-error')) -LogFile (Join-Path $ReportDirectory 'mises-a-jour-construction.txt')
-    Add-Check $Name $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) ('code {0}, {1:N0} min' -f $code, $clock.Elapsed.TotalMinutes)
-    if ($code -ne 0) { Show-Log $Workspace }
-    $script:isBuilt = $code -in 0, 7
-    $file = Get-ChildItem -LiteralPath (Join-Path $Workspace 'Constructions') -Recurse -File -Filter 'rapport.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-    if (-not $file) { throw "pas de rapport dans $Workspace\Constructions" }
-    Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $ReportDirectory "$Name.rapport.json") -Force
-    $report = [IO.File]::ReadAllText($file.FullName, $utf8) | ConvertFrom-Json
-    foreach ($step in $report.steps | Select-Object number, title, image, state, seconds, error, warnings) {
-        if ($step.seconds -ge 20 -or $step.state -ne 'succeeded') { Write-Host ('  étape {0} | {1} | {2:N0} s | {3} | {4} {5} {6}' -f $step.number, $step.state, $step.seconds, $step.image, $step.title, $step.error, ($step.warnings -join ' ; ')) }
-    }
-    $lines = @($report.sections | Where-Object id -eq 'updates' | ForEach-Object { $_.entries } | Select-Object image, status, name, detail)
-    foreach ($line in $lines) { Write-Host ('  {0} | {1} | {2} | {3}' -f $line.image, $line.status, $line.name, ("$($line.detail)" -replace '\s*\n\s*', ' ; ')) }
-    $lines
-}
-
 New-Item -ItemType Directory -Force -Path $ReportDirectory, $Updates, $scratch | Out-Null
 foreach ($item in $workspace, $secondWorkspace) { if (Test-Path -LiteralPath $item) { Remove-Item -LiteralPath $item -Recurse -Force } }
 $temporary = $env:TEMP, $env:TMP
@@ -355,7 +238,7 @@ try {
 
     Invoke-Part 'Tâche de nettoyage du poste' {
         $export = Join-Path $scratch 'nettoyage.ps1'
-        $answer = Invoke-Program @('export-script', (Save-Preset 'Nettoyage' ([ordered]@{ resetBaseAtFirstStart = $true }) $false), '--source', $Image, '--index', "$Index", '--no-source-info', '--workspace', $workspace, '--output', $export)
+        $answer = Invoke-Program @('export-script', (Save-Preset 'Nettoyage' (New-Content ([ordered]@{ resetBaseAtFirstStart = $true }) $false)), '--source', $Image, '--index', "$Index", '--no-source-info', '--workspace', $workspace, '--output', $export)
         if ($answer.Code -ne 0) { throw "export-script : code $($answer.Code)" }
         $script:hook = Read-Hook (Read-Embedded ([IO.File]::ReadAllText($export)) 'PostSetup.ps1')
         if (-not $script:hook) { throw 'tâche absente de PostSetup.ps1' }
@@ -447,7 +330,7 @@ try {
         if ($files.Count) { $wanted.packages = @([ordered]@{ path = $Updates; recurse = $true; targets = $(if ($withRecovery) { 'install, winRE' } else { 'install' }) }) }
         if ($Defender -or $DefenderKit) { $wanted.defender = [ordered]@{ inImage = $true } }
         if ($DefenderKit) { $wanted.defender.kit = $DefenderKit }
-        $script:entries = @(Invoke-Build 'Construction' $wanted $withRecovery @('--source', $Image) $workspace)
+        $script:entries = @(Invoke-Build 'Construction' (New-Content $wanted $withRecovery) 'updates' @('--source', $Image, '--index', "$Index") $workspace)
         Confirm-None 'Aucune mise à jour refusée ni manquante' @($script:entries | Where-Object status -in 'refused', 'notFound', 'failed', 'notRun' | ForEach-Object { '{0}, {1} : {2}' -f $_.image, $_.name, $_.detail })
         if ($script:ready.Count) { Confirm-None 'Le rapport donne chaque mise à jour comme ajoutée' @($script:ready | Where-Object { $kb = $_.Kb; -not @($script:entries | Where-Object { $_.status -eq 'added' -and $_.name -like "KB$kb*" }).Count } | ForEach-Object { "KB$($_.Kb)" }) }
     }
@@ -501,7 +384,8 @@ try {
                 $again = @($there | ForEach-Object { [ordered]@{ path = Join-Path $Updates $_.Kind; recurse = $true; targets = $(if ($_.Kind -eq 'safeOS') { 'winRE' } else { 'install' }) } })
                 if (-not $again.Count) { Add-Check 'Second passage' 'IGNORE' 'aucune mise à jour intégrée'; return }
                 if (-not $script:mounts.Count) { throw 'l''image construite n''est pas montée' }
-                $lines = @(Invoke-Build 'Second passage' ([ordered]@{ packages = $again }) (@($again | Where-Object { $_.targets -eq 'winRE' }).Count -gt 0) @('--source', $built, '--mounted', $mount) $secondWorkspace)
+                $content = New-Content ([ordered]@{ packages = $again }) (@($again | Where-Object { $_.targets -eq 'winRE' }).Count -gt 0)
+                $lines = @(Invoke-Build 'Second passage' $content 'updates' @('--source', $built, '--index', "$Index", '--mounted', $mount) $secondWorkspace)
                 Confirm-None 'Rien n''est ajouté une seconde fois' @($lines | Where-Object status -ne 'info' | ForEach-Object { '{0} ({1})' -f $_.name, $_.status })
                 Confirm-None 'Chaque mise à jour est « déjà présente »' @($there | Where-Object { $kb = $_.Kb; -not @($lines | Where-Object { $_.name -like "KB$kb*" -and $_.detail -like 'Déjà présent*' }).Count } | ForEach-Object { "KB$($_.Kb)" })
                 Confirm-None 'Paquets inchangés selon DISM' (Compare-List @($script:after | ForEach-Object { "$($_.Name) $($_.State)" }) @(Read-Package $mount | ForEach-Object { "$($_.Name) $($_.State)" }))
@@ -549,7 +433,7 @@ try {
 catch { Add-Check 'Essai mené au bout' 'ECHEC' $_.Exception.Message; Write-Host $_.ScriptStackTrace }
 finally {
     $env:TEMP, $env:TMP = $temporary
-    while ($script:mounts.Count) { try { Close-Image } catch { Add-Check 'Démontage' 'ECHEC' $_.Exception.Message } }
+    Close-AllImage
     if (Get-ScheduledTask -TaskPath $taskPath -TaskName $taskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskPath $taskPath -TaskName $taskName -Confirm:$false }
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
