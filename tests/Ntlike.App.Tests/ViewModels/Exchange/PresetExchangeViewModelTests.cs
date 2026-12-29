@@ -220,6 +220,32 @@ public sealed class PresetExchangeViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Settings_AreExplainedByTheDocumentation()
+    {
+        Assert.StartsWith("Fuseau horaire", SettingDescriptions.Find("unattend.timeZone"), StringComparison.Ordinal);
+        Assert.NotNull(SettingDescriptions.Find("settings.timeZone"));
+        Assert.NotEqual(SettingDescriptions.Find("settings.timeZone"), SettingDescriptions.Find("unattend.timeZone"));
+        Assert.Null(SettingDescriptions.Find("unattend.absent"));
+
+        // La plupart des réglages sont expliqués ; les autres gardent leur chemin.
+        var paths = Ntlike.Core.Import.PresetParts.All.Where(p => p.Id != PresetParts.HeaderId).SelectMany(p => Leaves(p.Id)).ToList();
+        var explained = paths.Count(p => SettingDescriptions.Find(p) is { Length: > 0 });
+        Assert.True(explained > paths.Count / 2, $"{explained}/{paths.Count}");
+        Assert.All(paths.Select(SettingDescriptions.Find).OfType<string>(), t => Assert.DoesNotContain('`', t));
+
+        IEnumerable<string> Leaves(string part)
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(PresetSerializer.Save(new Preset()));
+            foreach (var step in part.Split('.'))
+            {
+                node = node?[step];
+            }
+
+            return node is System.Text.Json.Nodes.JsonObject o ? o.Select(p => part + "." + p.Key) : [];
+        }
+    }
+
+    [Fact]
     public void AnonymousCopy_LeavesThePresetAlone()
     {
         Preset.Unattend.RegisteredOrganization = "Lycée Curie";
@@ -316,6 +342,7 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         Assert.Contains("<!-- imposé par l'atelier -->", without, StringComparison.Ordinal);
         Assert.DoesNotContain("xmlns", without, StringComparison.Ordinal);
         Assert.Empty(FragmentSettings.List("<component"));
+        Assert.Equal("UserData (retiré)", Assert.Single(FragmentSettings.List("<component name=\"Microsoft-Windows-Setup\"><UserData wcm:action=\"remove\" /></component>")).Name);
     }
 
     [Fact]

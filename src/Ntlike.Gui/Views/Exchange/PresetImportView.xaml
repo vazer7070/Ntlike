@@ -3,7 +3,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:exchange="clr-namespace:Ntlike.App.ViewModels.Exchange;assembly=Ntlike.App">
   <UserControl.Resources>
-    <ResourceDictionary Source="../Shared/GridStyles.xaml" />
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Shared/GridStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="ValueCell" TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+      </Style>
+      <Style x:Key="SettingCell" TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+        <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+      </Style>
+    </ResourceDictionary>
   </UserControl.Resources>
   <DockPanel>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0" LastChildFill="False">
@@ -18,7 +28,7 @@
         <Grid Margin="0,12,0,0">
           <Grid Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="250" />
+              <ColumnDefinition Width="0.4*" MinWidth="200" MaxWidth="250" />
               <ColumnDefinition Width="12" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -48,8 +58,8 @@
                       </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
-                  <DataGridTextColumn Header="Réglage" Binding="{Binding Name, Mode=OneWay}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource TrimmedCell}" />
-                  <DataGridTextColumn Header="Preset" Binding="{Binding Current, Mode=OneWay}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource TrimmedCell}" />
+                  <DataGridTextColumn Header="Réglage" Binding="{Binding Name, Mode=OneWay}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource SettingCell}" />
+                  <DataGridTextColumn Header="Preset" Binding="{Binding Current, Mode=OneWay}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource ValueCell}" />
                   <DataGridTemplateColumn Width="28" CanUserResize="False">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>
@@ -58,7 +68,7 @@
                       </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
-                  <DataGridTextColumn Header="Importé" Binding="{Binding Other, Mode=OneWay}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource TrimmedCell}" />
+                  <DataGridTextColumn Header="Importé" Binding="{Binding Other, Mode=OneWay}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource ValueCell}" />
                 </DataGrid.Columns>
               </DataGrid>
             </DockPanel>
@@ -72,9 +82,9 @@
           <Button DockPanel.Dock="Bottom" Content="Enregistrer la liste…" HorizontalAlignment="Left" Margin="0,10,0,0" Command="{Binding SaveNotImportedCommand}" />
           <DataGrid ItemsSource="{Binding NotImported}" IsReadOnly="True" AutomationProperties.Name="Non repris">
             <DataGrid.Columns>
-              <DataGridTextColumn Header="Réglage" Binding="{Binding Path}" Width="*" ElementStyle="{StaticResource TrimmedCell}" />
-              <DataGridTextColumn Header="Valeur" Binding="{Binding Value}" Width="0.7*" ElementStyle="{StaticResource TrimmedCell}" />
-              <DataGridTextColumn Header="Raison" Binding="{Binding Reason}" Width="*" ElementStyle="{StaticResource TrimmedCell}" />
+              <DataGridTextColumn Header="Réglage" Binding="{Binding Path}" Width="*" ElementStyle="{StaticResource ValueCell}" />
+              <DataGridTextColumn Header="Valeur" Binding="{Binding Value}" Width="0.7*" ElementStyle="{StaticResource ValueCell}" />
+              <DataGridTextColumn Header="Raison" Binding="{Binding Reason}" Width="*" ElementStyle="{StaticResource ValueCell}" />
             </DataGrid.Columns>
           </DataGrid>
         </DockPanel>

@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.App.Services.Exchange;
 using Ntlike.Core.Import;
 
 namespace Ntlike.App.ViewModels.Exchange;
@@ -36,6 +37,12 @@ public abstract class ExchangeWindowViewModel : ObservableObject
         var rest = bracket < 0 ? string.Empty : name[(name.LastIndexOf(']') + 1)..];
         return $"{(bracket < 0 ? name : name[..bracket])} : {item}{rest}";
     }
+
+    /// <summary>Chemin du réglage dans le preset, et ce qu'il fait.</summary>
+    internal static string ToolTipOf(string path) => SettingDescriptions.Find(path) is { } text ? $"{path}\n{text}" : path;
+
+    /// <summary>Texte de plusieurs lignes, montré sur une seule.</summary>
+    internal static string OneLine(string? text) => text is null ? string.Empty : string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 }
 
 /// <summary>Réglage qui diffère entre deux presets.</summary>
@@ -43,11 +50,11 @@ public sealed class DifferenceRow(PresetDifference difference)
 {
     public string Name { get; } = ExchangeWindowViewModel.NameOf(difference.Part, difference.Path, difference.Item);
 
-    public string Path => difference.Path;
+    public string ToolTip { get; } = ExchangeWindowViewModel.ToolTipOf(difference.Path);
 
-    public string Before { get; } = difference.Kind == PresetDifferenceKind.Reordered ? "autre ordre" : difference.Before ?? string.Empty;
+    public string Before { get; } = difference.Kind == PresetDifferenceKind.Reordered ? "autre ordre" : ExchangeWindowViewModel.OneLine(difference.Before);
 
-    public string After => difference.After ?? string.Empty;
+    public string After { get; } = ExchangeWindowViewModel.OneLine(difference.After);
 }
 
 /// <summary>Partie d'un preset et ses différences.</summary>

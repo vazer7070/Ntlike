@@ -32,7 +32,7 @@
             <DataGridTextColumn Header="Réglage" Binding="{Binding Name, Mode=OneWay}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource TrimmedCell}" />
             <DataGridTextColumn Header="Valeur" Binding="{Binding Value}" Width="*" ElementStyle="{StaticResource TrimmedCell}" />
             <DataGridTextColumn Header="Composant" Binding="{Binding Component, Mode=OneWay}" Width="0.7*" IsReadOnly="True" ElementStyle="{StaticResource TrimmedCell}" />
-            <DataGridTemplateColumn Width="36" CanUserResize="False">
+            <DataGridTemplateColumn Width="46" CanUserResize="False">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Retirer" Command="{Binding RemoveCommand}" AutomationProperties.Name="Retirer" />

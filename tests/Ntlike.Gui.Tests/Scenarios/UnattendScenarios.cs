@@ -3,6 +3,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Unattend;
 using Ntlike.Core.Deployment.Disks;
+using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Gui.Tests.Infrastructure;
@@ -33,6 +34,14 @@ internal sealed class UnattendScenarios : IGuiScenarioSource
         Tab("reponses-systeme", 3, DomainJoinMode.Workgroup),
         Tab("reponses-commandes", 4, DomainJoinMode.FogClient),
         Tab("reponses-xml", UnattendViewModel.FragmentsTab, DomainJoinMode.PostSetup),
+        new("reponses-autres", static (host, dism) =>
+        {
+            host.Session.LoadPreset(PresetImporter.Read(System.Text.Encoding.UTF8.GetBytes(ExchangeWindowTests.AnswerFile), "autounattend.xml").Preset, @"D:\Presets\salle-204.ntlike.json");
+            SampleImage.Mount(host, dism);
+            var page = host.Main.Pages.OfType<UnattendViewModel>().Single();
+            page.SelectedTab = UnattendViewModel.FragmentsTab;
+            page.Fragments.Selected = page.Fragments.Items.FirstOrDefault(i => i.Attention is null);
+        }),
         Tab("reponses-apercu", UnattendViewModel.PreviewTab, DomainJoinMode.Unattend),
         new("reponses-nom", static (host, dism) =>
         {

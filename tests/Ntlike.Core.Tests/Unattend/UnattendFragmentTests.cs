@@ -150,4 +150,14 @@ public class UnattendFragmentTests
         options.Fragments[0].Enabled = false;
         Assert.False(Generate(options).ContainsSecrets);
     }
+
+    /// <summary>La mise en forme d'un fragment n'est pas un caractère interdit.</summary>
+    [Fact]
+    public void Layout_of_a_fragment_is_not_a_removed_character()
+    {
+        var document = Generate(With(UnattendPass.Specialize, "<component name=\"Contoso-A\">\r\n  <Group>\r\n    <A> </A>\r\n  </Group>\r\n</component>"));
+
+        Assert.DoesNotContain(document.Issues, i => i.Code == "NTL-UNATT-087");
+        Assert.Equal(" ", (string?)XDocument.Parse(document.Text, LoadOptions.PreserveWhitespace).Descendants(Ns + "A").Single());
+    }
 }

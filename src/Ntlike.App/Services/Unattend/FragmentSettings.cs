@@ -75,9 +75,12 @@ public static class FragmentSettings
         var name = component < 0 ? string.Empty : (string?)steps[component].Attribute("name") ?? string.Empty;
         return new FragmentSetting(
             name.StartsWith(ComponentPrefix, StringComparison.OrdinalIgnoreCase) ? name[ComponentPrefix.Length..] : name,
-            string.Join('/', steps.Skip(component + 1).Select(Step)),
+            string.Join('/', steps.Skip(component + 1).Select(Step)) + (IsRemoval(leaf) ? " (retiré)" : string.Empty),
             leaf.Value);
     }
+
+    /// <summary>Le fragment retire l'élément au lieu de lui donner une valeur.</summary>
+    private static bool IsRemoval(XElement leaf) => leaf.Attributes().Any(a => a.Name.LocalName == "action" && a.Value.Trim().Equals("remove", StringComparison.OrdinalIgnoreCase));
 
     private static string Step(XElement element)
     {

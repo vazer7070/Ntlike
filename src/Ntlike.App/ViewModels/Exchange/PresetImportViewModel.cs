@@ -28,9 +28,11 @@ public sealed partial class ImportRow : ObservableObject
 
     public string Name => ExchangeWindowViewModel.NameOf(Item.Part, Item.Path, Item.Item);
 
-    public string Current => Item.Current ?? string.Empty;
+    public string ToolTip => ExchangeWindowViewModel.ToolTipOf(Item.Path);
 
-    public string Other => Item.IsRemoval && string.IsNullOrEmpty(Item.Other) ? "retiré" : Item.Other ?? string.Empty;
+    public string Current => ExchangeWindowViewModel.OneLine(Item.Current);
+
+    public string Other => Item.IsRemoval && string.IsNullOrEmpty(Item.Other) ? "retiré" : ExchangeWindowViewModel.OneLine(Item.Other);
 
     /// <summary>Le preset a déjà choisi une autre valeur.</summary>
     public bool IsConflict => Item.IsConflict;

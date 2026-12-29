@@ -77,7 +77,7 @@ public static class PresetImporter
         {
             return new FileInfo(path) is { Exists: true, Length: <= MaximumSize } ? Recognize(ImportText.Decode(File.ReadAllBytes(path))) : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ImportException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or ImportException)
         {
             return null;
         }

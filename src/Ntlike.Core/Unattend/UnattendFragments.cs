@@ -187,10 +187,14 @@ internal static partial class UnattendFragments
         return null;
     }
 
-    /// <summary>Copie dans l'espace de noms des fichiers de réponses, sans déclarations d'espaces de noms redondantes.</summary>
+    /// <summary>
+    /// Copie dans l'espace de noms des fichiers de réponses, sans déclarations d'espaces de noms redondantes, ni la mise en forme
+    /// du fragment ; une valeur faite d'espaces reste.
+    /// </summary>
     private static XElement Normalize(XElement element)
     {
         var copy = new XElement(element);
+        copy.DescendantNodes().OfType<XText>().Where(t => t.Parent!.HasElements && string.IsNullOrWhiteSpace(t.Value)).Remove();
         foreach (var item in copy.DescendantsAndSelf())
         {
             if (item.Name.Namespace == XNamespace.None)
