@@ -205,7 +205,9 @@ FirstLogon :
    utilisateur standard, KB 2021405, et ne sert qu'une fois). Il continue dans le même journal et le même `result.json`.
 
 - Une étape coupée recommence une fois si c'est une étape de NTLike (`-Replay`), si Windows a constaté un arrêt brutal
-  (événement 41 de `Kernel-Power`), ou si le redémarrage vient d'ailleurs (`Test-NtlikeOtherRestart`) : le premier événement 1074
+  (`Test-NtlikePowerLost` : événement 41 de `Kernel-Power` depuis le début de l'étape, ou au dernier démarrage, car Windows le date
+  avant que l'horloge soit remise à l'heure : pile vide, machine virtuelle dont l'hôte est dans un autre fuseau), ou si le
+  redémarrage vient d'ailleurs (`Test-NtlikeOtherRestart`) : le premier événement 1074
   depuis le début de l'étape nomme un programme de Windows (mise à jour installée pendant l'OOBE, menu Démarrer…) ou porte un
   commentaire du client FOG. Les programmes de Windows dont se servent les installateurs pour redémarrer (`shutdown`, `msiexec`,
   `powershell`…) ne comptent pas. Un installateur qui redémarre lui-même le poste n'est pas rejoué : son résultat vient de sa
@@ -242,7 +244,7 @@ Moment de la coupure (courant, redémarrage forcé), et ce que fait le démarrag
 | Pendant l'attente de la fin de l'installation | La tâche attend de nouveau. | `PowerCut_…` (attente) |
 | Avant que la reprise soit armée | La tâche de lancement relance la phase depuis le début ; rien n'avait commencé. | `PowerCut_…` (avant-reprise) |
 | Reprise armée, déclencheurs pas encore retirés | Reprise et tâche partent ensemble : le verrou en garde une, l'autre s'efface. | `PowerCut_…` (reprise-armee) |
-| Pendant une étape | Elle recommence une fois si la coupure est constatée ; sinon la détection décide. | `PostSetupExecutionTests.PowerCut_StartsTheStepAgainOnceAndFinishesThePhase` |
+| Pendant une étape | Elle recommence une fois si la coupure est constatée ; sinon la détection décide. | `PostSetupExecutionTests.PowerCut_StartsTheStepAgainOnceAndFinishesThePhase`, `PostSetupLibraryTests.PowerCut_IsRecognizedWhateverTheClockSaysAtStartup` |
 | Entre deux étapes | La suite, sans refaire ce qui est fini. | `PowerCut_…` (entre-etapes) |
 | Pendant l'écriture de l'avancement | La reprise trouve le précédent, ou le nouveau, déjà entier sur le disque ; au tout premier, la phase part du début. | `PostSetupScriptTests.Progress_IsOnTheDiskBeforeItReplacesThePreviousOne`, `PostSetupExecutionTests.PowerCut_WhileTheProgressIsReplacedLosesNothing`, `PowerCut_DuringTheFirstRecordStartsFromTheBeginning` |
 | Phase finie, avancement pas encore effacé | La reprise ne trouve que la fin à faire. | `PowerCut_…` (fin-notee) |

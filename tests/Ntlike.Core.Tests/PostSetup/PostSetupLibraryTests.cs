@@ -274,6 +274,58 @@ public class PostSetupLibraryTests
     }
 
     /// <summary>
+    /// Coupure de courant (événement 41) : reconnue aussi quand Windows la date avant l'étape, parce que l'horloge n'est remise à
+    /// l'heure qu'après (pile vide, machine virtuelle dont l'hôte est dans un autre fuseau). Une coupure plus ancienne ne compte pas.
+    /// </summary>
+    [Fact]
+    public void PowerCut_IsRecognizedWhateverTheClockSaysAtStartup()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            function New-TestEvent { param([int]$Id, [long]$Record, [string]$Time) return [pscustomobject]@{ Id = $Id; RecordId = $Record; TimeCreated = [datetime]$Time } }
+            function Get-WinEvent {
+                [CmdletBinding()] param($FilterHashtable, $MaxEvents)
+                $provider = @{ 41 = 'Microsoft-Windows-Kernel-Power'; 12 = 'Microsoft-Windows-Kernel-General' }[[int]$FilterHashtable.Id]
+                if (($FilterHashtable.LogName -ne 'System') -or ($FilterHashtable.ProviderName -ne $provider) -or ($MaxEvents -ne 1)) { throw 'filtre' }
+                $found = @($script:TestEvents | Where-Object { $_.Id -eq $FilterHashtable.Id } | Sort-Object -Property RecordId -Descending)
+                if ($FilterHashtable.ContainsKey('StartTime')) { $found = @($found | Where-Object { $_.TimeCreated -ge $FilterHashtable.StartTime }) }
+                if ($found.Count -eq 0) { throw 'Aucun événement' }
+                return $found[0]
+            }
+            $since = [datetime]'2026-12-23T13:23:30'
+            $cases = [ordered]@{
+                'Coupure' = @((New-TestEvent 12 100 '2026-12-23T13:25:00'), (New-TestEvent 41 103 '2026-12-23T13:25:02'))
+                'Coupure, horloge en retard d''une heure' = @((New-TestEvent 12 100 '2026-12-23T12:25:00'), (New-TestEvent 41 103 '2026-12-23T12:25:02'))
+                'Coupure, pile vide' = @((New-TestEvent 12 100 '2020-01-01T00:00:04'), (New-TestEvent 41 103 '2020-01-01T00:00:06'))
+                'Coupure notée avant le démarrage' = @((New-TestEvent 41 99 '2026-12-23T12:24:59'), (New-TestEvent 12 100 '2026-12-23T12:25:00'))
+                'Coupure, puis redémarrage de Windows' = @((New-TestEvent 12 100 '2026-12-23T13:25:00'), (New-TestEvent 41 103 '2026-12-23T13:25:02'), (New-TestEvent 12 200 '2026-12-23T13:26:30'))
+                'Coupure ancienne' = @((New-TestEvent 12 9 '2026-12-23T09:00:00'), (New-TestEvent 41 10 '2026-12-23T09:00:02'), (New-TestEvent 12 100 '2026-12-23T13:25:00'))
+                'Coupure ancienne, horloge en retard' = @((New-TestEvent 12 9 '2026-12-23T13:00:00'), (New-TestEvent 41 10 '2026-12-23T13:00:02'), (New-TestEvent 12 100 '2026-12-23T12:25:00'))
+                'Coupure ancienne, démarrages effacés' = @(New-TestEvent 41 10 '2026-12-23T12:25:00')
+                'Redémarrage normal' = @(New-TestEvent 12 100 '2026-12-23T13:25:00')
+                'Aucun événement' = @()
+            }
+            foreach ($case in $cases.GetEnumerator()) {
+                $script:TestEvents = @($case.Value)
+                $script:Results[$case.Key] = Test-NtlikePowerLost -Since $since
+            }
+            """);
+
+        var cut = result.EnumerateObject().Where(p => p.Value.GetBoolean()).Select(p => p.Name);
+        Assert.Equal(
+            [
+                "Coupure", "Coupure, horloge en retard d'une heure", "Coupure, pile vide", "Coupure notée avant le démarrage",
+                "Coupure, puis redémarrage de Windows",
+            ],
+            cut);
+        Assert.Equal(10, result.EnumerateObject().Count());
+    }
+
+    /// <summary>
     /// Reprise de la première session : une tâche élevée pour un administrateur ; pour un utilisateur standard, une valeur
     /// <c>Run</c>, que Windows garde d'un redémarrage à l'autre, et non <c>RunOnce</c> (KB 2021405).
     /// </summary>

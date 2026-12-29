@@ -101,11 +101,20 @@ function Save-NtlikeProgress {
 }
 
 function Test-NtlikePowerLost {
-    # Vrai si Windows a constaté au démarrage un arrêt brutal (coupure, plantage) depuis cette date.
+    <#
+    .SYNOPSIS
+        Vrai si Windows a constaté un arrêt brutal (coupure, plantage) depuis cette date, ou à son dernier démarrage.
+    .DESCRIPTION
+        La date de l'événement 41 ne suffit pas : Windows l'écrit avant que l'horloge soit remise à l'heure (pile vide,
+        machine virtuelle dont l'hôte est dans un autre fuseau). Il est donc aussi comparé au démarrage (événement 12).
+    #>
     param([Parameter(Mandatory = $true)][datetime]$Since)
     try {
-        $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $Since }
-        return (@(Get-WinEvent -FilterHashtable $filter -MaxEvents 1 -ErrorAction Stop).Count -gt 0)
+        $cut = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41 } -MaxEvents 1 -ErrorAction Stop
+        if ($cut.TimeCreated -ge $Since) { return $true }
+        $start = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-General'; Id = 12 } -MaxEvents 1 -ErrorAction Stop
+        # Le même démarrage écrit les deux à quelques secondes près ; leur ordre n'est pas garanti.
+        return (($cut.RecordId -gt $start.RecordId) -or ([Math]::Abs(($cut.TimeCreated - $start.TimeCreated).TotalSeconds) -lt 10))
     }
     catch {
         return $false
