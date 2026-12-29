@@ -20,7 +20,7 @@ namespace Ntlike.App.ViewModels.Pages;
 public sealed partial class TrialViewModel : PageViewModel
 {
     /// <summary>Rang de l'onglet « Résultats ».</summary>
-    internal const int ResultsTab = 1;
+    public const int ResultsTab = 1;
 
     private const string ImageFilter = "Images (*.iso;*.wim;*.esd;*.vhdx;*.vhd;*.qcow2;*.img;*.raw)|*.iso;*.wim;*.esd;*.vhdx;*.vhd;*.qcow2;*.img;*.raw|Tous les fichiers (*.*)|*.*";
 
@@ -273,7 +273,7 @@ public sealed partial class TrialViewModel : PageViewModel
     /// <summary>Commutateur ; vide = réseau isolé.</summary>
     public string? Switch
     {
-        get => _typed.Show(Options.Switch);
+        get => _typed.Show(Options.Switch ?? string.Empty);
         set => SetText(Options.Switch, value, v => Options.Switch = v, nameof(Switch));
     }
 
@@ -601,10 +601,11 @@ public sealed partial class TrialViewModel : PageViewModel
     {
         try
         {
-            var selected = SelectedResult?.Report.Id;
+            var (selected, compared) = (SelectedResult?.Report.Id, ComparedTo?.Report.Id);
             Results = [.. (await _trials.ListAsync()).Select(t => new TrialRow(t))];
             SelectedResult = Results.FirstOrDefault(r => r.Report.Id == selected) ?? Results.FirstOrDefault();
             OnPropertyChanged(nameof(Others));
+            ComparedTo = Others.FirstOrDefault(r => r.Report.Id == compared);
             Machines = Host?.State == TrialHostState.Ready ? [.. (await _trials.FindMachinesAsync()).Select(m => new TrialMachineRow(m))] : [];
         }
         catch (Exception ex) when (SourceErrors.IsExpected(ex))

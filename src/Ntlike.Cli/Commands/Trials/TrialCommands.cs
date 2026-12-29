@@ -255,7 +255,7 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
 
         if (stored is not null)
         {
-            notes.WriteMarkupLine($"Rapport : {stored.Html}");
+            notes.WriteMarkupLine($"Rapport : {HostPaths.ToLocal(stored.Html) ?? stored.Html}");
         }
 
         if (settings.Output is { } output)

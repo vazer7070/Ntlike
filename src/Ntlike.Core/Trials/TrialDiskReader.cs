@@ -1,3 +1,4 @@
+using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Inventory;
@@ -67,16 +68,17 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
 
     private async Task<TrialDiskReading> LinuxAsync(TrialPlan plan, string disk, IReadOnlyDictionary<string, string>? searched, CancellationToken cancellationToken)
     {
+        var file = LocalPathFileSystem.PathForThisComputer(disk);
         try
         {
-            var image = await Task.Run(() => LinuxImageProbe.Read(disk, null, cancellationToken), cancellationToken).ConfigureAwait(false);
+            var image = await Task.Run(() => LinuxImageProbe.Read(file, null, cancellationToken), cancellationToken).ConfigureAwait(false);
             if (image is null)
             {
                 return new TrialDiskReading(string.Empty, [new TrialCheck(TrialChecks.Setup, "Système installé", TrialCheckState.Failed) { Actual = "aucun Linux reconnu sur le disque" }]);
             }
 
             var target = LinuxTargets.Of(image, new LinuxImageOptions())[0];
-            using var root = await linux.OpenAsync(disk, image, target, cancellationToken).ConfigureAwait(false);
+            using var root = await linux.OpenAsync(file, image, target, cancellationToken).ConfigureAwait(false);
             return root is null
                 ? new TrialDiskReading(image.Name ?? string.Empty, [Unread("ce disque ne se lit pas sans être monté")])
                 : await Task.Run(() => TrialLinuxChecks.Read(plan, root, image.Name ?? string.Empty, searched, cancellationToken), cancellationToken).ConfigureAwait(false);
