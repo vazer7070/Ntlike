@@ -72,7 +72,7 @@ public sealed partial class EditionChoices
         }
 
         var generation = _generation;
-        var result = await _dism.RunAsync(DismArgs.GetTargetEditions(DismImageRef.Offline(image.MountDirectory)), cancellationToken: cancellationToken);
+        var result = await _dism.RunAsync(DismArgs.GetTargetEditions(image.ImageRef), cancellationToken: cancellationToken);
         var targets = TargetEditionRegex().Matches(result.Output).Select(m => m.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (result.ExitCode != 0 || targets.Count == 0)
         {
