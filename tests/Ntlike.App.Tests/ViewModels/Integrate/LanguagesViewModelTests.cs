@@ -61,6 +61,20 @@ public class LanguagesViewModelTests
         page.OnDeactivated();
     });
 
+    /// <summary>Une langue à retirer n'a pas de fichiers à obtenir, qu'elle soit dans l'image ou non.</summary>
+    [Fact]
+    public void ALanguageToRemoveNeedsNoFile() => UiThread.Run(async () =>
+    {
+        using var host = HostWith(Edition(languages: ["fr-FR"]));
+        var page = Open(host, o => o.Remove.Add("de-DE"));
+        await page.OnActivatedAsync();
+
+        var german = page.List.Find("de-DE")!;
+        Assert.Equal((RowChoice.Removed, null), (german.Choice, german.Origin));
+        Assert.Equal("À télécharger", page.List.Find("es-ES")!.Origin);
+        page.OnDeactivated();
+    });
+
     [Fact]
     public void WithoutAnImage_NothingIsSaidAboutTheFiles() => UiThread.Run(async () =>
     {

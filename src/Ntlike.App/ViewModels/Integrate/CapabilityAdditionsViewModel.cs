@@ -31,7 +31,7 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     private string? _chosenLanguage;
 
     /// <param name="changed">Appelé après chaque modification du preset.</param>
-    public CapabilityAdditionsViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, BusyService busy, ActivityLog log, LanguageFilesViewModel files, Action changed)
+    public CapabilityAdditionsViewModel(ProjectSession session, IMessenger messenger, BusyService busy, ActivityLog log, LanguageFilesViewModel files, Action changed)
     {
         Files = files;
         Files.Changed = changed;
@@ -63,18 +63,6 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
             EmptyText = "Aucune capacité",
         };
         Identities = new StringListEditorViewModel(() => Options.AddCapabilities, OnIdentitiesChanged, CapabilityNames.Validate) { EmptyText = "Aucune identité" };
-        Source = new PathFieldViewModel(
-            () => Options.CapabilitySource,
-            value => Options.CapabilitySource = value,
-            changed,
-            dialogs,
-            () => IntegrationPaths.FromSession(session))
-        {
-            Label = "Source",
-            Placeholder = $@"E:\{AdditionsAnalyzer.SourceFolderName}",
-            FileFilter = LanguageFilesViewModel.FileFilter,
-            AllowFolder = true,
-        };
         Reload();
     }
 
@@ -91,13 +79,7 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     [ObservableProperty]
     private string _summary = string.Empty;
 
-    /// <summary>Affiche les identités, le dossier source et les options.</summary>
-    [ObservableProperty]
-    private bool _showsOptions;
-
-    public PathFieldViewModel Source { get; }
-
-    /// <summary>Autres sources, et supports à obtenir.</summary>
+    /// <summary>Sources, et supports à obtenir.</summary>
     public LanguageFilesViewModel Files { get; }
 
     /// <summary>Des outils RSAT de la liste ne sont ni présents ni demandés.</summary>
@@ -163,7 +145,6 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         _analysisIssues = [];
         SuggestedSource = null;
         SourceIssues.Set([]);
-        Source.Reload();
         Files.Reload();
         OnPropertyChanged(nameof(LimitAccess));
         BuildRows();
@@ -177,7 +158,6 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         Files.Apply(analysis.Files);
         _files = analysis.Files;
         SourceIssues.Set(SourceFinding(analysis) is { } finding ? [finding] : []);
-        ShowsOptions |= SourceIssues.Highest >= IssueSeverity.Warning;
         RefreshChoices();
     }
 
@@ -187,7 +167,9 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     {
         if (SuggestedSource is { } folder)
         {
-            Source.Text = folder;
+            Options.CapabilitySource = folder;
+            Files.Reload();
+            _changed();
         }
     }
 
@@ -344,7 +326,7 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
                 _ => (RowChoice.None, (string?)null),
             };
             row.ChoiceDetail = hit.State == PatternState.Matched ? hit.Pattern : null;
-            row.Origin = row.IsPresent || _files is not { Edition: not null } files ? null : files.Needs.OriginOfFeature(row.Id, files.Edition).Text;
+            row.Origin = row.IsPresent || row.Choice == RowChoice.Removed || _files is not { Edition: not null } files ? null : files.Needs.OriginOfFeature(row.Id, files.Edition).Text;
             row.Warning = !isAdded ? null
                 : row.Choice == RowChoice.Conflict ? $"Aussi retirée par le motif {hit.Pattern}."
                 : issues[row.Id].FirstOrDefault() ?? Describe(row.Id);

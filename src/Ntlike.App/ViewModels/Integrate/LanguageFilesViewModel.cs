@@ -28,6 +28,7 @@ public sealed partial class LanguageFilesViewModel : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly DownloadQueue _queue;
     private readonly LanguageFileStore _store;
+    private readonly List<string> _sources = [];
     private IReadOnlyList<PlannedLanguageDownload> _waiting = [];
 
     public LanguageFilesViewModel(ProjectSession session, IDialogService dialogs, DownloadQueue queue, LanguageFileStore store)
@@ -36,7 +37,7 @@ public sealed partial class LanguageFilesViewModel : ObservableObject
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
         _queue = queue ?? throw new ArgumentNullException(nameof(queue));
         _store = store ?? throw new ArgumentNullException(nameof(store));
-        Sources = new PathListEditorViewModel(() => Options.Sources, OnChanged, dialogs, () => IntegrationPaths.FromSession(session).PresetDirectory)
+        Sources = new PathListEditorViewModel(ReadSources, OnSourcesChanged, dialogs, () => IntegrationPaths.FromSession(session).PresetDirectory)
         {
             FileFilter = FileFilter,
             DialogTitle = "ISO de langues et de fonctionnalités",
@@ -47,7 +48,7 @@ public sealed partial class LanguageFilesViewModel : ObservableObject
         SyncDownloads();
     }
 
-    /// <summary>Dossiers et ISO du preset.</summary>
+    /// <summary>Dossiers et ISO du preset : <c>features.capabilitySource</c> s'il en porte un, puis <c>languages.sources</c>.</summary>
     public PathListEditorViewModel Sources { get; }
 
     /// <summary>Remarques sur les sources.</summary>
@@ -202,7 +203,34 @@ public sealed partial class LanguageFilesViewModel : ObservableObject
         Sources.AddRange([.. paths.Where(p => !Holds(p))]);
     }
 
-    private bool Holds(string path) => Options.Sources.Any(s => WinPath.EqualsPath(IntegrationPaths.FromSession(_session).Resolve(s) ?? s, path));
+    private List<string> ReadSources()
+    {
+        _sources.Clear();
+        if (CapabilitySource is { } own)
+        {
+            _sources.Add(own);
+        }
+
+        _sources.AddRange(Options.Sources);
+        return _sources;
+    }
+
+    private void OnSourcesChanged()
+    {
+        var listed = _sources.ToList();
+        if (CapabilitySource is { } own && !listed.Remove(own))
+        {
+            _session.Preset.Features.CapabilitySource = null;
+        }
+
+        Options.Sources.Clear();
+        Options.Sources.AddRange(listed);
+        OnChanged();
+    }
+
+    private string? CapabilitySource => _session.Preset.Features.CapabilitySource is { } own && !string.IsNullOrWhiteSpace(own) ? own : null;
+
+    private bool Holds(string path) => ReadSources().Any(s => WinPath.EqualsPath(IntegrationPaths.FromSession(_session).Resolve(s) ?? s, path));
 
     private bool IsQueued(LanguageMedia media) => _queue.Items.Any(i => i.Job is LanguageFileDownload job && job.Media.Id == media.Id);
 
