@@ -229,6 +229,37 @@ public sealed class PresetImporterTests
     }
 
     [Fact]
+    public void UpdateFolder_CountsOnlyUpdates()
+    {
+        var root = Directory.CreateTempSubdirectory("ntlike-maj-").FullName;
+        try
+        {
+            void Write(string prefix, string extension)
+            {
+                for (var i = 0; i < 5003; i++)
+                {
+                    File.WriteAllText(Path.Combine(root, $"{prefix}{i:D4}{extension}"), string.Empty);
+                }
+            }
+
+            Write("a", ".txt");
+            File.WriteAllText(Path.Combine(root, "windows11.0-kb5043080-x64.msu"), string.Empty);
+            var import = PresetImporter.Read(root);
+            Assert.Single(import.Preset.Updates.Packages);
+            Assert.Empty(import.NotImported);
+
+            Write("b", ".msu");
+            import = PresetImporter.Read(root);
+            Assert.Equal(5000, import.Preset.Updates.Packages.Count);
+            Assert.Contains("4 fichiers", Assert.Single(import.NotImported).ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void AnswerFile_ReplacesItsPartsOfThePreset()
     {
         var import = Read(AnswerFileReaderTests.Wsim);
