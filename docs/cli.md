@@ -279,7 +279,7 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément, ou une partie de l'image est illisible ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
 | 11 | Windows doit redémarrer : après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après l'installation de WSL, relancez la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
@@ -2727,7 +2727,7 @@ dépendent, applications, capacités, fonctionnalités, paquets, tâches, pilote
 `--before` avant de modifier l'image, puis la même commande sans cette option. Sans état d'origine, la commande dit seulement ce qui est présent.
 
 Le résultat est aussi écrit dans `Logs\protections-<index>.json` de l'espace de travail. Applications, capacités et fonctionnalités se lisent avec DISM :
-sous Linux, elles ne sont pas contrôlées. Code de sortie 10 s'il manque un élément. En plus des
+sous Linux, elles ne sont pas contrôlées. Code de sortie 10 s'il manque un élément ou si une partie de l'image est illisible. En plus des
 [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |

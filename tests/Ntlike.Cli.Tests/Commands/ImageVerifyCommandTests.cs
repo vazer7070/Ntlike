@@ -53,6 +53,17 @@ public sealed class ImageVerifyCommandTests : IDisposable
     }
 
     [Fact]
+    public void UnreadablePart_IsNotASuccess()
+    {
+        Run("--before");
+        _inventory.Error = new IOException("ruche tenue par un autre programme");
+        var result = Run();
+
+        Assert.Equal(ExitCodes.ChecksFailed, result.ExitCode);
+        Assert.Matches("non contrôlé : .*services", result.Errors);
+    }
+
+    [Fact]
     public void InvalidArguments()
     {
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("image", "verify", _preset).ExitCode);
@@ -69,7 +80,10 @@ public sealed class ImageVerifyCommandTests : IDisposable
     {
         public List<ImageServiceInfo> Services { get; } = [new("Spooler") { StartMode = ServiceStartMode.Automatic }, new("HTTP") { IsDriver = true, StartMode = ServiceStartMode.Manual }];
 
-        public Task<IReadOnlyList<ImageServiceInfo>> GetServicesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageServiceInfo>>([.. Services]);
+        public Exception? Error { get; set; }
+
+        public Task<IReadOnlyList<ImageServiceInfo>> GetServicesAsync(string imageRoot, CancellationToken cancellationToken = default) =>
+            Error is { } error ? Task.FromException<IReadOnlyList<ImageServiceInfo>>(error) : Task.FromResult<IReadOnlyList<ImageServiceInfo>>([.. Services]);
 
         public Task<IReadOnlyList<ImageTaskInfo>> GetTasksAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageTaskInfo>>([]);
 

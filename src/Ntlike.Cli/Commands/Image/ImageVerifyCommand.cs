@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Ntlike.Cli.Planning;
+using Ntlike.Core.Components;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -90,6 +91,8 @@ internal sealed class ImageVerifyCommand(IAnsiConsole console, ErrorConsole erro
             }
         }
 
-        return report.Succeeded ? ExitCodes.Success : ExitCodes.ChecksFailed;
+        // Ce qui n'a pas pu être lu n'est pas contrôlé ; ce que DISM lit ne l'est jamais sous Linux.
+        RemovalList[] expected = host.IsWindows ? [] : [RemovalList.Appx, RemovalList.Capabilities, RemovalList.Features];
+        return report.Succeeded && !report.Unread.Except(expected).Any() ? ExitCodes.Success : ExitCodes.ChecksFailed;
     }
 }
