@@ -2913,7 +2913,8 @@
           "default": false
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "Certificats Secure Boot des ordinateurs installés."
     },
     "bootImage": {
       "type": "object",

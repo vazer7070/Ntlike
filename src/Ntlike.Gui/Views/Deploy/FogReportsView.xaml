@@ -43,7 +43,7 @@
       </DockPanel>
       <ContentControl DockPanel.Dock="Bottom" Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
       <Grid>
-        <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True" AutomationProperties.Name="Rapports">
+        <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True" AutomationProperties.Name="Rapports" SizeChanged="OnGridSizeChanged">
           <DataGrid.InputBindings>
             <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenCommand}" />
             <KeyBinding Key="Return" Command="{Binding OpenCommand}" />
@@ -89,7 +89,7 @@
             <DataGridTextColumn Header="Domaine" Binding="{Binding Domain}" Width="9.5*" MinWidth="40" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Pilotes" Binding="{Binding Drivers}" Width="90" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Logiciels" Binding="{Binding Software}" Width="72" ElementStyle="{StaticResource CellText}" />
-            <DataGridTextColumn Header="Secure Boot" Binding="{Binding SecureBoot}" Width="92" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn x:Name="SecureBootColumn" Header="Secure Boot" Binding="{Binding SecureBoot}" Width="92" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Rapport" Binding="{Binding When}" SortMemberPath="Written" Width="100" ElementStyle="{StaticResource CellText}" />
           </DataGrid.Columns>
         </DataGrid>

@@ -16,7 +16,7 @@ internal sealed class SecureBootCheckCommand(IAnsiConsole console) : AsyncComman
         public string[] Sources { get; set; } = [];
 
         [CommandOption("--cert <FICHIER>")]
-        [Description("Certificat du site (.cer, .pem, .esl) ; répétable.")]
+        [Description("Certificat du site, que ses PC acceptent (.cer, .pem, .esl) ; répétable.")]
         public string[] Certificates { get; set; } = [];
 
         [CommandOption("--dbx <FICHIER>")]
@@ -27,7 +27,7 @@ internal sealed class SecureBootCheckCommand(IAnsiConsole console) : AsyncComman
         [Description("Code de sortie 10 si ces PC refusent la source : 2011, 2023 (les deux) ou revoked.")]
         public string[] Require { get; set; } = [];
 
-        [CommandOption("--preset <FICHIER>")]
+        [CommandOption("-p|--preset <FICHIER>")]
         [Description("Prévoit aussi les chargeurs que ce preset produira à partir de la source.")]
         public string? Preset { get; set; }
 

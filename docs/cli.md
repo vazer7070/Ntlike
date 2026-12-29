@@ -2899,10 +2899,10 @@ clé, ou un serveur PXE (`tftp://`, `http://`). Rien n'est monté ni modifié. U
 
 | Option | Description |
 |---|---|
-| `--cert <FICHIER>` | Certificat du site (.cer, .pem, .esl) ; répétable. |
+| `--cert <FICHIER>` | Certificat du site, que ses PC acceptent (.cer, .pem, .esl) ; répétable. |
 | `--dbx <FICHIER>` | Base des révocations à appliquer en plus (`DBXUpdate.bin`, `.esl`). |
 | `--require <PC>` | Code de sortie 10 si ces PC refusent la source : 2011, 2023 (les deux) ou revoked. |
-| `--preset <FICHIER>` | Prévoit aussi les chargeurs que ce preset produira à partir de la source. |
+| `-p`, `--preset <FICHIER>` | Prévoit aussi les chargeurs que ce preset produira à partir de la source. |
 | `--json` | Sortie JSON. |
 
 Les trois dernières colonnes sont trois sortes de PC : ceux qui ne font confiance qu'aux certificats de 2011, ceux qui ont aussi ceux de 2023, et ceux qui
@@ -2915,7 +2915,16 @@ ntlike secureboot check E:\ --require revoked
 ntlike secureboot check tftp://192.168.1.10 --cert site.cer --json
 ```
 
-JSON : une entrée par source, avec `source`, `files` (`place`, `file`, `architecture`, `signatures`, `svn`, `sbat`, `hash`, `isEntry`, `pc`) et `problems`.
+JSON : une entrée par source, avec `source`, `files` et `problems`.
+
+| Propriété de `files` | Description |
+|---|---|
+| `place`, `file`, `isEntry` | Emplacement, chemin du fichier, et s'il est le premier que le micrologiciel ouvre. |
+| `architecture`, `version`, `hash` | Architecture, version de Windows et empreinte Authenticode. |
+| `signatures` | Pour chaque signature, `authority`, `signer` et `problem` : autorité, signataire, et raison d'un refus. |
+| `svn`, `sbat` | Numéros de version de sécurité de Windows et de shim. |
+| `shim` | Chargeur shim qui ouvre ce fichier. |
+| `pc` | Pour `2011`, `2023` et `revoked`, `starts` et `reason` : s'il démarre, et pourquoi. |
 
 ### `ntlike secureboot loader`
 
@@ -2923,7 +2932,7 @@ Change le chargeur UEFI d'une clé ou d'un dossier de support avec les fichiers 
 
 | Option | Description |
 |---|---|
-| `--use <CHARGEUR>` | auto (2023 si `boot.wim` l'a), 2011, 2023, ou both : 2023, et 2011 dans `efi\boot2011`. Obligatoire. |
+| `--use <CHOIX>` | auto (2023 si `boot.wim` l'a), 2011, 2023, ou both : 2023, et 2011 dans `efi\boot2011`. Obligatoire. |
 
 ```powershell
 ntlike secureboot loader E:\ --use both
@@ -2959,6 +2968,7 @@ Fait une étape de Microsoft sur cet ordinateur ; relancée après un redémarra
 
 | Option | Description |
 |---|---|
+| `--target <CIBLE>` | Refusée : une étape se fait sur l'ordinateur démarré. |
 | `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
 | `--what-if` | Simule : aucune action n'est exécutée. |
 | `-y`, `--yes` | Sans confirmation. |
@@ -3037,7 +3047,7 @@ contenu d'un ISO d'installation, ou `NetworkKit\Media` pour le WinPE du kit rés
 | `--disk <NUMERO>` | Disque à effacer (`ntlike usb list`). Obligatoire. |
 | `--label <ETIQUETTE>` | Étiquette du volume, `WINDOWS` par défaut : 11 caractères au plus. |
 | `--layout <PARTITIONS>` | Partitions : voir ci-dessous. |
-| `--loader <CHARGEUR>` | Chargeur UEFI d'une clé Windows : auto, 2011, 2023 ou both (2023, et 2011 dans `efi\boot2011`). Par défaut : celui de l'image. |
+| `--loader <CHOIX>` | Chargeur UEFI d'une clé Windows : auto, 2011, 2023 ou both (2023, et 2011 dans `efi\boot2011`). Par défaut : celui de l'image. |
 | `--persistent` | La session live d'Ubuntu garde ses changements sur la clé. |
 | `-w`, `--workspace <DOSSIER>` | Espace de travail (fichiers temporaires, journaux). Par défaut : `C:\NTLike`. |
 | `-y`, `--yes` | Efface le disque sans confirmation. |

@@ -29,7 +29,6 @@ internal sealed class SecureBootScenarios : IGuiScenarioSource
             Output = { CreateIso = true, IsoBootCertificate = IsoBootCertificate.Pca2011 },
             Deployment = { Pxe = { ServerAddress = "192.0.2.10" }, Network = { Enabled = true, KitImageSource = NetworkKitImageSource.MediaBootImage, UseBootEx = true } },
             SecureBoot = { Revoke2011 = true },
-            PostSetup = { Report = { Enabled = true, Folder = @"\\srv\rapports" } },
         }, @"D:\Presets\poste-comptabilite.ntlike.json");
         host.Session.Settings.SecureBootCertificates.Add(@"D:\Cles\site-contoso.cer");
         host.Session.SourcePath = Iso;

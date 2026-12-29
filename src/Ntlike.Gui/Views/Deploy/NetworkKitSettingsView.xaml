@@ -86,11 +86,11 @@
               </DockPanel>
             </deploy:WdsField>
             <deploy:WdsField Header="Chargeur du kit">
-              <ComboBox ItemsSource="{Binding KitLoaders}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding BootCertificate}" Style="{StaticResource ChoiceBox}"
+              <ComboBox ItemsSource="{Binding KitLoaders}" SelectedValue="{Binding BootCertificate}" Style="{StaticResource ChoiceBox}"
                         ToolTip="Démarrage UEFI, pris dans boot.wim" />
             </deploy:WdsField>
             <deploy:WdsField Header="Chargeur des PC">
-              <ComboBox ItemsSource="{Binding DiskLoaders}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding BootFiles}" Style="{StaticResource ChoiceBox}"
+              <ComboBox ItemsSource="{Binding DiskLoaders}" SelectedValue="{Binding BootFiles}" Style="{StaticResource ChoiceBox}"
                         ToolTip="Écrit sur le disque par bcdboot" />
             </deploy:WdsField>
             <deploy:WdsField Header="Composants de l'ADK">

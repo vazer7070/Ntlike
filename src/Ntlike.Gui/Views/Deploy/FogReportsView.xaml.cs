@@ -1,12 +1,15 @@
+using System.Windows;
 using System.Windows.Controls;
 
 namespace Ntlike.Gui.Views.Deploy;
 
-/// <summary>FOG, rapports : un ordinateur par ligne, et le détail de l'un d'eux.</summary>
 public partial class FogReportsView : UserControl
 {
-    public FogReportsView()
-    {
-        InitializeComponent();
-    }
+    /// <summary>En dessous, le modèle, l'image et le domaine n'auraient plus que quelques lettres.</summary>
+    private const double WidthForSecureBoot = 860;
+
+    public FogReportsView() => InitializeComponent();
+
+    private void OnGridSizeChanged(object sender, SizeChangedEventArgs e) =>
+        SecureBootColumn.Visibility = e.NewSize.Width >= WidthForSecureBoot ? Visibility.Visible : Visibility.Collapsed;
 }

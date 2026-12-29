@@ -70,9 +70,25 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <DataGrid ItemsSource="{Binding Source={StaticResource RowsView}}" IsReadOnly="True" SelectionMode="Single" AutomationProperties.Name="Fichiers de démarrage">
+          <TextBlock DockPanel.Dock="Top" Text="Aucun support contrôlé" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,48,0,0"
+                     Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+          <DataGrid ItemsSource="{Binding Source={StaticResource RowsView}}" Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}}" IsReadOnly="True" SelectionMode="Single" AutomationProperties.Name="Fichiers de démarrage">
             <DataGrid.GroupStyle>
               <GroupStyle>
+                <GroupStyle.ContainerStyle>
+                  <Style TargetType="GroupItem">
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="GroupItem">
+                          <StackPanel>
+                            <ContentPresenter />
+                            <ItemsPresenter />
+                          </StackPanel>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </GroupStyle.ContainerStyle>
                 <GroupStyle.HeaderTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="8,10,8,6" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
@@ -101,7 +117,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Width="84" SortMemberPath="Both.State">
+            <DataGridTemplateColumn Width="100" SortMemberPath="Both.State">
               <DataGridTemplateColumn.Header>
                 <TextBlock Text="2011 et 2023" ToolTip="PC qui ont les deux" />
               </DataGridTemplateColumn.Header>
@@ -111,7 +127,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Width="84" SortMemberPath="Revoked2011.State">
+            <DataGridTemplateColumn Width="104" SortMemberPath="Revoked2011.State">
               <DataGridTemplateColumn.Header>
                 <TextBlock Text="2011 révoqué" ToolTip="PC qui ont révoqué Windows Production PCA 2011" />
               </DataGridTemplateColumn.Header>
@@ -129,12 +145,14 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,12,0,0">
           <StackPanel Margin="0,0,8,8">
             <TextBlock Text="Au premier démarrage" Style="{StaticResource SectionTitleText}" Margin="0,0,0,8" />
-            <CheckBox Content="Installer les certificats de 2023" IsChecked="{Binding Deploy2023}" Margin="0,4" />
-            <StackPanel Orientation="Horizontal" Margin="0,4">
+            <StackPanel Orientation="Horizontal" MinHeight="32">
+              <CheckBox Content="Installer les certificats de 2023" IsChecked="{Binding Deploy2023}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" MinHeight="32">
               <CheckBox Content="Révoquer 2011" IsChecked="{Binding Revoke2011}" />
               <TextBlock Text="ne se défait pas" Style="{StaticResource WarningText}" VerticalAlignment="Center" Margin="8,0,0,0" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,4">
+            <StackPanel Orientation="Horizontal" MinHeight="32">
               <CheckBox Content="Appliquer le SVN" IsChecked="{Binding ApplySvn}" ToolTip="Refuse les gestionnaires de démarrage plus anciens" />
               <TextBlock Text="ne se défait pas" Style="{StaticResource WarningText}" VerticalAlignment="Center" Margin="8,0,0,0" />
             </StackPanel>
@@ -150,13 +168,14 @@
               </ItemsControl>
             </StackPanel>
             <TextBlock Text="Parc" Style="{StaticResource SectionTitleText}" Margin="0,20,0,8" />
-            <WrapPanel>
-              <Button Content="Lire les rapports" Margin="0,0,8,8" Command="{Binding ReadFleetCommand}" ToolTip="Dans FOG s'il est connecté, sinon dans le dossier du preset" />
-              <Button Content="Prendre ce chargeur" Margin="0,0,0,8" Command="{Binding UseLoaderCommand}" ToolTip="Pour l'ISO et le kit réseau" />
-            </WrapPanel>
+            <Button Content="Lire les rapports" HorizontalAlignment="Left" Margin="0,0,0,8" Command="{Binding ReadFleetCommand}"
+                    ToolTip="Dans FOG s'il est connecté, sinon dans le dossier du preset" />
             <TextBlock Text="{Binding FleetText}" TextWrapping="Wrap" Visibility="{Binding FleetText, Converter={StaticResource NullToVisibility}}" />
             <TextBlock Text="{Binding FleetModels}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding FleetModels, Converter={StaticResource NullToVisibility}}" />
-            <TextBlock Text="{Binding LoaderText}" FontWeight="SemiBold" Margin="0,8,0,0" Visibility="{Binding LoaderText, Converter={StaticResource NullToVisibility}}" />
+            <WrapPanel Margin="0,8,0,0" Visibility="{Binding LoaderText, Converter={StaticResource NullToVisibility}}">
+              <TextBlock Text="{Binding LoaderText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+              <Button Content="Choisir" Command="{Binding UseLoaderCommand}" ToolTip="Pour l'ISO et le kit réseau" AutomationProperties.Name="Choisir ce chargeur" />
+            </WrapPanel>
             <WrapPanel Margin="0,20,0,0">
               <Button Content="Cet ordinateur" Margin="0,0,8,0" Command="{Binding ShowThisComputerCommand}" />
               <Button Content="Enregistrer le script…" Command="{Binding SaveScriptCommand}" ToolTip="Mêmes étapes, sans NTLike ni preset" />

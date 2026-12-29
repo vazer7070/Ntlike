@@ -64,6 +64,19 @@ public sealed class BootLoaderSwitchTests : IDisposable
         Assert.Contains(result.Warnings, w => w.Contains("et non Windows UEFI CA 2023", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Kit_media_takes_the_asked_loader()
+    {
+        var plan = TestPlans.Plan(TestPlans.Step("a", new SwitchMediaLoaderAction(_folder, "Kit réseau", IsoBootCertificate.UefiCa2023)));
+        var executor = new PlanExecutor(new FakeProcessRunner(), new Ntlike.Core.Execution.PhysicalFileSystem(), new FakeDismService(), services: new Services());
+
+        var result = await executor.ExecuteAsync(plan, null, new RecordingObserver(), CancellationToken.None);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(("chargeur-2023", "bootmgr-2023", "police-2023"), State());
+        Assert.Contains(result.Steps.SelectMany(x => x.Report), e => e is { Section: ReportSections.SecureBoot, Name: @"efi\boot\bootx64.efi", Image: "Kit réseau" });
+    }
+
     private sealed class Services : IServiceProvider
     {
         public object? GetService(Type serviceType) => serviceType == typeof(BootAuditor) ? new BootAuditor(TestBoot.Reader()) : null;

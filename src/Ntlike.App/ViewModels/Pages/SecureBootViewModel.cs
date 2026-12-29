@@ -194,6 +194,7 @@ public sealed partial class SecureBootViewModel : PageViewModel
     public override Task OnActivatedAsync()
     {
         FindSources();
+        Certificates.Reload();
         Show();
         ReadFleetCommand.NotifyCanExecuteChanged();
         return Task.CompletedTask;
