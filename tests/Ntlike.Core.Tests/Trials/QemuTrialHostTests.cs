@@ -123,6 +123,38 @@ public sealed class QemuTrialHostTests : IDisposable
         Assert.Empty(await new TrialRunner(host, null!, _files, new TrialStore(_files)).CleanAsync(Layout));
     }
 
+    [NonWindowsFact]
+    public async Task KilledProgram_ThatNobodyHasReaped_IsNotAtWork()
+    {
+        // L'interpréteur devient « sleep », qui ne lit jamais la fin de son enfant.
+        using var parent = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "sleep 60 & echo $!; exec sleep 60"]) { RedirectStandardOutput = true })!;
+        try
+        {
+            var child = int.Parse((await parent.StandardOutput.ReadLineAsync())!, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(BuildJournals.Lives(Environment.MachineName, child, null, DateTimeOffset.Now));
+            using (var process = Process.GetProcessById(child))
+            {
+                process.Kill();
+            }
+
+            for (var tries = 0; tries < 50 && BuildJournals.Lives(Environment.MachineName, child, null, DateTimeOffset.Now); tries++)
+            {
+                await Task.Delay(100);
+            }
+
+            if (OperatingSystem.IsLinux())
+            {
+                Assert.Contains(") Z", File.ReadAllText($"/proc/{child}/stat"), StringComparison.Ordinal);
+            }
+
+            Assert.False(BuildJournals.Lives(Environment.MachineName, child, null, DateTimeOffset.Now));
+        }
+        finally
+        {
+            parent.Kill();
+        }
+    }
+
     private QemuTrialHost Host(bool secure = true, bool alive = true)
     {
         var (code, variables) = (Path.Combine(_folder.FullName, "code.fd"), Path.Combine(_folder.FullName, "vars.fd"));

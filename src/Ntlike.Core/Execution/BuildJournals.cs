@@ -147,6 +147,25 @@ public sealed class BuildJournals(IFileSystem files)
 
     private static bool IsProcessAlive(BuildJournal journal) => Lives(journal.Machine, journal.ProcessId, journal.ProcessStarted, journal.Updated);
 
+    /// <summary>Sous Linux, un processus tué garde son numéro tant que celui qui l'a lancé n'a pas lu sa fin : il ne travaille plus.</summary>
+    private static bool IsDefunct(int processId)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return false;
+        }
+
+        try
+        {
+            var text = File.ReadAllText($"/proc/{processId}/stat");
+            return text.LastIndexOf(')') is var end and > 0 && end + 2 < text.Length && text[end + 2] is 'Z' or 'X';
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Le programme qui a écrit cette trace existe-t-il encore ?</summary>
     /// <param name="machine">Son ordinateur.</param>
     /// <param name="processId">Son numéro de processus.</param>
@@ -175,7 +194,7 @@ public sealed class BuildJournals(IFileSystem files)
             using var process = Process.GetProcessById(processId);
 
             // Un numéro de processus est réemployé : la date de départ tranche.
-            return !process.HasExited && (started is not { } date || (process.StartTime.ToUniversalTime() - date.UtcDateTime).Duration() < TimeSpan.FromSeconds(2));
+            return !process.HasExited && !IsDefunct(processId) && (started is not { } date || (process.StartTime.ToUniversalTime() - date.UtcDateTime).Duration() < TimeSpan.FromSeconds(2));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
         {

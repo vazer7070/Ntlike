@@ -345,7 +345,7 @@ public static class TrialPlanner
     private static void CheckHardware(TrialRequest request, TrialHardware hardware, TrialMediaKind media, Action<string, string, string?, string?> warn)
     {
         var preset = request.Preset;
-        if (preset.System != PresetSystem.Windows)
+        if (preset.System != PresetSystem.Windows || request.Engine == TrialEngine.Qemu)
         {
             return;
         }
