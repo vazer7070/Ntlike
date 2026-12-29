@@ -40,6 +40,8 @@ et dans [celui de WPF](https://github.com/dotnet/wpf/blob/main/THIRD-PARTY-NOTIC
 
 - Clés client KMS (GVLK, `product-keys.json`) : page « KMS client activation and product keys » de Microsoft Learn. Ce sont des
   clés publiques, sans valeur d'activation en dehors d'un serveur KMS ou d'Active Directory. NTLike ne contient aucune clé commerciale.
+- Certificats de Secure Boot de 2011 et de 2023 (`secureboot-certificates.json`) : certificats publics que Microsoft diffuse dans le
+  micrologiciel de chaque PC et décrit dans « Windows Secure Boot Key Creation and Management Guidance ». Ils ne contiennent aucune clé privée.
 - Identifiants de langue de zh-CN et zh-TW : spécification [MS-LCID].
 - Quelques extraits de sorties DISM, servant uniquement aux tests automatiques (`tests/Ntlike.Core.Tests/TestData/Dism`),
   proviennent de [SupportArticles-docs](https://github.com/MicrosoftDocs/SupportArticles-docs), © Microsoft, licence
