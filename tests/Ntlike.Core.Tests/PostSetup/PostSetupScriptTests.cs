@@ -203,6 +203,19 @@ public class PostSetupScriptTests
         Assert.Contains("PackageId = '7zip.7zip'", script);
     }
 
+    /// <summary>Sans écriture sur le disque avant le renommage, une coupure de courant laisse un fichier vide et toute la phase recommence.</summary>
+    [Fact]
+    public void Progress_IsOnTheDiskBeforeItReplacesThePreviousOne()
+    {
+        var script = Preview(NewPreset(p => p.PostSetup.Software.Add(Winget("Paquet", "7zip.7zip")))).FileContent("PostSetup.ps1");
+        var start = script.IndexOf("function Save-NtlikeProgress", StringComparison.Ordinal);
+        var body = script[start..script.IndexOf("\nfunction ", start, StringComparison.Ordinal)];
+
+        var flush = body.IndexOf("$stream.Flush($true)", StringComparison.Ordinal);
+        Assert.InRange(flush, 1, body.IndexOf("Move-Item -LiteralPath $temporary -Destination $path -Force", StringComparison.Ordinal));
+        Assert.DoesNotContain("WriteAllText", body);
+    }
+
     [Fact]
     public void NetworkWait_ListsTheHostsOfNetworkSoftware()
     {

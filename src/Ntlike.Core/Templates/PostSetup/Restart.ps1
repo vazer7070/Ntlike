@@ -86,8 +86,17 @@ function Save-NtlikeProgress {
         Tries = $Tries
         Steps = $steps
     }
+    # Écrit sur le disque avant d'être renommé : une coupure de courant laisse alors l'avancement précédent, jamais un fichier vide.
     $temporary = $path + '.new'
-    [System.IO.File]::WriteAllText($temporary, (ConvertTo-Json -InputObject $document -Depth 4), $script:NtlikeUtf8Bom)
+    [byte[]]$bytes = $script:NtlikeUtf8Bom.GetPreamble() + $script:NtlikeUtf8Bom.GetBytes((ConvertTo-Json -InputObject $document -Depth 4))
+    $stream = New-Object System.IO.FileStream($temporary, [System.IO.FileMode]::Create)
+    try {
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush($true)
+    }
+    finally {
+        $stream.Dispose()
+    }
     Move-Item -LiteralPath $temporary -Destination $path -Force
 }
 
