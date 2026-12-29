@@ -403,7 +403,7 @@ public sealed class AssistantServerTests : IDisposable
     public async Task TwoWindows_TheOneThatHasTheFileChanges()
     {
         var link = "ntlike-test-" + Guid.NewGuid().ToString("N");
-        string[] files = [_directory.Path("a.ntlike.json"), _directory.Path("b.ntlike.json")];
+        string[] files = [_directory.File("a.ntlike.json"), _directory.File("b.ntlike.json")];
         string[] names = ["a", "b"];
         using var closed = new CancellationTokenSource();
         var windows = files.Select((file, i) =>
