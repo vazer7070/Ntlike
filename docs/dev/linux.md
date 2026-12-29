@@ -260,6 +260,19 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   25.10 et suivants) attend sans limite tout ce qui était monté à la génération, donc la partition EFI du disque perdu : `hostonly_cmdline="no"`, et `rd.auto=1` pour
   que les RAID s'assemblent encore. ZFS sur un RAID (`raid5`, `raid6`, `raid10`, chiffré) : `rd.md.uuid`, et `zfs-import-cache.service` après `dracut-initqueue.service`,
   car un RAID incomplet ne démarre qu'aux deux tiers de `rd.retry`. Un échec est noté dans `/var/log/ntlike/install/mirror.log` et montré à la connexion.
+- RAID redondant avec les autres installeurs : `LinuxBootScripts`, étape « boot-raid », `common/raid.sh`. Elle trouve seule les disques des RAID du poste.
+  - Partition EFI par disque (Debian, SUSE) : celle qui est montée est copiée sur les autres, vides, avec le même identifiant FAT. `fstab` trouve donc toujours celle qui
+    reste, et un disque remplacé (`sgdisk -R`) est rempli au démarrage suivant. `ntlike-efi.service`, lié au montage, refait la copie à chaque démarrage et à chaque
+    arrêt : les paquets de GRUB et de shim n'écrivent que sur la partition montée. Elle reçoit `nofail`, sauf si le preset donne ses options.
+  - Partition EFI en RAID 1 (Anaconda, archinstall) : rien à copier ; ses membres prennent le type « EFI ». `grub-install` d'Arch reçoit `--no-nvram` : il s'arrête
+    quand il doit nommer un RAID au micrologiciel.
+  - Une entrée de démarrage par disque, après celles qui existent, sans le nom de la distribution : `grub-install` efface toutes les entrées qui le portent.
+  - dracut réglé par `hostonly_cmdline="yes"` (openSUSE, SUSE) attend les volumes du poste : même `60-ntlike-raid.conf` qu'Ubuntu. Fedora et Red Hat ont déjà « no ».
+  - Arch : `mdadm_udev` n'a pas `mdadm-last-resort@`, sans qui un RAID incomplet ne démarre pas ; `ntlike-raid` l'ajoute à l'initramfs.
+  - SUSE en BIOS : `grub2-install` sur chaque disque, noté dans `/etc/default/grub_installdevice`. Les profils créent les partitions de démarrage sur chaque disque
+    (`LinuxStorage.EachBoot`).
+  - YaST lance les scripts `chrooted=false`, donc les étapes du support, avant d'écrire le chargeur : son profil porte `ntlike-boot.sh`. Un fichier de réponses donné
+    seul le porte aussi, quel que soit l'installeur.
 - Anaconda s'arrête si son chargeur ne lit ni `/boot` ni « / » : `LinuxStorage.Of` ajoute alors `/boot` (LVM, RAID autre que 1, F2FS ; btrfs sur Red Hat).
 - Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
   montage de ses listes : une commande de fin les met toutes dans `fstab`.
