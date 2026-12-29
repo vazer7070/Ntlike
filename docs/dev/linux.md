@@ -271,6 +271,7 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   - Partition EFI en RAID 1 (Anaconda, archinstall) : rien à copier ; ses membres prennent le type « EFI ». `grub-install` d'Arch reçoit `--no-nvram` : il s'arrête
     quand il doit nommer un RAID au micrologiciel.
   - Une entrée de démarrage par disque, après celles qui existent, sans le nom de la distribution : `grub-install` efface toutes les entrées qui le portent.
+    Une réinstallation retire celles de NTLike dont la partition n'est plus sur aucun disque.
   - dracut réglé par `hostonly_cmdline="yes"` (openSUSE, SUSE) attend les volumes du poste : même `60-ntlike-raid.conf` qu'Ubuntu. Fedora et Red Hat ont déjà « no ».
   - Arch : `mdadm_udev` n'a pas `mdadm-last-resort@`, sans qui un RAID incomplet ne démarre pas ; `ntlike-raid` l'ajoute à l'initramfs.
   - SUSE en BIOS : `grub2-install` sur chaque disque, noté dans `/etc/default/grub_installdevice`. Les profils créent les partitions de démarrage sur chaque disque

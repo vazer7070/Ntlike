@@ -132,11 +132,18 @@ WantedBy=$unit
 }
 
 # ntl_raid_entries PARTITION… : une entrée du micrologiciel par partition EFI, la première d'abord, les autres après toutes celles qui existent.
-# Leur nom n'est pas celui de la distribution : grub-install efface toutes les entrées qui le portent.
+# Leur nom n'est pas celui de la distribution : grub-install efface toutes les entrées qui le portent. Celles d'une installation précédente, dont la partition
+# n'est plus sur aucun disque, s'en vont.
 ntl_raid_entries() {
-    local variables=/sys/firmware/efi/efivars mounted='' part id known order now number=0
+    local variables=/sys/firmware/efi/efivars mounted='' present part id known order now number=0
     command -v efibootmgr >/dev/null && [ -d "$variables" ] || return 0
     if [ -z "$(ls -A "$variables")" ]; then mount -t efivarfs efivarfs "$variables" 2>/dev/null || return 0; mounted=1; fi
+    present=$(lsblk -nro PARTUUID | grep .) || :
+    if [ -n "$present" ]; then
+        for part in $(efibootmgr -v 2>/dev/null | sed -nE 's/^Boot([0-9A-Fa-f]{4})[* ] Linux \(disque [0-9]+\)[[:space:]]+HD\([0-9]+,GPT,([^,]+),.*/\1:\2/p'); do
+            if ! grep -qixF -- "${part#*:}" <<<"$present"; then efibootmgr -q -B -b "${part%%:*}" || :; fi
+        done
+    fi
     for part in "$@"; do
         number=$((number + 1))
         id=$(lsblk -dnro PARTUUID "$part")

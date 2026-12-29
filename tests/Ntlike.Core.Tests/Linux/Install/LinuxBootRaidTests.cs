@@ -392,6 +392,39 @@ public sealed class LinuxBootRaidTests
         Assert.Equal("0003,0001,0005\n", trial.Read("/ordre"));
     }
 
+    /// <summary>Une réinstallation retire les entrées de NTLike dont la partition n'existe plus, et aucune autre.</summary>
+    [Fact]
+    public void Entries_of_erased_partitions_leave()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Firmware = """
+            HAS=efibootmgr
+            [() { if test "$*" = '-d /sys/firmware/efi/efivars ]'; then return 0; fi; builtin [ "$@"; }
+            ls() { echo BootOrder; }
+            efibootmgr() {
+                case ${1:-} in
+                    '' | -v) printf 'BootOrder: 0001\nBoot0001* debian\tHD(1,GPT,vieux-1,0x800,0x1000)/File(x)\n'
+                        printf 'Boot0002* Linux (disque 1)\tHD(1,GPT,ID-DEV-SDA1,0x800,0x1000)/File(x)\nBoot0003* Linux (disque 2)\tHD(1,GPT,id-dev-sdb1,0x800,0x1000)/File(x)\n'
+                        printf 'Boot000A* Linux (disque 2)\tHD(1,GPT,abcd-2,0x800,0x1000)/File(x)\nBoot000B  Linux (disque 1)\tHD(1,GPT,abcd-1,0x800,0x1000)/File(x)\n'
+                        printf 'Boot000C* Linux (disque 2) bis\tHD(1,GPT,abcd-3,0x800,0x1000)/File(x)\nBoot000D* Linux (disque 4)\tPciRoot(0x0)\n' ;;
+                    *) echo "$*" ;;
+                esac
+            }
+
+            """;
+        const string Partitions = "eval \"real_$(declare -f lsblk)\"\nlsblk() { if test \"$*\" = '-nro PARTUUID'; then printf '\\nid-dev-sda1\\nid-dev-sdb1\\n'; else real_lsblk \"$@\"; fi; }\n";
+        using var trial = new LinuxStepTrial();
+        const string Entries = "NTL_LOADER=/EFI/debian/shimx64.efi\nntl_raid_entries /dev/sda1 /dev/sdb1";
+        Assert.Equal("-q -B -b 000A\n-q -B -b 000B\n", Run(trial, Entries, Firmware + Partitions));
+
+        // Sans la liste des partitions, rien n'est retiré.
+        Assert.Equal(string.Empty, Run(trial, Entries, Firmware));
+    }
+
     /// <summary>dracut attend chaque volume du poste, sauf si la distribution l'en empêche déjà.</summary>
     [Theory]
     [InlineData("hostonly=\"yes\"\nhostonly_cmdline=\"yes\"\n", true)]
